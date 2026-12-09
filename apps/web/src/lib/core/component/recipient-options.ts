@@ -128,19 +128,30 @@ export function uniqueRecipientMatches<T extends RecipientIdentity>(
   });
 }
 
+/** How well an option matches the text, higher first; every option ties
+ * while the text is empty. */
+export function recipientMatchTier<T extends CombinedRecipientItem>(
+  query: string,
+  fields: (option: T) => RecipientOptionFields = getRecipientOptionFields
+): (option: T) => number {
+  const normalized = query.trim().toLowerCase();
+  if (!normalized) return () => 0;
+  const prepared = nameQuery(normalized);
+  return (option) => {
+    const { text, email } = fields(option);
+    return recipientMatchRank(text, email, prepared);
+  };
+}
+
 export function rankRecipientMatches<T extends CombinedRecipientItem>(
   found: T[],
   query: string,
   fields: (option: T) => RecipientOptionFields = getRecipientOptionFields
 ): T[] {
-  const normalized = query.trim().toLowerCase();
-  if (!normalized) return found;
-  const prepared = nameQuery(normalized);
+  if (!query.trim()) return found;
+  const tier = recipientMatchTier(query, fields);
   return found
-    .map((option) => {
-      const { text, email } = fields(option);
-      return { option, rank: recipientMatchRank(text, email, prepared) };
-    })
+    .map((option) => ({ option, rank: tier(option) }))
     .sort((a, b) => b.rank - a.rank)
     .map(({ option }) => option);
 }

@@ -36,9 +36,9 @@ import {
   UNIFIED_PEOPLE_POLICY_VERSION,
 } from './host-policy';
 import type { ContactListPriority } from './list-priority';
+import { CONTACT_WINDOW_SIZE } from './window-size';
 
 export { ContactDirectoryScopeError } from './cache-scope';
-export const CONTACT_WINDOW_SIZE = 50;
 
 /** Offline without a usable local cache; hydration or context publication can
  * make a later local read available. */

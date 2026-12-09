@@ -5,13 +5,13 @@ import {
 } from '@queries/auth/account-scope';
 import { useQueryAccount } from '@queries/auth/use-query-account';
 import {
-  CONTACT_WINDOW_SIZE,
   type ContactDirectoryCursor,
   readContactDirectory,
 } from '@queries/contacts/directory';
 import type { ContactWindowHost } from '@queries/contacts/directory-query';
 import { createContactQueryEpoch } from '@queries/contacts/query-epoch';
 import { useContactDirectoryScope } from '@queries/contacts/use-directory';
+import { CONTACT_WINDOW_SIZE } from '@queries/contacts/window-size';
 import { queryReadyGate } from '@queries/gate';
 import { queryOptions, useQuery } from '@tanstack/solid-query';
 import { type Accessor, createMemo, createUniqueId } from 'solid-js';

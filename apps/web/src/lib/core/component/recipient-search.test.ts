@@ -1,5 +1,6 @@
 import type { CombinedRecipientItem } from '@core/user/combinedRecipient';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { CONTACT_WINDOW_SIZE } from '@queries/contacts/window-size';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   getRecipientOptionFields,
   type RecipientOptionFields,
@@ -84,6 +85,55 @@ it('keeps the personal window order and the representation a chip shows', () => 
     },
   } as CombinedRecipientItem;
   expect(suggestRecipients(list, 'sam', [], [chip])[0]).toBe(chip);
+});
+
+describe('a thread address beside the personal window', () => {
+  const threadAddress = (email: string): CombinedRecipientItem => ({
+    kind: 'contact',
+    id: email,
+    data: { id: email, email, type: 'extracted' },
+  });
+  const often = user('Sam Rivera', 'sam.rivera@example.com');
+  const teammate = user('Sam Okafor', 'sam.okafor@example.com');
+  const onThread = threadAddress('sam+old@example.com');
+  const list = listed([often, teammate, onThread], [often, teammate]);
+
+  it('follows the people the window ranked for the same text', () => {
+    for (const query of ['', 'sa', 'sam']) {
+      expect(suggestRecipients(list, query, [], [])).toEqual([
+        often,
+        teammate,
+        onThread,
+      ]);
+    }
+  });
+
+  it('still leads when its address is typed in full', () => {
+    expect(suggestRecipients(list, 'sam+old@example.com', [], [])[0]).toBe(
+      onThread
+    );
+  });
+
+  it('ranks an address added to the thread by hand the same way', () => {
+    const added = custom('sam@example.com');
+    const withAdded = listed([often, added], [often]);
+    for (const query of ['', 'sam']) {
+      expect(suggestRecipients(withAdded, query, [], [])).toEqual([
+        often,
+        added,
+      ]);
+    }
+  });
+
+  it('stays above the people a later page of the window lists', () => {
+    const window = Array.from({ length: CONTACT_WINDOW_SIZE + 1 }, (_, n) =>
+      user(`Sam ${n}`, `sam.${n}@example.com`)
+    );
+    const paged = listed([...window, onThread], window);
+    const rows = suggestRecipients(paged, 'sam', [], []);
+    expect(rows.indexOf(onThread)).toBe(CONTACT_WINDOW_SIZE);
+    expect(rows.at(-1)).toBe(window.at(-1));
+  });
 });
 
 it('ranks a typed address that no option lists by its own fields', () => {

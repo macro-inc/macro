@@ -1,10 +1,12 @@
 import type { CombinedRecipientItem } from '@core/user/combinedRecipient';
 import { createFreshSearch, FreshSearchPresets } from '@core/util/freshSort';
 import { preserveOrderedWindow } from '@core/util/ordered-window';
+import { CONTACT_WINDOW_SIZE } from '@queries/contacts/window-size';
 import {
   getRecipientOptionFields,
   type RecipientOptionFields,
   rankRecipientMatches,
+  recipientMatchTier,
   uniqueRecipientMatches,
 } from './recipient-options';
 
@@ -93,8 +95,9 @@ export function searchRecipients(
 }
 
 /** The suggestions for the field's text: listed options matched and ranked
- * with any typed address. Personal rows keep their window's order, and a
- * selected option keeps the representation its chip shows. */
+ * with any typed address. Personal rows keep their window's order, people
+ * only a scoped source lists follow them, and a selected option keeps the
+ * representation its chip shows. */
 export function suggestRecipients<T extends CombinedRecipientItem>(
   listed: ListedRecipients,
   query: string,
@@ -105,11 +108,66 @@ export function suggestRecipients<T extends CombinedRecipientItem>(
     ? searchRecipients(listed, listed.options, query)
     : listed.sorted();
   return uniqueRecipientMatches<CombinedRecipientItem>(
-    preserveOrderedWindow(
-      rankRecipientMatches([...searched, ...typed], query, listed.fields),
-      listed.personal,
-      (option) => listed.fields(option).value
+    scopedPeopleAfterWindow(
+      listed,
+      query,
+      preserveOrderedWindow(
+        rankRecipientMatches([...searched, ...typed], query, listed.fields),
+        listed.personal,
+        (option) => listed.fields(option).value
+      ),
+      typed
     ),
     selected
   );
+}
+
+/** The personal window ranks people you work with above strangers. People
+ * only a scoped source lists, such as a thread's addresses, carry no
+ * relationship, so each one follows the people on the window's first page
+ * who match the text at least as well: an address typed in full still
+ * leads, and further pages list below it rather than above. The address
+ * being typed and other rows keep their slots. */
+function scopedPeopleAfterWindow(
+  listed: ListedRecipients,
+  query: string,
+  ranked: CombinedRecipientItem[],
+  typed: readonly CombinedRecipientItem[]
+): CombinedRecipientItem[] {
+  if (listed.personal.length === 0) return ranked;
+  const keyOf = (option: CombinedRecipientItem) => listed.fields(option).value;
+  const personal = new Set(listed.personal.map(keyOf));
+  const firstPage = new Set(
+    listed.personal.slice(0, CONTACT_WINDOW_SIZE).map(keyOf)
+  );
+  const isScopedPerson = (option: CombinedRecipientItem) =>
+    (option.kind === 'user' ||
+      option.kind === 'contact' ||
+      option.kind === 'custom') &&
+    !personal.has(keyOf(option)) &&
+    !typed.includes(option);
+  if (!ranked.some(isScopedPerson)) return ranked;
+  const tier = recipientMatchTier(query, listed.fields);
+  // The last first-page person matching at least as well as each tier.
+  const lastPersonal = new Map<number, number>();
+  ranked.forEach((option, index) => {
+    if (!firstPage.has(keyOf(option))) return;
+    for (let t = tier(option); t >= 0; t--) lastPersonal.set(t, index);
+  });
+  const deferred = new Map<number, CombinedRecipientItem[]>();
+  const result: CombinedRecipientItem[] = [];
+  ranked.forEach((option, index) => {
+    const after = isScopedPerson(option)
+      ? (lastPersonal.get(tier(option)) ?? -1)
+      : -1;
+    if (after > index) {
+      const waiting = deferred.get(after);
+      if (waiting) waiting.push(option);
+      else deferred.set(after, [option]);
+    } else {
+      result.push(option);
+    }
+    result.push(...(deferred.get(index) ?? []));
+  });
+  return result;
 }
