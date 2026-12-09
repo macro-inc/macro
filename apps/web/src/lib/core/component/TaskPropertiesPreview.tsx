@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import { InlinePropertyValue } from '@block-md/component/InlinePropertyValue';
 import {
   getPermissions,
@@ -13,9 +14,10 @@ import {
   PropertiesProvider,
   type PropertySaveHandler,
 } from '@property/context/PropertiesContext';
+import { isOpenStatus } from '@property/core/task-dependencies';
 import { useEntityProperties } from '@property/hooks';
 import type { Property, PropertyApiValues } from '@property/types';
-import { hasValue } from '@property/utils/typeGuards';
+import { getSelectValues } from '@property/utils/typeGuards';
 import type { PreviewDocumentProperties } from '@queries/preview/types';
 import { useBulkSaveEntityPropertiesMutation } from '@queries/properties/entity';
 import { useDocumentAccessLevelQuery } from '@queries/storage/document-metadata';
@@ -29,6 +31,7 @@ import {
   Show,
   useContext,
 } from 'solid-js';
+import { resolveTaskStatusId, TaskStatusIcon } from './TaskStatusIcon';
 
 const TASK_PREVIEW_PROPERTIES = [
   SYSTEM_PROPERTY_IDS.STATUS,
@@ -40,6 +43,8 @@ type TaskPreviewProps = {
   taskId: string;
   taskName?: string;
   mode?: 'all' | 'status' | 'details';
+  /** The preview's dependency aggregate; badges the status like a task row. */
+  blocked?: boolean;
 };
 
 type TaskPreviewData = {
@@ -254,20 +259,31 @@ function TaskPropertiesPreviewContent(
                         class="inline-flex size-6 shrink-0 items-center justify-center rounded-full hover:bg-hover focus-visible:outline-2 focus-visible:outline-accent"
                         aria-disabled={!props.canEdit || !!shown().isMetadata}
                       >
-                        <Show
-                          when={hasValue(shown())}
-                          fallback={
-                            <CircleIcon class="size-4 text-ink-muted" />
-                          }
-                        >
-                          <PropertyUI.Icon property={shown()} class="size-4" />
-                        </Show>
+                        <span class="size-4 shrink-0">
+                          <TaskStatusIcon
+                            statusId={getSelectValues(shown())[0]}
+                            blocked={props.blocked}
+                            size="fill"
+                            badgeSize="md"
+                            decorative
+                          />
+                        </span>
                         <span class="sr-only">
                           Task status:{' '}
                           <PropertyUI.Text
                             property={shown()}
                             fallback="Not started"
                           />
+                          <Show
+                            when={
+                              props.blocked &&
+                              isOpenStatus(
+                                resolveTaskStatusId(getSelectValues(shown())[0])
+                              )
+                            }
+                          >
+                            {`, ${t('entityActions.taskBlocked')}`}
+                          </Show>
                         </span>
                       </PropertyUI.EditTrigger>
                     </PropertyUI.Tooltip>

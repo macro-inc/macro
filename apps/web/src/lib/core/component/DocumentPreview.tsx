@@ -1052,6 +1052,12 @@ export function DocumentPreviewContent(props: DocumentPreviewContentProps) {
             });
           const bylineTime = () =>
             messageContext()?.created_at || accessibleItem().updatedAt;
+          const blocked = () => {
+            const item = accessibleItem();
+            return item.type === 'document'
+              ? item.documentMetadata?.isBlocked
+              : undefined;
+          };
 
           return (
             <TaskPropertiesPreviewProvider
@@ -1083,6 +1089,7 @@ export function DocumentPreviewContent(props: DocumentPreviewContentProps) {
                             taskName={accessibleItem().name}
                             previewProperties={documentProperties()}
                             mode="status"
+                            blocked={blocked()}
                           />
                         </Suspense>
                       </Show>

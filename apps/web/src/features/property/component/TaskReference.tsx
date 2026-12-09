@@ -86,13 +86,7 @@ function ReadableTaskReference(
     <>
       {icon()}
       <Show when={!props.iconOnly}>
-        <span
-          class={
-            props.link
-              ? 'min-w-0 whitespace-normal wrap-anywhere'
-              : 'min-w-0 truncate'
-          }
-        >
+        <span class="min-w-0 truncate">
           {item()?.name || t('entityActions.taskUntitled')}
         </span>
       </Show>
