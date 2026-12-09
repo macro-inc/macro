@@ -33,8 +33,14 @@ import {
 import { homeTour } from './tour';
 import type { HomeViewStateOptions } from './types';
 
+// The project detail is EntityDetail's own lazy chunk; fetching it alongside
+// the preview keeps a first open to one round trip.
 const HomeProjectPreview = lazyNamed(
-  () => import('./components/HomeProjectPreview'),
+  () =>
+    Promise.all([
+      import('./components/HomeProjectPreview'),
+      import('@app/features/projects/project-entity-detail'),
+    ]).then(([preview]) => preview),
   'HomeProjectPreview'
 );
 

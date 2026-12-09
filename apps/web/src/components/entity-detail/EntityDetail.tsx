@@ -28,7 +28,9 @@ import {
   type VideoDetailContext,
 } from '@app/features/drive-view/views/VideoDetail';
 import { getChannelEntityTarget } from '@app/features/next-soup/utils';
+import type { ProjectEntityDetailOptions } from '@app/features/projects/project-entity-detail';
 import { t } from '@app/lib/i18n';
+import { TraceFlow } from '@app/observability/flow';
 import type { MarkdownDocumentKind } from '@block-md/types';
 import {
   ChannelDetail,
@@ -38,7 +40,7 @@ import {
 } from '@channel/Channel/ChannelDetail';
 import type { ChannelTargetRequest } from '@channel/Channel/ChannelSurface';
 import { useGlobalBlockOrchestrator } from '@components/app/GlobalAppState';
-import { PreviewPanel } from '@components/app/PreviewPanel';
+import { PreviewFrame, PreviewPanel } from '@components/app/PreviewPanel';
 import { previewBlockTarget } from '@components/app/previewTarget';
 import { useSplitHeaderScope } from '@components/app/SplitHeaderScope';
 import { useSplitPanelOrThrow } from '@components/app/split-layout/layoutUtils';
@@ -58,6 +60,12 @@ import {
 } from 'solid-js';
 import type { EntityDetailTarget } from './entity-detail-target';
 import { FileSplitHeader, UnloadedFileSplitHeader } from './FileSplitHeader';
+
+// The project detail loads with the first project opened.
+const ProjectEntityDetail = lazyNamed(
+  () => import('@app/features/projects/project-entity-detail'),
+  'ProjectEntityDetail'
+);
 
 // PDF.js and its viewer are only needed once a PDF is opened.
 const PdfDetail = lazyNamed(
@@ -87,6 +95,8 @@ export type EntityDetailProps = {
     ChannelDetailProps,
     'autofocus' | 'composerFocusRequest' | 'onEscapeToList'
   >;
+  /** A task project's section and actions, which the host keeps. */
+  initiative?: ProjectEntityDetailOptions;
   /** The hosted file menu's Delete and Duplicate. */
   onClose?: () => void;
   onDuplicate?: (id: string, name: string) => void;
@@ -116,6 +126,54 @@ function PreviewPanelEntityDetail(props: EntityDetailProps) {
       splitPanelContext={panel}
       headerLeading={props.previewHeaderLeading}
     />
+  );
+}
+
+/**
+ * A task project in its inline frame: the project draws its own header, and
+ * the host keeps focus until the project is used. Each project's load is an
+ * `entity.detail` flow. The host provides the `ViewBreadcrumbs` the project's
+ * crumb joins; without `initiative` options, the project's section tabs and
+ * Delete navigate as they do in Tasks.
+ */
+function InitiativeEntityDetail(props: {
+  projectId: string;
+  navigationRequest?: number | string;
+  options?: ProjectEntityDetailOptions;
+}) {
+  const panel = useSplitPanelOrThrow();
+  const section = () => props.options?.section ?? 'overview';
+  return (
+    <div class="flex size-full min-h-0">
+      <PreviewFrame
+        splitPanelContext={panel}
+        hideHeader
+        locationKey={() =>
+          `${props.projectId}:${section()}:${props.options?.discussionId}:${props.navigationRequest}`
+        }
+      >
+        <TraceFlow
+          name="entity.detail"
+          key={() => props.projectId}
+          attributes={{
+            'entity.type': 'initiative',
+            'entity.id': props.projectId,
+          }}
+        >
+          <Suspense fallback={<Skeleton.DocPage label={t('common.loading')} />}>
+            <ProjectEntityDetail
+              projectId={props.projectId}
+              navigationRequest={props.navigationRequest}
+              section={section()}
+              discussionId={props.options?.discussionId}
+              breadcrumbOrder={props.options?.breadcrumbOrder ?? 0}
+              onSectionChange={props.options?.onSectionChange}
+              onDelete={props.options?.onDelete}
+            />
+          </Suspense>
+        </TraceFlow>
+      </PreviewFrame>
+    </div>
   );
 }
 
@@ -335,6 +393,15 @@ export function EntityDetail(props: EntityDetailProps) {
           <UnknownDetail documentId={props.target.id}>
             {(context) => <>{renderChildren(context)}</>}
           </UnknownDetail>
+        </Match>
+        <Match when={props.target.type === 'initiative' && props.target}>
+          {(target) => (
+            <InitiativeEntityDetail
+              projectId={target().id}
+              navigationRequest={props.navigationRequest}
+              options={props.initiative}
+            />
+          )}
         </Match>
         <Match when={channelTarget()}>
           {(channel) => (

@@ -611,6 +611,9 @@ Phases you will see:
   `home.list`, `drive.items`, `reviews.items`, `settings.plan`, shared Soup
   `list.items` / `list.search.remote` / `list.search.local`, and mobile search
   `search.names` / `search.rank` / `search.full-text`.
+- Entity details: a task project `EntityDetail` shows (Home's project route)
+  is an `entity.detail` flow keyed on the project, with `entity.type=initiative`
+  and `entity.id`, inside the host's view flow, with `project.detail` under it.
 - Canvas: `canvas.context`, `canvas.location`, `canvas.download` (legacy files
   only), `canvas.parse`, `canvas.sync`.
 - Presentations: `block.data` holds `pptx.load.metadata` and

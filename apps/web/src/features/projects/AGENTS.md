@@ -11,6 +11,8 @@ Tasks, Files, Time), and creation from task pickers in the Tasks workspace.
   saved-view codec.
 - `views/projects-collection.tsx`: collection state, list and Gantt rows.
 - `project-detail.tsx` + `project-title-menu.tsx`: the detail host.
+- `project-entity-detail.tsx`: the detail as `EntityDetail` shows it (Home's
+  project route), with its side panel; the host keeps the section and actions.
 - `project-property-creation.ts`: inline create from a task's Project picker.
 
 ## Gotchas

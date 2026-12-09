@@ -80,7 +80,7 @@ export type ProjectDetailHeaderProps = {
 
 type ProjectDetailProps = {
   route: ProjectRoute;
-  navigationRequest?: number;
+  navigationRequest?: number | string;
   breadcrumb?: ProjectBreadcrumbProps;
   onDelete?(): void;
   onSectionChange?(section: ProjectSection): void;
