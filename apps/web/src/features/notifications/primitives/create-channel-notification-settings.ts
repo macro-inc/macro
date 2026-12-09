@@ -213,8 +213,11 @@ export function createChannelNotificationSettings(sources: Sources) {
     return { ...own, enabled: new Set(['channel_mention']) };
   };
 
-  const listFormat = () =>
-    new Intl.ListFormat(formatLocale(), { type: 'conjunction' });
+  // Each row reads its channel's view on every update; build the formatter
+  // once per locale rather than on every read.
+  const listFormat = createMemo(
+    () => new Intl.ListFormat(formatLocale(), { type: 'conjunction' })
+  );
 
   const failed = () =>
     toast.failure(t('channelSections.notificationSettingsFailed'));
