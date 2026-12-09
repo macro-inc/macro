@@ -125,6 +125,21 @@ fn an_organizer_without_an_attendee_row_cannot_answer() {
 }
 
 #[test]
+fn an_organizer_listed_alone_cannot_answer() {
+    let event = event(vec![attendee(ORGANIZER, true)], LOCKED_DOWN);
+
+    let capabilities = ViewerCapabilities::for_event(&event, Some(&google("Olivia@Example.com")));
+
+    assert_eq!(
+        capabilities,
+        ViewerCapabilities {
+            rsvp: false,
+            ..EVERYTHING
+        }
+    );
+}
+
+#[test]
 fn a_writable_event_without_attendees_is_the_actors_own() {
     let event = event(Vec::new(), LOCKED_DOWN);
 
@@ -219,6 +234,21 @@ fn a_guest_cannot_change_a_hidden_guest_list_even_with_permission() {
 #[test]
 fn a_guest_without_permissions_may_only_answer() {
     let capabilities = ViewerCapabilities::for_event(&meeting(LOCKED_DOWN), Some(&google(GUEST)));
+
+    assert_eq!(
+        capabilities,
+        ViewerCapabilities {
+            rsvp: true,
+            ..ViewerCapabilities::NONE
+        }
+    );
+}
+
+#[test]
+fn a_guest_listed_alone_on_a_hidden_guest_list_may_still_answer() {
+    let event = event(vec![attendee(GUEST, false)], LOCKED_DOWN);
+
+    let capabilities = ViewerCapabilities::for_event(&event, Some(&google(GUEST)));
 
     assert_eq!(
         capabilities,
@@ -385,6 +415,25 @@ fn an_outlook_guest_copy_of_a_google_meeting_may_only_answer() {
 }
 
 #[test]
+fn an_outlook_guest_of_an_outlook_meeting_may_only_answer() {
+    let mut copy = event(
+        vec![attendee("host@example.com", true), attendee(OUTLOOK, false)],
+        GuestPolicy::default(),
+    );
+    copy.organizer_email = Some("host@example.com".to_string());
+
+    three_inboxes().mark_event(&mut copy, OUTLOOK_LINK);
+
+    assert_eq!(
+        copy.viewer_can,
+        ViewerCapabilities {
+            rsvp: true,
+            ..ViewerCapabilities::NONE
+        }
+    );
+}
+
+#[test]
 fn an_outlook_organizer_copy_may_do_everything_but_set_a_guest_policy_or_answer() {
     let mut copy = event(
         vec![attendee(OUTLOOK, true), attendee(GUEST, false)],
@@ -436,9 +485,21 @@ fn an_inbox_that_can_write_the_organizing_calendar_may_do_everything() {
         &[GUEST, "C_0123ABCD@group.calendar.google.com"],
     );
 
-    let capabilities = ViewerCapabilities::for_event(&made_on_secondary_calendar(), Some(&inbox));
+    let solo = ViewerCapabilities::for_event(&made_on_secondary_calendar(), Some(&inbox));
+    assert_eq!(
+        solo,
+        ViewerCapabilities {
+            rsvp: false,
+            ..EVERYTHING
+        }
+    );
 
-    assert_eq!(capabilities, EVERYTHING);
+    let mut with_guest = made_on_secondary_calendar();
+    with_guest.attendees.push(attendee(ORGANIZER, false));
+    assert_eq!(
+        ViewerCapabilities::for_event(&with_guest, Some(&inbox)),
+        EVERYTHING
+    );
 }
 
 #[test]

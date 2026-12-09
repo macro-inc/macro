@@ -103,8 +103,10 @@ impl ViewerCapabilities {
     /// it would never reach the meeting. The organizer may do
     /// everything, and so may anyone on a writable event without attendees,
     /// which is treated as the actor's own, except that only a Google copy
-    /// has a guest policy to set, and only a Google organizer may answer:
-    /// Outlook fixes the organizer's response and refuses their answer. A
+    /// has a guest policy to set, and only a Google organizer of an event with
+    /// other guests may answer: answering means nothing when nobody else is
+    /// invited, and Outlook fixes the organizer's response and refuses their
+    /// answer. A
     /// guest of a Google copy follows the event's [`GuestPolicy`]: modify
     /// allows everything except changing the policy, invite allows adding
     /// guests, and every guest may answer.
@@ -175,12 +177,19 @@ impl ViewerCapabilities {
         });
         if is_organizer || access.attendees.is_empty() {
             let is_google = inbox.is_some_and(|inbox| inbox.provider == CalendarProvider::Google);
+            let has_other_guests = inbox.is_some_and(|inbox| {
+                access
+                    .attendees
+                    .iter()
+                    .any(|attendee| !inbox.matches(&attendee.email))
+            });
+
             return Self {
                 edit_details: true,
                 invite_guests: true,
                 remove_guests: true,
                 set_guest_policy: is_google,
-                rsvp: is_guest && is_google,
+                rsvp: is_guest && has_other_guests && is_google,
                 organize: true,
             };
         }

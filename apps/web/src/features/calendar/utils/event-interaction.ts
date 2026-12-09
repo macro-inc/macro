@@ -59,7 +59,9 @@ export function canRsvpToCalendarEvent(event: CalendarEvent) {
     !event.teamProjection &&
     !event.isCancelled &&
     event.viewerCan.rsvp &&
-    event.attendees.some((attendee) => attendee.isSelf)
+    event.attendees.some((attendee) => attendee.isSelf) &&
+    (!event.viewerCan.organize ||
+      event.attendees.some((attendee) => !attendee.isSelf))
   );
 }
 
