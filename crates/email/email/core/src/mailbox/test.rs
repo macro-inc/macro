@@ -180,6 +180,13 @@ impl MailboxSyncRepository for Arc<LastImportRow> {
     async fn folders(&self, _: MailboxKey) -> Result<Vec<MailFolder>, MailboxError> {
         Ok(Vec::new())
     }
+    async fn import_round_started(
+        &self,
+        _: MailboxKey,
+        _: &ProviderId,
+    ) -> Result<Option<chrono::DateTime<chrono::Utc>>, MailboxError> {
+        unreachable!("Graph answers 404 for the row")
+    }
     async fn complete_message(
         &self,
         _: &MessageLease,

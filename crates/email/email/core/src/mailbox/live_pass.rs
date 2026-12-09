@@ -15,6 +15,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use super::StreamLease;
 
+#[cfg(test)]
+mod test;
+
 /// How long before its round's start a live pass lists mail from. Graph dates
 /// mail when Exchange received it, by Exchange's clock, and mail can reach its
 /// folder after that date, so mail dated just before the round can be missing
@@ -75,11 +78,27 @@ impl FolderPass {
     }
 }
 
+/// The earliest receipt a live pass beside a round that started at
+/// `round_started` lists.
+fn window_start(round_started: DateTime<Utc>) -> DateTime<Utc> {
+    round_started - chrono::Duration::seconds(LOOK_BACK_SECONDS)
+}
+
+/// Whether mail received at `received` is the import round's to store rather
+/// than new mail: the round that started at `round_started` lists it, and its
+/// live pass would not. Undated mail is the round's.
+pub(super) fn belongs_to_round(
+    received: Option<DateTime<Utc>>,
+    round_started: DateTime<Utc>,
+) -> bool {
+    received.is_none_or(|received| received < window_start(round_started))
+}
+
 /// What a stream's next round lists, read only for a round's first page.
 pub(super) fn round_start(lease: &StreamLease, switch: &LiveImportPass) -> RoundStart {
     match lease.pass {
         FolderPass::Live { received_since } => {
-            RoundStart::ReceivedSince(received_since - chrono::Duration::seconds(LOOK_BACK_SECONDS))
+            RoundStart::ReceivedSince(window_start(received_since))
         }
         // A large folder's recent mail imports before its oldest.
         FolderPass::Folder if !lease.initial_complete && switch.enabled() => {

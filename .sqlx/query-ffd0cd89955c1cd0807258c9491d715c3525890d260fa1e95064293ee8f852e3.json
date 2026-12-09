@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT COALESCE(s.round_started_at, s.lease_started_at, now()) AS \"started!\"\n            FROM email_sync_streams s\n            WHERE s.link_id = $1 AND s.generation = $2 AND s.kind = 'mail_folder'\n                AND s.scope_id = $3 AND NOT s.initial_complete\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "started!",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int8",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "ffd0cd89955c1cd0807258c9491d715c3525890d260fa1e95064293ee8f852e3"
+}

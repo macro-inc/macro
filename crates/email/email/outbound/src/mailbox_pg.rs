@@ -540,6 +540,29 @@ impl MailboxSyncRepository for PgMailboxSync {
             .collect()
     }
 
+    async fn import_round_started(
+        &self,
+        mailbox: MailboxKey,
+        folder: &ProviderId,
+    ) -> Result<Option<chrono::DateTime<chrono::Utc>>, MailboxError> {
+        // As `open_live_pass` dates the round its pass runs beside. Reads
+        // `email_sync_streams_link_import_rounds`, whose predicate it repeats.
+        sqlx::query_scalar!(
+            r#"
+            SELECT COALESCE(s.round_started_at, s.lease_started_at, now()) AS "started!"
+            FROM email_sync_streams s
+            WHERE s.link_id = $1 AND s.generation = $2 AND s.kind = 'mail_folder'
+                AND s.scope_id = $3 AND NOT s.initial_complete
+        "#,
+            mailbox.link_id,
+            mailbox.sync_generation,
+            folder.as_str()
+        )
+        .fetch_optional(&self.db)
+        .await
+        .map_err(db_error)
+    }
+
     async fn complete_message(
         &self,
         lease: &MessageLease,

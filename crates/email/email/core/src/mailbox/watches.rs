@@ -197,6 +197,7 @@ impl<R: MailboxWatchRepository> MailboxWatchNotifications<R> {
             outlook.notifications_accepted = tracing::field::Empty,
             outlook.lifecycle_events = tracing::field::Empty,
             outlook.messages_queued = tracing::field::Empty,
+            outlook.messages_skipped = tracing::field::Empty,
             otel.status_description = tracing::field::Empty,
         );
         let mut counts = AcceptCounts::default();
@@ -207,6 +208,7 @@ impl<R: MailboxWatchRepository> MailboxWatchNotifications<R> {
         span.record("outlook.notifications_accepted", counts.accepted);
         span.record("outlook.lifecycle_events", counts.lifecycle_events);
         span.record("outlook.messages_queued", counts.messages_queued);
+        span.record("outlook.messages_skipped", counts.messages_skipped);
         result.inspect_err(|error| {
             span.record("otel.status_description", tracing::field::display(error));
         })
@@ -255,6 +257,7 @@ impl<R: MailboxWatchRepository> MailboxWatchNotifications<R> {
             };
             counts.accepted += 1;
             counts.messages_queued += i64::from(message_queued);
+            counts.messages_skipped += i64::from(message.is_some() && !message_queued);
             span.record("mailbox.link_id", tracing::field::display(link_id));
             if let Some(event) = notification.hint.lifecycle_event() {
                 counts.lifecycle_events += 1;
@@ -274,6 +277,9 @@ struct AcceptCounts {
     accepted: i64,
     lifecycle_events: i64,
     messages_queued: i64,
+    /// Messages named while notified reads were on that queued no read: their
+    /// mailbox already had `NOTIFIED_READS_AHEAD` live reads due.
+    messages_skipped: i64,
 }
 pub struct MailboxWatchService<R, G> {
     repository: R,

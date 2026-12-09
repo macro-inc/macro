@@ -240,7 +240,7 @@ pub struct Notification {
     pub traceparent: Option<String>,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct MessageLease {
     pub mailbox: MailboxKey,
     pub provider_id: ProviderId,
@@ -406,6 +406,14 @@ pub trait MailboxSyncRepository: Send + Sync + 'static {
         &self,
         mailbox: MailboxKey,
     ) -> impl Future<Output = Result<Vec<MailFolder>, MailboxError>> + Send;
+    /// When the import round of `folder` started, while the folder is still
+    /// in it: the claim of the round's first page, or now when none has been
+    /// read yet. `None` once its round has ended.
+    fn import_round_started(
+        &self,
+        mailbox: MailboxKey,
+        folder: &ProviderId,
+    ) -> impl Future<Output = Result<Option<chrono::DateTime<chrono::Utc>>, MailboxError>> + Send;
     /// Finishes only the leased revision. A newer wakeup must remain pending.
     /// Reports the import run this message finished, once per run.
     fn complete_message(
@@ -891,6 +899,7 @@ impl<R: MailboxSyncRepository, P: MailboxGateway, I: MailboxIngest> MailboxSyncS
             outlook.calendar_parts_unavailable = tracing::field::Empty,
             outlook.db_write_ms = tracing::field::Empty,
             outlook.notification_lag_ms = tracing::field::Empty,
+            outlook.read_as_import = tracing::field::Empty,
             outlook.outcome = tracing::field::Empty,
             outlook.defer_reason = tracing::field::Empty,
             outlook.defer_seconds = tracing::field::Empty,
@@ -901,6 +910,42 @@ impl<R: MailboxSyncRepository, P: MailboxGateway, I: MailboxIngest> MailboxSyncS
             return self.abandon_unfinished(&lease).instrument(span).await;
         }
         self.reconcile(&lease).instrument(span).await
+    }
+
+    /// The lease to store a live read's message under as import work, when the
+    /// message is its folder's import round's rather than new mail: not stored
+    /// yet, in a folder still in its import round, and received before the
+    /// round's live pass window. A change notification can name any message,
+    /// so during an import it can name old mail the round has yet to store, or
+    /// turn the round's queued read into a live one; stored as new mail, an
+    /// unread one would notify. New mail in the same folder, and every message
+    /// of a folder that has finished its round, stays live work.
+    async fn round_import(
+        &self,
+        lease: &MessageLease,
+        snapshot: &MailboxMessage,
+    ) -> Result<Option<MessageLease>, MailboxError> {
+        if lease.is_import {
+            return Ok(None);
+        }
+        let Some(folder) = snapshot.folder_id.as_ref() else {
+            return Ok(None);
+        };
+        let Some(round_started) = self
+            .repo
+            .import_round_started(lease.mailbox, folder)
+            .await?
+        else {
+            return Ok(None);
+        };
+        let as_import =
+            live_pass::belongs_to_round(snapshot.content.message.internal_date_ts, round_started)
+                && !self.ingest.stored(lease).await?;
+        Span::current().record("outlook.read_as_import", as_import);
+        Ok(as_import.then(|| MessageLease {
+            is_import: true,
+            ..lease.clone()
+        }))
     }
 
     /// Gives up on a message without reading it, since the read is the likely
@@ -948,6 +993,11 @@ impl<R: MailboxSyncRepository, P: MailboxGateway, I: MailboxIngest> MailboxSyncS
                 }
                 _ => false,
             };
+            let round_import = match &snapshot {
+                Some(snapshot) if !unsynced => self.round_import(lease, snapshot).await?,
+                _ => None,
+            };
+            let ingest_lease = round_import.as_ref().unwrap_or(lease);
             let outcome = match snapshot {
                 Some(_) if unsynced => "unsynced",
                 Some(snapshot) => {
@@ -997,10 +1047,10 @@ impl<R: MailboxSyncRepository, P: MailboxGateway, I: MailboxIngest> MailboxSyncS
                     match block_destination {
                         Some(destination) => {
                             self.ingest
-                                .ingest_blocked(lease, snapshot, destination)
+                                .ingest_blocked(ingest_lease, snapshot, destination)
                                 .await?
                         }
-                        None => self.ingest.ingest(lease, snapshot).await?,
+                        None => self.ingest.ingest(ingest_lease, snapshot).await?,
                     }
                     "imported"
                 }

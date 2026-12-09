@@ -145,7 +145,7 @@ fn filenames_drop_unsafe_characters_and_fall_back() {
     assert_eq!(eml_filename(Some(&"x".repeat(300))).len(), 124);
 }
 
-impl crate::domain::message_body::MessageBodyRepository for Probe {
+impl crate::message_body::MessageBodyRepository for Probe {
     type BodyError = std::io::Error;
 
     async fn inbox_is_accessible(
@@ -159,9 +159,9 @@ impl crate::domain::message_body::MessageBodyRepository for Probe {
     async fn message_body(
         &self,
         id: Uuid,
-    ) -> Result<Option<crate::domain::message_body::MessageBody>, Self::BodyError> {
+    ) -> Result<Option<crate::message_body::MessageBody>, Self::BodyError> {
         Ok(
-            (id == self.record.message_id).then(|| crate::domain::message_body::MessageBody {
+            (id == self.record.message_id).then(|| crate::message_body::MessageBody {
                 link_id: self.record.link.id,
                 thread_id: self.record.thread_id,
                 body_text: Some("Bonjour, merci pour votre aide.".into()),
@@ -174,7 +174,7 @@ impl crate::domain::message_body::MessageBodyRepository for Probe {
 
 #[tokio::test]
 async fn stored_body_does_not_bypass_unavailable_thread_access() {
-    use crate::domain::message_body::{MessageBodyError, MessageBodyReader, MessageBodyService};
+    use crate::message_body::{MessageBodyError, MessageBodyReader, MessageBodyService};
     let probe = probe(false);
     let service = MessageBodyService::new(probe.clone(), NoOpEntityAccessService);
     let actor = MacroUserIdStr::try_from_email("unrelated@example.com").unwrap();
@@ -186,7 +186,7 @@ async fn stored_body_does_not_bypass_unavailable_thread_access() {
 
 #[tokio::test]
 async fn stored_body_reads_one_accessible_message_and_rejects_missing_ids() {
-    use crate::domain::message_body::{MessageBodyError, MessageBodyReader, MessageBodyService};
+    use crate::message_body::{MessageBodyError, MessageBodyReader, MessageBodyService};
     let probe = probe(true);
     let service = MessageBodyService::new(probe.clone(), NoOpEntityAccessService);
     let actor = MacroUserIdStr::try_from_email("owner@example.com").unwrap();

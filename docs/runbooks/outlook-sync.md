@@ -182,8 +182,15 @@ message read. Folder polls stay as the fallback for missed notifications.
   seconds). Turn it off in PostHog; the API reads it every minute
   (`feature_flag.refresh` spans), and rows already queued are read as
   usual.
-- Nothing is queued for a mailbox whose folders are still importing, or that
-  already has 50 live messages due; its folder pages list the rest.
+- Nothing is queued for a mailbox that already has 50 live messages due; its
+  folder pages list the rest (`@outlook.messages_skipped` on the notify span).
+- A mailbox still importing queues the message too, so an import never delays
+  new mail in a folder that has finished its round. A live read of a message
+  not stored yet, in a folder still in its import round and received before
+  that round's live pass window (its start minus five minutes), stores it as
+  import work, as the round would, with no new-mail notification
+  (`@outlook.read_as_import:true` on its reconcile span). New mail in an
+  importing folder is still new mail.
 - Watch: `outlook.subscription.notify` spans count `@outlook.messages_queued`;
   `outlook.sync.reconcile` spans with `@outlook.from_notification:true` carry
   `@outlook.notification_lag_ms`, notification to stored. `@outlook.outcome:unsynced`

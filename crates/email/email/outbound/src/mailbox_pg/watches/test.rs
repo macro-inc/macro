@@ -546,17 +546,26 @@ async fn changes_to_one_notified_message_merge_into_one_live_row(db: PgPool) {
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn a_mailbox_still_importing_queues_no_notified_message(db: PgPool) {
-    // The fixture's folder has not finished its import round.
+async fn a_mailbox_still_importing_queues_the_notified_message_as_live_work(db: PgPool) {
+    // The fixture's folder has not finished its import round. New mail in
+    // another of its folders must not wait for that round, and the read
+    // decides whether the message is the round's (`round_import`).
     let (repo, link, _, id) = setup(&db).await;
 
     MailboxWatchNotifications::new(repo.clone())
         .with_message_reads(reads_on())
-        .receive(id, vec![notified("old-mail")])
+        .receive(id, vec![notified("new-mail")])
         .await
         .unwrap();
 
-    assert!(!queued(&db, link, "old-mail").await);
+    let row = sqlx::query!(
+        "SELECT is_import, from_notification FROM email_message_reconciliation WHERE link_id = $1 AND provider_id = 'new-mail'",
+        link
+    )
+    .fetch_one(&db)
+    .await
+    .unwrap();
+    assert!(!row.is_import && row.from_notification);
     assert!(
         repo.claim_stream(macro_uuid::generate_uuid_v7(), StreamClaim::LongestDue)
             .await
@@ -618,6 +627,8 @@ async fn a_mailbox_with_its_live_reads_ahead_queues_no_more_while_another_mailbo
     .await
     .unwrap();
     let ingress = MailboxWatchNotifications::new(repo.clone()).with_message_reads(reads_on());
+    let telemetry = email_core::telemetry_capture::Telemetry::default();
+    let _guard = telemetry.install();
 
     ingress
         .receive(busy_attempt, vec![notified("one-more")])
@@ -633,6 +644,15 @@ async fn a_mailbox_with_its_live_reads_ahead_queues_no_more_while_another_mailbo
         "its folders' pages list the rest"
     );
     assert!(queued(&db, quiet, "new-mail").await);
+    let spans = telemetry.spans("outlook.subscription.notify");
+    let [busy_span, quiet_span] = spans.as_slice() else {
+        panic!("expected two notification spans, got {spans:?}");
+    };
+    assert_eq!(busy_span["mailbox.link_id"], busy.to_string());
+    assert_eq!(busy_span["outlook.messages_queued"], "0");
+    assert_eq!(busy_span["outlook.messages_skipped"], "1");
+    assert_eq!(quiet_span["outlook.messages_queued"], "1");
+    assert_eq!(quiet_span["outlook.messages_skipped"], "0");
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]

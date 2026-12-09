@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO email_message_reconciliation (link_id,generation,provider_id,is_import,notified_at,notified_traceparent,from_notification)\n            SELECT $1,$2,$3,false,clock_timestamp(),$4,true\n            WHERE (\n                SELECT count(*) FROM (\n                    SELECT 1 FROM email_message_reconciliation q\n                    WHERE q.link_id = $1 AND q.generation = $2 AND NOT q.is_import AND q.available_at <> 'infinity'\n                        AND q.available_at <= now()\n                    LIMIT $5\n                ) due\n            ) < $5\n            ON CONFLICT (link_id,generation,provider_id) DO UPDATE SET\n                revision = email_message_reconciliation.revision + 1,\n                is_import = false,\n                notified_at = EXCLUDED.notified_at,\n                notified_traceparent = EXCLUDED.notified_traceparent,\n                available_at = now()\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int8",
+        "Text",
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "57e30c88bb27b4f2596a72ff9c05f710be8af5b8d48b374e6df8d4c476c37614"
+}

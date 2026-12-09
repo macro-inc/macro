@@ -20,12 +20,12 @@ impl PgMailboxSync {
     /// Queues the message a notification names as live work, as a live folder
     /// page would (`is_import` false, the notification's time and trace), and
     /// answers whether it did. A row already queued for it takes the newer
-    /// revision, so every change to one message is one row. Nothing is queued
-    /// while a folder of the mailbox is still in its import round, where its
-    /// folder pages queue import work, or while the mailbox has `queued_ahead`
-    /// live messages due: its folders' pages list the rest. The checks read
-    /// `email_sync_streams_link_import_rounds` and
-    /// `email_message_reconciliation_live_queued`, whose predicates they repeat.
+    /// revision, so every change to one message is one row. A mailbox still
+    /// importing queues it too: the read stores a message its folder's import
+    /// round lists as import work (`round_import`). Nothing is queued while the
+    /// mailbox has `queued_ahead` live messages due: its folders' pages list
+    /// the rest. The check reads `email_message_reconciliation_live_queued`,
+    /// whose predicate it repeats.
     async fn queue_notified_message(
         tx: &mut sqlx::PgConnection,
         link_id: Uuid,
@@ -37,10 +37,7 @@ impl PgMailboxSync {
             r#"
             INSERT INTO email_message_reconciliation (link_id,generation,provider_id,is_import,notified_at,notified_traceparent,from_notification)
             SELECT $1,$2,$3,false,clock_timestamp(),$4,true
-            WHERE NOT EXISTS (
-                SELECT 1 FROM email_sync_streams s
-                WHERE s.link_id = $1 AND s.generation = $2 AND s.kind = 'mail_folder' AND NOT s.initial_complete
-            ) AND (
+            WHERE (
                 SELECT count(*) FROM (
                     SELECT 1 FROM email_message_reconciliation q
                     WHERE q.link_id = $1 AND q.generation = $2 AND NOT q.is_import AND q.available_at <> 'infinity'
