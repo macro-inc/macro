@@ -1,7 +1,10 @@
+import { usePending } from '@app/observability/flow';
 import { EntityIcon } from '@core/component/EntityIcon';
 import { openDocument } from '@core/component/LexicalMarkdown/component/core/BlockLink';
 import { toast } from '@core/component/Toast/Toast';
+import { useOptionalUserContext } from '@core/context/user';
 import { fireAndForget } from '@core/util/fireAndForget';
+import { thrownResultErrorHasCode } from '@core/util/result';
 import ArrowCounterClockwise from '@icon/system/regular/arrow-counter-clockwise.svg';
 import ArrowSquareOut from '@icon/system/regular/arrow-square-out.svg';
 import {
@@ -13,7 +16,16 @@ import { useDatabaseTableChangedSync } from '@queries/storage/databases-sync';
 import type { DatabaseView } from '@service-storage/generated/schemas/databaseView';
 import { getEntityGraphqlClient } from '@service-storage/graphql-soup';
 import { Button, Card, Tooltip } from '@ui';
-import { createMemo, createSignal, onCleanup, Show } from 'solid-js';
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  Match,
+  onCleanup,
+  Show,
+  Switch,
+} from 'solid-js';
+import { shareEntity } from '../access-requests/core/types';
 import { DatabaseEditorToolbar } from '../database/components/database-editor-toolbar';
 import { DatabaseTitle } from '../database/components/database-title';
 import { ViewSelect } from '../database/components/view-select';
@@ -24,6 +36,10 @@ import { databaseEntityMessage } from '../database/core/write-failure';
 import { createDatabaseUndo } from '../database/primitives/undo-controller';
 import type { DatabaseRecordsActions } from '../database/views/database-records-view';
 import { DatabaseGridSkeleton } from './component/DatabaseCardSkeleton';
+import {
+  DatabaseEmbedAccess,
+  DatabaseEmbedUnavailable,
+} from './component/DatabaseEmbedAccess';
 import { DatabaseGrid } from './component/DatabaseGrid';
 import { renameDatabase } from './queries/rename-database';
 import { toViewColumn } from './queries/table-rows';
@@ -31,7 +47,6 @@ import { toViewColumn } from './queries/table-rows';
 /** The Macro database editor hosted in markdown, without a nested app block. */
 export function DocumentDatabase(props: {
   databaseId: string;
-  name: string;
   params?: Record<string, string>;
   collapsed?: boolean;
   onToggle: () => void;
@@ -42,6 +57,26 @@ export function DocumentDatabase(props: {
     createSignal<DatabaseRecordsActions>();
   useDatabaseTableChangedSync(() => databaseId);
   const detail = useDatabaseDetailQuery(() => databaseId);
+  usePending('database.embed.detail', () => detail.isLoading);
+  const user = useOptionalUserContext();
+  const requestTarget = () => {
+    if (!user?.isAuthenticated() || !detail.isError) return;
+    if (
+      thrownResultErrorHasCode(detail.error, 'UNAUTHORIZED') ||
+      thrownResultErrorHasCode(detail.error, 'FORBIDDEN')
+    )
+      return shareEntity('database', databaseId);
+  };
+  const retry = () => fireAndForget(detail.refetch(), 'database-view');
+  let retriedAfterGrant = false;
+  createEffect(() => {
+    if (detail.isSuccess) retriedAfterGrant = false;
+  });
+  const retryAfterGrant = () => {
+    if (retriedAfterGrant) return;
+    retriedAfterGrant = true;
+    retry();
+  };
   const location = () => props.params ?? {};
   const [changedViews, setChangedViews] = createSignal<
     Record<string, DatabaseView>
@@ -57,7 +92,7 @@ export function DocumentDatabase(props: {
       (detail.data.grant === 'edit' || detail.data.grant === 'owner')
   );
   const name = () =>
-    detail.isSuccess ? detail.data.database.name : props.name;
+    detail.isSuccess ? detail.data.database.name : 'Database';
   const baseView = () => {
     const current = table();
     if (!current) return;
@@ -117,7 +152,7 @@ export function DocumentDatabase(props: {
     <Card
       variant="raised"
       role="region"
-      aria-label={`Database: ${name()}`}
+      aria-label={detail.isSuccess ? `Database: ${name()}` : 'Database'}
       contentEditable={false}
       data-lexical-interactive
       class="@container/database my-2 overflow-hidden"
@@ -167,9 +202,11 @@ export function DocumentDatabase(props: {
         <Show when={detail.isSuccess && !canEdit()}>
           <span class="text-xs text-ink-muted">Read only</span>
         </Show>
-        <Button variant="ghost" size="sm" onClick={() => open()}>
-          <ArrowSquareOut class="size-3.5" /> Open
-        </Button>
+        <Show when={detail.isSuccess}>
+          <Button variant="ghost" size="sm" onClick={() => open()}>
+            <ArrowSquareOut class="size-3.5" /> Open
+          </Button>
+        </Show>
         <Button variant="ghost" size="sm" onClick={props.onToggle}>
           {props.collapsed ? 'Expand' : 'Collapse'}
         </Button>
@@ -178,23 +215,20 @@ export function DocumentDatabase(props: {
         <Show
           when={detail.isSuccess}
           fallback={
-            <Show when={detail.isError} fallback={<DatabaseGridSkeleton />}>
-              <div class="px-3 py-5 text-sm text-ink-muted">
-                <p role="alert">
-                  This database is unavailable. It may have been deleted or you
-                  may not have access.
-                </p>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() =>
-                    fireAndForget(detail.refetch(), 'database-view')
-                  }
-                >
-                  Retry
-                </Button>
-              </div>
-            </Show>
+            <Switch fallback={<DatabaseGridSkeleton />}>
+              <Match when={requestTarget()}>
+                {(entity) => (
+                  <DatabaseEmbedAccess
+                    entity={entity()}
+                    onGranted={retryAfterGrant}
+                    onRetry={retry}
+                  />
+                )}
+              </Match>
+              <Match when={detail.isError}>
+                <DatabaseEmbedUnavailable onRetry={retry} />
+              </Match>
+            </Switch>
           }
         >
           <Show

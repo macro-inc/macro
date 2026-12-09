@@ -1,6 +1,7 @@
 import { fireAndForget } from '@core/util/fireAndForget';
 import { throwOnErr } from '@core/util/result';
 import { accessRequestsClient } from '@service-storage/access-requests';
+import type { AccessRequest } from '@service-storage/generated/schemas/accessRequest';
 import type { ShareEntity } from '@service-storage/generated/schemas/shareEntity';
 import { getGraphqlSoupClient } from '@service-storage/graphql-soup';
 import { useQueries, useQuery } from '@tanstack/solid-query';
@@ -8,6 +9,7 @@ import { ResultAsync } from 'neverthrow';
 import type { Accessor } from 'solid-js';
 import { revalidateActivityQueries } from '../activity/push-registry';
 import { readAgentSessionAgain } from '../agent-session/session';
+import { queryAccountSession } from '../auth/account-scope';
 import { callKeys } from '../call/keys';
 import { queryClient } from '../client';
 import { invalidateExternalChat } from '../external-chats';
@@ -78,6 +80,32 @@ function cancelRequestStateReads(entity: ShareEntity) {
 export async function invalidateAccessRequests(entity: ShareEntity) {
   await cancelRequestStateReads(entity);
   return queryClient.invalidateQueries({ queryKey: requestStateKey(entity) });
+}
+
+/** Publish an acknowledged submit before reconciling it with the server. */
+export async function acknowledgeAccessRequest(
+  entity: ShareEntity,
+  request: AccessRequest,
+  session: number
+) {
+  if (session !== queryAccountSession()) return;
+  await cancelRequestStateReads(entity);
+  if (session !== queryAccountSession()) return;
+  const key = accessRequestStateOptions(entity, true, 0, 'mount').queryKey;
+  queryClient.setQueryData<AccessRequestState>(key, (state) => {
+    if (
+      !state ||
+      state.accessLevel != null ||
+      state.canReview ||
+      (state.mine && state.mine.revision >= request.revision)
+    )
+      return state;
+    return { ...state, mine: request };
+  });
+  fireAndForget(
+    queryClient.invalidateQueries({ queryKey: requestStateKey(entity) }),
+    'access-requests'
+  );
 }
 /**
  * Someone asked for, withdrew or was refused access to `entity`

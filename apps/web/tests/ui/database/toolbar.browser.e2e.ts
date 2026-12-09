@@ -1,4 +1,6 @@
 import { expect, type Page, test } from '@playwright/test';
+import type { AccessRequest } from '../../../src/lib/service-clients/service-storage/generated/schemas/accessRequest';
+import type { DatabaseDetail } from '../../../src/lib/service-clients/service-storage/generated/schemas/databaseDetail';
 
 async function open(page: Page, query: string) {
   await page.goto(`/tests/ui/database/toolbar.html?${query}`);
@@ -268,4 +270,206 @@ test.describe('desktop database page', () => {
       Math.abs(views.y + views.height / 2 - (record.y + record.height / 2))
     ).toBeLessThan(2);
   });
+});
+
+const embedDatabaseId = '00000000-0000-4000-8000-000000000042';
+const embedDetail: DatabaseDetail = {
+  database: {
+    id: embedDatabaseId,
+    name: 'Private database',
+    owner_id: 'macro|owner@example.com',
+    created_at: '2026-01-01T00:00:00Z',
+    project_id: null,
+    trashed_at: null,
+  },
+  grant: 'view',
+  tables: [
+    {
+      table: {
+        database_id: embedDatabaseId,
+        id: '00000000-0000-4000-8000-000000000043',
+        name: 'Private table',
+        position: 'a0',
+        version: 0,
+      },
+      columns: [],
+      sql_name: '"Private database"."Private table"',
+      views: [],
+    },
+  ],
+};
+
+const embedDetailPath = `**/dss/databases/${embedDatabaseId}`;
+const embedAccessPath = `**/dss/entities/database/${embedDatabaseId}/access-requests`;
+const embedFixturePath = '/tests/ui/database/embed.html';
+
+for (const status of [401, 403]) {
+  test(`expanded database behind HTTP ${status} submits and reloads a single View request`, async ({
+    page,
+  }) => {
+    const firstState = Promise.withResolvers<void>();
+    const response = Promise.withResolvers<void>();
+    let failed = false;
+    let failState = false;
+    let mine: AccessRequest | null = null;
+    const submitted: unknown[] = [];
+    await page.route('**/jwt/refresh', (route) =>
+      route.fulfill({ status: 204 })
+    );
+    await page.route(embedDetailPath, (route) =>
+      route.fulfill({
+        status,
+        json: { message: 'Denied' },
+      })
+    );
+    await page.route(`${embedAccessPath}?offset=0`, async (route) => {
+      await firstState.promise;
+      if (failState) {
+        await route.fulfill({
+          status: 500,
+          json: { message: 'Offline' },
+        });
+        return;
+      }
+      await route.fulfill({
+        json: {
+          canReview: false,
+          accessLevel: null,
+          supportedLevels: ['view', 'edit'],
+          mine,
+          requests: [],
+          pendingCount: 0,
+        },
+      });
+    });
+    await page.route(`${embedAccessPath}/mine`, async (route) => {
+      submitted.push(route.request().postDataJSON());
+      if (!failed) {
+        failed = true;
+        await route.fulfill({
+          status: 403,
+          json: { message: 'Denied' },
+        });
+        return;
+      }
+      await response.promise;
+      mine = {
+        status: 'pending',
+        requestedLevel: 'view',
+        revision: 1,
+        id: 'request-id',
+        requesterId: 'macro|reader@example.com',
+        createdAt: '2026-01-01T00:00:00Z',
+        updatedAt: '2026-01-01T00:00:00Z',
+      };
+      failState = true;
+      await route.fulfill({ json: mine });
+    });
+
+    await Promise.all([
+      page.waitForRequest(`${embedAccessPath}?offset=0`),
+      page.goto(embedFixturePath, { waitUntil: 'domcontentloaded' }),
+    ]);
+    try {
+      await expect(page.getByLabel('Loading access request')).toBeVisible();
+      await expect(page.getByText('Private serialized title')).toHaveCount(0);
+    } finally {
+      firstState.resolve();
+    }
+    const card = page.getByRole('region', { name: 'Database', exact: true });
+    const request = card.getByRole('button', { name: 'Request access' });
+    await expect(request).toBeEnabled();
+    expect((await card.boundingBox())?.height).toBeLessThan(200);
+
+    await card.getByRole('button', { name: 'Collapse' }).click();
+    await expect(request).toHaveCount(0);
+    await expect(page.getByText('Private serialized title')).toHaveCount(0);
+    await card.getByRole('button', { name: 'Expand' }).click();
+    await request.click();
+    await expect(card.getByRole('alert')).toContainText(
+      'Could not update access'
+    );
+    await card.getByRole('button', { name: 'Retry' }).click();
+    await request.click();
+    try {
+      await expect(
+        card.getByRole('button', { name: 'Requesting access…' })
+      ).toBeDisabled();
+    } finally {
+      response.resolve();
+    }
+    await expect(card.getByText('Access requested')).toBeVisible();
+    await expect(card.getByRole('alert')).toContainText(
+      'Could not load access requests'
+    );
+    await expect(request).toHaveCount(0);
+    expect(submitted).toEqual([
+      { requestedLevel: 'view' },
+      { requestedLevel: 'view' },
+    ]);
+
+    failState = false;
+    await page.reload();
+    await expect(card.getByText('Access requested')).toBeVisible();
+    await expect(request).toHaveCount(0);
+    expect(submitted).toHaveLength(2);
+  });
+}
+
+test('expanded database hides cached data on refusal and reloads a newly granted database', async ({
+  page,
+}) => {
+  let allowed = true;
+  let granted = false;
+  let stateReads = 0;
+  await page.route(`${embedDetailPath}/awareness`, (route) =>
+    route.fulfill({ status: 204 })
+  );
+  await page.route(embedDetailPath, (route) => {
+    if (!allowed && !granted)
+      return route.fulfill({
+        status: 403,
+        json: { message: 'Denied' },
+      });
+    return route.fulfill({ json: embedDetail });
+  });
+  await page.route(`${embedAccessPath}?offset=0`, (route) => {
+    stateReads += 1;
+    return route.fulfill({
+      status: granted ? 200 : 500,
+      json: {
+        accessLevel: granted ? 'view' : null,
+        canReview: false,
+        supportedLevels: ['view', 'edit'],
+        requests: [],
+        pendingCount: 0,
+      },
+    });
+  });
+  await page.goto(embedFixturePath);
+  const loaded = page.getByRole('region', {
+    name: 'Database: Private database',
+  });
+  await expect(
+    loaded.getByRole('button', { name: 'Database table' })
+  ).toHaveText('Private table');
+  expect(stateReads).toBe(0);
+
+  allowed = false;
+  await page.getByRole('button', { name: 'Refresh database' }).click();
+  const denied = page.getByRole('region', { name: 'Database', exact: true });
+  await expect(denied.getByRole('alert')).toContainText(
+    'Could not load access requests'
+  );
+  await expect(loaded).toHaveCount(0);
+  await expect(page.getByText('Private table')).toHaveCount(0);
+  await expect(
+    denied.getByRole('button', { name: 'Request access' })
+  ).toHaveCount(0);
+
+  granted = true;
+  await denied.getByRole('button', { name: 'Retry' }).click();
+  await expect(
+    loaded.getByRole('button', { name: 'Database table' })
+  ).toHaveText('Private table');
 });

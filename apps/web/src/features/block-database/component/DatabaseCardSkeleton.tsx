@@ -16,22 +16,19 @@ export function DatabaseGridSkeleton() {
  * An embedded database before its code loads, drawn like `DocumentDatabase`'s
  * card so the document does not move when it arrives.
  */
-export function DatabaseCardSkeleton(props: {
-  name: string;
-  collapsed?: boolean;
-}) {
+export function DatabaseCardSkeleton(props: { collapsed?: boolean }) {
   return (
     <Card
       variant="raised"
       role="region"
-      aria-label={`Database: ${props.name}`}
+      aria-label="Database"
       class="my-2 overflow-hidden"
     >
       <Skeleton.Root label="Loading database">
         <div class="flex min-w-0 items-center gap-2 px-3 py-2">
           <Skeleton.Box radius="sm" class="size-4" />
           <span class="min-w-0 flex-1 truncate text-sm font-semibold">
-            {props.name}
+            Database
           </span>
           <Skeleton.Box class="h-7 w-16" />
           <Skeleton.Box class="h-7 w-20" />

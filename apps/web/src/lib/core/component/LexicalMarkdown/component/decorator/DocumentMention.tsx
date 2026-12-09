@@ -39,7 +39,7 @@ import { formatDate } from '@core/util/date';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { matches } from '@core/util/match';
 import { openInNewSplitForMention } from '@core/util/openInNewSplit';
-import { ThrownResultError } from '@core/util/result';
+import { ThrownResultError, thrownResultErrorHasCode } from '@core/util/result';
 import { useNativeSplitNavigationHandler } from '@core/util/useSplitNavigationHandler';
 import ArrowsOut from '@icon/system/regular/arrows-out-simple.svg';
 import EyeSlashDuo from '@icon/system/regular/eye-slash.svg';
@@ -811,7 +811,21 @@ function DatabaseMention(props: DocumentMentionProps) {
     );
   const detail = useDatabaseDetailQuery(() => props.documentId);
   const name = () =>
-    detail.isSuccess ? detail.data.database.name : props.documentName;
+    detail.isSuccess ? detail.data.database.name : 'Database';
+  const unavailable = (): PreviewItemNoAccess['access'] | undefined => {
+    if (!detail.isError) return;
+    const error = detail.error;
+    if (
+      thrownResultErrorHasCode(error, 'UNAUTHORIZED') ||
+      thrownResultErrorHasCode(error, 'FORBIDDEN')
+    )
+      return 'no_access';
+    if (
+      thrownResultErrorHasCode(error, 'NOT_FOUND') ||
+      thrownResultErrorHasCode(error, 'GONE')
+    )
+      return 'does_not_exist';
+  };
   const expand = (event: MouseEvent) => {
     event.preventDefault();
     event.stopPropagation();
@@ -822,10 +836,10 @@ function DatabaseMention(props: DocumentMentionProps) {
     });
   };
   return (
-    <Show
-      when={detailUnavailable(detail)}
-      fallback={
-        <span class="inline-flex items-baseline gap-1">
+    <span class="inline-flex items-baseline gap-1">
+      <Show
+        when={unavailable()}
+        fallback={
           <EntityMentionLink
             documentId={props.documentId}
             blockName="database"
@@ -850,34 +864,40 @@ function DatabaseMention(props: DocumentMentionProps) {
               if (result && result.status !== 'unavailable') props.onOpened?.();
             }}
           />
-          <Show when={editable() && wrapper?.isInteractable()}>
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              aria-label="Expand database"
-              tooltip="Expand database"
-              on:mousedown={(event) => event.preventDefault()}
-              on:click={expand}
-            >
-              <ArrowsOut class="size-3.5" />
-            </Button>
-          </Show>
-        </span>
-      }
-    >
-      {(access) => (
-        <UnavailableMention
-          access={access()}
-          collapsed={props.collapsed}
-          documentInfo={{
-            id: props.documentId,
-            type: 'database',
-            params: props.blockParams ?? {},
-            isOpenable: true,
-          }}
-        />
-      )}
-    </Show>
+        }
+      >
+        {(access) => (
+          <UnavailableMention
+            access={access()}
+            collapsed={props.collapsed}
+            documentInfo={{
+              id: props.documentId,
+              type: 'database',
+              params: props.blockParams ?? {},
+              isOpenable: true,
+            }}
+          />
+        )}
+      </Show>
+      <Show
+        when={
+          editable() &&
+          wrapper?.isInteractable() &&
+          unavailable() !== 'does_not_exist'
+        }
+      >
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          aria-label="Expand database"
+          tooltip="Expand database"
+          on:mousedown={(event) => event.preventDefault()}
+          on:click={expand}
+        >
+          <ArrowsOut class="size-3.5" />
+        </Button>
+      </Show>
+    </span>
   );
 }
 
@@ -1034,7 +1054,7 @@ function MentionNameSkeleton() {
   );
 }
 
-/** Lightweight mention display that skips all backend fetches. Uses only the stored name. */
+/** Lightweight mention display that skips all backend fetches. */
 export function DocumentMentionStatic(props: DocumentMentionProps) {
   if (props.blockName === 'skill') {
     return (
@@ -1046,6 +1066,8 @@ export function DocumentMentionStatic(props: DocumentMentionProps) {
       />
     );
   }
+  const name = () =>
+    props.blockName === 'database' ? 'Database' : props.documentName;
   return (
     <MentionContainer
       icon={
@@ -1065,9 +1087,9 @@ export function DocumentMentionStatic(props: DocumentMentionProps) {
           data-document-mention="true"
           data-document-id={props.documentId}
           data-block-name={props.blockName}
-          data-document-name={props.documentName}
+          data-document-name={name()}
         >
-          <Show when={props.documentName} fallback={<MentionNameSkeleton />}>
+          <Show when={name()} fallback={<MentionNameSkeleton />}>
             {(name) => name().replaceAll('\n', ' ').trim()}
           </Show>
           <MentionAccessories

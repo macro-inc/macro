@@ -18,10 +18,15 @@ export { RequestAccessView } from './views/RequestAccessView';
 /** Production adapter composition for the common Share dialog. */
 export function useShareRequests(
   entity: Accessor<ShareEntity | undefined>,
-  open: Accessor<boolean>
+  open: Accessor<boolean>,
+  options?: { readDirectGrants?: boolean }
 ) {
   const authenticated = useIsAuthenticated();
-  return createSharingSource(entity, () => !!authenticated() && open());
+  return createSharingSource(
+    entity,
+    () => !!authenticated() && open(),
+    options
+  );
 }
 export function AccessRequestError(props: { source: SharingSource }) {
   return (
