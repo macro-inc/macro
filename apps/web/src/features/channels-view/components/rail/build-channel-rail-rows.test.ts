@@ -9,6 +9,8 @@ import {
   buildChannelSectionRows as buildSectionedChannelRows,
   buildChannelRailRows as buildSectionedRailRows,
   groupChannelRailSections,
+  keepUnchangedRows,
+  keepUnchangedSections,
   orderChannelRailSections,
 } from './next/build-channel-rail-rows';
 
@@ -694,4 +696,55 @@ it('keeps section membership and navigation together after reordering with stale
     'direct_messages',
     'channels',
   ]);
+});
+
+it('keeps unchanged rows and sections across rebuilds, so only changed ones rerun', () => {
+  const expanded = {
+    favorites: true,
+    direct_messages: true,
+    team_channels: true,
+    channels: true,
+  };
+  const build = (privateName: string) =>
+    buildSectionedRailRows(
+      'browse',
+      expanded,
+      {
+        favorites: [],
+        direct_messages: [],
+        // Each rebuild reads new copies of the same records.
+        team_channels: [{ ...deals }],
+        channels: [channel('private', privateName, 'private')],
+        recents: [],
+        threads: [],
+      },
+      [],
+      {
+        order: [],
+        preferences: {},
+        channelById: (id) => byId.get(id),
+        unreadChannelIds: new Set(),
+        referenceStatuses: {},
+      }
+    );
+  const rows = build('Private');
+  const sections = groupChannelRailSections(rows);
+
+  const same = keepUnchangedRows(rows, build('Private'));
+  expect(same).toBe(rows);
+  expect(keepUnchangedSections(sections, groupChannelRailSections(same))).toBe(
+    sections
+  );
+
+  const renamed = keepUnchangedRows(rows, build('Renamed'));
+  expect(renamed).not.toBe(rows);
+  const changed = renamed.filter((row, index) => row !== rows[index]);
+  expect(changed.map((row) => row.id)).toEqual(['channel:private']);
+  const regrouped = keepUnchangedSections(
+    sections,
+    groupChannelRailSections(renamed)
+  );
+  expect(regrouped).not.toBe(sections);
+  expect(regrouped.get('team_channels')).toBe(sections.get('team_channels'));
+  expect(regrouped.get('channels')).not.toBe(sections.get('channels'));
 });

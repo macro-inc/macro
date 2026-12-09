@@ -5,6 +5,7 @@ import {
 } from '@app/features/next-soup/filters/filter-store';
 import { useFlow, usePending } from '@app/observability/flow';
 import { useUserId } from '@core/context/user';
+import { keepEqualItems } from '@core/util/compareUtils';
 import { fireAndForget } from '@core/util/fireAndForget';
 import {
   type ChannelEntity,
@@ -369,7 +370,14 @@ function useChannelsDataSource(
     },
     { account: undefined, items: [], source: 'none' }
   );
-  const items = () => snapshot().items;
+  // The snapshot is rebuilt whenever the query or the local pool changes,
+  // usually with the same channels, and the list and cache paths build equal
+  // copies of a channel with different identities. Keep the previous list
+  // and records then, so the rail does not rebuild rows for nothing.
+  const items = createMemo<readonly ChannelEntity[]>(
+    (previous) => keepEqualItems(previous, snapshot().items),
+    []
+  );
   const flow = useFlow();
   let recordedDisplay = false;
   createEffect(

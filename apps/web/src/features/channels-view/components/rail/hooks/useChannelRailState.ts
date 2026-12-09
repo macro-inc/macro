@@ -1,4 +1,5 @@
 import { useGlobalNotificationSource } from '@components/app/GlobalAppState';
+import { deepEqual } from '@core/util/compareUtils';
 import { fireAndForget } from '@core/util/fireAndForget';
 import {
   isMentionsOnlyItem,
@@ -29,15 +30,35 @@ const LOAD_MORE_THRESHOLD = 300;
  */
 function mutedBySections(
   rail: ReturnType<typeof useChannelsRail>,
-  channelId: string
+  channelId: string,
+  record: { channelType: string } | undefined
 ): boolean {
   const settings = rail.channelNotifications;
   if (!settings.enabled()) return false;
   // Until its record resolves, the channel's built-in section is unknown,
   // and its other sections alone could read as all muted.
-  const channel = rail.channelById(channelId);
-  if (!channel) return false;
-  return settings.channel(channelId, channel.channelType).mutedBySections;
+  if (!record) return false;
+  return settings.channel(channelId, record.channelType).mutedBySections;
+}
+
+/**
+ * The channel's type once its record resolves, read only for channel
+ * Notification Settings. Records change with every message; the row's state
+ * reads only the type, so it reruns when that does.
+ */
+function useChannelRecordType(
+  rail: ReturnType<typeof useChannelsRail>,
+  channelId: Accessor<string>
+) {
+  return createMemo(
+    () => {
+      if (!rail.channelNotifications.enabled()) return undefined;
+      const channel = rail.channelById(channelId());
+      return channel ? { channelType: channel.channelType } : undefined;
+    },
+    undefined,
+    { equals: deepEqual }
+  );
 }
 
 export function useChannelRailItemState(
@@ -47,73 +68,85 @@ export function useChannelRailItemState(
 ) {
   const rail = useChannelsRail();
   const notificationSource = useGlobalNotificationSource();
+  const record = useChannelRecordType(rail, channelId);
 
-  return createMemo(() => {
-    const id = channelId();
-    const rowId = rowKey();
+  // Rerun on every live update; a row's own state rarely changes, so keep the
+  // previous state then and leave the row's bindings alone.
+  return createMemo(
+    () => {
+      const id = channelId();
+      const rowId = rowKey();
 
-    return {
-      domId: domIdForRow(rail.railId, rowId),
-      selected:
-        rail.tab() === 'threads'
-          ? rail.threadsChannelId() === id
-          : rail.selectedChannel()?.id === id,
-      focused: rail.list.focus.key() === rowId,
-      muted:
-        isMutedItem(notificationSource.mutedEntities(), {
-          item_id: id,
-          item_type: 'channel',
-        }) || mutedBySections(rail, id),
-      mentionsOnly:
-        !rail.channelNotifications.enabled() &&
-        isMentionsOnlyItem(notificationSource.mutedEntities(), {
-          item_id: id,
-          item_type: 'channel',
-        }),
-      unread: rail.channelActivity.unreadChannelIds().has(id),
-      mentions: rail.channelActivity.mentionCount(id),
-      callStatus: rail.channelActivity.callStatuses().get(id),
-      incomingCallId: rail.channelActivity.incomingCallIds().get(id),
-    };
-  });
+      return {
+        domId: domIdForRow(rail.railId, rowId),
+        selected:
+          rail.tab() === 'threads'
+            ? rail.threadsChannelId() === id
+            : rail.selectedChannel()?.id === id,
+        focused: rail.list.focus.key() === rowId,
+        muted:
+          isMutedItem(notificationSource.mutedEntities(), {
+            item_id: id,
+            item_type: 'channel',
+          }) || mutedBySections(rail, id, record()),
+        mentionsOnly:
+          !rail.channelNotifications.enabled() &&
+          isMentionsOnlyItem(notificationSource.mutedEntities(), {
+            item_id: id,
+            item_type: 'channel',
+          }),
+        unread: rail.channelActivity.unreadChannelIds().has(id),
+        mentions: rail.channelActivity.mentionCount(id),
+        callStatus: rail.channelActivity.callStatuses().get(id),
+        incomingCallId: rail.channelActivity.incomingCallIds().get(id),
+      };
+    },
+    undefined,
+    { equals: deepEqual }
+  );
 }
 
 export function useChannelRailFavoriteItemState(favorite: Accessor<Favorite>) {
   const rail = useChannelsRail();
   const notificationSource = useGlobalNotificationSource();
+  const record = useChannelRecordType(rail, () => favorite().entityId);
 
-  return createMemo(() => {
-    const current = favorite();
-    const rowId = rowKeyForFavorite(current);
-    const muteItem = muteItemForRef({
-      id: current.entityId,
-      type: current.entityType,
-    });
+  return createMemo(
+    () => {
+      const current = favorite();
+      const rowId = rowKeyForFavorite(current);
+      const muteItem = muteItemForRef({
+        id: current.entityId,
+        type: current.entityType,
+      });
 
-    return {
-      domId: domIdForRow(rail.railId, rowId),
-      selected:
-        current.entityType === 'channel' &&
-        rail.selectedChannel()?.id === current.entityId,
-      focused: rail.list.focus.key() === rowId,
-      muted:
-        (muteItem !== undefined &&
-          isMutedItem(notificationSource.mutedEntities(), muteItem)) ||
-        (current.entityType === 'channel' &&
-          mutedBySections(rail, current.entityId)),
-      mentionsOnly:
-        !rail.channelNotifications.enabled() &&
-        muteItem !== undefined &&
-        isMentionsOnlyItem(notificationSource.mutedEntities(), muteItem),
-      unread:
-        current.entityType === 'channel' &&
-        rail.channelActivity.unreadChannelIds().has(current.entityId),
-      mentions:
-        current.entityType === 'channel'
-          ? rail.channelActivity.mentionCount(current.entityId)
-          : 0,
-    };
-  });
+      return {
+        domId: domIdForRow(rail.railId, rowId),
+        selected:
+          current.entityType === 'channel' &&
+          rail.selectedChannel()?.id === current.entityId,
+        focused: rail.list.focus.key() === rowId,
+        muted:
+          (muteItem !== undefined &&
+            isMutedItem(notificationSource.mutedEntities(), muteItem)) ||
+          (current.entityType === 'channel' &&
+            mutedBySections(rail, current.entityId, record())),
+        mentionsOnly:
+          !rail.channelNotifications.enabled() &&
+          muteItem !== undefined &&
+          isMentionsOnlyItem(notificationSource.mutedEntities(), muteItem),
+        unread:
+          current.entityType === 'channel' &&
+          rail.channelActivity.unreadChannelIds().has(current.entityId),
+        mentions:
+          current.entityType === 'channel'
+            ? rail.channelActivity.mentionCount(current.entityId)
+            : 0,
+      };
+    },
+    undefined,
+    { equals: deepEqual }
+  );
 }
 
 export function useChannelRailFavoritesState() {
@@ -270,19 +303,23 @@ export function useChannelRailSectionState(group: Accessor<ChannelsGroup>) {
 export function useChannelRailLabelState(label: Accessor<ChannelLabel>) {
   const rail = useChannelsRail();
 
-  return createMemo(() => {
-    const current = label();
-    const rowId = rowKeyForLabel(current.id);
-    const focusedRow = rail.list.focus.item();
+  return createMemo(
+    () => {
+      const current = label();
+      const rowId = rowKeyForLabel(current.id);
+      const focusedRow = rail.list.focus.item();
 
-    return {
-      domId: domIdForRow(rail.railId, rowId),
-      open: rail.isLabelOpen(current.id),
-      focused: rail.list.focus.key() === rowId,
-      containsFocus:
-        focusedRow?.kind === 'conversation' &&
-        focusedRow.labelId === current.id,
-      unreadCount: rail.labelUnreadCount(current),
-    };
-  });
+      return {
+        domId: domIdForRow(rail.railId, rowId),
+        open: rail.isLabelOpen(current.id),
+        focused: rail.list.focus.key() === rowId,
+        containsFocus:
+          focusedRow?.kind === 'conversation' &&
+          focusedRow.labelId === current.id,
+        unreadCount: rail.labelUnreadCount(current),
+      };
+    },
+    undefined,
+    { equals: deepEqual }
+  );
 }

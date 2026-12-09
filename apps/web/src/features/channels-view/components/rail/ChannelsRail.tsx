@@ -36,8 +36,10 @@ import { enableChannelTags } from '@core/constant/featureFlags';
 import { useChannelDirectory } from '@core/context/channels';
 import { useUserId } from '@core/context/user';
 import { createHotkeyGroup, registerHotkey } from '@core/hotkey/hotkeys';
+import { arrayEquals, deepEqual, setEquals } from '@core/util/compareUtils';
 import { thrownResultErrorHasCode } from '@core/util/result';
 import type { ChannelEntity, WithNotification } from '@entity';
+import { Telemetry } from '@macro-inc/observability';
 import { createChannelNotificationSettings } from '@notifications/primitives/create-channel-notification-settings';
 import { hydrateChannelNotificationSelection } from '@queries/channel/notification-selection';
 import { fetchChannelSelectionById } from '@queries/channel/selection-by-id';
@@ -116,6 +118,7 @@ import {
   buildChannelSectionRows,
   getChannelRailPaginationScope,
   groupChannelRailSections,
+  keepUnchangedRows,
 } from './next/build-channel-rail-rows';
 import { useCollapsedUnreadChannels } from './next/collapsed-unread-channels';
 import { ExpandedChannelsRail as NextChannelsRail } from './next/ExpandedChannelsRail';
@@ -382,14 +385,17 @@ export function ChannelsRail(props: ChannelsRailProps) {
 
   const channelCalls = useChannelCalls();
 
-  const channels = createMemo(() =>
-    deduplicateChannels([
-      props.sources.team_channels.items(),
-      props.sources.channels.items(),
-      props.sources.direct_messages.items(),
-      props.sources.recents.items(),
-      props.sources.search.items(),
-    ])
+  const channels = createMemo(
+    () =>
+      deduplicateChannels([
+        props.sources.team_channels.items(),
+        props.sources.channels.items(),
+        props.sources.direct_messages.items(),
+        props.sources.recents.items(),
+        props.sources.search.items(),
+      ]),
+    undefined,
+    { equals: arrayEquals }
   );
 
   const searchResults = () => props.sources.search.items();
@@ -404,25 +410,32 @@ export function ChannelsRail(props: ChannelsRailProps) {
   );
   const sharedLabels = () =>
     !labelsQuery.isPending && Boolean(labelsQuery.data?.teamId);
-  const labels = createMemo<readonly ChannelLabel[]>(() => {
-    if (!channelTagsEnabled()) return [];
-    if (!sectionsEnabled()) {
-      return !labelsQuery.isPending
-        ? resolveChannelLabelMemberships(
-            labelsQuery.data?.labels ?? [],
-            channels()
-          )
+  const labels = createMemo<readonly ChannelLabel[]>(
+    () => {
+      if (!channelTagsEnabled()) return [];
+      if (!sectionsEnabled()) {
+        return !labelsQuery.isPending
+          ? resolveChannelLabelMemberships(
+              labelsQuery.data?.labels ?? [],
+              channels()
+            )
+          : [];
+      }
+      const shared =
+        !labelsQuery.isPending && labelsQuery.data?.teamId
+          ? labelsQuery.data.labels
+          : [];
+      const personal = !personalLabelsQuery.isPending
+        ? (personalLabelsQuery.data?.labels ?? [])
         : [];
-    }
-    const shared =
-      !labelsQuery.isPending && labelsQuery.data?.teamId
-        ? labelsQuery.data.labels
-        : [];
-    const personal = !personalLabelsQuery.isPending
-      ? (personalLabelsQuery.data?.labels ?? [])
-      : [];
-    return resolveChannelLabelMemberships([...shared, ...personal], channels());
-  });
+      return resolveChannelLabelMemberships(
+        [...shared, ...personal],
+        channels()
+      );
+    },
+    [],
+    { equals: deepEqual }
+  );
   const labelsAvailable = () =>
     channelTagsEnabled() &&
     !labelsQuery.isPending &&
@@ -455,10 +468,13 @@ export function ChannelsRail(props: ChannelsRailProps) {
   };
 
   const favorites = createMemo(() => favoritesData()?.favorites ?? []);
-  const favoriteChannelIds = createMemo(() =>
-    favorites()
-      .filter((favorite) => favorite.entityType === 'channel')
-      .map((favorite) => favorite.entityId)
+  const favoriteChannelIds = createMemo(
+    () =>
+      favorites()
+        .filter((favorite) => favorite.entityType === 'channel')
+        .map((favorite) => favorite.entityId),
+    undefined,
+    { equals: arrayEquals }
   );
 
   // Sections and favorites can reference a whole team's channels. Joined ones
@@ -543,7 +559,11 @@ export function ChannelsRail(props: ChannelsRailProps) {
     builtInSectionCollapsed() ? unreadChannels() : [];
   const loadedChannelIds = createMemo(
     () =>
-      new Set([...channels(), ...unreadChannels()].map((channel) => channel.id))
+      new Set(
+        [...channels(), ...unreadChannels()].map((channel) => channel.id)
+      ),
+    undefined,
+    { equals: setEquals }
   );
 
   const [sectionRanges, setSectionRanges] = createStore<
@@ -601,46 +621,67 @@ export function ChannelsRail(props: ChannelsRailProps) {
     },
     new Map()
   );
-  const retainedChannels = createMemo(() => {
-    const pool = poolById();
-    return referenceWindow
-      .retained()
-      .filter((channel) => !pool.has(channel.id));
-  });
+  const retainedChannels = createMemo(
+    () => {
+      const pool = poolById();
+      return referenceWindow
+        .retained()
+        .filter((channel) => !pool.has(channel.id));
+    },
+    undefined,
+    { equals: arrayEquals }
+  );
   // Only a label puts a fetched channel in the channel-section lists.
-  const labelledChannels = createMemo<ChannelEntity[]>(() => {
-    if (!channelTagsEnabled()) return [];
-    const labelled = new Set(labels().flatMap((label) => label.channelIds));
-    return deduplicateChannels([
-      referenceWindow.channels(),
-      unreadChannels(),
-    ]).filter((channel) => labelled.has(channel.id));
-  });
+  const labelledChannels = createMemo<ChannelEntity[]>(
+    () => {
+      if (!channelTagsEnabled()) return [];
+      const labelled = new Set(labels().flatMap((label) => label.channelIds));
+      return deduplicateChannels([
+        referenceWindow.channels(),
+        unreadChannels(),
+      ]).filter((channel) => labelled.has(channel.id));
+    },
+    [],
+    { equals: arrayEquals }
+  );
 
-  const allChannels = createMemo(() =>
-    deduplicateChannels([channels(), labelledChannels(), collapsedUnread()])
+  const allChannels = createMemo(
+    () =>
+      deduplicateChannels([channels(), labelledChannels(), collapsedUnread()]),
+    undefined,
+    { equals: arrayEquals }
   );
   // Every channel a row can show: loaded records first, then pool stand-ins.
-  const membersById = createMemo(() => {
-    const members = new Map<string, ChannelEntity>();
-    for (const channel of [
-      ...allChannels(),
-      ...referenceWindow.channels(),
-      ...unreadChannels(),
-    ]) {
-      if (!members.has(channel.id)) members.set(channel.id, channel);
+  const membersById = createMemo(
+    () => {
+      const members = new Map<string, ChannelEntity>();
+      for (const channel of [
+        ...allChannels(),
+        ...referenceWindow.channels(),
+        ...unreadChannels(),
+      ]) {
+        if (!members.has(channel.id)) members.set(channel.id, channel);
+      }
+      for (const [id, channel] of poolById()) {
+        if (!members.has(id)) members.set(id, channel);
+      }
+      for (const [id, channel] of discoveredChannels()) {
+        if (!members.has(id)) members.set(id, channel);
+      }
+      for (const channel of retainedChannels()) {
+        if (!members.has(channel.id)) members.set(channel.id, channel);
+      }
+      return members;
+      // Its inputs change on every live update and lookup; most leave every
+      // record as it was, and then rows and sections need not be rebuilt.
+    },
+    undefined,
+    {
+      equals: (previous, next) =>
+        previous.size === next.size &&
+        [...next].every(([id, channel]) => previous.get(id) === channel),
     }
-    for (const [id, channel] of poolById()) {
-      if (!members.has(id)) members.set(id, channel);
-    }
-    for (const [id, channel] of discoveredChannels()) {
-      if (!members.has(id)) members.set(id, channel);
-    }
-    for (const channel of retainedChannels()) {
-      if (!members.has(channel.id)) members.set(channel.id, channel);
-    }
-    return members;
-  });
+  );
   const channelById = (channelId: string) => membersById().get(channelId);
 
   /**
@@ -712,13 +753,19 @@ export function ChannelsRail(props: ChannelsRailProps) {
     return slices;
   }
 
-  const favoriteChannels = createMemo(() =>
-    favoriteChannelIds().flatMap((id) => channelById(id) ?? [])
+  const favoriteChannels = createMemo(
+    () => favoriteChannelIds().flatMap((id) => channelById(id) ?? []),
+    undefined,
+    { equals: arrayEquals }
   );
-  const activityChannels = createMemo(() => {
-    if (!sectionsEnabled()) return allChannels();
-    return deduplicateChannels([allChannels(), favoriteChannels()]);
-  });
+  const activityChannels = createMemo(
+    () => {
+      if (!sectionsEnabled()) return allChannels();
+      return deduplicateChannels([allChannels(), favoriteChannels()]);
+    },
+    undefined,
+    { equals: arrayEquals }
+  );
   const channelActivity = useChannelRailActivity(
     activityChannels,
     channelCalls,
@@ -780,20 +827,24 @@ export function ChannelsRail(props: ChannelsRailProps) {
     setDiscoveryExtensions(labelId, (extensions) => (extensions ?? 0) + 1);
   };
 
-  const channelSectionRows = createMemo(() => {
-    const build = sectionsEnabled()
-      ? buildChannelSectionRows
-      : buildOriginalChannelSectionRows;
-    return build({
-      labels: labels(),
-      channels: deduplicateChannels([
-        props.sources.team_channels.items(),
-        labelledChannels(),
-      ]),
-      channelsById: membersById(),
-      isLabelOpen: sectionsEnabled() ? () => true : isLabelOpen,
-    });
-  });
+  const channelSectionRows = createMemo(
+    () => {
+      const build = sectionsEnabled()
+        ? buildChannelSectionRows
+        : buildOriginalChannelSectionRows;
+      return build({
+        labels: labels(),
+        channels: deduplicateChannels([
+          props.sources.team_channels.items(),
+          labelledChannels(),
+        ]),
+        channelsById: membersById(),
+        isLabelOpen: sectionsEnabled() ? () => true : isLabelOpen,
+      });
+    },
+    undefined,
+    { equals: deepEqual }
+  );
 
   const labelUnreadCount = (label: ChannelLabel) => {
     const unread = channelActivity.unreadChannelIds();
@@ -802,38 +853,43 @@ export function ChannelsRail(props: ChannelsRailProps) {
     ).length;
   };
 
-  const referenceStatuses = createMemo(() => {
-    const statuses: Partial<Record<ChannelSectionKey, ChannelReferenceStatus>> =
-      {};
-    if (!sectionsEnabled()) return statuses;
-    const pending = referenceWindow.pendingIds();
-    const failed = referenceWindow.failedIds();
-    const unavailable = referenceWindow.unavailableIds();
-    const members = membersById();
-    const statusFor = (ids: readonly string[]) => {
-      const missing = ids.filter((id) => !members.has(id));
-      if (missing.some((id) => failed.has(id))) return 'error';
-      if (missing.some((id) => pending.has(id) || !unavailable.has(id)))
-        return 'loading';
-    };
-    if (state.expandedGroups.favorites) {
-      // Favorite records already render their rows. Metadata enrichment cannot
-      // promise another visible row, especially under the Unread-only filter.
-      const status = statusFor(favoriteChannelIds());
-      if (status === 'error') statuses.favorites = status;
-    }
-    // An open section with members nobody has looked up yet ends in a loading
-    // row; while that row is on screen, the window looks up the next ones.
-    // After a run of misses it ends in Load more instead.
-    for (const label of labels()) {
-      const next = labelDiscoveryStatus(label);
-      if (!next || next.kind === 'done') continue;
-      const key: ChannelSectionKey = `label:${label.id}`;
-      if (next.kind === 'paused') statuses[key] = 'more';
-      else statuses[key] = statusFor(next.ids);
-    }
-    return statuses;
-  });
+  const referenceStatuses = createMemo(
+    () => {
+      const statuses: Partial<
+        Record<ChannelSectionKey, ChannelReferenceStatus>
+      > = {};
+      if (!sectionsEnabled()) return statuses;
+      const pending = referenceWindow.pendingIds();
+      const failed = referenceWindow.failedIds();
+      const unavailable = referenceWindow.unavailableIds();
+      const members = membersById();
+      const statusFor = (ids: readonly string[]) => {
+        const missing = ids.filter((id) => !members.has(id));
+        if (missing.some((id) => failed.has(id))) return 'error';
+        if (missing.some((id) => pending.has(id) || !unavailable.has(id)))
+          return 'loading';
+      };
+      if (state.expandedGroups.favorites) {
+        // Favorite records already render their rows. Metadata enrichment cannot
+        // promise another visible row, especially under the Unread-only filter.
+        const status = statusFor(favoriteChannelIds());
+        if (status === 'error') statuses.favorites = status;
+      }
+      // An open section with members nobody has looked up yet ends in a loading
+      // row; while that row is on screen, the window looks up the next ones.
+      // After a run of misses it ends in Load more instead.
+      for (const label of labels()) {
+        const next = labelDiscoveryStatus(label);
+        if (!next || next.kind === 'done') continue;
+        const key: ChannelSectionKey = `label:${label.id}`;
+        if (next.kind === 'paused') statuses[key] = 'more';
+        else statuses[key] = statusFor(next.ids);
+      }
+      return statuses;
+    },
+    undefined,
+    { equals: deepEqual }
+  );
 
   const unreadForCollapsedGroup = (
     group: 'team_channels' | 'channels' | 'direct_messages'
@@ -848,7 +904,7 @@ export function ChannelsRail(props: ChannelsRailProps) {
     return collapsedUnread();
   };
 
-  const visibleRows = createMemo(() => {
+  const buildVisibleRows = (): ChannelRailRow[] => {
     if (props.searchOpen) {
       return searchResults().map(
         (channel, localIndex): ChannelRailRow => ({
@@ -915,7 +971,33 @@ export function ChannelsRail(props: ChannelsRailProps) {
         referenceStatuses: referenceStatuses(),
       }
     );
-  });
+  };
+  // Live updates rebuild the rows outside any load, so each rebuild records
+  // a span with how many rows it made anew.
+  const visibleRows = createMemo<readonly ChannelRailRow[]>((previous) => {
+    const span = Telemetry.span('channels.sidebar.build_rows', {
+      sampling: 'perf',
+    });
+    try {
+      const rows = keepUnchangedRows(previous, buildVisibleRows());
+      span.setAttr('channels.sidebar.rows', rows.length);
+      if (rows === previous) {
+        span.setAttr('channels.sidebar.rows_changed', 0);
+      } else {
+        const kept = new Set(previous);
+        span.setAttr(
+          'channels.sidebar.rows_changed',
+          rows.filter((row) => !kept.has(row)).length
+        );
+      }
+      return rows;
+    } catch (error) {
+      span.error(error);
+      throw error;
+    } finally {
+      span.end();
+    }
+  }, []);
 
   const initialSelectedChannelId = selectedChannel()?.id;
   const list = withSplitPanelOwner(listOwnedSlotName('controller'), () =>
@@ -1498,6 +1580,8 @@ export function ChannelsRail(props: ChannelsRailProps) {
     favorites,
     dialogOwner: labelDialogOwner,
   });
+  // Each row's notification view reads this; build it once per change.
+  const favoriteChannelIdSet = createMemo(() => new Set(favoriteChannelIds()));
   const channelNotifications = createChannelNotificationSettings({
     labels,
     resolveConflictChannels: true,
@@ -1508,12 +1592,7 @@ export function ChannelsRail(props: ChannelsRailProps) {
       directory.complete()
         ? directory.channels()
         : directory.readComplete(signal),
-    favoriteChannelIds: () =>
-      new Set(
-        favorites()
-          .filter((favorite) => favorite.entityType === 'channel')
-          .map((favorite) => favorite.entityId)
-      ),
+    favoriteChannelIds: favoriteChannelIdSet,
   });
 
   // Drops are resolved here rather than per row so a channel dragged from

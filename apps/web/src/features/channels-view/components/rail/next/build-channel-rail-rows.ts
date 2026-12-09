@@ -1,3 +1,4 @@
+import { arrayEquals, deepEqual } from '@core/util/compareUtils';
 import type { ChannelEntity } from '@entity';
 import type { ChannelLabel } from '@service-storage/generated/schemas/channelLabel';
 import type { Favorite } from '@service-storage/generated/schemas/favorite';
@@ -28,8 +29,12 @@ export type ChannelRailItemsByScope = Record<
   favorites: readonly Favorite[];
 };
 
+// One collator for every comparison: `localeCompare` with options builds a
+// new one per call, which dominated sorting large sections.
+const nameCollator = new Intl.Collator(undefined, { sensitivity: 'base' });
+
 const compareChannelName = (left: ChannelEntity, right: ChannelEntity) =>
-  left.name.localeCompare(right.name, undefined, { sensitivity: 'base' }) ||
+  nameCollator.compare(left.name, right.name) ||
   left.id.localeCompare(right.id);
 
 /**
@@ -372,7 +377,7 @@ export type ChannelRailSectionRows = {
   rows: ChannelRailRow[];
 };
 
-/** Keep section identities stable while their independently scrolling rows change. */
+/** Group rows under their section headings, keyed by section, in row order. */
 export function groupChannelRailSections(rows: readonly ChannelRailRow[]) {
   const sections = new Map<ChannelSectionKey, ChannelRailSectionRows>();
   let current: ChannelRailSectionRows | undefined;
@@ -387,6 +392,52 @@ export function groupChannelRailSections(rows: readonly ChannelRailRow[]) {
   }
 
   return sections;
+}
+
+/**
+ * Every rebuild makes new row objects. A row equal to the previous row with
+ * its ID keeps that object, and a rebuild that changes no row returns the
+ * previous list itself, so the list, its sections and the rows on screen
+ * rerun only for the rows that changed.
+ */
+export function keepUnchangedRows(
+  previous: readonly ChannelRailRow[],
+  next: readonly ChannelRailRow[]
+): readonly ChannelRailRow[] {
+  const previousById = new Map(previous.map((row) => [row.id, row]));
+  const rows = next.map((row) => {
+    const kept = previousById.get(row.id);
+    // Sources hold equal copies of a channel; compare rows by value.
+    return kept && deepEqual(kept, row) ? kept : row;
+  });
+
+  return arrayEquals(rows, previous) ? previous : rows;
+}
+
+/**
+ * Regrouping makes new section objects. A section with the same heading and
+ * rows keeps the previous object, so a section whose rows did not change does
+ * no work, and an unchanged grouping returns the previous map itself.
+ */
+export function keepUnchangedSections(
+  previous: ReadonlyMap<ChannelSectionKey, ChannelRailSectionRows>,
+  next: Map<ChannelSectionKey, ChannelRailSectionRows>
+): ReadonlyMap<ChannelSectionKey, ChannelRailSectionRows> {
+  for (const [key, section] of next) {
+    const kept = previous.get(key);
+    if (
+      kept &&
+      kept.heading === section.heading &&
+      arrayEquals(kept.rows, section.rows)
+    ) {
+      next.set(key, kept);
+    }
+  }
+
+  const unchanged =
+    arrayEquals([...previous.keys()], [...next.keys()]) &&
+    [...next].every(([key, section]) => previous.get(key) === section);
+  return unchanged ? previous : next;
 }
 
 /** Keep saved sections in order and append new sections before All channels. */

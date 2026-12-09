@@ -1,4 +1,4 @@
-export function setEquals<T>(a: Set<T>, b: Set<T>): boolean {
+export function setEquals<T>(a: ReadonlySet<T>, b: ReadonlySet<T>): boolean {
   if (a.size !== b.size) return false;
   for (const item of a.values()) {
     if (!b.has(item)) return false;
@@ -69,9 +69,28 @@ function _uniqueByKeySorted<T>(
   );
 }
 
+// Dates, Maps and Sets keep their values out of their own keys.
+const hasHiddenValue = (value: unknown) =>
+  value instanceof Date || value instanceof Map || value instanceof Set;
+
+function hiddenValuesEqual(a: unknown, b: unknown): boolean {
+  if (a instanceof Date && b instanceof Date) {
+    return a.getTime() === b.getTime();
+  }
+  if (a instanceof Set && b instanceof Set) return setEquals(a, b);
+  if (!(a instanceof Map && b instanceof Map) || a.size !== b.size) {
+    return false;
+  }
+  for (const [key, value] of a) {
+    if (!b.has(key) || !deepEqual(value, b.get(key))) return false;
+  }
+  return true;
+}
+
 /**
  * Deep equality check for two values.
- * Handles primitives, dates, arrays, objects, null, and undefined.
+ * Handles primitives, dates, maps, sets, arrays, objects, null, and undefined.
+ * Set members compare by identity.
  * Arrays are compared by value (order matters).
  */
 export function deepEqual(a: unknown, b: unknown): boolean {
@@ -84,12 +103,8 @@ export function deepEqual(a: unknown, b: unknown): boolean {
   // Different types
   if (typeof a !== typeof b) return false;
 
-  // Dates have no enumerable keys, so compare the instants they hold.
-  if (a instanceof Date || b instanceof Date) {
-    return (
-      a instanceof Date && b instanceof Date && a.getTime() === b.getTime()
-    );
-  }
+  // Compare the instants dates hold, and map and set contents.
+  if (hasHiddenValue(a) || hasHiddenValue(b)) return hiddenValuesEqual(a, b);
 
   // Arrays
   if (Array.isArray(a) && Array.isArray(b)) {
@@ -123,4 +138,23 @@ export function deepEqual(a: unknown, b: unknown): boolean {
 
   // Primitives that aren't equal (already handled by ===)
   return false;
+}
+
+/**
+ * Keep the previous object for each item whose ID and value are unchanged,
+ * and the previous list when no item changed. Lists rebuilt from several
+ * sources often hold equal copies of the same records; keeping the objects
+ * lets readers that compare by identity skip unchanged items.
+ */
+export function keepEqualItems<T extends { id: string }>(
+  previous: readonly T[],
+  next: readonly T[]
+): readonly T[] {
+  if (previous === next) return previous;
+  const previousById = new Map(previous.map((item) => [item.id, item]));
+  const items = next.map((item) => {
+    const kept = previousById.get(item.id);
+    return kept !== undefined && deepEqual(kept, item) ? kept : item;
+  });
+  return arrayEquals(items, previous) ? previous : items;
 }

@@ -1,4 +1,5 @@
 import { useGlobalNotificationSource } from '@components/app/GlobalAppState';
+import { deepEqual, setEquals } from '@core/util/compareUtils';
 import { compareDateDesc, type DateValue } from '@core/util/date';
 import type { ChannelEntity } from '@entity';
 import { notificationIsRead } from '@entity/utils/notification';
@@ -145,6 +146,32 @@ export function useChannelRailActivity(
     };
   });
 
+  // Rows, section filters and counts read these sets. Most live updates
+  // leave them as they were: keep the previous set then, so readers rerun
+  // only when a channel's unread state changes.
+  const unreadChannelIds = createMemo(
+    () => notificationActivity().unreadChannelIds,
+    undefined,
+    { equals: setEquals }
+  );
+  const unreadOrMentionedChannelIds = createMemo(
+    () => notificationActivity().unreadOrMentionedChannelIds,
+    undefined,
+    { equals: setEquals }
+  );
+  // Every row reads its mention count and every section heading its unread
+  // count; keep the previous values while no count changes.
+  const mentionCounts = createMemo(
+    () => notificationActivity().mentionCounts,
+    undefined,
+    { equals: deepEqual }
+  );
+  const unreadCounts = createMemo(
+    () => notificationActivity().unreadCounts,
+    undefined,
+    { equals: deepEqual }
+  );
+
   const recordActivity = (
     channel: ChannelEntity,
     source: ChannelActivityTarget['source'] = { type: 'message' }
@@ -271,17 +298,14 @@ export function useChannelRailActivity(
     incomingCallIds: calls.incomingCallIds,
     /** Unread mentions of the viewer in a channel, threads included, capped by
      * the list's mention edge. Zero for rows without that projection. */
-    mentionCount: (channelId: string) =>
-      notificationActivity().mentionCounts.get(channelId) ?? 0,
+    mentionCount: (channelId: string) => mentionCounts().get(channelId) ?? 0,
     targetChannelId,
     targetLabel,
-    unreadChannelIds: () => notificationActivity().unreadChannelIds,
+    unreadChannelIds,
     /** Channels with an unread message, or an unread mention of the viewer in
      * a thread, which leaves the channel's own messages read. What an unread
      * filter keeps: both light Chat's dot in the app rail. */
-    unreadOrMentionedChannelIds: () =>
-      notificationActivity().unreadOrMentionedChannelIds,
-    unreadCount: (group: ChannelsGroup) =>
-      notificationActivity().unreadCounts[group],
+    unreadOrMentionedChannelIds,
+    unreadCount: (group: ChannelsGroup) => unreadCounts()[group],
   };
 }

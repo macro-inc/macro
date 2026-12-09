@@ -136,7 +136,10 @@ export function createListController<TItem, TMetadata = unknown>(
     return result && canNavigateTo(result, forcedFocus()) ? result : undefined;
   });
 
-  const isFocused = createSelector(() => focusedResult()?.key);
+  // The focused result is a new object whenever the items change; readers
+  // of the key alone rerun only when focus moves.
+  const focusedKey = createMemo(() => focusedResult()?.key);
+  const isFocused = createSelector(focusedKey);
 
   // Where the focused item last sat: the list it sat in and its index. Only
   // the reference is kept, so lists pay nothing per change; neighbours are
@@ -557,7 +560,7 @@ export function createListController<TItem, TMetadata = unknown>(
     focus: {
       isFocused,
       requestedKey: requestedFocusKey,
-      key: () => focusedResult()?.key,
+      key: focusedKey,
       item: () => focusedResult()?.item,
       index: () => focusedResult()?.index ?? -1,
       result: focusedResult,
