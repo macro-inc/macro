@@ -240,6 +240,42 @@ async fn list_favorites_skips_agent_sessions_that_no_longer_exist(pool: PgPool) 
     assert_eq!(favorites[0].entity_id, live_session.to_string());
 }
 
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn list_favorites_skips_initiatives_that_no_longer_exist(pool: PgPool) {
+    insert_user(&pool, USER_A).await;
+    let live_initiative = Uuid::now_v7();
+    sqlx::query(r#"INSERT INTO "SharePermission" (id, "updatedAt") VALUES ('share-live', now())"#)
+        .execute(&pool)
+        .await
+        .expect("share permission should insert");
+    sqlx::query(
+        r#"INSERT INTO initiative (id, name, owner_user_id, share_permission_id) VALUES ($1, 'Launch', $2, 'share-live')"#,
+    )
+    .bind(live_initiative)
+    .bind(USER_A)
+    .execute(&pool)
+    .await
+    .expect("initiative should insert");
+
+    let repo = PgFavoritesRepo::new(pool);
+    for initiative_id in [live_initiative, Uuid::now_v7()] {
+        repo.add_favorite(
+            &user(USER_A),
+            &EntityType::Initiative.with_entity_str(&initiative_id.to_string()),
+        )
+        .await
+        .expect("initiative favorite should insert");
+    }
+
+    let favorites = repo
+        .list_favorites(&user(USER_A), &FavoriteFilter::default())
+        .await
+        .expect("favorites should list");
+    assert_eq!(favorites.len(), 1);
+    assert_eq!(favorites[0].entity_type, EntityType::Initiative);
+    assert_eq!(favorites[0].entity_id, live_initiative.to_string());
+}
+
 async fn listed(repo: &PgFavoritesRepo, filter: &FavoriteFilter) -> Vec<(EntityType, String)> {
     repo.list_favorites(&user(USER_A), filter)
         .await

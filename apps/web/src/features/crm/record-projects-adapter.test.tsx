@@ -91,6 +91,10 @@ vi.mock('@app/features/crm/crm-record-properties', () => ({
 vi.mock('@app/features/next-soup/actions', () => ({
   makeCopyLinkAction: () => ({ executeByBlock: vi.fn() }),
   makeCopyEntityIdAction: () => ({ executeById: vi.fn() }),
+  makeFavoriteAction: () => ({
+    isFavorited: () => false,
+    execute: vi.fn(async () => {}),
+  }),
 }));
 vi.mock('@app/features/entity-appearance/entity-appearance', () => ({
   useChangeEntityIcon: () => vi.fn(),

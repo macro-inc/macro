@@ -362,6 +362,7 @@ async fn every_supported_interactive_entity_can_be_added_and_removed() {
         EntityType::AgentSession,
         EntityType::Database,
         EntityType::Form,
+        EntityType::Initiative,
     ] {
         let favorites = Arc::new(FakeFavoritesService::default());
         let authorizer = Arc::new(FakeAuthorizer::default());

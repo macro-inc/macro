@@ -103,3 +103,20 @@ it('leaves a favorite the server committed to the star', async () => {
   expect(toast.success).not.toHaveBeenCalled();
   expect(toast.alert).not.toHaveBeenCalled();
 });
+
+it('favorites a project like any other entity', async () => {
+  mutation.mockReturnValue({
+    toPromise: async () => setFavoriteResponse(),
+  });
+  const project = { type: 'initiative', id: 'project-1' } as EntityData;
+  const action = renderAction();
+
+  expect(action.canExecute(project)).toBe(true);
+  await action.execute([project]);
+
+  expect(mutation).toHaveBeenCalledOnce();
+  expect(mutation.mock.calls[0][1]).toEqual({
+    entity: { type: 'INITIATIVE', id: 'project-1' },
+    favorite: true,
+  });
+});

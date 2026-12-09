@@ -68,7 +68,10 @@ import {
   projectTimelineTimed,
   projectTimelineWholeDayEnd,
 } from '../queries/project-timeline';
-import { createProjectRowMenus } from './project-row-menus';
+import {
+  createProjectRowMenus,
+  type ProjectRowMenuHost,
+} from './project-row-menus';
 import {
   ProjectSavedViewActions,
   ProjectSavedViewStatus,
@@ -102,6 +105,7 @@ export function ProjectsCollection(props: {
   onChangeIcon?(project: ProjectRowData['project']): void;
   /** Omit where the host cannot show the project's Share menu. */
   onShare?(id: string): void;
+  favorite?: ProjectRowMenuHost['favorite'];
 }) {
   const context = useProjectsContext();
   const collection = props.collection;
@@ -572,6 +576,7 @@ export function ProjectsCollection(props: {
                 onCopyId={props.onCopyId}
                 onChangeIcon={props.onChangeIcon}
                 onShare={props.onShare}
+                favorite={props.favorite}
                 ref={(element) => {
                   grid = element;
                 }}
