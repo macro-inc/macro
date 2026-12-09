@@ -288,10 +288,10 @@ export function holdEmailTrash(
 export function holdEmailRestore(
   write: EmailFolderWrite,
   threadIds: readonly ThreadId[],
-  toInbox: readonly ThreadId[] = []
+  toInbox: readonly ThreadId[] = [],
+  host = getGraphqlCacheHost()
 ): EmailTrashHold {
   const { uuid } = write;
-  const host = getGraphqlCacheHost();
   const session = queryAccountSession();
   let released = false;
   let answered = false;

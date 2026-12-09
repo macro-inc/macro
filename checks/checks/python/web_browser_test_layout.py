@@ -22,7 +22,6 @@ LEGACY_FOLDERS = (
     "apps/web/src/features/block-fig/browser-test",
     "apps/web/src/features/block-spreadsheet/browser-test",
     "apps/web/src/lib/graphql-cache/worker/browser-test",
-    "apps/web/src/lib/queries/soup/graphql/browser-test",
 )
 
 

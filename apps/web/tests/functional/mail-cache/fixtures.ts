@@ -1,9 +1,9 @@
-import { mailProjectionCapsules } from '../../../../graphql-cache/worker/browser-test/mail-projection-capsules';
+import { mailProjectionCapsules } from '../../../src/lib/graphql-cache/worker/browser-test/mail-projection-capsules';
+import type { SoupLiveQueryInput } from '../../../src/lib/queries/soup/graphql/create-soup-live-query';
 import type {
   MailItemFieldsFragment,
   SoupQuery,
-} from '../../../../service-clients/service-storage/graphql/generated/graphql';
-import type { SoupLiveQueryInput } from '../create-soup-live-query';
+} from '../../../src/lib/service-clients/service-storage/graphql/generated/graphql';
 
 export type MailTab = 'noise' | 'signal' | 'drafts';
 export const VIEWER = 'offline-mail-viewer';
