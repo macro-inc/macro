@@ -154,7 +154,7 @@ for (const provider of PROVIDERS) {
         release.resolve();
       }
       const call = page.getByRole('link', {
-        name: 'Call +1 202-555-0143',
+        name: 'Call +1 202 555 0143',
         exact: true,
       });
       await expect(call).toHaveAttribute('href', 'tel:+12025550143');
@@ -196,7 +196,7 @@ for (const provider of PROVIDERS) {
       await input.fill('+1 202 555 0195');
       await page.getByRole('button', { name: 'Save', exact: true }).click();
       const changed = page.getByRole('link', {
-        name: 'Call +1 202-555-0195',
+        name: 'Call +1 202 555 0195',
         exact: true,
       });
       await expect(changed).toHaveAttribute('href', 'tel:+12025550195');

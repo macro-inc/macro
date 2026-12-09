@@ -1,8 +1,11 @@
 import '../../../src/index.css';
-import { ContactPhonesList } from '@app/features/crm/components/contact-phones-property';
+import {
+  ContactPhoneChip,
+  ContactPhonesList,
+} from '@app/features/crm/components/contact-phones-property';
 import type { CrmPhone } from '@app/features/crm/core/contact';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
-import { createSignal } from 'solid-js';
+import { createSignal, For } from 'solid-js';
 import { render } from 'solid-js/web';
 
 function formatReadable(phone: string): string {
@@ -27,6 +30,14 @@ function CrmPhonePickerFixture() {
 
   return (
     <main class="min-h-screen bg-panel p-6 text-ink">
+      <div
+        class="mb-4 flex flex-wrap items-center gap-2"
+        aria-label="Contact details"
+      >
+        <For each={phones()}>
+          {(phone) => <ContactPhoneChip phone={phone} />}
+        </For>
+      </div>
       <section class="w-full max-w-sm rounded-xl border border-edge-muted bg-surface p-4">
         <h1 class="mb-3 text-xs font-medium text-ink-muted">Record details</h1>
         <div class="grid grid-cols-[6rem_minmax(0,1fr)] items-start gap-x-3 gap-y-2 text-xs">

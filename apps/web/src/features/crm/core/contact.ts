@@ -121,7 +121,7 @@ export function linkedinLinkLabel(url: string): string {
 export type ContactCardDestination =
   | { kind: 'contact'; id: string }
   | { kind: 'linkedin'; url: string }
-  | { kind: 'phone'; url: string; formatted: string };
+  | { kind: 'phone'; phone: string; url: string; formatted: string };
 
 /** Loaded contact data must stop exposing destinations as soon as CRM access is revoked. */
 export function contactCardDestinations(
@@ -137,6 +137,7 @@ export function contactCardDestinations(
   for (const phone of contact.phones ?? [])
     destinations.push({
       kind: 'phone',
+      phone: phone.phone,
       url: `tel:${phone.phone}`,
       formatted: phone.formatted,
     });

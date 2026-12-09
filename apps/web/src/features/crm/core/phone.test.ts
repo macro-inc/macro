@@ -7,6 +7,7 @@ import {
   caretPositionAfterFormat,
   defaultPhoneCountry,
   filterPhoneCountries,
+  formatPhoneForDisplay,
   getPhoneCountries,
   parseExistingPhone,
   reformatPhoneForCountry,
@@ -452,6 +453,63 @@ describe('parseExistingPhone and reformatPhoneForCountry', () => {
       strippedPrefix: false,
     });
     expect(toE164PhoneNumber('1 (415) 555-0199', 'US')).toBe(usControl);
+  });
+});
+
+describe('formatPhoneForDisplay', () => {
+  it('formats US and international E.164 numbers consistently for read-only display', () => {
+    const ru843 = ['+', '7', '843', '2345678'].join('');
+    const ruNormal = ['+', '7', '916', '1234567'].join('');
+    const kz701 = ['+', '7', '701', '2345678'].join('');
+    const by801 = ['+', '375', '801', '5550178'].join('');
+    const gbMobile = ['+', '44', '7400', '123456'].join('');
+    const gbLondon = ['+', '44', '20', '79460958'].join('');
+    const deBerlin = ['+', '49', '30', '1234567'].join('');
+    const itLandline = ['+', '39', '06', '12345678'].join('');
+    const nonGeo = ['+', '800', '12345678'].join('');
+
+    expect(formatPhoneForDisplay('+14155550199', '+1 415-555-0199')).toBe(
+      ['+1', '415', '555', '0199'].join(' ')
+    );
+    expect(formatPhoneForDisplay(ru843, ru843)).toBe(
+      ['+7', '843', '234', '56', '78'].join(' ')
+    );
+    expect(formatPhoneForDisplay(ruNormal, ruNormal)).toBe(
+      ['+7', '916', '123', '45', '67'].join(' ')
+    );
+    expect(formatPhoneForDisplay(kz701, kz701)).toBe(
+      ['+7', '701', '234', '5678'].join(' ')
+    );
+    expect(formatPhoneForDisplay(by801, by801)).toBe(
+      ['+375', '801', '555', '0178'].join(' ')
+    );
+    expect(formatPhoneForDisplay(gbMobile, gbMobile)).toBe(
+      ['+44', '7400', '123456'].join(' ')
+    );
+    expect(formatPhoneForDisplay(gbLondon, gbLondon)).toBe(
+      ['+44', '20', '7946', '0958'].join(' ')
+    );
+    expect(formatPhoneForDisplay(deBerlin, deBerlin)).toBe(
+      ['+49', '30', '1234567'].join(' ')
+    );
+    expect(formatPhoneForDisplay(itLandline, itLandline)).toBe(
+      ['+39', '06', '1234', '5678'].join(' ')
+    );
+    expect(formatPhoneForDisplay(nonGeo, nonGeo)).toBe(
+      ['+800', '1234', '5678'].join(' ')
+    );
+  });
+
+  it('falls back to the provided label or raw value when no country rule matches or digits would change', () => {
+    const unknown = ['+', '999', '1234567'].join('');
+    const strayTrunk = ['+', '44', '0', '7400', '123456'].join('');
+    expect(formatPhoneForDisplay(unknown, unknown)).toBe(unknown);
+    expect(formatPhoneForDisplay(unknown)).toBe(unknown);
+    expect(formatPhoneForDisplay(strayTrunk, strayTrunk)).toBe(strayTrunk);
+    expect(formatPhoneForDisplay('', '+1 202-555-0143')).toBe(
+      '+1 202-555-0143'
+    );
+    expect(formatPhoneForDisplay('')).toBe('');
   });
 });
 

@@ -42,9 +42,18 @@ test.describe('CRM phone country picker (en-US default)', () => {
 
     await input.press('Enter');
     await expect(page.getByTestId('saved-phones')).toHaveText('+14155550199');
-    await expect(
-      page.getByRole('link', { name: '+1 415-555-0199' })
-    ).toBeVisible();
+    const detailsLink = page.getByRole('link', {
+      name: '+1 415 555 0199',
+      exact: true,
+    });
+    await expect(detailsLink).toBeVisible();
+    await expect(detailsLink).toHaveAttribute('href', 'tel:+14155550199');
+    const callChip = page.getByRole('link', {
+      name: 'Call +1 415 555 0199',
+      exact: true,
+    });
+    await expect(callChip).toBeVisible();
+    await expect(callChip).toHaveAttribute('href', 'tel:+14155550199');
   });
 
   test('restores the caret when editing in the middle of a formatted number', async ({
@@ -108,14 +117,75 @@ test.describe('CRM phone country picker (en-US default)', () => {
     await stubNetwork(page);
     await page.goto(`${fixture}?phone=${encodeURIComponent(gbExample.number)}`);
 
-    await page.getByRole('link', { name: gbExample.number }).hover();
+    const formattedGb = gbExample.formatInternational();
+    const detailsLink = page.getByRole('link', {
+      name: formattedGb,
+      exact: true,
+    });
+    await expect(detailsLink).toHaveAttribute(
+      'href',
+      `tel:${gbExample.number}`
+    );
+    await expect(
+      page.getByRole('link', { name: `Call ${formattedGb}`, exact: true })
+    ).toHaveAttribute('href', `tel:${gbExample.number}`);
+
+    await detailsLink.hover();
     await page.getByRole('button', { name: 'Edit phone', exact: true }).click();
     await expect(
       page.getByRole('button', { name: 'Country code: United Kingdom (+44)' })
     ).toHaveText('+44');
     await expect(page.getByRole('textbox', { name: 'Phone' })).toHaveValue(
-      gbExample.formatInternational().replace(/^\+44\s+/, '')
+      formattedGb.replace(/^\+44\s+/, '')
     );
+  });
+
+  test('formats saved non-US and US numbers consistently in Record details and header Call chips', async ({
+    page,
+  }) => {
+    await stubNetwork(page);
+    const numbers = [
+      {
+        e164: ['+', '7', '843', '2345678'].join(''),
+        display: ['+7', '843', '234', '56', '78'].join(' '),
+      },
+      {
+        e164: ['+', '7', '701', '2345678'].join(''),
+        display: ['+7', '701', '234', '5678'].join(' '),
+      },
+      {
+        e164: ['+', '375', '801', '5550178'].join(''),
+        display: ['+375', '801', '555', '0178'].join(' '),
+      },
+      {
+        e164: gbExample.number,
+        display: gbExample.formatInternational(),
+      },
+      {
+        e164: '+14155550199',
+        display: '+1 415 555 0199',
+      },
+    ];
+    const query = numbers
+      .map((item) => `phone=${encodeURIComponent(item.e164)}`)
+      .join('&');
+    await page.goto(`${fixture}?${query}`);
+
+    for (const item of numbers) {
+      const detailsLink = page.getByRole('link', {
+        name: item.display,
+        exact: true,
+      });
+      await expect(detailsLink).toBeVisible();
+      await expect(detailsLink).toHaveAttribute('href', `tel:${item.e164}`);
+
+      const callChip = page.getByRole('link', {
+        name: `Call ${item.display}`,
+        exact: true,
+      });
+      await expect(callChip).toBeVisible();
+      await expect(callChip).toHaveAttribute('href', `tel:${item.e164}`);
+    }
   });
 
   test('supports keyboard open, filter, Escape-to-number, Tab order, and Enter save', async ({
@@ -254,6 +324,13 @@ test.describe('CRM phone country picker (touch PickerSheet)', () => {
     await input.fill(`0${gbExample.nationalNumber}`);
     await page.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(page.getByTestId('saved-phones')).toHaveText(gbExample.number);
+    const formattedGb = gbExample.formatInternational();
+    await expect(
+      page.getByRole('link', { name: formattedGb, exact: true })
+    ).toHaveAttribute('href', `tel:${gbExample.number}`);
+    await expect(
+      page.getByRole('link', { name: `Call ${formattedGb}`, exact: true })
+    ).toHaveAttribute('href', `tel:${gbExample.number}`);
   });
 });
 
