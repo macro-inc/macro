@@ -1,4 +1,7 @@
-import type { SortConfig } from '@app/features/next-soup/create-sort-state';
+import type {
+  SavedSortEntry,
+  SortConfig,
+} from '@app/features/next-soup/create-sort-state';
 import type { SoupEntity } from '@app/features/next-soup/create-soup-state';
 import { compareSoupNames } from '@app/features/soup/collection/transforms';
 import { t } from '@app/lib/i18n';
@@ -33,6 +36,21 @@ export interface SortOption {
   icon?: () => JSX.Element;
   /** The sort reversed, as a second click on its column header runs it. */
   reversed?: boolean;
+}
+
+export function isSortOptionActive(
+  active: Pick<SortConfig<never>, 'id' | 'reversed'> | undefined,
+  option: Pick<SortOption, 'value' | 'reversed'>
+): boolean {
+  const id = active?.id ?? 'updated_at';
+  const reversed = active?.reversed === true;
+  return id === option.value && reversed === (option.reversed === true);
+}
+
+export function sortOptionToEntry(
+  option: Pick<SortOption, 'value' | 'reversed'>
+): SavedSortEntry<SystemSortOption> {
+  return option.reversed ? { id: option.value, reversed: true } : option.value;
 }
 
 // The inbox's order: when the viewer was last notified about each row,

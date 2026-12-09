@@ -2,7 +2,12 @@ import type { CrmContactEntity } from '@entity';
 import { createRoot } from 'solid-js';
 import { describe, expect, it } from 'vitest';
 import { createSortState } from '../create-sort-state';
-import { SORT_CONFIGS } from './sort-options';
+import {
+  CRM_COMPANY_SORT_OPTIONS,
+  isSortOptionActive,
+  SORT_CONFIGS,
+  sortOptionToEntry,
+} from './sort-options';
 
 function contact(
   id: string,
@@ -61,6 +66,30 @@ describe('the name sort', () => {
         'alpha',
         'nameless',
       ]);
+
+      dispose();
+    });
+  });
+
+  it('matches and encodes A to Z and Z to A options independently', () => {
+    createRoot((dispose) => {
+      const sort = createSortState(SORT_CONFIGS, ['updated_at']);
+      const [lastInteraction, aToZ, zToA] = CRM_COMPANY_SORT_OPTIONS;
+
+      expect(isSortOptionActive(sort.active()[0], lastInteraction)).toBe(true);
+      expect(isSortOptionActive(sort.active()[0], aToZ)).toBe(false);
+      expect(isSortOptionActive(sort.active()[0], zToA)).toBe(false);
+
+      sort.setAll([sortOptionToEntry(zToA)]);
+      expect(sort.serialize()).toEqual([{ id: 'name', reversed: true }]);
+      expect(isSortOptionActive(sort.active()[0], lastInteraction)).toBe(false);
+      expect(isSortOptionActive(sort.active()[0], aToZ)).toBe(false);
+      expect(isSortOptionActive(sort.active()[0], zToA)).toBe(true);
+
+      sort.setAll([sortOptionToEntry(aToZ)]);
+      expect(sort.serialize()).toEqual(['name']);
+      expect(isSortOptionActive(sort.active()[0], aToZ)).toBe(true);
+      expect(isSortOptionActive(sort.active()[0], zToA)).toBe(false);
 
       dispose();
     });

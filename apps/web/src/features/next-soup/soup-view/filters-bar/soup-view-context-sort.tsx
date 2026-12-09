@@ -2,18 +2,27 @@ import type { ListView } from '@app/constants/list-views';
 import { SortDropdown } from '@app/features/next-soup/soup-view/filters-bar/sort-dropdown';
 import {
   CHANNEL_SORT_OPTIONS,
+  CRM_COMPANY_SORT_OPTIONS,
+  CRM_PEOPLE_SORT_OPTIONS,
   DEFAULT_SORT_OPTIONS,
   DOCUMENT_SORT_OPTIONS,
   EMAIL_SORT_OPTIONS,
+  isSortOptionActive,
   type SortOption,
-  type SystemSortOption,
+  sortOptionToEntry,
   TASK_SORT_OPTIONS,
 } from '@app/features/next-soup/soup-view/sort-options';
 import { useSoupView } from '@app/features/next-soup/soup-view/soup-view-context';
 import { useSplitPanelOrThrow } from '@components/app/split-layout/layoutUtils';
 import { registerHotkey } from '@core/hotkey/hotkeys';
 import { TOKENS } from '@core/hotkey/tokens';
-import { createMemo, createSignal, Match, Switch } from 'solid-js';
+import {
+  type Accessor,
+  createMemo,
+  createSignal,
+  Match,
+  Switch,
+} from 'solid-js';
 
 type SortOpenProps = {
   grouped?: boolean;
@@ -58,149 +67,86 @@ export const SoupViewContextSort = (props: { grouped?: boolean } = {}) => {
   return (
     <Switch>
       <Match when={isComponentListView('home')}>
-        <InboxSort {...openProps()} />
+        <ViewSort {...openProps()} options={DEFAULT_SORT_OPTIONS} />
       </Match>
       <Match when={isComponentListView('agents')}>
-        <AgentsSort {...openProps()} />
+        <ViewSort {...openProps()} options={DEFAULT_SORT_OPTIONS} />
       </Match>
       <Match when={isComponentListView('mail')}>
-        <MailSort {...openProps()} />
+        <ViewSort {...openProps()} options={EMAIL_SORT_OPTIONS} />
       </Match>
       <Match when={isComponentListView('documents')}>
-        <DocumentsSort {...openProps()} />
+        <ViewSort {...openProps()} options={DOCUMENT_SORT_OPTIONS} />
       </Match>
       <Match when={isComponentListView('tasks')}>
-        <TasksSort {...openProps()} />
+        <ViewSort {...openProps()} options={TASK_SORT_OPTIONS} />
       </Match>
       <Match when={isComponentListView('channels')}>
-        <ChannelsSort {...openProps()} />
+        <ViewSort {...openProps()} options={CHANNEL_SORT_OPTIONS} />
       </Match>
       <Match when={isComponentListView('calls')}>
-        <InboxSort {...openProps()} />
+        <ViewSort {...openProps()} options={DEFAULT_SORT_OPTIONS} />
+      </Match>
+      <Match when={isComponentListView('companies')}>
+        <CompaniesSort {...openProps()} />
       </Match>
       <Match when={isComponentListView('folders')}>
-        <FilesSort {...openProps()} />
+        <ViewSort {...openProps()} options={DEFAULT_SORT_OPTIONS} />
       </Match>
       <Match when={component() === 'tag'}>
-        <FilesSort {...openProps()} />
+        <ViewSort {...openProps()} options={DEFAULT_SORT_OPTIONS} />
       </Match>
     </Switch>
   );
 };
 
-const useSortDropdown = (options: SortOption[] = DEFAULT_SORT_OPTIONS) => {
+const useSortDropdown = (
+  options: Accessor<SortOption[]> | SortOption[] = DEFAULT_SORT_OPTIONS
+) => {
   const { soup } = useSoupView();
 
-  const value = createMemo(
-    () => (soup.sort.active()[0]?.id as SystemSortOption) ?? 'updated_at'
-  );
+  const isActive = (option: SortOption) =>
+    isSortOptionActive(soup.sort.active()[0], option);
 
-  const onChange = (sortOption: SystemSortOption) => {
-    soup.sort.setAll([sortOption]);
+  const onSelect = (option: SortOption) => {
+    soup.sort.setAll([sortOptionToEntry(option)]);
   };
 
-  return { value, onChange, options };
+  const resolvedOptions =
+    typeof options === 'function' ? options : () => options;
+
+  return { isActive, onSelect, options: resolvedOptions };
 };
 
-const InboxSort = (props: SortOpenProps) => {
-  const sort = useSortDropdown();
+const ViewSort = (props: SortOpenProps & { options: SortOption[] }) => {
+  const sort = useSortDropdown(() => props.options);
 
   return (
     <SortDropdown
       grouped={props.grouped}
-      value={sort.value}
-      onChange={sort.onChange}
-      options={sort.options}
+      isActive={sort.isActive}
+      onSelect={sort.onSelect}
+      options={sort.options()}
       open={props.open}
       onOpenChange={props.onOpenChange}
     />
   );
 };
 
-const AgentsSort = (props: SortOpenProps) => {
-  const sort = useSortDropdown();
-
-  return (
-    <SortDropdown
-      grouped={props.grouped}
-      value={sort.value}
-      onChange={sort.onChange}
-      options={sort.options}
-      open={props.open}
-      onOpenChange={props.onOpenChange}
-    />
+const CompaniesSort = (props: SortOpenProps) => {
+  const { activeTab } = useSoupView();
+  const sort = useSortDropdown(() =>
+    activeTab() === 'people'
+      ? CRM_PEOPLE_SORT_OPTIONS
+      : CRM_COMPANY_SORT_OPTIONS
   );
-};
-
-const MailSort = (props: SortOpenProps) => {
-  const sort = useSortDropdown(EMAIL_SORT_OPTIONS);
 
   return (
     <SortDropdown
       grouped={props.grouped}
-      value={sort.value}
-      onChange={sort.onChange}
-      options={sort.options}
-      open={props.open}
-      onOpenChange={props.onOpenChange}
-    />
-  );
-};
-
-const DocumentsSort = (props: SortOpenProps) => {
-  const sort = useSortDropdown(DOCUMENT_SORT_OPTIONS);
-
-  return (
-    <SortDropdown
-      grouped={props.grouped}
-      value={sort.value}
-      onChange={sort.onChange}
-      options={sort.options}
-      open={props.open}
-      onOpenChange={props.onOpenChange}
-    />
-  );
-};
-
-const TasksSort = (props: SortOpenProps) => {
-  const sort = useSortDropdown(TASK_SORT_OPTIONS);
-
-  return (
-    <SortDropdown
-      grouped={props.grouped}
-      value={sort.value}
-      onChange={sort.onChange}
-      options={sort.options}
-      open={props.open}
-      onOpenChange={props.onOpenChange}
-    />
-  );
-};
-
-const ChannelsSort = (props: SortOpenProps) => {
-  const sort = useSortDropdown(CHANNEL_SORT_OPTIONS);
-
-  return (
-    <SortDropdown
-      grouped={props.grouped}
-      value={sort.value}
-      onChange={sort.onChange}
-      options={sort.options}
-      open={props.open}
-      onOpenChange={props.onOpenChange}
-    />
-  );
-};
-
-const FilesSort = (props: SortOpenProps) => {
-  const sort = useSortDropdown();
-
-  return (
-    <SortDropdown
-      grouped={props.grouped}
-      value={sort.value}
-      onChange={sort.onChange}
-      options={sort.options}
+      isActive={sort.isActive}
+      onSelect={sort.onSelect}
+      options={sort.options()}
       open={props.open}
       onOpenChange={props.onOpenChange}
     />

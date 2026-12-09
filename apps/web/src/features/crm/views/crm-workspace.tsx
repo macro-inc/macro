@@ -90,15 +90,16 @@ import {
 const CRM_ASIDE_PREFERENCE = 'crm';
 /**
  * What the desktop list header gives up, in order, when its actions would
- * overflow it: the view options, the Visibility label, Visibility itself,
- * then the title (the rail still marks the view). Create and Search always
- * stay.
+ * overflow it: the Visibility label, the title (the rail still marks the
+ * view), the view options, then Visibility itself. Keeping view options ahead
+ * of those lets Sort stay reachable in a narrow pane where column headers hide.
+ * Create and Search always stay.
  */
 const HEADER_COLLAPSE_ORDER = [
-  'viewOptions',
   'visibilityLabel',
-  'visibility',
   'title',
+  'viewOptions',
+  'visibility',
 ] as const;
 /** Where CRM saved a collapsed sidebar before it used the shell's preference. */
 const LEGACY_COLLAPSED_PREFERENCE = 'macro:pref:crm:sidebar-collapsed';
@@ -698,19 +699,23 @@ export function CrmWorkspaceView(props: {
                         </div>
                       }
                     >
-                      <Show when={!peopleActive()}>
-                        {/* Wrappers the header's row keeps, so hiding a group never adds or removes a child. */}
-                        <div
-                          class={cn(
-                            'contents',
-                            headerCollapsed('viewOptions') && 'hidden'
-                          )}
+                      {/* Wrappers the header's row keeps, so hiding a group never adds or removes a child. */}
+                      <div
+                        class={cn(
+                          'contents',
+                          headerCollapsed('viewOptions') && 'hidden'
+                        )}
+                      >
+                        <HeaderActionGroup
+                          label={
+                            peopleActive()
+                              ? 'People view options'
+                              : 'Company view options'
+                          }
+                          size="md"
                         >
-                          <HeaderActionGroup
-                            label="Company view options"
-                            size="md"
-                          >
-                            <SoupViewContextSort grouped />
+                          <SoupViewContextSort grouped />
+                          <Show when={!peopleActive()}>
                             <Suspense
                               fallback={<ViewSkeleton.Control control={1} />}
                             >
@@ -724,9 +729,9 @@ export function CrmWorkspaceView(props: {
                                 Edit list
                               </ButtonGroup.Button>
                             </Show>
-                          </HeaderActionGroup>
-                        </div>
-                      </Show>
+                          </Show>
+                        </HeaderActionGroup>
+                      </div>
                       <div
                         class={cn(
                           'contents',

@@ -15,7 +15,9 @@ import {
   DEFAULT_SORT_OPTIONS,
   DOCUMENT_SORT_OPTIONS,
   EMAIL_SORT_OPTIONS,
+  isSortOptionActive,
   type SortOption,
+  sortOptionToEntry,
   TASK_SORT_OPTIONS,
 } from '@app/features/next-soup/soup-view/sort-options';
 import { useSoupView } from '@app/features/next-soup/soup-view/soup-view-context';
@@ -34,7 +36,7 @@ import { useSelectedFirst } from '@core/util/useSelectedFirst';
 import SearchIcon from '@icon/system/regular/magnifying-glass.svg';
 import PlusIcon from '@icon/system/regular/plus.svg';
 import { Accordion } from '@kobalte/core/accordion';
-import { batch, createMemo, createSignal, For, Show } from 'solid-js';
+import { createMemo, createSignal, For, Show } from 'solid-js';
 import { ConsolidatedFilterChip } from './consolidated-filter-chip';
 import { useInboxPicker } from './inbox-picker';
 import {
@@ -145,18 +147,10 @@ export const MobileFilterDrawer = (props: {
     return VIEW_SORT_OPTIONS[view] ?? [];
   });
 
-  const activeSort = createMemo(() => {
-    const sort = soup.sort.active()[0];
-    return { id: sort?.id ?? 'updated_at', reversed: sort?.reversed === true };
-  });
   const isActiveSort = (option: SortOption) =>
-    activeSort().id === option.value &&
-    activeSort().reversed === (option.reversed === true);
+    isSortOptionActive(soup.sort.active()[0], option);
   const setSort = (option: SortOption) =>
-    batch(() => {
-      soup.sort.setAll([option.value]);
-      if (option.reversed) soup.sort.flip(option.value);
-    });
+    soup.sort.setAll([sortOptionToEntry(option)]);
 
   const hasFiltersOrCategories = () =>
     categories().length > 0 ||
