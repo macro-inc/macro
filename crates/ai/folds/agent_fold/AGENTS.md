@@ -34,4 +34,4 @@ Builds native and as wasm for the browser, so `agent_runtime_protocol` stays
 - After changing `inbound/src/wire.rs` or exported model types: `cargo run -p
   agent_fold --bin agent_fold_types` and commit the regenerated TypeScript,
   including `packages/sdk/generated/agent-fold/`.
-- Fold a recording: `cargo run -p agent_fold --bin fold_jsonl -- <file>`.
+- Fold a recording: `cargo run -p agent_fold_cli --bin fold_jsonl -- [--json] <file>`.

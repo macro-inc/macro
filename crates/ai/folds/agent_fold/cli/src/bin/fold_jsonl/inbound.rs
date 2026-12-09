@@ -1,197 +1,169 @@
-//! Fold a recorded agent session into messages and print them.
-//!
-//! A throwaway [`LogRepo`] over the JSONL file answers the port, the log is
-//! read through it and folded with [`fold`], and this binary owns what the
-//! folded vocabulary looks like as terminal text - the rendering the library
-//! deliberately leaves to its callers.
-//!
-//! ```sh
-//! cargo run -p agent_fold_cli --bin fold_jsonl -- ~/.agent_runtime_sessions/<id>.jsonl
-//! ```
+//! CLI grammar, exit-code mapping, and terminal/JSON rendering.
 
-use agent_fold_core::fold::FoldMachineImpl;
-use agent_fold_core::ports::FoldMachine;
-use agent_fold_core::ports::LogRepo;
-use agent_runtime_protocol_core::schema::v0::ToServerMessage;
-use clap::Parser;
-use serde::Deserialize;
-use std::collections::VecDeque;
-use std::fmt::Write;
+#[cfg(test)]
+mod test;
+
+use std::fmt::Write as _;
+use std::io;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
-use std::time::Instant;
-use {
-    agent_fold_core::log::AgentSessionId, agent_fold_core::log::AgentSessionLog,
-    agent_fold_core::log::Message,
+
+use agent_fold_core::model::{
+    AnsweredField, AnsweredValue, Author, Control, ControlOutcome, ElicitationOutcome,
+    ElicitationPropertySchema, ElicitationRequest, ElicitationSchema, FoldedMessage, MessagePart,
+    PermissionOption, PermissionOutcome, PlanEntryStatus, SessionMetadata, StopReason, ToolDetail,
+    ToolStatus, ToolUseId,
 };
-use {
-    agent_fold_core::model::AnsweredField, agent_fold_core::model::AnsweredValue,
-    agent_fold_core::model::Author, agent_fold_core::model::Control,
-    agent_fold_core::model::ControlOutcome, agent_fold_core::model::ElicitationOutcome,
-    agent_fold_core::model::ElicitationPropertySchema, agent_fold_core::model::ElicitationRequest,
-    agent_fold_core::model::ElicitationSchema, agent_fold_core::model::FoldedMessage,
-    agent_fold_core::model::MessagePart, agent_fold_core::model::PermissionOption,
-    agent_fold_core::model::PermissionOutcome, agent_fold_core::model::PlanEntryStatus,
-    agent_fold_core::model::StopReason, agent_fold_core::model::ToolDetail,
-    agent_fold_core::model::ToolStatus, agent_fold_core::model::ToolUseId,
-};
+use clap::Parser;
+use serde::Serialize;
 
-/// A [`LogRepo`] over a session recording read from a JSONL file.
-///
-/// Recordings (as written to `~/.agent_runtime_sessions`) are one JSON
-/// object per line: `{"direction": "to_server" | "to_runtime" | "notification", "content":
-/// <frame>}`. A file holds exactly one session, and the recording does not
-/// carry the session's id, so a fresh [`AgentSessionId`] is minted at load
-/// time. The file is read and parsed eagerly in [`JsonlRecording::open`];
-/// the port method answers from memory and cannot fail.
-struct JsonlRecording {
-    session: AgentSessionId,
-    entries: VecDeque<AgentSessionLog>,
-}
-
-/// Why a recording failed to load.
-#[derive(Debug, thiserror::Error)]
-enum RecordingError {
-    /// The file could not be read.
-    #[error("failed to read recording")]
-    Io(#[from] std::io::Error),
-    /// A line was not a well-formed recorded frame.
-    #[error("line {line} is not a recorded frame")]
-    Frame {
-        /// The offending line, 1-based.
-        line: usize,
-        /// What failed to parse.
-        #[source]
-        source: serde_json::Error,
-    },
-}
-
-/// One line of a recording, as the recorder writes it.
-#[derive(Deserialize)]
-struct RecordedLine {
-    direction: Direction,
-    content: serde_json::Value,
-}
-
-/// Which way the recorded frame was travelling.
-#[derive(Deserialize)]
-#[serde(rename_all = "snake_case")]
-enum Direction {
-    ToServer,
-    ToRuntime,
-    Notification,
-}
-
-impl JsonlRecording {
-    /// Load a recording, minting a fresh session id for it.
-    ///
-    /// Blank lines are skipped; anything else must parse as a recorded
-    /// frame.
-    fn open(path: &Path) -> Result<Self, RecordingError> {
-        let session = AgentSessionId::new();
-        let jsonl = std::fs::read_to_string(path)?;
-        let entries = jsonl
-            .lines()
-            .enumerate()
-            .filter(|(_, line)| !line.trim().is_empty())
-            .map(|(index, line)| parse_line(session, index + 1, line))
-            .collect::<Result<_, _>>()?;
-        Ok(Self { session, entries })
-    }
-
-    /// How many ACP messages the recording holds, lifecycle events excluded.
-    fn acp_messages(&self) -> usize {
-        self.entries
-            .iter()
-            .filter(|entry| match &entry.content {
-                Message::Notification(_) | Message::ToRuntime(_) => true,
-                Message::ToServer(message) => matches!(message, ToServerMessage::Acp(_)),
-            })
-            .count()
-    }
-}
-
-impl LogRepo for JsonlRecording {
-    async fn list_by_session(
-        &self,
-        session: AgentSessionId,
-    ) -> Result<VecDeque<AgentSessionLog>, rootcause::Report> {
-        Ok(if session == self.session {
-            self.entries.clone()
-        } else {
-            VecDeque::new()
-        })
-    }
-}
-
-/// Parse one recorded line into a log row for the given session.
-fn parse_line(
-    session: AgentSessionId,
-    line_number: usize,
-    line: &str,
-) -> Result<AgentSessionLog, RecordingError> {
-    let frame = |source| RecordingError::Frame {
-        line: line_number,
-        source,
-    };
-    let recorded: RecordedLine = serde_json::from_str(line).map_err(frame)?;
-    let content = match recorded.direction {
-        Direction::ToServer => {
-            Message::ToServer(serde_json::from_value(recorded.content).map_err(frame)?)
-        }
-        Direction::Notification => {
-            Message::Notification(serde_json::from_value(recorded.content).map_err(frame)?)
-        }
-        Direction::ToRuntime => {
-            Message::ToRuntime(serde_json::from_value(recorded.content).map_err(frame)?)
-        }
-    };
-    Ok(AgentSessionLog {
-        agent_session_id: session,
-        user_id: None,
-        content,
-        logged_at: None,
-    })
-}
+use crate::core::{FoldStats, FoldedRecording};
 
 /// Fold a recorded agent session into messages and print them.
-#[derive(Parser)]
-struct Args {
+#[derive(Debug, Parser)]
+#[command(
+    name = "fold_jsonl",
+    about = "Fold a recorded agent session into messages and print them"
+)]
+pub(crate) struct Cli {
     /// Path to a session recording, e.g. ~/.agent_runtime_sessions/<id>.jsonl
-    recording: PathBuf,
+    pub(crate) recording: PathBuf,
+
+    /// Print the folded messages, metadata, and stats as a single JSON document.
+    #[arg(long)]
+    pub(crate) json: bool,
 }
 
-#[tokio::main(flavor = "current_thread")]
-async fn main() -> ExitCode {
-    let args = Args::parse();
+/// Process exit status for `fold_jsonl`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Outcome {
+    /// The recording was folded and written to stdout.
+    Success,
+    /// Reading, parsing, folding, or writing the output failed.
+    Failed,
+}
 
-    let recording = match JsonlRecording::open(&args.recording) {
-        Ok(recording) => recording,
-        Err(error) => return fail(&args.recording, &error),
-    };
-    let acp_messages = recording.acp_messages();
-    let log = recording
-        .list_by_session(recording.session)
-        .await
-        .expect("in-memory repo cannot fail");
-
-    let started = Instant::now();
-    let mut machine = FoldMachineImpl::new();
-    for entry in log {
-        let _ = machine.push(entry);
+impl From<Outcome> for ExitCode {
+    fn from(outcome: Outcome) -> Self {
+        match outcome {
+            Outcome::Success => Self::SUCCESS,
+            Outcome::Failed => Self::FAILURE,
+        }
     }
-    let fold_time = started.elapsed();
-    let metadata = machine.metadata().clone();
-    let folded = machine.into_messages();
+}
 
-    for message in &folded {
-        print!("{}", render_message(message));
+/// Why rendering or writing command output failed.
+#[derive(Debug, thiserror::Error)]
+pub(crate) enum OutputError {
+    /// Serializing the `--json` payload failed.
+    #[error("failed to serialize JSON output")]
+    Serialize(#[from] serde_json::Error),
+    /// Writing or flushing stdout failed.
+    #[error("failed to write output")]
+    Io(#[from] io::Error),
+}
+
+/// Documented `--json` output for one folded session recording.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct JsonOutput<'a> {
+    messages: &'a [FoldedMessage],
+    metadata: &'a SessionMetadata,
+    stats: JsonStats,
+}
+
+/// Fold counts and elapsed duration in microseconds for `--json` output.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct JsonStats {
+    acp_messages: usize,
+    folded_messages: usize,
+    fold_time_micros: u64,
+}
+
+impl<'a> From<&'a FoldedRecording> for JsonOutput<'a> {
+    fn from(recording: &'a FoldedRecording) -> Self {
+        Self {
+            messages: &recording.messages,
+            metadata: &recording.metadata,
+            stats: JsonStats::from(&recording.stats),
+        }
     }
-    println!("── metadata ──");
-    println!("harness:  {:?}", metadata.harness);
-    println!("model:    {}", metadata.model.as_deref().unwrap_or("-"));
-    println!("title:    {}", metadata.title.as_deref().unwrap_or("-"));
-    println!(
+}
+
+impl From<&FoldStats> for JsonStats {
+    fn from(stats: &FoldStats) -> Self {
+        Self {
+            acp_messages: stats.acp_messages,
+            folded_messages: stats.folded_messages,
+            fold_time_micros: u64::try_from(stats.fold_time.as_micros()).unwrap_or(u64::MAX),
+        }
+    }
+}
+
+/// Write the folded recording to `output` as terminal text or a single
+/// newline-terminated JSON document.
+pub(crate) fn write_output(
+    mut output: impl io::Write,
+    json: bool,
+    recording: &FoldedRecording,
+) -> Result<(), OutputError> {
+    if json {
+        let payload = serde_json::to_string(&JsonOutput::from(recording))?;
+        writeln!(output, "{payload}")?;
+    } else {
+        write!(output, "{}", render_human(recording))?;
+    }
+    output.flush()?;
+    Ok(())
+}
+
+/// Write a load or fold failure and its cause chain to `stderr`.
+pub(crate) fn write_load_error(
+    stderr: &mut impl io::Write,
+    path: &Path,
+    error: &dyn std::error::Error,
+) {
+    write_error_chain(stderr, &format!("cannot load {}", path.display()), error);
+}
+
+/// Write an output rendering failure and its cause chain to `stderr`.
+pub(crate) fn write_output_error(stderr: &mut impl io::Write, error: &dyn std::error::Error) {
+    write_error_chain(stderr, "cannot write output", error);
+}
+
+fn write_error_chain(stderr: &mut impl io::Write, context: &str, error: &dyn std::error::Error) {
+    let _ = write!(stderr, "error: {context}: {error}");
+    let mut cause = error.source();
+    while let Some(source) = cause {
+        let _ = write!(stderr, ": {source}");
+        cause = source.source();
+    }
+    let _ = writeln!(stderr);
+}
+
+/// Render a folded recording as terminal text: every message, then metadata and stats.
+pub(crate) fn render_human(recording: &FoldedRecording) -> String {
+    let mut out = String::new();
+    for message in &recording.messages {
+        out.push_str(&render_message(message));
+    }
+
+    let metadata = &recording.metadata;
+    let _ = writeln!(out, "── metadata ──");
+    let _ = writeln!(out, "harness:  {:?}", metadata.harness);
+    let _ = writeln!(
+        out,
+        "model:    {}",
+        metadata.model.as_deref().unwrap_or("-")
+    );
+    let _ = writeln!(
+        out,
+        "title:    {}",
+        metadata.title.as_deref().unwrap_or("-")
+    );
+    let _ = writeln!(
+        out,
         "models:   {}",
         metadata
             .supported_models
@@ -200,24 +172,14 @@ async fn main() -> ExitCode {
             .collect::<Vec<_>>()
             .join(", ")
     );
-    println!("commands: {}", metadata.available_commands.len());
-    println!("── stats ──");
-    println!("acp messages:    {acp_messages}");
-    println!("folded messages: {}", folded.len());
-    println!("fold time:       {fold_time:?}");
-    ExitCode::SUCCESS
-}
+    let _ = writeln!(out, "commands: {}", metadata.available_commands.len());
 
-/// Print a load failure and its cause chain.
-fn fail(path: &std::path::Path, error: &dyn std::error::Error) -> ExitCode {
-    eprint!("error: cannot load {}: {error}", path.display());
-    let mut cause = error.source();
-    while let Some(source) = cause {
-        eprint!(": {source}");
-        cause = source.source();
-    }
-    eprintln!();
-    ExitCode::FAILURE
+    let stats = &recording.stats;
+    let _ = writeln!(out, "── stats ──");
+    let _ = writeln!(out, "acp messages:    {}", stats.acp_messages);
+    let _ = writeln!(out, "folded messages: {}", stats.folded_messages);
+    let _ = writeln!(out, "fold time:       {:?}", stats.fold_time);
+    out
 }
 
 /// One message as terminal text: a header line, then its parts in order.
@@ -244,112 +206,110 @@ fn render_message(message: &FoldedMessage) -> String {
 /// One part as terminal text.
 fn render_part(part: &MessagePart) -> String {
     let mut out = String::new();
-    {
-        match part {
-            MessagePart::Text { text } => {
-                let _ = writeln!(out, "{}", text.trim_end());
-            }
-            MessagePart::Attachment {
-                uri,
-                name,
-                mime_type,
-                ..
-            } => {
-                let _ = writeln!(
-                    out,
-                    "[attachment] {name} ({}) {uri}",
-                    mime_type.as_deref().unwrap_or("unknown type")
-                );
-            }
-            MessagePart::Thought { text } => {
-                let _ = writeln!(out, "[thought]\n{}", indent(text.trim_end()));
-            }
-            MessagePart::ToolUse {
-                name,
-                status,
-                detail,
-                ..
-            } => out.push_str(&render_tool(name.display(), *status, detail)),
-            MessagePart::Permission {
-                tool_call,
-                options,
-                outcome,
-                ..
-            } => out.push_str(&render_permission(tool_call, options, outcome)),
-            MessagePart::ToolApproval {
-                server_name,
-                tool_name,
-                requested_by,
-                status,
-                resolved_by,
-                ..
-            } => {
-                let _ = writeln!(
-                    out,
-                    "[tool approval] {server_name} {tool_name} for {}: {}{}",
-                    requested_by.as_deref().unwrap_or("a bot"),
-                    status.as_str(),
-                    resolved_by
-                        .as_deref()
-                        .map(|by| format!(" by {by}"))
-                        .unwrap_or_default()
-                );
-            }
-            MessagePart::TaskNotification {
-                status,
-                summary,
-                event,
-            } => {
-                let _ = writeln!(
-                    out,
-                    "[task {}] {summary}{}",
-                    status.map_or("event", |status| status.into()),
-                    event
-                        .as_deref()
-                        .map(|event| format!(": {event}"))
-                        .unwrap_or_default()
-                );
-            }
-            MessagePart::Control { control, outcome } => {
-                let label = match control {
-                    Control::SetModel { model } => format!("model changed to {model}"),
-                    Control::SetConfigOption { config_id, value } => {
-                        format!("{config_id} changed to {value}")
-                    }
-                    Control::Compact => "context compacted".to_owned(),
-                    Control::Stop => "stop requested".to_owned(),
-                };
-                let disposition = match outcome {
-                    ControlOutcome::Pending => " (pending)",
-                    ControlOutcome::Accepted => "",
-                    ControlOutcome::Rejected { .. } => " (rejected)",
-                };
-                let _ = writeln!(out, "[{label}{disposition}]");
-            }
-            MessagePart::Plan { entries } => {
-                let _ = writeln!(out, "[plan]");
-                for entry in entries {
-                    let mark = match entry.status {
-                        PlanEntryStatus::Pending => " ",
-                        PlanEntryStatus::InProgress => "~",
-                        PlanEntryStatus::Completed => "x",
-                    };
-                    let _ = writeln!(out, "{}", indent(&format!("[{mark}] {}", entry.content)));
-                }
-            }
-            MessagePart::Elicitation {
-                message: question,
-                request,
-                outcome,
-                reported,
-                ..
-            } => out.push_str(&render_elicitation(
-                question,
-                request,
-                outcome,
-                reported.as_deref(),
-            )),
+    match part {
+        MessagePart::Text { text } => {
+            let _ = writeln!(out, "{}", text.trim_end());
         }
+        MessagePart::Attachment {
+            uri,
+            name,
+            mime_type,
+            ..
+        } => {
+            let _ = writeln!(
+                out,
+                "[attachment] {name} ({}) {uri}",
+                mime_type.as_deref().unwrap_or("unknown type")
+            );
+        }
+        MessagePart::Thought { text } => {
+            let _ = writeln!(out, "[thought]\n{}", indent(text.trim_end()));
+        }
+        MessagePart::ToolUse {
+            name,
+            status,
+            detail,
+            ..
+        } => out.push_str(&render_tool(name.display(), *status, detail)),
+        MessagePart::Permission {
+            tool_call,
+            options,
+            outcome,
+            ..
+        } => out.push_str(&render_permission(tool_call, options, outcome)),
+        MessagePart::ToolApproval {
+            server_name,
+            tool_name,
+            requested_by,
+            status,
+            resolved_by,
+            ..
+        } => {
+            let _ = writeln!(
+                out,
+                "[tool approval] {server_name} {tool_name} for {}: {}{}",
+                requested_by.as_deref().unwrap_or("a bot"),
+                status.as_str(),
+                resolved_by
+                    .as_deref()
+                    .map(|by| format!(" by {by}"))
+                    .unwrap_or_default()
+            );
+        }
+        MessagePart::TaskNotification {
+            status,
+            summary,
+            event,
+        } => {
+            let _ = writeln!(
+                out,
+                "[task {}] {summary}{}",
+                status.map_or("event", |status| status.into()),
+                event
+                    .as_deref()
+                    .map(|event| format!(": {event}"))
+                    .unwrap_or_default()
+            );
+        }
+        MessagePart::Control { control, outcome } => {
+            let label = match control {
+                Control::SetModel { model } => format!("model changed to {model}"),
+                Control::SetConfigOption { config_id, value } => {
+                    format!("{config_id} changed to {value}")
+                }
+                Control::Compact => "context compacted".to_owned(),
+                Control::Stop => "stop requested".to_owned(),
+            };
+            let disposition = match outcome {
+                ControlOutcome::Pending => " (pending)",
+                ControlOutcome::Accepted => "",
+                ControlOutcome::Rejected { .. } => " (rejected)",
+            };
+            let _ = writeln!(out, "[{label}{disposition}]");
+        }
+        MessagePart::Plan { entries } => {
+            let _ = writeln!(out, "[plan]");
+            for entry in entries {
+                let mark = match entry.status {
+                    PlanEntryStatus::Pending => " ",
+                    PlanEntryStatus::InProgress => "~",
+                    PlanEntryStatus::Completed => "x",
+                };
+                let _ = writeln!(out, "{}", indent(&format!("[{mark}] {}", entry.content)));
+            }
+        }
+        MessagePart::Elicitation {
+            message: question,
+            request,
+            outcome,
+            reported,
+            ..
+        } => out.push_str(&render_elicitation(
+            question,
+            request,
+            outcome,
+            reported.as_deref(),
+        )),
     }
     out
 }
@@ -596,9 +556,7 @@ fn render_tool(label: &str, status: ToolStatus, detail: &ToolDetail) -> String {
             if *background {
                 head.push("background".to_owned());
             }
-            if !head.is_empty() {
-                let _ = writeln!(out, "{}", indent(&head.join(" · ")));
-            }
+            let _ = writeln!(out, "{}", indent(&head.join(" · ")));
             if let Some(prompt) = prompt {
                 let _ = writeln!(out, "{}", indent(&format!("> {}", prompt.trim_end())));
             }
