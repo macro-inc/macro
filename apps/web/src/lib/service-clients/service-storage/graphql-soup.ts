@@ -28,6 +28,7 @@ import {
   createCacheSessionExchange,
   sessionSubscriptionExchange,
 } from '@graphql-cache/exchange/session-exchange';
+import { createDevtoolsCacheHost } from '@graphql-cache/host/devtools-host';
 import { CacheHostDisposedError } from '@graphql-cache/host/errors';
 import { isCacheNavigationCancellation } from '@graphql-cache/host/navigation-error';
 import { createRetirableCacheHost } from '@graphql-cache/host/retirable-host';
@@ -1105,8 +1106,12 @@ export function getGraphqlSoupClient(): Client {
       const scope = getOrCreateCacheScope();
       // Cleanup recovery is bound to this exact backend/scope, independent of
       // user-info boot. It never creates a client or starts its mutation queue.
+      // Devtools wraps the engine's host, inside the retirable one: the host
+      // that the app holds and keys its state on stays the retirable one.
+      const retirable = (engine: CacheHost) =>
+        createRetirableCacheHost(createDevtoolsCacheHost(engine));
       const createHost = (reportInitialization: boolean) =>
-        createRetirableCacheHost(
+        retirable(
           native
             ? createTauriCacheHost({
                 scope,

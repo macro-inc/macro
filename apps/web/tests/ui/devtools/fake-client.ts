@@ -19,10 +19,19 @@ export type FakeDevtoolsClient = DevtoolsClient & {
   emit: (event: DevtoolsEvent) => void;
 };
 
-/** A client over `fixtures` that answers as the page's own client does. */
+/** The kind that the page's URL asks for with `?client=remote`, or `local`. */
+function requestedKind(): DevtoolsClient['kind'] {
+  const asked = new URLSearchParams(location.search).get('client');
+  return asked === 'remote' || asked === 'file' ? asked : 'local';
+}
+
+/**
+ * A client over `fixtures` that answers as the page's own client does. A spec
+ * for a tab that shows less on another client opens the page with `?client=`.
+ */
 export function createFakeClient(
   fixtures: DevtoolsFixture[],
-  kind: DevtoolsClient['kind'] = 'local'
+  kind: DevtoolsClient['kind'] = requestedKind()
 ): FakeDevtoolsClient {
   const sources = new Map(fixtures.map((fixture) => [fixture.id, fixture]));
   const events = new Map(
