@@ -46,6 +46,12 @@ impl EmailUserRepo for Probe {
             Vec::new()
         })
     }
+    async fn user_usable_inboxes(
+        &self,
+        macro_id: MacroUserIdStr<'static>,
+    ) -> Result<Vec<crate::models::Link>, EmailErr> {
+        self.user_accessible_inboxes(macro_id).await
+    }
 }
 impl MessageSourceRepository for Probe {
     async fn message_source_record(

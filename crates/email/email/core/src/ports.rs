@@ -91,6 +91,13 @@ pub trait EmailUserRepo: Send + Sync + 'static {
         macro_id: MacroUserIdStr<'static>,
     ) -> impl Future<Output = Result<Vec<Link>, EmailErr>> + Send;
 
+    /// Resolve every usable (non-removing) owned or delegated inbox accessible
+    /// to `macro_id`.
+    fn user_usable_inboxes(
+        &self,
+        macro_id: MacroUserIdStr<'static>,
+    ) -> impl Future<Output = Result<Vec<Link>, EmailErr>> + Send;
+
     /// Fetch all labels belonging to one already-authorized inbox.
     fn user_labels_for_link(
         &self,

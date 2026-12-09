@@ -43,6 +43,7 @@ export class ContactContextPublisher {
   private epoch: string | undefined;
   private stopped = false;
   private unsupported = false;
+  private pendingEmailFrecencyRepair = false;
   private running: Promise<ContactContextPublishState> | undefined;
 
   constructor(
@@ -74,6 +75,10 @@ export class ContactContextPublisher {
     return this.dirty.size;
   }
 
+  get needsPolicyRepair(): boolean {
+    return this.pendingEmailFrecencyRepair;
+  }
+
   replace(source: ReadonlyMap<string, PersonFacts> | undefined): void {
     if (this.stopped || this.unsupported || source === this.source) return;
     const previous = this.source;
@@ -81,6 +86,7 @@ export class ContactContextPublisher {
     if (!source || !previous) {
       this.continuity++;
       this.full = true;
+      this.pendingEmailFrecencyRepair = false;
       this.dirty.clear();
       return;
     }
@@ -101,6 +107,7 @@ export class ContactContextPublisher {
   dispose(): void {
     this.stopped = true;
     this.source = undefined;
+    this.pendingEmailFrecencyRepair = false;
     this.dirty.clear();
   }
 
@@ -140,8 +147,7 @@ export class ContactContextPublisher {
     epoch: string,
     continuity: number,
     span: Span
-  ): Promise<boolean> {
-    let omittedEmailFrecency = false;
+  ): Promise<void> {
     while (!this.full && this.dirty.size) {
       this.assertActive(continuity);
       const batch = [...this.dirty]; // capped before admission, not after copying
@@ -149,7 +155,7 @@ export class ContactContextPublisher {
         const raw = this.source?.get(userId) ?? EMPTY_PERSON_FACTS;
         const facts = this.wireFacts(raw);
         if (raw.emailFrecencyMs != null && facts.emailFrecencyMs === undefined)
-          omittedEmailFrecency = true;
+          this.pendingEmailFrecencyRepair = true;
         return { userId, facts };
       });
       await this.write({ kind: 'patch', updates }, epoch, continuity, span);
@@ -157,37 +163,47 @@ export class ContactContextPublisher {
       for (const [id, sequence] of batch)
         if (this.dirty.get(id) === sequence) this.dirty.delete(id);
     }
-    return omittedEmailFrecency;
   }
 
   private async repairOmittedEmailFrecency(
-    omitted: boolean,
-    continuity: number
-  ): Promise<void> {
-    if (!omitted) return;
-    if (knownPeoplePolicy(this.cache) === undefined && this.cache.search) {
+    continuity: number,
+    probedThisFlush: boolean
+  ): Promise<boolean> {
+    if (!this.pendingEmailFrecencyRepair) return probedThisFlush;
+    let probed = probedThisFlush;
+    if (
+      knownPeoplePolicy(this.cache) === undefined &&
+      !probed &&
+      this.cache.search
+    ) {
+      probed = true;
       await probePeoplePolicy(this.cache, this.scope);
       this.assertActive(continuity);
     }
-    if (this.supportsEmailFrecency() && this.source) {
+    const policy = knownPeoplePolicy(this.cache);
+    if (policy === undefined) return probed;
+    this.pendingEmailFrecencyRepair = false;
+    if (policy >= EMAIL_RECIPIENT_POLICY_VERSION && this.source) {
       for (const [id, facts] of this.source) {
         if (facts.emailFrecencyMs != null) this.markDirty(id);
       }
     }
+    return probed;
   }
 
-  private async snapshot(continuity: number, span: Span): Promise<boolean> {
+  private async snapshot(continuity: number, span: Span): Promise<void> {
     this.assertActive(continuity);
     const source = this.source;
-    if (!source) return false;
+    if (!source) return;
     this.full = false;
+    this.pendingEmailFrecencyRepair = false;
     this.dirty.clear(); // this snapshot covers all currently queued source values
     const state = await span.run(() => this.cache.context(this.scope));
     this.assertActive(continuity);
     if (state.kind === 'unsupported') {
       this.unsupported = true;
       this.source = undefined;
-      return false;
+      return;
     }
     const epoch = crypto.randomUUID();
     span.setAttr('contacts.context_epoch', epoch);
@@ -201,13 +217,12 @@ export class ContactContextPublisher {
       continuity,
       span
     );
-    let omittedEmailFrecency = false;
     let updates: PersonFactPatch[] = [];
     for (const [userId, facts] of source) {
-      if (this.full) return false; // overflow supersedes the incomplete snapshot
+      if (this.full) return; // overflow supersedes the incomplete snapshot
       const wire = this.wireFacts(facts);
       if (facts.emailFrecencyMs != null && wire.emailFrecencyMs === undefined)
-        omittedEmailFrecency = true;
+        this.pendingEmailFrecencyRepair = true;
       updates.push({ userId, facts: wire });
       if (updates.length === MAX_PEOPLE_BATCH) {
         await this.write({ kind: 'patch', updates }, epoch, continuity, span);
@@ -216,12 +231,10 @@ export class ContactContextPublisher {
     }
     if (updates.length)
       await this.write({ kind: 'patch', updates }, epoch, continuity, span);
-    if (await this.patchDirty(epoch, continuity, span))
-      omittedEmailFrecency = true;
-    if (this.full) return false;
+    await this.patchDirty(epoch, continuity, span);
+    if (this.full) return;
     await this.write({ kind: 'commit' }, epoch, continuity, span);
     this.epoch = epoch;
-    return omittedEmailFrecency;
   }
 
   private async publish(): Promise<ContactContextPublishState> {
@@ -230,14 +243,13 @@ export class ContactContextPublisher {
       return await Telemetry.span('contacts.context.publish', async (span) => {
         span.setAttr('cache.storage_generation', this.scope.storageGeneration);
         try {
+          let probed = false;
           do {
             this.assertActive(continuity);
-            const omitted =
-              this.full || !this.epoch
-                ? await this.snapshot(continuity, span)
-                : await this.patchDirty(this.epoch, continuity, span);
+            if (this.full || !this.epoch) await this.snapshot(continuity, span);
+            else await this.patchDirty(this.epoch, continuity, span);
             if (this.unsupported) return 'unsupported';
-            await this.repairOmittedEmailFrecency(omitted, continuity);
+            probed = await this.repairOmittedEmailFrecency(continuity, probed);
           } while (this.full || this.dirty.size);
           return 'ready';
         } catch (error) {

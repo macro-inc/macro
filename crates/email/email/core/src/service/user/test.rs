@@ -27,6 +27,7 @@ type ScoreRequest = (Vec<Uuid>, Vec<String>, usize, usize);
 #[derive(Clone, Default)]
 struct FakeUserRepo {
     inboxes: Vec<Link>,
+    usable_inboxes: Option<Vec<Link>>,
     labels: HashMap<Uuid, Vec<LinkLabel>>,
     details: Vec<EmailInboxDetails>,
     raw_recipient_scores: Vec<RawEmailRecipientScore>,
@@ -48,6 +49,17 @@ impl EmailUserRepo for FakeUserRepo {
     ) -> Result<Vec<Link>, crate::models::EmailErr> {
         self.requested_users.lock().unwrap().push(macro_id);
         Ok(self.inboxes.clone())
+    }
+
+    async fn user_usable_inboxes(
+        &self,
+        macro_id: MacroUserIdStr<'static>,
+    ) -> Result<Vec<Link>, crate::models::EmailErr> {
+        self.requested_users.lock().unwrap().push(macro_id);
+        Ok(self
+            .usable_inboxes
+            .clone()
+            .unwrap_or_else(|| self.inboxes.clone()))
     }
 
     async fn user_labels_for_link(
@@ -357,4 +369,34 @@ async fn recipient_scores_keep_viewers_own_primary_inbox_ahead_of_newer_delegate
     assert_eq!(calls.len(), 1);
     assert_eq!(calls[0].0.len(), 20);
     assert_eq!(calls[0].0[0], own_primary_id);
+}
+
+#[tokio::test]
+async fn recipient_scores_read_only_usable_inboxes_excluding_removing() {
+    let active_id = Uuid::from_u128(10);
+    let removing_id = Uuid::from_u128(11);
+    let active = link(active_id, "active@example.com");
+    let removing = link(removing_id, "removing@example.com");
+    let repo = FakeUserRepo {
+        inboxes: vec![active.clone(), removing],
+        usable_inboxes: Some(vec![active]),
+        ..Default::default()
+    };
+    let score_args = Arc::clone(&repo.requested_score_args);
+
+    service(repo)
+        .get_user_email_recipient_scores(user_id(), 500)
+        .await
+        .unwrap();
+
+    let calls = score_args.lock().unwrap();
+    assert_eq!(calls.len(), 1);
+    assert_eq!(calls[0].0, vec![active_id]);
+    assert_eq!(
+        calls[0].1,
+        vec![
+            "active@example.com".to_owned(),
+            "viewer@example.com".to_owned()
+        ]
+    );
 }

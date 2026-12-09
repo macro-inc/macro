@@ -1261,3 +1261,56 @@ it('reserves teammate lookup capacity when 500 scored email recipients are passe
   expect(lookedUpIds).toContain('macro|ann.teammate@example.com');
   expect(page.named?.contains).toEqual(['macro|jane@example.com']);
 });
+
+it('classifies exact local-part matches returned only in the ANY_NAME exact response in emailRecipient mode', async () => {
+  const nameOnlyExact = {
+    id: '20',
+    userId: 'macro|other@example.com',
+    email: 'other@example.com',
+    name: 'Ann',
+  };
+  const localPartExact = {
+    id: '21',
+    userId: 'macro|ann@example.com',
+    email: 'ann@example.com',
+    name: 'Ann Jones',
+  };
+  // Neither contact is in the general page or lookedUp — both arrive solely via ANY_NAME (`people.exact`).
+  remote.mockResolvedValue({
+    user: { id: VIEWER, contacts: { nodes: [], nextCursor: null } },
+  });
+  named.mockResolvedValue({
+    user: {
+      id: VIEWER,
+      contacts: { nodes: [nameOnlyExact, localPartExact], nextCursor: null },
+    },
+  });
+  lookedUp.mockResolvedValue({
+    user: { id: VIEWER, contactsByUserIds: [] },
+  });
+
+  const emailPage = await readContactDirectory(
+    VIEWER,
+    undefined,
+    { query: 'ann', policy: { mode: 'emailRecipient', excluded: [] } },
+    signal()
+  );
+  expect(emailPage.named?.exactLocalPart).toEqual(['macro|ann@example.com']);
+  expect(emailPage.named?.exact).toEqual(['macro|other@example.com']);
+  expect(emailPage.users.map((u) => u.id)).toEqual([
+    'macro|ann@example.com',
+    'macro|other@example.com',
+  ]);
+
+  const legacyPage = await readContactDirectory(
+    VIEWER,
+    undefined,
+    { query: 'ann', policy: { mode: 'recipient', excluded: [] } },
+    signal()
+  );
+  expect(legacyPage.named?.exactLocalPart).toBeUndefined();
+  expect(legacyPage.named?.exact).toEqual([
+    'macro|other@example.com',
+    'macro|ann@example.com',
+  ]);
+});

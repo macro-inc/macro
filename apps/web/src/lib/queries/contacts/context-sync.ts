@@ -20,6 +20,7 @@ import {
   ContactContextCanceled,
   ContactContextPublisher,
 } from './context-publisher';
+import { subscribePeoplePolicy } from './host-policy';
 
 export type ContactContextSyncState =
   | 'waiting'
@@ -123,6 +124,11 @@ export function createContactContextSync(options: {
               return;
             }
             schedule();
+          })
+        );
+        onCleanup(
+          subscribePeoplePolicy(cache, () => {
+            if (!terminal && !busy && publisher?.needsPolicyRepair) schedule(0);
           })
         );
         onCleanup(

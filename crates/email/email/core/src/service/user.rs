@@ -87,7 +87,7 @@ where
         let limit = limit.clamp(1, MAX_EMAIL_RECIPIENT_SCORE_LIMIT);
         let mut inboxes = self
             .email_repo
-            .user_accessible_inboxes(macro_id.clone())
+            .user_usable_inboxes(macro_id.clone())
             .await?;
         if inboxes.is_empty() {
             return Ok(Vec::new());

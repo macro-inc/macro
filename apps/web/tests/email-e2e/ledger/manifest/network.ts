@@ -161,6 +161,7 @@ export const GRAPHQL: readonly Operation[] = [
   { id: 'DeleteEntityProperty', kind: 'mutation', scope: 'shared' },
   { id: 'DeleteSavedView', kind: 'mutation', scope: 'shared' },
   { id: 'EmailFocus', kind: 'query', scope: 'email' },
+  { id: 'EmailRecipientScores', kind: 'query', scope: 'email' },
   { id: 'EmailSendAttempt', kind: 'query', scope: 'email' },
   { id: 'EmailThreadLabels', kind: 'query', scope: 'email' },
   { id: 'EmailThreadPage', kind: 'query', scope: 'email' },

@@ -809,7 +809,9 @@ function listNamedFirst(
   const exactLocalPart =
     mode === 'emailRecipient'
       ? add(
-          read.filter((user) => namedBy(typed, user, mode) === 'exactLocalPart')
+          [...people.exact, ...read].filter(
+            (user) => namedBy(typed, user, mode) === 'exactLocalPart'
+          )
         )
       : [];
   const named: NonNullable<ContactDirectoryPage['named']> = {

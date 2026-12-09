@@ -573,6 +573,33 @@ async fn new_message_to_several_people_carries_the_signature(
         );
     }
 
+    // Sent correspondence feeds composer recipient scoring across To/Cc/Bcc,
+    // excluding the sender's own address.
+    inbox.wait_for_preview("sent", "Barrier").await?;
+    let scores = inbox
+        .user()
+        .graphql(RECIPIENT_SCORES, &json!({ "limit": 50 }))
+        .await?;
+    let scored = scores["user"]["emailRecipientScores"]
+        .as_array()
+        .expect("emailRecipientScores array");
+    let scored_ids: Vec<&str> = scored
+        .iter()
+        .filter_map(|row| row["userId"].as_str())
+        .collect();
+    for recipient in [&grace, &alan, &joan] {
+        let expected = format!("macro|{}", recipient.email().to_ascii_lowercase());
+        assert!(
+            scored_ids.contains(&expected.as_str()),
+            "missing scored recipient {expected} in {scored:?}"
+        );
+    }
+    let self_id = format!("macro|{}", ada.email().to_ascii_lowercase());
+    assert!(
+        !scored_ids.contains(&self_id.as_str()),
+        "sender address leaked into recipient scores: {scored:?}"
+    );
+
     stack.finish().await
 }
 
@@ -587,6 +614,7 @@ async fn outlook_new_message_to_several_people_carries_the_signature() -> Result
 }
 
 const SEND_AS: &str = "query { user { id emailLinks { id sendAs { emailAddress displayName } } } }";
+const RECIPIENT_SCORES: &str = "query($limit: Int) { user { id emailRecipientScores(limit: $limit) { userId frecencyMs lastSentMs } } }";
 
 /// The addresses the composer's From offers for an inbox, with their names.
 async fn send_as(inbox: &Inbox) -> Result<Vec<(String, String)>, Report> {

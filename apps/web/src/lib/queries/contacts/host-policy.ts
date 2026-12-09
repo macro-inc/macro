@@ -16,6 +16,10 @@ type ProbeablePeopleHost = PeopleHostIdentity &
 /** The people policy each cache host last answered a search with. A page's
  * host keeps its policy for the life of the page. */
 const answeredPolicies = new WeakMap<PeopleHostIdentity, number>();
+const policyListeners = new WeakMap<
+  PeopleHostIdentity,
+  Set<(version: number) => void>
+>();
 const inflightProbes = new WeakMap<
   PeopleHostIdentity,
   Promise<number | undefined>
@@ -27,11 +31,33 @@ export function knownPeoplePolicy(
   return answeredPolicies.get(people);
 }
 
+export function subscribePeoplePolicy(
+  people: PeopleHostIdentity,
+  listener: (version: number) => void
+): () => void {
+  let listeners = policyListeners.get(people);
+  if (!listeners) {
+    listeners = new Set();
+    policyListeners.set(people, listeners);
+  }
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+    if (listeners.size === 0 && policyListeners.get(people) === listeners)
+      policyListeners.delete(people);
+  };
+}
+
 export function recordPeoplePolicy(
   people: PeopleHostIdentity,
   version: number
 ): void {
+  if (answeredPolicies.get(people) === version) return;
   answeredPolicies.set(people, version);
+  const listeners = policyListeners.get(people);
+  if (listeners) {
+    for (const listener of [...listeners]) listener(version);
+  }
 }
 
 /** Probe an already-ready cache host's policy version with a minimal 1-row
@@ -59,7 +85,7 @@ export function probePeoplePolicy(
         nowMs: Date.now(),
       });
       if (result.kind === 'page') {
-        answeredPolicies.set(people, result.policyVersion);
+        recordPeoplePolicy(people, result.policyVersion);
         return result.policyVersion;
       }
       return undefined;

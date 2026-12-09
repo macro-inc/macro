@@ -345,3 +345,72 @@ it('repairs early snapshot rows when policy 9 is discovered mid-snapshot', async
   );
   expect(patches.at(-1)?.facts.emailFrecencyMs).toBe(1_796_000_000_000);
 });
+
+it('retains omitted emailFrecencyMs repair across a failed policy probe and retries on recovery', async () => {
+  const withEmail: PersonFacts = {
+    ...EMPTY_PERSON_FACTS,
+    emailFrecencyMs: 1_796_000_000_000,
+  };
+  let probeAttempt = 0;
+  const host = {
+    ...cachePort(),
+    search: vi.fn(async () => {
+      probeAttempt++;
+      if (probeAttempt === 1) throw new Error('temporary probe failure');
+      return {
+        kind: 'page' as const,
+        policyVersion: 9,
+        people: [],
+        truncated: false,
+        nextCursor: null,
+      };
+    }),
+  };
+  const pub = new ContactContextPublisher(host, SCOPE, () => true);
+  pub.replace(new Map([['macro|freq@example.com', withEmail]]));
+  expect(await pub.flush()).toBe('ready');
+  // First probe failed; repair remains pending while rows were committed stripped.
+  expect(pub.needsPolicyRepair).toBe(true);
+  expect(host.search).toHaveBeenCalledTimes(1);
+  const initialPatches = host.writes.flatMap((w) =>
+    w.action.kind === 'patch' ? w.action.updates : []
+  );
+  expect(initialPatches).toHaveLength(1);
+  expect('emailFrecencyMs' in initialPatches[0].facts).toBe(false);
+
+  // Subsequent flush with no new dirty rows retries discovery and repairs scores.
+  host.writes.length = 0;
+  expect(await pub.flush()).toBe('ready');
+  expect(pub.needsPolicyRepair).toBe(false);
+  expect(host.search).toHaveBeenCalledTimes(2);
+  const repairPatches = host.writes.flatMap((w) =>
+    w.action.kind === 'patch' ? w.action.updates : []
+  );
+  expect(repairPatches).toHaveLength(1);
+  expect(repairPatches[0].facts.emailFrecencyMs).toBe(1_796_000_000_000);
+
+  // Confirmed policy-8 host clears repair obligation on retry without writing scores.
+  let probe8 = 0;
+  const host8 = {
+    ...cachePort(),
+    search: vi.fn(async () => {
+      probe8++;
+      if (probe8 === 1) return { kind: 'contextPending' as const };
+      return {
+        kind: 'page' as const,
+        policyVersion: 8,
+        people: [],
+        truncated: false,
+        nextCursor: null,
+      };
+    }),
+  };
+  const pub8 = new ContactContextPublisher(host8, SCOPE, () => true);
+  pub8.replace(new Map([['macro|freq@example.com', withEmail]]));
+  expect(await pub8.flush()).toBe('ready');
+  expect(pub8.needsPolicyRepair).toBe(true);
+  host8.writes.length = 0;
+  expect(await pub8.flush()).toBe('ready');
+  expect(pub8.needsPolicyRepair).toBe(false);
+  expect(host8.writes).toHaveLength(0);
+});

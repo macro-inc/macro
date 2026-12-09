@@ -194,6 +194,15 @@ impl EmailUserRepo for EmailPgRepo {
             .map_err(|error| EmailErr::RepoErr(error.into()))
     }
 
+    async fn user_usable_inboxes(
+        &self,
+        macro_id: MacroUserIdStr<'static>,
+    ) -> Result<Vec<Link>, EmailErr> {
+        link::usable_inboxes_for_macro_id(&self.pool, macro_id)
+            .await
+            .map_err(|error| EmailErr::RepoErr(error.into()))
+    }
+
     async fn user_labels_for_link(&self, link_id: Uuid) -> Result<Vec<LinkLabel>, EmailErr> {
         label::list_labels_by_link_id(&self.pool, link_id)
             .await

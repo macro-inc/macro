@@ -4,6 +4,7 @@ import { parseCacheRevision } from '@graphql-cache/protocol';
 import { QueryClient, QueryClientProvider } from '@tanstack/solid-query';
 import { createComponent, createRoot, createSignal } from 'solid-js';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { emailRecipientScoresQueryOptions } from '../email/recipient-scores';
 import type { ContactDirectoryPage, readContactDirectory } from './directory';
 import type { ContactWindowHost } from './directory-query';
 import { createContactRecipientSource } from './recipient-window';
@@ -362,4 +363,17 @@ it('keeps name-contains matches ahead of emailed address-only matches on server 
   ]);
   dispose();
   queryClient.clear();
+});
+
+it('refreshes recipient scores on demand without background polling once staleTime elapses', () => {
+  const options = emailRecipientScoresQueryOptions(
+    { userId: VIEWER, session: 1 },
+    true,
+    'inbox-a'
+  );
+  expect(options.staleTime).toBe(15 * 60 * 1000);
+  expect(options.refetchOnWindowFocus).toBe(false);
+  expect(options.retryOnMount).toBe(false);
+  expect(options.retry).toBe(false);
+  expect('refetchInterval' in options).toBe(false);
 });

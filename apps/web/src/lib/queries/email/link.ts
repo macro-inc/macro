@@ -447,6 +447,16 @@ export function useRemoveInboxMutation(callbacks?: RemoveInboxCallbacks) {
           // also moves the GraphQL account catalog (Mail's account list and
           // From) to that state.
           invalidateEmailLinks(owner);
+          // Cancel any in-flight optimistic score fetch started during onMutate
+          // before invalidating, so a pre-commit response cannot populate the
+          // post-removal inbox scope key (FE-49).
+          const scoresKey = emailKeys.recipientScores(owner.userId).queryKey;
+          await queryClient.cancelQueries({ queryKey: scoresKey });
+          if (!isCurrentQueryAccount(owner)) return;
+          fireAndForget(
+            queryClient.invalidateQueries({ queryKey: scoresKey }),
+            'email-recipient-scores'
+          );
           // Clears a delegated inbox's threads immediately (its removal is a
           // synchronous edge drop). An owned inbox is torn down asynchronously,
           // so its threads are dropped when the `refresh_email` `link_removed`

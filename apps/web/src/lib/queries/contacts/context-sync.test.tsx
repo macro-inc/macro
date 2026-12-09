@@ -9,6 +9,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { authKeys } from '../auth/keys';
 import { emailKeys } from '../email/keys';
 import type { ContextChannel } from './context-facts';
+import { recordPeoplePolicy } from './host-policy';
 import { useContactContextPublisher } from './use-context-publisher';
 
 let client: QueryClient;
@@ -265,4 +266,72 @@ it('backs off transient failures with at most three automatic retries', async ()
   expect(view.container.textContent).toBe('error');
   await vi.advanceTimersByTimeAsync(30_000);
   expect(context).toHaveBeenCalledTimes(4);
+});
+
+it('repairs omitted emailFrecencyMs when a later search records policy 9 without source changes', async () => {
+  client.setQueryData(emailKeys.links(viewer()).queryKey, {
+    links: [
+      {
+        id: 'inbox-1',
+        macro_id: viewer(),
+        email_address: 'one@example.com',
+        is_primary: true,
+      },
+    ],
+  });
+  client.setQueryData(emailKeys.recipientScores(viewer(), 'inbox-1').queryKey, [
+    {
+      userId: 'macro|freq@example.com',
+      frecencyMs: 1_796_000_000_000,
+      lastSentMs: 1_796_000_000_000,
+    },
+  ]);
+  const writes: PeopleContextUpdate[] = [];
+  let revision = 0;
+  const host = {
+    ...createNoopCacheHost(),
+    disabled: false,
+    currentStorageGeneration: async () =>
+      '00000000-0000-4000-8000-000000000001',
+    people: {
+      ...unsupportedContactSync,
+      readSql: async () => ({ kind: 'unsupported' as const }),
+      resolveReferences: async () => ({ kind: 'unsupported' as const }),
+      context: vi.fn(async () => ({ kind: 'missing' as const })),
+      update: vi.fn(async (update: PeopleContextUpdate) => {
+        writes.push(update);
+        return parseCacheRevision(String(++revision));
+      }),
+      search: vi.fn(async () => ({ kind: 'contextPending' as const })),
+    },
+  };
+  function Runner() {
+    const state = useContactContextPublisher(
+      () => host,
+      () => 0,
+      () => []
+    );
+    return <output>{state()}</output>;
+  }
+  render(() => (
+    <QueryClientProvider client={client}>
+      <Runner />
+    </QueryClientProvider>
+  ));
+  await vi.advanceTimersByTimeAsync(500);
+  const initialPatches = writes.flatMap((w) =>
+    w.action.kind === 'patch' ? w.action.updates : []
+  );
+  expect(initialPatches).toHaveLength(1);
+  expect('emailFrecencyMs' in initialPatches[0].facts).toBe(false);
+
+  // Later search discovers policy 9 while source inputs remain unchanged.
+  writes.length = 0;
+  recordPeoplePolicy(host.people, 9);
+  await vi.advanceTimersByTimeAsync(50);
+  const repairPatches = writes.flatMap((w) =>
+    w.action.kind === 'patch' ? w.action.updates : []
+  );
+  expect(repairPatches).toHaveLength(1);
+  expect(repairPatches[0].facts.emailFrecencyMs).toBe(1_796_000_000_000);
 });
