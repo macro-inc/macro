@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, type Page, test } from '@playwright/test';
 
 const fixture = '/tests/functional/crm-email-privacy/index.html';
 
@@ -176,6 +176,20 @@ test('non-admin members see no archived-company note or Open company actions', a
   ).toBeVisible();
 });
 
+const measureSettingsPageOverflow = async (page: Page) => {
+  const settingsPage = page.locator('[data-settings-page]');
+  await expect(settingsPage).toHaveCount(1);
+  return settingsPage.evaluate((root) => {
+    let maxOverflow = root.scrollWidth - root.clientWidth;
+    for (const el of root.querySelectorAll<HTMLElement>('*')) {
+      if (el.clientWidth === 0 || el.closest('.sr-only')) continue;
+      if (getComputedStyle(el).overflowX === 'visible') continue;
+      maxOverflow = Math.max(maxOverflow, el.scrollWidth - el.clientWidth);
+    }
+    return maxOverflow;
+  });
+};
+
 test.describe('phone sheet', () => {
   test.use({
     hasTouch: true,
@@ -196,17 +210,11 @@ test.describe('phone sheet', () => {
       await expect(
         page.getByRole('button', { name: 'Change', exact: true })
       ).toBeVisible();
-      const overviewOverflow = await page.evaluate(
-        () => document.documentElement.scrollWidth - window.innerWidth
-      );
-      expect(overviewOverflow).toBeLessThanOrEqual(1);
+      expect(await measureSettingsPageOverflow(page)).toBeLessThanOrEqual(1);
 
       await page.getByRole('button', { name: 'Change', exact: true }).click();
       await expect(page.getByText('Current', { exact: true })).toHaveCount(1);
-      const modeOverflow = await page.evaluate(
-        () => document.documentElement.scrollWidth - window.innerWidth
-      );
-      expect(modeOverflow).toBeLessThanOrEqual(1);
+      expect(await measureSettingsPageOverflow(page)).toBeLessThanOrEqual(1);
     }
   });
 });
