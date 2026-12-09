@@ -338,6 +338,7 @@ pub fn generate(
                 command: Some(dct::Command::Args(
                     [
                         "/app/out/seed_cli",
+                        "--yes",
                         "gmail",
                         "forward",
                         "--target",
