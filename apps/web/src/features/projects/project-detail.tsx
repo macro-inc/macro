@@ -1,7 +1,6 @@
 import { MobileDiscussion } from '@app/components/discussion/mobile-discussion';
 import { useTouchTopBarsFloat } from '@app/components/view-shell';
 import { useBlockEntityCommands } from '@app/features/next-soup/actions';
-import type { ComposeTaskProps } from '@app/features/task-composer/core/types';
 import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import { t } from '@app/lib/i18n';
 import { useNavigate, useSplitRouter } from '@app/lib/split-router';
@@ -60,6 +59,7 @@ import {
 import { ProjectDiscussion } from './project-collaboration';
 import { ProjectDescription } from './project-description';
 import { useProjectShareModal } from './project-share';
+import { openProjectTaskComposer } from './project-task-composer';
 import { ProjectUnavailable } from './project-unavailable';
 import { Projects } from './projects';
 import { MobileProjectDetailHeader } from './views/mobile/project-detail-header';
@@ -163,24 +163,13 @@ function ProjectDetailHost(props: ProjectDetailProps) {
       'project-detail'
     );
   };
-  const createTask = (options?: TaskCreateOptions) => {
-    const projectId = props.route.id;
-    layout.popoverSplit({
-      type: 'component',
-      id: 'task-compose',
-      params: {
-        createTask: (
-          ...args: Parameters<NonNullable<ComposeTaskProps['createTask']>>
-        ) => commands.createTask(projectId, ...args),
-        initialProjectId: projectId,
-        initialDueDate: options?.dueDate,
-        composerContext: options?.composerContext,
-        onSuccess: () => {
-          if (!isMobile()) section('tasks');
-        },
+  const createTask = (options?: TaskCreateOptions) =>
+    openProjectTaskComposer(layout, commands, props.route.id, {
+      ...options,
+      onSuccess: () => {
+        if (!isMobile()) section('tasks');
       },
     });
-  };
   const openProjects = () =>
     navigate(
       { route: tasksProjectsRoute, params: { projectsTab: 'projects' } },

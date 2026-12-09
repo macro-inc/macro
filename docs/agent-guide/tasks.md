@@ -879,7 +879,8 @@ What to check in Tree:
   collapsed through Back and Forward, and expands again after a reload.
 - **Add subtask.** Right-click a task and choose **Add subtask**. The task
   expands and the task composer opens with that task as Parent task. The item
-  is in the Tree layout only, and only where the list can create tasks.
+  is in every menu of a single task, in every layout; the **Add subtask**
+  paragraph under [Task status icons](#task-status-icons) says where.
 - **Drag.** Drag a task onto another task to make it a subtask. The target
   expands at the drop. A drag from a selection moves every selected task; a
   selected subtask of a selected task stays under it. A drop on the task's own
@@ -900,8 +901,7 @@ Limits:
   between the dragged task and the target is filtered out or not loaded, a
   drop on the dragged task's own subtask is accepted and stores a loop. Each
   task in a loop then shows as a top-level row.
-- A CRM record's Tasks tab nests rows and has carets, but takes no drop and
-  has no **Add subtask**.
+- A CRM record's Tasks tab nests rows and has carets, but takes no drop.
 
 The functional browser test mounts the real layout switcher and task list
 over five synthetic tasks, with the data source and HTTP replaced. Run from
@@ -2274,6 +2274,17 @@ Navigation and creation keep the custom generic checked-square task icon.
 The Task, Subtask, Project, and Tag entries use a wide menu with original icons and muted descriptions. Subtask opens a parent-task picker, then the normal task composer. Saving includes the selected Parent task property; if that link cannot be confirmed, keep the created task and show a warning instead of asking the user to create it again. Canceling either step creates nothing.
 
 ![Described task creation choices](images/creation-menu-descriptions.png)
+
+**Add subtask** is in every menu that acts on one task: a row's menu (desktop
+right-click, touch long-press) in the List, Board, Gantt and Tree layouts and in
+other lists that show tasks, and an open task's title menu and command menu. It
+opens the task composer with Parent task set to that task; saving has the same
+checks as the `Subtask` entry. A list that creates its own tasks keeps the
+subtask in its scope: a project's subtask joins the project, from the project's
+list or from a task opened in the project's pane, and one made on a CRM
+record's Tasks tab keeps the record. A selection of several tasks offers no
+**Add subtask**, and neither does a list without task creation, such as a
+teammate's Tasks pane.
 
 Opening a row clears its unread state immediately; direct details mark read when
 ready. See [reading items](notifications.md#reading-items) for failure, keyboard,

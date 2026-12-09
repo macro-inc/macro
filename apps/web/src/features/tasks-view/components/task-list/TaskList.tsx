@@ -20,9 +20,7 @@ import {
 } from '@app/lib/signals/store-array-updaters';
 import { useGlobalNotificationSource } from '@components/app/GlobalAppState';
 import { SwipableRowProvider } from '@components/app/mobile/SwipableRow';
-import { useSplitLayout } from '@components/app/split-layout/layout';
 import { useSplitPanelOrThrow } from '@components/app/split-layout/layoutUtils';
-import { MenuItem } from '@core/component/ContextMenu';
 import { HotkeyTags } from '@core/hotkey/constants';
 import { registerHotkey } from '@core/hotkey/hotkeys';
 import { isMobile } from '@core/mobile/isMobile';
@@ -38,7 +36,6 @@ import {
 } from '@entity';
 import { soupPropertyToProperty } from '@entity/extractors-property';
 import CheckIcon from '@icon/system/regular/check.svg';
-import SubtaskIcon from '@icon/system/regular/tree-structure.svg';
 import { markRowNotificationsSeenOnOpen } from '@notifications/mark-row-seen';
 import { PROPERTY_OPTION_IDS, SYSTEM_PROPERTY_IDS } from '@property';
 import { useBulkSaveEntityPropertiesMutation } from '@queries/properties/entity';
@@ -62,10 +59,6 @@ import {
   type TasksListStateSnapshot,
 } from '../../persistence';
 import type { TasksDataSourceItem } from '../../queries/use-tasks-query';
-import {
-  openSubtaskComposer,
-  subtaskComposerContext,
-} from '../../subtask-composer';
 import {
   type TasksListActivationMetadata,
   useTasksView,
@@ -118,9 +111,7 @@ export type TaskListProps = {
 
 export function TaskList(props: TaskListProps) {
   const panel = useSplitPanelOrThrow();
-  const layout = useSplitLayout();
   const notificationSource = useGlobalNotificationSource();
-  const tasksView = useTasksView();
   const {
     state,
     calendar,
@@ -135,7 +126,7 @@ export function TaskList(props: TaskListProps) {
     filterByTag,
     filterByAssignee,
     filterByProject,
-  } = tasksView;
+  } = useTasksView();
   const forceEmptyState = useDebugSetting(
     DEBUG_SETTING_KEYS.FORCE_EMPTY_STATES
   );
@@ -155,25 +146,6 @@ export function TaskList(props: TaskListProps) {
       'collapsedTaskIds',
       expanded ? removeValue(taskId) : addUnique(taskId)
     );
-  /**
-   * An embedded host creates its own tasks, so they stay in its scope (a
-   * project's tasks join the project). One that offers no creation gets no
-   * subtasks either, as on the board.
-   */
-  const canAddSubtask = () =>
-    state.layout === 'tree' && (!!tasksView.createTask || !scopeKey);
-  /**
-   * Opens the composer for a new subtask of a task. The task is expanded
-   * first, so the subtask shows under it once saved.
-   */
-  const addSubtask = (taskId: string) => {
-    setTaskExpanded(taskId, true);
-    if (tasksView.createTask) {
-      tasksView.createTask({ composerContext: subtaskComposerContext(taskId) });
-      return;
-    }
-    openSubtaskComposer(layout, taskId);
-  };
   /** A task row's place in the tree layout; none in the other layouts. */
   const treeMeta = (rowId: string) => source.treeMeta?.(rowId);
   /** In the tree layout, the thread lines of each task row that shows, by row ID. */
@@ -739,17 +711,6 @@ export function TaskList(props: TaskListProps) {
                               list={actionState}
                               selectedEntities={selectedTasks}
                               viewContext={entityActionViewContext()}
-                              extraItems={
-                                <Show when={canAddSubtask()}>
-                                  <MenuItem
-                                    icon={SubtaskIcon}
-                                    text={t('create.addSubtask')}
-                                    onClick={() =>
-                                      addSubtask(entityRow().entity.id)
-                                    }
-                                  />
-                                </Show>
-                              }
                               onOpenChange={(open) => {
                                 if (!open) return;
                                 list.focus.set(entityRow().id, {

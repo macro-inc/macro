@@ -25,6 +25,7 @@ import {
 } from '@app/lib/core/constant/featureFlags';
 import { t } from '@app/lib/i18n';
 import { makePersistedState } from '@app/lib/persistence';
+import { removeValue } from '@app/lib/signals/store-array-updaters';
 import {
   createSearchParams,
   useNavigate,
@@ -37,6 +38,7 @@ import {
 } from '@app/routes/routes';
 import { createPreviewSelectionGuard } from '@components/app/createPreviewSelectionGuard';
 import { useGlobalNotificationSource } from '@components/app/GlobalAppState';
+import { useSplitLayout } from '@components/app/split-layout/layout';
 import {
   useSplitPanelOrThrow,
   withSplitPanelOwner,
@@ -61,6 +63,7 @@ import {
   mergeProps,
   on,
   onCleanup,
+  type ParentProps,
 } from 'solid-js';
 import {
   createStore,
@@ -94,6 +97,11 @@ import {
   type UseTasksDataSourceOptions,
   useTasksDataSource,
 } from './queries/use-tasks-query';
+import {
+  openSubtaskComposer,
+  SubtaskHostContext,
+  subtaskComposerContext,
+} from './subtask-composer';
 import {
   type TasksTabSearchParams,
   taskDateFilterSearch,
@@ -224,7 +232,7 @@ export type TasksViewContext = {
   setSidebarSectionOpen: (id: string, open: boolean) => void;
 };
 
-export const [TasksViewProvider, useTasksView] = createAssertedContextProvider<
+const [TasksViewStateProvider, useTasksView] = createAssertedContextProvider<
   TasksViewContext,
   TasksViewProviderProps
 >('TasksView', (props) => {
@@ -895,3 +903,49 @@ export const [TasksViewProvider, useTasksView] = createAssertedContextProvider<
     setSidebarSectionOpen,
   };
 });
+
+export { useTasksView };
+
+/**
+ * Gives the view's task menus their Add subtask. An embedded host creates its
+ * own tasks, so its subtasks stay in its scope (a project's join the
+ * project). One that offers no task creation gets no subtasks either.
+ */
+function TasksSubtaskHost(props: ParentProps) {
+  const tasksView = useTasksView();
+  const layout = useSplitLayout();
+
+  const addSubtask = (parentId: string) => {
+    // In the tree layout the subtask shows under its parent once saved.
+    tasksView.setState('collapsedTaskIds', removeValue(parentId));
+
+    if (tasksView.createTask) {
+      tasksView.createTask({
+        composerContext: subtaskComposerContext(parentId),
+      });
+      return;
+    }
+
+    openSubtaskComposer(layout, parentId);
+  };
+
+  const hostAddSubtask = () => {
+    const createsTasks = !!tasksView.createTask || !tasksView.scopeKey;
+    return createsTasks ? addSubtask : undefined;
+  };
+
+  return (
+    <SubtaskHostContext.Provider value={hostAddSubtask}>
+      {props.children}
+    </SubtaskHostContext.Provider>
+  );
+}
+
+/** The state of one Tasks view or embedded task list, for everything in it. */
+export function TasksViewProvider(props: TasksViewProviderProps) {
+  return (
+    <TasksViewStateProvider {...props}>
+      <TasksSubtaskHost>{props.children}</TasksSubtaskHost>
+    </TasksViewStateProvider>
+  );
+}

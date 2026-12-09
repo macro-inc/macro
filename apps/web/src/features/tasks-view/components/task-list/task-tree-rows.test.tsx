@@ -376,16 +376,6 @@ async function mountTaskList(
       await screen.findByRole('menu');
     },
     menuItem: (name: string) => screen.queryByRole('menuitem', { name }),
-    menuEndsWithDivider: () => {
-      const lastItem = screen.getAllByRole('menuitem').at(-1)!;
-      return screen
-        .queryAllByRole('separator')
-        .some(
-          (divider) =>
-            lastItem.compareDocumentPosition(divider) &
-            Node.DOCUMENT_POSITION_FOLLOWING
-        );
-    },
     /** Picks a menu item with the mouse and waits for the menu to close. */
     pick: async (item: HTMLElement) => {
       // The menu acts when the main button comes up over an item. jsdom has
@@ -540,10 +530,6 @@ it("opens the composer for a subtask of the right-clicked task, and shows that t
   const list = await mountTaskList(FAMILY, 'tree');
   await list.click(list.caret('child')!);
   expect(list.rowIds()).not.toContain(rowOf('grandchild'));
-  // Other menu items act on the whole selection; this one on its row alone.
-  list.select('parent');
-  list.select('child');
-  expect(list.selectedRowIds()).toEqual([rowOf('parent'), rowOf('child')]);
 
   await list.openRowMenu('child');
   await list.pick(list.menuItem('Add subtask')!);
@@ -598,6 +584,22 @@ it("hands a subtask to the host's own task creation, with the right-clicked task
   });
 });
 
+it('opens the composer for a subtask from the list layout too', async () => {
+  const list = await mountTaskList(FAMILY, 'list');
+
+  await list.openRowMenu('child');
+  // No row changes under the menu here, so jsdom keeps it mounted: pick
+  // without waiting for it to close.
+  fireEvent(
+    list.menuItem('Add subtask')!,
+    new MouseEvent('pointerup', { bubbles: true, button: 0 })
+  );
+
+  expect(list.popovers()).toMatchObject([
+    { type: 'component', id: 'task-compose' },
+  ]);
+});
+
 it('offers no Add subtask in a host that creates no tasks', async () => {
   const list = await mountTaskList(FAMILY, 'tree', {
     scopeKey: 'initiative:project:tasks',
@@ -605,16 +607,16 @@ it('offers no Add subtask in a host that creates no tasks', async () => {
 
   await list.openRowMenu('child');
   expect(list.menuItem('Add subtask')).toBeNull();
-  expect(list.menuEndsWithDivider()).toBe(false);
 });
 
-it('offers no Add subtask in the list layout', async () => {
-  const list = await mountTaskList(FAMILY, 'list');
+it('offers no Add subtask for a selection of tasks: a subtask has one parent', async () => {
+  const list = await mountTaskList(FAMILY, 'tree');
+  list.select('parent');
+  list.select('child');
+  expect(list.selectedRowIds()).toEqual([rowOf('parent'), rowOf('child')]);
 
   await list.openRowMenu('child');
   expect(list.menuItem('Add subtask')).toBeNull();
-  // Nor a divider with nothing under it, where the item would be.
-  expect(list.menuEndsWithDivider()).toBe(false);
 });
 
 it("makes a task dropped on a task's row its subtask, and shows that task's subtasks", async () => {

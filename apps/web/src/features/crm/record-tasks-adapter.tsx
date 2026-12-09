@@ -5,6 +5,7 @@ import {
   TasksViewProvider,
   useTasksView,
 } from '@app/features/tasks-view/tasks-view-context';
+import type { TaskCreateOptions } from '@app/features/tasks-view/types';
 import { useSplitLayout } from '@components/app/split-layout/layout';
 import EmptyStateTasksGraphic from '@design/empty-state-tasks.svg';
 import { TagSetsQueryProvider } from '@property/tags/tag-sets-context';
@@ -18,7 +19,7 @@ import {
 import { RecordSection } from './components/record-section';
 import { useOptionalCrmWorkspace } from './context/workspace-context';
 import type { CrmRecordScope } from './core/record';
-import { crmTaskComposerContext } from './task-composer';
+import { crmRecordTaskComposerContext } from './task-composer';
 
 /**
  * The record's Tasks tab: the production Tasks list, scoped to tasks
@@ -30,6 +31,24 @@ import { crmTaskComposerContext } from './task-composer';
 export function CrmRecordTasks(props: { scope: CrmRecordScope }) {
   const layout = useSplitLayout();
   const workspace = useOptionalCrmWorkspace();
+
+  // A task made here is about the record, a subtask of one of its tasks too.
+  const composeTask = (scope: CrmRecordScope, options?: TaskCreateOptions) => {
+    layout.popoverSplit({
+      type: 'component',
+      id: 'task-compose',
+      params: {
+        initialDueDate: options?.dueDate,
+        // Record identity/associations must survive a restart; they cannot
+        // live only in a create callback.
+        composerContext: crmRecordTaskComposerContext(
+          scope,
+          options?.composerContext
+        ),
+      },
+    });
+  };
+
   return (
     <Show when={props.scope} keyed>
       {(scope) => (
@@ -59,6 +78,7 @@ export function CrmRecordTasks(props: { scope: CrmRecordScope }) {
               return true;
             }}
             onCloseTask={() => {}}
+            onCreateTask={(options) => composeTask(scope, options)}
             sourceFactory={(state, options) =>
               useTasksDataSource(state, {
                 ...options,
@@ -66,7 +86,7 @@ export function CrmRecordTasks(props: { scope: CrmRecordScope }) {
               })
             }
           >
-            <RecordTasksBody scope={scope} />
+            <RecordTasksBody onCreateTask={() => composeTask(scope)} />
           </TasksViewProvider>
         </TagSetsQueryProvider>
       )}
@@ -74,22 +94,9 @@ export function CrmRecordTasks(props: { scope: CrmRecordScope }) {
   );
 }
 
-function RecordTasksBody(props: { scope: CrmRecordScope }) {
+function RecordTasksBody(props: { onCreateTask: () => void }) {
   const { state, setState, source } = useTasksView();
-  const layout = useSplitLayout();
   let listElement: HTMLDivElement | undefined;
-
-  const composeTask = () => {
-    layout.popoverSplit({
-      type: 'component',
-      id: 'task-compose',
-      params: {
-        // Record identity/associations must survive a restart; they cannot
-        // live only in a create callback.
-        composerContext: crmTaskComposerContext(props.scope),
-      },
-    });
-  };
 
   return (
     <RecordSection
@@ -98,7 +105,7 @@ function RecordTasksBody(props: { scope: CrmRecordScope }) {
       onSearchChange={(search) => setState('search', search)}
       onSearchEscape={() => listElement?.focus()}
       actions={<TasksControls />}
-      createAction={{ label: 'New task', onClick: composeTask }}
+      createAction={{ label: 'New task', onClick: props.onCreateTask }}
       toolbarCreate
     >
       <TaskList
@@ -122,7 +129,7 @@ function RecordTasksBody(props: { scope: CrmRecordScope }) {
               title="No tasks yet"
               graphic={EmptyStateTasksGraphic}
               description="Tasks associated with this record will appear here."
-              action={{ label: 'New task', onClick: composeTask }}
+              action={{ label: 'New task', onClick: props.onCreateTask }}
             />
           )
         }

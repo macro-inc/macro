@@ -4,8 +4,18 @@ import { toast } from '@core/component/Toast/Toast';
 import { SYSTEM_PROPERTY_IDS } from '@property/constants';
 import { fetchEntityProperties } from '@queries/properties/entity';
 import { EntityType } from '@service-properties/generated/schemas/entityType';
+import { type Accessor, createContext } from 'solid-js';
 import type { TaskComposerContext } from '../task-composer/core/context';
 import { parentTaskValue } from './core/task-tree';
+
+/**
+ * How the task list around a menu adds a subtask of a task. A list that
+ * creates its own tasks keeps the subtask in its scope (a project's tasks join
+ * the project); one that offers no task creation returns nothing, and offers
+ * no subtasks either. Outside a task list there is no host.
+ */
+export const SubtaskHostContext =
+  createContext<Accessor<((parentId: string) => void) | undefined>>();
 
 /**
  * The composer preset for a new subtask of `parentId` in a host that creates

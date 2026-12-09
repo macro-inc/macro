@@ -42,3 +42,24 @@ export function crmTaskComposerContext(
     initialPropertyValues: crmRecordPropertyValues(record),
   };
 }
+
+/**
+ * The record's preset with one the Tasks list asks for on top, such as a
+ * subtask's Parent task. The key names both, so each keeps its own draft.
+ */
+export function crmRecordTaskComposerContext(
+  record: CrmTaskRecord,
+  requested?: TaskComposerContext
+): TaskComposerContext {
+  const recordContext = crmTaskComposerContext(record);
+  if (!requested) return recordContext;
+
+  return {
+    ...requested,
+    key: `${recordContext.key}:${requested.key}`,
+    initialPropertyValues: {
+      ...recordContext.initialPropertyValues,
+      ...requested.initialPropertyValues,
+    },
+  };
+}

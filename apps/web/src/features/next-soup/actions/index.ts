@@ -16,6 +16,7 @@ export {
   createFolderDropTargets,
   FolderDropZone,
 } from './folder-drop-zone';
+export { makeAddSubtaskAction } from './make-add-subtask-action';
 export { makeAddTagAction } from './make-add-tag-action';
 export { makeArchiveSessionAction } from './make-archive-session-action';
 export { makeBlockSenderAction } from './make-block-sender-action';

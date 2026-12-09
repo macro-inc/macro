@@ -1,11 +1,17 @@
+import { useProjectsContext } from '@app/features/projects/context/projects-context';
 import {
+  canEditProject,
   type ProjectSection,
   shownProjectSection,
 } from '@app/features/projects/core/project';
 import { useOpenProjectTask } from '@app/features/projects/open-project-task';
 import { ProjectBreadcrumb } from '@app/features/projects/project-breadcrumb';
 import { ProjectDetail } from '@app/features/projects/project-detail';
-import { ProjectTasksProvider } from '@app/features/projects/project-tasks-provider';
+import { openProjectTaskComposer } from '@app/features/projects/project-task-composer';
+import {
+  ProjectTasksProvider,
+  type ProjectTasksProviderProps,
+} from '@app/features/projects/project-tasks-provider';
 import { Projects } from '@app/features/projects/projects';
 import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import {
@@ -22,6 +28,7 @@ import { useGlobalBlockOrchestrator } from '@components/app/GlobalAppState';
 import { SplitHeaderScope } from '@components/app/SplitHeaderScope';
 import { SidePanel } from '@components/app/side-panel';
 import { SplitBackButton } from '@components/app/split-layout/components/SplitHeader';
+import { useSplitLayout } from '@components/app/split-layout/layout';
 import {
   AppView,
   RedirectSplit,
@@ -39,6 +46,7 @@ import { projectDiscussionOpener } from './project-discussion-opener';
 import { TasksView } from './tasks-view';
 import { TasksViewSkeleton } from './tasks-view-skeleton';
 import type { TasksTimeView } from './time-view';
+import type { TaskCreateOptions } from './types';
 
 function TasksLegacyRouteView() {
   const params = useParams<{ taskId?: string; projectId?: string }>();
@@ -87,13 +95,43 @@ export function ProjectTaskRouteView() {
   });
   return (
     <Projects>
-      <ProjectTasksProvider
+      <ProjectTask
         projectId={params.projectId}
+        taskId={params.taskId}
         onOpenTask={(task, options) => openTask(task.id, options)}
-      >
-        <TasksDetailView task={{ id: params.taskId }} breadcrumbOrder={2} />
-      </ProjectTasksProvider>
+      />
     </Projects>
+  );
+}
+
+/**
+ * A task opened in its project's pane. It creates tasks as the project's list
+ * does, so a subtask made from it stays in the project.
+ */
+function ProjectTask(props: {
+  projectId: string;
+  taskId: string;
+  onOpenTask: ProjectTasksProviderProps['onOpenTask'];
+}) {
+  const context = useProjectsContext();
+  const source = context.createProjectSource(() => props.projectId);
+  const commands = context.createCommands();
+  const layout = useSplitLayout();
+  const canCreateTask = () => {
+    const project = source.project();
+    return project !== undefined && canEditProject(project);
+  };
+  const createTask = (options?: TaskCreateOptions) =>
+    openProjectTaskComposer(layout, commands, props.projectId, options);
+  return (
+    <ProjectTasksProvider
+      projectId={props.projectId}
+      source={source}
+      onOpenTask={props.onOpenTask}
+      onCreateTask={canCreateTask() ? createTask : undefined}
+    >
+      <TasksDetailView task={{ id: props.taskId }} breadcrumbOrder={2} />
+    </ProjectTasksProvider>
   );
 }
 

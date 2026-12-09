@@ -32,6 +32,7 @@ import { useIsAdminOfTeammate, useIsTeamAdmin } from '@queries/team/teams';
 import { createEffect, onCleanup } from 'solid-js';
 import type { EntityActionNavigationEvent } from './entity-action-context';
 import {
+  makeAddSubtaskAction,
   makeAddTagAction,
   makeCopyAction,
   makeCopyBranchNameAction,
@@ -121,6 +122,7 @@ export const useBlockEntityCommands = (
     notificationSource: () => notificationSource,
   });
   const addTagAction = makeAddTagAction();
+  const addSubtaskAction = makeAddSubtaskAction();
 
   const allProperties = useAllProperties();
 
@@ -678,6 +680,24 @@ export const useBlockEntityCommands = (
         return (
           entity !== undefined && isTaskEntity(entity) && Boolean(status())
         );
+      },
+      displayPriority: 10,
+      tags: [HotkeyTags.SelectionModification],
+    }).withGroup(group);
+
+    // Add subtask has no key: the command menu offers it on an open task.
+    registerHotkey({
+      scopeId,
+      description: () => t('create.addSubtask'),
+      keyDownHandler: () => {
+        const entity = getEntity();
+        if (!entity || !addSubtaskAction.canExecute(entity)) return false;
+        addSubtaskAction.execute([entity]);
+        return true;
+      },
+      condition: () => {
+        const entity = getEntity();
+        return entity !== undefined && addSubtaskAction.canExecute(entity);
       },
       displayPriority: 10,
       tags: [HotkeyTags.SelectionModification],

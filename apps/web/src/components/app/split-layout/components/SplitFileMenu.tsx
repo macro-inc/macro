@@ -4,6 +4,7 @@ import { EntityAppearanceMenu } from '@app/features/entity-appearance/appearance
 import { supportsEntityAppearance } from '@app/features/entity-appearance/core/appearance';
 import { useChangeEntityIcon } from '@app/features/entity-appearance/entity-appearance';
 import {
+  makeAddSubtaskAction,
   makeAddTagAction,
   makeCopyEntityIdAction,
   makeCopyLinkAction,
@@ -53,6 +54,7 @@ import Rename from '@icon/system/regular/pencil-line.svg';
 import Star from '@icon/system/regular/star.svg';
 import Tag from '@icon/system/regular/tag.svg';
 import Trash from '@icon/system/regular/trash-simple.svg';
+import SubtaskIcon from '@icon/system/regular/tree-structure.svg';
 import {
   NotificationMuteMenu,
   NotificationMutePage,
@@ -644,6 +646,7 @@ export function SplitFileMenu(props: SplitFileMenuProps) {
     onEmailSaved: props.onEmailReminderSaved,
   });
   const addTagAction = makeAddTagAction();
+  const addSubtaskAction = makeAddSubtaskAction();
   const copyLinkAction = makeCopyLinkAction({ silent: true });
   const copyEntityIdAction = makeCopyEntityIdAction({ silent: true });
   const changeIcon = useChangeEntityIcon();
@@ -814,6 +817,22 @@ export function SplitFileMenu(props: SplitFileMenuProps) {
         return activeHotkeyToken(TOKENS.entity.action.tags);
       },
       group: 'macro' as const,
+    };
+  };
+
+  // A subtask of the open task.
+  const addSubtaskOp = (): SplitFileMenuAction | undefined => {
+    const entity = menuEntity();
+    if (!entity || !addSubtaskAction.canExecute(entity)) return undefined;
+    return {
+      id: 'add-subtask',
+      label: t('create.addSubtask'),
+      icon: SubtaskIcon,
+      action: () => {
+        setOpen(false);
+        addSubtaskAction.execute([entity]);
+      },
+      group: 'file' as const,
     };
   };
 
@@ -1004,6 +1023,7 @@ export function SplitFileMenu(props: SplitFileMenuProps) {
             },
           ]
         : []),
+      addSubtaskOp(),
       copyLinkOp(),
       copyEntityIdOp(),
       ...mapped,

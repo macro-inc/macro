@@ -18,6 +18,7 @@ shared app GraphQL provider.
 - Embedded Project and CRM task lists get no saved-view management;
   single-project hosts drop the Project facet and repeated columns via
   `hideTaskProject` / `hideTaskAssignees`.
+- `SubtaskHostContext`: a host's `onCreateTask` scopes Add subtask; without one, none.
 - `views`, `projects`, and `time` (`enable-time-tracking`) are separate sidebar
   sections with independent route restoration keys.
 - Filter Assignee uses `features/soup/assignee-picker.tsx`: roster and agents,
@@ -45,6 +46,5 @@ shared app GraphQL provider.
 ## Checks
 
 From `apps/web`:
-
 - `bun run test src/features/tasks-view`
 - `just test-functional task-tree.spec.ts` (the Tree layout in Chromium)

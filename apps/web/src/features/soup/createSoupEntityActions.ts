@@ -5,6 +5,7 @@ import {
   type EntityActionNavigationHandler,
   type EntityActionViewContext,
   emailSenderBucket,
+  makeAddSubtaskAction,
   makeArchiveSessionAction,
   makeBlockSenderAction,
   makeChannelPictureAction,
@@ -84,6 +85,7 @@ import StarIcon from '@icon/system/regular/star.svg';
 import TagIcon from '@icon/system/regular/tag.svg';
 import TaskInProgressIcon from '@icon/system/regular/task-in-progress.svg';
 import TrashIcon from '@icon/system/regular/trash-simple.svg';
+import SubtaskIcon from '@icon/system/regular/tree-structure.svg';
 import UserIcon from '@icon/system/regular/user.svg';
 import SignalIcon from '@icon/system/regular/wave-sine.svg';
 import NoiseIcon from '@icon/system/regular/waveform.svg';
@@ -257,6 +259,7 @@ export function createSoupEntityActions(
   const copyBranchNameAction = makeCopyBranchNameAction({ silent: true });
   const copyEntityIdAction = makeCopyEntityIdAction({ silent: true });
   const createReminderAction = makeCreateReminderAction();
+  const addSubtaskAction = makeAddSubtaskAction();
   const shareAction = makeShareAction();
   const blockSenderAction = makeBlockSenderAction();
   const discardDraftAction = makeDiscardDraftAction();
@@ -660,6 +663,16 @@ export function createSoupEntityActions(
             }),
         });
       }
+    }
+
+    // Single-task only: a subtask has one parent.
+    if (entities.length === 1 && addSubtaskAction.canExecute(entities[0])) {
+      middleItems.push({
+        id: 'add-subtask',
+        icon: SubtaskIcon,
+        label: t('create.addSubtask'),
+        onClick: () => addSubtaskAction.execute(entities),
+      });
     }
 
     if (canExecuteAll(moveToProjectAction.canExecute)) {

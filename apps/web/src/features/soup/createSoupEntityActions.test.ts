@@ -40,6 +40,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('@app/features/next-soup/actions', () => ({
   emailSenderBucket: () => undefined,
+  makeAddSubtaskAction: mocks.action,
   makeArchiveSessionAction: mocks.action,
   makeBlockSenderAction: mocks.action,
   makeChannelPictureAction: mocks.action,
