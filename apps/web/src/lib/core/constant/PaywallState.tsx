@@ -10,7 +10,6 @@ export enum PaywallKey {
   O1_LIMIT = 'O1_LIMIT',
   CANVAS_CLIKED = 'CANVAS_CLIKED',
   SAVED_PROMPT = 'SAVED_PROMPT',
-  REMOVE_SIGNATURE = 'REMOVE_SIGNATURE',
   MULTI_INBOX = 'MULTI_INBOX',
   TEAMS = 'TEAMS',
   ROUTINE_LIMIT = 'ROUTINE_LIMIT',
@@ -66,12 +65,6 @@ export const PaywallMessages: Record<PaywallKey, PaywallMessageMetadata> = {
     description: 'Upgrade to save reusable prompts for faster workflows.',
     learnMoreUrl: 'https://docs.macro.com/product/snippets',
     learnMoreSubject: 'saved prompts',
-  },
-  [PaywallKey.REMOVE_SIGNATURE]: {
-    title: 'Remove the Macro signature',
-    description: 'Upgrade to send emails without the Macro signature.',
-    learnMoreUrl: 'https://docs.macro.com/product/email',
-    learnMoreSubject: 'email',
   },
   [PaywallKey.MULTI_INBOX]: {
     title: 'Connect more inboxes',

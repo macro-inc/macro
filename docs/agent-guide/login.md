@@ -461,7 +461,7 @@ to review their subscription and payment details. The “See more” scroll cue 
 below, comparing Free, Pro, and Max. The grid loads monthly subscription prices
 from the billing catalog and describes Max as 10× Pro usage, without displaying
 dollar-denominated included AI allowances. Monthly prices use the compact
-`/usr/mo` unit on one line; Free email branding reads “Sent with Macro”.
+`/usr/mo` unit on one line.
 Free completes onboarding without a
 card. Pro returns to the account-specific Pro offer; Max starts standard paid
 checkout with no trial period. The trial copy and button stay on the Pro offer.
@@ -501,7 +501,7 @@ For eligible customers, the primary CTA reads `Start 30 day trial`, with the bil
 note immediately below it. The quiet `Continue as Guest` scroll cue beneath it
 moves focus to the below-fold Guest and Pro comparison,
 using the same layout as the security details. The table includes email account
-limits, the email watermark, AI, storage, and calls. Each comparison column ends
+limits, AI, storage, and calls. Each comparison column ends
 with its own compact CTA. `Continue as Guest`
 finishes the preview without a confirmation modal; `Continue with Pro` in the
 comparison returns to the payment section and its heading.

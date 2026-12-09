@@ -83,13 +83,9 @@ export function PendingReply(props: {
 
 /**
  * Shimmer where a reply's recipients and text appear once its draft loads, at
- * the height the loaded reply takes, including the free plan's "Sent with
- * Macro" line under the text (`watermark`).
+ * the height the loaded reply takes.
  */
-export function ReplyDraftSkeleton(props: {
-  mobile: boolean;
-  watermark: boolean;
-}) {
+export function ReplyDraftSkeleton(props: { mobile: boolean }) {
   return (
     <Skeleton.Root label="Loading draft">
       <Show
@@ -99,13 +95,8 @@ export function ReplyDraftSkeleton(props: {
             <div class="flex h-11 items-center">
               <Skeleton.Line width={160} />
             </div>
-            <div class="flex flex-col">
-              <div class="flex h-10 items-center">
-                <Skeleton.Line width="2/3" />
-              </div>
-              <Show when={props.watermark}>
-                <div class="h-11" />
-              </Show>
+            <div class="flex h-10 items-center">
+              <Skeleton.Line width="2/3" />
             </div>
           </div>
         }

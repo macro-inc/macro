@@ -1203,9 +1203,6 @@ ui = "no request leaves the browser"
 [F-185]  # Open and preview an attachment on a draft
 by = ["http GET /email/attachments/{id}"]
 
-[F-186]  # See the Macro watermark without a paid plan and open the upgrade prompt
-ui = "the watermark is drawn by the composer; no email request"
-
 [F-187]  # Copy a thread's ID
 ui = "no request leaves the browser"
 

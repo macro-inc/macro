@@ -51,7 +51,6 @@ import {
   EmailScheduleBar,
   EmailScheduleSummary,
 } from '../components/email-schedule-summary';
-import { MacroSignatureButton } from '../components/macro-signature-button';
 import { MobileReplyToolbar } from '../components/mobile-reply-toolbar';
 import { SignaturePreview } from '../components/signature-preview';
 import type { EmailComposeContext } from '../context/compose-capabilities';
@@ -101,7 +100,6 @@ type ReplyInputViewProps = Omit<
   | 'connectivity'
   | 'editorFiles'
   | 'viewerEmail'
-  | 'hasPaidAccess'
   | 'recordMention'
   | 'focusAfterReplyRequest'
   | 'initialSavedDraftId'
@@ -148,10 +146,7 @@ export function ReplyInputView(props: ReplyInputViewProps) {
           scheduleEnabled={props.context.presentation.scheduleEnabled}
         >
           <ReloadingDraft onMount={retry.holdLoading}>
-            <ReplyDraftSkeleton
-              mobile={!!props.mobileCompose}
-              watermark={!props.context.hasPaidAccess()}
-            />
+            <ReplyDraftSkeleton mobile={!!props.mobileCompose} />
           </ReloadingDraft>
         </PendingReply>
       }
@@ -212,7 +207,6 @@ function LoadedReplyInputView(
       connectivity: composeContext.connectivity,
       editorFiles: composeContext.editorFiles,
       viewerEmail: composeContext.viewerEmail,
-      hasPaidAccess: composeContext.hasPaidAccess,
       recordMention: composeContext.recordMention,
       focusAfterReplyRequest: () => !composeContext.presentation.isTouch(),
       session: props.session,
@@ -271,7 +265,6 @@ function LoadedReplyInputView(
     collectDraft,
     scheduleDraftSave,
     persistDraftOnSenderSwitch,
-    hasPaidAccess,
     sendEmail,
     deleteDraftAndReset,
     handleAddAttachments,
@@ -833,8 +826,8 @@ function LoadedReplyInputView(
               config={editorConfig}
               class={cn(
                 // shrink-0: the editor's min-h-8 otherwise lets this capped
-                // flex column squeeze its box below its text, and the
-                // watermark after the box is then drawn over the reply.
+                // flex column squeeze its box below its text, and what
+                // follows the box is then drawn over the reply.
                 'ph-no-capture cursor-text wrap-break-word text-base text-ink h-auto overflow-visible shrink-0',
                 // Quoted thread collapses behind the "⋯" pill below
                 // (rule lives in LexicalMarkdown/styles.css — Tailwind arbitrary
@@ -852,17 +845,6 @@ function LoadedReplyInputView(
               refFn={(el) => props.markdownDomRef?.(el)}
               onConnect={handleEditorConnect}
             />
-            <Show when={!hasPaidAccess()}>
-              <div class="text-ink/50 mt-[1lh]" data-watermark>
-                <MacroSignatureButton
-                  visible={
-                    !composeContext.presentation.viewerLoading() &&
-                    !composeContext.hasPaidAccess()
-                  }
-                  onUpgrade={composeContext.presentation.onUpgrade}
-                />
-              </div>
-            </Show>
             <Show when={isMobileCompose()}>
               <AttachmentsRow />
               <SignatureRow />

@@ -89,12 +89,6 @@ export const compose = {
       viewports: BOTH_VIEWPORTS,
     },
     {
-      id: 'SC-20',
-      name: 'Macro watermark button (free plan) -> paywall',
-      opened: 'composer body for users without paid access',
-      viewports: BOTH_VIEWPORTS,
-    },
-    {
       id: 'SC-21',
       name: 'Email permissions banner inside composer',
       opened: 'composer when the sending inbox has an access error',
@@ -796,18 +790,6 @@ export const compose = {
       action: 'send without the signature',
       trigger: "Don't include signature button",
       source: ['src/features/email-compose/components/signature-preview.tsx'],
-    },
-    {
-      id: 'AC-070',
-      surface: 'SC-20',
-      fn: ['F-186'],
-      action: 'open paywall from the Macro watermark',
-      trigger: 'click the watermark (tooltip Subscribe to remove watermark)',
-      source: [
-        'src/features/email-compose/components/macro-signature-button.tsx',
-        'src/features/email-compose/views/compose-body.tsx',
-      ],
-      note: 'shown only without paid access',
     },
     {
       id: 'AC-071',
@@ -1541,19 +1523,6 @@ export const compose = {
       source: ['src/features/email-compose/components/signature-preview.tsx'],
     },
     {
-      id: 'STC-093',
-      surface: 'SC-20',
-      fn: ['F-186'],
-      state:
-        'Macro watermark under the body, tooltip Subscribe to remove watermark',
-      trigger: 'user without paid access',
-      source: [
-        'src/features/email-compose/components/macro-signature-button.tsx',
-        'src/features/email-compose/views/compose-body.tsx',
-        'src/features/email-compose/views/reply-input.tsx',
-      ],
-    },
-    {
       id: 'STC-094',
       surface: 'SC-03',
       fn: ['F-108', 'F-109', 'F-110'],
@@ -1840,18 +1809,6 @@ export const compose = {
       source: [
         'src/features/email-compose/views/reply-input.tsx',
         'src/features/email-compose/primitives/reply-composer.ts',
-      ],
-    },
-    {
-      id: 'STC-981',
-      surface: 'SC-20',
-      fn: ['F-186'],
-      state:
-        'result: the upgrade prompt is open and says it removes the Macro signature',
-      trigger: 'after clicking the watermark',
-      source: [
-        'src/features/email-compose/components/macro-signature-button.tsx',
-        'src/features/email-compose/compose-adapter.ts',
       ],
     },
   ],

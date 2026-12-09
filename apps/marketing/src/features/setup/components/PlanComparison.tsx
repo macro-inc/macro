@@ -18,11 +18,11 @@ export function PlanComparison(props: {
       <p>
         Join your workspace as a Guest for free, with no credit card needed.
         Connect up to two email accounts, use Gemini 4 Hydrogen, and keep up to
-        5 GB of files. Emails you send include a “Sent with Macro” footer.
+        5 GB of files.
       </p>
       <p class="mt-5">
-        Pro removes the email watermark and account limit, unlocks every AI
-        model, and gives you more storage and team features.
+        Pro removes the account limit, unlocks every AI model, and gives you
+        more storage and team features.
       </p>
 
       <div class="mt-10">

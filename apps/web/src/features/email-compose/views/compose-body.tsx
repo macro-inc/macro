@@ -20,7 +20,6 @@ import {
   Switch,
 } from 'solid-js';
 import { createAttachmentViewer } from '../components/attachment-viewer';
-import { MacroSignatureButton } from '../components/macro-signature-button';
 import { useCompose } from '../context/compose-context';
 import type { DraftFormAttachment } from '../primitives/email-form-state';
 import { EMAIL_FORMAT_SHORTCUTS } from '../primitives/format-shortcuts';
@@ -157,14 +156,6 @@ export function ComposeBody(props: {
               class="text-base wrap-break-word text-ink h-auto overflow-visible"
               editable={() => !ctx.disabled()}
               placeholder="Use `@` to reference files"
-              watermark={
-                !ctx.hasPaidAccess() ? (
-                  <MacroSignatureButton
-                    visible={!ctx.viewerLoading?.()}
-                    onUpgrade={ctx.onUpgrade}
-                  />
-                ) : undefined
-              }
               onChange={ctx.onContentChange}
               onUserMention={(mention) => {
                 addUserMentionToCc({

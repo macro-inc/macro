@@ -19,15 +19,6 @@ export const PLAN_COMPARISON = [
     },
   },
   {
-    feature: 'Email branding',
-    values: {
-      free: '“Sent with Macro”',
-      premium: 'No watermark',
-      business: 'No watermark',
-      max: 'No watermark',
-    },
-  },
-  {
     feature: 'AI models',
     values: {
       free: 'Gemini 4 Hydrogen',

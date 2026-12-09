@@ -169,15 +169,8 @@ const comparisonGroups: Array<{
     ],
   },
   {
-    group: 'Branding and teams',
+    group: 'Teams',
     rows: [
-      {
-        label: '"Sent with Macro" email footer',
-        free: 'Added',
-        pro: 'Removed',
-        business: 'Removed',
-        max: 'Removed',
-      },
       {
         label: 'Team-level memory for your agents',
         free: true,

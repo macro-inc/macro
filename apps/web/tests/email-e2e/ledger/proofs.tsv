@@ -66,7 +66,6 @@ AC-064	The sync banner's Retry button in draft-sync-status.tsx no longer calls o
 AC-066	the Draft could not be synced banner's Keep editing does not save the draft again
 AC-068	The signature preview's expand toggle in signature-preview.tsx returns without flipping its expanded state, so the signature never unfolds.
 AC-069	The signature preview's remove button in signature-preview.tsx returns without calling onDismiss, so the signature stays on the message.
-AC-070	The Macro watermark button's click handler in macro-signature-button.tsx returns without calling onUpgrade, so pressing the watermark opens no upgrade prompt.
 AC-071	The oversize-attachment offer in attachment-links.ts treats Share link as a cancel, so nothing is uploaded and no link is put into the body.
 AC-072	a file added while offline is attached anyway after the You're offline notice
 AC-073	clicking a reply's one-line recipient summary does not open its recipient fields
@@ -636,7 +635,6 @@ F-182	a folder name on a row opens nothing
 F-183	the tutorial row opens no video
 F-184	the question-mark key opens no shortcuts sheet
 F-185	an attachment pill of a forward opens no preview
-F-186	the watermark opens no upgrade prompt
 F-187	Copy ID copies nothing
 F-188	the thread offers no details panel
 F-189	Try again in the accounts settings does nothing
@@ -729,7 +727,6 @@ STC-089	not shown as the row says (Draft could not be saved on this device â€” â
 STC-090	not shown as the row says (toast: Failed to save draft): its rendering is switched off or changed in src/lib/queries/email/draft-queue.ts
 STC-091	not shown as the row says (Draft options sheet: Delete Draft / Save Draft): its rendering is switched off or changed in src/features/email-compose/components/draft-back-menu.tsx
 STC-092	The signature bar's button in signature-preview.tsx reads "Your signature" instead of "Signature".
-STC-093	The watermark button in macro-signature-button.tsx reads "Macro" instead of "-- Sent with Macro".
 STC-094	The collapsed reply envelope's summary says "Writing to <name>" instead of "Replying to <name>" / "Forwarding <name>" in reply-envelope.tsx.
 STC-095	The folded-original pill in reply-input.tsx says "Unfold forwarded message" instead of "Show forwarded message".
 STC-096	not shown as the row says (trash tooltip: Discard / Delete draft): its rendering is switched off or changed in src/features/email-compose/views/reply-input.tsx
@@ -818,7 +815,6 @@ STC-977	The queued-sends panel hides the FAILED state of the rejected send in qu
 STC-978	The new message's pill row in compose-body.tsx keeps rendering every attachment it ever listed, so a removed file's pill stays on screen while the draft drops it.
 STC-979	The composer's attachment media viewer never opens its dialog, though the picture is loaded, in attachment-viewer.tsx.
 STC-980	The reply editor in reply-input.tsx keeps its quote-collapsed class after the original is unfolded, so the quoted or forwarded message stays hidden in the editor.
-STC-981	The signature paywall's description in PaywallState.tsx reads "Upgrade to Pro." instead of saying it removes the Macro signature.
 STC-982	The composer's notice for a provider-rejected send (SEND_REJECTED) reads "This send needs attention." instead of "This message was not submitted. Try sending again." in message-operation.ts.
 STC-983	Main projects the outbox-reserved working copy under its client draft ID while the thread lists the sent reply under a different server ID. After reload and a send-status check, the thread shows one sent reply and the test fails because one reply editor remains open.
 STC-984	The queued-sends panel drops the reason of a send whose draft changed in the mailbox and says only "Send failed before delivery. Cancel to recover this draft." in queued-send-status.tsx

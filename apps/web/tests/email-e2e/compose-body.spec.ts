@@ -1,6 +1,6 @@
 // What the body of a message carries: formatting from the keyboard and from
 // the format ribbon, a person mentioned in a reply, the quoted original shown
-// or left out, and the Macro watermark of an account without a paid plan.
+// or left out, and nothing Macro adds for an account without a paid plan.
 // The same for a Gmail and an Outlook inbox.
 
 import type { Page } from '@playwright/test';
@@ -337,10 +337,9 @@ for (const provider of PROVIDERS) {
       confirmed('F-111');
     });
 
-    // When this fails, an account without a paid plan no longer sees the
-    // Macro watermark under its message, or pressing it does not open the
-    // upgrade prompt.
-    test('without a paid plan the watermark shows and opens the upgrade prompt', async ({
+    // When this fails, a message sent without a paid plan carries a line
+    // Macro added to it, such as "Sent with Macro".
+    test('without a paid plan a message goes out with only what was written', async ({
       page,
       mailbox,
     }) => {
@@ -363,25 +362,18 @@ for (const provider of PROVIDERS) {
           },
         };
       });
-      await mailbox.open('/app/mail/new');
-      did('AC-910');
-
-      const watermark = page.getByRole('button', {
-        name: '-- Sent with Macro',
+      await composeNew(page, mailbox, {
+        to: BOB,
+        subject: 'Free plan',
+        body: 'See you there',
       });
-      await expect(watermark).toBeVisible();
-      saw('STC-093');
+      await page.getByRole('button', { name: 'Send email' }).click();
+      did('AC-057');
+      await expect(notice(page, 'Email sent')).toBeVisible();
 
-      await watermark.click();
-      did('AC-070');
-      const prompt = page.getByRole('dialog');
-      await expect(
-        prompt.getByRole('heading', { name: 'Upgrade your plan' })
-      ).toBeVisible();
-      await expect(
-        prompt.getByText('Upgrade to send emails without the Macro signature.')
-      ).toBeVisible();
-      saw('STC-981');
+      const { html } = await sentCopy(mailbox, 'Free plan');
+      expect(html).toContain('See you there');
+      expect(html).not.toContain('Sent with Macro');
     });
   });
 }

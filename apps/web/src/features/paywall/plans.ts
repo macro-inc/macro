@@ -168,7 +168,6 @@ const PLAN_BENEFITS: Record<PlanTier, (usage: string | undefined) => string[]> =
       'All agents',
       'All models',
       ...(usage ? [usage] : []),
-      'No email watermark',
       `${PLAN_ACTIVE_ROUTINES.premium} active routines`,
       'Unlimited connected email accounts',
       '100 GB storage',

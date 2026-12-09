@@ -1,8 +1,5 @@
 import {
   $applyNodeReplacement,
-  $getNodeByKey,
-  $getRoot,
-  $hasUpdateTag,
   DecoratorNode,
   type DOMConversionMap,
   type EditorConfig,
@@ -141,11 +138,6 @@ export class WatermarkNode extends DecoratorNode<
   // To prevent the node from being removed during editing
   remove(): void {}
 
-  // To manually remove
-  forceRemove(): void {
-    super.remove();
-  }
-
   getContent() {
     return this.__content;
   }
@@ -172,63 +164,4 @@ export function $isWatermarkNode(
   node: WatermarkNode | LexicalNode | null | undefined
 ): node is WatermarkNode {
   return node instanceof WatermarkNode;
-}
-
-export function $removeAllWatermarkNodes(editor: LexicalEditor | undefined) {
-  editor?.registerMutationListener(
-    WatermarkNode,
-    (mutations) => {
-      editor?.update(
-        () => {
-          if (!$hasUpdateTag('registerMutationListener')) return;
-          for (const [key, mutation] of mutations) {
-            if (mutation !== 'created') continue;
-            const node = $getNodeByKey(key);
-
-            if (node instanceof WatermarkNode) node.forceRemove();
-          }
-        },
-        { discrete: true, skipTransforms: true }
-      );
-    },
-    { skipInitialization: true }
-  );
-}
-
-export function $appendWatermarkNodeToLast(
-  editor: LexicalEditor | undefined,
-  content: string | undefined,
-  sync = true
-) {
-  let nodeKey: string | undefined;
-
-  editor?.update(
-    () => {
-      if (!content) return;
-
-      const node = $createWatermarkNode({ content });
-
-      nodeKey = node.getKey();
-
-      const root = $getRoot();
-
-      root.getLastChild()?.insertAfter(node);
-    },
-    { discrete: sync || undefined }
-  );
-
-  return () => {
-    editor?.update(
-      () => {
-        if (!nodeKey) return;
-
-        const node = $getNodeByKey(nodeKey);
-
-        if (node instanceof WatermarkNode) {
-          node.forceRemove();
-        }
-      },
-      { discrete: true }
-    );
-  };
 }

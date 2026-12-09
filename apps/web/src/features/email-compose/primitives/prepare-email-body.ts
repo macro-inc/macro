@@ -547,9 +547,7 @@ const STANDALONE_MEDIA_SELECTOR = 'img, video, audio, iframe, svg';
 /**
  * Whether any block outside the quoted thread holds text or media. Every
  * block counts, not just the first: a reply can open with an image, an empty
- * line before a list, or a heading. The free plan's watermark, which Send
- * Later saves with the draft and a reopened draft wraps in a block, is not
- * the user's writing either.
+ * line before a list, or a heading.
  */
 function bodyHasWrittenContent(body: HTMLElement): boolean {
   return Array.from(body.childNodes).some((block) => {
@@ -562,14 +560,8 @@ function bodyHasWrittenContent(body: HTMLElement): boolean {
       if (isMedia) return true;
     }
 
-    return textWithoutWatermark(block).trim() !== '';
+    return (block.textContent ?? '').trim() !== '';
   });
-}
-
-function textWithoutWatermark(node: Node): string {
-  if (!(node instanceof Element)) return node.textContent ?? '';
-  if (node.classList.contains('macro-watermark-node')) return '';
-  return Array.from(node.childNodes).map(textWithoutWatermark).join('');
 }
 
 /**

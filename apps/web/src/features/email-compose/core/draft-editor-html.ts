@@ -21,6 +21,9 @@ const PROVIDER_QUOTE_SELECTOR = [
  */
 const ATTRIBUTION = /On\s[\s\S]{0,400}?\bwrote:/;
 
+/** What the editor imports as the line; a quoted copy of it lost the attribute. */
+const WATERMARK_ATTRIBUTE = 'data-watermark';
+
 /**
  * The HTML a saved draft seeds the composer with, or `undefined` when it has
  * no HTML body.
@@ -39,10 +42,35 @@ export function draftEditorHtml(
 ): string | undefined {
   const encoded = draft.body_html_sanitized;
   if (!encoded) return undefined;
-  const html = decodeBase64Utf8(encoded);
+  const html = withoutWatermark(decodeBase64Utf8(encoded));
   const replyless = draft.body_replyless?.trim();
   if (!draft.replying_to_id || !replyless) return html;
-  return carriesProviderQuote(html) ? trimTrailingBreaks(replyless) : html;
+  return carriesProviderQuote(html)
+    ? trimTrailingBreaks(withoutWatermark(replyless))
+    : html;
+}
+
+/**
+ * Send Later used to save the free plan's "Sent with Macro" line into the
+ * draft, and a reopened draft wraps it in a block of its own. No plan adds
+ * the line any more: drop it and its emptied block so the composer neither
+ * shows nor sends it.
+ */
+function withoutWatermark(html: string): string {
+  if (!html.includes(WATERMARK_ATTRIBUTE)) return html;
+  const { body } = new DOMParser().parseFromString(html, 'text/html');
+  for (const watermark of body.querySelectorAll(`[${WATERMARK_ATTRIBUTE}]`)) {
+    const block = watermark.parentElement;
+    watermark.remove();
+    if (block && block !== body && isEmptyBlock(block)) block.remove();
+  }
+  return body.innerHTML;
+}
+
+function isEmptyBlock(block: Element): boolean {
+  return (
+    (block.textContent ?? '').trim() === '' && !block.querySelector(':not(br)')
+  );
 }
 
 function carriesProviderQuote(html: string): boolean {

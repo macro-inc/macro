@@ -47,10 +47,9 @@ export function PlanComparison(props: {
         Choose what works for you.
       </h2>
       <p class="max-w-[45rem]">
-        Start with Free, with no credit card needed. Pro unlocks every AI model,
-        removes the email watermark, and gives you more storage and team
-        features. Business and Max add more AI, SSO, a signed DPA, and
-        white-glove onboarding for larger teams.
+        Start with Free, with no credit card needed. Pro unlocks every AI model
+        and gives you more storage and team features. Business and Max add more
+        AI, SSO, a signed DPA, and white-glove onboarding for larger teams.
       </p>
       <Show when={props.catalog.t === 'error'}>
         <p role="alert" class="mt-5">

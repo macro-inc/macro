@@ -2017,7 +2017,7 @@ confirm the original draft reopens. Repeat after delivery starts and check the
 visible failure notice. Cancel a draft-only thread and check it returns to Drafts
 without requiring another save.
 Restore both a standalone draft and a reply, then edit and save without reloading;
-confirm the original content is visible and no send watermark returns. While a
+confirm the original content is visible and no "Sent with Macro" line appears. While a
 standalone send is queued, verify sender, recipients, subject, body, attachments,
 signature, formatting, schedule picker, delete, and Send remain disabled. Only
 Cancel may change the queued send. The disabled reply Send action explains

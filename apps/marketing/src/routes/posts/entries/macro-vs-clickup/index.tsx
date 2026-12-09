@@ -526,7 +526,7 @@ export default function MacroVsClickUpPost() {
               ClickUp's free plan is built for testing the product. You get
               unlimited tasks and members, but storage is capped at 60MB, and
               you get limited access to AI tools. Guest access in Macro is free,
-              with a "Sent with Macro" signature and limits on storage and AI.
+              with limits on storage and AI.
             </p>
           </PostFaqItem>
 

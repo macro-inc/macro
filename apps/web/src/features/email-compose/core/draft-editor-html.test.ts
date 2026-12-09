@@ -83,4 +83,44 @@ describe('the HTML a reopened draft seeds the composer with', () => {
   it('has nothing to seed without an HTML body', () => {
     expect(draftEditorHtml(draft(''))).toBeUndefined();
   });
+
+  it.each([
+    {
+      shape: 'as Send Later saved it',
+      html: `<p>See you there</p>${WATERMARK}`,
+    },
+    {
+      shape: 'in the block a reopened draft wraps it in',
+      html: `<p>See you there</p><p>${WATERMARK}</p>`,
+    },
+    {
+      shape: 'in a block a provider spaced out',
+      html: `<p>See you there</p><div>\n${WATERMARK}<br>\n</div>`,
+    },
+  ])('drops the old "Sent with Macro" line $shape', ({ html }) => {
+    expect(draftEditorHtml(draft(html, { replying_to_id: null }))).toBe(
+      '<p>See you there</p>'
+    );
+  });
+
+  it('drops the old line from a reply seeded with its replyless body', () => {
+    const html = `<div>Sounds good${WATERMARK}</div><div class="gmail_quote"><blockquote>Hi</blockquote></div>`;
+
+    expect(
+      draftEditorHtml({
+        ...draft(html),
+        body_replyless: `<span>Sounds good</span>${WATERMARK}<br>`,
+      })
+    ).toBe('<span>Sounds good</span>');
+  });
+
+  it('keeps the line in a quoted original, which is what that person sent', () => {
+    const html =
+      '<div>Thanks</div><div class="macro_quote"><blockquote><p>Notes attached</p><span class="macro-watermark-node">-- Sent with Macro</span></blockquote></div>';
+
+    expect(draftEditorHtml(draft(html))).toBe(html);
+  });
 });
+
+const WATERMARK =
+  '<span data-watermark="true" data-content="-- Sent with Macro" class="macro-watermark-node">-- Sent with Macro</span>';

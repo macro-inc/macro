@@ -1,11 +1,9 @@
-import { useHasPaidAccess } from '@core/auth';
 import {
   createFilesReadyHandler,
   getDragDropPosition,
 } from '@core/component/LexicalMarkdown/utils/fileUploadUtils';
 import { ENABLE_EMAIL_SCHEDULED_SEND } from '@core/constant/featureFlags';
-import { PaywallKey, usePaywallState } from '@core/constant/PaywallState';
-import { useEmail, useUserContext, useUserId } from '@core/context/user';
+import { useEmail, useUserId } from '@core/context/user';
 import { noteAppReviewMoment } from '@core/mobile/appReview';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { trackMention } from '@core/signal/mention';
@@ -127,8 +125,6 @@ export function createEmailComposeContext(): EmailComposeContext {
   // Attach handlers run as event handlers, which have no Solid owner of
   // their own; the dialog needs the surface's.
   const dialogOwner = getOwner();
-  const user = useUserContext();
-  const paywall = usePaywallState();
   const viewerEmail = useEmail();
   const viewerId = useUserId();
   const inboxSource = createEmailInboxSource(viewerEmail, accounts, (email) =>
@@ -207,11 +203,8 @@ export function createEmailComposeContext(): EmailComposeContext {
     viewerEmail,
     recipients: () => [],
     createRecipientSource: useEmailRecipientSource,
-    hasPaidAccess: useHasPaidAccess(),
     presentation: {
-      viewerLoading: user.isLoading,
       prepareSignatureLinks: interceptMailtoLinks,
-      onUpgrade: () => paywall.showPaywall(PaywallKey.REMOVE_SIGNATURE),
       isTouch: isTouchDevice,
       // Touch composes with its header actions at every width, so a new
       // email in Mail's preview pane matches the phone composer.

@@ -177,8 +177,6 @@ const context: EmailComposeContext = {
   },
   connectivity: { looksOffline: () => false },
   presentation: {
-    viewerLoading: () => false,
-    onUpgrade: () => {},
     prepareSignatureLinks: () => {},
     isTouch: () => mobile,
     isMobile: () => mobile,
@@ -203,7 +201,6 @@ const context: EmailComposeContext = {
   viewerEmail: () => 'me@example.com',
   recipients: () => [],
   recipientName: (id) => id,
-  hasPaidAccess: () => true,
   recordMention: () => {},
 };
 

@@ -1,3 +1,4 @@
+import { setEditorStateFromHtml } from '@core/component/LexicalMarkdown/utils/setEditorStateFromHtml';
 import { $getRoot } from 'lexical';
 import { createSignal } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -412,6 +413,43 @@ describe('standalone compose controller', () => {
       expect(context.notices.confirm).toHaveBeenCalledWith(
         expect.objectContaining({ confirmLabel: 'Share link' })
       );
+    } finally {
+      root.dispose();
+    }
+  });
+
+  // Send Later saved the free plan's "Sent with Macro" line into the draft,
+  // where the editor cannot delete it; no plan sends it any more.
+  it('sends a draft saved with the old "Sent with Macro" line without it', async () => {
+    const context = createComposeContext();
+    const root = mountEmailComposer(context, undefined, {
+      draft: message('scheduled-draft', {
+        is_draft: true,
+        body_html_sanitized:
+          '<p>See you there</p><span data-watermark="true" data-content="-- Sent with Macro" class="macro-watermark-node">-- Sent with Macro</span>',
+      }),
+    });
+    try {
+      const html = root.state.context.initialHtml();
+      expect(html).toBeDefined();
+      setEditorStateFromHtml(root.editor, html ?? '');
+      root.state.context.onContentChange(
+        root.editor.getEditorState().read(() => $getRoot().getTextContent())
+      );
+      root.state.context.onSend();
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(context.delivery.sendMessage).toHaveBeenCalledOnce();
+      const { message: sent } = vi.mocked(context.delivery.sendMessage).mock
+        .calls[0][0];
+      expect(decodeBase64Utf8(sent.body_html ?? '')).toContain('See you there');
+      for (const body of [
+        decodeBase64Utf8(sent.body_html ?? ''),
+        sent.body_text ?? '',
+        JSON.stringify(sent.body_macro ?? ''),
+      ]) {
+        expect(body).not.toContain('Sent with Macro');
+      }
     } finally {
       root.dispose();
     }
