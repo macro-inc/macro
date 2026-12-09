@@ -21,6 +21,37 @@ export interface AttributedError extends Error {
 }
 export type ResourceAttributes = DetectedResourceAttributes;
 
+/** A value of a `LocalSpan` attribute. `NaN` and `Infinity` are strings. */
+export type LocalSpanValue =
+  | string
+  | number
+  | boolean
+  | (string | number | boolean | null)[];
+
+/**
+ * A finished span as plain JSON, for a reader inside the app such as devtools.
+ * The ids are the ones the span is exported under: sampling can move a span
+ * to a new trace. The attributes leave out the user id.
+ */
+export type LocalSpan = {
+  name: string;
+  traceId: string;
+  spanId: string;
+  /** Absent on the root span of a trace. */
+  parentSpanId?: string;
+  /** Unix time in milliseconds. */
+  startMs: number;
+  durationMs: number;
+  status: 'unset' | 'ok' | 'error';
+  attributes: Record<string, LocalSpanValue>;
+  events: {
+    name: string;
+    /** Unix time in milliseconds. */
+    atMs: number;
+    attributes: Record<string, LocalSpanValue>;
+  }[];
+};
+
 /** Native diagnostic settings discovered after the tracing provider registers. */
 export interface TelemetryStartupOptions {
   tracesUrl?: string;
@@ -60,6 +91,18 @@ interface TelemetryBaseConfig {
   resourceAttributes?: ResourceAttributes;
   /** Snapshot of live diagnostics, read synchronously at span start/end. */
   spanAttributes?: () => Attributes;
+  /**
+   * Browser only. Called when a span ends, whether or not export is on. It
+   * never gets a span that sampling dropped or an anonymous sample. A span
+   * that ends before the sampling classes are decided is passed at the
+   * decision. It must not throw.
+   */
+  onSpanEnd?: (span: LocalSpan) => void;
+  /**
+   * Asked before a span is made into a `LocalSpan`. While it answers false,
+   * `onSpanEnd` is not called and a span end builds nothing for it.
+   */
+  spanEndWanted?: () => boolean;
   /** Explicit diagnostic recordings keep every sampling class. */
   recording?: boolean;
   /** Resolve exporter and recording settings without blocking provider registration. */

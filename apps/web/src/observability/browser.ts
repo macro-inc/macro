@@ -1,3 +1,4 @@
+import { devtoolsActive, devtoolsEvent } from '@app/lib/devtools';
 import { DEVELOPMENT_PROXY_PREFIX } from '@core/constant/developmentProxy';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { isIgnorableError } from '@core/util/ignorableErrors';
@@ -25,7 +26,7 @@ import { startNativeDiagnostics } from './native-diagnostics';
 import { recordNativeWebviewStart } from './native-lifecycle';
 import { osType } from './os-type';
 import { startRuntimeResourceSampling } from './runtime-resources';
-import { samplingKey, samplingRates } from './sampling';
+import { samplingKey, samplingRates, telemetryEnvironment } from './sampling';
 import { startTypingBurstTelemetry } from './typing-burst';
 import { initializeUiOperationTelemetry } from './ui-operation';
 
@@ -123,9 +124,7 @@ export async function initializeBrowserObservability(
       logsUrl: tracesUrl?.replace(/\/v1\/traces\/?$/, '/v1/logs'),
     };
   });
-  const environment =
-    import.meta.env.VITE_OTEL_ENV ??
-    (import.meta.env.MODE === 'production' ? 'prod' : 'dev');
+  const environment = telemetryEnvironment();
   let enablement: Promise<boolean> | undefined;
   async function resolveEnablement(): Promise<boolean> {
     const settings = await startup;
@@ -161,6 +160,10 @@ export async function initializeBrowserObservability(
       frontend_instance_id: frontendInstanceId,
       native_instance_id: desktop?.identity.instanceId,
     }),
+    // The devtools Traces tab reads the `traces` source. While devtools is
+    // off, the provider builds no span data for it.
+    spanEndWanted: devtoolsActive,
+    onSpanEnd: (span) => devtoolsEvent('traces', 'span', span),
     enabled: () => (enablement ??= resolveEnablement()),
   };
 

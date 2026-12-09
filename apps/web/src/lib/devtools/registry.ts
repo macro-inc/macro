@@ -132,6 +132,17 @@ export function devtoolsEvent(
   channel.notifying = false;
 }
 
+/**
+ * Drops the events buffered for a source. Listeners are not told: a view that
+ * shows the events empties itself.
+ */
+export function clearDevtoolsEvents(source: string): void {
+  const channel = channels.get(source);
+  if (!channel) return;
+  channel.events = [];
+  channel.oldest = 0;
+}
+
 /** Whether devtools is recording events. False at the start of every visit. */
 export function devtoolsActive(): boolean {
   return active;

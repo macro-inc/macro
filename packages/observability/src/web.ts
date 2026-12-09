@@ -1,4 +1,10 @@
-import { createContextKey, ROOT_CONTEXT } from '@opentelemetry/api';
+import {
+  createContextKey,
+  type HrTime,
+  type Attributes as OtelAttributes,
+  ROOT_CONTEXT,
+  SpanStatusCode,
+} from '@opentelemetry/api';
 import { W3CTraceContextPropagator } from '@opentelemetry/core';
 import { OTLPTraceExporter } from '@opentelemetry/exporter-trace-otlp-http';
 import {
@@ -16,7 +22,7 @@ import {
   ATTR_SERVICE_NAME,
   ATTR_SERVICE_VERSION,
 } from '@opentelemetry/semantic-conventions';
-import type { TelemetryInitConfig } from './config';
+import type { LocalSpan, TelemetryInitConfig } from './config';
 import {
   ATTR_DEPLOYMENT_ENVIRONMENT,
   ATTR_USER_ID,
@@ -28,6 +34,87 @@ import type { TelemetryTracingProvider } from './provider';
 import type { TraceSampling } from './sampling';
 
 const ANONYMOUS_SAMPLE = createContextKey('macro.anonymous_sample');
+/** The same cap as the exporter's buffer for spans that end before enablement. */
+const MAX_UNDECIDED_SPANS = 2048;
+
+const STATUS = {
+  [SpanStatusCode.UNSET]: 'unset',
+  [SpanStatusCode.OK]: 'ok',
+  [SpanStatusCode.ERROR]: 'error',
+} as const;
+
+const milliseconds = (time: HrTime) => time[0] * 1e3 + time[1] / 1e6;
+
+/** JSON has no `NaN` or `Infinity`: they are passed as their names. */
+const jsonScalar = (value: string | number | boolean) =>
+  typeof value === 'number' && !Number.isFinite(value) ? String(value) : value;
+
+function localAttributes(attributes: OtelAttributes): LocalSpan['attributes'] {
+  const local: LocalSpan['attributes'] = {};
+  for (const [key, value] of Object.entries(attributes)) {
+    if (key === ATTR_USER_ID || value === undefined) continue;
+    local[key] = Array.isArray(value)
+      ? value.map((item) => (item == null ? null : jsonScalar(item)))
+      : jsonScalar(value);
+  }
+  return local;
+}
+
+function localSpan(span: ReadableSpan): LocalSpan {
+  const parentSpanId = span.parentSpanContext?.spanId;
+  return {
+    name: span.name,
+    traceId: span.spanContext().traceId,
+    spanId: span.spanContext().spanId,
+    ...(parentSpanId !== undefined && { parentSpanId }),
+    startMs: milliseconds(span.startTime),
+    durationMs: milliseconds(span.duration),
+    status: STATUS[span.status.code],
+    attributes: localAttributes(span.attributes),
+    events: span.events.map((event) => ({
+      name: event.name,
+      atMs: milliseconds(event.time),
+      attributes: localAttributes(event.attributes ?? {}),
+    })),
+  };
+}
+
+/**
+ * Passes each ended span that sampling keeps to `onSpanEnd`, as it is
+ * exported. Sampling can place a span only once its classes are decided, so a
+ * span that ends earlier waits for the decision.
+ */
+function localSpanProcessor(
+  onSpanEnd: (span: LocalSpan) => void,
+  wanted: () => boolean,
+  sampling: TraceSampling,
+  isAnonymous: (span: ReadableSpan) => boolean
+): SpanProcessor {
+  let undecided: ReadableSpan[] | undefined = [];
+  const report = (span: ReadableSpan) => {
+    // Checked first: with no reader, a span end builds nothing.
+    if (!wanted()) return;
+    const exported = sampling.exported(span);
+    if (exported) onSpanEnd(localSpan(exported));
+  };
+  const reportUndecided = async () => {
+    await sampling.decided;
+    const waiting = undecided ?? [];
+    undecided = undefined;
+    for (const span of waiting) report(span);
+  };
+  const reported = reportUndecided();
+  return {
+    onStart: () => {},
+    onEnd: (span) => {
+      if (isAnonymous(span)) return;
+      if (!undecided) report(span);
+      else if (undecided.length < MAX_UNDECIDED_SPANS) undecided.push(span);
+    },
+    forceFlush: () => reported,
+    shutdown: () => Promise.resolve(),
+  };
+}
 
 /** Creates the browser OpenTelemetry provider used by the web application. */
 export function createWebTracingProvider(
@@ -145,6 +232,16 @@ export function createWebTracingProvider(
         forceFlush: () => Promise.resolve(),
         shutdown: () => Promise.resolve(),
       },
+      ...(config.onSpanEnd
+        ? [
+            localSpanProcessor(
+              config.onSpanEnd,
+              config.spanEndWanted ?? (() => true),
+              sampling,
+              (span) => anonymousSamples.has(span)
+            ),
+          ]
+        : []),
       ...(exporter ? [exporter] : []),
     ],
   });
@@ -173,3 +270,4 @@ export function createWebTracingProvider(
 }
 
 export { StackContextManager } from '@opentelemetry/sdk-trace-web';
+export type { LocalSpan } from './config';

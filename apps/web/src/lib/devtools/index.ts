@@ -1,4 +1,5 @@
 export {
+  clearDevtoolsEvents,
   createLocalClient,
   devtoolsActive,
   devtoolsEvent,

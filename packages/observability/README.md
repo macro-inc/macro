@@ -35,6 +35,19 @@ Callers provide identity-free attributes and bound their sampling.
 Observations before the browser exporter is ready or without provider support
 are dropped.
 
+`createWebTracingProvider` takes an optional `onSpanEnd(span: LocalSpan)` in
+its config, for a reader inside the app; the web app's devtools uses it to show
+traces. `LocalSpan` (from `@macro-inc/observability/web`) is plain JSON: name,
+ids, start and duration in milliseconds, status, attributes and events. The hook
+runs whether or not export is on, and gets each span as it is exported: under
+the trace id sampling placed it in, and never a span that sampling dropped or
+an anonymous sample. With export off every configured class is dropped, so it
+then gets only spans without a class. A span that ends before the classes are
+decided is passed at the decision. The attributes leave out the user id. The
+hook runs inside `span.end()`: keep it cheap and never throw. Pass
+`spanEndWanted` beside it so that a span end builds nothing while no reader
+wants spans.
+
 An error that knows its own cause implements `AttributedError`: its
 `telemetryAttributes` (a reason, a code) go on the log `Telemetry.error` writes
 for it, under the reporter's attributes, so a fire-and-forget `surface` still

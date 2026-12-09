@@ -2,6 +2,7 @@ import {
   context,
   propagation,
   ROOT_CONTEXT,
+  SpanStatusCode,
   TraceFlags,
   trace,
 } from '@opentelemetry/api';
@@ -10,7 +11,7 @@ import type { InMemorySpanExporter } from '@opentelemetry/sdk-trace-base';
 import { afterEach, expect, test, vi } from 'vitest';
 import { TraceSampling } from './sampling';
 import { Tracing } from './tracing';
-import { createWebTracingProvider } from './web';
+import { createWebTracingProvider, type LocalSpan } from './web';
 
 const exporters: InMemorySpanExporter[] = [];
 vi.mock('@opentelemetry/exporter-trace-otlp-http', async () => {
@@ -402,5 +403,151 @@ test('early spans keep explicit async parentage and wait for exporter enablement
       .find((span) => span.name === 'graphql.mutation_queue.attempt')
       ?.spanContext().spanId
   );
+  await provider.shutdown();
+});
+
+/** A provider that reports ended spans to the returned list. */
+function providerWithSpanReader(
+  sampling: TraceSampling,
+  enabled: boolean,
+  getUserId: () => string | undefined = () => undefined,
+  spanEndWanted?: () => boolean
+) {
+  const ended: LocalSpan[] = [];
+  const config = {
+    serviceName: 'web-app',
+    environment: 'test',
+    enabled: async () => enabled,
+    tracesUrl: 'http://localhost/v1/traces',
+    onSpanEnd: (span: LocalSpan) => ended.push(span),
+    spanEndWanted,
+  };
+  const provider = createWebTracingProvider(
+    config,
+    resourceFromAttributes({}),
+    getUserId,
+    sampling
+  );
+  const tracing = new Tracing();
+  tracing.init(
+    { ...config, tracingProvider: () => provider },
+    resourceFromAttributes({}),
+    getUserId,
+    sampling
+  );
+  return { ended, provider, tracing };
+}
+
+test('onSpanEnd gets a child span as JSON with its parent, times, attributes and events, without the user id', async () => {
+  const sampling = new TraceSampling();
+  sampling.decide(() => true);
+  const { ended, provider } = providerWithSpanReader(
+    sampling,
+    true,
+    () => 'user-1'
+  );
+  const tracer = provider.getTracer('test');
+  const view = tracer.startSpan('view.document', {
+    startTime: 1_700_000_000_000,
+  });
+  const load = tracer.startSpan(
+    'doc.load',
+    {
+      startTime: 1_700_000_000_010,
+      attributes: { 'doc.bytes': 512, 'doc.ratio': Number.NaN },
+    },
+    trace.setSpan(ROOT_CONTEXT, view)
+  );
+  load.addEvent('doc.parsed', { blocks: 3 }, 1_700_000_000_020);
+  load.setStatus({ code: SpanStatusCode.ERROR });
+  load.end(1_700_000_000_035);
+  view.end(1_700_000_000_100);
+  await provider.forceFlush();
+  expect(ended).toEqual([
+    {
+      name: 'doc.load',
+      traceId: view.spanContext().traceId,
+      spanId: load.spanContext().spanId,
+      parentSpanId: view.spanContext().spanId,
+      startMs: 1_700_000_000_010,
+      durationMs: 25,
+      status: 'error',
+      // JSON has no NaN.
+      attributes: { 'doc.bytes': 512, 'doc.ratio': 'NaN' },
+      events: [
+        {
+          name: 'doc.parsed',
+          atMs: 1_700_000_000_020,
+          attributes: { blocks: 3 },
+        },
+      ],
+    },
+    {
+      name: 'view.document',
+      traceId: view.spanContext().traceId,
+      spanId: view.spanContext().spanId,
+      startMs: 1_700_000_000_000,
+      durationMs: 100,
+      status: 'unset',
+      attributes: {},
+      events: [],
+    },
+  ]);
+  await provider.shutdown();
+});
+
+test('onSpanEnd fires with export off, for spans whose class is not dropped', async () => {
+  const count = exporters.length;
+  const sampling = new TraceSampling();
+  sampling.configure({ perf: 1 });
+  const { ended, provider, tracing } = providerWithSpanReader(sampling, false);
+  // Ends before the decision: reported once the classes are decided.
+  tracing.span('app.boot').end();
+  expect(ended).toEqual([]);
+  // What `Telemetry` decides when export is off: every class is dropped.
+  sampling.decide(() => false);
+  await tracing.flush();
+  tracing.span('doc.open').end();
+  const flow = tracing.span('view.home', { sampling: 'perf' });
+  flow.span('home.load').end();
+  flow.end();
+  expect(ended.map((span) => span.name)).toEqual(['app.boot', 'doc.open']);
+  expect(exporters).toHaveLength(count);
+  await provider.shutdown();
+});
+
+test('onSpanEnd is not passed an anonymous sample', async () => {
+  const sampling = new TraceSampling();
+  sampling.decide(() => true);
+  const { ended, provider, tracing } = providerWithSpanReader(sampling, true);
+  await tracing.flush();
+  tracing.recordAnonymousSample('app.memory.anonymous', { bytes: 1 });
+  tracing.span('doc.open').end();
+  await tracing.flush();
+  expect(ended.map((span) => span.name)).toEqual(['doc.open']);
+  // The sample itself was recorded: it went to the anonymous exporter.
+  expect(
+    exporters.flatMap((exporter) =>
+      exporter.getFinishedSpans().map((span) => span.name)
+    )
+  ).toContain('app.memory.anonymous');
+  await provider.shutdown();
+});
+
+test('onSpanEnd is passed no span while spanEndWanted answers false', async () => {
+  let wanted = false;
+  const sampling = new TraceSampling();
+  sampling.decide(() => true);
+  const { ended, provider, tracing } = providerWithSpanReader(
+    sampling,
+    true,
+    undefined,
+    () => wanted
+  );
+  await tracing.flush();
+  tracing.span('doc.open').end();
+  wanted = true;
+  tracing.span('doc.close').end();
+  expect(ended.map((span) => span.name)).toEqual(['doc.close']);
   await provider.shutdown();
 });
