@@ -10,10 +10,10 @@ use crate::models::{
     Sought, Status, Surfaces, Upstream, VendorRevocation,
 };
 use crate::ports::{
-    ConnectV2FlagReader, DialedServer, McpRuntime, OverlayCatalog, ServerDirectory, Source,
-    SourceConnection, SourceKind, SourceRefusal,
+    DialedServer, McpRuntime, OverlayCatalog, RolloutFlagReader, RolloutFlags, ServerDirectory,
+    Source, SourceConnection, SourceKind, SourceRefusal,
 };
-use crate::resolve::{self, ConnectV2Flag, Resolution};
+use crate::resolve::{self, ConnectV2Flag, Resolution, Rollout};
 use macro_user_id::user_id::MacroUserIdStr;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::marker::PhantomData;
@@ -251,23 +251,28 @@ struct Inner<Server: Send + Sync + 'static> {
     sources: Vec<Arc<dyn Source<Server>>>,
     /// Where servers added by URL are kept; `None` without the native source.
     servers: Option<Arc<dyn ServerDirectory<Server>>>,
-    connect_v2: Box<dyn ReadConnectV2Flag>,
+    rollout: Box<dyn ReadRolloutFlags>,
     overlays: Box<dyn ReadOverlays>,
-    /// The apps Nango serves under `connect-v2`; empty without Nango.
+    /// The apps Nango serves to a user on `connect-v2` and `nango`; empty
+    /// without Nango.
     nango: Arc<NangoApps>,
 }
 
-/// [`ConnectV2FlagReader`], object-safe (`#[async_trait]`) so [`Connectors`]
+/// [`RolloutFlagReader`], object-safe (`#[async_trait]`) so [`Connectors`]
 /// names no adapter type.
 #[async_trait::async_trait]
-trait ReadConnectV2Flag: Send + Sync {
-    async fn read(&self, user: &MacroUserIdStr<'static>) -> Result<bool, rootcause::Report>;
+trait ReadRolloutFlags: Send + Sync {
+    async fn read(&self, user: &MacroUserIdStr<'static>)
+    -> Result<RolloutFlags, rootcause::Report>;
 }
 
 #[async_trait::async_trait]
-impl<F: ConnectV2FlagReader> ReadConnectV2Flag for F {
-    async fn read(&self, user: &MacroUserIdStr<'static>) -> Result<bool, rootcause::Report> {
-        ConnectV2FlagReader::read(self, user).await
+impl<F: RolloutFlagReader> ReadRolloutFlags for F {
+    async fn read(
+        &self,
+        user: &MacroUserIdStr<'static>,
+    ) -> Result<RolloutFlags, rootcause::Report> {
+        RolloutFlagReader::read(self, user).await
     }
 }
 
@@ -358,12 +363,12 @@ type HeldConnection<'a, Runtime> = (
 
 impl<Runtime: McpRuntime> Connectors<Runtime> {
     /// The services over `sources` (at most one of each kind), with `nango`
-    /// the apps the Nango source serves under `connect-v2` (empty without
-    /// it).
+    /// the apps the Nango source serves to a user on `connect-v2` and
+    /// `nango` (empty without it).
     pub fn new(
         sources: Vec<Arc<dyn Source<Runtime::Server>>>,
         servers: Option<Arc<dyn ServerDirectory<Runtime::Server>>>,
-        connect_v2: impl ConnectV2FlagReader,
+        rollout: impl RolloutFlagReader,
         overlays: impl OverlayCatalog,
         nango: NangoApps,
     ) -> Self {
@@ -371,7 +376,7 @@ impl<Runtime: McpRuntime> Connectors<Runtime> {
             inner: Arc::new(Inner {
                 sources,
                 servers,
-                connect_v2: Box::new(connect_v2),
+                rollout: Box::new(rollout),
                 overlays: Box::new(overlays),
                 nango: Arc::new(nango),
             }),
@@ -386,9 +391,10 @@ impl<Runtime: McpRuntime> Connectors<Runtime> {
             .find(|source| source.kind() == kind)
     }
 
-    /// The user's flag, read as the rules read it (a failed read is off).
-    async fn flag(&self, user: &MacroUserIdStr<'static>) -> ConnectV2Flag {
-        ConnectV2Flag::from_read(self.inner.connect_v2.read(user).await)
+    /// The user's flags, read as the rules read them (a failed read is
+    /// off).
+    async fn rollout(&self, user: &MacroUserIdStr<'static>) -> Rollout {
+        Rollout::from_read(self.inner.rollout.read(user).await)
     }
 
     /// The flag, the overlay table, the connections of every source the flag
@@ -409,14 +415,15 @@ impl<Runtime: McpRuntime> Connectors<Runtime> {
         sought: Option<Sought<'_>>,
         outage: SourceOutage<'_>,
     ) -> Result<Snapshot<Runtime::Server>> {
-        let (flag, overlays) =
-            futures::join!(self.inner.connect_v2.read(user), self.inner.overlays.read());
-        let flag = match (flag, outage) {
+        let (rollout, overlays) =
+            futures::join!(self.inner.rollout.read(user), self.inner.overlays.read());
+        let rollout = match (rollout, outage) {
             (Err(error), SourceOutage::Candidate(_)) => return Err(error.into()),
-            (read, _) => ConnectV2Flag::from_read(read),
+            (read, _) => Rollout::from_read(read),
         };
+        let flag = rollout.flag;
         let overlays = overlays?;
-        let mut connections = self.held(user, flag, sought, outage).await?;
+        let mut connections = self.held(user, rollout, sought, outage).await?;
         let connector = match self.connector_support(flag, &overlays, &connections).await {
             Ok(connector) => connector,
             Err(error) if outage.skips_connector_catalog() => {
@@ -432,7 +439,7 @@ impl<Runtime: McpRuntime> Connectors<Runtime> {
             flag,
             overlays,
             connector,
-            nango: Arc::clone(&self.inner.nango),
+            nango: rollout.nango_apps(&self.inner.nango),
             connections,
         })
     }
@@ -472,12 +479,12 @@ impl<Runtime: McpRuntime> Connectors<Runtime> {
         Ok(ConnectorSupport::new(supported))
     }
 
-    /// Every connection the user holds in the sources `flag` reads that can
-    /// count for `sought`; in every such source for `None`.
+    /// Every connection the user holds in the sources `rollout` reads that
+    /// can count for `sought`; in every such source for `None`.
     async fn held(
         &self,
         user: &MacroUserIdStr<'static>,
-        flag: ConnectV2Flag,
+        rollout: Rollout,
         sought: Option<Sought<'_>>,
         outage: SourceOutage<'_>,
     ) -> Result<Vec<SourceConnection<Runtime::Server>>> {
@@ -485,7 +492,7 @@ impl<Runtime: McpRuntime> Connectors<Runtime> {
             self.inner
                 .sources
                 .iter()
-                .filter(|source| resolve::reads(source.kind(), flag))
+                .filter(|source| resolve::reads(source.kind(), rollout))
                 .filter(|source| {
                     sought.is_none_or(|sought| resolve::can_count(source.kind(), sought))
                 })
@@ -515,12 +522,13 @@ impl<Runtime: McpRuntime> Connectors<Runtime> {
         user: &MacroUserIdStr<'static>,
         app: &ConnectorId,
     ) -> Result<(&Arc<dyn Source<Runtime::Server>>, ConnectorKey)> {
-        let (flag, overlays) = futures::join!(self.flag(user), self.inner.overlays.read());
+        let (rollout, overlays) = futures::join!(self.rollout(user), self.inner.overlays.read());
+        let flag = rollout.flag;
         let overlays = overlays?;
 
         // Nango over the connector counts whatever the connector serves, so
         // the connector is not asked.
-        let nango = &self.inner.nango;
+        let nango = &rollout.nango_apps(&self.inner.nango);
         let nango_over = nango.precedence(app) == Some(NangoPrecedence::OverConnector);
         let mut connector = ConnectorSupport::default();
         if let (ConnectV2Flag::On, false, Some(source)) =
@@ -551,7 +559,7 @@ impl<Runtime: McpRuntime> Connectors<Runtime> {
         user: &MacroUserIdStr<'static>,
         app: &ConnectorId,
     ) -> Result<ConnectorId> {
-        let flag = self.flag(user).await;
+        let flag = self.rollout(user).await.flag;
         let (ConnectV2Flag::On, Some(connector)) = (flag, self.source(SourceKind::ConnectV2))
         else {
             return Ok(app.clone());
@@ -593,9 +601,10 @@ impl<Runtime: McpRuntime> Connectors<Runtime> {
         user: &MacroUserIdStr<'static>,
         key: &ConnectorKey,
     ) -> Result<Vec<HeldConnection<'_, Runtime>>> {
-        let (flag, overlays) = futures::join!(self.flag(user), self.inner.overlays.read());
+        let (rollout, overlays) = futures::join!(self.rollout(user), self.inner.overlays.read());
+        let flag = rollout.flag;
         let overlays = overlays?;
-        let connections = self.held(user, flag, None, SourceOutage::Fail).await;
+        let connections = self.held(user, rollout, None, SourceOutage::Fail).await;
 
         let mut holding: Vec<HeldConnection<'_, Runtime>> = Vec::new();
         for connection in connections? {
@@ -909,7 +918,7 @@ impl<Runtime: McpRuntime> ConnectionManagementService for Connectors<Runtime> {
 
     #[tracing::instrument(name = "connectors.replaced", skip_all, err, fields(replaced = tracing::field::Empty))]
     async fn replaced(&self, user: &MacroUserIdStr<'static>) -> Result<Vec<ReplacedConnection>> {
-        if self.flag(user).await == ConnectV2Flag::Off {
+        if self.rollout(user).await.flag == ConnectV2Flag::Off {
             return Ok(Vec::new());
         }
         let Some(pipedream) = self.source(SourceKind::Pipedream) else {

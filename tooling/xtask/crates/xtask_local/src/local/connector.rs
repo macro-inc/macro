@@ -252,6 +252,8 @@ pub fn env(
             format!("http://{SERVICE}:{PRIVATE_PORT}"),
         ),
         ("CONNECT_V2_LOCAL_ROLLOUT".to_owned(), "true".to_owned()),
+        // Nango still needs a developer's NANGO_SECRET_KEY to come on.
+        ("NANGO_LOCAL_ROLLOUT".to_owned(), "true".to_owned()),
         (
             "CONNECTOR_GRANT_KMS_KEY_ID".to_owned(),
             resources::CONNECTOR_GRANT_KMS_ALIAS.to_owned(),

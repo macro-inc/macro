@@ -33,6 +33,7 @@ fn setup() -> (ConnectorsConfig, Arc<redis::Client>, AuthServiceClient) {
         connector: None,
         feature_flags: None,
         connect_v2_local_rollout: false,
+        nango_local_rollout: false,
         client_jwks: None,
     };
     let redis = Arc::new(redis::Client::open("redis://127.0.0.1:9").unwrap());

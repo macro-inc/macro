@@ -1,4 +1,5 @@
 use super::*;
+use connectors_core::ports::RolloutFlags;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 fn user() -> MacroUserIdStr<'static> {
@@ -195,13 +196,26 @@ async fn looking_up_an_app_without_the_connectors_catalog() {
 }
 
 /// Answers `on`, or fails.
-struct Flag(Result<bool, ()>);
+struct Flag(Result<RolloutFlags, ()>);
 
-impl ConnectV2FlagReader for Flag {
-    async fn read(&self, _user: &MacroUserIdStr<'static>) -> Result<bool, Report> {
+impl RolloutFlagReader for Flag {
+    async fn read(&self, _user: &MacroUserIdStr<'static>) -> Result<RolloutFlags, Report> {
         self.0.map_err(|()| rootcause::report!("flags down"))
     }
 }
+
+const OFF: RolloutFlags = RolloutFlags {
+    connect_v2: false,
+    nango: false,
+};
+const CONNECT_V2: RolloutFlags = RolloutFlags {
+    connect_v2: true,
+    nango: false,
+};
+const BOTH: RolloutFlags = RolloutFlags {
+    connect_v2: true,
+    nango: true,
+};
 
 /// A directory that says which one answered.
 struct Named(&'static str, AtomicBool);
@@ -255,22 +269,35 @@ impl AppDirectory for Named {
     }
 }
 
-async fn answered_by(flag: Result<bool, ()>, with_connector: bool) -> String {
+fn on_directories() -> OnDirectories {
+    OnDirectories {
+        connector: Arc::new(Named("connector", AtomicBool::new(false))),
+        nango: Arc::new(Named("nango", AtomicBool::new(false))),
+    }
+}
+
+async fn answered_by(flag: Result<RolloutFlags, ()>, with_connector: bool) -> String {
     let off: Arc<dyn AppDirectory> = Arc::new(Named("today", AtomicBool::new(false)));
-    let on: Arc<dyn AppDirectory> = Arc::new(Named("connector", AtomicBool::new(false)));
-    let directory = FlaggedAppDirectory::new(Flag(flag), off, with_connector.then_some(on));
+    let directory = FlaggedAppDirectory::new(Flag(flag), off, with_connector.then(on_directories));
     let page = directory.search(&user(), None, None, 10).await.unwrap();
     page.apps[0].id.as_str().to_owned()
 }
 
 #[tokio::test]
 async fn the_flag_picks_the_catalog() {
-    assert_eq!(answered_by(Ok(false), true).await, "today");
-    assert_eq!(answered_by(Ok(true), true).await, "connector");
+    assert_eq!(answered_by(Ok(OFF), true).await, "today");
+    assert_eq!(answered_by(Ok(CONNECT_V2), true).await, "connector");
+    assert_eq!(answered_by(Ok(BOTH), true).await, "nango");
+    // `nango` without `connect-v2` is off.
+    let nango_only = RolloutFlags {
+        connect_v2: false,
+        nango: true,
+    };
+    assert_eq!(answered_by(Ok(nango_only), true).await, "today");
     // A failed read is off.
     assert_eq!(answered_by(Err(()), true).await, "today");
     // Without the connector's client config nobody is on it.
-    assert_eq!(answered_by(Ok(true), false).await, "today");
+    assert_eq!(answered_by(Ok(BOTH), false).await, "today");
 }
 
 /// The unavailable apps come from the directory the flag picks, so the
@@ -278,12 +305,11 @@ async fn the_flag_picks_the_catalog() {
 #[tokio::test]
 async fn the_flag_picks_the_unavailable_apps() {
     let off: Arc<dyn AppDirectory> = Arc::new(Named("today", AtomicBool::new(false)));
-    let on: Arc<dyn AppDirectory> = Arc::new(Named("connector", AtomicBool::new(false)));
     let flagged =
-        |flag| FlaggedAppDirectory::new(Flag(flag), Arc::clone(&off), Some(Arc::clone(&on)));
+        |flag| FlaggedAppDirectory::new(Flag(flag), Arc::clone(&off), Some(on_directories()));
 
-    let off_flag = flagged(Ok(false)).unavailable(&user()).await.unwrap();
-    let on_flag = flagged(Ok(true)).unavailable(&user()).await.unwrap();
+    let off_flag = flagged(Ok(OFF)).unavailable(&user()).await.unwrap();
+    let on_flag = flagged(Ok(CONNECT_V2)).unavailable(&user()).await.unwrap();
 
     assert_eq!(off_flag, BTreeSet::from([app("today")]));
     assert_eq!(on_flag, BTreeSet::from([app("connector")]));

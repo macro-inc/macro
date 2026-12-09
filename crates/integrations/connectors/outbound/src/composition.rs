@@ -9,12 +9,15 @@
 //! builds.
 
 use crate::app_directory::HostedAppDirectory;
-use crate::app_directory::connector::{ConnectorAppDirectory, FlaggedAppDirectory};
+use crate::app_directory::connector::{
+    ConnectorAppCatalog as ConnectorAppCatalogPort, ConnectorAppDirectory, FlaggedAppDirectory,
+    OnDirectories,
+};
 use crate::app_directory::merged::MergedAppDirectory;
 use crate::app_directory::native::{NativeAppDirectory, ShippedMetadata};
 use crate::app_directory::offline::OfflineAppDirectory;
 use crate::app_directory::switched::SwitchedAppDirectory;
-use crate::connect_v2_flag::CachedConnectV2Flag;
+use crate::connect_v2_flag::CachedRolloutFlags;
 use crate::connector::{
     ConnectorAccess, ConnectorCatalog as ConnectorAppCatalog, ConnectorEvents, ConnectorLoginCheck,
     ConnectorSource, GrantsRepo, RedisFlows, VendorRedirects,
@@ -41,7 +44,10 @@ use crate::pipedream_outage_flag::{CachedPipedreamOutageFlag, PipedreamOutage};
 use authentication_service_client::AuthServiceClient;
 use connectors_core::catalog::{NangoApps, Overlays};
 use connectors_core::discovery::{AppDirectory, Catalog};
-use connectors_core::ports::{ConnectV2FlagReader, OverlayCatalog, ServerDirectory, Source};
+use connectors_core::models::ConnectorId;
+use connectors_core::ports::{
+    OverlayCatalog, RolloutFlagReader, RolloutFlags, ServerDirectory, Source,
+};
 use feature_flags_outbound::posthog::PostHogFeatureFlags;
 use macro_env::Environment;
 use macro_user_id::user_id::MacroUserIdStr;
@@ -105,7 +111,8 @@ pub struct ConnectorsConfig {
     /// Pipedream, when this process has its credentials.
     pub pipedream: Option<PipedreamSettings>,
     /// Nango Cloud, when this process has its secret key. It counts only
-    /// for users on `connect-v2`, so only beside the connector.
+    /// for users on both `connect-v2` and `nango`, so only beside the
+    /// connector.
     pub nango: Option<NangoSettings>,
     /// The connector service (ConnectV2), when this process is one of its
     /// OAuth clients (`CONNECTOR_CLIENT_ID`). Without it, nobody is on
@@ -117,6 +124,10 @@ pub struct ConnectorsConfig {
     /// A local stack's switch putting every user on ConnectV2, PostHog
     /// unread. Refused outside [`Environment::Local`].
     pub connect_v2_local_rollout: bool,
+    /// A local stack's switch putting every user on the `nango` flag,
+    /// PostHog unread. It counts only beside ConnectV2 and with Nango's key.
+    /// Refused outside [`Environment::Local`].
+    pub nango_local_rollout: bool,
     /// The public keys this process publishes as the connector's client
     /// (`GET /connectors/jwks.json`), read at startup; `None` publishes
     /// nothing (the route answers 404).
@@ -181,7 +192,7 @@ pub struct Composed {
 /// Native servers and the GitHub link are always on; Pipedream, the
 /// connector service and Nango only with their credentials, and each only
 /// for the users its side of the `connect-v2` flag reads (Nango, like the
-/// connector, only flag on).
+/// connector, only flag on, and only for users on the `nango` flag too).
 pub fn build(
     config: ConnectorsConfig,
     pool: PgPool,
@@ -201,7 +212,8 @@ pub fn build(
 /// Pipedream's directory fails, it is the native catalog followed by the
 /// stored snapshot of Pipedream's apps (`app_directory/pipedream_apps.json`)
 /// as temporarily unavailable. A user on the `connect-v2` flag sees the
-/// connector's apps, Nango's and GitHub instead.
+/// connector's apps and GitHub instead, and Nango's with the `nango` flag
+/// on too.
 pub fn compose(
     config: ConnectorsConfig,
     pool: PgPool,
@@ -331,10 +343,16 @@ pub fn compose(
             "the local ConnectV2 rollout is for local stacks only"
         ));
     }
+    if config.nango_local_rollout && !matches!(config.environment, Environment::Local) {
+        return Err(rootcause::report!(
+            "the local Nango rollout is for local stacks only"
+        ));
+    }
     let flags = connector.as_ref().and(posthog);
     let flag = SharedFlag(Arc::new(
-        CachedConnectV2Flag::new(flags)
-            .everyone_on(config.connect_v2_local_rollout && connector.is_some()),
+        CachedRolloutFlags::new(flags)
+            .everyone_on_connect_v2(config.connect_v2_local_rollout && connector.is_some())
+            .everyone_on_nango(config.nango_local_rollout && connector.is_some()),
     ));
 
     let overlays = SharedOverlays(Arc::new(PgOverlayCatalog::new(pool)));
@@ -356,11 +374,18 @@ pub fn compose(
     let directory: Arc<dyn AppDirectory> =
         Arc::new(SwitchedAppDirectory::new(live, offline, outage));
     let connector_directory = connector.map(|access| {
-        Arc::new(ConnectorAppDirectory::new(
-            Arc::new(ConnectorAppCatalog(access)),
-            shipped,
-            nango_apps.apps().cloned().collect(),
-        )) as Arc<dyn AppDirectory>
+        let catalog: Arc<dyn ConnectorAppCatalogPort> = Arc::new(ConnectorAppCatalog(access));
+        let directory = |nango: Vec<ConnectorId>| {
+            Arc::new(ConnectorAppDirectory::new(
+                Arc::clone(&catalog),
+                Arc::clone(&shipped),
+                nango,
+            )) as Arc<dyn AppDirectory>
+        };
+        OnDirectories {
+            connector: directory(Vec::new()),
+            nango: directory(nango_apps.apps().cloned().collect()),
+        }
     });
     let directory: Arc<dyn AppDirectory> = Arc::new(FlaggedAppDirectory::new(
         flag.clone(),
@@ -399,10 +424,10 @@ impl OverlayCatalog for SharedOverlays {
 /// One rollout flag and its per-user cache, read by the services and the
 /// catalog.
 #[derive(Clone)]
-struct SharedFlag(Arc<CachedConnectV2Flag<PostHogFeatureFlags>>);
+struct SharedFlag(Arc<CachedRolloutFlags<PostHogFeatureFlags>>);
 
-impl ConnectV2FlagReader for SharedFlag {
-    async fn read(&self, user: &MacroUserIdStr<'static>) -> Result<bool, Report> {
+impl RolloutFlagReader for SharedFlag {
+    async fn read(&self, user: &MacroUserIdStr<'static>) -> Result<RolloutFlags, Report> {
         self.0.read(user).await
     }
 }

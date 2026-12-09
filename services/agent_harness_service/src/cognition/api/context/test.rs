@@ -926,6 +926,7 @@ fn test_connectors(pool: sqlx::PgPool) -> connectors_outbound::composition::Comp
             connector: None,
             feature_flags: None,
             connect_v2_local_rollout: false,
+            nango_local_rollout: false,
             client_jwks: None,
         },
         pool,

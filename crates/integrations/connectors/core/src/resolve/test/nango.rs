@@ -122,6 +122,48 @@ fn nango_never_counts_with_the_flag_off() {
     );
 }
 
+/// With `connect-v2` on and `nango` off the rules see no allowlist: Slack
+/// is the connector's again, and Teams, which only Nango serves, is nothing.
+#[test]
+fn nango_off_gives_its_apps_back_to_the_connector() {
+    let rollout = Rollout::from_read(Ok(RolloutFlags {
+        connect_v2: true,
+        nango: false,
+    }));
+    let nango = rollout.nango_apps(&Arc::new(nango()));
+    let resolution = resolve(
+        &user(),
+        rollout.flag,
+        &overlays(),
+        &connector(),
+        &nango,
+        vec![
+            held(SourceKind::ConnectV2, app_key("slack")),
+            held(SourceKind::Nango, app_key("slack")),
+            held(SourceKind::Nango, app_key("microsoft_teams")),
+        ],
+    );
+
+    assert_eq!(
+        handle_name(&resolution, &app_key("slack")).as_deref(),
+        Some("ConnectV2")
+    );
+    assert_eq!(
+        resolution.mcp.status(&app_key("microsoft_teams")),
+        Status::NotConnected
+    );
+    assert_eq!(
+        counted_source(
+            &app("microsoft_teams"),
+            rollout.flag,
+            &overlays(),
+            &connector(),
+            &nango
+        ),
+        None
+    );
+}
+
 #[test]
 fn api_comes_from_nango() {
     let resolution = run_on(vec![held(SourceKind::Nango, app_key("hubspot"))]);

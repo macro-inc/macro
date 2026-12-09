@@ -17,11 +17,11 @@ or tell which one holds a connection. Layers: [`core`](core/AGENTS.md), [`inboun
   public path to a source. Which source counts per app and `connect-v2` flag
   is the pure table in `core/src/resolve.rs`; a new source gets its column
   there, rule tests first.
-- `outbound/src/connect_v2_flag.rs` alone reads the `connect-v2` flag (ast-grep
-  `rust-connect-v2-flag-in-policy`; web: `useConnectV2Enabled`). Off, failed
-  or no `CONNECTOR_CLIENT_ID`: exactly the pre-flag sources. On: the
-  connector, Nango, the GitHub link and URL servers; Pipedream is not read
-  (`resolve::reads`) and its rows stay, listed only by `replaced`.
+- `outbound/src/connect_v2_flag.rs` alone reads `connect-v2` and `nango`
+  (ast-grep `rust-connect-v2-flag-in-policy`). Off, failed or no
+  `CONNECTOR_CLIENT_ID`: the pre-flag sources. On: the connector, GitHub, URL
+  servers, and Nango with `nango` on too; Pipedream's rows stay unread
+  (`resolve::reads`), listed only by `replaced`.
 - The connector source (`connector_client`) keeps `connector_connections`
   and KMS-sealed `connector_grants`; its calls are DPoP-signed per request
   (`RequestSigner`), and egress sends them only to the configured origin.

@@ -281,16 +281,26 @@ fn flag_off_the_connector_never_counts() {
 
 #[test]
 fn which_sources_each_flag_reads() {
+    let rollout =
+        |connect_v2: bool, nango: bool| Rollout::from_read(Ok(RolloutFlags { connect_v2, nango }));
+    let (off, on, both) = (
+        rollout(false, false),
+        rollout(true, false),
+        rollout(true, true),
+    );
     for source in [SourceKind::Native, SourceKind::GithubLink] {
-        assert!(reads(source, ConnectV2Flag::Off));
-        assert!(reads(source, ConnectV2Flag::On));
+        assert!(reads(source, off));
+        assert!(reads(source, on));
+        assert!(reads(source, both));
     }
-    assert!(reads(SourceKind::Pipedream, ConnectV2Flag::Off));
-    assert!(!reads(SourceKind::Pipedream, ConnectV2Flag::On));
-    assert!(!reads(SourceKind::ConnectV2, ConnectV2Flag::Off));
-    assert!(reads(SourceKind::ConnectV2, ConnectV2Flag::On));
-    assert!(!reads(SourceKind::Nango, ConnectV2Flag::Off));
-    assert!(reads(SourceKind::Nango, ConnectV2Flag::On));
+    assert!(reads(SourceKind::Pipedream, off));
+    assert!(!reads(SourceKind::Pipedream, on));
+    assert!(!reads(SourceKind::ConnectV2, off));
+    assert!(reads(SourceKind::ConnectV2, on));
+    assert!(!reads(SourceKind::Nango, off));
+    assert!(!reads(SourceKind::Nango, on));
+    assert!(!reads(SourceKind::Nango, rollout(false, true)));
+    assert!(reads(SourceKind::Nango, both));
 }
 
 #[test]
@@ -301,11 +311,26 @@ fn nango_counts_for_apps_only() {
 
 #[test]
 fn a_failed_flag_read_is_off() {
-    assert_eq!(
-        ConnectV2Flag::from_read(Err(rootcause::report!("down"))),
-        ConnectV2Flag::Off
-    );
-    assert_eq!(ConnectV2Flag::from_read(Ok(true)), ConnectV2Flag::On);
+    let failed = Rollout::from_read(Err(rootcause::report!("down")));
+    assert_eq!(failed.flag, ConnectV2Flag::Off);
+    assert_eq!(failed.nango, NangoFlag::Off);
+
+    let on = Rollout::from_read(Ok(RolloutFlags {
+        connect_v2: true,
+        nango: true,
+    }));
+    assert_eq!(on.flag, ConnectV2Flag::On);
+    assert_eq!(on.nango, NangoFlag::On);
+}
+
+#[test]
+fn nango_is_off_without_connect_v2() {
+    let rollout = Rollout::from_read(Ok(RolloutFlags {
+        connect_v2: false,
+        nango: true,
+    }));
+    assert_eq!(rollout.flag, ConnectV2Flag::Off);
+    assert_eq!(rollout.nango, NangoFlag::Off);
 }
 
 #[test]

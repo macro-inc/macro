@@ -112,6 +112,7 @@ pub async fn connectors_config_from_env(
         })?,
         connector: connector_config(environment).await?,
         connect_v2_local_rollout: connect_v2_local_rollout(environment)?,
+        nango_local_rollout: nango_local_rollout(environment)?,
         // Only the agent harness publishes the client's keys.
         client_jwks: None,
         feature_flags: feature_flags_config(
@@ -272,6 +273,10 @@ maybe_env_var! {
         /// Local stacks only: `true` puts every user on ConnectV2, PostHog
         /// unread.
         ConnectV2LocalRollout,
+        /// Local stacks only: `true` puts every user on the `nango` flag,
+        /// PostHog unread. Nango still needs `NANGO_SECRET_KEY` and counts
+        /// only beside ConnectV2.
+        NangoLocalRollout,
         /// The KMS keys (ids or ARNs, comma-separated) whose public halves
         /// Macro publishes as the connector's client at
         /// `/connectors/jwks.json`: every key allowed to sign as the client,
@@ -353,14 +358,33 @@ pub async fn connector_config(environment: Environment) -> anyhow::Result<Option
 /// (`CONNECT_V2_LOCAL_ROLLOUT=true`). Refused outside local.
 pub fn connect_v2_local_rollout(environment: Environment) -> anyhow::Result<bool> {
     let env = ConnectorEnv::new();
-    let on = connector_value(
+    local_switch(
+        "CONNECT_V2_LOCAL_ROLLOUT",
         env.connect_v2_local_rollout
             .as_ref()
             .and_then(|value| value.value()),
+        environment,
     )
-    .is_some_and(|value| value == "true");
+}
+
+/// Whether a local stack puts everyone on the `nango` flag
+/// (`NANGO_LOCAL_ROLLOUT=true`). Refused outside local.
+pub fn nango_local_rollout(environment: Environment) -> anyhow::Result<bool> {
+    let env = ConnectorEnv::new();
+    local_switch(
+        "NANGO_LOCAL_ROLLOUT",
+        env.nango_local_rollout
+            .as_ref()
+            .and_then(|value| value.value()),
+        environment,
+    )
+}
+
+/// A local stack's `true` switch named `name`, refused outside local.
+fn local_switch(name: &str, value: Option<&str>, environment: Environment) -> anyhow::Result<bool> {
+    let on = connector_value(value).is_some_and(|value| value == "true");
     if on && !matches!(environment, Environment::Local) {
-        anyhow::bail!("CONNECT_V2_LOCAL_ROLLOUT is for local stacks only");
+        anyhow::bail!("{name} is for local stacks only");
     }
     Ok(on)
 }

@@ -23,8 +23,11 @@
 //! them back.
 //!
 //! Nango's allowlist is static config ([`NangoApps`]), each app over or
-//! under the connector. Nango is read only with the flag on ([`reads`]),
-//! like the connector.
+//! under the connector. Nango has its own rollout flag (`nango`): it counts,
+//! and is read ([`reads`]), only for a user with both `connect-v2` and
+//! `nango` on. For anyone else the rules see an empty allowlist
+//! ([`Rollout::nango_apps`]), so the Nango rows in the table become the
+//! connector's (or nothing).
 //!
 //! Flag on, a connection the user made straight to a vendor's own MCP server
 //! (a native overlay) keeps working: it is a server added by URL, as it would
@@ -47,9 +50,10 @@ use crate::models::{
     ApiHandle, ConnectorId, ConnectorKey, McpConnections, McpHandle, Resolved, Sought, Status,
     Surfaces,
 };
-use crate::ports::{GrantState, SourceConnection, SourceKind};
+use crate::ports::{GrantState, RolloutFlags, SourceConnection, SourceKind};
 use macro_user_id::user_id::MacroUserIdStr;
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 #[cfg(test)]
 mod test;
@@ -61,17 +65,48 @@ pub(crate) enum ConnectV2Flag {
     Off,
 }
 
-impl ConnectV2Flag {
-    /// The flag from a read of it. A failed read is off (rule 9): nobody is
-    /// moved onto the connector, or off Pipedream, by an outage.
-    pub(crate) fn from_read(read: Result<bool, rootcause::Report>) -> Self {
-        match read {
-            Ok(true) => Self::On,
-            Ok(false) => Self::Off,
-            Err(error) => {
-                tracing::warn!(error = ?error, "could not read the ConnectV2 rollout flag; counting it as off");
-                Self::Off
-            }
+/// The Nango rollout flag (`nango`), as the rules see it: on only for a user
+/// on `connect-v2` too.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum NangoFlag {
+    On,
+    Off,
+}
+
+/// A user's rollout flags, as the rules see them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Rollout {
+    pub(crate) flag: ConnectV2Flag,
+    pub(crate) nango: NangoFlag,
+}
+
+impl Rollout {
+    /// The flags from a read of them. A failed read is both off (rule 9):
+    /// nobody is moved onto the connector or Nango, or off Pipedream, by an
+    /// outage. `nango` without `connect-v2` is off.
+    pub(crate) fn from_read(read: Result<RolloutFlags, rootcause::Report>) -> Self {
+        let flags = read.unwrap_or_else(|error| {
+            tracing::warn!(error = ?error, "could not read the rollout flags; counting them as off");
+            RolloutFlags::default()
+        });
+        let flag = match flags.connect_v2 {
+            true => ConnectV2Flag::On,
+            false => ConnectV2Flag::Off,
+        };
+        let nango = match (flag, flags.nango) {
+            (ConnectV2Flag::On, true) => NangoFlag::On,
+            _ => NangoFlag::Off,
+        };
+        Self { flag, nango }
+    }
+
+    /// The Nango allowlist as the rules use it for this user: all of
+    /// `configured` with Nango on, none of it off, so the rules never name
+    /// Nango for a user off the flag.
+    pub(crate) fn nango_apps(self, configured: &Arc<NangoApps>) -> Arc<NangoApps> {
+        match self.nango {
+            NangoFlag::On => Arc::clone(configured),
+            NangoFlag::Off => Arc::new(NangoApps::default()),
         }
     }
 }
@@ -282,16 +317,18 @@ pub(crate) fn counted_source(
     }
 }
 
-/// Whether `source` is read at all for a user under `flag`: with it off the
-/// connector's and Nango's connections are not, with it on Pipedream's are
-/// not. None is deleted, so turning the flag back gives them back.
-pub(crate) fn reads(source: SourceKind, flag: ConnectV2Flag) -> bool {
-    match (source, flag) {
-        (SourceKind::ConnectV2 | SourceKind::Nango, ConnectV2Flag::Off)
+/// Whether `source` is read at all for a user under `rollout`: with
+/// `connect-v2` off the connector's and Nango's connections are not, with it
+/// on Pipedream's are not, and Nango's are read only with `nango` on too.
+/// None is deleted, so turning a flag back gives them back.
+pub(crate) fn reads(source: SourceKind, rollout: Rollout) -> bool {
+    match (source, rollout.flag) {
+        (SourceKind::ConnectV2, ConnectV2Flag::Off)
         | (SourceKind::Pipedream, ConnectV2Flag::On) => false,
+        (SourceKind::Nango, _) => rollout.nango == NangoFlag::On,
         (SourceKind::Native | SourceKind::GithubLink, _)
         | (SourceKind::Pipedream, ConnectV2Flag::Off)
-        | (SourceKind::ConnectV2 | SourceKind::Nango, ConnectV2Flag::On) => true,
+        | (SourceKind::ConnectV2, ConnectV2Flag::On) => true,
     }
 }
 

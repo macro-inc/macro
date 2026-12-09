@@ -2,14 +2,34 @@
 
 Setting up and running the Nango source of the connectors
 (`crates/integrations/connectors/outbound/src/nango`). Users on the
-`connect-v2` flag connect an allowlisted app (by default Slack, HubSpot and
-Microsoft Teams) through Nango's own pre-approved OAuth apps
+`connect-v2` and `nango` flags connect an allowlisted app (by default Slack,
+HubSpot and Microsoft Teams) through Nango's own pre-approved OAuth apps
 ("Nango-managed" credentials). Nango keeps the grant; Macro keeps a row in
 `nango_connections`. API calls go through Nango's proxy, MCP through a Nango
 agent session pinned to the connection.
 
-Nango is off until a process has `NANGO_SECRET_KEY`. With the flag off, or
-without the connector configured (`CONNECTOR_CLIENT_ID`), nobody reads it.
+Nango is off until a process has `NANGO_SECRET_KEY`. With the key set it
+acts for a user only when both PostHog flags are on for them: `connect-v2`
+and `nango`. With either off, the flags unreadable (counted as off), or
+without the connector configured (`CONNECTOR_CLIENT_ID`), Nango is not read
+for that user: its apps are not in their catalog, connecting goes to the
+connector (or is refused for an app only Nango serves), and their Nango rows
+stay as they are, counting again when the flag comes back on.
+
+## The `nango` flag
+
+A boolean PostHog flag, key `nango`, read per user in
+`crates/integrations/connectors/outbound/src/connect_v2_flag.rs` (the only
+reader, one 60-second cache beside `connect-v2`); the web follows the
+server. Missing or unreachable is off. Roll it out like `connect-v2`: first
+to internal users by email or a cohort, then a percentage of users who
+already have `connect-v2`. Turning it off for a user takes effect within a
+minute and gives their apps back to the connector.
+
+Local stacks: `NANGO_LOCAL_ROLLOUT=true` puts every user on it, PostHog
+unread; the local connector run sets it beside `CONNECT_V2_LOCAL_ROLLOUT`
+([running locally](../development/running-locally.md)). It is refused
+outside local.
 
 ## One-time setup, per Nango environment
 
@@ -50,12 +70,13 @@ contacts, companies and deals). An app that falls short is dropped from
 
 ## Turning it on
 
+- Turn the `nango` flag on for the users who should get Nango (above).
 - Set `NANGO_SECRET_KEY` in both Doppler projects (`agent-harness-service`
   and `cloud-storage-service`) in the same change: with it in one only, the
   harness and the document storage service disagree on which source counts.
 - With the defaults, Slack and HubSpot are `over_connector`. The moment the
-  key is set, a flag-on user's existing connector Slack or HubSpot connection
-  reads "not connected", and imports through it stop, until they connect the
+  key is set and the `nango` flag is on, that user's existing connector
+  Slack or HubSpot connection reads "not connected", and imports through it stop, until they connect the
   app again through Nango. Their connector rows stay. If that is not wanted
   yet, set `NANGO_APPS` with those apps `under_connector` first.
 - Connections are tagged `macro_env` (`local`, `dev`, `prod`), so a local

@@ -5,12 +5,13 @@
 //!
 //! [`FlaggedAppDirectory`] picks per user: the flag off (or unreadable, or a
 //! process without the connector) answers exactly as the catalog did before
-//! the flag; on, [`ConnectorAppDirectory`] answers.
+//! the flag; on, [`ConnectorAppDirectory`] answers, listing Nango's apps only
+//! for a user on the `nango` flag too.
 
 use super::native::{NativeApp, ShippedMetadata, page};
 use connectors_core::discovery::{AppDirectory, AppTool, Availability, CatalogApp, CatalogPage};
 use connectors_core::models::{ConnectorId, Surfaces};
-use connectors_core::ports::ConnectV2FlagReader;
+use connectors_core::ports::RolloutFlagReader;
 use macro_user_id::user_id::MacroUserIdStr;
 use rootcause::Report;
 use std::collections::{BTreeSet, HashMap};
@@ -219,20 +220,25 @@ impl AppDirectory for ConnectorAppDirectory {
     }
 }
 
-/// The catalog each user sees under their `connect-v2` flag: `off` with it
-/// off, unreadable, or without the connector; `on` with it on.
+/// The catalog each user sees under their rollout flags: `off` with
+/// `connect-v2` off, unreadable, or without the connector; with it on,
+/// `on.nango` for a user on `nango` too and `on.connector` for anyone else.
 pub(crate) struct FlaggedAppDirectory<F> {
     flag: F,
     off: Arc<dyn AppDirectory>,
-    on: Option<Arc<dyn AppDirectory>>,
+    on: Option<OnDirectories>,
 }
 
-impl<F: ConnectV2FlagReader> FlaggedAppDirectory<F> {
-    pub(crate) fn new(
-        flag: F,
-        off: Arc<dyn AppDirectory>,
-        on: Option<Arc<dyn AppDirectory>>,
-    ) -> Self {
+/// The catalogs a user on `connect-v2` sees, with and without Nango's apps.
+pub(crate) struct OnDirectories {
+    /// The connector's apps and GitHub.
+    pub(crate) connector: Arc<dyn AppDirectory>,
+    /// The same, with Nango's apps.
+    pub(crate) nango: Arc<dyn AppDirectory>,
+}
+
+impl<F: RolloutFlagReader> FlaggedAppDirectory<F> {
+    pub(crate) fn new(flag: F, off: Arc<dyn AppDirectory>, on: Option<OnDirectories>) -> Self {
         Self { flag, off, on }
     }
 
@@ -241,10 +247,11 @@ impl<F: ConnectV2FlagReader> FlaggedAppDirectory<F> {
             return &self.off;
         };
         match self.flag.read(user).await {
-            Ok(true) => on,
-            Ok(false) => &self.off,
+            Ok(flags) if flags.connect_v2 && flags.nango => &on.nango,
+            Ok(flags) if flags.connect_v2 => &on.connector,
+            Ok(_) => &self.off,
             Err(error) => {
-                tracing::warn!(error = ?error, "could not read the ConnectV2 rollout flag; listing the catalog as if it were off");
+                tracing::warn!(error = ?error, "could not read the rollout flags; listing the catalog as if they were off");
                 &self.off
             }
         }
@@ -252,7 +259,7 @@ impl<F: ConnectV2FlagReader> FlaggedAppDirectory<F> {
 }
 
 #[async_trait::async_trait]
-impl<F: ConnectV2FlagReader> AppDirectory for FlaggedAppDirectory<F> {
+impl<F: RolloutFlagReader> AppDirectory for FlaggedAppDirectory<F> {
     async fn search(
         &self,
         user: &MacroUserIdStr<'static>,

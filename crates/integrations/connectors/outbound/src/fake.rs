@@ -15,7 +15,9 @@ use connectors_core::discovery::Catalog;
 use connectors_core::models::{
     ApiBytesResponse, ApiResponse, ConnectorId, ConnectorKey, ServerUrl, Surfaces,
 };
-use connectors_core::ports::{ConnectV2FlagReader, GrantState, OverlayCatalog, Source, SourceKind};
+use connectors_core::ports::{
+    GrantState, OverlayCatalog, RolloutFlagReader, RolloutFlags, Source, SourceKind,
+};
 
 use macro_user_id::user_id::MacroUserIdStr;
 use mcp_toolset::McpServer;
@@ -223,7 +225,7 @@ pub struct FakeConnectors {
     connector_servers: HashMap<ConnectorId, Vec<String>>,
     nango_apps: HashMap<ConnectorId, NangoPrecedence>,
     overlays: Vec<(ConnectorId, ServerUrl)>,
-    flags: HashMap<MacroUserIdStr<'static>, Result<bool, String>>,
+    flags: HashMap<MacroUserIdStr<'static>, Result<RolloutFlags, String>>,
     held: Vec<(MacroUserIdStr<'static>, FakeConnection)>,
     unreachable: Vec<MacroUserIdStr<'static>>,
     pipedream_down: bool,
@@ -275,7 +277,8 @@ impl FakeConnectors {
         self.with_connector_app(slug, api)
     }
 
-    /// Nango serves `slug` under `connect-v2`, over or under the connector.
+    /// Nango serves `slug` to users on `connect-v2` and `nango`, over or
+    /// under the connector.
     pub fn with_nango_app(mut self, slug: &str, precedence: NangoPrecedence) -> Self {
         self.nango_apps.insert(app(slug), precedence);
         self
@@ -283,11 +286,27 @@ impl FakeConnectors {
 
     /// The `connect-v2` rollout is on for `user`.
     pub fn with_connect_v2_enabled(mut self, user: &MacroUserIdStr<'static>) -> Self {
-        self.flags.insert(user.clone(), Ok(true));
+        self.flag(user, |flags| flags.connect_v2 = true);
         self
     }
 
-    /// Reading the `connect-v2` flag for `user` fails.
+    /// The `nango` rollout is on for `user`. Nango counts only beside
+    /// `connect-v2` ([`Self::with_connect_v2_enabled`]).
+    pub fn with_nango_enabled(mut self, user: &MacroUserIdStr<'static>) -> Self {
+        self.flag(user, |flags| flags.nango = true);
+        self
+    }
+
+    fn flag(&mut self, user: &MacroUserIdStr<'static>, set: impl FnOnce(&mut RolloutFlags)) {
+        let mut flags = match self.flags.get(user) {
+            Some(Ok(flags)) => *flags,
+            _ => RolloutFlags::default(),
+        };
+        set(&mut flags);
+        self.flags.insert(user.clone(), Ok(flags));
+    }
+
+    /// Reading the rollout flags for `user` fails.
     pub fn with_connect_v2_flag_failing(mut self, user: &MacroUserIdStr<'static>) -> Self {
         self.flags
             .insert(user.clone(), Err("the flag service is down".to_owned()));
@@ -404,7 +423,7 @@ impl FakeConnectors {
         Connectors::new(
             sources,
             Some(servers),
-            FakeConnectV2Flag(self.flags.clone()),
+            FakeRolloutFlags(self.flags.clone()),
             FakeOverlays(overlays),
             NangoApps::new(self.nango_apps.clone()),
         )
@@ -438,7 +457,10 @@ impl FakeConnectors {
         connection: &FakeConnection,
         pipedream_apps: &mut HashSet<ConnectorId>,
     ) -> FakeRow {
-        let flagged = matches!(self.flags.get(user), Some(Ok(true)));
+        let (flagged, nango_flagged) = match self.flags.get(user) {
+            Some(Ok(flags)) => (flags.connect_v2, flags.connect_v2 && flags.nango),
+            _ => (false, false),
+        };
         let (source, key, api) = match &connection.key {
             FakeKey::Server(url) => (
                 SourceKind::Native,
@@ -449,7 +471,7 @@ impl FakeConnectors {
                 let app = app(slug);
                 let overlay = self.overlays.iter().find(|(overlaid, _)| *overlaid == app);
                 let served = flagged.then(|| self.connector_apps.get(&app)).flatten();
-                let nango = flagged.then(|| self.nango_apps.get(&app)).flatten();
+                let nango = nango_flagged.then(|| self.nango_apps.get(&app)).flatten();
                 match overlay {
                     _ if app == ConnectorId::github() => {
                         (SourceKind::GithubLink, ConnectorKey::App(app), false)
@@ -503,17 +525,20 @@ fn server_url(url: &str) -> ServerUrl {
     ServerUrl::parse(url).unwrap_or_else(|error| panic!("fake set-up: {error}"))
 }
 
-/// The `connect-v2` flag as set up; unset users are off.
-pub(crate) struct FakeConnectV2Flag(
-    pub(crate) HashMap<MacroUserIdStr<'static>, Result<bool, String>>,
+/// The rollout flags as set up; unset users are off.
+pub(crate) struct FakeRolloutFlags(
+    pub(crate) HashMap<MacroUserIdStr<'static>, Result<RolloutFlags, String>>,
 );
 
-impl ConnectV2FlagReader for FakeConnectV2Flag {
-    async fn read(&self, user: &MacroUserIdStr<'static>) -> Result<bool, rootcause::Report> {
+impl RolloutFlagReader for FakeRolloutFlags {
+    async fn read(
+        &self,
+        user: &MacroUserIdStr<'static>,
+    ) -> Result<RolloutFlags, rootcause::Report> {
         match self.0.get(user) {
-            Some(Ok(on)) => Ok(*on),
+            Some(Ok(flags)) => Ok(*flags),
             Some(Err(message)) => Err(rootcause::report!("{message}")),
-            None => Ok(false),
+            None => Ok(RolloutFlags::default()),
         }
     }
 }

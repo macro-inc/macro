@@ -10,7 +10,7 @@ use mcp_toolset::McpServer;
 use std::sync::Arc;
 
 use crate::fake::source::{FakeRow, FakeSource, FakeStore, SharedStore, lock};
-use crate::fake::{FakeConnectV2Flag, FakeConnection, FakeConnectors, FakeOverlays};
+use crate::fake::{FakeConnection, FakeConnectors, FakeOverlays, FakeRolloutFlags};
 use ai_toolset::ToolSet;
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -48,8 +48,8 @@ fn server_key(url: &str) -> ConnectorKey {
 /// Slack over the connector and Microsoft Teams under it.
 struct World {
     store: SharedStore,
-    /// Users on the `connect-v2` flag, or whose flag read fails.
-    flags: HashMap<MacroUserIdStr<'static>, Result<bool, String>>,
+    /// Users on the rollout flags, or whose flag read fails.
+    flags: HashMap<MacroUserIdStr<'static>, Result<RolloutFlags, String>>,
     /// Sources whose listing fails.
     down: Vec<SourceKind>,
     /// Sources that fail to remove a connection.
@@ -74,8 +74,27 @@ impl World {
         self
     }
 
+    /// `user` is on `connect-v2` only: Nango doesn't count for them.
     fn flagged(mut self, user: &MacroUserIdStr<'static>) -> Self {
-        self.flags.insert(user.clone(), Ok(true));
+        self.flags.insert(
+            user.clone(),
+            Ok(RolloutFlags {
+                connect_v2: true,
+                nango: false,
+            }),
+        );
+        self
+    }
+
+    /// `user` is on `connect-v2` and `nango`: Nango counts for them.
+    fn nango_flagged(mut self, user: &MacroUserIdStr<'static>) -> Self {
+        self.flags.insert(
+            user.clone(),
+            Ok(RolloutFlags {
+                connect_v2: true,
+                nango: true,
+            }),
+        );
         self
     }
 
@@ -173,7 +192,7 @@ impl World {
         Connectors::new(
             sources,
             Some(Arc::new(self.source(SourceKind::Native))),
-            FakeConnectV2Flag(self.flags.clone()),
+            FakeRolloutFlags(self.flags.clone()),
             FakeOverlays(Self::overlays()),
             Self::nango(),
         )

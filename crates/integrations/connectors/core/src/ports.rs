@@ -371,14 +371,24 @@ pub trait ApiConnection: Send + Sync {
     }
 }
 
-/// The ConnectV2 rollout flag (`connect-v2`) for a user. Read in one place
-/// only, through one cache; the resolver counts a failed read as off.
-pub trait ConnectV2FlagReader: Send + Sync + 'static {
-    /// Whether the flag is on for `user`.
+/// A user's rollout flags, as one read answers them.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct RolloutFlags {
+    /// `connect-v2`: the user's apps come from the connector service.
+    pub connect_v2: bool,
+    /// `nango`: Nango Cloud serves its allowlisted apps to the user. It
+    /// counts only beside `connect-v2`.
+    pub nango: bool,
+}
+
+/// The rollout flags (`connect-v2`, `nango`) for a user. Read in one place
+/// only, through one cache; the resolver counts a failed read as both off.
+pub trait RolloutFlagReader: Send + Sync + 'static {
+    /// The flags for `user`.
     fn read(
         &self,
         user: &MacroUserIdStr<'static>,
-    ) -> impl Future<Output = Result<bool, rootcause::Report>> + Send;
+    ) -> impl Future<Output = Result<RolloutFlags, rootcause::Report>> + Send;
 }
 
 /// The `mcp_overlays` table: catalog apps served by the vendor's own MCP
