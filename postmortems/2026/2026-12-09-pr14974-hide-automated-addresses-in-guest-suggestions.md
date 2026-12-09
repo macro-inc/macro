@@ -15,7 +15,6 @@ paths:
   - "apps/web/src/features/property/editors/selectors/entityUtils.ts"
   - "apps/web/src/features/property/editors/selectors/types.ts"
   - "apps/web/src/lib/core/context/quickAccess/QuickAccessSource.test.ts"
-  - "apps/web/src/lib/core/context/quickAccess/QuickAccessSource.tsx"
   - "apps/web/src/lib/core/context/quickAccess/person-list.test.tsx"
   - "apps/web/src/lib/core/context/quickAccess/person-list.ts"
   - "apps/web/src/lib/core/user/automated-address.test.ts"

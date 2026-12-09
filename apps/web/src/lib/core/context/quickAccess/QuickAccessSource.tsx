@@ -1180,8 +1180,7 @@ export function createQuickAccessValue(): QuickAccessContextValue {
         return {
           mode: options?.peopleMode ?? 'command',
           senderDomain:
-            options?.peopleMode === 'property' ||
-            options?.peopleMode === 'recipient'
+            options?.peopleMode === 'property'
               ? viewer?.split('@')[1]
               : undefined,
           excluded: personExclusions.native(),
