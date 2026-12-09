@@ -416,6 +416,24 @@ pub mod test_hooks {
         CORRUPT_ADOPTION.with(|corrupt| corrupt.replace(false))
     }
 
+    #[cfg(feature = "migration-test-hooks")]
+    thread_local! {
+        static FAIL_NEXT_COMMIT: Cell<bool> = const { Cell::new(false) };
+    }
+
+    /// Makes the next transaction `COMMIT` on this thread fail so storage
+    /// latches `PhysicalResetReason::TransactionOutcomeUncertain`. Only other
+    /// crates' tests use it.
+    #[cfg(feature = "migration-test-hooks")]
+    pub fn fail_next_commit() {
+        FAIL_NEXT_COMMIT.with(|fail| fail.set(true));
+    }
+
+    #[cfg(feature = "migration-test-hooks")]
+    pub(crate) fn take_fail_next_commit() -> bool {
+        FAIL_NEXT_COMMIT.with(|fail| fail.replace(false))
+    }
+
     thread_local! {
         static STOP_AFTER: Cell<Option<u32>> = const { Cell::new(None) };
         static STOPPED: Cell<bool> = const { Cell::new(false) };

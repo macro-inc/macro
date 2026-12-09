@@ -25,6 +25,7 @@ const AGED: u64 = 8;
 
 pub(super) struct EngineAccess<T> {
     value: Mutex<T>,
+    on_release: Option<fn(&mut T)>,
     /// Held by every command but a read, for as long as it runs.
     turn: Mutex<()>,
     /// Commands waiting for their turn or, holding it, for the engine.
@@ -42,9 +43,21 @@ pub(super) struct EngineAccess<T> {
 }
 
 impl<T> EngineAccess<T> {
+    #[cfg(test)]
     pub(super) fn new(value: T) -> Self {
+        Self::new_inner(value, None)
+    }
+
+    /// Creates an access guard whose `on_release` hook runs while the value
+    /// mutex is still held, right before each guard unlocks.
+    pub(super) fn with_on_release(value: T, on_release: fn(&mut T)) -> Self {
+        Self::new_inner(value, Some(on_release))
+    }
+
+    fn new_inner(value: T, on_release: Option<fn(&mut T)>) -> Self {
         Self {
             value: Mutex::new(value),
+            on_release,
             turn: Mutex::new(()),
             turn_waiting: AtomicUsize::new(0),
             available: Notify::new(),
@@ -54,6 +67,10 @@ impl<T> EngineAccess<T> {
             hydrates_waiting: AtomicUsize::new(0),
             quiet: Quiet::default(),
         }
+    }
+
+    fn guard_value<'a>(&'a self, value: MutexGuard<'a, T>) -> GuardValue<'a, T> {
+        GuardValue(value, self.on_release)
     }
 
     /// Calls `start` after a release when no idle task is armed, with the
@@ -91,7 +108,7 @@ impl<T> EngineAccess<T> {
         let turn = self.held(self.turn.try_lock().ok()?);
         let guard = AccessGuard {
             _count: ReleaseCount(None),
-            value: self.value.try_lock().ok()?,
+            value: self.guard_value(self.value.try_lock().ok()?),
             _turn: Some(turn),
             _lane: None,
             _release: ReleaseNotice {
@@ -172,7 +189,7 @@ impl<T> EngineAccess<T> {
         cancelled.0 = None;
         AccessGuard {
             _count: self.release_count(),
-            value,
+            value: self.guard_value(value),
             _turn: Some(turn),
             _lane: None,
             _release: self.release_notice(),
@@ -194,7 +211,7 @@ impl<T> EngineAccess<T> {
         let value = wake_if_dropped(&self.available, self.value.lock()).await;
         AccessGuard {
             _count: self.release_count(),
-            value,
+            value: self.guard_value(value),
             _turn: None,
             _lane: None,
             _release: self.release_notice(),
@@ -269,7 +286,7 @@ impl<T> EngineAccess<T> {
                 overtaken(false);
                 return AccessGuard {
                     _count: self.release_count(),
-                    value,
+                    value: self.guard_value(value),
                     _turn: Some(self.held(turn)),
                     _lane: Some(lane),
                     _release: self.release_notice(),
@@ -344,7 +361,7 @@ impl<T> EngineAccess<T> {
                 if let Ok(value) = self.value.try_lock() {
                     let guard = AccessGuard {
                         _count: self.release_count(),
-                        value,
+                        value: self.guard_value(value),
                         _turn: Some(self.held(turn)),
                         _lane: None,
                         _release: self.release_notice(),
@@ -445,13 +462,23 @@ impl Drop for AcquisitionWait {
     }
 }
 
+struct GuardValue<'a, T>(MutexGuard<'a, T>, Option<fn(&mut T)>);
+
+impl<T> Drop for GuardValue<'_, T> {
+    fn drop(&mut self) {
+        if let Some(on_release) = self.1 {
+            on_release(&mut self.0);
+        }
+    }
+}
+
 // Fields drop in declaration order: the release count, then the engine, then
 // the turn, then the release notice. Idle work that takes the engine the
 // moment it is free sees the release counted, and a woken waiter finds both
 // free.
 pub(super) struct AccessGuard<'a, T> {
     _count: ReleaseCount<'a>,
-    value: MutexGuard<'a, T>,
+    value: GuardValue<'a, T>,
     _turn: Option<Turn<'a>>,
     /// A background command's place, kept until it finishes.
     _lane: Option<MutexGuard<'a, ()>>,
@@ -631,7 +658,7 @@ impl<'a, T> HeldTurn<'a, T> {
         } = self;
         AccessGuard {
             _count,
-            value: access.value.lock().await,
+            value: access.guard_value(access.value.lock().await),
             _turn: Some(turn),
             _lane,
             _release,
@@ -643,12 +670,12 @@ impl<'a, T> HeldTurn<'a, T> {
 impl<T> Deref for AccessGuard<'_, T> {
     type Target = T;
     fn deref(&self) -> &T {
-        &self.value
+        &self.value.0
     }
 }
 impl<T> DerefMut for AccessGuard<'_, T> {
     fn deref_mut(&mut self) -> &mut T {
-        &mut self.value
+        &mut self.value.0
     }
 }
 /// A held turn. Releasing it, even from a command cancelled while it waited
