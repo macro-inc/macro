@@ -39,6 +39,7 @@ import { createHotkeyGroup, registerHotkey } from '@core/hotkey/hotkeys';
 import { arrayEquals, deepEqual, setEquals } from '@core/util/compareUtils';
 import { thrownResultErrorHasCode } from '@core/util/result';
 import type { ChannelEntity, WithNotification } from '@entity';
+import { Telemetry } from '@macro-inc/observability';
 import { createChannelNotificationSettings } from '@notifications/primitives/create-channel-notification-settings';
 import { hydrateChannelNotificationSelection } from '@queries/channel/notification-selection';
 import { fetchChannelSelectionById } from '@queries/channel/selection-by-id';
@@ -940,10 +941,25 @@ export function ChannelsRail(props: ChannelsRailProps) {
       }
     );
   };
-  const visibleRows = createMemo<readonly ChannelRailRow[]>(
-    (previous) => keepUnchangedRows(previous, buildVisibleRows()),
-    []
-  );
+  // Live updates rebuild the rows outside any load, so each rebuild records
+  // a span with how many rows it made anew.
+  const visibleRows = createMemo<readonly ChannelRailRow[]>((previous) => {
+    const span = Telemetry.span('channels.sidebar.build_rows', {
+      sampling: 'perf',
+    });
+    try {
+      const rows = keepUnchangedRows(previous, buildVisibleRows());
+      const kept = new Set(previous);
+      span.setAttr('channels.sidebar.rows', rows.length);
+      span.setAttr(
+        'channels.sidebar.rows_changed',
+        rows === previous ? 0 : rows.filter((row) => !kept.has(row)).length
+      );
+      return rows;
+    } finally {
+      span.end();
+    }
+  }, []);
 
   const initialSelectedChannelId = selectedChannel()?.id;
   const list = withSplitPanelOwner(listOwnedSlotName('controller'), () =>
