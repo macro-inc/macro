@@ -6,6 +6,8 @@ use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use super::time_zone::ReminderTimeZones;
+
 pub use super::acting::{ActorInboxes, InboxOwnership, OwnOrganizers, OwnedInbox};
 pub use super::capabilities::{GuestPolicy, ViewerCapabilities};
 
@@ -2093,8 +2095,8 @@ pub struct DueCalendarReminder {
     pub title: String,
     /// The occurrence's time.
     pub time: EventTime,
-    /// Zone for rendering local clock times: the event's, else its calendar's.
-    pub display_time_zone: Option<String>,
+    /// The zones its clock times could be shown in.
+    pub time_zones: ReminderTimeZones,
     /// Whether the owner declined this occurrence; declined events alert
     /// nobody, matching Google's default.
     pub declined: bool,

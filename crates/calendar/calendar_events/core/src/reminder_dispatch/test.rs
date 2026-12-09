@@ -38,7 +38,10 @@ fn due(n: u8, declined: bool) -> DueCalendarReminder {
             ends_at: instant() + Duration::minutes(40),
             time_zone: Some("America/New_York".to_string()),
         },
-        display_time_zone: Some("America/New_York".to_string()),
+        time_zones: crate::time_zone::ReminderTimeZones {
+            event: Some("America/New_York".to_string()),
+            ..Default::default()
+        },
         declined,
     }
 }

@@ -155,7 +155,7 @@ where
         Ok(CalendarReminderSweepSummary { dispatched })
     }
 
-    #[tracing::instrument(err, skip(self))]
+    #[tracing::instrument(err, skip(self), fields(time_zone_source = tracing::field::Empty))]
     async fn deliver(
         &self,
         firing: CalendarReminderFiring,
@@ -172,6 +172,12 @@ where
         if due.declined {
             return Ok(CalendarReminderDeliveryOutcome::SkippedDeclined);
         }
+
+        let time_zone_source = due
+            .time_zones
+            .resolve()
+            .map_or("none", |zone| zone.source.as_str());
+        tracing::Span::current().record("time_zone_source", time_zone_source);
 
         self.deliver_claimed(&due, now).await
     }

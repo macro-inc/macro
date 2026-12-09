@@ -53,7 +53,7 @@ use calendar_events_core::{
         CalendarEventWriteOutcome, CalendarReminderDispatchRepo, CalendarRepository,
         GoogleCalendarSyncRepository, RetiredCalendarEvent,
     },
-    time_zone::{TimeZoneFacts, TimeZoneSettingsChange, TimeZoneUpdate},
+    time_zone::{ReminderTimeZones, TimeZoneFacts, TimeZoneSettingsChange, TimeZoneUpdate},
 };
 
 /// PostgreSQL calendar repository.
@@ -5837,6 +5837,9 @@ impl CalendarReminderDispatchRepo for PgCalendarRepository {
         // The grace bound is re-applied here because firing rows outlive the
         // sweep window: a Deliver message that sat in the queue past the
         // grace must drop, not alert hours late.
+        // The owner's zone is read as `time_zone_facts` reads it, in this
+        // same statement, so the alert shows their clock rather than the
+        // organizer's or a booking guest's.
         let stale_before = Utc::now() - REMINDER_SWEEP_GRACE;
         let row = sqlx::query!(
             r#"
@@ -5850,6 +5853,28 @@ impl CalendarReminderDispatchRepo for PgCalendarRepository {
                 occurrence.start_date,
                 occurrence.end_date,
                 canonical_calendar.time_zone AS "calendar_time_zone?",
+                preference.time_zone AS "owner_time_zone_setting?",
+                (
+                    SELECT calendar.time_zone
+                    FROM (
+                        SELECT link.id, link.is_primary, link.created_at, true AS owned
+                        FROM email_links link
+                        WHERE link.macro_id = event.owner_id
+                        UNION ALL
+                        SELECT link.id, link.is_primary, link.created_at, false AS owned
+                        FROM macro_user_links delegation
+                        JOIN email_links link ON link.id = delegation.link_id
+                        WHERE delegation.primary_macro_id = event.owner_id
+                          AND link.macro_id <> event.owner_id
+                    ) link
+                    JOIN calendar_accounts account ON account.email_link_id = link.id
+                    JOIN calendars calendar ON calendar.account_id = account.id
+                    WHERE NOT calendar.is_deleted
+                      AND account.sync_status <> 'disabled'
+                      AND calendar.is_primary
+                    ORDER BY link.owned DESC, link.is_primary DESC, link.created_at ASC
+                    LIMIT 1
+                ) AS "owner_primary_calendar_time_zone?",
                 CASE WHEN EXISTS (
                         SELECT 1
                         FROM calendar_event_overrides override
@@ -5888,6 +5913,8 @@ impl CalendarReminderDispatchRepo for PgCalendarRepository {
                 ON canonical_calendar.id = canonical_source.calendar_id
             JOIN calendar_accounts account ON account.id=canonical_source.account_id
             JOIN email_links mailbox ON mailbox.id=account.email_link_id
+            LEFT JOIN calendar_time_zone_preferences preference
+                ON preference.user_id = event.owner_id
             WHERE firing.event_id = $1
               AND firing.occurrence_key = $2
               AND firing.minutes_before = $3
@@ -5924,7 +5951,12 @@ impl CalendarReminderDispatchRepo for PgCalendarRepository {
             email_address: row.email_address,
             title: row.title,
             time,
-            display_time_zone: row.event_time_zone.or(row.calendar_time_zone),
+            time_zones: ReminderTimeZones {
+                recipient_setting: row.owner_time_zone_setting,
+                recipient_primary_calendar: row.owner_primary_calendar_time_zone,
+                event: row.event_time_zone,
+                calendar: row.calendar_time_zone,
+            },
             declined: row.declined,
         }))
     }

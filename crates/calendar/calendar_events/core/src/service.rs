@@ -32,7 +32,7 @@ use super::{
         CalendarTimeZoneService, GoogleCalendarProvider, GoogleCalendarSyncRepository,
         GoogleEventSyncContext, RetiredCalendarEvent,
     },
-    time_zone::{ResolvedTimeZone, TimeZoneSettings, TimeZoneSettingsChange, TimeZoneSource},
+    time_zone::{ResolvedTimeZone, TimeZoneSettings, TimeZoneSettingsChange},
 };
 
 /// Domain validation failures.
@@ -543,11 +543,7 @@ where
 }
 
 fn record_time_zone_source(resolved: Option<ResolvedTimeZone>) {
-    let source = match resolved.map(|resolved| resolved.source) {
-        Some(TimeZoneSource::Setting) => "setting",
-        Some(TimeZoneSource::PrimaryCalendar) => "primary_calendar",
-        None => "none",
-    };
+    let source = resolved.map_or("none", |resolved| resolved.source.as_str());
     tracing::Span::current().record("source", source);
 }
 

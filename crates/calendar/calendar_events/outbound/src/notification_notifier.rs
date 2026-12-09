@@ -14,6 +14,9 @@ use calendar_events_core::join_requests::CalendarJoinRequest;
 use calendar_events_core::models::{DueCalendarReminder, EventTime, ReminderDeliveryMethod};
 use calendar_events_core::ports::{CalendarJoinRequestNotifier, CalendarReminderNotifier};
 
+#[cfg(test)]
+mod test;
+
 /// Delivers due calendar reminders by handing them to the notification
 /// ingress, which owns everything downstream: recipient filtering,
 /// persistence, websocket, and push.
@@ -53,7 +56,10 @@ impl<I: NotificationIngress> CalendarReminderNotifier for NotificationCalendarRe
                 starts_at,
                 ends_at,
                 start_date,
-                time_zone: due.display_time_zone.clone(),
+                time_zone: due
+                    .time_zones
+                    .resolve()
+                    .map(|zone| zone.time_zone.name().to_owned()),
                 minutes_before: due.firing.minutes_before,
             },
             // Must stay None. A recipient who is also the sender is filtered

@@ -119,3 +119,89 @@ fn settings_serialize_as_the_web_reads_them() {
         })
     );
 }
+
+fn reminder_zones(
+    setting: Option<&str>,
+    primary_calendar: Option<&str>,
+    event: Option<&str>,
+    calendar: Option<&str>,
+) -> ReminderTimeZones {
+    ReminderTimeZones {
+        recipient_setting: setting.map(str::to_owned),
+        recipient_primary_calendar: primary_calendar.map(str::to_owned),
+        event: event.map(str::to_owned),
+        calendar: calendar.map(str::to_owned),
+    }
+}
+
+#[test]
+fn a_reminder_shows_the_recipients_setting_over_the_events_zone() {
+    let zones = reminder_zones(
+        Some("America/Chicago"),
+        Some("America/New_York"),
+        Some("Europe/Paris"),
+        Some("America/New_York"),
+    );
+
+    assert_eq!(
+        zones.resolve(),
+        Some(ReminderTimeZone {
+            time_zone: Tz::America__Chicago,
+            source: ReminderTimeZoneSource::Recipient(TimeZoneSource::Setting),
+        })
+    );
+}
+
+#[test]
+fn a_booked_event_in_the_guests_zone_shows_the_recipients_primary_calendar_zone() {
+    let zones = reminder_zones(
+        None,
+        Some("America/New_York"),
+        Some("America/Los_Angeles"),
+        Some("America/Los_Angeles"),
+    );
+
+    assert_eq!(
+        zones.resolve(),
+        Some(ReminderTimeZone {
+            time_zone: Tz::America__New_York,
+            source: ReminderTimeZoneSource::Recipient(TimeZoneSource::PrimaryCalendar),
+        })
+    );
+}
+
+#[test]
+fn without_a_recipient_zone_the_events_zone_answers() {
+    let zones = reminder_zones(None, None, Some("America/Los_Angeles"), Some("Asia/Tokyo"));
+
+    assert_eq!(
+        zones.resolve(),
+        Some(ReminderTimeZone {
+            time_zone: Tz::America__Los_Angeles,
+            source: ReminderTimeZoneSource::Event,
+        })
+    );
+}
+
+#[test]
+fn without_a_known_event_zone_the_calendars_answers() {
+    let zones = reminder_zones(
+        Some("Mars/Olympus_Mons"),
+        None,
+        Some("Eastern Standard Time"),
+        Some("Asia/Tokyo"),
+    );
+
+    assert_eq!(
+        zones.resolve(),
+        Some(ReminderTimeZone {
+            time_zone: Tz::Asia__Tokyo,
+            source: ReminderTimeZoneSource::Calendar,
+        })
+    );
+}
+
+#[test]
+fn a_reminder_with_no_zone_anywhere_has_none() {
+    assert_eq!(ReminderTimeZones::default().resolve(), None);
+}

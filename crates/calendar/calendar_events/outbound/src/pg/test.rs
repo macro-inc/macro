@@ -18,7 +18,10 @@ use calendar_events_core::models::{
 use calendar_events_core::ports::GoogleCalendarSyncRepository;
 use calendar_events_core::service::{CalendarService, GoogleCalendarBackfillFailureService};
 use calendar_events_core::team::{CalendarTeamRepository, TeamCalendarSharing};
-use calendar_events_core::time_zone::{TimeZoneFacts, TimeZoneSettingsChange, TimeZoneUpdate};
+use calendar_events_core::time_zone::{
+    ReminderTimeZone, ReminderTimeZoneSource, ReminderTimeZones, TimeZoneFacts,
+    TimeZoneSettingsChange, TimeZoneSource, TimeZoneUpdate,
+};
 use chrono::{Duration, SubsecRound, TimeZone};
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 
@@ -4891,7 +4894,10 @@ async fn dispatch_repo_sweeps_claims_and_completes(pool: PgPool) {
     let resolved = repo.find_due_reminder(firing).await.unwrap().unwrap();
     assert_eq!(resolved.owner_id, owner_id);
     assert_eq!(resolved.title, "Reminder subject");
-    assert_eq!(resolved.display_time_zone.as_deref(), Some("UTC"));
+    assert_eq!(
+        resolved.time_zones.resolve().map(|zone| zone.time_zone),
+        Some(chrono_tz::Tz::UTC)
+    );
     assert!(!resolved.declined);
 
     let retry_before = now - Duration::minutes(5);
@@ -4923,6 +4929,113 @@ async fn dispatch_repo_sweeps_claims_and_completes(pool: PgPool) {
             .unwrap(),
         Vec::new(),
         "a completed delivery stops the firing being due"
+    );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn due_reminder_reads_the_owners_time_zone(pool: PgPool) {
+    let owner_id = "macro|reminder-time-zone@example.com";
+    insert_user(&pool, owner_id).await;
+    let link_id = insert_link(&pool, owner_id).await;
+    let repo = PgCalendarRepository::new(pool.clone());
+    let (account_id, _) = provider_ids(&repo, link_id).await;
+    let calendar =
+        |provider_calendar_id: &str, time_zone: &str, is_primary: bool| ProviderCalendar {
+            provider_calendar_id: provider_calendar_id.to_string(),
+            name: provider_calendar_id.to_string(),
+            description: None,
+            time_zone: Some(time_zone.to_string()),
+            color: None,
+            access_role: Some("owner".to_string()),
+            is_primary,
+            is_selected: true,
+            default_reminders: Vec::new(),
+        };
+    repo.upsert_calendar_fixture(account_id, calendar("primary", "America/New_York", true))
+        .await
+        .unwrap();
+    let bookings_calendar_id = repo
+        .upsert_calendar_fixture(account_id, calendar("bookings", "Asia/Tokyo", false))
+        .await
+        .unwrap();
+    let starts_at = (Utc::now() + Duration::minutes(10)).trunc_subsecs(0);
+
+    // A booking page writes the guest's zone onto the event it books.
+    let mut booked = reminder_upsert(
+        owner_id,
+        link_id,
+        (account_id, bookings_calendar_id),
+        "booked-by-a-guest",
+        starts_at,
+        popup_reminders(&[10]),
+    );
+    let guest_zone = Some("America/Los_Angeles".to_string());
+    for time in std::iter::once(&mut booked.event.time).chain(
+        booked
+            .occurrences
+            .iter_mut()
+            .map(|occurrence| &mut occurrence.time),
+    ) {
+        if let EventTime::Timed { time_zone, .. } = time {
+            time_zone.clone_from(&guest_zone);
+        }
+    }
+    repo.upsert_event_fixture(booked).await.unwrap();
+    let due = repo
+        .due_reminder_firings(Utc::now(), None, 100)
+        .await
+        .unwrap();
+    assert_eq!(due.len(), 1);
+
+    let unset = repo.find_due_reminder(&due[0]).await.unwrap().unwrap();
+    assert_eq!(
+        unset.time_zones,
+        ReminderTimeZones {
+            recipient_setting: None,
+            recipient_primary_calendar: Some("America/New_York".to_string()),
+            event: guest_zone.clone(),
+            calendar: Some("Asia/Tokyo".to_string()),
+        }
+    );
+    let facts = repo.time_zone_facts(owner_id).await.unwrap();
+    assert_eq!(
+        (
+            unset.time_zones.recipient_setting.as_deref(),
+            unset.time_zones.recipient_primary_calendar.as_deref(),
+        ),
+        (facts.setting.as_deref(), facts.primary_calendar.as_deref()),
+        "the reminder reads the owner's zone as time_zone_facts does"
+    );
+    assert_eq!(
+        unset.time_zones.resolve(),
+        Some(ReminderTimeZone {
+            time_zone: chrono_tz::Tz::America__New_York,
+            source: ReminderTimeZoneSource::Recipient(TimeZoneSource::PrimaryCalendar),
+        }),
+        "with no setting, the owner's primary calendar answers, not the guest's zone"
+    );
+
+    repo.set_time_zone_settings(
+        owner_id,
+        TimeZoneSettingsChange {
+            time_zone: TimeZoneUpdate::Set(chrono_tz::Tz::America__Chicago),
+            ask_to_update: None,
+        },
+    )
+    .await
+    .unwrap();
+    let chosen = repo.find_due_reminder(&due[0]).await.unwrap().unwrap();
+    assert_eq!(
+        chosen.time_zones.recipient_setting,
+        repo.time_zone_facts(owner_id).await.unwrap().setting
+    );
+    assert_eq!(
+        chosen.time_zones.resolve(),
+        Some(ReminderTimeZone {
+            time_zone: chrono_tz::Tz::America__Chicago,
+            source: ReminderTimeZoneSource::Recipient(TimeZoneSource::Setting),
+        }),
+        "the owner's chosen zone answers"
     );
 }
 
