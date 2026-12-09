@@ -64,12 +64,13 @@ pub trait Source: Send + Sync {
         receipt: &EntityAccessReceipt<ViewAccessLevel>,
         ids: &[String],
     ) -> impl Future<Output = Result<HashMap<String, Vec<CapturedProperty>>, Error>> + Send;
-    /// Read one open task's metadata and Markdown.
-    fn task(
+    /// Batch-read open tasks' metadata and Markdown with the same viewer's
+    /// access, keyed by task id.
+    fn tasks(
         &self,
         receipt: &EntityAccessReceipt<ViewAccessLevel>,
-        id: &str,
-    ) -> impl Future<Output = Result<CapturedTask, Error>> + Send;
+        ids: &[String],
+    ) -> impl Future<Output = Result<HashMap<String, CapturedTask>, Error>> + Send;
 }
 
 /// Stateless capture policy over owning-service reads.
@@ -120,8 +121,10 @@ impl<S: Source> Service<S> {
         if open_tasks.len() > 100 {
             return Err(Error::Invalid);
         }
+        let open_ids: Vec<String> = open_tasks.iter().map(|(id, _)| (*id).clone()).collect();
+        let tasks = self.0.tasks(&receipt, &open_ids).await?;
         for (id, properties) in open_tasks {
-            let task = self.0.task(&receipt, id).await?;
+            let task = tasks.get(id).ok_or(Error::Invalid)?;
             let (property_ids, defaults) = values(properties, false);
             let assignee = properties
                 .iter()
@@ -138,7 +141,7 @@ impl<S: Source> Service<S> {
             configuration.starter_tasks.push(StarterTask {
                 task_template_id: None,
                 configuration: TaskTemplateConfiguration {
-                    title: Some(task.title),
+                    title: Some(task.title.clone()),
                     share_with_team: None,
                     dates: Some(
                         capture_dates(
@@ -151,7 +154,7 @@ impl<S: Source> Service<S> {
                     ),
                     property_ids,
                     defaults,
-                    description_markdown: task.markdown,
+                    description_markdown: task.markdown.clone(),
                 },
                 assignee,
             });

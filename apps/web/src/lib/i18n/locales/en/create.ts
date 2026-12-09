@@ -45,6 +45,7 @@ export default {
   projectTemplateEdit: 'Edit project template',
   projectTemplateSave: 'Save template',
   projectTemplateSaveAs: 'Save project as template',
+  projectTemplateCapturing: 'Copying project into a template…',
   projectTemplatePicker: 'Project templates',
   projectTemplateNone: 'No template',
   projectTemplateSwitchTitle: 'Replace project draft?',

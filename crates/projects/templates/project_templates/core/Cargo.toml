@@ -23,3 +23,7 @@ thiserror = { workspace = true }
 tracing = { workspace = true }
 utoipa = { workspace = true }
 uuid = { workspace = true }
+
+[dev-dependencies]
+macro_user_id = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt"] }
