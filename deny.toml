@@ -289,6 +289,7 @@ deny = [
     "search_processing_service", # Kafka consumer span tests only (dev-dependency)
     "search_service_inbound",            # Search-term redaction span tests only (dev-dependency)
     "soup_sync_stream",          # Stream wait and error-status span field tests only (dev-dependency)
+    "source_items",              # Operator CLI filters dependency logs and writes diagnostics to stderr
     "sync_service_client",       # Refused-answer body redaction tests only (dev-dependency)
     "sync_service",              # Cloudflare/WASM tracing setup uses tracing-web
     "teammates_admin",           # The teammate guest daemon on a computer: OTLP to the intake and stderr logs, like macrod
