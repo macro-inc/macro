@@ -129,12 +129,13 @@ fields must be absent from the teammate's property lists, including their names,
 values, and edit controls. Verify denied mutations at the service boundary as well.
 
 Companies lists every visible company, ungrouped, with a Last Interaction
-column. Company icons use the logo resolved for the primary (earliest-created) domain across lists, record headers, mentions and pickers, on desktop and phone. The shared icon reserves its existing size and shows the building while loading, when no logo exists or when loading fails. Images use the same unfurl proxy as link favicons. Only authorized company projections carry the logo URL; upload is not supported. Deals are pipeline entries. Legacy Stage, Owner, Revenue and retired team
-Deal Stage fields are hidden unconditionally from company property reads while
-remaining frozen to writes; stored values stay in place on the company until
-restore copies an archived company's deal into the team's **Company deals**
-pipeline atomically with visibility and email eligibility. Verify restore
-refreshes the open Properties panel and pipeline list. The Customer and Last
+column. Company icons use the logo resolved for the primary (earliest-created) domain across lists, record headers, mentions and pickers, on desktop and phone. The shared icon reserves its existing size and shows the building while loading, when no logo exists or when loading fails. Images use the same unfurl proxy as link favicons. Only authorized company projections carry the logo URL; upload is not supported. Deals are pipeline entries. Legacy company deal fields (system Stage, Owner,
+Revenue and team single-select Deal Stage) are hidden unconditionally from
+company property reads and company definition listings while remaining frozen
+to writes; stored values stay in place on the company until restore copies an
+archived company's deal into the team's **Company deals** pipeline atomically
+with visibility and email eligibility. Verify restore refreshes the open
+Properties panel and pipeline list. The Customer and Last
 Interaction column headers sort: the first click sorts by name A to Z or by
 newest interaction, the next click reverses it, and the arrow turns up. Only
 the sorted column shows its arrow; another sortable header shows it on hover

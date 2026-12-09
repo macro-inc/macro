@@ -7,8 +7,11 @@ import {
   builtInPropertySuggestion,
 } from './builtInSuggestion';
 import {
+  hasUnresolvedPropertyOwner,
   isFrozenCompanyDealDefinition,
   isFrozenCompanyDealField,
+  isReadOnlyCompanyDealField,
+  isUnresolvedCompanyDealField,
   omitLegacyCompanyDealFields,
 } from './company-deal-fields';
 import { withDefinitionOptions } from './select-options';
@@ -227,6 +230,10 @@ it('restores definition ownership on GraphQL-loaded selects and omits legacy com
     withDefinitionOptions(resolved, optionsByDefinition, ownersByDefinition)
   ).toBe(resolved);
 
+  // On companies, omitLegacyCompanyDealFields omits every frozen company deal
+  // field (system Stage, Owner, Revenue and any team single-select Deal Stage,
+  // regardless of any retirement ledger) while keeping user-owned Deal Stage
+  // and ordinary custom properties. Non-company entities keep every field.
   expect(
     omitLegacyCompanyDealFields('COMPANY', resolved).map(
       (property) => property.propertyDefinitionId
@@ -243,5 +250,86 @@ it('restores definition ownership on GraphQL-loaded selects and omits legacy com
         (property) => property.propertyDefinitionId
       )
     ).toEqual(resolved.map((property) => property.propertyDefinitionId));
+  }
+});
+
+it('keeps unresolved company Deal Stage read-only when the definition catalog fails to resolve ownership', () => {
+  const unresolvedDealStage: Property = {
+    propertyId: 'prop-unresolved-stage',
+    propertyDefinitionId: field.propertyDefinitionId,
+    displayName: 'Deal Stage',
+    valueType: 'SELECT_STRING',
+    isMultiSelect: false,
+    isSystemProperty: false,
+    owner: { scope: 'system' },
+    createdAt: new Date(0),
+    updatedAt: new Date(0),
+    value: ['opt-1'],
+  };
+  const confirmedTeamDealStage: Property = {
+    ...unresolvedDealStage,
+    owner: field.owner,
+  };
+  const confirmedUserDealStage: Property = {
+    ...unresolvedDealStage,
+    owner: { scope: 'user', user_id: 'macro|ada@example.com' },
+  };
+  const unresolvedCustomField: Property = {
+    ...unresolvedDealStage,
+    propertyDefinitionId: '01970000-0000-7000-8000-000000000020',
+    displayName: 'Region',
+  };
+  const systemStage: Property = {
+    ...unresolvedDealStage,
+    propertyDefinitionId: '00000001-0000-0000-0000-000000000010',
+    displayName: 'Stage',
+    isSystemProperty: true,
+    owner: { scope: 'system' },
+  };
+
+  expect(hasUnresolvedPropertyOwner(unresolvedDealStage)).toBe(true);
+  expect(hasUnresolvedPropertyOwner(confirmedTeamDealStage)).toBe(false);
+  expect(hasUnresolvedPropertyOwner(confirmedUserDealStage)).toBe(false);
+  expect(hasUnresolvedPropertyOwner(systemStage)).toBe(false);
+
+  // Unresolved company Deal Stage stays read-only until catalog confirms owner.
+  expect(isUnresolvedCompanyDealField('COMPANY', unresolvedDealStage)).toBe(
+    true
+  );
+  expect(isReadOnlyCompanyDealField('COMPANY', unresolvedDealStage)).toBe(true);
+  // Confirmed team Deal Stage stays read-only; confirmed user Deal Stage is editable.
+  expect(isUnresolvedCompanyDealField('COMPANY', confirmedTeamDealStage)).toBe(
+    false
+  );
+  expect(isReadOnlyCompanyDealField('COMPANY', confirmedTeamDealStage)).toBe(
+    true
+  );
+  expect(isReadOnlyCompanyDealField('COMPANY', confirmedUserDealStage)).toBe(
+    false
+  );
+  // System deal fields stay read-only; unrelated unresolved custom fields stay editable.
+  expect(isReadOnlyCompanyDealField('COMPANY', systemStage)).toBe(true);
+  expect(isReadOnlyCompanyDealField('COMPANY', unresolvedCustomField)).toBe(
+    false
+  );
+  expect(
+    isReadOnlyCompanyDealField('COMPANY', {
+      ...unresolvedDealStage,
+      isMultiSelect: true,
+    })
+  ).toBe(false);
+  // Non-company entities never treat unresolved Deal Stage as read-only.
+  for (const entityType of [
+    'CONTACT',
+    'DOCUMENT',
+    'TASK',
+    'DATABASE_ROW',
+  ] as const) {
+    expect(isUnresolvedCompanyDealField(entityType, unresolvedDealStage)).toBe(
+      false
+    );
+    expect(isReadOnlyCompanyDealField(entityType, unresolvedDealStage)).toBe(
+      false
+    );
   }
 });

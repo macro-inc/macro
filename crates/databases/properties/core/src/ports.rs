@@ -54,14 +54,6 @@ pub enum TaskDependencyLinkOutcome {
 pub trait PropertiesRepo: Send + Sync + 'static {
     type Err;
 
-    /// Recorded retired definition identities for company property and
-    /// definition reads. Names alone do not establish retirement; other entity
-    /// kinds keep them.
-    fn retired_company_deal_definitions(
-        &self,
-        definitions: &[Uuid],
-    ) -> impl Future<Output = Result<Vec<Uuid>, Self::Err>> + Send;
-
     /// Get a property definition by ID.
     /// Returns `None` if the property definition doesn't exist.
     fn get_property_definition(

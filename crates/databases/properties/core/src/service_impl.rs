@@ -62,8 +62,9 @@ use super::ports::{
 use super::service::{PropertiesService, TeamReceipt, team_id_from_receipt};
 
 use helpers::{
-    extract_option_ids_from_property_value, is_property_applicable_to,
-    is_system_company_deal_field, reject_company_deal_field, reject_derived_property,
+    extract_option_ids_from_property_value, is_company_deal_definition, is_company_deal_property,
+    is_property_applicable_to, is_system_company_deal_field, reject_company_deal_field,
+    reject_derived_property,
 };
 use visibility::definition_viewer;
 
@@ -393,42 +394,7 @@ where
             .collect()
     }
 
-    /// Retired company deal definitions among `definition_ids`: always the
-    /// system company deal fields (Stage, Owner, Revenue) plus any definition
-    /// id recorded in `crm_retired_company_deal_definitions`. Never matches by
-    /// display name and only applies to `CrmCompany` reads.
-    async fn retired_company_deal_fields(
-        &self,
-        definition_ids: impl IntoIterator<Item = Uuid>,
-    ) -> Result<HashSet<Uuid>, PropertiesErr>
-    where
-        anyhow::Error: From<R::Err>,
-    {
-        let mut retired = HashSet::new();
-        let mut candidates = Vec::new();
-        let mut seen = HashSet::new();
-        for id in definition_ids {
-            if !seen.insert(id) {
-                continue;
-            }
-            if is_system_company_deal_field(id) {
-                retired.insert(id);
-            } else {
-                candidates.push(id);
-            }
-        }
-        if !candidates.is_empty() {
-            retired.extend(
-                self.repository
-                    .retired_company_deal_definitions(&candidates)
-                    .await
-                    .map_err(anyhow::Error::from)?,
-            );
-        }
-        Ok(retired)
-    }
-
-    /// Check definition visibility before removing values. Retired company
+    /// Check definition visibility before removing values. Legacy company
     /// deal fields remain frozen, while removals on other entity kinds stay allowed.
     async fn check_value_removal(
         &self,
@@ -755,18 +721,17 @@ where
                     .collect::<Vec<_>>(),
             )
             .await?;
-        let retired = if access.entity_type() == AccessEntityType::CrmCompany {
-            let ids: Vec<Uuid> = properties
-                .iter()
-                .map(|property| property.property_definition_id)
-                .collect();
-            self.retired_company_deal_fields(ids).await?
-        } else {
-            HashSet::new()
-        };
+        let hide_company_deals = access.entity_type() == AccessEntityType::CrmCompany;
         properties.retain(|property| {
             visible.contains(&property.property_definition_id)
-                && !retired.contains(&property.property_definition_id)
+                && !(hide_company_deals
+                    && is_company_deal_definition(
+                        property.property_definition_id,
+                        &property.owner,
+                        &property.display_name,
+                        property.data_type,
+                        property.is_multi_select,
+                    ))
         });
         Ok(properties)
     }
@@ -789,21 +754,42 @@ where
         access: &ViewReceipt,
         property_definition_id: Uuid,
     ) -> Result<Option<PropertyValue>, PropertiesErr> {
-        if access.entity_type() == AccessEntityType::CrmCompany
-            && self
-                .retired_company_deal_fields([property_definition_id])
-                .await?
-                .contains(&property_definition_id)
-        {
-            return Ok(None);
-        }
-        match self
-            .require_definition_id_access(access.auth(), property_definition_id)
-            .await
-        {
-            Ok(()) => {}
-            Err(PropertiesErr::NotFound) => return Ok(None),
-            Err(error) => return Err(error),
+        if access.entity_type() == AccessEntityType::CrmCompany {
+            if is_system_company_deal_field(property_definition_id) {
+                return Ok(None);
+            }
+            if !SystemPropertyKey::is_system_uuid(property_definition_id) {
+                let Some(definition) = self
+                    .repository
+                    .get_property_definition(property_definition_id)
+                    .await
+                    .map_err(anyhow::Error::from)?
+                else {
+                    return Ok(None);
+                };
+                if is_company_deal_property(&definition) {
+                    return Ok(None);
+                }
+                if !matches!(access.auth(), EntityAccessAuth::Internal) {
+                    match self
+                        .require_definition_access(access.auth(), &definition)
+                        .await
+                    {
+                        Ok(()) => {}
+                        Err(PropertiesErr::NotFound) => return Ok(None),
+                        Err(error) => return Err(error),
+                    }
+                }
+            }
+        } else {
+            match self
+                .require_definition_id_access(access.auth(), property_definition_id)
+                .await
+            {
+                Ok(()) => {}
+                Err(PropertiesErr::NotFound) => return Ok(None),
+                Err(error) => return Err(error),
+            }
         }
         let subject = self.resolve_subject(access).await?;
         Ok(self
@@ -823,37 +809,51 @@ where
         access: &ViewReceipt,
         property_ids: &[Uuid],
     ) -> Result<HashMap<Uuid, PropertyValue>, PropertiesErr> {
-        let retired = if access.entity_type() == AccessEntityType::CrmCompany {
-            self.retired_company_deal_fields(property_ids.iter().copied())
-                .await?
-        } else {
-            HashSet::new()
-        };
+        let hide_company_deals = access.entity_type() == AccessEntityType::CrmCompany;
         let mut property_ids: Vec<Uuid> = property_ids
             .iter()
             .copied()
-            .filter(|id| !retired.contains(id))
+            .filter(|id| !(hide_company_deals && is_system_company_deal_field(*id)))
             .collect();
         if property_ids.is_empty() {
             return Ok(HashMap::new());
         }
 
-        if !matches!(access.auth(), EntityAccessAuth::Internal) {
+        let is_internal = matches!(access.auth(), EntityAccessAuth::Internal);
+        let needs_definitions = !is_internal
+            || (hide_company_deals
+                && property_ids
+                    .iter()
+                    .any(|id| !SystemPropertyKey::is_system_uuid(*id)));
+        if needs_definitions {
             let definitions = self
                 .repository
                 .get_property_definitions(&property_ids)
                 .await
                 .map_err(anyhow::Error::from)?;
-            let visible = self
-                .visible_definition_ids(
-                    access.auth(),
-                    &definitions
-                        .iter()
-                        .map(|property| (property.id, &property.owner))
-                        .collect::<Vec<_>>(),
-                )
-                .await?;
-            property_ids.retain(|id| visible.contains(id));
+            let hidden_deals: HashSet<Uuid> = if hide_company_deals {
+                definitions
+                    .iter()
+                    .filter(|definition| is_company_deal_property(definition))
+                    .map(|definition| definition.id)
+                    .collect()
+            } else {
+                HashSet::new()
+            };
+            if is_internal {
+                property_ids.retain(|id| !hidden_deals.contains(id));
+            } else {
+                let visible = self
+                    .visible_definition_ids(
+                        access.auth(),
+                        &definitions
+                            .iter()
+                            .map(|property| (property.id, &property.owner))
+                            .collect::<Vec<_>>(),
+                    )
+                    .await?;
+                property_ids.retain(|id| visible.contains(id) && !hidden_deals.contains(id));
+            }
             if property_ids.is_empty() {
                 return Ok(HashMap::new());
             }
@@ -1871,19 +1871,11 @@ where
             .await
             .map_err(anyhow::Error::from)?;
 
-        let retired = if for_entity_type == Some(EntityType::Company) {
-            self.repository
-                .retired_company_deal_definitions(
-                    &definitions.iter().map(|d| d.id).collect::<Vec<_>>(),
-                )
-                .await
-                .map_err(anyhow::Error::from)?
-        } else {
-            Vec::new()
-        };
         Ok(definitions
             .into_iter()
-            .filter(|d| !retired.contains(&d.id))
+            .filter(|d| {
+                for_entity_type != Some(EntityType::Company) || !is_company_deal_property(d)
+            })
             .filter(|d| {
                 for_entity_type
                     .map(|et| is_property_applicable_to(d.id, et))
@@ -1910,22 +1902,12 @@ where
             .await
             .map_err(anyhow::Error::from)?;
 
-        let retired = if for_entity_type == Some(EntityType::Company) {
-            self.repository
-                .retired_company_deal_definitions(
-                    &definitions
-                        .iter()
-                        .map(|d| d.definition.id)
-                        .collect::<Vec<_>>(),
-                )
-                .await
-                .map_err(anyhow::Error::from)?
-        } else {
-            Vec::new()
-        };
         Ok(definitions
             .into_iter()
-            .filter(|d| !retired.contains(&d.definition.id))
+            .filter(|d| {
+                for_entity_type != Some(EntityType::Company)
+                    || !is_company_deal_property(&d.definition)
+            })
             .filter(|d| {
                 for_entity_type
                     .map(|et| is_property_applicable_to(d.definition.id, et))
@@ -2622,17 +2604,11 @@ where
                     .collect::<Vec<_>>(),
             )
             .await?;
-        properties.retain(|property| visible.contains(&property.definition.id));
-        let retired = if access.entity_type() == AccessEntityType::CrmCompany {
-            let ids: Vec<Uuid> = properties
-                .iter()
-                .map(|property| property.definition.id)
-                .collect();
-            self.retired_company_deal_fields(ids).await?
-        } else {
-            HashSet::new()
-        };
-        properties.retain(|property| !retired.contains(&property.definition.id));
+        let hide_company_deals = access.entity_type() == AccessEntityType::CrmCompany;
+        properties.retain(|property| {
+            visible.contains(&property.definition.id)
+                && !(hide_company_deals && is_company_deal_property(&property.definition))
+        });
         Ok(properties)
     }
 
@@ -2731,27 +2707,6 @@ where
 
         // Return canonical keys while preserving the internal key only at the
         // repository boundary and the caller's definition scope on every row.
-        let retired = if access
-            .iter()
-            .any(|receipt| receipt.entity_type() == AccessEntityType::CrmCompany)
-        {
-            let company_definition_ids: Vec<Uuid> = subjects
-                .iter()
-                .zip(access)
-                .filter(|(_, receipt)| receipt.entity_type() == AccessEntityType::CrmCompany)
-                .flat_map(|(subject, _)| {
-                    internal_result
-                        .get(&subject.storage_key())
-                        .into_iter()
-                        .flatten()
-                        .map(|property| property.definition.id)
-                })
-                .collect();
-            self.retired_company_deal_fields(company_definition_ids)
-                .await?
-        } else {
-            HashSet::new()
-        };
         let mut result = HashMap::with_capacity(subjects.len());
         for (subject, receipt) in subjects.into_iter().zip(access) {
             // One canonical row can serve several receipts. Intersect their
@@ -2761,12 +2716,11 @@ where
                 .entry(subject.canonical_key)
                 .or_insert_with(|| internal_result.remove(&storage_key).unwrap_or_default());
             let visible = visible_by_viewer.get(&definition_viewer(receipt.auth()));
+            let hide_company_deals = receipt.entity_type() == AccessEntityType::CrmCompany;
             properties.retain(|property| {
                 visible.is_some_and(|ids| ids.contains(&property.definition.id))
+                    && !(hide_company_deals && is_company_deal_property(&property.definition))
             });
-            if receipt.entity_type() == AccessEntityType::CrmCompany {
-                properties.retain(|property| !retired.contains(&property.definition.id));
-            }
         }
 
         Ok(result)

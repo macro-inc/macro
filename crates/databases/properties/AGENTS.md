@@ -27,12 +27,12 @@ Layers: [`core`](core/AGENTS.md), [`inbound`](inbound/AGENTS.md), [`outbound`](o
   entity; empty ids return nothing, not the catalog.
 - `outbound/src/record_merge.rs` moves a merged CRM record's values inside the
   merging domain's transaction, locking rows in key order.
-- CRM uses `entity_access` CRM rules. Legacy deal writes stay frozen only on
-  Company (`reject_company_deal_field`, internal too); same-name task/contact
-  selects stay writable. Company property reads and definition listings
-  unconditionally omit system deal fields and `crm_retired_company_deal_definitions`
-  ids (never "Deal Stage" by name alone; non-company reads keep them). Stored
-  values remain intact for restore-time copy and cleanup.
+- CRM uses `entity_access` CRM rules. Legacy deal fields (`is_company_deal_definition`:
+  system Stage, Owner, Revenue and team single-select `Deal Stage`) stay frozen
+  to writes (`reject_company_deal_field`, internal too) and are unconditionally
+  omitted from company property reads and company definition listings; non-company
+  reads, catalogs and writes keep same-name fields. Stored values remain intact
+  for restore-time copy and cleanup.
 - User/team definitions can't take a built-in name: `ReservedName` (409)
   mirrors `check_property_name_not_system` (which would 500).
 - Time logged is written only by `crates/projects/time_tracking`; every value mutator,

@@ -39,7 +39,7 @@ import type {
 } from '@property/types';
 import { getEntityValues, hasValue, isDateProperty } from '@property/utils';
 import {
-  isFrozenCompanyDealField,
+  isReadOnlyCompanyDealField,
   omitLegacyCompanyDealFields,
 } from '@property/utils/company-deal-fields';
 import { type DateField, dateFieldOf } from '@property/utils/start-due';
@@ -262,7 +262,7 @@ export function EntityPropertiesSection(props: EntityPropertiesSectionProps) {
         placeholder.propertyDefinitionId === property.propertyDefinitionId
     );
   const canRemoveFromEntity = (property: Property) =>
-    !isFrozenCompanyDealField(props.entityType, property) &&
+    !isReadOnlyCompanyDealField(props.entityType, property) &&
     !defaultPinnedDefinitionIds().has(property.propertyDefinitionId) &&
     !isDefaultPlaceholder(property);
 
@@ -703,7 +703,7 @@ function SidePanelPropertyRow(props: {
             property={props.property}
             canEdit={
               ctx.canEdit &&
-              !isFrozenCompanyDealField(ctx.entityType, props.property)
+              !isReadOnlyCompanyDealField(ctx.entityType, props.property)
             }
             onSave={ctx.saveHandler.saveProperty}
           >

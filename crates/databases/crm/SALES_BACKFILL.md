@@ -77,16 +77,17 @@ rerun the CALL after the competing copy finishes. Earlier pages stay committed.
 Restore uses
 the strict form, so contention or validation failure cannot commit half a restore.
 
-Company property reads and company definition listings unconditionally omit the
-system company deal fields (Stage, Owner, Revenue) and the ids recorded in
-`crm_retired_company_deal_definitions`, regardless of whether the ledger proves
-the copy. Stored values are not deleted, so restoring an archived company still
-copies its deal and cleanup's stricter deletion proof below stays unchanged.
-Other entity types are never hidden by company retirement. Company reads and
-definition listings never match a property's display name alone: an unretired
-same-name custom field stays visible, and contact/task/document/database-row
-reads and catalogs keep their definitions even when companies also used them.
-Value writes to the legacy fields remain frozen.
+Company property reads and company definition listings unconditionally omit
+every legacy company deal field covered by the write freeze
+(`is_company_deal_definition`: system Stage, Owner, Revenue and any team
+single-select `Deal Stage`), regardless of whether the ledger or
+`crm_retired_company_deal_definitions` records it. Stored values are not
+deleted, so restoring an archived company still copies its deal and cleanup's
+stricter deletion proof below stays unchanged. Other entity types are never
+hidden by company deal rules: contact/task/document/database-row reads,
+catalogs and writes keep same-name fields, and companies keep user-owned or
+non-single-select `Deal Stage` fields. Value writes to the legacy fields remain
+frozen.
 
 ### Cleanup
 

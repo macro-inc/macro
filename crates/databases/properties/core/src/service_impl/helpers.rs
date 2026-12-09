@@ -51,8 +51,8 @@ pub fn is_team_deal_stage(
 
 /// Whether a definition is one companies held their own deal on: the system
 /// Stage, Owner or Revenue, or the team "Deal Stage" ([`is_team_deal_stage`]).
-/// Used to freeze legacy writes. Company reads instead hide the system deal
-/// fields plus the ids recorded in `crm_retired_company_deal_definitions`.
+/// Shared by the company write freeze, company property reads, and company
+/// definition listings.
 pub fn is_company_deal_definition(
     id: Uuid,
     owner: &PropertyOwner,

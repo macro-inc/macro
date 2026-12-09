@@ -210,12 +210,14 @@ read carries both options and owners. For the rest, `useEntityPropertiesQuery`
 adds each custom select's options and each definition's `owner` from the list of
 every definition the viewer can see (`withDefinitionOptions`), and holds its
 answer until that list first loads, so the side panel, Record details, title
-pills and their cards never show an option ID or misclassify a team-owned field.
-Item actions and hotkeys keep
+pills and their cards never show an option ID or misclassify a team-owned field
+(such as a company's frozen legacy `Deal Stage`). Item actions and hotkeys keep
 that list loaded, so it has usually answered before an item's properties do and
 the hold costs nothing; keep the read on that unfiltered key, since a per-type
 list is one more request after the properties answer. A failed list read shows
-the values as they are.
+the values as they are, leaving non-system properties with GraphQL's placeholder
+system owner so a company `Deal Stage` stays read-only until ownership is
+confirmed as team- or user-owned.
 
 ## Adding a property
 

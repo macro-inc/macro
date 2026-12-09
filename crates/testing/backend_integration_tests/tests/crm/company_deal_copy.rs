@@ -7,7 +7,7 @@ use databases_core::storage::DatabaseStorageService;
 use databases_outbound::{gateway_event_publisher::NoOpTableEventPublisher, wiring::build_service};
 use databases_types::{DatabaseId, position::Position};
 use entity_access_core::{
-    models::{EntityType as AccessEntityType, ViewAccessLevel},
+    models::{EntityType as AccessEntityType, MemberTeamRole, ViewAccessLevel},
     ports::EntityAccessService,
     service::EntityAccessServiceImpl,
 };
@@ -16,8 +16,7 @@ use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use macro_event_broker_core::NoopMacroEventBroker;
 use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
 use properties_core::{
-    PropertiesRepo, PropertiesService, PropertiesServiceImpl, TagColor,
-    database_cell_writer::DatabaseCellWriter,
+    PropertiesService, PropertiesServiceImpl, TagColor, database_cell_writer::DatabaseCellWriter,
 };
 use properties_outbound::properties_pg_repo::PropertiesPgRepo;
 use properties_types::{EntityReference, EntityType, service::property_value::PropertyValue};
@@ -947,20 +946,24 @@ async fn customized_stages_copy_as_the_record_showed_them(pool: PgPool) {
         Some(3)
     );
     migrate_past_cleanup(&pool).await.unwrap();
-    let repo = PropertiesPgRepo::new(pool.clone());
+    let retired_before = sqlx::query_scalar!(
+        "SELECT property_definition_id FROM crm_retired_company_deal_definitions WHERE property_definition_id = ANY($1::uuid[])",
+        &[definition, other_definition]
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
     assert_eq!(
-        repo.retired_company_deal_definitions(&[definition, other_definition])
-            .await
-            .unwrap(),
+        retired_before,
         vec![definition],
-        "only definitions handled by the copy are retired; another team's same-name field is not"
+        "only definitions handled by the copy are recorded in crm_retired_company_deal_definitions"
     );
     for target in [direct, mapped, by_label, unmapped, unmapped_only] {
         assert!(
             read_company_property_ids(&pool, OWNER, target)
                 .await
                 .is_empty(),
-            "company {target} hides all system and retired deal fields unconditionally"
+            "company {target} hides all system and team Deal Stage fields unconditionally"
         );
     }
     assert!(
@@ -974,8 +977,9 @@ async fn customized_stages_copy_as_the_record_showed_them(pool: PgPool) {
         .is_none()
     );
 
-    // Once the copy captures `other_definition` in `source_values`, it is recorded
-    // in `crm_retired_company_deal_definitions` and hidden on company reads too.
+    // Even before `other_definition` is recorded in `crm_retired_company_deal_definitions`,
+    // company reads omit it under the shared write-freeze predicate; once the copy captures
+    // `other_definition` in `source_values`, the ledger records it too.
     value(
         &pool,
         direct,
@@ -983,6 +987,12 @@ async fn customized_stages_copy_as_the_record_showed_them(pool: PgPool) {
         PropertyValue::SelectOption(vec![alpha]),
     )
     .await;
+    assert!(
+        read_company_property_ids(&pool, OWNER, direct)
+            .await
+            .is_empty(),
+        "unrecorded team Deal Stage is omitted on company reads before any ledger copy"
+    );
     sqlx::query!(
         "UPDATE property_options SET string_value = 'Closed Won' WHERE id = $1",
         alpha
@@ -994,10 +1004,13 @@ async fn customized_stages_copy_as_the_record_showed_them(pool: PgPool) {
         .execute(&pool)
         .await
         .unwrap();
-    let mut retired = repo
-        .retired_company_deal_definitions(&[definition, other_definition])
-        .await
-        .unwrap();
+    let mut retired = sqlx::query_scalar!(
+        "SELECT property_definition_id FROM crm_retired_company_deal_definitions WHERE property_definition_id = ANY($1::uuid[])",
+        &[definition, other_definition]
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
     retired.sort();
     let mut expected_retired = vec![definition, other_definition];
     expected_retired.sort();
@@ -1155,7 +1168,9 @@ async fn company_property_reads_hide_retired_deal_definitions_unconditionally(po
     .await
     .unwrap();
 
-    // Uncopied visible company added after the copy (never in ledger).
+    // Uncopied visible company added after the copy (never in ledger), plus a
+    // second team whose Deal Stage was never recorded in
+    // crm_retired_company_deal_definitions.
     let uncopied_company = company(&pool, team, false).await;
     value(
         &pool,
@@ -1174,6 +1189,116 @@ async fn company_property_reads_hide_retired_deal_definitions_unconditionally(po
         PropertyValue::Str("South".into()),
     )
     .await;
+
+    let other_team = macro_uuid::generate_uuid_v7();
+    sqlx::query!(
+        "INSERT INTO team (id, name, owner_id) VALUES ($1, 'Unrecorded team', $2)",
+        other_team,
+        OUTSIDER
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query!(
+        "INSERT INTO team_user (team_id, user_id, team_role) VALUES ($1, $2, 'owner')",
+        other_team,
+        OUTSIDER
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query!(
+        "INSERT INTO team_crm_settings (team_id, crm_enabled) VALUES ($1, true)",
+        other_team
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let unrecorded_deal_stage = macro_uuid::generate_uuid_v7();
+    let other_region = macro_uuid::generate_uuid_v7();
+    for (id, name, data_type) in [
+        (unrecorded_deal_stage, "Deal Stage", "SELECT_STRING"),
+        (other_region, "Region", "STRING"),
+    ] {
+        sqlx::query!(
+            "INSERT INTO property_definitions (id, team_id, display_name, data_type, is_multi_select, is_system) VALUES ($1, $2, $3, $4::property_data_type, false, false)",
+            id,
+            other_team,
+            name,
+            data_type as _
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+    let unrecorded_opt = macro_uuid::generate_uuid_v7();
+    sqlx::query!(
+        "INSERT INTO property_options (id, property_definition_id, string_value, display_order) VALUES ($1, $2, 'Qualified', 0)",
+        unrecorded_opt,
+        unrecorded_deal_stage
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        sqlx::query_scalar!(
+            "SELECT count(*) FROM crm_retired_company_deal_definitions WHERE property_definition_id = $1",
+            unrecorded_deal_stage
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap(),
+        Some(0)
+    );
+    let other_company = company(&pool, other_team, false).await;
+    value(
+        &pool,
+        other_company,
+        unrecorded_deal_stage,
+        PropertyValue::SelectOption(vec![unrecorded_opt]),
+    )
+    .await;
+    value(
+        &pool,
+        other_company,
+        other_region,
+        PropertyValue::Str("Central".into()),
+    )
+    .await;
+    let other_contact = macro_uuid::generate_uuid_v7();
+    sqlx::query!(
+        "INSERT INTO crm_contacts (id, company_id, email, first_interaction, last_interaction) VALUES ($1, $2, 'other@example.com', now(), now())",
+        other_contact,
+        other_company
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    {
+        let mut tx = pool.begin().await.unwrap();
+        let repo = PropertiesPgRepo::new(pool.clone());
+        for (def_id, prop_value) in [
+            (
+                unrecorded_deal_stage,
+                PropertyValue::SelectOption(vec![unrecorded_opt]),
+            ),
+            (other_region, PropertyValue::Str("Central".into())),
+        ] {
+            repo.upsert_entity_property_in(
+                &mut tx,
+                &EntityReference {
+                    entity_type: EntityType::Contact,
+                    entity_id: other_contact.to_string(),
+                    specific_message_id: None,
+                },
+                def_id,
+                Some(prop_value),
+            )
+            .await
+            .unwrap();
+        }
+        tx.commit().await.unwrap();
+    }
 
     let service = properties_service(&pool);
     let access = EntityAccessServiceImpl::new(PgAccessRepository::new(pool.clone()));
@@ -1219,6 +1344,7 @@ async fn company_property_reads_hide_retired_deal_definitions_unconditionally(po
         );
         for hidden_id in [
             deal_stage,
+            unrecorded_deal_stage,
             SystemPropertyKey::STAGE_UUID,
             SystemPropertyKey::COMPANY_OWNER_UUID,
             SystemPropertyKey::REVENUE_UUID,
@@ -1237,6 +1363,7 @@ async fn company_property_reads_hide_retired_deal_definitions_unconditionally(po
                 &receipt,
                 &[
                     deal_stage,
+                    unrecorded_deal_stage,
                     SystemPropertyKey::STAGE_UUID,
                     SystemPropertyKey::COMPANY_OWNER_UUID,
                     SystemPropertyKey::REVENUE_UUID,
@@ -1247,6 +1374,154 @@ async fn company_property_reads_hide_retired_deal_definitions_unconditionally(po
             .unwrap();
         assert_eq!(by_ids.keys().copied().collect::<Vec<_>>(), vec![region]);
         receipts.push(receipt);
+    }
+
+    // Company definition listings omit both recorded and unrecorded team Deal Stage,
+    // while contact and task definition listings keep them.
+    let team_receipt = access
+        .generate_entity_access_receipt::<MemberTeamRole>(
+            &viewer,
+            None,
+            &team.to_string(),
+            AccessEntityType::Team,
+        )
+        .await
+        .unwrap();
+    let other_viewer = MacroUserIdStr::parse_from_str(OUTSIDER).unwrap();
+    let other_team_receipt = access
+        .generate_entity_access_receipt::<MemberTeamRole>(
+            &other_viewer,
+            None,
+            &other_team.to_string(),
+            AccessEntityType::Team,
+        )
+        .await
+        .unwrap();
+    let other_company_receipt = access
+        .generate_entity_access_receipt::<ViewAccessLevel>(
+            &other_viewer,
+            None,
+            &other_company.to_string(),
+            AccessEntityType::CrmCompany,
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        service
+            .get_entity_properties(&other_company_receipt)
+            .await
+            .unwrap()
+            .into_iter()
+            .map(|p| p.property_definition_id)
+            .collect::<Vec<_>>(),
+        vec![other_region],
+        "unrecorded team Deal Stage is omitted on company property reads"
+    );
+    assert_eq!(
+        service
+            .get_entity_properties_with_definitions(&other_company_receipt)
+            .await
+            .unwrap()
+            .into_iter()
+            .map(|p| p.definition.id)
+            .collect::<Vec<_>>(),
+        vec![other_region]
+    );
+    assert!(
+        service
+            .get_property_value(&other_company_receipt, unrecorded_deal_stage)
+            .await
+            .unwrap()
+            .is_none()
+    );
+    assert_eq!(
+        service
+            .get_property_values(
+                &other_company_receipt,
+                &[unrecorded_deal_stage, other_region],
+            )
+            .await
+            .unwrap()
+            .keys()
+            .copied()
+            .collect::<Vec<_>>(),
+        vec![other_region]
+    );
+    let other_contact_receipt = access
+        .generate_entity_access_receipt::<ViewAccessLevel>(
+            &other_viewer,
+            None,
+            &other_contact.to_string(),
+            AccessEntityType::CrmContact,
+        )
+        .await
+        .unwrap();
+    let mut other_contact_ids: Vec<Uuid> = service
+        .get_entity_properties(&other_contact_receipt)
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|p| p.property_definition_id)
+        .collect();
+    other_contact_ids.sort();
+    let mut expected_other_contact = vec![unrecorded_deal_stage, other_region];
+    expected_other_contact.sort();
+    assert_eq!(
+        other_contact_ids, expected_other_contact,
+        "unrecorded team Deal Stage stays visible on contacts"
+    );
+    let company_defs = service
+        .list_property_definitions(Some(&team_receipt), None, true, Some(EntityType::Company))
+        .await
+        .unwrap();
+    let company_def_ids: Vec<Uuid> = company_defs.iter().map(|d| d.id).collect();
+    assert!(company_def_ids.contains(&region));
+    for hidden_id in [
+        deal_stage,
+        SystemPropertyKey::STAGE_UUID,
+        SystemPropertyKey::COMPANY_OWNER_UUID,
+        SystemPropertyKey::REVENUE_UUID,
+    ] {
+        assert!(
+            !company_def_ids.contains(&hidden_id),
+            "company definition listing must omit {hidden_id}"
+        );
+    }
+    let other_company_defs = service
+        .list_property_definitions(
+            Some(&other_team_receipt),
+            None,
+            true,
+            Some(EntityType::Company),
+        )
+        .await
+        .unwrap();
+    assert!(
+        !other_company_defs
+            .iter()
+            .any(|d| d.id == unrecorded_deal_stage),
+        "company definition listing must omit an unrecorded team Deal Stage"
+    );
+    for non_company_kind in [EntityType::Contact, EntityType::Task] {
+        let non_company_defs = service
+            .list_property_definitions(Some(&team_receipt), None, false, Some(non_company_kind))
+            .await
+            .unwrap();
+        assert!(non_company_defs.iter().any(|d| d.id == deal_stage));
+        let other_non_company_defs = service
+            .list_property_definitions(
+                Some(&other_team_receipt),
+                None,
+                false,
+                Some(non_company_kind),
+            )
+            .await
+            .unwrap();
+        assert!(
+            other_non_company_defs
+                .iter()
+                .any(|d| d.id == unrecorded_deal_stage)
+        );
     }
 
     let contact_receipt = access
@@ -1270,7 +1545,7 @@ async fn company_property_reads_hide_retired_deal_definitions_unconditionally(po
     expected_contact.sort();
     assert_eq!(
         contact_ids, expected_contact,
-        "same retired team Deal Stage stays visible on contacts"
+        "team Deal Stage stays visible on contacts"
     );
 
     receipts.push(contact_receipt);
