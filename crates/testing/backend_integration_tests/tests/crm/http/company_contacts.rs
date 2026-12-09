@@ -517,6 +517,7 @@ async fn private_people_create_replays_require_both_owners(pool: PgPool) {
                         id: Some(Uuid::from_u128(id)),
                         import: None,
                         actor,
+                        ..Default::default()
                     },
                 )
                 .await;
@@ -539,6 +540,7 @@ async fn private_people_create_replays_require_both_owners(pool: PgPool) {
                     id: Some(Uuid::from_u128(1002)),
                     import: None,
                     actor,
+                    ..Default::default()
                 },
             )
             .await;
@@ -559,6 +561,7 @@ async fn private_people_create_replays_require_both_owners(pool: PgPool) {
                     id: Some(Uuid::from_u128(id)),
                     import: None,
                     actor: owner,
+                    ..Default::default()
                 },
             )
             .await
@@ -575,6 +578,7 @@ async fn private_people_create_replays_require_both_owners(pool: PgPool) {
                 id: Some(Uuid::from_u128(1006)),
                 import: None,
                 actor: owner,
+                ..Default::default()
             },
         )
         .await;

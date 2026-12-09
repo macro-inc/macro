@@ -1,9 +1,28 @@
-use super::CompaniesRepositoryImpl;
+use super::{CompaniesRepositoryImpl, lock_timeout_as_contended};
 use crm_core::{
     contact_update::ContactFieldUpdate,
     model::{CrmContact, CrmError},
 };
 use uuid::Uuid;
+
+/// Turns a lock wait past `lock_timeout` (`55P03`), a deadlock victim (`40P01`),
+/// or a lock wait interrupted by `statement_timeout` (`57014`) into
+/// [`CrmError::Contended`], so contact edits queued behind a long
+/// `crm-email:{team}` holder return 503 instead of 500.
+pub(crate) fn lock_wait_as_contended(error: CrmError) -> CrmError {
+    match &error {
+        CrmError::StorageLayerError(source)
+            if source
+                .downcast_ref::<sqlx::Error>()
+                .and_then(sqlx::Error::as_database_error)
+                .and_then(|e| e.code())
+                .is_some_and(|code| matches!(code.as_ref(), "55P03" | "40P01" | "57014")) =>
+        {
+            CrmError::Contended
+        }
+        _ => error,
+    }
+}
 
 impl CompaniesRepositoryImpl {
     #[tracing::instrument(skip_all, fields(%team_id, %contact_id), err)]
@@ -15,28 +34,44 @@ impl CompaniesRepositoryImpl {
         include_hidden: bool,
         actor: Option<&str>,
     ) -> Result<CrmContact, CrmError> {
-        let mut tx = self
-            .pool
-            .begin()
-            .await
-            .map_err(|e| CrmError::StorageLayerError(e.into()))?;
-        Self::set_default_statement_timeout(&mut tx).await?;
-        // Reassignment changes the parent used by contribution/read eligibility.
-        // Serialize it with privacy changes and population before domain/row locks;
-        // taking this lock never enrolls a mailbox or requires consent.
-        Self::lock_email_privacy(&mut tx, *team_id, true).await?;
-        if Self::team_has_private_records(&mut tx, *team_id).await? {
-            Self::lock_private_records(&mut tx, *team_id, true).await?;
-        }
-        // The team row before reading the contact: a team deleted meanwhile
-        // is gone here (`CrmDisabledForTeam`), never a missing contact, and a
-        // deletion after this waits for the update.
-        if !Self::team_exists(&mut tx, team_id).await? {
-            return Err(CrmError::CrmDisabledForTeam);
-        }
-        let before = Self::read_contact(&mut *tx, team_id, contact_id, true)
-            .await?
-            .ok_or(CrmError::ContactNotFoundForTeam)?;
+        async {
+            let mut tx = self
+                .pool
+                .begin()
+                .await
+                .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+            Self::set_default_statement_timeout(&mut tx).await?;
+            sqlx::query!("SET LOCAL lock_timeout = '5s'")
+                .execute(&mut *tx)
+                .await
+                .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+            // Reassignment changes the parent used by contribution/read eligibility.
+            // Serialize it with privacy changes and population before domain/row locks;
+            // taking this lock never enrolls a mailbox or requires consent.
+            // Every writer that adds private records takes exclusive `crm-email`
+            // first, so a `false` presence probe here holds until commit.
+            Self::lock_email_privacy(&mut tx, *team_id, true)
+                .await
+                .map_err(lock_wait_as_contended)?;
+            if Self::team_has_private_records(&mut tx, *team_id).await? {
+                Self::lock_private_records(&mut tx, *team_id, true)
+                    .await
+                    .map_err(lock_wait_as_contended)?;
+            }
+            // The team row before reading the contact: a team deleted meanwhile
+            // is gone here (`CrmDisabledForTeam`), never a missing contact, and a
+            // deletion after this waits for the update.
+            if !Self::team_exists(&mut tx, team_id).await? {
+                return Err(CrmError::CrmDisabledForTeam);
+            }
+            let before = Self::read_contact(&mut *tx, team_id, contact_id, true)
+                .await?
+                .ok_or(CrmError::ContactNotFoundForTeam)?;
+            #[cfg(test)]
+            if let Some(gate) = &self.after_contact_update_first_read {
+                gate.entered.notify_one();
+                gate.resume.notified().await;
+            }
 
         let mut company_ids: Vec<Uuid> = before.company_id.into_iter().collect();
         if let ContactFieldUpdate::Company(destination) = update {
@@ -69,7 +104,9 @@ impl CompaniesRepositoryImpl {
         domains.sort_unstable();
         domains.dedup();
         for domain in domains {
-            Self::lock_team_domain(&mut tx, team_id, &domain).await?;
+            Self::lock_team_domain(&mut tx, team_id, &domain)
+                .await
+                .map_err(lock_wait_as_contended)?;
         }
         let companies = sqlx::query!(
             "SELECT id, hidden, visibility, user_id FROM crm_companies WHERE team_id = $1 AND id = ANY($2) ORDER BY id FOR UPDATE",
@@ -78,7 +115,7 @@ impl CompaniesRepositoryImpl {
         )
         .fetch_all(&mut *tx)
         .await
-        .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+        .map_err(|e| lock_wait_as_contended(CrmError::StorageLayerError(e.into())))?;
 
         // The contact row lock also covers its address rows: only this path
         // and the primary-address trigger write them, both under that lock.
@@ -89,7 +126,7 @@ impl CompaniesRepositoryImpl {
         )
         .fetch_optional(&mut *tx)
         .await
-        .map_err(|e| CrmError::StorageLayerError(e.into()))?
+        .map_err(|e| lock_wait_as_contended(CrmError::StorageLayerError(e.into())))?
         .ok_or(CrmError::ContactNotFoundForTeam)?;
         if locked_contact.visibility == "private" && locked_contact.user_id.as_deref() != actor {
             return Err(CrmError::ContactNotFoundForTeam);
@@ -97,17 +134,37 @@ impl CompaniesRepositoryImpl {
         let current = Self::read_contact(&mut *tx, team_id, contact_id, true)
             .await?
             .ok_or(CrmError::ContactNotFoundForTeam)?;
-        if companies.iter().any(|company| {
-            Some(company.id) == current.company_id
-                && company.visibility == "private"
-                && company.user_id.as_deref() != actor
-        }) {
-            return Err(CrmError::ContactNotFoundForTeam);
-        }
-
-        let parent_hidden = companies
-            .iter()
-            .any(|company| Some(company.id) == current.company_id && company.hidden);
+        // Re-check the live parent of the locked contact even when the contact
+        // moved since `before` and its new parent was not in `companies`
+        // (plain SELECT so no company row lock is taken after the contact lock).
+        let parent_hidden = match current.company_id {
+            None => false,
+            Some(parent_id) => {
+                if let Some(company) = companies.iter().find(|company| company.id == parent_id) {
+                    if company.visibility == "private" && company.user_id.as_deref() != actor {
+                        return Err(CrmError::ContactNotFoundForTeam);
+                    }
+                    company.hidden
+                } else {
+                    let parent = sqlx::query!(
+                        r#"SELECT hidden, visibility, user_id FROM (
+                               SELECT hidden, visibility, user_id, team_id
+                               FROM crm_companies WHERE id = $1 OFFSET 0
+                           ) co WHERE co.team_id = $2"#,
+                        parent_id,
+                        team_id,
+                    )
+                    .fetch_optional(&mut *tx)
+                    .await
+                    .map_err(|e| CrmError::StorageLayerError(e.into()))?
+                    .ok_or(CrmError::ContactNotFoundForTeam)?;
+                    if parent.visibility == "private" && parent.user_id.as_deref() != actor {
+                        return Err(CrmError::ContactNotFoundForTeam);
+                    }
+                    parent.hidden
+                }
+            }
+        };
         if !include_hidden && (current.hidden || parent_hidden) {
             return Err(CrmError::ContactNotFoundForTeam);
         }
@@ -259,5 +316,8 @@ impl CompaniesRepositoryImpl {
             .await
             .map_err(|e| CrmError::StorageLayerError(e.into()))?;
         Ok(contact)
+        }
+        .await
+        .map_err(lock_timeout_as_contended)
     }
 }

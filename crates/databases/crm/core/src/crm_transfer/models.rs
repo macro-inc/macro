@@ -132,6 +132,8 @@ pub enum Created {
     Exists,
     /// The CRM refused this creation attempt; the reason says why.
     Refused(String),
+    /// A lock wait timed out without creating the record.
+    Contended(String),
     /// The CRM refused the company's domain itself; no row for this domain can
     /// create a company in this import.
     DomainRefused(String),

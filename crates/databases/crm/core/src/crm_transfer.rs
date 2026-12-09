@@ -43,9 +43,9 @@ pub use records::CrmTransferRecords;
 
 /// Records created at once; enough for thousands of rows, gentle on the CRM.
 const CONCURRENCY: usize = 4;
-/// Maximum lock-wait attempts for one unresolved domain during a contact import
-/// pass, so repeated rows at a contended domain never stack five-second waits.
-const MAX_UNRESOLVED_DOMAIN_CONTENTION_ATTEMPTS: usize = 1;
+/// Maximum lock-wait attempts for one domain during a contact import pass, so
+/// repeated rows at a contended domain never stack five-second waits.
+const MAX_DOMAIN_CONTENTION_ATTEMPTS: usize = 1;
 /// Entries written per pipeline write.
 const BATCH: usize = 500;
 /// A record's id and whether the import created it, or why it has none.
@@ -307,16 +307,13 @@ where
                     Ok((id, true))
                 }
                 Created::Exists => {
-                    let reason =
-                        "the team already tracks this domain on a hidden company".to_owned();
-                    domains.insert_refusal(domain, reason.clone());
-                    Err(reason)
+                    Err("the team already tracks this domain on a hidden company".to_owned())
                 }
                 Created::DomainRefused(reason) => {
                     domains.insert_refusal(domain, reason.clone());
                     Err(reason)
                 }
-                Created::Refused(reason) => Err(reason),
+                Created::Refused(reason) | Created::Contended(reason) => Err(reason),
             },
         )
     }
@@ -420,19 +417,33 @@ where
                     let mut contended_reason: Option<String> = None;
                     for row in group_rows {
                         let outcome = match domains.get(&domain) {
-                            Some(Ok(company)) => match self
-                                .records
-                                .create_contact(viewer, company, &row.name, &row.key)
-                                .await?
-                            {
-                                Created::New(id) => Ok((id, true)),
-                                Created::Exists => {
-                                    Err("the contact exists where the user cannot see it".into())
+                            Some(Ok(company)) => {
+                                if let Some(reason) = &contended_reason {
+                                    Err(reason.clone())
+                                } else {
+                                    match self
+                                        .records
+                                        .create_contact(viewer, company, &row.name, &row.key)
+                                        .await?
+                                    {
+                                        Created::New(id) => Ok((id, true)),
+                                        Created::Exists => {
+                                            Err("the contact exists where the user cannot see it"
+                                                .into())
+                                        }
+                                        Created::Contended(reason) => {
+                                            contention_attempts += 1;
+                                            if contention_attempts >= MAX_DOMAIN_CONTENTION_ATTEMPTS
+                                            {
+                                                contended_reason = Some(reason.clone());
+                                            }
+                                            Err(reason)
+                                        }
+                                        Created::Refused(reason)
+                                        | Created::DomainRefused(reason) => Err(reason),
+                                    }
                                 }
-                                Created::Refused(reason) | Created::DomainRefused(reason) => {
-                                    Err(reason)
-                                }
-                            },
+                            }
                             Some(Err(reason)) => {
                                 Err(format!("its company could not be added: {reason}"))
                             }
@@ -461,8 +472,7 @@ where
                                         }
                                         ContactWithCompanyCreated::Contended(reason) => {
                                             contention_attempts += 1;
-                                            if contention_attempts
-                                                >= MAX_UNRESOLVED_DOMAIN_CONTENTION_ATTEMPTS
+                                            if contention_attempts >= MAX_DOMAIN_CONTENTION_ATTEMPTS
                                             {
                                                 contended_reason = Some(reason.clone());
                                             }

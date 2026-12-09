@@ -66,6 +66,7 @@ where
                 name,
                 Utc::now(),
                 crate::companies_repo::ManualCreateOptions {
+                    recheck_member_access: import.is_none(),
                     id,
                     import,
                     actor: access.member_user(),
@@ -103,6 +104,7 @@ where
                 name,
                 Utc::now(),
                 crate::companies_repo::ManualCreateOptions {
+                    recheck_member_access: import.is_none(),
                     id,
                     import,
                     actor: access.member_user(),
@@ -149,6 +151,7 @@ where
                     name,
                     Utc::now(),
                     crate::companies_repo::ManualCreateOptions {
+                        recheck_member_access: import.is_none(),
                         id,
                         import,
                         actor: access.member_user(),
@@ -167,6 +170,7 @@ where
                 name,
                 Utc::now(),
                 crate::companies_repo::ManualCreateOptions {
+                    recheck_member_access: import.is_none(),
                     id,
                     import,
                     actor: access.member_user(),

@@ -56,9 +56,8 @@ impl<Crm: CrmService, Access: EntityAccessService> CrmTransferRecords<Crm, Acces
 /// A refusal the user can fix by changing the row, as opposed to a failure.
 fn refusal(error: CrmError) -> Result<Created, TransferError> {
     match error {
-        CrmError::CompanyDomainPrivate | CrmError::Contended => {
-            Ok(Created::Refused(error.to_string()))
-        }
+        CrmError::CompanyDomainPrivate => Ok(Created::Refused(error.to_string())),
+        CrmError::Contended => Ok(Created::Contended(error.to_string())),
         CrmError::CompanyAlreadyExistsForTeam
         | CrmError::ContactAlreadyExistsForCompany
         | CrmError::ContactAlreadyExistsForTeam => Ok(Created::Exists),
@@ -112,7 +111,7 @@ impl<Crm: CrmService, Access: EntityAccessService> TransferRecords
                 Ok(Created::DomainRefused("its company is hidden".into()))
             }
             Err(CrmError::CompanyAlreadyExistsForTeam) => Ok(Created::Exists),
-            Err(CrmError::Contended) => Ok(Created::Refused(CrmError::Contended.to_string())),
+            Err(CrmError::Contended) => Ok(Created::Contended(CrmError::Contended.to_string())),
             Err(CrmError::InvalidRequest(reason)) => {
                 if crate::service::validate_display_name(name).is_err() {
                     Ok(Created::Refused(reason))

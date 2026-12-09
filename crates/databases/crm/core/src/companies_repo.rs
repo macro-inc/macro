@@ -133,6 +133,9 @@ pub struct ManualCreateOptions<'a> {
     pub import: Option<ImportMark>,
     /// Authenticated member for creator attribution and private replay checks.
     pub actor: Option<&'a str>,
+    /// Revalidate `actor`'s live CRM access inside the transaction (`team_user`
+    /// `FOR SHARE` held until commit) when no `import` receipt does so.
+    pub recheck_member_access: bool,
 }
 
 /// The CompaniesRepository defines persistence operations for CRM

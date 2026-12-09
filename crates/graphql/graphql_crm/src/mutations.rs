@@ -585,6 +585,12 @@ fn write_error(error: CrmError) -> async_graphql::Error {
         CrmError::CompanyAlreadyExistsForTeam
         | CrmError::ContactAlreadyExistsForCompany
         | CrmError::ContactAlreadyExistsForTeam => "CONFLICT",
+        CrmError::CompanyHidden => {
+            return coded_error(
+                "crm company is archived; restore it before making this change",
+                "CONFLICT",
+            );
+        }
         CrmError::CompanyDomainPrivate => "COMPANY_DOMAIN_PRIVATE",
         CrmError::CompanyDomainTaken(holder) => {
             return coded_error(error.to_string(), "CONFLICT").extend_with(|_, extensions| {
@@ -608,4 +614,30 @@ fn write_error(error: CrmError) -> async_graphql::Error {
 
 fn coded_error(message: impl Into<String>, code: &'static str) -> async_graphql::Error {
     async_graphql::Error::new(message).extend_with(|_, extensions| extensions.set("code", code))
+}
+
+#[cfg(test)]
+mod test {
+    use super::write_error;
+    use async_graphql::Value;
+    use crm_core::model::CrmError;
+
+    #[test]
+    fn write_error_maps_archived_company_to_conflict_and_keeps_private_domain_distinct() {
+        let hidden = write_error(CrmError::CompanyHidden);
+        assert_eq!(
+            hidden.message,
+            "crm company is archived; restore it before making this change"
+        );
+        assert_eq!(
+            hidden.extensions.as_ref().and_then(|ext| ext.get("code")),
+            Some(&Value::from("CONFLICT"))
+        );
+
+        let private = write_error(CrmError::CompanyDomainPrivate);
+        assert_eq!(
+            private.extensions.as_ref().and_then(|ext| ext.get("code")),
+            Some(&Value::from("COMPANY_DOMAIN_PRIVATE"))
+        );
+    }
 }

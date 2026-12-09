@@ -387,6 +387,7 @@ async fn a_stale_import_writer_does_not_remake_a_deleted_record(
             id: Some(reservation.record_id),
             import: mark.clone(),
             actor: None,
+            ..Default::default()
         },
     )
     .await?;
@@ -407,6 +408,7 @@ async fn a_stale_import_writer_does_not_remake_a_deleted_record(
                 id: Some(reservation.record_id),
                 import: mark,
                 actor: None,
+                ..Default::default()
             },
         )
         .await;
@@ -443,6 +445,7 @@ async fn manual_company_replay_cannot_reveal_another_members_private_record(
             id: Some(id),
             import: None,
             actor: Some(owner),
+            ..Default::default()
         },
     )
     .await?;
@@ -464,6 +467,7 @@ async fn manual_company_replay_cannot_reveal_another_members_private_record(
                     id: Some(id),
                     import: None,
                     actor,
+                    ..Default::default()
                 },
             )
             .await,
@@ -480,6 +484,7 @@ async fn manual_company_replay_cannot_reveal_another_members_private_record(
                 id: Some(id),
                 import: None,
                 actor: Some(owner),
+                ..Default::default()
             },
         )
         .await?;

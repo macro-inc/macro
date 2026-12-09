@@ -1442,3 +1442,129 @@ async fn mailbox_teardown_keeps_mail_preserving_archives(pool: PgPool) {
     assert!(company.email_sync);
     assert!(company.archive_preserves_email);
 }
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures("fixtures/mailbox_removal.sql")
+)]
+async fn private_restore_locks_private_records_before_planning_and_maps_contention(pool: PgPool) {
+    use crate::companies_repo::ContactWriteGate;
+    use std::sync::Arc;
+    use std::time::Duration;
+
+    let base_repo = CompaniesRepositoryImpl::new(pool.clone());
+    let removed = base_repo
+        .remove(
+            &scope(SAM, false),
+            &sams_mailbox(),
+            &command(&base_repo, SAM_MAILBOX, false).await,
+        )
+        .await
+        .unwrap();
+    let removal_id = removed.removal_id.unwrap();
+
+    // Mark `friend(1)` (`friend1@personal.example`) as a private snapshot owned by SAM.
+    sqlx::query(
+        "UPDATE crm_removed_records
+         SET snapshot = jsonb_set(snapshot, '{contact}', (snapshot->'contact') || jsonb_build_object('visibility', 'private', 'user_id', $3::text))
+         WHERE removal_id = $1 AND record_id = $2",
+    )
+    .bind(removal_id)
+    .bind(friend(1))
+    .bind(SAM)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    // 1. Holding exclusive `crm-private-records:{team}` past the 5s `lock_timeout`
+    // maps to retryable `RemovalError::Crm(CrmError::Contended)` rather than 500.
+    let mut lock_holder = pool.begin().await.unwrap();
+    CompaniesRepositoryImpl::lock_private_records(&mut lock_holder, TEAM, true)
+        .await
+        .unwrap();
+    let contended = base_repo
+        .restore(
+            &scope(SAM, false),
+            removal_id,
+            Some(&[RemovedRecord::Contact { id: friend(1) }]),
+        )
+        .await;
+    lock_holder.rollback().await.unwrap();
+    assert!(
+        matches!(contended, Err(RemovalError::Crm(CrmError::Contended))),
+        "expected Contended on private-records lock timeout, got {contended:?}"
+    );
+
+    // 2. Interleaving race: KIM creates a Team contact at `friend1@personal.example`
+    // (holding shared `crm-private-records:{team}`, uncommitted) while SAM restores
+    // private `friend(1)`. Restore must acquire exclusive `crm-email:{team}` first,
+    // wait for exclusive `crm-private-records:{team}` BEFORE `plan_restore`, and
+    // skip `friend(1)` once KIM commits instead of restoring a second holder.
+    let mut kim_create_tx = pool.begin().await.unwrap();
+    CompaniesRepositoryImpl::lock_private_records(&mut kim_create_tx, TEAM, false)
+        .await
+        .unwrap();
+    let kim_contact_id = Uuid::now_v7();
+    sqlx::query(
+        "INSERT INTO crm_contacts (id, team_id, email, name, manually_created, first_interaction, last_interaction, created_by)
+         VALUES ($1, $2, 'friend1@personal.example', 'Kim Team Holder', TRUE, now(), now(), $3)",
+    )
+    .bind(kim_contact_id)
+    .bind(TEAM)
+    .bind(KIM)
+    .execute(&mut *kim_create_tx)
+    .await
+    .unwrap();
+
+    let gate = Arc::new(ContactWriteGate::default());
+    let gated_repo =
+        CompaniesRepositoryImpl::new(pool.clone()).with_before_restore_private_lock(gate.clone());
+    let restore_task = tokio::spawn(async move {
+        gated_repo
+            .restore(
+                &scope(SAM, false),
+                removal_id,
+                Some(&[RemovedRecord::Contact { id: friend(1) }]),
+            )
+            .await
+    });
+
+    tokio::time::timeout(Duration::from_secs(5), gate.entered.notified())
+        .await
+        .expect("restore should reach private-records lock before planning");
+
+    // Verify restore already holds exclusive `crm-email:{team}` before taking
+    // exclusive `crm-private-records:{team}` (IR-4 lock-order invariant).
+    let mut probe_tx = pool.begin().await.unwrap();
+    let email_lock_free: bool =
+        sqlx::query_scalar("SELECT pg_try_advisory_xact_lock_shared(hashtextextended($1, 0))")
+            .bind(format!("crm-email:{TEAM}"))
+            .fetch_one(&mut *probe_tx)
+            .await
+            .unwrap();
+    probe_tx.rollback().await.unwrap();
+    assert!(
+        !email_lock_free,
+        "restore must hold exclusive crm-email:{{team}} before taking crm-private-records:{{team}}"
+    );
+
+    // KIM commits her Team contact before restore acquires `crm-private-records:{team}`.
+    kim_create_tx.commit().await.unwrap();
+    gate.resume.notify_one();
+
+    let outcome = restore_task.await.unwrap().unwrap();
+    assert!(outcome.restored_contacts.is_empty(), "{outcome:?}");
+    assert_eq!(outcome.skipped_contacts, 1);
+
+    let holders: Vec<(Uuid, String)> = sqlx::query_as(
+        "SELECT ct.id, ct.visibility
+         FROM crm_contact_emails ce
+         JOIN crm_contacts ct ON ct.id = ce.contact_id
+         WHERE ce.team_id = $1 AND ce.email = 'friend1@personal.example'",
+    )
+    .bind(TEAM)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(holders, vec![(kim_contact_id, "team".to_owned())]);
+}

@@ -16,7 +16,7 @@ mod contact_listing;
 #[cfg(feature = "merge")]
 pub(crate) mod contact_merge;
 mod contact_phones;
-mod contact_update;
+pub(crate) mod contact_update;
 mod email_policy;
 mod email_privacy;
 mod import_requests;
@@ -99,6 +99,14 @@ pub struct CompaniesRepositoryImpl {
     after_personal_company: Option<std::sync::Arc<ContactWriteGate>>,
     #[cfg(test)]
     after_eligible_scan: Option<std::sync::Arc<ContactWriteGate>>,
+    #[cfg(test)]
+    before_member_lock: Option<std::sync::Arc<tokio::sync::Notify>>,
+    #[cfg(test)]
+    after_contact_update_first_read: Option<std::sync::Arc<ContactWriteGate>>,
+    #[cfg(test)]
+    before_restore_private_lock: Option<std::sync::Arc<ContactWriteGate>>,
+    #[cfg(test)]
+    before_replay_contact_pin: Option<std::sync::Arc<ContactWriteGate>>,
 }
 
 impl CompaniesRepositoryImpl {
@@ -115,7 +123,51 @@ impl CompaniesRepositoryImpl {
             after_personal_company: None,
             #[cfg(test)]
             after_eligible_scan: None,
+            #[cfg(test)]
+            before_member_lock: None,
+            #[cfg(test)]
+            after_contact_update_first_read: None,
+            #[cfg(test)]
+            before_restore_private_lock: None,
+            #[cfg(test)]
+            before_replay_contact_pin: None,
         }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn with_before_member_lock(
+        mut self,
+        notify: std::sync::Arc<tokio::sync::Notify>,
+    ) -> Self {
+        self.before_member_lock = Some(notify);
+        self
+    }
+
+    #[cfg(test)]
+    pub(crate) fn with_after_contact_update_first_read(
+        mut self,
+        gate: std::sync::Arc<ContactWriteGate>,
+    ) -> Self {
+        self.after_contact_update_first_read = Some(gate);
+        self
+    }
+
+    #[cfg(test)]
+    pub(crate) fn with_before_restore_private_lock(
+        mut self,
+        gate: std::sync::Arc<ContactWriteGate>,
+    ) -> Self {
+        self.before_restore_private_lock = Some(gate);
+        self
+    }
+
+    #[cfg(test)]
+    pub(crate) fn with_before_replay_contact_pin(
+        mut self,
+        gate: std::sync::Arc<ContactWriteGate>,
+    ) -> Self {
+        self.before_replay_contact_pin = Some(gate);
+        self
     }
 
     /// Pause teardown before it locks its contacts, for a concurrent test action.
@@ -1197,6 +1249,126 @@ impl CompaniesRepositoryImpl {
         Ok(())
     }
 
+    /// Atomically evaluates contact + parent-company private ownership and
+    /// hydrates the contact in one SQL statement for create-replay paths,
+    /// returning [`CrmError::ContactNotFoundForTeam`] when the contact or its
+    /// parent company is private to another member.
+    async fn read_replay_contact(
+        tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+        team_id: &uuid::Uuid,
+        contact_id: &uuid::Uuid,
+        include_hidden: bool,
+        actor: Option<&str>,
+    ) -> Result<Option<CrmContact>, CrmError> {
+        let row = sqlx::query!(
+            r#"
+            SELECT
+                ((ct.visibility = 'team' OR ct.user_id = $4)
+                 AND (ct.company_id IS NULL
+                      OR (co.team_id = ct.team_id AND (co.visibility = 'team' OR co.user_id = $4))))
+                    IS TRUE AS "privacy_visible!",
+                ($3 OR (ct.hidden = FALSE AND co.hidden IS NOT TRUE)) AS "archive_visible!",
+                ct.id,
+                ct.company_id,
+                ct.email,
+                ct.name,
+                ct.linkedin_url,
+                ct.hidden,
+                ct.first_interaction,
+                ct.last_interaction,
+                ct.created_at,
+                ct.updated_at,
+                ARRAY(
+                    SELECT ce.email FROM crm_contact_emails ce
+                    WHERE ce.contact_id = ct.id
+                    ORDER BY ce.email <> LOWER(BTRIM(ct.email)), ce.created_at, ce.email
+                ) AS "emails!",
+                ARRAY(SELECT p.phone FROM crm_contact_phones p WHERE p.contact_id = ct.id ORDER BY p.created_at, p.phone) AS "phones!",
+                ARRAY(
+                    SELECT ce.email FROM crm_contact_emails ce
+                    WHERE ce.contact_id = ct.id
+                      AND EXISTS (
+                          SELECT 1 FROM crm_domains d
+                          WHERE d.team_id = ct.team_id
+                            AND LOWER(d.domain) = split_part(ce.email, '@', 2)
+                            AND d.company_id = ct.company_id
+                      )
+                    ORDER BY ce.created_at, ce.email
+                ) AS "company_domain_emails!"
+            FROM (
+                SELECT * FROM crm_contacts WHERE id = $1 OFFSET 0
+            ) ct
+            LEFT JOIN LATERAL (
+                SELECT team_id, hidden, visibility, user_id
+                FROM crm_companies
+                WHERE id = ct.company_id
+                OFFSET 0
+            ) co ON TRUE
+            WHERE ct.team_id = $2
+            "#,
+            contact_id,
+            team_id,
+            include_hidden,
+            actor,
+        )
+        .fetch_optional(&mut **tx)
+        .await
+        .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+
+        let Some(row) = row else {
+            return Ok(None);
+        };
+        if !row.privacy_visible {
+            return Err(CrmError::ContactNotFoundForTeam);
+        }
+        if !row.archive_visible {
+            return Ok(None);
+        }
+        Ok(Some(CrmContact {
+            id: row.id,
+            company_id: row.company_id,
+            email: row.email,
+            name: row.name,
+            linkedin_url: row.linkedin_url,
+            phones: row.phones,
+            hidden: row.hidden,
+            first_interaction: row.first_interaction,
+            last_interaction: row.last_interaction,
+            created_at: row.created_at,
+            updated_at: row.updated_at,
+            emails: row.emails,
+            company_domain_emails: row.company_domain_emails,
+        }))
+    }
+
+    /// Revalidates `actor`'s live CRM access inside `tx`, holding a `FOR SHARE`
+    /// lock on `team_user` until commit so a concurrent CRM access revocation
+    /// or membership removal waits or rolls back the transaction.
+    async fn recheck_member_crm_access(
+        &self,
+        tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+        team_id: uuid::Uuid,
+        actor: Option<&str>,
+    ) -> Result<(), CrmError> {
+        let Some(actor) = actor else {
+            return Ok(());
+        };
+        #[cfg(test)]
+        if let Some(notify) = &self.before_member_lock {
+            notify.notify_one();
+        }
+        let teams = crate::import_requests::lock_member(&mut **tx, actor)
+            .await
+            .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+        if !teams
+            .into_iter()
+            .any(|(member_team, allowed)| member_team == team_id && allowed)
+        {
+            return Err(CrmError::AccessDenied);
+        }
+        Ok(())
+    }
+
     /// Inserts a `manually_created` contact for the team. With
     /// `file_by_domain`, the contact goes under the company for its email
     /// domain when [`Self::company_for_manual_contact`] names one.
@@ -1209,7 +1381,12 @@ impl CompaniesRepositoryImpl {
         file_by_domain: bool,
         options: crm_core::companies_repo::ManualCreateOptions<'_>,
     ) -> Result<CrmContact, CrmError> {
-        let crm_core::companies_repo::ManualCreateOptions { id, import, actor } = options;
+        let crm_core::companies_repo::ManualCreateOptions {
+            id,
+            import,
+            actor,
+            recheck_member_access,
+        } = options;
         let normalized_email = email.map(str::to_ascii_lowercase);
         let domain = normalized_email
             .as_deref()
@@ -1237,13 +1414,46 @@ impl CompaniesRepositoryImpl {
             if let Some(id) = id {
                 Self::lock_team_domain(&mut tx, team_id, &format!("create-contact:{id}")).await?;
                 Self::refuse_made_import(&mut tx, import.as_ref()).await?;
-                Self::refuse_private_contact(&mut tx, team_id, &id, actor).await?;
-                if let Some(contact) = Self::read_contact(&mut *tx, team_id, &id, false).await? {
+                if let Some(contact) =
+                    Self::read_replay_contact(&mut tx, team_id, &id, false, actor).await?
+                {
+                    #[cfg(test)]
+                    if let Some(gate) = &self.before_replay_contact_pin {
+                        gate.entered.notify_one();
+                        gate.resume.notified().await;
+                    }
+                    // Pin the contact row `FOR SHARE` on the early-return path
+                    // (where no company row lock follows) and re-read under that
+                    // lock so a concurrent company merge cannot move the contact
+                    // under another member's private survivor before commit.
+                    let pinned = sqlx::query!(
+                        r#"SELECT id FROM (
+                               SELECT id, team_id FROM crm_contacts WHERE id = $1 OFFSET 0 FOR SHARE
+                           ) ct WHERE ct.team_id = $2"#,
+                        id,
+                        team_id,
+                    )
+                    .fetch_optional(&mut *tx)
+                    .await
+                    .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+                    if pinned.is_none() {
+                        return Err(CrmError::ContactNotFoundForTeam);
+                    }
+                    let Some(locked_contact) =
+                        Self::read_replay_contact(&mut tx, team_id, &id, false, actor).await?
+                    else {
+                        return Err(CrmError::ContactNotFoundForTeam);
+                    };
+                    let _ = contact;
                     Self::mark_import(&mut tx, import).await?;
+                    if recheck_member_access {
+                        self.recheck_member_crm_access(&mut tx, *team_id, actor)
+                            .await?;
+                    }
                     tx.commit()
                         .await
                         .map_err(|e| CrmError::StorageLayerError(e.into()))?;
-                    return Ok(contact);
+                    return Ok(locked_contact);
                 }
             }
 
@@ -1325,6 +1535,10 @@ impl CompaniesRepositoryImpl {
                 .ok_or(CrmError::ContactNotFoundForTeam)?;
 
             Self::mark_import(&mut tx, import).await?;
+            if recheck_member_access {
+                self.recheck_member_crm_access(&mut tx, *team_id, actor)
+                    .await?;
+            }
             tx.commit()
                 .await
                 .map_err(|e| CrmError::StorageLayerError(e.into()))?;
@@ -1881,17 +2095,8 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
             // Revalidate the acting member's CRM access after all privacy,
             // domain, and record locks and hold the share lock until commit so
             // a concurrent access revocation or membership removal waits.
-            if let Some(actor) = new.actor {
-                let teams = crate::import_requests::lock_member(&mut *tx, actor)
-                    .await
-                    .map_err(|e| CrmError::StorageLayerError(e.into()))?;
-                if !teams
-                    .into_iter()
-                    .any(|(member_team, allowed)| member_team == *team_id && allowed)
-                {
-                    return Err(CrmError::AccessDenied);
-                }
-            }
+            self.recheck_member_crm_access(&mut tx, *team_id, new.actor)
+                .await?;
 
             tx.commit()
                 .await
@@ -1942,7 +2147,12 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
         now: DateTime<Utc>,
         options: crm_core::companies_repo::ManualCreateOptions<'_>,
     ) -> Result<CrmCompanyWithContacts, CrmError> {
-        let crm_core::companies_repo::ManualCreateOptions { id, import, actor } = options;
+        let crm_core::companies_repo::ManualCreateOptions {
+            id,
+            import,
+            actor,
+            recheck_member_access,
+        } = options;
         let normalized_domain = domain.map(str::to_ascii_lowercase);
 
         async {
@@ -1995,6 +2205,10 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
                             .await?
                             .ok_or(CrmError::CompanyNotFoundForTeam)?;
                     Self::mark_import(&mut tx, import).await?;
+                    if recheck_member_access {
+                        self.recheck_member_crm_access(&mut tx, *team_id, actor)
+                            .await?;
+                    }
                     tx.commit()
                         .await
                         .map_err(|e| CrmError::StorageLayerError(e.into()))?;
@@ -2054,6 +2268,10 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
                     })?;
 
             Self::mark_import(&mut tx, import).await?;
+            if recheck_member_access {
+                self.recheck_member_crm_access(&mut tx, *team_id, actor)
+                    .await?;
+            }
             tx.commit()
                 .await
                 .map_err(|e| CrmError::StorageLayerError(e.into()))?;
@@ -2080,7 +2298,12 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
         } = target;
         let team_id = &team_id;
         let company_id = &company_id;
-        let crm_core::companies_repo::ManualCreateOptions { id, import, actor } = options;
+        let crm_core::companies_repo::ManualCreateOptions {
+            id,
+            import,
+            actor,
+            recheck_member_access,
+        } = options;
         let normalized_email = email.map(str::to_ascii_lowercase);
 
         async {
@@ -2138,10 +2361,14 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
 
             if let Some(id) = id
                 && let Some(contact) =
-                    Self::read_contact(&mut *tx, team_id, &id, include_hidden).await?
+                    Self::read_replay_contact(&mut tx, team_id, &id, include_hidden, actor).await?
             {
                 if contact.company_id == Some(*company_id) {
                     Self::mark_import(&mut tx, import).await?;
+                    if recheck_member_access {
+                        self.recheck_member_crm_access(&mut tx, *team_id, actor)
+                            .await?;
+                    }
                     tx.commit()
                         .await
                         .map_err(|e| CrmError::StorageLayerError(e.into()))?;
@@ -2201,6 +2428,10 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
                 .ok_or(CrmError::ContactNotFoundForTeam)?;
 
             Self::mark_import(&mut tx, import).await?;
+            if recheck_member_access {
+                self.recheck_member_crm_access(&mut tx, *team_id, actor)
+                    .await?;
+            }
             tx.commit()
                 .await
                 .map_err(|e| CrmError::StorageLayerError(e.into()))?;

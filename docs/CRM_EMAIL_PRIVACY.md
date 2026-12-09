@@ -480,7 +480,13 @@ coordinate private-record reservations on a dedicated `crm-private-records:{team
 advisory lock (never waiting on `crm-email:{team}` holders such as Team Trash
 restores, mailbox teardowns, merges, or policy edits when no private-record
 mutation is in flight) and return a retryable contention error rather than a
-server error if a private-record lock wait exceeds five seconds. CSV imports
+server error if a private-record lock wait exceeds five seconds. Every writer
+that introduces private records onto a team (Trash restores containing private
+snapshots today, and future private creation or Team-to-Private transitions)
+must acquire exclusive `crm-email:{team}` before exclusive
+`crm-private-records:{team}` so presence-gated readers and contact updates can
+rely on `crm-email:{team}` to keep a `false` team-presence probe stable until
+commit. CSV imports
 resolve only the requested domains in batched, ownership-filtered lookups rather
 than preloading the whole team's domain map; contact imports match already-visible
 contacts by email first, while new creations hitting invalid, private-domain,

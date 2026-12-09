@@ -450,6 +450,56 @@ impl CompaniesRepositoryImpl {
         Ok(plan)
     }
 
+    /// Whether `removal_id` contains any private company or contact snapshot
+    /// (or a contact filing under a currently private company), checked before
+    /// `plan_restore` so `crm-private-records:{team}` serializes conflict
+    /// planning with concurrent manual and CSV creations.
+    async fn removal_involves_private_records(
+        conn: &mut PgConnection,
+        team_id: Uuid,
+        removal_id: Uuid,
+    ) -> Result<bool, RemovalError> {
+        sqlx::query_scalar!(
+            r#"SELECT EXISTS (
+                   SELECT 1
+                   FROM crm_removed_records r
+                   WHERE r.removal_id = $1
+                     AND (
+                         (r.record_type = 'company'
+                          AND COALESCE(r.snapshot->'company'->>'visibility', 'team') = 'private')
+                         OR (r.record_type = 'contact'
+                             AND (
+                                 COALESCE(r.snapshot->'contact'->>'visibility', 'team') = 'private'
+                                 OR EXISTS (
+                                     SELECT 1
+                                     FROM (
+                                         SELECT (r.snapshot->'contact'->>'company_id')::uuid AS id
+                                         UNION ALL
+                                         SELECT a.company_id
+                                         FROM crm_company_aliases a
+                                         WHERE a.retired_id = (r.snapshot->'contact'->>'company_id')::uuid
+                                     ) target
+                                     CROSS JOIN LATERAL (
+                                         SELECT team_id, visibility
+                                         FROM crm_companies
+                                         WHERE id = target.id
+                                         OFFSET 0
+                                     ) x
+                                     WHERE target.id IS NOT NULL
+                                       AND x.team_id = $2
+                                       AND x.visibility = 'private'
+                                 )
+                             ))
+                     )
+               ) AS "involves!""#,
+            removal_id,
+            team_id,
+        )
+        .fetch_one(&mut *conn)
+        .await
+        .map_err(db)
+    }
+
     /// Insert the planned records under their own ids, companies first.
     async fn restore_records(
         conn: &mut PgConnection,
@@ -1049,9 +1099,23 @@ impl MailboxRemovalRepository for CompaniesRepositoryImpl {
             Some(_) => return Err(RemovalError::RemovalUnavailable),
             None => return Err(RemovalError::PermissionRequired),
         }
+        if Self::removal_involves_private_records(&mut tx, scope.team_id, removal_id).await? {
+            #[cfg(test)]
+            if let Some(gate) = &self.before_restore_private_lock {
+                gate.entered.notify_one();
+                gate.resume.notified().await;
+            }
+            Self::lock_private_records(&mut tx, scope.team_id, true)
+                .await
+                .map_err(super::lock_timeout_as_contended)?;
+        }
         let plan = Self::plan_restore(&mut tx, scope.team_id, removal_id, records).await?;
         if plan.restores_private_records {
-            Self::lock_private_records(&mut tx, scope.team_id, true).await?;
+            // Defensive assertion: `removal_involves_private_records` already
+            // acquired the exclusive private-records lock before planning.
+            Self::lock_private_records(&mut tx, scope.team_id, true)
+                .await
+                .map_err(super::lock_timeout_as_contended)?;
         }
         if !plan.excluded_domains.is_empty() {
             Self::guard_team_domain_exclusions(&mut tx, scope.team_id, &plan.excluded_domains)

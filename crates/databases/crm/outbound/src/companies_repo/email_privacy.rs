@@ -217,11 +217,20 @@ impl CompaniesRepositoryImpl {
 
     /// Manual and CSV record creations take a shared lock; operations that
     /// introduce private records or mutate a private record's domain/address
-    /// reservations take the exclusive lock (ordered after `lock_email_privacy`
-    /// whenever both are taken, and before domain and row locks). Team Trash
-    /// restores, mailbox teardowns, merges, and email-policy edits never take
-    /// this lock when no private records are involved, so creations never
-    /// queue behind `crm-email:{team}` holders when private records are off.
+    /// reservations take the exclusive lock before domain and row locks.
+    ///
+    /// Every writer that introduces private records onto a team (Trash restore
+    /// today, and future private creation or Team-to-Private visibility flips)
+    /// MUST acquire exclusive [`Self::lock_email_privacy`] (`crm-email:{team}`)
+    /// first and then exclusive [`Self::lock_private_records`]
+    /// (`crm-private-records:{team}`): presence-gated callers such as
+    /// `contact_update` and mail population hold `crm-email:{team}` when
+    /// probing `team_has_private_records`, relying on that lock to keep a
+    /// `false` probe valid through commit. Team Trash restores, mailbox
+    /// teardowns, merges, and email-policy edits never take
+    /// `crm-private-records:{team}` when no private records are involved, so
+    /// creations never queue behind `crm-email:{team}` holders when private
+    /// records are off.
     pub(crate) async fn lock_private_records(
         conn: &mut PgConnection,
         team: Uuid,

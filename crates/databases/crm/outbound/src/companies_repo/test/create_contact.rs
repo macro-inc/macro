@@ -595,6 +595,7 @@ async fn a_stale_import_writer_does_not_remake_a_deleted_contact(
             id: Some(reservation.record_id),
             import: mark.clone(),
             actor: None,
+            ..Default::default()
         },
     )
     .await?;
@@ -615,6 +616,7 @@ async fn a_stale_import_writer_does_not_remake_a_deleted_contact(
                 id: Some(reservation.record_id),
                 import: mark,
                 actor: None,
+                ..Default::default()
             },
         )
         .await;
@@ -1286,7 +1288,9 @@ async fn atomic_domain_contact_creation_leaves_no_orphan_company_on_private_alia
         .execute(&mut *member_lock_tx)
         .await?;
 
-    let repo_for_task = CompaniesRepositoryImpl::new(pool.clone());
+    let member_lock_reached = std::sync::Arc::new(tokio::sync::Notify::new());
+    let repo_for_task = CompaniesRepositoryImpl::new(pool.clone())
+        .with_before_member_lock(member_lock_reached.clone());
     let create_task = tokio::spawn(async move {
         repo_for_task
             .create_contact_with_domain_company(
@@ -1302,22 +1306,12 @@ async fn atomic_domain_contact_creation_leaves_no_orphan_company_on_private_alia
             )
             .await
     });
-    let mut waiting = false;
-    for _ in 0..50 {
-        waiting = sqlx::query_scalar(
-            "SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock')",
-        )
-        .fetch_one(&pool)
-        .await?;
-        if waiting {
-            break;
-        }
-        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
-    }
-    assert!(
-        waiting,
-        "transaction must wait on team_user share lock while access revocation is in flight"
-    );
+    tokio::time::timeout(
+        std::time::Duration::from_secs(5),
+        member_lock_reached.notified(),
+    )
+    .await
+    .expect("writer must reach in-transaction membership check within watchdog");
     member_lock_tx.commit().await?;
     assert!(matches!(create_task.await?, Err(CrmError::AccessDenied)));
     let revoked_domains: i64 = sqlx::query_scalar(
@@ -1340,6 +1334,65 @@ async fn atomic_domain_contact_creation_leaves_no_orphan_company_on_private_alia
     assert_eq!(revoked_domains, 0);
     assert_eq!(revoked_directory, 0);
     assert_eq!(revoked_contacts, 0);
+
+    // Existing-company CSV contact path (`recheck_member_access: true`) enforces
+    // the same commit-time `team_user` `FOR SHARE` check and rolls back on revocation.
+    sqlx::query("UPDATE team_user SET crm_access = TRUE WHERE team_id = $1 AND user_id = $2")
+        .bind(team)
+        .bind(teammate)
+        .execute(&pool)
+        .await?;
+    let mut existing_co_revoke_tx = pool.begin().await?;
+    sqlx::query("SELECT 1 FROM team_user WHERE team_id = $1 AND user_id = $2 FOR UPDATE")
+        .bind(team)
+        .bind(teammate)
+        .execute(&mut *existing_co_revoke_tx)
+        .await?;
+    sqlx::query("UPDATE team_user SET crm_access = FALSE WHERE team_id = $1 AND user_id = $2")
+        .bind(team)
+        .bind(teammate)
+        .execute(&mut *existing_co_revoke_tx)
+        .await?;
+    let existing_co_notify = std::sync::Arc::new(tokio::sync::Notify::new());
+    let repo_for_existing_co = CompaniesRepositoryImpl::new(pool.clone())
+        .with_before_member_lock(existing_co_notify.clone());
+    let existing_co_task = tokio::spawn(async move {
+        repo_for_existing_co
+            .create_contact_for_company_with_id(
+                ContactCompanyTarget {
+                    team_id: team,
+                    company_id,
+                    include_hidden: false,
+                },
+                Some("revoked-existing@untracked-ok.example.com"),
+                "Revoked Existing Co",
+                now,
+                ManualCreateOptions {
+                    actor: Some(teammate),
+                    recheck_member_access: true,
+                    ..Default::default()
+                },
+            )
+            .await
+    });
+    tokio::time::timeout(
+        std::time::Duration::from_secs(5),
+        existing_co_notify.notified(),
+    )
+    .await
+    .expect("existing-company contact writer must reach membership check within watchdog");
+    existing_co_revoke_tx.commit().await?;
+    assert!(matches!(
+        existing_co_task.await?,
+        Err(CrmError::AccessDenied)
+    ));
+    let leaked_existing_co: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM crm_contacts WHERE team_id = $1 AND LOWER(email) = 'revoked-existing@untracked-ok.example.com'",
+    )
+    .bind(team)
+    .fetch_one(&pool)
+    .await?;
+    assert_eq!(leaked_existing_co, 0);
 
     sqlx::query("UPDATE team_user SET crm_access = TRUE WHERE team_id = $1 AND user_id = $2")
         .bind(team)
@@ -1657,5 +1710,205 @@ async fn contact_updates_enforce_private_company_ownership_and_private_domain_an
         .await,
         Err(CrmError::CompanyHidden)
     ));
+    Ok(())
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn name_only_contact_create_replay_refuses_concurrent_move_under_private_company(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    use crate::companies_repo::ContactWriteGate;
+    use std::sync::Arc;
+    use std::time::Duration;
+
+    let team = Uuid::now_v7();
+    let owner = "macro|owner@example.com";
+    let teammate = "macro|teammate@example.com";
+    seed_team(&pool, team, owner).await?;
+    insert_user(&pool, teammate).await?;
+
+    let private_company =
+        insert_company(&pool, team, true, &["private-replay.example.com"]).await?;
+    sqlx::query("UPDATE crm_companies SET visibility = 'private', user_id = $2 WHERE id = $1")
+        .bind(private_company)
+        .bind(owner)
+        .execute(&pool)
+        .await?;
+
+    let base_repo = CompaniesRepositoryImpl::new(pool.clone());
+    let now = Utc::now();
+    let replay_id = Uuid::now_v7();
+    base_repo
+        .create_contact_for_team_with_id(
+            &team,
+            None,
+            "Initially Shared",
+            now,
+            ManualCreateOptions {
+                id: Some(replay_id),
+                actor: Some(teammate),
+                ..Default::default()
+            },
+        )
+        .await?;
+
+    let gate = Arc::new(ContactWriteGate::default());
+    let gated_repo =
+        CompaniesRepositoryImpl::new(pool.clone()).with_before_replay_contact_pin(gate.clone());
+    let replay_task = tokio::spawn(async move {
+        gated_repo
+            .create_contact_for_team_with_id(
+                &team,
+                None,
+                "Initially Shared",
+                now,
+                ManualCreateOptions {
+                    id: Some(replay_id),
+                    actor: Some(teammate),
+                    ..Default::default()
+                },
+            )
+            .await
+    });
+
+    tokio::time::timeout(Duration::from_secs(5), gate.entered.notified())
+        .await
+        .expect("replay should reach contact pin gate");
+
+    // Simulate a concurrent company merge/reassignment moving the contact under
+    // `owner`'s private company before replay pins and returns it.
+    sqlx::query("UPDATE crm_contacts SET company_id = $2 WHERE id = $1")
+        .bind(replay_id)
+        .bind(private_company)
+        .execute(&pool)
+        .await?;
+    gate.resume.notify_one();
+
+    let outcome = replay_task.await?;
+    assert!(
+        matches!(outcome, Err(CrmError::ContactNotFoundForTeam)),
+        "replay must not leak a contact moved under another member's private company: {outcome:?}"
+    );
+    Ok(())
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn contact_updates_bound_lock_waits_to_contended_and_recheck_moved_private_parent(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    use crate::companies_repo::ContactWriteGate;
+    use crm_core::contact_update::ContactFieldUpdate;
+    use std::sync::Arc;
+    use std::time::{Duration, Instant};
+
+    let team = Uuid::now_v7();
+    let owner = "macro|owner@example.com";
+    let teammate = "macro|teammate@example.com";
+    seed_team(&pool, team, owner).await?;
+    insert_user(&pool, teammate).await?;
+
+    let private_company =
+        insert_company(&pool, team, true, &["private-parent.example.com"]).await?;
+    sqlx::query("UPDATE crm_companies SET visibility = 'private', user_id = $2 WHERE id = $1")
+        .bind(private_company)
+        .bind(owner)
+        .execute(&pool)
+        .await?;
+
+    let base_repo = CompaniesRepositoryImpl::new(pool.clone());
+    let now = Utc::now();
+    let shared_contact = base_repo
+        .create_contact_for_team_with_id(
+            &team,
+            Some("shared@noop-move.example.com"),
+            "Shared Contact",
+            now,
+            ManualCreateOptions {
+                actor: Some(teammate),
+                ..Default::default()
+            },
+        )
+        .await?;
+
+    // 1. IR-3: A no-op contact edit (same primary email) must recheck the parent
+    // of the locked contact and return ContactNotFoundForTeam (404) if the
+    // contact moved under another member's private company after the first read.
+    let gate = Arc::new(ContactWriteGate::default());
+    let gated_repo = CompaniesRepositoryImpl::new(pool.clone())
+        .with_after_contact_update_first_read(gate.clone());
+    let contact_id = shared_contact.id;
+    let noop_task = tokio::spawn(async move {
+        gated_repo
+            .update_contact_for_viewer(
+                &team,
+                &contact_id,
+                &ContactFieldUpdate::Email("shared@noop-move.example.com".into()),
+                false,
+                Some(teammate),
+            )
+            .await
+    });
+
+    tokio::time::timeout(Duration::from_secs(5), gate.entered.notified())
+        .await
+        .expect("contact update must reach post-first-read gate");
+
+    sqlx::query("UPDATE crm_contacts SET company_id = $2 WHERE id = $1")
+        .bind(shared_contact.id)
+        .bind(private_company)
+        .execute(&pool)
+        .await?;
+    gate.resume.notify_one();
+
+    let noop_outcome = noop_task.await?;
+    assert!(
+        matches!(noop_outcome, Err(CrmError::ContactNotFoundForTeam)),
+        "no-op contact edit must not return contact moved under private company: {noop_outcome:?}"
+    );
+
+    // 2. IR-1: Queued behind an exclusive `crm-email:{team}` holder (such as a
+    // 30-60 s Team Trash restore), contact edits bound their lock wait to the 5s
+    // `lock_timeout` and map `55P03`/`57014` to `CrmError::Contended` (503)
+    // instead of hitting the 15s `statement_timeout` as a 500 `StorageLayerError`.
+    let mut email_holder = pool.begin().await?;
+    CompaniesRepositoryImpl::lock_email_privacy(&mut email_holder, team, true).await?;
+    let started = Instant::now();
+    let contended = base_repo
+        .update_contact_for_viewer(
+            &team,
+            &shared_contact.id,
+            &ContactFieldUpdate::Email("updated@noop-move.example.com".into()),
+            false,
+            Some(owner),
+        )
+        .await;
+    let elapsed = started.elapsed();
+    email_holder.rollback().await?;
+
+    assert!(
+        matches!(contended, Err(CrmError::Contended)),
+        "expected Contended under exclusive crm-email lock, got {contended:?}"
+    );
+    assert!(
+        elapsed < Duration::from_secs(12),
+        "contact edit must time out at 5s lock_timeout rather than 15s statement_timeout (elapsed={elapsed:?})"
+    );
+
+    // Verify `57014` (`query_canceled`) on a lock wait also maps to `Contended`.
+    let mut email_holder2 = pool.begin().await?;
+    CompaniesRepositoryImpl::lock_email_privacy(&mut email_holder2, team, true).await?;
+    let mut short_stmt_tx = pool.begin().await?;
+    sqlx::query("SET LOCAL statement_timeout = '50ms'")
+        .execute(&mut *short_stmt_tx)
+        .await?;
+    let canceled = CompaniesRepositoryImpl::lock_email_privacy(&mut short_stmt_tx, team, true)
+        .await
+        .map_err(crate::companies_repo::contact_update::lock_wait_as_contended);
+    let _ = short_stmt_tx.rollback().await;
+    email_holder2.rollback().await?;
+    assert!(
+        matches!(canceled, Err(CrmError::Contended)),
+        "57014 lock wait cancellation must map to Contended, got {canceled:?}"
+    );
     Ok(())
 }
