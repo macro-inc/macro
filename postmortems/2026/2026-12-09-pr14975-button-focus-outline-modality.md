@@ -6,9 +6,11 @@ area: "ui"
 crates:
   - "apps/web"
 paths:
-  - "apps/web/src/components/ui/components/Button.tsx"
+  - "apps/web/src/components/app/mobile/CustomizeDock.tsx"
   - "apps/web/src/components/ui/components/Badge.tsx"
+  - "apps/web/src/components/ui/components/Button.tsx"
   - "apps/web/src/components/ui/components/ButtonGroup.tsx"
+  - "apps/web/src/features/agents-view/views/shared/phone-conversation-row/phone-conversation-row.tsx"
   - "apps/web/src/features/calendar/components/call/CalendarCallPresentation.tsx"
   - "apps/web/src/features/calendar/components/call/CallEditor.tsx"
   - "apps/web/src/features/calendar/components/composer/parts/ComposerMenu.tsx"
@@ -16,6 +18,11 @@ paths:
   - "apps/web/src/features/calendar/components/composer/rows/ComposerGuestsGroup.tsx"
   - "apps/web/src/features/calendar/components/composer/rows/ComposerSummary.tsx"
   - "apps/web/src/features/calendar/components/composer/when/WhenDate.tsx"
+  - "apps/web/src/features/crm/components/contact-linkedin-property.tsx"
+  - "apps/web/src/features/crm/components/record-value-row.tsx"
+  - "apps/web/src/features/meetings/views/meeting-invite.tsx"
+  - "apps/web/src/features/meetings/views/meeting-page.tsx"
+  - "apps/web/src/features/property/side-panel/properties/EntityCollectionProperty.tsx"
   - "apps/web/tests/functional/button-group-focus.spec.ts"
   - "apps/web/tests/functional/button-group-focus/fixture.tsx"
 severity: user-facing
@@ -36,7 +43,7 @@ When a popup closes on pointer-down outside after its search `<input>` received 
 
 ## Fix
 
-Gated `Button`'s base inset focus outline, forced-colors outline, and muted-text focus highlight (`Button.tsx`), plus `badgeTriggerClasses`'s accent focus ring (`Badge.tsx`), on `keyboard:focus-visible:` so focus indicators show only under keyboard modality (and before any pointer input) while mouse and touch dismissals leave no outline or halo. Removed the now-redundant modality override from `ButtonGroup.Button` (`ButtonGroup.tsx`) and updated calendar composer `Button` triggers that intentionally suppress the outline to pass `keyboard:focus-visible:outline-none` so `tailwind-merge` removes the base keyboard outline cleanly.
+Gated `Button`'s base inset focus outline, forced-colors outline, and muted-text focus highlight (`Button.tsx`), plus `badgeTriggerClasses`'s accent focus ring (`Badge.tsx`), on `keyboard:focus-visible:` so focus indicators show only under keyboard modality (and before any pointer input) while mouse and touch dismissals leave no outline or halo. Removed the now-redundant modality override from `ButtonGroup.Button` (`ButtonGroup.tsx`) and updated `Button` callers that override focus outline, ring, or muted-text focus color (calendar composer triggers, `CustomizeDock`, `meeting-page`, `meeting-invite`, `phone-conversation-row`, `EntityCollectionProperty`, `contact-linkedin-property`, `record-value-row`) to use `keyboard:focus-visible:` so `tailwind-merge` resolves overrides cleanly without CSS-order drift.
 
 ## How it was found
 

@@ -187,6 +187,7 @@ test('standalone Button and badge triggers gate focus outlines on keyboard modal
         outlineStyle: cs.outlineStyle,
         outlineWidth: cs.outlineWidth,
         outlineOffset: cs.outlineOffset,
+        outlineColor: cs.outlineColor,
         boxShadow: cs.boxShadow,
         color: cs.color,
       };
@@ -266,6 +267,34 @@ test('standalone Button and badge triggers gate focus outlines on keyboard modal
   await page.keyboard.press('Tab');
   await expect(rowNoOutline).toBeFocused();
   expect((await readFocusVisuals(rowNoOutline)).outlineStyle).toBe('none');
+
+  // Caller accent outline override (CustomizeDock / meeting-page pattern) wins over base edge-focus
+  const accentSwatchColor = await page
+    .getByTestId('accent-swatch')
+    .evaluate((el) => getComputedStyle(el).color);
+  const accentOverride = page.getByRole('button', {
+    name: 'Accent outline override',
+  });
+  await page.keyboard.press('Tab');
+  await expect(accentOverride).toBeFocused();
+  const kbAccent = await readFocusVisuals(accentOverride);
+  expect(kbAccent.outlineStyle).toBe('solid');
+  expect(kbAccent.outlineWidth).toBe('2px');
+  await expect
+    .poll(async () => (await readFocusVisuals(accentOverride)).outlineColor)
+    .toBe(accentSwatchColor);
+
+  await page.evaluate(() => {
+    document.documentElement.dataset.modality = 'mouse';
+  });
+  expect((await readFocusVisuals(accentOverride)).outlineStyle).toBe('none');
+
+  await page.evaluate(() => {
+    document.documentElement.dataset.modality = 'keyboard';
+  });
+  await expect
+    .poll(async () => (await readFocusVisuals(accentOverride)).outlineColor)
+    .toBe(accentSwatchColor);
 
   // PropertyPill / badgeTriggerClasses: both inset outline and accent ring gate on keyboard
   await page.keyboard.press('Tab');

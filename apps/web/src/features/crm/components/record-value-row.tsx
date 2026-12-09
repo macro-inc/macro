@@ -101,7 +101,7 @@ export function RecordValueRow(props: {
                 size="icon-xs"
                 class={cn(
                   capture(),
-                  'focus-visible:ring-2 focus-visible:ring-accent/20'
+                  'keyboard:focus-visible:ring-2 keyboard:focus-visible:ring-accent/20'
                 )}
                 aria-label={action().label}
                 tooltip={action().tooltip}
@@ -119,7 +119,7 @@ export function RecordValueRow(props: {
                 size="icon-xs"
                 class={cn(
                   capture(),
-                  'text-ink-extra-muted not-data-disabled:focus-visible:text-ink focus-visible:ring-2 focus-visible:ring-accent/20'
+                  'text-ink-extra-muted keyboard:not-data-disabled:focus-visible:text-ink keyboard:focus-visible:ring-2 keyboard:focus-visible:ring-accent/20'
                 )}
                 aria-label={action().label}
                 tooltip={action().tooltip}

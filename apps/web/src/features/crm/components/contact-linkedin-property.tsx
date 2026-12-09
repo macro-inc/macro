@@ -212,7 +212,7 @@ export function ContactLinkedinList(props: {
                   <Button
                     variant="danger-ghost"
                     size="icon-xs"
-                    class="focus-visible:ring-2 focus-visible:ring-accent/20"
+                    class="keyboard:focus-visible:ring-2 keyboard:focus-visible:ring-accent/20"
                     aria-label={t('crm.removeLinkedin')}
                     tooltip={t('crm.removeLinkedin')}
                     disabled={removal.saving()}
@@ -224,7 +224,7 @@ export function ContactLinkedinList(props: {
                     ref={editControl}
                     variant="ghost"
                     size="icon-xs"
-                    class="text-ink-extra-muted not-data-disabled:focus-visible:text-ink focus-visible:ring-2 focus-visible:ring-accent/20"
+                    class="text-ink-extra-muted keyboard:not-data-disabled:focus-visible:text-ink keyboard:focus-visible:ring-2 keyboard:focus-visible:ring-accent/20"
                     aria-label={t('crm.editLinkedin')}
                     tooltip={t('crm.editLinkedin')}
                     aria-haspopup="dialog"

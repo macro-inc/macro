@@ -146,6 +146,15 @@ function Fixture() {
         <Button variant="row" class="keyboard:focus-visible:outline-none">
           Row without outline
         </Button>
+        <Button
+          variant="ghost"
+          size="icon-lg"
+          aria-label="Accent outline override"
+          class="keyboard:focus-visible:outline-2 keyboard:focus-visible:outline-accent"
+        >
+          A
+        </Button>
+        <span data-testid="accent-swatch" class="text-accent" />
         <button
           type="button"
           class={badgeTriggerClasses({ variant: 'secondary', size: 'xs' })}
