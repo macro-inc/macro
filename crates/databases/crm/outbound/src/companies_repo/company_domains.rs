@@ -1,6 +1,5 @@
 use super::CompaniesRepositoryImpl;
 use crm_core::{
-    companies_repo::CompaniesRepository,
     company_domains::{
         CompanyDomainEdit, CompanyDomainEditor, CompanyDomainUpdate, LockedCompanyDomains,
     },
@@ -21,6 +20,7 @@ impl CompaniesRepositoryImpl {
         company_id: &Uuid,
         update: &CompanyDomainUpdate,
         editor: CompanyDomainEditor,
+        actor: Option<&str>,
     ) -> Result<CrmCompanyWithContacts, CrmError> {
         let include_hidden = editor == CompanyDomainEditor::Admin;
         let domain = update.domain();
@@ -40,19 +40,25 @@ impl CompaniesRepositoryImpl {
         Self::lock_email_privacy(&mut tx, *team_id, true).await?;
         let company = sqlx::query!(
             r#"SELECT hidden, email_sync,
+                      (visibility = 'private') AS "is_private!",
                       EXISTS (SELECT 1 FROM crm_domains d
                               WHERE d.company_id = scoped.id AND LOWER(d.domain) = $3) AS "holds!"
-               FROM (SELECT id, team_id, hidden, email_sync FROM crm_companies WHERE id = $1 OFFSET 0) scoped
+               FROM (SELECT id, team_id, hidden, email_sync, visibility FROM crm_companies
+                     WHERE id = $1 AND (visibility = 'team' OR user_id = $4) OFFSET 0) scoped
                WHERE team_id = $2"#,
             company_id,
             team_id,
             domain,
+            actor,
         )
         .fetch_optional(&mut *tx)
         .await
         .map_err(|e| CrmError::StorageLayerError(e.into()))?
         .filter(|company| include_hidden || !company.hidden)
         .ok_or(CrmError::CompanyNotFoundForTeam)?;
+        if company.is_private {
+            Self::lock_private_records(&mut tx, *team_id, true).await?;
+        }
 
         // A domain added to a company whose sync is off is kept out of email
         // sync with the others, so it is checked as a new team block is:
@@ -103,7 +109,7 @@ impl CompaniesRepositoryImpl {
             email_sync: company.email_sync,
             holder,
         };
-        let edit = update.resolve(&current, editor)?;
+        let edit = update.resolve(&current, editor, actor)?;
         let outcome = match edit {
             CompanyDomainEdit::Unchanged => "unchanged",
             CompanyDomainEdit::Insert => "added",
@@ -188,13 +194,18 @@ impl CompaniesRepositoryImpl {
             Self::schedule_contribution_history(&mut tx, *team_id, None).await?;
         }
 
+        // Read inside the locked transaction so a concurrent flip to private
+        // cannot slip between commit and hydration.
+        let updated =
+            Self::read_company_in_tx(&mut tx, team_id, company_id, include_hidden, true, actor)
+                .await?
+                .ok_or(CrmError::CompanyNotFoundForTeam)?;
+
         tx.commit()
             .await
             .map_err(|e| CrmError::StorageLayerError(e.into()))?;
 
-        self.get_company_for_team(team_id, company_id, include_hidden, false)
-            .await?
-            .ok_or(CrmError::CompanyNotFoundForTeam)
+        Ok(updated)
     }
 
     /// The team's company other than `company_id` that tracks `domain`, named
@@ -210,6 +221,7 @@ impl CompaniesRepositoryImpl {
     ) -> Result<Option<CompanyDomainHolder>, CrmError> {
         let row = sqlx::query!(
             r#"SELECT c.id, c.hidden,
+                      CASE WHEN c.visibility = 'private' THEN c.user_id END AS "private_owner?",
                       COALESCE(c.custom_name, primary_domain.name, primary_domain.domain) AS name
                FROM (
                    SELECT company_id FROM crm_domains
@@ -217,7 +229,7 @@ impl CompaniesRepositoryImpl {
                    OFFSET 0
                ) d
                CROSS JOIN LATERAL (
-                   SELECT id, team_id, hidden, custom_name FROM crm_companies
+                   SELECT id, team_id, hidden, custom_name, visibility, user_id FROM crm_companies
                    WHERE id = d.company_id
                    OFFSET 0
                ) c
@@ -238,10 +250,18 @@ impl CompaniesRepositoryImpl {
         .await
         .map_err(|e| CrmError::StorageLayerError(e.into()))?;
 
-        Ok(row.map(|row| CompanyDomainHolder {
-            company_id: row.id,
-            name: row.name,
-            hidden: row.hidden,
-        }))
+        row.map(|row| {
+            Ok(CompanyDomainHolder {
+                company_id: row.id,
+                name: row.name,
+                hidden: row.hidden,
+                private_owner: row
+                    .private_owner
+                    .map(macro_user_id::user_id::MacroUserIdStr::try_from)
+                    .transpose()
+                    .map_err(|error| CrmError::StorageLayerError(error.into()))?,
+            })
+        })
+        .transpose()
     }
 }

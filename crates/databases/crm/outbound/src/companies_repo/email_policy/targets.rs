@@ -110,20 +110,29 @@ pub(super) async fn read_targets(
         r#"SELECT ct.id, (($3 OR (NOT ct.hidden AND NOT COALESCE(co.hidden,FALSE)))
                  AND EXISTS(SELECT 1 FROM crm_contact_emails WHERE contact_id=ct.id OFFSET 0)) AS "active!"
            FROM unnest($2::uuid[]) ids(id) CROSS JOIN LATERAL (
-               SELECT id,company_id,team_id,hidden FROM crm_contacts WHERE id=ids.id OFFSET 0
+               SELECT id,company_id,team_id,hidden,visibility,user_id FROM crm_contacts WHERE id=ids.id OFFSET 0
            ) ct LEFT JOIN LATERAL (
-               SELECT id,team_id,hidden FROM crm_companies WHERE id=ct.company_id OFFSET 0
+               SELECT id,team_id,hidden,visibility,user_id FROM crm_companies WHERE id=ct.company_id OFFSET 0
            ) co ON co.team_id=$1
-           WHERE ct.team_id=$1 AND (ct.company_id IS NULL OR co.id IS NOT NULL)
+           WHERE ct.team_id=$1
+             AND (ct.visibility='team' OR ct.user_id=$4)
+             AND (ct.company_id IS NULL OR (co.id IS NOT NULL AND (co.visibility='team' OR co.user_id=$4)))
              AND ($3 OR (NOT ct.hidden AND NOT COALESCE(co.hidden,FALSE)))"#,
-        team,&contacts,include_hidden
+        team,
+        &contacts,
+        include_hidden,
+        user
     ).fetch_all(&mut *conn).await.map_err(|e| CrmError::StorageLayerError(e.into()))?;
     let companies = sqlx::query!(
         r#"SELECT co.id,(($3 OR NOT co.hidden) AND EXISTS(SELECT 1 FROM crm_domains WHERE company_id=co.id OFFSET 0)) AS "active!"
            FROM unnest($2::uuid[]) ids(id) CROSS JOIN LATERAL (
-               SELECT id,team_id,hidden FROM crm_companies WHERE id=ids.id OFFSET 0
-           ) co WHERE co.team_id=$1 AND ($3 OR NOT co.hidden)"#,
-        team,&companies,include_hidden
+               SELECT id,team_id,hidden,visibility,user_id FROM crm_companies WHERE id=ids.id OFFSET 0
+           ) co WHERE co.team_id=$1 AND ($3 OR NOT co.hidden)
+             AND (co.visibility='team' OR co.user_id=$4)"#,
+        team,
+        &companies,
+        include_hidden,
+        user
     ).fetch_all(&mut *conn).await.map_err(|e| CrmError::StorageLayerError(e.into()))?;
     Ok(EmailRuleTargetFacts {
         threads,

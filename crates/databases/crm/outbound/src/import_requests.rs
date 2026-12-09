@@ -123,18 +123,26 @@ pub(crate) async fn read_for_update(
     stored.map(StoredReceipt::receipt).transpose()
 }
 
-/// What the import's member is now, read with a share lock held until the
-/// caller's transaction ends, so a membership removal or CRM access change
-/// waits for the write instead of slipping past its check. Taken after the
-/// write's domain and record locks: a shared member lock after a domain lock
-/// is allowed (only exclusive member locks may not follow one).
-pub(crate) async fn lock_member(
+/// A member's current team, CRM access, and archive privilege under a `FOR SHARE` lock.
+pub(crate) struct LockedMembership {
+    pub(crate) team_id: Uuid,
+    pub(crate) crm_allowed: bool,
+    pub(crate) archive_allowed: bool,
+}
+
+/// What the import's member is now (including archive role), read with a share
+/// lock held until the caller's transaction ends, so a membership removal, role
+/// demotion, or CRM access change waits for the write instead of slipping past
+/// its check.
+pub(crate) async fn lock_member_roles(
     executor: impl sqlx::PgExecutor<'_>,
     user_id: &str,
-) -> sqlx::Result<Vec<(Uuid, bool)>> {
+) -> sqlx::Result<Vec<LockedMembership>> {
     let rows = sqlx::query!(
         r#"
-        SELECT team_id, (crm_access OR team_role <> 'member') AS "allowed!"
+        SELECT team_id,
+               (crm_access OR team_role <> 'member') AS "crm_allowed!",
+               (team_role <> 'member') AS "archive_allowed!"
         FROM team_user
         WHERE user_id = $1
         FOR SHARE
@@ -145,7 +153,27 @@ pub(crate) async fn lock_member(
     .await?;
     Ok(rows
         .into_iter()
-        .map(|row| (row.team_id, row.allowed))
+        .map(|row| LockedMembership {
+            team_id: row.team_id,
+            crm_allowed: row.crm_allowed,
+            archive_allowed: row.archive_allowed,
+        })
+        .collect())
+}
+
+/// What the import's member is now, read with a share lock held until the
+/// caller's transaction ends, so a membership removal or CRM access change
+/// waits for the write instead of slipping past its check. Taken after the
+/// write's domain and record locks: a shared member lock after a domain lock
+/// is allowed (only exclusive member locks may not follow one).
+pub(crate) async fn lock_member(
+    executor: impl sqlx::PgExecutor<'_>,
+    user_id: &str,
+) -> sqlx::Result<Vec<(Uuid, bool)>> {
+    Ok(lock_member_roles(executor, user_id)
+        .await?
+        .into_iter()
+        .map(|row| (row.team_id, row.crm_allowed))
         .collect())
 }
 

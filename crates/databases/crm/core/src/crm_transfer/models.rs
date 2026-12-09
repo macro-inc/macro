@@ -130,8 +130,33 @@ pub enum Created {
     New(Uuid),
     /// The team already has it, where the viewer cannot see it.
     Exists,
-    /// The CRM refused it; the reason says why.
+    /// The CRM refused this creation attempt; the reason says why.
     Refused(String),
+    /// A lock wait timed out without creating the record.
+    Contended(String),
+    /// The CRM refused the company's domain itself; no row for this domain can
+    /// create a company in this import.
+    DomainRefused(String),
+}
+
+/// What atomically creating a contact alongside a missing company did.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ContactWithCompanyCreated {
+    /// The contact was created under the resolved or newly created company.
+    New {
+        /// The new contact's id.
+        contact_id: Uuid,
+        /// The company's id (for subsequent rows at the same domain).
+        company_id: Uuid,
+    },
+    /// The contact already exists where the viewer cannot see it; no company was created.
+    ContactExists,
+    /// The contact itself was refused without creating a company.
+    ContactRefused(String),
+    /// A lock wait timed out without creating either record.
+    Contended(String),
+    /// The domain itself cannot hold a new company for this viewer.
+    DomainRefused(String),
 }
 
 /// Why an import or export did not run.
@@ -205,10 +230,13 @@ pub trait TransferRecords: Send + Sync + 'static {
         phones: &[(Uuid, phone_number::PhoneNumber)],
     ) -> impl Future<Output = Result<u64, TransferError>> + Send;
 
-    /// Every company id the viewer's team CRM tracks, by each of its domains.
-    fn company_domains(
+    /// Resolve the requested domains to visible, non-archived company IDs in
+    /// the viewer's team. Invalid domains are omitted so row creation can
+    /// refuse them individually.
+    fn company_domains_for(
         &self,
         viewer: &Viewer,
+        domains: &[String],
     ) -> impl Future<Output = Result<std::collections::HashMap<String, Uuid>, TransferError>> + Send;
 
     /// Create a company named `name` for `domain`.
@@ -234,6 +262,16 @@ pub trait TransferRecords: Send + Sync + 'static {
         name: &str,
         email: &str,
     ) -> impl Future<Output = Result<Created, TransferError>> + Send;
+
+    /// Atomically resolve or create the company for `email`'s domain and
+    /// create the contact named `name` under it in one transaction, so a
+    /// refused contact reservation never leaves an orphan company behind.
+    fn create_contact_with_company(
+        &self,
+        viewer: &Viewer,
+        name: &str,
+        email: &str,
+    ) -> impl Future<Output = Result<ContactWithCompanyCreated, TransferError>> + Send;
 }
 
 /// Reads and saves CSV files in Macro, as the viewer.

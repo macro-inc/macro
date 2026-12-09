@@ -1,0 +1,42 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                SELECT\n                    input.domain                       AS \"domain!\",\n                    (c.id IS NOT NULL)                 AS \"exists!\",\n                    COALESCE(c.hidden, FALSE)          AS \"company_hidden!\",\n                    COALESCE(c.email_sync, FALSE)      AS \"email_sync!\"\n                FROM UNNEST($2::text[]) WITH ORDINALITY AS input(domain, ord)\n                LEFT JOIN LATERAL (\n                    SELECT company_id\n                    FROM crm_domains\n                    WHERE team_id = $1 AND LOWER(domain) = input.domain\n                    OFFSET 0\n                ) d ON TRUE\n                LEFT JOIN LATERAL (\n                    SELECT id, hidden, email_sync\n                    FROM crm_companies\n                    WHERE id = d.company_id\n                      AND team_id = $1\n                      AND (visibility = 'team' OR user_id = $3)\n                    OFFSET 0\n                ) c ON d.company_id IS NOT NULL\n                ORDER BY input.ord\n                ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "domain!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "exists!",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 2,
+        "name": "company_hidden!",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 3,
+        "name": "email_sync!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "TextArray",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "126dbf9049760be5707784505639f7a883ef164140ddd1585e3038ff15a1f49b"
+}

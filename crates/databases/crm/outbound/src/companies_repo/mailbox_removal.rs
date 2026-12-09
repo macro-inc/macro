@@ -335,6 +335,9 @@ struct RestorePlan {
     /// Domains of archived or sync-off companies coming back, which exclude
     /// their mail again.
     excluded_domains: Vec<String>,
+    /// Whether any restored company or contact (or its live parent company)
+    /// carries private ownership, requiring `lock_private_records` before write.
+    restores_private_records: bool,
 }
 
 impl CompaniesRepositoryImpl {
@@ -364,6 +367,7 @@ impl CompaniesRepositoryImpl {
                )
                SELECT r.record_id AS "id!",
                       COALESCE(NOT (r.snapshot->'company'->>'email_sync')::boolean, FALSE) AS "excludes!",
+                      (COALESCE(r.snapshot->'company'->>'visibility', 'team') = 'private') AS "is_private!",
                       ARRAY(SELECT d->>'domain' FROM jsonb_array_elements(r.snapshot->'domains') d) AS "domains!",
                       EXISTS (SELECT 1 FROM jsonb_array_elements(r.snapshot->'domains') d
                               JOIN crm_domains live
@@ -390,6 +394,19 @@ impl CompaniesRepositoryImpl {
             .collect();
         let people = sqlx::query!(
             r#"SELECT r.record_id AS "id!", r.company_id,
+                      (COALESCE(r.snapshot->'contact'->>'visibility', 'team') = 'private'
+                       OR EXISTS (
+                           SELECT 1 FROM crm_companies x
+                           WHERE x.team_id = $4
+                             AND x.visibility = 'private'
+                             AND (
+                                 x.id = (r.snapshot->'contact'->>'company_id')::uuid
+                                 OR x.id IN (
+                                     SELECT a.company_id FROM crm_company_aliases a
+                                     WHERE a.retired_id = (r.snapshot->'contact'->>'company_id')::uuid
+                                 )
+                             )
+                       )) AS "is_private!",
                       EXISTS (SELECT 1 FROM jsonb_array_elements(r.snapshot->'emails') e
                               JOIN crm_contact_emails held ON held.email = e->>'email'
                               JOIN crm_contacts live ON live.id = held.contact_id AND live.team_id = $4) AS "taken!"
@@ -416,6 +433,7 @@ impl CompaniesRepositoryImpl {
             skipped_companies,
             skipped_contacts: Vec::new(),
             excluded_domains,
+            restores_private_records: companies.iter().any(|c| !c.taken && c.is_private),
         };
         let skipped: HashSet<Uuid> = plan.skipped_companies.iter().copied().collect();
         for person in people {
@@ -425,10 +443,61 @@ impl CompaniesRepositoryImpl {
             if person.taken || company_skipped {
                 plan.skipped_contacts.push(person.id);
             } else {
+                plan.restores_private_records |= person.is_private;
                 plan.contacts.push(person.id);
             }
         }
         Ok(plan)
+    }
+
+    /// Whether `removal_id` contains any private company or contact snapshot
+    /// (or a contact filing under a currently private company), checked before
+    /// `plan_restore` so `crm-private-records:{team}` serializes conflict
+    /// planning with concurrent manual and CSV creations.
+    async fn removal_involves_private_records(
+        conn: &mut PgConnection,
+        team_id: Uuid,
+        removal_id: Uuid,
+    ) -> Result<bool, RemovalError> {
+        sqlx::query_scalar!(
+            r#"SELECT EXISTS (
+                   SELECT 1
+                   FROM crm_removed_records r
+                   WHERE r.removal_id = $1
+                     AND (
+                         (r.record_type = 'company'
+                          AND COALESCE(r.snapshot->'company'->>'visibility', 'team') = 'private')
+                         OR (r.record_type = 'contact'
+                             AND (
+                                 COALESCE(r.snapshot->'contact'->>'visibility', 'team') = 'private'
+                                 OR EXISTS (
+                                     SELECT 1
+                                     FROM (
+                                         SELECT (r.snapshot->'contact'->>'company_id')::uuid AS id
+                                         UNION ALL
+                                         SELECT a.company_id
+                                         FROM crm_company_aliases a
+                                         WHERE a.retired_id = (r.snapshot->'contact'->>'company_id')::uuid
+                                     ) target
+                                     CROSS JOIN LATERAL (
+                                         SELECT team_id, visibility
+                                         FROM crm_companies
+                                         WHERE id = target.id
+                                         OFFSET 0
+                                     ) x
+                                     WHERE target.id IS NOT NULL
+                                       AND x.team_id = $2
+                                       AND x.visibility = 'private'
+                                 )
+                             ))
+                     )
+               ) AS "involves!""#,
+            removal_id,
+            team_id,
+        )
+        .fetch_one(&mut *conn)
+        .await
+        .map_err(db)
     }
 
     /// Insert the planned records under their own ids, companies first.
@@ -441,10 +510,12 @@ impl CompaniesRepositoryImpl {
         sqlx::query!(
             r#"INSERT INTO crm_companies (id, team_id, email_sync, created_at, hidden, updated_at,
                                          first_interaction, last_interaction, custom_name, manually_created,
-                                         custom_logo_file_id, archive_preserves_email)
+                                         custom_logo_file_id, archive_preserves_email, visibility, user_id, created_by)
                SELECT c.id, $2, c.email_sync, c.created_at, c.hidden, now(),
                       c.first_interaction, c.last_interaction, c.custom_name, c.manually_created,
-                      c.custom_logo_file_id, COALESCE(c.archive_preserves_email, FALSE)
+                      c.custom_logo_file_id, COALESCE(c.archive_preserves_email, FALSE),
+                      COALESCE(c.visibility, 'team'), c.user_id,
+                      (SELECT u.id FROM "User" u WHERE u.id = c.created_by)
                FROM crm_removed_records r
                CROSS JOIN LATERAL jsonb_populate_record(NULL::crm_companies, r.snapshot->'company') c
                WHERE r.removal_id = $1 AND r.record_type = 'company' AND r.record_id = ANY($3)"#,
@@ -472,14 +543,17 @@ impl CompaniesRepositoryImpl {
         // company it was merged into since; without either, under none.
         sqlx::query!(
             r#"INSERT INTO crm_contacts (id, company_id, email, created_at, name, hidden, updated_at,
-                                        first_interaction, last_interaction, manually_created, team_id)
+                                        first_interaction, last_interaction, manually_created, team_id,
+                                        visibility, user_id, created_by)
                SELECT c.id,
                       COALESCE((SELECT x.id FROM crm_companies x WHERE x.id = c.company_id AND x.team_id = $2),
                                (SELECT x.id FROM crm_company_aliases a
                                 JOIN crm_companies x ON x.id = a.company_id AND x.team_id = $2
                                 WHERE a.retired_id = c.company_id)),
                       c.email, c.created_at, c.name, c.hidden, now(),
-                      c.first_interaction, c.last_interaction, c.manually_created, $2
+                      c.first_interaction, c.last_interaction, c.manually_created, $2,
+                      COALESCE(c.visibility, 'team'), c.user_id,
+                      (SELECT u.id FROM "User" u WHERE u.id = c.created_by)
                FROM crm_removed_records r
                CROSS JOIN LATERAL jsonb_populate_record(NULL::crm_contacts, r.snapshot->'contact') c
                WHERE r.removal_id = $1 AND r.record_type = 'contact' AND r.record_id = ANY($3)"#,
@@ -1025,7 +1099,29 @@ impl MailboxRemovalRepository for CompaniesRepositoryImpl {
             Some(_) => return Err(RemovalError::RemovalUnavailable),
             None => return Err(RemovalError::PermissionRequired),
         }
+        if Self::removal_involves_private_records(&mut tx, scope.team_id, removal_id).await? {
+            #[cfg(test)]
+            if let Some(gate) = &self.before_restore_private_lock {
+                gate.entered.notify_one();
+                gate.resume.notified().await;
+            }
+            Self::lock_private_records(&mut tx, scope.team_id, true)
+                .await
+                .map_err(super::lock_timeout_as_contended)?;
+        }
+        #[cfg(test)]
+        if let Some(gate) = &self.before_plan_restore {
+            gate.entered.notify_one();
+            gate.resume.notified().await;
+        }
         let plan = Self::plan_restore(&mut tx, scope.team_id, removal_id, records).await?;
+        if plan.restores_private_records {
+            // Defensive assertion: `removal_involves_private_records` already
+            // acquired the exclusive private-records lock before planning.
+            Self::lock_private_records(&mut tx, scope.team_id, true)
+                .await
+                .map_err(super::lock_timeout_as_contended)?;
+        }
         if !plan.excluded_domains.is_empty() {
             Self::guard_team_domain_exclusions(&mut tx, scope.team_id, &plan.excluded_domains)
                 .await?;

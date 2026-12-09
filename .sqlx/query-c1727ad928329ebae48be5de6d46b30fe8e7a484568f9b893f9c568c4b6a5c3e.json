@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                SELECT LOWER(d.domain) AS \"domain!\", d.company_id\n                FROM UNNEST($2::text[]) AS req(domain)\n                CROSS JOIN LATERAL (\n                    SELECT company_id, domain\n                    FROM crm_domains\n                    WHERE team_id = $1 AND LOWER(domain) = req.domain\n                    OFFSET 0\n                ) d\n                CROSS JOIN LATERAL (\n                    SELECT team_id, hidden, visibility, user_id\n                    FROM crm_companies\n                    WHERE id = d.company_id\n                    OFFSET 0\n                ) c\n                WHERE c.team_id = $1\n                  AND c.hidden = FALSE\n                  AND (c.visibility = 'team' OR c.user_id = $3)\n                ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "domain!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "company_id",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "TextArray",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null,
+      false
+    ]
+  },
+  "hash": "c1727ad928329ebae48be5de6d46b30fe8e7a484568f9b893f9c568c4b6a5c3e"
+}

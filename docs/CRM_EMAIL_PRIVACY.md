@@ -442,6 +442,12 @@ company cannot publish an independently private person.
 Single-record, batch and import access checks enforce private ownership before
 archive role privileges. Admins and team owners have no private-record exception.
 CRM membership and viewing access remain required even for the private owner.
+REST record previews apply those same checks to merged survivors and omit every
+field of inaccessible records, including the domain used for company logos.
+Pipeline record names require private ownership and effective CRM access for
+private records or private parents. Their existing exception for naming Team
+records without CRM viewing access remains. GraphQL previews and persisted
+cache retirement are separate readers that must be protected before authoring.
 The visibility domain service reads current membership, ownership and contribution
 source facts from the primary. Creator attribution or sole contribution supplies
 eligibility; another person's retained contribution or privately owned child vetoes
@@ -449,21 +455,101 @@ it, including mail contributed by a former team member. A legacy record with nei
 eligible owner. Contributor provenance remains relevant after consent withdrawal
 while the source rows remain on the record.
 
+Manual company/person creation and imports record the authenticated member as creator;
+shared-mail and unknown internal authors remain unattributed. Creation and domain
+edits disclose only that a domain is kept private when its holder belongs to
+another member, including to admins and team owners. The private owner retains
+the ordinary duplicate-domain response. Replaying a company creation by ID
+cannot retrieve another member's private record. Person creation also checks its
+private parent before replaying an ID. Both team-level and company-scoped person
+creation refuse another member's private company domain (even if the team blocks
+mail from that domain) and refuse any email held as a primary or further address
+by another member's private contact or private company's contact, never falling
+back to a Team-visible person. An authorized private owner adding a person at
+their own active private company's blocked domain keeps the private parent
+without changing mail blocking; an archived private company is refused
+explicitly. Actorless internal unfiled-contact filing skips private company
+domains rather than counting them as retryable failures. A company created
+implicitly by a manual person receives that same creator attribution. Natural-key
+lookups and CRM email-scope prechecks apply contact and parent ownership before
+returning data, status flags, or ambiguous-match errors. Contact email and parent
+reassignment edits enforce the same private-domain, private-address, and
+destination-company ownership checks as manual creation, and CSV phone imports
+append only to contacts visible to the importing member. Manual and CSV creations
+coordinate private-record reservations on a dedicated `crm-private-records:{team}`
+advisory lock (never waiting on `crm-email:{team}` holders such as Team Trash
+restores, mailbox teardowns, merges, or policy edits when no private-record
+mutation is in flight) and return a retryable contention error rather than a
+server error if a private-record lock wait exceeds five seconds. Every writer
+that introduces private records onto a team (Trash restores containing private
+snapshots today, and future private creation or Team-to-Private transitions)
+must acquire exclusive `crm-email:{team}` before exclusive
+`crm-private-records:{team}` so readers and contact updates that hold
+`crm-email:{team}` across both the `team_has_private_records` probe and
+transaction commit can rely on a `false` probe remaining valid until commit.
+Unlocked preflight reads (such as `population_interactions` before population
+takes `crm-email:{team}`) do not receive that cross-statement guarantee;
+population revalidates under shared `crm-email:{team}` before committing
+records. CSV imports
+resolve only the requested domains in batched, ownership-filtered lookups rather
+than preloading the whole team's domain map; contact imports match already-visible
+contacts by email first, while new creations hitting invalid, private-domain,
+private-address, or contended conflicts are refused per row without aborting
+unrelated rows, caching name-validation refusals against the domain, or stacking
+lock waits across repeated rows of one contended domain. Selective contribution
+policy previews and rule-target validation enforce private-record ownership on
+company and contact rule targets, omit threads vetoed by private participants
+from current and proposed counts, and count a private-record veto as `denied`
+only when the previewing mailbox owner owns the private record causing it.
+
+Sharing-rules previews keep their counts accurate rather than inflating proposed
+totals to disguise threads withheld by another member's private participant. A
+thread that matches a draft sharing rule without entering the preview count can
+therefore hint that another member keeps one of its participants private. That
+narrow signal is accepted by design: natural-key lookups, prechecks, and error
+responses remain uniform elsewhere, saving the rule and observing which threads
+contribute to the team CRM exposes essentially the same aggregate behavior, and
+neither the UI nor customer documentation displays any notice about private
+participant omissions.
+
 This is a staged foundation, not an available privacy control. The server's
 authoring boundary always refuses changes, even with `enable-crm-private-records`
 enabled; no transport mutation or storage mutation port is exposed. The remote
 flag has no local/dev default. Keep authoring closed until the remaining list,
-search, reference, feed, notification, realtime, cache, mail and membership-leave
-paths are complete. Creator attribution on new writes and the Team/Private UI
-ship with that completed flow. The eventual mail rule withholds the whole thread
-when any participant belongs to a private record, across every member's CRM copy;
-ordinary ownership of one's mailbox remains independent.
+search, reference, feed, notification, realtime, cache and membership-leave
+paths are complete. The Team/Private UI ships with that completed flow.
+
+Mail eligibility withholds the whole thread when any sender or recipient belongs
+to a private record, across every member's CRM copy. This includes draft
+participants, further contact addresses, people inheriting their company's
+privacy, and previously unseen addresses at a private company domain or its
+subdomains. It applies to both contribution modes and every team role, including
+the private owner. Ordinary mailbox access and stored mail remain unchanged.
+Population uses the same veto before writing records or contribution sources; a
+private company keeps its unique domain reservation. A snapshot-scoped, ordered
+partial-index presence probe (`crm_email_team_has_private_records`) skips the
+veto for teams with no private records; it never trusts the client flag. Keep
+the pure-read private-mail SQL helpers `PARALLEL SAFE` so PostgreSQL preserves
+parallel scans on the no-private path, hold population's privacy lock through
+its gated scan and commit, and keep scoped alias probes using runtime addresses,
+equal range bounds, and explicit ordering so plans stay index-backed under stale
+statistics. High-volume histories with private co-participants still need
+bounded eligibility work before private authoring can be enabled; the population
+statement timeout remains 15 seconds. If a single-thread CRM access check hits
+its 15-second statement timeout, only the CRM grant is denied; share-link,
+direct, and project grants resolved in parallel still stand. Mailbox cleanup retains
+private records and the people of private companies. Trash restore preserves
+stored visibility and ownership; older snapshots default to Team. Deleted creator
+attribution restores as unknown, while a missing private owner fails the restore
+transaction rather than publishing the records.
 
 Alias storage is prepared separately: `crm_contact_emails.team_id` is derived
 from its contact on every insert/update, backfilled in committed 1,000-row pages,
 and checked for completeness before its scoped address index is built. This
-schema deployment changes no service reads. Private-mail readers switch to the
-team-scoped lookup only after the backfill has deployed and been verified.
+schema deployment changes no service reads. Private-mail readers require that
+backfill and its index to have deployed and been verified before their service
+release. They resolve aliases through `(team_id, email, contact_id)` rather than
+scanning the same address across other teams.
 
 ### Multi-inbox and shared-inbox schema foundation
 

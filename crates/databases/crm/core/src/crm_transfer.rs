@@ -13,7 +13,7 @@ mod records;
 #[cfg(test)]
 mod test;
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use databases_core::models::Viewer;
@@ -35,13 +35,17 @@ use super::{
 };
 
 pub use models::{
-    CompanyImportOutcome, Created, CsvFile, CsvFiles, CsvInput, PipelineCsv, PipelineDestination,
-    PipelineExport, PipelineImportOutcome, SkippedRecord, TransferError, TransferRecords,
+    CompanyImportOutcome, ContactWithCompanyCreated, Created, CsvFile, CsvFiles, CsvInput,
+    PipelineCsv, PipelineDestination, PipelineExport, PipelineImportOutcome, SkippedRecord,
+    TransferError, TransferRecords,
 };
 pub use records::CrmTransferRecords;
 
 /// Records created at once; enough for thousands of rows, gentle on the CRM.
 const CONCURRENCY: usize = 4;
+/// Maximum lock-wait attempts for one domain during a contact import pass, so
+/// repeated rows at a contended domain never stack five-second waits.
+const MAX_DOMAIN_CONTENTION_ATTEMPTS: usize = 1;
 /// Entries written per pipeline write.
 const BATCH: usize = 500;
 /// A record's id and whether the import created it, or why it has none.
@@ -119,6 +123,24 @@ async fn bounded<F: Future>(futures: Vec<F>) -> Vec<F::Output> {
 /// The domain of an email address.
 fn email_domain(email: &str) -> Option<&str> {
     email.split_once('@').map(|(_, domain)| domain)
+}
+
+/// Distinct domains an import will resolve against the team's companies.
+fn requested_domains(record_type: PipelineRecordType, rows: &[RecordRow]) -> Vec<String> {
+    let mut seen = HashSet::new();
+    let mut domains = Vec::new();
+    for row in rows {
+        let domain = match record_type {
+            PipelineRecordType::Company => Some(row.key.as_str()),
+            PipelineRecordType::Contact => email_domain(&row.key),
+        };
+        if let Some(domain) = domain
+            && seen.insert(domain)
+        {
+            domains.push(domain.to_owned());
+        }
+    }
+    domains
 }
 
 /// What an import resolves its rows to; a generic pipeline tracks nothing.
@@ -265,6 +287,9 @@ where
     }
 
     /// The company for `domain`, created as `name` when the team lacks it.
+    /// Caches resolved company IDs and refusals that apply to `domain` itself,
+    /// while keeping company-name validation and transient contention specific
+    /// to the attempt so a later row can retry with a valid name.
     async fn company(
         &self,
         viewer: &Viewer,
@@ -272,19 +297,23 @@ where
         name: &str,
         domain: &str,
     ) -> Result<Found, TransferError> {
-        if let Some(id) = domains.get(domain) {
-            return Ok(Ok((id, false)));
+        if let Some(outcome) = domains.get(domain) {
+            return Ok(outcome.map(|id| (id, false)));
         }
         Ok(
             match self.records.create_company(viewer, name, domain).await? {
                 Created::New(id) => {
-                    domains.insert(domain, id);
+                    domains.insert_id(domain, id);
                     Ok((id, true))
                 }
                 Created::Exists => {
-                    Err("the team already tracks this domain on a hidden company".into())
+                    Err("the team already tracks this domain on a hidden company".to_owned())
                 }
-                Created::Refused(reason) => Err(reason),
+                Created::DomainRefused(reason) => {
+                    domains.insert_refusal(domain, reason.clone());
+                    Err(reason)
+                }
+                Created::Refused(reason) | Created::Contended(reason) => Err(reason),
             },
         )
     }
@@ -343,8 +372,10 @@ where
     }
 
     /// Each row's contact: found by email, or created under its domain's
-    /// company. Missing companies are created first, once per domain, so
-    /// contacts at one new domain share it.
+    /// company. Rows at an untracked domain serialize per domain and create
+    /// the missing company and contact in one repository transaction, so a
+    /// refused contact reservation leaves neither record behind and later rows
+    /// at that domain reuse the company.
     async fn contacts(
         &self,
         viewer: &Viewer,
@@ -357,11 +388,12 @@ where
                 .collect(),
         )
         .await;
-        let mut lookups = Vec::new();
+        let mut unresolved = Vec::new();
         let mut found = Vec::new();
         for (row, result) in results {
             match result {
-                Ok(id) => lookups.push((row, id)),
+                Ok(Some(id)) => found.push((row.key.clone(), Ok((id, false)))),
+                Ok(None) => unresolved.push(row),
                 Err(TransferError::Crm(CrmError::InvalidRequest(reason))) => {
                     // A refused lookup must never fall through to record creation.
                     found.push((row.key.clone(), Err(reason)));
@@ -370,68 +402,99 @@ where
             }
         }
 
-        let mut new_domains: Vec<String> = lookups
-            .iter()
-            .filter(|(_, id)| id.is_none())
-            .filter_map(|(row, _)| email_domain(&row.key).map(str::to_owned))
-            .filter(|domain| domains.get(domain).is_none())
-            .collect::<HashSet<_>>()
-            .into_iter()
-            .collect();
-        new_domains.sort();
-        let mut refused = HashMap::new();
-        for result in bounded(
-            new_domains
-                .iter()
-                .map(|domain| async move {
-                    let found = self.company(viewer, domains, domain, domain).await?;
-                    Ok::<_, TransferError>((domain.clone(), found.err()))
-                })
-                .collect(),
-        )
-        .await
-        {
-            if let (domain, Some(reason)) = result? {
-                refused.insert(domain, reason);
-            }
+        let mut by_domain: BTreeMap<String, Vec<&RecordRow>> = BTreeMap::new();
+        for row in unresolved {
+            let domain = email_domain(&row.key).unwrap_or_default().to_owned();
+            by_domain.entry(domain).or_default().push(row);
         }
 
-        let refused = &refused;
-        let resolved = bounded(
-            lookups
-                .iter()
-                .map(|&(row, existing)| async move {
-                    if let Some(id) = existing {
-                        return Ok((row.key.clone(), Ok((id, false))));
+        let groups = bounded(
+            by_domain
+                .into_iter()
+                .map(|(domain, group_rows)| async move {
+                    let mut group_found = Vec::with_capacity(group_rows.len());
+                    let mut contention_attempts = 0usize;
+                    let mut contended_reason: Option<String> = None;
+                    for row in group_rows {
+                        let outcome = match domains.get(&domain) {
+                            Some(Ok(company)) => {
+                                if let Some(reason) = &contended_reason {
+                                    Err(reason.clone())
+                                } else {
+                                    match self
+                                        .records
+                                        .create_contact(viewer, company, &row.name, &row.key)
+                                        .await?
+                                    {
+                                        Created::New(id) => Ok((id, true)),
+                                        Created::Exists => {
+                                            Err("the contact exists where the user cannot see it"
+                                                .into())
+                                        }
+                                        Created::Contended(reason) => {
+                                            contention_attempts += 1;
+                                            if contention_attempts >= MAX_DOMAIN_CONTENTION_ATTEMPTS
+                                            {
+                                                contended_reason = Some(reason.clone());
+                                            }
+                                            Err(reason)
+                                        }
+                                        Created::Refused(reason)
+                                        | Created::DomainRefused(reason) => Err(reason),
+                                    }
+                                }
+                            }
+                            Some(Err(reason)) => {
+                                Err(format!("its company could not be added: {reason}"))
+                            }
+                            None => {
+                                if let Some(reason) = &contended_reason {
+                                    Err(reason.clone())
+                                } else {
+                                    match self
+                                        .records
+                                        .create_contact_with_company(viewer, &row.name, &row.key)
+                                        .await?
+                                    {
+                                        ContactWithCompanyCreated::New {
+                                            contact_id,
+                                            company_id,
+                                        } => {
+                                            domains.insert_id(&domain, company_id);
+                                            Ok((contact_id, true))
+                                        }
+                                        ContactWithCompanyCreated::ContactExists => {
+                                            Err("the contact exists where the user cannot see it"
+                                                .into())
+                                        }
+                                        ContactWithCompanyCreated::ContactRefused(reason) => {
+                                            Err(reason)
+                                        }
+                                        ContactWithCompanyCreated::Contended(reason) => {
+                                            contention_attempts += 1;
+                                            if contention_attempts >= MAX_DOMAIN_CONTENTION_ATTEMPTS
+                                            {
+                                                contended_reason = Some(reason.clone());
+                                            }
+                                            Err(reason)
+                                        }
+                                        ContactWithCompanyCreated::DomainRefused(reason) => {
+                                            domains.insert_refusal(&domain, reason.clone());
+                                            Err(format!("its company could not be added: {reason}"))
+                                        }
+                                    }
+                                }
+                            }
+                        };
+                        group_found.push((row.key.clone(), outcome));
                     }
-                    let domain = email_domain(&row.key).unwrap_or_default();
-                    let Some(company) = domains.get(domain) else {
-                        let reason = refused
-                            .get(domain)
-                            .map_or("it could not be created", String::as_str);
-                        return Ok((
-                            row.key.clone(),
-                            Err(format!("its company could not be added: {reason}")),
-                        ));
-                    };
-                    let found = match self
-                        .records
-                        .create_contact(viewer, company, &row.name, &row.key)
-                        .await?
-                    {
-                        Created::New(id) => Ok((id, true)),
-                        Created::Exists => {
-                            Err("the contact exists where the user cannot see it".into())
-                        }
-                        Created::Refused(reason) => Err(reason),
-                    };
-                    Ok::<_, TransferError>((row.key.clone(), found))
+                    Ok::<_, TransferError>(group_found)
                 })
                 .collect(),
         )
         .await;
-        for result in resolved {
-            found.push(result?);
+        for group in groups {
+            found.extend(group?);
         }
         Ok(found)
     }
@@ -652,7 +715,9 @@ where
             ));
         }
         tracing::info!(rows = parsed.rows.len(), "importing companies");
-        let domains = SharedDomains::new(self.records.company_domains(viewer).await?);
+        let requested = requested_domains(PipelineRecordType::Company, &parsed.rows);
+        let domains =
+            SharedDomains::new(self.records.company_domains_for(viewer, &requested).await?);
         let companies = unique_companies(&parsed.rows);
         let results = self.companies(viewer, &companies, &domains).await?;
         let mut created = 0;
@@ -747,7 +812,9 @@ where
             ));
         }
         tracing::info!(rows = parsed.rows.len(), "importing pipeline entries");
-        let domains = SharedDomains::new(self.records.company_domains(viewer).await?);
+        let requested = requested_domains(record_type, &parsed.rows);
+        let domains =
+            SharedDomains::new(self.records.company_domains_for(viewer, &requested).await?);
         let mut outcome = self
             .fill(
                 viewer,
@@ -842,27 +909,37 @@ where
     }
 }
 
-/// Company ids by domain, shared by the concurrent creations of one import
-/// so a company created for one row is found by the rows after it.
-struct SharedDomains(Mutex<HashMap<String, Uuid>>);
+/// Company resolutions by domain, shared across the concurrent creations and
+/// passes of one import so a created company is reused and a domain-level
+/// refusal is never retried in the pipeline pass.
+struct SharedDomains(Mutex<HashMap<String, Result<Uuid, String>>>);
 
 impl SharedDomains {
     fn new(domains: HashMap<String, Uuid>) -> Self {
-        Self(Mutex::new(domains))
+        Self(Mutex::new(
+            domains.into_iter().map(|(k, v)| (k, Ok(v))).collect(),
+        ))
     }
 
-    fn get(&self, domain: &str) -> Option<Uuid> {
+    fn get(&self, domain: &str) -> Option<Result<Uuid, String>> {
         self.0
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .get(domain)
-            .copied()
+            .cloned()
     }
 
-    fn insert(&self, domain: &str, id: Uuid) {
+    fn insert_id(&self, domain: &str, id: Uuid) {
         self.0
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .insert(domain.to_owned(), id);
+            .insert(domain.to_owned(), Ok(id));
+    }
+
+    fn insert_refusal(&self, domain: &str, reason: String) {
+        self.0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(domain.to_owned(), Err(reason));
     }
 }

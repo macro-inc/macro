@@ -195,6 +195,24 @@ from any section; the row leaves Archived and returns to ordinary lists and Cmd-
 an archived company require that company to be restored first. There is no permanent
 explanatory banner or recovery UI inside Cmd-K.
 
+Manual company and person creation records the authenticated creator. Across
+both team-level and company-scoped person creation, an email at another
+member's private company domain is refused without revealing the company's
+identity (including when mail from that domain is blocked), and an email held
+as a primary or further address by another member's private person or a person
+of their private company is refused without identifying the holder. The private
+owner may still add a person at their own active private company (keeping the
+private parent even when that domain's mail is blocked); an archived private
+company is refused explicitly instead of creating a Team-visible unfiled
+person. Replaying a person creation cannot bypass its own or its parent
+company's private ownership. Email and domain lookups return no inaccessible
+record, including to admins and team owners. CSV imports resolve requested
+domains in batched ownership-filtered lookups; contact imports match existing
+visible contacts by email first, and new company or contact creations that hit
+invalid, private-domain, private-address, or contended conflicts are skipped
+per row without stopping unrelated rows. Private authoring remains unavailable
+during the staged rollout.
+
 Verify company domain validation by creating a company with an allowed business
 domain, then adding a contact whose email matches it. Personal email provider
 domains must still be rejected as company domains.
@@ -437,6 +455,8 @@ company instead of a company of their own; the company keeps its name and
 primary domain, and contacts already filed elsewhere stay where they are.
 Personal email providers are refused, and so is a domain another company of the
 team has: the message names that company, or says an archived company has it.
+The staged private-record checks instead report that a teammate keeps the domain
+private, without the company's name or ID, even to admins and team owners.
 Each domain row has **Remove** (on hover or focus on desktop, always on touch).
 Removing deletes no contact or mail; new mail
 from the domain is then filed as before it was added. The domain the company is
@@ -1325,7 +1345,15 @@ name on desktop and phone (agents and the SDK also get its domain or email):
 pipeline, only the records its rows reference, of a team the viewer belongs
 to, and never an archived company or hidden contact for a member. Clicking
 one opens the record's access-denied state; opening records still requires
-CRM access. Add deal, Add contact, the board's add-to-column action and the
+CRM access. This naming exception applies to Team records. The staged private
+record checks require current CRM access and check contact and parent-company
+ownership separately: a private company or standalone private person requires
+that record's owner, a Team person under a private company (which may have no
+contact owner) is named for the private company's owner, and a private person
+under a private company requires ownership of both; admins and team owners
+cannot bypass them. Private record authoring remains unavailable during this
+staged rollout.
+Add deal, Add contact, the board's add-to-column action and the
 CRM import under **Settings > Integrations** are hidden only on a proven
 denial, and the server refuses those writes. Text previously copied into a
 pipeline cell remains visible as pipeline content.

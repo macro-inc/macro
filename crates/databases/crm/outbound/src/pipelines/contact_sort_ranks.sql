@@ -25,7 +25,7 @@ WITH named AS (
         OFFSET 0
     ) ct
     JOIN (
-        SELECT team_id, team_role
+        SELECT team_id, team_role, crm_access
         FROM team_user
         WHERE user_id = $1
         OFFSET 0
@@ -40,6 +40,10 @@ WITH named AS (
     WHERE (NOT (ct.hidden OR co.hidden IS TRUE) OR member.team_role <> 'member')
       AND (ct.visibility = 'team' OR ct.user_id = $1)
       AND (co.id IS NULL OR co.visibility = 'team' OR co.user_id = $1)
+      AND (
+          (ct.visibility = 'team' AND (co.id IS NULL OR co.visibility = 'team'))
+          OR member.crm_access OR member.team_role <> 'member'
+      )
 )
 SELECT
     id AS "id!",

@@ -727,7 +727,7 @@ async fn company_less_capture_rechecks_consent_and_eligible_message_direction(
         || repo.populate_unfiled_contact(&team, &link, "gmail.com", address, Some("Person"));
     deliver().await?;
     assert!(
-        repo.get_contact_by_email_for_team(&team, address, false)
+        repo.get_contact_by_email_for_team(&team, address, false, None)
             .await?
             .is_none()
     );
@@ -735,14 +735,14 @@ async fn company_less_capture_rechecks_consent_and_eligible_message_direction(
     // A population cannot promote a received-only interaction.
     deliver().await?;
     assert!(
-        repo.get_contact_by_email_for_team(&team, address, false)
+        repo.get_contact_by_email_for_team(&team, address, false, None)
             .await?
             .is_none()
     );
     insert_interaction(&pool, link, address, received, true).await?;
     deliver().await?;
     let contact = repo
-        .get_contact_by_email_for_team(&team, address, false)
+        .get_contact_by_email_for_team(&team, address, false, None)
         .await?
         .expect("consented sent email creates a person");
     assert_eq!(contact.company_id, None);
@@ -758,7 +758,7 @@ async fn company_less_capture_rechecks_consent_and_eligible_message_direction(
     .await?;
     deliver().await?;
     assert_eq!(
-        repo.get_contact_by_email_for_team(&team, address, false)
+        repo.get_contact_by_email_for_team(&team, address, false, None)
             .await?
             .unwrap()
             .id,
@@ -1248,4 +1248,23 @@ async fn rehomed_mailbox_consent_claims_link_for_new_owner_without_reenabling_pr
     .await?;
     assert_eq!(outbox_owners, vec![new_owner.to_string()]);
     Ok(())
+}
+
+#[test]
+fn lock_private_records_doc_requires_exclusive_email_privacy_lock_first() {
+    let source = include_str!("../email_privacy.rs");
+    let (_, after) = source
+        .split_once("/// Manual and CSV record creations take a shared lock;")
+        .expect("lock_private_records doc comment must exist");
+    let (doc_block, _) = after
+        .split_once("pub(crate) async fn lock_private_records")
+        .expect("lock_private_records fn signature must follow doc block");
+    assert!(
+        doc_block.contains("MUST acquire exclusive [`Self::lock_email_privacy`]"),
+        "doc block must require exclusive lock_email_privacy before lock_private_records: {doc_block}"
+    );
+    assert!(
+        !doc_block.contains("whenever both are taken"),
+        "doc block must not permit introducing private records without lock_email_privacy: {doc_block}"
+    );
 }

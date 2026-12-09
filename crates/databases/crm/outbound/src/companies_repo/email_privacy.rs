@@ -215,6 +215,61 @@ impl CompaniesRepositoryImpl {
         Ok(())
     }
 
+    /// Manual and CSV record creations take a shared lock; operations that
+    /// introduce private records or mutate a private record's domain/address
+    /// reservations take the exclusive lock before domain and row locks.
+    ///
+    /// Every writer that introduces private records onto a team (Trash restore
+    /// today, and future private creation or Team-to-Private visibility flips)
+    /// MUST acquire exclusive [`Self::lock_email_privacy`] (`crm-email:{team}`)
+    /// first and then exclusive [`Self::lock_private_records`]
+    /// (`crm-private-records:{team}`): callers that hold `crm-email:{team}`
+    /// across both `team_has_private_records` and transaction commit (such as
+    /// `contact_update` and locked population writes) rely on that lock to keep
+    /// a `false` probe valid through commit, while unlocked preflight reads
+    /// revalidate under `crm-email:{team}` before writing. Team Trash restores,
+    /// mailbox teardowns, merges, and email-policy edits never take
+    /// `crm-private-records:{team}` when no private records are involved, so
+    /// creations never queue behind `crm-email:{team}` holders when private
+    /// records are off.
+    pub(crate) async fn lock_private_records(
+        conn: &mut PgConnection,
+        team: Uuid,
+        exclusive: bool,
+    ) -> Result<(), CrmError> {
+        let key = format!("crm-private-records:{team}");
+        if exclusive {
+            sqlx::query!("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", key)
+                .execute(conn)
+                .await
+        } else {
+            sqlx::query!(
+                "SELECT pg_advisory_xact_lock_shared(hashtextextended($1, 0))",
+                key
+            )
+            .execute(conn)
+            .await
+        }
+        .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+        Ok(())
+    }
+
+    /// Partial-index presence probe (`crm_companies_private_team_record_idx`
+    /// and `crm_contacts_private_team_record_idx`) checking whether `team`
+    /// holds any private company or contact.
+    pub(crate) async fn team_has_private_records(
+        conn: &mut PgConnection,
+        team: Uuid,
+    ) -> Result<bool, CrmError> {
+        sqlx::query_scalar!(
+            r#"SELECT crm_email_team_has_private_records($1) AS "has!""#,
+            team,
+        )
+        .fetch_one(conn)
+        .await
+        .map_err(|e| CrmError::StorageLayerError(e.into()))
+    }
+
     /// Whether the mailbox may contribute this address at all: a live primary
     /// mailbox, current membership, consent (in a queued worker's exact
     /// generation) and an unblocked domain. It reads no message history.

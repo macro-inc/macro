@@ -242,6 +242,15 @@ struct Records {
     contacts: HashMap<String, Uuid>,
     ambiguous_contacts: HashSet<String>,
     unavailable_contacts: HashSet<String>,
+    reserved_contacts: HashSet<String>,
+    private_domains: HashSet<String>,
+    contended_domains: Mutex<HashSet<String>>,
+    persistent_contended_domains: HashSet<String>,
+    company_attempts: Mutex<HashMap<String, usize>>,
+    contact_attempts: Mutex<HashMap<String, usize>>,
+    atomic_attempts: Mutex<HashMap<String, usize>>,
+    transient_hidden_domains: Mutex<HashSet<String>>,
+    domain_batches: Mutex<Vec<Vec<String>>>,
     companies_created: Mutex<Vec<String>>,
     contacts_created: Mutex<Vec<(Uuid, String)>>,
     phones: Mutex<Vec<(Uuid, phone_number::PhoneNumber)>>,
@@ -262,18 +271,51 @@ impl TransferRecords for Records {
         Ok(phones.len() as u64)
     }
 
-    async fn company_domains(&self, _: &Viewer) -> Result<HashMap<String, Uuid>, TransferError> {
-        Ok(self.domains.clone())
+    async fn company_domains_for(
+        &self,
+        _: &Viewer,
+        domains: &[String],
+    ) -> Result<HashMap<String, Uuid>, TransferError> {
+        self.domain_batches.lock().unwrap().push(domains.to_vec());
+        Ok(domains
+            .iter()
+            .filter_map(|domain| self.domains.get(domain).map(|id| (domain.clone(), *id)))
+            .collect())
     }
 
     async fn create_company(
         &self,
         _: &Viewer,
-        _: &str,
+        name: &str,
         domain: &str,
     ) -> Result<Created, TransferError> {
+        *self
+            .company_attempts
+            .lock()
+            .unwrap()
+            .entry(domain.to_owned())
+            .or_default() += 1;
+        if let Err(CrmError::InvalidRequest(reason)) = crate::service::validate_display_name(name) {
+            return Ok(Created::Refused(reason));
+        }
+        if self.private_domains.contains(domain) {
+            return Ok(Created::DomainRefused(
+                CrmError::CompanyDomainPrivate.to_string(),
+            ));
+        }
+        if self.persistent_contended_domains.contains(domain)
+            || self.contended_domains.lock().unwrap().remove(domain)
+        {
+            return Ok(Created::Contended(CrmError::Contended.to_string()));
+        }
+        if self.transient_hidden_domains.lock().unwrap().remove(domain) {
+            return Ok(Created::Exists);
+        }
+        if domain.len() > 253 {
+            return Ok(Created::DomainRefused("domain is too long".into()));
+        }
         if domain == "gmail.com" {
-            return Ok(Created::Refused(
+            return Ok(Created::DomainRefused(
                 "gmail.com is a personal email domain".into(),
             ));
         }
@@ -305,9 +347,27 @@ impl TransferRecords for Records {
         &self,
         _: &Viewer,
         company: Uuid,
-        _: &str,
+        name: &str,
         email: &str,
     ) -> Result<Created, TransferError> {
+        let domain = email_domain(email).unwrap_or_default();
+        *self
+            .contact_attempts
+            .lock()
+            .unwrap()
+            .entry(domain.to_owned())
+            .or_default() += 1;
+        if self.persistent_contended_domains.contains(domain)
+            || self.contended_domains.lock().unwrap().remove(domain)
+        {
+            return Ok(Created::Contended(CrmError::Contended.to_string()));
+        }
+        if let Err(CrmError::InvalidRequest(reason)) = crate::service::validate_display_name(name) {
+            return Ok(Created::Refused(reason));
+        }
+        if self.reserved_contacts.contains(email) {
+            return Ok(Created::Exists);
+        }
         self.contacts_created
             .lock()
             .unwrap()
@@ -316,6 +376,64 @@ impl TransferRecords for Records {
             &Uuid::NAMESPACE_OID,
             email.as_bytes(),
         )))
+    }
+
+    async fn create_contact_with_company(
+        &self,
+        viewer: &Viewer,
+        name: &str,
+        email: &str,
+    ) -> Result<ContactWithCompanyCreated, TransferError> {
+        let domain = email_domain(email).unwrap_or_default();
+        *self
+            .atomic_attempts
+            .lock()
+            .unwrap()
+            .entry(domain.to_owned())
+            .or_default() += 1;
+        if self.private_domains.contains(domain) {
+            return Ok(ContactWithCompanyCreated::DomainRefused(
+                CrmError::CompanyDomainPrivate.to_string(),
+            ));
+        }
+        if self.persistent_contended_domains.contains(domain)
+            || self.contended_domains.lock().unwrap().remove(domain)
+        {
+            return Ok(ContactWithCompanyCreated::Contended(
+                CrmError::Contended.to_string(),
+            ));
+        }
+        if let Err(CrmError::InvalidRequest(reason)) = crate::service::validate_display_name(name) {
+            return Ok(ContactWithCompanyCreated::ContactRefused(reason));
+        }
+        if self.reserved_contacts.contains(email) {
+            return Ok(ContactWithCompanyCreated::ContactExists);
+        }
+        let company_id = match self.create_company(viewer, domain, domain).await? {
+            Created::New(id) => id,
+            Created::Exists => {
+                return Ok(ContactWithCompanyCreated::DomainRefused(
+                    "the team already tracks this domain on a hidden company".into(),
+                ));
+            }
+            Created::DomainRefused(reason) | Created::Refused(reason) => {
+                return Ok(ContactWithCompanyCreated::DomainRefused(reason));
+            }
+            Created::Contended(reason) => {
+                return Ok(ContactWithCompanyCreated::Contended(reason));
+            }
+        };
+        match self.create_contact(viewer, company_id, name, email).await? {
+            Created::New(contact_id) => Ok(ContactWithCompanyCreated::New {
+                contact_id,
+                company_id,
+            }),
+            Created::Exists => Ok(ContactWithCompanyCreated::ContactExists),
+            Created::Contended(reason) => Ok(ContactWithCompanyCreated::Contended(reason)),
+            Created::Refused(reason) | Created::DomainRefused(reason) => {
+                Ok(ContactWithCompanyCreated::ContactRefused(reason))
+            }
+        }
     }
 }
 
@@ -942,4 +1060,343 @@ async fn csv_phone_columns_remain_pipeline_fields_when_rollout_is_off() {
     assert_eq!(outcome.filled_fields, ["Phone"]);
     assert!(service.records.phones.lock().unwrap().is_empty());
     assert_eq!(service.workflows.added.lock().unwrap()[0].set.len(), 1);
+}
+
+#[tokio::test]
+async fn private_domain_refusal_keeps_other_csv_rows_importable() {
+    let overlong = format!("{}.example.com", "a".repeat(250));
+    let service = CrmTransferServiceImpl::new(
+        Arc::new(Workflows::new(overview(PipelineRecordType::Company))),
+        Records {
+            private_domains: HashSet::from(["private.example.com".to_owned()]),
+            contended_domains: Mutex::new(HashSet::from(["busy.example.com".to_owned()])),
+            ..Records::default()
+        },
+        Files {
+            file: Some(CsvFile {
+                name: "[dev-verify] companies".into(),
+                text: format!(
+                    "Company,Domains,Stage\n\
+                     [dev-verify] withheld,private.example.com,Lead\n\
+                     [dev-verify] overlong,{overlong},Lead\n\
+                     [dev-verify] busy,busy.example.com,Lead\n\
+                     [dev-verify] visible,team.example.com,Qualified\n"
+                ),
+            }),
+            ..Files::default()
+        },
+    );
+    let result = service
+        .import_companies(&viewer(), CsvInput::File(Uuid::nil()), None)
+        .await
+        .unwrap();
+    assert_eq!((result.created, result.existing), (1, 0));
+    assert_eq!(result.failed.len(), 3);
+    let failed_keys: Vec<&str> = result.failed.iter().map(|r| r.key.as_str()).collect();
+    assert!(failed_keys.contains(&"private.example.com"));
+    assert!(failed_keys.contains(&overlong.as_str()));
+    assert!(failed_keys.contains(&"busy.example.com"));
+    let attempts = service.records.company_attempts.lock().unwrap().clone();
+    // Domain-level refusals are cached across passes; transient contention is
+    // attempt-specific so the pipeline pass can succeed once contention clears.
+    assert_eq!(attempts.get("private.example.com").copied(), Some(1));
+    assert_eq!(attempts.get(overlong.as_str()).copied(), Some(1));
+    assert_eq!(attempts.get("busy.example.com").copied(), Some(2));
+    assert_eq!(
+        *service.records.companies_created.lock().unwrap(),
+        ["team.example.com", "busy.example.com"]
+    );
+    assert_eq!(service.records.domain_batches.lock().unwrap().len(), 1);
+    let pipeline = result.pipeline.expect("valid row should fill pipeline");
+    assert_eq!((pipeline.added, pipeline.created_records), (2, 1));
+    let unresolved_keys: Vec<&str> = pipeline.unresolved.iter().map(|r| r.key.as_str()).collect();
+    assert_eq!(unresolved_keys, [overlong.as_str(), "private.example.com"]);
+}
+
+#[tokio::test]
+async fn company_name_refusal_does_not_poison_domain_for_later_valid_row() {
+    let overlong_name = "a".repeat(201);
+    let service = CrmTransferServiceImpl::new(
+        Arc::new(Workflows::new(overview(PipelineRecordType::Company))),
+        Records::default(),
+        Files {
+            file: Some(CsvFile {
+                name: "[dev-verify] company names".into(),
+                text: format!(
+                    "Company,Domains,Stage\n\
+                     {overlong_name},shared-new.example.com,\n\
+                     [dev-verify] valid,shared-new.example.com,Lead\n"
+                ),
+            }),
+            ..Files::default()
+        },
+    );
+    let outcome = service
+        .import_companies(&viewer(), CsvInput::File(Uuid::nil()), None)
+        .await
+        .unwrap();
+
+    // Pass 1 fails on row 1's overlong name, without caching a domain refusal.
+    assert_eq!(outcome.created, 0);
+    assert_eq!(
+        outcome.failed,
+        [SkippedRecord {
+            key: "shared-new.example.com".into(),
+            reason: "name is too long".into(),
+        }]
+    );
+    // Pass 2 tries row 2's valid name, creates the company, and adds the entry.
+    let pipeline = outcome.pipeline.expect("pipeline pass should run");
+    assert_eq!((pipeline.added, pipeline.created_records), (1, 1));
+    assert!(pipeline.unresolved.is_empty());
+    assert_eq!(
+        service
+            .records
+            .company_attempts
+            .lock()
+            .unwrap()
+            .get("shared-new.example.com")
+            .copied(),
+        Some(2)
+    );
+    assert_eq!(
+        *service.records.companies_created.lock().unwrap(),
+        ["shared-new.example.com"]
+    );
+}
+
+#[tokio::test]
+async fn unresolved_domain_contention_is_bounded_without_blocking_other_domains_or_unused_emails() {
+    let mut contacts = overview(PipelineRecordType::Contact);
+    contacts.fields[0].name = "Contact".into();
+    let pipeline = contacts.pipeline.pipeline.id;
+    let overlong_name = "a".repeat(201);
+
+    let service = CrmTransferServiceImpl::new(
+        Arc::new(Workflows::new(contacts)),
+        Records {
+            persistent_contended_domains: HashSet::from(["contended.example.com".into()]),
+            reserved_contacts: HashSet::from(["reserved@mixed.example.com".into()]),
+            ..Records::default()
+        },
+        Files::default(),
+    );
+    let outcome = service
+        .import_to_pipeline(
+            &viewer(),
+            pipeline,
+            CsvInput::Text(format!(
+                "Contact,Email\n\
+                 First Busy,one@contended.example.com\n\
+                 Second Busy,two@contended.example.com\n\
+                 Third Busy,three@contended.example.com\n\
+                 Reserved,reserved@mixed.example.com\n\
+                 {overlong_name},badname@mixed.example.com\n\
+                 Unused Valid,unused@mixed.example.com\n\
+                 Healthy,ok@healthy.example.com\n"
+            )),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!((outcome.added, outcome.created_records), (2, 2));
+    let attempts = service.records.atomic_attempts.lock().unwrap().clone();
+    // Contended domain waits on the lock only once across its three rows.
+    assert_eq!(attempts.get("contended.example.com").copied(), Some(1));
+    // Reserved and bad-name rows do not exhaust the domain's retry budget.
+    assert_eq!(attempts.get("mixed.example.com").copied(), Some(3));
+    assert_eq!(attempts.get("healthy.example.com").copied(), Some(1));
+
+    let contended_reason = CrmError::Contended.to_string();
+    assert_eq!(
+        outcome.unresolved,
+        [
+            SkippedRecord {
+                key: "badname@mixed.example.com".into(),
+                reason: "name is too long".into(),
+            },
+            SkippedRecord {
+                key: "one@contended.example.com".into(),
+                reason: contended_reason.clone(),
+            },
+            SkippedRecord {
+                key: "reserved@mixed.example.com".into(),
+                reason: "the contact exists where the user cannot see it".into(),
+            },
+            SkippedRecord {
+                key: "three@contended.example.com".into(),
+                reason: contended_reason.clone(),
+            },
+            SkippedRecord {
+                key: "two@contended.example.com".into(),
+                reason: contended_reason,
+            },
+        ]
+    );
+}
+
+#[tokio::test]
+async fn reserved_contact_at_untracked_domain_leaves_no_orphan_company() {
+    let mut contacts = overview(PipelineRecordType::Contact);
+    contacts.fields[0].name = "Contact".into();
+    let pipeline = contacts.pipeline.pipeline.id;
+    let known = Uuid::now_v7();
+
+    // A reserved address on an untracked domain must leave neither a company
+    // nor a contact behind while still reusing visible contacts and creating
+    // both records for an unused address on another (or the same) domain.
+    let service = CrmTransferServiceImpl::new(
+        Arc::new(Workflows::new(contacts)),
+        Records {
+            contacts: HashMap::from([("known@acme.example.com".into(), known)]),
+            reserved_contacts: HashSet::from([
+                "reserved@orphan.example.com".into(),
+                "reserved@shared.example.com".into(),
+            ]),
+            ..Records::default()
+        },
+        Files::default(),
+    );
+    let outcome = service
+        .import_to_pipeline(
+            &viewer(),
+            pipeline,
+            CsvInput::Text(
+                "Contact,Email\n\
+                 Reserved Only,reserved@orphan.example.com\n\
+                 Known,known@acme.example.com\n\
+                 Reserved Shared,reserved@shared.example.com\n\
+                 Unused Shared,unused@shared.example.com\n"
+                    .into(),
+            ),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!((outcome.added, outcome.created_records), (2, 1));
+    assert_eq!(
+        outcome.unresolved,
+        [
+            SkippedRecord {
+                key: "reserved@orphan.example.com".into(),
+                reason: "the contact exists where the user cannot see it".into(),
+            },
+            SkippedRecord {
+                key: "reserved@shared.example.com".into(),
+                reason: "the contact exists where the user cannot see it".into(),
+            },
+        ]
+    );
+    // `orphan.example.com` was never created; `shared.example.com` was created
+    // once for the valid row only.
+    assert_eq!(
+        *service.records.companies_created.lock().unwrap(),
+        ["shared.example.com"]
+    );
+    assert_eq!(
+        *service.records.contacts_created.lock().unwrap(),
+        [(
+            id_of("shared.example.com"),
+            "unused@shared.example.com".into()
+        )]
+    );
+}
+
+#[tokio::test]
+async fn hidden_company_domain_conflict_stays_retryable_on_pipeline_pass() {
+    let service = CrmTransferServiceImpl::new(
+        Arc::new(Workflows::new(overview(PipelineRecordType::Company))),
+        Records {
+            transient_hidden_domains: Mutex::new(HashSet::from([
+                "freed-before-pipeline.example.com".into(),
+            ])),
+            ..Records::default()
+        },
+        Files {
+            file: Some(CsvFile {
+                name: "[dev-verify] transient hidden".into(),
+                text: "Company,Domains,Stage\n\
+                       [dev-verify] freed,freed-before-pipeline.example.com,Lead\n"
+                    .into(),
+            }),
+            ..Files::default()
+        },
+    );
+    let outcome = service
+        .import_companies(&viewer(), CsvInput::File(Uuid::nil()), None)
+        .await
+        .unwrap();
+
+    assert_eq!((outcome.created, outcome.existing), (0, 0));
+    assert_eq!(
+        outcome.failed,
+        [SkippedRecord {
+            key: "freed-before-pipeline.example.com".into(),
+            reason: "the team already tracks this domain on a hidden company".into(),
+        }]
+    );
+    let pipeline = outcome.pipeline.expect("pipeline pass should retry Exists");
+    assert_eq!((pipeline.added, pipeline.created_records), (1, 1));
+    assert!(pipeline.unresolved.is_empty());
+    assert_eq!(
+        service
+            .records
+            .company_attempts
+            .lock()
+            .unwrap()
+            .get("freed-before-pipeline.example.com")
+            .copied(),
+        Some(2)
+    );
+}
+
+#[tokio::test]
+async fn known_company_domain_contention_is_bounded_without_charging_row_refusals() {
+    let mut contacts = overview(PipelineRecordType::Contact);
+    contacts.fields[0].name = "Contact".into();
+    let pipeline = contacts.pipeline.pipeline.id;
+    let busy_co = Uuid::now_v7();
+    let mixed_co = Uuid::now_v7();
+    let overlong_name = "a".repeat(201);
+
+    let service = CrmTransferServiceImpl::new(
+        Arc::new(Workflows::new(contacts)),
+        Records {
+            domains: HashMap::from([
+                ("busy-known.example.com".into(), busy_co),
+                ("mixed-known.example.com".into(), mixed_co),
+            ]),
+            persistent_contended_domains: HashSet::from(["busy-known.example.com".into()]),
+            reserved_contacts: HashSet::from(["reserved@mixed-known.example.com".into()]),
+            ..Records::default()
+        },
+        Files::default(),
+    );
+    let outcome = service
+        .import_to_pipeline(
+            &viewer(),
+            pipeline,
+            CsvInput::Text(format!(
+                "Contact,Email\n\
+                 Busy One,one@busy-known.example.com\n\
+                 Busy Two,two@busy-known.example.com\n\
+                 Busy Three,three@busy-known.example.com\n\
+                 Reserved,reserved@mixed-known.example.com\n\
+                 {overlong_name},badname@mixed-known.example.com\n\
+                 Valid,ok@mixed-known.example.com\n"
+            )),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!((outcome.added, outcome.created_records), (1, 1));
+    let attempts = service.records.contact_attempts.lock().unwrap().clone();
+    // Contended known-company domain hits the 5s lock wait once across 3 rows.
+    assert_eq!(attempts.get("busy-known.example.com").copied(), Some(1));
+    // Reserved address and invalid contact name do not consume the contention budget.
+    assert_eq!(attempts.get("mixed-known.example.com").copied(), Some(3));
+    assert_eq!(
+        *service.records.contacts_created.lock().unwrap(),
+        [(mixed_co, "ok@mixed-known.example.com".into())]
+    );
 }

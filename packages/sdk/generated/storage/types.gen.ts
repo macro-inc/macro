@@ -5722,7 +5722,8 @@ export type CompanyDomainRequest = {
 export type CompanyDomainTakenResponse = {
     /**
      * The company that tracks the domain. Absent when the caller cannot see
-     * it: an archived company, for a team member.
+     * it: an archived company for a team member, or another member's private
+     * company regardless of team role.
      */
     companyId?: string | null;
     /**
@@ -6329,9 +6330,14 @@ export type CreateCrmContactRequest = {
 export type CreateCrmTeamContactRequest = {
     /**
      * The contact's email address, of any domain. A company-domain address
-     * also links the contact to that domain's company, unless the team
-     * blocks the domain or the company is hidden. Optional: omit it to add
-     * the contact by name only.
+     * also links the contact to that domain's company; for Team companies, a
+     * blocked domain or hidden company leaves the contact unlinked. For the
+     * caller's own private company, an active company links the contact even
+     * when its domain is blocked, while an archived private company returns
+     * 409. Optional: omit it to add the contact by name only. Another
+     * member's private company reserves its domain (and private contacts
+     * reserve their addresses): creation returns 409 even when that domain's
+     * mail is blocked.
      */
     email?: string | null;
     /**
@@ -34613,6 +34619,7 @@ export type CreateCrmCompanyErrors = {
     403: ErrorResponse;
     409: ErrorResponse;
     500: ErrorResponse;
+    503: ErrorResponse;
 };
 
 export type CreateCrmCompanyError = CreateCrmCompanyErrors[keyof CreateCrmCompanyErrors];
@@ -34754,6 +34761,7 @@ export type CreateCrmContactErrors = {
     404: ErrorResponse;
     409: ErrorResponse;
     500: ErrorResponse;
+    503: ErrorResponse;
 };
 
 export type CreateCrmContactError = CreateCrmContactErrors[keyof CreateCrmContactErrors];
@@ -35022,6 +35030,7 @@ export type CreateCrmTeamContactErrors = {
     403: ErrorResponse;
     409: ErrorResponse;
     500: ErrorResponse;
+    503: ErrorResponse;
 };
 
 export type CreateCrmTeamContactError = CreateCrmTeamContactErrors[keyof CreateCrmTeamContactErrors];

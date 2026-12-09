@@ -286,12 +286,13 @@ impl crm_core::contact_phones::ContactPhonesRepository for InMemoryCompaniesRepo
     ) -> Result<Option<Vec<crm_core::contact_phones::ContactPhone>>, CrmError> {
         unimplemented!()
     }
-    async fn add_contact_phones(
+    async fn add_contact_phones_for_viewer(
         &self,
         _: &Uuid,
         _: &[(Uuid, crm_core::contact_phones::PhoneNumber)],
         _: crm_core::contact_phones::PhoneSource,
         _: bool,
+        _: Option<&str>,
     ) -> Result<u64, CrmError> {
         unimplemented!()
     }
@@ -370,22 +371,25 @@ impl CompaniesRepository for InMemoryCompaniesRepo {
         _: Option<&str>,
         _: &str,
         _: DateTime<Utc>,
-        _: Option<Uuid>,
-        _: Option<crm_core::import_requests::ImportMark>,
+        _: crm_core::companies_repo::ManualCreateOptions<'_>,
     ) -> Result<CrmCompanyWithContacts, CrmError> {
         unimplemented!()
     }
     async fn create_contact_for_company_with_id(
         &self,
-        _: &Uuid,
-        _: &Uuid,
+        _: crm_core::companies_repo::ContactCompanyTarget,
         _: Option<&str>,
         _: &str,
         _: DateTime<Utc>,
-        _: bool,
-        _: Option<Uuid>,
-        _: Option<crm_core::import_requests::ImportMark>,
+        _: crm_core::companies_repo::ManualCreateOptions<'_>,
     ) -> Result<CrmContact, CrmError> {
+        unimplemented!()
+    }
+    async fn create_contact_with_domain_company(
+        &self,
+        _: &Uuid,
+        _: crm_core::companies_repo::NewDomainContact<'_>,
+    ) -> Result<(CrmContact, bool), CrmError> {
         unimplemented!()
     }
     async fn reserve_import_request(
@@ -433,8 +437,7 @@ impl CompaniesRepository for InMemoryCompaniesRepo {
         _: Option<&str>,
         _: &str,
         _: DateTime<Utc>,
-        _: Option<Uuid>,
-        _: Option<crm_core::import_requests::ImportMark>,
+        _: crm_core::companies_repo::ManualCreateOptions<'_>,
     ) -> Result<CrmContact, CrmError> {
         unimplemented!()
     }
@@ -444,8 +447,7 @@ impl CompaniesRepository for InMemoryCompaniesRepo {
         _: &str,
         _: &str,
         _: DateTime<Utc>,
-        _: Option<Uuid>,
-        _: Option<crm_core::import_requests::ImportMark>,
+        _: crm_core::companies_repo::ManualCreateOptions<'_>,
     ) -> Result<CrmContact, CrmError> {
         unimplemented!()
     }
@@ -508,6 +510,16 @@ impl CompaniesRepository for InMemoryCompaniesRepo {
     async fn set_company_hidden(&self, _: &Uuid, _: &Uuid, _: bool) -> Result<(), CrmError> {
         unimplemented!()
     }
+    async fn set_company_custom_logo(
+        &self,
+        _: &Uuid,
+        _: &Uuid,
+        _: Option<Uuid>,
+        _: &str,
+        _: bool,
+    ) -> Result<(), CrmError> {
+        unimplemented!()
+    }
     async fn set_company_custom_name(
         &self,
         _: &Uuid,
@@ -529,12 +541,13 @@ impl CompaniesRepository for InMemoryCompaniesRepo {
     ) -> Result<(), CrmError> {
         unimplemented!()
     }
-    async fn update_contact(
+    async fn update_contact_for_viewer(
         &self,
         _: &Uuid,
         _: &Uuid,
         _: &crm_core::contact_update::ContactFieldUpdate,
         _: bool,
+        _: Option<&str>,
     ) -> Result<CrmContact, CrmError> {
         unimplemented!()
     }
@@ -544,17 +557,19 @@ impl CompaniesRepository for InMemoryCompaniesRepo {
         _: &Uuid,
         _: &crm_core::company_domains::CompanyDomainUpdate,
         _: crm_core::company_domains::CompanyDomainEditor,
+        _: Option<&str>,
     ) -> Result<CrmCompanyWithContacts, CrmError> {
         unimplemented!()
     }
     async fn set_contact_hidden(&self, _: &Uuid, _: &Uuid, _: bool) -> Result<(), CrmError> {
         unimplemented!()
     }
-    async fn crm_scope_precheck(
+    async fn crm_scope_precheck_for_viewer(
         &self,
         _: &Uuid,
         _: &[String],
         _: &[String],
+        _: Option<&str>,
     ) -> Result<CrmScopePrecheck, CrmError> {
         unimplemented!()
     }
@@ -700,6 +715,7 @@ impl CompaniesRepository for InMemoryCompaniesRepo {
         _: &Uuid,
         _: &str,
         _: bool,
+        _: Option<&str>,
     ) -> Result<Option<CrmContact>, CrmError> {
         unimplemented!()
     }
@@ -708,7 +724,16 @@ impl CompaniesRepository for InMemoryCompaniesRepo {
         _: &Uuid,
         _: &str,
         _: bool,
+        _: Option<&str>,
     ) -> Result<Option<CrmCompanyWithContacts>, CrmError> {
+        unimplemented!()
+    }
+    async fn find_visible_company_ids_by_domains(
+        &self,
+        _: &Uuid,
+        _: &[String],
+        _: Option<&str>,
+    ) -> Result<std::collections::HashMap<String, Uuid>, CrmError> {
         unimplemented!()
     }
     async fn get_company_for_team(

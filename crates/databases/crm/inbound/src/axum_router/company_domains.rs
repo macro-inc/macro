@@ -34,7 +34,8 @@ pub struct CompanyDomainTakenResponse {
     /// What happened, naming the other company when the caller can see it.
     pub message: String,
     /// The company that tracks the domain. Absent when the caller cannot see
-    /// it: an archived company, for a team member.
+    /// it: an archived company for a team member, or another member's private
+    /// company regardless of team role.
     pub company_id: Option<Uuid>,
     /// That company's display name, when the caller can see it.
     pub company_name: Option<String>,

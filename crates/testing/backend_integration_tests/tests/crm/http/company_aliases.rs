@@ -317,3 +317,105 @@ async fn a_contact_moved_to_an_old_id_joins_the_company_it_was_merged_into(pool:
     assert_eq!(status, StatusCode::OK, "{moved}");
     assert_eq!(moved["companyId"], json!(Uuid::from_u128(105)));
 }
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures("fixtures/private_previews.sql")
+)]
+async fn private_domain_reservations_reveal_only_that_the_domain_is_in_use(pool: PgPool) {
+    let app = app(pool.clone());
+    let expected = json!({
+        "message": "a teammate keeps a company with this domain private",
+        "companyId": null,
+        "companyName": null,
+    });
+    let mut mismatches = Vec::new();
+    for viewer in [
+        "macro|teammate@example.com",
+        "macro|admin@example.com",
+        "macro|team-owner@example.com",
+    ] {
+        for domain in ["private.example.com", "PRIVATE.EXAMPLE.COM"] {
+            let (status, body) = send(
+                &app,
+                viewer,
+                "/companies",
+                Some(json!({"name": "[dev-verify] Requested company", "domain": domain})),
+            )
+            .await;
+            if status != StatusCode::CONFLICT || body != expected {
+                mismatches.push(format!("{viewer}: create {domain}"));
+            }
+            let response = app
+                .clone()
+                .oneshot(
+                    Request::put(format!("/companies/{}/domains", Uuid::from_u128(102)))
+                        .header("authorization", format!("Bearer {viewer}"))
+                        .header("content-type", "application/json")
+                        .body(Body::from(json!({"domain": domain}).to_string()))
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            let status = response.status();
+            let bytes = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
+            let body: Value = serde_json::from_slice(&bytes).unwrap_or_default();
+            if status != StatusCode::CONFLICT || body != expected {
+                mismatches.push(format!("{viewer}: add {domain}"));
+            }
+        }
+    }
+    assert!(
+        mismatches.is_empty(),
+        "unsafe domain conflicts: {mismatches:?}"
+    );
+    let owner = "macro|record-owner@example.com";
+    let (status, conflict) = send(
+        &app,
+        owner,
+        "/companies",
+        Some(json!({"name": "[dev-verify] Duplicate", "domain": "private.example.com"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert!(
+        conflict["message"]
+            .as_str()
+            .unwrap()
+            .contains("already exists")
+    );
+
+    let response = app
+        .clone()
+        .oneshot(
+            Request::put(format!("/companies/{}/domains", Uuid::from_u128(102)))
+                .header("authorization", format!("Bearer {owner}"))
+                .header("content-type", "application/json")
+                .body(Body::from(
+                    json!({"domain": "private.example.com"}).to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::CONFLICT);
+    let bytes = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
+    let own_conflict: Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(own_conflict["companyId"], json!(Uuid::from_u128(101)));
+    assert_eq!(own_conflict["companyName"], "[dev-verify] Private company");
+
+    let (status, created) = send(
+        &app,
+        owner,
+        "/companies",
+        Some(json!({"name": "[dev-verify] Attributed company"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let id = Uuid::parse_str(created["id"].as_str().unwrap()).unwrap();
+    let creator = sqlx::query_scalar!("SELECT created_by FROM crm_companies WHERE id = $1", id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(creator.as_deref(), Some(owner));
+}

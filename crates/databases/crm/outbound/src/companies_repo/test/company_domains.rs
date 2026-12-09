@@ -206,6 +206,7 @@ async fn a_domain_another_company_tracks_is_refused_naming_it(pool: PgPool) -> a
                 company_id: other,
                 name: Some("Example Organization".into()),
                 hidden: false,
+                private_owner: None,
             }))
         )
     );

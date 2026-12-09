@@ -272,6 +272,15 @@ impl CrmService for FakeCrm {
         unimplemented!("FakeCrm.create_contact")
     }
 
+    async fn create_contact_with_domain_company(
+        &self,
+        _access: &CrmTeamReceipt<MemberTeamRole>,
+        _name: &str,
+        _email: &str,
+    ) -> Result<CrmContact, CrmError> {
+        unimplemented!("FakeCrm.create_contact_with_domain_company")
+    }
+
     async fn set_email_sync(
         &self,
         _access: &CrmCompanyReceipt<EditAccessLevel>,
@@ -453,6 +462,14 @@ impl CrmService for FakeCrm {
         _domain: &str,
     ) -> Result<Option<CrmCompanyWithContacts>, CrmError> {
         unimplemented!("FakeCrm.get_company_by_domain")
+    }
+
+    async fn resolve_visible_company_domains(
+        &self,
+        _access: &CrmTeamReceipt<MemberTeamRole>,
+        _domains: &[String],
+    ) -> Result<std::collections::HashMap<String, uuid::Uuid>, CrmError> {
+        unimplemented!("FakeCrm.resolve_visible_company_domains")
     }
 
     async fn get_company_for_team(

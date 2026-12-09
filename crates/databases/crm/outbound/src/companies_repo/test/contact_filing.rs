@@ -276,3 +276,59 @@ async fn an_archived_contact_stays_without_a_company(pool: PgPool) -> anyhow::Re
     assert_eq!(fetch_contact_hidden(&pool, archived.id).await?, Some(true));
     Ok(())
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn private_company_domains_are_skipped_not_failed(pool: PgPool) -> anyhow::Result<()> {
+    let team = Uuid::now_v7();
+    let owner = "macro|owner@example.com";
+    seed_team(&pool, team, owner).await?;
+    enable_crm_for_team(&pool, team).await?;
+    let repo = CompaniesRepositoryImpl::new(pool.clone());
+
+    let unblocked_private = insert_company(&pool, team, true, &["private.example.com"]).await?;
+    let blocked_private =
+        insert_company(&pool, team, true, &["blocked-private.example.com"]).await?;
+    for id in [unblocked_private, blocked_private] {
+        sqlx::query!(
+            "UPDATE crm_companies SET visibility = 'private', user_id = $2 WHERE id = $1",
+            id,
+            owner,
+        )
+        .execute(&pool)
+        .await?;
+    }
+    repo.block_domain(&team, "blocked-private.example.com")
+        .await?;
+
+    // Unfiled manual contacts seeded before privacy existed (or directly in DB)
+    // must be skipped cleanly rather than reported as retryable failures.
+    let unfiled_unblocked = Uuid::now_v7();
+    let unfiled_blocked = Uuid::now_v7();
+    for (id, email) in [
+        (unfiled_unblocked, "a@private.example.com"),
+        (unfiled_blocked, "b@blocked-private.example.com"),
+    ] {
+        sqlx::query!(
+            "INSERT INTO crm_contacts (id, team_id, email, name, manually_created, first_interaction, last_interaction) VALUES ($1, $2, $3, 'Unfiled', TRUE, now(), now())",
+            id,
+            team,
+            email,
+        )
+        .execute(&pool)
+        .await?;
+    }
+
+    for dry_run in [true, false] {
+        let batch = service(&pool)
+            .file_unfiled_contacts(team, None, 100, dry_run)
+            .await?;
+        assert_eq!(batch.examined, 2);
+        assert_eq!(batch.filed, 0);
+        assert_eq!(batch.failed, 0, "private domains must skip, not fail");
+        assert_eq!(batch.skipped_hidden_company, 1);
+        assert_eq!(batch.skipped_blocked_domain, 1);
+    }
+    assert_eq!(company_of(&pool, unfiled_unblocked).await?, None);
+    assert_eq!(company_of(&pool, unfiled_blocked).await?, None);
+    Ok(())
+}

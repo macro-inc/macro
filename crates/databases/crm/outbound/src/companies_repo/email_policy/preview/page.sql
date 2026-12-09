@@ -8,6 +8,8 @@ WITH threads AS MATERIALIZED (
     ORDER BY COALESCE(latest_non_spam_message_ts,updated_at) DESC,id DESC LIMIT 100
 ), actor AS MATERIALIZED (
     SELECT team_role<>'member' AS admin FROM team_user WHERE team_id=$1 AND user_id=$2
+), has_private AS MATERIALIZED (
+    SELECT crm_email_team_has_private_records($1) AS active
 ), policies AS MATERIALIZED (
     SELECT FALSE AS proposed,c.enabled OR c.selected_enabled AS enabled,c.mode,
            COALESCE(r.definition,'{"schema_version":1,"include":[]}'::jsonb) AS definition
@@ -52,27 +54,78 @@ WITH threads AS MATERIALIZED (
 ), contacts AS MATERIALIZED (
     SELECT r.proposed,ct.id FROM rules r CROSS JOIN actor
     CROSS JOIN LATERAL (
-        SELECT id,team_id,company_id,hidden FROM crm_contacts
+        SELECT id,team_id,company_id,hidden,visibility,user_id FROM crm_contacts
         WHERE id=(r.target->>'contact_id')::uuid OFFSET 0
     ) ct LEFT JOIN LATERAL (
-        SELECT team_id,hidden FROM crm_companies WHERE id=ct.company_id OFFSET 0
+        SELECT team_id,hidden,visibility,user_id FROM crm_companies WHERE id=ct.company_id OFFSET 0
     ) co ON TRUE
     WHERE r.kind='contact' AND ct.team_id=$1 AND (NOT ct.hidden OR actor.admin)
-      AND (ct.company_id IS NULL OR (co.team_id=$1 AND (NOT co.hidden OR actor.admin)))
+      AND (ct.visibility='team' OR ct.user_id=$2)
+      AND (ct.company_id IS NULL OR (co.team_id=$1 AND (NOT co.hidden OR actor.admin) AND (co.visibility='team' OR co.user_id=$2)))
 ), companies AS MATERIALIZED (
     SELECT r.proposed,co.id FROM rules r CROSS JOIN actor
     CROSS JOIN LATERAL (
-        SELECT id,team_id,hidden FROM crm_companies WHERE id=(r.target->>'company_id')::uuid OFFSET 0
+        SELECT id,team_id,hidden,visibility,user_id FROM crm_companies WHERE id=(r.target->>'company_id')::uuid OFFSET 0
     ) co WHERE r.kind='company' AND co.team_id=$1 AND (NOT co.hidden OR actor.admin)
+      AND (co.visibility='team' OR co.user_id=$2)
 ), thread_facts AS MATERIALIZED (
     SELECT t.id,t.sort_ts,
         EXISTS(SELECT 1 FROM email_messages WHERE thread_id=t.id AND NOT is_draft) AS has_message,
         crm_email_thread_excluded($1,$2,$3,t.id)
           OR EXISTS(SELECT 1 FROM participants part JOIN blocked_domains blocked USING(domain)
-                    WHERE part.thread_id=t.id) AS denied
-    FROM threads t
+                    WHERE part.thread_id=t.id)
+          OR (has_private.active AND EXISTS(
+              SELECT 1 FROM (
+                  SELECT lower(ec.email_address) AS address,
+                         lower(split_part(ec.email_address,'@',2)) AS domain
+                  FROM email_messages m
+                  JOIN email_contacts ec ON ec.id=m.from_contact_id
+                  WHERE m.thread_id=t.id
+                  UNION
+                  SELECT lower(ec.email_address),
+                         lower(split_part(ec.email_address,'@',2))
+                  FROM email_messages m
+                  JOIN email_message_recipients r ON r.message_id=m.id
+                  JOIN email_contacts ec ON ec.id=r.contact_id
+                  WHERE m.thread_id=t.id
+              ) part WHERE EXISTS(
+                  SELECT 1 FROM (
+                      SELECT part.domain AS suffix
+                      UNION ALL SELECT substr(part.domain,dot+1)
+                      FROM generate_series(1,length(part.domain)) dot WHERE substr(part.domain,dot,1)='.'
+                  ) suffix
+                  CROSS JOIN LATERAL (
+                      SELECT company_id FROM crm_domains
+                      WHERE team_id=$1 AND lower(domain)=suffix.suffix OFFSET 0
+                  ) d
+                  CROSS JOIN LATERAL (
+                      SELECT visibility,user_id FROM crm_companies
+                      WHERE id=d.company_id AND team_id=$1 OFFSET 0
+                  ) co
+                  WHERE co.visibility='private' AND co.user_id=$2
+              ) OR EXISTS(
+                  SELECT 1 FROM (SELECT part.address AS address OFFSET 0) addr
+                  CROSS JOIN LATERAL (
+                      SELECT contact_id FROM crm_contact_emails
+                      WHERE team_id=$1 AND email BETWEEN addr.address AND addr.address
+                      ORDER BY email,contact_id OFFSET 0
+                  ) ce
+                  CROSS JOIN LATERAL (
+                      SELECT company_id,visibility,user_id FROM crm_contacts
+                      WHERE id=ce.contact_id AND team_id=$1 OFFSET 0
+                  ) ct
+                  LEFT JOIN LATERAL (
+                      SELECT visibility,user_id FROM crm_companies
+                      WHERE id=ct.company_id AND team_id=$1 OFFSET 0
+                  ) co ON TRUE
+                  WHERE (ct.visibility='private' AND ct.user_id=$2)
+                     OR (co.visibility='private' AND co.user_id=$2)
+              )
+          )) AS denied,
+        has_private.active AND crm_email_thread_private($1,t.id) AS withheld_private
+    FROM threads t CROSS JOIN has_private
 ), matches AS MATERIALIZED (
-    SELECT t.id,t.sort_ts,t.denied,p.proposed,
+    SELECT t.id,t.sort_ts,t.denied,t.withheld_private,p.proposed,
         p.enabled AND t.has_message AND (
             p.mode='all'
             OR EXISTS(SELECT 1 FROM rules r WHERE r.proposed=p.proposed AND r.kind='thread'
@@ -109,7 +162,7 @@ WITH threads AS MATERIALIZED (
     FROM thread_facts t CROSS JOIN policies p
 )
 SELECT id AS "id!",sort_ts AS "sort_ts!",
-    COALESCE(bool_or(matched AND NOT denied) FILTER(WHERE NOT proposed),FALSE) AS "current!",
-    COALESCE(bool_or(matched AND NOT denied) FILTER(WHERE proposed),FALSE) AS "proposed!",
+    COALESCE(bool_or(matched AND NOT denied AND NOT withheld_private) FILTER(WHERE NOT proposed),FALSE) AS "current!",
+    COALESCE(bool_or(matched AND NOT denied AND NOT withheld_private) FILTER(WHERE proposed),FALSE) AS "proposed!",
     COALESCE(bool_or(matched AND denied) FILTER(WHERE proposed),FALSE) AS "denied!"
 FROM matches GROUP BY id,sort_ts ORDER BY sort_ts DESC,id DESC

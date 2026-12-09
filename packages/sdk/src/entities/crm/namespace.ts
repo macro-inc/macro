@@ -99,8 +99,9 @@ export class CrmNamespace {
   }
 
   /**
-   * Resolve a CRM contact by email, if present. Looks in the caller's
-   * current team.
+   * Resolve a visible CRM contact by email.
+   * Searches the caller's current team and omits inaccessible private contacts
+   * and people under private companies, including when checking ambiguity.
    *
    * @readonly
    */
@@ -117,6 +118,8 @@ export class CrmNamespace {
    * The team's company for a domain. Exact and current, unlike
    * {@link searchCompanies}, so use it after `createCompany` reports the domain
    * is already tracked. An archived company is returned to team admins only.
+   * Another member's private company is omitted even for admins and team owners;
+   * its domain remains reserved and cannot be used to create another company.
    *
    * @readonly
    */
@@ -152,6 +155,8 @@ export class CrmNamespace {
    * Create a CRM company for the caller's current team. Look it up first with
    * {@link companyByDomain} or {@link searchCompanies}: a domain the team
    * already tracks is refused.
+   * A private-domain conflict reveals only that the domain is reserved, without
+   * returning the company or its owner.
    *
    * @write
    */

@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id FROM (\n                               SELECT id, team_id FROM crm_contacts WHERE id = $1 OFFSET 0 FOR SHARE\n                           ) ct WHERE ct.team_id = $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "3bf4c75f7238781b6e418e3d376348872879e0000ab684b59e5a1802de093142"
+}

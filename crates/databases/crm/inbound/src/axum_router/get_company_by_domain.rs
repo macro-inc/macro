@@ -33,7 +33,8 @@ pub struct GetCompanyByDomainResponse {
 /// `GET /crm/companies/{company_id}` reads it, without its contacts. Returns
 /// a null `company` when the team tracks no company at the domain. A team
 /// member with CRM access gets a visible company; admins and owners also get
-/// a hidden one.
+/// a hidden one. Private companies are visible only to their owner; a private
+/// company owned by another member returns null for every team role.
 #[utoipa::path(
     get,
     path = "/crm/companies/by-domain",

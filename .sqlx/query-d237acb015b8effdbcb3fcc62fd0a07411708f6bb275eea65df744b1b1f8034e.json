@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT d.company_id FROM crm_domains d\n             CROSS JOIN LATERAL (\n                 SELECT team_id, visibility, user_id FROM crm_companies\n                 WHERE id = d.company_id OFFSET 0\n             ) c\n             WHERE d.team_id = $1 AND LOWER(d.domain) = $2 AND c.team_id = $1\n               AND (c.visibility = 'team' OR c.user_id = $3)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "company_id",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "d237acb015b8effdbcb3fcc62fd0a07411708f6bb275eea65df744b1b1f8034e"
+}

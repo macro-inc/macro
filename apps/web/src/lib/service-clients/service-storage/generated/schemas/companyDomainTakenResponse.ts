@@ -12,7 +12,8 @@ import type { CompanyDomainTakenResponseCompanyName } from './companyDomainTaken
  */
 export interface CompanyDomainTakenResponse {
   /** The company that tracks the domain. Absent when the caller cannot see
-it: an archived company, for a team member. */
+it: an archived company for a team member, or another member's private
+company regardless of team role. */
   companyId?: CompanyDomainTakenResponseCompanyId;
   /** That company's display name, when the caller can see it. */
   companyName?: CompanyDomainTakenResponseCompanyName;

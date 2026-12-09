@@ -26,7 +26,7 @@ WITH named AS (
         OFFSET 0
     ) c
     JOIN (
-        SELECT team_id, team_role
+        SELECT team_id, team_role, crm_access
         FROM team_user
         WHERE user_id = $1
         OFFSET 0
@@ -48,6 +48,7 @@ WITH named AS (
     ) directory ON TRUE
     WHERE (NOT c.hidden OR member.team_role <> 'member')
       AND (c.visibility = 'team' OR c.user_id = $1)
+      AND (c.visibility = 'team' OR member.crm_access OR member.team_role <> 'member')
 )
 SELECT
     id AS "id!",

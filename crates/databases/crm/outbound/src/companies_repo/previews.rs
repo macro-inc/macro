@@ -5,7 +5,9 @@
 //! and `get_contact_for_team`): the viewer must belong to the record's team,
 //! have effective CRM access, and a plain member sees no hidden company,
 //! hidden contact, or contact under a hidden company. Admins and owners see
-//! hidden records.
+//! hidden records. Private records and people under a private company are
+//! visible only to their owner, including when the viewer is an admin or owner
+//! of the team.
 //!
 //! The id of a company or contact merged away previews the record it was
 //! merged into, with that record's visibility.
@@ -58,6 +60,7 @@ impl CompaniesRepositoryImpl {
                 SELECT id, team_id, custom_name, hidden, last_interaction
                 FROM crm_companies
                 WHERE id = COALESCE(requested.merged_into, requested.id)
+                  AND (visibility = 'team' OR user_id = $1)
                 OFFSET 0
             ) c
             JOIN team_user tu
@@ -113,6 +116,7 @@ impl CompaniesRepositoryImpl {
                 SELECT id, team_id, company_id, name, email, hidden, updated_at
                 FROM crm_contacts
                 WHERE id = COALESCE(requested.merged_into, requested.id)
+                  AND (visibility = 'team' OR user_id = $1)
                 OFFSET 0
             ) ct
             JOIN team_user tu
@@ -121,7 +125,8 @@ impl CompaniesRepositoryImpl {
                AND (tu.crm_access OR tu.team_role <> 'member')
             LEFT JOIN crm_companies co
                 ON co.id = ct.company_id
-            WHERE NOT (ct.hidden OR co.hidden IS TRUE) OR tu.team_role <> 'member'
+            WHERE (NOT (ct.hidden OR co.hidden IS TRUE) OR tu.team_role <> 'member')
+              AND (co.id IS NULL OR co.visibility = 'team' OR co.user_id = $1)
             "#,
             viewer_id,
             contact_ids,

@@ -41,24 +41,30 @@ async fn matching_edits_record_only_referenced_sources_and_noop_or_failed_edits_
         "metadata does not affect matching"
     );
     let add = ContactFieldUpdate::AddEmail(additional_address.clone());
-    repo.update_contact_details(&team, &contact, &add, true)
+    repo.update_contact_details(&team, &contact, &add, true, Some(OWNER))
         .await?;
     assert_eq!(
         events(&pool, team).await?,
         vec![("contact".into(), contact)]
     );
-    repo.update_contact_details(&team, &contact, &add, true)
+    repo.update_contact_details(&team, &contact, &add, true, Some(OWNER))
         .await?;
     let invalid = ContactFieldUpdate::AddEmail("other@sample.example.com".into());
     assert!(
-        repo.update_contact_details(&team, &contact, &invalid, true)
+        repo.update_contact_details(&team, &contact, &invalid, true, Some(OWNER))
             .await
             .is_err()
     );
     assert_eq!(events(&pool, team).await?.len(), 1);
     for primary in [additional_address.clone(), personal_address] {
-        repo.update_contact_details(&team, &contact, &ContactFieldUpdate::Email(primary), true)
-            .await?;
+        repo.update_contact_details(
+            &team,
+            &contact,
+            &ContactFieldUpdate::Email(primary),
+            true,
+            Some(OWNER),
+        )
+        .await?;
         assert_eq!(
             events(&pool, team).await?.len(),
             1,
@@ -70,6 +76,7 @@ async fn matching_edits_record_only_referenced_sources_and_noop_or_failed_edits_
         &contact,
         &ContactFieldUpdate::RemoveEmail(additional_address),
         true,
+        Some(OWNER),
     )
     .await?;
     let destination = insert_company(&pool, team, true, &["other.example.com"]).await?;
@@ -78,6 +85,7 @@ async fn matching_edits_record_only_referenced_sources_and_noop_or_failed_edits_
         &contact,
         &ContactFieldUpdate::Company(destination),
         true,
+        Some(OWNER),
     )
     .await?;
     repo.set_contact_hidden(&team, &contact, true).await?;

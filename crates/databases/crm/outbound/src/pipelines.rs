@@ -108,11 +108,10 @@ impl<Database> PgPipelineRepo<Database> {
         sqlx::query!("SET LOCAL statement_timeout = '5s'")
             .execute(&mut **tx)
             .await?;
-        // The visibility of `companies_repo/previews.rs` without its CRM
-        // access flag: membership of the record's team, owner-only private
-        // records, and no hidden record for a member. Each id is read by
-        // primary key behind an `OFFSET 0` fence before the team is checked,
-        // as the previews read does.
+        // Team records keep the pipeline naming exception for members denied
+        // CRM access. Private records (including a contact's private parent)
+        // still require their owner and effective CRM access. Each id is read
+        // by primary key behind an `OFFSET 0` fence before the team is checked.
         let named = match record_type {
             PipelineRecordType::Company => sqlx::query!(
                 r#"
@@ -141,7 +140,7 @@ impl<Database> PgPipelineRepo<Database> {
                     OFFSET 0
                 ) c
                 JOIN (
-                    SELECT team_id, team_role
+                    SELECT team_id, team_role, crm_access
                     FROM team_user
                     WHERE user_id = $1
                     OFFSET 0
@@ -163,6 +162,7 @@ impl<Database> PgPipelineRepo<Database> {
                 ) dd ON TRUE
                 WHERE (NOT c.hidden OR tu.team_role <> 'member')
                   AND (c.visibility = 'team' OR c.user_id = $1)
+                  AND (c.visibility = 'team' OR tu.crm_access OR tu.team_role <> 'member')
                 "#,
                 viewer,
                 records,
@@ -200,7 +200,7 @@ impl<Database> PgPipelineRepo<Database> {
                     OFFSET 0
                 ) ct
                 JOIN (
-                    SELECT team_id, team_role
+                    SELECT team_id, team_role, crm_access
                     FROM team_user
                     WHERE user_id = $1
                     OFFSET 0
@@ -215,6 +215,10 @@ impl<Database> PgPipelineRepo<Database> {
                 WHERE (NOT (ct.hidden OR co.hidden IS TRUE) OR tu.team_role <> 'member')
                   AND (ct.visibility = 'team' OR ct.user_id = $1)
                   AND (co.id IS NULL OR co.visibility = 'team' OR co.user_id = $1)
+                  AND (
+                      (ct.visibility = 'team' AND (co.id IS NULL OR co.visibility = 'team'))
+                      OR tu.crm_access OR tu.team_role <> 'member'
+                  )
                 "#,
                 viewer,
                 records,

@@ -6,6 +6,15 @@ mod test;
 
 use super::model::{CompanyDomainHolder, CrmError};
 
+/// Classify an occupied domain without disclosing a private holder.
+pub fn reserved_company_conflict(private_owner: Option<&str>, actor: Option<&str>) -> CrmError {
+    if private_owner.is_some_and(|owner| Some(owner) != actor) {
+        CrmError::CompanyDomainPrivate
+    } else {
+        CrmError::CompanyAlreadyExistsForTeam
+    }
+}
+
 /// One explicit domain edit. The domain is validated and normalized before it
 /// reaches a variant.
 #[derive(Debug)]
@@ -72,12 +81,21 @@ impl CompanyDomainUpdate {
         &self,
         current: &LockedCompanyDomains,
         editor: CompanyDomainEditor,
+        actor: Option<&str>,
     ) -> Result<CompanyDomainEdit, CrmError> {
         let holds = current.domains.iter().any(|domain| domain == self.domain());
 
         match self {
             Self::Add(_) if holds => Ok(CompanyDomainEdit::Unchanged),
             Self::Add(_) => match &current.holder {
+                Some(holder)
+                    if holder
+                        .private_owner
+                        .as_ref()
+                        .is_some_and(|owner| Some(owner.as_ref()) != actor) =>
+                {
+                    Err(CrmError::CompanyDomainPrivate)
+                }
                 // A member learns that an archived company holds the domain,
                 // as company creation tells them, but not which one.
                 Some(holder) if holder.hidden && editor == CompanyDomainEditor::Member => {

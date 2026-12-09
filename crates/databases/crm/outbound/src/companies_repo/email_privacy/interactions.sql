@@ -6,7 +6,11 @@
 -- compare this query against them.
 -- Mail the provider no longer has (`provider_missing`: deleted at Outlook)
 -- is no interaction, as a Gmail deletion removes the row.
-WITH matching_messages AS MATERIALIZED (
+WITH privacy_gate AS MATERIALIZED (
+    -- This shares the statement snapshot and the population writer's privacy
+    -- lock. Private authoring stays disabled until its history cost is bounded.
+    SELECT crm_email_team_has_private_records($1) AS has_private
+), matching_messages AS MATERIALIZED (
     SELECT m.id, m.thread_id, m.is_sent, COALESCE(m.internal_date_ts, m.created_at) AS occurred_at, ec.id AS contact_id
     FROM email_messages m
     JOIN email_message_recipients r ON r.message_id = m.id
@@ -47,7 +51,9 @@ WITH matching_messages AS MATERIALIZED (
     SELECT tl.*, cm.owner, cm.mode
     FROM thread_links tl
     JOIN contributing_mailboxes cm ON cm.link_id = tl.link_id
-    WHERE NOT EXISTS (
+    WHERE NOT CASE WHEN (SELECT has_private FROM privacy_gate)
+        THEN crm_email_thread_private($1, tl.thread_id) ELSE FALSE END
+      AND NOT EXISTS (
         SELECT 1 FROM crm_email_thread_exclusions e
         WHERE e.team_id = $1 AND e.user_id = cm.owner
           AND e.thread_id = tl.thread_id AND e.link_id = tl.link_id

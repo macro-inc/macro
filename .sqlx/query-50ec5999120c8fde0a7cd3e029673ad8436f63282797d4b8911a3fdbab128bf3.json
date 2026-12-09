@@ -1,0 +1,50 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH chosen AS (\n                   SELECT record_id AS id FROM crm_removed_records\n                   WHERE removal_id = $1 AND record_type = 'company'\n                     AND ($2 OR record_id = ANY($3)\n                          OR record_id IN (SELECT company_id FROM crm_removed_records\n                                           WHERE removal_id = $1 AND record_type = 'contact'\n                                             AND record_id = ANY($4)))\n               )\n               SELECT r.record_id AS \"id!\",\n                      COALESCE(NOT (r.snapshot->'company'->>'email_sync')::boolean, FALSE) AS \"excludes!\",\n                      (COALESCE(r.snapshot->'company'->>'visibility', 'team') = 'private') AS \"is_private!\",\n                      ARRAY(SELECT d->>'domain' FROM jsonb_array_elements(r.snapshot->'domains') d) AS \"domains!\",\n                      EXISTS (SELECT 1 FROM jsonb_array_elements(r.snapshot->'domains') d\n                              JOIN crm_domains live\n                                ON live.team_id = $5 AND lower(live.domain) = lower(d->>'domain')) AS \"taken!\"\n               FROM crm_removed_records r\n               WHERE r.removal_id = $1 AND r.record_type = 'company' AND r.record_id IN (SELECT id FROM chosen)\n               ORDER BY r.record_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "excludes!",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 2,
+        "name": "is_private!",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 3,
+        "name": "domains!",
+        "type_info": "TextArray"
+      },
+      {
+        "ordinal": 4,
+        "name": "taken!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bool",
+        "UuidArray",
+        "UuidArray",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "50ec5999120c8fde0a7cd3e029673ad8436f63282797d4b8911a3fdbab128bf3"
+}

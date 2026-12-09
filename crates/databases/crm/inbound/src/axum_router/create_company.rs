@@ -43,6 +43,7 @@ pub struct CreateCrmCompanyRequest {
         (status = 403, body = ErrorResponse),
         (status = 409, body = ErrorResponse),
         (status = 500, body = ErrorResponse),
+        (status = 503, body = ErrorResponse),
     ),
 )]
 #[tracing::instrument(skip_all, err)]

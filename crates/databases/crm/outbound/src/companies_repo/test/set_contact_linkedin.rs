@@ -46,7 +46,7 @@ async fn a_linkedin_profile_is_set_read_back_and_cleared(pool: PgPool) -> anyhow
         .expect("the detail reads back");
     assert_eq!(detail.contact.linkedin_url.as_deref(), Some(PROFILE));
     let by_email = repo
-        .get_contact_by_email_for_team(&team_id, "jane@people.example.com", false)
+        .get_contact_by_email_for_team(&team_id, "jane@people.example.com", false, None)
         .await?
         .expect("the hover card read finds it");
     assert_eq!(by_email.linkedin_url.as_deref(), Some(PROFILE));

@@ -33,7 +33,7 @@ async fn personal_sync_preserves_the_manually_selected_company(pool: PgPool) -> 
     let email = personal("contact");
     populate(&pool, &service, team, link, &email, true).await;
     let contact = repo
-        .get_contact_by_email_for_team(&team, &email, true)
+        .get_contact_by_email_for_team(&team, &email, true, None)
         .await?
         .unwrap();
     let company = insert_company(&pool, team, true, &["example.com"]).await?;
@@ -119,7 +119,7 @@ async fn personal_sync_finds_a_contact_by_any_of_its_addresses(pool: PgPool) -> 
     .await?;
     assert_eq!(sources, Some(1));
     let found = repo
-        .get_contact_by_email_for_team(&team, &second_address, false)
+        .get_contact_by_email_for_team(&team, &second_address, false, None)
         .await?
         .unwrap();
     assert_eq!(found.id, contact.id);

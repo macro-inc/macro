@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                    SELECT (c.visibility = 'team' OR c.user_id = $3) IS TRUE AS \"visible!\"\n                    FROM (\n                        SELECT visibility, user_id, team_id\n                        FROM crm_companies\n                        WHERE id = $1\n                        OFFSET 0\n                    ) c\n                    WHERE c.team_id = $2\n                    ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "visible!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "e15f117c9abe27501f67e585a29a7eda7e6a019b6c96ecea83e72ebbdeaca859"
+}

@@ -1,7 +1,6 @@
 //! [`TransferRecords`] over the CRM service: the viewer's team CRM, with the
 //! same receipts and refusals as the single-record tools.
 
-use std::collections::HashMap;
 use std::sync::Arc;
 
 use databases_core::models::Viewer;
@@ -13,15 +12,12 @@ use uuid::Uuid;
 
 use super::super::{
     auth::{CrmCompanyReceipt, CrmTeamReceipt},
-    companies_repo::{CrmCompanyListSort, CrmCompanySoupCursor},
+    generic_email_domains::is_generic_email_domain,
     model::CrmError,
     service::CrmService,
 };
-use super::models::{Created, TransferError, TransferRecords};
+use super::models::{ContactWithCompanyCreated, Created, TransferError, TransferRecords};
 use entity_access_core::models::{MemberTeamRole, ViewAccessLevel};
-
-/// Companies read per page while matching domains.
-const PAGE: i64 = 500;
 
 /// [`TransferRecords`] through [`CrmService`].
 pub struct CrmTransferRecords<Crm, Access> {
@@ -60,11 +56,16 @@ impl<Crm: CrmService, Access: EntityAccessService> CrmTransferRecords<Crm, Acces
 /// A refusal the user can fix by changing the row, as opposed to a failure.
 fn refusal(error: CrmError) -> Result<Created, TransferError> {
     match error {
-        CrmError::CompanyAlreadyExistsForTeam | CrmError::ContactAlreadyExistsForCompany => {
-            Ok(Created::Exists)
-        }
+        CrmError::CompanyDomainPrivate => Ok(Created::Refused(error.to_string())),
+        CrmError::Contended => Ok(Created::Contended(error.to_string())),
+        CrmError::CompanyAlreadyExistsForTeam
+        | CrmError::ContactAlreadyExistsForCompany
+        | CrmError::ContactAlreadyExistsForTeam => Ok(Created::Exists),
         CrmError::InvalidRequest(reason) => Ok(Created::Refused(reason)),
         CrmError::CompanyHidden => Ok(Created::Refused("its company is hidden".into())),
+        CrmError::CompanyNotFoundForTeam => Ok(Created::Refused(
+            "its company is not visible to the user".into(),
+        )),
         other => Err(other.into()),
     }
 }
@@ -85,43 +86,16 @@ impl<Crm: CrmService, Access: EntityAccessService> TransferRecords
         Ok(self.crm.import_contact_phones(&team, phones).await?)
     }
 
-    async fn company_domains(
+    async fn company_domains_for(
         &self,
         viewer: &Viewer,
-    ) -> Result<HashMap<String, Uuid>, TransferError> {
+        domains: &[String],
+    ) -> Result<std::collections::HashMap<String, Uuid>, TransferError> {
         let team = self.team(viewer).await?;
-        let mut domains = HashMap::new();
-        let mut cursor = None;
-        loop {
-            let page = self
-                .crm
-                .list_companies_for_soup(
-                    &team,
-                    viewer.user_id.as_ref(),
-                    &[],
-                    crate::companies_repo::CrmCompanyHiddenFilter::VisibleOnly,
-                    None,
-                    CrmCompanyListSort::UpdatedAt,
-                    cursor,
-                    PAGE,
-                )
-                .await?;
-            for company in &page {
-                for domain in &company.company.domains {
-                    domains.insert(domain.domain.to_ascii_lowercase(), company.company.id);
-                }
-            }
-            match page.last() {
-                Some(last) if page.len() as i64 == PAGE => {
-                    cursor = Some(CrmCompanySoupCursor {
-                        last_sort_ts: last.company.updated_at,
-                        last_id: last.company.id,
-                        last_name: None,
-                    });
-                }
-                _ => return Ok(domains),
-            }
-        }
+        Ok(self
+            .crm
+            .resolve_visible_company_domains(&team, domains)
+            .await?)
     }
 
     async fn create_company(
@@ -133,7 +107,22 @@ impl<Crm: CrmService, Access: EntityAccessService> TransferRecords
         let team = self.team(viewer).await?;
         match self.crm.create_company(&team, name, Some(domain)).await {
             Ok(company) => Ok(Created::New(company.company.id)),
-            Err(error) => refusal(error),
+            Err(CrmError::CompanyDomainPrivate) => Ok(Created::DomainRefused(
+                CrmError::CompanyDomainPrivate.to_string(),
+            )),
+            Err(CrmError::CompanyHidden) => {
+                Ok(Created::DomainRefused("its company is hidden".into()))
+            }
+            Err(CrmError::CompanyAlreadyExistsForTeam) => Ok(Created::Exists),
+            Err(CrmError::Contended) => Ok(Created::Contended(CrmError::Contended.to_string())),
+            Err(CrmError::InvalidRequest(reason)) => {
+                if crate::service::validate_display_name(name).is_err() {
+                    Ok(Created::Refused(reason))
+                } else {
+                    Ok(Created::DomainRefused(reason))
+                }
+            }
+            Err(other) => Err(other.into()),
         }
     }
 
@@ -191,6 +180,70 @@ impl<Crm: CrmService, Access: EntityAccessService> TransferRecords
         match self.crm.create_contact(&receipt, name, Some(email)).await {
             Ok(contact) => Ok(Created::New(contact.id)),
             Err(error) => refusal(error),
+        }
+    }
+
+    async fn create_contact_with_company(
+        &self,
+        viewer: &Viewer,
+        name: &str,
+        email: &str,
+    ) -> Result<ContactWithCompanyCreated, TransferError> {
+        let team = self.team(viewer).await?;
+        match self
+            .crm
+            .create_contact_with_domain_company(&team, name, email)
+            .await
+        {
+            Ok(contact) => {
+                let company_id = contact.company_id.ok_or_else(|| {
+                    TransferError::Invalid("contact created without a company".into())
+                })?;
+                Ok(ContactWithCompanyCreated::New {
+                    contact_id: contact.id,
+                    company_id,
+                })
+            }
+            Err(CrmError::CompanyDomainPrivate) => Ok(ContactWithCompanyCreated::DomainRefused(
+                CrmError::CompanyDomainPrivate.to_string(),
+            )),
+            Err(CrmError::CompanyAlreadyExistsForTeam) => {
+                Ok(ContactWithCompanyCreated::DomainRefused(
+                    "the team already tracks this domain on a hidden company".into(),
+                ))
+            }
+            Err(CrmError::CompanyHidden) => Ok(ContactWithCompanyCreated::DomainRefused(
+                "its company is hidden".into(),
+            )),
+            Err(CrmError::Contended) => Ok(ContactWithCompanyCreated::Contended(
+                CrmError::Contended.to_string(),
+            )),
+            Err(
+                CrmError::ContactAlreadyExistsForCompany | CrmError::ContactAlreadyExistsForTeam,
+            ) => Ok(ContactWithCompanyCreated::ContactExists),
+            Err(CrmError::InvalidRequest(reason)) => {
+                let domain_invalid =
+                    email
+                        .trim()
+                        .split_once('@')
+                        .is_some_and(|(local, raw_domain)| {
+                            !local.is_empty()
+                                && !local.chars().any(char::is_whitespace)
+                                && match crate::service::normalize_company_domain(raw_domain) {
+                                    Ok(d) => {
+                                        is_generic_email_domain(&d)
+                                            || crate::service::validate_display_name(&d).is_err()
+                                    }
+                                    Err(_) => true,
+                                }
+                        });
+                if domain_invalid {
+                    Ok(ContactWithCompanyCreated::DomainRefused(reason))
+                } else {
+                    Ok(ContactWithCompanyCreated::ContactRefused(reason))
+                }
+            }
+            Err(other) => Err(other.into()),
         }
     }
 }

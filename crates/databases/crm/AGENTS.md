@@ -20,8 +20,8 @@ CRM records and pipelines. Use the narrowest `lookup`, `search` or `email_discov
   (never `OR`) and move them in `move_owned_rows`; cleanup must preserve worked-on records.
 - Merged records answer to old ids via `crm_company_aliases` and
   `crm_contact_aliases`: act on the receipt's id, not the requested one.
-- `POST /crm/previews` must refuse exactly what GET record reads refuse
-  (`companies_repo/test/previews.rs`); `PipelineRepo::record_names` and `record_sort_ranks` follow.
+- `POST /crm/previews` follows GET visibility (`companies_repo/test/previews.rs`);
+  `record_names` and `record_sort_ranks` keep the Team CRM-access exception only.
 - A new address, domain or visibility writer adds the transactional hook from
   `companies_repo/email_policy/source_changes.rs`.
 - Contribution and privacy controls stay available to members denied CRM

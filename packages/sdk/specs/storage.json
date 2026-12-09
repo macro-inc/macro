@@ -9410,6 +9410,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -9417,7 +9427,7 @@
     "/crm/companies/by-domain": {
       "get": {
         "tags": ["crm::inbound::axum_router::get_company_by_domain"],
-        "summary": "Look up the CRM company that owns a domain in the caller's team, as\n`GET /crm/companies/{company_id}` reads it, without its contacts. Returns\na null `company` when the team tracks no company at the domain. A team\nmember with CRM access gets a visible company; admins and owners also get\na hidden one.",
+        "summary": "Look up the CRM company that owns a domain in the caller's team, as\n`GET /crm/companies/{company_id}` reads it, without its contacts. Returns\na null `company` when the team tracks no company at the domain. A team\nmember with CRM access gets a visible company; admins and owners also get\na hidden one. Private companies are visible only to their owner; a private\ncompany owned by another member returns null for every team role.",
         "operationId": "get_company_by_domain",
         "parameters": [
           {
@@ -9744,6 +9754,16 @@
             }
           },
           "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
             "description": "",
             "content": {
               "application/json": {
@@ -10404,7 +10424,7 @@
       },
       "post": {
         "tags": ["crm::inbound::axum_router::create_team_contact"],
-        "summary": "Manually create a contact for the caller's team without naming a company.\nAn email at a company's own domain files the contact under the team's\ncompany for that domain, creating the company when the team has none; a\npersonal or generic provider address, a domain the team blocks, or a\nhidden company leaves the contact without a company. Any team member with\nCRM access may create one. A contact filed under a company is refused when\nthat company, or a contact without a company, already has the email as its\nprimary address, and one left without a company when another such contact\nhas it (409). The team's CRM killswitch must be on (403).",
+        "summary": "Manually create a contact for the caller's team without naming a company.\nAn email at a company's own domain files the contact under the team's\ncompany for that domain, creating the company when the team has none; a\npersonal or generic provider address, a blocked Team domain, or an archived\nTeam company leaves the contact without a company. For the caller's own\nprivate company, an active parent keeps the link even when its domain's mail\nis blocked, while an archived private company is refused (409). Any team\nmember with CRM access may create one. A contact filed under a company is\nrefused when that company, or a contact without a company, already has the\nemail as its primary address, and one left without a company when another\nsuch contact has it (409). Another member's private company domain or\nprivate contact address returns a 409 without the holder's identity. The\nteam's CRM killswitch must be on (403).",
         "operationId": "create_crm_team_contact",
         "requestBody": {
           "content": {
@@ -10476,6 +10496,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -10483,7 +10513,7 @@
     "/crm/contacts/by-email": {
       "get": {
         "tags": ["crm::inbound::axum_router::get_contact_by_email"],
-        "summary": "Look up a CRM contact by email in the caller's team. Returns a null\n`contact` when no visible contact exists. Any team member may resolve a\nvisible contact; admin/owner callers may also resolve hidden contacts and\ncontacts under hidden companies. Returns 400 when several visible contacts\nmatch; callers must choose an explicit contact ID instead.",
+        "summary": "Look up a CRM contact by email in the caller's team. Returns a null\n`contact` when no visible contact exists. Any team member may resolve a\nvisible contact; admin/owner callers may also resolve hidden contacts and\ncontacts under hidden companies. Returns 400 when several visible contacts\nmatch; callers must choose an explicit contact ID instead. Private contacts\nand contacts under private companies are visible only to their owner,\nregardless of the caller's team role.",
         "operationId": "get_contact_by_email",
         "parameters": [
           {
@@ -45378,7 +45408,7 @@
           "companyId": {
             "type": ["string", "null"],
             "format": "uuid",
-            "description": "The company that tracks the domain. Absent when the caller cannot see\nit: an archived company, for a team member."
+            "description": "The company that tracks the domain. Absent when the caller cannot see\nit: an archived company for a team member, or another member's private\ncompany regardless of team role."
           },
           "companyName": {
             "type": ["string", "null"],
@@ -46195,7 +46225,7 @@
         "properties": {
           "email": {
             "type": ["string", "null"],
-            "description": "The contact's email address, of any domain. A company-domain address\nalso links the contact to that domain's company, unless the team\nblocks the domain or the company is hidden. Optional: omit it to add\nthe contact by name only."
+            "description": "The contact's email address, of any domain. A company-domain address\nalso links the contact to that domain's company; for Team companies, a\nblocked domain or hidden company leaves the contact unlinked. For the\ncaller's own private company, an active company links the contact even\nwhen its domain is blocked, while an archived private company returns\n409. Optional: omit it to add the contact by name only. Another\nmember's private company reserves its domain (and private contacts\nreserve their addresses): creation returns 409 even when that domain's\nmail is blocked."
           },
           "name": {
             "type": "string",

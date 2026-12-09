@@ -37,42 +37,74 @@ impl CompaniesRepositoryImpl {
         team_id: &Uuid,
         normalized_domain: &str,
         now: DateTime<Utc>,
+        actor: Option<&str>,
     ) -> Result<ManualContactCompany, CrmError> {
+        // Reservation is checked before mail blocking: a blocked private domain
+        // must not silently create a new Team person without its company.
+        let existing = Self::find_company_by_domain(tx, team_id, normalized_domain).await?;
+        let company = match existing {
+            Some((id, _)) => sqlx::query!(
+                "SELECT id, hidden, CASE WHEN visibility = 'private' THEN user_id END AS private_owner FROM crm_companies WHERE id = $1 AND team_id = $2 FOR UPDATE",
+                id,
+                team_id,
+            )
+            .fetch_optional(&mut **tx)
+            .await
+            .map_err(|e| CrmError::StorageLayerError(e.into()))?,
+            None => None,
+        };
+        if let Some(company) = &company
+            && matches!(
+                crm_core::company_domains::reserved_company_conflict(
+                    company.private_owner.as_deref(),
+                    actor,
+                ),
+                CrmError::CompanyDomainPrivate
+            )
+        {
+            return Err(CrmError::CompanyDomainPrivate);
+        }
+        // An authorized owner creating a person at their own private company's
+        // domain must not fall through to an unfiled Team-visible contact when
+        // the domain is blocked or archived: keep the active private parent
+        // without changing mail eligibility, and refuse explicitly when archived.
+        if let Some(company) = &company
+            && company.private_owner.is_some()
+        {
+            if company.hidden {
+                return Err(CrmError::CompanyHidden);
+            }
+            return Ok(ManualContactCompany::Company {
+                id: company.id,
+                created: false,
+            });
+        }
         if Self::domain_blocked(tx, team_id, normalized_domain).await? {
             return Ok(ManualContactCompany::BlockedDomain);
         }
-
-        let (id, created) =
-            match Self::find_company_by_domain(tx, team_id, normalized_domain).await? {
-                Some((id, _)) => (id, false),
-                None => {
-                    Self::insert_company(
-                        tx,
-                        Uuid::now_v7(),
-                        team_id,
-                        Some(normalized_domain),
-                        None,
-                        false,
-                        now,
-                        now,
-                    )
-                    .await?
+        if let Some(company) = company {
+            return Ok(if company.hidden {
+                ManualContactCompany::Hidden
+            } else {
+                ManualContactCompany::Company {
+                    id: company.id,
+                    created: false,
                 }
-            };
-
-        let hidden = sqlx::query_scalar!(
-            "SELECT hidden FROM crm_companies WHERE id = $1 AND team_id = $2 FOR UPDATE",
-            id,
-            team_id,
-        )
-        .fetch_optional(&mut **tx)
-        .await
-        .map_err(|e| CrmError::StorageLayerError(e.into()))?;
-
-        match hidden {
-            Some(false) => Ok(ManualContactCompany::Company { id, created }),
-            Some(true) | None => Ok(ManualContactCompany::Hidden),
+            });
         }
+        let (id, created) = Self::insert_company(
+            tx,
+            Uuid::now_v7(),
+            team_id,
+            Some(normalized_domain),
+            None,
+            false,
+            now,
+            now,
+            actor,
+        )
+        .await?;
+        Ok(ManualContactCompany::Company { id, created })
     }
 }
 
@@ -188,10 +220,27 @@ impl CompaniesRepositoryImpl {
         }
 
         let (company_id, company_created) =
-            match Self::company_for_manual_contact(&mut tx, team_id, company_domain, now).await? {
-                ManualContactCompany::Company { id, created } => (id, created),
-                ManualContactCompany::BlockedDomain => return Ok(ContactFiling::BlockedDomain),
-                ManualContactCompany::Hidden => return Ok(ContactFiling::HiddenCompany),
+            match Self::company_for_manual_contact(&mut tx, team_id, company_domain, now, None)
+                .await
+            {
+                Ok(ManualContactCompany::Company { id, created }) => (id, created),
+                Ok(ManualContactCompany::BlockedDomain) => {
+                    return Ok(ContactFiling::BlockedDomain);
+                }
+                Ok(ManualContactCompany::Hidden) => return Ok(ContactFiling::HiddenCompany),
+                Err(CrmError::CompanyDomainPrivate) => {
+                    // Actorless internal filing never joins a private company
+                    // and counts the permanent refusal as skipped rather than
+                    // retryable `failed`.
+                    return Ok(
+                        if Self::domain_blocked(&mut tx, team_id, company_domain).await? {
+                            ContactFiling::BlockedDomain
+                        } else {
+                            ContactFiling::HiddenCompany
+                        },
+                    );
+                }
+                Err(error) => return Err(error),
             };
 
         let manual = sqlx::query_scalar!(

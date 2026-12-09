@@ -65,8 +65,12 @@ where
                 domain.as_deref(),
                 name,
                 Utc::now(),
-                id,
-                import,
+                crate::companies_repo::ManualCreateOptions {
+                    recheck_member_access: import.is_none(),
+                    id,
+                    import,
+                    actor: access.member_user(),
+                },
             )
             .await
     }
@@ -91,14 +95,20 @@ where
         let include_hidden = access.include_hidden();
         self.companies_repository
             .create_contact_for_company_with_id(
-                &team_id,
-                &company_id,
+                crate::companies_repo::ContactCompanyTarget {
+                    team_id,
+                    company_id,
+                    include_hidden,
+                },
                 email.as_deref(),
                 name,
                 Utc::now(),
-                include_hidden,
-                id,
-                import,
+                crate::companies_repo::ManualCreateOptions {
+                    recheck_member_access: import.is_none(),
+                    id,
+                    import,
+                    actor: access.member_user(),
+                },
             )
             .await
     }
@@ -140,8 +150,12 @@ where
                     email.as_deref(),
                     name,
                     Utc::now(),
-                    id,
-                    import,
+                    crate::companies_repo::ManualCreateOptions {
+                        recheck_member_access: import.is_none(),
+                        id,
+                        import,
+                        actor: access.member_user(),
+                    },
                 )
                 .await;
         };
@@ -155,10 +169,50 @@ where
                 company_address,
                 name,
                 Utc::now(),
-                id,
-                import,
+                crate::companies_repo::ManualCreateOptions {
+                    recheck_member_access: import.is_none(),
+                    id,
+                    import,
+                    actor: access.member_user(),
+                },
             )
             .await
+    }
+
+    pub(super) async fn create_contact_with_domain_company_as(
+        &self,
+        access: &CrmTeamReceipt<MemberTeamRole>,
+        name: &str,
+        email: &str,
+    ) -> Result<CrmContact, CrmError> {
+        access.check_access(&self.companies_repository).await?;
+        let email = normalize_contact_email(email.trim())?;
+        let (_, raw_domain) = email
+            .split_once('@')
+            .ok_or_else(|| CrmError::InvalidRequest("contact email must contain '@'".into()))?;
+        let domain = normalize_company_domain(raw_domain)?;
+        if is_generic_email_domain(&domain) {
+            return Err(CrmError::InvalidRequest(
+                "generic email provider domains cannot be added as crm companies; omit the domain to create a company by name".into(),
+            ));
+        }
+        let company_name = validate_display_name(&domain)?;
+        let contact_name = validate_display_name(name)?;
+        let (contact, _) = self
+            .companies_repository
+            .create_contact_with_domain_company(
+                &access.team_id(),
+                crate::companies_repo::NewDomainContact {
+                    domain: &domain,
+                    company_name,
+                    email: &email,
+                    contact_name,
+                    now: Utc::now(),
+                    actor: access.member_user(),
+                },
+            )
+            .await?;
+        Ok(contact)
     }
 
     /// What `request`'s receipt says it made, when it made one: the record

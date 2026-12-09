@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            WITH existing AS MATERIALIZED (\n                SELECT contact_id, MAX(created_at) AS max_created_at\n                FROM crm_contact_phones\n                WHERE contact_id = ANY($2::uuid[])\n                GROUP BY contact_id\n            )\n            INSERT INTO crm_contact_phones (contact_id, phone, source, created_at)\n            SELECT\n                n.contact_id,\n                n.phone,\n                $4,\n                GREATEST(\n                    now(),\n                    COALESCE(e.max_created_at, '-infinity'::timestamptz)\n                ) + n.ord * INTERVAL '1 microsecond'\n            FROM UNNEST($2::uuid[], $3::text[]) WITH ORDINALITY AS n(contact_id, phone, ord)\n            JOIN crm_contacts ct ON ct.id = n.contact_id AND ct.team_id = $1\n            LEFT JOIN crm_companies co ON co.id = ct.company_id\n            LEFT JOIN existing e ON e.contact_id = n.contact_id\n            WHERE ($5 OR (ct.hidden = FALSE AND co.hidden IS NOT TRUE))\n              AND (ct.visibility = 'team' OR ct.user_id = $6)\n              AND (\n                  ct.company_id IS NULL\n                  OR (co.team_id = $1 AND (co.visibility = 'team' OR co.user_id = $6))\n              )\n            ON CONFLICT (contact_id, phone) DO NOTHING\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray",
+        "TextArray",
+        "Text",
+        "Bool",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "8c51bfef3b006b2f4bb70a6c57edbc5eab1da19bf53c009605c956dfb9fd8145"
+}

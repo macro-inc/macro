@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS (\n                   SELECT 1\n                   FROM crm_removed_records r\n                   WHERE r.removal_id = $1\n                     AND (\n                         (r.record_type = 'company'\n                          AND COALESCE(r.snapshot->'company'->>'visibility', 'team') = 'private')\n                         OR (r.record_type = 'contact'\n                             AND (\n                                 COALESCE(r.snapshot->'contact'->>'visibility', 'team') = 'private'\n                                 OR EXISTS (\n                                     SELECT 1\n                                     FROM (\n                                         SELECT (r.snapshot->'contact'->>'company_id')::uuid AS id\n                                         UNION ALL\n                                         SELECT a.company_id\n                                         FROM crm_company_aliases a\n                                         WHERE a.retired_id = (r.snapshot->'contact'->>'company_id')::uuid\n                                     ) target\n                                     CROSS JOIN LATERAL (\n                                         SELECT team_id, visibility\n                                         FROM crm_companies\n                                         WHERE id = target.id\n                                         OFFSET 0\n                                     ) x\n                                     WHERE target.id IS NOT NULL\n                                       AND x.team_id = $2\n                                       AND x.visibility = 'private'\n                                 )\n                             ))\n                     )\n               ) AS \"involves!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "involves!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "cd97d22ba084b82ed83c5fdfc670cdac9d8c1640c6b8c38e36f7cbe9fba09234"
+}

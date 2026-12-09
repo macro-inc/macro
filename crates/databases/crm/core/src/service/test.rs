@@ -216,28 +216,32 @@ impl CompaniesRepository for StubRepo {
         _domain: Option<&str>,
         _name: &str,
         _now: DateTime<Utc>,
-        _id: Option<uuid::Uuid>,
-        _import: Option<crate::import_requests::ImportMark>,
+        _options: crate::companies_repo::ManualCreateOptions<'_>,
     ) -> Result<CrmCompanyWithContacts, CrmError> {
         unimplemented!()
     }
 
     async fn create_contact_for_company_with_id(
         &self,
-        _team_id: &uuid::Uuid,
-        _company_id: &uuid::Uuid,
+        _target: crate::companies_repo::ContactCompanyTarget,
         email: Option<&str>,
         _name: &str,
         _now: DateTime<Utc>,
-        _include_hidden: bool,
-        _id: Option<uuid::Uuid>,
-        _import: Option<crate::import_requests::ImportMark>,
+        _options: crate::companies_repo::ManualCreateOptions<'_>,
     ) -> Result<CrmContact, CrmError> {
         self.created_contact_emails
             .lock()
             .unwrap()
             .push(format!("{email:?}"));
         Err(CrmError::CompanyNotFoundForTeam)
+    }
+
+    async fn create_contact_with_domain_company(
+        &self,
+        _team_id: &uuid::Uuid,
+        _contact: crate::companies_repo::NewDomainContact<'_>,
+    ) -> Result<(CrmContact, bool), CrmError> {
+        unimplemented!()
     }
 
     async fn reserve_import_request(
@@ -290,8 +294,7 @@ impl CompaniesRepository for StubRepo {
         _email: Option<&str>,
         _name: &str,
         _now: DateTime<Utc>,
-        _id: Option<uuid::Uuid>,
-        _import: Option<crate::import_requests::ImportMark>,
+        _options: crate::companies_repo::ManualCreateOptions<'_>,
     ) -> Result<CrmContact, CrmError> {
         unimplemented!()
     }
@@ -302,8 +305,7 @@ impl CompaniesRepository for StubRepo {
         _email: &str,
         _name: &str,
         _now: DateTime<Utc>,
-        _id: Option<uuid::Uuid>,
-        _import: Option<crate::import_requests::ImportMark>,
+        _options: crate::companies_repo::ManualCreateOptions<'_>,
     ) -> Result<CrmContact, CrmError> {
         unimplemented!()
     }
@@ -453,12 +455,13 @@ impl CompaniesRepository for StubRepo {
         Ok(())
     }
 
-    async fn update_contact(
+    async fn update_contact_for_viewer(
         &self,
         _team_id: &uuid::Uuid,
         _contact_id: &uuid::Uuid,
         _update: &crate::contact_update::ContactFieldUpdate,
         _include_hidden: bool,
+        _actor: Option<&str>,
     ) -> Result<CrmContact, CrmError> {
         Err(CrmError::ContactNotFoundForTeam)
     }
@@ -469,6 +472,7 @@ impl CompaniesRepository for StubRepo {
         _company_id: &uuid::Uuid,
         _update: &crate::company_domains::CompanyDomainUpdate,
         _editor: crate::company_domains::CompanyDomainEditor,
+        _actor: Option<&str>,
     ) -> Result<CrmCompanyWithContacts, CrmError> {
         Err(CrmError::CompanyNotFoundForTeam)
     }
@@ -482,11 +486,12 @@ impl CompaniesRepository for StubRepo {
         Ok(())
     }
 
-    async fn crm_scope_precheck(
+    async fn crm_scope_precheck_for_viewer(
         &self,
         _team_id: &uuid::Uuid,
         _domains: &[String],
         _addresses: &[String],
+        _actor: Option<&str>,
     ) -> Result<CrmScopePrecheck, CrmError> {
         unimplemented!()
     }
@@ -588,6 +593,7 @@ impl CompaniesRepository for StubRepo {
         _team_id: &uuid::Uuid,
         _email: &str,
         _include_hidden: bool,
+        _actor: Option<&str>,
     ) -> Result<Option<CrmContact>, CrmError> {
         unimplemented!()
     }
@@ -597,7 +603,17 @@ impl CompaniesRepository for StubRepo {
         _team_id: &uuid::Uuid,
         _domain: &str,
         _include_hidden: bool,
+        _actor: Option<&str>,
     ) -> Result<Option<CrmCompanyWithContacts>, CrmError> {
+        unimplemented!()
+    }
+
+    async fn find_visible_company_ids_by_domains(
+        &self,
+        _team_id: &uuid::Uuid,
+        _domains: &[String],
+        _actor: Option<&str>,
+    ) -> Result<std::collections::HashMap<String, uuid::Uuid>, CrmError> {
         unimplemented!()
     }
 
@@ -1863,12 +1879,13 @@ impl crate::contact_phones::ContactPhonesRepository for StubRepo {
         unimplemented!("StubRepo.set_contact_phones")
     }
 
-    async fn add_contact_phones(
+    async fn add_contact_phones_for_viewer(
         &self,
         _team_id: &uuid::Uuid,
         _phones: &[(uuid::Uuid, phone_number::PhoneNumber)],
         _source: crate::contact_phones::PhoneSource,
         _include_hidden: bool,
+        _actor: Option<&str>,
     ) -> Result<u64, CrmError> {
         unimplemented!("StubRepo.add_contact_phones")
     }
@@ -1911,5 +1928,16 @@ async fn phone_writes_stay_off_until_rollout_and_stop_again_when_disabled() {
             .set_contact_phones(&contact, &["invalid".into()])
             .await,
         Err(CrmError::ContactPhonesUnavailable)
+    ));
+}
+
+#[tokio::test]
+async fn noop_service_returns_typed_refusal_for_atomic_domain_contact_create() {
+    let team = CrmTeamReceipt::dangerously_internal(uuid::Uuid::now_v7());
+    assert!(matches!(
+        NoOpCrmService
+            .create_contact_with_domain_company(&team, "Person", "person@acme.example.com")
+            .await,
+        Err(CrmError::InvalidRequest(_))
     ));
 }
