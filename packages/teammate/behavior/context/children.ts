@@ -1,6 +1,20 @@
 type Environment = Readonly<Record<string, string | undefined>>;
 
 /**
+ * Where native addons that link `libstdc++` (sharp's libvips on NixOS) find it
+ * when run in a dedicated child process. Kept out of `LD_LIBRARY_PATH` on
+ * normal children (capability scripts, tool hosts, call brains) because setting
+ * `LD_LIBRARY_PATH` globally breaks Nix Chromium and ffmpeg.
+ */
+export const nativeLibraryPathVariable = 'MUPPET_NATIVE_LIBRARY_PATH';
+
+/** The library path for native addons that link `libstdc++`, from `LD_LIBRARY_PATH` or the forwarded variable. */
+export const nativeLibraryPath = (own: Environment): string | undefined => {
+  const value = own.LD_LIBRARY_PATH || own[nativeLibraryPathVariable];
+  return value === undefined || value === '' ? undefined : value;
+};
+
+/**
  * What every child process gets from the agent's own environment: enough to
  * find programs, a home and who it runs as (Home Manager and other tools
  * read USER), a locale and a screen (its browser's DevTools
@@ -25,6 +39,7 @@ export const baseline = [
   'MUPPET_BROWSER_CDP_URL',
   'MUPPET_BROWSER_BUSY_DIRECTORY',
   'MUPPET_BROWSER_NETWORK_FILE',
+  nativeLibraryPathVariable,
 ] as const;
 
 /** A child's environment: the baseline of `own`, then `added`, where an undefined value unsets one. */

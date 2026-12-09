@@ -65,7 +65,11 @@ import {
   scriptFailure,
   scriptSpan,
 } from './behavior/capabilities/telemetry/failures.ts';
-import { childEnvironment } from './behavior/context/children.ts';
+import {
+  childEnvironment,
+  nativeLibraryPath,
+  nativeLibraryPathVariable,
+} from './behavior/context/children.ts';
 import { failure, harnessTimeoutMs } from './behavior/context/harness.ts';
 import { base as makeBase } from './behavior/context/index.ts';
 import { mcpTools } from './behavior/context/mcp-tools.ts';
@@ -431,6 +435,7 @@ export const scripts: Scripts = {
             };
           }
           const parent = span.traceparent();
+          const nativeLib = nativeLibraryPath(process.env);
           const ran = await base.shell.run(
             [
               ...started.sandbox,
@@ -446,6 +451,9 @@ export const scripts: Scripts = {
               env: {
                 ...(await wiring.relayed()),
                 ...launcher,
+                ...(nativeLib === undefined
+                  ? {}
+                  : { [nativeLibraryPathVariable]: nativeLib }),
                 ...(wakeId === undefined ? {} : { [wakeVariable]: wakeId }),
                 ...(invocationId === undefined
                   ? {}
@@ -507,14 +515,19 @@ const replyRuns = receipts({
 // The tool host's commands and the desktop's MCP servers get the baseline, a
 // way back into this agent with no key, its git identity and where spans go:
 // nothing else of this process.
-const toolEnvironment = async () =>
-  childEnvironment(process.env, {
+const toolEnvironment = async () => {
+  const nativeLib = nativeLibraryPath(process.env);
+  return childEnvironment(process.env, {
     ...(await wiring.relayed()),
     ...launcher,
+    ...(nativeLib === undefined
+      ? {}
+      : { [nativeLibraryPathVariable]: nativeLib }),
     ...(await base.environment()),
     // Where spans go, so a `bin/agent` the shell runs exports its own.
     ...telemetryEnvironment(process.env),
   });
+};
 
 const sessionStore = sessionFiles({
   directory: base.state.run(sessionsOwner),

@@ -1,5 +1,10 @@
 import { describe, expect, test } from 'bun:test';
-import { anthropicUpstream, childEnvironment } from '../children.ts';
+import {
+  anthropicUpstream,
+  childEnvironment,
+  nativeLibraryPath,
+  nativeLibraryPathVariable,
+} from '../children.ts';
 import { shell } from '../index.ts';
 import { timedOut } from '../shell.ts';
 
@@ -49,6 +54,27 @@ describe('childEnvironment', () => {
         { GIT_TERMINAL_PROMPT: '0', DISPLAY: undefined }
       )
     ).toEqual({ PATH: '/bin', GIT_TERMINAL_PROMPT: '0' });
+  });
+
+  test('passes the forwarded native library path without leaking LD_LIBRARY_PATH', () => {
+    const env = childEnvironment({
+      PATH: '/bin',
+      LD_LIBRARY_PATH: '/nix/store/gcc-lib/lib',
+      [nativeLibraryPathVariable]: '/nix/store/gcc-lib/lib',
+    });
+    expect(env).toEqual({
+      PATH: '/bin',
+      [nativeLibraryPathVariable]: '/nix/store/gcc-lib/lib',
+    });
+    expect(
+      nativeLibraryPath({ LD_LIBRARY_PATH: '/nix/store/gcc-lib/lib' })
+    ).toBe('/nix/store/gcc-lib/lib');
+    expect(
+      nativeLibraryPath({
+        [nativeLibraryPathVariable]: '/nix/store/gcc-lib/lib',
+      })
+    ).toBe('/nix/store/gcc-lib/lib');
+    expect(nativeLibraryPath({ LD_LIBRARY_PATH: '' })).toBeUndefined();
   });
 });
 
