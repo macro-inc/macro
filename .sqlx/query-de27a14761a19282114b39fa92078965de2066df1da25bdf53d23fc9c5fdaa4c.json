@@ -1,0 +1,68 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            WITH accessible_tables AS MATERIALIZED (\n                SELECT t.id AS table_id,\n                       t.database_id,\n                       t.name AS table_name,\n                       de.name AS database_name,\n                       de.appearance AS database_appearance,\n                       title_column.property_definition_id AS title_definition_id\n                FROM database_entities de\n                JOIN database_tables t ON t.database_id = de.database_id\n                JOIN LATERAL (\n                    SELECT tc.property_definition_id\n                    FROM database_columns tc\n                    WHERE tc.table_id = t.id\n                    ORDER BY tc.position, tc.id\n                    LIMIT 1\n                ) AS title_column ON TRUE\n                WHERE de.database_id = ANY($1)\n                  AND de.trashed_at IS NULL\n                ORDER BY de.updated_at DESC, t.position, t.id\n                LIMIT $5\n            ),\n            title_definitions AS MATERIALIZED (\n                SELECT DISTINCT title_definition_id\n                FROM accessible_tables\n            ),\n            matched_cells AS MATERIALIZED (\n                SELECT cell.entity_id,\n                       td.title_definition_id,\n                       cell.title\n                FROM title_definitions td\n                CROSS JOIN LATERAL (\n                    SELECT ep.entity_id,\n                           ep.values ->> 'value' AS title\n                    FROM entity_properties ep\n                    WHERE ep.entity_type = 'DATABASE_ROW'\n                      AND (ep.values ->> 'type') = 'String'\n                      AND ep.property_definition_id = td.title_definition_id\n                      AND (ep.values ->> 'value') ILIKE $2 ESCAPE '\\'\n                    LIMIT $3\n                ) AS cell\n            )\n            SELECT r.id AS \"row_id!\",\n                   at.table_id AS \"table_id!\",\n                   at.database_id AS \"database_id!\",\n                   mc.title AS title,\n                   at.table_name AS \"table_name!\",\n                   at.database_name AS \"database_name!\",\n                   at.database_appearance AS \"database_appearance: _\",\n                   r.updated_at AS \"updated_at!\"\n            FROM matched_cells mc\n            JOIN database_rows r\n              ON r.id = (CASE\n                  WHEN mc.entity_id ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'\n                  THEN mc.entity_id\n              END)::uuid\n            JOIN accessible_tables at\n              ON at.table_id = r.table_id\n             AND at.title_definition_id = mc.title_definition_id\n            ORDER BY r.updated_at DESC, r.id DESC\n            LIMIT $4\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "row_id!",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "table_id!",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 2,
+        "name": "database_id!",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 3,
+        "name": "title",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "table_name!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
+        "name": "database_name!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 6,
+        "name": "database_appearance: _",
+        "type_info": "Jsonb"
+      },
+      {
+        "ordinal": 7,
+        "name": "updated_at!",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "Text",
+        "Int8",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      null,
+      false,
+      false,
+      true,
+      false
+    ]
+  },
+  "hash": "de27a14761a19282114b39fa92078965de2066df1da25bdf53d23fc9c5fdaa4c"
+}

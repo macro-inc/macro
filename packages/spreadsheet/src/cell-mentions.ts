@@ -49,6 +49,7 @@ const blocks = new Set([
   'contact',
   'calendar',
   'call',
+  'database_row',
 ]);
 
 function mentionData(type: string, encoded: string): CellMention | undefined {

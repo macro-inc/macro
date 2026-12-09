@@ -78,3 +78,23 @@ it('ends a value with a line break on an empty line the caret can reach', () => 
   expect(readCellText(root)).toBe('a\nb');
   root.remove();
 });
+
+it('renders database_row document mentions as atomic pills preserving blockParams', () => {
+  const root = document.createElement('div');
+  root.contentEditable = 'true';
+  document.body.append(root);
+  const token = encodeCellMention({
+    type: 'document',
+    documentId: 'row-42',
+    documentName: 'Q4 Launch Plan',
+    blockName: 'database_row',
+    blockParams: { databaseId: 'db-7', tableId: 'tbl-3' },
+  });
+  writeCellText(root, `Linked ${token}`);
+  expect(root.textContent).toBe('Linked Q4 Launch Plan');
+  expect(root.querySelector('[data-cell-mention]')?.textContent).toBe(
+    'Q4 Launch Plan'
+  );
+  expect(readCellText(root)).toBe(`Linked ${token}`);
+  root.remove();
+});

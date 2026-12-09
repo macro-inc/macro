@@ -73,6 +73,7 @@ import { MentionsMenuItem } from './components/MentionsMenuItem';
 import { createMentionPageLoader } from './hooks/createMentionPageLoader';
 import { useBookingLinkMention } from './hooks/useBookingLinkMention';
 import { useCalendarEventMention } from './hooks/useCalendarEventMention';
+import { useDatabaseRowMention } from './hooks/useDatabaseRowMention';
 import { useEmailSearchMention } from './hooks/useEmailSearchMention';
 import {
   useEntityMention,
@@ -390,6 +391,15 @@ function MentionsMenuInner(props: MentionsMenuProps) {
     searchTerm,
   });
 
+  const databaseRowMention = useDatabaseRowMention({
+    enabled: () =>
+      props.menu.isOpen() &&
+      !hasCustomEntities() &&
+      sourceEnabled('databaseRows'),
+    searchTerm: activeSearchTerm,
+  });
+  const databaseRows = databaseRowMention.rows;
+
   const openTabs = createLazyMemo(() => {
     const splitManager = globalSplitManager();
     if (!splitManager) return [];
@@ -448,6 +458,9 @@ function MentionsMenuInner(props: MentionsMenuProps) {
     searchTerm() !== props.menu.searchTerm() ||
     (sourceEnabled('users') && userMention.isLoading()) ||
     (sourceEnabled('emails') && isLoadingMoreEmails()) ||
+    (sourceEnabled('databaseRows') &&
+      !hasCustomEntities() &&
+      databaseRowMention.isLoading()) ||
     (contactsEnabled() &&
       'isLoading' in contactMention &&
       contactMention.isLoading());
@@ -482,6 +495,7 @@ function MentionsMenuInner(props: MentionsMenuProps) {
       ...(sourceEnabled('bookingLinks') ? bookingLinks() : []),
       ...users,
       ...(sourceEnabled('documents') ? (docs() ?? []) : []),
+      ...(sourceEnabled('databaseRows') ? databaseRows() : []),
       ...(sourceEnabled('channels') ? (channels() ?? []) : []),
       ...externalChats(),
       ...routines(),
@@ -515,6 +529,7 @@ function MentionsMenuInner(props: MentionsMenuProps) {
             (sourceEnabled('bookingLinks') ? bookingLinks().length : 0) +
             (sourceEnabled('users') ? mentionUsers().length : 0) +
             (sourceEnabled('documents') ? docsMention.totalCount() : 0) +
+            (sourceEnabled('databaseRows') ? databaseRows().length : 0) +
             (sourceEnabled('agentSessions') ? agentSessions().length : 0) +
             (sourceEnabled('channels') ? channelsMention.totalCount() : 0) +
             externalChats().length +
@@ -585,6 +600,12 @@ function MentionsMenuInner(props: MentionsMenuProps) {
         hasMore: docsMention.hasMore,
         isLoadingMore: docsMention.isLoadingMore,
         loadMore: docsMention.loadMore,
+      },
+      {
+        id: 'databaseRows',
+        label: 'Database rows',
+        getData: databaseRows,
+        getFullCount: () => databaseRows().length,
       },
       {
         id: 'channels',

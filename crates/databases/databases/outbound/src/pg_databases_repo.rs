@@ -11,6 +11,7 @@ pub(crate) mod rows;
 mod saved_queries;
 /// Schema statements of the cell store's batches.
 pub(crate) mod schema;
+mod search;
 mod sharing;
 mod stored;
 #[cfg(test)]
@@ -735,6 +736,23 @@ impl PgDatabaseFolders {
         project_ids: &[String],
     ) -> Result<(), PgDatabasesRepoError> {
         folders::unfile_from_projects(&self.pool, project_ids).await
+    }
+}
+
+impl<Properties> databases_core::ports::DatabaseRowSearchRepo for PgDatabasesRepo<Properties>
+where
+    Properties: Send + Sync + 'static,
+{
+    type Error = PgDatabasesRepoError;
+
+    #[tracing::instrument(skip(self, database_ids, query), fields(databases = database_ids.len(), query_len = query.len(), limit), err)]
+    async fn search_rows(
+        &self,
+        database_ids: &[DatabaseId],
+        query: &str,
+        limit: u16,
+    ) -> Result<Vec<databases_core::models::DatabaseRowSearchHit>, Self::Error> {
+        search::search_rows(&self.pool, database_ids, query, limit).await
     }
 }
 

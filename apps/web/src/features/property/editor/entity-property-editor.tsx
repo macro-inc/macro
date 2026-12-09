@@ -1,4 +1,5 @@
 import { t } from '@app/lib/i18n';
+import { EntityIcon } from '@core/component/EntityIcon';
 import { useUserId } from '@core/context/user';
 import { fireAndForget } from '@core/util/fireAndForget';
 import type { ListNavActions } from '@core/util/useListKeyBindings';
@@ -149,7 +150,8 @@ export function EntityPropertyEditor(props: {
 
   createEffect(() => {
     const entityTypeLabel =
-      props.property?.specificEntityType?.toLowerCase() || 'entity';
+      props.property?.specificEntityType?.toLowerCase().replaceAll('_', ' ') ||
+      'entity';
     props.setPlaceholder(`Search for ${entityTypeLabel}...`);
   });
 
@@ -572,7 +574,10 @@ function EntityRowContent(props: {
 }) {
   const { icon } = usePropertyEntityDisplay(
     () => props.entity.id,
-    () => getEntityType(props.entity)
+    () =>
+      props.entity.kind === 'database_row'
+        ? undefined
+        : getEntityType(props.entity)
   );
 
   return (
@@ -581,10 +586,37 @@ function EntityRowContent(props: {
         <OptionCheckBox checked={Boolean(props.selected)} multiselect />
       </Show>
       <span class="size-4 flex items-center justify-center shrink-0">
-        {icon()}
+        <Show when={props.entity.kind === 'database_row'} fallback={icon()}>
+          <EntityIcon
+            targetType="database"
+            appearance={
+              props.entity.kind === 'database_row'
+                ? props.entity.data.databaseAppearance
+                : undefined
+            }
+            size="xs"
+          />
+        </Show>
       </span>
-      <div class="flex-1 text-left">
-        <p class="text-sm font-medium">{getEntityName(props.entity)}</p>
+      <div class="flex-1 min-w-0 text-left">
+        <p class="truncate text-sm font-medium">
+          {getEntityName(props.entity)}
+          <Show
+            when={
+              props.entity.kind === 'database_row' &&
+              (props.entity.data.databaseName || props.entity.data.tableName)
+            }
+          >
+            {' '}
+            <span class="font-normal opacity-50">
+              {props.entity.kind === 'database_row'
+                ? [props.entity.data.databaseName, props.entity.data.tableName]
+                    .filter(Boolean)
+                    .join(' · ')
+                : ''}
+            </span>
+          </Show>
+        </p>
       </div>
     </>
   );

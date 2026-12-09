@@ -235,6 +235,10 @@ function $mentionItemFromNode(node: MentionNode): ItemMention {
     } else if (blockName === 'database') {
       fileType = 'database';
       itemType = 'database';
+    } else if (blockName === 'database_row') {
+      // A database row inherits its parent database's access, never a document id.
+      fileType = 'database_row';
+      itemType = 'database_row';
     } else if (blockName === 'initiative') {
       // A task project, never a document id.
       fileType = 'initiative';

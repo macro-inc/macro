@@ -1,3 +1,4 @@
+import type { EntityAppearance } from '@app/features/entity-appearance/core/appearance';
 import { isBotPrincipalId } from '@core/constant/macroAgent';
 import {
   type Bucket,
@@ -38,6 +39,17 @@ import { EntityType } from '@service-properties/generated/schemas/entityType';
 import { type Accessor, createMemo, untrack } from 'solid-js';
 import { match, P } from 'ts-pattern';
 
+export type DatabaseRowEntity = {
+  id: string;
+  tableId: string;
+  databaseId: string;
+  title: string;
+  tableName: string;
+  databaseName: string;
+  databaseAppearance?: EntityAppearance;
+  updatedAt: string;
+};
+
 export type EntityTypeItemMap = {
   USER: UserItem;
   CHANNEL: EntityItem<ChannelEntity>;
@@ -52,7 +64,7 @@ export type EntityTypeItemMap = {
   // Call records aren't entity-reference targets in quickAccess.
   CALL_RECORD: never;
   CALENDAR_EVENT: never;
-  // Database rows aren't entity-reference targets in quickAccess.
+  // Database rows come from server-backed search rather than quickAccess.
   DATABASE_ROW: never;
 };
 
@@ -80,11 +92,14 @@ function entityTypeToBuckets(entityType: EntityType): readonly Bucket[] {
 
 /**
  * The kinds the entity selector can search and pick: those with a source.
- * Email threads come from their own search rather than Quick Access.
+ * Email threads and database rows come from their own server searches rather
+ * than Quick Access.
  */
 export const PICKABLE_ENTITY_TYPES: readonly EntityType[] = Object.values(
   EntityType
-).filter((type) => entityTypeToBuckets(type).length > 0);
+).filter(
+  (type) => entityTypeToBuckets(type).length > 0 || type === 'DATABASE_ROW'
+);
 
 /** Whether a selector limited to `allowed` (unset: any kind) offers `type`. */
 export function allowsEntityType(
@@ -174,7 +189,8 @@ export function useQuickAccessEntities<T extends EntityType>(
 /** Combined entity type for unified handling across entity selectors */
 export type CombinedEntity =
   | { kind: 'entity'; id: string; data: EntityData }
-  | { kind: 'user'; id: string; data: IUser };
+  | { kind: 'user'; id: string; data: IUser }
+  | { kind: 'database_row'; id: string; data: DatabaseRowEntity };
 
 /** Cached permissions only hide known view-only choices; the server authorizes saves. */
 export function canChooseBlockingTask(
@@ -233,6 +249,11 @@ export function userToEntity(user: IUser): CombinedEntity {
   return { kind: 'user', id: user.id, data: user };
 }
 
+/** Maps a DatabaseRowEntity search hit to a CombinedEntity */
+export function databaseRowToEntity(row: DatabaseRowEntity): CombinedEntity {
+  return { kind: 'database_row', id: row.id, data: row };
+}
+
 /** Maps an email entity to a CombinedEntity (alias for entityDataToEntity) */
 export function threadMapper(email: EmailEntity): CombinedEntity {
   return entityDataToEntity(email);
@@ -244,6 +265,9 @@ export function getEntityName(entity: CombinedEntity): string {
     const { name, email } = entity.data;
     if (name === email) return email.split('@')[0] || email;
     return name;
+  }
+  if (entity.kind === 'database_row') {
+    return entity.data.title || 'Untitled row';
   }
 
   const data = entity.data;
@@ -259,6 +283,9 @@ export function getEntitySearchText(entity: CombinedEntity): string {
     const { name, email } = entity.data;
     if (name === email) return `${email} | ${email}`;
     return `${name} | ${email}`;
+  }
+  if (entity.kind === 'database_row') {
+    return `${entity.data.title || 'Untitled row'} | ${entity.data.databaseName} ${entity.data.tableName}`;
   }
   if (entity.data.type === 'crm_contact') {
     return `${entity.data.name} | ${entity.data.email}`;
@@ -278,6 +305,9 @@ export function getEntitySearchText(entity: CombinedEntity): string {
 export function getEntityType(entity: CombinedEntity): EntityType | undefined {
   if (entity.kind === 'user') {
     return 'USER';
+  }
+  if (entity.kind === 'database_row') {
+    return 'DATABASE_ROW';
   }
 
   return match<EntityData, EntityType | undefined>(entity.data)
@@ -324,6 +354,11 @@ export function getEntityTimestampedItem<T extends CombinedEntity>(
   if (item.kind === 'user') {
     return {
       lastInteraction: item.data.lastInteraction,
+    };
+  }
+  if (item.kind === 'database_row') {
+    return {
+      updatedAt: item.data.updatedAt,
     };
   }
 
@@ -476,6 +511,8 @@ export function getEntityTypePluralLabel(
       return 'tasks';
     case 'INITIATIVE':
       return 'projects';
+    case 'DATABASE_ROW':
+      return 'database rows';
     default:
       return 'entities';
   }

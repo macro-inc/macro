@@ -6,6 +6,7 @@
 mod context;
 mod inputs;
 mod references;
+mod search;
 
 use async_graphql::{Context, ErrorExtensions, ID, SimpleObject};
 use database_sql_runner_core::view_rows::ViewPageError;
@@ -20,6 +21,9 @@ pub use inputs::DatabaseViewRowsInput;
 pub use references::{
     DatabaseReferencesGraphqlContext, GraphqlDatabaseRowReference, ProjectRowReferencesLoader,
     load_project_row_references, project_row_references_loader,
+};
+pub use search::{
+    DatabaseRowSearchGraphqlContext, GraphqlDatabaseRowSearchHit, resolve_search_database_rows,
 };
 
 /// Membership and order belong to this page; row facts retain their shared identity.

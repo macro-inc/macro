@@ -13,6 +13,7 @@ export default defineConfig(async (env) =>
     optimizeDeps: {
       entries: [
         'tests/ui/database/contact-mentions.html',
+        'tests/ui/database/database-row-mentions.html',
         'tests/ui/database/embed.html',
         'tests/ui/database/grid.html',
         'tests/ui/database/import-plan-row.html',

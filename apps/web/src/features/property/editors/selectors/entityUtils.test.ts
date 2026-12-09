@@ -33,11 +33,18 @@ vi.mock('@core/context/quickAccess', () => ({
 import type { IUser } from '@core/user';
 import type { CombinedEntity } from './entityUtils';
 import {
+  allowsEntityType,
   canChooseBlockingTask,
   canChooseDependencyTask,
   canSuggestUser,
   createEntitySearchConfig,
+  databaseRowToEntity,
+  getEntityName,
+  getEntitySearchText,
+  getEntityTimestampedItem,
   getEntityType,
+  getEntityTypePluralLabel,
+  PICKABLE_ENTITY_TYPES,
   sortEntitiesWithSelfFirst,
   useQuickAccessEntities,
 } from './entityUtils';
@@ -747,5 +754,43 @@ describe('sortEntitiesWithSelfFirst', () => {
     sortEntitiesWithSelfFirst(entities, 'current-user');
 
     expect(entities[0]).toBe(originalFirst);
+  });
+});
+
+describe('DATABASE_ROW entity support', () => {
+  it('includes DATABASE_ROW in PICKABLE_ENTITY_TYPES and maps row metadata cleanly', () => {
+    expect(PICKABLE_ENTITY_TYPES).toContain('DATABASE_ROW');
+    expect(allowsEntityType('DATABASE_ROW', 'DATABASE_ROW')).toBe(true);
+    expect(allowsEntityType(undefined, 'DATABASE_ROW')).toBe(true);
+    expect(allowsEntityType('TASK', 'DATABASE_ROW')).toBe(false);
+    expect(getEntityTypePluralLabel('DATABASE_ROW')).toBe('database rows');
+
+    const row = databaseRowToEntity({
+      id: 'row-1',
+      tableId: 'table-1',
+      databaseId: 'db-1',
+      title: 'Launch checklist',
+      tableName: 'Milestones',
+      databaseName: 'Ops',
+      updatedAt: '2026-12-09T18:00:00Z',
+    });
+
+    expect(getEntityType(row)).toBe('DATABASE_ROW');
+    expect(getEntityName(row)).toBe('Launch checklist');
+    expect(getEntitySearchText(row)).toBe('Launch checklist | Ops Milestones');
+    expect(getEntityTimestampedItem(row)).toEqual({
+      updatedAt: '2026-12-09T18:00:00Z',
+    });
+
+    const untitled = databaseRowToEntity({
+      id: 'row-2',
+      tableId: 'table-1',
+      databaseId: 'db-1',
+      title: '',
+      tableName: 'Milestones',
+      databaseName: 'Ops',
+      updatedAt: '2026-12-09T18:00:00Z',
+    });
+    expect(getEntityName(untitled)).toBe('Untitled row');
   });
 });

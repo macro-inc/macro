@@ -272,6 +272,28 @@ describe('native database mention adapter', () => {
       sources: ['documents'],
       documentBuckets: ['note', 'snippet', 'document'],
     });
+    expect(databaseMentionScope('DATABASE_ROW')).toEqual({
+      sources: ['databaseRows'],
+    });
+    expect(
+      databaseMentionFromItem({
+        kind: 'databaseRow',
+        id: 'row-123',
+        data: {
+          id: 'row-123',
+          databaseId: 'db-1',
+          tableId: 'tbl-1',
+          title: 'Launch item',
+          tableName: 'Tasks',
+          databaseName: 'Ops',
+          updatedAt: '2026-12-09T18:00:00Z',
+        },
+      })
+    ).toEqual({
+      id: 'row-123',
+      entityType: 'DATABASE_ROW',
+      label: 'Launch item',
+    });
     expect(databaseMentionScope('CALENDAR_EVENT').sources).toEqual([]);
   });
 

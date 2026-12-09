@@ -55,6 +55,7 @@ mod row_ops;
 mod row_writes;
 mod saved_queries;
 mod schema_ops;
+mod search;
 mod sharing;
 mod tables;
 mod undo;

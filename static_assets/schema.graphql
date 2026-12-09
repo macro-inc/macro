@@ -5872,6 +5872,44 @@ type GraphqlDatabaseRowReference {
 }
 
 """
+A database row matching a cross-database search across databases the viewer can read.
+"""
+type GraphqlDatabaseRowSearchHit {
+	"""
+	The row's identifier.
+	"""
+	id: ID!
+	"""
+	The row's table identifier.
+	"""
+	tableId: ID!
+	"""
+	The database holding the row.
+	"""
+	databaseId: ID!
+	"""
+	The row's title (its first column's text); null when blank or non-text.
+	"""
+	title: String
+	"""
+	The table's display name.
+	"""
+	tableName: String!
+	"""
+	The database's display name.
+	"""
+	databaseName: String!
+	"""
+	The database's custom appearance, if set.
+	"""
+	databaseAppearance: JSON
+	"""
+	When the row was last updated (RFC 3339).
+	"""
+	updatedAt: String!
+}
+
+"""
 One named half-open UTC interval.
 """
 input GraphqlDateBucketRange {
@@ -13621,6 +13659,10 @@ type GraphqlUser {
 	A page filtered and ordered across the entire authorized table.
 	"""
 	databaseViewRows(databaseId: ID!, input: DatabaseViewRowsInput!): DatabaseViewRowsPage!
+	"""
+	Search rows across live databases the viewer can read, by title substring or recent updates.
+	"""
+	searchDatabaseRows(query: String!, limit: Int): [GraphqlDatabaseRowSearchHit!]!
 	"""
 	One initiative accessible to the authenticated viewer.
 	"""

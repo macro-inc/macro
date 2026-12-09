@@ -49,6 +49,7 @@ import {
   createCompanySearchRows,
   createContactSearchRows,
 } from './crm-search-rows';
+import { createDatabaseRowSearchRows } from './database-row-search-rows';
 import {
   createEntityCreationOffer,
   EntityCreationRow,
@@ -181,6 +182,7 @@ export function PropertyEntitySelector(props: EntityInputProps) {
     search,
     () =>
       props.config.specificEntityType !== 'THREAD' &&
+      props.config.specificEntityType !== 'DATABASE_ROW' &&
       !(props.config.specificEntityType === 'USER' && props.config.users),
     () => props.config.excludedIds?.() ?? new Set<string>(),
     undefined,
@@ -208,6 +210,11 @@ export function PropertyEntitySelector(props: EntityInputProps) {
   );
 
   const companies = createCompanySearchRows(
+    () => props.config.specificEntityType,
+    search
+  );
+
+  const databaseRows = createDatabaseRowSearchRows(
     () => props.config.specificEntityType,
     search
   );
@@ -274,6 +281,10 @@ export function PropertyEntitySelector(props: EntityInputProps) {
       ? companies.source.error()
       : undefined;
     if (companyError) return companyError;
+    const databaseRowError = databaseRows.enabled()
+      ? databaseRows.source.error()
+      : undefined;
+    if (databaseRowError) return databaseRowError;
     if (!needsEmailSearch()) return undefined;
     if (emailsQuery.error) return emailsQuery.error;
     return emailSearchEnabled() ? emailSearchQuery.error : undefined;
@@ -339,6 +350,11 @@ export function PropertyEntitySelector(props: EntityInputProps) {
     // For THREAD type, use email data (not in quickAccess yet)
     if (specificEntityType === 'THREAD') {
       return emails().map(threadMapper);
+    }
+
+    // For DATABASE_ROW type, use server-backed row search directly.
+    if (specificEntityType === 'DATABASE_ROW') {
+      return databaseRows.entities();
     }
 
     // Convert quickAccess items to CombinedEntity
@@ -445,7 +461,10 @@ export function PropertyEntitySelector(props: EntityInputProps) {
     const maxLocalResults = getMaxLocalResults(
       props.config.specificEntityType === 'USER' && !!props.config.users,
       !!term,
-      allEntities.length + serverEmails().length + companies.entities().length
+      allEntities.length +
+        serverEmails().length +
+        companies.entities().length +
+        databaseRows.entities().length
     );
 
     // Filter out the current entity when selecting same entity type
@@ -455,6 +474,11 @@ export function PropertyEntitySelector(props: EntityInputProps) {
       ? (e: CombinedEntity) =>
           !(getEntityType(e) === currentEntityType && e.id === blockId)
       : () => true;
+
+    // Dedicated database-row search already returns server-ranked matches.
+    if (props.config.specificEntityType === 'DATABASE_ROW') {
+      return allEntities.filter(excludeFilter);
+    }
 
     const address = completeAddress(inputValue());
     if (
@@ -529,9 +553,13 @@ export function PropertyEntitySelector(props: EntityInputProps) {
         : ordered.slice(0, maxLocalResults);
     }
 
-    // Server matches (email threads, companies) follow the local results.
+    // Server matches (email threads, companies, database rows) follow the local results.
     const serverMatches = term
-      ? [...(needsEmailSearch() ? serverEmails() : []), ...companies.entities()]
+      ? [
+          ...(needsEmailSearch() ? serverEmails() : []),
+          ...companies.entities(),
+          ...databaseRows.entities(),
+        ]
       : [];
     if (serverMatches.length > 0 || (needsEmailSearch() && term)) {
       const localIds = new Set(localResults.map((e) => e.id));
@@ -552,16 +580,25 @@ export function PropertyEntitySelector(props: EntityInputProps) {
   const isLoadingEntities = createMemo(() => {
     if (typedAddress()?.t === 'pending') return true;
     if (props.config.users) return false;
+    if (props.config.specificEntityType === 'DATABASE_ROW') {
+      return databaseRows.pending();
+    }
     if (needsEmailSearch()) {
       return (
         emailsQuery.isLoading ||
         emailsQuery.isPending ||
         emailSearchQuery.isFetching ||
         contacts.pending() ||
-        companies.pending()
+        companies.pending() ||
+        databaseRows.pending()
       );
     }
-    return isQuickAccessLoading() || contacts.pending() || companies.pending();
+    return (
+      isQuickAccessLoading() ||
+      contacts.pending() ||
+      companies.pending() ||
+      databaseRows.pending()
+    );
   });
 
   // Selected rows stay first without dropping retained, inaccessible references.
@@ -749,7 +786,8 @@ export function PropertyEntitySelector(props: EntityInputProps) {
       search() === inputValue().toLowerCase() &&
       !quickAccess.isSearching() &&
       !contacts.pending() &&
-      !companies.pending(),
+      !companies.pending() &&
+      !databaseRows.pending(),
     listedNames: () => entities().map(getEntityName),
     onCreated: (created) => {
       const selected = props.config.isMultiSelect
@@ -822,6 +860,9 @@ export function PropertyEntitySelector(props: EntityInputProps) {
           : undefined,
         companies.enabled() && companies.source.error()
           ? companies.source.retry()
+          : undefined,
+        databaseRows.enabled() && databaseRows.source.error()
+          ? databaseRows.source.retry()
           : undefined,
         needsEmailSearch() ? retryEmailPages(emailsQuery) : undefined,
         emailSearchEnabled() ? retryEmailPages(emailSearchQuery) : undefined,

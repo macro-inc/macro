@@ -683,6 +683,35 @@ pub trait DatabaseReferenceReads: Send + Sync + 'static {
     ) -> impl Future<Output = Result<Vec<ReferencingRow>, DatabaseError>> + Send;
 }
 
+/// Outbound repository port for searching rows across a pre-authorized set of
+/// database ids. Access checks belong in the domain service.
+pub trait DatabaseRowSearchRepo: Send + Sync + 'static {
+    /// The error type returned by persistence operations.
+    type Error: std::error::Error + Send + Sync + 'static;
+
+    /// Search rows of live databases within `database_ids` by case-insensitive
+    /// substring on their first-column title, or list the most recently updated
+    /// rows when `query` is empty, bounded by `limit`.
+    fn search_rows(
+        &self,
+        database_ids: &[DatabaseId],
+        query: &str,
+        limit: u16,
+    ) -> impl Future<Output = Result<Vec<crate::models::DatabaseRowSearchHit>, Self::Error>> + Send;
+}
+
+/// Cross-database row search scoped to the live databases the viewer can read
+/// (directly via `entity_access` or through a live form grant).
+pub trait DatabaseRowSearchService: Send + Sync + 'static {
+    /// Search accessible rows by title substring, or list recent rows when the
+    /// query is blank.
+    fn search_rows(
+        &self,
+        viewer: &Viewer,
+        request: crate::models::DatabaseRowSearchRequest,
+    ) -> impl Future<Output = Result<Vec<crate::models::DatabaseRowSearchHit>, DatabaseError>> + Send;
+}
+
 /// Lifecycle facts for trusted backend hosts that already know an entity id.
 /// This returns no content or ownership information and grants no access.
 pub trait DatabaseLifecycleReads: Send + Sync + 'static {

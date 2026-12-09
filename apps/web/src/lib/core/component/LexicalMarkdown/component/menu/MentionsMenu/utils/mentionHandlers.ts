@@ -16,6 +16,7 @@ import {
 import type {
   BookingLinkMentionItem,
   CalendarEventMentionItem,
+  DatabaseRowMentionItem,
   HandlerDependencies,
   MentionItem,
 } from '../../../../utils/mentionsUtils';
@@ -272,6 +273,23 @@ async function handleRoutineMention(
 }
 
 /**
+ * Insert a clickable database-row chip referencing the row within its parent
+ * database and table. Access stays inherited from the parent database.
+ */
+async function handleDatabaseRowMention(
+  item: DatabaseRowMentionItem,
+  dependencies: HandlerDependencies
+): Promise<void> {
+  const { id, databaseId, tableId, title } = item.data;
+  dependencies.editor.dispatchCommand(INSERT_DOCUMENT_MENTION_COMMAND, {
+    documentId: id,
+    documentName: title || 'Untitled row',
+    blockName: 'database_row',
+    blockParams: { databaseId, tableId },
+  });
+}
+
+/**
  * Creates a handler for MentionItem selection.
  */
 export function createItemHandler(dependencies: HandlerDependencies) {
@@ -303,6 +321,8 @@ export function createItemHandler(dependencies: HandlerDependencies) {
         return await handleExternalChatMention(item.data, dependencies);
       case 'routine':
         return await handleRoutineMention(item.data, dependencies);
+      case 'databaseRow':
+        return await handleDatabaseRowMention(item, dependencies);
     }
   };
 }

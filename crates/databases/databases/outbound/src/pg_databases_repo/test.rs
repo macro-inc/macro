@@ -39,6 +39,8 @@ mod row_ids;
 mod saved_queries;
 #[cfg(feature = "gateway")]
 mod schema_ops;
+#[cfg(feature = "gateway")]
+mod search;
 mod sharing;
 #[cfg(feature = "gateway")]
 mod storage_reads;

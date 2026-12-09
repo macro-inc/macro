@@ -63,6 +63,10 @@ pub(super) struct World {
     pub(super) unbindable: Vec<PropertyDefinitionId>,
     /// What the reference index answers, in its order, before access.
     pub(super) references: Vec<ReferencingRow>,
+    /// Hits the fake row-search repository returns when filtered to authorized databases.
+    pub(super) search_hits: Vec<crate::models::DatabaseRowSearchHit>,
+    /// Recorded `(database_ids, query, limit)` calls to `DatabaseRowSearchRepo::search_rows`.
+    pub(super) search_calls: Vec<(Vec<DatabaseId>, String, u16)>,
 }
 
 /// One change the fake cell store journaled.
@@ -879,5 +883,36 @@ impl FakeRepo {
             .or_default()
             .push((database.id, AccessLevel::Owner));
         Ok(database)
+    }
+}
+
+impl crate::ports::DatabaseRowSearchRepo for FakeRepo {
+    type Error = FakeError;
+
+    async fn search_rows(
+        &self,
+        database_ids: &[DatabaseId],
+        query: &str,
+        limit: u16,
+    ) -> Result<Vec<crate::models::DatabaseRowSearchHit>, FakeError> {
+        let mut world = self.0.lock().unwrap();
+        world
+            .search_calls
+            .push((database_ids.to_vec(), query.to_string(), limit));
+        let needle = query.to_lowercase();
+        Ok(world
+            .search_hits
+            .iter()
+            .filter(|hit| database_ids.contains(&hit.database_id))
+            .filter(|hit| {
+                needle.is_empty()
+                    || hit
+                        .title
+                        .as_deref()
+                        .is_some_and(|title| title.to_lowercase().contains(&needle))
+            })
+            .take(usize::from(limit))
+            .cloned()
+            .collect())
     }
 }

@@ -38,6 +38,11 @@ export function databaseMentionFromItem(
         ? { id: data.id, entityType, label: data.name || 'Unnamed' }
         : undefined;
     })
+    .with({ kind: 'databaseRow' }, ({ data }) => ({
+      id: data.id,
+      entityType: 'DATABASE_ROW',
+      label: data.title || 'Untitled row',
+    }))
     .otherwise(() => undefined);
 }
 
@@ -56,7 +61,7 @@ export function databaseMentionScope(
   return match(type)
     .returnType<DatabaseMentionScope>()
     .with(undefined, () => ({
-      sources: ['users', 'documents', 'channels', 'emails'],
+      sources: ['users', 'documents', 'channels', 'emails', 'databaseRows'],
     }))
     .with('USER', () => ({ sources: ['users'] }))
     .with('CHANNEL', () => ({ sources: ['channels'] }))
@@ -67,12 +72,10 @@ export function databaseMentionScope(
     .with('DOCUMENT', () => documentScope(['note', 'snippet', 'document']))
     .with('PROJECT', () => documentScope(['project']))
     .with('CHAT', () => documentScope(['chat']))
-    .with(
-      'CALENDAR_EVENT',
-      'CALL_RECORD',
-      'DATABASE_ROW',
-      'INITIATIVE',
-      () => ({ sources: [], documentBuckets: undefined })
-    )
+    .with('DATABASE_ROW', () => ({ sources: ['databaseRows'] }))
+    .with('CALENDAR_EVENT', 'CALL_RECORD', 'INITIATIVE', () => ({
+      sources: [],
+      documentBuckets: undefined,
+    }))
     .exhaustive(() => ({ sources: [] }));
 }

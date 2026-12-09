@@ -70,6 +70,12 @@ export function MentionsMenuItem(props: {
         name: data.title,
         detail: data.when,
       }))
+      .with({ kind: 'databaseRow' }, ({ data }) => ({
+        name: data.title || 'Untitled row',
+        detail:
+          [data.databaseName, data.tableName].filter(Boolean).join(' · ') ||
+          undefined,
+      }))
       .otherwise(() => ({ name: name(), detail: undefined }));
 
   const icon = () => {
@@ -108,6 +114,14 @@ export function MentionsMenuItem(props: {
         return <EntityIcon targetType="calendar" size="xs" />;
       case 'routine':
         return <EntityIcon targetType="routine" size="xs" />;
+      case 'databaseRow':
+        return (
+          <EntityIcon
+            targetType="database"
+            appearance={props.item.data.databaseAppearance}
+            size="xs"
+          />
+        );
 
       case 'entity':
         if (props.item.bucket === 'email') {

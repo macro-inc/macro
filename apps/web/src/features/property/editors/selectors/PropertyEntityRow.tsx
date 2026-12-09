@@ -1,4 +1,5 @@
 import { t } from '@app/lib/i18n';
+import { EntityIcon } from '@core/component/EntityIcon';
 import { UserIcon } from '@core/component/UserIcon';
 import { isBotPrincipalId } from '@core/constant/macroAgent';
 import { emailToId, getShownEmailFor } from '@core/user';
@@ -40,6 +41,9 @@ export function getEntityName(entity: CombinedEntity): string {
       getShownEmailFor(entity.data.id, entity.data.email) ||
       ''
     );
+  }
+  if (entity.kind === 'database_row') {
+    return entity.data.title || 'Untitled row';
   }
 
   const data = entity.data;
@@ -149,84 +153,127 @@ export function PropertyEntityRow(props: {
         <div class="flex items-center gap-2 flex-1 min-w-0">
           <div class="size-4 shrink-0 flex items-center">
             <Show
-              when={props.entity.kind === 'entity'}
+              when={props.entity.kind !== 'database_row'}
               fallback={
-                // An agent shows the avatar a person does: its photo or its
-                // initial.
-                <Show
-                  when={isAgentAssigneeId(props.entity.id)}
-                  fallback={
-                    <UserIcon
+                <EntityIcon
+                  targetType="database"
+                  appearance={
+                    props.entity.kind === 'database_row'
+                      ? props.entity.data.databaseAppearance
+                      : undefined
+                  }
+                  size="fill"
+                />
+              }
+            >
+              <Show
+                when={props.entity.kind === 'entity'}
+                fallback={
+                  // An agent shows the avatar a person does: its photo or its
+                  // initial.
+                  <Show
+                    when={isAgentAssigneeId(props.entity.id)}
+                    fallback={
+                      <UserIcon
+                        id={props.entity.id}
+                        name={
+                          props.entity.kind === 'user'
+                            ? props.entity.data.name
+                            : undefined
+                        }
+                        size="sm"
+                        isDeleted={false}
+                        suppressClick={true}
+                        photoUrl={
+                          props.entity.kind === 'user'
+                            ? props.entity.data.photoUrl
+                            : undefined
+                        }
+                      />
+                    }
+                  >
+                    <AgentPortrait
                       id={props.entity.id}
-                      name={
-                        props.entity.kind === 'user'
-                          ? props.entity.data.name
-                          : undefined
-                      }
-                      size="sm"
-                      isDeleted={false}
-                      suppressClick={true}
+                      name={getEntityName(props.entity)}
                       photoUrl={
                         props.entity.kind === 'user'
                           ? props.entity.data.photoUrl
                           : undefined
                       }
                     />
-                  }
-                >
-                  <AgentPortrait
-                    id={props.entity.id}
-                    name={getEntityName(props.entity)}
-                    photoUrl={
-                      props.entity.kind === 'user'
-                        ? props.entity.data.photoUrl
-                        : undefined
-                    }
-                  />
-                </Show>
-              }
-            >
-              <Show
-                when={!taskUnavailable()}
-                fallback={<LockIcon class="size-4 text-ink-muted" />}
+                  </Show>
+                }
               >
-                <Entity.Icon entity={props.entity.data as EntityData} />
+                <Show
+                  when={!taskUnavailable()}
+                  fallback={<LockIcon class="size-4 text-ink-muted" />}
+                >
+                  <Entity.Icon entity={props.entity.data as EntityData} />
+                </Show>
               </Show>
             </Show>
           </div>
           <span class="truncate min-w-0 max-w-full">
             <Show
-              when={props.entity.kind === 'entity'}
+              when={props.entity.kind !== 'database_row'}
               fallback={
-                <Show
-                  when={getUserEntityParts(props.entity)}
-                  fallback={getEntityName(props.entity)}
-                >
-                  {(parts) => (
-                    <>
-                      {parts().name}
-                      {/* An agent's handle would crowd out what it does. */}
-                      <Show when={!props.agentRow && parts().email}>
-                        {/* An en space is the 0.5em gap; unlike a margin, Safari's truncated-text tooltip keeps it. */}
-                        {' '}
-                        <span class="opacity-50">{parts().email}</span>
-                      </Show>
-                    </>
-                  )}
-                </Show>
+                <>
+                  {getEntityName(props.entity)}
+                  <Show
+                    when={
+                      props.entity.kind === 'database_row' &&
+                      (props.entity.data.databaseName ||
+                        props.entity.data.tableName)
+                    }
+                  >
+                    {' '}
+                    <span class="opacity-50">
+                      {props.entity.kind === 'database_row'
+                        ? [
+                            props.entity.data.databaseName,
+                            props.entity.data.tableName,
+                          ]
+                            .filter(Boolean)
+                            .join(' · ')
+                        : ''}
+                    </span>
+                  </Show>
+                </>
               }
             >
               <Show
-                when={props.dependencyTask}
+                when={props.entity.kind === 'entity'}
                 fallback={
-                  <Entity.Title entity={props.entity.data as EntityData} />
+                  <Show
+                    when={getUserEntityParts(props.entity)}
+                    fallback={getEntityName(props.entity)}
+                  >
+                    {(parts) => (
+                      <>
+                        {parts().name}
+                        {/* An agent's handle would crowd out what it does. */}
+                        <Show when={!props.agentRow && parts().email}>
+                          {/* An en space is the 0.5em gap; unlike a margin, Safari's truncated-text tooltip keeps it. */}
+                          {' '}
+                          <span class="opacity-50">{parts().email}</span>
+                        </Show>
+                      </>
+                    )}
+                  </Show>
                 }
               >
                 <Show
-                  when={!taskUnavailable()}
-                  fallback={t('entityActions.taskUnavailable')}
+                  when={props.dependencyTask}
+                  fallback={
+                    <Entity.Title entity={props.entity.data as EntityData} />
+                  }
                 >
-                  {taskName()}
+                  <Show
+                    when={!taskUnavailable()}
+                    fallback={t('entityActions.taskUnavailable')}
+                  >
+                    {taskName()}
+                  </Show>
                 </Show>
               </Show>
             </Show>

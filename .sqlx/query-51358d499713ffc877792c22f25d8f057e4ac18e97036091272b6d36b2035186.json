@@ -1,0 +1,66 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            WITH accessible_tables AS MATERIALIZED (\n                SELECT t.id AS table_id,\n                       t.database_id,\n                       t.name AS table_name,\n                       de.name AS database_name,\n                       de.appearance AS database_appearance\n                FROM database_entities de\n                JOIN database_tables t ON t.database_id = de.database_id\n                WHERE de.database_id = ANY($1)\n                  AND de.trashed_at IS NULL\n                ORDER BY de.updated_at DESC, t.position, t.id\n                LIMIT $3\n            ),\n            recent_rows AS MATERIALIZED (\n                SELECT at.table_id,\n                       at.database_id,\n                       at.table_name,\n                       at.database_name,\n                       at.database_appearance,\n                       r.id AS row_id,\n                       r.updated_at\n                FROM accessible_tables at\n                CROSS JOIN LATERAL (\n                    SELECT r.id, r.updated_at\n                    FROM database_rows r\n                    WHERE r.table_id = at.table_id\n                    ORDER BY r.updated_at DESC, r.id DESC\n                    LIMIT $2\n                ) r\n                ORDER BY r.updated_at DESC, r.id DESC\n                LIMIT $2\n            )\n            SELECT rr.row_id AS \"row_id!\",\n                   rr.table_id AS \"table_id!\",\n                   rr.database_id AS \"database_id!\",\n                   title_cell.values ->> 'value' AS title,\n                   rr.table_name AS \"table_name!\",\n                   rr.database_name AS \"database_name!\",\n                   rr.database_appearance AS \"database_appearance: _\",\n                   rr.updated_at AS \"updated_at!\"\n            FROM recent_rows rr\n            LEFT JOIN LATERAL (\n                SELECT tc.property_definition_id\n                FROM database_columns tc\n                WHERE tc.table_id = rr.table_id\n                ORDER BY tc.position, tc.id\n                LIMIT 1\n            ) AS title_column ON TRUE\n            LEFT JOIN entity_properties title_cell\n              ON title_cell.entity_id = rr.row_id::text\n             AND title_cell.entity_type = 'DATABASE_ROW'\n             AND title_cell.property_definition_id = title_column.property_definition_id\n             AND title_cell.values ->> 'type' = 'String'\n            ORDER BY rr.updated_at DESC, rr.row_id DESC\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "row_id!",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "table_id!",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 2,
+        "name": "database_id!",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 3,
+        "name": "title",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "table_name!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
+        "name": "database_name!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 6,
+        "name": "database_appearance: _",
+        "type_info": "Jsonb"
+      },
+      {
+        "ordinal": 7,
+        "name": "updated_at!",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      null,
+      false,
+      false,
+      true,
+      false
+    ]
+  },
+  "hash": "51358d499713ffc877792c22f25d8f057e4ac18e97036091272b6d36b2035186"
+}

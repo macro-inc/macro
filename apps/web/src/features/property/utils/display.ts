@@ -21,6 +21,7 @@ export const getPropertyDataTypeDropdownOptions = () => [
   { value: 'entity:TASK' as const, label: 'Task' },
   // { value: 'entity:COMPANY' as const, label: 'Company' }, NOT YET IMPLEMENTED
   { value: 'entity:THREAD' as const, label: 'Email' },
+  { value: 'entity:DATABASE_ROW' as const, label: 'Database row' },
   { value: 'entity' as const, label: 'Any Entity' },
 ];
 

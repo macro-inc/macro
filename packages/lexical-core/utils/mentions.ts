@@ -124,6 +124,9 @@ function documentMentionEntityType(blockName: string): string {
       .with('initiative', () => 'initiative')
       // Dropped below for the same reason.
       .with('pipeline', () => 'crm_pipeline')
+      // A database row inherits its parent database's access; dropped below so
+      // channel posts never treat its row UUID as a document reference.
+      .with('database_row', () => 'database_row')
       .with(P._, () => 'document')
       .exhaustive()
   );

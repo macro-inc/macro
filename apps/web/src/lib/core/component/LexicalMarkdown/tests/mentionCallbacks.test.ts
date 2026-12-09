@@ -406,6 +406,58 @@ describe('mentionsPlugin callbacks', () => {
     cleanup();
   });
 
+  test('database_row mention emits matching itemType on create and remove', () => {
+    untrackMention.mockClear();
+    const editor = createTestEditor();
+    const created: ItemMention[] = [];
+    const removed: ItemMention[] = [];
+    const cleanup = mentionsPlugin({
+      sourceDocumentId: 'doc-1',
+      onCreateMention: (mention) => created.push(mention),
+      onRemoveMention: (mention) => removed.push(mention),
+    })(editor);
+
+    editor.dispatchCommand(INSERT_DOCUMENT_MENTION_COMMAND, {
+      documentId: 'row-42',
+      documentName: 'Q4 Launch Plan',
+      blockName: 'database_row',
+      blockParams: { databaseId: 'db-7', tableId: 'tbl-3' },
+      mentionUuid: 'uuid-row',
+    });
+    editor.read(() => {});
+
+    expect(created).toContainEqual(
+      expect.objectContaining({
+        itemType: 'database_row',
+        itemId: 'row-42',
+        fileType: 'database_row',
+        documentName: 'Q4 Launch Plan',
+      })
+    );
+
+    editor.update(
+      () => {
+        $getRoot().clear().append($createParagraphNode());
+      },
+      { discrete: true }
+    );
+    editor.read(() => {});
+
+    expect(removed).toContainEqual(
+      expect.objectContaining({
+        itemType: 'database_row',
+        itemId: 'row-42',
+      })
+    );
+    expect(untrackMention).toHaveBeenCalledWith(
+      'doc-1',
+      'uuid-row',
+      'database_row'
+    );
+
+    cleanup();
+  });
+
   test('custom plugin passed to builder runs and cleans up', () => {
     const editor = createTestEditor();
     const pluginInit = vi.fn();

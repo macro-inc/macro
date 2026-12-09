@@ -7,6 +7,7 @@ export type MentionBucketId =
   | 'all'
   | 'users'
   | 'documents'
+  | 'databaseRows'
   | 'externalChats'
   | 'routines'
   | 'agentSessions'

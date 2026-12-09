@@ -332,6 +332,56 @@ pub struct ReferencingRow {
     pub title: Option<String>,
 }
 
+/// Default result cap for cross-database row search.
+pub const DEFAULT_ROW_SEARCH_LIMIT: u16 = 20;
+
+/// Maximum result cap for cross-database row search.
+pub const MAX_ROW_SEARCH_LIMIT: u16 = 50;
+
+/// A row returned by cross-database row search across databases the viewer can read.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DatabaseRowSearchHit {
+    /// The row's identifier.
+    pub row_id: RowId,
+    /// The row's table.
+    pub table_id: TableId,
+    /// The table's database.
+    pub database_id: DatabaseId,
+    /// The row's title (its first column's text); `None` when blank or non-text.
+    pub title: Option<String>,
+    /// The table's display name.
+    pub table_name: String,
+    /// The database's display name.
+    pub database_name: String,
+    /// The database's custom appearance, if set.
+    pub database_appearance: Option<entity_kind::EntityAppearance>,
+    /// When the row was last updated.
+    pub updated_at: DateTime<Utc>,
+}
+
+/// Normalized query parameters for cross-database row search.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DatabaseRowSearchRequest {
+    /// Search text matched case-insensitively against row titles; empty lists recent rows.
+    pub query: String,
+    /// Maximum number of hits to return, clamped to `1..=MAX_ROW_SEARCH_LIMIT`.
+    pub limit: u16,
+}
+
+impl DatabaseRowSearchRequest {
+    /// Construct a bounded search request, trimming whitespace and clamping `limit`
+    /// to `1..=MAX_ROW_SEARCH_LIMIT`.
+    pub fn new(query: impl Into<String>, limit: Option<u16>) -> Self {
+        let clamped = limit
+            .unwrap_or(DEFAULT_ROW_SEARCH_LIMIT)
+            .clamp(1, MAX_ROW_SEARCH_LIMIT);
+        Self {
+            query: query.into().trim().to_string(),
+            limit: clamped,
+        }
+    }
+}
+
 /// What a new database starts with: one table whose only column, a text
 /// column that infers its type from its first value, holds each row's title.
 #[derive(Debug, Clone, PartialEq, Eq)]

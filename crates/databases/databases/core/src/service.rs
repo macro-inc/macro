@@ -12,6 +12,7 @@ mod reads;
 mod references;
 mod row_ops;
 mod saved_queries;
+mod search;
 mod sharing;
 mod storage;
 #[cfg(test)]

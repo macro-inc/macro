@@ -45,3 +45,20 @@ query DatabaseViewRows($databaseId: ID!, $input: DatabaseViewRowsInput!) {
 		}
 	}
 }
+
+# Cross-database row search across live databases the viewer can read.
+query SearchDatabaseRows($query: String!, $limit: Int) {
+	user {
+		id
+		searchDatabaseRows(query: $query, limit: $limit) {
+			id
+			tableId
+			databaseId
+			title
+			tableName
+			databaseName
+			databaseAppearance
+			updatedAt
+		}
+	}
+}

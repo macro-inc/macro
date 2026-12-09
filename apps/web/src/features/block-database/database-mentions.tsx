@@ -114,6 +114,15 @@ function encodedMention(item: MentionItem): string | undefined {
         blockName: getBlockNameFromEntity(entity),
       })
     )
+    .with({ kind: 'databaseRow' }, ({ data }) =>
+      encodeCellMention({
+        type: 'document',
+        documentId: data.id,
+        documentName: data.title || 'Untitled row',
+        blockName: 'database_row',
+        blockParams: { databaseId: data.databaseId, tableId: data.tableId },
+      })
+    )
     .otherwise(() => undefined);
 }
 
@@ -126,7 +135,14 @@ export function DatabaseTextEditor(props: DatabaseTextEditorProps) {
         <MentionsMenu
           menu={menu}
           anchor={anchor}
-          sources={['users', 'documents', 'channels', 'emails', 'crm']}
+          sources={[
+            'users',
+            'documents',
+            'databaseRows',
+            'channels',
+            'emails',
+            'crm',
+          ]}
           searchContactsOnly
           includeGroups={false}
           showOpenTabs={false}

@@ -21,6 +21,7 @@ import {
   completeAddress,
   createAddressLookup,
 } from '../../editors/selectors/address-lookup';
+import { createDatabaseRowSearchRows } from '../../editors/selectors/database-row-search-rows';
 import {
   type CombinedEntity,
   createEntitySearchConfig,
@@ -80,7 +81,14 @@ export function useEntitiesForProperty(
   const { items: quickAccessItems } = useQuickAccessEntities(
     specificEntityType,
     searchTerm,
-    () => !(specificEntityType() === 'USER' && options?.users?.() !== undefined)
+    () =>
+      specificEntityType() !== 'DATABASE_ROW' &&
+      !(specificEntityType() === 'USER' && options?.users?.() !== undefined)
+  );
+
+  const databaseRows = createDatabaseRowSearchRows(
+    specificEntityType,
+    searchTerm
   );
 
   // Email queries for THREAD type or generic ENTITY (no specific type)
@@ -142,6 +150,11 @@ export function useEntitiesForProperty(
     // For THREAD type, use email data (not in quickAccess yet)
     if (entityType === 'THREAD') {
       return emails().map(threadMapper);
+    }
+
+    // For DATABASE_ROW type, use server-backed row search directly.
+    if (entityType === 'DATABASE_ROW') {
+      return databaseRows.entities();
     }
 
     // Convert quickAccess items to CombinedEntity
@@ -207,6 +220,11 @@ export function useEntitiesForProperty(
       : undefined;
     if (address) return addressedPeople(available, address, typedAddress());
 
+    // Dedicated database-row properties return server-ranked matches directly.
+    if (specificEntityType() === 'DATABASE_ROW') {
+      return available.slice(0, MAX_RESULTS);
+    }
+
     // When no search query, sort self to top BEFORE slicing
     if (!query) {
       const ordered = sortEntitiesWithSelfFirst(available, userId);
@@ -243,9 +261,13 @@ export function useEntitiesForProperty(
           .slice(0, MAX_RESULTS)
           .map((result) => result.item);
 
-    if (needsEmailSearch()) {
+    const serverMatches = [
+      ...(needsEmailSearch() ? serverEmails() : []),
+      ...databaseRows.entities(),
+    ];
+    if (serverMatches.length > 0) {
       const localIds = new Set(localResults.map((e) => e.id));
-      const serverResults = serverEmails().filter((e) => !localIds.has(e.id));
+      const serverResults = serverMatches.filter((e) => !localIds.has(e.id));
       return [...localResults, ...serverResults].slice(0, MAX_RESULTS);
     }
 

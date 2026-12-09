@@ -906,6 +906,16 @@ where
         graphql_databases::resolve_database_view_rows(ctx, database_id, input).await
     }
 
+    /// Search rows across live databases the viewer can read, by title substring or recent updates.
+    async fn search_database_rows(
+        &self,
+        ctx: &Context<'_>,
+        query: String,
+        limit: Option<i32>,
+    ) -> async_graphql::Result<Vec<graphql_databases::GraphqlDatabaseRowSearchHit>> {
+        graphql_databases::resolve_search_database_rows(ctx, query, limit).await
+    }
+
     /// One initiative accessible to the authenticated viewer.
     #[graphql(
         deprecation = "Use visibleInitiative, which answers a missing or hidden project with null instead of NOT_FOUND. Remove after 2026-12-31."

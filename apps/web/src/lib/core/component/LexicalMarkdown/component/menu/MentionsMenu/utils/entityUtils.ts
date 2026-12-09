@@ -64,5 +64,7 @@ export function getMentionItemName(item: MentionItem): string {
     case 'externalChat':
     case 'routine':
       return item.data.name;
+    case 'databaseRow':
+      return item.data.title || 'Untitled row';
   }
 }

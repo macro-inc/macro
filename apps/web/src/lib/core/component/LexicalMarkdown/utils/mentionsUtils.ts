@@ -1,3 +1,4 @@
+import type { EntityAppearance } from '@app/features/entity-appearance/core/appearance';
 import type { BlockAlias, BlockName } from '@core/block';
 import { fileTypeToBlockName } from '@core/constant/allBlocks';
 import type { EntityItem, QuickAccessItem } from '@core/context/quickAccess';
@@ -432,6 +433,22 @@ export type RoutineMentionItem = {
   data: { id: string; name: string };
 };
 
+/** A database row returned by cross-database search across readable databases. */
+export type DatabaseRowMentionItem = {
+  kind: 'databaseRow';
+  id: string;
+  data: {
+    id: string;
+    tableId: string;
+    databaseId: string;
+    title: string;
+    tableName: string;
+    databaseName: string;
+    databaseAppearance?: EntityAppearance;
+    updatedAt: string;
+  };
+};
+
 export type MentionItem =
   | QuickAccessItem
   | DateMentionItem
@@ -440,7 +457,8 @@ export type MentionItem =
   | BookingLinkMentionItem
   | CalendarEventMentionItem
   | ExternalChatMentionItem
-  | RoutineMentionItem;
+  | RoutineMentionItem
+  | DatabaseRowMentionItem;
 
 /**
  * Type guard for DateMentionItem.
