@@ -29,10 +29,18 @@ impl StaticFileServiceClient {
             .client
             .delete(format!("{}/internal/file/{}", self.url, file_id))
             .send()
-            .await?
-            .error_for_status()?;
+            .await
+            .map_err(reqwest::Error::without_url)?
+            .error_for_status()
+            .map_err(reqwest::Error::without_url)?;
 
-        Ok(response.status())
+        let status = response.status();
+        anyhow::ensure!(
+            status.is_success(),
+            "unexpected HTTP {status} from static file service"
+        );
+
+        Ok(status)
     }
 
     /// bulk delete files. returns detailed results for each file
