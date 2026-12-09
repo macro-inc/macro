@@ -68,22 +68,7 @@ export class Database extends pulumi.ComponentResource {
       { parent: this }
     );
 
-    if (publiclyAccessible) {
-      new aws.vpc.SecurityGroupIngressRule(
-        `${name}-all-in`,
-        {
-          description: 'Allow all inbounds',
-          fromPort: RDS_PORT,
-          toPort: RDS_PORT,
-          ipProtocol: 'tcp',
-          cidrIpv4: '0.0.0.0/0',
-          securityGroupId: securityGroup.id,
-          tags,
-        },
-        { parent: this }
-      );
-    }
-
+    // Only addresses inside the VPC reach the database, in every stack.
     const dbSubnetGroup = new aws.rds.SubnetGroup(
       `${name}-subnet-group`,
       {

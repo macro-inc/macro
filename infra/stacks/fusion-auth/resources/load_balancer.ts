@@ -10,6 +10,8 @@ export function serviceLoadBalancer(
     serviceName,
     serviceContainerPort,
     healthCheckPath,
+    hostHeader,
+    hostRuleImportId,
     vpc,
     albSecurityGroupId,
     isPrivate,
@@ -21,6 +23,11 @@ export function serviceLoadBalancer(
     serviceName: string;
     serviceContainerPort: number;
     healthCheckPath: string;
+    // The only Host header the HTTPS listener forwards; any other gets a 403.
+    hostHeader: string;
+    // ARN of the existing host rule, adopted on the first deploy that
+    // declares it (a new rule at the same priority would fail to create).
+    hostRuleImportId?: string;
     vpc: {
       vpcId: Output<any> | string;
       publicSubnetIds: Output<any> | string[];
@@ -84,14 +91,31 @@ export function serviceLoadBalancer(
       sslPolicy: 'ELBSecurityPolicy-TLS13-1-2-2021-06',
       certificateArn: MACRO_SUBDOMAIN_CERT,
       tags,
+      // Requests are forwarded only by the host rule below, so a request
+      // that reaches the balancer by its AWS DNS name or IP is refused.
       defaultActions: [
         {
-          type: 'forward',
-          targetGroupArn: targetGroup.arn,
+          type: 'fixed-response',
+          fixedResponse: {
+            contentType: 'text/plain',
+            messageBody: 'forbidden',
+            statusCode: '403',
+          },
         },
       ],
     },
     { parent }
+  );
+
+  new aws.lb.ListenerRule(
+    `${serviceName}-lsn-host-${stack}`,
+    {
+      listenerArn: listener.arn,
+      priority: 5,
+      conditions: [{ hostHeader: { values: [hostHeader] } }],
+      actions: [{ type: 'forward', targetGroupArn: targetGroup.arn }],
+    },
+    { parent, import: hostRuleImportId }
   );
 
   new aws.lb.Listener(

@@ -107,6 +107,8 @@ export class FusionAuthService extends pulumi.ComponentResource {
       serviceName: BASE_NAME, // service name
       serviceContainerPort,
       healthCheckPath,
+      hostHeader: DOMAIN_NAME,
+      hostRuleImportId: config.get('listener-host-rule-import-id'),
       vpc,
       albSecurityGroupId: this.serviceAlbSg.id,
       isPrivate,

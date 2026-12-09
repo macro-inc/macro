@@ -3,3 +3,4 @@ config:
   aws:region: us-east-1
   fusion-auth:db-password-secret-key: fusionauth-db-password-dev
   fusion-auth:image: fusionauth/fusionauth-app:1.69.4
+  fusion-auth:listener-host-rule-import-id: arn:aws:elasticloadbalancing:us-east-1:569036502058:listener-rule/app/fusionauth-alb-dev/5fb5a8f0a95c5f3a/4eb935f6acb63afa/38657642eb4aca81

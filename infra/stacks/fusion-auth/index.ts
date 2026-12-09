@@ -21,7 +21,9 @@ const password = aws.secretsmanager
   .apply((secret) => secret.secretString);
 
 const database = new Database('fusionauth-db', {
-  publiclyAccessible: stack !== 'prod', // We keep the database publicly accessible in dev to make sure everything is working.
+  // The dev instance keeps a public address, but its security group admits
+  // only VPC traffic.
+  publiclyAccessible: stack !== 'prod',
   dbArgs: {
     dbName: 'fusionauth',
     instanceClass: stack === 'prod' ? 'db.t4g.large' : 'db.t4g.micro',
