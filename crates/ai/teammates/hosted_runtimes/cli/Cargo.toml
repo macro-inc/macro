@@ -5,7 +5,7 @@ version = "0.1.0"
 publish = false
 [[bin]]
 name = "image-upgrade"
-path = "src/bin/image_upgrade.rs"
+path = "src/bin/image_upgrade/main.rs"
 
 [dependencies]
 chrono = {workspace = true, features = ["serde"]}
@@ -17,10 +17,16 @@ serde = {workspace = true, features = ["derive"]}
 serde_json = {workspace = true}
 sqlx = {workspace = true, features = ["chrono", "postgres", "runtime-tokio-rustls", "uuid"]}
 tokio = {workspace = true, features = ["fs", "io-util", "macros", "net", "process", "rt", "rt-multi-thread", "sync", "time"]}
+tracing = {workspace = true}
+tracing-subscriber = {workspace = true}
+url = {workspace = true}
+urlencoding = {workspace = true}
+zeroize = {workspace = true}
 uuid = {workspace = true, features = ["fast-rng", "serde", "v4", "v5", "v7"]}
 workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
 
 [dev-dependencies]
 firecracker_host_api = {workspace = true, features = ["client"]}
+hosted_runtimes_core = {workspace = true, features = ["test-utils"]}
 macro_user_id = {workspace = true}
-zeroize = {workspace = true}
+tempfile = {workspace = true}
