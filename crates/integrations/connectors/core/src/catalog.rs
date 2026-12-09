@@ -23,6 +23,23 @@ pub(crate) fn canonical_slug(slug: &str) -> &str {
         .map_or(slug, |(_, canonical)| canonical)
 }
 
+/// What users call `app` when its catalog entry can't be read (its
+/// directory is down): the slug it folds to, each word capitalized, so
+/// `google_sheets` is "Google Sheets" and `slack_v2` is "Slack".
+pub fn display_name(app: &ConnectorId) -> String {
+    canonical_slug(app.as_str())
+        .split(['_', '-'])
+        .filter(|word| !word.is_empty())
+        .map(|word| {
+            let mut chars = word.chars();
+            chars.next().map_or_else(String::new, |first| {
+                first.to_uppercase().chain(chars).collect()
+            })
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
 /// Every slug that names `app`: its own, then each alias that folds to it.
 pub fn slugs_of(app: &ConnectorId) -> Vec<&str> {
     let aliases = ALIASES
@@ -31,6 +48,36 @@ pub fn slugs_of(app: &ConnectorId) -> Vec<&str> {
         .map(|(alias, _)| *alias);
 
     std::iter::once(app.as_str()).chain(aliases).collect()
+}
+
+/// The connector provider a catalog app is one product of (rule 10): the
+/// app `<provider>_<server>` is the MCP server `server` that `provider`
+/// lists, so Google Drive (`google_drive`) is Google's `drive`. `providers`
+/// is the connector's catalog as provider ids with their MCP server names;
+/// a provider whose id is no app slug is skipped.
+pub fn provider_of_product<'a>(
+    app: &ConnectorId,
+    providers: impl IntoIterator<Item = (&'a str, &'a [String])>,
+) -> Option<ConnectorId> {
+    providers.into_iter().find_map(|(provider, servers)| {
+        let server = app.as_str().strip_prefix(provider)?.strip_prefix('_')?;
+        servers
+            .iter()
+            .any(|listed| listed == server)
+            .then(|| ConnectorId::parse(provider).ok())
+            .flatten()
+    })
+}
+
+/// Every provider id `app` could be a product of: each part of its slug
+/// before an `_` (`google` for `google_drive`). Empty for a slug without one,
+/// which is never a product.
+pub fn product_provider_ids(app: &ConnectorId) -> Vec<&str> {
+    let slug = app.as_str();
+    slug.match_indices('_')
+        .map(|(at, _)| &slug[..at])
+        .filter(|provider| !provider.is_empty())
+        .collect()
 }
 
 /// Catalog apps served by the vendor's own MCP server (`mcp_overlays`).
@@ -97,5 +144,46 @@ impl ConnectorSupport {
     /// serve it.
     pub(crate) fn surfaces(&self, app: &ConnectorId) -> Option<Surfaces> {
         self.apps.get(app).copied()
+    }
+}
+
+/// Whether an allowlisted app goes to Nango even where the connector serves
+/// it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum NangoPrecedence {
+    /// Nango counts even where the connector serves the app (the connector's
+    /// OAuth app for it is not approved yet: Slack, HubSpot).
+    OverConnector,
+    /// The connector counts where it serves the app; Nango only where it
+    /// doesn't.
+    UnderConnector,
+}
+
+/// The apps Nango serves under `connect-v2` (its allowlist), each with its
+/// precedence over the connector. Static per process: built once from
+/// configuration. Empty when Nango is not configured, so the rules never name
+/// it.
+#[derive(Clone, Debug, Default)]
+pub struct NangoApps {
+    apps: HashMap<ConnectorId, NangoPrecedence>,
+}
+
+impl NangoApps {
+    /// The allowlist.
+    pub fn new(entries: impl IntoIterator<Item = (ConnectorId, NangoPrecedence)>) -> Self {
+        Self {
+            apps: entries.into_iter().collect(),
+        }
+    }
+
+    /// `app`'s precedence, or `None` when Nango does not serve it.
+    pub fn precedence(&self, app: &ConnectorId) -> Option<NangoPrecedence> {
+        self.apps.get(app).copied()
+    }
+
+    /// Every allowlisted app, in no particular order.
+    pub fn apps(&self) -> impl Iterator<Item = &ConnectorId> {
+        self.apps.keys()
     }
 }

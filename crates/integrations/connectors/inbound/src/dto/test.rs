@@ -94,6 +94,7 @@ fn a_connector_serializes_without_any_source() {
             "mcp": true,
             "api": true,
             "importAvailable": true,
+            "temporarilyUnavailable": false,
         })
     );
 }
@@ -134,7 +135,7 @@ fn a_server_connector_names_its_url() {
 }
 
 #[test]
-fn connect_steps_never_say_whose_flow_they_are() {
+fn connect_steps_name_the_dialog_never_the_source() {
     let open = ConnectStepResponse::from(ConnectStep::OpenUrl(
         url::Url::parse("https://connect.example.com/start?x=1").unwrap(),
     ));
@@ -142,6 +143,11 @@ fn connect_steps_never_say_whose_flow_they_are() {
         token: "ctok_1".to_owned(),
         expires_at: "2026-11-22T00:00:00Z".to_owned(),
         link: url::Url::parse("https://connect.example.com/link").unwrap(),
+    });
+    let nango = ConnectStepResponse::from(ConnectStep::NangoConnect {
+        token: "nc_1".to_owned(),
+        expires_at: "2026-12-08T12:30:00Z".to_owned(),
+        link: url::Url::parse("https://connect.nango.dev/?session_token=nc_1").unwrap(),
     });
 
     assert_eq!(
@@ -155,6 +161,15 @@ fn connect_steps_never_say_whose_flow_they_are() {
             "token": "ctok_1",
             "expiresAt": "2026-11-22T00:00:00Z",
             "link": "https://connect.example.com/link",
+        })
+    );
+    assert_eq!(
+        serde_json::to_value(nango).unwrap(),
+        json!({
+            "type": "nangoConnect",
+            "token": "nc_1",
+            "expiresAt": "2026-12-08T12:30:00Z",
+            "link": "https://connect.nango.dev/?session_token=nc_1",
         })
     );
 }
@@ -210,4 +225,26 @@ fn a_removal_says_what_happened_at_the_vendor() {
         serde_json::json!({"vendorRevoke": "notRevocable"})
     );
     assert_eq!(body(None), serde_json::json!({"vendorRevoke": null}));
+}
+
+#[test]
+fn a_catalog_app_says_what_it_offers_only_when_its_source_does() {
+    let catalog_app = |surfaces| CatalogApp {
+        id: ConnectorId::parse("notion-api").unwrap(),
+        name: "Notion API".to_owned(),
+        description: None,
+        icon_url: None,
+        categories: Vec::new(),
+        surfaces,
+        availability: Availability::Available,
+    };
+
+    let api_only = serde_json::to_value(CatalogAppResponse::from(catalog_app(Some(
+        Surfaces::new(false, true),
+    ))))
+    .unwrap();
+    let unknown = serde_json::to_value(CatalogAppResponse::from(catalog_app(None))).unwrap();
+
+    assert_eq!(api_only["surfaces"], json!({"mcp": false, "api": true}));
+    assert!(unknown.get("surfaces").is_none());
 }

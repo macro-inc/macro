@@ -99,7 +99,9 @@ function OfferedImport(props: {
           <ConnectorImportDialogHost
             config={{
               ...props.source.config,
-              providers: [props.source.provider],
+              // The dialog names the provider as its row does: a connector
+              // provider such as "Notion API" by its own name.
+              providers: [{ ...props.source.provider, name: props.name }],
             }}
             open={open()}
             onOpenChange={setOpen}

@@ -17,6 +17,7 @@ use std::sync::Mutex;
 
 type Connectors = connectors_core::service::Connectors<crate::mcp_runtime::RmcpRuntime>;
 mod connect_v2;
+mod nango;
 mod remove_all;
 
 const STRIPE_SERVER: &str = "https://mcp.stripe.com";
@@ -43,7 +44,8 @@ fn server_key(url: &str) -> ConnectorKey {
 
 /// Every source over one table, with the catalog the tests share:
 /// Pipedream lists Notion, Linear, Granola and Asana; Stripe is overlaid;
-/// the connector serves Linear (with an API), Slack and Stripe.
+/// the connector serves Linear (with an API), Slack and Stripe; Nango serves
+/// Slack over the connector and Microsoft Teams under it.
 struct World {
     store: SharedStore,
     /// Users on the `connect-v2` flag, or whose flag read fails.
@@ -52,6 +54,8 @@ struct World {
     down: Vec<SourceKind>,
     /// Sources that fail to remove a connection.
     removal_down: Vec<SourceKind>,
+    /// Sources whose catalog (`supports`) fails while their store answers.
+    catalog_down: Vec<SourceKind>,
 }
 
 impl World {
@@ -61,6 +65,7 @@ impl World {
             flags: HashMap::new(),
             down: Vec::new(),
             removal_down: Vec::new(),
+            catalog_down: Vec::new(),
         }
     }
 
@@ -85,6 +90,11 @@ impl World {
         self
     }
 
+    fn catalog_down(mut self, kind: SourceKind) -> Self {
+        self.catalog_down.push(kind);
+        self
+    }
+
     fn removal_down(mut self, kind: SourceKind) -> Self {
         self.removal_down.push(kind);
         self
@@ -96,7 +106,7 @@ impl World {
 
     fn source(&self, kind: SourceKind) -> FakeSource {
         let supported = match kind {
-            SourceKind::Pipedream => ["notion", "linear", "granola", "asana"]
+            SourceKind::Pipedream => ["notion", "linear", "granola", "asana", "google_drive"]
                 .into_iter()
                 .map(|slug| (app(slug), Surfaces::new(true, true)))
                 .collect(),
@@ -107,8 +117,21 @@ impl World {
                 (app("linear"), Surfaces::new(true, true)),
                 (app("slack"), Surfaces::new(true, false)),
                 (app("stripe"), Surfaces::new(true, false)),
+                (app("google"), Surfaces::new(true, true)),
             ]),
+            SourceKind::Nango => ["slack", "microsoft_teams"]
+                .into_iter()
+                .map(|slug| (app(slug), Surfaces::new(true, true)))
+                .collect(),
             SourceKind::Native => HashMap::new(),
+        };
+        // Google is one provider whose products are its MCP servers.
+        let servers = match kind {
+            SourceKind::ConnectV2 => HashMap::from([(
+                app("google"),
+                ["drive", "docs", "sheets"].map(str::to_owned).to_vec(),
+            )]),
+            _ => HashMap::new(),
         };
 
         FakeSource {
@@ -116,6 +139,7 @@ impl World {
             store: self.store.clone(),
             supported,
             overlays: Self::overlays(),
+            servers,
         }
     }
 
@@ -125,17 +149,20 @@ impl World {
             SourceKind::GithubLink,
             SourceKind::Pipedream,
             SourceKind::ConnectV2,
+            SourceKind::Nango,
         ]
         .into_iter()
         .map(|kind| -> Arc<dyn Source<McpServer>> {
             let source = self.source(kind);
             let store_down = self.down.contains(&kind);
             let removal_down = self.removal_down.contains(&kind);
-            if store_down || removal_down {
+            let catalog_down = self.catalog_down.contains(&kind);
+            if store_down || removal_down || catalog_down {
                 Arc::new(Down {
                     source,
                     store_down,
                     removal_down,
+                    catalog_down,
                 })
             } else {
                 Arc::new(source)
@@ -148,7 +175,15 @@ impl World {
             Some(Arc::new(self.source(SourceKind::Native))),
             FakeConnectV2Flag(self.flags.clone()),
             FakeOverlays(Self::overlays()),
+            Self::nango(),
         )
+    }
+
+    fn nango() -> NangoApps {
+        NangoApps::new([
+            (app("slack"), NangoPrecedence::OverConnector),
+            (app("microsoft_teams"), NangoPrecedence::UnderConnector),
+        ])
     }
 
     fn rows(&self) -> Vec<FakeRow> {
@@ -162,6 +197,7 @@ struct Down {
     source: FakeSource,
     store_down: bool,
     removal_down: bool,
+    catalog_down: bool,
 }
 
 #[async_trait::async_trait]
@@ -181,7 +217,17 @@ impl Source<McpServer> for Down {
     }
 
     async fn supports(&self, app: &ConnectorId) -> Result<Option<Surfaces>, rootcause::Report> {
+        if self.catalog_down {
+            return Err(rootcause::report!("catalog down"));
+        }
         self.source.supports(app).await
+    }
+
+    async fn provider_of(
+        &self,
+        app: &ConnectorId,
+    ) -> Result<Option<ConnectorId>, rootcause::Report> {
+        self.source.provider_of(app).await
     }
 
     async fn holders(
@@ -247,7 +293,10 @@ impl Source<McpServer> for Down {
 }
 
 fn row(source: SourceKind, key: ConnectorKey) -> FakeRow {
-    let api = matches!(source, SourceKind::Pipedream | SourceKind::ConnectV2);
+    let api = matches!(
+        source,
+        SourceKind::Pipedream | SourceKind::ConnectV2 | SourceKind::Nango
+    );
     FakeRow::new(user(), source, key, api)
 }
 
@@ -707,7 +756,9 @@ async fn connecting_goes_through_the_source_that_counts() {
     let connectors = world.connectors();
     let opened = |step: ConnectStep| match step {
         ConnectStep::OpenUrl(url) => url.query().unwrap_or_default().to_owned(),
-        ConnectStep::EmbeddedDialog { .. } => panic!("fake sources open URLs"),
+        ConnectStep::EmbeddedDialog { .. } | ConnectStep::NangoConnect { .. } => {
+            panic!("fake sources open URLs")
+        }
     };
 
     let hosted = connectors

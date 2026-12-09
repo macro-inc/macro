@@ -278,26 +278,31 @@ const connectorClientSettings = parseConnectorClientSettings(
   config.getObject('connector_client')
 );
 const connectorClient = connectorClientSettings
-  ? new ConnectorClient(`connector-client-${stack}`, {
-      settings: connectorClientSettings,
-      stack,
-      apiHost: new URL(getServiceUrl(ServiceUrl.CONNECTOR_API_URL)).hostname,
-      vpcId: vpc.vpcId,
-      subnetIds: vpc.privateSubnetIds,
-      harness: {
-        role: service.role,
-        securityGroupId: service.serviceSg.id,
+  ? new ConnectorClient(
+      `connector-client-${stack}`,
+      {
+        settings: connectorClientSettings,
+        stack,
+        apiHost: new URL(getServiceUrl(ServiceUrl.CONNECTOR_API_URL)).hostname,
+        vpcId: vpc.vpcId,
+        subnetIds: vpc.privateSubnetIds,
+        harness: {
+          role: service.role,
+          securityGroupId: service.serviceSg.id,
+        },
+        documentStorage: {
+          roleArn: cloudStorageServiceStack.requireOutput(
+            'cloudStorageServiceRoleArn'
+          ),
+          securityGroupId: cloudStorageServiceStack.requireOutput(
+            'cloudStorageServiceSgId'
+          ),
+        },
+        tags,
       },
-      documentStorage: {
-        roleArn: cloudStorageServiceStack.requireOutput(
-          'cloudStorageServiceRoleArn'
-        ),
-        securityGroupId: cloudStorageServiceStack.requireOutput(
-          'cloudStorageServiceSgId'
-        ),
-      },
-      tags,
-    })
+      // The component too, so nothing in it goes when a deploy omits it.
+      { protect: true }
+    )
   : undefined;
 
 export const connectorHarnessSigningKeyArn =

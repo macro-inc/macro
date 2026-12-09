@@ -547,3 +547,85 @@ fn forwarded_parts(forwarded: &Forwarded) -> http::request::Parts {
         .clone()
         .expect("the request was forwarded")
 }
+
+/// An upstream that fails every request carrying `broken` (a 503, as a
+/// cached session gone bad), answers the rest `202`, and keeps every
+/// bearer it was sent.
+struct FailingSession {
+    broken: &'static str,
+    bearers: Arc<Mutex<Vec<String>>>,
+}
+
+impl Forwarder for FailingSession {
+    async fn forward(&self, request: ProxyRequest) -> Result<ProxyResponse, EgressError> {
+        let bearer = request
+            .headers()
+            .get(AUTHORIZATION)
+            .and_then(|value| value.to_str().ok())
+            .unwrap_or_default()
+            .trim_start_matches("Bearer ")
+            .to_owned();
+        self.bearers.lock().expect("lock").push(bearer.clone());
+        let mut response = http::Response::new(empty());
+        *response.status_mut() = if bearer == self.broken {
+            StatusCode::SERVICE_UNAVAILABLE
+        } else {
+            StatusCode::ACCEPTED
+        };
+        Ok(response)
+    }
+}
+
+/// A cached session (Nango's) that fails a sandbox's request is dropped by
+/// its source: the next request through the proxy goes out on a fresh
+/// session and works, with no reconnect. A connection whose upstream is
+/// not cached is reached with the same credential after a failure.
+#[tokio::test]
+async fn a_failed_request_on_a_cached_session_moves_the_next_to_a_fresh_one() {
+    let fake = FakeConnectors::new()
+        .with_connection(
+            &owner(),
+            FakeConnection::app("hubspot")
+                .named("HubSpot")
+                .cached_sessions(),
+        )
+        .with_connection(&owner(), FakeConnection::app("linear").named("Linear"));
+    let bearers = Arc::new(Mutex::new(Vec::new()));
+    let proxy = EgressServiceImpl::new(
+        Granting(Selection::All),
+        ConnectorsMcpCredentials::new(Arc::new(fake.build())),
+        NoGit,
+        FailingSession {
+            broken: "fake-session-1",
+            bearers: Arc::clone(&bearers),
+        },
+    );
+    let token = SessionToken::new("session-token");
+    let send = |destination: McpDestination| {
+        proxy.proxy(
+            &token,
+            EgressTarget::McpServer(destination),
+            json(TOOLS_CALL),
+        )
+    };
+
+    let failed = send(app("hubspot")).await.expect("forwarded");
+    let next = send(app("hubspot")).await.expect("forwarded");
+    let again = send(app("hubspot")).await.expect("forwarded");
+    send(app("linear")).await.expect("forwarded");
+    send(app("linear")).await.expect("forwarded");
+
+    assert_eq!(failed.status(), StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(next.status(), StatusCode::ACCEPTED);
+    assert_eq!(again.status(), StatusCode::ACCEPTED);
+    assert_eq!(
+        *bearers.lock().expect("lock"),
+        [
+            "fake-session-1",
+            "fake-session-2",
+            "fake-session-2",
+            "fake-token",
+            "fake-token"
+        ],
+    );
+}

@@ -127,6 +127,8 @@ struct SpyCredentials {
     known: Knowledge,
     url: String,
     scope: HeaderMap,
+    /// Who the resolved call tells when a request through it fails.
+    on_failure: Option<connectors_core::models::UpstreamFailed>,
 }
 
 impl SpyCredentials {
@@ -143,6 +145,7 @@ impl SpyCredentials {
             known: Knowledge::Connected,
             url: url.to_owned(),
             scope: HeaderMap::new(),
+            on_failure: None,
         }
     }
 
@@ -211,6 +214,7 @@ impl SpyCredentials {
             known: Knowledge::Unknown,
             url: String::new(),
             scope: HeaderMap::new(),
+            on_failure: None,
         }
     }
 }
@@ -263,7 +267,8 @@ impl McpCredentials for SpyCredentials {
             return Ok(McpResolution::Connected(UpstreamCall::anonymous(url)?));
         }
         let call = UpstreamCall::bearer(url, BearerToken::new("upstream-token"))?
-            .scoped_by(self.scope.clone());
+            .scoped_by(self.scope.clone())
+            .reporting_failures_to(self.on_failure.clone());
         if self.known == Knowledge::Addressable {
             return Ok(McpResolution::Unconnected(call));
         }

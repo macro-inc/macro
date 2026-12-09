@@ -1,0 +1,24 @@
+//! Nango Cloud as a source of connections: a user connects an app through
+//! Nango's own pre-approved OAuth app (Nango-managed credentials), and Nango
+//! keeps the grant.
+//!
+//! - Connecting: a connect session (`POST /connect/sessions`) tagged with
+//!   the user and the app opens Nango's Connect UI
+//!   ([`ConnectStep::NangoConnect`](connectors_core::models::ConnectStep));
+//!   completing lists the user's connections by those tags and keeps the
+//!   newest. Nothing the browser reports is trusted.
+//! - A connection is a row in `nango_connections` naming the Nango
+//!   integration and connection id.
+//! - API calls go through Nango's proxy, only under the app's configured API
+//!   base; MCP through a Nango agent session pinned to the connection,
+//!   cached per process until shortly before it expires.
+//! - Nango counts only with `connect-v2` on, for the apps on its allowlist
+//!   ([`NangoApps`](connectors_core::catalog::NangoApps)).
+
+pub(crate) mod api;
+pub(crate) mod models;
+pub(crate) mod repo;
+pub(crate) mod source;
+
+pub use api::NangoConfig;
+pub use models::{NangoAppSettings, default_apps, parse_apps};

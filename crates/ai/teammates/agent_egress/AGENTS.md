@@ -26,6 +26,9 @@ socket. Layers: [`core`](core/AGENTS.md), [`inbound`](inbound/AGENTS.md), [`outb
   requester access (`TurnPrompter::acting_user()`).
 - An upstream 429 on `tools/call` is `EgressError::RateLimited`, returned as
   an error, never an `isError` result.
+- Every path that sends an `UpstreamCall` calls `settle` with the outcome
+  (a 401/403, 5xx or no answer tells a source that caches the upstream, like
+  Nango's agent sessions, to drop it); a new send path must too.
 - Macro API tokens minted for a session sign the session's bound agent
   (`agent_session.bot_id`), never one from the request; cache credentials by
   owner, agent and session.

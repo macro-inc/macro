@@ -32,6 +32,8 @@ fn catalog_app(slug: &str) -> CatalogApp {
         description: None,
         icon_url: None,
         categories: Vec::new(),
+        surfaces: None,
+        availability: connectors_core::discovery::Availability::Available,
     }
 }
 
@@ -51,6 +53,7 @@ impl AppDirectory for FakeDirectory {
         Ok(CatalogPage {
             apps: vec![catalog_app("linear"), catalog_app("notion")],
             next_cursor: None,
+            incomplete: false,
         })
     }
 

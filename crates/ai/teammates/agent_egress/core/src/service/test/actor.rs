@@ -809,3 +809,54 @@ async fn a_connected_apps_execute_code_keeps_its_turn_id() {
         "their own field"
     );
 }
+
+/// Fails every call the way an unreachable upstream does.
+struct UnreachableTransport;
+
+#[async_trait::async_trait]
+impl ActorMcpTransport for UnreachableTransport {
+    async fn exchange(
+        &self,
+        _: McpCaller,
+        _: MacroUserIdStr<'static>,
+        _: UpstreamCall,
+        _: Value,
+    ) -> Result<Value, EgressError> {
+        Err(EgressError::Upstream(rootcause::report!(
+            "connection refused"
+        )))
+    }
+}
+
+/// An in-process call whose upstream fails tells the upstream's source, so
+/// a cached session (Nango's) is dropped; a rate limit is the upstream
+/// working, and tells it nothing.
+#[tokio::test]
+async fn an_in_process_call_that_fails_upstream_tells_its_source() {
+    let asker = MacroUserIdStr::try_from_email("asker@example.com").unwrap();
+    let call = || json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"search","arguments":{}}});
+    let github = McpDestination::Connected(McpServerSlug::parse("github").unwrap());
+    let mut reports = Vec::new();
+    for transport in [
+        Arc::new(UnreachableTransport) as Arc<dyn ActorMcpTransport>,
+        Arc::new(RateLimitedTransport),
+    ] {
+        let reported = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let counter = Arc::clone(&reported);
+        let credentials = SpyCredentials {
+            on_failure: Some(connectors_core::models::UpstreamFailed::new(move || {
+                counter.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            })),
+            ..SpyCredentials::knowing()
+        };
+        let service =
+            gated(prompted_by(Some(asker.clone())), credentials).with_actor_mcp(transport);
+        let grant = service.session_grant(AgentSessionId::new()).await.unwrap();
+
+        let _ = service.exchange_as(&grant, &asker, &github, call()).await;
+
+        reports.push(reported.load(std::sync::atomic::Ordering::SeqCst));
+    }
+
+    assert_eq!(reports, [1, 0]);
+}

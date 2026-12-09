@@ -399,7 +399,11 @@ pub enum OAuthErrorCode {
 pub struct OAuthErrorBody {
     /// The code.
     pub error: OAuthErrorCode,
-    /// Human text; never logged.
+    /// Human text, for the developer: logged (truncated), never shown to
+    /// users.
     #[serde(default)]
     pub error_description: Option<String>,
+    /// A page about the error: logged (truncated), never shown to users.
+    #[serde(default)]
+    pub error_uri: Option<String>,
 }

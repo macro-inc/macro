@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE nango_connections\n            SET enabled = $3, updated_at = NOW()\n            WHERE user_id = $1 AND app_slug = ANY($2)\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "TextArray",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "9af461fe5027d6f5ca89088f992efc0a404163eec624fe2fb82df7ccb351f3ec"
+}

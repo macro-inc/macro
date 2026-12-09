@@ -18,6 +18,8 @@ pub mod connector_events;
 pub mod dto;
 /// The `/connectors` routes for an account the caller manages.
 pub mod managed;
+/// A provider outage told about the app it hit.
+pub mod outage;
 /// The agent tools that discover connectors and add servers.
 pub mod toolset;
 

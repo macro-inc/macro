@@ -43,11 +43,11 @@ export function createConnectorContinuation(deps: {
         return;
       }
       await deps.resume(app);
-    } catch {
+    } catch (error) {
       if (!disposed)
         deps.notify(
           connectFailureMessage(
-            appConnectorKey(app.appSlug),
+            { error, key: appConnectorKey(app.appSlug), name: app.name },
             `Could not connect ${app.name} and continue. Please try again.`
           )
         );

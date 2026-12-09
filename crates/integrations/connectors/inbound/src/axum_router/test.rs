@@ -5,7 +5,7 @@ use crate::test_support::{INTERNAL_KEY, NameIsToken, authorization, services, us
 use axum::body::{Body, to_bytes};
 use axum::http::Request;
 use connectors_core::models::{ConnectorId, ServerUrl};
-use connectors_outbound::fake::{FakeConnection, FakeConnectors};
+use connectors_outbound::fake::{FakeConnectFailure, FakeConnection, FakeConnectors};
 use serde_json::{Value, json};
 use std::sync::Mutex;
 use tower::ServiceExt as _;
@@ -94,7 +94,7 @@ fn server_key(url: &str) -> String {
 }
 
 /// Every field of a listed connector: no source, no provider.
-const CONNECTOR_FIELDS: [&str; 8] = [
+const CONNECTOR_FIELDS: [&str; 9] = [
     "api",
     "connectable",
     "importAvailable",
@@ -103,6 +103,7 @@ const CONNECTOR_FIELDS: [&str; 8] = [
     "name",
     "status",
     "target",
+    "temporarilyUnavailable",
 ];
 
 #[tokio::test]
@@ -214,6 +215,152 @@ async fn connecting_github_answers_the_account_links_page() {
     assert_eq!(
         linked,
         json!({"type": "openUrl", "url": connectors_outbound::fake::source::FAKE_GITHUB_LINK_PAGE})
+    );
+}
+
+/// A provider outage is no bug of ours: connecting answers 503 with a
+/// message users can read (never naming Pipedream) and a code clients branch
+/// on, and the user's list still answers.
+#[tokio::test]
+async fn connecting_while_pipedream_is_down_is_unavailable() {
+    let fake = FakeConnectors::new()
+        .with_catalog_app("linear")
+        .with_pipedream_down();
+    let harness = harness(&fake);
+
+    for route in ["connect", "complete"] {
+        let (status, body) = harness
+            .send(
+                "POST",
+                &format!("/connectors/app/linear/{route}"),
+                "owner",
+                None,
+            )
+            .await;
+
+        assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE, "{route}");
+        assert_eq!(
+            body,
+            json!({
+                "message": "Linear can't be connected right now. Try again in a few minutes.",
+                "code": "upstream_unavailable",
+            }),
+            "{route}"
+        );
+    }
+    // The list reads Macro's own table, so it still answers.
+    harness.list("owner").await;
+}
+
+/// An outage while updating or removing an app names the app too; one
+/// about a server, or with no app at all, keeps the provider's message.
+#[tokio::test]
+async fn an_outage_names_the_app_it_hit() {
+    let outage = || ConnectorsError::Upstream {
+        error: upstream_error::UpstreamError {
+            service: "The app connection service",
+            failure: upstream_error::UpstreamFailure::Unavailable,
+        },
+        report: rootcause::report!("Pipedream API returned 503").into_dynamic(),
+    };
+    let answer = |error: ConnectorsHttpError| async move {
+        let response = error.into_response();
+        let status = response.status();
+        let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        (status, serde_json::from_slice::<Value>(&bytes).unwrap())
+    };
+    let sheets = ConnectorKey::App(ConnectorId::parse("google_sheets").unwrap());
+    let server = ConnectorKey::Server(ServerUrl::parse("https://mcp.example.com").unwrap());
+
+    for (operation, said) in [
+        (
+            AppOperation::Update,
+            "Google Sheets can't be updated right now.",
+        ),
+        (
+            AppOperation::Remove,
+            "Google Sheets can't be removed right now.",
+        ),
+    ] {
+        let (status, body) = answer(ConnectorsHttpError::about(&sheets, operation)(outage())).await;
+
+        assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(body["code"], "upstream_unavailable");
+        assert!(
+            body["message"].as_str().unwrap().starts_with(said),
+            "{body}"
+        );
+    }
+    for error in [
+        ConnectorsHttpError::about(&server, AppOperation::Remove)(outage()),
+        ConnectorsHttpError::Service(outage()),
+    ] {
+        let (status, body) = answer(error).await;
+
+        assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(
+            body["message"],
+            "The app connection service is temporarily unavailable. Try again in a few minutes."
+        );
+    }
+    // Other errors about an app keep their own answer.
+    let (status, _) = answer(ConnectorsHttpError::about(&sheets, AppOperation::Remove)(
+        ConnectorsError::NotFound(sheets.clone()),
+    ))
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+/// Connecting an app the connection service serves, for `owner`, while it
+/// answers the connect with `failure`.
+async fn connect_failing(failure: FakeConnectFailure) -> (StatusCode, Value) {
+    let fake = FakeConnectors::new()
+        .with_connector_app("linear", true)
+        .with_connect_v2_enabled(&user("owner"))
+        .with_connect_failing("linear", failure);
+
+    harness(&fake)
+        .send("POST", "/connectors/app/linear/connect", "owner", None)
+        .await
+}
+
+#[tokio::test]
+async fn connecting_while_the_connection_service_is_down_is_unavailable() {
+    for failure in [
+        FakeConnectFailure::Unavailable,
+        FakeConnectFailure::RateLimited,
+    ] {
+        let (status, body) = connect_failing(failure).await;
+
+        assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE, "{failure:?}");
+        let code = if failure == FakeConnectFailure::Unavailable {
+            "upstream_unavailable"
+        } else {
+            "upstream_rate_limited"
+        };
+        assert_eq!(body["code"], code);
+    }
+}
+
+#[tokio::test]
+async fn a_connect_the_connection_service_refuses_is_ours_to_fix() {
+    let (status, body) = connect_failing(FakeConnectFailure::Refused).await;
+
+    assert_eq!(status, StatusCode::BAD_GATEWAY);
+    assert_eq!(
+        body,
+        json!({"code": "connect_misconfigured", "message": "the app can't be connected right now"})
+    );
+}
+
+#[tokio::test]
+async fn a_declined_consent_asks_to_connect_again() {
+    let (status, body) = connect_failing(FakeConnectFailure::Declined).await;
+
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(
+        body,
+        json!({"code": "reconnect_required", "message": "the app must be connected again"})
     );
 }
 
@@ -548,6 +695,7 @@ async fn the_catalog_lists_apps_by_key() {
 
     assert_eq!(status, StatusCode::OK);
     assert_eq!(page["nextCursor"], "page-2");
+    assert_eq!(page["incomplete"], false);
     assert_eq!(
         page["apps"][0],
         json!({
@@ -557,6 +705,108 @@ async fn the_catalog_lists_apps_by_key() {
             "description": "Linear from the directory",
             "iconUrl": null,
             "categories": ["Productivity"],
+            "availability": "available",
         })
     );
+    assert_eq!(page["apps"][2]["slug"], "gmail");
+    assert_eq!(page["apps"][2]["availability"], "temporarilyUnavailable");
+}
+
+#[tokio::test]
+async fn a_connection_to_an_unavailable_app_is_listed_and_marked() {
+    let owner = user("owner");
+    let fake = FakeConnectors::new()
+        .with_catalog_app("gmail")
+        .with_catalog_app("linear")
+        .with_connection(&owner, FakeConnection::app("gmail").named("Gmail"))
+        .with_connection(&owner, FakeConnection::app("linear").named("Linear"));
+    let harness = harness(&fake);
+
+    let gmail = harness.find("owner", "app/gmail").await.unwrap();
+    let linear = harness.find("owner", "app/linear").await.unwrap();
+
+    // Kept, with its status, and marked: its only source is down.
+    assert_eq!(gmail["status"], "connected");
+    assert_eq!(gmail["temporarilyUnavailable"], true);
+    assert_eq!(linear["temporarilyUnavailable"], false);
+}
+
+/// A user who connected Notion, Google Drive and Slack before `connect-v2`,
+/// none of which the connector serves under those slugs.
+fn held_before_connect_v2(fake: FakeConnectors, owner: &MacroUserIdStr<'static>) -> FakeConnectors {
+    fake.with_connection(owner, FakeConnection::app("notion").named("Notion"))
+        .with_connection(
+            owner,
+            FakeConnection::app("google_drive").named("Google Drive"),
+        )
+        .with_connection(owner, FakeConnection::app("slack_v2").named("Slack"))
+}
+
+#[tokio::test]
+async fn on_connect_v2_the_apps_to_reconnect_are_listed_by_name() {
+    let owner = user("owner");
+    let fake = held_before_connect_v2(FakeConnectors::new(), &owner)
+        .with_connect_v2_enabled(&owner)
+        .with_connection(&user("stranger"), FakeConnection::app("linear"));
+    let harness = harness(&fake);
+
+    let (status, body) = harness
+        .send("GET", "/connectors/replaced", "owner", None)
+        .await;
+
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        body,
+        json!({"apps": [
+            {"slug": "google_drive", "name": "Google Drive"},
+            {"slug": "notion", "name": "Notion"},
+            {"slug": "slack", "name": "Slack"},
+        ]})
+    );
+}
+
+#[tokio::test]
+async fn on_connect_v2_a_user_with_no_old_connections_has_nothing_to_reconnect() {
+    let owner = user("owner");
+    let fake = FakeConnectors::new()
+        .with_connect_v2_enabled(&owner)
+        .with_connection(
+            &owner,
+            FakeConnection::server("https://mcp.example.com/mcp").named("Example"),
+        );
+    let harness = harness(&fake);
+
+    let (status, body) = harness
+        .send("GET", "/connectors/replaced", "owner", None)
+        .await;
+
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body, json!({"apps": []}));
+}
+
+#[tokio::test]
+async fn off_connect_v2_nothing_is_listed_to_reconnect() {
+    let owner = user("owner");
+    let fake = held_before_connect_v2(FakeConnectors::new(), &owner);
+    let harness = harness(&fake);
+
+    let (status, body) = harness
+        .send("GET", "/connectors/replaced", "owner", None)
+        .await;
+
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body, json!({"apps": []}));
+    // Those connections still count.
+    assert_eq!(harness.list("owner").await.len(), 3);
+}
+
+#[tokio::test]
+async fn the_apps_to_reconnect_need_a_user() {
+    let harness = harness(&FakeConnectors::new());
+
+    let (status, _) = harness
+        .send("GET", "/connectors/replaced", "invalid", None)
+        .await;
+
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
 }

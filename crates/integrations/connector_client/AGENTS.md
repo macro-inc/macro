@@ -30,8 +30,11 @@ in `src/wire.rs`; the KMS `Signer` lives in `connectors_outbound`
   the rewritten path can name another route.
 - Use each provider's absolute `icon_url` unchanged; it names a public SVG
   asset, not a public catalog or app page. Missing icons are allowed.
-- Never log a token, code, verifier, assertion or proof; `Secret` redacts
-  `Debug` and zeroizes.
+- Never log a token, code, verifier, assertion, proof or request body;
+  `Secret` redacts `Debug` and zeroizes. A refusal logs the connector's own
+  words instead (OAuth `error`, `error_description`, `error_uri`; a marked
+  answer's `invalid` message), through `loggable` (one line, cut short);
+  error values and their `Display` keep only the code.
 - Keys are never pinned either way: the connector reads Macro's client keys
   from `/connectors/jwks.json` (the agent harness), and Macro reads the
   connector's event keys from its `/jwks.json` (`src/keys.rs`). Publishing

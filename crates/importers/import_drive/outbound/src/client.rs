@@ -23,7 +23,8 @@ use wire::*;
 #[cfg(test)]
 mod test;
 
-/// Google Drive's catalog app.
+/// Google Drive's catalog app. On `connect-v2` the connectors resolve it to
+/// the connector's `google` provider, whose MCP servers include `drive`.
 const DRIVE_APP: &str = "google_drive";
 /// Drive's API host. Only this host is ever called.
 const API: &str = "https://www.googleapis.com";

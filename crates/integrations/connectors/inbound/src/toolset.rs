@@ -4,6 +4,7 @@
 //! Both answer through the services, so "connected" means what it means to
 //! chat and agents: the status the connection rules decide.
 
+use crate::outage::{AppOperation, app_outage_message};
 use ai_toolset::{
     AsyncTool, AsyncToolCollection, RequestContext, ServiceContext, ToolAnnotated, ToolAnnotations,
     ToolCallError, ToolResult,
@@ -132,9 +133,28 @@ where
 /// A service failure as a tool error: refusals the agent can act on keep
 /// their message; anything else is a plain failure.
 fn tool_error(error: ConnectorsError, failure: &str) -> ConnectorToolError {
+    app_tool_error(error, failure, None)
+}
+
+/// [`tool_error`] for a call about `app`: an outage names the app.
+fn app_tool_error(
+    error: ConnectorsError,
+    failure: &str,
+    app: Option<&ConnectorId>,
+) -> ConnectorToolError {
     match error {
         ConnectorsError::Internal(report) => ConnectorToolError::Unavailable {
             description: failure.to_owned(),
+            cause: anyhow::anyhow!("{report:?}"),
+        },
+        ConnectorsError::Upstream { error, report } => ConnectorToolError::Unavailable {
+            description: format!(
+                "{failure} {}",
+                match app {
+                    Some(app) => app_outage_message(&error, app, AppOperation::Inspect),
+                    None => error.body().message,
+                }
+            ),
             cause: anyhow::anyhow!("{report:?}"),
         },
         refusal => ConnectorToolError::Refused(refusal.to_string()),
@@ -187,8 +207,15 @@ impl DiscoverConnectors {
                     .search(user, Some(query), None, Some(SEARCH_PAGE_SIZE))
                     .await
                     .map_err(|error| tool_error(error, "Could not search the catalog."))?;
+                // An app that cannot be connected now is no answer to an
+                // agent looking for one.
                 DiscoveryResult::Search {
-                    apps: page.apps.into_iter().map(DiscoveredApp::from).collect(),
+                    apps: page
+                        .apps
+                        .into_iter()
+                        .filter(|app| app.availability.is_available())
+                        .map(DiscoveredApp::from)
+                        .collect(),
                     more_results: page.next_cursor.is_some(),
                 }
             }
@@ -197,7 +224,9 @@ impl DiscoverConnectors {
                 catalog
                     .inspect(user, &app)
                     .await
-                    .map_err(|error| tool_error(error, "Could not inspect the app."))?
+                    .map_err(|error| {
+                        app_tool_error(error, "Could not inspect the app.", Some(&app))
+                    })?
                     .ok_or_else(unknown_app)?
                     .into()
             }

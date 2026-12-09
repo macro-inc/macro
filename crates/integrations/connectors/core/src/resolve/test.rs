@@ -6,7 +6,7 @@
 //! holds the cases with it on.
 
 use super::*;
-use crate::catalog::Overlays;
+use crate::catalog::{NangoApps, Overlays};
 use crate::models::{ApiRequest, ApiResponse, PermitRefused, Selection, ServerUrl, Upstream};
 use crate::ports::{ApiConnection, GrantState, McpConnection};
 
@@ -16,6 +16,7 @@ use std::sync::Arc;
 pub(super) struct NoSession;
 
 mod connect_v2;
+mod nango;
 mod properties;
 
 /// A connection the rules may pick but no test dials.
@@ -77,7 +78,9 @@ fn overlays() -> Overlays {
 /// where the source can, an API. Its name says which source it came from.
 fn held(source: SourceKind, key: ConnectorKey) -> SourceConnection<NoSession> {
     let api: Option<Arc<dyn ApiConnection>> = match source {
-        SourceKind::Pipedream | SourceKind::ConnectV2 => Some(Arc::new(Undialed)),
+        SourceKind::Pipedream | SourceKind::ConnectV2 | SourceKind::Nango => {
+            Some(Arc::new(Undialed))
+        }
         SourceKind::Native | SourceKind::GithubLink => None,
     };
     SourceConnection {
@@ -121,6 +124,7 @@ fn run(connections: Vec<SourceConnection<NoSession>>) -> Resolution<NoSession> {
         ConnectV2Flag::Off,
         &overlays(),
         &ConnectorSupport::default(),
+        &NangoApps::default(),
         connections,
     )
 }
@@ -348,6 +352,7 @@ fn rule4_an_overlay_under_the_alias_is_the_app() {
         ConnectV2Flag::Off,
         &overlays,
         &ConnectorSupport::default(),
+        &NangoApps::default(),
         vec![held(
             SourceKind::Native,
             server_key("https://mcp.slack.com/mcp"),
@@ -590,6 +595,7 @@ fn clickup_overlaid_counts_only_its_native_sign_in() {
         ConnectV2Flag::Off,
         &overlaid,
         &ConnectorSupport::default(),
+        &NangoApps::default(),
         vec![
             held(SourceKind::Native, server_key(CLICKUP_SERVER)),
             held(SourceKind::Pipedream, app_key("clickup")),
@@ -640,4 +646,63 @@ fn clickup_pipedream_grant_counts_with_api_after_the_hand_back() {
     );
     assert_eq!(resolution.api.len(), 1);
     assert_eq!(resolution.api[0].app(), &app("clickup"));
+}
+
+// Rule 10: with the flag off, API access to an app is only ever the counted
+// connection's to that app; a provider it is a product of is never reached.
+
+#[test]
+fn rule10_flag_off_drive_api_is_pipedreams_google_drive() {
+    let resolution = run(vec![
+        held(SourceKind::Pipedream, app_key("google_drive")),
+        held(SourceKind::ConnectV2, app_key("google")),
+    ]);
+
+    let api = api_access(
+        resolution.api,
+        &app("google_drive"),
+        ConnectV2Flag::Off,
+        Some(&app("google")),
+    );
+
+    assert_eq!(
+        api.map(|handle| handle.app().clone()),
+        Some(app("google_drive"))
+    );
+}
+
+#[test]
+fn rule10_flag_off_never_reaches_the_provider() {
+    // Even handed access to Google, the flag-off lookup for Google Drive
+    // finds nothing.
+    let google = resolve(
+        &user(),
+        ConnectV2Flag::On,
+        &overlays(),
+        &ConnectorSupport::new([(app("google"), Surfaces::new(true, true))]),
+        &NangoApps::default(),
+        vec![held(SourceKind::ConnectV2, app_key("google"))],
+    );
+    assert_eq!(google.api.len(), 1);
+
+    let api = api_access(
+        google.api,
+        &app("google_drive"),
+        ConnectV2Flag::Off,
+        Some(&app("google")),
+    );
+
+    assert!(api.is_none());
+}
+
+#[test]
+fn rule10_flag_off_a_connect_to_drive_is_to_drive() {
+    let connected = connect_app(
+        &app("google_drive"),
+        ConnectV2Flag::Off,
+        false,
+        Some(&app("google")),
+    );
+
+    assert_eq!(connected, app("google_drive"));
 }

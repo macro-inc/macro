@@ -70,6 +70,14 @@ fn slack_import_worker_uses_local_resources_and_starts_paused() {
 }
 
 #[test]
+fn nango_is_off_by_default() {
+    let env = local_env();
+
+    assert!(!env.contains_key("NANGO_SECRET_KEY"));
+    assert!(!env.contains_key("NANGO_APPS"));
+}
+
+#[test]
 fn emits_required_keys() {
     let env = local_env();
     for key in [

@@ -1140,6 +1140,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "A provider the connections go through is down; try again in a few minutes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpstreamErrorResponse"
+                }
+              }
+            }
           }
         }
       },
@@ -1207,6 +1217,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "A provider the connections go through is down; try again in a few minutes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpstreamErrorResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -1267,12 +1287,42 @@
               }
             }
           },
+          "409": {
+            "description": "The user must connect the app again (`reconnect_required`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectErrorResponse"
+                }
+              }
+            }
+          },
           "500": {
             "description": "",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The connection service refused how Macro asked to connect (`connect_misconfigured`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A provider the connections go through is down; try again in a few minutes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpstreamErrorResponse"
                 }
               }
             }
@@ -1323,6 +1373,55 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/CatalogPage"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A provider the connections go through is down; try again in a few minutes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpstreamErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/connectors/replaced": {
+      "get": {
+        "tags": ["connectors"],
+        "summary": "The apps the user connected through a service Macro has since replaced,\nwhich they have not connected again: the web asks them to reconnect.\nEmpty for a user whose old connections still count.",
+        "operationId": "list_replaced_connectors",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReplacedConnections"
                 }
               }
             }
@@ -1435,6 +1534,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "A provider the connections go through is down; try again in a few minutes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpstreamErrorResponse"
+                }
+              }
+            }
           }
         }
       },
@@ -1525,6 +1634,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "A provider the connections go through is down; try again in a few minutes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpstreamErrorResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -1605,12 +1724,42 @@
               }
             }
           },
+          "409": {
+            "description": "The user must connect the app again (`reconnect_required`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectErrorResponse"
+                }
+              }
+            }
+          },
           "500": {
             "description": "",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The connection service refused how Macro asked to connect (`connect_misconfigured`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A provider the connections go through is down; try again in a few minutes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpstreamErrorResponse"
                 }
               }
             }
@@ -1694,12 +1843,42 @@
               }
             }
           },
+          "409": {
+            "description": "The user must connect the app again (`reconnect_required`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectErrorResponse"
+                }
+              }
+            }
+          },
           "500": {
             "description": "",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The connection service refused how Macro asked to connect (`connect_misconfigured`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A provider the connections go through is down; try again in a few minutes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpstreamErrorResponse"
                 }
               }
             }
@@ -3351,6 +3530,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "A provider the connections go through is down; try again in a few minutes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpstreamErrorResponse"
+                }
+              }
+            }
           }
         }
       },
@@ -3436,6 +3625,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A provider the connections go through is down; try again in a few minutes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpstreamErrorResponse"
                 }
               }
             }
@@ -3534,6 +3733,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A provider the connections go through is down; try again in a few minutes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpstreamErrorResponse"
                 }
               }
             }
@@ -3636,6 +3845,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "A provider the connections go through is down; try again in a few minutes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpstreamErrorResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -3725,12 +3944,42 @@
               }
             }
           },
+          "409": {
+            "description": "The user must connect the app again (`reconnect_required`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectErrorResponse"
+                }
+              }
+            }
+          },
           "500": {
             "description": "",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The connection service refused how Macro asked to connect (`connect_misconfigured`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A provider the connections go through is down; try again in a few minutes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpstreamErrorResponse"
                 }
               }
             }
@@ -3823,12 +4072,42 @@
               }
             }
           },
+          "409": {
+            "description": "The user must connect the app again (`reconnect_required`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectErrorResponse"
+                }
+              }
+            }
+          },
           "500": {
             "description": "",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The connection service refused how Macro asked to connect (`connect_misconfigured`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A provider the connections go through is down; try again in a few minutes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpstreamErrorResponse"
                 }
               }
             }
@@ -4409,8 +4688,12 @@
       "CatalogApp": {
         "type": "object",
         "description": "One connectable app.",
-        "required": ["key", "slug", "name", "categories"],
+        "required": ["key", "slug", "name", "categories", "availability"],
         "properties": {
+          "availability": {
+            "$ref": "#/components/schemas/CatalogAvailability",
+            "description": "Whether it can be connected now."
+          },
           "categories": {
             "type": "array",
             "items": {
@@ -4437,13 +4720,29 @@
           "slug": {
             "type": "string",
             "description": "Its canonical slug."
+          },
+          "surfaces": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CatalogSurfaces",
+                "description": "What connecting it provides, where its source says: set for the\nconnector service's providers, absent for the other directories and\nMacro's own apps."
+              }
+            ]
           }
         }
+      },
+      "CatalogAvailability": {
+        "type": "string",
+        "description": "Whether a catalog app can be connected now.",
+        "enum": ["available", "temporarilyUnavailable"]
       },
       "CatalogPage": {
         "type": "object",
         "description": "A page of the catalog, most popular first.",
-        "required": ["apps"],
+        "required": ["apps", "incomplete"],
         "properties": {
           "apps": {
             "type": "array",
@@ -4452,9 +4751,28 @@
             },
             "description": "The apps, in display order."
           },
+          "incomplete": {
+            "type": "boolean",
+            "description": "Whether some apps are left out because part of the catalog can't be\nread right now; browsing again later may list them."
+          },
           "nextCursor": {
             "type": ["string", "null"],
             "description": "The cursor for the next page; absent on the last."
+          }
+        }
+      },
+      "CatalogSurfaces": {
+        "type": "object",
+        "description": "What connecting a catalog app provides.",
+        "required": ["mcp", "api"],
+        "properties": {
+          "api": {
+            "type": "boolean",
+            "description": "The app's REST API."
+          },
+          "mcp": {
+            "type": "boolean",
+            "description": "MCP tools agents call."
           }
         }
       },
@@ -4968,6 +5286,26 @@
           }
         }
       },
+      "ConnectErrorCode": {
+        "type": "string",
+        "description": "What a failed connect means for the user, for clients that branch on it.\nA provider outage is an `UpstreamErrorResponse` instead.",
+        "enum": ["connect_misconfigured", "reconnect_required"]
+      },
+      "ConnectErrorResponse": {
+        "type": "object",
+        "description": "The body of a connect that failed for a reason the client can explain.",
+        "required": ["message", "code"],
+        "properties": {
+          "code": {
+            "$ref": "#/components/schemas/ConnectErrorCode",
+            "description": "What it means for the user."
+          },
+          "message": {
+            "type": "string",
+            "description": "What went wrong, in plain words."
+          }
+        }
+      },
       "ConnectStep": {
         "oneOf": [
           {
@@ -5007,9 +5345,32 @@
                 "enum": ["embeddedDialog"]
               }
             }
+          },
+          {
+            "type": "object",
+            "description": "Open Nango's Connect UI with this short-lived connect-session token\n(the web: `@nangohq/frontend`; native: `link` in the system\nbrowser). When it reports a connection, or closes, call\n`POST /connectors/{kind}/{id}/complete`; it answers 404 until the\nconnection exists.",
+            "required": ["token", "expiresAt", "link", "type"],
+            "properties": {
+              "expiresAt": {
+                "type": "string",
+                "description": "RFC 3339 expiry of the token."
+              },
+              "link": {
+                "type": "string",
+                "description": "Nango's hosted page that opens the same flow in a browser tab."
+              },
+              "token": {
+                "type": "string",
+                "description": "The connect-session token the Connect UI opens with."
+              },
+              "type": {
+                "type": "string",
+                "enum": ["nangoConnect"]
+              }
+            }
           }
         ],
-        "description": "What the user must do next to connect. It never says whose flow it is."
+        "description": "What the user must do next to connect. It names the dialog the web opens,\nnever which source counts."
       },
       "ConnectedServer": {
         "type": "object",
@@ -5041,7 +5402,8 @@
           "connectable",
           "mcp",
           "api",
-          "importAvailable"
+          "importAvailable",
+          "temporarilyUnavailable"
         ],
         "properties": {
           "api": {
@@ -5079,6 +5441,10 @@
           "target": {
             "$ref": "#/components/schemas/ConnectorTarget",
             "description": "What the key names."
+          },
+          "temporarilyUnavailable": {
+            "type": "boolean",
+            "description": "Whether the app's only source is down: the connection is kept, but\ncannot be used or made again until it is back."
           }
         }
       },
@@ -7881,6 +8247,35 @@
           }
         }
       },
+      "ReplacedApp": {
+        "type": "object",
+        "description": "One app to connect again.",
+        "required": ["slug", "name"],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The display name the user had for it."
+          },
+          "slug": {
+            "type": "string",
+            "description": "The app's catalog slug."
+          }
+        }
+      },
+      "ReplacedConnections": {
+        "type": "object",
+        "description": "The apps the user should connect again: they were connected through a\nservice Macro replaced, and those connections no longer count.",
+        "required": ["apps"],
+        "properties": {
+          "apps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReplacedApp"
+            },
+            "description": "The apps, in name order; empty when there is nothing to reconnect."
+          }
+        }
+      },
       "Role": {
         "type": "string",
         "description": "The role of a message participant.",
@@ -8976,6 +9371,30 @@
           "toolCallId": {
             "type": "string",
             "description": "The tool call ID whose response should be updated."
+          }
+        }
+      },
+      "UpstreamErrorCode": {
+        "type": "string",
+        "description": "What kind of upstream failure a 502 or 503 reports, for clients that\nbranch on it.",
+        "enum": [
+          "upstream_unavailable",
+          "upstream_rate_limited",
+          "upstream_invalid_response"
+        ]
+      },
+      "UpstreamErrorResponse": {
+        "type": "object",
+        "description": "The body of a 502 or 503 caused by a third-party service.",
+        "required": ["message", "code"],
+        "properties": {
+          "code": {
+            "$ref": "#/components/schemas/UpstreamErrorCode",
+            "description": "The kind of failure."
+          },
+          "message": {
+            "type": "string",
+            "description": "What failed and what to do about it, written for the user."
           }
         }
       },

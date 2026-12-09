@@ -110,7 +110,7 @@ fn transport_class(error: &ConnectorsError) -> TransportClass {
     match error {
         ConnectorsError::NeedsReauth(_) => TransportClass::NeedsReauth,
         ConnectorsError::NotFound(_) => TransportClass::NotConnected,
-        ConnectorsError::Internal(report) => report
+        ConnectorsError::Internal(report) | ConnectorsError::Upstream { report, .. } => report
             .iter_reports()
             .find_map(|report| {
                 report
@@ -128,6 +128,7 @@ fn transport_class(error: &ConnectorsError) -> TransportClass {
         | ConnectorsError::NonPublicServer(_)
         | ConnectorsError::NotHttps(_)
         | ConnectorsError::SignedInAccountOnly(_)
+        | ConnectorsError::ConnectMisconfigured(_)
         | ConnectorsError::EmptyName
         | ConnectorsError::UnknownConnect
         | ConnectorsError::RefusedConnect(_) => TransportClass::Other,

@@ -664,3 +664,57 @@ async fn an_export_longer_than_its_limit_is_too_large() {
         "{exported:?}"
     );
 }
+
+/// The connector's Google provider: one OAuth client whose MCP servers are
+/// Google's products, Drive among them.
+fn google_on_the_connector(fake: FakeConnectors) -> FakeConnectors {
+    fake.with_connector_provider("google", true, &["drive", "docs", "sheets"])
+        .with_connect_v2_enabled(&user())
+}
+
+#[tokio::test]
+async fn on_connect_v2_drive_is_read_through_the_connectors_google() {
+    let pdf = b"%PDF-1.7 fake".to_vec();
+    let fake = google_on_the_connector(FakeConnectors::new()).with_connection(
+        &user(),
+        FakeConnection::app("google").answering_in_turn(vec![
+            fixture("root"),
+            fixture("files_page1"),
+            fixture("files_page2"),
+            now(Some(pdf.len() as u64), true),
+            bytes(&pdf),
+        ]),
+    );
+    let drive = connections(Arc::new(fake.build()));
+
+    assert!(drive.connected(&user()).await.unwrap());
+    let inventory = drive.inventory(&user(), &|_| {}).await.unwrap();
+    assert_eq!(inventory.root, id("0AFakeRootFolder01Uk9PVA"));
+    let downloaded = drive
+        .download(&user(), &id("1PdfBrief0000000001"), 1024)
+        .await
+        .unwrap();
+
+    assert_eq!(downloaded, pdf);
+    let calls = fake.api_calls();
+    assert_eq!(calls.len(), 5);
+    assert!(calls.iter().all(|call| {
+        call.key.to_string() == "google"
+            && call
+                .url
+                .starts_with("https://www.googleapis.com/drive/v3/files")
+    }));
+}
+
+#[tokio::test]
+async fn on_connect_v2_a_pipedream_drive_connection_is_not_connected() {
+    let fake = google_on_the_connector(FakeConnectors::new())
+        .with_connection(&user(), FakeConnection::app(DRIVE_APP));
+    let drive = connections(Arc::new(fake.build()));
+
+    assert!(!drive.connected(&user()).await.unwrap());
+    assert!(matches!(
+        drive.inventory(&user(), &|_| {}).await,
+        Err(DriveError::NotConnected)
+    ));
+}

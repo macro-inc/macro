@@ -114,6 +114,15 @@ export class ConnectorClient extends pulumi.ComponentResource {
     opts?: pulumi.ComponentResourceOptions
   ) {
     super('macro:components:ConnectorClient', name, {}, opts);
+    // Every resource here is protected, in every stack: a deploy of code
+    // without this component (a hotfix branch cut before it) fails on them
+    // and deletes none, so they stay in AWS, Doppler and state, and the next
+    // deploy that declares the component is a no-op. Removing one on purpose
+    // takes `pulumi state unprotect` first.
+    const kept: pulumi.CustomResourceOptions = {
+      parent: this,
+      protect: true,
+    };
     const { stack, tags } = args;
     const harnessRoleArn = args.harness.role.arn;
     const documentStorageRoleArn = args.documentStorage.roleArn;
@@ -122,9 +131,6 @@ export class ConnectorClient extends pulumi.ComponentResource {
       { parent: this }
     ).accountId;
     const accountRootArn = pulumi.interpolate`arn:aws:iam::${accountId}:root`;
-    // Deleting a key loses what it signed for or sealed; prod keeps them.
-    const protect = stack === 'prod';
-
     const administration = {
       sid: 'AllowAccountKeyAdministration',
       effect: 'Allow',
@@ -183,7 +189,7 @@ export class ConnectorClient extends pulumi.ComponentResource {
           ).json,
           tags,
         },
-        { parent: this, protect }
+        kept
       );
       new aws.kms.Alias(
         `${name}-${resourceName}-alias`,
@@ -191,7 +197,7 @@ export class ConnectorClient extends pulumi.ComponentResource {
           name: `alias/${owner}-connector-signing-${stack}`,
           targetKeyId: key.keyId,
         },
-        { parent: this }
+        kept
       );
       return key;
     };
@@ -238,8 +244,7 @@ export class ConnectorClient extends pulumi.ComponentResource {
         ).json,
         tags,
       },
-      // Sealed refresh tokens are unreadable without it, in every stack.
-      { parent: this, protect: true }
+      kept
     );
     new aws.kms.Alias(
       `${name}-grant-key-alias`,
@@ -247,7 +252,7 @@ export class ConnectorClient extends pulumi.ComponentResource {
         name: `alias/connector-grant-${stack}`,
         targetKeyId: this.grantKey.keyId,
       },
-      { parent: this }
+      kept
     );
 
     // Task-role statements, mirroring the key policies.
@@ -285,7 +290,7 @@ export class ConnectorClient extends pulumi.ComponentResource {
           ],
         },
       },
-      { parent: this }
+      kept
     );
     new aws.iam.RolePolicy(
       `${name}-document-storage-kms`,
@@ -308,7 +313,7 @@ export class ConnectorClient extends pulumi.ComponentResource {
           ],
         },
       },
-      { parent: this }
+      kept
     );
 
     // ── PrivateLink to the connector's private API ─────────────────────────
@@ -320,7 +325,7 @@ export class ConnectorClient extends pulumi.ComponentResource {
         description: `Connector private API endpoint (${stack}): 443 from the agent harness and document storage`,
         tags,
       },
-      { parent: this }
+      kept
     );
     for (const [source, securityGroupId] of [
       ['harness', args.harness.securityGroupId],
@@ -337,7 +342,7 @@ export class ConnectorClient extends pulumi.ComponentResource {
           toPort: HTTPS_PORT,
           tags,
         },
-        { parent: this }
+        kept
       );
     }
 
@@ -388,7 +393,7 @@ export class ConnectorClient extends pulumi.ComponentResource {
         privateDnsEnabled: privateDns,
         tags: { ...tags, Name: `connector-api-${stack}` },
       },
-      { parent: this }
+      kept
     );
 
     if (!privateDns) {
@@ -402,7 +407,7 @@ export class ConnectorClient extends pulumi.ComponentResource {
           vpcs: [{ vpcId: args.vpcId }],
           tags,
         },
-        { parent: this }
+        kept
       );
       const dnsEntry = this.endpoint.dnsEntries.apply((entries) => {
         if (entries.length === 0) {
@@ -424,7 +429,7 @@ export class ConnectorClient extends pulumi.ComponentResource {
             },
           ],
         },
-        { parent: this }
+        kept
       );
     }
 
@@ -446,7 +451,7 @@ export class ConnectorClient extends pulumi.ComponentResource {
           },
           // The harness refuses to start when a key it publishes is
           // unreadable, so its permissions land before the value does.
-          { parent: this, dependsOn: [harnessKmsPolicy] }
+          { ...kept, dependsOn: [harnessKmsPolicy] }
         )
     );
 

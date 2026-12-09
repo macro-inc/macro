@@ -110,10 +110,9 @@ describe('Slack import production boundary', () => {
     render(() => <SlackImport teamId="team" isAdmin />);
     await screen.findByText('Mounted import');
     host.props!.onConnect!();
-    expect(host.requestConnect).toHaveBeenCalledWith(
-      'slack',
-      'import-slack-channels'
-    );
+    expect(host.requestConnect).toHaveBeenCalledWith('slack', {
+      intent: 'import-slack-channels',
+    });
     expect(host.openSettings).toHaveBeenCalledWith('Connected');
   });
 

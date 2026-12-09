@@ -244,6 +244,10 @@ export type CallToolResponse = {
  */
 export type CatalogApp = {
     /**
+     * Whether it can be connected now.
+     */
+    availability: CatalogAvailability;
+    /**
      * The directory's categories for it.
      */
     categories: Array<string>;
@@ -267,7 +271,13 @@ export type CatalogApp = {
      * Its canonical slug.
      */
     slug: string;
+    surfaces?: null | CatalogSurfaces;
 };
+
+/**
+ * Whether a catalog app can be connected now.
+ */
+export type CatalogAvailability = 'available' | 'temporarilyUnavailable';
 
 /**
  * A page of the catalog, most popular first.
@@ -278,9 +288,28 @@ export type CatalogPage = {
      */
     apps: Array<CatalogApp>;
     /**
+     * Whether some apps are left out because part of the catalog can't be
+     * read right now; browsing again later may list them.
+     */
+    incomplete: boolean;
+    /**
      * The cursor for the next page; absent on the last.
      */
     nextCursor?: string | null;
+};
+
+/**
+ * What connecting a catalog app provides.
+ */
+export type CatalogSurfaces = {
+    /**
+     * The app's REST API.
+     */
+    api: boolean;
+    /**
+     * MCP tools agents call.
+     */
+    mcp: boolean;
 };
 
 /**
@@ -572,7 +601,28 @@ export type ConfirmedNotionWrites = {
 };
 
 /**
- * What the user must do next to connect. It never says whose flow it is.
+ * What a failed connect means for the user, for clients that branch on it.
+ * A provider outage is an `UpstreamErrorResponse` instead.
+ */
+export type ConnectErrorCode = 'connect_misconfigured' | 'reconnect_required';
+
+/**
+ * The body of a connect that failed for a reason the client can explain.
+ */
+export type ConnectErrorResponse = {
+    /**
+     * What it means for the user.
+     */
+    code: ConnectErrorCode;
+    /**
+     * What went wrong, in plain words.
+     */
+    message: string;
+};
+
+/**
+ * What the user must do next to connect. It names the dialog the web opens,
+ * never which source counts.
  */
 export type ConnectStep = {
     type: 'openUrl';
@@ -594,6 +644,20 @@ export type ConnectStep = {
      */
     token: string;
     type: 'embeddedDialog';
+} | {
+    /**
+     * RFC 3339 expiry of the token.
+     */
+    expiresAt: string;
+    /**
+     * Nango's hosted page that opens the same flow in a browser tab.
+     */
+    link: string;
+    /**
+     * The connect-session token the Connect UI opens with.
+     */
+    token: string;
+    type: 'nangoConnect';
 };
 
 /**
@@ -659,6 +723,11 @@ export type Connector = {
      * What the key names.
      */
     target: ConnectorTarget;
+    /**
+     * Whether the app's only source is down: the connection is kept, but
+     * cannot be used or made again until it is back.
+     */
+    temporarilyUnavailable: boolean;
 };
 
 /**
@@ -2218,6 +2287,31 @@ export type RemovedConnector = {
 };
 
 /**
+ * One app to connect again.
+ */
+export type ReplacedApp = {
+    /**
+     * The display name the user had for it.
+     */
+    name: string;
+    /**
+     * The app's catalog slug.
+     */
+    slug: string;
+};
+
+/**
+ * The apps the user should connect again: they were connected through a
+ * service Macro replaced, and those connections no longer count.
+ */
+export type ReplacedConnections = {
+    /**
+     * The apps, in name order; empty when there is nothing to reconnect.
+     */
+    apps: Array<ReplacedApp>;
+};
+
+/**
  * The role of a message participant.
  */
 export type Role = 'user' | 'assistant' | 'system';
@@ -2870,6 +2964,26 @@ export type UpdateToolResponseRequest = {
      * The tool call ID whose response should be updated.
      */
     toolCallId: string;
+};
+
+/**
+ * What kind of upstream failure a 502 or 503 reports, for clients that
+ * branch on it.
+ */
+export type UpstreamErrorCode = 'upstream_unavailable' | 'upstream_rate_limited' | 'upstream_invalid_response';
+
+/**
+ * The body of a 502 or 503 caused by a third-party service.
+ */
+export type UpstreamErrorResponse = {
+    /**
+     * The kind of failure.
+     */
+    code: UpstreamErrorCode;
+    /**
+     * What failed and what to do about it, written for the user.
+     */
+    message: string;
 };
 
 /**
@@ -3707,6 +3821,10 @@ export type ListConnectorsData = {
 export type ListConnectorsErrors = {
     401: string;
     500: ErrorResponse;
+    /**
+     * A provider the connections go through is down; try again in a few minutes
+     */
+    503: UpstreamErrorResponse;
 };
 
 export type ListConnectorsError = ListConnectorsErrors[keyof ListConnectorsErrors];
@@ -3732,6 +3850,10 @@ export type AddConnectorServerErrors = {
      */
     403: ErrorResponse;
     500: ErrorResponse;
+    /**
+     * A provider the connections go through is down; try again in a few minutes
+     */
+    503: UpstreamErrorResponse;
 };
 
 export type AddConnectorServerError = AddConnectorServerErrors[keyof AddConnectorServerErrors];
@@ -3759,7 +3881,19 @@ export type FinishConnectorCallbackErrors = {
      * No connect flow of the caller's has this state
      */
     404: ErrorResponse;
+    /**
+     * The user must connect the app again (`reconnect_required`)
+     */
+    409: ConnectErrorResponse;
     500: ErrorResponse;
+    /**
+     * The connection service refused how Macro asked to connect (`connect_misconfigured`)
+     */
+    502: ConnectErrorResponse;
+    /**
+     * A provider the connections go through is down; try again in a few minutes
+     */
+    503: UpstreamErrorResponse;
 };
 
 export type FinishConnectorCallbackError = FinishConnectorCallbackErrors[keyof FinishConnectorCallbackErrors];
@@ -3793,6 +3927,10 @@ export type BrowseConnectorCatalogData = {
 export type BrowseConnectorCatalogErrors = {
     401: string;
     500: ErrorResponse;
+    /**
+     * A provider the connections go through is down; try again in a few minutes
+     */
+    503: UpstreamErrorResponse;
 };
 
 export type BrowseConnectorCatalogError = BrowseConnectorCatalogErrors[keyof BrowseConnectorCatalogErrors];
@@ -3802,6 +3940,26 @@ export type BrowseConnectorCatalogResponses = {
 };
 
 export type BrowseConnectorCatalogResponse = BrowseConnectorCatalogResponses[keyof BrowseConnectorCatalogResponses];
+
+export type ListReplacedConnectorsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/connectors/replaced';
+};
+
+export type ListReplacedConnectorsErrors = {
+    401: string;
+    500: ErrorResponse;
+};
+
+export type ListReplacedConnectorsError = ListReplacedConnectorsErrors[keyof ListReplacedConnectorsErrors];
+
+export type ListReplacedConnectorsResponses = {
+    200: ReplacedConnections;
+};
+
+export type ListReplacedConnectorsResponse = ListReplacedConnectorsResponses[keyof ListReplacedConnectorsResponses];
 
 export type RemoveConnectorData = {
     body?: never;
@@ -3828,6 +3986,10 @@ export type RemoveConnectorErrors = {
     403: ErrorResponse;
     404: ErrorResponse;
     500: ErrorResponse;
+    /**
+     * A provider the connections go through is down; try again in a few minutes
+     */
+    503: UpstreamErrorResponse;
 };
 
 export type RemoveConnectorError = RemoveConnectorErrors[keyof RemoveConnectorErrors];
@@ -3863,6 +4025,10 @@ export type UpdateConnectorErrors = {
     403: ErrorResponse;
     404: ErrorResponse;
     500: ErrorResponse;
+    /**
+     * A provider the connections go through is down; try again in a few minutes
+     */
+    503: UpstreamErrorResponse;
 };
 
 export type UpdateConnectorError = UpdateConnectorErrors[keyof UpdateConnectorErrors];
@@ -3900,7 +4066,19 @@ export type CompleteConnectorConnectErrors = {
      * Not connected yet; poll again while the connect page is open
      */
     404: ErrorResponse;
+    /**
+     * The user must connect the app again (`reconnect_required`)
+     */
+    409: ConnectErrorResponse;
     500: ErrorResponse;
+    /**
+     * The connection service refused how Macro asked to connect (`connect_misconfigured`)
+     */
+    502: ConnectErrorResponse;
+    /**
+     * A provider the connections go through is down; try again in a few minutes
+     */
+    503: UpstreamErrorResponse;
 };
 
 export type CompleteConnectorConnectError = CompleteConnectorConnectErrors[keyof CompleteConnectorConnectErrors];
@@ -3935,7 +4113,19 @@ export type StartConnectorConnectErrors = {
      */
     403: ErrorResponse;
     404: ErrorResponse;
+    /**
+     * The user must connect the app again (`reconnect_required`)
+     */
+    409: ConnectErrorResponse;
     500: ErrorResponse;
+    /**
+     * The connection service refused how Macro asked to connect (`connect_misconfigured`)
+     */
+    502: ConnectErrorResponse;
+    /**
+     * A provider the connections go through is down; try again in a few minutes
+     */
+    503: UpstreamErrorResponse;
 };
 
 export type StartConnectorConnectError = StartConnectorConnectErrors[keyof StartConnectorConnectErrors];
@@ -5001,6 +5191,10 @@ export type ListManagedConnectorsErrors = {
     403: ErrorResponse;
     404: ErrorResponse;
     500: ErrorResponse;
+    /**
+     * A provider the connections go through is down; try again in a few minutes
+     */
+    503: UpstreamErrorResponse;
 };
 
 export type ListManagedConnectorsError = ListManagedConnectorsErrors[keyof ListManagedConnectorsErrors];
@@ -5032,6 +5226,10 @@ export type AddManagedConnectorServerErrors = {
     403: ErrorResponse;
     404: ErrorResponse;
     500: ErrorResponse;
+    /**
+     * A provider the connections go through is down; try again in a few minutes
+     */
+    503: UpstreamErrorResponse;
 };
 
 export type AddManagedConnectorServerError = AddManagedConnectorServerErrors[keyof AddManagedConnectorServerErrors];
@@ -5071,6 +5269,10 @@ export type RemoveManagedConnectorErrors = {
     403: ErrorResponse;
     404: ErrorResponse;
     500: ErrorResponse;
+    /**
+     * A provider the connections go through is down; try again in a few minutes
+     */
+    503: UpstreamErrorResponse;
 };
 
 export type RemoveManagedConnectorError = RemoveManagedConnectorErrors[keyof RemoveManagedConnectorErrors];
@@ -5110,6 +5312,10 @@ export type UpdateManagedConnectorErrors = {
     403: ErrorResponse;
     404: ErrorResponse;
     500: ErrorResponse;
+    /**
+     * A provider the connections go through is down; try again in a few minutes
+     */
+    503: UpstreamErrorResponse;
 };
 
 export type UpdateManagedConnectorError = UpdateManagedConnectorErrors[keyof UpdateManagedConnectorErrors];
@@ -5151,7 +5357,19 @@ export type CompleteManagedConnectorConnectErrors = {
      * Not connected yet; poll again while the connect page is open
      */
     404: ErrorResponse;
+    /**
+     * The user must connect the app again (`reconnect_required`)
+     */
+    409: ConnectErrorResponse;
     500: ErrorResponse;
+    /**
+     * The connection service refused how Macro asked to connect (`connect_misconfigured`)
+     */
+    502: ConnectErrorResponse;
+    /**
+     * A provider the connections go through is down; try again in a few minutes
+     */
+    503: UpstreamErrorResponse;
 };
 
 export type CompleteManagedConnectorConnectError = CompleteManagedConnectorConnectErrors[keyof CompleteManagedConnectorConnectErrors];
@@ -5190,7 +5408,19 @@ export type StartManagedConnectorConnectErrors = {
      */
     403: ErrorResponse;
     404: ErrorResponse;
+    /**
+     * The user must connect the app again (`reconnect_required`)
+     */
+    409: ConnectErrorResponse;
     500: ErrorResponse;
+    /**
+     * The connection service refused how Macro asked to connect (`connect_misconfigured`)
+     */
+    502: ConnectErrorResponse;
+    /**
+     * A provider the connections go through is down; try again in a few minutes
+     */
+    503: UpstreamErrorResponse;
 };
 
 export type StartManagedConnectorConnectError = StartManagedConnectorConnectErrors[keyof StartManagedConnectorConnectErrors];

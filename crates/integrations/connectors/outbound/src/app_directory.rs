@@ -4,11 +4,11 @@
 //! [`merged`] both, the native entry winning for every app it serves.
 
 use crate::pipedream::models::{CatalogEntry, CatalogPage as DirectoryPage};
-use connectors_core::discovery::{AppDirectory, AppTool, CatalogApp, CatalogPage};
+use crate::reported;
+use connectors_core::discovery::{AppDirectory, AppTool, Availability, CatalogApp, CatalogPage};
 use connectors_core::models::ConnectorId;
 use macro_user_id::user_id::MacroUserIdStr;
 use rootcause::Report;
-use rootcause::compat::IntoRootcause as _;
 use std::collections::HashSet;
 use std::sync::Arc;
 
@@ -16,6 +16,8 @@ use std::sync::Arc;
 pub(crate) mod connector;
 pub(crate) mod merged;
 pub(crate) mod native;
+pub(crate) mod offline;
+pub(crate) mod switched;
 #[cfg(test)]
 mod test;
 
@@ -83,6 +85,8 @@ fn catalog_app(entry: CatalogEntry) -> Option<CatalogApp> {
         description: entry.description,
         icon_url: entry.icon_url,
         categories: entry.categories,
+        surfaces: None,
+        availability: Availability::Available,
     })
 }
 
@@ -102,7 +106,7 @@ where
             .directory
             .search(user, search, cursor, limit)
             .await
-            .into_rootcause()?;
+            .map_err(reported)?;
 
         // An alias folds into the app it names (rule 4), so the page lists
         // that app once.
@@ -117,6 +121,7 @@ where
         Ok(CatalogPage {
             apps,
             next_cursor: page.next_cursor,
+            incomplete: false,
         })
     }
 
@@ -129,7 +134,7 @@ where
             .directory
             .retrieve(user, app.as_str())
             .await
-            .into_rootcause()?;
+            .map_err(reported)?;
 
         Ok(entry.and_then(catalog_app))
     }
@@ -142,7 +147,7 @@ where
         self.directory
             .tools(user, app.as_str())
             .await
-            .into_rootcause()
+            .map_err(reported)
     }
 }
 

@@ -44,8 +44,9 @@ sha2 = { workspace = true }
 sse-stream = { workspace = true }
 sqlx = { workspace = true }
 thiserror = { workspace = true }
-tokio = { workspace = true, features = ["net"] }
+tokio = { workspace = true, features = ["net", "sync"] }
 tracing = { workspace = true }
+upstream_error = { workspace = true, features = ["reqwest"] }
 url = { workspace = true }
 feature_flags_core = {workspace = true, default-features = false}
 feature_flags_outbound = {workspace = true, default-features = false}

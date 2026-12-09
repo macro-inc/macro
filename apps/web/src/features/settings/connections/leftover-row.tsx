@@ -11,6 +11,7 @@ import { Button, Dialog, Panel } from '@ui';
 import { createSignal, type JSX } from 'solid-js';
 import { match } from 'ts-pattern';
 import { ConnectAction } from '../integration-ui';
+import { TEMPORARILY_UNAVAILABLE } from './catalog-rows';
 import {
   type ConnectionMenuItem,
   ConnectionRowActions,
@@ -20,20 +21,47 @@ import {
   DisconnectConfirmDialog,
 } from './disconnect-confirm';
 import {
+  type IntegrationKind,
   IntegrationListRow,
   type IntegrationStatus,
+  surfaceKinds,
 } from './integrations-list';
 import type { Leftover } from './model';
 
-/** Apps read as agent tools; servers added by URL are custom. */
-export function leftoverCategories(leftover: Leftover): string[] {
-  return leftover.kind === 'server' ? ['Custom MCP'] : ['Agent tools'];
+/**
+ * Apps read as agent tools, or as the catalog files them when given
+ * (`fromCatalog`, on the connector service) so connecting keeps a row's
+ * categories; servers added by URL are custom.
+ */
+export function leftoverCategories(
+  leftover: Leftover,
+  fromCatalog: readonly string[] = []
+): string[] {
+  if (leftover.kind === 'server') return ['Custom MCP'];
+  return fromCatalog.length > 0 ? [...fromCatalog] : ['Agent tools'];
 }
 
 const AGENT_APP_DESCRIPTION =
   'Agents can use this app when you ask them to. Nothing is copied into Macro.';
 
-export function LeftoverRow(props: { leftover: Leftover }) {
+/**
+ * The badges for a connected app: on the connector service (`connectV2`),
+ * what its provider offers; otherwise `mcp`, as before.
+ */
+export function leftoverAppKinds(
+  surfaces: { mcp: boolean; api: boolean },
+  connectV2: boolean
+): IntegrationKind[] {
+  return connectV2 ? surfaceKinds(surfaces) : ['mcp'];
+}
+
+export function LeftoverRow(props: {
+  leftover: Leftover;
+  /** Whether the user is on the connector service (`connect-v2`). */
+  connectV2?: boolean;
+  /** The catalog's categories for a connected app, when it files them. */
+  catalogCategories?: readonly string[];
+}) {
   const [disconnect, setDisconnect] = createSignal<DisconnectConfirm | null>(
     null
   );
@@ -184,6 +212,17 @@ export function LeftoverRow(props: { leftover: Leftover }) {
       .exhaustive();
 
   const appActions = (): JSX.Element =>
+    props.leftover.kind === 'app' && props.leftover.temporarilyUnavailable
+      ? unavailableAppActions()
+      : availableAppActions();
+
+  // While the app's only source is down, nothing on it works except
+  // letting it go.
+  const unavailableAppActions = (): JSX.Element => (
+    <ConnectionRowActions items={[disconnectItem()]} />
+  );
+
+  const availableAppActions = (): JSX.Element =>
     match(props.leftover.status)
       .with('not-connected', 'action-required', () => (
         <ConnectionRowActions
@@ -268,7 +307,7 @@ export function LeftoverRow(props: { leftover: Leftover }) {
           name={item.title}
           kind="mcp"
           description={item.subtitle}
-          categories={leftoverCategories(item)}
+          categories={leftoverCategories(item, props.catalogCategories)}
           status={status()}
           statusLabel={statusLabel()}
           muted={status() === 'disconnected'}
@@ -280,12 +319,16 @@ export function LeftoverRow(props: { leftover: Leftover }) {
         <IntegrationListRow
           icon={<ConnectedAppIcon appSlug={item.appSlug} class="size-5" />}
           name={item.title}
-          kind="mcp"
+          kind={leftoverAppKinds(item.surfaces, props.connectV2 ?? false)}
           description={AGENT_APP_DESCRIPTION}
-          categories={leftoverCategories(item)}
-          status={status()}
-          statusLabel={statusLabel()}
-          muted={status() === 'disconnected'}
+          categories={leftoverCategories(item, props.catalogCategories)}
+          status={item.temporarilyUnavailable ? 'available' : status()}
+          statusLabel={
+            item.temporarilyUnavailable
+              ? TEMPORARILY_UNAVAILABLE
+              : statusLabel()
+          }
+          muted={item.temporarilyUnavailable || status() === 'disconnected'}
         >
           {actions()}
         </IntegrationListRow>

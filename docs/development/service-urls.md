@@ -22,6 +22,7 @@ These types are not in the hand-copied table.
 | `CapsolverApiUrl` | `crates/testing/capsolver_emulator` |
 | `DeadSimpleApiUrl` | `crates/testing/agent_mailbox_fake_vendor` |
 | `TypesafeApiUrl` | the model stand-in of `crates/testing/email_e2e` |
+| `NangoApiUrl` | none yet: wiremock in the Nango source's unit tests |
 
 A third-party host a browser also opens gets two types, because a container and
 a browser reach a local double at different addresses: `MicrosoftLoginUrl` for

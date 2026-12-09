@@ -103,6 +103,7 @@ async fn mount_connector(server: &MockServer) {
             {"id": "notion-mcp", "name": "Notion", "icon_url": "https://public.example/icons/notion-mcp.svg?v=abc123", "scopes": [], "api": false, "mcp": ["notion"]},
             {"id": "linear", "name": "Linear", "icon_url": null, "scopes": [], "api": true, "mcp": ["linear"]},
             {"id": "slack", "name": "Slack", "icon_url": null, "scopes": [], "api": true, "mcp": ["slack"]},
+            {"id": "google", "name": "Google", "icon_url": null, "scopes": [], "api": true, "mcp": ["drive", "docs", "sheets"]},
         ])))
         .mount(server)
         .await;
@@ -849,6 +850,40 @@ async fn catalog_uses_the_providers_public_icon_without_rewriting(pool: PgPool) 
     );
 }
 
+/// Each catalog entry carries what its provider offers: the MCP flag from
+/// its MCP servers, the API flag from its REST API, so an API-only provider
+/// is not shown as an MCP one.
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn catalog_entries_carry_what_each_provider_offers(pool: PgPool) {
+    use crate::app_directory::connector::ConnectorAppCatalog;
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/providers"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!([
+            {"id": "notion-mcp", "name": "Notion", "icon_url": null, "scopes": [], "api": false, "mcp": ["notion"]},
+            {"id": "notion-api", "name": "Notion API", "icon_url": null, "scopes": [], "api": true, "mcp": []},
+            {"id": "linear", "name": "Linear", "icon_url": null, "scopes": [], "api": true, "mcp": ["linear"]},
+        ])))
+        .mount(&server)
+        .await;
+    mount_connector(&server).await;
+    let (source, _) = source(&pool, &server);
+
+    let apps = ConnectorCatalog(source.access).apps().await.unwrap();
+    let offers = |slug: &str| {
+        let surfaces = apps
+            .iter()
+            .find(|app| app.ids.contains(&ConnectorId::parse(slug).unwrap()))
+            .unwrap()
+            .surfaces;
+        (surfaces.mcp(), surfaces.api())
+    };
+
+    assert_eq!(offers("notion-mcp"), (true, false));
+    assert_eq!(offers("notion-api"), (false, true));
+    assert_eq!(offers("linear"), (true, true));
+}
+
 /// An MCP server the grant lacks the scopes for is refused when its session
 /// opens; Macro reads why, records the scopes it needs, and the connection
 /// then reads as needing more access (a step-up on the next connect).
@@ -929,4 +964,265 @@ async fn a_download_follows_the_vendors_presigned_url_without_credentials(pool: 
     let sent = &storage.received_requests().await.unwrap()[0];
     assert!(!sent.headers.contains_key("authorization"));
     assert!(!sent.headers.contains_key("dpop"));
+}
+
+/// A product of a provider (Google Drive, Google's `drive` server) is
+/// reached through that provider, from the catalog alone.
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../fixtures", scripts("users", "connector_users"))
+)]
+async fn a_providers_product_is_reached_through_the_provider(pool: PgPool) {
+    let server = connector().await;
+    let (source, _) = source(&pool, &server);
+    let provider_of = |slug: &str| {
+        let app = ConnectorId::parse(slug).unwrap();
+        let source = &source;
+        async move { source.provider_of(&app).await.unwrap() }
+    };
+
+    assert_eq!(
+        provider_of("google_drive").await,
+        ConnectorId::parse("google").ok()
+    );
+    assert_eq!(
+        provider_of("google_sheets").await,
+        ConnectorId::parse("google").ok()
+    );
+    assert_eq!(provider_of("google_gmail").await, None);
+    assert_eq!(provider_of("linear").await, None);
+}
+
+/// A Drive sync's candidates include whoever holds the connector's Google,
+/// the provider Google Drive is a product of; a slug no provider lists as a
+/// server adds no one.
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../fixtures", scripts("users", "connector_users"))
+)]
+async fn a_products_holders_include_its_providers(pool: PgPool) {
+    sqlx::query!(
+        "INSERT INTO connector_connections (user_id, provider_id, server_name, grant_id) VALUES ($1, 'google', 'Google', 'g-google')",
+        USER,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let server = connector().await;
+    let (source, _) = source(&pool, &server);
+    let holders = |slug: &str| {
+        let app = ConnectorId::parse(slug).unwrap();
+        let source = &source;
+        async move { source.holders(&app).await.unwrap() }
+    };
+
+    assert_eq!(holders("google_drive").await, [user(USER)]);
+    assert_eq!(holders("google").await, [user(USER)]);
+    assert!(holders("google_gmail").await.is_empty());
+    assert!(holders("linear").await.is_empty());
+}
+
+/// Reconnecting Google after a Drive call was refused for the Drive scope
+/// steps the held grant up, asking for that scope.
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../fixtures", scripts("users"))
+)]
+async fn reconnecting_google_for_drive_asks_for_the_drive_scope(pool: PgPool) {
+    use super::super::grants::GrantStatus;
+    let server = connector().await;
+    sqlx::query!(
+        "INSERT INTO connector_connections (user_id, provider_id, server_name, grant_id) VALUES ($1, 'google', 'Google', 'g-google')",
+        USER,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (source, _) = source(&pool, &server);
+    let grant = GrantId::parse("g-google").unwrap();
+    let grants = source.access.grants();
+    grants
+        .put(&user(USER), &grant, "google", &Secret::new("rt"))
+        .await
+        .unwrap();
+    grants
+        .set_status(&grant, GrantStatus::Active, None)
+        .await
+        .unwrap();
+    let drive = "https://www.googleapis.com/auth/drive".to_owned();
+    grants
+        .want_scopes(&grant, std::slice::from_ref(&drive))
+        .await
+        .unwrap();
+
+    source
+        .start_connect(
+            &user(USER),
+            &ConnectorKey::App(ConnectorId::parse("google").unwrap()),
+        )
+        .await
+        .unwrap();
+
+    let sent = pars(&server.received_requests().await.unwrap());
+    assert_eq!(sent.len(), 1);
+    assert!(sent[0].contains("grant_id=g-google"), "{}", sent[0]);
+    assert!(sent[0].contains("grant_management_action=merge"));
+    let form: Vec<(String, String)> = serde_urlencoded::from_str(&sent[0]).expect("a form");
+    let details = form
+        .iter()
+        .find(|(name, _)| name == "authorization_details")
+        .map(|(_, value)| value.clone())
+        .expect("authorization_details");
+    let details: serde_json::Value = serde_json::from_str(&details).unwrap();
+    assert_eq!(details[0]["provider"], "google");
+    assert_eq!(details[0]["scopes"], json!([drive]));
+}
+
+/// Start a connect while the connector answers PAR with `status` and `body`.
+async fn start_refused(pool: &PgPool, status: u16, body: serde_json::Value) -> Report {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/par"))
+        .respond_with(ResponseTemplate::new(status).set_body_json(body))
+        .mount(&server)
+        .await;
+    mount_connector(&server).await;
+    let (source, _) = source(pool, &server);
+    source
+        .start_connect(&user(USER), &ConnectorKey::App(notion()))
+        .await
+        .unwrap_err()
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_connector_refusing_the_push_is_macros_settings(pool: PgPool) {
+    let refused = start_refused(&pool, 400, json!({"error": "invalid_request"})).await;
+
+    assert!(matches!(
+        refused.downcast_current_context::<SourceRefusal>(),
+        Some(SourceRefusal::Misconfigured)
+    ));
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_connector_down_at_the_push_is_an_outage(pool: PgPool) {
+    let down = start_refused(&pool, 503, json!({})).await;
+
+    assert_eq!(
+        down.downcast_current_context::<UpstreamError>()
+            .map(|error| error.failure),
+        Some(UpstreamFailure::Unavailable)
+    );
+}
+
+#[test]
+fn a_declined_or_stale_consent_asks_to_connect_again() {
+    for code in [OAuthErrorCode::AccessDenied, OAuthErrorCode::InvalidGrant] {
+        let report = client_failure(ClientError::OAuth(code));
+        assert!(matches!(
+            report.downcast_current_context::<SourceRefusal>(),
+            Some(SourceRefusal::RefusedConnect(_))
+        ));
+    }
+}
+
+/// The ConnectV2 catalog over the connector at `issuer`.
+fn catalog_at(
+    pool: &PgPool,
+    issuer: &str,
+) -> crate::app_directory::connector::ConnectorAppDirectory {
+    let base = Url::parse(issuer).unwrap();
+    let config = ConnectorConfig {
+        issuer: base.clone(),
+        api_url: base,
+        client_id: CLIENT.to_owned(),
+        signer: Arc::new(LocalSigner::generate("test-macro").unwrap()),
+        redirect_uri: Url::parse("http://localhost:3000/app/connectors/callback").unwrap(),
+        grant_cipher: cipher(),
+        authorize_origin: None,
+    };
+    let access = Arc::new(ConnectorAccess::new(
+        config,
+        GrantsRepo::new(pool.clone(), cipher()),
+        crate::connector::VendorRedirects::new(crate::guarded_http::AddressPolicy::AnyAddress)
+            .unwrap(),
+    ));
+    crate::app_directory::connector::ConnectorAppDirectory::new(
+        Arc::new(ConnectorCatalog(access)),
+        Arc::new(crate::app_directory::native::ShippedMetadata::load().unwrap()),
+        Vec::new(),
+    )
+}
+
+/// Browses the catalog at `issuer` and returns its apps' slugs and whether
+/// it says it is incomplete.
+async fn browse(pool: &PgPool, issuer: &str) -> (Vec<String>, bool) {
+    use connectors_core::discovery::AppDirectory as _;
+    let page = catalog_at(pool, issuer)
+        .search(&user(USER), None, None, 50)
+        .await
+        .expect("the catalog answers without the connector");
+    let slugs = page
+        .apps
+        .iter()
+        .map(|app| app.id.as_str().to_owned())
+        .collect();
+    (slugs, page.incomplete)
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn the_catalog_lists_the_connectors_apps_when_it_answers(pool: PgPool) {
+    let server = connector().await;
+
+    let (slugs, incomplete) = browse(&pool, &server.uri()).await;
+
+    assert!(!incomplete);
+    assert!(slugs.contains(&"github".to_owned()), "{slugs:?}");
+    assert!(slugs.contains(&"linear".to_owned()), "{slugs:?}");
+}
+
+/// Macro's client login is refused (an unregistered signing key id).
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_refused_client_login_leaves_the_connectors_apps_out(pool: PgPool) {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/token"))
+        .and(body_string_contains("grant_type=client_credentials"))
+        .respond_with(ResponseTemplate::new(401).set_body_json(json!({
+            "error": "invalid_client", "error_description": "kid not in the client's JWKS",
+        })))
+        .mount(&server)
+        .await;
+    mount_connector(&server).await;
+
+    assert_eq!(
+        browse(&pool, &server.uri()).await,
+        (vec!["github".to_owned()], true)
+    );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_failing_providers_listing_leaves_the_connectors_apps_out(pool: PgPool) {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/providers"))
+        .respond_with(ResponseTemplate::new(503))
+        .mount(&server)
+        .await;
+    mount_connector(&server).await;
+
+    assert_eq!(
+        browse(&pool, &server.uri()).await,
+        (vec!["github".to_owned()], true)
+    );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn an_unreachable_connector_leaves_its_apps_out(pool: PgPool) {
+    // Nothing listens on port 1. (A dropped MockServer's port goes back to
+    // wiremock's pool and another test's connector answers on it.)
+    assert_eq!(
+        browse(&pool, "http://127.0.0.1:1").await,
+        (vec!["github".to_owned()], true)
+    );
 }

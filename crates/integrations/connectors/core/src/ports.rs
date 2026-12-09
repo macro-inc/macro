@@ -26,6 +26,8 @@ pub enum SourceKind {
     /// The connector service (ConnectV2), with Macro as its OAuth client
     /// (`connector_connections`, `connector_grants`).
     ConnectV2,
+    /// Nango Cloud (`nango_connections`), through Nango-managed OAuth apps.
+    Nango,
 }
 
 impl SourceKind {
@@ -35,7 +37,7 @@ impl SourceKind {
     pub(crate) fn signed_in_account_only(self) -> bool {
         match self {
             Self::GithubLink => true,
-            Self::Native | Self::Pipedream | Self::ConnectV2 => false,
+            Self::Native | Self::Pipedream | Self::ConnectV2 | Self::Nango => false,
         }
     }
 }
@@ -146,6 +148,10 @@ pub enum SourceRefusal {
     /// not check out.
     #[error("the connect was refused: {0}")]
     RefusedConnect(String),
+    /// The authorization server refused how Macro asked it to connect (its
+    /// client or request settings); the cause is the report's child.
+    #[error("the authorization server refused Macro's connect request")]
+    Misconfigured,
 }
 
 /// One place a user's connections live.
@@ -163,6 +169,17 @@ pub trait Source<Server: Send + Sync + 'static>: Send + Sync {
 
     /// Whether this source serves an app, and with which surfaces.
     async fn supports(&self, app: &ConnectorId) -> Result<Option<Surfaces>, rootcause::Report>;
+
+    /// The app of this source's that `app` is one product of, when `app`
+    /// is not one of its apps itself (rule 10): the connector serves Google
+    /// Drive as its `google` provider's `drive` server. `None` for every
+    /// source but the connector.
+    async fn provider_of(
+        &self,
+        _app: &ConnectorId,
+    ) -> Result<Option<ConnectorId>, rootcause::Report> {
+        Ok(None)
+    }
 
     /// Every user with an enabled connection to `app` here: the candidates a
     /// background sync resolves one by one.

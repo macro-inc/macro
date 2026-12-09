@@ -26,12 +26,70 @@ use mcp_toolset::McpServer;
 use rootcause::Report;
 use std::collections::HashMap;
 use std::sync::Arc;
+use std::time::Duration;
+use upstream_error::{UpstreamError, UpstreamFailure};
 
 #[cfg(test)]
 mod test;
 
 fn refusal(refusal: SourceRefusal) -> Report {
     Report::new(refusal).into_dynamic()
+}
+
+/// How users are told the connector is down: "… is temporarily unavailable.
+/// Try again in a few minutes."
+const CONNECT_SERVICE: &str = "The app connection service";
+
+/// [`connect_failure`] of a connector call's own error.
+pub(crate) fn client_failure(error: ClientError) -> Report {
+    connect_failure(Report::new(error).into_dynamic())
+}
+
+/// A connect that failed on a connector call, as what it means to the user:
+/// an outage while the connector is down or pacing Macro, a fresh connect
+/// when the user's consent was declined or went stale, and Macro's own
+/// settings when the connector refused how it was asked. Anything else stays
+/// as it was.
+fn connect_failure(report: Report) -> Report {
+    enum Meaning {
+        Outage(UpstreamFailure),
+        ConnectAgain,
+        Misconfigured,
+    }
+    let meaning = report
+        .iter_reports()
+        .find_map(|report| report.downcast_current_context::<ClientError>())
+        .and_then(|error| match error {
+            ClientError::Unavailable => Some(Meaning::Outage(UpstreamFailure::Unavailable)),
+            ClientError::RateLimited { retry_after_secs } => {
+                Some(Meaning::Outage(UpstreamFailure::RateLimited {
+                    retry_after: Some(Duration::from_secs(*retry_after_secs)),
+                }))
+            }
+            ClientError::OAuth(OAuthErrorCode::InvalidGrant | OAuthErrorCode::AccessDenied) => {
+                Some(Meaning::ConnectAgain)
+            }
+            ClientError::OAuth(_) | ClientError::Invalid(_) => Some(Meaning::Misconfigured),
+            ClientError::NotFound
+            | ClientError::NeedsReauth
+            | ClientError::MissingScope { .. }
+            | ClientError::InvalidToken => None,
+        });
+    match meaning {
+        Some(Meaning::Outage(failure)) => report
+            .context(UpstreamError {
+                service: CONNECT_SERVICE,
+                failure,
+            })
+            .into_dynamic(),
+        Some(Meaning::ConnectAgain) => report
+            .context(SourceRefusal::RefusedConnect(
+                "the consent was declined or expired".into(),
+            ))
+            .into_dynamic(),
+        Some(Meaning::Misconfigured) => report.context(SourceRefusal::Misconfigured).into_dynamic(),
+        None => report,
+    }
 }
 
 /// The catalog app a key names, or the refusal for a server added by URL.
@@ -243,9 +301,38 @@ impl Source<McpServer> for ConnectorSource {
         Ok(surfaces(app, &self.access.providers().await?))
     }
 
-    #[tracing::instrument(skip(self), fields(app = %app), err)]
+    #[tracing::instrument(name = "connector.provider_of", skip(self), fields(app = %app, provider = tracing::field::Empty), err)]
+    async fn provider_of(&self, app: &ConnectorId) -> Result<Option<ConnectorId>, Report> {
+        let catalog = self.access.providers().await?;
+        let provider = catalog::provider_of_product(
+            app,
+            catalog
+                .iter()
+                .map(|provider| (provider.id.as_str(), provider.mcp.as_slice())),
+        );
+        if let Some(provider) = &provider {
+            tracing::Span::current().record("provider", provider.as_str());
+        }
+        Ok(provider)
+    }
+
+    /// The app's holders, and with them a product's provider's (rule 10):
+    /// `google_drive`'s include `google`'s. The catalog is read only when
+    /// someone holds a provider the app could be a product of.
+    #[tracing::instrument(skip(self), fields(app = %app, provider = tracing::field::Empty), err)]
     async fn holders(&self, app: &ConnectorId) -> Result<Vec<MacroUserIdStr<'static>>, Report> {
-        self.repo.holders(&catalog::slugs_of(app)).await
+        let mut slugs = catalog::slugs_of(app);
+        let candidates = catalog::product_provider_ids(app);
+        let provider =
+            match candidates.is_empty() || self.repo.holders(&candidates).await?.is_empty() {
+                true => None,
+                false => self.provider_of(app).await?,
+            };
+        if let Some(provider) = &provider {
+            tracing::Span::current().record("provider", provider.as_str());
+            slugs.push(provider.as_str());
+        }
+        self.repo.holders(&slugs).await
     }
 
     /// Push the authorization request (PAR, PKCE), keep the flow under its
@@ -257,12 +344,12 @@ impl Source<McpServer> for ConnectorSource {
         key: &ConnectorKey,
     ) -> Result<ConnectStep, Report> {
         let app = app_of_key(key)?;
-        let catalog = self.access.providers().await?;
+        let catalog = self.access.providers().await.map_err(connect_failure)?;
         let provider = connect_provider(app, &catalog)
             .ok_or_else(|| refusal(SourceRefusal::Unsupported(key.clone())))?;
         tracing::Span::current().record("provider", provider.id.as_str());
 
-        let client = self.access.client().await?;
+        let client = self.access.client().await.map_err(connect_failure)?;
         let state = random_state();
         let pkce = Pkce::generate();
         // Reconnecting a grant that needs reauthorizing replaces it, and
@@ -317,7 +404,7 @@ impl Source<McpServer> for ConnectorSource {
                         "the connector no longer takes the grant to reconnect; asking for a new one"
                     );
                 }
-                Err(error) => return Err(Report::new(error).into_dynamic()),
+                Err(error) => return Err(client_failure(error)),
             }
         }
         let pushed = match pushed {
@@ -331,7 +418,7 @@ impl Source<McpServer> for ConnectorSource {
                     None,
                 ))
                 .await
-                .map_err(|error| Report::new(error).into_dynamic())?,
+                .map_err(client_failure)?,
         };
         tracing::Span::current().record("reconnect", replacing.is_some());
         self.flows
@@ -382,7 +469,7 @@ impl Source<McpServer> for ConnectorSource {
             .ok_or_else(|| refusal(SourceRefusal::UnknownConnect))?;
         let app = ConnectorId::parse(&flow.app).map_err(Report::new)?;
         tracing::Span::current().record("app", app.as_str());
-        let client = self.access.client().await?;
+        let client = self.access.client().await.map_err(connect_failure)?;
         if redirect.iss.as_deref() != Some(client.issuer()) {
             return Err(refusal(SourceRefusal::RefusedConnect(
                 "the redirect names another issuer".into(),
@@ -414,7 +501,7 @@ impl Source<McpServer> for ConnectorSource {
                         .into(),
                 )));
             }
-            Err(error) => return Err(Report::new(error).into_dynamic()),
+            Err(error) => return Err(client_failure(error)),
         };
         let grant_id = answer
             .grant_id
@@ -555,6 +642,7 @@ impl ConnectorAppCatalog for ConnectorCatalog {
                 name: provider.name.clone(),
                 description: None,
                 icon_url: provider.icon_url.as_ref().map(ToString::to_string),
+                surfaces: surfaces_of(&provider.id, &providers),
             });
         }
         Ok(apps)

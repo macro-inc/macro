@@ -3,6 +3,7 @@ import { toast } from '@core/component/Toast/Toast';
 import { connectFailureMessage } from '@core/connectors/connect-failure';
 import {
   clearPendingConnectApp,
+  type PendingConnectRequest,
   pendingConnectApp,
 } from '@core/connectors/pendingConnect';
 import { fireAndForget } from '@core/util/fireAndForget';
@@ -13,6 +14,7 @@ import {
   createConnectorCatalogSearch,
   GITHUB_CONNECTOR_KEY,
   readConnectors,
+  useConnectorCatalogAppsQuery,
   useConnectV2Enabled,
 } from '@queries/connectors';
 import { makeEventListener } from '@solid-primitives/event-listener';
@@ -35,7 +37,7 @@ import { SettingsRowsSkeleton } from '../components/settings-skeletons';
 import { SettingsPage } from '../primitives';
 import { AddCustomMcpDialog } from './add-custom-mcp-dialog';
 import { AiProviderPage } from './ai-provider';
-import { CatalogRows } from './catalog-rows';
+import { CatalogRows, catalogCategories } from './catalog-rows';
 import {
   aiAppItems,
   type IntegrationItemHosts,
@@ -53,7 +55,9 @@ import {
 import { LeftoverRow, leftoverCategories } from './leftover-row';
 import {
   type ConnectionsModel,
+  CURATED_AI,
   capabilityFor,
+  isCuratedAi,
   type Leftover,
   type ProviderId,
 } from './model';
@@ -102,6 +106,17 @@ async function githubAlreadyHeld(): Promise<boolean> {
   );
 }
 
+/**
+ * What users know a requested app as: the catalog name the request carries,
+ * a featured app's title, and only failing both its slug.
+ */
+function appName(requested: PendingConnectRequest): string {
+  if (requested.name) return requested.name;
+  return isCuratedAi(requested.appSlug)
+    ? CURATED_AI[requested.appSlug].title
+    : requested.appSlug;
+}
+
 function ConnectionsContent(props: IntegrationsViewProps) {
   const { model, ready, error, retry } = useConnectionsModel();
   // A consent finished in the system browser leaves the page visible, so the
@@ -119,7 +134,7 @@ function ConnectionsContent(props: IntegrationsViewProps) {
         return;
       }
       fireAndForget(
-        connectRequestedApp(requested.appSlug),
+        connectRequestedApp(requested.appSlug, appName(requested)),
         'connections-settings'
       );
     })
@@ -128,7 +143,7 @@ function ConnectionsContent(props: IntegrationsViewProps) {
   onCleanup(() => {
     disposed = true;
   });
-  async function connectRequestedApp(appSlug: string) {
+  async function connectRequestedApp(appSlug: string, name: string) {
     try {
       const key = appConnectorKey(appSlug);
       // A request to connect a GitHub that is already held means its agent
@@ -143,11 +158,11 @@ function ConnectionsContent(props: IntegrationsViewProps) {
         return;
       }
       await connectConnector({ key });
-    } catch {
+    } catch (error) {
       toast.failure(
         connectFailureMessage(
-          appConnectorKey(appSlug),
-          `Failed to connect ${appSlug}`
+          { error, key: appConnectorKey(appSlug), name },
+          `Failed to connect ${name}`
         )
       );
     }
@@ -220,12 +235,16 @@ function ConnectionsContent(props: IntegrationsViewProps) {
   );
 }
 
-function leftoverMatches(leftover: Leftover, query: string): boolean {
+function leftoverMatches(
+  leftover: Leftover,
+  query: string,
+  fromCatalog: readonly string[]
+): boolean {
   return matchesIntegration(
     {
       name: leftover.title,
       description: leftover.kind === 'server' ? leftover.subtitle : '',
-      categories: leftoverCategories(leftover),
+      categories: leftoverCategories(leftover, fromCatalog),
     },
     query
   );
@@ -249,6 +268,12 @@ function IntegrationsOverview(
   // apps to connect: featured rows show only once held, and the rest come
   // from the catalog like any other app.
   const connectV2 = useConnectV2Enabled();
+  const catalogApps = useConnectorCatalogAppsQuery();
+  // On the connector service a connected app keeps its catalog categories.
+  const connectedCategories = (leftover: Leftover): string[] =>
+    connectV2() && leftover.kind === 'app'
+      ? catalogCategories(catalogApps.data?.get(leftover.appSlug))
+      : [];
   const catalog = createConnectorCatalogSearch(() =>
     connectV2() ? CONNECT_V2_CATALOG_HIDDEN_SLUGS : CATALOG_HIDDEN_SLUGS
   );
@@ -292,7 +317,11 @@ function IntegrationsOverview(
   const available = () =>
     matching().filter((item) => item.status === 'available');
   const leftovers = () =>
-    props.model().leftovers.filter((row) => leftoverMatches(row, query()));
+    props
+      .model()
+      .leftovers.filter((row) =>
+        leftoverMatches(row, query(), connectedCategories(row))
+      );
   // Servers the user added themselves lead the list.
   const customLeftovers = () =>
     leftovers().filter((leftover) => leftover.kind === 'server');
@@ -369,11 +398,23 @@ function IntegrationsOverview(
         }
       >
         <For each={customLeftovers()}>
-          {(leftover) => <LeftoverRow leftover={leftover} />}
+          {(leftover) => (
+            <LeftoverRow
+              leftover={leftover}
+              connectV2={connectV2()}
+              catalogCategories={connectedCategories(leftover)}
+            />
+          )}
         </For>
         <For each={inUse()}>{(item) => <IntegrationItemRow item={item} />}</For>
         <For each={otherLeftovers()}>
-          {(leftover) => <LeftoverRow leftover={leftover} />}
+          {(leftover) => (
+            <LeftoverRow
+              leftover={leftover}
+              connectV2={connectV2()}
+              catalogCategories={connectedCategories(leftover)}
+            />
+          )}
         </For>
         <For each={available()}>
           {(item) => <IntegrationItemRow item={item} />}

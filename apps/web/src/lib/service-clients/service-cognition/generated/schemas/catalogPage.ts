@@ -13,6 +13,9 @@ import type { CatalogPageNextCursor } from './catalogPageNextCursor';
 export interface CatalogPage {
   /** The apps, in display order. */
   apps: CatalogApp[];
+  /** Whether some apps are left out because part of the catalog can't be
+read right now; browsing again later may list them. */
+  incomplete: boolean;
   /** The cursor for the next page; absent on the last. */
   nextCursor?: CatalogPageNextCursor;
 }

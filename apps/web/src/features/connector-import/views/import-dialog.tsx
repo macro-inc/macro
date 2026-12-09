@@ -91,10 +91,14 @@ function ImportDialogBody(props: {
         },
         props.container()
       );
-    } catch {
+    } catch (error) {
       toast.failure(
         connectFailureMessage(
-          appConnectorKey(provider.appSlug),
+          {
+            error,
+            key: appConnectorKey(provider.appSlug),
+            name: provider.name,
+          },
           `Couldn't connect ${provider.name}`
         )
       );

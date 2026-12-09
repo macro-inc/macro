@@ -16,6 +16,7 @@ function app(
     mcp: true,
     api: false,
     importAvailable: false,
+    temporarilyUnavailable: false,
     ...overrides,
   };
 }
@@ -34,6 +35,7 @@ function server(
     mcp: true,
     api: false,
     importAvailable: false,
+    temporarilyUnavailable: false,
   };
 }
 
@@ -91,6 +93,8 @@ describe('toConnectionsModel', () => {
         status: 'off',
         importAvailable: false,
         needsMoreAccess: false,
+        surfaces: { mcp: true, api: false },
+        temporarilyUnavailable: false,
       },
       {
         kind: 'server',
@@ -100,6 +104,20 @@ describe('toConnectionsModel', () => {
         subtitle: 'mcp.example.com/mcp',
         status: 'not-connected',
       },
+    ]);
+  });
+
+  it('keeps a connection whose only source is down, marked unavailable', () => {
+    const model = toConnectionsModel([
+      app('gmail', 'connected', { temporarilyUnavailable: true }),
+    ]);
+    expect(model.leftovers).toEqual([
+      expect.objectContaining({
+        kind: 'app',
+        appSlug: 'gmail',
+        status: 'connected',
+        temporarilyUnavailable: true,
+      }),
     ]);
   });
 

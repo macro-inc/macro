@@ -37,11 +37,12 @@ fn entry(slug: &str, name: &str, icon: Option<&str>) -> ConnectorCatalogApp {
         name: name.to_owned(),
         description: None,
         icon_url: icon.map(str::to_owned),
+        surfaces: Surfaces::new(true, false),
     }
 }
 
 fn connector_directory(apps: Vec<ConnectorCatalogApp>) -> ConnectorAppDirectory {
-    ConnectorAppDirectory::new(Arc::new(Listing(apps)), shipped())
+    ConnectorAppDirectory::new(Arc::new(Listing(apps)), shipped(), Vec::new())
 }
 
 fn ids(page: &CatalogPage) -> Vec<&str> {
@@ -62,6 +63,41 @@ async fn lists_github_and_the_connectors_apps_only() {
     let page = directory.search(&user(), None, None, 50).await.unwrap();
 
     assert_eq!(ids(&page), ["github", "linear", "slack"]);
+    assert_eq!(
+        page.apps[2].icon_url.as_deref(),
+        Some("https://connector.example/slack.svg")
+    );
+}
+
+/// Nango serves Microsoft Teams and Slack; the connector lists Slack only.
+/// Teams is listed from the shipped metadata, and Slack keeps the
+/// connector's entry.
+#[tokio::test]
+async fn lists_the_apps_only_nango_serves() {
+    let shipped = Arc::new(
+        ShippedMetadata::parse(
+            r#"{
+                "microsoft_teams": {"name": "Microsoft Teams", "description": "Chat.", "icon_url": null, "categories": ["Communication"]},
+                "github": {"name": "GitHub", "description": "Code hosting.", "icon_url": null, "categories": []}
+            }"#,
+        )
+        .unwrap(),
+    );
+    let directory = ConnectorAppDirectory::new(
+        Arc::new(Listing(vec![entry(
+            "slack",
+            "Slack",
+            Some("https://connector.example/slack.svg"),
+        )])),
+        shipped,
+        vec![app("microsoft_teams"), app("slack")],
+    );
+
+    let page = directory.search(&user(), None, None, 50).await.unwrap();
+
+    assert_eq!(ids(&page), ["github", "microsoft_teams", "slack"]);
+    assert_eq!(page.apps[1].name, "Microsoft Teams");
+    assert_eq!(page.apps[1].categories, ["Communication"]);
     assert_eq!(
         page.apps[2].icon_url.as_deref(),
         Some("https://connector.example/slack.svg")
@@ -101,6 +137,63 @@ async fn a_connector_entry_without_an_icon_keeps_the_shipped_icon_and_descriptio
     assert_eq!(sentry.categories, ["Developer Tools"]);
 }
 
+/// The connector's catalog can't be read: Macro's client login refused,
+/// a 5xx, or no answer at all.
+struct Unreadable(&'static str);
+
+#[async_trait::async_trait]
+impl ConnectorAppCatalog for Unreadable {
+    async fn apps(&self) -> Result<Vec<ConnectorCatalogApp>, Report> {
+        Err(rootcause::report!("{}", self.0))
+    }
+}
+
+const CATALOG_FAILURES: [&str; 3] = [
+    "the connector refused, status: 401, error: InvalidClient, error_description: \"kid not in the client's JWKS\"",
+    "the connector answered 503",
+    "error sending request: connection refused",
+];
+
+#[tokio::test]
+async fn an_unreadable_connector_catalog_still_lists_macros_own_apps() {
+    for failure in CATALOG_FAILURES {
+        let directory =
+            ConnectorAppDirectory::new(Arc::new(Unreadable(failure)), shipped(), Vec::new());
+
+        let page = directory.search(&user(), None, None, 50).await.unwrap();
+
+        assert_eq!(ids(&page), ["github"], "{failure}");
+        assert!(page.incomplete, "{failure}");
+        assert_eq!(page.next_cursor, None);
+    }
+}
+
+#[tokio::test]
+async fn a_readable_connector_catalog_is_complete() {
+    let directory = connector_directory(vec![entry("linear", "Linear", None)]);
+
+    let page = directory.search(&user(), None, None, 50).await.unwrap();
+
+    assert!(!page.incomplete);
+}
+
+#[tokio::test]
+async fn looking_up_an_app_without_the_connectors_catalog() {
+    let directory = ConnectorAppDirectory::new(
+        Arc::new(Unreadable(CATALOG_FAILURES[0])),
+        shipped(),
+        Vec::new(),
+    );
+
+    let github = directory
+        .retrieve(&user(), &ConnectorId::github())
+        .await
+        .unwrap();
+    assert_eq!(github.map(|github| github.name).as_deref(), Some("GitHub"));
+    // Whether the connector serves Linear is unknown, not a miss.
+    assert!(directory.retrieve(&user(), &app("linear")).await.is_err());
+}
+
 /// Answers `on`, or fails.
 struct Flag(Result<bool, ()>);
 
@@ -130,8 +223,11 @@ impl AppDirectory for Named {
                 description: None,
                 icon_url: None,
                 categories: Vec::new(),
+                surfaces: None,
+                availability: connectors_core::discovery::Availability::Available,
             }],
             next_cursor: None,
+            incomplete: false,
         })
     }
 
@@ -149,6 +245,13 @@ impl AppDirectory for Named {
         _app: &ConnectorId,
     ) -> Result<Vec<AppTool>, Report> {
         Ok(Vec::new())
+    }
+
+    async fn unavailable(
+        &self,
+        _user: &MacroUserIdStr<'static>,
+    ) -> Result<BTreeSet<ConnectorId>, Report> {
+        Ok(BTreeSet::from([app(self.0)]))
     }
 }
 
@@ -168,6 +271,22 @@ async fn the_flag_picks_the_catalog() {
     assert_eq!(answered_by(Err(()), true).await, "today");
     // Without the connector's client config nobody is on it.
     assert_eq!(answered_by(Ok(true), false).await, "today");
+}
+
+/// The unavailable apps come from the directory the flag picks, so the
+/// Pipedream outage's greyed-out apps reach a user off the flag.
+#[tokio::test]
+async fn the_flag_picks_the_unavailable_apps() {
+    let off: Arc<dyn AppDirectory> = Arc::new(Named("today", AtomicBool::new(false)));
+    let on: Arc<dyn AppDirectory> = Arc::new(Named("connector", AtomicBool::new(false)));
+    let flagged =
+        |flag| FlaggedAppDirectory::new(Flag(flag), Arc::clone(&off), Some(Arc::clone(&on)));
+
+    let off_flag = flagged(Ok(false)).unavailable(&user()).await.unwrap();
+    let on_flag = flagged(Ok(true)).unavailable(&user()).await.unwrap();
+
+    assert_eq!(off_flag, BTreeSet::from([app("today")]));
+    assert_eq!(on_flag, BTreeSet::from([app("connector")]));
 }
 
 /// A provider takes Macro's shipped icon and categories only where an entry
@@ -205,4 +324,29 @@ async fn shipped_metadata_applies_only_where_it_clearly_matches() {
         Some("https://connector.example/acme.svg")
     );
     assert!(acme.categories.is_empty());
+}
+
+/// A provider's entry says what it offers; GitHub, Macro's own, says nothing
+/// and keeps its usual badge.
+#[tokio::test]
+async fn entries_carry_the_providers_surfaces_and_github_none() {
+    let api_only = ConnectorCatalogApp {
+        surfaces: Surfaces::new(false, true),
+        ..entry("notion-api", "Notion API", None)
+    };
+    let directory = connector_directory(vec![entry("notion-mcp", "Notion", None), api_only]);
+
+    let page = directory.search(&user(), None, None, 50).await.unwrap();
+    let surfaces = |slug: &str| {
+        page.apps
+            .iter()
+            .find(|listed| listed.id.as_str() == slug)
+            .unwrap()
+            .surfaces
+            .map(|surfaces| (surfaces.mcp(), surfaces.api()))
+    };
+
+    assert_eq!(surfaces("notion-mcp"), Some((true, false)));
+    assert_eq!(surfaces("notion-api"), Some((false, true)));
+    assert_eq!(surfaces("github"), None);
 }

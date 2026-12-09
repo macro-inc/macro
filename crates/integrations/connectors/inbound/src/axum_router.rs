@@ -6,11 +6,13 @@
 //! [`ConnectStep`](connectors_core::models::ConnectStep) to take.
 
 use crate::dto::{
-    AddServerRequest, CatalogPageResponse, CatalogParams, ConnectStepResponse, ConnectorPath,
-    ConnectorResponse, FinishConnectRequest, Importable, InvalidKey, RemovedResponse,
+    AddServerRequest, CatalogPageResponse, CatalogParams, ConnectErrorCode, ConnectErrorResponse,
+    ConnectStepResponse, ConnectorPath, ConnectorResponse, FinishConnectRequest, Importable,
+    InvalidKey, RemovedResponse, ReplacedAppResponse, ReplacedConnectionsResponse,
     UpdateConnectorRequest,
 };
 use crate::managed::ManagedAccounts;
+use crate::outage::{AppOperation, app_outage_response};
 use crate::{ConnectorHook, fire};
 use axum::{
     Json, Router,
@@ -21,7 +23,7 @@ use axum::{
 };
 use connectors_core::discovery::ConnectorCatalogService;
 use connectors_core::models::{
-    AddedBy, AgentAccount, ConnectingFor, ConnectorKey, ConnectorsError, ServerUrl,
+    AddedBy, AgentAccount, ConnectingFor, ConnectorId, ConnectorKey, ConnectorsError, ServerUrl,
     is_agent_account,
 };
 use connectors_core::service::ConnectionManagementService;
@@ -29,6 +31,7 @@ use macro_user_id::cowlike::CowLike as _;
 use macro_user_id::user_id::MacroUserIdStr;
 use model_error_response::ErrorResponse;
 use std::sync::Arc;
+use upstream_error::UpstreamErrorResponse;
 use {
     macro_authorization_core::ports::MacroAuthorizationService,
     macro_authorization_inbound::InternalOnly,
@@ -195,6 +198,7 @@ where
             get(list_connectors::<S, C, Auth>).post(add_server::<S, C, Auth>),
         )
         .route("/connectors/catalog", get(browse_catalog::<S, C, Auth>))
+        .route("/connectors/replaced", get(list_replaced::<S, C, Auth>))
         .route(
             "/connectors/{kind}/{id}",
             axum::routing::patch(update_connector::<S, C, Auth>)
@@ -234,6 +238,17 @@ pub enum ConnectorsHttpError {
     /// The service refused or failed.
     #[error(transparent)]
     Service(#[from] ConnectorsError),
+    /// The service refused or failed while working on `app`: a provider
+    /// outage is answered naming the app.
+    #[error("{error}")]
+    ForApp {
+        /// The service's error.
+        error: ConnectorsError,
+        /// The app the route was working on.
+        app: ConnectorId,
+        /// What it was doing to the app.
+        operation: AppOperation,
+    },
     /// The path names an account the caller does not manage, or none.
     #[error("no such account")]
     NotManaged,
@@ -245,12 +260,55 @@ pub enum ConnectorsHttpError {
     NotAPerson,
 }
 
+impl ConnectorsHttpError {
+    /// The service's `error` while doing `operation` to `key`: an app's
+    /// outage names the app; a server's keeps the general answer.
+    pub(crate) fn about(
+        key: &ConnectorKey,
+        operation: AppOperation,
+    ) -> impl FnOnce(ConnectorsError) -> Self + '_ {
+        move |error| match key {
+            ConnectorKey::App(app) => Self::ForApp {
+                error,
+                app: app.clone(),
+                operation,
+            },
+            ConnectorKey::Server(_) => Self::Service(error),
+        }
+    }
+
+    /// The code a client branches on when a connect fails for a reason it can
+    /// explain to the user.
+    fn connect_code(&self) -> Option<ConnectErrorCode> {
+        match self {
+            Self::Service(ConnectorsError::ConnectMisconfigured(_)) => {
+                Some(ConnectErrorCode::ConnectMisconfigured)
+            }
+            Self::Service(ConnectorsError::RefusedConnect(_) | ConnectorsError::NeedsReauth(_)) => {
+                Some(ConnectErrorCode::ReconnectRequired)
+            }
+            _ => None,
+        }
+    }
+}
+
 impl IntoResponse for ConnectorsHttpError {
     fn into_response(self) -> axum::response::Response {
-        let status = match &self {
+        let this = match self {
+            Self::ForApp {
+                error: ConnectorsError::Upstream { error, .. },
+                app,
+                operation,
+            } => return app_outage_response(error, &app, operation),
+            Self::ForApp { error, .. } => Self::Service(error),
+            other => other,
+        };
+        let status = match &this {
             Self::InvalidKey(_) | Self::InvalidRequest(_) => StatusCode::BAD_REQUEST,
             Self::NotAnAgent | Self::NotManaged => StatusCode::NOT_FOUND,
             Self::ManagedElsewhere | Self::NotAPerson => StatusCode::FORBIDDEN,
+            // Folded into `Service` above.
+            Self::ForApp { .. } => StatusCode::INTERNAL_SERVER_ERROR,
             Self::Service(error) => match error {
                 ConnectorsError::UnknownApp(_)
                 | ConnectorsError::NotFound(_)
@@ -263,11 +321,33 @@ impl IntoResponse for ConnectorsHttpError {
                 | ConnectorsError::EmptyName
                 | ConnectorsError::RefusedConnect(_) => StatusCode::BAD_REQUEST,
                 ConnectorsError::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
+                // A provider's outage answers 503 with a message the client
+                // can show and a code it can branch on; the report stays in
+                // the trace.
+                ConnectorsError::Upstream { error, .. } => return error.into_response(),
+                // The connection service is up but refused Macro's request.
+                ConnectorsError::ConnectMisconfigured(_) => StatusCode::BAD_GATEWAY,
             },
         };
+        // A connect that failed for a reason the client can explain: a
+        // fixed message, since the report can quote the connection service.
+        if let Some(code) = this.connect_code() {
+            let message = match code {
+                ConnectErrorCode::ConnectMisconfigured => "the app can't be connected right now",
+                ConnectErrorCode::ReconnectRequired => "the app must be connected again",
+            };
+            return (
+                status,
+                Json(ConnectErrorResponse {
+                    message: message.to_owned(),
+                    code,
+                }),
+            )
+                .into_response();
+        }
         // An internal report can carry a vendor's answer or a stored URL;
         // the caller gets a plain message and the report stays in the trace.
-        let message = match &self {
+        let message = match &this {
             Self::Service(ConnectorsError::Internal(_)) => {
                 "the connectors service failed".to_owned()
             }
@@ -293,6 +373,7 @@ impl IntoResponse for ConnectorsHttpError {
         (status = 200, body = Vec<ConnectorResponse>),
         (status = 401, body = String),
         (status = 500, body = ErrorResponse),
+        (status = 503, body = UpstreamErrorResponse, description = "A provider the connections go through is down; try again in a few minutes"),
     )
 )]
 /// Every app and server the user holds, with where they stand with it. A
@@ -308,6 +389,40 @@ where
     Auth: MacroAuthorizationService,
 {
     list_for(&state, &authorization.authorization.user.macro_user_id).await
+}
+
+#[utoipa::path(
+    get,
+    path = "/connectors/replaced",
+    tag = "connectors",
+    operation_id = "list_replaced_connectors",
+    responses(
+        (status = 200, body = ReplacedConnectionsResponse),
+        (status = 401, body = String),
+        (status = 500, body = ErrorResponse),
+    )
+)]
+/// The apps the user connected through a service Macro has since replaced,
+/// which they have not connected again: the web asks them to reconnect.
+/// Empty for a user whose old connections still count.
+#[tracing::instrument(skip_all, err)]
+pub async fn list_replaced<S, C, Auth>(
+    State(state): State<ConnectorsRouterState<S, C, Auth>>,
+    authorization: MacroAuthorizationExtractor<Auth, UserOrInternal>,
+) -> Result<Json<ReplacedConnectionsResponse>, ConnectorsHttpError>
+where
+    S: ConnectionManagementService,
+    C: ConnectorCatalogService,
+    Auth: MacroAuthorizationService,
+{
+    let replaced = state
+        .connectors
+        .replaced(&authorization.authorization.user.macro_user_id)
+        .await?;
+
+    Ok(Json(ReplacedConnectionsResponse {
+        apps: replaced.iter().map(ReplacedAppResponse::from).collect(),
+    }))
 }
 
 /// Refuse a change to `user`'s own connections when someone else manages
@@ -340,14 +455,33 @@ pub(crate) async fn list_for<S, C, Auth>(
 ) -> Result<Json<Vec<ConnectorResponse>>, ConnectorsHttpError>
 where
     S: ConnectionManagementService,
+    C: ConnectorCatalogService,
 {
-    let (connectors, importable) =
-        futures::join!(state.connectors.list(user), state.importable_for(user));
+    let (connectors, importable, unavailable) = futures::join!(
+        state.connectors.list(user),
+        state.importable_for(user),
+        state.catalog.unavailable(user),
+    );
+    // Marking is a hint: a catalog that cannot answer leaves every
+    // connection as it is rather than failing the list.
+    let unavailable = unavailable
+        .inspect_err(
+            |error| tracing::warn!(error = ?error, "could not read which apps are unavailable"),
+        )
+        .unwrap_or_default();
 
     Ok(Json(
         connectors?
             .iter()
-            .map(|connector| ConnectorResponse::new(connector, &importable))
+            .map(|connector| {
+                let response = ConnectorResponse::new(connector, &importable);
+                match connector.key() {
+                    ConnectorKey::App(app) if unavailable.contains(app) => {
+                        response.temporarily_unavailable()
+                    }
+                    _ => response,
+                }
+            })
             .collect(),
     ))
 }
@@ -364,6 +498,7 @@ where
         (status = 401, body = String),
         (status = 403, body = ErrorResponse, description = "Someone else manages this account's connections"),
         (status = 500, body = ErrorResponse),
+        (status = 503, body = UpstreamErrorResponse, description = "A provider the connections go through is down; try again in a few minutes"),
     )
 )]
 /// Add a server by URL, enabled and not yet signed in to. A URL the user
@@ -421,6 +556,7 @@ where
         (status = 200, body = CatalogPageResponse),
         (status = 401, body = String),
         (status = 500, body = ErrorResponse),
+        (status = 503, body = UpstreamErrorResponse, description = "A provider the connections go through is down; try again in a few minutes"),
     )
 )]
 /// Browse or search the apps the user can connect, most popular first.
@@ -449,6 +585,7 @@ where
     Ok(Json(CatalogPageResponse {
         apps: page.apps.into_iter().map(Into::into).collect(),
         next_cursor: page.next_cursor,
+        incomplete: page.incomplete,
     }))
 }
 
@@ -464,7 +601,10 @@ where
         (status = 401, body = String),
         (status = 403, body = ErrorResponse, description = "Someone else manages this account's connections"),
         (status = 404, body = ErrorResponse),
+        (status = 409, body = ConnectErrorResponse, description = "The user must connect the app again (`reconnect_required`)"),
+        (status = 502, body = ConnectErrorResponse, description = "The connection service refused how Macro asked to connect (`connect_misconfigured`)"),
         (status = 500, body = ErrorResponse),
+        (status = 503, body = UpstreamErrorResponse, description = "A provider the connections go through is down; try again in a few minutes"),
     )
 )]
 /// Begin connecting an app, or signing in to a server added by URL. Answers
@@ -499,7 +639,8 @@ where
     let step = state
         .connectors
         .start_connect(user, &key, connecting)
-        .await?;
+        .await
+        .map_err(ConnectorsHttpError::about(&key, AppOperation::Connect))?;
 
     Ok(Json(step.into()))
 }
@@ -516,7 +657,10 @@ where
         (status = 401, body = String),
         (status = 403, body = ErrorResponse, description = "Someone else manages this account's connections"),
         (status = 404, body = ErrorResponse, description = "Not connected yet; poll again while the connect page is open"),
+        (status = 409, body = ConnectErrorResponse, description = "The user must connect the app again (`reconnect_required`)"),
+        (status = 502, body = ConnectErrorResponse, description = "The connection service refused how Macro asked to connect (`connect_misconfigured`)"),
         (status = 500, body = ErrorResponse),
+        (status = 503, body = UpstreamErrorResponse, description = "A provider the connections go through is down; try again in a few minutes"),
     )
 )]
 /// Record the connection the user just finished making, once the connect
@@ -551,7 +695,11 @@ where
     let key = path.key()?;
     let connector = match &key {
         ConnectorKey::App(app) => {
-            let connector = state.connectors.complete_connect(user, app).await?;
+            let connector = state
+                .connectors
+                .complete_connect(user, app)
+                .await
+                .map_err(ConnectorsHttpError::about(&key, AppOperation::Connect))?;
             fire(
                 state.on_connected.as_ref(),
                 user,
@@ -586,7 +734,10 @@ where
         (status = 400, body = ErrorResponse, description = "The connect was refused or its redirect does not check out"),
         (status = 401, body = String),
         (status = 404, body = ErrorResponse, description = "No connect flow of the caller's has this state"),
+        (status = 409, body = ConnectErrorResponse, description = "The user must connect the app again (`reconnect_required`)"),
+        (status = 502, body = ConnectErrorResponse, description = "The connection service refused how Macro asked to connect (`connect_misconfigured`)"),
         (status = 500, body = ErrorResponse),
+        (status = 503, body = UpstreamErrorResponse, description = "A provider the connections go through is down; try again in a few minutes"),
     )
 )]
 /// Finish a connect flow with the redirect the connector sent the browser
@@ -652,6 +803,7 @@ where
         (status = 403, body = ErrorResponse, description = "Someone else manages this account's connections"),
         (status = 404, body = ErrorResponse),
         (status = 500, body = ErrorResponse),
+        (status = 503, body = UpstreamErrorResponse, description = "A provider the connections go through is down; try again in a few minutes"),
     )
 )]
 /// Turn a connection on or off, or rename it.
@@ -690,10 +842,18 @@ where
     }
 
     if let Some(name) = &body.name {
-        state.connectors.rename(user, &key, name).await?;
+        state
+            .connectors
+            .rename(user, &key, name)
+            .await
+            .map_err(ConnectorsHttpError::about(&key, AppOperation::Update))?;
     }
     if let Some(enabled) = body.enabled {
-        state.connectors.set_enabled(user, &key, enabled).await?;
+        state
+            .connectors
+            .set_enabled(user, &key, enabled)
+            .await
+            .map_err(ConnectorsHttpError::about(&key, AppOperation::Update))?;
     }
 
     Ok(StatusCode::NO_CONTENT)
@@ -712,6 +872,7 @@ where
         (status = 403, body = ErrorResponse, description = "Someone else manages this account's connections"),
         (status = 404, body = ErrorResponse),
         (status = 500, body = ErrorResponse),
+        (status = 503, body = UpstreamErrorResponse, description = "A provider the connections go through is down; try again in a few minutes"),
     )
 )]
 /// Remove a connection, revoking it where its provider can. Removing GitHub
@@ -742,7 +903,11 @@ where
     S: ConnectionManagementService,
 {
     let key = path.key()?;
-    let revocation = state.connectors.remove(user, &key).await?;
+    let revocation = state
+        .connectors
+        .remove(user, &key)
+        .await
+        .map_err(ConnectorsHttpError::about(&key, AppOperation::Remove))?;
     fire(state.on_removed.as_ref(), user, std::slice::from_ref(&key)).await;
 
     Ok(Json(RemovedResponse {

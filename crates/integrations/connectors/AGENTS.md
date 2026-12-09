@@ -3,7 +3,7 @@
 The apps and MCP servers a user connects, which connection counts for each app,
 and how chat, agents, the sandbox proxy, imports and the web reach them. No
 other crate may name a source (native, GitHub link, Pipedream, the connector
-service)
+service, Nango)
 or tell which one holds a connection. Layers: [`core`](core/AGENTS.md), [`inbound`](inbound/AGENTS.md), [`outbound`](outbound/AGENTS.md).
 
 ## Checks
@@ -20,8 +20,8 @@ or tell which one holds a connection. Layers: [`core`](core/AGENTS.md), [`inboun
 - `outbound/src/connect_v2_flag.rs` alone reads the `connect-v2` flag (ast-grep
   `rust-connect-v2-flag-in-policy`; web: `useConnectV2Enabled`). Off, failed
   or no `CONNECTOR_CLIENT_ID`: exactly the pre-flag sources. On: the
-  connector, the GitHub link and URL servers; Pipedream is not read
-  (`resolve::reads`) and its rows stay.
+  connector, Nango, the GitHub link and URL servers; Pipedream is not read
+  (`resolve::reads`) and its rows stay, listed only by `replaced`.
 - The connector source (`connector_client`) keeps `connector_connections`
   and KMS-sealed `connector_grants`; its calls are DPoP-signed per request
   (`RequestSigner`), and egress sends them only to the configured origin.

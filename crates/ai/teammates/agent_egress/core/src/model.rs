@@ -28,7 +28,7 @@ use url::Url;
 
 use crate::error::EgressError;
 use agent_session_core::model::AgentMcpServers;
-use connectors_core::models::{ConnectorId, RequestSigner, Selection};
+use connectors_core::models::{ConnectorId, RequestSigner, Selection, UpstreamFailed};
 
 pub use agent_fold_core::log::AgentSessionId;
 pub use agent_session_core::model::TurnPrompter;
@@ -990,6 +990,7 @@ pub struct UpstreamCall {
     url: Url,
     authorization: UpstreamCredential,
     scope: Vec<(HeaderName, HeaderValue)>,
+    on_failure: Option<UpstreamFailed>,
 }
 
 impl UpstreamCall {
@@ -1014,6 +1015,7 @@ impl UpstreamCall {
             url,
             authorization: UpstreamCredential::Bearer(token),
             scope: Vec::new(),
+            on_failure: None,
         }
     }
 
@@ -1055,6 +1057,7 @@ impl UpstreamCall {
             url,
             authorization: UpstreamCredential::Signed(signer),
             scope: Vec::new(),
+            on_failure: None,
         })
     }
 
@@ -1085,6 +1088,7 @@ impl UpstreamCall {
             url,
             authorization,
             scope: Vec::new(),
+            on_failure: None,
         })
     }
 
@@ -1105,6 +1109,29 @@ impl UpstreamCall {
                 .map(|(name, value)| (name.clone(), value.clone())),
         );
         self
+    }
+
+    /// The same call, telling `on_failure` (the source that handed out its
+    /// upstream) when a request through it fails.
+    #[must_use]
+    pub fn reporting_failures_to(mut self, on_failure: Option<UpstreamFailed>) -> Self {
+        self.on_failure = on_failure;
+        self
+    }
+
+    /// Tell the call's source, if it asked, that a request through it
+    /// failed: no answer at all, or `status` when
+    /// [`UpstreamFailed::status_fails`].
+    pub fn settle(&self, status: Option<http::StatusCode>) {
+        if let Some(on_failure) = &self.on_failure
+            && status.is_none_or(UpstreamFailed::status_fails)
+        {
+            tracing::warn!(
+                ?status,
+                "a call through a cached upstream failed; telling its source"
+            );
+            on_failure.report();
+        }
     }
 
     /// Where the request goes.
@@ -1129,8 +1156,10 @@ impl UpstreamCall {
     /// the point: the replacement is checked exactly as the original was.
     pub fn redirected_to(self, url: Url) -> Result<Self, EgressError> {
         let scope = self.scope;
+        let on_failure = self.on_failure;
         let mut call = Self::new(url, self.authorization)?;
         call.scope = scope;
+        call.on_failure = on_failure;
         Ok(call)
     }
 }

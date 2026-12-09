@@ -1,10 +1,10 @@
 //! In-memory sources: one shared table of rows that every fake source reads
 //! its own kind from, as the real sources share their stores.
 
-use connectors_core::catalog::Overlays;
+use connectors_core::catalog::{self, Overlays};
 use connectors_core::models::{
     AddedBy, ApiBytesResponse, ApiRequest, ApiResponse, ConnectStep, ConnectorId, ConnectorKey,
-    ServerUrl, Surfaces, Upstream,
+    ServerUrl, Surfaces, Upstream, UpstreamFailed,
 };
 use connectors_core::ports::{
     ApiConnection, GrantState, McpConnection, ServerDirectory, Source, SourceConnection,
@@ -20,7 +20,11 @@ use rmcp::model::{
 };
 use rmcp::service::{RequestContext, RoleServer};
 use std::collections::{HashMap, VecDeque};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
+use upstream_error::{UpstreamError, UpstreamFailure};
+
+use crate::pipedream::api::UPSTREAM_SERVICE;
 
 /// The app's GitHub link page, as the fake account link answers a connect.
 /// The page the fake GitHub link source answers a connect with.
@@ -62,6 +66,10 @@ pub(crate) struct FakeRow {
     pub(crate) names_account: bool,
     /// Whether its API can carry raw bodies (`downloads_bytes`).
     pub(crate) downloads_bytes: bool,
+    /// For a source caching a session per connection (Nango), how many
+    /// sessions it has dropped after a failure: its upstream's bearer is
+    /// `fake-session-<n + 1>`.
+    pub(crate) sessions: Option<Arc<AtomicUsize>>,
 }
 
 /// Answers an API call from what it asks for, as a model of a vendor API.
@@ -99,6 +107,7 @@ impl FakeRow {
             account: DEFAULT_ACCOUNT.to_owned(),
             names_account: true,
             downloads_bytes: true,
+            sessions: None,
         }
     }
 }
@@ -125,6 +134,10 @@ pub(crate) struct FakeStore {
     pub(crate) api_calls: Vec<ApiCall>,
     /// Users whose connections no source can list, as when a store is down.
     pub(crate) unreachable: Vec<MacroUserIdStr<'static>>,
+    /// Sources whose provider is down: every call to it fails as an outage.
+    pub(crate) down: Vec<SourceKind>,
+    /// Apps whose connect fails, and how.
+    pub(crate) connect_failures: HashMap<ConnectorId, super::FakeConnectFailure>,
 }
 
 /// The shared table.
@@ -144,6 +157,9 @@ pub(crate) struct FakeSource {
     pub(crate) supported: HashMap<ConnectorId, Surfaces>,
     /// The overlay table, which decides what a native row is to.
     pub(crate) overlays: Overlays,
+    /// The MCP servers each of its apps lists, as the connector's catalog
+    /// lists a provider's: what makes an app a provider's product.
+    pub(crate) servers: HashMap<ConnectorId, Vec<String>>,
 }
 
 impl FakeSource {
@@ -177,6 +193,7 @@ impl FakeSource {
                     }
                     _ => None,
                 },
+                sessions: row.sessions.clone(),
             })),
             api,
         }
@@ -208,6 +225,22 @@ impl FakeSource {
         Ok(())
     }
 
+    /// An outage when this source's provider is down, as the real source
+    /// reports one.
+    fn reachable(&self) -> Result<(), rootcause::Report> {
+        if !lock(&self.store).down.contains(&self.kind) {
+            return Ok(());
+        }
+        let outage = UpstreamError {
+            service: UPSTREAM_SERVICE,
+            failure: UpstreamFailure::Unavailable,
+        };
+
+        Err(rootcause::report!("the provider answered 503")
+            .context(outage)
+            .into_dynamic())
+    }
+
     fn is_hosted(kind: SourceKind) -> bool {
         kind == SourceKind::Pipedream
     }
@@ -237,7 +270,20 @@ impl Source<McpServer> for FakeSource {
     }
 
     async fn supports(&self, app: &ConnectorId) -> Result<Option<Surfaces>, rootcause::Report> {
+        self.reachable()?;
         Ok(self.supported.get(app).copied())
+    }
+
+    async fn provider_of(
+        &self,
+        app: &ConnectorId,
+    ) -> Result<Option<ConnectorId>, rootcause::Report> {
+        Ok(catalog::provider_of_product(
+            app,
+            self.servers
+                .iter()
+                .map(|(provider, servers)| (provider.as_str(), servers.as_slice())),
+        ))
     }
 
     async fn holders(
@@ -245,13 +291,18 @@ impl Source<McpServer> for FakeSource {
         app: &ConnectorId,
     ) -> Result<Vec<MacroUserIdStr<'static>>, rootcause::Report> {
         let key = ConnectorKey::App(app.clone());
+        // A product's holders include its provider's (rule 10).
+        let provider = self.provider_of(app).await?.map(ConnectorKey::App);
         let store = lock(&self.store);
 
         Ok(store
             .rows
             .iter()
             .filter(|row| row.source == self.kind && row.enabled)
-            .filter(|row| resolve::identify(&self.connection(row), &self.overlays).contains(&key))
+            .filter(|row| {
+                let keys = resolve::identify(&self.connection(row), &self.overlays);
+                keys.contains(&key) || provider.as_ref().is_some_and(|key| keys.contains(key))
+            })
             .map(|row| row.user.clone())
             .collect())
     }
@@ -264,6 +315,7 @@ impl Source<McpServer> for FakeSource {
         user: &MacroUserIdStr<'static>,
         app: &ConnectorId,
     ) -> Result<Option<Upstream>, rootcause::Report> {
+        self.reachable()?;
         if self.kind != SourceKind::Pipedream {
             return Ok(None);
         }
@@ -272,6 +324,7 @@ impl Source<McpServer> for FakeSource {
             tools: Vec::new(),
             servers: Vec::new(),
             scope: Some((user.clone(), app.clone())),
+            sessions: None,
         };
 
         mcp.upstream().await.map(Some)
@@ -282,12 +335,28 @@ impl Source<McpServer> for FakeSource {
         _user: &MacroUserIdStr<'static>,
         key: &ConnectorKey,
     ) -> Result<ConnectStep, rootcause::Report> {
+        self.reachable()?;
+        if let ConnectorKey::App(app) = key
+            && let Some(failure) = lock(&self.store).connect_failures.get(app).copied()
+        {
+            return Err(connect_failure(failure));
+        }
         // The account link opens the app's link page, as the real source
         // does; every other source a consent page of its own.
         if self.kind == SourceKind::GithubLink {
             let page = url::Url::parse(FAKE_GITHUB_LINK_PAGE)
                 .map_err(|error| rootcause::report!("{error}"))?;
             return Ok(ConnectStep::OpenUrl(page));
+        }
+        // Pipedream connects only the apps its directory lists, as the real
+        // source checks before it opens its dialog.
+        if self.kind == SourceKind::Pipedream
+            && let ConnectorKey::App(app) = key
+            && !self.supported.contains_key(app)
+        {
+            return Err(
+                rootcause::Report::new(SourceRefusal::Unsupported(key.clone())).into_dynamic(),
+            );
         }
         let mut url = url::Url::parse("https://connect.fake.test/")
             .map_err(|error| rootcause::report!("{error}"))?;
@@ -303,6 +372,7 @@ impl Source<McpServer> for FakeSource {
         user: &MacroUserIdStr<'static>,
         app: &ConnectorId,
     ) -> Result<SourceConnection<McpServer>, rootcause::Report> {
+        self.reachable()?;
         let key = ConnectorKey::App(app.clone());
         let Some(surfaces) = self.supported.get(app) else {
             return Err(rootcause::Report::new(SourceRefusal::Unsupported(key)).into_dynamic());
@@ -413,6 +483,8 @@ struct FakeMcp {
     /// For a Pipedream row, the user and app its upstream is scoped to,
     /// stamped as Pipedream's own scoping headers.
     scope: Option<(MacroUserIdStr<'static>, ConnectorId)>,
+    /// See [`FakeRow::sessions`].
+    sessions: Option<Arc<AtomicUsize>>,
 }
 
 /// Pipedream's header naming whose account a call spends.
@@ -472,7 +544,23 @@ impl McpConnection<McpServer> for FakeMcp {
             headers.insert(PIPEDREAM_APP_HEADER, value(app.as_str())?);
         }
 
-        Ok(Upstream::new(url, Some("fake-token".to_owned()), headers))
+        let Some(dropped) = &self.sessions else {
+            return Ok(Upstream::new(url, Some("fake-token".to_owned()), headers));
+        };
+        let held = dropped.load(Ordering::SeqCst);
+        let dropped = Arc::clone(dropped);
+        Ok(
+            Upstream::new(url, Some(format!("fake-session-{}", held + 1)), headers)
+                .reporting_failures_to(UpstreamFailed::new(move || {
+                    // Only the session still held is dropped, once.
+                    let _ = dropped.compare_exchange(
+                        held,
+                        held + 1,
+                        Ordering::SeqCst,
+                        Ordering::SeqCst,
+                    );
+                })),
+        )
     }
 }
 
@@ -605,4 +693,19 @@ impl ApiConnection for FakeApi {
         }
         Ok(answer)
     }
+}
+
+/// `failure` as the connector source reports it.
+fn connect_failure(failure: super::FakeConnectFailure) -> rootcause::Report {
+    use super::FakeConnectFailure;
+    use connector_client::Error;
+    use connector_client::wire::OAuthErrorCode;
+    crate::connector::client_failure(match failure {
+        FakeConnectFailure::Unavailable => Error::Unavailable,
+        FakeConnectFailure::RateLimited => Error::RateLimited {
+            retry_after_secs: 30,
+        },
+        FakeConnectFailure::Refused => Error::OAuth(OAuthErrorCode::InvalidRequest),
+        FakeConnectFailure::Declined => Error::OAuth(OAuthErrorCode::AccessDenied),
+    })
 }

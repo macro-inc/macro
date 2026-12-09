@@ -18,6 +18,8 @@ import {
 } from '@queries/auth/outlook-link';
 import {
   GITHUB_CONNECTOR_KEY,
+  useConnectorCatalogAppsQuery,
+  useConnectV2Enabled,
   useRemoveConnectorMutation,
 } from '@queries/connectors';
 import { useUserTeamsQuery } from '@queries/team/teams';
@@ -35,10 +37,17 @@ import { useConnectInbox } from '../Email';
 import { GITHUB_APP_INSTALL_URL, useGithubAccountLink } from '../GitHub';
 import { ConnectAction } from '../integration-ui';
 import { useTeamViewer } from '../Team';
+import { catalogCategories } from './catalog-rows';
 import { ConnectionRowActions } from './connection-more';
 import { ImportAction } from './import-action';
-import type { IntegrationItem, IntegrationStatus } from './integrations-list';
 import {
+  type IntegrationItem,
+  type IntegrationKind,
+  type IntegrationStatus,
+  surfaceKinds,
+} from './integrations-list';
+import {
+  type Capability,
   type CapabilityStatus,
   type ConnectionsModel,
   CURATED_AI,
@@ -377,12 +386,51 @@ const AGENT_PROVIDER_CATEGORIES: Record<CuratedAiProvider, string[]> = {
 };
 
 /** Slack, Linear and Notion: agent tools with Macro's importer beside them. */
+/**
+ * A featured app's row name, badges and categories. On the connector
+ * service (`connectV2`) a held connection is that provider's own: its name
+ * (a provider such as "Notion API" is not the "Notion" Macro features), what
+ * it offers, and the catalog's categories for it (`fromCatalog`) so
+ * connecting keeps them. Otherwise Macro's featured row, as before.
+ */
+export function agentProviderDisplay(
+  provider: Exclude<CuratedAiProvider, 'github'>,
+  held: Capability | undefined,
+  connectV2: boolean,
+  fromCatalog: readonly string[] = []
+): { name: string; kind: IntegrationKind[]; categories: string[] } {
+  const featured: {
+    name: string;
+    kind: IntegrationKind[];
+    categories: string[];
+  } = {
+    name: CURATED_AI[provider].title,
+    kind: ['mcp'],
+    categories: AGENT_PROVIDER_CATEGORIES[provider],
+  };
+  if (!connectV2 || !held) return featured;
+  return {
+    name: held.account || featured.name,
+    kind: surfaceKinds(held.surfaces),
+    categories: fromCatalog.length > 0 ? [...fromCatalog] : featured.categories,
+  };
+}
+
 export function useAgentProviderItem(
   model: Accessor<ConnectionsModel>,
   provider: Exclude<CuratedAiProvider, 'github'>
 ): IntegrationItem {
   const view = useConnectionsView();
-  const name = CURATED_AI[provider].title;
+  const connectV2 = useConnectV2Enabled();
+  const catalogApps = useConnectorCatalogAppsQuery();
+  const display = () =>
+    agentProviderDisplay(
+      provider,
+      capabilityFor(model(), provider),
+      connectV2(),
+      connectV2() ? catalogCategories(catalogApps.data?.get(provider)) : []
+    );
+  const name = () => display().name;
   const status = () => agentToolStatus(model, provider);
   // Before connecting, Import connects first; after, the connection must
   // provide what the import reads.
@@ -397,7 +445,7 @@ export function useAgentProviderItem(
           when={provider === 'slack'}
           fallback={
             <Show when={importOffered()}>
-              <ImportAction appSlug={provider} name={name} />
+              <ImportAction appSlug={provider} name={name()} />
             </Show>
           }
         >
@@ -406,7 +454,7 @@ export function useAgentProviderItem(
         <ConnectAction
           label={status() === 'available' ? 'Connect' : 'Manage'}
           variant={status() === 'available' ? 'connect' : 'neutral'}
-          ariaLabel={`${status() === 'available' ? 'Connect' : 'Manage'} ${name}`}
+          ariaLabel={`${status() === 'available' ? 'Connect' : 'Manage'} ${name()}`}
           onClick={() => view.openProvider(provider)}
         />
       </>
@@ -415,11 +463,17 @@ export function useAgentProviderItem(
 
   return {
     id: provider,
-    name,
-    kind: 'mcp',
+    get name() {
+      return name();
+    },
+    get kind() {
+      return display().kind;
+    },
     icon: providerIcon(provider),
     description: CURATED_AI[provider].outcome,
-    categories: AGENT_PROVIDER_CATEGORIES[provider],
+    get categories() {
+      return display().categories;
+    },
     get status() {
       return status();
     },

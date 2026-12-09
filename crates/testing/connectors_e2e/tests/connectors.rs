@@ -367,7 +367,8 @@ async fn disable_then_enable(account: &Account, key: &str) -> Result<(), Report>
 fn expect_a_step(step: ConnectStep) -> Result<(), Report> {
     let page = match &step {
         ConnectStep::OpenUrl { url } => url,
-        ConnectStep::EmbeddedDialog { token, link, .. } => {
+        ConnectStep::EmbeddedDialog { token, link, .. }
+        | ConnectStep::NangoConnect { token, link, .. } => {
             if token.is_empty() {
                 bail!("the connect dialog has no token: {step:?}");
             }

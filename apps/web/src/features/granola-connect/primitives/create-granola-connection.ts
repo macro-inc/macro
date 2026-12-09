@@ -44,9 +44,12 @@ export function createGranolaConnection() {
         return;
       }
       await connectConnector({ key: GRANOLA_KEY });
-    } catch {
+    } catch (error) {
       toast.failure(
-        connectFailureMessage(GRANOLA_KEY, 'Failed to connect Granola')
+        connectFailureMessage(
+          { error, key: GRANOLA_KEY, name: 'Granola' },
+          'Failed to connect Granola'
+        )
       );
     } finally {
       setConnecting(false);

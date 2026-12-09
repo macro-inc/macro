@@ -120,7 +120,9 @@ describe('connect-app chip', () => {
       />
     ));
     fireEvent.click(screen.getByRole('button', { name: 'Connect Linear' }));
-    expect(mocks.requestConnectApp).toHaveBeenCalledWith('linear');
+    expect(mocks.requestConnectApp).toHaveBeenCalledWith('linear', {
+      name: 'Linear',
+    });
     expect(mocks.openAgentsPage).toHaveBeenCalledWith({}, 'connections');
     expect(mocks.openSettings).not.toHaveBeenCalled();
   });

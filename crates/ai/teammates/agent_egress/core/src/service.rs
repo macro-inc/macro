@@ -407,6 +407,7 @@ where
         sanitize_request_headers(request.headers_mut());
         // The connector's credential is signed per request, as it is sent.
         let call_signer = call.signer().cloned();
+        let upstream = call.clone();
         if let Some(authorization) = call.authorization().header_value()? {
             request.headers_mut().insert(AUTHORIZATION, authorization);
         }
@@ -450,6 +451,7 @@ where
             }) {
                 let forward = Arc::clone(&self.forward);
                 let signer = call_signer.clone();
+                let upstream = upstream.clone();
                 let sessions = Arc::clone(&self.sessions);
                 let token = SessionToken::new(token.as_str());
                 let original_turn = grant.prompter.clone();
@@ -473,9 +475,10 @@ where
                                         "The original turn ended; this tool did not run.".into(),
                                     ));
                                 }
-                                let mut response =
-                                    sign_and_send(forward.as_ref(), signer.as_ref(), request)
-                                        .await?;
+                                let sent =
+                                    sign_and_send(forward.as_ref(), signer.as_ref(), request).await;
+                                settle(&upstream, &sent);
+                                let mut response = sent?;
                                 sanitize_response_headers(response.headers_mut());
                                 Ok(response)
                             })
@@ -498,8 +501,9 @@ where
         let event_stream =
             matches!(target, EgressTarget::McpServer(_)) && *request.method() == Method::GET;
 
-        let mut response =
-            sign_and_send(self.forward.as_ref(), call_signer.as_ref(), request).await?;
+        let sent = sign_and_send(self.forward.as_ref(), call_signer.as_ref(), request).await;
+        settle(&upstream, &sent);
+        let mut response = sent?;
         sanitize_response_headers(response.headers_mut());
 
         let status = response.status();
@@ -788,6 +792,18 @@ async fn sign_and_send<F: Forwarder + ?Sized>(
             return Ok(response);
         }
         retried = true;
+    }
+}
+
+/// Tell `call`'s source how a request through it went: an answer by its
+/// status, a request that got none (the upstream unreachable) as failed.
+/// Refusals of the proxy's own (a body too large) say nothing of the
+/// upstream.
+fn settle(call: &UpstreamCall, sent: &Result<ProxyResponse, EgressError>) {
+    match sent {
+        Ok(response) => call.settle(Some(response.status())),
+        Err(EgressError::Upstream(_)) => call.settle(None),
+        Err(_) => {}
     }
 }
 

@@ -1,18 +1,19 @@
 //! The catalog for a user on the ConnectV2 rollout (`connect-v2`): one entry
-//! per connector provider (one OAuth client, one grant), and GitHub, Macro's
-//! own (the account link). No Pipedream directory and no native overlays.
+//! per connector provider (one OAuth client, one grant), every app Nango
+//! serves that the connector doesn't list, and GitHub, Macro's own (the
+//! account link). No Pipedream directory and no native overlays.
 //!
 //! [`FlaggedAppDirectory`] picks per user: the flag off (or unreadable, or a
 //! process without the connector) answers exactly as the catalog did before
 //! the flag; on, [`ConnectorAppDirectory`] answers.
 
 use super::native::{NativeApp, ShippedMetadata, page};
-use connectors_core::discovery::{AppDirectory, AppTool, CatalogApp, CatalogPage};
-use connectors_core::models::ConnectorId;
+use connectors_core::discovery::{AppDirectory, AppTool, Availability, CatalogApp, CatalogPage};
+use connectors_core::models::{ConnectorId, Surfaces};
 use connectors_core::ports::ConnectV2FlagReader;
 use macro_user_id::user_id::MacroUserIdStr;
 use rootcause::Report;
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 
 #[cfg(test)]
@@ -29,6 +30,9 @@ pub(crate) struct ConnectorCatalogApp {
     pub(crate) description: Option<String>,
     /// Its icon.
     pub(crate) icon_url: Option<String>,
+    /// What a grant through it provides: MCP where it lists an MCP server,
+    /// the API where it lists the REST API.
+    pub(crate) surfaces: Surfaces,
 }
 
 /// The connector's catalog, as the directory reads it.
@@ -40,24 +44,49 @@ pub(crate) trait ConnectorAppCatalog: Send + Sync {
     async fn apps(&self) -> Result<Vec<ConnectorCatalogApp>, Report>;
 }
 
-/// [`AppDirectory`] over the connector's catalog and GitHub.
+/// [`AppDirectory`] over the connector's catalog, Nango's allowlist and
+/// GitHub.
 pub(crate) struct ConnectorAppDirectory {
     connector: Arc<dyn ConnectorAppCatalog>,
     shipped: Arc<ShippedMetadata>,
+    nango: Vec<ConnectorId>,
 }
 
 impl ConnectorAppDirectory {
+    /// The catalog over `connector`, with `nango` the apps Nango serves.
     pub(crate) fn new(
         connector: Arc<dyn ConnectorAppCatalog>,
         shipped: Arc<ShippedMetadata>,
+        nango: Vec<ConnectorId>,
     ) -> Self {
-        Self { connector, shipped }
+        Self {
+            connector,
+            shipped,
+            nango,
+        }
     }
 
-    /// GitHub and every app the connector serves, by name. The connector's
-    /// name, description and icon win where it lists them; otherwise the
-    /// shipped ones stay (it lists no categories at all).
-    async fn apps(&self) -> Result<Vec<NativeApp>, Report> {
+    /// GitHub, every app the connector serves and every app Nango serves,
+    /// by name, and whether the connector's apps are left out. The
+    /// connector's name, description and icon win where it lists them;
+    /// otherwise the shipped ones stay (it lists no categories at all). An
+    /// app only Nango serves is listed from the shipped metadata. The entry
+    /// names an app, never which source counts for it.
+    ///
+    /// When the connector's catalog can't be read (Macro's client login is
+    /// refused, the connector answers 5xx or can't be reached), GitHub, which
+    /// is Macro's own, and Nango's apps still list, and the answer says it is
+    /// incomplete.
+    #[tracing::instrument(
+        name = "connectors.connector_catalog",
+        skip_all,
+        fields(
+            apps = tracing::field::Empty,
+            connector_catalog_down = tracing::field::Empty,
+            connector_catalog_error = tracing::field::Empty,
+        )
+    )]
+    async fn apps(&self) -> (Vec<NativeApp>, bool) {
         let github = ConnectorId::github();
         let mut apps: HashMap<ConnectorId, NativeApp> = HashMap::from([(
             github.clone(),
@@ -66,8 +95,28 @@ impl ConnectorAppDirectory {
                 hosted_lists_it: false,
             },
         )]);
+        for app in &self.nango {
+            apps.insert(
+                app.clone(),
+                NativeApp {
+                    app: self.shipped.app(app),
+                    hosted_lists_it: false,
+                },
+            );
+        }
 
-        for connector_app in self.connector.apps().await? {
+        let (listed, incomplete) = match self.connector.apps().await {
+            Ok(listed) => (listed, false),
+            Err(error) => {
+                tracing::warn!(error = ?error, "could not read the connector's catalog; listing Macro's own apps without it");
+                tracing::Span::current()
+                    .record("connector_catalog_down", true)
+                    .record("connector_catalog_error", tracing::field::display(&error));
+                (Vec::new(), true)
+            }
+        };
+
+        for connector_app in listed {
             for id in &connector_app.ids {
                 // GitHub is Macro's own: the account link, never the
                 // connector's.
@@ -95,6 +144,8 @@ impl ConnectorAppDirectory {
                             description,
                             icon_url,
                             categories,
+                            surfaces: Some(connector_app.surfaces),
+                            availability: Availability::Available,
                         },
                         hosted_lists_it: false,
                     },
@@ -107,7 +158,8 @@ impl ConnectorAppDirectory {
             (left.app.name.to_lowercase(), &left.app.id)
                 .cmp(&(right.app.name.to_lowercase(), &right.app.id))
         });
-        Ok(apps)
+        tracing::Span::current().record("apps", apps.len());
+        (apps, incomplete)
     }
 }
 
@@ -133,7 +185,11 @@ impl AppDirectory for ConnectorAppDirectory {
         cursor: Option<&str>,
         limit: u32,
     ) -> Result<CatalogPage, Report> {
-        page(self.apps().await?, search, cursor, limit)
+        let (apps, incomplete) = self.apps().await;
+        let apps = apps.into_iter().map(|native| native.app).collect();
+        let mut page = page(apps, search, cursor, limit)?;
+        page.incomplete = incomplete;
+        Ok(page)
     }
 
     async fn retrieve(
@@ -141,12 +197,15 @@ impl AppDirectory for ConnectorAppDirectory {
         _user: &MacroUserIdStr<'static>,
         app: &ConnectorId,
     ) -> Result<Option<CatalogApp>, Report> {
-        Ok(self
-            .apps()
-            .await?
-            .into_iter()
-            .find(|listed| listed.app.id == *app)
-            .map(|listed| listed.app))
+        let (apps, incomplete) = self.apps().await;
+        match apps.into_iter().find(|listed| listed.app.id == *app) {
+            Some(listed) => Ok(Some(listed.app)),
+            // Not knowing whether the connector serves it is not a miss.
+            None if incomplete => Err(rootcause::report!(
+                "the connector's catalog could not be read"
+            )),
+            None => Ok(None),
+        }
     }
 
     /// None: the connector's apps list their tools only through a grant, so
@@ -221,5 +280,12 @@ impl<F: ConnectV2FlagReader> AppDirectory for FlaggedAppDirectory<F> {
         app: &ConnectorId,
     ) -> Result<Vec<AppTool>, Report> {
         self.directory(user).await.tools(user, app).await
+    }
+
+    async fn unavailable(
+        &self,
+        user: &MacroUserIdStr<'static>,
+    ) -> Result<BTreeSet<ConnectorId>, Report> {
+        self.directory(user).await.unavailable(user).await
     }
 }

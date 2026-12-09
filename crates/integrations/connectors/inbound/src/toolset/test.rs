@@ -80,6 +80,8 @@ async fn search_lists_catalog_apps_by_slug() {
         panic!("expected a search");
     };
     assert_eq!(apps[0].app_slug, "linear");
+    // An app that cannot be connected now is left out.
+    assert!(apps.iter().all(|app| app.app_slug != "gmail"));
     assert!(*more_results);
     assert_eq!(response.connect_markup, None);
 }
@@ -315,4 +317,55 @@ async fn refusals_and_outages_are_told_apart() {
         search,
         Err(ConnectorToolError::Unavailable { .. })
     ));
+}
+
+/// A provider outage reaches the agent as unavailable, worded for users
+/// (never naming Pipedream), not as a refusal carrying the report.
+#[test]
+fn an_outage_is_unavailable_not_a_refusal() {
+    let error = ConnectorsError::Upstream {
+        error: upstream_error::UpstreamError {
+            service: "The app connection service",
+            failure: upstream_error::UpstreamFailure::Unavailable,
+        },
+        report: rootcause::report!("Pipedream API returned 503 Service Unavailable").into_dynamic(),
+    };
+
+    let ConnectorToolError::Unavailable { description, .. } =
+        tool_error(error, "Could not inspect the app.")
+    else {
+        panic!("an outage is not a refusal");
+    };
+    assert!(
+        description.starts_with("Could not inspect the app."),
+        "{description}"
+    );
+    assert!(
+        description.contains("temporarily unavailable"),
+        "{description}"
+    );
+    assert!(!description.contains("Pipedream"), "{description}");
+}
+
+/// An outage while inspecting an app tells the agent which app is down.
+#[test]
+fn an_outage_inspecting_an_app_names_it() {
+    let error = ConnectorsError::Upstream {
+        error: upstream_error::UpstreamError {
+            service: "The app connection service",
+            failure: upstream_error::UpstreamFailure::Unavailable,
+        },
+        report: rootcause::report!("Pipedream API returned 503 Service Unavailable").into_dynamic(),
+    };
+    let asana = ConnectorId::parse("asana").unwrap();
+
+    let ConnectorToolError::Unavailable { description, .. } =
+        app_tool_error(error, "Could not inspect the app.", Some(&asana))
+    else {
+        panic!("an outage is not a refusal");
+    };
+    assert_eq!(
+        description,
+        "Could not inspect the app. Asana can't be reached right now. Try again in a few minutes."
+    );
 }

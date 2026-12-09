@@ -10,7 +10,7 @@ import type {
 import { queryOptions, useQuery } from '@tanstack/solid-query';
 import { type Accessor, createMemo } from 'solid-js';
 import { unwrap } from 'solid-js/store';
-import { connectorListKey } from './keys';
+import { connectorKeys, connectorListKey } from './keys';
 
 export type {
   CatalogApp,
@@ -191,8 +191,19 @@ export function restoreConnectors(
   queryClient.setQueryData(connectorListKey(account), previous);
 }
 
-/** Read the list again for every reader. */
+/**
+ * Read the list again for every reader, and for the viewer's own list the
+ * apps they still have to reconnect.
+ */
 export function invalidateConnectors(account?: string) {
+  if (account === undefined) {
+    fireAndForget(
+      queryClient.invalidateQueries({
+        queryKey: connectorKeys.replaced.queryKey,
+      }),
+      'connectors'
+    );
+  }
   return queryClient.invalidateQueries({
     queryKey: connectorListKey(account),
   });

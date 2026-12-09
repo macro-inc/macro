@@ -33,8 +33,10 @@ export function createConnectAction(options: {
         container: options.container?.(),
       });
       if (outcome === 'connected') options.onConnected?.();
-    } catch {
-      toast.failure(connectFailureMessage(key, `Failed to connect ${name}`));
+    } catch (error) {
+      toast.failure(
+        connectFailureMessage({ error, key, name }, `Failed to connect ${name}`)
+      );
     } finally {
       setBusy(false);
     }

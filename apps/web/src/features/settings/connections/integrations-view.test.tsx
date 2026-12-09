@@ -56,18 +56,21 @@ vi.mock('@queries/connectors', () => ({
   connectConnector: mocks.connect,
   readConnectors: mocks.readConnectors,
   useConnectV2Enabled: () => () => mocks.connectV2,
+  useConnectV2State: () => () => (mocks.connectV2 ? 'on' : 'off'),
+  useReplacedConnectors: () => ({ apps: () => [], loading: () => false }),
   useConnectors: () => ({
     list: () => mocks.connectors,
     ready: () => true,
     error: () => false,
     retry: vi.fn(),
   }),
-  useConnectorCatalogIconsQuery: () => ({ isPending: true, data: undefined }),
+  useConnectorCatalogAppsQuery: () => ({ isPending: true, data: undefined }),
   createConnectorCatalogSearch: () => ({
     search: () => '',
     searchInput: () => '',
     onSearchInput: vi.fn(),
     entries: () => [],
+    incomplete: () => false,
     query: { isFetching: false },
   }),
   useUpdateConnectorMutation: () => ({
@@ -203,6 +206,7 @@ function connector(
     mcp: true,
     api: false,
     importAvailable: false,
+    temporarilyUnavailable: false,
     ...overrides,
   };
 }
@@ -223,7 +227,7 @@ beforeEach(() => {
 afterEach(cleanup);
 
 function startImport() {
-  requestConnectApp('slack', 'import-slack-channels');
+  requestConnectApp('slack', { intent: 'import-slack-channels' });
   render(() => (
     <IntegrationsView
       onOpenEmailSettings={() => {}}

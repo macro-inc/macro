@@ -23,6 +23,8 @@ type Statement = {
 };
 
 const resources: pulumi.runtime.MockResourceArgs[] = [];
+/** Each child's resource options, as the component passed them. */
+const childOptions = new Map<string, pulumi.ResourceOptions>();
 
 function unwrap<T>(output: pulumi.Output<T>): Promise<T> {
   return new Promise((resolve) => output.apply(resolve));
@@ -32,19 +34,30 @@ function build(privateDns: boolean) {
   const role = new aws.iam.Role(`harness-role-${privateDns}`, {
     assumeRolePolicy: '{}',
   });
-  return new ConnectorClient(`connector-client-${privateDns}`, {
-    settings: { endpointServiceName: SERVICE_NAME, privateDns },
-    stack: 'dev',
-    apiHost: 'api.connect.dev.macro.com',
-    vpcId: 'vpc-1',
-    subnetIds: Object.keys(SUBNET_ZONES),
-    harness: { role, securityGroupId: 'sg-harness' },
-    documentStorage: {
-      roleArn: DOCUMENT_STORAGE_ROLE,
-      securityGroupId: 'sg-document-storage',
+  return new ConnectorClient(
+    `connector-client-${privateDns}`,
+    {
+      settings: { endpointServiceName: SERVICE_NAME, privateDns },
+      stack: 'dev',
+      apiHost: 'api.connect.dev.macro.com',
+      vpcId: 'vpc-1',
+      subnetIds: Object.keys(SUBNET_ZONES),
+      harness: { role, securityGroupId: 'sg-harness' },
+      documentStorage: {
+        roleArn: DOCUMENT_STORAGE_ROLE,
+        securityGroupId: 'sg-document-storage',
+      },
+      tags: {},
     },
-    tags: {},
-  });
+    {
+      transformations: [
+        (child) => {
+          childOptions.set(`${child.type}::${child.name}`, child.opts);
+          return undefined;
+        },
+      ],
+    }
+  );
 }
 
 function created(type: string, prefix: string) {
@@ -238,5 +251,20 @@ describe('ConnectorClient', () => {
         'CONNECTOR_CLIENT_JWKS_KMS_KEY_IDS',
       ])
     );
+  });
+
+  test('every resource is protected, so a deploy without the component deletes none', () => {
+    const children = [...childOptions].filter(
+      ([key]) =>
+        key.includes('::connector-client-false-') &&
+        !key.startsWith('macro:components:')
+    );
+    // Keys, aliases, role policies, the group and its rules, the endpoint,
+    // the zone and its record, and the Doppler values.
+    expect(children.length).toBe(17);
+    for (const [key, options] of children) {
+      expect([key, options.protect]).toEqual([key, true]);
+      expect([key, options.retainOnDelete]).toEqual([key, undefined]);
+    }
   });
 });

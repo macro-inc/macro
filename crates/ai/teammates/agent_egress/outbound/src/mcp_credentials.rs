@@ -254,7 +254,10 @@ fn upstream_call(
             &connector.origin,
             connector.local_cleartext,
         )
-        .map(|call| call.scoped_by(upstream.headers().clone()));
+        .map(|call| {
+            call.scoped_by(upstream.headers().clone())
+                .reporting_failures_to(upstream.on_failure().cloned())
+        });
     }
     let call = match upstream.bearer() {
         Some(bearer) => {
@@ -263,7 +266,9 @@ fn upstream_call(
         None => UpstreamCall::anonymous(upstream.url().clone())?,
     };
 
-    Ok(call.scoped_by(upstream.headers().clone()))
+    Ok(call
+        .scoped_by(upstream.headers().clone())
+        .reporting_failures_to(upstream.on_failure().cloned()))
 }
 
 impl<Connections> McpCredentials for ConnectorsMcpCredentials<Connections>

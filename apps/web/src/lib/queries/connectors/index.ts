@@ -1,7 +1,7 @@
 export {
   type ConnectorCatalogSearch,
   createConnectorCatalogSearch,
-  useConnectorCatalogIconsQuery,
+  useConnectorCatalogAppsQuery,
 } from './catalog';
 export {
   type ConnectOutcome,
@@ -9,7 +9,11 @@ export {
   connectConnector,
   finishConnectorCallback,
 } from './connect';
-export { useConnectV2Enabled } from './connect-v2';
+export {
+  type ConnectV2State,
+  useConnectV2Enabled,
+  useConnectV2State,
+} from './connect-v2';
 export {
   appConnectorKey,
   type CatalogApp,
@@ -24,3 +28,8 @@ export {
   useRemoveConnectorMutation,
   useUpdateConnectorMutation,
 } from './mutations';
+export {
+  type ReplacedApp,
+  type ReplacedConnectors,
+  useReplacedConnectors,
+} from './replaced';

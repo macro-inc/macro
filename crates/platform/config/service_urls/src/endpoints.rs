@@ -441,6 +441,18 @@ service_url! {
 }
 
 service_url! {
+    /// Nango Cloud's API origin (connect sessions, connections, the proxy and
+    /// agent sessions), read by the connectors' Nango source. Nango's host in
+    /// every environment; unit tests point a client at a wiremock server
+    /// directly.
+    pub struct NangoApiUrl {
+        local: "https://api.nango.dev",
+        dev: "https://api.nango.dev",
+        prod: "https://api.nango.dev",
+    }
+}
+
+service_url! {
     /// Static file service/CDN URL.
     pub struct StaticFileServiceUrl {
         local: "http://localhost:8100",

@@ -27,11 +27,31 @@ pub mod guarded_http;
 pub(crate) mod hosted_connections;
 /// The rmcp client the connectors dial with, and a user's MCP tools.
 pub mod mcp_runtime;
+/// Nango Cloud as a source of connections.
+pub(crate) mod nango;
 /// MCP servers users connect to directly by URL.
 pub(crate) mod native;
 /// The overlay table, for the domain's catalog.
 pub(crate) mod overlays;
 /// Pipedream as a source of connections.
 pub(crate) mod pipedream;
+/// The Pipedream outage switch, read through a per-user cache.
+pub(crate) mod pipedream_outage_flag;
 /// MCP over the connector's proxy, each request signed (DPoP) as it is sent.
 pub mod signed_mcp;
+
+use rootcause::Report;
+use rootcause::compat::IntoRootcause as _;
+use upstream_error::UpstreamError;
+
+/// An adapter's anyhow error as a report. One that a provider's outage
+/// caused carries the [`UpstreamError`] as its context, for the service to
+/// answer as an outage, with the adapter's error under it.
+pub(crate) fn reported(error: anyhow::Error) -> Report {
+    let outage = error.downcast_ref::<UpstreamError>().copied();
+    let report = error.into_rootcause();
+    match outage {
+        Some(outage) => report.context(outage).into_dynamic(),
+        None => report,
+    }
+}

@@ -44,3 +44,45 @@ fn a_shared_server_is_every_app_overlaid_at_it() {
         assert!(overlays.is_overlaid(&first) && overlays.is_overlaid(&second));
     }
 }
+
+#[test]
+fn a_product_is_the_provider_listing_its_server() {
+    let google = ["drive", "docs", "sheets"].map(str::to_owned);
+    let notion: [String; 1] = ["notion".to_owned()];
+    let providers = || [("notion-mcp", &notion[..]), ("google", &google[..])];
+    let provider =
+        |slug: &str| provider_of_product(&ConnectorId::parse(slug).unwrap(), providers());
+
+    assert_eq!(provider("google_drive"), ConnectorId::parse("google").ok());
+    assert_eq!(provider("google_sheets"), ConnectorId::parse("google").ok());
+    // Not a server Google lists, not `<provider>_<server>`, or the provider
+    // itself.
+    assert_eq!(provider("google_gmail"), None);
+    assert_eq!(provider("googledrive"), None);
+    assert_eq!(provider("google"), None);
+    assert_eq!(provider("notion"), None);
+}
+
+#[test]
+fn a_products_possible_providers_are_its_slug_before_each_underscore() {
+    let ids = |slug: &str| -> Vec<String> {
+        let app = ConnectorId::parse(slug).unwrap();
+        product_provider_ids(&app)
+            .into_iter()
+            .map(str::to_owned)
+            .collect()
+    };
+
+    assert_eq!(ids("google_drive"), ["google"]);
+    assert_eq!(ids("google_search_console"), ["google", "google_search"]);
+    assert!(ids("linear").is_empty());
+}
+
+#[test]
+fn an_apps_display_name_is_its_canonical_slug_in_words() {
+    let name = |slug: &str| display_name(&ConnectorId::parse(slug).unwrap());
+
+    assert_eq!(name("asana"), "Asana");
+    assert_eq!(name("google_sheets"), "Google Sheets");
+    assert_eq!(name("slack_v2"), "Slack");
+}

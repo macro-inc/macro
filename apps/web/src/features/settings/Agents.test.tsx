@@ -310,7 +310,7 @@ vi.mock('@queries/connectors', async () => {
       connectedApps: () => new Set(connectorMocks.connected),
       ready: () => true,
     }),
-    useConnectorCatalogIconsQuery: () => ({
+    useConnectorCatalogAppsQuery: () => ({
       isPending: false,
       data: new Map(),
     }),

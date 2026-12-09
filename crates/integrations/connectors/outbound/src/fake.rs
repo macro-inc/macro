@@ -10,7 +10,7 @@
 use crate::app_directory::NoAppDirectory;
 use crate::composition::ConnectorCatalog;
 use crate::mcp_runtime::RmcpRuntime;
-use connectors_core::catalog::Overlays;
+use connectors_core::catalog::{NangoApps, NangoPrecedence, Overlays};
 use connectors_core::discovery::Catalog;
 use connectors_core::models::{
     ApiBytesResponse, ApiResponse, ConnectorId, ConnectorKey, ServerUrl, Surfaces,
@@ -22,6 +22,7 @@ use mcp_toolset::McpServer;
 use source::{FakeRow, FakeSource, FakeStore, SharedStore, lock};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
+use std::sync::atomic::AtomicUsize;
 
 pub use source::{ApiCall, Responder};
 
@@ -54,6 +55,7 @@ pub struct FakeConnection {
     account: String,
     names_account: bool,
     downloads_bytes: bool,
+    sessions: Option<Arc<AtomicUsize>>,
 }
 
 #[derive(Clone, Debug)]
@@ -65,7 +67,8 @@ enum FakeKey {
 impl FakeConnection {
     /// A connection to the catalog app `slug`, held in whichever source the
     /// rules count: the account link for GitHub, the native server for an
-    /// overlaid app, and Pipedream (with API access) for any other.
+    /// overlaid app, and Pipedream (with API access) for any other; with
+    /// `connect-v2` on, the connector or Nango, as the rules pick.
     pub fn app(slug: &str) -> Self {
         Self::new(FakeKey::App(slug.to_owned()))
     }
@@ -88,6 +91,7 @@ impl FakeConnection {
             account: source::DEFAULT_ACCOUNT.to_owned(),
             names_account: true,
             downloads_bytes: true,
+            sessions: None,
         }
     }
 
@@ -154,6 +158,14 @@ impl FakeConnection {
         self
     }
 
+    /// Its MCP upstream is a session its source caches, as Nango's agent
+    /// sessions are: bearer `fake-session-1` until a call through it fails,
+    /// then `fake-session-2`, and so on.
+    pub fn cached_sessions(mut self) -> Self {
+        self.sessions = Some(Arc::default());
+        self
+    }
+
     /// Its API cannot carry raw response bodies, so file contents cannot be
     /// downloaded through it.
     pub fn downloading_no_bytes(mut self) -> Self {
@@ -208,10 +220,27 @@ pub struct FakeConnectors {
     store: SharedStore,
     pipedream_apps: HashSet<ConnectorId>,
     connector_apps: HashMap<ConnectorId, Surfaces>,
+    connector_servers: HashMap<ConnectorId, Vec<String>>,
+    nango_apps: HashMap<ConnectorId, NangoPrecedence>,
     overlays: Vec<(ConnectorId, ServerUrl)>,
     flags: HashMap<MacroUserIdStr<'static>, Result<bool, String>>,
     held: Vec<(MacroUserIdStr<'static>, FakeConnection)>,
     unreachable: Vec<MacroUserIdStr<'static>>,
+    pipedream_down: bool,
+    connect_failures: HashMap<ConnectorId, FakeConnectFailure>,
+}
+
+/// How the connection service answers a fake connect it does not take.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FakeConnectFailure {
+    /// It is down.
+    Unavailable,
+    /// It is pacing Macro.
+    RateLimited,
+    /// It refuses Macro's request, as when the client is misconfigured.
+    Refused,
+    /// The user's consent was declined or went stale.
+    Declined,
 }
 
 impl FakeConnectors {
@@ -231,6 +260,24 @@ impl FakeConnectors {
     pub fn with_connector_app(mut self, slug: &str, api: bool) -> Self {
         self.connector_apps
             .insert(app(slug), Surfaces::new(true, api));
+        self
+    }
+
+    /// The connector service (ConnectV2) serves the provider `slug`, with
+    /// API access when `api`, reaching the MCP servers `servers`: the
+    /// products `<slug>_<server>` (Google's `drive` is `google_drive`) are
+    /// reached through it.
+    pub fn with_connector_provider(mut self, slug: &str, api: bool, servers: &[&str]) -> Self {
+        self.connector_servers.insert(
+            app(slug),
+            servers.iter().map(|server| (*server).to_owned()).collect(),
+        );
+        self.with_connector_app(slug, api)
+    }
+
+    /// Nango serves `slug` under `connect-v2`, over or under the connector.
+    pub fn with_nango_app(mut self, slug: &str, precedence: NangoPrecedence) -> Self {
+        self.nango_apps.insert(app(slug), precedence);
         self
     }
 
@@ -257,6 +304,21 @@ impl FakeConnectors {
     /// Every user it holds still counts as a candidate holder of their apps.
     pub fn with_connections_unreachable(mut self, user: &MacroUserIdStr<'static>) -> Self {
         self.unreachable.push(user.clone());
+        self
+    }
+
+    /// Pipedream is down: connecting, asking what it serves and addressing
+    /// an app there fail as an outage, as when its API answers 503. The
+    /// connections it holds still list, from Macro's own table, and the
+    /// fake connections' own calls still answer.
+    pub fn with_pipedream_down(mut self) -> Self {
+        self.pipedream_down = true;
+        self
+    }
+
+    /// Connecting `slug` fails as the connector source reports `failure`.
+    pub fn with_connect_failing(mut self, slug: &str, failure: FakeConnectFailure) -> Self {
+        self.connect_failures.insert(app(slug), failure);
         self
     }
 
@@ -288,6 +350,12 @@ impl FakeConnectors {
             rows,
             api_calls: Vec::new(),
             unreachable: self.unreachable.clone(),
+            down: if self.pipedream_down {
+                vec![SourceKind::Pipedream]
+            } else {
+                Vec::new()
+            },
+            connect_failures: self.connect_failures.clone(),
         };
 
         let source = |kind: SourceKind, supported: HashMap<ConnectorId, Surfaces>| FakeSource {
@@ -295,6 +363,10 @@ impl FakeConnectors {
             store: self.store.clone(),
             supported,
             overlays: overlays.clone(),
+            servers: match kind {
+                SourceKind::ConnectV2 => self.connector_servers.clone(),
+                _ => HashMap::new(),
+            },
         };
         let pipedream_supported = pipedream_apps
             .into_iter()
@@ -308,11 +380,24 @@ impl FakeConnectors {
             })
             .collect();
         let github_supported = HashMap::from([(ConnectorId::github(), Surfaces::new(true, false))]);
+        let nango_supported = self
+            .nango_apps
+            .keys()
+            .map(|app| {
+                (
+                    app.clone(),
+                    Surfaces::new(true, true)
+                        .naming_account(true)
+                        .downloading(true),
+                )
+            })
+            .collect();
         let sources: Vec<Arc<dyn Source<McpServer>>> = vec![
             Arc::new(source(SourceKind::Native, HashMap::new())),
             Arc::new(source(SourceKind::GithubLink, github_supported)),
             Arc::new(source(SourceKind::Pipedream, pipedream_supported)),
             Arc::new(source(SourceKind::ConnectV2, self.connector_apps.clone())),
+            Arc::new(source(SourceKind::Nango, nango_supported)),
         ];
         let servers = Arc::new(source(SourceKind::Native, HashMap::new()));
 
@@ -321,6 +406,7 @@ impl FakeConnectors {
             Some(servers),
             FakeConnectV2Flag(self.flags.clone()),
             FakeOverlays(overlays),
+            NangoApps::new(self.nango_apps.clone()),
         )
     }
 
@@ -363,15 +449,20 @@ impl FakeConnectors {
                 let app = app(slug);
                 let overlay = self.overlays.iter().find(|(overlaid, _)| *overlaid == app);
                 let served = flagged.then(|| self.connector_apps.get(&app)).flatten();
+                let nango = flagged.then(|| self.nango_apps.get(&app)).flatten();
                 match overlay {
                     _ if app == ConnectorId::github() => {
                         (SourceKind::GithubLink, ConnectorKey::App(app), false)
+                    }
+                    _ if nango == Some(&NangoPrecedence::OverConnector) => {
+                        (SourceKind::Nango, ConnectorKey::App(app), true)
                     }
                     _ if served.is_some() => (
                         SourceKind::ConnectV2,
                         ConnectorKey::App(app),
                         served.is_some_and(|surfaces| surfaces.api()),
                     ),
+                    _ if nango.is_some() => (SourceKind::Nango, ConnectorKey::App(app), true),
                     Some((_, url)) => {
                         (SourceKind::Native, ConnectorKey::Server(url.clone()), false)
                     }
@@ -398,6 +489,7 @@ impl FakeConnectors {
         row.account = connection.account.clone();
         row.names_account = connection.names_account;
         row.downloads_bytes = connection.downloads_bytes;
+        row.sessions = connection.sessions.clone();
 
         row
     }

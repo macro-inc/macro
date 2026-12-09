@@ -67,6 +67,7 @@ function connector(
     mcp: true,
     api: false,
     importAvailable: false,
+    temporarilyUnavailable: false,
   };
 }
 

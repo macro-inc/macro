@@ -21,6 +21,8 @@ export type Capability = {
   /** The connection's display name. */
   account: string;
   status: CapabilityStatus;
+  /** What the connection provides: MCP tools, the app's REST API. */
+  surfaces: { mcp: boolean; api: boolean };
   /** Its connector key, `app/{provider}`. */
   key: string;
   /** Whether Macro can import from the app through this connection. */
@@ -55,6 +57,10 @@ export type Leftover =
       importAvailable: boolean;
       /** As on a {@link Capability}. */
       needsMoreAccess: boolean;
+      /** What the connection provides: MCP tools, the app's REST API. */
+      surfaces: { mcp: boolean; api: boolean };
+      /** Its only source is down: kept, but not usable or reconnectable. */
+      temporarilyUnavailable: boolean;
     };
 
 export type ConnectionsModel = {
@@ -86,7 +92,7 @@ export const CURATED_AI: Record<
   },
 };
 
-function isCurated(slug: string): slug is CuratedAiProvider {
+export function isCuratedAi(slug: string): slug is CuratedAiProvider {
   return slug in CURATED_AI;
 }
 
@@ -136,7 +142,7 @@ export function toConnectionsModel(
         })
       )
       .with({ type: 'app' }, (target) => {
-        if (isCurated(target.slug)) {
+        if (isCuratedAi(target.slug)) {
           capabilities.push({
             id: `${target.slug}-ai`,
             provider: target.slug,
@@ -147,6 +153,7 @@ export function toConnectionsModel(
             key: connector.key,
             importAvailable: connector.importAvailable,
             needsMoreAccess: connector.needsMoreAccess ?? false,
+            surfaces: { mcp: connector.mcp, api: connector.api },
           });
           return;
         }
@@ -159,6 +166,8 @@ export function toConnectionsModel(
           status,
           importAvailable: connector.importAvailable,
           needsMoreAccess: connector.needsMoreAccess ?? false,
+          surfaces: { mcp: connector.mcp, api: connector.api },
+          temporarilyUnavailable: connector.temporarilyUnavailable,
         });
       })
       .exhaustive();

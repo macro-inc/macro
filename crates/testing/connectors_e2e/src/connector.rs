@@ -74,6 +74,16 @@ pub enum ConnectStep {
         /// The dialog's page.
         link: String,
     },
+    /// Open Nango's Connect UI with this connect-session token.
+    #[serde(rename_all = "camelCase")]
+    NangoConnect {
+        /// The connect-session token.
+        token: String,
+        /// When the token expires, RFC 3339.
+        expires_at: String,
+        /// Nango's page for the same flow.
+        link: String,
+    },
 }
 
 /// The key of the catalog app `slug`.

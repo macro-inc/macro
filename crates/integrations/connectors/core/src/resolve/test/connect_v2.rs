@@ -6,7 +6,7 @@ use super::*;
 
 /// The connector serves Slack, Linear and Stripe (an overlaid app), Linear
 /// with an API.
-fn connector() -> ConnectorSupport {
+pub(super) fn connector() -> ConnectorSupport {
     ConnectorSupport::new([
         (app("slack"), Surfaces::new(true, false)),
         (app("linear"), Surfaces::new(true, true)),
@@ -20,6 +20,7 @@ fn run_on(connections: Vec<SourceConnection<NoSession>>) -> Resolution<NoSession
         ConnectV2Flag::On,
         &overlays(),
         &connector(),
+        &NangoApps::default(),
         connections,
     )
 }
@@ -87,7 +88,7 @@ fn a_pipedream_connection_never_counts() {
 }
 
 #[test]
-fn a_native_overlay_never_counts() {
+fn a_native_overlay_never_counts_for_its_app() {
     // Figma is overlaid and not served by the connector; Stripe is overlaid
     // and served by it.
     let resolution = run_on(vec![
@@ -103,7 +104,93 @@ fn a_native_overlay_never_counts() {
         resolution.mcp.status(&app_key("stripe")),
         Status::NotConnected
     );
-    assert_eq!(resolution.mcp.handles().count(), 0);
+}
+
+/// A connection made straight to a vendor's own server stays: it is a
+/// server added by URL, listed, with its tools, whether or not the
+/// connector serves the app.
+#[test]
+fn a_direct_connection_to_an_overlay_server_is_kept_as_a_server_by_url() {
+    let resolution = run_on(vec![
+        held(SourceKind::Native, server_key(FIGMA_SERVER)),
+        held(SourceKind::Native, server_key(STRIPE_SERVER)),
+        held(SourceKind::Native, server_key(ATLASSIAN_SERVER)),
+    ]);
+
+    for url in [FIGMA_SERVER, STRIPE_SERVER, ATLASSIAN_SERVER] {
+        assert_eq!(resolution.mcp.status(&server_key(url)), Status::Connected);
+        assert_eq!(
+            connected_through(&resolution, &server_key(url)).as_deref(),
+            Some("Native")
+        );
+    }
+    assert_eq!(resolution.mcp.resolved().len(), 3);
+    assert_eq!(resolution.mcp.handles().count(), 3);
+    assert!(resolution.api.is_empty());
+}
+
+/// Kept as a server by URL, a direct connection without a grant is still
+/// dialed, as any server by URL is; one whose grant is dead needs signing
+/// in again.
+#[test]
+fn a_kept_direct_connection_follows_the_server_by_url_grant_rules() {
+    let resolution = run_on(vec![
+        without_a_grant(held(SourceKind::Native, server_key(STRIPE_SERVER))),
+        unauthorized(held(SourceKind::Native, server_key(FIGMA_SERVER))),
+    ]);
+
+    assert_eq!(
+        resolution.mcp.status(&server_key(STRIPE_SERVER)),
+        Status::Connected
+    );
+    assert_eq!(
+        resolution.mcp.status(&server_key(FIGMA_SERVER)),
+        Status::NeedsReauth
+    );
+}
+
+/// The kept direct connection does not stand in for the app: a new connect
+/// of the app goes to the connector, and once made, both are listed.
+#[test]
+fn a_kept_direct_connection_leaves_the_app_to_the_connector() {
+    assert_eq!(
+        counted_source(
+            &app("stripe"),
+            ConnectV2Flag::On,
+            &overlays(),
+            &connector(),
+            &NangoApps::default(),
+        ),
+        Some(SourceKind::ConnectV2)
+    );
+
+    let resolution = run_on(vec![
+        held(SourceKind::Native, server_key(STRIPE_SERVER)),
+        held(SourceKind::ConnectV2, app_key("stripe")),
+    ]);
+
+    assert_eq!(
+        connected_through(&resolution, &app_key("stripe")).as_deref(),
+        Some("ConnectV2")
+    );
+    assert_eq!(
+        connected_through(&resolution, &server_key(STRIPE_SERVER)).as_deref(),
+        Some("Native")
+    );
+}
+
+/// Flag off, the same row is the app (rule 5), never also a server.
+#[test]
+fn identify_under_reads_overlays_only_with_the_flag_off() {
+    let row = held(SourceKind::Native, server_key(ATLASSIAN_SERVER));
+
+    let mut off = identify_under(ConnectV2Flag::Off, &row, &overlays());
+    off.sort();
+    assert_eq!(off, [app_key("confluence"), app_key("jira")]);
+    assert_eq!(
+        identify_under(ConnectV2Flag::On, &row, &overlays()),
+        [server_key(ATLASSIAN_SERVER)]
+    );
 }
 
 #[test]
@@ -182,6 +269,7 @@ fn flag_off_the_connector_never_counts() {
         ConnectV2Flag::Off,
         &overlays(),
         &connector(),
+        &NangoApps::default(),
         vec![held(SourceKind::ConnectV2, app_key("linear"))],
     );
 
@@ -201,6 +289,14 @@ fn which_sources_each_flag_reads() {
     assert!(!reads(SourceKind::Pipedream, ConnectV2Flag::On));
     assert!(!reads(SourceKind::ConnectV2, ConnectV2Flag::Off));
     assert!(reads(SourceKind::ConnectV2, ConnectV2Flag::On));
+    assert!(!reads(SourceKind::Nango, ConnectV2Flag::Off));
+    assert!(reads(SourceKind::Nango, ConnectV2Flag::On));
+}
+
+#[test]
+fn nango_counts_for_apps_only() {
+    assert!(can_count(SourceKind::Nango, Sought::App(&app("slack"))));
+    assert!(!can_count(SourceKind::Nango, Sought::Servers));
 }
 
 #[test]
@@ -216,8 +312,18 @@ fn a_failed_flag_read_is_off() {
 fn counted_source_table() {
     let overlays = overlays();
     let connector = connector();
-    let on = |slug: &str| counted_source(&app(slug), ConnectV2Flag::On, &overlays, &connector);
-    let off = |slug: &str| counted_source(&app(slug), ConnectV2Flag::Off, &overlays, &connector);
+    let nango = super::nango::nango();
+    let on =
+        |slug: &str| counted_source(&app(slug), ConnectV2Flag::On, &overlays, &connector, &nango);
+    let off = |slug: &str| {
+        counted_source(
+            &app(slug),
+            ConnectV2Flag::Off,
+            &overlays,
+            &connector,
+            &nango,
+        )
+    };
 
     assert_eq!(off("github"), Some(SourceKind::GithubLink));
     assert_eq!(on("github"), Some(SourceKind::GithubLink));
@@ -229,4 +335,109 @@ fn counted_source_table() {
     assert_eq!(on("linear"), Some(SourceKind::ConnectV2));
     assert_eq!(off("asana"), Some(SourceKind::Pipedream));
     assert_eq!(on("asana"), None);
+    // Nango over the connector, under it where it serves the app, and alone
+    // where it doesn't.
+    assert_eq!(off("slack"), Some(SourceKind::Pipedream));
+    assert_eq!(on("slack"), Some(SourceKind::Nango));
+    assert_eq!(on("hubspot"), Some(SourceKind::Nango));
+    assert_eq!(off("microsoft_teams"), Some(SourceKind::Pipedream));
+    assert_eq!(on("microsoft_teams"), Some(SourceKind::Nango));
+}
+
+// Rule 10: API access to a product of a connector provider (Google Drive,
+// Google's `drive`) is the access to that provider.
+
+fn with_google() -> ConnectorSupport {
+    ConnectorSupport::new([(app("google"), Surfaces::new(true, true))])
+}
+
+fn drive_api(connections: Vec<SourceConnection<NoSession>>) -> Option<ApiHandle> {
+    let resolution = resolve(
+        &user(),
+        ConnectV2Flag::On,
+        &overlays(),
+        &with_google(),
+        &NangoApps::default(),
+        connections,
+    );
+    api_access(
+        resolution.api,
+        &app("google_drive"),
+        ConnectV2Flag::On,
+        Some(&app("google")),
+    )
+}
+
+#[test]
+fn rule10_drive_api_is_the_connectors_google() {
+    let api = drive_api(vec![
+        held(SourceKind::Pipedream, app_key("google_drive")),
+        held(SourceKind::ConnectV2, app_key("google")),
+    ]);
+
+    assert_eq!(api.map(|handle| handle.app().clone()), Some(app("google")));
+}
+
+#[test]
+fn rule10_pipedreams_google_drive_never_counts() {
+    let api = drive_api(vec![held(SourceKind::Pipedream, app_key("google_drive"))]);
+
+    assert!(api.is_none());
+}
+
+#[test]
+fn rule10_a_disabled_google_gives_no_drive_api() {
+    let api = drive_api(vec![disabled(held(
+        SourceKind::ConnectV2,
+        app_key("google"),
+    ))]);
+
+    assert!(api.is_none());
+}
+
+#[test]
+fn rule10_without_a_provider_there_is_no_drive_api() {
+    let resolution = resolve(
+        &user(),
+        ConnectV2Flag::On,
+        &overlays(),
+        &with_google(),
+        &NangoApps::default(),
+        vec![held(SourceKind::ConnectV2, app_key("google"))],
+    );
+
+    assert!(
+        api_access(
+            resolution.api,
+            &app("google_drive"),
+            ConnectV2Flag::On,
+            None
+        )
+        .is_none()
+    );
+}
+
+#[test]
+fn rule10_a_connect_to_drive_is_to_the_connectors_google() {
+    let connected = connect_app(
+        &app("google_drive"),
+        ConnectV2Flag::On,
+        false,
+        Some(&app("google")),
+    );
+
+    assert_eq!(connected, app("google"));
+}
+
+#[test]
+fn rule10_an_app_the_connector_serves_is_connected_as_itself() {
+    // Served as its own provider, or a product of none.
+    assert_eq!(
+        connect_app(&app("linear"), ConnectV2Flag::On, true, None),
+        app("linear")
+    );
+    assert_eq!(
+        connect_app(&app("asana"), ConnectV2Flag::On, false, None),
+        app("asana")
+    );
 }

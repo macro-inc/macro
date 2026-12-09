@@ -34,6 +34,8 @@ pub use events::ConnectorEvents;
 pub(crate) use flows::RedisFlows;
 pub(crate) use grants::GrantsRepo;
 pub(crate) use redirects::VendorRedirects;
+#[cfg(any(test, feature = "test-fakes"))]
+pub(crate) use source::client_failure;
 pub(crate) use source::{ConnectorCatalog, ConnectorSource};
 
 use connector_client::Signer;

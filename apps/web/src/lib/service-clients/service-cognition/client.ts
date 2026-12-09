@@ -13,6 +13,10 @@ import {
   type AI_USAGE_LIMIT_ERROR,
   aiUsageErrorResponseHandler,
 } from '../ai-usage-limit';
+import {
+  type ConnectorErrorCode,
+  connectorErrorResponse,
+} from './connector-errors';
 import type { AddServerRequest } from './generated/schemas/addServerRequest';
 import type { CatalogPage } from './generated/schemas/catalogPage';
 import type { Connector } from './generated/schemas/connector';
@@ -26,6 +30,7 @@ import type { GetChatPermissionsResponse } from './generated/schemas/getChatPerm
 import type { GetChatResponse } from './generated/schemas/getChatResponse';
 import type { GetChatsForAttachmentResponse } from './generated/schemas/getChatsForAttachmentResponse';
 import type { RemovedConnector } from './generated/schemas/removedConnector';
+import type { ReplacedConnections } from './generated/schemas/replacedConnections';
 import type { StopChatStreamRequest } from './generated/schemas/stopChatStreamRequest';
 import type { StopChatStreamResponse } from './generated/schemas/stopChatStreamResponse';
 import type { StructuredCompletionRequest } from './generated/schemas/structuredCompletionRequest';
@@ -174,6 +179,18 @@ export const cognitionApiServiceClient = {
     ).map((result) => result);
   },
 
+  /**
+   * The apps the user connected through a service Macro replaced and has not
+   * connected again; empty for a user whose old connections still count.
+   */
+  async listReplacedConnectors() {
+    return (
+      await dcsFetch<ReplacedConnections>('/connectors/replaced', {
+        method: 'GET',
+      })
+    ).map((result) => result);
+  },
+
   /** Browse or search the apps the user can connect, most popular first. */
   async browseConnectorCatalog(args: {
     search?: string;
@@ -198,9 +215,9 @@ export const cognitionApiServiceClient = {
    */
   async startConnectorConnect(args: ConnectorArgs) {
     return (
-      await dcsFetch<ConnectStep>(
-        `${connectorsPath(args.account)}/${args.key}/connect`,
-        { method: 'POST' }
+      await fetchWithToken<ConnectStep, ConnectorErrorCode>(
+        `${dcsHost}${connectorsPath(args.account)}/${args.key}/connect`,
+        { method: 'POST', errorResponseHandler: connectorErrorResponse }
       )
     ).map((result) => result);
   },
@@ -211,9 +228,9 @@ export const cognitionApiServiceClient = {
    */
   async completeConnectorConnect(args: ConnectorArgs) {
     return (
-      await dcsFetch<Connector>(
-        `${connectorsPath(args.account)}/${args.key}/complete`,
-        { method: 'POST' }
+      await fetchWithToken<Connector, ConnectorErrorCode>(
+        `${dcsHost}${connectorsPath(args.account)}/${args.key}/complete`,
+        { method: 'POST', errorResponseHandler: connectorErrorResponse }
       )
     ).map((result) => result);
   },

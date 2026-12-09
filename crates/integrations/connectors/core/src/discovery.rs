@@ -5,9 +5,10 @@
 //! app comes from [`McpConnectionsService::connections`], the same answer
 //! chat and agents get, never from a store's rows.
 
-use crate::models::{ConnectorId, ConnectorKey, Result, Status};
+use crate::models::{ConnectorId, ConnectorKey, Result, Status, Surfaces};
 use crate::service::McpConnectionsService;
 use macro_user_id::user_id::MacroUserIdStr;
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 /// The page size when the caller names none.
@@ -30,6 +31,30 @@ pub struct CatalogApp {
     pub icon_url: Option<String>,
     /// The directory's categories for it.
     pub categories: Vec<String>,
+    /// What connecting it provides, MCP tools and/or the REST API, where
+    /// its source says so (the connector service's providers); `None` for
+    /// the other directories and for Macro's own apps.
+    pub surfaces: Option<Surfaces>,
+    /// Whether it can be connected now.
+    pub availability: Availability,
+}
+
+/// Whether a catalog app can be connected now.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Availability {
+    /// It can be connected.
+    #[default]
+    Available,
+    /// The only source that connects it is down: it is listed so users
+    /// know it exists, but cannot be connected until the source is back.
+    TemporarilyUnavailable,
+}
+
+impl Availability {
+    /// Whether the app can be connected now.
+    pub fn is_available(self) -> bool {
+        self == Self::Available
+    }
 }
 
 /// One page of the catalog, most popular first.
@@ -39,6 +64,9 @@ pub struct CatalogPage {
     pub apps: Vec<CatalogApp>,
     /// The cursor for the next page; `None` on the last.
     pub next_cursor: Option<String>,
+    /// Whether some apps are left out because a part of the catalog could
+    /// not be read just now.
+    pub incomplete: bool,
 }
 
 /// An action an app advertises. Listing it neither loads nor runs it.
@@ -93,6 +121,14 @@ pub trait AppDirectory: Send + Sync {
         user: &MacroUserIdStr<'static>,
         app: &ConnectorId,
     ) -> Result<Vec<AppTool>, rootcause::Report>;
+
+    /// The apps the directory lists for `user` as temporarily unavailable.
+    async fn unavailable(
+        &self,
+        _user: &MacroUserIdStr<'static>,
+    ) -> Result<BTreeSet<ConnectorId>, rootcause::Report> {
+        Ok(BTreeSet::new())
+    }
 }
 
 /// Browsing the catalog of connectable apps.
@@ -114,6 +150,14 @@ pub trait ConnectorCatalogService: Send + Sync + 'static {
         user: &MacroUserIdStr<'static>,
         app: &ConnectorId,
     ) -> impl Future<Output = Result<Option<AppDetails>>> + Send;
+
+    /// The apps the catalog lists for `user` as temporarily unavailable:
+    /// their only source is down, so a connection to one is kept but cannot
+    /// be used or made until it is back.
+    fn unavailable(
+        &self,
+        user: &MacroUserIdStr<'static>,
+    ) -> impl Future<Output = Result<BTreeSet<ConnectorId>>> + Send;
 }
 
 /// The catalog over a directory, with statuses from the connection rules.
@@ -142,7 +186,7 @@ impl<C> Catalog<C> {
 }
 
 impl<C: McpConnectionsService> ConnectorCatalogService for Catalog<C> {
-    #[tracing::instrument(name = "connectors.catalog_search", skip(self, user, search), err, fields(apps = tracing::field::Empty))]
+    #[tracing::instrument(name = "connectors.catalog_search", skip(self, user, search), err, fields(apps = tracing::field::Empty, incomplete = tracing::field::Empty))]
     async fn search(
         &self,
         user: &MacroUserIdStr<'static>,
@@ -153,7 +197,9 @@ impl<C: McpConnectionsService> ConnectorCatalogService for Catalog<C> {
         let search = search.map(str::trim).filter(|search| !search.is_empty());
         let limit = limit.unwrap_or(DEFAULT_PAGE_SIZE).clamp(1, MAX_PAGE_SIZE);
         let page = self.directory.search(user, search, cursor, limit).await?;
-        tracing::Span::current().record("apps", page.apps.len());
+        tracing::Span::current()
+            .record("apps", page.apps.len())
+            .record("incomplete", page.incomplete);
 
         Ok(page)
     }
@@ -182,5 +228,10 @@ impl<C: McpConnectionsService> ConnectorCatalogService for Catalog<C> {
             tools,
             tools_truncated,
         }))
+    }
+
+    #[tracing::instrument(name = "connectors.catalog_unavailable", skip_all, err)]
+    async fn unavailable(&self, user: &MacroUserIdStr<'static>) -> Result<BTreeSet<ConnectorId>> {
+        Ok(self.directory.unavailable(user).await?)
     }
 }

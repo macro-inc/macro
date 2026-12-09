@@ -516,3 +516,176 @@ async fn providers_list_the_api_and_mcp_servers_a_grant_reaches() {
     assert!(!providers[1].api);
     assert_eq!(providers[1].mcp, ["asana"]);
 }
+
+/// Everything logged while a test runs, as text (spans' fields included).
+#[derive(Clone, Default)]
+pub(crate) struct Logs(Arc<Mutex<Vec<u8>>>);
+
+impl Logs {
+    /// Captures this thread's logs at every level until the guard drops.
+    pub(crate) fn capture() -> (Logs, tracing::subscriber::DefaultGuard) {
+        let logs = Logs::default();
+        let writer = logs.clone();
+        let subscriber = tracing_subscriber::fmt()
+            .with_max_level(tracing::Level::TRACE)
+            .with_ansi(false)
+            .with_writer(move || writer.clone())
+            .finish();
+        (logs, tracing::subscriber::set_default(subscriber))
+    }
+
+    pub(crate) fn text(&self) -> String {
+        String::from_utf8_lossy(&self.0.lock().expect("unpoisoned")).into_owned()
+    }
+}
+
+impl std::io::Write for Logs {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        self.0.lock().expect("unpoisoned").extend_from_slice(bytes);
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+/// A refused PAR (here an unregistered `redirect_uri`) is diagnosable from
+/// the log: code, description and URI, and nothing the request carried that
+/// is secret.
+#[tokio::test]
+async fn a_refusal_logs_its_code_description_and_uri_and_no_secret() {
+    let (logs, _guard) = Logs::capture();
+    let mock = Mock::start(vec![answer(
+        400,
+        &[],
+        r#"{"error":"invalid_request","error_description":"redirect_uri is not registered for this client","error_uri":"https://connect.example.com/docs/errors#redirect_uri"}"#,
+    )])
+    .await;
+    let redirect = Url::parse("https://macro.example.com/app/connectors/callback").expect("a URL");
+    let pkce = Pkce::generate();
+    let state = random_state();
+    let details = [ConnectionDetail::provider("fake-mcp")];
+    let result = mock
+        .client
+        .push_authorization_request(&AuthorizationRequest {
+            redirect_uri: &redirect,
+            state: &state,
+            code_challenge: &pkce.challenge,
+            authorization_details: &details,
+            grant: None,
+        })
+        .await;
+    assert_eq!(
+        result.map(|_| ()),
+        Err(Error::OAuth(OAuthErrorCode::InvalidRequest))
+    );
+
+    let text = logs.text();
+    assert!(text.contains("the connector refused"), "{text}");
+    assert!(text.contains("InvalidRequest"), "{text}");
+    assert!(
+        text.contains("redirect_uri is not registered for this client"),
+        "{text}"
+    );
+    assert!(
+        text.contains("https://connect.example.com/docs/errors#redirect_uri"),
+        "{text}"
+    );
+    let seen = &mock.seen()[0];
+    let proof = seen
+        .headers
+        .get(crate::proofs::DPOP_HEADER)
+        .and_then(|value| value.to_str().ok())
+        .expect("a proof");
+    let secrets = [
+        seen.field("client_assertion").expect("an assertion"),
+        proof.to_owned(),
+        state.expose().to_owned(),
+        pkce.verifier.expose().to_owned(),
+        String::from_utf8_lossy(&seen.body).into_owned(),
+    ];
+    for secret in secrets {
+        assert!(!text.contains(&secret), "the log carries {secret}: {text}");
+    }
+}
+
+/// A refused code exchange logs no code, verifier, assertion or proof.
+#[tokio::test]
+async fn a_refused_code_exchange_logs_no_secret() {
+    let (logs, _guard) = Logs::capture();
+    let mock = Mock::start(vec![answer(
+        400,
+        &[],
+        r#"{"error":"invalid_grant","error_description":"the code was already used"}"#,
+    )])
+    .await;
+    let redirect = Url::parse("https://macro.example.com/app/connectors/callback").expect("a URL");
+    let result = mock
+        .client
+        .exchange_code(
+            &Secret::new("code-secret-1"),
+            &Secret::new("verifier-secret-1"),
+            &redirect,
+        )
+        .await;
+    assert_eq!(
+        result.map(|_| ()),
+        Err(Error::OAuth(OAuthErrorCode::InvalidGrant))
+    );
+
+    let text = logs.text();
+    assert!(text.contains("the code was already used"), "{text}");
+    let seen = &mock.seen()[0];
+    let proof = seen
+        .headers
+        .get(crate::proofs::DPOP_HEADER)
+        .and_then(|value| value.to_str().ok())
+        .expect("a proof");
+    let secrets = [
+        "code-secret-1".to_owned(),
+        "verifier-secret-1".to_owned(),
+        seen.field("client_assertion").expect("an assertion"),
+        proof.to_owned(),
+    ];
+    for secret in secrets {
+        assert!(!text.contains(&secret), "the log carries {secret}: {text}");
+    }
+}
+
+/// A long or multi-line description is cut and kept on one line.
+#[test]
+fn connector_text_is_cut_and_kept_on_one_line() {
+    let long = "x".repeat(LOGGED_TEXT_CHARS + 50);
+    let logged = loggable(&long);
+    assert_eq!(logged.chars().count(), LOGGED_TEXT_CHARS + 1);
+    assert!(logged.ends_with('…'));
+    assert_eq!(loggable("bad\nredirect_uri\r"), "badredirect_uri");
+    assert_eq!(loggable("short"), "short");
+}
+
+/// The proxy's own `invalid` answer logs its message.
+#[test]
+fn a_marked_invalid_answer_logs_its_message() {
+    let (logs, _guard) = Logs::capture();
+    let mut headers = HeaderMap::new();
+    headers.insert(
+        crate::wire::ERROR_HEADER,
+        http::HeaderValue::from_static("invalid"),
+    );
+    let error = service_error(
+        StatusCode::BAD_REQUEST,
+        &headers,
+        br#"{"Invalid":"the provider id is unknown"}"#,
+    );
+    assert_eq!(
+        error,
+        Some(Error::Invalid("the provider id is unknown".into()))
+    );
+    let text = logs.text();
+    assert!(text.contains("the provider id is unknown"), "{text}");
+    assert!(
+        text.contains("kind=\"invalid\"") || text.contains("kind=invalid"),
+        "{text}"
+    );
+}

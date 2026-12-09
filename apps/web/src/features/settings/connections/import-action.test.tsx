@@ -45,6 +45,16 @@ it('opens the importer for just the chosen app', async () => {
   expect(dialog.textContent).toBe('Jira');
 });
 
+it('names the provider in the importer as its row does', async () => {
+  // The connector's REST-only Notion provider has the slug `notion`.
+  render(() => <ImportAction appSlug="notion" name="Notion API" />);
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Import from Notion API' })
+  );
+  const dialog = await screen.findByRole('dialog');
+  expect(dialog.textContent).toBe('Notion API');
+});
+
 it('offers no import for apps Macro cannot import from', () => {
   render(() => <ImportAction appSlug="zoom" name="Zoom" />);
   expect(screen.queryByRole('button', { name: 'Import from Zoom' })).toBeNull();

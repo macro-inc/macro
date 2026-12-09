@@ -215,6 +215,17 @@ pub enum ConnectStep {
         /// A page that opens the same flow in a browser tab.
         link: Url,
     },
+    /// Open Nango's Connect UI with this short-lived connect-session token
+    /// (the web: `@nangohq/frontend` in an iframe; native: `link` in the
+    /// browser).
+    NangoConnect {
+        /// The connect-session token the Connect UI opens with.
+        token: String,
+        /// RFC 3339 expiry of the token.
+        expires_at: String,
+        /// Nango's hosted page that opens the same flow in a browser tab.
+        link: Url,
+    },
 }
 
 /// Whose connection is being made: the signed-in account's own, or a managed
@@ -342,6 +353,32 @@ impl Connector {
     /// What the connection provides, or would provide once connected.
     pub fn surfaces(&self) -> Surfaces {
         self.surfaces
+    }
+}
+
+/// An app the user held through a source the `connect-v2` flag no longer
+/// reads, which they have not connected again since: the web asks them to
+/// reconnect it. It never says which source held it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ReplacedConnection {
+    app: ConnectorId,
+    name: String,
+}
+
+impl ReplacedConnection {
+    /// The app, under the display name the user had for it.
+    pub fn new(app: ConnectorId, name: String) -> Self {
+        Self { app, name }
+    }
+
+    /// The app.
+    pub fn app(&self) -> &ConnectorId {
+        &self.app
+    }
+
+    /// Its display name.
+    pub fn name(&self) -> &str {
+        &self.name
     }
 }
 
@@ -821,6 +858,42 @@ pub struct Upstream {
     bearer: Option<String>,
     headers: http::HeaderMap,
     signer: Option<Arc<dyn RequestSigner>>,
+    on_failure: Option<UpstreamFailed>,
+}
+
+/// What a source hands out with an [`Upstream`] it caches (a Nango agent
+/// session), so the egress proxy can tell it a call through the upstream
+/// failed in a way that says the upstream itself may be dead: a 401 or 403,
+/// a 5xx, or no answer at all. The source then stops handing it out, and
+/// the next request gets a fresh one. Never fails anything.
+#[derive(Clone)]
+pub struct UpstreamFailed(Arc<dyn Fn() + Send + Sync>);
+
+impl UpstreamFailed {
+    /// Run `report` whenever a call through the upstream fails.
+    pub fn new(report: impl Fn() + Send + Sync + 'static) -> Self {
+        Self(Arc::new(report))
+    }
+
+    /// Tell the source a call through its upstream failed.
+    pub fn report(&self) {
+        (self.0)();
+    }
+
+    /// Whether an answer with `status` says the upstream may be dead: a
+    /// refused credential (401, 403) or a server failing (5xx). Any other
+    /// answer is the upstream working.
+    pub fn status_fails(status: http::StatusCode) -> bool {
+        status == http::StatusCode::UNAUTHORIZED
+            || status == http::StatusCode::FORBIDDEN
+            || status.is_server_error()
+    }
+}
+
+impl fmt::Debug for UpstreamFailed {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("UpstreamFailed")
+    }
 }
 
 /// Signs each request to an upstream that no fixed bearer can authorize:
@@ -867,7 +940,20 @@ impl Upstream {
             bearer,
             headers,
             signer: None,
+            on_failure: None,
         }
+    }
+
+    /// The same upstream, telling `on_failure` when a call through it fails.
+    #[must_use]
+    pub fn reporting_failures_to(mut self, on_failure: UpstreamFailed) -> Self {
+        self.on_failure = Some(on_failure);
+        self
+    }
+
+    /// Who to tell when a call through this upstream fails, if anyone.
+    pub fn on_failure(&self) -> Option<&UpstreamFailed> {
+        self.on_failure.as_ref()
     }
 
     /// The upstream at `url` whose every request `signer` signs, with the
@@ -878,6 +964,7 @@ impl Upstream {
             bearer: None,
             headers,
             signer: Some(signer),
+            on_failure: None,
         }
     }
 
@@ -910,6 +997,7 @@ impl fmt::Debug for Upstream {
             .field("url", &self.url)
             .field("bearer", &self.bearer.as_ref().map(|_| "<redacted>"))
             .field("signed", &self.signer.is_some())
+            .field("reports_failures", &self.on_failure.is_some())
             .finish_non_exhaustive()
     }
 }
@@ -1066,6 +1154,10 @@ pub enum ConnectorsError {
     /// browser (the GitHub account link), so nobody makes it for another.
     #[error("{0} can only be connected by the signed-in account itself")]
     SignedInAccountOnly(ConnectorKey),
+    /// The authorization server refused how Macro asked it to connect (its
+    /// client or request settings): nothing the user does fixes it.
+    #[error("the connect could not be started: {0:?}")]
+    ConnectMisconfigured(rootcause::Report),
     /// The display name is empty.
     #[error("the name is empty")]
     EmptyName,
@@ -1077,14 +1169,34 @@ pub enum ConnectorsError {
     /// not check out.
     #[error("the connect was refused: {0}")]
     RefusedConnect(String),
+    /// A provider a source goes through (Pipedream) is down or throttling:
+    /// retrying later can help.
+    #[error("connectors upstream error: {report:?}")]
+    Upstream {
+        /// The outage, named the way users know the provider.
+        error: upstream_error::UpstreamError,
+        /// What failed, for diagnostics only.
+        report: rootcause::Report,
+    },
     /// A source's store or vendor failed.
     #[error("connectors internal error: {0:?}")]
     Internal(rootcause::Report),
 }
 
+/// A source's failure: an outage when a provider's
+/// [`UpstreamError`](upstream_error::UpstreamError) caused it, internal
+/// otherwise.
 impl From<rootcause::Report> for ConnectorsError {
     fn from(report: rootcause::Report) -> Self {
-        Self::Internal(report)
+        let outage = report.iter_reports().find_map(|report| {
+            report
+                .downcast_current_context::<upstream_error::UpstreamError>()
+                .copied()
+        });
+        match outage {
+            Some(error) => Self::Upstream { error, report },
+            None => Self::Internal(report),
+        }
     }
 }
 

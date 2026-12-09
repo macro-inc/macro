@@ -17,10 +17,10 @@
 
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-use connectors_core::discovery::CatalogApp;
+use connectors_core::discovery::{Availability, CatalogApp};
 use connectors_core::models::{
     ConnectStep, Connector, ConnectorId, ConnectorKey, InvalidConnectorId, InvalidServerUrl,
-    ServerUrl,
+    ReplacedConnection, ServerUrl,
 };
 pub use connectors_core::tools::ConnectorStatus;
 use serde::{Deserialize, Serialize};
@@ -271,6 +271,9 @@ pub struct ConnectorResponse {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[schema(required = false)]
     pub needs_more_access: bool,
+    /// Whether the app's only source is down: the connection is kept, but
+    /// cannot be used or made again until it is back.
+    pub temporarily_unavailable: bool,
 }
 
 impl ConnectorResponse {
@@ -286,11 +289,21 @@ impl ConnectorResponse {
             api: connector.surfaces().api(),
             import_available: importable.available(connector),
             needs_more_access: connector.needs_more_access(),
+            temporarily_unavailable: false,
+        }
+    }
+
+    /// The connector, marked as one whose app's only source is down.
+    pub(crate) fn temporarily_unavailable(self) -> Self {
+        Self {
+            temporarily_unavailable: true,
+            ..self
         }
     }
 }
 
-/// What the user must do next to connect. It never says whose flow it is.
+/// What the user must do next to connect. It names the dialog the web opens,
+/// never which source counts.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, ToSchema)]
 #[serde(
     tag = "type",
@@ -317,6 +330,20 @@ pub enum ConnectStepResponse {
         /// A page that opens the same flow in a browser tab.
         link: String,
     },
+    /// Open Nango's Connect UI with this short-lived connect-session token
+    /// (the web: `@nangohq/frontend`; native: `link` in the system
+    /// browser). When it reports a connection, or closes, call
+    /// `POST /connectors/{kind}/{id}/complete`; it answers 404 until the
+    /// connection exists.
+    NangoConnect {
+        /// The connect-session token the Connect UI opens with.
+        token: String,
+        /// RFC 3339 expiry of the token.
+        #[serde(rename = "expiresAt")]
+        expires_at: String,
+        /// Nango's hosted page that opens the same flow in a browser tab.
+        link: String,
+    },
 }
 
 impl From<ConnectStep> for ConnectStepResponse {
@@ -328,6 +355,15 @@ impl From<ConnectStep> for ConnectStepResponse {
                 expires_at,
                 link,
             } => Self::EmbeddedDialog {
+                token,
+                expires_at,
+                link: link.into(),
+            },
+            ConnectStep::NangoConnect {
+                token,
+                expires_at,
+                link,
+            } => Self::NangoConnect {
                 token,
                 expires_at,
                 link: link.into(),
@@ -390,6 +426,45 @@ pub struct CatalogAppResponse {
     pub icon_url: Option<String>,
     /// The directory's categories for it.
     pub categories: Vec<String>,
+    /// What connecting it provides, where its source says: set for the
+    /// connector service's providers, absent for the other directories and
+    /// Macro's own apps.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    pub surfaces: Option<CatalogSurfacesResponse>,
+    /// Whether it can be connected now.
+    pub availability: CatalogAvailability,
+}
+
+/// What connecting a catalog app provides.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = CatalogSurfaces)]
+pub struct CatalogSurfacesResponse {
+    /// MCP tools agents call.
+    pub mcp: bool,
+    /// The app's REST API.
+    pub api: bool,
+}
+
+/// Whether a catalog app can be connected now.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum CatalogAvailability {
+    /// It can be connected.
+    Available,
+    /// The only source that connects it is down: it is listed, greyed out,
+    /// and cannot be connected until the source is back.
+    TemporarilyUnavailable,
+}
+
+impl From<Availability> for CatalogAvailability {
+    fn from(availability: Availability) -> Self {
+        match availability {
+            Availability::Available => Self::Available,
+            Availability::TemporarilyUnavailable => Self::TemporarilyUnavailable,
+        }
+    }
 }
 
 impl From<CatalogApp> for CatalogAppResponse {
@@ -401,6 +476,11 @@ impl From<CatalogApp> for CatalogAppResponse {
             description: app.description,
             icon_url: app.icon_url,
             categories: app.categories,
+            surfaces: app.surfaces.map(|surfaces| CatalogSurfacesResponse {
+                mcp: surfaces.mcp(),
+                api: surfaces.api(),
+            }),
+            availability: app.availability.into(),
         }
     }
 }
@@ -414,6 +494,39 @@ pub struct CatalogPageResponse {
     pub apps: Vec<CatalogAppResponse>,
     /// The cursor for the next page; absent on the last.
     pub next_cursor: Option<String>,
+    /// Whether some apps are left out because part of the catalog can't be
+    /// read right now; browsing again later may list them.
+    pub incomplete: bool,
+}
+
+/// The apps the user should connect again: they were connected through a
+/// service Macro replaced, and those connections no longer count.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = ReplacedConnections)]
+pub struct ReplacedConnectionsResponse {
+    /// The apps, in name order; empty when there is nothing to reconnect.
+    pub apps: Vec<ReplacedAppResponse>,
+}
+
+/// One app to connect again.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = ReplacedApp)]
+pub struct ReplacedAppResponse {
+    /// The app's catalog slug.
+    pub slug: String,
+    /// The display name the user had for it.
+    pub name: String,
+}
+
+impl From<&ReplacedConnection> for ReplacedAppResponse {
+    fn from(replaced: &ReplacedConnection) -> Self {
+        Self {
+            slug: replaced.app().as_str().to_owned(),
+            name: replaced.name().to_owned(),
+        }
+    }
 }
 
 /// What removing a connection did at the vendor. Removing Macro's
@@ -489,4 +602,26 @@ impl From<FinishConnectRequest> for connectors_core::models::ConnectRedirect {
             error: request.error,
         }
     }
+}
+
+/// What a failed connect means for the user, for clients that branch on it.
+/// A provider outage is an `UpstreamErrorResponse` instead.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ConnectErrorCode {
+    /// The connection service refused how Macro asked it to connect; nothing
+    /// the user does fixes it.
+    ConnectMisconfigured,
+    /// The user's consent was declined, expired or no longer works: connect
+    /// again.
+    ReconnectRequired,
+}
+
+/// The body of a connect that failed for a reason the client can explain.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct ConnectErrorResponse {
+    /// What went wrong, in plain words.
+    pub message: String,
+    /// What it means for the user.
+    pub code: ConnectErrorCode,
 }

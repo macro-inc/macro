@@ -641,7 +641,13 @@ pub fn resource_challenge(status: StatusCode, headers: &HeaderMap) -> Option<Cha
 fn oauth_error(status: StatusCode, body: &[u8]) -> Error {
     match serde_json::from_slice::<OAuthErrorBody>(body) {
         Ok(error) => {
-            tracing::warn!(status = status.as_u16(), error = ?error.error, "the connector refused");
+            tracing::warn!(
+                status = status.as_u16(),
+                error = ?error.error,
+                error_description = error.error_description.as_deref().map(loggable),
+                error_uri = error.error_uri.as_deref().map(loggable),
+                "the connector refused"
+            );
             Error::OAuth(error.error)
         }
         Err(_) if status == StatusCode::TOO_MANY_REQUESTS => Error::RateLimited {
@@ -652,6 +658,21 @@ fn oauth_error(status: StatusCode, body: &[u8]) -> Error {
             Error::Unavailable
         }
     }
+}
+
+/// The longest connector-written text a log carries, in characters.
+const LOGGED_TEXT_CHARS: usize = 300;
+
+/// Connector-written text (an `error_description`, an `error_uri`, an
+/// `invalid` message) fit for a log line: control characters dropped, cut
+/// to [`LOGGED_TEXT_CHARS`].
+pub(crate) fn loggable(text: &str) -> String {
+    let mut chars = text.chars().filter(|c| !c.is_control());
+    let mut out: String = chars.by_ref().take(LOGGED_TEXT_CHARS).collect();
+    if chars.next().is_some() {
+        out.push('…');
+    }
+    out
 }
 
 /// A JSON resource answer: its body on success, else the error it is.
@@ -690,6 +711,19 @@ fn json_answer<T: DeserializeOwned>(
 pub(crate) fn service_error(status: StatusCode, headers: &HeaderMap, body: &[u8]) -> Option<Error> {
     let marked = headers.get(crate::wire::ERROR_HEADER)?;
     if let Ok(error) = serde_json::from_slice::<ServiceError>(body) {
+        let kind = marked.to_str().unwrap_or_default();
+        match &error {
+            ServiceError::Invalid(message) => tracing::warn!(
+                status = status.as_u16(),
+                kind,
+                message = loggable(message),
+                "the connector refused"
+            ),
+            ServiceError::Unavailable => {
+                tracing::warn!(status = status.as_u16(), kind, "the connector failed")
+            }
+            _ => tracing::info!(status = status.as_u16(), kind, "the connector refused"),
+        }
         return Some(match error {
             ServiceError::NotFound => Error::NotFound,
             ServiceError::NeedsReauth(_) => Error::NeedsReauth,

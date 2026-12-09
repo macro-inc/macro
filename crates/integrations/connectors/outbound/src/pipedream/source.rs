@@ -7,6 +7,8 @@ use crate::hosted_connections::{
 };
 use crate::pipedream::api::{McpUpstreamCall, PipedreamClient};
 use crate::pipedream::models::{CatalogEntry, ConnectToken, PipedreamAccount, PipedreamConnection};
+use crate::pipedream_outage_flag::{PipedreamOutage, unavailable};
+use crate::reported;
 use connectors_core::catalog;
 use connectors_core::models::{
     ApiBytesResponse, ApiRequest, ApiResponse, ConnectStep, ConnectorId, ConnectorKey, Surfaces,
@@ -18,7 +20,6 @@ use connectors_core::ports::{
 use macro_user_id::user_id::MacroUserIdStr;
 use mcp_toolset::McpServer;
 use rootcause::Report;
-use rootcause::compat::IntoRootcause;
 use std::sync::Arc;
 use url::Url;
 
@@ -75,20 +76,20 @@ impl RevokeGrant for PipedreamClient {
         _user: &MacroUserIdStr<'static>,
         account_id: &str,
     ) -> Result<(), Report> {
-        self.delete_account(account_id).await.into_rootcause()
+        self.delete_account(account_id).await.map_err(reported)
     }
 }
 
 #[async_trait::async_trait]
 impl PipedreamVendor for PipedreamClient {
     async fn app(&self, slug: &str) -> Result<Option<CatalogEntry>, Report> {
-        self.retrieve_app(slug).await.into_rootcause()
+        self.retrieve_app(slug).await.map_err(reported)
     }
 
     async fn connect_token(&self, user: &MacroUserIdStr<'static>) -> Result<ConnectToken, Report> {
         self.create_connect_token(user.as_ref())
             .await
-            .into_rootcause()
+            .map_err(reported)
     }
 
     async fn accounts(
@@ -98,15 +99,15 @@ impl PipedreamVendor for PipedreamClient {
     ) -> Result<Vec<PipedreamAccount>, Report> {
         self.list_accounts(user.as_ref(), slug)
             .await
-            .into_rootcause()
+            .map_err(reported)
     }
 
     async fn dial(&self, record: &PipedreamConnection) -> Result<McpServer, Report> {
-        self.dial_mcp(record).await.into_rootcause()
+        self.dial_mcp(record).await.map_err(reported)
     }
 
     async fn upstream(&self, record: &PipedreamConnection) -> Result<McpUpstreamCall, Report> {
-        self.mcp_upstream(record).await.into_rootcause()
+        self.mcp_upstream(record).await.map_err(reported)
     }
 
     async fn proxy(
@@ -116,7 +117,7 @@ impl PipedreamVendor for PipedreamClient {
     ) -> Result<ApiResponse, Report> {
         PipedreamClient::proxy(self, record, request)
             .await
-            .into_rootcause()
+            .map_err(reported)
     }
 
     async fn proxy_bytes(
@@ -127,7 +128,7 @@ impl PipedreamVendor for PipedreamClient {
     ) -> Result<ApiBytesResponse, Report> {
         PipedreamClient::proxy_bytes(self, record, request, limit)
             .await
-            .into_rootcause()
+            .map_err(reported)
     }
 }
 
@@ -152,15 +153,35 @@ fn app_of(key: &ConnectorKey) -> Result<&ConnectorId, Report> {
 }
 
 /// Pipedream as a [`Source`].
+///
+/// While the outage switch is on for a user, nothing here calls Pipedream
+/// for them: connecting, addressing, dialing and calling their apps fail at
+/// once with [`unavailable`], and removing skips the revocation. Their rows
+/// are still listed, from Macro's own table.
 pub(crate) struct PipedreamSource {
     vendor: Arc<dyn PipedreamVendor>,
     repo: HostedRepo,
+    outage: Arc<dyn PipedreamOutage>,
 }
 
 impl PipedreamSource {
-    /// A source over `vendor` and the Pipedream rows of `repo`.
-    pub(crate) fn new(vendor: Arc<dyn PipedreamVendor>, repo: HostedRepo) -> Self {
-        Self { vendor, repo }
+    /// A source over `vendor` and the Pipedream rows of `repo`, switched off
+    /// per user by `outage`.
+    pub(crate) fn new(
+        vendor: Arc<dyn PipedreamVendor>,
+        repo: HostedRepo,
+        outage: Arc<dyn PipedreamOutage>,
+    ) -> Self {
+        Self {
+            vendor,
+            repo,
+            outage,
+        }
+    }
+
+    /// [`unavailable`] when the outage switch is on for `user`.
+    async fn ensure_up(&self, user: &MacroUserIdStr<'static>) -> Result<(), Report> {
+        ensure_up(self.outage.as_ref(), user).await
     }
 
     fn connection(&self, row: HostedRow) -> Result<SourceConnection<McpServer>, Report> {
@@ -174,6 +195,7 @@ impl PipedreamSource {
         };
         let connection = Arc::new(PipedreamApp {
             vendor: self.vendor.clone(),
+            outage: self.outage.clone(),
             record,
         });
 
@@ -243,6 +265,7 @@ impl Source<McpServer> for PipedreamSource {
         user: &MacroUserIdStr<'static>,
         app: &ConnectorId,
     ) -> Result<Option<Upstream>, Report> {
+        self.ensure_up(user).await?;
         let record = PipedreamConnection {
             user_id: user.clone(),
             app_slug: connect_slug(app).to_owned(),
@@ -252,6 +275,7 @@ impl Source<McpServer> for PipedreamSource {
         };
         let connection = PipedreamApp {
             vendor: self.vendor.clone(),
+            outage: self.outage.clone(),
             record,
         };
 
@@ -266,6 +290,12 @@ impl Source<McpServer> for PipedreamSource {
         key: &ConnectorKey,
     ) -> Result<ConnectStep, Report> {
         let app = app_of(key)?;
+        self.ensure_up(user).await?;
+        // Pipedream's directory is its own: an app it does not list cannot
+        // be connected through it.
+        if self.vendor.app(connect_slug(app)).await?.is_none() {
+            return Err(Report::new(SourceRefusal::Unsupported(key.clone())).into_dynamic());
+        }
         let token = self.vendor.connect_token(user).await?;
 
         // The link opens the same flow in a tab, deep-linked to the app.
@@ -291,6 +321,7 @@ impl Source<McpServer> for PipedreamSource {
         user: &MacroUserIdStr<'static>,
         app: &ConnectorId,
     ) -> Result<SourceConnection<McpServer>, Report> {
+        self.ensure_up(user).await?;
         let slugs = catalog::slugs_of(app);
         let mut accounts = Vec::new();
         for slug in &slugs {
@@ -410,8 +441,15 @@ impl PipedreamSource {
             .filter(|row| slugs.contains(&row.app_slug.as_str()))
             .collect();
 
+        // In an outage the revocation is not tried: removing still deletes
+        // the rows, closing fails as it would on a refused revocation.
+        let down = self.outage.in_outage(user).await;
         for row in &held {
-            let revoked = self.vendor.revoke(user, &row.account_id).await;
+            let revoked = if down {
+                Err(unavailable())
+            } else {
+                self.vendor.revoke(user, &row.account_id).await
+            };
             revocation.settle(revoked, "pipedream_account")?;
         }
 
@@ -419,19 +457,39 @@ impl PipedreamSource {
     }
 }
 
+/// [`unavailable`] when `outage` is on for `user`.
+async fn ensure_up(
+    outage: &dyn PipedreamOutage,
+    user: &MacroUserIdStr<'static>,
+) -> Result<(), Report> {
+    if outage.in_outage(user).await {
+        return Err(unavailable());
+    }
+    Ok(())
+}
+
 /// One Pipedream connection, used for MCP and for its app's API.
 struct PipedreamApp {
     vendor: Arc<dyn PipedreamVendor>,
+    outage: Arc<dyn PipedreamOutage>,
     record: PipedreamConnection,
+}
+
+impl PipedreamApp {
+    async fn ensure_up(&self) -> Result<(), Report> {
+        ensure_up(self.outage.as_ref(), &self.record.user_id).await
+    }
 }
 
 #[async_trait::async_trait]
 impl McpConnection<McpServer> for PipedreamApp {
     async fn dial(&self) -> Result<McpServer, Report> {
+        self.ensure_up().await?;
         self.vendor.dial(&self.record).await
     }
 
     async fn upstream(&self) -> Result<Upstream, Report> {
+        self.ensure_up().await?;
         let call = self.vendor.upstream(&self.record).await?;
         Ok(Upstream::new(
             call.url,
@@ -452,6 +510,7 @@ impl ApiConnection for PipedreamApp {
     }
 
     async fn call(&self, request: ApiRequest) -> Result<ApiResponse, Report> {
+        self.ensure_up().await?;
         self.vendor.proxy(&self.record, request).await
     }
 
@@ -460,6 +519,7 @@ impl ApiConnection for PipedreamApp {
         request: ApiRequest,
         limit: u64,
     ) -> Result<ApiBytesResponse, Report> {
+        self.ensure_up().await?;
         self.vendor.proxy_bytes(&self.record, request, limit).await
     }
 }

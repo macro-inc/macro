@@ -46,12 +46,16 @@ export function ImportJobsTrayView() {
     const name = SOURCE_NAMES[job.source];
     const outcome = await ResultAsync.fromPromise(
       context.reconnect(job.source),
-      () => ({ kind: 'connect-failed' as const })
+      (error) => ({ kind: 'connect-failed' as const, error })
     );
     if (outcome.isErr()) {
       toast.failure(
         connectFailureMessage(
-          appConnectorKey(job.source),
+          {
+            error: outcome.error.error,
+            key: appConnectorKey(job.source),
+            name,
+          },
           t('importJobs.reconnectFailed', { source: name })
         )
       );

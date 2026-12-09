@@ -62,14 +62,82 @@ async fn flag_on_counts_the_connector_github_and_servers_only() {
         connections.status(&server_key("https://tools.example.com/mcp")),
         Status::Connected
     );
-    // Stripe's native overlay no longer counts; the connector serves Stripe
-    // but the user hasn't connected it there.
+    // Stripe's native overlay no longer counts for Stripe: the connector
+    // serves it and the user hasn't connected it there. The direct
+    // connection is kept as a server added by URL.
     assert_eq!(connections.status(&app_key("stripe")), Status::NotConnected);
+    assert_eq!(
+        connections.status(&server_key(STRIPE_SERVER)),
+        Status::Connected
+    );
     let names: Vec<_> = connections
         .handles()
         .map(|handle| handle.key().to_string())
         .collect();
-    assert_eq!(names.len(), 3, "{names:?}");
+    assert_eq!(names.len(), 4, "{names:?}");
+}
+
+/// A connection the user made straight to an overlaid app's own server
+/// keeps working on the flag, as a server added by URL: it lists, and its
+/// tools run. Connecting the app itself goes to the connector.
+#[tokio::test]
+async fn flag_on_keeps_a_direct_connection_and_connects_the_app_through_the_connector() {
+    let mut direct = row(SourceKind::Native, server_key(STRIPE_SERVER));
+    direct.name = "Stripe".to_owned();
+    direct.tools = vec!["charges".to_owned()];
+    let world = World::new().holding(direct).flagged(&user());
+    let connectors = world.connectors();
+
+    let listing = connectors.list(&user()).await.unwrap();
+    assert_eq!(
+        listed(&listing),
+        [(STRIPE_SERVER.to_owned(), Status::Connected)]
+    );
+
+    let connections = connectors.connections(&user()).await.unwrap();
+    let handles: Vec<McpHandle<McpServer>> = connections.handles().cloned().collect();
+    assert_eq!(handles.len(), 1);
+    assert_eq!(*handles[0].key(), server_key(STRIPE_SERVER));
+    let tools = connectors.toolset(&handles).await;
+    let names: Vec<String> = tools.catalog().into_iter().map(|tool| tool.name).collect();
+    assert_eq!(names, ["mcp__Stripe__charges"]);
+    let answer = ToolSet::<()>::dispatch_tool_call(
+        &tools,
+        (),
+        ai_toolset::RequestContext::new(user()),
+        "mcp__Stripe__charges",
+        &serde_json::json!({}),
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    assert!(answer.to_string().contains("Stripe:charges"));
+
+    let connect = connectors
+        .start_connect(&user(), &app_key("stripe"), ConnectingFor::Themselves)
+        .await
+        .unwrap();
+    let ConnectStep::OpenUrl(url) = connect else {
+        panic!("fake sources open URLs");
+    };
+    assert_eq!(url.query(), Some("source=ConnectV2&key=stripe"));
+
+    // Managed as the server it now lists as.
+    connectors
+        .set_enabled(&user(), &server_key(STRIPE_SERVER), false)
+        .await
+        .unwrap();
+    assert!(world.rows().iter().all(|row| !row.enabled));
+}
+
+/// Flag off, the same direct connection is the app, as before.
+#[tokio::test]
+async fn flag_off_a_direct_connection_is_its_app() {
+    let world = World::new().holding(row(SourceKind::Native, server_key(STRIPE_SERVER)));
+
+    let listing = world.connectors().list(&user()).await.unwrap();
+
+    assert_eq!(listed(&listing), [("stripe".to_owned(), Status::Connected)]);
 }
 
 #[tokio::test]
@@ -85,6 +153,37 @@ async fn flag_on_never_reads_pipedream() {
         status_in(&listing, &app_key("linear")),
         Some(Status::Connected)
     );
+}
+
+#[tokio::test]
+async fn flag_on_listing_without_the_connectors_catalog_keeps_everything_else() {
+    // Macro can't read the connector's catalog (its client login refused,
+    // a 5xx, unreachable): the listing leaves the connector's connections
+    // out and still lists GitHub and the server added by URL.
+    let world = holding_everywhere()
+        .flagged(&user())
+        .catalog_down(SourceKind::ConnectV2);
+
+    let listing = world.connectors().list(&user()).await.unwrap();
+
+    assert_eq!(
+        status_in(&listing, &app_key("github")),
+        Some(Status::Connected)
+    );
+    assert_eq!(
+        status_in(&listing, &server_key("https://tools.example.com/mcp")),
+        Some(Status::Connected)
+    );
+    assert_eq!(status_in(&listing, &app_key("linear")), None);
+}
+
+#[tokio::test]
+async fn flag_on_listing_still_fails_when_a_store_is_down() {
+    let world = holding_everywhere()
+        .flagged(&user())
+        .source_down(SourceKind::ConnectV2);
+
+    assert!(world.connectors().list(&user()).await.is_err());
 }
 
 #[tokio::test]
@@ -151,6 +250,7 @@ async fn turning_the_flag_back_off_gives_pipedream_connections_back() {
         flags: HashMap::new(),
         down: Vec::new(),
         removal_down: Vec::new(),
+        catalog_down: Vec::new(),
     };
     let connections = off.connectors().connections(&user()).await.unwrap();
 
@@ -163,7 +263,9 @@ async fn flag_on_connecting_goes_through_the_connector() {
     let connectors = world.connectors();
     let opened = |step: ConnectStep| match step {
         ConnectStep::OpenUrl(url) => url.query().unwrap_or_default().to_owned(),
-        ConnectStep::EmbeddedDialog { .. } => panic!("fake sources open URLs"),
+        ConnectStep::EmbeddedDialog { .. } | ConnectStep::NangoConnect { .. } => {
+            panic!("fake sources open URLs")
+        }
     };
 
     let linear = connectors
@@ -270,4 +372,318 @@ async fn a_connection_lacking_a_scope_stays_usable_and_asks_for_more_access() {
         panic!("a page to open");
     };
     assert_eq!(url.query(), Some("source=ConnectV2&key=linear"));
+}
+
+/// A user who holds Google Drive through Pipedream and Google through the
+/// connector, as a Drive import finds them.
+fn holding_google_both_ways() -> World {
+    World::new()
+        .holding(row(SourceKind::Pipedream, app_key("google_drive")))
+        .holding(row(SourceKind::ConnectV2, app_key("google")))
+}
+
+#[tokio::test]
+async fn flag_off_drive_api_is_pipedreams_google_drive() {
+    let world = holding_google_both_ways();
+
+    let api = world
+        .connectors()
+        .connection(&user(), &app("google_drive"))
+        .await
+        .unwrap()
+        .expect("Pipedream's Google Drive");
+
+    assert_eq!(api.app(), &app("google_drive"));
+}
+
+#[tokio::test]
+async fn flag_off_drive_api_never_reaches_the_connectors_google() {
+    let world = World::new().holding(row(SourceKind::ConnectV2, app_key("google")));
+
+    let api = world
+        .connectors()
+        .connection(&user(), &app("google_drive"))
+        .await
+        .unwrap();
+
+    assert!(api.is_none());
+}
+
+#[tokio::test]
+async fn flag_on_drive_api_is_the_connectors_google() {
+    let world = holding_google_both_ways().flagged(&user());
+
+    let api = world
+        .connectors()
+        .connection(&user(), &app("google_drive"))
+        .await
+        .unwrap()
+        .expect("the connector's Google");
+
+    assert_eq!(api.app(), &app("google"));
+}
+
+#[tokio::test]
+async fn flag_on_drive_api_never_reaches_pipedream() {
+    let world = World::new()
+        .holding(row(SourceKind::Pipedream, app_key("google_drive")))
+        .flagged(&user());
+
+    let api = world
+        .connectors()
+        .connection(&user(), &app("google_drive"))
+        .await
+        .unwrap();
+
+    assert!(api.is_none());
+}
+
+#[tokio::test]
+async fn flag_on_a_product_the_provider_does_not_list_is_not_reached() {
+    // Google lists drive, docs and sheets; Gmail is not one of its servers.
+    let world = holding_google_both_ways().flagged(&user());
+
+    let api = world
+        .connectors()
+        .connection(&user(), &app("google_gmail"))
+        .await
+        .unwrap();
+
+    assert!(api.is_none());
+}
+
+fn holder_users(holders: &[ApiHandle]) -> Vec<(String, String)> {
+    let mut users: Vec<_> = holders
+        .iter()
+        .map(|handle| (handle.user().to_string(), handle.app().to_string()))
+        .collect();
+    users.sort();
+    users
+}
+
+/// A Drive sync's holders: the flagged user through the connector's Google,
+/// the other through Pipedream's Google Drive.
+#[tokio::test]
+async fn drive_holders_are_each_users_counted_connection() {
+    let world = World::new()
+        .holding(row(SourceKind::ConnectV2, app_key("google")))
+        .holding(FakeRow::new(
+            other_user(),
+            SourceKind::Pipedream,
+            app_key("google_drive"),
+            true,
+        ))
+        .flagged(&user());
+
+    let holders = world
+        .connectors()
+        .holders(&app("google_drive"))
+        .await
+        .unwrap();
+
+    assert_eq!(
+        holder_users(&holders),
+        [
+            (other_user().to_string(), "google_drive".to_owned()),
+            (user().to_string(), "google".to_owned()),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn flag_off_drive_holders_leave_out_the_connectors_google() {
+    let world = World::new()
+        .holding(row(SourceKind::ConnectV2, app_key("google")))
+        .holding(FakeRow::new(
+            other_user(),
+            SourceKind::Pipedream,
+            app_key("google_drive"),
+            true,
+        ));
+
+    let holders = world
+        .connectors()
+        .holders(&app("google_drive"))
+        .await
+        .unwrap();
+
+    assert_eq!(
+        holder_users(&holders),
+        [(other_user().to_string(), "google_drive".to_owned())]
+    );
+}
+
+fn opened(step: ConnectStep) -> String {
+    match step {
+        ConnectStep::OpenUrl(url) => url.query().unwrap_or_default().to_owned(),
+        ConnectStep::EmbeddedDialog { .. } | ConnectStep::NangoConnect { .. } => {
+            panic!("fake sources open URLs")
+        }
+    }
+}
+
+#[tokio::test]
+async fn flag_on_connecting_drive_connects_the_connectors_google() {
+    let world = World::new().flagged(&user());
+
+    let step = world
+        .connectors()
+        .start_connect(&user(), &app_key("google_drive"), ConnectingFor::Themselves)
+        .await
+        .unwrap();
+
+    assert_eq!(opened(step), "source=ConnectV2&key=google");
+}
+
+#[tokio::test]
+async fn flag_on_reconnecting_drive_steps_up_the_held_google() {
+    let mut google = row(SourceKind::ConnectV2, app_key("google"));
+    google.grant = GrantState::NeedsScope;
+    let world = World::new().holding(google).flagged(&user());
+    let connectors = world.connectors();
+
+    let step = connectors
+        .start_connect(&user(), &app_key("google_drive"), ConnectingFor::Themselves)
+        .await
+        .unwrap();
+    assert_eq!(opened(step), "source=ConnectV2&key=google");
+
+    let connected = connectors
+        .complete_connect(&user(), &app("google_drive"))
+        .await
+        .unwrap();
+    assert_eq!(connected.key(), &app_key("google"));
+    assert_eq!(connected.status(), Status::Connected);
+    let api = connectors
+        .connection(&user(), &app("google_drive"))
+        .await
+        .unwrap()
+        .expect("Drive through Google");
+    assert_eq!(api.app(), &app("google"));
+}
+
+#[tokio::test]
+async fn flag_off_connecting_drive_goes_through_pipedream() {
+    let world = World::new();
+
+    let step = world
+        .connectors()
+        .start_connect(&user(), &app_key("google_drive"), ConnectingFor::Themselves)
+        .await
+        .unwrap();
+
+    assert_eq!(opened(step), "source=Pipedream&key=google_drive");
+}
+
+// The apps a flagged user should reconnect.
+
+fn named(mut row: FakeRow, name: &str) -> FakeRow {
+    row.name = name.to_owned();
+    row
+}
+
+fn replaced_names(replaced: &[ReplacedConnection]) -> Vec<(String, String)> {
+    replaced
+        .iter()
+        .map(|replaced| (replaced.app().to_string(), replaced.name().to_owned()))
+        .collect()
+}
+
+/// Notion, Asana and Slack (stored as `slack_v2`) through Pipedream.
+fn held_through_pipedream() -> World {
+    World::new()
+        .holding(named(
+            row(SourceKind::Pipedream, app_key("notion")),
+            "Notion",
+        ))
+        .holding(named(row(SourceKind::Pipedream, app_key("asana")), "Asana"))
+        .holding(named(
+            row(SourceKind::Pipedream, app_key("slack_v2")),
+            "Slack",
+        ))
+}
+
+#[tokio::test]
+async fn flag_on_lists_the_pipedream_apps_to_reconnect_by_name() {
+    let world = held_through_pipedream().flagged(&user());
+
+    let replaced = world.connectors().replaced(&user()).await.unwrap();
+
+    assert_eq!(
+        replaced_names(&replaced),
+        [
+            ("asana".to_owned(), "Asana".to_owned()),
+            ("notion".to_owned(), "Notion".to_owned()),
+            ("slack".to_owned(), "Slack".to_owned()),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn flag_on_leaves_out_apps_connected_again_and_ones_turned_off() {
+    let mut asana = named(row(SourceKind::Pipedream, app_key("asana")), "Asana");
+    asana.enabled = false;
+    let world = World::new()
+        .holding(named(
+            row(SourceKind::Pipedream, app_key("notion")),
+            "Notion",
+        ))
+        .holding(asana)
+        .holding(named(
+            row(SourceKind::Pipedream, app_key("slack_v2")),
+            "Slack",
+        ))
+        // Slack connected again through Nango, which this world's model
+        // designates over the connector for Slack.
+        .holding(row(SourceKind::Nango, app_key("slack")))
+        .flagged(&user());
+
+    let replaced = world.connectors().replaced(&user()).await.unwrap();
+
+    assert_eq!(
+        replaced_names(&replaced),
+        [("notion".to_owned(), "Notion".to_owned())]
+    );
+}
+
+#[tokio::test]
+async fn flag_on_without_pipedream_connections_lists_nothing() {
+    let world = World::new()
+        .holding(row(SourceKind::ConnectV2, app_key("linear")))
+        .holding(row(
+            SourceKind::Native,
+            server_key("https://tools.example.com/mcp"),
+        ))
+        .flagged(&user());
+
+    let replaced = world.connectors().replaced(&user()).await.unwrap();
+
+    assert!(replaced.is_empty(), "{replaced:?}");
+}
+
+#[tokio::test]
+async fn flag_off_lists_nothing_to_reconnect() {
+    let world = held_through_pipedream();
+
+    let replaced = world.connectors().replaced(&user()).await.unwrap();
+
+    assert!(replaced.is_empty(), "{replaced:?}");
+}
+
+#[tokio::test]
+async fn a_failed_flag_read_lists_nothing_to_reconnect() {
+    let world = held_through_pipedream().flag_failing(&user());
+
+    let replaced = world.connectors().replaced(&user()).await.unwrap();
+
+    assert!(replaced.is_empty(), "{replaced:?}");
+}
+
+#[tokio::test]
+async fn another_users_pipedream_connections_are_not_theirs_to_reconnect() {
+    let world = held_through_pipedream().flagged(&other_user());
+
+    let replaced = world.connectors().replaced(&other_user()).await.unwrap();
+
+    assert!(replaced.is_empty(), "{replaced:?}");
 }

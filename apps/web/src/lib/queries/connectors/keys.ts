@@ -5,7 +5,9 @@ export const connectorKeys = createQueryKeys('connectors', {
   /** An account the viewer manages (an agent teammate), by its user id. */
   managed: (account: string) => [account],
   catalog: (search: string) => [search],
-  catalogIcons: null,
+  /** Every catalog app by slug, for connected apps' logos and categories. */
+  catalogApps: null,
+  replaced: null,
 });
 
 /** The viewer's own list, or the list of an account they manage. */

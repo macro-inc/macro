@@ -23,10 +23,13 @@ use connectors_inbound::callbacks as connectors_callbacks;
 use image_generation_inbound::axum_router as image_generation_api;
 use {
     connectors_inbound::dto::AddServerRequest, connectors_inbound::dto::CatalogAppResponse,
-    connectors_inbound::dto::CatalogPageResponse, connectors_inbound::dto::ConnectStepResponse,
+    connectors_inbound::dto::CatalogAvailability, connectors_inbound::dto::CatalogPageResponse,
+    connectors_inbound::dto::CatalogSurfacesResponse, connectors_inbound::dto::ConnectStepResponse,
     connectors_inbound::dto::ConnectorKind, connectors_inbound::dto::ConnectorResponse,
     connectors_inbound::dto::ConnectorStatus, connectors_inbound::dto::ConnectorTarget,
     connectors_inbound::dto::FinishConnectRequest, connectors_inbound::dto::RemovedResponse,
+    connectors_inbound::dto::ReplacedAppResponse,
+    connectors_inbound::dto::ReplacedConnectionsResponse,
     connectors_inbound::dto::UpdateConnectorRequest, connectors_inbound::dto::VendorRevokeResponse,
 };
 use {import_inbound::axum_router as import_api, import_inbound::axum_router::RunImportRequest};
@@ -140,6 +143,7 @@ use utoipa::OpenApi;
             connectors_api::list_connectors,
             connectors_api::add_server,
             connectors_api::browse_catalog,
+            connectors_api::list_replaced,
             connectors_api::start_connect,
             connectors_api::complete_connect,
             connectors_api::finish_connector_callback,
@@ -327,7 +331,11 @@ use utoipa::OpenApi;
                 AddServerRequest,
                 UpdateConnectorRequest,
                 CatalogPageResponse,
+                ReplacedConnectionsResponse,
+                ReplacedAppResponse,
                 CatalogAppResponse,
+                CatalogSurfacesResponse,
+                CatalogAvailability,
                 model_error_response::ErrorResponse,
             ),
         ),

@@ -60,14 +60,17 @@ function useConnectorCatalogQuery(search: () => string) {
   return useInfiniteQuery(() => connectorCatalogQueryOptions(search().trim()));
 }
 
-/** Catalog pages read for icons, at most: a bound on a runaway cursor. */
-const ICON_PAGES_MAX = 40;
+/** Catalog pages read for app metadata, at most: a bound on a runaway cursor. */
+const CATALOG_PAGES_MAX = 40;
 
-/** Every catalog app's logo, page by page: connected apps carry only a slug. */
-async function fetchIcons() {
-  const icons = new Map<string, string | null | undefined>();
+/**
+ * Every catalog app by slug, page by page: connected apps carry only a slug,
+ * so their logo and categories come from here.
+ */
+async function fetchCatalogApps() {
+  const apps = new Map<string, CatalogApp>();
   let cursor: string | undefined;
-  for (let page = 0; page < ICON_PAGES_MAX; page++) {
+  for (let page = 0; page < CATALOG_PAGES_MAX; page++) {
     const result = await throwOnErr(
       async () =>
         await cognitionApiServiceClient.browseConnectorCatalog({
@@ -75,27 +78,28 @@ async function fetchIcons() {
           cursor,
         })
     );
-    for (const app of result.apps) icons.set(app.slug, app.iconUrl);
+    for (const app of result.apps) apps.set(app.slug, app);
     cursor = nextCatalogCursor(result);
     if (!cursor) break;
   }
-  return icons;
+  return apps;
 }
 
-function connectorCatalogIconsQueryOptions() {
+function connectorCatalogAppsQueryOptions() {
   return queryOptions({
-    queryKey: connectorKeys.catalogIcons.queryKey,
-    queryFn: fetchIcons,
+    queryKey: connectorKeys.catalogApps.queryKey,
+    queryFn: fetchCatalogApps,
     staleTime: 5 * 60 * 1000,
   });
 }
 
 /**
- * App logos by slug, from every catalog page: connectors carry only a slug.
- * An app the catalog doesn't list keeps its fallback icon.
+ * Every catalog app by slug, from every catalog page: connectors carry only
+ * a slug, so a connected app's logo and categories come from here. An app
+ * the catalog doesn't list keeps its fallback icon and categories.
  */
-export function useConnectorCatalogIconsQuery() {
-  return useQuery(connectorCatalogIconsQueryOptions);
+export function useConnectorCatalogAppsQuery() {
+  return useQuery(connectorCatalogAppsQueryOptions);
 }
 
 /**
@@ -120,7 +124,16 @@ export function createConnectorCatalogSearch(
       .filter((app) => !exclude().has(app.slug));
   };
 
-  return { searchInput, onSearchInput, search, query, entries };
+  /**
+   * Whether the server left some apps out because part of the catalog can't
+   * be read just now (the connector service is unreachable); the apps it did
+   * list still stand.
+   */
+  const incomplete = (): boolean =>
+    queryReadyGate(query) &&
+    (query.data?.pages ?? []).some((page) => page.incomplete);
+
+  return { searchInput, onSearchInput, search, query, entries, incomplete };
 }
 
 export type ConnectorCatalogSearch = ReturnType<

@@ -464,10 +464,16 @@ pub(super) async fn traced_exchange(
     if traced {
         span.record("mcp.request_bytes", json_bytes(&request));
     }
+    let reported = upstream.clone();
     let result = transport
         .exchange(caller, actor, upstream, request)
         .instrument(span.clone())
         .await;
+    // The MCP client hides the answer's status, so any upstream failure
+    // tells the upstream's source; a rate limit is the upstream working.
+    if let Err(EgressError::Upstream(_)) = &result {
+        reported.settle(None);
+    }
     match &result {
         Ok(value) => {
             if traced {

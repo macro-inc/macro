@@ -968,8 +968,13 @@ is also available as Settings → Integrations.
 
 With the `connect-v2` flag on, the app catalog is the connector service's apps
 plus GitHub (no Pipedream apps, no native MCP overlays); servers added by URL
-stay. Settings → Integrations then shows the Slack, Linear, Notion and Granola
-rows only once connected, and lists the rest from that catalog. Connecting opens
+stay, and so does a connection made straight to an app's own MCP server, listed
+as a server added by URL. Settings → Integrations then shows the Slack, Linear, Notion and Granola
+rows only once connected, and lists the rest from that catalog. Each catalog
+and connected connector row carries the provider's own name, logo and catalog
+categories (connecting changes none of them, nor the importer's name) and badges
+for what it offers (`mcp`, `api`, or both, so "Notion API" reads `api`); GitHub and
+servers added by URL keep `mcp`. Connecting opens
 the connector's consent page in a tab, which returns to
 `/app/connectors/callback`: the page finishes the connection, says
 **Connected** (or that it wasn't made, with **Back to Integrations**), and the
@@ -992,8 +997,8 @@ available in all channels should refresh there without reloading the channel.
 
 Settings → Integrations is one searchable list
 styled like the Drive and Tasks lists, spanning nearly the full settings page
-width. Rows are separated by faint dividers and have Name (icon, name, an
-`mcp` or `native` badge, and a smaller, fainter second line on what it does in
+width. Rows are separated by faint dividers and have Name (icon, name,
+`native`, `mcp`, `api` or `mcp` and `api` badges, and a smaller, fainter second line on what it does in
 Macro or which accounts are connected), Category (tag pills like email tags; several per row, e.g. Email,
 Calendar), Status, and the row's actions. There is one row per integration; custom MCP
 servers come first, then integrations in use (connected, off, or needing

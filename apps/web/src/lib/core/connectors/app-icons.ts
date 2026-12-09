@@ -20,9 +20,14 @@ const BUNDLED_APP_ICONS: ReadonlyMap<string, SvgIcon> = new Map([
   ['grafana', IconGrafana as SvgIcon],
 ]);
 
-/** The bundled logo for an app, by its catalog slug. */
+/**
+ * The bundled logo for an app, by its catalog slug. A connector provider
+ * named for one surface of an app (`notion-mcp`, `notion-api`) takes that
+ * app's logo, as the backend's shipped metadata does.
+ */
 export function bundledAppIcon(slug: string): SvgIcon | undefined {
-  return BUNDLED_APP_ICONS.get(slug);
+  const app = slug.replace(/-(mcp|api)$/, '').replaceAll('-', '_');
+  return BUNDLED_APP_ICONS.get(slug) ?? BUNDLED_APP_ICONS.get(app);
 }
 
 /**

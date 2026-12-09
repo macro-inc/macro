@@ -12,8 +12,8 @@ use crate::axum_router::{
     remove_for, start_connect_for, update_for,
 };
 use crate::dto::{
-    AddServerRequest, ConnectStepResponse, ConnectorResponse, ManagedConnectorPath,
-    UpdateConnectorRequest,
+    AddServerRequest, ConnectErrorResponse, ConnectStepResponse, ConnectorResponse,
+    ManagedConnectorPath, UpdateConnectorRequest,
 };
 use axum::{
     Json, Router,
@@ -28,6 +28,7 @@ use macro_user_id::cowlike::CowLike;
 use macro_user_id::user_id::MacroUserIdStr;
 use model_error_response::ErrorResponse;
 use std::pin::Pin;
+use upstream_error::UpstreamErrorResponse;
 use {
     macro_authorization_core::ports::MacroAuthorizationService,
     macro_authorization_inbound::AccountHolderOrInternal,
@@ -150,6 +151,7 @@ pub struct ManagedAccountPath {
         (status = 403, body = ErrorResponse, description = "Not a person in the app"),
         (status = 404, body = ErrorResponse),
         (status = 500, body = ErrorResponse),
+        (status = 503, body = UpstreamErrorResponse, description = "A provider the connections go through is down; try again in a few minutes"),
     )
 )]
 /// Every app and server a managed account holds.
@@ -184,6 +186,7 @@ where
         (status = 403, body = ErrorResponse, description = "Not a person in the app"),
         (status = 404, body = ErrorResponse),
         (status = 500, body = ErrorResponse),
+        (status = 503, body = UpstreamErrorResponse, description = "A provider the connections go through is down; try again in a few minutes"),
     )
 )]
 /// Add a server by URL to a managed account, enabled and not yet signed in
@@ -224,7 +227,10 @@ where
         (status = 401, body = String),
         (status = 403, body = ErrorResponse, description = "Not a person in the app"),
         (status = 404, body = ErrorResponse),
+        (status = 409, body = ConnectErrorResponse, description = "The user must connect the app again (`reconnect_required`)"),
+        (status = 502, body = ConnectErrorResponse, description = "The connection service refused how Macro asked to connect (`connect_misconfigured`)"),
         (status = 500, body = ErrorResponse),
+        (status = 503, body = UpstreamErrorResponse, description = "A provider the connections go through is down; try again in a few minutes"),
     )
 )]
 /// Begin connecting an app, or signing in to a server, for a managed account.
@@ -263,7 +269,10 @@ where
         (status = 401, body = String),
         (status = 403, body = ErrorResponse, description = "Not a person in the app"),
         (status = 404, body = ErrorResponse, description = "Not connected yet; poll again while the connect page is open"),
+        (status = 409, body = ConnectErrorResponse, description = "The user must connect the app again (`reconnect_required`)"),
+        (status = 502, body = ConnectErrorResponse, description = "The connection service refused how Macro asked to connect (`connect_misconfigured`)"),
         (status = 500, body = ErrorResponse),
+        (status = 503, body = UpstreamErrorResponse, description = "A provider the connections go through is down; try again in a few minutes"),
     )
 )]
 /// Record the connection just made for a managed account.
@@ -298,6 +307,7 @@ where
         (status = 403, body = ErrorResponse, description = "Not a person in the app"),
         (status = 404, body = ErrorResponse),
         (status = 500, body = ErrorResponse),
+        (status = 503, body = UpstreamErrorResponse, description = "A provider the connections go through is down; try again in a few minutes"),
     )
 )]
 /// Turn a managed account's connection on or off, or rename it.
@@ -332,6 +342,7 @@ where
         (status = 403, body = ErrorResponse, description = "Not a person in the app"),
         (status = 404, body = ErrorResponse),
         (status = 500, body = ErrorResponse),
+        (status = 503, body = UpstreamErrorResponse, description = "A provider the connections go through is down; try again in a few minutes"),
     )
 )]
 /// Remove a managed account's connection, revoking it where its provider can.

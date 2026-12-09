@@ -10,14 +10,29 @@ import { Skeleton } from '@ui/components/Skeleton';
 import { type Accessor, createSignal, For, Show } from 'solid-js';
 import { ConnectAction } from '../integration-ui';
 import { connectorDescription, ImportAction } from './import-action';
-import { IntegrationListRow } from './integrations-list';
+import {
+  type IntegrationKind,
+  IntegrationListRow,
+  surfaceKinds,
+} from './integrations-list';
+
+/** Status word of an app whose only source is down. */
+export const TEMPORARILY_UNAVAILABLE = 'Temporarily unavailable';
 
 /** The directory's categories for an app, at most two. */
-function catalogCategories(entry: CatalogApp): string[] {
-  return (entry.categories ?? [])
+export function catalogCategories(entry: CatalogApp | undefined): string[] {
+  return (entry?.categories ?? [])
     .map((category) => category.trim())
     .filter(Boolean)
     .slice(0, 2);
+}
+
+/**
+ * The badges for a catalog app: what its provider offers where the catalog
+ * says (the connector service's providers), otherwise `mcp` as before.
+ */
+export function catalogKinds(entry: CatalogApp): IntegrationKind[] {
+  return entry.surfaces ? surfaceKinds(entry.surfaces) : ['mcp'];
 }
 
 /** Catalog apps not yet connected, loading more as the list scrolls. */
@@ -57,6 +72,11 @@ export function CatalogRows(props: {
           </Button>
         </div>
       </Show>
+      <Show when={props.catalog.incomplete()}>
+        <p role="status" class="px-3 py-4 text-sm text-ink-muted">
+          Some apps can't be listed right now. Try again later.
+        </p>
+      </Show>
       <Show when={props.catalog.query.isFetching}>
         <Skeleton.Root
           label="Loading apps"
@@ -89,6 +109,39 @@ export function CatalogRows(props: {
 }
 
 function CatalogRow(props: { entry: CatalogApp }) {
+  return (
+    <Show
+      when={props.entry.availability === 'temporarilyUnavailable'}
+      fallback={<AvailableCatalogRow entry={props.entry} />}
+    >
+      <UnavailableCatalogRow entry={props.entry} />
+    </Show>
+  );
+}
+
+/** An app listed while its only source is down: greyed, with no actions. */
+function UnavailableCatalogRow(props: { entry: CatalogApp }) {
+  return (
+    <IntegrationListRow
+      icon={
+        <ConnectorIcon
+          appSlug={props.entry.slug}
+          iconUrl={props.entry.iconUrl}
+          class="size-5 grayscale"
+        />
+      }
+      name={props.entry.name}
+      kind="mcp"
+      description={props.entry.description ?? TEMPORARILY_UNAVAILABLE}
+      categories={catalogCategories(props.entry)}
+      status="available"
+      statusLabel={TEMPORARILY_UNAVAILABLE}
+      muted
+    />
+  );
+}
+
+function AvailableCatalogRow(props: { entry: CatalogApp }) {
   const name = () => props.entry.name;
   const flagOn = useImportFlags();
   const { connect, busy } = createConnectAction({
@@ -107,7 +160,7 @@ function CatalogRow(props: { entry: CatalogApp }) {
         />
       }
       name={name()}
-      kind="mcp"
+      kind={catalogKinds(props.entry)}
       description={connectorDescription(props.entry.slug, name(), flagOn)}
       categories={catalogCategories(props.entry)}
       status="available"
