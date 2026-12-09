@@ -12,6 +12,8 @@ const tags = {
 
 const convertQueue = new Queue('convert-service', {
   tags,
+  // Must match `CONVERT_MAX_RECEIVES` in the service's process/convert.rs,
+  // which marks a pending `.docx` `damaged` on its final receive before DLQ.
   maxReceiveCount: 2,
   // Above the slowest conversion (`conversion_timeout` in the service's
   // utils.rs, 120s), so a running conversion is not redelivered and a failed
