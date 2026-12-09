@@ -222,6 +222,73 @@ impl<R: PipelineRepo> StorageRowProjection for CompanyActivity<'_, R> {
     fn columns(&self) -> &[ColumnId] {
         self.pipeline.last_activity_column_id.as_slice()
     }
+    fn sort_columns(&self) -> &[ColumnId] {
+        if self.pipeline.record_type.is_some() {
+            std::slice::from_ref(&self.pipeline.primary_column_id)
+        } else {
+            &[]
+        }
+    }
+    async fn sort_ranks(
+        &self,
+        sorted_columns: &[ColumnId],
+        rows: &[StorageRow],
+    ) -> Result<HashMap<(ColumnId, RowId), u64>, DatabaseError> {
+        let Some(record_type) = self.pipeline.record_type else {
+            return Ok(HashMap::new());
+        };
+        let column = self.pipeline.primary_column_id;
+        if !sorted_columns.contains(&column) {
+            return Ok(HashMap::new());
+        }
+        let expected_entity = match record_type {
+            PipelineRecordType::Company => PropertyEntityType::Company,
+            PipelineRecordType::Contact => PropertyEntityType::Contact,
+        };
+        let referenced: Vec<(RowId, Uuid)> = rows
+            .iter()
+            .filter_map(|row| match row.cells.get(&column) {
+                Some(PropertyValue::EntityRef(refs)) => refs
+                    .first()
+                    .filter(|reference| reference.entity_type == expected_entity)
+                    .and_then(|reference| reference.entity_id.parse::<Uuid>().ok())
+                    .map(|id| (row.row_id, id)),
+                _ => None,
+            })
+            .collect();
+        if referenced.is_empty() {
+            return Ok(HashMap::new());
+        }
+        let distinct: Vec<Uuid> = referenced
+            .iter()
+            .map(|(_, id)| *id)
+            .collect::<std::collections::BTreeSet<_>>()
+            .into_iter()
+            .collect();
+        let by_record = self
+            .request
+            .budget
+            .run(distinct.len(), async {
+                self.request
+                    .repo
+                    .record_sort_ranks(record_type, self.request.viewer, &distinct)
+                    .await
+                    .map_err(|error| {
+                        DatabaseError::Repo(rootcause::Report::new(error).into_dynamic())
+                    })
+            })
+            .await?;
+        self.request.budget.check()?;
+        Ok(referenced
+            .into_iter()
+            .filter_map(|(row_id, record_id)| {
+                by_record
+                    .get(&record_id)
+                    .copied()
+                    .map(|rank| ((column, row_id), rank))
+            })
+            .collect())
+    }
     async fn project(
         &self,
         columns: &[ColumnId],

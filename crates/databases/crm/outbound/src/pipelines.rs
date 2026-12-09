@@ -431,26 +431,44 @@ where
             return Ok(Vec::new());
         }
         // The visibility of `companies_repo/previews.rs` without its CRM
-        // access flag: membership of the record's team, and no hidden record
-        // for a member. Each id is read by primary key behind an `OFFSET 0`
-        // fence before the team is checked, as the previews read does.
+        // access flag: membership of the record's team, owner-only private
+        // records, and no hidden record for a member. Each id is read by
+        // primary key behind an `OFFSET 0` fence before the team is checked,
+        // as the previews read does.
         match record_type {
             PipelineRecordType::Company => Ok(sqlx::query!(
                 r#"
                 SELECT
-                    c.id AS "id!",
-                    COALESCE(c.custom_name, dd.name) AS "name?",
-                    primary_domain.domain AS "domain?"
-                FROM (SELECT DISTINCT id FROM unnest($2::uuid[]) AS ids (id) OFFSET 0) requested
+                    requested.id AS "id!",
+                    COALESCE(
+                        NULLIF(BTRIM(c.custom_name), ''),
+                        NULLIF(BTRIM(dd.name), '')
+                    ) AS "name?",
+                    NULLIF(BTRIM(primary_domain.domain), '') AS "domain?"
+                FROM (
+                    SELECT
+                        ids.id,
+                        (
+                            SELECT a.company_id
+                            FROM crm_company_aliases a
+                            WHERE a.retired_id = ids.id
+                        ) AS merged_into
+                    FROM (SELECT DISTINCT id FROM unnest($2::uuid[]) AS ids (id)) ids
+                    OFFSET 0
+                ) requested
                 CROSS JOIN LATERAL (
-                    SELECT id, team_id, custom_name, hidden
+                    SELECT id, team_id, user_id, visibility, custom_name, hidden
                     FROM crm_companies
-                    WHERE id = requested.id
+                    WHERE id = COALESCE(requested.merged_into, requested.id)
                     OFFSET 0
                 ) c
-                JOIN team_user tu
+                JOIN (
+                    SELECT team_id, team_role
+                    FROM team_user
+                    WHERE user_id = $1
+                    OFFSET 0
+                ) tu
                     ON tu.team_id = c.team_id
-                   AND tu.user_id = $1
                 LEFT JOIN LATERAL (
                     SELECT d.domain
                     FROM crm_domains d
@@ -458,9 +476,15 @@ where
                     ORDER BY d.created_at, d.id
                     LIMIT 1
                 ) primary_domain ON TRUE
-                LEFT JOIN crm_domain_directory dd
-                    ON LOWER(dd.domain) = LOWER(primary_domain.domain)
-                WHERE NOT c.hidden OR tu.team_role <> 'member'
+                LEFT JOIN LATERAL (
+                    SELECT directory.name
+                    FROM crm_domain_directory directory
+                    WHERE NULLIF(BTRIM(c.custom_name), '') IS NULL
+                      AND LOWER(directory.domain) = LOWER(primary_domain.domain)
+                    LIMIT 1
+                ) dd ON TRUE
+                WHERE (NOT c.hidden OR tu.team_role <> 'member')
+                  AND (c.visibility = 'team' OR c.user_id = $1)
                 "#,
                 viewer,
                 records,
@@ -476,20 +500,43 @@ where
             .collect()),
             PipelineRecordType::Contact => Ok(sqlx::query!(
                 r#"
-                SELECT ct.id AS "id!", ct.name, ct.email
-                FROM (SELECT DISTINCT id FROM unnest($2::uuid[]) AS ids (id) OFFSET 0) requested
+                SELECT
+                    requested.id AS "id!",
+                    ct.name,
+                    ct.email
+                FROM (
+                    SELECT
+                        ids.id,
+                        (
+                            SELECT a.contact_id
+                            FROM crm_contact_aliases a
+                            WHERE a.retired_id = ids.id
+                        ) AS merged_into
+                    FROM (SELECT DISTINCT id FROM unnest($2::uuid[]) AS ids (id)) ids
+                    OFFSET 0
+                ) requested
                 CROSS JOIN LATERAL (
-                    SELECT id, team_id, company_id, name, email, hidden
+                    SELECT id, team_id, company_id, user_id, visibility, name, email, hidden
                     FROM crm_contacts
-                    WHERE id = requested.id
+                    WHERE id = COALESCE(requested.merged_into, requested.id)
                     OFFSET 0
                 ) ct
-                JOIN team_user tu
+                JOIN (
+                    SELECT team_id, team_role
+                    FROM team_user
+                    WHERE user_id = $1
+                    OFFSET 0
+                ) tu
                     ON tu.team_id = ct.team_id
-                   AND tu.user_id = $1
-                LEFT JOIN crm_companies co
-                    ON co.id = ct.company_id
-                WHERE NOT (ct.hidden OR co.hidden IS TRUE) OR tu.team_role <> 'member'
+                LEFT JOIN LATERAL (
+                    SELECT id, user_id, visibility, hidden
+                    FROM crm_companies
+                    WHERE id = ct.company_id
+                    OFFSET 0
+                ) co ON ct.company_id IS NOT NULL
+                WHERE (NOT (ct.hidden OR co.hidden IS TRUE) OR tu.team_role <> 'member')
+                  AND (ct.visibility = 'team' OR ct.user_id = $1)
+                  AND (co.id IS NULL OR co.visibility = 'team' OR co.user_id = $1)
                 "#,
                 viewer,
                 records,
@@ -497,16 +544,55 @@ where
             .fetch_all(&self.pool)
             .await?
             .into_iter()
-            .map(|row| PipelineRecord {
-                id: row.id,
-                name: row
-                    .name
-                    .filter(|name| !name.trim().is_empty())
-                    .or_else(|| row.email.clone()),
-                detail: row.email,
+            .map(|row| {
+                let email = row.email.filter(|email| !email.trim().is_empty());
+                PipelineRecord {
+                    id: row.id,
+                    name: row
+                        .name
+                        .filter(|name| !name.trim().is_empty())
+                        .or_else(|| email.clone()),
+                    detail: email,
+                }
             })
             .collect()),
         }
+    }
+
+    #[tracing::instrument(name = "crm.pipeline.record_sort_ranks", skip_all, err, fields(record_type = record_type.as_str(), records = span_count(records.len())))]
+    async fn record_sort_ranks(
+        &self,
+        record_type: PipelineRecordType,
+        viewer: &str,
+        records: &[Uuid],
+    ) -> Result<std::collections::HashMap<Uuid, u64>, Self::Error> {
+        if records.is_empty() {
+            return Ok(std::collections::HashMap::new());
+        }
+        let mut tx = self.pool.begin().await?;
+        sqlx::query!("SET LOCAL statement_timeout = '5s'")
+            .execute(&mut *tx)
+            .await?;
+        let ranks = match record_type {
+            PipelineRecordType::Company => {
+                sqlx::query_file!("src/pipelines/company_sort_ranks.sql", viewer, records)
+                    .fetch_all(&mut *tx)
+                    .await?
+                    .into_iter()
+                    .map(|row| (row.id, u64::try_from(row.rank).unwrap_or(1)))
+                    .collect()
+            }
+            PipelineRecordType::Contact => {
+                sqlx::query_file!("src/pipelines/contact_sort_ranks.sql", viewer, records)
+                    .fetch_all(&mut *tx)
+                    .await?
+                    .into_iter()
+                    .map(|row| (row.id, u64::try_from(row.rank).unwrap_or(1)))
+                    .collect()
+            }
+        };
+        tx.commit().await?;
+        Ok(ranks)
     }
 
     type Guard = Transaction<'static, Postgres>;

@@ -513,13 +513,25 @@ pub trait PipelineRepo: Send + Sync + 'static + super::auth::CrmMemberAccess {
     /// The companies or contacts among `records` that `viewer` would see
     /// as a current member of the record's team, whatever their CRM access:
     /// a member sees no hidden company, hidden contact or contact under a
-    /// hidden company. Each is named as `POST /crm/previews` names it.
+    /// hidden company, and private records remain owner-only. Each is named
+    /// as `POST /crm/previews` names it.
     fn record_names(
         &self,
         record_type: PipelineRecordType,
         viewer: &str,
         records: &[Uuid],
     ) -> impl Future<Output = Result<Vec<PipelineRecord>, Self::Error>> + Send;
+    /// Ascending 1-based display-name ranks for readable named records among
+    /// `records`, using [`Self::record_names`]'s visibility and the ICU
+    /// case-insensitive collation of the CRM lists. Unreadable, missing and
+    /// unnamed records are omitted so they sort last in both directions without
+    /// exposing their names or relative order.
+    fn record_sort_ranks(
+        &self,
+        record_type: PipelineRecordType,
+        viewer: &str,
+        records: &[Uuid],
+    ) -> impl Future<Output = Result<HashMap<Uuid, u64>, Self::Error>> + Send;
     /// The user's current team and whether they may use its CRM, in one
     /// read; `None` when they are in no team.
     fn current_member_access(

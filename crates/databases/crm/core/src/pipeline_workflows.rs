@@ -1082,8 +1082,21 @@ where
             .as_ref()
             .map(|(name, descending)| Ok::<_, WorkflowError>((overview.field(name)?, *descending)))
             .transpose()?;
+        let record_sort = sort
+            .filter(|(field, _)| field.is_record())
+            .map(|(field, descending)| {
+                vec![databases_types::views::SortKey {
+                    column: field.id,
+                    direction: if descending {
+                        databases_types::views::SortDirection::Descending
+                    } else {
+                        databases_types::views::SortDirection::Ascending
+                    },
+                }]
+            })
+            .unwrap_or_default();
 
-        let (rows, complete) = self.scan(&receipt).await?;
+        let (rows, complete) = self.scan(&receipt, record_sort).await?;
         let record_field = overview.record_field().map(|field| field.id);
         let wanted_records: HashSet<Uuid> = self
             .current_records(&query.records)
@@ -1124,7 +1137,9 @@ where
             .collect();
         let counts = option_counts(&overview, &entries);
         let totals = totals(&overview, &entries);
-        if let Some((field, descending)) = sort {
+        if let Some((field, descending)) = sort
+            && !field.is_record()
+        {
             entries.sort_by(|left, right| {
                 fields::compare(
                     field,
@@ -1764,6 +1779,7 @@ where
     async fn scan(
         &self,
         receipt: &EntityAccessReceipt<ViewAccessLevel>,
+        sort: Vec<databases_types::views::SortKey>,
     ) -> Result<(Vec<StorageRow>, bool), WorkflowError> {
         let mut rows = Vec::new();
         let mut after = None;
@@ -1774,7 +1790,11 @@ where
                     receipt.clone(),
                     StorageRowsQuery {
                         after,
-                        ..Default::default()
+                        query: databases_types::views::ViewQuery {
+                            filter: None,
+                            sort: sort.clone(),
+                        },
+                        row_ids: None,
                     },
                 )
                 .await?;

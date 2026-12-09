@@ -671,6 +671,16 @@ impl<R: PipelineRepo> PipelineRepo for UpgradeBeforeLockRepo<R> {
     ) -> Result<Vec<crm_core::pipelines::records::PipelineRecord>, Self::Error> {
         self.inner.record_names(record_type, viewer, records).await
     }
+    async fn record_sort_ranks(
+        &self,
+        record_type: PipelineRecordType,
+        viewer: &str,
+        records: &[Uuid],
+    ) -> Result<std::collections::HashMap<Uuid, u64>, Self::Error> {
+        self.inner
+            .record_sort_ranks(record_type, viewer, records)
+            .await
+    }
     async fn current_member_access(&self, user_id: &str) -> Result<Option<(Uuid, bool)>, CrmError> {
         self.inner.current_member_access(user_id).await
     }
@@ -848,4 +858,668 @@ async fn read_only_last_interaction_cannot_be_required_even_across_concurrent_up
         });
     }
     write(&s, &a, &p, vec![addition]).await.unwrap();
+}
+
+async fn query_as(
+    s: &Service,
+    a: &Access,
+    p: &Pipeline,
+    actor: &str,
+    query: serde_json::Value,
+) -> StorageRows {
+    s.query_rows(
+        access(a, p.id, EntityType::CrmPipeline, actor).await,
+        serde_json::from_value::<StorageRowsQuery>(query).unwrap(),
+    )
+    .await
+    .unwrap()
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn company_column_sorts_by_resolved_name_across_views_pages_renames_and_hides_unreadable(
+    pool: PgPool,
+) {
+    let (s, db, a, team, unnamed) = fixture(&pool).await;
+    // Promote OWNER to team owner so hidden records are readable to OWNER and denied to MEMBER.
+    sqlx::query!(
+        "UPDATE team_user SET team_role = 'owner' WHERE team_id = $1 AND user_id = $2",
+        team,
+        OWNER
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let mut p = create(&s, team, PipelineRecordType::Company).await;
+    s.share(
+        access(&a, p.id, EntityType::CrmPipeline, OWNER).await,
+        PipelineSharing::Team,
+    )
+    .await
+    .unwrap();
+    p.sharing = PipelineSharing::Team;
+
+    let make_company = async |custom_name: Option<&str>,
+                              domain: Option<&str>,
+                              dir_name: Option<&str>| {
+        let id = Uuid::now_v7();
+        sqlx::query!(
+            "INSERT INTO crm_companies (id, team_id, custom_name, first_interaction, last_interaction)
+             VALUES ($1, $2, $3, now(), now())",
+            id,
+            team,
+            custom_name
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        if let Some(d) = domain {
+            sqlx::query!(
+                "INSERT INTO crm_domains (company_id, team_id, domain) VALUES ($1, $2, $3)",
+                id,
+                team,
+                d
+            )
+            .execute(&pool)
+            .await
+            .unwrap();
+            if let Some(dn) = dir_name {
+                sqlx::query!(
+                    "INSERT INTO crm_domain_directory (domain, name) VALUES ($1, $2)",
+                    d,
+                    dn
+                )
+                .execute(&pool)
+                .await
+                .unwrap();
+            }
+        }
+        id
+    };
+
+    // Deliberately create in scrambled UUIDv7 order so UUID order disagrees with alphabetical order.
+    let c_zebra = make_company(Some("The Zebra"), None, None).await;
+    let c_banana = make_company(Some("banana"), None, None).await;
+    let c_10x = make_company(Some("10x"), None, None).await;
+    let c_eclair_acc = make_company(Some("Éclair"), None, None).await;
+    let c_apple_upper = make_company(Some("Apple"), None, None).await;
+    let c_domain_only = make_company(None, Some("domain-only.example.com"), None).await;
+    let c_dir_named = make_company(None, Some("zz-dir.example.com"), Some("Directory Delta")).await;
+    let c_bang = make_company(Some("!bang"), None, None).await;
+    let c_ezra = make_company(Some("ezra"), None, None).await;
+    let c_2nd = make_company(Some("2nd"), None, None).await;
+    let c_apple_lower = make_company(Some("apple"), None, None).await;
+    let c_eclair_plain = make_company(Some("eclair"), None, None).await;
+
+    // Records MEMBER cannot read or that have no name:
+    // Give them "AAA..." names and/or lowest UUID so any leak or UUID sort puts them first!
+    let c_hidden = make_company(Some("000 Hidden Secret"), Some("hidden.example.com"), None).await;
+    sqlx::query!(
+        "UPDATE crm_companies SET hidden = true WHERE id = $1",
+        c_hidden
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let c_private_owner =
+        make_company(Some("000 Private Secret"), Some("priv.example.com"), None).await;
+    sqlx::query!(
+        "UPDATE crm_companies SET visibility = 'private', user_id = $2 WHERE id = $1",
+        c_private_owner,
+        OWNER
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let other_team = Uuid::now_v7();
+    sqlx::query!(
+        "INSERT INTO team (id, name, owner_id) VALUES ($1, 'Other', $2)",
+        other_team,
+        OUTSIDER
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let c_other_team = Uuid::now_v7();
+    sqlx::query!(
+        "INSERT INTO crm_companies (id, team_id, custom_name, first_interaction, last_interaction)
+         VALUES ($1, $2, '000 Other Team Secret', now(), now())",
+        c_other_team,
+        other_team
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    // Lowest possible UUID, representing a deleted / missing company row.
+    let c_deleted = Uuid::from_u128(1);
+
+    // Insert rows in a known manual position order.
+    let mut row_of = std::collections::HashMap::new();
+    for id in [
+        c_zebra,
+        c_hidden,
+        c_banana,
+        c_private_owner,
+        c_10x,
+        c_other_team,
+        c_eclair_acc,
+        c_deleted,
+        c_apple_upper,
+        unnamed,
+        c_domain_only,
+        c_dir_named,
+        c_bang,
+        c_ezra,
+        c_2nd,
+        c_apple_lower,
+        c_eclair_plain,
+    ] {
+        // Bypass primary_references validation for synthetic deleted/cross-team rows via storage
+        // when `apply_ops` would refuse an unresolvable team reference, or insert readable ones via `write`.
+        let res = write(&s, &a, &p, vec![insert(&p, id)]).await;
+        let row_id = match res {
+            Ok(applied) => inserted(&applied),
+            Err(_) => {
+                use databases_core::models::Viewer;
+                use databases_core::storage::DatabaseStorageService;
+                let table = s
+                    .table(access(&a, p.id, EntityType::CrmPipeline, OWNER).await)
+                    .await
+                    .unwrap();
+                let applied = db
+                    .apply_storage_ops(
+                        p.database_id,
+                        Viewer {
+                            user_id: user(OWNER),
+                            acting_bot: None,
+                        },
+                        vec![insert(&p, id)].into(),
+                    )
+                    .await
+                    .unwrap();
+                let _ = table;
+                inserted(&applied.results)
+            }
+        };
+        row_of.insert(id, row_id);
+    }
+    // Also insert one row whose Company cell is empty in storage.
+    let empty_row = {
+        let row_id = inserted(&write(&s, &a, &p, vec![insert(&p, c_zebra)]).await.unwrap());
+        sqlx::query!(
+            "DELETE FROM entity_properties WHERE entity_id = $1 AND entity_type = 'DATABASE_ROW'",
+            row_id.to_string()
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        row_id
+    };
+
+    // Expected readable order under case-insensitive `COLLATE "und-x-icu"`:
+    // `!bang`, `10x`, `2nd`, `Apple` then `apple` (case tie broken by row position),
+    // `banana`, `Directory Delta`, `domain-only.example.com`, `eclair`, `Éclair`, `ezra`, `The Zebra`.
+    let expected_readable_asc = vec![
+        row_of[&c_bang],
+        row_of[&c_10x],
+        row_of[&c_2nd],
+        row_of[&c_apple_upper],
+        row_of[&c_apple_lower],
+        row_of[&c_banana],
+        row_of[&c_dir_named],
+        row_of[&c_domain_only],
+        row_of[&c_eclair_plain],
+        row_of[&c_eclair_acc],
+        row_of[&c_ezra],
+        row_of[&c_zebra],
+    ];
+    // Trailing unreadable / deleted / unnamed / empty rows stay in their table position order at the end!
+    let expected_trailing_member = vec![
+        row_of[&c_hidden],
+        row_of[&c_private_owner],
+        row_of[&c_other_team],
+        row_of[&c_deleted],
+        row_of[&unnamed],
+        empty_row,
+    ];
+
+    let asc_spec = json!({"sort":[{"column":p.primary_column_id,"direction":"ascending"}]});
+    let desc_spec = json!({"sort":[{"column":p.primary_column_id,"direction":"descending"}]});
+
+    let member_asc = query_as(&s, &a, &p, MEMBER, json!({"query":asc_spec})).await;
+    assert_eq!(
+        member_asc.rows.iter().map(|r| r.row_id).collect::<Vec<_>>(),
+        [
+            expected_readable_asc.clone(),
+            expected_trailing_member.clone()
+        ]
+        .concat(),
+    );
+
+    // Proof that neither hidden/private names nor internal sort ranks reach the response payload:
+    let serialized = serde_json::to_string(&member_asc).unwrap();
+    assert!(!serialized.contains("Hidden Secret"));
+    assert!(!serialized.contains("Private Secret"));
+    assert!(!serialized.contains("Other Team Secret"));
+    assert!(!serialized.contains("__sort_"));
+    let allowed_cols: std::collections::BTreeSet<ColumnId> = s
+        .table(access(&a, p.id, EntityType::CrmPipeline, MEMBER).await)
+        .await
+        .unwrap()
+        .columns
+        .into_iter()
+        .map(|c| c.column.id)
+        .collect();
+    for row in &member_asc.rows {
+        assert!(row.cells.keys().all(|col| allowed_cols.contains(col)));
+    }
+
+    // Descending reverses readable names (keeping `Apple` before `apple` via row_position tiebreaker)
+    // and STILL puts unreadable, deleted, unnamed, and empty rows LAST!
+    let expected_readable_desc = vec![
+        row_of[&c_zebra],
+        row_of[&c_ezra],
+        row_of[&c_eclair_acc],
+        row_of[&c_eclair_plain],
+        row_of[&c_domain_only],
+        row_of[&c_dir_named],
+        row_of[&c_banana],
+        row_of[&c_apple_upper],
+        row_of[&c_apple_lower],
+        row_of[&c_2nd],
+        row_of[&c_10x],
+        row_of[&c_bang],
+    ];
+    let member_desc = query_as(&s, &a, &p, MEMBER, json!({"query":desc_spec})).await;
+    assert_eq!(
+        member_desc
+            .rows
+            .iter()
+            .map(|r| r.row_id)
+            .collect::<Vec<_>>(),
+        [expected_readable_desc, expected_trailing_member.clone()].concat(),
+    );
+
+    // Team OWNER can read hidden + own private records, so both sort right after `!bang` ("000 ..."),
+    // while cross-team, deleted, unnamed, and empty still sort last!
+    let owner_asc = query_as(&s, &a, &p, OWNER, json!({"query":asc_spec})).await;
+    assert_eq!(owner_asc.rows[0].row_id, row_of[&c_bang]);
+    assert_eq!(owner_asc.rows[1].row_id, row_of[&c_hidden]);
+    assert_eq!(owner_asc.rows[2].row_id, row_of[&c_private_owner]);
+
+    // Saved Table View & Saved Board View:
+    let detail = s
+        .table(access(&a, p.id, EntityType::CrmPipeline, OWNER).await)
+        .await
+        .unwrap();
+    let outcome_col = detail
+        .columns
+        .iter()
+        .find(|c| c.name() == "Outcome")
+        .unwrap()
+        .column
+        .id;
+    let saved_table_view = ViewId::generate();
+    let saved_board_view = ViewId::generate();
+    write(
+        &s,
+        &a,
+        &p,
+        vec![
+            serde_json::from_value(json!({
+                "kind": "view",
+                "table": p.table_id,
+                "view": saved_table_view,
+                "change": {
+                    "kind": "create",
+                    "view": {
+                        "name": "By Company",
+                        "layout": { "kind": "table", "columns": [] },
+                        "query": asc_spec
+                    }
+                }
+            }))
+            .unwrap(),
+            serde_json::from_value(json!({
+                "kind": "view",
+                "table": p.table_id,
+                "view": saved_board_view,
+                "change": {
+                    "kind": "create",
+                    "view": {
+                        "name": "Board By Company",
+                        "layout": {
+                            "kind": "board",
+                            "groupBy": outcome_col,
+                            "title": p.primary_column_id,
+                            "lanes": [],
+                            "cardFields": [],
+                            "hideEmptyLanes": false
+                        },
+                        "query": asc_spec
+                    }
+                }
+            }))
+            .unwrap(),
+        ],
+    )
+    .await
+    .unwrap();
+    let detail = s
+        .table(access(&a, p.id, EntityType::CrmPipeline, MEMBER).await)
+        .await
+        .unwrap();
+    let stored_table = detail
+        .views
+        .iter()
+        .find(|v| v.id == saved_table_view)
+        .unwrap();
+    let saved_rows = s
+        .query_rows(
+            access(&a, p.id, EntityType::CrmPipeline, MEMBER).await,
+            StorageRowsQuery {
+                after: None,
+                query: stored_table.query.clone(),
+                row_ids: None,
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        saved_rows.rows.iter().map(|r| r.row_id).collect::<Vec<_>>(),
+        [
+            expected_readable_asc.clone(),
+            expected_trailing_member.clone()
+        ]
+        .concat(),
+    );
+
+    // Verify saved Board view (`ViewLayout::Board`) returns the exact sorted row order for its lanes:
+    let stored_board = detail
+        .views
+        .iter()
+        .find(|v| v.id == saved_board_view)
+        .unwrap();
+    let board_rows = s
+        .query_rows(
+            access(&a, p.id, EntityType::CrmPipeline, MEMBER).await,
+            StorageRowsQuery {
+                after: None,
+                query: stored_board.query.clone(),
+                row_ids: None,
+            },
+        )
+        .await
+        .unwrap();
+    let board_cards: Vec<RowId> = board_rows.rows.iter().map(|r| r.row_id).collect();
+    assert_eq!(
+        board_cards,
+        [expected_readable_asc, expected_trailing_member.clone()].concat(),
+    );
+
+    // Filter + sort on Company simultaneously:
+    let filtered = query_as(
+        &s,
+        &a,
+        &p,
+        MEMBER,
+        json!({
+            "query": {
+                "filter": {
+                    "conjunction": "and",
+                    "conditions": [{
+                        "kind": "condition",
+                        "column": p.primary_column_id,
+                        "test": {
+                            "kind": "entities",
+                            "operator": "isAnyOf",
+                            "entities": [c_zebra.to_string(), c_banana.to_string(), c_eclair_acc.to_string()]
+                        }
+                    }]
+                },
+                "sort": [{ "column": p.primary_column_id, "direction": "ascending" }]
+            }
+        }),
+    )
+    .await;
+    assert_eq!(
+        filtered.rows.iter().map(|r| r.row_id).collect::<Vec<_>>(),
+        vec![row_of[&c_banana], row_of[&c_eclair_acc], row_of[&c_zebra]],
+    );
+
+    // Rename company ("banana" -> "zzz-renamed-banana") and verify live reorder without row edits:
+    sqlx::query!(
+        "UPDATE crm_companies SET custom_name = 'zzz-renamed-banana' WHERE id = $1",
+        c_banana
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let after_rename = query_as(&s, &a, &p, MEMBER, json!({"query":asc_spec})).await;
+    let renamed_ids: Vec<RowId> = after_rename.rows.iter().map(|r| r.row_id).collect();
+    let zebra_pos = renamed_ids
+        .iter()
+        .position(|id| *id == row_of[&c_zebra])
+        .unwrap();
+    let banana_pos = renamed_ids
+        .iter()
+        .position(|id| *id == row_of[&c_banana])
+        .unwrap();
+    let first_trailing_pos = renamed_ids
+        .iter()
+        .position(|id| *id == expected_trailing_member[0])
+        .unwrap();
+    assert_eq!(banana_pos, zebra_pos + 1);
+    assert_eq!(first_trailing_pos, banana_pos + 1);
+
+    // Paging across 500-row cursor pages (`PAGE_SIZE = 500`), with ties spanning the page boundary
+    // and a top-sorting row inserted past row 500:
+    let filler: Vec<_> = (0..490).map(|_| insert(&p, c_ezra)).collect();
+    write(&s, &a, &p, filler).await.unwrap();
+    let c_aaa_late = make_company(Some("!!!-after-500"), None, None).await;
+    let late_top_row = inserted(
+        &write(&s, &a, &p, vec![insert(&p, c_aaa_late)])
+            .await
+            .unwrap(),
+    );
+
+    let page1 = query_as(&s, &a, &p, MEMBER, json!({"query":asc_spec})).await;
+    assert_eq!(page1.rows.len(), 500);
+    assert!(page1.next.is_some());
+    assert_eq!(page1.rows[0].row_id, late_top_row);
+
+    let page2 = query_as(
+        &s,
+        &a,
+        &p,
+        MEMBER,
+        json!({"after": page1.next.unwrap(), "query": asc_spec}),
+    )
+    .await;
+    assert_eq!(page2.rows.len(), 9);
+    assert!(page2.next.is_none());
+    let all_paged: Vec<RowId> = page1
+        .rows
+        .iter()
+        .chain(page2.rows.iter())
+        .map(|r| r.row_id)
+        .collect();
+    let unique_paged: std::collections::HashSet<RowId> = all_paged.iter().copied().collect();
+    assert_eq!(all_paged.len(), 509);
+    assert_eq!(unique_paged.len(), 509);
+    // The last 6 rows on page 2 are the exact unreadable/deleted/unnamed/empty rows in position order.
+    assert_eq!(&all_paged[503..], expected_trailing_member.as_slice());
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn contact_column_sorts_by_name_then_email_and_sorts_unreadable_last(pool: PgPool) {
+    let (s, _, a, team, parent_company) = fixture(&pool).await;
+    sqlx::query!(
+        "UPDATE team_user SET team_role = 'owner' WHERE team_id = $1 AND user_id = $2",
+        team,
+        OWNER
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let hidden_company = Uuid::now_v7();
+    sqlx::query!(
+        "INSERT INTO crm_companies (id, team_id, custom_name, hidden, first_interaction, last_interaction)
+         VALUES ($1, $2, 'Archived Parent', true, now(), now())",
+        hidden_company,
+        team
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let mut p = create(&s, team, PipelineRecordType::Contact).await;
+    s.share(
+        access(&a, p.id, EntityType::CrmPipeline, OWNER).await,
+        PipelineSharing::Team,
+    )
+    .await
+    .unwrap();
+    p.sharing = PipelineSharing::Team;
+
+    let make_contact = async |name: Option<&str>,
+                              email: Option<&str>,
+                              company_id: Option<Uuid>,
+                              hidden: bool,
+                              private_owner: Option<&str>| {
+        let id = Uuid::now_v7();
+        let (vis, uid) = match private_owner {
+            Some(u) => ("private", Some(u)),
+            None => ("team", None),
+        };
+        sqlx::query!(
+            "INSERT INTO crm_contacts (id, team_id, company_id, name, email, hidden, visibility, user_id, first_interaction, last_interaction)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, now(), now())",
+            id,
+            team,
+            company_id,
+            name,
+            email,
+            hidden,
+            vis,
+            uid
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        id
+    };
+
+    // Scrambled UUIDv7 creation order:
+    let ct_zoe = make_contact(
+        Some("Zoe Adams"),
+        Some("zoe@example.com"),
+        Some(parent_company),
+        false,
+        None,
+    )
+    .await;
+    let ct_elodie = make_contact(
+        Some(" Élodie "),
+        Some("elodie@example.com"),
+        Some(parent_company),
+        false,
+        None,
+    )
+    .await;
+    let ct_hidden = make_contact(
+        Some("000 Hidden Contact"),
+        Some("hidden@example.com"),
+        Some(parent_company),
+        true,
+        None,
+    )
+    .await;
+    let ct_email_fallback =
+        make_contact(Some("   "), Some("charlie@example.com"), None, false, None).await;
+    let ct_hidden_parent = make_contact(
+        Some("000 Child Of Hidden"),
+        Some("child@example.com"),
+        Some(hidden_company),
+        false,
+        None,
+    )
+    .await;
+    let ct_ezra = make_contact(Some("ezra"), Some("ezra@example.com"), None, false, None).await;
+    let ct_private = make_contact(
+        Some("000 Owner Private"),
+        Some("priv@example.com"),
+        None,
+        false,
+        Some(OWNER),
+    )
+    .await;
+    let ct_eli = make_contact(Some("eli"), Some("eli@example.com"), None, false, None).await;
+    let ct_unnamed = make_contact(None, None, None, false, None).await;
+
+    let mut row_of = std::collections::HashMap::new();
+    for id in [
+        ct_zoe,
+        ct_elodie,
+        ct_hidden,
+        ct_email_fallback,
+        ct_hidden_parent,
+        ct_ezra,
+        ct_private,
+        ct_eli,
+        ct_unnamed,
+    ] {
+        let row_id = inserted(&write(&s, &a, &p, vec![insert(&p, id)]).await.unwrap());
+        row_of.insert(id, row_id);
+    }
+
+    let asc = query_as(
+        &s,
+        &a,
+        &p,
+        MEMBER,
+        json!({"query":{"sort":[{"column":p.primary_column_id,"direction":"ascending"}]}}),
+    )
+    .await;
+    assert_eq!(
+        asc.rows.iter().map(|r| r.row_id).collect::<Vec<_>>(),
+        vec![
+            row_of[&ct_email_fallback], // "charlie@example.com"
+            row_of[&ct_eli],            // "eli"
+            row_of[&ct_elodie],         // "Élodie"
+            row_of[&ct_ezra],           // "ezra"
+            row_of[&ct_zoe],            // "Zoe Adams"
+            // Unreadable & unnamed sort last in table position order:
+            row_of[&ct_hidden],
+            row_of[&ct_hidden_parent],
+            row_of[&ct_private],
+            row_of[&ct_unnamed],
+        ]
+    );
+
+    let desc = query_as(
+        &s,
+        &a,
+        &p,
+        MEMBER,
+        json!({"query":{"sort":[{"column":p.primary_column_id,"direction":"descending"}]}}),
+    )
+    .await;
+    assert_eq!(
+        desc.rows.iter().map(|r| r.row_id).collect::<Vec<_>>(),
+        vec![
+            row_of[&ct_zoe],
+            row_of[&ct_ezra],
+            row_of[&ct_elodie],
+            row_of[&ct_eli],
+            row_of[&ct_email_fallback],
+            row_of[&ct_hidden],
+            row_of[&ct_hidden_parent],
+            row_of[&ct_private],
+            row_of[&ct_unnamed],
+        ]
+    );
 }

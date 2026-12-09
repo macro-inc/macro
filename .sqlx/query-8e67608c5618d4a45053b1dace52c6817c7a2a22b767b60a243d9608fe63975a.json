@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "-- Requested IDs drive every lookup by primary key; unreadable and unnamed\n-- contacts are omitted so callers sort them last without exposing names.\nWITH named AS (\n    SELECT\n        requested.id,\n        lower(COALESCE(\n            NULLIF(BTRIM(ct.name), ''),\n            NULLIF(BTRIM(ct.email), '')\n        )) COLLATE \"und-x-icu\" AS sort_name\n    FROM (\n        SELECT\n            ids.id,\n            (\n                SELECT a.contact_id\n                FROM crm_contact_aliases a\n                WHERE a.retired_id = ids.id\n            ) AS merged_into\n        FROM (SELECT DISTINCT id FROM unnest($2::uuid[]) AS ids(id)) ids\n        OFFSET 0\n    ) requested\n    CROSS JOIN LATERAL (\n        SELECT id, team_id, company_id, user_id, visibility, name, email, hidden\n        FROM crm_contacts\n        WHERE id = COALESCE(requested.merged_into, requested.id)\n        OFFSET 0\n    ) ct\n    JOIN (\n        SELECT team_id, team_role\n        FROM team_user\n        WHERE user_id = $1\n        OFFSET 0\n    ) member\n        ON member.team_id = ct.team_id\n    LEFT JOIN LATERAL (\n        SELECT id, user_id, visibility, hidden\n        FROM crm_companies\n        WHERE id = ct.company_id\n        OFFSET 0\n    ) co ON ct.company_id IS NOT NULL\n    WHERE (NOT (ct.hidden OR co.hidden IS TRUE) OR member.team_role <> 'member')\n      AND (ct.visibility = 'team' OR ct.user_id = $1)\n      AND (co.id IS NULL OR co.visibility = 'team' OR co.user_id = $1)\n)\nSELECT\n    id AS \"id!\",\n    DENSE_RANK() OVER (ORDER BY sort_name ASC) AS \"rank!\"\nFROM named\nWHERE sort_name IS NOT NULL\n",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "rank!",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "8e67608c5618d4a45053b1dace52c6817c7a2a22b767b60a243d9608fe63975a"
+}
