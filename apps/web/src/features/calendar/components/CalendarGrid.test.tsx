@@ -54,7 +54,11 @@ function weekEvent(index: number): CalendarEvent {
 
 function renderWeek(
   initial: CalendarEvent[],
-  options?: { previewId: string; onSelect: () => void }
+  options?: {
+    previewId?: string;
+    onSelect?: () => void;
+    immovableEventIds?: () => ReadonlySet<string>;
+  }
 ) {
   let handle: CalendarGridHandle | undefined;
   const [events, setEvents] = createSignal(initial);
@@ -78,6 +82,7 @@ function renderWeek(
         onEventSelect: options?.onSelect,
       }}
       composerPreviewId={options?.previewId}
+      immovableEventIds={options?.immovableEventIds?.()}
       onEventTimeChange={() => undefined}
       children={(value) => {
         handle = value;
@@ -180,6 +185,28 @@ describe('CalendarGrid chips', () => {
     expect(merged?.durationEditable).toBe(false);
     week.chips()[0]?.click();
     expect(onSelect).not.toHaveBeenCalled();
+  });
+
+  // Class web-cal-move-before-create: when this fails, a new event's chip can
+  // be picked up while its create is still out, and the drop is refused (the
+  // server would get an id it never issued), so the event snaps back.
+  it('keeps an event that is still being created in place, then lets it move', () => {
+    const [creating, setCreating] = createSignal<ReadonlySet<string>>(
+      new Set(['event-1'])
+    );
+    const week = renderWeek([weekEvent(1), weekEvent(2)], {
+      immovableEventIds: creating,
+    });
+    const held = week.api()?.getEventById('event-1');
+    expect(held?.startEditable).toBe(false);
+    expect(held?.durationEditable).toBe(false);
+    expect(week.api()?.getEventById('event-2')?.startEditable).toBe(true);
+
+    setCreating(new Set<string>());
+
+    const landed = week.api()?.getEventById('event-1');
+    expect(landed?.startEditable).toBe(true);
+    expect(landed?.durationEditable).toBe(true);
   });
 
   it('clears selection and removes a future planned block when its task is completed without breaking the grid', async () => {

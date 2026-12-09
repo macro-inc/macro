@@ -444,6 +444,8 @@ export interface CalendarGridProps {
   selection: CalendarGridSelection;
   /** Rendered occurrence ids that should visually stand out from nearby events. */
   emphasizedEventIds?: ReadonlySet<string>;
+  /** Event ids whose chips cannot be dragged or resized. */
+  immovableEventIds?: ReadonlySet<string>;
   /** The unsaved phone Day-slot event is not part of persisted occurrence data. */
   dayDraft?: DayDraftRangeBinding;
   /** The transient edited occurrence or new draft, never a persisted mutation target. */
@@ -543,13 +545,15 @@ export function CalendarGrid(props: CalendarGridProps) {
           ? ['calendar-event-out-of-office']
           : []),
       ];
+      const movable =
+        !preview &&
+        props.onEventTimeChange !== undefined &&
+        !props.immovableEventIds?.has(event.eventId);
       return {
         ...mapped,
         classNames: classNames.length > 0 ? classNames : undefined,
-        startEditable:
-          !preview && props.onEventTimeChange ? mapped.startEditable : false,
-        durationEditable:
-          !preview && props.onEventTimeChange ? mapped.durationEditable : false,
+        startEditable: movable ? mapped.startEditable : false,
+        durationEditable: movable ? mapped.durationEditable : false,
         extendedProps:
           occurrenceIds.length > 1
             ? { ...mapped.extendedProps, mergedOccurrenceIds: occurrenceIds }

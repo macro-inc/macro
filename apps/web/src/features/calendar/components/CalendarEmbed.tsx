@@ -85,6 +85,7 @@ export function CalendarEmbed(props: CalendarEmbedProps) {
         }}
         selection={props.selection}
         emphasizedEventIds={props.emphasizedEventIds}
+        immovableEventIds={props.immovableEventIds}
         eventTimeChangePending={props.eventTimeChangePending}
         onDatesSet={props.onDatesSet}
         onEventTimeChange={props.onEventTimeChange}

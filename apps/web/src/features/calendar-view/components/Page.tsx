@@ -27,6 +27,7 @@ import {
 import { useCalendarTaskFlags } from '@app/features/calendar/hooks/use-calendar-task-flags';
 import { useCalendarTimeGridHoverIndicator } from '@app/features/calendar/hooks/use-calendar-time-grid-hover-indicator';
 import { useCalendarSessionsFlag } from '@app/features/calendar/hooks/use-calendar-ui-flag';
+import { useCreatingEventIds } from '@app/features/calendar/hooks/use-creating-event-ids';
 import {
   teamOooSourceOwnerId,
   useTeamOooEvents,
@@ -373,6 +374,7 @@ export function Page(props: {
   const eventsById = createMemo(
     () => new Map(visibleEvents().map((event) => [event.id, event]))
   );
+  const creatingEventIds = useCreatingEventIds(visibleEvents);
   // Details opened on a new event show the server's copy before the grid
   // draws it, so its chip stays the selected one until then. Every chip reads
   // it, so it is worked out once per change.
@@ -609,6 +611,9 @@ export function Page(props: {
     },
     get eventTimeChangePending() {
       return updateEventTime.isPending;
+    },
+    get immovableEventIds() {
+      return creatingEventIds();
     },
     onEventTimeChange: handleEventTimeChange,
     onEventInteractionChange: (active) => {
