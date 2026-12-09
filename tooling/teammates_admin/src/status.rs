@@ -1,6 +1,7 @@
 //! `teammates_admin status`: the environment at a glance: the desired
 //! runtime, every host and the proxy pool's counts, each read through the
-//! control plane. A section that can't be read says why; the run then fails.
+//! control plane. A failed read leaves a section unavailable and reports why
+//! on stderr.
 
 use std::time::Duration;
 
@@ -15,36 +16,39 @@ use crate::control_plane::ControlPlane;
 
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 
-/// One section: what was read, or why it couldn't be.
+/// One section's data or its availability status.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Section<Read> {
     /// What was read.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub read: Option<Read>,
-    /// Why it couldn't be.
+    /// The section's availability status if its read failed.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
 }
 
 impl<Read> Section<Read> {
-    fn of(read: Result<Read, Failure>) -> Self {
+    fn of(section: &str, read: Result<Read, Failure>) -> Self {
         match read {
             Ok(read) => Self {
                 read: Some(read),
                 error: None,
             },
-            Err(failure) => Self {
-                read: None,
-                error: Some(failure.report.to_string()),
-            },
+            Err(failure) => {
+                eprintln!("{section}: {}", failure.report);
+                Self {
+                    read: None,
+                    error: Some("unavailable".to_owned()),
+                }
+            }
         }
     }
 
     fn show(&self, title: &str, human: impl FnOnce(&Read) -> String) -> String {
         let body = match (&self.read, &self.error) {
             (Some(read), _) => human(read),
-            (None, Some(error)) => format!("could not be read: {error}"),
+            (None, Some(error)) => error.clone(),
             (None, None) => String::new(),
         };
         format!("{title}\n{body}")
@@ -72,18 +76,27 @@ pub async fn run(context: Context) -> Outcome {
         control_plane.run(&AdminCommand::Proxies(ProxyCommand::Status {})),
     );
     let status = Status {
-        runtime: Section::of(runtime.and_then(|outcome| match outcome {
-            AdminOutcome::Runtime(outcome) => Ok(outcome),
-            other => Err(another(&other)),
-        })),
-        hosts: Section::of(hosts.and_then(|outcome| match outcome {
-            AdminOutcome::Hosts(outcome) => Ok(outcome),
-            other => Err(another(&other)),
-        })),
-        proxies: Section::of(proxies.and_then(|outcome| match outcome {
-            AdminOutcome::Proxies(outcome) => Ok(outcome),
-            other => Err(another(&other)),
-        })),
+        runtime: Section::of(
+            "runtime",
+            runtime.and_then(|outcome| match outcome {
+                AdminOutcome::Runtime(outcome) => Ok(outcome),
+                other => Err(another(&other)),
+            }),
+        ),
+        hosts: Section::of(
+            "hosts",
+            hosts.and_then(|outcome| match outcome {
+                AdminOutcome::Hosts(outcome) => Ok(outcome),
+                other => Err(another(&other)),
+            }),
+        ),
+        proxies: Section::of(
+            "proxies",
+            proxies.and_then(|outcome| match outcome {
+                AdminOutcome::Proxies(outcome) => Ok(outcome),
+                other => Err(another(&other)),
+            }),
+        ),
     };
     context.print(&status, |status| {
         [
