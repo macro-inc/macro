@@ -48,17 +48,41 @@ pub(super) fn row(row: &RowRef, cells: &HashMap<uuid::Uuid, PropertyValue>) -> R
 
 pub(super) fn rows(
     entry: &StorageTable,
-    rows: Vec<Row>,
+    mut rows: Vec<Row>,
     request: &StorageRowsQuery,
+    sorted_columns: &[databases_types::ColumnId],
+    sort_ranks: &HashMap<(databases_types::ColumnId, RowId), u64>,
 ) -> Result<Vec<RowId>, DatabaseError> {
-    let catalog = Catalog {
-        scope: None,
-        tables: vec![engine_table(entry, "")],
-    };
-    let query = if request.row_ids.is_some() {
+    let mut table = engine_table(entry, "");
+    let mut query = if request.row_ids.is_some() {
         Default::default()
     } else {
         request.query.clone()
+    };
+    for &column in sorted_columns {
+        let synthetic_placement = databases_types::ColumnId::generate();
+        let synthetic = synthetic_placement.into_uuid();
+        table.columns.push(database_sql_engine::catalog::Column {
+            id: synthetic,
+            placement: synthetic_placement,
+            name: format!("__sort_rank_{synthetic}"),
+            kind: database_sql_engine::catalog::ColumnKind::Number,
+            formula: None,
+        });
+        for row in &mut rows {
+            if let Some(&rank) = sort_ranks.get(&(column, row.id)) {
+                row.cells.insert(synthetic, Cell::Number(rank as f64));
+            }
+        }
+        for key in &mut query.sort {
+            if key.column == column {
+                key.column = synthetic_placement;
+            }
+        }
+    }
+    let catalog = Catalog {
+        scope: None,
+        tables: vec![table],
     };
     let now = chrono::Utc::now();
     let view = DatabaseView {

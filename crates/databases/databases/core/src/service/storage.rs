@@ -213,6 +213,17 @@ where
             .any(|column| projection.columns().contains(column));
         let project_before_query =
             has_projection && query::uses_columns(&entry, &request, projection.columns());
+        let mut sorted_columns = Vec::new();
+        if request.row_ids.is_none() {
+            for key in &request.query.sort {
+                if columns.contains(&key.column)
+                    && projection.sort_columns().contains(&key.column)
+                    && !sorted_columns.contains(&key.column)
+                {
+                    sorted_columns.push(key.column);
+                }
+            }
+        }
         let mut after = None;
         let mut source = Vec::new();
         let mut values = HashMap::new();
@@ -270,7 +281,28 @@ where
                 values.insert(row.id, cells);
             }
         }
-        let ordered = query::rows(&entry, source, &request)?;
+        let sort_ranks = if sorted_columns.is_empty() {
+            HashMap::new()
+        } else {
+            let empty = HashMap::new();
+            let rows_for_sort: Vec<_> = source
+                .iter()
+                .map(|row| {
+                    storage_row(
+                        row.id,
+                        values.get(&row.id).unwrap_or(&empty),
+                        &entry.columns,
+                    )
+                })
+                .collect();
+            projection.check_budget()?;
+            let ranks = projection
+                .sort_ranks(&sorted_columns, &rows_for_sort)
+                .await?;
+            projection.check_budget()?;
+            ranks
+        };
+        let ordered = query::rows(&entry, source, &request, &sorted_columns, &sort_ranks)?;
         let start = match request.after {
             Some(after) => {
                 ordered
