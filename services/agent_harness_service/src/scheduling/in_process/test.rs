@@ -215,6 +215,7 @@ struct RecordedSetEnabled {
 #[derive(Default)]
 struct FakeScheduledActionService {
     hang: Mutex<bool>,
+    call_delay: Mutex<Option<Duration>>,
     create_results: Mutex<VecDeque<Result<SavedAction>>>,
     list_results: Mutex<VecDeque<Result<Vec<ListedAction>>>>,
     get_results: Mutex<VecDeque<Result<ScheduledAction>>>,
@@ -235,6 +236,10 @@ impl FakeScheduledActionService {
     async fn maybe_hang(&self) {
         if *self.hang.lock().unwrap() {
             std::future::pending::<()>().await;
+        }
+        let delay = *self.call_delay.lock().unwrap();
+        if let Some(delay) = delay {
+            tokio::time::sleep(delay).await;
         }
     }
 }
@@ -1013,6 +1018,55 @@ async fn validation_size_and_timeout_guards_match_http_contract() {
         .await
         .unwrap_err()
         .to_string();
+    assert_eq!(
+        err,
+        "Routine request failed. Check ListRoutines before retrying a creation; the write may have succeeded."
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn read_and_update_give_each_phase_its_own_request_budget() {
+    let svc = Arc::new(FakeScheduledActionService::default());
+    let access = Arc::new(FakeAccess::default());
+    let adapter = InProcessRoutineService::new(Arc::clone(&svc), Arc::clone(&access));
+    let user = test_user();
+    let id = Uuid::from_u128(81);
+    access.grant(&user, id, AccessLevel::Edit);
+
+    // 20s per phase = 40s total (> 30s single deadline), matching two 30s HTTP requests.
+    *svc.call_delay.lock().unwrap() = Some(Duration::from_secs(20));
+    svc.get_results
+        .lock()
+        .unwrap()
+        .push_back(Ok(sample_action(Some(id), &user, "Slow read")));
+    svc.history_results.lock().unwrap().push_back(Ok(vec![]));
+    let details = adapter
+        .read(&user, id)
+        .await
+        .expect("two 20s phases fit within per-phase 30s budgets");
+    assert_eq!(details.routine.id, id);
+
+    svc.get_results
+        .lock()
+        .unwrap()
+        .push_back(Ok(sample_action(Some(id), &user, "Slow update")));
+    svc.update_results
+        .lock()
+        .unwrap()
+        .push_back(Ok(sample_action(Some(id), &user, "Slow update")));
+    let updated = adapter
+        .update(&user, id, &sample_agent_config(Uuid::from_u128(1)))
+        .await
+        .expect("two 20s update phases fit within per-phase 30s budgets");
+    assert_eq!(updated.id, id);
+
+    // A single phase exceeding 30s still times out.
+    *svc.call_delay.lock().unwrap() = Some(Duration::from_secs(31));
+    svc.get_results
+        .lock()
+        .unwrap()
+        .push_back(Ok(sample_action(Some(id), &user, "Too slow")));
+    let err = adapter.read(&user, id).await.unwrap_err().to_string();
     assert_eq!(
         err,
         "Routine request failed. Check ListRoutines before retrying a creation; the write may have succeeded."

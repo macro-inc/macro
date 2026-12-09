@@ -177,7 +177,13 @@ where
         self
     }
 
-    async fn run<T>(
+    async fn timed<T>(&self, fut: impl Future<Output = Result<T>>) -> Result<T> {
+        tokio::time::timeout(self.timeout, fut)
+            .await
+            .unwrap_or_else(|_| Err(request_timed_out()))
+    }
+
+    async fn run_span<T>(
         &self,
         operation: &'static str,
         fut: impl Future<Output = Result<T>>,
@@ -185,10 +191,15 @@ where
         // Keep span attributes strictly content-free: no user email, routine
         // name, instructions, task payload, or error text.
         let span = tracing::info_span!("routine", operation);
-        tokio::time::timeout(self.timeout, fut)
-            .instrument(span)
-            .await
-            .unwrap_or_else(|_| Err(request_timed_out()))
+        fut.instrument(span).await
+    }
+
+    async fn run<T>(
+        &self,
+        operation: &'static str,
+        fut: impl Future<Output = Result<T>>,
+    ) -> Result<T> {
+        self.run_span(operation, self.timed(fut)).await
     }
 
     async fn create_inner(
@@ -238,32 +249,45 @@ where
     }
 
     async fn read_inner(&self, user: &MacroUserIdStr<'static>, id: Uuid) -> Result<RoutineDetails> {
-        let receipt = self
-            .access
-            .scheduled_action_receipt::<ViewAccessLevel>(user, id)
-            .await
-            .map_err(map_access_error)?;
-        let action = self
-            .service
-            .get_action(&receipt)
-            .await
-            .map_err(map_service_error)?;
-        let routine = bounded_action_to_info(action)?;
-        let records = self
-            .service
-            .get_execution_records(receipt)
-            .await
-            .map_err(map_service_error)?;
-        let responses: Vec<ExecutionRecordResponse> = records
-            .into_iter()
-            .map(ExecutionRecordResponse::from)
-            .collect();
-        ensure_response_within_limit(&responses)?;
-        let runs = responses
-            .into_iter()
-            .take(MAX_HISTORY_RUNS)
-            .map(|record| serde_json::to_value(record).context("Invalid routine service response"))
-            .collect::<Result<Vec<Value>>>()?;
+        // Each phase mirrors one HTTP request in `RoutineClient::read`, so each
+        // gets its own 30-second deadline.
+        let (receipt, routine) = self
+            .timed(async {
+                let receipt = self
+                    .access
+                    .scheduled_action_receipt::<ViewAccessLevel>(user, id)
+                    .await
+                    .map_err(map_access_error)?;
+                let action = self
+                    .service
+                    .get_action(&receipt)
+                    .await
+                    .map_err(map_service_error)?;
+                let routine = bounded_action_to_info(action)?;
+                Ok((receipt, routine))
+            })
+            .await?;
+        let runs = self
+            .timed(async {
+                let records = self
+                    .service
+                    .get_execution_records(receipt)
+                    .await
+                    .map_err(map_service_error)?;
+                let responses: Vec<ExecutionRecordResponse> = records
+                    .into_iter()
+                    .map(ExecutionRecordResponse::from)
+                    .collect();
+                ensure_response_within_limit(&responses)?;
+                responses
+                    .into_iter()
+                    .take(MAX_HISTORY_RUNS)
+                    .map(|record| {
+                        serde_json::to_value(record).context("Invalid routine service response")
+                    })
+                    .collect::<Result<Vec<Value>>>()
+            })
+            .await?;
         Ok(RoutineDetails { routine, runs })
     }
 
@@ -273,21 +297,26 @@ where
         id: Uuid,
         config: &RoutineConfiguration,
     ) -> Result<RoutineInfo> {
-        // A replacement is built against what is saved: it must not drop what
-        // routine tools cannot state, and it keeps saved apps/flags unless told.
-        let view_receipt = self
-            .access
-            .scheduled_action_receipt::<ViewAccessLevel>(user, id)
-            .await
-            .map_err(map_access_error)?;
+        // Phase 1 mirrors `GET /scheduled-actions/{id}` under its own 30-second
+        // budget: a replacement is built against what is saved so we do not
+        // drop fields routine tools cannot state, and keep saved apps/flags.
         let saved = self
-            .service
-            .get_action(&view_receipt)
-            .await
-            .map_err(map_service_error)?;
-        let saved_response = ScheduledActionResponse::from(saved);
-        ensure_response_within_limit(&saved_response)?;
-        let saved = saved_response.action;
+            .timed(async {
+                let view_receipt = self
+                    .access
+                    .scheduled_action_receipt::<ViewAccessLevel>(user, id)
+                    .await
+                    .map_err(map_access_error)?;
+                let saved = self
+                    .service
+                    .get_action(&view_receipt)
+                    .await
+                    .map_err(map_service_error)?;
+                let saved_response = ScheduledActionResponse::from(saved);
+                ensure_response_within_limit(&saved_response)?;
+                Ok(saved_response.action)
+            })
+            .await?;
         let _ = saved
             .id
             .ok_or_else(|| anyhow::anyhow!("Invalid routine service response"))?;
@@ -295,25 +324,28 @@ where
             serde_json::to_value(&saved.trigger).context("Invalid routine service response")?;
         RoutineConfiguration::from_saved(&saved.name, &saved_trigger, &saved.task)?;
 
-        // Match `RoutineClient::update` + `axum_router::update_action`:
-        // client-side validation runs before the PUT request, and the server's
+        // Phase 2 mirrors `PUT /scheduled-actions/{id}` under its own 30-second
+        // budget: client-side validation runs before the PUT, and the server's
         // `EditAccessLevel` extractor runs before body-limit and JSON parsing.
         let body = configuration_body(config, Utc::now(), Some(&saved.task))?;
-        let edit_receipt = self
-            .access
-            .scheduled_action_receipt::<EditAccessLevel>(user, id)
-            .await
-            .map_err(map_access_error)?;
-        ensure_request_within_limit(&body)?;
-        let input: ActionConfigurationUpdate =
-            serde_json::from_value(body).map_err(|error| invalid_routine(&error.to_string()))?;
+        self.timed(async {
+            let edit_receipt = self
+                .access
+                .scheduled_action_receipt::<EditAccessLevel>(user, id)
+                .await
+                .map_err(map_access_error)?;
+            ensure_request_within_limit(&body)?;
+            let input: ActionConfigurationUpdate = serde_json::from_value(body)
+                .map_err(|error| invalid_routine(&error.to_string()))?;
 
-        let updated = self
-            .service
-            .update_action(edit_receipt, input, Requester::Program)
-            .await
-            .map_err(map_service_error)?;
-        bounded_action_to_info(updated)
+            let updated = self
+                .service
+                .update_action(edit_receipt, input, Requester::Program)
+                .await
+                .map_err(map_service_error)?;
+            bounded_action_to_info(updated)
+        })
+        .await
     }
 
     async fn set_enabled_inner(
@@ -394,7 +426,7 @@ where
     }
 
     async fn read(&self, user: &MacroUserIdStr<'static>, id: Uuid) -> Result<RoutineDetails> {
-        self.run("read", self.read_inner(user, id)).await
+        self.run_span("read", self.read_inner(user, id)).await
     }
 
     async fn update(
@@ -403,7 +435,7 @@ where
         id: Uuid,
         config: &RoutineConfiguration,
     ) -> Result<RoutineInfo> {
-        self.run("update", self.update_inner(user, id, config))
+        self.run_span("update", self.update_inner(user, id, config))
             .await
     }
 
