@@ -3,6 +3,7 @@
 ## Ownership
 
 - Keep item-drag lifecycle in item-drag-sensor.ts: capture the activated pointer, end on primary release, cancel on Escape/blur/lost capture, and clean up even when a subscriber throws. Consume only that drag's release click and retain Alt through drop delivery.
+- Report the pointer of every non-item sensor in `ItemDndProvider` (sidebar section handles) through `sensorMove`: the provider hit-tests the active sensor's coordinates, and a sensor that skips it never finds a drop target.
 - Use SidePanel.Layout's per-host dockedWidth instead of changing shared defaults; PR floating Details remains an anchored popover.
 - Pass PreviewPanel.onReturnToList from the owning list; details never interpret local tab/search history as Back.
 - Give collection details without an existing SplitHeaderScope a pane-owned measured header. MobileHeader.Back prefers an explicit callback, then collection return, then split history; never decode parent search state.

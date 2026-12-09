@@ -123,10 +123,19 @@ function fixture(withPreview = false) {
       clientY: 100,
       button: 0,
     });
-  const hover = (y = 220) =>
-    fireEvent.mouseMove(document, { clientX: 300, clientY: y });
+  // The sensor drops on what is under the release, so release where the
+  // pointer last hovered.
+  let pointerY = 220;
+  const hover = (y = 220) => {
+    pointerY = y;
+    return fireEvent.mouseMove(document, {
+      buttons: 1,
+      clientX: 300,
+      clientY: y,
+    });
+  };
   const release = () =>
-    fireEvent.mouseUp(document, { clientX: 300, clientY: 220 });
+    fireEvent.mouseUp(document, { clientX: 300, clientY: pointerY });
   return {
     move,
     open,
