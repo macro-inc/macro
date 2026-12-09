@@ -136,6 +136,10 @@ const CrmMergeModal = lazyNamed(
   () => import('@app/features/crm/crm-merge-dialog'),
   'CrmMergeModal'
 );
+// Staff devtools: the gate, the window and its tabs load apart from the app.
+const DevtoolsRoot = lazy(
+  () => import('@app/features/devtools/components/DevtoolsRoot')
+);
 
 /** True from the first time `opened` is, so a dialog loads on first open and can animate closed. */
 function hasOpened(opened: () => boolean) {
@@ -218,6 +222,9 @@ export function RootFrame(props: ParentProps) {
         </div>
         <SwipeDownDismissKeyboard />
         <DevStatusBar />
+        <Suspense fallback={null}>
+          <DevtoolsRoot />
+        </Suspense>
       </div>
     </MobileSettingsProvider>
   );

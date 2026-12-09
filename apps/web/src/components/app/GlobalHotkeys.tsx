@@ -10,6 +10,8 @@ import {
   setCreateMenuOpen,
   useCreateCommands,
 } from '@app/features/command/Launcher';
+import { useDevtoolsAllowed } from '@app/features/devtools/primitives/allowed';
+import { setDevtoolsWindow } from '@app/features/devtools/primitives/shell';
 import { openMacroMcpSetupModal } from '@app/features/integrations/mcp-setup/MacroMcpSetupModal';
 import { useAnalytics } from '@app/lib/analytics/analytics-context';
 import { inEnglish, t } from '@app/lib/i18n';
@@ -29,6 +31,7 @@ import { registerHotkey } from '@core/hotkey/hotkeys';
 import { activeScope, setActiveScope } from '@core/hotkey/state';
 import { TOKENS } from '@core/hotkey/tokens';
 import type { ValidHotkey } from '@core/hotkey/types';
+import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { fireAndForget } from '@core/util/fireAndForget';
 import {
   handleFolderSelect,
@@ -220,6 +223,7 @@ export default function GlobalShortcuts() {
 
   const analytics = useAnalytics();
   const undoCtx = useMutationUndoContext();
+  const devtoolsAllowed = useDevtoolsAllowed();
 
   useHotkeyAnalytics();
 
@@ -640,6 +644,19 @@ export default function GlobalShortcuts() {
       runWithInputFocused: true,
     });
   }
+
+  registerHotkey({
+    scopeId: 'global',
+    description: 'Toggle devtools',
+    tags: ['debug', 'dev'],
+    // The window does not show on touch devices.
+    condition: () => devtoolsAllowed() && !isTouchDevice(),
+    keyDownHandler: () => {
+      setDevtoolsWindow('open', (open) => !open);
+      return true;
+    },
+    runWithInputFocused: true,
+  });
 
   registerHotkey({
     scopeId: 'global',
