@@ -4,6 +4,7 @@
  */
 export const entityDirectories: readonly string[] = [
   'agent-sessions',
+  'artifacts',
   'agents',
   'harnesses',
   'api-keys',

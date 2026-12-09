@@ -7,6 +7,7 @@ import { AgentSessionNamespace } from './entities/agent-sessions/namespace';
 import { AgentNamespace } from './entities/agents/namespace';
 import { AiNamespace } from './entities/ai/namespace';
 import { ApiKeyNamespace } from './entities/api-keys/namespace';
+import { ArtifactNamespace } from './entities/artifacts/namespace';
 import { AudioNamespace } from './entities/audio/namespace';
 import { BotsNamespace } from './entities/bots/namespace';
 import { CalendarNamespace } from './entities/calendar/namespace';
@@ -313,6 +314,9 @@ export class Macro<T extends MacroOpts = MacroOpts> {
 
   readonly agentSessions: AgentSessionNamespace;
 
+  /** HTML pages published as Macro items, with their version history. */
+  readonly artifacts: ArtifactNamespace;
+
   readonly ai: AiNamespace;
 
   readonly bots: BotsNamespace;
@@ -443,6 +447,7 @@ export class Macro<T extends MacroOpts = MacroOpts> {
     this.githubPullRequests = new GithubPullRequestNamespace(client);
     this.entityMentions = new EntityMentionNamespace(client);
     this.agentSessions = new AgentSessionNamespace(client);
+    this.artifacts = new ArtifactNamespace(client);
     this.ai = new AiNamespace(client);
     this.bots = new BotsNamespace(client);
     this.calendar = new CalendarNamespace(client);
@@ -592,6 +597,16 @@ export type {
 } from './entities/agents/conversation-defaults';
 export type { CodingAgent } from './entities/agents/namespace';
 export { UserApiKey } from './entities/api-keys/api-key';
+export {
+  Artifact,
+  type ArtifactFile,
+  type ArtifactFiles,
+  type ArtifactPageOptions,
+  type ArtifactPropDeclaration,
+  type ArtifactScene,
+  type ArtifactVersion,
+  type ArtifactVersionSummary,
+} from './entities/artifacts/artifact';
 export { StaticAudio } from './entities/audio/audio';
 export {
   AudioNamespace,

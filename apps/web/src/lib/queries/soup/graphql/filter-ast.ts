@@ -195,7 +195,15 @@ function graphqlExpr<TLiteral>(
 }
 
 /** Applications whose files the Other association leaves out. */
-const NAMED_APPS = ['write', 'pdf', 'md', 'canvas', 'code', 'video'];
+const NAMED_APPS = [
+  'write',
+  'pdf',
+  'md',
+  'canvas',
+  'artifact',
+  'code',
+  'video',
+];
 
 /**
  * A document file association (`assoc:<app>`) as the file types it covers.

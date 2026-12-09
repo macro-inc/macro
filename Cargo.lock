@@ -3284,6 +3284,81 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2ccd462b64c3c72f1be8305905a85d85403d768e8690c9b8bd3b9009a5761679"
 
 [[package]]
+name = "artifacts_core"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "base64 0.22.1",
+ "bot_id",
+ "bytes",
+ "chrono",
+ "entity_access_core",
+ "entity_basic_types",
+ "hex",
+ "hmac 0.12.1",
+ "jsonwebtoken 10.3.0",
+ "lru 0.16.4",
+ "macro_user_id",
+ "model_owner",
+ "permissions_types",
+ "serde",
+ "sha2 0.10.9",
+ "thiserror 2.0.18",
+ "tokio",
+ "tracing",
+ "utoipa",
+ "uuid",
+ "workspace-hack",
+]
+
+[[package]]
+name = "artifacts_inbound"
+version = "0.1.0"
+dependencies = [
+ "artifacts_core",
+ "axum",
+ "base64 0.22.1",
+ "bytes",
+ "chrono",
+ "entity_access_core",
+ "entity_access_inbound",
+ "entity_registry_core",
+ "entity_registry_inbound",
+ "macro_authorization_core",
+ "macro_authorization_inbound",
+ "model_error_response",
+ "model_owner",
+ "permissions_types",
+ "serde",
+ "tokio",
+ "tracing",
+ "utoipa",
+ "uuid",
+ "workspace-hack",
+]
+
+[[package]]
+name = "artifacts_outbound"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "artifacts_core",
+ "aws-sdk-s3",
+ "base64 0.22.1",
+ "bot_id",
+ "bytes",
+ "chrono",
+ "feature_flags_core",
+ "hex",
+ "macro_db_migrator",
+ "macro_user_id",
+ "sqlx",
+ "tracing",
+ "uuid",
+ "workspace-hack",
+]
+
+[[package]]
 name = "as-any"
 version = "0.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -9912,6 +9987,9 @@ dependencies = [
  "ai_usage_outbound",
  "analytics_client",
  "anyhow",
+ "artifacts_core",
+ "artifacts_inbound",
+ "artifacts_outbound",
  "async-graphql",
  "async-graphql-axum",
  "async-trait",

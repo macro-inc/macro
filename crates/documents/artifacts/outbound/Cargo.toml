@@ -1,0 +1,25 @@
+[package]
+edition = "2024"
+name = "artifacts_outbound"
+publish = false
+version = "0.1.0"
+
+[dependencies]
+base64 = { workspace = true }
+hex = { workspace = true }
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
+artifacts_core = { workspace = true }
+anyhow = { workspace = true }
+aws-sdk-s3 = { workspace = true }
+bot_id = { workspace = true }
+bytes = { workspace = true }
+chrono = { workspace = true }
+feature_flags_core = { workspace = true }
+macro_user_id = { workspace = true }
+sqlx = { workspace = true }
+tracing = { workspace = true }
+uuid = { workspace = true }
+
+[dev-dependencies]
+bot_id = { workspace = true, features = ["test-utils"] }
+macro_db_migrator = { workspace = true }

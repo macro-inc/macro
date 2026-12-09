@@ -110,6 +110,7 @@
     {"route":"legacy-content","navigable":true,"segments":["pptx",":"]},
     {"route":"legacy-content","navigable":true,"segments":["psd",":"]},
     {"route":"legacy-content","navigable":true,"segments":["fig",":"]},
+    {"route":"legacy-content","navigable":true,"segments":["artifact",":"]},
     {"route":"legacy-content","navigable":true,"segments":["ai",":"]},
     {"route":"legacy-content","navigable":true,"segments":["write",":"]},
     {"route":"legacy-content","navigable":true,"segments":["csv",":"]},

@@ -5,6 +5,7 @@ pub mod agent_approvals;
 pub mod agent_directory;
 pub mod agent_dm_authorizer;
 pub mod agent_working_branches;
+pub mod artifacts;
 pub mod docx_export;
 pub mod entity_mutation;
 pub mod filed_items;

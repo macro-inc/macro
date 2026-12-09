@@ -486,6 +486,19 @@ describe('mapped field values', () => {
   const filtersOf = (include: Query['include']) =>
     compileGraphqlFilters(queryStateFrom(defineQueryFilters({ include })));
 
+  it('matches artifacts only through their named association', () => {
+    expect(filtersOf({ fileAssoc: ['assoc:artifact'] }).documentFilter).toEqual(
+      {
+        literal: { fileType: 'artifact' },
+      }
+    );
+    const other = JSON.stringify(
+      filtersOf({ fileAssoc: ['assoc:other'] }).documentFilter
+    );
+    expect(other).toContain('"fileType":"png"');
+    expect(other).not.toContain('"fileType":"artifact"');
+  });
+
   it.each([
     [{ subType: ['task'] }, 'documentFilter', { literal: { subType: 'TASK' } }],
     [

@@ -59,6 +59,7 @@ describe('agent route table', () => {
     for (const path of [
       '/drive/md/0190f5a4-0000-7000-8000-000000000001',
       '/md/0190f5a4-0000-7000-8000-000000000001',
+      '/artifact/0190f5a4-0000-7000-8000-000000000001',
       '/channels/0190f5a4-0000-7000-8000-000000000002',
       '/mail/0190f5a4-0000-7000-8000-000000000003',
       '/tasks',
@@ -75,6 +76,7 @@ describe('agent route table', () => {
       '/inbox-link-callback',
       '/mail/new',
       '/settings/api-keys',
+      '/artifact/0190f5a4-0000-7000-8000-000000000001/extra',
       '/settings',
       '/debug/ui',
       '/component/ui',

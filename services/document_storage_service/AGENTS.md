@@ -4,6 +4,7 @@ DSS composes document/item CRUD and cross-entity APIs; domains own policy.
 Soup: `crates/graphql/graphql_soup`. Content: `crates/documents/collab_surface`, `services/sync_service`.
 
 ## Gotchas
+- Dispatch [artifact](../../crates/documents/artifacts/AGENTS.md) hosts before auth and CORS.
 - Clone the dependency repository into request loaders, not new pools; clean
   properties before deletion to preserve subtype metadata on retries.
 - Ordinary Soup reads hit a lagging replica; read-after-write, calendar feed
@@ -32,9 +33,8 @@ Soup: `crates/graphql/graphql_soup`. Content: `crates/documents/collab_surface`,
 - Debug worker stacks are 8 MiB (`src/main.rs`); increase stack size rather
   than boxing futures for room.
 - `connection_gateway`, `delete_document_worker` and `location_check` are
-  default features; disabling one locally hides deployed-only bugs.
-- Dev's primary shares 8 GiB with other services; keep pool limits in
-  `src/db_pools.rs`.
+  default features; keep them enabled locally.
+- Keep dev primary pool limits in `src/db_pools.rs` (8 GiB shared).
 - Folder duplicate/trash/restore/delete run on their own task so a dropped
   request can't stop them partway; realtime nudges follow commits on
   `event_broker_tracker` so shutdown drains them.

@@ -75,6 +75,26 @@ fn pdf_references_grant_comment_up_to_the_sharers_access() {
 }
 
 #[test]
+fn posting_an_artifact_passes_on_the_posters_level_up_to_use() {
+    for (access, expected) in [
+        (None, None),
+        (Some(AccessLevel::View), Some(AccessLevel::View)),
+        (Some(AccessLevel::Comment), Some(AccessLevel::Comment)),
+        (Some(AccessLevel::Edit), Some(AccessLevel::Comment)),
+        (Some(AccessLevel::Owner), Some(AccessLevel::Comment)),
+    ] {
+        assert_eq!(
+            grant_level(
+                ReferencedShareItemType::Document,
+                Some(FileType::Artifact),
+                access
+            ),
+            expected
+        );
+    }
+}
+
+#[test]
 fn other_document_file_types_keep_view_sharing() {
     for file_type in [FileType::Md, FileType::Docx, FileType::Png] {
         assert_eq!(

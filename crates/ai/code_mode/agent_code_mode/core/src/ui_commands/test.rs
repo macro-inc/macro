@@ -456,6 +456,10 @@ fn the_web_apps_table_opens_items_and_keeps_side_effects_closed() {
         Some("legacy-content")
     );
     assert_eq!(
+        route_of("/artifact/0190f5a4-0000-7000-8000-000000000001").as_deref(),
+        Some("legacy-content")
+    );
+    assert_eq!(
         route_of("/drive/md/0190f5a4-0000-7000-8000-000000000001").as_deref(),
         Some("drive-document")
     );
@@ -485,6 +489,8 @@ fn the_web_apps_table_opens_items_and_keeps_side_effects_closed() {
         "/MAIL/New",
         "/meet/join/token",
         "/settings/api-keys",
+        "/artifact/0190f5a4-0000-7000-8000-000000000001/extra",
+        "https://example.test/artifact/0190f5a4-0000-7000-8000-000000000001",
         "/settings",
         "/component/settings",
         "/debug/ui",

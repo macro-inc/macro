@@ -262,6 +262,7 @@ const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
       exportCrmPipelineCsv getBatchCallRecordPreview getCallRecording getCrmPipelineCsv getDatabaseQuery getDocumentMarkdown getInitiativeActivity getInitiativeDescription getSavedViewDefinition readCanvasScene readDesign readIllustratorDocument readPhotoshopDocument readPresentation readSpreadsheet readWordDocument
       getTaskTemplate getProjectTemplate captureProjectTemplate getTimer getTimeSummary exportTime getCrmTrashRemoval
       getPlannedSession
+      getArtifact getArtifactVersion getArtifactVersionFiles
     `,
     listed: `
       eventCatalog listAccountManagers listAgents listBots listBotChannels listBotTokens listOccurrences
@@ -278,6 +279,7 @@ const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
       getCallParticipants getLiveCalls listCrmRecordPipelineEntries listHarnessDirectory listHarnessResidents listSavedViewDefinitions pageInitiatives
       listTaskTemplates listProjectTemplates listTimeEntries listCrmSharedMailboxes listCrmTrash
       listPlannedSessions listTaskPlannedSessions
+      listArtifactVersions
     `,
     searched: `
       searchContacts taskSimilaritySearchHandler passwordsAgentSearch
@@ -304,6 +306,7 @@ const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
       entityMessageCreate createProjectHandler createUserApiKey createWebhook
       createSavedViewDefinition createSpreadsheet createPresentation saveDatabaseQuery startCall
       createTaskTemplate createProjectTemplate applyProjectTemplate passwordsAgentCreate
+      createArtifact publishArtifactVersion
     `,
     edited: `
       passwordsAgentUpdate passwordsAgentSetTotp
@@ -354,7 +357,8 @@ const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
     `,
     uploaded: 'uploadFile externalChatUpload',
     archived: 'trashCrmPipeline',
-    restored: 'revertDeleteDocument revertDeleteProject restoreCrmTrashRecords',
+    restored:
+      'revertDeleteDocument revertDeleteProject restoreCrmTrashRecords restoreArtifactVersion',
     shared: `
       meetingShare toggleShareWithTeam shareCrmPipeline accessRequestsDirect
       shareWithChannel

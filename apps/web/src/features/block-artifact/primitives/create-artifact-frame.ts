@@ -1,0 +1,144 @@
+import { fireAndForget } from '@core/util/fireAndForget';
+import type { ArtifactViewResponse } from '@service-storage/generated/schemas/artifactViewResponse';
+import {
+  type Accessor,
+  createEffect,
+  createSignal,
+  on,
+  onCleanup,
+  untrack,
+} from 'solid-js';
+import {
+  type FrameTheme,
+  frameOrigin,
+  frameSrc,
+  readFrameMessage,
+  renewalDelayMs,
+  themeMessage,
+  tokenMessage,
+} from '../core/frame-message';
+
+export type ArtifactViewFetcher = (
+  documentId: string,
+  version: number | undefined,
+  scene: string | undefined
+) => Promise<ArtifactViewResponse>;
+
+/** The frame document a version opens in, fixed until the version or scene changes. */
+type FrameTarget = { frameUrl: string; version: number };
+
+/**
+ * The frame for one artifact version and scene: loads a content token,
+ * renews it in place before it expires (the page keeps running), and keeps
+ * the frame's theme current. A renewal the server refuses, as for a person
+ * removed from the artifact, ends the frame with an error.
+ */
+export function createArtifactFrame(options: {
+  documentId: Accessor<string>;
+  /** The version to show; the current one when `undefined`. */
+  version: Accessor<number | undefined>;
+  scene: Accessor<string | undefined>;
+  theme: Accessor<FrameTheme>;
+  fetchView: ArtifactViewFetcher;
+}) {
+  const [target, setTarget] = createSignal<FrameTarget>();
+  const [error, setError] = createSignal<unknown>();
+  const [ready, setReady] = createSignal(false);
+  let frameWindow: Window | null = null;
+
+  const post = (message: object) => {
+    const current = target();
+    if (!frameWindow || !current) return;
+    frameWindow.postMessage(message, frameOrigin(current.frameUrl));
+  };
+
+  createEffect(
+    on(
+      [options.documentId, options.version, options.scene],
+      ([id, version, scene]) => {
+        setTarget(undefined);
+        setError(undefined);
+        setReady(false);
+        frameWindow = null;
+
+        let active = true;
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        onCleanup(() => {
+          active = false;
+          clearTimeout(timer);
+        });
+
+        // Renewal names the version the frame shows, not "current": a save
+        // while the page is open must not switch its files under it.
+        const scheduleRenewal = (view: ArtifactViewResponse) => {
+          timer = setTimeout(
+            async () => {
+              try {
+                const renewed = await options.fetchView(
+                  id,
+                  view.version,
+                  scene
+                );
+                if (!active) return;
+                post(tokenMessage(renewed.token));
+                scheduleRenewal(renewed);
+              } catch (cause) {
+                if (active) setError(cause);
+              }
+            },
+            renewalDelayMs(view.expiresAt, Date.now())
+          );
+        };
+
+        const open = async () => {
+          try {
+            const view = await options.fetchView(id, version, scene);
+            if (!active) return;
+            setTarget({ frameUrl: view.frameUrl, version: view.version });
+            scheduleRenewal(view);
+          } catch (cause) {
+            if (active) setError(cause);
+          }
+        };
+        fireAndForget(open(), 'artifact-frame');
+      }
+    )
+  );
+
+  createEffect(
+    on(options.theme, (theme) => post(themeMessage(theme)), { defer: true })
+  );
+
+  const onMessage = (event: MessageEvent) => {
+    const current = target();
+    if (!current) return;
+    const message = readFrameMessage(event, {
+      window: frameWindow,
+      origin: frameOrigin(current.frameUrl),
+    });
+    if (message?.kind === 'ready') setReady(true);
+  };
+  window.addEventListener('message', onMessage);
+  onCleanup(() => window.removeEventListener('message', onMessage));
+
+  return {
+    /** The iframe's `src`, or `undefined` while the token loads. */
+    src: () => {
+      const current = target();
+      // Untracked theme: a theme change is posted, not a reload.
+      return current
+        ? frameSrc(current.frameUrl, untrack(options.theme))
+        : undefined;
+    },
+    /** The version shown. */
+    version: () => target()?.version,
+    loading: () => target() === undefined && error() === undefined,
+    ready,
+    error,
+    /** Call from the iframe's `load`: the frame learns the app's origin. */
+    attach(frame: Window | null) {
+      frameWindow = frame;
+      post(themeMessage(options.theme()));
+    },
+  };
+}

@@ -12,6 +12,7 @@ Photoshop). Layers: [`core`](core/AGENTS.md), [`inbound`](inbound/AGENTS.md), [`
 
 ## Gotchas
 
+- Use [artifact-specific creation](../artifacts/AGENTS.md) for artifacts.
 - Set `DocumentUpdatedMetadata.is_task` from document context; keep old-event fallback.
 - Every statement that writes `"contentState"` also writes `"contentFailure"`
   (NULL unless failed), or the DB check rejects it.

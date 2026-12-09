@@ -5,6 +5,7 @@
 export enum GatewayService {
   AGENT_COGNITION_PUBLIC_HOST = 'AGENT_COGNITION_PUBLIC_HOST',
   AGENT_MCP_PUBLIC_HOST = 'AGENT_MCP_PUBLIC_HOST',
+  ARTIFACT_CONTENT_HOST = 'ARTIFACT_CONTENT_HOST',
   PREVIEW_GATEWAY = 'PREVIEW_GATEWAY',
   DOCUMENT_STORAGE_SERVICE = 'DOCUMENT_STORAGE_SERVICE',
   EVENT_STREAM_SERVICE = 'EVENT_STREAM_SERVICE',
@@ -40,6 +41,9 @@ export const GATEWAY_PRIORITIES: GatewayPriorityMap = {
   // Public host routing must precede path rules: cognition itself has /mcp paths.
   [GatewayService.AGENT_COGNITION_PUBLIC_HOST]: 5,
   [GatewayService.AGENT_MCP_PUBLIC_HOST]: 6,
+  // Every artifact content host goes to the document storage service whatever
+  // its path, ahead of `/dss/*` and every other path rule.
+  [GatewayService.ARTIFACT_CONTENT_HOST]: 7,
   [GatewayService.PREVIEW_GATEWAY]: 150,
   // Before DOCUMENT_STORAGE_SERVICE: it takes /dss/events/* and
   // /dss/webhook/events/stream out of /dss/*.

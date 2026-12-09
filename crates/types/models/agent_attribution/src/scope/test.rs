@@ -445,6 +445,7 @@ fn a_page_that_can_use_deletes_nothing_for_good() {
     for (method, template) in SessionScope::permanent_deletes()
         .iter()
         .chain(SessionScope::team_membership_changes())
+        .chain(SessionScope::artifact_code_changes())
         .chain(SessionScope::sends())
         .chain(ANY_WRITE)
     {
@@ -476,6 +477,14 @@ fn a_page_that_can_use_deletes_nothing_for_good() {
     assert!(SessionScope::NoSend.allows("DELETE", "/auth/team/remove/01a1"));
     assert!(SessionScope::NoSend.allows("DELETE", "/connectors/github/01a1"));
     assert!(SessionScope::NoSend.allows("POST", "/crm/mailbox-removals"));
+    // A page never writes the code another artifact runs; agents do.
+    for path in [
+        "/dss/artifacts/01a1/versions",
+        "/dss/artifacts/01a1/versions/2/restore",
+    ] {
+        assert!(!scope.allows("POST", path), "{path}");
+        assert!(SessionScope::NoSend.allows("POST", path), "{path}");
+    }
     assert!(!scope.allows_sharing());
 }
 

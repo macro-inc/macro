@@ -19,6 +19,7 @@ context and re-exports these modules under their old paths.
 - `src/scope.rs`: session scopes and the requests each allows (see
   `crates/platform/telemetry/agent_correlation/AGENTS.md` for the lists and the tests that
   hold them).
+  Artifact Use still forbids creating, publishing, or restoring artifact code.
 - `src/verb.rs`: closed SDK display-verb vocabulary.
 
 ## Boundaries

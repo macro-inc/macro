@@ -278,6 +278,9 @@ members = [
   "crates/databases/saved_views/outbound",
   "crates/databases/system_properties/core",
   "crates/databases/system_properties/outbound",
+  "crates/documents/artifacts/core",
+  "crates/documents/artifacts/inbound",
+  "crates/documents/artifacts/outbound",
   "crates/documents/collab_surface/core",
   "crates/documents/collab_surface/inbound",
   "crates/documents/collab_surface/outbound",
@@ -1083,6 +1086,9 @@ ai_usage_inbound = { path = "crates/billing/ai_usage/inbound", default-features 
 ai_usage_outbound = { path = "crates/billing/ai_usage/outbound", default-features = false }
 analytics_client = { path = "crates/clients/vendors/analytics_client" }
 anthropic = { path = "crates/clients/vendors/anthropic" }
+artifacts_core = { path = "crates/documents/artifacts/core", default-features = false }
+artifacts_inbound = { path = "crates/documents/artifacts/inbound", default-features = false }
+artifacts_outbound = { path = "crates/documents/artifacts/outbound", default-features = false }
 attachment = { path = "crates/ai/primitives/attachment" }
 attention_feed_core = { path = "crates/search/feeds/attention_feed/core", default-features = false }
 attention_feed_inbound = { path = "crates/search/feeds/attention_feed/inbound", default-features = false }

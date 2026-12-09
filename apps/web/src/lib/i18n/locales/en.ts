@@ -13,6 +13,7 @@ import agentWork from './en/agent-work';
 import aiToolRows from './en/ai-tool-rows';
 import aiUsage from './en/ai-usage';
 import appearance from './en/appearance';
+import artifacts from './en/artifacts';
 import bookingPage from './en/booking-page';
 import calendar from './en/calendar';
 import calendarPrompt from './en/calendar-prompt';
@@ -111,6 +112,7 @@ export default {
   connectorCallback,
   connectorRemoval,
   agentWork,
+  artifacts,
   calendar,
   calendarPrompt,
   calls,

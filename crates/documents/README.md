@@ -11,6 +11,10 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 
 | Crate | What it is |
 | --- | --- |
+| [`artifacts`](artifacts/AGENTS.md) | Artifact publishing, immutable versions, and isolated frames. |
+| [`artifacts/core`](artifacts/core/AGENTS.md) | Publishing, version contracts, tokens, and content policy. |
+| [`artifacts/inbound`](artifacts/inbound/AGENTS.md) | Artifact API and content HTTP routers. |
+| [`artifacts/outbound`](artifacts/outbound/AGENTS.md) | PostgreSQL, document bucket, and rollout adapters. |
 | [`collab_surface`](collab_surface/AGENTS.md) | Part of Documents (and other features that embed collaborative markdown): stable ids for arbitrary collaborative markdown surfaces, each backed by its own Loro CRDT … |
 | [`collab_surface/core`](collab_surface/core/AGENTS.md) (package `collab_surface_core`) | Part of `collab_surface`: the domain: models, ports and services. No I/O. |
 | [`collab_surface/inbound`](collab_surface/inbound/AGENTS.md) (package `collab_surface_inbound`) | Part of `collab_surface`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
