@@ -11,9 +11,11 @@ use chrono::{DateTime, Utc};
 /// Maximum number of explicit company IDs admitted for
 /// [`CrmCompanyHiddenFilter::IncludeHidden`].
 ///
-/// Matches the `OFFSET 0`-fenced `BETWEEN 1 AND 500` PK lookup branch in
-/// `list_companies_for_soup.sql` and `PrimarySoupItemLoader`'s batch limit so
-/// larger saved lists keep the `crm_companies_team_hidden_id_idx` path.
+/// Matches the `<= 500` SQL bound on `$5::bool IS NULL` in both
+/// `list_companies_for_soup.sql` (where `> 500` takes the unfenced
+/// `crm_companies_team_hidden_id_idx` branch) and `list_companies_by_name.sql`
+/// (which keeps its `OFFSET 0` PK fence and coerces `> 500` to `hidden = FALSE`),
+/// as well as `PrimarySoupItemLoader`'s batch limit.
 pub const MAX_EXACT_ID_INCLUDE_HIDDEN: usize = 500;
 
 /// Which archived state (`crm_companies.hidden`) a Soup company listing returns.

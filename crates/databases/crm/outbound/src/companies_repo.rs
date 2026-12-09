@@ -2928,9 +2928,10 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
 
         // Rows arrive contiguous per company with the primary domain first.
         // `$5` (`hidden_param`): `Some(false)` = active only, `Some(true)` =
-        // archived only, `None` = both on explicit-id branches (browse branches
-        // always default `NULL` to `FALSE`). Admin/owner role checks are
-        // enforced upstream in `CrmService::list_companies_for_soup`.
+        // archived only, `None` = both on bounded (`<= 500`) explicit-id
+        // branches (`> 500` and browse branches default `NULL` to `FALSE`).
+        // Admin/owner role checks are enforced upstream in
+        // `CrmService::list_companies_for_soup`.
         let query = sqlx::query_file_as!(
             CompanySoupRow,
             "src/companies_repo/list_companies_for_soup.sql",

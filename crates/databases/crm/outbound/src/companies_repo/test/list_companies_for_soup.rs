@@ -927,15 +927,15 @@ async fn list_for_soup_explicit_ids_preserve_set_semantics_and_visibility(
             .take(request_size)
             .collect::<Vec<_>>();
         for sort in ALL_SORTS {
-            let include_hidden_expected =
-                if request_size > 500 && !matches!(sort, CrmCompanyListSort::Name { .. }) {
-                    // The >500 list_companies_for_soup branch stays active-only
-                    // (`COALESCE($5, FALSE)`) so large saved lists preserve the
-                    // `crm_companies_team_hidden_id_idx` index path.
-                    vec![visible]
-                } else {
-                    vec![visible, hidden]
-                };
+            let include_hidden_expected = if request_size > 500 {
+                // Both `list_companies_for_soup.sql` and `list_companies_by_name.sql`
+                // keep the >500 branch active-only (`COALESCE($5, FALSE)`) so large
+                // saved lists preserve the `crm_companies_team_hidden_id_idx` path
+                // and enforce the `MAX_EXACT_ID_INCLUDE_HIDDEN = 500` bound in SQL.
+                vec![visible]
+            } else {
+                vec![visible, hidden]
+            };
             for (hidden_filter, mut expected) in [
                 (CrmCompanyHiddenFilter::VisibleOnly, vec![visible]),
                 (CrmCompanyHiddenFilter::HiddenOnly, vec![hidden]),
@@ -1288,5 +1288,81 @@ async fn company_logos_follow_the_primary_domain_in_every_list_sort(
         assert_eq!(records.len(), 1);
         assert_eq!(records[0].icon_url, None);
     }
+    Ok(())
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn list_for_soup_explicit_ids_name_sort_pages_archived_companies_with_include_hidden(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    let team = Uuid::now_v7();
+    seed_team(&pool, team, VIEWER).await?;
+
+    let alpha = insert_company_at(&pool, team, "alpha.example.com", ts(1, 0), ts(3, 0)).await?;
+    set_custom_name(&pool, alpha, "Alpha").await?;
+    let bravo = insert_company_at(&pool, team, "bravo.example.com", ts(2, 0), ts(4, 0)).await?;
+    set_custom_name(&pool, bravo, "Bravo").await?;
+    let zulu_archived =
+        insert_company_at(&pool, team, "zulu.example.com", ts(3, 0), ts(5, 0)).await?;
+    set_custom_name(&pool, zulu_archived, "Zulu Archived").await?;
+    sqlx::query!(
+        "UPDATE crm_companies SET hidden = TRUE WHERE id = $1",
+        zulu_archived
+    )
+    .execute(&pool)
+    .await?;
+
+    let repo = CompaniesRepositoryImpl::new(pool);
+    let requested = [alpha, bravo, zulu_archived];
+
+    // Admin exact-ID Name sort: page 1 returns Alpha + Bravo, cursor continuation
+    // returns Zulu Archived on page 2.
+    let page1 = repo
+        .list_companies_for_soup(
+            &team,
+            VIEWER,
+            &requested,
+            CrmCompanyHiddenFilter::IncludeHidden,
+            None,
+            CrmCompanyListSort::Name { ascending: true },
+            None,
+            2,
+        )
+        .await?;
+    assert_eq!(ids(&page1), vec![alpha, bravo]);
+    let cursor = CrmCompanySoupCursor {
+        last_sort_ts: page1[1].company.updated_at,
+        last_id: page1[1].company.id,
+        last_name: page1[1].name.clone(),
+    };
+
+    let page2_admin = repo
+        .list_companies_for_soup(
+            &team,
+            VIEWER,
+            &requested,
+            CrmCompanyHiddenFilter::IncludeHidden,
+            None,
+            CrmCompanyListSort::Name { ascending: true },
+            Some(cursor.clone()),
+            2,
+        )
+        .await?;
+    assert_eq!(ids(&page2_admin), vec![zulu_archived]);
+
+    // Plain member (VisibleOnly) gets empty page 2 past Bravo.
+    let page2_member = repo
+        .list_companies_for_soup(
+            &team,
+            VIEWER,
+            &requested,
+            CrmCompanyHiddenFilter::VisibleOnly,
+            None,
+            CrmCompanyListSort::Name { ascending: true },
+            Some(cursor),
+            2,
+        )
+        .await?;
+    assert!(page2_member.is_empty());
     Ok(())
 }

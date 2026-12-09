@@ -781,18 +781,15 @@ impl SoupRequest<Option<EntityFilterAst>> {
         }
 
         // Exact-ID company lookups (single-company panels such as Properties,
-        // Activity, and Pipelines, plus primary by-id hydration) follow the
-        // single-company REST rule: admins/owners see archived companies while
-        // plain members see only active ones. Browse lists, searches, saved
-        // lists (`hidden: false`), favorites, associations, property filters,
-        // and cursor continuations keep archived companies excluded.
+        // Activity, and Pipelines, primary by-id hydration, and explicit-ID
+        // lists across cursor continuations and Name sorts) follow the
+        // single-company REST rule and `contact_ids_only`: admins/owners see
+        // archived companies while plain members see only active ones. Browse
+        // lists, searches, saved lists (`hidden: false`), favorites,
+        // associations, and property filters keep archived companies excluded.
         let exact_id_lookup = company_filter.is_some_and(company_ids_only)
             && !extract.ids.is_empty()
             && extract.ids.len() <= crm_core::companies_repo::MAX_EXACT_ID_INCLUDE_HIDDEN
-            && matches!(
-                &self.cursor,
-                SoupQuery::Simple(SimpleQueryInner(Query::Sort(_, _)))
-            )
             && filter_ast.is_some_and(|ast| {
                 ast.favorites_only != Some(true)
                     && ast.crm_association.is_none()

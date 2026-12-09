@@ -1271,3 +1271,123 @@ async fn favorites_and_crm_association_clamp_company_id_lookups_to_visible_only(
         ]
     );
 }
+
+#[tokio::test]
+async fn exact_company_id_lists_keep_include_hidden_across_cursor_pages_and_name_sort() {
+    fn balanced_id_or(ids: &[Uuid]) -> Expr<item_filters::ast::crm_company::CrmCompanyLiteral> {
+        match ids {
+            [only] => Expr::val(item_filters::ast::crm_company::CrmCompanyLiteral::Id(*only)),
+            many => {
+                let (left, right) = many.split_at(many.len() / 2);
+                Expr::or(balanced_id_or(left), balanced_id_or(right))
+            }
+        }
+    }
+
+    let ids: Vec<Uuid> = (1..=25).map(|n| Uuid::from_u128(0x7000 + n)).collect();
+    let companies: Vec<CrmCompanyForSoup> = ids
+        .iter()
+        .enumerate()
+        .map(|(idx, &id)| {
+            let mut row = company(
+                id,
+                Some(&format!("Company {:02}", idx + 1)),
+                &format!("company-{:02}.example", idx + 1),
+            );
+            row.company.updated_at =
+                DateTime::from_timestamp(1_700_000_000 - (idx as i64) * 60, 0).unwrap();
+            row.company.hidden = idx == 24;
+            row
+        })
+        .collect();
+
+    let crm = FakeCrm {
+        companies,
+        ..FakeCrm::default()
+    };
+    let mut repo = MockSoupRepo::new();
+    repo.expect_expanded_generic_cursor_soup()
+        .returning(|_| Box::pin(async { Ok(Vec::new()) }));
+    let soup = service_with(repo, ReferencingComms::default(), crm.clone());
+
+    let filters = EntityFilterAst {
+        crm_company_filter: Some(Arc::new(balanced_id_or(&ids))),
+        ..companies_tab()
+    };
+
+    // Page 1 (timestamp sort, limit 20) -> IncludeHidden + next_cursor.
+    let page1 = soup
+        .get_user_soup(
+            SoupRequest {
+                limit: 20,
+                ..request(filters.clone())
+            },
+            Some(crm_team()),
+        )
+        .await
+        .unwrap();
+    let SoupOutput::Simple(page1) = page1 else {
+        panic!("expected simple timestamp page");
+    };
+    assert_eq!(page1.items.len(), 20);
+    let next: CursorWithValAndFilter<String, SimpleSortMethod, EntityFilterAst> =
+        page1.next_cursor.unwrap().decode_json().unwrap();
+
+    // Page 2 (timestamp cursor continuation) -> stays IncludeHidden.
+    let page2_req = SoupRequest {
+        limit: 20,
+        cursor: SoupQuery::Simple(SimpleQueryInner(Query::Cursor(CursorWithValAndFilter {
+            id: Uuid::parse_str(&next.id).unwrap(),
+            limit: next.limit,
+            val: next.val,
+            filter: next.filter,
+        }))),
+        ..request(EntityFilterAst::default())
+    };
+    soup.get_user_soup(page2_req, Some(crm_team()))
+        .await
+        .unwrap();
+
+    // Name sort page 1 (limit 20) -> IncludeHidden + next_cursor.
+    let name_page1 = soup
+        .get_user_soup(
+            SoupRequest {
+                limit: 20,
+                ..name_sorted(filters.clone(), SoupSortDirection::Asc)
+            },
+            Some(crm_team()),
+        )
+        .await
+        .unwrap();
+    let SoupOutput::Property(name_page1) = name_page1 else {
+        panic!("expected property name-sorted page");
+    };
+    assert_eq!(name_page1.items.len(), 20);
+    let name_next: CursorWithValAndFilter<String, DynamicSort, EntityFilterAst> =
+        name_page1.next_cursor.unwrap().decode_json().unwrap();
+
+    // Name sort page 2 (cursor continuation) -> stays IncludeHidden.
+    let name_page2_req = SoupRequest {
+        limit: 20,
+        cursor: SoupQuery::Property(Query::Cursor(CursorWithValAndFilter {
+            id: Uuid::parse_str(&name_next.id).unwrap(),
+            limit: name_next.limit,
+            val: name_next.val,
+            filter: name_next.filter,
+        })),
+        ..name_sorted(EntityFilterAst::default(), SoupSortDirection::Asc)
+    };
+    soup.get_user_soup(name_page2_req, Some(crm_team()))
+        .await
+        .unwrap();
+
+    assert_eq!(
+        *crm.company_hidden_filters.lock().unwrap(),
+        vec![
+            CrmCompanyHiddenFilter::IncludeHidden,
+            CrmCompanyHiddenFilter::IncludeHidden,
+            CrmCompanyHiddenFilter::IncludeHidden,
+            CrmCompanyHiddenFilter::IncludeHidden,
+        ]
+    );
+}

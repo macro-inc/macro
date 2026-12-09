@@ -429,118 +429,128 @@ async fn archived_company_soup_lookup_matches_single_company_role_rules(
     let member_receipt = receipt_for(MEMBER).await?;
 
     for (user, receipt) in [(OWNER, &owner_receipt), (admin, &admin_receipt)] {
-        let exact = service
+        for sort in [
+            CrmCompanyListSort::UpdatedAt,
+            CrmCompanyListSort::Name { ascending: true },
+        ] {
+            let exact = service
+                .list_companies_for_soup(
+                    receipt,
+                    user,
+                    &[archived],
+                    CrmCompanyHiddenFilter::IncludeHidden,
+                    None,
+                    sort,
+                    None,
+                    50,
+                )
+                .await?;
+            assert_eq!(
+                exact.iter().map(|c| c.company.id).collect::<Vec<_>>(),
+                vec![archived],
+                "{user} exact-id IncludeHidden resolves archived company under {sort:?}"
+            );
+
+            let visible_only = service
+                .list_companies_for_soup(
+                    receipt,
+                    user,
+                    &[archived],
+                    CrmCompanyHiddenFilter::VisibleOnly,
+                    None,
+                    sort,
+                    None,
+                    50,
+                )
+                .await?;
+            assert!(
+                visible_only.is_empty(),
+                "{user} VisibleOnly excludes archived company under {sort:?}"
+            );
+
+            let browse = service
+                .list_companies_for_soup(
+                    receipt,
+                    user,
+                    &[],
+                    CrmCompanyHiddenFilter::IncludeHidden,
+                    None,
+                    sort,
+                    None,
+                    50,
+                )
+                .await?;
+            assert_eq!(
+                browse.iter().map(|c| c.company.id).collect::<Vec<_>>(),
+                vec![active],
+                "{user} empty-id IncludeHidden stays active-only under {sort:?}"
+            );
+
+            let archived_tab = service
+                .list_companies_for_soup(
+                    receipt,
+                    user,
+                    &[],
+                    CrmCompanyHiddenFilter::HiddenOnly,
+                    None,
+                    sort,
+                    None,
+                    50,
+                )
+                .await?;
+            assert_eq!(
+                archived_tab
+                    .iter()
+                    .map(|c| c.company.id)
+                    .collect::<Vec<_>>(),
+                vec![archived],
+                "{user} HiddenOnly lists archived company under {sort:?}"
+            );
+        }
+    }
+
+    for sort in [
+        CrmCompanyListSort::UpdatedAt,
+        CrmCompanyListSort::Name { ascending: true },
+    ] {
+        let member_exact_archived = service
             .list_companies_for_soup(
-                receipt,
-                user,
+                &member_receipt,
+                MEMBER,
                 &[archived],
                 CrmCompanyHiddenFilter::IncludeHidden,
                 None,
-                CrmCompanyListSort::UpdatedAt,
-                None,
-                50,
-            )
-            .await?;
-        assert_eq!(
-            exact.iter().map(|c| c.company.id).collect::<Vec<_>>(),
-            vec![archived],
-            "{user} exact-id IncludeHidden resolves archived company"
-        );
-
-        let visible_only = service
-            .list_companies_for_soup(
-                receipt,
-                user,
-                &[archived],
-                CrmCompanyHiddenFilter::VisibleOnly,
-                None,
-                CrmCompanyListSort::UpdatedAt,
+                sort,
                 None,
                 50,
             )
             .await?;
         assert!(
-            visible_only.is_empty(),
-            "{user} VisibleOnly excludes archived company"
+            member_exact_archived.is_empty(),
+            "plain member exact-id IncludeHidden does not expose archived company under {sort:?}"
         );
 
-        let browse = service
+        let member_exact_active = service
             .list_companies_for_soup(
-                receipt,
-                user,
-                &[],
+                &member_receipt,
+                MEMBER,
+                &[active],
                 CrmCompanyHiddenFilter::IncludeHidden,
                 None,
-                CrmCompanyListSort::UpdatedAt,
+                sort,
                 None,
                 50,
             )
             .await?;
         assert_eq!(
-            browse.iter().map(|c| c.company.id).collect::<Vec<_>>(),
-            vec![active],
-            "{user} empty-id IncludeHidden stays active-only"
-        );
-
-        let archived_tab = service
-            .list_companies_for_soup(
-                receipt,
-                user,
-                &[],
-                CrmCompanyHiddenFilter::HiddenOnly,
-                None,
-                CrmCompanyListSort::UpdatedAt,
-                None,
-                50,
-            )
-            .await?;
-        assert_eq!(
-            archived_tab
+            member_exact_active
                 .iter()
                 .map(|c| c.company.id)
                 .collect::<Vec<_>>(),
-            vec![archived],
-            "{user} HiddenOnly lists archived company"
+            vec![active],
+            "plain member exact-id IncludeHidden still sees active company under {sort:?}"
         );
     }
-
-    let member_exact_archived = service
-        .list_companies_for_soup(
-            &member_receipt,
-            MEMBER,
-            &[archived],
-            CrmCompanyHiddenFilter::IncludeHidden,
-            None,
-            CrmCompanyListSort::UpdatedAt,
-            None,
-            50,
-        )
-        .await?;
-    assert!(
-        member_exact_archived.is_empty(),
-        "plain member exact-id IncludeHidden does not expose archived company"
-    );
-
-    let member_exact_active = service
-        .list_companies_for_soup(
-            &member_receipt,
-            MEMBER,
-            &[active],
-            CrmCompanyHiddenFilter::IncludeHidden,
-            None,
-            CrmCompanyListSort::UpdatedAt,
-            None,
-            50,
-        )
-        .await?;
-    assert_eq!(
-        member_exact_active
-            .iter()
-            .map(|c| c.company.id)
-            .collect::<Vec<_>>(),
-        vec![active],
-        "plain member exact-id IncludeHidden still sees active company"
-    );
 
     assert!(matches!(
         service

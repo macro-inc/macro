@@ -298,3 +298,5 @@ async fn a_soup_crm_company_resolves_its_pipeline_entries() {
         vec![(PipelineRecordType::Company, vec![id])]
     );
 }
+
+mod archived_company;

@@ -18,8 +18,10 @@ is `crates/graphql/graphql_soup_filter_input`.
   through entity-access view receipts (also in `src/mutation_thread.rs`), a
   channel by id returns any named channel the viewer can open, joined or not
   (joined-only lists must still filter on `isParticipant`), and a CRM company
-  by id resolves archived companies for team admins/owners through
-  `CrmService::list_companies_for_soup` while lists stay active-only.
+  by id or bounded (`<= 500`) exact-ID list (including cursor continuations and
+  Name sorts) resolves archived companies for team admins/owners through
+  `CrmService::list_companies_for_soup`, while browse, search, saved, favorites,
+  association, property-filtered, and `> 500` lists stay active-only.
 - `channelReads: PRIMARY` admits only bounded channel directory pages
   (`SoupRequest::is_channel_directory_page`) and errors without
   `PrimaryChannelSoup` in request data; never fall back to the replica. Type

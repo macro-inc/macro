@@ -26,7 +26,12 @@ WITH candidates AS (
         ) c
         WHERE cardinality($2::uuid[]) > 0
           AND c.team_id = $1
-          AND ($5::bool IS NULL OR c.hidden = $5::bool)
+          -- Enforce the `<= 500` SQL bound on `$5::bool IS NULL` (matching
+          -- `list_companies_for_soup.sql`) while keeping all explicit-ID
+          -- lookups inside the `OFFSET 0` PK fence so stale stats cannot fall
+          -- back to a full-team scan with per-row linear `id = ANY($2)` checks.
+          AND ((cardinality($2::uuid[]) <= 500 AND $5::bool IS NULL)
+               OR c.hidden = COALESCE($5::bool, FALSE))
           AND ($10::text IS NULL
                OR STRPOS(LOWER(c.custom_name), LOWER($10::text)) > 0
                OR EXISTS (
