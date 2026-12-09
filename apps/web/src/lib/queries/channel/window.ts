@@ -452,13 +452,17 @@ export function useChannelWindow(
   return {
     channels,
     // A record goes once a settled lookup no longer returns its channel.
-    retained: createMemo(() => {
-      const returned = new Set(channels().map((channel) => channel.id));
-      const unavailable = unavailableIds();
-      return retainedRows().filter(
-        (row) => !returned.has(row.id) && !unavailable.has(row.id)
-      );
-    }, [], { equals: arrayEquals }),
+    retained: createMemo(
+      () => {
+        const returned = new Set(channels().map((channel) => channel.id));
+        const unavailable = unavailableIds();
+        return retainedRows().filter(
+          (row) => !returned.has(row.id) && !unavailable.has(row.id)
+        );
+      },
+      [],
+      { equals: arrayEquals }
+    ),
     pendingIds,
     failedIds,
     unavailableIds,

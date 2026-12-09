@@ -448,17 +448,21 @@ function BrowseSection(props: {
   };
 
   const [dragState] = useDragDropContext() ?? [];
-  const keepRows = createMemo(() => {
-    const source = dragState?.active.draggable?.data;
-    return props.section.rows.flatMap((row, index) => {
-      if (row.id === rail.list.focus.key()) return [index];
-      if (row.kind === 'conversation' && row.channel.id === source?.channelId)
-        return [index];
-      if (row.kind === 'favorite' && row.id === source?.favoriteKey)
-        return [index];
-      return [];
-    });
-  }, [], { equals: arrayEquals });
+  const keepRows = createMemo(
+    () => {
+      const source = dragState?.active.draggable?.data;
+      return props.section.rows.flatMap((row, index) => {
+        if (row.id === rail.list.focus.key()) return [index];
+        if (row.kind === 'conversation' && row.channel.id === source?.channelId)
+          return [index];
+        if (row.kind === 'favorite' && row.id === source?.favoriteKey)
+          return [index];
+        return [];
+      });
+    },
+    [],
+    { equals: arrayEquals }
+  );
   // Only the rows on screen have their channels fetched by ID.
   onCleanup(() => {
     rail.reportSectionRange(props.sectionKey, undefined);
@@ -721,15 +725,19 @@ function ExpandedBrowse() {
       scope === `${rail.railId}:favorites`
     );
   };
-  const keepSections = createMemo(() => {
-    if (sidebarDragActive()) return keys().map((_, index) => index);
-    const retained = new Set([
-      rowSections().get(rail.list.focus.key() ?? ''),
-      gestureSection(),
-      pendingScroll()?.section,
-    ]);
-    return keys().flatMap((key, index) => (retained.has(key) ? [index] : []));
-  }, [], { equals: arrayEquals });
+  const keepSections = createMemo(
+    () => {
+      if (sidebarDragActive()) return keys().map((_, index) => index);
+      const retained = new Set([
+        rowSections().get(rail.list.focus.key() ?? ''),
+        gestureSection(),
+        pendingScroll()?.section,
+      ]);
+      return keys().flatMap((key, index) => (retained.has(key) ? [index] : []));
+    },
+    [],
+    { equals: arrayEquals }
+  );
   let releaseFrame: number | undefined;
   const releaseGesture = () => {
     if (releaseFrame !== undefined) cancelAnimationFrame(releaseFrame);

@@ -495,9 +495,7 @@ describe('useChannelWindow', () => {
 
   it('keeps its records, lists and sets while a lookup re-emits equal records', () => {
     const { dispose, result, setEntities } = createRoot((dispose) => {
-      const [entities, setEntities] = createSignal(
-        ids(2).map(channelEntity)
-      );
+      const [entities, setEntities] = createSignal(ids(2).map(channelEntity));
       useSoupItemsQuery.mockImplementation(() => ({
         isEnabled: true,
         isPending: false,

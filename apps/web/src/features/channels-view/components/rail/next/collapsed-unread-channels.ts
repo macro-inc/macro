@@ -2,12 +2,12 @@ import {
   defineQueryFilters,
   soupInputFromQuery,
 } from '@app/features/next-soup/filters/filter-store';
+import { keepEqualItems } from '@core/util/compareUtils';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { type ChannelEntity, isChannelEntity } from '@entity';
 import { registerChannelListNotificationRefresh } from '@queries/channel/by-ids';
 import { queryReadyGate } from '@queries/gate';
 import { useSoupItemsQuery } from '@queries/soup/items';
-import { keepEqualItems } from '@core/util/compareUtils';
 import { type Accessor, createEffect, createMemo, on } from 'solid-js';
 import { channelTypesShownBy } from '../../../core/channel-types';
 

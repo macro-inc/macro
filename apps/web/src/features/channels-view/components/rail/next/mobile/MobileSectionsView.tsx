@@ -69,15 +69,19 @@ export function MobileSectionsView(props: {
   const channelTags = useFeatureFlag(enableChannelTags);
   const shared = useChannelLabelsQuery(undefined, sectionsEnabled);
   const personal = useChannelLabelsQuery('personal', sectionsEnabled);
-  const labels = createMemo(() => {
-    if (!channelTags().enabled) return [];
-    const teamLabels =
-      queryReadyGate(shared) && shared.data?.teamId ? shared.data.labels : [];
-    const personalLabels = queryReadyGate(personal)
-      ? (personal.data?.labels ?? [])
-      : [];
-    return [...teamLabels, ...personalLabels];
-  }, [], { equals: deepEqual });
+  const labels = createMemo(
+    () => {
+      if (!channelTags().enabled) return [];
+      const teamLabels =
+        queryReadyGate(shared) && shared.data?.teamId ? shared.data.labels : [];
+      const personalLabels = queryReadyGate(personal)
+        ? (personal.data?.labels ?? [])
+        : [];
+      return [...teamLabels, ...personalLabels];
+    },
+    [],
+    { equals: deepEqual }
+  );
   const [selection, setSelection] = createSignal<MobileSectionTab>('all');
   const keys = () => mobileSectionTabKeys(labels(), state.sectionOrder);
   const selected = () => resolveMobileSectionTab(selection(), keys());
