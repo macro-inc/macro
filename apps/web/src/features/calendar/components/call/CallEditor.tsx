@@ -165,7 +165,7 @@ export function DesktopCallEditor(props: CallEditorProps & { wide?: boolean }) {
                       variant="row"
                       size="md"
                       class={composerSelectTriggerClasses(
-                        'h-auto min-h-9 flex-col items-start justify-center gap-0 whitespace-normal py-1 text-left focus-visible:outline-none'
+                        'h-auto min-h-9 flex-col items-start justify-center gap-0 whitespace-normal py-1 text-left keyboard:focus-visible:outline-none'
                       )}
                       fullWidth
                       aria-label={label()}

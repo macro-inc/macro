@@ -59,7 +59,7 @@ export function PhoneConversationRow(props: {
     >
       <Button
         appearance="bare"
-        class="flex h-full min-w-0 flex-1 items-center gap-2 p-0 text-left font-normal focus-visible:outline-2 focus-visible:outline-edge-focus"
+        class="flex h-full min-w-0 flex-1 items-center gap-2 p-0 text-left font-normal keyboard:focus-visible:outline-2 keyboard:focus-visible:outline-edge-focus"
         onClick={props.onOpen}
       >
         <PhoneListLeading>

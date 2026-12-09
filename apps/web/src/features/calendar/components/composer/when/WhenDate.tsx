@@ -24,7 +24,7 @@ export function WhenDate(props: {
         : composerFieldButtonClasses)(
         cn(
           props.desktop ? 'w-20' : 'w-27.5',
-          'h-9 focus-visible:outline-none keyboard:focus-visible:ring-0 keyboard:popup-open:ring-0 not-touch:not-data-disabled:hover:bg-control not-touch:not-data-disabled:hover:overlay-button-tertiary-hover keyboard:focus-visible:overlay-button-tertiary-hover aria-invalid:border-failure'
+          'h-9 keyboard:focus-visible:outline-none keyboard:focus-visible:ring-0 keyboard:popup-open:ring-0 not-touch:not-data-disabled:hover:bg-control not-touch:not-data-disabled:hover:overlay-button-tertiary-hover keyboard:focus-visible:overlay-button-tertiary-hover aria-invalid:border-failure'
         )
       )}
       aria-invalid={invalid() || undefined}

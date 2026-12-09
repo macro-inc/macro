@@ -326,7 +326,7 @@ export function MeetingPage(props: {
             <Button
               variant="ghost"
               size="lg"
-              class="mt-6 bg-hover text-ink not-touch:not-disabled:hover:bg-active focus-visible:outline-2 focus-visible:outline-accent"
+              class="mt-6 bg-hover text-ink not-touch:not-disabled:hover:bg-active keyboard:focus-visible:outline-2 keyboard:focus-visible:outline-accent"
               onClick={() => props.onSignIn?.()}
             >
               Sign in
@@ -427,7 +427,7 @@ export function MeetingPage(props: {
                 <Button
                   variant="ghost"
                   size="lg"
-                  class="w-full bg-hover text-ink not-touch:not-disabled:hover:bg-active focus-visible:outline-2 focus-visible:outline-accent"
+                  class="w-full bg-hover text-ink not-touch:not-disabled:hover:bg-active keyboard:focus-visible:outline-2 keyboard:focus-visible:outline-accent"
                   type="submit"
                   disabled={
                     session.joining() ||

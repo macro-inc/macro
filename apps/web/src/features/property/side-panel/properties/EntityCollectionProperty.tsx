@@ -330,7 +330,7 @@ function EntityCollectionPropertyBody(props: {
             variant="ghost"
             size={hasItems() ? 'icon-xs' : 'xs'}
             class={cn(
-              'text-ink-extra-muted not-data-disabled:focus-visible:text-ink',
+              'text-ink-extra-muted keyboard:not-data-disabled:focus-visible:text-ink',
               isDragging() && 'invisible'
             )}
             aria-label={`Add ${props.property.displayName}`}

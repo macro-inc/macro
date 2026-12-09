@@ -271,7 +271,7 @@ export function CalendarCallSummary(props: {
               size="md"
               class={composerSelectTriggerClasses(
                 cn(
-                  'h-auto min-h-9 flex-col items-start justify-center gap-0 whitespace-normal py-1 text-left focus-visible:outline-none',
+                  'h-auto min-h-9 flex-col items-start justify-center gap-0 whitespace-normal py-1 text-left keyboard:focus-visible:outline-none',
                   props.flush && '-ml-2.25 w-[calc(100%+--spacing(2.25))] pl-2'
                 )
               )}

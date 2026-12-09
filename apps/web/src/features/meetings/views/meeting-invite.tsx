@@ -38,7 +38,7 @@ export function MeetingInvite(props: {
               ? `Invite Teammates, ${selectedPeople().length} selected: ${selectedNames()}`
               : 'Invite Teammates'
           }
-          class="w-full bg-hover text-ink [--avatar-group-separator:var(--color-hover)] not-touch:not-disabled:hover:bg-active not-touch:not-disabled:hover:[--avatar-group-separator:var(--color-active)] focus-visible:outline-2 focus-visible:outline-accent"
+          class="w-full bg-hover text-ink [--avatar-group-separator:var(--color-hover)] not-touch:not-disabled:hover:bg-active not-touch:not-disabled:hover:[--avatar-group-separator:var(--color-active)] keyboard:focus-visible:outline-2 keyboard:focus-visible:outline-accent"
         >
           <Show
             when={selectedPeople().length > 0}

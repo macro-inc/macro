@@ -52,7 +52,7 @@ function DockOrderRow(props: {
         size="icon-lg"
         aria-label={`Reorder ${props.view.label}`}
         aria-description={`Position ${props.index + 1} of ${props.count}. Drag, or use the up and down arrow keys.`}
-        class="flex size-14 shrink-0 cursor-grab touch-none data-[touch-pressed]:bg-ink/10 select-none items-center justify-center rounded-2xl text-ink-muted active:cursor-grabbing focus-visible:outline-2 focus-visible:outline-accent [-webkit-touch-callout:none]"
+        class="flex size-14 shrink-0 cursor-grab touch-none data-[touch-pressed]:bg-ink/10 select-none items-center justify-center rounded-2xl text-ink-muted active:cursor-grabbing keyboard:focus-visible:outline-2 keyboard:focus-visible:outline-accent [-webkit-touch-callout:none]"
         onPointerDown={(event) => event.stopPropagation()}
         onContextMenu={(event) => event.preventDefault()}
         onKeyDown={(event) => {

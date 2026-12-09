@@ -122,10 +122,7 @@ function GroupButton<T extends ValidComponent = 'button'>(
       size={local.size ?? group?.size}
       finish={group ? 'flat' : local.finish}
       class={cn(
-        // Gate the inset outline on keyboard modality so focus returning from a
-        // popup's input after a mouse or touch dismiss never leaves a focus box.
-        group &&
-          'self-stretch rounded-none border-0 shadow-none focus-visible:outline-none keyboard:focus-visible:outline-2 keyboard:focus-visible:outline-solid',
+        group && 'self-stretch rounded-none border-0 shadow-none',
         // Ignore hidden tooltip/dropdown markers when picking the outer segments.
         group?.orientation === 'horizontal' &&
           'h-auto touch:min-h-0 [&:nth-child(1_of_:not([hidden],.hidden))]:rounded-l-[inherit] [&:nth-last-child(1_of_:not([hidden],.hidden))]:rounded-r-[inherit]',
