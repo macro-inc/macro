@@ -23,6 +23,7 @@ use chrono::{DateTime, Utc};
 use clap::{Args, Subcommand};
 use rand::rngs::StdRng;
 use rand::{Rng, SeedableRng};
+use url::{Host, Url};
 
 #[cfg(test)]
 mod test;
@@ -30,12 +31,12 @@ mod test;
 use crate::config::{
     GmailForwarderSaKey, GmailTestAccountTokens, GoogleClientId, GoogleClientSecretKey,
 };
+use crate::core::target::{GmailTestAccount, parse_local_webhook_url};
 use crate::entity::email::{FAKE_CONTACTS, SUBJECTS, sample_bodies};
+use crate::inbound::parse_positive_usize;
 
 const GMAIL_BASE: &str = "https://gmail.googleapis.com/gmail/v1/users/me";
 const TOKEN_URL: &str = "https://oauth2.googleapis.com/token";
-/// Hard safety line: this tool only ever touches dedicated test accounts.
-const TEST_DOMAIN: &str = "@macro-test.com";
 
 /// Arguments for the `gmail` entity command.
 #[derive(Debug, Args)]
@@ -65,23 +66,27 @@ pub struct ForwardArgs {
     /// The local email-service webhook to deliver notifications to, through
     /// the instance proxy (e.g. https://localhost:50009/email/gmail/webhook
     /// for `--instance 2634`). Local HTTPS uses `infra/local/certs/ca.pem`.
-    #[arg(long, default_value = "https://localhost:8090/email/gmail/webhook")]
-    target: String,
+    #[arg(
+        long,
+        default_value = "https://localhost:8090/email/gmail/webhook",
+        value_parser = parse_local_webhook_url
+    )]
+    pub target: Url,
     /// The Pub/Sub pull subscription attached to the Gmail watch topic
     #[arg(
         long,
         default_value = "projects/macro-email-testing/subscriptions/gmail-local-watch-sub"
     )]
-    subscription: String,
+    pub subscription: String,
     /// OIDC audience the webhook validates (`GmailClient` hardcodes this)
     #[arg(long, default_value = "macro-gmail-webhook")]
-    webhook_audience: String,
+    pub webhook_audience: String,
     /// Topic to attach the subscription to if it does not exist yet
     #[arg(
         long,
         default_value = "projects/macro-email-testing/topics/gmail-local-watch"
     )]
-    topic: String,
+    pub topic: String,
 }
 
 /// Arguments for `gmail seed`.
@@ -89,25 +94,25 @@ pub struct ForwardArgs {
 pub struct SeedArgs {
     /// Test account to import into (must be @macro-test.com)
     #[arg(long)]
-    account: String,
+    pub account: GmailTestAccount,
     /// Total number of messages to import
     #[arg(long, default_value_t = 10_000)]
-    count: usize,
+    pub count: usize,
     /// RNG seed: same seed + count → same mailbox shape
     #[arg(long, default_value_t = 42)]
-    rng_seed: u64,
+    pub rng_seed: u64,
     /// Imports per second (import costs 25 quota units against a 250
     /// units/sec/user cap, so keep this below 10)
     #[arg(long, default_value_t = 6)]
-    rps: u64,
+    pub rps: u64,
     /// Skip the first N generated messages (resume an interrupted run — the
     /// generation is deterministic, so the remainder picks up exactly where
     /// the previous run stopped)
     #[arg(long, default_value_t = 0)]
-    offset: usize,
+    pub offset: usize,
     /// Concurrent in-flight imports (paced by --rps regardless)
-    #[arg(long, default_value_t = 5)]
-    concurrency: usize,
+    #[arg(long, default_value_t = 5, value_parser = parse_positive_usize)]
+    pub concurrency: usize,
 }
 
 /// Arguments naming just the target account.
@@ -115,10 +120,35 @@ pub struct SeedArgs {
 pub struct AccountArg {
     /// Test account (must be @macro-test.com)
     #[arg(long)]
-    account: String,
+    pub account: GmailTestAccount,
 }
 
 impl GmailArgs {
+    /// Action and target label for interactive confirmation prompts, or `None` for read-only commands.
+    pub fn mutation_prompt(&self) -> Option<(String, String)> {
+        match &self.command {
+            GmailCommand::Seed(args) => Some((
+                format!(
+                    "import {} fixture messages into Gmail test mailbox",
+                    args.count
+                ),
+                args.account.to_string(),
+            )),
+            GmailCommand::Reset(args) => Some((
+                "delete ALL messages in Gmail test mailbox".to_owned(),
+                args.account.to_string(),
+            )),
+            GmailCommand::Forward(args) => Some((
+                format!(
+                    "ensure Pub/Sub subscription {} and forward Gmail notifications",
+                    args.subscription
+                ),
+                args.target.to_string(),
+            )),
+            GmailCommand::Status(_) => None,
+        }
+    }
+
     /// Execute the gmail command. Deliberately does not take the
     /// `SeedCliContext`: this talks only to Google, so it must work without
     /// the local stack (DB) running.
@@ -143,7 +173,7 @@ fn http_client() -> anyhow::Result<reqwest::Client> {
 /// [`http_client`] so public TLS verification is unchanged. Local HTTPS
 /// (the host default, through the reverse proxy) adds the checked-in CA;
 /// rustls does not honor `SSL_CERT_FILE`.
-fn webhook_client(target: &str) -> anyhow::Result<reqwest::Client> {
+fn webhook_client(target: &Url) -> anyhow::Result<reqwest::Client> {
     let mut builder = reqwest::Client::builder().timeout(Duration::from_secs(120));
     if is_local_https(target) {
         let cert = local_proxy_ca().with_context(|| {
@@ -157,12 +187,14 @@ fn webhook_client(target: &str) -> anyhow::Result<reqwest::Client> {
     builder.build().context("building the webhook HTTP client")
 }
 
-fn is_local_https(url: &str) -> bool {
-    url.starts_with("https://localhost:")
-        || url.starts_with("https://localhost/")
-        || url == "https://localhost"
-        || url.starts_with("https://127.0.0.1:")
-        || url.starts_with("https://127.0.0.1/")
+fn is_local_https(url: &Url) -> bool {
+    url.scheme() == "https"
+        && match url.host() {
+            Some(Host::Domain("localhost")) => true,
+            Some(Host::Ipv4(ip)) => ip.is_loopback(),
+            Some(Host::Ipv6(ip)) => ip.is_loopback(),
+            _ => false,
+        }
 }
 
 fn local_proxy_ca() -> Option<reqwest::Certificate> {
@@ -191,13 +223,6 @@ fn local_proxy_ca_paths() -> Vec<PathBuf> {
     paths
 }
 
-fn require_test_account(email: &str) -> anyhow::Result<()> {
-    if !email.ends_with(TEST_DOMAIN) {
-        bail!("refusing to touch {email}: only {TEST_DOMAIN} test accounts are allowed");
-    }
-    Ok(())
-}
-
 /// An authenticated Gmail API client for one test account, with retry,
 /// pacing-agnostic backoff, and automatic access-token refresh. Shareable
 /// across concurrent import tasks (`&self` everywhere; the token refresh is
@@ -212,8 +237,8 @@ struct GmailApi {
 }
 
 impl GmailApi {
-    async fn for_account(account: &str) -> anyhow::Result<Self> {
-        require_test_account(account)?;
+    async fn for_account(account: &GmailTestAccount) -> anyhow::Result<Self> {
+        let account = account.as_str();
         let client_id = GoogleClientId::new()
             .context(
                 "GOOGLE_CLIENT_ID is not set (use `just gmail …` to pull it from Secrets Manager)",
@@ -507,7 +532,7 @@ async fn seed(args: SeedArgs) -> anyhow::Result<()> {
     use futures::StreamExt;
 
     let api = std::sync::Arc::new(GmailApi::for_account(&args.account).await?);
-    let plan = generate_plan(&args.account, args.count, args.rng_seed);
+    let plan = generate_plan(args.account.as_str(), args.count, args.rng_seed);
     let total = plan.len();
     if args.offset >= total {
         bail!("--offset {} is beyond the plan size {total}", args.offset);
@@ -637,12 +662,19 @@ async fn status(args: AccountArg) -> anyhow::Result<()> {
     let profile = api
         .call(reqwest::Method::GET, &format!("{GMAIL_BASE}/profile"), None)
         .await?;
+    let email = profile["emailAddress"].as_str().unwrap_or("?");
+    let messages_total = profile["messagesTotal"].as_u64().unwrap_or(0);
+    let threads_total = profile["threadsTotal"].as_u64().unwrap_or(0);
+    let history_id = profile["historyId"].as_str().unwrap_or("?");
     tracing::info!(
-        email = %profile["emailAddress"].as_str().unwrap_or("?"),
-        messages_total = profile["messagesTotal"].as_u64().unwrap_or(0),
-        threads_total = profile["threadsTotal"].as_u64().unwrap_or(0),
-        history_id = %profile["historyId"].as_str().unwrap_or("?"),
+        %email,
+        messages_total,
+        threads_total,
+        %history_id,
         "mailbox status"
+    );
+    println!(
+        "Gmail mailbox {email}: {messages_total} messages, {threads_total} threads (history_id={history_id})"
     );
     Ok(())
 }
@@ -933,7 +965,7 @@ async fn forward(args: ForwardArgs) -> anyhow::Result<()> {
             });
             let webhook_token = sa.webhook_bearer(&args.webhook_audience).await?.to_string();
             match webhook
-                .post(&args.target)
+                .post(args.target.as_str())
                 .bearer_auth(webhook_token)
                 .json(&envelope)
                 .send()
