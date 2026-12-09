@@ -21,11 +21,21 @@ export function shouldShowScrollToBottomButton(
 type ScrollToBottomOverlayProps = {
   scrollState: Accessor<ThreadListScrollState | undefined>;
   onScrollToBottom: (behavior?: ScrollBehavior) => void;
+  /**
+   * The list's end inset on touch: the button sits 16px above it, level with
+   * the unread pill. Without one it sits 12px above the dock.
+   */
+  bottomInset?: number;
   /** Desktop pill's distance from the top, below a pinned banner. */
   desktopTop?: number;
 };
 
 export function ScrollToBottomOverlay(props: ScrollToBottomOverlayProps) {
+  const bottom = () =>
+    props.bottomInset === undefined
+      ? FloatRegions.hostHeight() + 12
+      : props.bottomInset + 16;
+
   return (
     <Show
       when={shouldShowScrollToBottomButton(
@@ -52,7 +62,7 @@ export function ScrollToBottomOverlay(props: ScrollToBottomOverlayProps) {
           <div
             data-scroll-to-bottom
             class="absolute z-10 right-(--mobile-chrome-gutter)"
-            style={{ bottom: `${FloatRegions.hostHeight() + 12}px` }}
+            style={{ bottom: `${bottom()}px` }}
           >
             <MobileDockIsland>
               <MobileDockButton

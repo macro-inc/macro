@@ -170,6 +170,19 @@ export class Api {
     );
   }
 
+  /**
+   * Keeps time in `zone`, with the prompt to switch on: a page whose device
+   * is in another zone asks "Update your time zone?".
+   */
+  async keepTimeIn(zone: string): Promise<void> {
+    await done(
+      await this.http.put('/calendar/time-zone', {
+        data: { timeZone: zone, askToUpdate: true },
+      }),
+      'set time zone'
+    );
+  }
+
   /** The texts the service holds for the channel's latest page, oldest first. */
   async latestTexts(channelId: string, limit = 50): Promise<string[]> {
     const selection = JSON.stringify({ limit, direction: 'older' });

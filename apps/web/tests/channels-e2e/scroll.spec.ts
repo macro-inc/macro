@@ -1,3 +1,4 @@
+import type { Locator } from '@playwright/test';
 import { ChannelView } from './harness/channel';
 import { arrivesLive, expect, failsSometimes, test } from './harness/fixtures';
 import { historyText } from './harness/history';
@@ -138,4 +139,90 @@ test('SCROLL-04 scrolled up, a message from someone else does not move what is b
 
   await (await view.scrollDownUntilOffered()).click();
   await expect(view.message('arrives below the window')).toBeInViewport();
+});
+
+async function box(locator: Locator) {
+  const found = await locator.boundingBox();
+  if (!found) throw new Error(`${locator} is not on screen`);
+  return found;
+}
+
+// The zone the run's browsers are in, which a person's first page stores as
+// theirs, and another one for the phone below.
+const homeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+const awayZone =
+  homeZone === 'Pacific/Auckland' ? 'America/Lima' : 'Pacific/Auckland';
+
+test.describe('on a phone in another time zone', () => {
+  test.use({
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+    timezoneId: awayZone,
+  });
+
+  // If this fails, on a phone a prompt over the composer, such as Update
+  // your time zone?, covers a channel's latest message or Jump to latest,
+  // and a tap on either lands on the prompt.
+  test('SCROLL-05 on a phone, the latest message and Jump to latest stay clear of a prompt over the composer', async ({
+    page,
+    ada,
+    people,
+  }) => {
+    // Ada keeps the zone her other pages are in, so only this one asks.
+    await ada.keepTimeIn(homeZone);
+    const channel = await ada.createChannel({ members: [people.ben] });
+    await ada.postAll(
+      channel.id,
+      Array.from({ length: 40 }, (_, index) => `filler ${index + 1}`)
+    );
+    const view = new ChannelView(page, channel.id);
+    await view.open();
+
+    const prompt = page.locator('[data-macro-toast]', {
+      hasText: 'Update your time zone?',
+    });
+    const latest = view.message('filler 40');
+    await expect(prompt).toBeVisible({ timeout: 30_000 });
+    await expect(latest).toBeVisible();
+
+    // The channel opens at its latest message; once the prompt settles, the
+    // list ends above it, so that message's bottom edge takes a press.
+    const latestBottomOverPrompt = async () => {
+      const promptBox = await prompt.boundingBox();
+      const latestBox = await latest.boundingBox();
+      if (!promptBox || !latestBox) return Number.POSITIVE_INFINITY;
+      return latestBox.y + latestBox.height - promptBox.y;
+    };
+    await expect.poll(latestBottomOverPrompt).toBeLessThanOrEqual(0);
+    expect(
+      await latest.evaluate((row) => {
+        const edge = row.getBoundingClientRect();
+        return row.contains(
+          document.elementFromPoint(edge.left + edge.width / 2, edge.bottom - 4)
+        );
+      })
+    ).toBe(true);
+
+    // Scrolled back, Jump to latest sits above the prompt and takes a tap.
+    await view.list.evaluate((list) => list.scrollTo({ top: 0 }));
+    const jump = page.getByRole('button', { name: 'Jump to latest' });
+    await expect(jump).toBeVisible();
+    const promptTop = (await box(prompt)).y;
+    const jumpBox = await box(jump);
+    expect(jumpBox.y + jumpBox.height).toBeLessThanOrEqual(promptTop);
+    await jump.tap();
+    await expect(jump).toBeHidden();
+    await expect.poll(latestBottomOverPrompt).toBeLessThanOrEqual(0);
+
+    // Answered, the prompt gives the room back: the latest message moves down.
+    await prompt.getByRole('button', { name: 'Not now' }).tap();
+    await expect(prompt).toHaveCount(0);
+    await expect
+      .poll(async () => {
+        const found = await latest.boundingBox();
+        return found ? found.y + found.height : 0;
+      })
+      .toBeGreaterThan(promptTop);
+  });
 });

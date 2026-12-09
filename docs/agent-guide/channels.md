@@ -1299,6 +1299,9 @@ On touch devices a round **Jump to latest** button sits bottom-right above the
 composer whenever the list is away from the bottom, in either scroll direction;
 tapping it smooth-scrolls to latest and keeps the keyboard open.
 The jump waits for that page to reach the rendered list.
+While a phone prompt such as **Update your time zone?** shows above the
+composer, the list ends above the prompt and the button sits above it, so the
+latest message scrolls clear of the prompt and both take a tap.
 A newer message navigation cancels a pending jump to latest. Scrolling manually
 or choosing another destination also cancels the initial target's delayed fallback.
 A touch tap leaves pending navigation intact; a vertical finger drag cancels it.
