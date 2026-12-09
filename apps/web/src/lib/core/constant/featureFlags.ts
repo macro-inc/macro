@@ -1,4 +1,5 @@
 import { analytics } from '@app/lib/analytics';
+import { z } from 'zod';
 
 /**
  * This constant reflects whether the app is running locally: under the Vite
@@ -44,12 +45,19 @@ type EnvFlagConfig = {
   key?: never;
   env: string;
   default?: boolean;
+  /** As on a remote flag. */
+  overridable?: boolean;
 };
 
 type RemoteFlagConfig = {
   key: string;
   env?: string;
   default?: boolean;
+  /**
+   * `false` makes the flag ignore local overrides. For a flag that a local
+   * override must not open or lock, such as the one that gates devtools.
+   */
+  overridable?: boolean;
 };
 
 /** Compile-time / env-only flag. Read with `isFeatureEnabled`. */
@@ -69,6 +77,53 @@ function envOverride(env: string | undefined): boolean | undefined {
   return env === undefined ? undefined : getFeatureFlagOverride(env);
 }
 
+/** The localStorage key of the local flag overrides, which devtools writes. */
+export const FLAG_OVERRIDES_STORAGE_KEY = 'macro:devtools:flag-overrides';
+
+const flagOverridesSchema = z.record(z.string(), z.boolean());
+
+/**
+ * Reads the local flag overrides from localStorage: a JSON map of flag id to
+ * boolean. Empty when there is none, when the value is malformed, and where
+ * there is no storage (a worker, or a browser that blocks it).
+ */
+export function readStoredFlagOverrides(): Record<string, boolean> {
+  try {
+    const stored = globalThis.localStorage?.getItem(FLAG_OVERRIDES_STORAGE_KEY);
+    if (!stored) return {};
+    const parsed = flagOverridesSchema.safeParse(JSON.parse(stored));
+    return parsed.success ? parsed.data : {};
+  } catch {
+    return {};
+  }
+}
+
+/** One defined flag and what decides it, as devtools lists it. */
+export type FlagEntry = {
+  /** `key` for a remote flag, `env` for an env-only flag. */
+  id: string;
+  kind: 'remote' | 'env';
+  key?: string;
+  env?: string;
+  default: boolean | undefined;
+  /** The `VITE_<env>` value of this build. */
+  envOverride: boolean | undefined;
+  /** The local override this page loaded with. */
+  localOverride: boolean | undefined;
+  /** False when the flag ignores local overrides. */
+  overridable: boolean;
+};
+
+// Read once: the env-only flags export `.enabled` when this module loads, so
+// a later change could reach only some flags. It applies after a reload.
+const loadedOverrides = readStoredFlagOverrides();
+const flagEntries: FlagEntry[] = [];
+
+/** Every flag `defineFlag` has defined, in definition order. */
+export function listFlags(): readonly FlagEntry[] {
+  return flagEntries;
+}
+
 /**
  * Define a feature flag. Pass `key` for PostHog, or `env` (and no `key`)
  * for env-only. `env` is the name after `VITE_`, e.g. `'ENABLE_FOO'`.
@@ -78,22 +133,35 @@ function envOverride(env: string | undefined): boolean | undefined {
  * remote. One that stays off in dev says why in a comment. Omitted, an
  * env-only flag is `false` and a remote flag defers to PostHog.
  *
+ * A local override (set in devtools, kept in localStorage) wins over env and
+ * `default`, unless the flag is `overridable: false`.
+ *
  * Remote: `useFeatureFlag(flag)` or `isFeatureEnabled(flag)`.
  * Env-only: `isFeatureEnabled(flag)` only.
  */
 export function defineFlag(config: RemoteFlagConfig): RemoteFlag;
 export function defineFlag(config: EnvFlagConfig): EnvFlag;
 export function defineFlag(config: RemoteFlagConfig | EnvFlagConfig): Flag {
-  if (config.key !== undefined) {
-    return {
-      key: config.key,
-      override: envOverride(config.env) ?? config.default,
-    };
-  }
-
-  return {
-    enabled: envOverride(config.env) ?? config.default ?? false,
+  const id = config.key !== undefined ? config.key : config.env;
+  const overridable = config.overridable ?? true;
+  const entry: FlagEntry = {
+    id,
+    kind: config.key !== undefined ? 'remote' : 'env',
+    key: config.key,
+    env: config.env,
+    default: config.default,
+    envOverride: envOverride(config.env),
+    localOverride:
+      overridable && Object.hasOwn(loadedOverrides, id)
+        ? loadedOverrides[id]
+        : undefined,
+    overridable,
   };
+  flagEntries.push(entry);
+
+  const decided = entry.localOverride ?? entry.envOverride ?? entry.default;
+  if (config.key !== undefined) return { key: config.key, override: decided };
+  return { enabled: decided ?? false };
 }
 
 /** Opt into the carousel create menu; otherwise use the detailed launcher. */
@@ -109,8 +177,8 @@ export const enableMessageTranslation = defineFlag({
 });
 
 /**
- * Imperative snapshot. Env/`default` override wins. Otherwise PostHog,
- * or `false` if flags have not loaded or the key is unknown.
+ * Imperative snapshot. A local, env or `default` override wins. Otherwise
+ * PostHog, or `false` if flags have not loaded or the key is unknown.
  */
 export function isFeatureEnabled(flag: Flag): boolean {
   if ('key' in flag) {
@@ -725,10 +793,14 @@ export const enableStreamedCacheSync = defineFlag({
   default: onInDev,
 });
 
-/** Independent emergency stop. Any true env/PostHog source wins. */
+/**
+ * Independent emergency stop. Any true env/PostHog source wins, so a local
+ * override could not turn it off: it takes none.
+ */
 export const disableBrowserTursoCache = defineFlag({
   key: 'disable-browser-turso-cache',
   env: 'DISABLE_BROWSER_TURSO_CACHE',
+  overridable: false,
 });
 
 // Env is enable-space; PostHog key is disable-space. Invert at the call site.
@@ -1277,9 +1349,13 @@ export const connectV2 = defineFlag({
  * turns the flag on, the user also needs the admin panel permission. Dev mode
  * and VITE_ENABLE_DEVTOOLS=true (for a preview build) turn devtools on for
  * every user of that build.
+ *
+ * Not overridable: a local override would open devtools without the
+ * permission, or turn it off with no devtools left to turn it back on.
  */
 export const enableDevtools = defineFlag({
   key: 'enable-devtools',
   env: 'ENABLE_DEVTOOLS',
   default: onInDev,
+  overridable: false,
 });

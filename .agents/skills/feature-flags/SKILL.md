@@ -14,7 +14,7 @@ section 5. A flag is never an authorization check.
 |---|---|---|
 | Source of truth | PostHog in deployed envs | `default`, optionally overridden by env |
 | Discriminator | `key` present | no `key` |
-| `env` | optional local override | optional override of `default` |
+| `env` | optional build override | optional override of `default` |
 | `default` | omit / `undefined` to fall through to PostHog | required |
 | Readers | `useFeatureFlag`, `ShowFeatureFlag`, `isFeatureEnabled` | `isFeatureEnabled` only |
 
@@ -58,6 +58,26 @@ export const ENABLE_BAR = defineFlag({
   default: DEV_MODE_ENV,
 }).enabled;
 ```
+
+### Local override and precedence
+
+The first of these that is set decides a flag:
+
+1. the local override, which staff set per flag in the devtools Flags tab;
+2. the build's `VITE_<env>` value;
+3. `default`;
+4. PostHog (remote flags only).
+
+Devtools keeps the overrides in localStorage under
+`macro:devtools:flag-overrides`: a JSON map of flag id (`key`, or `env` for an
+env-only flag) to boolean. `defineFlag` reads it once at page load, so a change
+applies after a reload, and a malformed value is ignored. A worker has no
+localStorage, so a flag read there ignores the override. `listFlags()` returns
+every defined flag with its env value and loaded override.
+
+Every build honours the override for anyone who has the localStorage key.
+`overridable: false` makes a flag ignore it: `enable-devtools` does, because
+its gate takes a forced-on flag as a build that allows everyone.
 
 The PostHog MCP (in the repo's MCP config) can look up existing flags and
 their rollout. Don't create or change a PostHog flag without asking which
