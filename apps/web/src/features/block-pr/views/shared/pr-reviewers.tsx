@@ -49,7 +49,7 @@ function PrReviewerRow(props: {
       onFocusOut={() => setInteraction('focused', false)}
       class={cn(
         'flex min-w-0 items-center gap-2.5 rounded-lg px-2 not-touch:hover:bg-hover focus-visible:bg-hover focus-visible:outline-2 focus-visible:outline-edge-focus',
-        props.density === 'touch' ? 'h-11' : 'h-[30px]'
+        props.density === 'touch' ? 'h-11' : 'h-7.5'
       )}
     >
       <span class="size-5 shrink-0" aria-hidden="true">

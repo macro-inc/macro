@@ -31,7 +31,7 @@ From `apps/web`, run `bun run test src/features/block-pr src/features/changes`
 and `bun run check`; from root, run `just check` and `just check full`.
 Extend existing tests only. Retained browser fixtures cover legacy Markdown and
 sliding Changes; `tests/functional/pr-page-large.spec.ts` covers the tabbed page's
-virtualization on a large pull request (`just test-functional`). If browser checks are delegated,
+virtualization and its details column (`just test-functional`). If browser checks are delegated,
 keep the preview running and report browser/touch and connected traces skipped.
 
 ## Guides

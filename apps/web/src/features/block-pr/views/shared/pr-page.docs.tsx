@@ -368,7 +368,7 @@ function StatusDemo() {
                     >
                       <div class="flex min-h-[36rem] flex-col gap-4 px-6 pb-6">
                         <PrDescription page={page()} />
-                        <div class="grid gap-6 @min-[1224px]/pr-page:grid-cols-[minmax(0,1fr)_360px]">
+                        <div class="grid gap-6 @min-[1224px]/pr-page:grid-cols-[minmax(0,1fr)_--spacing(90)]">
                           <PrMergeBox page={page()} />
                           <PrDetailsColumn
                             page={page()}
@@ -618,7 +618,7 @@ function NoLinesDemo() {
               />
             )}
           >
-            <div class="grid gap-8 px-6 pb-6 @min-[1224px]/pr-page:grid-cols-[minmax(0,1fr)_360px]">
+            <div class="grid gap-8 px-6 pb-6 @min-[1224px]/pr-page:grid-cols-[minmax(0,1fr)_--spacing(90)]">
               <div class="min-w-0">
                 <PrDescription page={page()} />
                 <PrTimeline page={page()} onFile={() => undefined} />
@@ -721,7 +721,7 @@ function PhonePagerDemo() {
           select: usePrTabSelection(),
         });
         return (
-          <div class="relative isolate flex h-[44rem] w-full max-w-[390px] flex-col overflow-hidden bg-panel [--pr-header-inset:4rem]">
+          <div class="relative isolate flex h-[44rem] w-full max-w-97.5 flex-col overflow-hidden bg-panel [--pr-header-inset:4rem]">
             <PrPagePager
               controller={phone}
               page={page()}
@@ -782,7 +782,7 @@ function PhoneGlowDemo() {
           <SamplePreview scenario={scenario} reviewWrites={false}>
             {(page) => (
               <div
-                class="pr-status-tint pr-status-tint--phone relative h-[500px] overflow-hidden rounded-xl bg-panel"
+                class="pr-status-tint pr-status-tint--phone relative h-125 overflow-hidden rounded-xl bg-panel"
                 data-pr-status={prStatusFadeState(page())}
               >
                 <PrStatusFade />

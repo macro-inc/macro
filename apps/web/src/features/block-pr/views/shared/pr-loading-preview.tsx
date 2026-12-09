@@ -24,7 +24,7 @@ export function PrOverviewLoadingPreview() {
         scrollerRef={() => undefined}
         header={
           <div class="flex flex-col gap-4 px-6 pb-3 pt-5 not-touch:@min-[720px]/pr-page:pt-6 not-touch:@min-[1224px]/pr-page:pt-7 not-touch:@min-[1441px]/pr-page:pt-8 touch:px-(--mobile-chrome-gutter) touch:pt-6">
-            <PrHeaderSkeleton metadataClass="not-touch:pl-[34px]" />
+            <PrHeaderSkeleton metadataClass="not-touch:pl-8.5" />
           </div>
         }
         tabs={(scrolled, onScrollToTop) => (
@@ -40,12 +40,12 @@ export function PrOverviewLoadingPreview() {
           fallback={<PrChangesSkeleton contentClass="px-3 pb-6" />}
         >
           <div class="flex min-w-0">
-            <main class="min-w-0 flex-1 px-4 pb-24 not-touch:@min-[720px]/pr-page:pl-[58px] not-touch:@min-[720px]/pr-page:pr-6 touch:px-(--mobile-chrome-gutter) touch:pb-6">
-              <div class="w-full max-w-[680px]">
+            <main class="min-w-0 flex-1 px-4 pb-24 not-touch:@min-[720px]/pr-page:pl-14.5 not-touch:@min-[720px]/pr-page:pr-6 touch:px-(--mobile-chrome-gutter) touch:pb-6">
+              <div class="w-full max-w-170">
                 <PrOverviewSkeleton />
               </div>
             </main>
-            <aside class="hidden w-[360px] shrink-0 not-touch:@min-[1224px]/pr-page:block">
+            <aside class="hidden w-90 shrink-0 not-touch:@min-[1224px]/pr-page:block">
               <PrDetailsSkeleton />
             </aside>
           </div>
@@ -76,7 +76,7 @@ export function PrPhoneLoadingPreview() {
     },
   });
   return (
-    <div class="relative isolate flex h-[44rem] w-full max-w-[390px] flex-col overflow-hidden bg-panel @container/pr-page [--pr-header-inset:4rem]">
+    <div class="relative isolate flex h-[44rem] w-full max-w-97.5 flex-col overflow-hidden bg-panel @container/pr-page [--pr-header-inset:4rem]">
       <PrPagePager
         controller={phone}
         blocked={() => false}

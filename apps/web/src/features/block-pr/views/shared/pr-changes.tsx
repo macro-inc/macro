@@ -421,7 +421,7 @@ export function PrChangesView(props: {
             <div
               ref={setToolbar}
               class={cn(
-                'sticky z-10 flex h-12 shrink-0 items-center gap-2 px-4 touch:px-(--mobile-chrome-gutter) not-touch:@min-[720px]/pr-changes:pl-[58px] not-touch:@min-[720px]/pr-changes:pr-6',
+                'sticky z-10 flex h-12 shrink-0 items-center gap-2 px-4 touch:px-(--mobile-chrome-gutter) not-touch:@min-[720px]/pr-changes:pl-14.5 not-touch:@min-[720px]/pr-changes:pr-6',
                 toolbarStuck() && 'bg-surface'
               )}
               style={{
@@ -491,7 +491,7 @@ export function PrChangesView(props: {
                   </Switch>
                   <Popover.Portal>
                     <Popover.Content
-                      class="menu-surface z-modal flex h-[min(560px,75vh)] w-80 max-w-[90vw] flex-col overflow-hidden rounded-xl"
+                      class="menu-surface z-modal flex h-[min(--spacing(140),75vh)] w-80 max-w-[90vw] flex-col overflow-hidden rounded-xl"
                       aria-label={t('prPage.files')}
                     >
                       <TreeBody />
@@ -706,7 +706,7 @@ export function PrChangesView(props: {
         </div>
         <Show when={docked() && layout.treeOpen()}>
           <aside
-            class="sticky flex w-[360px] shrink-0 flex-col self-start"
+            class="sticky flex w-90 shrink-0 flex-col self-start"
             style={{
               top: 'var(--pr-tabs-offset, var(--pr-tabs-height, 0px))',
               height:

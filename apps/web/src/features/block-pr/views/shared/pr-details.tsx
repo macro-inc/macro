@@ -56,7 +56,7 @@ export function PrListRow(props: {
       aria-busy={props['aria-busy']}
       class={cn(
         'flex min-w-0 items-center gap-2 text-sm',
-        props.density === 'touch' ? 'min-h-11' : 'min-h-[30px]',
+        props.density === 'touch' ? 'min-h-11' : 'min-h-7.5',
         props.class
       )}
     >
@@ -85,7 +85,10 @@ export function PrChecksList(props: {
         each={visible()}
         fallback={
           <Show when={checks().length === 0}>
-            <PrListRow density={props.density}>
+            <PrListRow
+              density={props.density}
+              class={props.spacious ? undefined : 'px-2'}
+            >
               <span class="text-ink-muted">{t('prPage.noChecks')}</span>
             </PrListRow>
           </Show>
@@ -180,7 +183,7 @@ export function PrStackList(props: {
     <div
       class={cn(
         'flex flex-col',
-        props.density === 'touch' ? '-mx-3' : '-mx-[5px]'
+        props.density === 'touch' ? '-mx-3' : '-mx-1.25'
       )}
     >
       <For each={props.page.stack?.items}>
@@ -192,7 +195,7 @@ export function PrStackList(props: {
             aria-busy={navigation.opening() === item.id}
             class={cn(
               'rounded-md text-left not-touch:hover:bg-hover focus-visible:bg-hover focus-visible:outline-2 focus-visible:outline-accent',
-              props.density === 'touch' ? 'p-3' : 'p-[5px]',
+              props.density === 'touch' ? 'p-3' : 'p-1.25',
               item.id === props.page.id && 'bg-hover'
             )}
             onClick={(event) =>

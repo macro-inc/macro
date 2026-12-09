@@ -59,7 +59,7 @@ function LinkedSessionRow(props: {
     );
 
   return (
-    <div class="flex min-h-[30px] touch:min-h-11 min-w-0 items-center gap-2">
+    <div class="flex min-h-7.5 touch:min-h-11 min-w-0 items-center gap-2">
       <Tooltip label={label()} class="min-w-0 flex-1">
         <button
           type="button"

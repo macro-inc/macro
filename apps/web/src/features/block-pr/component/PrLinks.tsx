@@ -192,7 +192,7 @@ function LinkPill(props: {
             </Popover.Trigger>
             <Popover.Portal>
               <Popover.Content
-                class="z-tool-tip w-64 max-w-[calc(100vw-32px)]"
+                class="z-tool-tip w-64 max-w-[calc(100vw-(--spacing(8)))]"
                 {...isolate}
                 onClick={(event: MouseEvent) => event.stopPropagation()}
               >

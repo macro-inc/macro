@@ -22,7 +22,7 @@ export function PrPhoneOverviewPreview() {
           },
         });
         return (
-          <div class="relative isolate flex h-[44rem] w-full max-w-[390px] flex-col overflow-hidden bg-panel @container/pr-page [--pr-header-inset:4rem]">
+          <div class="relative isolate flex h-[44rem] w-full max-w-97.5 flex-col overflow-hidden bg-panel @container/pr-page [--pr-header-inset:4rem]">
             <PrPagePager
               controller={phone}
               page={page()}

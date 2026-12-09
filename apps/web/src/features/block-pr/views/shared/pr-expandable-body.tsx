@@ -33,7 +33,7 @@ export function PrExpandableBody(props: ParentProps<{ class?: string }>) {
           'relative',
           !state.expanded &&
             state.overflowing &&
-            'max-h-(--pr-body-limit) overflow-hidden [mask-image:linear-gradient(black_calc(100%-40px),transparent)]'
+            'max-h-(--pr-body-limit) overflow-hidden [mask-image:linear-gradient(black_calc(100%-(--spacing(10))),transparent)]'
         )}
       >
         <div ref={setContent}>{props.children}</div>

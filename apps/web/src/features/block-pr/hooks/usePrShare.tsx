@@ -76,14 +76,11 @@ function PrShareModal(props: PrShareModalProps) {
         <Dialog.Portal>
           <Dialog.Overlay class="z-modal fixed inset-0 scrim-glass" />
           <div class="z-modal fixed inset-0">
-            <Dialog.Content
-              class="max-w-[calc(100vw-16px)] mt-20 sm:mt-40 mx-auto overflow-y-auto scrollbar-hidden portal-scope isolate flex flex-col gap-2 *:max-h-[75vh]"
-              style={{ width: '800px' }}
-            >
+            <Dialog.Content class="w-200 max-w-[calc(100vw-(--spacing(4)))] mt-20 sm:mt-40 mx-auto overflow-y-auto scrollbar-hidden portal-scope isolate flex flex-col gap-2 *:max-h-[75vh]">
               <Panel
                 depth={2}
                 hideBorder
-                class="elevated-surface rounded-[24px] bg-dialog"
+                class="elevated-surface rounded-3xl bg-dialog"
               >
                 <Panel.Header class="px-4">
                   <Dialog.Title class="flex items-center gap-1.5 min-w-0 overflow-hidden whitespace-nowrap w-full text-sm font-medium">
@@ -108,7 +105,7 @@ function PrShareModal(props: PrShareModalProps) {
               <Panel
                 depth={2}
                 hideBorder
-                class="elevated-surface rounded-[24px] bg-dialog"
+                class="elevated-surface rounded-3xl bg-dialog"
               >
                 <Panel.Body>
                   <div class="flex items-center justify-between p-4 text-sm">

@@ -63,7 +63,7 @@ export function PrLargePreview(props: {
                 class="px-6 pb-24"
                 classList={{ hidden: layout.changesVisible() }}
               >
-                <div class="w-full max-w-[680px]">
+                <div class="w-full max-w-170">
                   <PrDescription page={page()} />
                   <PrTimeline
                     page={page()}
