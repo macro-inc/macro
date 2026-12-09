@@ -35,6 +35,7 @@ import type { CombinedEntity } from './entityUtils';
 import {
   canChooseBlockingTask,
   canChooseDependencyTask,
+  canSuggestUser,
   createEntitySearchConfig,
   getEntityType,
   sortEntitiesWithSelfFirst,
@@ -341,6 +342,77 @@ describe('useQuickAccessEntities', () => {
     const fromNewerService = JSON.parse('"AGENT_SESSION"');
 
     expect(useQuickAccessEntities(() => fromNewerService).items()).toEqual([]);
+  });
+
+  it('defaults to property people mode and forwards recipient mode when requested', () => {
+    createRoot((dispose) => {
+      try {
+        lists.create.mockImplementation(() => ({
+          items: () => [],
+          totalCount: () => 0,
+          isLoading: () => false,
+          isLoadingMore: () => false,
+          error: () => undefined,
+          hasMore: () => false,
+          loadMore: async () => {},
+        }));
+        useQuickAccessEntities(() => 'USER');
+        useQuickAccessEntities(
+          () => 'USER',
+          () => '',
+          () => true,
+          undefined,
+          undefined,
+          undefined,
+          () => 'recipient'
+        );
+        expect(lists.create).toHaveBeenNthCalledWith(
+          1,
+          expect.objectContaining({ peopleMode: 'property' })
+        );
+        expect(lists.create).toHaveBeenNthCalledWith(
+          2,
+          expect.objectContaining({ peopleMode: 'recipient' })
+        );
+      } finally {
+        dispose();
+        lists.create.mockReset();
+      }
+    });
+  });
+});
+
+describe('canSuggestUser', () => {
+  const user = (email: string, name: string): CombinedEntity => ({
+    kind: 'user',
+    id: `macro|${email}`,
+    data: { id: `macro|${email}`, email, name },
+  });
+
+  it('hides unselected automated addresses until their full address is typed', () => {
+    const noreply = user('noreply@example.com', 'No Reply');
+    const notifications = user('notifications@example.com', 'Alerts');
+    const person = user('alice@example.com', 'Alice');
+
+    expect(canSuggestUser(person, false, '')).toBe(true);
+    expect(canSuggestUser(person, false, 'ali')).toBe(true);
+
+    expect(canSuggestUser(noreply, false, '')).toBe(false);
+    expect(canSuggestUser(noreply, false, 'noreply')).toBe(false);
+    expect(canSuggestUser(notifications, false, 'notif')).toBe(false);
+
+    expect(canSuggestUser(noreply, false, 'noreply@example.com')).toBe(true);
+    expect(canSuggestUser(noreply, false, ' NOREPLY@example.com ')).toBe(true);
+    expect(canSuggestUser(noreply, false, 'macro|noreply@example.com')).toBe(
+      true
+    );
+  });
+
+  it('keeps an automated guest shown when already selected', () => {
+    const noreply = user('noreply@example.com', 'No Reply');
+
+    expect(canSuggestUser(noreply, true, '')).toBe(true);
+    expect(canSuggestUser(noreply, true, 'noreply')).toBe(true);
   });
 });
 

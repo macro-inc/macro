@@ -26,6 +26,8 @@ const sources = vi.hoisted(() => ({
   // The cache replays a search already on screen.
   refreshing: false,
   addProject: undefined as ((name: string) => void) | undefined,
+  people: [] as { id: string; name: string; email: string }[],
+  peopleModes: [] as (string | undefined)[],
 }));
 
 function companyEntity(id: string, name: string, domain: string) {
@@ -182,80 +184,115 @@ vi.mock('@core/context/quickAccess', async () => {
   return {
     useQuickAccess: () => ({
       isLoading: () => false,
-      useList: (options: { buckets: string[] }) => ({
-        isLoading: () => sources.refreshing,
-        isSearching: () => false,
-        isLoadingMore: () => false,
-        hasMore: () => false,
-        error: () => undefined,
-        windowKey: () => undefined,
-        loadMore: async () => {},
-        items: () =>
-          options.buckets.includes('crm_company')
-            ? [
-                {
-                  kind: 'entity',
-                  id: 'company-recent',
-                  bucket: 'crm_company',
-                  searchText: 'Initech | initech.example.com',
-                  sortTimestamp: 0,
-                  timestamps: {},
-                  data: companyEntity(
-                    'company-recent',
-                    'Initech',
-                    'initech.example.com'
-                  ),
-                },
-              ]
-            : options.buckets.includes('crm_contact')
-              ? [
-                  contactItem(
-                    'contact-recent',
-                    'Ada Recent',
-                    'ada@example.com'
-                  ),
-                  ...sources.contactCopies,
-                ]
-              : options.buckets.includes('initiative')
+      useList: (options: {
+        buckets: string[];
+        peopleMode?: string;
+        searchTerm?: () => string;
+      }) => {
+        if (options.buckets.includes('person')) {
+          sources.peopleModes.push(options.peopleMode);
+        }
+        return {
+          isLoading: () => sources.refreshing,
+          isSearching: () => false,
+          isLoadingMore: () => false,
+          hasMore: () => false,
+          error: () => undefined,
+          windowKey: () => undefined,
+          loadMore: async () => {},
+          items: () =>
+            options.buckets.includes('person')
+              ? sources.people
+                  .filter((person) => {
+                    const q = (options.searchTerm?.() ?? '')
+                      .trim()
+                      .toLowerCase()
+                      .replace(/^macro\|/, '');
+                    return (
+                      !q ||
+                      person.name.toLowerCase().includes(q) ||
+                      person.email.toLowerCase().includes(q)
+                    );
+                  })
+                  .map((person) => ({
+                    kind: 'user',
+                    id: person.id,
+                    bucket: 'person',
+                    searchText: `${person.name} | ${person.email}`,
+                    sortTimestamp: 0,
+                    timestamps: {},
+                    data: person,
+                  }))
+              : options.buckets.includes('crm_company')
                 ? [
-                    ...laterProjects().map((name) => ({
-                      kind: 'entity',
-                      id: `project-${name}`,
-                      bucket: 'initiative',
-                      searchText: name,
-                      sortTimestamp: 0,
-                      timestamps: {},
-                      data: { type: 'initiative', id: `project-${name}`, name },
-                    })),
                     {
                       kind: 'entity',
-                      id: 'project-launch',
-                      bucket: 'initiative',
-                      searchText: 'Launch plan',
+                      id: 'company-recent',
+                      bucket: 'crm_company',
+                      searchText: 'Initech | initech.example.com',
                       sortTimestamp: 0,
                       timestamps: {},
-                      data: {
-                        type: 'initiative',
-                        id: 'project-launch',
-                        name: 'Launch plan',
-                      },
+                      data: companyEntity(
+                        'company-recent',
+                        'Initech',
+                        'initech.example.com'
+                      ),
                     },
                   ]
-                : options.buckets.includes('task')
+                : options.buckets.includes('crm_contact')
                   ? [
-                      {
-                        kind: 'task',
-                        id: 'task-1',
-                        data: {
-                          type: 'document',
-                          id: 'task-1',
-                          name: 'Ship it',
-                          subType: { type: 'task' },
-                        },
-                      },
+                      contactItem(
+                        'contact-recent',
+                        'Ada Recent',
+                        'ada@example.com'
+                      ),
+                      ...sources.contactCopies,
                     ]
-                  : [],
-      }),
+                  : options.buckets.includes('initiative')
+                    ? [
+                        ...laterProjects().map((name) => ({
+                          kind: 'entity',
+                          id: `project-${name}`,
+                          bucket: 'initiative',
+                          searchText: name,
+                          sortTimestamp: 0,
+                          timestamps: {},
+                          data: {
+                            type: 'initiative',
+                            id: `project-${name}`,
+                            name,
+                          },
+                        })),
+                        {
+                          kind: 'entity',
+                          id: 'project-launch',
+                          bucket: 'initiative',
+                          searchText: 'Launch plan',
+                          sortTimestamp: 0,
+                          timestamps: {},
+                          data: {
+                            type: 'initiative',
+                            id: 'project-launch',
+                            name: 'Launch plan',
+                          },
+                        },
+                      ]
+                    : options.buckets.includes('task')
+                      ? [
+                          {
+                            kind: 'task',
+                            id: 'task-1',
+                            data: {
+                              type: 'document',
+                              id: 'task-1',
+                              name: 'Ship it',
+                              subType: { type: 'task' },
+                            },
+                          },
+                        ]
+                      : [],
+        };
+      },
     }),
   };
 });
@@ -322,6 +359,8 @@ afterEach(() => {
   sources.companyRetries = 0;
   sources.addCompanyPage = undefined;
   sources.refreshing = false;
+  sources.people.length = 0;
+  sources.peopleModes.length = 0;
 });
 
 function renderSelector(
@@ -691,5 +730,135 @@ describe('a selector that can create what it lists', () => {
     expect(screen.getByText('Create project “Roadmap”')).toBeTruthy();
     expect(setSelectedOptions).not.toHaveBeenCalled();
     expect(events).toEqual([]);
+  });
+});
+
+describe('automated address suggestions in user selectors', () => {
+  const people = [
+    {
+      id: 'macro|alice@example.com',
+      name: 'Alice',
+      email: 'alice@example.com',
+    },
+    {
+      id: 'macro|noreply@example.com',
+      name: 'No Reply',
+      email: 'noreply@example.com',
+    },
+    {
+      id: 'macro|notifications@example.com',
+      name: 'Alerts',
+      email: 'notifications@example.com',
+    },
+  ];
+
+  it('hides automated contacts on empty browse and partial search when hideAutomatedAddresses is set, and reveals them on full address', async () => {
+    sources.people.push(...people);
+    render(() => (
+      <PropertyEntitySelector
+        config={{
+          isMultiSelect: true,
+          specificEntityType: 'USER',
+          placeholder: 'Add guests',
+          allowCustomEmail: true,
+          hideAutomatedAddresses: true,
+        }}
+        selectedOptions={() => new Set()}
+        setSelectedOptions={() => {}}
+      />
+    ));
+
+    expect(sources.peopleModes).toEqual(['recipient']);
+    expect(await screen.findByText('Alice')).toBeTruthy();
+    expect(screen.queryByText('No Reply')).toBeNull();
+    expect(screen.queryByText('Alerts')).toBeNull();
+
+    const input = screen.getByPlaceholderText('Add guests');
+    fireEvent.input(input, { target: { value: 'noreply' } });
+    expect(screen.queryByText('No Reply')).toBeNull();
+
+    fireEvent.input(input, { target: { value: 'noreply@example.com' } });
+    expect(await screen.findByText('No Reply')).toBeTruthy();
+    expect(screen.queryByText(/Add noreply@example\.com/)).toBeNull();
+
+    fireEvent.input(input, { target: { value: 'macro|noreply@example.com' } });
+    expect(await screen.findByText('No Reply')).toBeTruthy();
+    expect(screen.queryByText(/Add macro\|/)).toBeNull();
+
+    fireEvent.input(input, { target: { value: 'MACRO|noreply@example.com' } });
+    expect(await screen.findByText('No Reply')).toBeTruthy();
+    expect(screen.queryByText(/Add MACRO\|/i)).toBeNull();
+
+    fireEvent.input(input, { target: { value: 'alice' } });
+    expect(await screen.findByText('Alice')).toBeTruthy();
+  });
+
+  it('allows adding an unlisted automated address when typed in full and hides a selected automated guest once unchecked', async () => {
+    sources.people.push(...people);
+    const existing = {
+      id: 'macro|noreply@example.com',
+      name: 'No Reply',
+      email: 'noreply@example.com',
+    };
+    const [selected, setSelected] = createSignal(new Set([existing.id]));
+    render(() => (
+      <PropertyEntitySelector
+        config={{
+          isMultiSelect: true,
+          specificEntityType: 'USER',
+          placeholder: 'Add guests',
+          additionalUsers: () => [existing],
+          allowCustomEmail: true,
+          hideAutomatedAddresses: true,
+        }}
+        selectedOptions={selected}
+        setSelectedOptions={setSelected}
+      />
+    ));
+
+    expect(await screen.findByText('No Reply')).toBeTruthy();
+    expect(screen.getByText('Alice')).toBeTruthy();
+    expect(screen.queryByText('Alerts')).toBeNull();
+
+    const input = screen.getByPlaceholderText('Add guests');
+    fireEvent.input(input, { target: { value: 'noreply' } });
+    expect(await screen.findByText('No Reply')).toBeTruthy();
+
+    // Unchecking the existing automated guest drops it from suggestions.
+    fireEvent.click(screen.getByText('No Reply'));
+    expect(selected().has(existing.id)).toBe(false);
+    expect(screen.queryByText('No Reply')).toBeNull();
+
+    // Typing an unlisted automated address in full lets it be added cleanly.
+    fireEvent.input(input, { target: { value: 'macro|bounce@example.com' } });
+    const addRow = await screen.findByText(/bounce@example\.com/);
+    expect(screen.queryByText(/macro\|bounce@example\.com/)).toBeNull();
+    fireEvent.click(addRow);
+    expect(selected().has('macro|bounce@example.com')).toBe(true);
+  });
+
+  it('keeps automated contacts listed in ordinary property pickers', async () => {
+    sources.people.push(...people);
+    render(() => (
+      <PropertyEntitySelector
+        config={{
+          isMultiSelect: true,
+          specificEntityType: 'USER',
+          placeholder: 'Filter people',
+        }}
+        selectedOptions={() => new Set()}
+        setSelectedOptions={() => {}}
+      />
+    ));
+
+    expect(sources.peopleModes).toEqual(['property']);
+    expect(await screen.findByText('Alice')).toBeTruthy();
+    expect(screen.getByText('No Reply')).toBeTruthy();
+    expect(screen.getByText('Alerts')).toBeTruthy();
+
+    fireEvent.input(screen.getByPlaceholderText('Filter people'), {
+      target: { value: 'noreply' },
+    });
+    expect(await screen.findByText('No Reply')).toBeTruthy();
   });
 });

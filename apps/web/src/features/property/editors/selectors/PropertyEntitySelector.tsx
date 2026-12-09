@@ -59,6 +59,7 @@ import {
   type CombinedEntity,
   canChooseBlockingTask,
   canChooseDependencyTask,
+  canSuggestUser,
   createEntitySearchConfig,
   createRosterSearch,
   getEntitySearchText,
@@ -183,7 +184,8 @@ export function PropertyEntitySelector(props: EntityInputProps) {
       !(props.config.specificEntityType === 'USER' && props.config.users),
     () => props.config.excludedIds?.() ?? new Set<string>(),
     undefined,
-    () => !!(props.config.requireTaskEdit || props.config.filterClosedTasks)
+    () => !!(props.config.requireTaskEdit || props.config.filterClosedTasks),
+    () => (props.config.hideAutomatedAddresses ? 'recipient' : 'property')
   );
   const isQuickAccessLoading = quickAccess.isLoading;
 
@@ -389,7 +391,9 @@ export function PropertyEntitySelector(props: EntityInputProps) {
 
   const customEmail = createMemo(() => {
     if (!props.config.allowCustomEmail) return undefined;
-    const raw = inputValue().trim();
+    const raw = inputValue()
+      .trim()
+      .replace(/^macro\|/i, '');
     if (!EmailValidator.validate(raw)) return undefined;
     const lower = raw.toLowerCase();
     const alreadyListed = entities().some(
@@ -561,26 +565,44 @@ export function PropertyEntitySelector(props: EntityInputProps) {
   });
 
   // Selected rows stay first without dropping retained, inaccessible references.
-  const canChoose = (entity: CombinedEntity) => {
-    const selected = props.selectedOptions().has(entity.id);
+  const canChoose = (
+    entity: CombinedEntity,
+    selectedIds = props.selectedOptions(),
+    query = inputValue()
+  ) => {
+    const selected = selectedIds.has(entity.id);
     if (
       props.config.requireTaskEdit &&
       !canChooseBlockingTask(entity, selected)
     )
       return false;
-    return (
-      !props.config.filterClosedTasks ||
-      canChooseDependencyTask(
+    if (
+      props.config.filterClosedTasks &&
+      !canChooseDependencyTask(
         entity,
         selected,
         props.config.statusCategories?.()
       )
+    )
+      return false;
+    return (
+      !props.config.hideAutomatedAddresses ||
+      canSuggestUser(entity, selected, query)
     );
   };
-  const selectableEntities = createMemo(() =>
-    filteredEntities().filter(canChoose)
-  );
-  const selectablePool = createMemo(() => entities().filter(canChoose));
+  const selectableEntities = createMemo(() => {
+    const selectedIds = props.selectedOptions();
+    const query = props.config.hideAutomatedAddresses ? inputValue() : '';
+    return filteredEntities().filter((entity) =>
+      canChoose(entity, selectedIds, query)
+    );
+  });
+  // `useSelectedFirst` reads `allItems` only when search is empty, so this
+  // pool never depends on typed search text.
+  const selectablePool = createMemo(() => {
+    const selectedIds = props.selectedOptions();
+    return entities().filter((entity) => canChoose(entity, selectedIds, ''));
+  });
   const sortedEntities = useSelectedFirst({
     items: selectableEntities,
     allItems: selectablePool,

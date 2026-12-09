@@ -2508,6 +2508,17 @@ describe('personal people windows', () => {
     expect(command()).toMatchObject({ mode: 'command' });
     expect(command().listPriority).toBeUndefined();
   });
+
+  it('forwards recipient mode to the people window', () => {
+    mocks.personPolicies = [];
+    setup((source) => [
+      source.useList({ buckets: ['person'], peopleMode: 'recipient' }),
+      source.useList({ buckets: ['person'], peopleMode: 'property' }),
+    ]);
+    const [recipient, property] = mocks.personPolicies;
+    expect(recipient()).toMatchObject({ mode: 'recipient' });
+    expect(property()).toMatchObject({ mode: 'property' });
+  });
 });
 
 describe('CRM contacts', () => {

@@ -1,4 +1,4 @@
-import { isAutomatedAddress } from '@core/user/automated-address';
+import { isSuggestedAddress } from '@core/user/automated-address';
 import {
   type CombinedRecipientItem,
   recipientEntityMapper,
@@ -67,12 +67,7 @@ export function createContactRecipientSource(
   const listable = (user: Pick<IUser, 'id' | 'email'>) =>
     !exclusions.ids().has(user.id) &&
     !isSecondaryInbox(user.id) &&
-    (!isAutomatedAddress(user.email) ||
-      input
-        .search()
-        .trim()
-        .replace(/^macro\|/, '')
-        .toLowerCase() === user.email.toLowerCase());
+    isSuggestedAddress(user.email, input.search());
   let shownFor: string | undefined;
   return {
     items: createMemo<CombinedRecipientItem<'user'>[]>((shown) => {

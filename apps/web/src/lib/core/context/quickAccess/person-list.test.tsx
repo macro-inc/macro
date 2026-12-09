@@ -22,7 +22,10 @@ vi.mock('@service-storage/graphql-contacts', () => ({
   fetchContactReferencePage: vi.fn(),
   fetchContactDirectoryByIds: vi.fn(),
 }));
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
 
 it('lists further property pages below the first, forwards queries, and retains no query/name history', async () => {
   vi.useFakeTimers();
@@ -618,3 +621,232 @@ it('keeps the order of a server page read for a late cache only when the page ra
   await vi.runOnlyPendingTimersAsync();
   client.clear();
 });
+
+it('hides automated contacts in recipient mode until their full address is typed while keeping them in property mode', async () => {
+  vi.useFakeTimers();
+  const viewer = 'macro|viewer@example.com';
+  const contacts = [
+    {
+      __typename: 'GraphqlContact' as const,
+      id: 'contact-alice',
+      userId: 'macro|alice@example.com',
+      email: 'alice@example.com',
+      name: 'Alice',
+    },
+    {
+      __typename: 'GraphqlContact' as const,
+      id: 'contact-noreply',
+      userId: 'macro|noreply@example.com',
+      email: 'noreply@example.com',
+      name: 'No Reply',
+    },
+    {
+      __typename: 'GraphqlContact' as const,
+      id: 'contact-notifications',
+      userId: 'macro|notifications@example.com',
+      email: 'notifications@example.com',
+      name: 'Alerts',
+    },
+  ];
+  vi.mocked(fetchContactDirectoryPage).mockImplementation(async (args) => {
+    const q = (args.search ?? '').trim().toLowerCase();
+    return {
+      user: {
+        id: viewer,
+        contacts: {
+          nodes: contacts.filter(
+            (contact) =>
+              !q ||
+              contact.email.toLowerCase().includes(q) ||
+              contact.name.toLowerCase().includes(q)
+          ),
+          nextCursor: null,
+        },
+      },
+    };
+  });
+  vi.mocked(fetchContactReferencePage).mockResolvedValue({
+    user: { id: viewer, contacts: { nodes: [], nextCursor: null } },
+  });
+  vi.mocked(fetchContactDirectoryByIds).mockImplementation(async (ids) => ({
+    user: {
+      id: viewer,
+      contactsByUserIds: contacts.filter((contact) =>
+        ids.includes(contact.userId)
+      ),
+    },
+  }));
+
+  const client = new QueryClient();
+  const [query, setQuery] = createSignal('');
+  let recipientList: ReturnType<typeof createPersonList> | undefined;
+  let propertyList: ReturnType<typeof createPersonList> | undefined;
+  function Harness() {
+    recipientList = createPersonList({
+      scope: () => ({ userId: viewer }),
+      search: query,
+      enabled: () => true,
+      policy: () => ({ mode: 'recipient', excluded: [] }),
+      activity: () => new Map(),
+      conversation: () => undefined,
+      excluded: () => false,
+    });
+    propertyList = createPersonList({
+      scope: () => ({ userId: viewer }),
+      search: query,
+      enabled: () => true,
+      policy: () => ({ mode: 'property', excluded: [] }),
+      activity: () => new Map(),
+      conversation: () => undefined,
+      excluded: () => false,
+    });
+    return null;
+  }
+  const mounted = render(() => (
+    <QueryClientProvider client={client}>
+      <Harness />
+    </QueryClientProvider>
+  ));
+  const recipientEmails = () =>
+    recipientList?.items().map((item) => item.data.email);
+  const propertyEmails = () =>
+    propertyList?.items().map((item) => item.data.email);
+
+  // Empty browse hides automated mailboxes in recipient mode but lists them in property mode.
+  await vi.advanceTimersByTimeAsync(200);
+  expect(recipientEmails()).toEqual(['alice@example.com']);
+  expect(propertyEmails()).toEqual([
+    'alice@example.com',
+    'noreply@example.com',
+    'notifications@example.com',
+  ]);
+
+  // Partial query hides automated mailboxes in recipient mode and debounces for 200ms.
+  const readsBeforePartial = vi.mocked(fetchContactDirectoryPage).mock.calls
+    .length;
+  setQuery('noreply');
+  await vi.advanceTimersByTimeAsync(100);
+  expect(vi.mocked(fetchContactDirectoryPage).mock.calls.length).toBe(
+    readsBeforePartial
+  );
+  await vi.advanceTimersByTimeAsync(100);
+  expect(recipientEmails()).toEqual([]);
+  expect(propertyEmails()).toEqual(['noreply@example.com']);
+
+  // Typing the full address reveals the automated contact in recipient mode.
+  setQuery('NOREPLY@example.com');
+  await vi.advanceTimersByTimeAsync(200);
+  expect(recipientEmails()).toEqual(['noreply@example.com']);
+
+  // Backspacing to a partial address immediately hides it while the next read is pending.
+  setQuery('noreply@example.c');
+  expect(recipientEmails()).toEqual([]);
+  await vi.advanceTimersByTimeAsync(200);
+  expect(recipientEmails()).toEqual([]);
+
+  // Ordinary contacts remain unaffected.
+  setQuery('alice');
+  await vi.advanceTimersByTimeAsync(200);
+  expect(recipientEmails()).toEqual(['alice@example.com']);
+
+  mounted.unmount();
+  await vi.runOnlyPendingTimersAsync();
+  client.clear();
+});
+
+it.each([200, 400])(
+  'keeps recipient-mode person window bounded and ignores unrelated cache writes at %i contacts',
+  async (totalContacts) => {
+    vi.useFakeTimers();
+    const viewer = 'macro|viewer@example.com';
+    let changed: CacheChangeListener | undefined;
+    const directory = Array.from({ length: totalContacts }, (_, index) => ({
+      recordKey: `GraphqlContact:p-${index}`,
+      userId: `macro|person-${index}@example.com`,
+      email: `person-${index}@example.com`,
+      name: `Person ${index}`,
+      lastInteractionMs: totalContacts - index,
+      matchRank: 2,
+      score: 1,
+      timestampMs: totalContacts - index,
+    }));
+    const search = vi
+      .fn<PeopleCache['search']>()
+      .mockImplementation(async (request) => ({
+        kind: 'page',
+        policyVersion: 8,
+        people: directory.slice(0, request.limit),
+        truncated: directory.length > request.limit,
+        nextCursor: directory.length > request.limit ? 'page-2' : null,
+      }));
+    const host = {
+      ...createNoopCacheHost(),
+      disabled: false,
+      currentStorageGeneration: async () =>
+        '00000000-0000-4000-8000-000000000001',
+      readQuery: async () => ({
+        kind: 'hit' as const,
+        data: { user: { id: viewer } },
+      }),
+      onCacheChanged: (callback: CacheChangeListener) => {
+        changed = callback;
+        return () => {};
+      },
+      people: {
+        ...unsupportedContactSync,
+        readSql: vi
+          .fn<PeopleCache['readSql']>()
+          .mockResolvedValue({ kind: 'unsupported' }),
+        resolveReferences: vi.fn<PeopleCache['resolveReferences']>(),
+        search,
+        context: vi.fn<PeopleCache['context']>(),
+        update: vi.fn<PeopleCache['update']>(),
+      },
+    };
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+    const client = new QueryClient();
+    let list: ReturnType<typeof createPersonList> | undefined;
+    function Harness() {
+      list = createPersonList({
+        scope: () => ({ userId: viewer, host }),
+        search: () => '',
+        enabled: () => true,
+        policy: () => ({ mode: 'recipient', excluded: [] }),
+        activity: () => new Map(),
+        conversation: () => undefined,
+        excluded: () => false,
+      });
+      return null;
+    }
+    const mounted = render(() => (
+      <QueryClientProvider client={client}>
+        <Harness />
+      </QueryClientProvider>
+    ));
+    try {
+      await vi.advanceTimersByTimeAsync(200);
+      expect(search).toHaveBeenCalledTimes(1);
+      expect(search).toHaveBeenLastCalledWith(
+        expect.objectContaining({ mode: 'recipient', limit: 50 })
+      );
+      expect(list?.items()).toHaveLength(50);
+
+      // An unrelated bucket write causes 0 re-reads.
+      changed?.(parseCacheRevision('2'), {
+        searchChangedBuckets: ['document'],
+      });
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(search).toHaveBeenCalledTimes(1);
+
+      // A person cache write re-reads one bounded page.
+      changed?.(parseCacheRevision('3'), { searchChangedBuckets: ['person'] });
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(search).toHaveBeenCalledTimes(2);
+      expect(list?.items()).toHaveLength(50);
+    } finally {
+      mounted.unmount();
+      await vi.runOnlyPendingTimersAsync();
+      client.clear();
+    }
+  }
+);

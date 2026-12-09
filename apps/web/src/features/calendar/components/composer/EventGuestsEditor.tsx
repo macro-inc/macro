@@ -107,6 +107,7 @@ export function EventGuestPicker(props: {
   const excludedIds = createMemo(
     (): ReadonlySet<string> => new Set((props.excluded ?? []).map(guestKey))
   );
+  const selectedIds = createMemo(() => new Set(props.selected.map(guestKey)));
   let picked: SelectedEventEditorGuest | undefined;
 
   return (
@@ -120,11 +121,12 @@ export function EventGuestPicker(props: {
         additionalUsers: users,
         excludedIds,
         allowCustomEmail: true,
+        hideAutomatedAddresses: true,
         // Every row shows the app's menu checkbox, as the filter menus do.
         visibleCheckboxes: true,
         fillHeight: props.fillHeight,
       }}
-      selectedOptions={() => new Set(props.selected.map(guestKey))}
+      selectedOptions={selectedIds}
       onUserSelected={(user, custom) => {
         picked = custom
           ? recipientEntityMapper('custom')({
