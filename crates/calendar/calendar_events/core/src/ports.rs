@@ -1049,8 +1049,10 @@ pub trait CalendarRepository: Send + Sync + 'static {
         event_ids: &[Uuid],
     ) -> impl Future<Output = Result<Vec<EventCopy>, Report>> + Send;
 
-    /// Every connected inbox the requester owns
-    /// (`email_links.macro_id = requester`). Raw and unnormalized;
+    /// Every connected inbox the requester owns directly
+    /// (`email_links.macro_id = requester`) or has linked under their main
+    /// account (`macro_user_links.primary_macro_id = requester`), tagged with
+    /// [`super::models::InboxOwnership`]. Raw and unnormalized;
     /// [`ActorInboxes::from_owned`] is the single normalization point.
     fn owned_inboxes(
         &self,

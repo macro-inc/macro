@@ -175,8 +175,40 @@ impl ViewerCapabilities {
                     .iter()
                     .any(|attendee| attendee.is_organizer && inbox.matches(&attendee.email))
         });
+        let is_linked = inbox.is_some_and(|inbox| !inbox.is_own());
+        let is_google = inbox.is_some_and(|inbox| inbox.provider == CalendarProvider::Google);
+        if is_linked {
+            if !is_organizer && access.attendees.is_empty() {
+                return Self {
+                    edit_details: true,
+                    invite_guests: true,
+                    remove_guests: true,
+                    set_guest_policy: false,
+                    rsvp: false,
+                    organize: true,
+                };
+            }
+            let has_other_guests = inbox.is_some_and(|inbox| {
+                access
+                    .attendees
+                    .iter()
+                    .any(|attendee| !inbox.matches(&attendee.email))
+            });
+            let rsvp = if is_organizer {
+                is_guest && has_other_guests && is_google
+            } else {
+                is_guest
+            };
+            let edit_details =
+                is_organizer || (is_guest && is_google && access.guest_policy.can_modify);
+
+            return Self {
+                edit_details,
+                rsvp,
+                ..Self::NONE
+            };
+        }
         if is_organizer || access.attendees.is_empty() {
-            let is_google = inbox.is_some_and(|inbox| inbox.provider == CalendarProvider::Google);
             let has_other_guests = inbox.is_some_and(|inbox| {
                 access
                     .attendees
@@ -214,8 +246,15 @@ impl ViewerCapabilities {
             return Self::NONE;
         }
         let has_self = attendees.iter().any(|attendee| attendee.is_self);
+        let has_other_guests = attendees.iter().any(|attendee| !attendee.is_self);
+        let self_is_organizer = self.organize
+            || attendees
+                .iter()
+                .any(|attendee| attendee.is_self && attendee.is_organizer);
         let rsvp = if self.organize {
-            self.set_guest_policy && has_self && attendees.iter().any(|attendee| !attendee.is_self)
+            self.set_guest_policy && has_self && has_other_guests
+        } else if self_is_organizer {
+            self.rsvp && has_self && has_other_guests
         } else {
             self.rsvp && has_self
         };

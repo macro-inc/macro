@@ -209,7 +209,7 @@ pub trait CalendarChangeRepository: Send + Sync + 'static {
         calendar_ids: &[Uuid],
     ) -> impl Future<Output = Result<Vec<VisibleCalendar>, Report>> + Send;
 
-    /// Every connected inbox the viewer owns.
+    /// Every connected inbox the viewer owns or has linked.
     fn owned_inboxes(
         &self,
         viewer: &str,

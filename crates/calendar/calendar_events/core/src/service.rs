@@ -160,7 +160,8 @@ where
         let calendars = CalendarLabels::from_calendars(
             self.repository.list_visible_calendars(requester_id).await?,
         );
-        let viewer = ActorInboxes::from_owned(self.repository.owned_inboxes(requester_id).await?);
+        let viewer = ActorInboxes::from_owned(self.repository.owned_inboxes(requester_id).await?)
+            .and_then(|actor| actor.owned());
         Ok(copies
             .into_iter()
             .map(|copy| {

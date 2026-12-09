@@ -442,6 +442,7 @@ fn outlook_repo(organizer: &str) -> FakeRepo {
         email: "self@example.com".to_string(),
         provider: CalendarProvider::Outlook,
         writable_calendar_ids: Vec::new(),
+        ownership: crate::models::InboxOwnership::Own,
     }]);
     repo
 }

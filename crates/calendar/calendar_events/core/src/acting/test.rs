@@ -19,6 +19,14 @@ fn inbox(link_id: u128, email: &str) -> OwnedInbox {
         email: email.to_string(),
         provider: CalendarProvider::Google,
         writable_calendar_ids: Vec::new(),
+        ownership: InboxOwnership::Own,
+    }
+}
+
+fn linked_inbox(link_id: u128, email: &str) -> OwnedInbox {
+    OwnedInbox {
+        ownership: InboxOwnership::Linked,
+        ..inbox(link_id, email)
     }
 }
 
@@ -108,4 +116,33 @@ fn own_organizers_are_each_address_and_only_the_group_calendars_an_inbox_writes(
         jackson.organizes("olivia@example.com"),
         "the inbox may still act as the organizer of what it can write"
     );
+}
+
+#[test]
+fn linked_inboxes_select_and_mark_own_copy_without_entering_own_organizers() {
+    let linked = OwnedInbox {
+        writable_calendar_ids: vec![format!("c_linked{GOOGLE_GROUP_CALENDAR_DOMAIN}")],
+        ..linked_inbox(2, "linked@example.com")
+    };
+    let own_box = inbox(1, "primary@example.com");
+    let own = OwnOrganizers::of(&[own_box.clone(), linked.clone()]);
+    assert_eq!(own.addresses, ["primary@example.com"]);
+    assert!(own.group_calendars.is_empty());
+
+    let actor = ActorInboxes::from_owned(vec![own_box, linked]).unwrap();
+    assert!(actor.select("linked@example.com").is_some());
+    assert!(actor.through(Uuid::from_u128(2)).is_some());
+    assert!(actor.through_owned(Uuid::from_u128(2)).is_none());
+    assert_eq!(
+        actor.owned().unwrap().iter().collect::<Vec<_>>(),
+        ["primary@example.com"]
+    );
+
+    let mut attendees = vec![
+        attendee("primary@example.com", true),
+        attendee("linked@example.com", false),
+    ];
+    actor.mark_attendees(&mut attendees, Uuid::from_u128(2));
+    assert!(!attendees[0].is_self);
+    assert!(attendees[1].is_self);
 }

@@ -5,9 +5,10 @@ use crate::models::{
     CalendarLinkTokenIdentity, CalendarOccurrenceCursor, CalendarProvider, CalendarSyncFailure,
     CalendarSyncStatus, CalendarWatchRelease, ConferenceChange, DisconnectedCalendar, EventDetails,
     EventStart, EventStatus, EventTransparency, EventType, EventVisibility,
-    GoogleCalendarSyncSnapshot, GoogleWatchChannel, GuestPolicy, OutOfOfficeAutoDeclineMode,
-    OutOfOfficeProperties, OwnedInbox, ProviderCalendar, ProviderCalendarTarget,
-    ProviderEventSource, StoredGoogleCalendar, ViewerCapabilities, VisibleCalendar,
+    GoogleCalendarSyncSnapshot, GoogleWatchChannel, GuestPolicy, InboxOwnership,
+    OutOfOfficeAutoDeclineMode, OutOfOfficeProperties, OwnedInbox, ProviderCalendar,
+    ProviderCalendarTarget, ProviderEventSource, StoredGoogleCalendar, ViewerCapabilities,
+    VisibleCalendar,
 };
 use crate::ports::RetiredCalendarEvent;
 use chrono::{Duration, TimeZone};
@@ -23,6 +24,14 @@ fn owned(link_id: Uuid, email: &str) -> OwnedInbox {
         email: email.to_string(),
         provider: super::super::models::CalendarProvider::Google,
         writable_calendar_ids: Vec::new(),
+        ownership: InboxOwnership::Own,
+    }
+}
+
+fn linked(link_id: Uuid, email: &str) -> OwnedInbox {
+    OwnedInbox {
+        ownership: InboxOwnership::Linked,
+        ..owned(link_id, email)
     }
 }
 
@@ -3486,4 +3495,121 @@ async fn a_calendar_the_requester_cannot_see_is_not_found() {
     .await;
 
     assert!(matches!(result, Err(CalendarMutationError::NotFound)));
+}
+
+#[tokio::test]
+async fn rsvp_answers_as_a_linked_inbox_and_marks_the_returned_copy() {
+    let linked_link = Uuid::now_v7();
+    let mut provider = FakeProvider::new(FakeProviderBehavior::Echo);
+    provider.echo_attendees = vec![
+        echo_attendee("host@example.com", false),
+        echo_attendee("linked@example.com", false),
+    ];
+    let emails = provider.rsvp_self_emails.clone();
+
+    let mut target = mutation_target(false);
+    target.email_link_id = linked_link;
+    target.organizer_email = Some("host@example.com".to_string());
+    target.token_identity.email_address = "linked@example.com".to_string();
+    target.actor = ActorInboxes::from_owned(vec![
+        owned(Uuid::now_v7(), "main@example.com"),
+        linked(linked_link, "linked@example.com"),
+    ]);
+
+    let event = service(
+        FakeRepo {
+            mutation_target: Some(target.clone()),
+            ..FakeRepo::default()
+        },
+        provider,
+        FakeTokens::ok(),
+    )
+    .respond_to_event(
+        "macro|main@example.com",
+        Uuid::now_v7(),
+        None,
+        AttendeeResponseStatus::Accepted,
+        CalendarRsvpScope::All,
+        Some("linked@example.com".to_string()),
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(
+        emails.lock().unwrap().as_slice(),
+        [vec!["linked@example.com".to_string()]]
+    );
+    assert!(event.viewer_can.rsvp);
+    assert!(
+        event
+            .attendees
+            .iter()
+            .any(|attendee| attendee.email == "linked@example.com" && attendee.is_self)
+    );
+
+    // Without responding_email (as from calendar event details), the copy's linked inbox answers.
+    let mut provider_without_address = FakeProvider::new(FakeProviderBehavior::Echo);
+    provider_without_address.echo_attendees = vec![
+        echo_attendee("host@example.com", false),
+        echo_attendee("linked@example.com", false),
+    ];
+    let fallback_emails = provider_without_address.rsvp_self_emails.clone();
+    service(
+        FakeRepo {
+            mutation_target: Some(target),
+            ..FakeRepo::default()
+        },
+        provider_without_address,
+        FakeTokens::ok(),
+    )
+    .respond_to_event(
+        "macro|main@example.com",
+        Uuid::now_v7(),
+        None,
+        AttendeeResponseStatus::Accepted,
+        CalendarRsvpScope::All,
+        None,
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        fallback_emails.lock().unwrap().as_slice(),
+        [vec!["linked@example.com".to_string()]]
+    );
+}
+
+#[tokio::test]
+async fn rsvp_refuses_an_unlinked_address_before_calling_the_provider() {
+    let own_link = Uuid::now_v7();
+    let linked_link = Uuid::now_v7();
+    let provider = FakeProvider::new(FakeProviderBehavior::Echo);
+    let calls = provider.calls.clone();
+
+    let mut target = mutation_target(false);
+    target.email_link_id = linked_link;
+    target.actor = ActorInboxes::from_owned(vec![
+        owned(own_link, "main@example.com"),
+        linked(linked_link, "linked@example.com"),
+    ]);
+
+    let error = service(
+        FakeRepo {
+            mutation_target: Some(target),
+            ..FakeRepo::default()
+        },
+        provider,
+        FakeTokens::ok(),
+    )
+    .respond_to_event(
+        "macro|main@example.com",
+        Uuid::now_v7(),
+        None,
+        AttendeeResponseStatus::Accepted,
+        CalendarRsvpScope::All,
+        Some("unlinked@example.com".to_string()),
+    )
+    .await
+    .unwrap_err();
+    assert!(matches!(error, CalendarMutationError::NotAttendee));
+    assert!(calls.lock().unwrap().is_empty());
 }

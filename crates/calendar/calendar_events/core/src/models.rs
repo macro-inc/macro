@@ -6,7 +6,7 @@ use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-pub use super::acting::{ActorInboxes, OwnOrganizers, OwnedInbox};
+pub use super::acting::{ActorInboxes, InboxOwnership, OwnOrganizers, OwnedInbox};
 pub use super::capabilities::{GuestPolicy, ViewerCapabilities};
 
 /// Read and write events on every calendar the user can access. Covers the
@@ -1573,12 +1573,11 @@ pub struct CalendarEventMutationTarget {
 }
 
 impl CalendarEventMutationTarget {
-    /// The actor's inbox the addressed copy syncs through: every write to the
-    /// copy goes out through its grant, so the actor organizes or attends the
-    /// copy only as this inbox. `None` when the actor does not own it, as for
-    /// a delegate.
+    /// The actor's directly owned inbox the addressed copy syncs through:
+    /// organizer and guest-invite policy on update and invite currently check
+    /// direct ownership only. `None` when the actor does not directly own it.
     pub fn copy_inbox(&self) -> Option<&OwnedInbox> {
-        self.actor.as_ref()?.inbox(self.email_link_id)
+        self.actor.as_ref()?.own_inbox(self.email_link_id)
     }
 
     /// Provider identifier the mutation must address: the recurring master

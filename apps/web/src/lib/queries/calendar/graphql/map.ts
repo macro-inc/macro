@@ -150,11 +150,15 @@ function occurrenceViewerCapabilities(
   }
 
   const hasSelf = attendees.some((attendee) => attendee.isSelf);
+  const hasOtherGuests = attendees.some((attendee) => !attendee.isSelf);
+  const selfIsOrganizer =
+    viewerCan.organize ||
+    attendees.some((attendee) => attendee.isSelf && attendee.isOrganizer);
   const rsvp = viewerCan.organize
-    ? viewerCan.setGuestPolicy &&
-      hasSelf &&
-      attendees.some((attendee) => !attendee.isSelf)
-    : viewerCan.rsvp && hasSelf;
+    ? viewerCan.setGuestPolicy && hasSelf && hasOtherGuests
+    : selfIsOrganizer
+      ? viewerCan.rsvp && hasSelf && hasOtherGuests
+      : viewerCan.rsvp && hasSelf;
 
   return { ...viewerCan, rsvp };
 }

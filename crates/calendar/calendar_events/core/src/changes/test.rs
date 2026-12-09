@@ -6,7 +6,7 @@ use super::*;
 use crate::models::{
     AttendeeResponseStatus, CalendarAttendee, CalendarCapabilities, CalendarProvider,
     EventReminders, EventStatus, EventTime, EventTransparency, EventType, EventVisibility,
-    GuestPolicy, ViewerCapabilities,
+    GuestPolicy, InboxOwnership, ViewerCapabilities,
 };
 
 const VIEWER: &str = "macro|viewer@example.com";
@@ -468,6 +468,7 @@ async fn attendee_self_flags_follow_the_viewers_inboxes() {
             email: "viewer@example.com".to_owned(),
             provider: CalendarProvider::Google,
             writable_calendar_ids: Vec::new(),
+            ownership: InboxOwnership::Own,
         }],
         ..Default::default()
     });
@@ -506,6 +507,7 @@ async fn one_event_is_read_with_the_viewers_attendee_flags() {
             email: "viewer@example.com".to_owned(),
             provider: CalendarProvider::Google,
             writable_calendar_ids: Vec::new(),
+            ownership: InboxOwnership::Own,
         }],
         ..Default::default()
     });

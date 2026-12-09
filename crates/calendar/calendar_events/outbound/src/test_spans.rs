@@ -13,6 +13,7 @@ pub(crate) async fn recorded_span(name: &str, work: impl Future<Output = ()>) ->
     let subscriber = Registry::default()
         .with(tracing_opentelemetry::layer().with_tracer(provider.tracer("test")));
     let guard = tracing::subscriber::set_default(subscriber);
+    tracing::callsite::rebuild_interest_cache();
     work.await;
     drop(guard);
     exporter

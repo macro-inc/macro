@@ -1,5 +1,7 @@
 use super::*;
-use crate::models::{AttendeeResponseStatus, CalendarCapabilities, CalendarProvider, OwnedInbox};
+use crate::models::{
+    AttendeeResponseStatus, CalendarCapabilities, CalendarProvider, InboxOwnership, OwnedInbox,
+};
 
 const INBOX: &str = "owner@example.com";
 const COLLEAGUE: &str = "colleague@example.com";
@@ -43,6 +45,7 @@ fn viewer() -> ActorInboxes {
         email: INBOX.to_string(),
         provider: CalendarProvider::Google,
         writable_calendar_ids: vec![INBOX.to_string(), COLLEAGUE.to_string()],
+        ownership: InboxOwnership::Own,
     }])
     .expect("one inbox")
 }

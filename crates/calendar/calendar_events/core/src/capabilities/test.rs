@@ -4,7 +4,7 @@ use uuid::Uuid;
 use super::*;
 use crate::models::{
     ActorInboxes, AttendeeResponseStatus, CalendarAttendee, EventReminders, EventTime,
-    EventTransparency, EventType, EventVisibility,
+    EventTransparency, EventType, EventVisibility, InboxOwnership,
 };
 
 const ORGANIZER: &str = "olivia@example.com";
@@ -16,6 +16,17 @@ fn google(email: &str) -> OwnedInbox {
         email: email.to_string(),
         provider: CalendarProvider::Google,
         writable_calendar_ids: Vec::new(),
+        ownership: InboxOwnership::Own,
+    }
+}
+
+fn linked(provider: CalendarProvider, email: &str) -> OwnedInbox {
+    OwnedInbox {
+        link_id: Uuid::from_u128(1),
+        email: email.to_string(),
+        provider,
+        writable_calendar_ids: Vec::new(),
+        ownership: InboxOwnership::Linked,
     }
 }
 
@@ -366,18 +377,21 @@ fn three_inboxes() -> ActorInboxes {
             email: ORGANIZER.to_string(),
             provider: CalendarProvider::Google,
             writable_calendar_ids: Vec::new(),
+            ownership: InboxOwnership::Own,
         },
         OwnedInbox {
             link_id: GUEST_LINK,
             email: GUEST.to_string(),
             provider: CalendarProvider::Google,
             writable_calendar_ids: Vec::new(),
+            ownership: InboxOwnership::Own,
         },
         OwnedInbox {
             link_id: OUTLOOK_LINK,
             email: OUTLOOK.to_string(),
             provider: CalendarProvider::Outlook,
             writable_calendar_ids: Vec::new(),
+            ownership: InboxOwnership::Own,
         },
     ])
     .expect("the actor owns inboxes")
@@ -575,4 +589,83 @@ fn another_of_the_actors_inboxes_writing_the_organizing_calendar_lends_nothing()
 
     assert!(!capabilities.organize);
     assert!(!capabilities.edit_details);
+}
+
+#[test]
+fn a_linked_inbox_may_rsvp_without_advertising_unimplemented_guest_writes() {
+    let guest_caps = ViewerCapabilities::for_event(
+        &meeting(GuestPolicy::default()),
+        Some(&linked(CalendarProvider::Google, GUEST)),
+    );
+    assert_eq!(
+        guest_caps,
+        ViewerCapabilities {
+            rsvp: true,
+            ..ViewerCapabilities::NONE
+        }
+    );
+
+    let modifiable_guest = ViewerCapabilities::for_event(
+        &meeting(GuestPolicy {
+            can_modify: true,
+            ..GuestPolicy::default()
+        }),
+        Some(&linked(CalendarProvider::Google, GUEST)),
+    );
+    assert_eq!(
+        modifiable_guest,
+        ViewerCapabilities {
+            edit_details: true,
+            rsvp: true,
+            ..ViewerCapabilities::NONE
+        }
+    );
+
+    let google_organizer = ViewerCapabilities::for_event(
+        &meeting(LOCKED_DOWN),
+        Some(&linked(CalendarProvider::Google, ORGANIZER)),
+    );
+    assert_eq!(
+        google_organizer,
+        ViewerCapabilities {
+            edit_details: true,
+            rsvp: true,
+            ..ViewerCapabilities::NONE
+        }
+    );
+
+    let solo_organizer = ViewerCapabilities::for_event(
+        &event(vec![attendee(ORGANIZER, true)], LOCKED_DOWN),
+        Some(&linked(CalendarProvider::Google, ORGANIZER)),
+    );
+    assert_eq!(
+        solo_organizer,
+        ViewerCapabilities {
+            edit_details: true,
+            rsvp: false,
+            ..ViewerCapabilities::NONE
+        }
+    );
+
+    let mut own_organizer = attendee(ORGANIZER, true);
+    own_organizer.is_self = true;
+    assert!(
+        !google_organizer
+            .for_occurrence_attendees(EventStatus::Confirmed, &[own_organizer])
+            .rsvp,
+        "an occurrence exception that removes the last other guest hides organizer RSVP on a linked inbox too"
+    );
+
+    let outlook_organizer = ViewerCapabilities::for_event(
+        &meeting(LOCKED_DOWN),
+        Some(&linked(CalendarProvider::Outlook, ORGANIZER)),
+    );
+    assert_eq!(
+        outlook_organizer,
+        ViewerCapabilities {
+            edit_details: true,
+            rsvp: false,
+            ..ViewerCapabilities::NONE
+        }
+    );
 }

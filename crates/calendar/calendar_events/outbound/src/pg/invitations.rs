@@ -36,7 +36,25 @@ impl CalendarInvitationRepository for PgCalendarRepository {
             .map(|item| item.preferred_link_id)
             .collect::<Vec<_>>();
         let matches = sqlx::query!(r#"
-            SELECT requested.ord AS "ord!", candidate.id, candidate.source_link_id, candidate.email_address, candidate.sequence, candidate.status, candidate.updated_at,
+            SELECT
+                requested.ord AS "ord!",
+                candidate.id,
+                candidate.source_link_id,
+                candidate.email_address::text AS "email_address!",
+                candidate.provider::text AS "provider!",
+                (candidate.macro_id = $1) AS "is_own!",
+                ARRAY(
+                    SELECT calendar.provider_calendar_id
+                    FROM calendar_accounts account
+                    JOIN calendars calendar ON calendar.account_id = account.id
+                    WHERE account.email_link_id = candidate.source_link_id
+                      AND account.sync_status <> 'disabled'
+                      AND NOT calendar.is_deleted
+                      AND calendar.access_role IN ('owner', 'writer')
+                ) AS "writable_calendar_ids!",
+                candidate.sequence,
+                candidate.status,
+                candidate.updated_at,
                 (SELECT o.occurrence_key FROM calendar_event_occurrences o
                  CROSS JOIN LATERAL (SELECT COALESCE(o.starts_at, o.start_date::timestamp AT TIME ZONE 'UTC') AS starts,
                     COALESCE(o.ends_at, o.end_date::timestamp AT TIME ZONE 'UTC') AS ends) span
@@ -47,7 +65,7 @@ impl CalendarInvitationRepository for PgCalendarRepository {
                  LIMIT 1) AS occurrence_key
             FROM unnest($2::text[], $3::text[], $4::uuid[]) WITH ORDINALITY requested(uid, occurrence_key, preferred_link_id, ord)
             CROSS JOIN LATERAL (
-                SELECT e.id, e.source_link_id, l.email_address, e.sequence, e.status, e.updated_at
+                SELECT e.id, e.source_link_id, l.email_address, l.provider, l.macro_id, e.sequence, e.status, e.updated_at
                 FROM calendar_events e JOIN email_links l ON l.id = e.source_link_id
                 WHERE calendar_meeting_uid(e.ical_uid) = calendar_meeting_uid(requested.uid)
                   AND ((e.owner_id = $1 AND l.macro_id = $1)
@@ -165,9 +183,20 @@ impl CalendarInvitationRepository for PgCalendarRepository {
                 .as_ref()
                 .and_then(|key| projections.get(&(candidate.id, key.clone())));
             if let Some((event, occurrence)) = projection {
+                let provider = CalendarProvider::from_link(&candidate.provider)
+                    .ok_or_else(|| rootcause::report!("unsupported calendar provider"))?;
                 results[index].push(InvitationCandidate {
-                    link_id: candidate.source_link_id,
-                    email: candidate.email_address,
+                    inbox: OwnedInbox {
+                        link_id: candidate.source_link_id,
+                        email: candidate.email_address,
+                        provider,
+                        writable_calendar_ids: candidate.writable_calendar_ids,
+                        ownership: if candidate.is_own {
+                            InboxOwnership::Own
+                        } else {
+                            InboxOwnership::Linked
+                        },
+                    },
                     series_sequence: u32::try_from(candidate.sequence).unwrap_or_default(),
                     series_cancelled: candidate.status == "cancelled",
                     series_updated_at: candidate.updated_at,

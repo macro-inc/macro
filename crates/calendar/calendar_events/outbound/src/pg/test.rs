@@ -3756,15 +3756,53 @@ async fn mutation_target_resolves_only_for_visible_requesters(pool: PgPool) {
             .is_some_and(|actor| actor.matches(&inbox))
     );
 
+    let private_link_id = insert_link(&pool, owner_id).await;
+    let private_inbox = format!("calendar-{private_link_id}@example.com");
+    let delegate_own_link_id = insert_link(&pool, delegate_id).await;
+    let delegate_own_inbox = format!("calendar-{delegate_own_link_id}@example.com");
+
     let delegated = repo
         .get_event_mutation_target(delegate_id, event_id, None)
         .await
         .unwrap()
         .expect("delegate sees the mutation target");
     assert_eq!(delegated.token_identity.email_address, inbox);
+    let delegated_actor = delegated
+        .actor
+        .as_ref()
+        .expect("delegate carries their own and linked acting inboxes");
     assert!(
-        delegated.actor.is_none(),
-        "a delegate without their own inbox has no actor"
+        delegated_actor.matches(&inbox),
+        "linked inbox can answer for itself"
+    );
+    assert!(
+        delegated_actor.matches(&delegate_own_inbox),
+        "delegate keeps their own inbox"
+    );
+    assert!(
+        !delegated_actor.matches(&private_inbox),
+        "unlinked sibling inbox of the child account is excluded"
+    );
+    assert_eq!(
+        delegated_actor.inbox(link_id).map(|inbox| inbox.ownership),
+        Some(calendar_events_core::models::InboxOwnership::Linked)
+    );
+    assert!(
+        delegated.copy_inbox().is_none(),
+        "linked inbox is not treated as directly owned copy_inbox"
+    );
+
+    let owner_after = repo
+        .get_event_mutation_target(owner_id, event_id, None)
+        .await
+        .unwrap()
+        .expect("owner still sees the mutation target");
+    assert!(
+        !owner_after
+            .actor
+            .as_ref()
+            .is_some_and(|actor| actor.matches(&delegate_own_inbox)),
+        "macro_user_links never grants the child account access to the primary account's inbox"
     );
 
     let hidden = repo

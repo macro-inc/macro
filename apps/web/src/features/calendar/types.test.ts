@@ -868,6 +868,20 @@ describe('canRsvpToCalendarEvent', () => {
       )
     ).toBe(false);
     expect(
+      canRsvpToCalendarEvent(
+        invite((source) => {
+          source.event.viewerCan = {
+            ...NO_VIEWER_CAPABILITIES,
+            rsvp: true,
+            organize: false,
+          };
+          source.event.attendees = [
+            { ...source.event.attendees[0], isSelf: true },
+          ];
+        })
+      )
+    ).toBe(false);
+    expect(
       canRsvpToCalendarEvent({
         ...invite(),
         teamProjection: { ownerId: 'macro|sam@example.com', kind: 'details' },

@@ -183,6 +183,26 @@ describe('mapCalendarOccurrence', () => {
       })
     );
     expect(outlookWithGuest.event.viewerCan.rsvp).toBe(false);
+
+    const linkedSoloException = mapCalendarOccurrence(
+      graphqlOccurrence({
+        event: {
+          ...soloSeries,
+          viewerCan: {
+            editDetails: true,
+            inviteGuests: false,
+            removeGuests: false,
+            setGuestPolicy: false,
+            rsvp: true,
+            organize: false,
+          },
+        },
+        overrideAttendees: [
+          { ...attendee('me@example.com', 'ACCEPTED'), isOrganizer: true },
+        ],
+      })
+    );
+    expect(linkedSoloException.event.viewerCan.rsvp).toBe(false);
   });
 });
 

@@ -43,9 +43,10 @@ use calendar_events_core::{
         DueCalendarReminder, EventDetails, EventReminderOverride, EventReminders, EventStart,
         EventStatus, EventTime, EventTransparency, EventType, EventVisibility,
         GOOGLE_CALENDAR_SCOPES, GoogleCalendarSyncSnapshot, GoogleScopeSet, GoogleWatchChannel,
-        GuestPolicy, MeetingCopy, OccurrenceException, OccurrenceListing, OccurrenceRange,
-        OwnedInbox, ProviderCalendar, ProviderEventSource, StoredGoogleCalendar, TeamOutOfOffice,
-        ViewerCapabilities, VisibleCalendar, is_google_subscription, is_system_calendar,
+        GuestPolicy, InboxOwnership, MeetingCopy, OccurrenceException, OccurrenceListing,
+        OccurrenceRange, OwnedInbox, ProviderCalendar, ProviderEventSource, StoredGoogleCalendar,
+        TeamOutOfOffice, ViewerCapabilities, VisibleCalendar, is_google_subscription,
+        is_system_calendar,
     },
     ports::{
         CalendarBackfillRepository, CalendarEventChange, CalendarEventWrite,
@@ -2684,7 +2685,8 @@ impl CalendarRepository for PgCalendarRepository {
         let Some(row) = row else {
             return Ok(None);
         };
-        let actor = ActorInboxes::from_owned(self.owned_inboxes(requester_id).await?);
+        let actor = ActorInboxes::from_owned(self.owned_inboxes(requester_id).await?)
+            .and_then(|actor| actor.owned());
         let token_identity = CalendarLinkTokenIdentity {
             binding: Some(CalendarGrantBinding {
                 link_id: row.email_link_id,
@@ -2915,24 +2917,48 @@ impl CalendarRepository for PgCalendarRepository {
 
     #[tracing::instrument(skip(self, requester_id), err)]
     async fn owned_inboxes(&self, requester_id: &str) -> Result<Vec<OwnedInbox>, Report> {
+        // Probe owned (`email_links.macro_id`) and linked
+        // (`macro_user_links.primary_macro_id`) inboxes from their leading
+        // indexes, as `time_zone_facts` does; an `OR EXISTS` over `email_links`
+        // would scan every inbox.
         sqlx::query!(
             r#"
             SELECT
-                link.id AS link_id,
-                link.email_address::text AS "email_address!",
-                link.provider::text AS "provider!",
+                inbox.link_id AS "link_id!",
+                inbox.email_address AS "email_address!",
+                inbox.provider AS "provider!",
+                inbox.is_own AS "is_own!",
                 ARRAY(
                     SELECT calendar.provider_calendar_id
                     FROM calendar_accounts account
                     JOIN calendars calendar ON calendar.account_id = account.id
-                    WHERE account.email_link_id = link.id
+                    WHERE account.email_link_id = inbox.link_id
                       AND account.sync_status <> 'disabled'
                       AND NOT calendar.is_deleted
                       AND calendar.access_role IN ('owner', 'writer')
                 ) AS "writable_calendar_ids!"
-            FROM email_links link
-            -- Only providers with a calendar: IMAP inboxes have none.
-            WHERE link.macro_id = $1 AND link.provider IN ('GMAIL', 'OUTLOOK')
+            FROM (
+                SELECT
+                    link.id AS link_id,
+                    link.email_address::text AS email_address,
+                    link.provider::text AS provider,
+                    true AS is_own
+                FROM email_links link
+                -- Only providers with a calendar: IMAP inboxes have none.
+                WHERE link.macro_id = $1
+                  AND link.provider IN ('GMAIL', 'OUTLOOK')
+                UNION ALL
+                SELECT DISTINCT
+                    link.id AS link_id,
+                    link.email_address::text AS email_address,
+                    link.provider::text AS provider,
+                    false AS is_own
+                FROM macro_user_links delegation
+                JOIN email_links link ON link.id = delegation.link_id
+                WHERE delegation.primary_macro_id = $1
+                  AND link.macro_id <> $1
+                  AND link.provider IN ('GMAIL', 'OUTLOOK')
+            ) inbox
             "#,
             requester_id,
         )
@@ -2947,6 +2973,11 @@ impl CalendarRepository for PgCalendarRepository {
                 provider: CalendarProvider::from_link(&row.provider)
                     .ok_or_else(|| rootcause::report!("unsupported calendar provider"))?,
                 writable_calendar_ids: row.writable_calendar_ids,
+                ownership: if row.is_own {
+                    InboxOwnership::Own
+                } else {
+                    InboxOwnership::Linked
+                },
             })
         })
         .collect()

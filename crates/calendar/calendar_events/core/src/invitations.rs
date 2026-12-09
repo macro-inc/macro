@@ -1,5 +1,5 @@
 //! Authorized lookup of email scheduling identities; never creates calendar data.
-use super::models::{CalendarEvent, CalendarOccurrence, EventStatus};
+use super::models::{ActorInboxes, CalendarEvent, CalendarOccurrence, EventStatus, OwnedInbox};
 use rootcause::Report;
 use serde::Serialize;
 use std::future::Future;
@@ -64,12 +64,10 @@ impl InvitationIdentity {
     }
 }
 
-/// Facts from an independently authorized owned or delegated calendar copy.
+/// Facts from an independently authorized owned or linked calendar copy.
 pub struct InvitationCandidate {
     /// Connected inbox of this copy.
-    pub link_id: Uuid,
-    /// Authorized responding identity.
-    pub email: String,
+    pub inbox: OwnedInbox,
     /// Current event including occurrence overrides.
     pub event: CalendarEvent,
     /// Master revision before occurrence overrides are applied.
@@ -212,9 +210,9 @@ fn decide(
     }
     if copies
         .iter()
-        .any(|copy| copy.link_id == identity.preferred_link_id)
+        .any(|copy| copy.inbox.link_id == identity.preferred_link_id)
     {
-        copies.retain(|copy| copy.link_id == identity.preferred_link_id);
+        copies.retain(|copy| copy.inbox.link_id == identity.preferred_link_id);
     }
     if copies.len() > 1 {
         return if cancelled {
@@ -239,8 +237,14 @@ fn decide(
     {
         return InvitationResolution::Cancelled;
     }
-    for attendee in &mut copy.event.attendees {
-        attendee.is_self = attendee.email.eq_ignore_ascii_case(&copy.email);
+    let responding_email = copy.inbox.email.clone();
+    let link_id = copy.inbox.link_id;
+    if let Some(actor) = ActorInboxes::from_owned(vec![copy.inbox]) {
+        actor.mark_event(&mut copy.event, link_id);
+    } else {
+        for attendee in &mut copy.event.attendees {
+            attendee.is_self = false;
+        }
     }
     let revision = &identity.revision;
     let (target_sequence, target_updated_at) = if identity.occurrence_key.is_none() {
@@ -259,12 +263,11 @@ fn decide(
         .zip(copy.event.organizer_email.as_ref())
         .is_some_and(|(a, b)| a.eq_ignore_ascii_case(b));
     let actionable = organizer_matches && !is_stale && copy_live;
-    let can_respond =
-        actionable && !copy.event.is_read_only && copy.event.attendees.iter().any(|a| a.is_self);
+    let can_respond = actionable && copy.event.viewer_can.rsvp;
     InvitationResolution::Resolved {
         event: Box::new(copy.event),
         occurrence: copy.occurrence,
-        responding_email: copy.email,
+        responding_email,
         can_respond,
         can_join: actionable,
         is_stale,

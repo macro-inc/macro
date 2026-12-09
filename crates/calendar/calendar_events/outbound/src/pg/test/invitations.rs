@@ -508,3 +508,421 @@ async fn master_invitation_resolves_the_current_or_next_live_occurrence(pool: Pg
         );
     }
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn linked_inbox_reads_invitations_and_rsvp_target_agree_in_one_direction(pool: PgPool) {
+    let viewer = "macro|linked-rsvp-primary@example.com";
+    let child = "macro|linked-rsvp-child@example.com";
+    insert_user(&pool, viewer).await;
+    insert_user(&pool, child).await;
+    let repo = PgCalendarRepository::new(pool.clone());
+
+    let own_link = insert_link(&pool, viewer).await;
+    let linked_link = insert_link(&pool, child).await;
+    let unlinked_link = insert_link(&pool, child).await;
+
+    let linked_event = event(&pool, &repo, child, linked_link).await;
+    let own_event = event(&pool, &repo, viewer, own_link).await;
+    let unlinked_event = event(&pool, &repo, child, unlinked_link).await;
+
+    sqlx::query!(
+        r#"
+        INSERT INTO macro_user_links (primary_macro_id, child_macro_id, link_id)
+        VALUES ($1, $2, $3)
+        "#,
+        viewer,
+        child,
+        linked_link,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let linked_email = sqlx::query_scalar!(
+        "SELECT email_address FROM email_links WHERE id = $1",
+        linked_link
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let own_email = sqlx::query_scalar!(
+        "SELECT email_address FROM email_links WHERE id = $1",
+        own_link
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let unlinked_email = sqlx::query_scalar!(
+        "SELECT email_address FROM email_links WHERE id = $1",
+        unlinked_link
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+
+    let resolver = CalendarInvitationResolver::new(repo.clone());
+    let resolved = resolver
+        .resolve(viewer, &[identity(linked_link)])
+        .await
+        .unwrap();
+    let InvitationResolution::Resolved {
+        event: card_event,
+        responding_email,
+        can_respond,
+        ..
+    } = &resolved[0]
+    else {
+        panic!("expected resolved invitation, got {resolved:?}");
+    };
+    assert_eq!(card_event.id, linked_event);
+    assert_eq!(responding_email, &linked_email);
+    assert!(*can_respond);
+    assert!(card_event.viewer_can.rsvp);
+    assert!(
+        card_event
+            .attendees
+            .iter()
+            .any(|attendee| attendee.email == linked_email && attendee.is_self)
+    );
+
+    let starts_at = Utc.with_ymd_and_hms(2026, 7, 24, 0, 0, 0).unwrap();
+    let ends_at = Utc.with_ymd_and_hms(2026, 7, 26, 0, 0, 0).unwrap();
+    let listed = CalendarService::new(repo.clone())
+        .list_occurrences(
+            viewer,
+            OccurrenceRange {
+                starts_at,
+                ends_at,
+                start_date: starts_at.date_naive(),
+                end_date: ends_at.date_naive(),
+            },
+            None,
+            100,
+        )
+        .await
+        .unwrap()
+        .into_iter()
+        .map(OccurrenceListing::into_occurrence_event)
+        .find(|(event, _)| event.id == linked_event)
+        .expect("linked copy is listed for primary user")
+        .0;
+    assert_eq!(listed.viewer_can.rsvp, card_event.viewer_can.rsvp);
+    assert!(
+        listed
+            .attendees
+            .iter()
+            .any(|attendee| attendee.email == linked_email && attendee.is_self)
+    );
+
+    let target = repo
+        .get_event_mutation_target(viewer, linked_event, None)
+        .await
+        .unwrap()
+        .expect("primary user addresses linked copy");
+    let actor = target
+        .actor
+        .as_ref()
+        .expect("target carries acting inboxes");
+    assert!(
+        actor.matches(responding_email),
+        "invitation's responding_email matches the linked acting inbox"
+    );
+    assert_eq!(
+        actor
+            .inbox(linked_link)
+            .map(|inbox| (inbox.email.as_str(), inbox.ownership)),
+        Some((
+            linked_email.as_str(),
+            calendar_events_core::models::InboxOwnership::Linked
+        ))
+    );
+    assert!(
+        !actor.matches(&unlinked_email),
+        "an unlinked sibling inbox cannot act"
+    );
+    assert!(
+        repo.get_event_mutation_target(viewer, unlinked_event, None)
+            .await
+            .unwrap()
+            .is_none()
+    );
+
+    // Reverse direction: child_macro_id cannot see or act as primary_macro_id's inbox.
+    assert!(
+        repo.get_event_mutation_target(child, own_event, None)
+            .await
+            .unwrap()
+            .is_none()
+    );
+    let child_target = repo
+        .get_event_mutation_target(child, linked_event, None)
+        .await
+        .unwrap()
+        .expect("child addresses its own copy");
+    assert!(
+        !child_target
+            .actor
+            .as_ref()
+            .is_some_and(|actor| actor.matches(&own_email)),
+        "child account cannot answer as primary account's inbox"
+    );
+
+    // End-to-end RSVP mutation and OpenTelemetry span verification against Postgres.
+    use calendar_events_core::ics::EventSnapshot;
+    use calendar_events_core::models::{
+        CalendarAttendeeInput, CalendarEventDraft, CalendarEventPatch, ProviderCalendarTarget,
+    };
+    use calendar_events_core::mutations::{CalendarMutationServiceImpl, NoopMacroEventBroker};
+    use calendar_events_core::ports::{
+        CalendarAccessTokenProvider, CalendarMutationError, CalendarMutationProvider,
+        CalendarMutationService, CalendarProviderError, CalendarRefreshNotifier, CalendarRsvpScope,
+        CalendarTokenError, CalendarUpdateScope, ProviderImportOutcome,
+        ProviderInstanceUpdateOutcome, ProviderInviteOutcome, ProviderRsvpOutcome,
+        ProviderSeriesMutationOutcome,
+    };
+    use std::sync::{Arc, Mutex};
+
+    #[derive(Clone, Default)]
+    struct RecordingRsvpProvider {
+        actors: Arc<Mutex<Vec<Vec<String>>>>,
+    }
+
+    impl CalendarMutationProvider for RecordingRsvpProvider {
+        async fn create_event(
+            &self,
+            _: &str,
+            _: &ProviderCalendarTarget,
+            _: &CalendarEventDraft,
+        ) -> Result<CalendarEventUpsert, CalendarProviderError> {
+            unreachable!()
+        }
+        async fn update_event(
+            &self,
+            _: &str,
+            _: &ProviderCalendarTarget,
+            _: &str,
+            _: &CalendarEventPatch,
+        ) -> Result<Option<CalendarEventUpsert>, CalendarProviderError> {
+            unreachable!()
+        }
+        async fn update_event_instance(
+            &self,
+            _: &str,
+            _: &ProviderCalendarTarget,
+            _: &str,
+            _: &str,
+            _: &CalendarEventPatch,
+        ) -> Result<ProviderInstanceUpdateOutcome, CalendarProviderError> {
+            unreachable!()
+        }
+        async fn refresh_event(
+            &self,
+            _: &str,
+            _: &ProviderCalendarTarget,
+            _: &str,
+        ) -> Result<Option<CalendarEventUpsert>, CalendarProviderError> {
+            unreachable!()
+        }
+        async fn delete_event(
+            &self,
+            _: &str,
+            _: &ProviderCalendarTarget,
+            _: &str,
+        ) -> Result<(), CalendarProviderError> {
+            unreachable!()
+        }
+        async fn delete_event_instance(
+            &self,
+            _: &str,
+            _: &ProviderCalendarTarget,
+            _: &str,
+            _: &str,
+        ) -> Result<ProviderSeriesMutationOutcome, CalendarProviderError> {
+            unreachable!()
+        }
+        async fn truncate_recurring_event(
+            &self,
+            _: &str,
+            _: &ProviderCalendarTarget,
+            _: &str,
+            _: &str,
+        ) -> Result<ProviderSeriesMutationOutcome, CalendarProviderError> {
+            unreachable!()
+        }
+        async fn rsvp_event(
+            &self,
+            _: &str,
+            target: &ProviderCalendarTarget,
+            _: &str,
+            _: Option<&str>,
+            actor: &ActorInboxes,
+            response: AttendeeResponseStatus,
+            _: &CalendarRsvpScope,
+        ) -> Result<ProviderRsvpOutcome, CalendarProviderError> {
+            let addresses: Vec<String> = actor.iter().map(str::to_string).collect();
+            self.actors.lock().unwrap().push(addresses.clone());
+            let mut echo = timed_upsert(
+                &target.owner_id,
+                target.email_link_id,
+                (target.account_id, target.calendar_id),
+                "invite-uid",
+                "Review",
+                2,
+            );
+            echo.event.is_read_only = false;
+            echo.event.recurrence_lines.clear();
+            echo.occurrences.truncate(1);
+            echo.event.attendees[0].email = addresses[0].clone();
+            echo.event.attendees[0].response_status = response;
+            Ok(ProviderRsvpOutcome::Applied(Box::new(echo)))
+        }
+        async fn add_attendees(
+            &self,
+            _: &str,
+            _: &ProviderCalendarTarget,
+            _: &str,
+            _: &ActorInboxes,
+            _: &[CalendarAttendeeInput],
+            _: &CalendarUpdateScope,
+        ) -> Result<ProviderInviteOutcome, CalendarProviderError> {
+            unreachable!()
+        }
+        async fn import_event(
+            &self,
+            _: &str,
+            _: &ProviderCalendarTarget,
+            _: &EventSnapshot,
+        ) -> Result<ProviderImportOutcome, CalendarProviderError> {
+            unreachable!()
+        }
+        async fn stop_watch_channel(
+            &self,
+            _: &str,
+            _: Uuid,
+            _: &str,
+            _: &str,
+        ) -> Result<(), CalendarProviderError> {
+            unreachable!()
+        }
+    }
+
+    #[derive(Clone)]
+    struct FixedTokens;
+    impl CalendarAccessTokenProvider for FixedTokens {
+        async fn fetch_access_token(
+            &self,
+            _: &CalendarLinkTokenIdentity,
+        ) -> Result<String, CalendarTokenError> {
+            Ok("token".to_string())
+        }
+    }
+
+    #[derive(Clone)]
+    struct SilentRefresh;
+    impl CalendarRefreshNotifier for SilentRefresh {
+        async fn calendar_changed(&self, _: &str, _: Uuid, _: bool) {}
+        async fn join_request_answered(&self, _: &str, _: Uuid) {}
+    }
+
+    let provider = RecordingRsvpProvider::default();
+    let mutations = CalendarMutationServiceImpl::new(
+        repo.clone(),
+        provider.clone(),
+        FixedTokens,
+        NoopMacroEventBroker,
+        SilentRefresh,
+    );
+
+    let linked_span = crate::test_spans::recorded_span("calendar.respond_to_event", async {
+        let updated = mutations
+            .respond_to_event(
+                viewer,
+                linked_event,
+                None,
+                AttendeeResponseStatus::Accepted,
+                CalendarRsvpScope::All,
+                Some(responding_email.clone()),
+            )
+            .await
+            .unwrap();
+        assert!(updated.viewer_can.rsvp);
+        assert!(updated.attendees.iter().any(|attendee| {
+            attendee.email == linked_email
+                && attendee.is_self
+                && attendee.response_status == AttendeeResponseStatus::Accepted
+        }));
+    })
+    .await;
+    assert_eq!(
+        provider.actors.lock().unwrap().as_slice(),
+        [vec![linked_email.clone()]]
+    );
+    assert_eq!(
+        crate::test_spans::attribute(&linked_span, "responding_inbox"),
+        "linked"
+    );
+    assert_eq!(
+        crate::test_spans::attribute(&linked_span, "responding_link_id"),
+        linked_link.to_string()
+    );
+    assert_eq!(
+        crate::test_spans::attribute(&linked_span, "outcome"),
+        "applied"
+    );
+    assert!(
+        !linked_span
+            .attributes
+            .iter()
+            .any(|kv| kv.value.to_string().contains('@')),
+        "RSVP span attributes must carry only opaque ids and fixed labels: {:?}",
+        linked_span.attributes
+    );
+
+    let refused_span = crate::test_spans::recorded_span("calendar.respond_to_event", async {
+        let error = mutations
+            .respond_to_event(
+                viewer,
+                linked_event,
+                None,
+                AttendeeResponseStatus::Accepted,
+                CalendarRsvpScope::All,
+                Some(unlinked_email.clone()),
+            )
+            .await
+            .unwrap_err();
+        assert!(matches!(error, CalendarMutationError::NotAttendee));
+    })
+    .await;
+    assert_eq!(
+        crate::test_spans::attribute(&refused_span, "outcome"),
+        "not_attendee"
+    );
+    assert_eq!(
+        provider.actors.lock().unwrap().len(),
+        1,
+        "refused unlinked address never reaches the provider"
+    );
+
+    let own_span = crate::test_spans::recorded_span("calendar.respond_to_event", async {
+        mutations
+            .respond_to_event(
+                viewer,
+                own_event,
+                None,
+                AttendeeResponseStatus::Declined,
+                CalendarRsvpScope::All,
+                None,
+            )
+            .await
+            .unwrap();
+    })
+    .await;
+    assert_eq!(
+        crate::test_spans::attribute(&own_span, "responding_inbox"),
+        "own"
+    );
+    assert_eq!(
+        crate::test_spans::attribute(&own_span, "responding_link_id"),
+        own_link.to_string()
+    );
+}

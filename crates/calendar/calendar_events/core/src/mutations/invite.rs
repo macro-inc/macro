@@ -94,7 +94,7 @@ where
         let Some(actor) = target
             .actor
             .as_ref()
-            .and_then(|actor| actor.through(target.email_link_id))
+            .and_then(|actor| actor.through_owned(target.email_link_id))
         else {
             return Err(CalendarMutationError::NotAttendee);
         };

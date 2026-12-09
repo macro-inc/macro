@@ -1,10 +1,31 @@
-//! The clicker's owned inboxes.
+//! The clicker's connected inboxes, owned directly or linked through
+//! `macro_user_links`.
 
 use uuid::Uuid;
 
 use super::models::{CalendarAttendee, CalendarEvent, CalendarProvider, ViewerCapabilities};
 
-/// One connected inbox the clicker owns.
+/// How the requester holds a connected inbox.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum InboxOwnership {
+    /// The requester owns the inbox directly (`email_links.macro_id = requester`).
+    #[default]
+    Own,
+    /// The inbox is linked under the requester (`macro_user_links.primary_macro_id = requester`).
+    Linked,
+}
+
+impl InboxOwnership {
+    /// Span attribute label for this inbox relationship.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Own => "own",
+            Self::Linked => "linked",
+        }
+    }
+}
+
+/// One connected inbox the clicker acts through.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct OwnedInbox {
     /// The inbox's email link. Every copy of an event synced through the
@@ -19,9 +40,17 @@ pub struct OwnedInbox {
     /// on a secondary calendar is organized by that calendar's id, not the
     /// inbox's address.
     pub writable_calendar_ids: Vec<String>,
+    /// Whether the requester owns this inbox directly or linked it through
+    /// `macro_user_links`.
+    pub ownership: InboxOwnership,
 }
 
 impl OwnedInbox {
+    /// Whether the requester owns this inbox directly.
+    pub fn is_own(&self) -> bool {
+        self.ownership == InboxOwnership::Own
+    }
+
     /// Whether an attendee address is this inbox's.
     pub fn matches(&self, email: &str) -> bool {
         self.email.eq_ignore_ascii_case(email)
@@ -76,12 +105,13 @@ pub struct OwnOrganizers {
 }
 
 impl OwnOrganizers {
-    /// The organizers of the events `inboxes` made.
+    /// The organizers of the events the requester's own `inboxes` made.
+    /// Linked inboxes (`macro_user_links`) organize nothing for `from:me`.
     pub fn of(inboxes: &[OwnedInbox]) -> Self {
+        let own = || inboxes.iter().filter(|inbox| inbox.is_own());
         Self {
-            addresses: inboxes.iter().map(|inbox| inbox.email.clone()).collect(),
-            group_calendars: inboxes
-                .iter()
+            addresses: own().map(|inbox| inbox.email.clone()).collect(),
+            group_calendars: own()
                 .flat_map(OwnedInbox::group_calendars)
                 .map(str::to_string)
                 .collect(),
@@ -89,25 +119,26 @@ impl OwnOrganizers {
     }
 }
 
-/// The clicker's own connected inboxes.
+/// The clicker's connected inboxes, owned directly or linked under their main
+/// account through `macro_user_links`.
 ///
 /// These are the addresses the user may RSVP as. Each copy of an event syncs
 /// through one inbox, and the clicker relates to that copy only through it:
 /// its attendee row is the one a viewer sees marked `(you)`, and whether it
 /// organizes or attends decides what the clicker may do with the copy. The
 /// set is non-empty, lowercased, and deduplicated. Constructors only accept
-/// inboxes the requester owns (`email_links.macro_id = requester`), so a
-/// calendar owner's address cannot enter this type unless the clicker owns
-/// that inbox too.
+/// inboxes the requester owns (`email_links.macro_id = requester`) or has
+/// linked (`macro_user_links.primary_macro_id = requester`), never another
+/// person's unlinked inbox.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ActorInboxes {
     inboxes: Vec<OwnedInbox>,
 }
 
 impl ActorInboxes {
-    /// Normalize the requester's owned inboxes.
+    /// Normalize the requester's owned and linked inboxes.
     ///
-    /// Returns `None` when the requester owns no connected inbox. RSVP
+    /// Returns `None` when the requester has no connected inbox. RSVP
     /// treats that as [`super::ports::CalendarMutationError::NotAttendee`].
     /// Display leaves provider `is_self` flags untouched.
     pub fn from_owned(owned_inboxes: Vec<OwnedInbox>) -> Option<Self> {
@@ -119,9 +150,16 @@ impl ActorInboxes {
             })
             .filter(|inbox| !inbox.email.is_empty())
             .collect();
+        inboxes.sort_by(|left, right| {
+            (left.link_id, !left.is_own(), &left.email).cmp(&(
+                right.link_id,
+                !right.is_own(),
+                &right.email,
+            ))
+        });
+        inboxes.dedup_by_key(|inbox| inbox.link_id);
         inboxes
             .sort_by(|left, right| (&left.email, left.link_id).cmp(&(&right.email, right.link_id)));
-        inboxes.dedup_by_key(|inbox| inbox.link_id);
         if inboxes.is_empty() {
             None
         } else {
@@ -139,8 +177,20 @@ impl ActorInboxes {
                 email: email.into().to_ascii_lowercase(),
                 provider: CalendarProvider::Google,
                 writable_calendar_ids: Vec::new(),
+                ownership: InboxOwnership::Own,
             }],
         }
+    }
+
+    /// Restrict to inboxes the requester owns directly (`email_links.macro_id = requester`).
+    pub fn owned(&self) -> Option<Self> {
+        let inboxes: Vec<OwnedInbox> = self
+            .inboxes
+            .iter()
+            .filter(|inbox| inbox.is_own())
+            .cloned()
+            .collect();
+        (!inboxes.is_empty()).then_some(Self { inboxes })
     }
 
     /// Whether an attendee address belongs to the actor.
@@ -148,7 +198,8 @@ impl ActorInboxes {
         self.inboxes.iter().any(|inbox| inbox.matches(email))
     }
 
-    /// Restrict a response to one address already verified as owned by the requester.
+    /// Restrict a response to one address already verified as owned by or
+    /// linked to the requester.
     pub(crate) fn select(&self, email: &str) -> Option<Self> {
         let inboxes: Vec<OwnedInbox> = self
             .inboxes
@@ -160,10 +211,15 @@ impl ActorInboxes {
     }
 
     /// The actor's inbox a copy syncs through, by the copy's source link.
-    /// `None` when the actor does not own it, as for a delegate looking at
-    /// the inbox they were granted.
+    /// `None` when the actor neither owns nor has linked it.
     pub fn inbox(&self, link_id: Uuid) -> Option<&OwnedInbox> {
         self.inboxes.iter().find(|inbox| inbox.link_id == link_id)
+    }
+
+    /// The actor's directly owned inbox a copy syncs through, excluding
+    /// linked inboxes.
+    pub fn own_inbox(&self, link_id: Uuid) -> Option<&OwnedInbox> {
+        self.inbox(link_id).filter(|inbox| inbox.is_own())
     }
 
     /// The actor acting through the inbox a copy syncs through; see
@@ -172,6 +228,22 @@ impl ActorInboxes {
         self.inbox(link_id).map(|inbox| Self {
             inboxes: vec![inbox.clone()],
         })
+    }
+
+    /// The actor acting only through a directly owned inbox a copy syncs
+    /// through; see [`Self::own_inbox`].
+    pub(crate) fn through_owned(&self, link_id: Uuid) -> Option<Self> {
+        self.own_inbox(link_id).map(|inbox| Self {
+            inboxes: vec![inbox.clone()],
+        })
+    }
+
+    /// Representative responding inbox for telemetry: prefers the inbox
+    /// matching `preferred_link_id`, then an owned inbox, then the first match.
+    pub(crate) fn primary_for(&self, preferred_link_id: Uuid) -> Option<&OwnedInbox> {
+        self.inbox(preferred_link_id)
+            .or_else(|| self.inboxes.iter().find(|inbox| inbox.is_own()))
+            .or_else(|| self.inboxes.first())
     }
 
     /// Set `is_self` on the rows of the inbox the copy synced through

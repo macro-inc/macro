@@ -55,13 +55,16 @@ export function canEditCalendarEvent(event: CalendarEvent) {
  * reserves space only when RSVP controls render.
  */
 export function canRsvpToCalendarEvent(event: CalendarEvent) {
+  const selfIsOrganizer =
+    event.viewerCan.organize ||
+    event.attendees.some((attendee) => attendee.isSelf && attendee.isOrganizer);
+
   return (
     !event.teamProjection &&
     !event.isCancelled &&
     event.viewerCan.rsvp &&
     event.attendees.some((attendee) => attendee.isSelf) &&
-    (!event.viewerCan.organize ||
-      event.attendees.some((attendee) => !attendee.isSelf))
+    (!selfIsOrganizer || event.attendees.some((attendee) => !attendee.isSelf))
   );
 }
 
@@ -103,10 +106,9 @@ const sameAddress = (first: string, second: string) =>
  * that inbox (it arrived under another address: a group, an alias) or lists
  * it as a guest the organizer doesn't let modify it.
  *
- * The guest check keys on the answer, which the server leaves out with every
- * other capability when it can't tie the inbox to the viewer: an inbox they
- * reach through a delegation, or one linked under another account, even
- * their own. It still lets them change such an inbox's events by their
+ * The guest check keys on the answer, which the server leaves out when it
+ * can't tie the inbox to the viewer (or before cached linked-inbox events
+ * refetch). It still lets them change such an inbox's events by their
  * calendar access, so no capability alone doesn't lock an event: one the
  * inbox organizes, one on a calendar other than its primary, one with a copy
  * on another calendar too, and one whose organizer lets guests modify it stay

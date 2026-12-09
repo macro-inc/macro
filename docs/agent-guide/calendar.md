@@ -1574,7 +1574,7 @@ the route with 202 `{messageId, threadId}`, or with 502 `send_failed` or 400
 An event that reached several connected inboxes shows one chip per inbox (overlapping;
 tell them apart by calendar color), and each copy answers only for its own inbox: a
 guest copy stays a guest copy, marked `(you)` on that inbox's row alone, even when
-another connected inbox organizes the event. An Outlook guest copy never offers `Add
+another connected inbox organizes the event. An inbox linked under the main account (`macro_user_links`) follows the same per-copy rule for `(you)` and `Going?`, answering with the linked inbox's address (main to linked only). An Outlook guest copy never offers `Add
 guests` (Outlook lets only the organizer change a meeting) and shows the same
 explanation; an Outlook organizer adds guests like a Google one. The organizer's row on an
 Outlook event shows `Accepted`, as on Google, although Microsoft lists the organizer as not
@@ -2408,9 +2408,10 @@ unavailable. Saved event details are shown.` A failed refresh after an earlier `
 calendar.` keeps that line under the unavailable notice and withholds the button.
 
 A connected, resolved invitation shows the responding address and Yes / Maybe / No.
-Calendars connected through a linked inbox also resolve here, using that inbox's
-address for responses. Access is limited to the delegated inbox; another inbox owned
-by the same account stays private, and removing the link removes invitation access.
+Calendars connected through a linked inbox also resolve here, sharing `viewerCan.rsvp`
+with calendar event details and answering with that inbox's address. Access is one-way
+(main account to the delegated inbox); another inbox owned by the same child account
+stays private, and removing the link removes invitation and response access.
 Local verification requires both email and calendar services: email supplies saved
 snapshots and resolves them against the synced calendar, while calendar service handles
 the RSVP write. With calendar service's `CALENDAR_SYNC_ENABLED` off, its RSVP route is
