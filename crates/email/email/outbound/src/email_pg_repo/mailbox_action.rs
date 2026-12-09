@@ -20,6 +20,12 @@ pub(super) async fn messages(
                 OR EXISTS(SELECT 1 FROM email_send_attempts a WHERE a.message_id = m.id AND a.link_id = m.link_id AND NOT a.cancelled AND NOT a.sent)
             )) AS "is_draft!",
             m.is_sent,m.is_read,
+            COALESCE((m.is_sent OR f.in_sent) AND EXISTS(
+                SELECT 1 FROM email_message_recipients r
+                JOIN email_contacts recipient ON recipient.id = r.contact_id
+                JOIN email_contacts sender ON sender.id = m.from_contact_id
+                WHERE r.message_id = m.id AND LOWER(recipient.email_address) = LOWER(sender.email_address)
+            ),false) AS "sent_to_self!",
             f.in_inbox AS "in_inbox!", f.in_trash AS "in_trash!", f.in_junk AS "in_junk!", f.is_present AS "is_present!"
         FROM email_messages m JOIN email_message_mailbox_facts f ON f.id = m.id
         WHERE m.link_id = $1 AND m.thread_id = $2 ORDER BY m.id

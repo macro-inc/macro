@@ -78,6 +78,9 @@ pub struct MailboxActionMessage {
     /// Not yet sent: a draft, or a send still waiting on delivery.
     pub is_draft: bool,
     pub is_sent: bool,
+    /// Sent mail addressed to its own sender, which counts toward the inbox
+    /// like received mail.
+    pub sent_to_self: bool,
     pub is_read: bool,
     pub in_inbox: bool,
     pub in_trash: bool,
@@ -198,12 +201,14 @@ impl GmailFolderMove {
                 .chain(leaves_inbox.then(|| inbox(false)))
                 .collect();
         }
-        // Only received mail that was in the folder goes back to the inbox:
-        // undoing a move the thread never made leaves an archived thread
-        // archived, and the user's own sent mail in the folder, even addressed
-        // to themselves, only leaves it. (Move to inbox also takes a note to
-        // self.)
-        let back_to_inbox = present.any(|m| in_folder(m) && !m.is_draft && !m.is_sent);
+        // Only mail that was in the folder and counts toward the inbox goes
+        // back to it, received mail or mail the user sent to themselves, and
+        // then the whole thread does, as Gmail's own Not spam and Restore move
+        // the conversation: undoing a move the thread never made leaves an
+        // archived thread archived, and the user's own sent mail to others in
+        // the folder only leaves it.
+        let back_to_inbox =
+            present.any(|m| in_folder(m) && !m.is_draft && (!m.is_sent || m.sent_to_self));
         back_to_inbox
             .then(|| inbox(true))
             .into_iter()
@@ -223,6 +228,7 @@ mod test {
             provider_id: Some("inbox".into()),
             is_draft: false,
             is_sent: false,
+            sent_to_self: false,
             is_read: false,
             in_inbox: true,
             in_trash: false,
@@ -260,6 +266,7 @@ mod test {
             provider_id: Some("inbox".into()),
             is_draft: false,
             is_sent: false,
+            sent_to_self: false,
             is_read: true,
             in_inbox: true,
             in_trash: false,
@@ -302,12 +309,77 @@ mod test {
     }
 
     #[test]
+    fn gmail_folder_restores_bring_mail_sent_to_yourself_back_to_the_inbox() {
+        use system_labels::{INBOX, SPAM, TRASH};
+        let write = |provider_label_id, add| GmailLabelWrite {
+            provider_label_id,
+            add,
+        };
+        let to_others = MailboxActionMessage {
+            id: Uuid::now_v7(),
+            provider_id: Some("to-others".into()),
+            is_draft: false,
+            is_sent: true,
+            sent_to_self: false,
+            is_read: true,
+            in_inbox: false,
+            in_trash: true,
+            in_junk: false,
+            is_present: true,
+        };
+        let to_self = MailboxActionMessage {
+            id: Uuid::now_v7(),
+            provider_id: Some("to-self".into()),
+            sent_to_self: true,
+            ..to_others.clone()
+        };
+        let spam = |message: &MailboxActionMessage| MailboxActionMessage {
+            in_trash: false,
+            in_junk: true,
+            ..message.clone()
+        };
+        let draft_to_self = MailboxActionMessage {
+            is_draft: true,
+            ..to_self.clone()
+        };
+
+        assert_eq!(
+            GmailFolderMove::Trash(false).label_writes(std::slice::from_ref(&to_self)),
+            [write(INBOX, true), write(TRASH, false)]
+        );
+        assert_eq!(
+            GmailFolderMove::Spam(false).label_writes(&[spam(&to_self)]),
+            [write(INBOX, true), write(SPAM, false)]
+        );
+        // A thread mixing both moves back whole, as at Gmail; the mail sent
+        // to yourself keeps it in the inbox.
+        assert_eq!(
+            GmailFolderMove::Trash(false).label_writes(&[to_others.clone(), to_self.clone()]),
+            [write(INBOX, true), write(TRASH, false)]
+        );
+        assert_eq!(
+            GmailFolderMove::Spam(false).label_writes(&[spam(&to_others), spam(&to_self)]),
+            [write(INBOX, true), write(SPAM, false)]
+        );
+        assert_eq!(
+            GmailFolderMove::Trash(false).label_writes(&[to_others, draft_to_self]),
+            [write(TRASH, false)]
+        );
+        // Mail sent to yourself that was never in the folder stays archived.
+        assert_eq!(
+            GmailFolderMove::Spam(false).label_writes(&[to_self]),
+            [write(SPAM, false)]
+        );
+    }
+
+    #[test]
     fn category_named_trash_changes_no_folder_state() {
         let message = MailboxActionMessage {
             id: Uuid::now_v7(),
             provider_id: Some("opaque".into()),
             is_draft: false,
             is_sent: false,
+            sent_to_self: false,
             is_read: false,
             in_inbox: true,
             in_trash: false,
@@ -330,6 +402,7 @@ mod test {
             provider_id: Some("unread".into()),
             is_draft: false,
             is_sent: false,
+            sent_to_self: false,
             is_read: false,
             in_inbox: true,
             in_trash: false,
@@ -378,6 +451,7 @@ mod restore_test {
             provider_id: Some("junk-draft".into()),
             is_sent: false,
             is_draft: true,
+            sent_to_self: false,
             is_read: true,
             in_inbox: false,
             in_trash: false,
@@ -405,6 +479,7 @@ mod restore_test {
             provider_id: Some("sent-to-self".into()),
             is_sent: true,
             is_draft: false,
+            sent_to_self: true,
             is_read: true,
             in_inbox: false,
             in_trash: true,

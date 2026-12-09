@@ -505,6 +505,7 @@ fn fact(id: u128, is_present: bool) -> MailboxActionMessage {
         provider_id: Some(format!("provider-{id}")),
         is_draft: false,
         is_sent: false,
+        sent_to_self: false,
         is_read: true,
         in_inbox: true,
         in_trash: false,

@@ -938,7 +938,8 @@ before Undo, and repeat after reloading: an archived received thread can lose it
 inbox-sorting timestamp but must still be unarchivable. Sent-only threads and
 unsent drafts cannot be unarchived; sent mail addressed back to its sender can.
 Mail sent to yourself is received mail: it arrives in the inbox and stays there
-when read, unless it is in Trash or Spam.
+when read, unless it is in Trash or Spam, and Not spam or Restore brings it back
+to the inbox, as for mail from someone else.
 Threads without received mail hide Mark Not Done in the header, row, menu, and
 hotkeys. Older sent-only threads still offer it until their
 metadata is next recomputed, and the server rejects it.
