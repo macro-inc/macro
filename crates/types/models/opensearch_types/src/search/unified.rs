@@ -80,6 +80,9 @@ pub struct UnifiedDocumentSearchArgs {
     pub sub_types: Vec<String>,
     /// Sub types left out, such as tasks for a search of documents alone.
     pub excluded_sub_types: Vec<String>,
+    /// `Some(true)` keeps only email attachments, `Some(false)` leaves them
+    /// out, `None` doesn't filter on it.
+    pub is_email_attachment: Option<bool>,
     /// Which fields the terms match.
     pub mode: DocumentSearchMode,
     /// Property filters every hit must pass.

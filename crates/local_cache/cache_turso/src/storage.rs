@@ -1226,7 +1226,9 @@ impl TursoStorage {
         self.connection.wal_position()
     }
 
-    fn latched_reason(&self) -> Option<PhysicalResetReason> {
+    /// Returns the latched physical-reset reason when a prior operation left
+    /// this storage unusable until its physical files are replaced.
+    pub fn latched_reason(&self) -> Option<PhysicalResetReason> {
         let code = self.health.load(Ordering::Acquire);
         PhysicalResetReason::from_latch_code(code)
             .or_else(|| (code != 0).then_some(PhysicalResetReason::TransactionOutcomeUncertain))

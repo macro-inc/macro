@@ -1,0 +1,405 @@
+import '../../../src/index.css';
+import {
+  type CrmContext,
+  CrmProvider,
+} from '@app/features/crm/context/crm-context';
+import type {
+  EmailPolicyAudit,
+  EmailPolicySource,
+  EmailPolicyView,
+} from '@app/features/crm/context/email-policy';
+import type { EmailPrivacy } from '@app/features/crm/core/email-privacy';
+import { CrmEmailPrivacySettings } from '@app/features/crm/views/email-privacy';
+import {
+  SettingsPage,
+  SettingsSheetContext,
+} from '@app/features/settings/primitives';
+import { analytics } from '@app/lib/analytics/analytics';
+import { AnalyticsContextProvider } from '@app/lib/analytics/analytics-context';
+import { PosthogProvider } from '@app/lib/analytics/posthog';
+import { enableCrmSelectiveEmailContribution } from '@core/constant/featureFlags';
+import { DEFAULT_THEMES } from '@theme/constants';
+import { applyTheme } from '@theme/utils/themeUtils';
+import { ok } from 'neverthrow';
+import { createSignal } from 'solid-js';
+import { render } from 'solid-js/web';
+
+type ModePreset = 'all' | 'rules' | 'off';
+
+const params = new URLSearchParams(window.location.search);
+const initialMode = (params.get('mode') as ModePreset | null) ?? 'all';
+const initialSheet = params.get('sheet') === '1';
+const initialAdmin = params.get('admin') !== '0';
+const initialHistory = params.get('history') !== '0';
+
+const SAMPLE_RULES = {
+  schema_version: 1,
+  include: [
+    { kind: 'domain' as const, domain: 'acme.example' },
+    { kind: 'address' as const, address: 'alex@partner.example' },
+  ],
+};
+
+const SAMPLE_HISTORY: EmailPolicyAudit[] = [
+  {
+    created_at: '2026-12-08T18:00:00Z',
+    link_id: 'link-1',
+    policy_version: 2,
+    entry: {
+      action: 'all_mail_enabled',
+      actor_kind: 'member',
+      event_id: 'evt-1',
+      next_revision: null,
+      details: {},
+    },
+  },
+];
+
+function policyFor(preset: ModePreset): EmailPolicyView {
+  if (preset === 'rules') {
+    return {
+      authoring_available: true,
+      enabled: true,
+      mode: 'selected',
+      effect: '',
+      link_id: 'link-1',
+      mailbox_email: 'owner@example.com',
+      revision: 3,
+      rules: SAMPLE_RULES,
+      token: { kind: 'legacy', fingerprint: 'rules-token' },
+    };
+  }
+  if (preset === 'off') {
+    return {
+      authoring_available: true,
+      enabled: false,
+      mode: 'all',
+      effect: '',
+      link_id: 'link-1',
+      mailbox_email: 'owner@example.com',
+      revision: null,
+      rules: null,
+      token: { kind: 'legacy', fingerprint: 'off-token' },
+    };
+  }
+  return {
+    authoring_available: true,
+    enabled: true,
+    mode: 'all',
+    effect: '',
+    link_id: 'link-1',
+    mailbox_email: 'owner@example.com',
+    revision: null,
+    rules: null,
+    token: { kind: 'legacy', fingerprint: 'all-token' },
+  };
+}
+
+function CrmEmailPrivacyFixture() {
+  const [preset, setPreset] = createSignal<ModePreset>(initialMode);
+  const [inSheet] = createSignal(initialSheet);
+  const [canRemove] = createSignal(initialAdmin);
+  const [hasHistory] = createSignal(initialHistory);
+  const [openedCompanies, setOpenedCompanies] = createSignal<string[]>([]);
+  const [policy, setPolicy] = createSignal<EmailPolicyView>(
+    policyFor(initialMode)
+  );
+  const [teamDomains, setTeamDomains] = createSignal<string[]>([
+    'archived-acme.example',
+    'archived-alpha.example.net',
+    'archived-beta.example.net',
+    'blocked-manual.example.net',
+  ]);
+  const archivedMap: Record<string, string> = {
+    'archived-acme.example': 'company-acme',
+    'archived-alpha.example.net': 'company-alpha',
+    'archived-beta.example.net': 'company-beta',
+  };
+
+  const switchPreset = (next: ModePreset) => {
+    setPreset(next);
+    setPolicy(policyFor(next));
+  };
+
+  analytics.posthog.getFeatureFlagResult = ((key: string) =>
+    key === enableCrmSelectiveEmailContribution.key
+      ? {
+          key,
+          enabled: true,
+          variant: undefined,
+          payload: undefined,
+          reason: undefined,
+        }
+      : {
+          key,
+          enabled: false,
+          variant: undefined,
+          payload: undefined,
+          reason: undefined,
+        }) as typeof analytics.posthog.getFeatureFlagResult;
+
+  const policySource: EmailPolicySource = {
+    scope: () => `team-${preset()}`,
+    createRuleName: () => () => undefined,
+    createPreview: () => ({
+      data: undefined,
+      isPending: false,
+      isSuccess: true,
+      isError: false,
+      isLoading: false,
+      refetch: async () => undefined,
+    }),
+    query: {
+      get data() {
+        return policy();
+      },
+      isPending: false,
+      isSuccess: true,
+      isError: false,
+      isLoading: false,
+      refetch: async () => undefined,
+    },
+    read: async () => ok(policy()),
+    validate: async () =>
+      ok({
+        rules: SAMPLE_RULES,
+        effect: '',
+        broad_rule_indices: [],
+        inactive_rule_indices: [],
+      }),
+    change: async (command) => {
+      if (command.change.action === 'enable_all') {
+        const next = policyFor('all');
+        setPolicy(next);
+        return ok({
+          audit_event_id: 'evt-all',
+          effect: '',
+          enabled: true,
+          mode: 'all',
+          replayed: false,
+          revision: null,
+          token: next.token!,
+        });
+      }
+      if (command.change.action === 'replace_rules') {
+        const next = { ...policyFor('rules'), rules: command.change.rules };
+        setPolicy(next);
+        return ok({
+          audit_event_id: 'evt-rules',
+          effect: '',
+          enabled: true,
+          mode: 'selected',
+          replayed: false,
+          revision: 4,
+          token: next.token!,
+        });
+      }
+      const next = policyFor('off');
+      setPolicy(next);
+      return ok({
+        audit_event_id: 'evt-off',
+        effect: '',
+        enabled: false,
+        mode: 'all',
+        replayed: false,
+        revision: null,
+        token: next.token!,
+      });
+    },
+    preview: async () => ok(null),
+    startPreview: async () =>
+      ok({
+        preview_id: 'preview-1',
+        context_id: 'ctx-1',
+        created_at: '2026-12-08T18:00:00Z',
+        expires_at: '2026-12-08T18:10:00Z',
+        status: 'complete',
+        scanned_threads: 12,
+        counts: {
+          current: 12,
+          proposed: 4,
+          added: 0,
+          removed: 8,
+          retained: 4,
+          denied: 1,
+        },
+      }),
+    cancelPreview: async () => ok(undefined),
+    history: async () =>
+      ok({ events: hasHistory() ? SAMPLE_HISTORY : [], next_cursor: null }),
+    revision: async () => ok(null),
+  };
+
+  const currentPrivacy = (): EmailPrivacy => ({
+    enabled: policy().enabled,
+    mailboxEmail: policy().mailbox_email ?? null,
+    mailboxLinkId: policy().link_id ?? null,
+    teamDomains: teamDomains(),
+    personalDomains: ['private.example'],
+    canRemoveTeamDomains: canRemove(),
+    archivedTeamDomains: canRemove() ? archivedMap : {},
+  });
+
+  const privacySource = {
+    query: {
+      isPending: false,
+      isSuccess: true,
+      isLoading: false,
+      isError: false,
+      refetch: async () => {},
+      get data(): EmailPrivacy {
+        return currentPrivacy();
+      },
+    },
+    update: {
+      isPending: false,
+      mutate: (
+        input: { action: string; domain?: string; enabled?: boolean },
+        options?: { onSuccess?: (data: EmailPrivacy) => void }
+      ) => {
+        if (input.action === 'set_consent' && input.enabled === false) {
+          setPolicy(policyFor('off'));
+          options?.onSuccess?.(currentPrivacy());
+          return;
+        }
+        if (input.action === 'remove_domain' && input.domain) {
+          setTeamDomains((list) => list.filter((d) => d !== input.domain));
+          options?.onSuccess?.(currentPrivacy());
+        }
+      },
+    },
+    createExcludedThreads: () => ({
+      data: { threads: [], nextCursor: null },
+      isPending: false,
+      isSuccess: true,
+      isLoading: false,
+      isError: false,
+      refetch: async () => {},
+    }),
+  } as unknown as ReturnType<CrmContext['createEmailPrivacy']>;
+
+  const crmContext = {
+    createEmailPrivacy: () => privacySource,
+    createEmailPolicy: () => policySource,
+    createMailboxRemoval: () => ({
+      createSharedMailboxes: () => ({
+        data: [],
+        isPending: false,
+        isSuccess: true,
+        isLoading: false,
+        isError: false,
+        refetch: async () => {},
+      }),
+      createTrash: () => ({
+        data: [],
+        isPending: false,
+        isSuccess: true,
+        isLoading: false,
+        isError: false,
+        refetch: async () => {},
+      }),
+      createTrashRemoval: () => ({
+        data: null,
+        isPending: false,
+        isSuccess: true,
+        isLoading: false,
+        isError: false,
+        refetch: async () => {},
+      }),
+      preview: async () =>
+        ok({
+          mailbox: {
+            linkId: 'link-1',
+            email: 'owner@example.com',
+            sharing: false,
+          },
+          companies: 0,
+          contacts: 0,
+          archivedCompanies: 0,
+          revision: 'rev-1',
+        }),
+      remove: async () => ok({ companies: 0, contacts: 0 }),
+      restore: async () =>
+        ok({
+          restoredCompanies: 0,
+          restoredContacts: 0,
+          skipped: 0,
+          counted: true,
+          remaining: 0,
+        }),
+    }),
+    connectMailbox: () => {},
+    feedback: { success: () => {}, failure: () => {} },
+    createNavigation: () => ({
+      splitId: undefined,
+      openWithSplit: (
+        target: { type: string; id: string },
+        options?: { preferNewSplit?: boolean }
+      ) => {
+        setOpenedCompanies((prev) => [
+          ...prev,
+          `${target.id}:${options?.preferNewSplit ? 'split' : 'same'}`,
+        ]);
+      },
+      showCompanies: () => {},
+      openEntity: () => {},
+    }),
+  } as unknown as CrmContext;
+
+  const renderContent = () => (
+    <div
+      class="h-screen w-screen bg-panel text-ink"
+      data-opened-companies={openedCompanies().join(',')}
+    >
+      <div class="sr-only">
+        <button type="button" onClick={() => switchPreset('all')}>
+          Preset all
+        </button>
+        <button type="button" onClick={() => switchPreset('rules')}>
+          Preset rules
+        </button>
+        <button type="button" onClick={() => switchPreset('off')}>
+          Preset off
+        </button>
+      </div>
+      <CrmEmailPrivacySettings
+        renderOverview={(overview) => (
+          <SettingsPage
+            title="CRM"
+            description="Manage email sharing and shape your team’s deal pipeline."
+          >
+            {overview}
+          </SettingsPage>
+        )}
+      />
+    </div>
+  );
+
+  return (
+    <AnalyticsContextProvider>
+      <PosthogProvider>
+        <CrmProvider value={crmContext}>
+          {inSheet() ? (
+            <SettingsSheetContext.Provider value={true}>
+              {renderContent()}
+            </SettingsSheetContext.Provider>
+          ) : (
+            renderContent()
+          )}
+        </CrmProvider>
+      </PosthogProvider>
+    </AnalyticsContextProvider>
+  );
+}
+
+const root = document.getElementById('root');
+if (root) {
+  document.documentElement.setAttribute(
+    'data-touch-device',
+    String(initialSheet)
+  );
+  const darkTheme =
+    DEFAULT_THEMES.find((theme) => theme.mode === 'dark') ?? DEFAULT_THEMES[0];
+  applyTheme(darkTheme.id);
+  render(() => <CrmEmailPrivacyFixture />, root);
+}

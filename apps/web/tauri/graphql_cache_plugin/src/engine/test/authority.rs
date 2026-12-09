@@ -250,7 +250,8 @@ fn native_generation_boundary_rejects_old_writes_but_settles_authored_commands()
         let state = handle.inner.lock().await;
         assert!(
             state
-                .engine
+                .engine()
+                .unwrap()
                 .storage()
                 .load_mutation_queue()
                 .await
@@ -258,7 +259,8 @@ fn native_generation_boundary_rejects_old_writes_but_settles_authored_commands()
                 .is_empty()
         );
         let records = state
-            .engine
+            .engine()
+            .unwrap()
             .storage()
             .get_batch(&[EntityKey("GraphqlSoupEmailThread:server-thread".into())])
             .await
@@ -296,7 +298,8 @@ fn native_generation_boundary_rejects_old_writes_but_settles_authored_commands()
             .unwrap();
         let state = handle.inner.lock().await;
         let records = state
-            .engine
+            .engine()
+            .unwrap()
             .storage()
             .get_batch(&[EntityKey("GraphqlSoupEmailThread:server-thread".into())])
             .await
@@ -336,7 +339,8 @@ fn native_denial_clears_all_mutation_only_properties_without_parent_reads() {
             .unwrap();
         let state = handle.inner.lock().await;
         let rows = state
-            .engine
+            .engine()
+            .unwrap()
             .storage()
             .get_batch(&[
                 EntityKey("GraphqlProperty:doc-property".into()),

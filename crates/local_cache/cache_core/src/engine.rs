@@ -533,6 +533,14 @@ impl<S: Storage> Engine<S> {
         Self::with_schema(storage, hot_capacity, crate::meta::bundled_schema())
     }
 
+    /// Seeds a replacement engine's initial revision strictly ahead of a
+    /// retired engine so monotonic revision observers never see revisions move
+    /// backward across a physical reset.
+    pub fn with_initial_revision(mut self, revision: CacheRevision) -> Self {
+        self.revision = revision;
+        self
+    }
+
     /// Creates an engine with immutable metadata supplied by its host.
     pub fn with_schema(
         storage: S,

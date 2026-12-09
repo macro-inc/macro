@@ -104,6 +104,10 @@ The app has no Trash view, so the document simply leaves **Email
 attachments**. Verify by deleting a test message whose attachment was opened,
 then checking that the document is in neither **Email attachments** nor
 **My Files**, and that its `"deletedAt"` is set.
+Drive search leaves email attachments out of its results in **My Files**,
+**Shared with me** and **Recent**, and searching **Email attachments** finds
+only them; verify by searching an opened attachment's name in **My Files**
+and in **Email attachments**.
 
 Above 720px of pane width on touch, Drive keeps its list on the left and opens
 selected files in the right preview. Before selection, that preview is empty.

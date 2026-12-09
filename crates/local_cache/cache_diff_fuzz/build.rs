@@ -26,6 +26,12 @@ fn main() {
         let module = read(&source).replace("tauri::async_runtime::spawn(", "tokio::spawn(");
         std::fs::write(out.join("engine").join(name), module).unwrap();
     }
+    // Hosts whose `EngineState` stores `engine: Option<Engine<TursoStorage>>`
+    // for runtime physical-reset recovery get `cfg(recoverable_engine)`.
+    println!("cargo::rustc-check-cfg=cfg(recoverable_engine)");
+    if read(&host.join("engine.rs")).contains("engine: Option<Engine<TursoStorage>>") {
+        println!("cargo::rustc-cfg=recoverable_engine");
+    }
     // Hosts whose `soup::write_projections` takes the write's normalized
     // updates get `cfg(write_projections_normalized)`, so the hooks build
     // against hosts from before and after that parameter.

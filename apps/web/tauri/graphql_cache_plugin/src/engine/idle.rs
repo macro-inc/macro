@@ -74,7 +74,10 @@ async fn work(access: &EngineAccess<EngineState>, seen: u64, failed: &AtomicBool
             // `try_idle` disarmed it.
             return access.keep_armed().then_some(releases);
         }
-        let storage = state.engine.storage();
+        let Ok(engine) = state.engine() else {
+            return None;
+        };
+        let storage = engine.storage();
         if failed.load(Ordering::SeqCst) || !storage.attachment_facts_pending() {
             checkpoint(&state);
             return None;
@@ -122,6 +125,9 @@ async fn work(access: &EngineAccess<EngineState>, seen: u64, failed: &AtomicBool
 /// work. A failed copy is logged and leaves Turso's own checkpoint in COMMIT;
 /// it never resets.
 fn checkpoint(state: &AccessGuard<'_, EngineState>) {
+    let Ok(engine) = state.engine() else {
+        return;
+    };
     let span = tracing::info_span!(
         "graphql_cache.native.wal_checkpoint",
         graphql_cache.checkpoint.ran = tracing::field::Empty,
@@ -131,7 +137,7 @@ fn checkpoint(state: &AccessGuard<'_, EngineState>) {
     );
     let _entered = span.enter();
     let started = Instant::now();
-    match state.engine.storage().checkpoint_if_due() {
+    match engine.storage().checkpoint_if_due() {
         Ok(checkpoint) => {
             #[cfg(test)]
             if checkpoint.ran {

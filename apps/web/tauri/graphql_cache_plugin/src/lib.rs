@@ -21,7 +21,7 @@
 
 use serde::Serialize;
 use std::sync::{Arc, Mutex};
-use tauri::{AppHandle, Emitter, Runtime};
+use tauri::{AppHandle, Emitter, Manager, Runtime};
 
 pub mod commands;
 mod engine;
@@ -51,6 +51,10 @@ pub const CACHE_HYDRATED_EVENT: &str = "graphql-cache://cache-hydrated";
 
 /// Broadcast event carrying the final outcome of a queued mutation.
 pub const MUTATION_SETTLED_EVENT: &str = "graphql-cache://mutation-settled";
+
+/// Event emitted once per native engine epoch when latched storage requires
+/// physical replacement, so the webview records `graphql_cache.storage_reset_required`.
+pub const STORAGE_RESET_REQUIRED_EVENT: &str = "graphql-cache://storage-reset-required";
 
 /// Payload of [`OPS_AFFECTED_EVENT`] — mirrors the worker `CachePush`
 /// message in `apps/web/src/lib/graphql-cache/protocol.ts`.
@@ -83,6 +87,18 @@ pub struct CacheChangedEvent {
     /// Present when the write cleared durable records and hydration must restart.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reset: Option<bool>,
+}
+
+/// Payload of [`STORAGE_RESET_REQUIRED_EVENT`].
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StorageResetRequiredEvent {
+    /// Native engine epoch that required physical replacement.
+    pub epoch: u64,
+    /// Bounded reset reason matching `CACHE_RESET_REASONS`.
+    pub reset_reason: &'static str,
+    /// Bounded open outcome matching `CACHE_OPEN_OUTCOMES`.
+    pub open_outcome: &'static str,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -299,6 +315,28 @@ fn emit_mutation_settled<R: Runtime>(
             replacement_transaction_id,
         },
     );
+}
+
+fn emit_storage_reset_required<R: Runtime>(app: &AppHandle<R>, payload: StorageResetRequiredEvent) {
+    // Prefer a single deterministic webview window so multi-window sessions
+    // record one OTel span per native epoch; fall back to broadcast when no
+    // webview windows are registered (such as mock-app tests).
+    let windows = app.webview_windows();
+    let target = if windows.contains_key("main") {
+        Some("main".to_string())
+    } else {
+        windows.keys().min().cloned()
+    };
+    let emit = || -> tauri::Result<()> {
+        let json = serde_json::to_string(&payload)?;
+        match target.as_deref() {
+            Some(label) => app.emit_str_to(label, STORAGE_RESET_REQUIRED_EVENT, json),
+            None => app.emit_str(STORAGE_RESET_REQUIRED_EVENT, json),
+        }
+    };
+    emit()
+        .inspect_err(|e| tracing::error!(error=?e, "failed to emit storage reset required event"))
+        .ok();
 }
 
 /// Serialize notifications once, recording their wire size without copying the

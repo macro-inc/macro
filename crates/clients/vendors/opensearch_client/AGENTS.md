@@ -6,18 +6,16 @@ to `crates/search/search_service` and `services/search_processing_service`.
 
 ## Gotchas
 
-- Wrap every public method's request in `retry::resend_on_lost_connection`
-  (HTTP/2 shares one connection) and keep each resend idempotent; put
-  `instrument(err)` on the public method, not the retried inner one.
-- `_bulk` answers 200 while failing items: classify item by item
-  (`upsert::classify_bulk_response`).
+- Wrap public requests in `retry::resend_on_lost_connection` (HTTP/2 shares one
+  connection) with idempotent resends; put `instrument(err)` on the public
+  method, not the inner one.
+- `_bulk` answers 200 while failing items: classify item by item (`upsert::classify_bulk_response`).
 - Emails are written only by `write_email_documents`, by id with an
   `external_gte` version: never `_update`, `_update_by_query` or
   `_delete_by_query` them, nor force a refresh per event. Agent-session writes
   carry `external_gte` too, never wait for a refresh, and name the children
   they change as pending before trusting `indexed_messages`.
-- Reach chat messages and call segments through `parent_id` or `has_parent`,
-  never a term on the parent's `entity_id`.
+- Reach chat messages and call segments through `parent_id` or `has_parent`, never a term on the parent's `entity_id`.
 - Name hits only through `entity_name_clause`: named clauses rerun in the
   fetch phase, and naming a `has_child` clause costs seconds.
 - A top-level `range` on a date field breaks highlighting; use a nested range
@@ -27,6 +25,7 @@ to `crates/search/search_service` and `services/search_processing_service`.
 - Build child term queries with `query::child_content_query`, others with
   `query::create_query`. Single words prefix-match as `match_bool_prefix`;
   `match_phrase_prefix` caps expansions and drops matches.
+- `DocumentQueryBuilder::email_attachment`: `Some(true)` filters `is_email_attachment` on `true`, `Some(false)` `must_not`s `true` (never filters `false`, so pre-field parents match); relies on `search_processing_service`'s attachment backfill.
 - Email terms: addresses and domains form their own group, syntax is escaped,
   and searches past `MAX_TERM_CLAUSES` use the compact form to stay under the
   1,024-clause limit. An excluded term is a `must_not` of exactly the query
@@ -34,10 +33,8 @@ to `crates/search/search_service` and `services/search_processing_service`.
 - Channel `links` use the `pattern` analyzer: keep the 2 KB cap and the `_` →
   U+FF3F rewrite (`channels::link_for_index`). Changing `content_text` needs a
   new index version and a full reindex.
-- Pages use `search_after` over time, `entity_id`, then `message_id` with
-  missing `_first`; keep `_first`.
-- Requests time out after five minutes: a delete that may run longer starts a
-  background task once and is found again by `X-Opaque-Id`, never resent.
+- Pages use `search_after` over time, `entity_id`, then `message_id` with missing `_first`; keep `_first`.
+- Requests time out after 5m: long deletes start a background task once and reconnect by `X-Opaque-Id`, never resend.
 
 ## Checks
 

@@ -1,5 +1,5 @@
 //! Native person-policy calls retain the shared engine lock through admission.
-use super::{EngineHandle, EngineState, WriteResultWire, wire_write_result};
+use super::{EngineHandle, EngineParts, WriteResultWire, wire_write_result};
 use cache_core::{
     engine::HydrationScope,
     people::{
@@ -16,7 +16,7 @@ impl EngineHandle {
     ) -> Result<cache_core::people::sync::ContactSnapshot, String> {
         self.ready_read()
             .await?
-            .engine
+            .engine_mut()?
             .contact_snapshot(&request)
             .await
             .map_err(|error| error.to_string())
@@ -30,7 +30,7 @@ impl EngineHandle {
         request: cache_core::people::sync::ContactReconcile,
     ) -> Result<WriteResultWire, String> {
         let mut state = self.snapshot_background_write().await?;
-        let EngineState { engine, ops, .. } = &mut *state;
+        let EngineParts { engine, ops, .. } = state.parts_mut()?;
         let result = engine
             .reconcile_contacts(&request)
             .await
@@ -44,7 +44,7 @@ impl EngineHandle {
     ) -> Result<cache_core::people::sql::PeopleSqlResult, String> {
         self.ready_read()
             .await?
-            .engine
+            .engine_mut()?
             .read_people_sql(&request)
             .await
             .map_err(|error| error.to_string())
@@ -57,7 +57,7 @@ impl EngineHandle {
     ) -> Result<PeopleReferenceResult, String> {
         self.ready_read()
             .await?
-            .engine
+            .engine_mut()?
             .resolve_people_references(&request)
             .await
             .map_err(|error| error.to_string())
@@ -67,7 +67,7 @@ impl EngineHandle {
     pub async fn people_context(&self, scope: HydrationScope) -> Result<ContextState, String> {
         self.ready_read()
             .await?
-            .engine
+            .engine_mut()?
             .people_context_state(&scope)
             .await
             .map_err(|error| error.to_string())
@@ -75,12 +75,12 @@ impl EngineHandle {
     /// Apply one bounded context operation under the same account/generation lock.
     pub async fn people_update(&self, update: ContextUpdate) -> Result<WriteResultWire, String> {
         let mut state = self.snapshot_write().await?;
-        let EngineState {
+        let EngineParts {
             engine,
             ops,
             commits,
             ..
-        } = &mut *state;
+        } = state.parts_mut()?;
         let result = engine
             .update_people_context(&update)
             .await
@@ -93,7 +93,7 @@ impl EngineHandle {
     pub async fn people_search(&self, request: PeopleSearch) -> Result<PeopleSearchResult, String> {
         self.ready_read()
             .await?
-            .engine
+            .engine_mut()?
             .search_people(&request)
             .await
             .map_err(|error| error.to_string())

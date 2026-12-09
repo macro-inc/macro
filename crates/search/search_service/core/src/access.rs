@@ -259,6 +259,7 @@ async fn document_args<Facts: AccessFacts>(
         document_ids: allowed.ids,
         ids_only: allowed.ids_only,
         sub_types: filters.sub_types.clone(),
+        is_email_attachment: filters.is_email_attachment,
         ..Default::default()
     })
 }

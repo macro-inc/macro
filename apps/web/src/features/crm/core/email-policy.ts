@@ -32,6 +32,16 @@ export type EmailPolicyView = {
   token?: EmailPolicyToken | null;
 };
 
+export type EmailSharingMode = 'all' | 'selected' | 'off';
+
+/** Which sharing option is currently in use for this mailbox. */
+export function emailSharingMode(
+  policy: Pick<EmailPolicyView, 'enabled' | 'mode'> | undefined
+): EmailSharingMode {
+  if (!policy?.enabled) return 'off';
+  return policy.mode === 'selected' ? 'selected' : 'all';
+}
+
 export type EmailPolicyCommand = {
   change:
     | { action: 'replace_rules'; rules: EmailRuleSet }

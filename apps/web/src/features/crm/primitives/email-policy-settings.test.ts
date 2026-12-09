@@ -8,6 +8,8 @@ import type {
   EmailPolicyView,
   EmailRuleValidation,
 } from '../context/email-policy';
+import { emailSharingMode } from '../core/email-policy';
+import { partitionBlockedDomains } from '../core/email-privacy';
 import { createEmailPolicySettings } from './email-policy-settings';
 
 const RULES = {
@@ -511,5 +513,46 @@ describe('email sharing decisions', () => {
     expect(settings.state.preview).toBeNull();
     expect(settings.state.previewDraft).toBeUndefined();
     expect(settings.state.draft).toBe(JSON.stringify(RULES, null, 2));
+  });
+});
+
+describe('emailSharingMode', () => {
+  it('returns off whenever sharing is disabled, even if a prior mode was selected', () => {
+    expect(emailSharingMode(undefined)).toBe('off');
+    expect(emailSharingMode({ enabled: false, mode: 'all' })).toBe('off');
+    expect(emailSharingMode({ enabled: false, mode: 'selected' })).toBe('off');
+  });
+
+  it('distinguishes active all-mail and selected-by-rules modes', () => {
+    expect(emailSharingMode({ enabled: true, mode: 'all' })).toBe('all');
+    expect(emailSharingMode({ enabled: true, mode: 'selected' })).toBe(
+      'selected'
+    );
+  });
+});
+
+describe('partitionBlockedDomains', () => {
+  it('separates archived-company domains for admins while keeping original order', () => {
+    const result = partitionBlockedDomains(
+      ['alpha.example', 'beta.example', 'gamma.example', 'delta.example'],
+      { 'alpha.example': 'co-1', 'gamma.example': 'co-2' },
+      true
+    );
+    expect(result).toEqual({
+      regular: ['beta.example', 'delta.example'],
+      archived: ['alpha.example', 'gamma.example'],
+    });
+  });
+
+  it('leaves every domain in regular when archived grouping is off', () => {
+    const result = partitionBlockedDomains(
+      ['alpha.example', 'beta.example'],
+      { 'alpha.example': 'co-1' },
+      false
+    );
+    expect(result).toEqual({
+      regular: ['alpha.example', 'beta.example'],
+      archived: [],
+    });
   });
 });

@@ -12,7 +12,10 @@ vi.mock('@macro-inc/observability', () => ({
   Telemetry: { anonymousSpan, warn },
 }));
 
-import { createOtelCacheTelemetrySink } from './telemetry-otel';
+import {
+  createOtelCacheTelemetrySink,
+  emitNativeStorageResetRequired,
+} from './telemetry-otel';
 
 describe('cache OpenTelemetry sink', () => {
   beforeEach(() => {
@@ -238,5 +241,53 @@ describe('cache OpenTelemetry sink', () => {
         operationCategory: 'initialization',
       })
     ).not.toThrow();
+  });
+
+  it('exports native storage_reset_required with browser-parity attributes and allowlists values', () => {
+    emitNativeStorageResetRequired({
+      epoch: 1,
+      resetReason: 'storage-reset-required',
+      openOutcome: 'reset-storage-uncertain',
+    });
+
+    expect(anonymousSpan).toHaveBeenCalledWith(
+      'graphql_cache.storage_reset_required'
+    );
+    expect(Object.fromEntries(span.setAttr.mock.calls)).toEqual({
+      'cache.backend': 'turso-native',
+      'cache.operation_category': 'storage',
+      'cache.outcome': 'error',
+      'cache.error_code': 'storage-reset',
+      'cache.reset_reason': 'storage-reset-required',
+      'cache.open_outcome': 'reset-storage-uncertain',
+    });
+    expect(span.end).toHaveBeenCalledOnce();
+
+    vi.clearAllMocks();
+    emitNativeStorageResetRequired({
+      epoch: 2,
+      resetReason: 'namespace-mismatch',
+      openOutcome: 'reset-incompatible',
+    });
+    expect(Object.fromEntries(span.setAttr.mock.calls)).toMatchObject({
+      'cache.error_code': 'schema',
+      'cache.reset_reason': 'namespace-mismatch',
+      'cache.open_outcome': 'reset-incompatible',
+    });
+
+    vi.clearAllMocks();
+    emitNativeStorageResetRequired({
+      epoch: 3,
+      resetReason: 'unexpected-detail-text',
+      openOutcome: 'not-a-valid-outcome',
+    });
+    expect(Object.fromEntries(span.setAttr.mock.calls)).toEqual({
+      'cache.backend': 'turso-native',
+      'cache.operation_category': 'storage',
+      'cache.outcome': 'error',
+      'cache.error_code': 'storage-reset',
+      'cache.reset_reason': 'storage-reset-required',
+    });
+    expect(span.end).toHaveBeenCalledOnce();
   });
 });

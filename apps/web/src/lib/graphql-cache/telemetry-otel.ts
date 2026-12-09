@@ -1,5 +1,7 @@
 import { Telemetry } from '@macro-inc/observability';
 import {
+  CACHE_OPEN_OUTCOMES,
+  CACHE_RESET_REASONS,
   CACHE_SCHEMA_CHANGES,
   CACHE_SCHEMA_RESET_REASONS,
   type CacheTelemetryEnvelope,
@@ -274,6 +276,54 @@ export function emitNativeSchemaInit(report: NativeSchemaInit): void {
       const upgradedFrom = count(report.storageUpgradedFrom);
       if (upgradedFrom !== undefined) {
         span.setAttr('cache.storage.upgraded_from', upgradedFrom);
+      }
+    } finally {
+      span.end();
+    }
+  } catch {
+    // OTel availability and exporter failures never affect cache behavior.
+  }
+}
+
+/** Native runtime physical-reset notice emitted once per engine epoch. */
+export type NativeStorageResetRequired = {
+  epoch: number;
+  resetReason: string;
+  openOutcome?: string;
+};
+
+/**
+ * Records a native latched storage reset as `graphql_cache.storage_reset_required`,
+ * matching the browser coordinator (`coordinator-router.ts`) with bounded
+ * attributes. Values outside the known allowlists are normalized or omitted.
+ */
+export function emitNativeStorageResetRequired(
+  report: NativeStorageResetRequired
+): void {
+  try {
+    const span = Telemetry.anonymousSpan(
+      'graphql_cache.storage_reset_required'
+    );
+    try {
+      const resetReason =
+        CACHE_RESET_REASONS.find((reason) => reason === report.resetReason) ??
+        'storage-reset-required';
+      const openOutcome = CACHE_OPEN_OUTCOMES.find(
+        (outcome) => outcome === report.openOutcome
+      );
+      const errorCode =
+        resetReason === 'namespace-mismatch'
+          ? 'schema'
+          : resetReason === 'integrity-failure'
+            ? 'integrity'
+            : 'storage-reset';
+      span.setAttr('cache.backend', 'turso-native');
+      span.setAttr('cache.operation_category', 'storage');
+      span.setAttr('cache.outcome', 'error');
+      span.setAttr('cache.error_code', errorCode);
+      span.setAttr('cache.reset_reason', resetReason);
+      if (openOutcome !== undefined) {
+        span.setAttr('cache.open_outcome', openOutcome);
       }
     } finally {
       span.end();
