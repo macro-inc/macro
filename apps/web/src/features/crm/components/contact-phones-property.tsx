@@ -35,15 +35,7 @@ import {
 import { ValueEditor } from './contact-email-property';
 import { contactPropertyTouchTarget } from './contact-property-styles';
 import { PhoneCountryPicker } from './phone-country-picker';
-
-const CARET_KEYS: readonly string[] = [
-  'Home',
-  'End',
-  'ArrowUp',
-  'ArrowDown',
-  'PageUp',
-  'PageDown',
-];
+import { CARET_KEYS } from './record-value-editor';
 
 function browserLocales(): readonly string[] {
   if (typeof navigator === 'undefined') return [];

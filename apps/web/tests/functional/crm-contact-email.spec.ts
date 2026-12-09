@@ -73,6 +73,28 @@ test('ContactEmailEditor renders the primary address first with no Primary badge
   ).toHaveCount(1);
 });
 
+test('Add email lets Home and End move the caret in the address', async ({
+  page,
+}) => {
+  await page
+    .getByRole('region', { name: 'Contact email list' })
+    .getByRole('button', { name: 'Add email', exact: true })
+    .click();
+  const input = page.getByRole('textbox', { name: 'Email' });
+  await expect(input).toBeFocused();
+
+  await page.keyboard.type('am@example');
+  await page.keyboard.press('Home');
+  await page.keyboard.type('s');
+  await page.keyboard.press('End');
+  await page.keyboard.type('.com');
+  await expect(input).toHaveValue('sam@example.com');
+
+  await page.keyboard.press('Shift+Home');
+  await page.keyboard.type('x');
+  await expect(input).toHaveValue('x');
+});
+
 test('CompanyDomainList renders the primary domain first with no Primary badge', async ({
   page,
 }) => {

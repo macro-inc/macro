@@ -9,6 +9,16 @@ const keepTouchFocus = (event: Event) => {
   if (isTouchDevice()) event.preventDefault();
 };
 
+/** Keys the hosting menu takes as menu navigation instead of caret moves. */
+export const CARET_KEYS: readonly string[] = [
+  'Home',
+  'End',
+  'ArrowUp',
+  'ArrowDown',
+  'PageUp',
+  'PageDown',
+];
+
 /** The add field of a record's listed values. */
 export type RecordValueField = {
   /** The field's name, and the add form's name. */
@@ -60,8 +70,13 @@ export function RecordValueEditor(props: {
     <div
       class="flex w-full min-w-0 flex-col"
       // The hosting menu would otherwise send Tab to its last control.
+      // It also takes Home, End and the vertical arrows as menu navigation,
+      // which keeps them from moving the caret in the field.
       on:keydown={(event) => {
         if (event.key === 'Tab') event.stopPropagation();
+        if (event.target === input() && CARET_KEYS.includes(event.key)) {
+          event.stopPropagation();
+        }
       }}
     >
       <Show when={props.canAdd}>

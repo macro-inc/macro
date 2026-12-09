@@ -294,6 +294,9 @@ and Copy link, then Add domain, its label on the first line. Every domain offers
 refuses the one the company is named after, and the refusal shows beside the
 rows. The editor adds above the same rows and stays open for the next domain;
 the add help sits under its field and the remove help is Remove's tooltip.
+Like `PhoneEditor`, `RecordValueEditor` keeps Tab, Home, End and the vertical
+arrows (`CARET_KEYS`) typed in its field from the hosting menu, so they move the
+caret in an address or domain.
 Only the committed response updates the cached company's domain list; the
 company's contact details and Team list refresh with it, since which contacts
 sit on the company's domains changes, and so does Soup. A refused add keeps its
