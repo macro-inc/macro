@@ -14,6 +14,7 @@ function CrmContactEmailFixture() {
     'third@example.com',
   ]);
   const [primary, setPrimary] = createSignal<string>('first@example.com');
+  const [copiedLinks, setCopiedLinks] = createSignal<string[]>([]);
   const editorRequest = createValueChange<ContactEmailChange>(
     async () => {},
     () => 'error'
@@ -53,7 +54,12 @@ function CrmContactEmailFixture() {
           domains={['primary.example', 'secondary.example']}
           change={async () => {}}
           errorMessage={() => 'error'}
+          copyLink={async (url) => {
+            setCopiedLinks((links) => [...links, url]);
+            return true;
+          }}
         />
+        <output data-testid="copied-links">{copiedLinks().join(' ')}</output>
       </section>
     </div>
   );

@@ -71,6 +71,7 @@ import {
 import { downloadCrmCsv } from './download-adapter';
 import { EmailThreadMention } from './email-thread-mention';
 import {
+  copyCrmLink,
   copyCrmPipelineLink,
   copyCrmRecordLink,
   copyCrmViewLink,
@@ -312,6 +313,7 @@ export function createAppCrmContext(): CrmContext {
     copyRecordLink: copyCrmRecordLink,
     copyViewLink: copyCrmViewLink,
     copyPipelineLink: copyCrmPipelineLink,
+    copyWebsiteLink: copyCrmLink,
     listsEnabled() {
       const flag = useFeatureFlag(enableCrmLists);
       return () => flag().enabled;

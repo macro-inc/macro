@@ -28,7 +28,8 @@ export function buildCrmViewShareUrl(config: CrmViewConfig): string {
 }
 
 // CRM copy controls (record headers, the pipeline Share copy button, saved
-// view rows and menus) confirm a copy in place, so these report failures only.
+// view rows and menus, company domain rows) confirm a copy in place, so these
+// report failures only.
 export async function copyCrmViewLink(config: CrmViewConfig) {
   return copyCrmLink(buildCrmViewShareUrl(config));
 }
@@ -41,7 +42,7 @@ export async function copyCrmPipelineLink(pipelineId: string) {
     ).toString()
   );
 }
-async function copyCrmLink(url: string) {
+export async function copyCrmLink(url: string) {
   try {
     await navigator.clipboard.writeText(url);
     return true;

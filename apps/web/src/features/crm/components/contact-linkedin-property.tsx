@@ -1,7 +1,6 @@
 import { t } from '@app/lib/i18n';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { fireAndForget } from '@core/util/fireAndForget';
-import { openExternalUrl } from '@core/util/url';
 import LinkIcon from '@icon/system/regular/link-simple.svg';
 import PencilIcon from '@icon/system/regular/pencil-simple.svg';
 import PlusIcon from '@icon/system/regular/plus.svg';
@@ -13,14 +12,8 @@ import { createSignal, createUniqueId, type JSX, Show } from 'solid-js';
 import { linkedinLinkLabel } from '../core/contact';
 import { ValueEditor } from './contact-email-property';
 import { contactPropertyTouchTarget } from './contact-property-styles';
+import { openExternalLink } from './record-value-row';
 import { createValueChange, type ValueChange } from './value-change';
-
-/** Plain clicks open through the app, which hands the link to the browser. */
-function openProfile(event: MouseEvent, url: string) {
-  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-  event.preventDefault();
-  openExternalUrl(url);
-}
 
 function ProfileLink(props: {
   url: string;
@@ -35,7 +28,7 @@ function ProfileLink(props: {
       rel="noopener noreferrer"
       class={props.class}
       aria-label={props['aria-label']}
-      onClick={(event) => openProfile(event, props.url)}
+      onClick={(event) => openExternalLink(event, props.url)}
     >
       <LinkIcon class="size-3 shrink-0" />
       {props.children}

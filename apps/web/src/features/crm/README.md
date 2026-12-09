@@ -57,7 +57,7 @@ crm/
   tests/        Cross-layer CSV integration coverage
   crm.tsx       Company workspace composition
   crm-company.tsx / crm-contact.tsx / crm-settings.tsx
-  crm-create.tsx / crm-link.tsx
+  crm-create.tsx
   crm-hide-action.ts / crm-action-items.ts / crm-user-action.tsx
   crm-merge.tsx  Merge entry points; crm-merge-dialog.tsx is the dialog the app layout mounts
   crm-search.ts / crm-tool-renderers.tsx
@@ -163,13 +163,14 @@ collection state to the shared collection renderer. Shared collection code must 
 CRM-specific state again.
 
 A record's top bar holds Ask Macro, then Share with Copy link, each its own
-island; Email and Task sit beside the name (`views/record-actions.tsx`), and
+island; Email and Task sit beside the name (`views/record-actions.tsx`), then
+Add to pipeline and Archive, and
 Recent emails, the newest five threads of the Emails list, sits above the
 discussion. `RecordLayout` opens the details panel beside the record in a pane
 960px or wider and leaves it closed elsewhere; a pane that narrows below 960px
-closes it until it widens again. A visible record's Archive sits at the foot of
-Record details in that panel, and an archived record's Restore takes its place.
-Archived identities group one Archived chip with a flat secondary Restore button;
+closes it until it widens again. A visible record's Archive follows Add to
+pipeline beside Email and Task; an archived record has none there, only
+Restore beside its name. Archived identities group one Archived chip with a flat secondary Restore button;
 on phones the group wraps beneath the name. Keep identity actions and metadata at
 the compact property scale: 24px visible height, 12px text and 12px icons.
 Interactive controls reserve 10px above and below their touch faces for separate
@@ -288,8 +289,8 @@ CRM-internal value components: `RecordValuePill` and `RecordValueList` (beside
 `RecordValueRow`, with `createValueChange` (`value-change.ts`) for the pending
 change. `CompanyDomainField` takes a `surface`: the header shows one pill (the
 first domain, which is the primary, `+N` and a caret, every domain on hover),
-and Record details' Website lists one line per domain with Remove, then Add
-domain, its label on the first line. Every domain offers Remove; the server
+and Record details' Website lists one line per domain with Remove, Open website
+and Copy link, then Add domain, its label on the first line. Every domain offers Remove; the server
 refuses the one the company is named after, and the refusal shows beside the
 rows. The editor adds above the same rows and stays open for the next domain;
 the add help sits under its field and the remove help is Remove's tooltip.

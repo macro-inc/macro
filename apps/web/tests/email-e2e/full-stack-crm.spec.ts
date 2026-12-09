@@ -421,15 +421,9 @@ for (const provider of PROVIDERS) {
           exact: true,
         });
         await expect(blocked).toBeVisible();
-        await page.getByRole('button', { name: /^Show details/ }).tap();
-        const details = page.getByRole('dialog', {
-          name: 'Item details',
-          exact: true,
-        });
-        await expect(details).toBeInViewport({ ratio: 1 });
-        await expect(details).not.toHaveAttribute('data-transitioning');
-        await details
-          .getByRole('button', { name: 'Archive company', exact: true })
+        await page
+          .getByLabel('Company details', { exact: true })
+          .getByRole('button', { name: 'Archive', exact: true })
           .tap();
         const dialog = page.getByRole('dialog').filter({
           has: page.getByText('Archive company?', { exact: true }),
@@ -449,12 +443,6 @@ for (const provider of PROVIDERS) {
         expect(
           (await crm<Privacy>(mailbox, '/email-privacy')).team_domains
         ).toEqual([domain]);
-        await expect(details).not.toHaveAttribute('data-transitioning');
-        // A phone dismisses the details sheet by tapping its backdrop.
-        const bounds = await details.boundingBox();
-        expect(bounds?.y).toBeGreaterThan(100);
-        await page.touchscreen.tap(195, 100);
-        await expect(details).toHaveCount(0);
         await blocked.tap();
         const addDomain = page.getByLabel('Domain to block for the team');
         await expect(addDomain).toBeFocused();

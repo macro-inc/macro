@@ -1,6 +1,9 @@
+import { openExternalUrl } from '@core/util/url';
+import ArrowSquareOutIcon from '@icon/system/regular/arrow-square-out.svg';
+import LinkIcon from '@icon/system/regular/link.svg';
 import PushPinIcon from '@icon/system/regular/push-pin.svg';
 import TrashIcon from '@icon/system/regular/trash.svg';
-import { Button, cn, Tooltip } from '@ui';
+import { Button, buttonClasses, CopyButton, cn, Tooltip } from '@ui';
 import { type Component, Show } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
 
@@ -11,12 +14,28 @@ export type RecordValueAction = {
   run(): void;
 };
 
+/** A value's website: Open opens it in a new tab and Copy link copies it. */
+export type RecordValueWebsite = {
+  url: string;
+  open: { label: string; tooltip: string };
+  /** Resolves to whether it copied; a failure reports itself. */
+  copy: { label: string; tooltip: string; run(): Promise<boolean> };
+};
+
+/** Plain clicks open through the app, which hands the link to the browser. */
+export function openExternalLink(event: MouseEvent, url: string) {
+  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  event.preventDefault();
+  openExternalUrl(url);
+}
+
 /**
  * One of a record's listed values (a contact's address, a company's domain)
  * and the actions it can take: Remove, then Make primary (the side panel's
- * remove-then-pin order). A row reserves no room for them: on desktop they
- * take room only while the pointer is on the row or focus is in it, so the
- * value ends in an ellipsis; on touch they always show.
+ * remove-then-pin order), then a website's Open and Copy link. A row reserves
+ * no room for them: on desktop they take room only while the pointer is on
+ * the row or focus is in it, so the value ends in an ellipsis; on touch they
+ * always show.
  */
 export function RecordValueRow(props: {
   value: string;
@@ -38,6 +57,8 @@ export function RecordValueRow(props: {
   /** Absent when the row can't take the action. */
   remove?: RecordValueAction;
   makePrimary?: RecordValueAction;
+  /** Shown whether or not the values can be changed here. */
+  website?: RecordValueWebsite;
 }) {
   const capture = () => (props.private ? 'ph-no-capture' : undefined);
   const remove = () => (props.manageable ? props.remove : undefined);
@@ -92,7 +113,7 @@ export function RecordValueRow(props: {
           </Tooltip>
         )}
       </Show>
-      <Show when={remove() || makePrimary()}>
+      <Show when={remove() || makePrimary() || props.website}>
         <div class="ml-auto flex shrink-0 items-center gap-0.5 overflow-hidden pr-0.5 not-touch:w-0 not-touch:pr-0 not-touch:group-hover/value:w-auto not-touch:group-hover/value:pr-0.5 not-touch:group-focus-within/value:w-auto not-touch:group-focus-within/value:pr-0.5">
           <Show when={remove()}>
             {(action) => (
@@ -128,6 +149,44 @@ export function RecordValueRow(props: {
               >
                 <PushPinIcon class="size-4" />
               </Button>
+            )}
+          </Show>
+          <Show when={props.website}>
+            {(website) => (
+              <>
+                <Tooltip.Root>
+                  <Tooltip.Trigger
+                    as="a"
+                    href={website().url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class={buttonClasses({
+                      variant: 'ghost',
+                      size: 'icon-xs',
+                      class:
+                        'text-ink-extra-muted keyboard:not-data-disabled:focus-visible:text-ink keyboard:focus-visible:ring-2 keyboard:focus-visible:ring-accent/20',
+                    })}
+                    aria-label={website().open.label}
+                    onClick={(event: MouseEvent) =>
+                      openExternalLink(event, website().url)
+                    }
+                  >
+                    <ArrowSquareOutIcon class="size-4" />
+                  </Tooltip.Trigger>
+                  <Tooltip.Portal>
+                    <Tooltip.Content>{website().open.tooltip}</Tooltip.Content>
+                  </Tooltip.Portal>
+                </Tooltip.Root>
+                <CopyButton
+                  variant="ghost"
+                  size="icon-xs"
+                  class="text-ink-extra-muted keyboard:not-data-disabled:focus-visible:text-ink keyboard:focus-visible:ring-2 keyboard:focus-visible:ring-accent/20"
+                  aria-label={website().copy.label}
+                  tooltip={website().copy.tooltip}
+                  onClick={() => website().copy.run()}
+                  icon={<LinkIcon class="size-4" />}
+                />
+              </>
             )}
           </Show>
         </div>

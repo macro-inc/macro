@@ -46,7 +46,8 @@ export function CompanyDomainField(props: {
   company: { id: string; domains: { domain: string }[] };
   surface: 'header' | 'details';
 }) {
-  const mutation = useCrmContext().editCompanyDomain();
+  const context = useCrmContext();
+  const mutation = context.editCompanyDomain();
   return (
     <Dynamic
       component={
@@ -54,6 +55,7 @@ export function CompanyDomainField(props: {
       }
       domains={props.company.domains.map((domain) => domain.domain)}
       errorMessage={domainEditError}
+      copyLink={context.copyWebsiteLink}
       change={async (domain, change) => {
         await mutation.mutateAsync({
           companyId: props.company.id,

@@ -22,6 +22,7 @@ for (const {
   listTab,
   titleLabel,
   loadedName,
+  detailsLabel,
 } of [
   {
     record: 'company',
@@ -31,6 +32,7 @@ for (const {
     listTab: 'active',
     titleLabel: 'Company name',
     loadedName: 'Example Co',
+    detailsLabel: 'Company details',
   },
   {
     record: 'contact',
@@ -40,6 +42,7 @@ for (const {
     listTab: 'people',
     titleLabel: 'Contact name',
     loadedName: 'Example Contact',
+    detailsLabel: 'Contact details',
   },
 ] as const) {
   test(`phone ${record} page leaves its skeleton on a failed read and offers Try again and a cold-link back action`, async ({
@@ -128,6 +131,74 @@ for (const {
     await expect(page.getByRole('textbox', { name: titleLabel })).toHaveValue(
       loadedName
     );
+  });
+
+  test(`phone ${record} page puts its actions on their own line, Archive after Add to pipeline`, async ({
+    page,
+  }) => {
+    await page.goto(`${fixture}?record=${record}&phase=loaded&history=0`);
+    await expect(page.getByRole('textbox', { name: titleLabel })).toHaveValue(
+      loadedName
+    );
+
+    const actions = page.getByLabel(detailsLabel, { exact: true });
+    await expect(
+      actions.getByRole('button', { name: 'Archive', exact: true })
+    ).toBeVisible();
+    const names = await actions
+      .getByRole('button')
+      .evaluateAll((buttons) =>
+        buttons.map((button) => button.textContent?.trim())
+      );
+    expect(names.slice(-2)).toEqual(['Add to pipeline', 'Archive']);
+
+    const tops = await actions
+      .getByRole('button')
+      .evaluateAll((buttons) =>
+        buttons.map((button) => Math.round(button.getBoundingClientRect().top))
+      );
+    const actionTops = tops.slice(-4);
+    expect(new Set(actionTops).size).toBe(1);
+    expect(actionTops[0]).toBeGreaterThan(tops[0]);
+  });
+
+  test(`phone ${record} Archive and Restore trade places and focus while an archive still refreshes`, async ({
+    page,
+  }) => {
+    await page.goto(
+      `${fixture}?record=${record}&phase=loaded&history=0&admin=1&hold=archive`
+    );
+    await expect(page.getByRole('textbox', { name: titleLabel })).toHaveValue(
+      loadedName
+    );
+    const archive = page
+      .getByLabel(detailsLabel, { exact: true })
+      .getByRole('button', { name: 'Archive', exact: true });
+    const restore = page.getByRole('button', { name: 'Restore', exact: true });
+    const noun = record === 'company' ? 'company' : 'person';
+    await expect(restore).toHaveCount(0);
+
+    await archive.focus();
+    await page.keyboard.press('Enter');
+    await page
+      .getByRole('dialog')
+      .filter({ has: page.getByText(`Archive ${noun}?`, { exact: true }) })
+      .getByRole('button', { name: 'Archive', exact: true })
+      .click();
+    await expect(restore).toBeFocused();
+    await expect(archive).toHaveCount(0);
+
+    await page.keyboard.press('Enter');
+    if (record === 'company') {
+      await page
+        .getByRole('dialog')
+        .filter({ has: page.getByText('Restore company?', { exact: true }) })
+        .getByRole('button', { name: 'Restore', exact: true })
+        .click();
+    }
+    await expect(archive).toBeEnabled();
+    await expect(archive).toBeFocused();
+    await expect(restore).toHaveCount(0);
   });
 
   test(`phone ${record} unavailable state uses Go back when split history exists`, async ({

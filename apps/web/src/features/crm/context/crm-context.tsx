@@ -135,6 +135,7 @@ export type CrmContext = {
     type: 'company' | 'contact';
     id: string;
   }): Promise<boolean>;
+  copyWebsiteLink(url: string): Promise<boolean>;
   createNavigation(): {
     splitId: string | undefined;
     openWithSplit(

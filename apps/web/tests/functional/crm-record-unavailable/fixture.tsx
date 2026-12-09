@@ -32,7 +32,11 @@ import type { storageServiceClient } from '@service-storage/client';
 import type { CrmCompanyResponse } from '@service-storage/generated/schemas/crmCompanyResponse';
 import type { CrmContactDetailResponse } from '@service-storage/generated/schemas/crmContactDetailResponse';
 import { MemoryRouter, Route } from '@solidjs/router';
-import { QueryClient, QueryClientProvider } from '@tanstack/solid-query';
+import {
+  QueryClient,
+  QueryClientProvider,
+  useMutation,
+} from '@tanstack/solid-query';
 import { DEFAULT_THEMES } from '@theme/constants';
 import { applyTheme } from '@theme/utils/themeUtils';
 import { err, ok } from 'neverthrow';
@@ -101,8 +105,16 @@ function CrmRecordUnavailableFixture() {
   const initialRecord: RecordKind =
     queryParams.get('record') === 'contact' ? 'contact' : 'company';
   const initialHistory = queryParams.get('history') === '1';
+  const phaseBehaviors: Record<string, FetchBehavior> = {
+    error: 'UNAUTHORIZED',
+    loaded: 'ok',
+  };
   const initialBehavior: FetchBehavior =
-    queryParams.get('phase') === 'error' ? 'UNAUTHORIZED' : 'hold';
+    phaseBehaviors[queryParams.get('phase') ?? ''] ?? 'hold';
+  const isAdmin = queryParams.get('admin') === '1';
+  // An archive whose list refresh never finishes, so its mutation stays pending.
+  const holdArchiveRefresh = queryParams.get('hold') === 'archive';
+  const hiddenRecords = { company: false, contact: false };
 
   const [record] = createSignal<RecordKind>(initialRecord);
   const [section, setSection] = createSignal<CompanySection | ContactSection>(
@@ -152,8 +164,10 @@ function CrmRecordUnavailableFixture() {
 
   const storage = new Proxy<Partial<typeof storageServiceClient>>(
     {
-      getCompany: () => readRecord(SAMPLE_COMPANY),
-      getContact: () => readRecord(SAMPLE_CONTACT),
+      getCompany: () =>
+        readRecord({ ...SAMPLE_COMPANY, hidden: hiddenRecords.company }),
+      getContact: () =>
+        readRecord({ ...SAMPLE_CONTACT, hidden: hiddenRecords.contact }),
     },
     {
       get(target, prop, receiver) {
@@ -167,6 +181,17 @@ function CrmRecordUnavailableFixture() {
   const queryDeps: CrmRecordDependencies = {
     storage,
     client: queryClient,
+  };
+
+  const setHidden = async (kind: RecordKind, hidden: boolean) => {
+    hiddenRecords[kind] = hidden;
+    await queryClient.refetchQueries({
+      queryKey:
+        kind === 'company'
+          ? crmKeys.company(SAMPLE_COMPANY.id).queryKey
+          : crmKeys.contact(SAMPLE_CONTACT.id).queryKey,
+    });
+    if (hidden && holdArchiveRefresh) await new Promise<never>(() => {});
   };
 
   const backHandle: RecordBackHandle = {
@@ -205,7 +230,7 @@ function CrmRecordUnavailableFixture() {
     retryAccess: async () => undefined,
     listsEnabled: () => () => false,
     userId: () => undefined,
-    isTeamAdmin: () => () => false,
+    isTeamAdmin: () => () => isAdmin,
     registerTaskComposerRecord: () => () => undefined,
     createCapabilities: () => ({
       role: () => 'member',
@@ -304,8 +329,17 @@ function CrmRecordUnavailableFixture() {
       mutateAsync: async () => SAMPLE_CONTACT as CrmContact,
     }),
     editCompanyDomain: () => noopMutation,
-    hideCompany: () => noopMutation,
-    hideContact: () => noopMutation,
+    hideCompany: () =>
+      useMutation(() => ({
+        mutationFn: ({ hidden }: { companyId: string; hidden: boolean }) =>
+          setHidden('company', hidden),
+      })),
+    hideContact: () =>
+      useMutation(() => ({
+        mutationFn: ({ hidden }: { contactId: string; hidden: boolean }) =>
+          setHidden('contact', hidden),
+      })),
+    copyWebsiteLink: async () => true,
   };
 
   const crmContext = new Proxy(baseContext, {

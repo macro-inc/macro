@@ -87,3 +87,93 @@ test('CompanyDomainList renders the primary domain first with no Primary badge',
   ]);
   await expect(group).not.toContainText('Primary');
 });
+
+test('CompanyDomainList opens each domain’s website in a new tab and copies its link, by pointer and by keyboard', async ({
+  page,
+  context,
+}) => {
+  await context.route(/^https:\/\/(primary|secondary)\.example\//, (route) =>
+    route.fulfill({ contentType: 'text/html', body: '<title>Website</title>' })
+  );
+  const group = page
+    .getByRole('region', { name: 'Company domain list' })
+    .getByRole('group', { name: 'Domains' });
+  const copiedLinks = page.getByTestId('copied-links');
+
+  await group
+    .getByRole('button', { name: 'Domain options for secondary.example' })
+    .hover();
+  const openSecondary = group.getByRole('link', {
+    name: 'Open secondary.example',
+  });
+  await expect(openSecondary).toHaveAttribute(
+    'href',
+    'https://secondary.example'
+  );
+  const secondarySite = context.waitForEvent('page');
+  await openSecondary.click();
+  await expect(await secondarySite).toHaveURL('https://secondary.example/');
+  const copySecondary = group.getByRole('button', {
+    name: 'Copy link to secondary.example',
+  });
+  await copySecondary.click();
+  await expect(copiedLinks).toHaveText('https://secondary.example');
+  await expect(copySecondary.locator('[data-copy-feedback]')).toHaveCount(1);
+
+  await group
+    .getByRole('button', { name: 'Domain options for primary.example' })
+    .focus();
+  await page.keyboard.press('Tab');
+  await expect(
+    group.getByRole('button', { name: 'Remove primary.example' })
+  ).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(
+    group.getByRole('link', { name: 'Open primary.example' })
+  ).toBeFocused();
+  const primarySite = context.waitForEvent('page');
+  await page.keyboard.press('Enter');
+  await expect(await primarySite).toHaveURL('https://primary.example/');
+  await page.keyboard.press('Tab');
+  await expect(
+    group.getByRole('button', { name: 'Copy link to primary.example' })
+  ).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(copiedLinks).toHaveText(
+    'https://secondary.example https://primary.example'
+  );
+});
+
+test.describe('on a phone', () => {
+  test.use({
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+  });
+
+  test('CompanyDomainList shows each domain’s Open website and Copy link without hover', async ({
+    page,
+  }) => {
+    await page.evaluate(() =>
+      document.documentElement.setAttribute('data-touch-device', 'true')
+    );
+    const group = page
+      .getByRole('region', { name: 'Company domain list' })
+      .getByRole('group', { name: 'Domains' });
+
+    for (const domain of ['primary.example', 'secondary.example']) {
+      await expect(
+        group.getByRole('link', { name: `Open ${domain}` })
+      ).toBeVisible();
+      await expect(
+        group.getByRole('button', { name: `Copy link to ${domain}` })
+      ).toBeVisible();
+    }
+    await group
+      .getByRole('button', { name: 'Copy link to secondary.example' })
+      .tap();
+    await expect(page.getByTestId('copied-links')).toHaveText(
+      'https://secondary.example'
+    );
+  });
+});

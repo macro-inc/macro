@@ -70,9 +70,6 @@ vi.mock('@app/features/crm/crm-merged-record', () => ({
     open: (survivor: { type: string; id: string }) => void
   ) => open,
 }));
-vi.mock('@app/features/crm/crm-link', () => ({
-  CrmCopyLinkButton: () => null,
-}));
 vi.mock('@components/app/HeaderActionGroup', () => ({
   HeaderActionGroup: (props: ParentProps) => props.children,
 }));

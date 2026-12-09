@@ -1,9 +1,8 @@
-import { isTouchDevice } from '@core/mobile/isTouchDevice';
+import { t } from '@app/lib/i18n';
 import ArchiveIcon from '@icon/system/regular/archive.svg';
 import UndoIcon from '@icon/system/regular/arrow-u-up-left.svg';
-import { Button, ButtonGroup, ConfirmDialog } from '@ui';
+import { Button, ConfirmDialog, cn } from '@ui';
 import { createSignal, createUniqueId, onCleanup, Show } from 'solid-js';
-import { Dynamic } from 'solid-js/web';
 
 type RecordVisibilityActionProps = {
   recordId: string;
@@ -12,10 +11,6 @@ type RecordVisibilityActionProps = {
   hidden: boolean;
   canManage: boolean;
   pending: boolean;
-  iconOnly?: boolean;
-  grouped?: boolean;
-  /** A labelled button, as the details panel shows it. */
-  labelled?: boolean;
   parentArchived?: boolean;
   parentPending?: boolean;
   onOpenParent?: () => void;
@@ -26,29 +21,19 @@ type RecordVisibilityActionProps = {
   ) => void;
 };
 
-/** Archive uses the existing reversible, team-scoped hidden state. */
+/**
+ * Archive uses the existing reversible, team-scoped hidden state. A visible
+ * record offers Archive beside Add to pipeline; an archived one, Restore
+ * beside its name. Each control shows in one state only, so it unmounts when
+ * its record flips and its confirmation leaves with the old state instead of
+ * closing over the new one: on phones that close can stall halfway.
+ */
 export function RecordVisibilityAction(props: RecordVisibilityActionProps) {
-  // A labelled control remounts when its record flips, as the identity one
-  // does, so its confirmation unmounts with the old state instead of closing
-  // over the new one: on phones that close can stall halfway.
   return (
     <Show when={props.recordId} keyed>
-      {(recordId) => (
-        <Show
-          when={props.labelled && props.hidden}
-          fallback={<VisibilityControl {...props} recordId={recordId} />}
-        >
-          <VisibilityControl {...props} recordId={recordId} />
-        </Show>
-      )}
+      {(recordId) => <VisibilityControl {...props} recordId={recordId} />}
     </Show>
   );
-}
-
-function controlSize(props: RecordVisibilityActionProps) {
-  if (props.hidden || props.labelled) return 'xs';
-  if (isTouchDevice()) return 'icon-lg';
-  return props.grouped ? 'icon-sm' : 'icon-md';
 }
 
 /** The open section's control in `scope`: its tab, or on touch the picker. */
@@ -69,8 +54,7 @@ function VisibilityControl(props: RecordVisibilityActionProps) {
   const [failed, setFailed] = createSignal(false);
   const [submitting, setSubmitting] = createSignal(false);
   const permissionHintId = createUniqueId();
-  const permissionHint =
-    'Ask a team admin or owner to archive or restore this record.';
+  const permissionHint = () => t('crmRecord.archivePermission');
   let alive = true;
   let button: HTMLButtonElement | undefined;
   // Read when the change starts: a pending button is disabled and drops focus.
@@ -81,7 +65,6 @@ function VisibilityControl(props: RecordVisibilityActionProps) {
     alive = false;
     if (!submitting() || !returnFocus) return;
     const id = props.recordId;
-    const labelled = props.labelled;
     requestAnimationFrame(() => {
       const open = sheet?.isConnected ? sheet : undefined;
       // Someone who moved on while the change saved keeps their focus. A sheet
@@ -89,43 +72,57 @@ function VisibilityControl(props: RecordVisibilityActionProps) {
       if (!focusLost() && document.activeElement !== open) return;
       // The same record can be open in another split.
       const scope = open ?? pane ?? document;
-      const controls = [
-        ...scope.querySelectorAll<HTMLButtonElement>(
-          `[data-crm-visibility-record="${CSS.escape(id)}"]`
-        ),
-      ];
-      // The details control turns into its opposite in place.
-      const opposite =
-        (labelled &&
-          controls.find((control) =>
-            control.hasAttribute('data-crm-visibility-labelled')
-          )) ||
-        controls[0];
+      const opposite = scope.querySelector<HTMLButtonElement>(
+        `[data-crm-visibility-record="${CSS.escape(id)}"]`
+      );
       opposite?.focus();
       if (opposite && document.activeElement === opposite) return;
-      // A details sheet that stays open would pull focus back into itself.
+      // A dialog that stays open would pull focus back into itself.
       if (open) {
         open.focus({ preventScroll: true });
         return;
       }
-      // The opposite control isn't on screen with the details closed; the
-      // record keeps focus instead.
+      // The opposite control isn't on screen; the record keeps focus instead.
       if (focusOpenSection(scope)) return;
       pane?.focus({ preventScroll: true });
     });
   });
-  const label = () => (props.hidden ? 'Restore' : 'Archive');
+  const label = () =>
+    props.hidden ? t('crmRecord.restore') : t('crmRecord.archive');
+  const title = () => {
+    if (props.hidden && props.parentArchived)
+      return t('crmRecord.restoreCompanyFirst');
+    if (props.kind === 'company')
+      return t(
+        props.hidden
+          ? 'crmRecord.restoreCompanyTitle'
+          : 'crmRecord.archiveCompanyTitle'
+      );
+    return t(
+      props.hidden
+        ? 'crmRecord.restoreContactTitle'
+        : 'crmRecord.archiveContactTitle'
+    );
+  };
+  const body = () => {
+    if (props.hidden && props.parentArchived)
+      return t('crmRecord.restoreWithCompany');
+    const name = props.name;
+    if (props.kind === 'company')
+      return t(
+        props.hidden
+          ? 'crmRecord.restoreCompanyBody'
+          : 'crmRecord.archiveCompanyBody',
+        { name }
+      );
+    return t(
+      props.hidden
+        ? 'crmRecord.restoreContactBody'
+        : 'crmRecord.archiveContactBody',
+      { name }
+    );
+  };
   const pending = () => props.pending || submitting();
-  // An icon button names itself in a tooltip; a labelled one reads as text.
-  const tooltip = () => {
-    if (!props.canManage) return permissionHint;
-    return props.hidden || props.labelled ? undefined : label();
-  };
-  const chip = () => props.hidden && !props.labelled;
-  const text = () => {
-    if (chip()) return label();
-    return `${label()} ${props.kind === 'company' ? 'company' : 'person'}`;
-  };
   const submit = () => {
     if (!props.canManage || pending() || props.parentPending) return;
     if (props.hidden && props.parentArchived) return;
@@ -164,45 +161,40 @@ function VisibilityControl(props: RecordVisibilityActionProps) {
 
   return (
     <>
-      <Dynamic
-        component={props.grouped ? ButtonGroup.Button : Button}
+      <Button
         ref={button}
         data-crm-visibility-record={props.recordId}
-        data-crm-visibility-labelled={props.labelled ? '' : undefined}
-        variant={chip() ? 'secondary' : 'ghost'}
-        finish={chip() ? 'flat' : undefined}
-        size={controlSize(props)}
-        class={
-          chip()
-            ? "focus-visible:ring-2 focus-visible:ring-accent/20 touch:min-h-6 touch:min-w-11 touch:my-2.5 touch:before:absolute touch:before:-inset-x-px touch:before:top-1/2 touch:before:h-11 touch:before:-translate-y-1/2 touch:before:content-['']"
-            : undefined
-        }
-        aria-label={props.labelled ? undefined : label()}
+        variant="secondary"
+        finish={props.hidden ? 'flat' : undefined}
+        size="xs"
+        class={cn(
+          "focus-visible:ring-2 focus-visible:ring-accent/20 touch:min-h-6 touch:min-w-11 touch:my-2.5 touch:before:absolute touch:before:-inset-x-px touch:before:top-1/2 touch:before:h-11 touch:before:-translate-y-1/2 touch:before:content-['']",
+          !props.hidden && 'shrink-0 gap-1'
+        )}
         aria-describedby={!props.canManage ? permissionHintId : undefined}
-        tooltip={tooltip()}
+        tooltip={props.canManage ? undefined : permissionHint()}
         disabled={!props.canManage || pending() || props.parentPending}
         onClick={activate}
       >
         <Show
           when={props.hidden}
-          fallback={
-            <ArchiveIcon
-              class={props.labelled ? 'size-3' : 'size-4 touch:size-6'}
-            />
-          }
+          fallback={<ArchiveIcon class="size-3 mobile:size-4" />}
         >
           <UndoIcon class="size-3" />
         </Show>
-        <Show when={props.hidden || props.labelled}>{text()}</Show>
-      </Dynamic>
+        {/* Phones keep the row for the record's name. */}
+        <span class={props.hidden ? undefined : 'mobile:sr-only'}>
+          {label()}
+        </span>
+      </Button>
       <Show when={!props.canManage}>
         <span id={permissionHintId} class="sr-only">
-          {permissionHint}
+          {permissionHint()}
         </span>
       </Show>
       <Show when={failed() && !confirming()}>
         <span role="alert" class="text-xs text-failure">
-          Could not restore. Try again.
+          {t('crmRecord.restoreFailed')}
         </span>
       </Show>
       <ConfirmDialog
@@ -217,13 +209,11 @@ function VisibilityControl(props: RecordVisibilityActionProps) {
             button.focus();
           }
         }}
-        title={
-          props.hidden && props.parentArchived
-            ? 'Restore the company first'
-            : `${label()} ${props.kind === 'company' ? 'company' : 'person'}?`
-        }
+        title={title()}
         confirmLabel={
-          props.hidden && props.parentArchived ? 'Open company' : label()
+          props.hidden && props.parentArchived
+            ? t('crmRecord.openCompany')
+            : label()
         }
         pending={pending()}
         onConfirm={() => {
@@ -235,45 +225,10 @@ function VisibilityControl(props: RecordVisibilityActionProps) {
         }}
         body={
           <>
-            <Show
-              when={props.hidden}
-              fallback={
-                <>
-                  Archive <span class="font-medium text-ink">{props.name}</span>{' '}
-                  for your team. The record and its history are kept, and you
-                  can restore it later.
-                  <Show when={props.kind === 'company'}>
-                    {' '}
-                    All of its people will also be archived, and team email
-                    syncing will be turned off.
-                  </Show>
-                </>
-              }
-            >
-              <Show
-                when={props.parentArchived}
-                fallback={
-                  <>
-                    Restore{' '}
-                    <span class="font-medium text-ink">{props.name}</span> to
-                    your team's visible CRM lists.
-                    <Show when={props.kind === 'company'}>
-                      {' '}
-                      All of its people will also be restored, including people
-                      archived individually. Email syncing resumes unless a
-                      company domain is blocked for the team.
-                    </Show>
-                  </>
-                }
-              >
-                This person is archived with their company. Open the company to
-                review and confirm restoring it and all its people. Email
-                syncing resumes unless a company domain is blocked for the team.
-              </Show>
-            </Show>
+            {body()}
             <Show when={failed()}>
               <p role="alert" class="mt-3 text-failure">
-                Could not save the change. Try again or cancel.
+                {t('crmRecord.visibilitySaveFailed')}
               </p>
             </Show>
           </>

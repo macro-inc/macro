@@ -34,4 +34,36 @@ export default {
   backToView: 'Back to view',
   backToCompanies: 'Back to Companies',
   backToPeople: 'Back to People',
+  archive: 'Archive',
+  restore: 'Restore',
+  archivePermission:
+    'Ask a team admin or owner to archive or restore this record.',
+  archiveCompanyTitle: 'Archive company?',
+  archiveContactTitle: 'Archive person?',
+  restoreCompanyTitle: 'Restore company?',
+  restoreContactTitle: 'Restore person?',
+  restoreCompanyFirst: 'Restore the company first',
+  openCompany: 'Open company',
+  archiveCompanyBody:
+    'Archive {{name}} for your team. The record and its history are kept, and you can restore it later. All of its people will also be archived, and team email syncing will be turned off.',
+  archiveContactBody:
+    'Archive {{name}} for your team. The record and its history are kept, and you can restore it later.',
+  restoreCompanyBody:
+    'Restore {{name}} to your team’s visible CRM lists. All of its people will also be restored, including people archived individually. Email syncing resumes unless a company domain is blocked for the team.',
+  restoreContactBody: 'Restore {{name}} to your team’s visible CRM lists.',
+  restoreWithCompany:
+    'This person is archived with their company. Open the company to review and confirm restoring it and all its people. Email syncing resumes unless a company domain is blocked for the team.',
+  visibilitySaveFailed: 'Could not save the change. Try again or cancel.',
+  restoreFailed: 'Could not restore. Try again.',
+  updateCompanyFailed: 'Could not update company',
+  updateContactFailed: 'Could not update person',
+  archived: 'Archived',
+  archivedDetails: 'Archived — details',
+  archivedCompanyNote:
+    'Excluded from visible CRM lists and search. Records and history are kept. Email syncing is off.',
+  archivedContactNote:
+    'Excluded from visible People, company Team and CRM search results. History and discussion are kept.',
+  archivedWithCompanyNote:
+    'Archived with their company. Restore the company first. The record, history and discussion are kept.',
+  retryCompanyCheck: 'Retry company check',
 };

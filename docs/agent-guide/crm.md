@@ -190,8 +190,7 @@ and navigating to the created contact) and People omits a duplicate inline
 Companies and company Team. Archived is available to admins/owners; People recovery
 is scoped to their current team. Search and sorting stay in place when switching.
 Archived rows carry a chip. Open a record and choose **Restore** beside its identity
-chip, or **Restore company** / **Restore person** at the foot of **Record details**
-from any section; the row leaves Archived and returns to ordinary lists and Cmd-K. People under
+chip on Overview; the row leaves Archived and returns to ordinary lists and Cmd-K. People under
 an archived company require that company to be restored first. There is no permanent
 explanatory banner or recovery UI inside Cmd-K.
 
@@ -457,7 +456,10 @@ Personal email providers are refused, and so is a domain another company of the
 team has: the message names that company, or says an archived company has it.
 The staged private-record checks instead report that a teammate keeps the domain
 private, without the company's name or ID, even to admins and team owners.
-Each domain row has **Remove** (on hover or focus on desktop, always on touch).
+Each domain row, in Record details and the domain editor, has **Remove**, then
+**Open website**, which opens `https://<domain>` in a new tab, and **Copy link**,
+which copies that address and turns its icon into a check (on hover or focus on
+desktop, always on touch). Tab reaches them from the domain; Enter opens or copies.
 Removing deletes no contact or mail; new mail
 from the domain is then filed as before it was added. The domain the company is
 named after can't be removed until the company is renamed, and only a team
@@ -490,26 +492,23 @@ The workspace's scrollable mobile view strip is unchanged. Copy-link islands are
 a 24px icon. Verify both record types, section changes, dismissal, copy feedback,
 and header fit at phone and tablet widths.
 
-To archive a person or company, open the details panel (the **Show details**
-sheet on phones) and choose **Archive company** or **Archive person** at the foot
-of **Record details**. Confirming archives the record for the team while retaining its
+To archive a person or company, choose **Archive** after **Add to pipeline** in
+the row under its name on Overview (its icon alone on phones). Confirming archives the record for the team while retaining its
 history; Cancel changes nothing. While saving, duplicate actions and dismissal are
 blocked. A rejected save retains the prior state and an actionable retry. Only team
 admins/owners can archive or restore; other members see a disabled action.
 
 An archived record has a single **Archived** chip and a compact secondary **Restore**
-button beside its name on desktop, grouped beneath it on phones. **Record details**
-offers **Restore company** or **Restore person** where Archive was, so every section
-can restore it. Its toolbar keeps
+button beside its name on desktop, grouped beneath it on phones, and the row under
+its name has no Archive. Its toolbar keeps
 Ask Macro, Share, Copy link and Details. Hover or focus the chip for the explanation; tap on phones.
 Escape dismisses it. Restore is a separate focus target. Verify 320px and 390px phone
 widths, aligned 24px visible controls and metadata, and separate 44px touch targets.
 Tap above and below the painted Archived, Restore and company controls to verify
 their expanded targets, then check focus after confirmation or cancellation:
-the Record details control keeps focus as it turns from Archive into Restore and
-back, and can be pressed again while the lists refresh. Restore beside the name moves focus to Archive in the open details; when the
-details are closed, focus goes to the open section's tab, or the section picker on
-phones. On phones the section picker is a radio group with one Tab stop: the arrow
+confirming Archive moves focus to Restore beside the name, which can be pressed
+again while the lists refresh, and Restore moves it back to Archive; Cancel
+returns it to the control that opened the confirmation. On phones the section picker is a radio group with one Tab stop: the arrow
 keys, Home and End move between sections, and Enter or Space opens one.
 An archived record's email lists don't read its mail, which the server refuses:
 Overview's **Recent emails** says "Hidden while this person is archived." (or
@@ -591,8 +590,8 @@ breadcrumb header shows rounded view tabs for `Overview`, `Team`, `Emails`,
 Touch headers use the section drawer described above. Its top bar, on the
 record's page and in the Customers workspace, has **Ask Macro** and **Share**
 with Copy link, each its own island. Overview shows the name, then a row with
-the domain pills, **Email**, **Task** and, last, the solid **Add to pipeline**
-(icons alone on phones), then the generated description and `Last interacted`, each row 16px
+the domain pills, **Email**, **Task**, the solid **Add to pipeline** and, last,
+**Archive**, which wrap together (on phones as icons on their own line), then the generated description and `Last interacted`, each row 16px
 apart, then a
 **Pipelines** section, **Recent emails**, and the Discussion. Email addresses
 the people on the company's first Team page that have an email, in a new
@@ -623,8 +622,8 @@ into view. Cells edit like the pipeline table's when you can edit that pipeline.
 `Open <pipeline>` button opens it. The `Pipelines` caret header collapses and expands the cards, like the Discussion
 header; both start expanded on each visit. The
 section is absent when the record is in no pipeline.
-When pipelines are enabled, **Add to pipeline** at the end of the row under the
-title (a plus icon
+When pipelines are enabled, **Add to pipeline** in the row under the
+title, before **Archive** (a plus icon
 on phones) lists the team's pipelines of the record's type, by name; generic and
 trashed pipelines are never listed. A pipeline the record is in shows a check and
 `In <stage>`; one you can only view or comment on is greyed, with the reason in a
@@ -684,7 +683,7 @@ the Tasks section does; it is on companies too. Share, on both records, sends th
 channel or a direct message with an optional note; its dialog's lower card says
 the record is shared with everyone on the team who can use CRM and that sending
 attaches it without changing who can open it. Overview's row under the name holds the email and
-company (opens it) pills, then **Email**, **Task** and **Add to pipeline**;
+company (opens it) pills, then **Email**, **Task**, **Add to pipeline** and **Archive**;
 `Last interacted` sits under it, followed by the contact's Pipelines cards and up to five recent emails
 (collapsible; View all opens Emails) above the Discussion. Its Files, Tasks, Projects,
 Calls, and References show items associated with the contact itself (its `Contacts`

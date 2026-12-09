@@ -1,7 +1,7 @@
 import { t } from '@app/lib/i18n';
 import { fireAndForget } from '@core/util/fireAndForget';
 import GlobeIcon from '@icon/system/regular/globe.svg';
-import type { CompanyDomainChange } from '../core/company';
+import { type CompanyDomainChange, companyWebsiteUrl } from '../core/company';
 import { RecordValueList, RecordValuePill } from './contact-email-property';
 import { RecordValueEditor } from './record-value-editor';
 import { RecordValueRow } from './record-value-row';
@@ -11,12 +11,14 @@ type CompanyDomainProps = {
   domains: string[];
   change(domain: string, change: CompanyDomainChange): Promise<void>;
   errorMessage(error: unknown, change: CompanyDomainChange): string;
+  /** Resolves to whether it copied; a failure reports itself. */
+  copyLink(url: string): Promise<boolean>;
 };
 
 /**
  * One domain, the first being the primary. Any domain offers Remove: the
  * server refuses the one the company is named after, and the refusal shows
- * beside the rows.
+ * beside the rows. Every domain opens and copies its website.
  */
 function CompanyDomainRow(props: {
   domain: string;
@@ -26,7 +28,9 @@ function CompanyDomainRow(props: {
   domainRef?: (element: HTMLButtonElement) => void;
   expanded?: boolean;
   onRemove(): void;
+  copyLink(url: string): Promise<boolean>;
 }) {
+  const url = () => companyWebsiteUrl(props.domain);
   return (
     <RecordValueRow
       value={props.domain}
@@ -43,6 +47,18 @@ function CompanyDomainRow(props: {
         tooltip: t('crm.companyDomainRemoveHelp'),
         run: () => props.onRemove(),
       }}
+      website={{
+        url: url(),
+        open: {
+          label: t('crm.openCompanyWebsite', { domain: props.domain }),
+          tooltip: t('crm.openWebsite'),
+        },
+        copy: {
+          label: t('crm.copyCompanyWebsiteLink', { domain: props.domain }),
+          tooltip: t('crm.copyLink'),
+          run: () => props.copyLink(url()),
+        },
+      }}
     />
   );
 }
@@ -53,6 +69,7 @@ function CompanyDomainEditor(props: {
   /** Owned by the editor's host, which keeps it open while a change saves. */
   request: ValueChange<CompanyDomainChange>;
   onClose(): void;
+  copyLink(url: string): Promise<boolean>;
 }) {
   const remove = async (domain: string, refocus: () => void) => {
     if (await props.request.run(domain, 'remove')) refocus();
@@ -82,6 +99,7 @@ function CompanyDomainEditor(props: {
           domain={domain}
           busy={props.request.saving()}
           onRemove={() => fireAndForget(remove(domain, refocus), 'crm')}
+          copyLink={props.copyLink}
         />
       )}
     />
@@ -115,6 +133,7 @@ export function CompanyDomainPill(props: CompanyDomainProps) {
           domains={props.domains}
           request={request}
           onClose={close}
+          copyLink={props.copyLink}
         />
       )}
     />
@@ -140,6 +159,7 @@ export function CompanyDomainList(props: CompanyDomainProps) {
           domains={props.domains}
           request={request}
           onClose={close}
+          copyLink={props.copyLink}
         />
       )}
       row={(domain, row) => (
@@ -151,6 +171,7 @@ export function CompanyDomainList(props: CompanyDomainProps) {
           domainRef={row.ref}
           expanded={row.expanded}
           onRemove={() => row.run('remove')}
+          copyLink={props.copyLink}
         />
       )}
     />

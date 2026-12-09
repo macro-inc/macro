@@ -144,9 +144,11 @@ function LastInteracted(props: { at: DateValue }) {
 }
 
 /**
- * Company overview header laid out like a project: the name; its domains
- * beside Email, Task and Add to pipeline; its pre-generated description; then when the
- * team last heard from it. Rows sit an even 16px apart.
+ * Company overview header laid out like a project: the name, with Restore
+ * once archived; its domains beside Email, Task, Add to pipeline and Archive,
+ * which wrap together and take their own line on phones; its pre-generated
+ * description; then when the team last heard from it. Rows sit an even 16px
+ * apart.
  */
 export function CompanyHeader(props: { company?: CrmCompanyEntity }) {
   const context = useCrmContext();
@@ -211,15 +213,18 @@ export function CompanyHeader(props: { company?: CrmCompanyEntity }) {
                 <CompanyDomainField company={company()} surface="header" />
               )}
             </Show>
-            <CompanyHeadingActions company={company()} />
-            <AddToPipeline
-              record={{
-                type: 'company',
-                id: company().id,
-                name: company().name,
-                detail: company().domains[0]?.domain ?? '',
-              }}
-            />
+            <div class="flex shrink-0 items-center gap-2 mobile:w-full">
+              <CompanyHeadingActions company={company()} />
+              <AddToPipeline
+                record={{
+                  type: 'company',
+                  id: company().id,
+                  name: company().name,
+                  detail: company().domains[0]?.domain ?? '',
+                }}
+              />
+              <CompanyVisibilityButton companyId={company().id} />
+            </div>
           </div>
         )}
       </Show>

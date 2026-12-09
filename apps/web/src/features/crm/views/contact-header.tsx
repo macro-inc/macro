@@ -47,10 +47,6 @@ function TitleEditor(props: { contact: CrmContactResponse }) {
   );
 }
 
-/**
- * Contact overview header laid out like a project: the name, then the
- * contact's facts as pills beneath it.
- */
 /** The profile photo of the Macro user with this address, when there is one. */
 function ContactPhoto(props: { email: string }) {
   const photo = useCrmContext().createContactPhoto?.(props.email);
@@ -59,6 +55,11 @@ function ContactPhoto(props: { email: string }) {
   );
 }
 
+/**
+ * Contact overview header laid out like a project: the name, then the
+ * contact's facts as pills beneath it, then Email, Task, Add to pipeline and
+ * Archive, which wrap together and take their own line on phones.
+ */
 export function ContactHeader(props: {
   contact?: CrmContactResponse;
   onOpenCompany?: (companyId: string) => boolean;
@@ -156,15 +157,21 @@ export function ContactHeader(props: {
               />
               <ContactLinkedinField contact={contact()} surface="header" />
               <ContactPhonesField contact={contact()} surface="header" />
-              <ContactHeadingActions contact={contact()} />
-              <AddToPipeline
-                record={{
-                  type: 'contact',
-                  id: contact().id,
-                  name: contact().name || (contact().email ?? ''),
-                  detail: contact().email ?? '',
-                }}
-              />
+              <div class="flex shrink-0 items-center gap-2 mobile:w-full">
+                <ContactHeadingActions contact={contact()} />
+                <AddToPipeline
+                  record={{
+                    type: 'contact',
+                    id: contact().id,
+                    name: contact().name || (contact().email ?? ''),
+                    detail: contact().email ?? '',
+                  }}
+                />
+                <ContactVisibilityButton
+                  contactId={contact().id}
+                  onOpenCompany={props.onOpenCompany}
+                />
+              </div>
             </div>
             <Tooltip label={formatDateAndTime(contact().lastInteraction)}>
               <span class="inline-flex items-center gap-1 self-start text-xs text-ink-muted">

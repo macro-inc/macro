@@ -256,6 +256,10 @@ export default {
     other: 'Domain: {{domain}} and {{count}} more',
   },
   removeCompanyDomainNamed: 'Remove {{domain}}',
+  openCompanyWebsite: 'Open {{domain}}',
+  openWebsite: 'Open website',
+  copyCompanyWebsiteLink: 'Copy link to {{domain}}',
+  copyLink: 'Copy link',
   companyDomainPlaceholder: 'example.com',
   companyDomainAddHelp:
     'Mail and new contacts from this domain go to this company.',
