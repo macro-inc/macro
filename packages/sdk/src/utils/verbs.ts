@@ -144,7 +144,7 @@ const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
     cancelled: 'discardCalendarReplacement',
   },
   cognition: {
-    listed: 'listSkills listImportEntities',
+    listed: 'listSkills listImportEntities listAiUsageLedger',
     added: 'trackImportEntity',
     rejected: 'declineImportEntity',
     imported: 'importNotionPage',

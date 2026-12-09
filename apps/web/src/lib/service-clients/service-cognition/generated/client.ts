@@ -52,6 +52,7 @@ import type {
   ImportNotionPageRequest,
   ImportNotionPageResponse,
   ImportSource,
+  ListAiUsageLedgerParams,
   ListImportEntitiesParams,
   ListSkillsParams,
   MemoryErrorBody,
@@ -91,6 +92,7 @@ import type {
   UpdateToolCallRequest,
   UpdateToolResponseRequest,
   UpstreamErrorResponse,
+  UsageLedgerResponse,
   UsageRequest,
   UsageSummary,
   WebErrorBody,
@@ -293,6 +295,91 @@ export const getUsageHandler = async (
     status: res.status,
     headers: res.headers,
   } as getUsageHandlerResponse;
+};
+
+/**
+ * Authorized via `UserOrInternal`: permits direct user sessions, user API
+keys, code-mode `ScopedMacroApiJwt`, agent teammates using their own user
+API key, explicit account-manager grants (matching `/ai-billing/summary`),
+and internal services acting for a verified user. Rejects bot and harness
+credentials with `403 Forbidden`, and unauthenticated or identityless
+internal callers with `401 Unauthorized`.
+ * @summary List one page of the authenticated caller's own AI usage ledger.
+ */
+export type listAiUsageLedgerResponse200 = {
+  data: UsageLedgerResponse;
+  status: 200;
+};
+
+export type listAiUsageLedgerResponse400 = {
+  data: ErrorResponse;
+  status: 400;
+};
+
+export type listAiUsageLedgerResponse401 = {
+  data: ErrorResponse;
+  status: 401;
+};
+
+export type listAiUsageLedgerResponse403 = {
+  data: ErrorResponse;
+  status: 403;
+};
+
+export type listAiUsageLedgerResponse500 = {
+  data: ErrorResponse;
+  status: 500;
+};
+
+export type listAiUsageLedgerResponseSuccess = listAiUsageLedgerResponse200 & {
+  headers: Headers;
+};
+export type listAiUsageLedgerResponseError = (
+  | listAiUsageLedgerResponse400
+  | listAiUsageLedgerResponse401
+  | listAiUsageLedgerResponse403
+  | listAiUsageLedgerResponse500
+) & {
+  headers: Headers;
+};
+
+export type listAiUsageLedgerResponse =
+  | listAiUsageLedgerResponseSuccess
+  | listAiUsageLedgerResponseError;
+
+export const getListAiUsageLedgerUrl = (params?: ListAiUsageLedgerParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/ai-usage/ledger?${stringifiedParams}`
+    : `/ai-usage/ledger`;
+};
+
+export const listAiUsageLedger = async (
+  params?: ListAiUsageLedgerParams,
+  options?: RequestInit
+): Promise<listAiUsageLedgerResponse> => {
+  const res = await fetch(getListAiUsageLedgerUrl(params), {
+    ...options,
+    method: 'GET',
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: listAiUsageLedgerResponse['data'] = body ? JSON.parse(body) : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as listAiUsageLedgerResponse;
 };
 
 export type getChatsForAttachmentHandlerResponse200 = {

@@ -1,4 +1,5 @@
 import type {
+  AiFeature,
   BatchDecisionRequest,
   BatchDecisionResponse,
   DecisionRequest,
@@ -7,11 +8,22 @@ import type {
   StructuredCompletionResponse,
   UsageRequest,
 } from '../../../generated/cognition/types.gen';
-import { unwrap } from '../../utils';
+import { iterate, paginate, unwrap } from '../../utils';
 import type { MacroClient } from '../../utils/client';
 import type { User } from '../users/user';
+import {
+  type AiUsageLedgerEntry,
+  type AiUsageLedgerOptions,
+  type AiUsagePrice,
+  mapLedgerEntry,
+  validateLedgerOptions,
+} from './ledger';
 
 export type {
+  AiFeature,
+  AiUsageLedgerEntry,
+  AiUsageLedgerOptions,
+  AiUsagePrice,
   BatchDecisionRequest,
   BatchDecisionResponse,
   DecisionRequest,
@@ -21,13 +33,70 @@ export type {
 };
 
 /**
- * Shared cognition endpoints, charged to the authenticated acting user.
+ * Shared cognition endpoints and AI usage inspection, scoped to the authenticated user.
  *
- * @routing Use when asking a model to answer named yes/no questions or fill a JSON Schema from content you supply, or when reading AI usage; not generating images (`macro.images`) or answering the user yourself.
+ * @routing Use when running structured generation, yes/no classification, or reading AI usage; not generating images (`macro.images`) or answering yourself.
+ *
+ * @agent Use `macro.ai.ledger()` to inspect the caller's own AI usage rows and
+ * stored metered analytics cost (`costUsd` / `price`, which can change if the
+ * usage row is repriced and is distinct from settled billing charges; check
+ * `counted` for quota-counted calls). It streams invocations newest first,
+ * auto-paginating with typed handles to sessions, routines, documents, chats,
+ * email threads, and agent teammates. `macro.ai.usage()` is staff-only
+ * (admin analytics).
  */
 export class AiNamespace {
+  constructor(private readonly client: MacroClient) {}
+
   /**
-   * Read AI usage over a time range, optionally restricting it to users.
+   * Stream the authenticated user's own AI usage ledger newest first,
+   * auto-paginating with typed entity and attribution handles. `costUsd` and
+   * `price` report stored metered analytics cost from `ai_usage` (can change
+   * if the usage row is repriced; distinct from settled billing charges);
+   * check `counted` to distinguish quota-counted calls.
+   *
+   * @readonly
+   */
+  ledger(options?: AiUsageLedgerOptions): AsyncGenerator<AiUsageLedgerEntry> {
+    return iterate(
+      'ai.ledger',
+      options,
+      {
+        from: true,
+        until: true,
+        agentSession: true,
+        countedOnly: true,
+        pageSize: true,
+      },
+      () => {
+        const query = validateLedgerOptions(options);
+        return paginate(async (cursor) => {
+          const response = unwrap(
+            await this.client.cognition.listAiUsageLedger({
+              query: {
+                from: query.from,
+                until: query.until,
+                agent_session_id: query.agentSessionId,
+                counted_only: query.countedOnly,
+                limit: query.limit,
+                cursor,
+              },
+            }),
+          );
+          return {
+            items: response.entries.map((entry) =>
+              mapLedgerEntry(this.client, entry),
+            ),
+            nextCursor: response.next_cursor ?? undefined,
+          };
+        });
+      },
+    );
+  }
+
+  /**
+   * Read AI usage summaries over a time range. Staff/admin-only; use
+   * `macro.ai.ledger()` for the authenticated user's own usage.
    *
    * @readonly
    */
@@ -41,8 +110,6 @@ export class AiNamespace {
       }),
     );
   }
-
-  constructor(private readonly client: MacroClient) {}
 
   /**
    * Generate an answer matching a JSON Schema. Set toolset to { type: 'none' }

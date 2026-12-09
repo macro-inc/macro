@@ -318,6 +318,158 @@ pub struct UsageSummary {
     pub total: f32,
 }
 
+/// Default page size for [`UsageService::list_user_ledger`].
+pub const DEFAULT_LEDGER_LIMIT: u32 = 100;
+
+/// Maximum page size for [`UsageService::list_user_ledger`].
+pub const MAX_LEDGER_LIMIT: u32 = 500;
+
+/// Earliest supported UTC timestamp for [`UsageService::list_user_ledger`]
+/// bounds and cursors (`1970-01-01T00:00:00Z`).
+pub const LEDGER_MIN_CREATED_AT: DateTime<Utc> = DateTime::UNIX_EPOCH;
+
+/// Latest supported UTC timestamp for [`UsageService::list_user_ledger`]
+/// bounds and cursors (`9999-12-31T23:59:59.999999Z`, exact PostgreSQL
+/// `timestamptz` microsecond precision within RFC 3339 4-digit UTC years).
+pub const LEDGER_MAX_CREATED_AT: DateTime<Utc> =
+    match DateTime::from_timestamp(253_402_300_799, 999_999_000) {
+        Some(ts) => ts,
+        None => unreachable!(),
+    };
+
+/// Return whether `ts` has PostgreSQL microsecond precision (no leap seconds or
+/// sub-microsecond nanoseconds) and falls within
+/// [`LEDGER_MIN_CREATED_AT`]..=[`LEDGER_MAX_CREATED_AT`].
+pub fn is_valid_ledger_timestamp(ts: DateTime<Utc>) -> bool {
+    let nanos = ts.timestamp_subsec_nanos();
+    nanos < 1_000_000_000
+        && nanos.is_multiple_of(1_000)
+        && (LEDGER_MIN_CREATED_AT..=LEDGER_MAX_CREATED_AT).contains(&ts)
+}
+
+/// Keyset pagination cursor for [`UsageService::list_user_ledger`], identifying
+/// the last returned row in `(created_at DESC, id DESC)` order.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct UsageLedgerCursor {
+    /// Recording timestamp of the boundary row.
+    pub created_at: DateTime<Utc>,
+    /// Primary key of the boundary row.
+    pub id: Uuid,
+}
+
+/// Parameters for [`UsageService::list_user_ledger`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UsageLedgerParams {
+    /// Inclusive lower bound on `created_at`.
+    pub from: Option<DateTime<Utc>>,
+    /// Exclusive upper bound on `created_at`.
+    pub until: Option<DateTime<Utc>>,
+    /// Optional filter to one agent session (still strictly scoped to the actor).
+    pub agent_session_id: Option<Uuid>,
+    /// When true, return only rows counted toward quota (`count_usage = true`).
+    pub counted_only: bool,
+    /// Exclusive keyset cursor for fetching older pages.
+    pub cursor: Option<UsageLedgerCursor>,
+    /// Maximum number of entries to return (`1..=500`, default `100`).
+    pub limit: u32,
+}
+
+impl Default for UsageLedgerParams {
+    fn default() -> Self {
+        Self {
+            from: None,
+            until: None,
+            agent_session_id: None,
+            counted_only: false,
+            cursor: None,
+            limit: DEFAULT_LEDGER_LIMIT,
+        }
+    }
+}
+
+/// Unambiguous kind of entity referenced by [`UsageLedgerEntry::entity`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum UsageEntityType {
+    /// A document.
+    Document,
+    /// A chat conversation.
+    Chat,
+    /// An email thread.
+    EmailThread,
+    /// An agent session.
+    AgentSession,
+    /// A scheduled action (routine).
+    ScheduledAction,
+}
+
+/// One row from the caller's AI usage ledger, with attribution and cost.
+#[derive(Debug, Clone)]
+pub struct UsageLedgerEntry {
+    /// Unique row identifier.
+    pub id: Uuid,
+    /// Feature that performed the invocation.
+    pub feature: AiFeature,
+    /// Related entity id, if any.
+    pub entity: Option<Uuid>,
+    /// Agent session whose work made the invocation, if any.
+    pub agent_session_id: Option<Uuid>,
+    /// Agent teammate that made the invocation when billed to the caller, if any.
+    pub agent_user_id: Option<MacroUserIdStr<'static>>,
+    /// Routine that made the invocation, if any.
+    pub routine_id: Option<Uuid>,
+    /// Top-level routine the invocation rolls up to, if any.
+    pub routine_root_id: Option<Uuid>,
+    /// Routine run that made the invocation, if any.
+    pub routine_run_id: Option<Uuid>,
+    /// Program step index within the routine run, if any.
+    pub routine_step: Option<u16>,
+    /// Whether this invocation counted toward quota.
+    pub count_usage: bool,
+    /// Whether this row currently references an agent's own API key (cleared if
+    /// the key is later deleted).
+    pub paid_by_agent_api_key: bool,
+    /// Measured usage, model, resolved price, and timestamp.
+    pub cost: Usage,
+}
+
+impl UsageLedgerEntry {
+    /// Return the unambiguous entity kind when [`Self::entity`] is present.
+    ///
+    /// Returns `None` when no entity id was recorded or when the feature can
+    /// refer to multiple entity kinds (including historical unstamped
+    /// `chat_rename` rows whose `agent_session_id` is absent).
+    pub fn entity_type(&self) -> Option<UsageEntityType> {
+        let entity_id = self.entity?;
+        match self.feature {
+            AiFeature::AiEditing => Some(UsageEntityType::Document),
+            AiFeature::Chat => Some(UsageEntityType::Chat),
+            AiFeature::ChatRename => {
+                if self.agent_session_id == Some(entity_id) {
+                    Some(UsageEntityType::AgentSession)
+                } else {
+                    None
+                }
+            }
+            AiFeature::AgentActivitySummary => Some(UsageEntityType::AgentSession),
+            AiFeature::EmailFocus | AiFeature::EmailDraftReply | AiFeature::EmailDraftReplyFree => {
+                Some(UsageEntityType::EmailThread)
+            }
+            AiFeature::RoutineCondition => Some(UsageEntityType::ScheduledAction),
+            _ => None,
+        }
+    }
+}
+
+/// One page of [`UsageService::list_user_ledger`] results.
+#[derive(Debug, Clone)]
+pub struct UsageLedgerPage {
+    /// Ledger entries ordered newest first (`created_at DESC, id DESC`).
+    pub entries: Vec<UsageLedgerEntry>,
+    /// Cursor for the next older page, or `None` when no more rows match.
+    pub next_cursor: Option<UsageLedgerCursor>,
+}
+
 /// Parameters for [`UsageService::get_usage`].
 #[derive(Debug, Clone, Default)]
 pub struct UsageApiParams {
@@ -516,6 +668,9 @@ pub enum UsageError {
     /// A rate was negative or non-finite.
     #[error("prices must be finite and non-negative")]
     InvalidPricing,
+    /// A ledger query parameter was invalid.
+    #[error("{0}")]
+    InvalidLedgerQuery(&'static str),
     /// A database error.
     #[error("database error: {0}")]
     Db(rootcause::Report),
@@ -553,6 +708,15 @@ pub trait UsageRepo: Send + Sync + 'static {
         &self,
         params: &UsageApiParams,
     ) -> impl Future<Output = Result<Vec<CompletionUsage>>> + Send;
+
+    /// Query up to `fetch_limit` ledger rows strictly scoped to `user`,
+    /// ordered newest first (`created_at DESC, id DESC`).
+    fn query_user_ledger(
+        &self,
+        user: &MacroUserIdStr<'_>,
+        params: &UsageLedgerParams,
+        fetch_limit: u32,
+    ) -> impl Future<Output = Result<Vec<UsageLedgerEntry>>> + Send;
 }
 
 /// The analytics recording port used by the agent crate. Recording is best-effort:
@@ -649,21 +813,28 @@ pub trait FinancialUsage: Send + Sync {
     fn pending(&self, query: PendingInvocations) -> FinancialFuture<'_, Vec<InvocationRecord>>;
 }
 
-/// The admin-facing query / pricing port, implemented by the domain service and
+/// Query, ledger, and pricing port, implemented by the domain service and
 /// consumed by the inbound axum router.
 pub trait UsageService: Send + Sync + 'static {
-    /// Summarize recorded usage matching `params`.
+    /// Summarize recorded usage matching `params`. Admin only.
     fn get_usage(
         &self,
         actor: MacroUserIdStr<'static>,
         params: UsageApiParams,
     ) -> impl Future<Output = Result<UsageSummary>> + Send;
 
-    /// Set the pricing for a model and recompute all of its recorded rows.
+    /// Set the pricing for a model and recompute all of its recorded rows. Admin only.
     fn set_pricing(
         &self,
         actor: MacroUserIdStr<'static>,
         model: String,
         pricing: ModelPricing,
     ) -> impl Future<Output = Result<()>> + Send;
+
+    /// List one page of the authenticated actor's own AI usage ledger.
+    fn list_user_ledger(
+        &self,
+        actor: MacroUserIdStr<'static>,
+        params: UsageLedgerParams,
+    ) -> impl Future<Output = Result<UsageLedgerPage>> + Send;
 }

@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { AgentSession } from '../src/entities/agent-sessions/agent-session';
+import { AiNamespace } from '../src/entities/ai/namespace';
 import { CalendarNamespace } from '../src/entities/calendar/namespace';
 import { CallRecordNamespace } from '../src/entities/calls/namespace';
 import { Channel } from '../src/entities/channels/channel';
@@ -54,6 +55,7 @@ const iterators: Record<
   string,
   (client: MacroClient) => AsyncIterable<unknown>
 > = {
+  'ai.ledger': (c) => new AiNamespace(c).ledger(bogus),
   'channels.list': (c) => new ChannelNamespace(c).list(bogus),
   'channels.search': (c) => new ChannelNamespace(c).search('q', bogus),
   'channel.messages': (c) => Channel.byId(c, 'channel').messages(bogus),

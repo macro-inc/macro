@@ -75,6 +75,10 @@ export type { AgentSession } from './entities/agent-sessions/agent-session';
 export { CodeExecution } from './entities/agent-sessions/code-execution';
 export type { QueuedAction } from './entities/agent-sessions/queued-action';
 export type {
+  AiFeature,
+  AiUsageLedgerEntry,
+  AiUsageLedgerOptions,
+  AiUsagePrice,
   DecisionRequest,
   DecisionResponse,
   StructuredCompletionRequest,

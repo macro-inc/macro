@@ -46,6 +46,15 @@ impl UsageRepo for FakeUsageRepo {
     async fn query_usage(&self, _params: &UsageApiParams) -> UsageResult<Vec<CompletionUsage>> {
         unreachable!()
     }
+
+    async fn query_user_ledger(
+        &self,
+        _user: &MacroUserIdStr<'_>,
+        _params: &ai_usage_core::UsageLedgerParams,
+        _fetch_limit: u32,
+    ) -> UsageResult<Vec<ai_usage_core::UsageLedgerEntry>> {
+        unreachable!()
+    }
 }
 
 struct FakeBilling {
