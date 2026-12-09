@@ -27003,14 +27003,22 @@ dependencies = [
 name = "stream_cli"
 version = "0.1.0"
 dependencies = [
- "anyhow",
+ "clap",
  "entity_kind",
+ "macro_env_var",
  "redis",
+ "rootcause",
+ "serde",
  "serde_json",
  "sqlx",
  "stream_core",
  "stream_outbound",
+ "thiserror 2.0.18",
  "tokio",
+ "tracing",
+ "tracing-subscriber",
+ "url",
+ "urlencoding",
  "workspace-hack",
 ]
 

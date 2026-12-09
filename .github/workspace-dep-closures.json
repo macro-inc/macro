@@ -27093,6 +27093,7 @@
       "crates/workspace_hack"
     ],
     "stream_cli": [
+      "crates/platform/config/macro_env_var",
       "crates/platform/events/stream",
       "crates/platform/events/stream/cli",
       "crates/platform/events/stream/core",
