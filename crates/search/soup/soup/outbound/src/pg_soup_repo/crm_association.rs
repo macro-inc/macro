@@ -17,19 +17,18 @@ const JSONPATH_CHUNK_SIZE: usize = 64;
 
 fn entity_id_jsonpaths(ids: &[Uuid]) -> Vec<String> {
     fn balanced_or(ids: &[Uuid]) -> String {
-        debug_assert!(!ids.is_empty());
-        if ids.len() == 1 {
-            return format!(r#"$[*].entity_id == "{}""#, ids[0]);
+        match ids {
+            [] => String::new(),
+            [id] => format!(r#"$[*].entity_id == "{id}""#),
+            _ => {
+                let (left, right) = ids.split_at(ids.len() / 2);
+                format!("({} || {})", balanced_or(left), balanced_or(right))
+            }
         }
-        let mid = ids.len() / 2;
-        format!(
-            "({} || {})",
-            balanced_or(&ids[..mid]),
-            balanced_or(&ids[mid..])
-        )
     }
 
     ids.chunks(JSONPATH_CHUNK_SIZE)
+        .filter(|chunk| !chunk.is_empty())
         .map(|chunk| format!("strict {}", balanced_or(chunk)))
         .collect()
 }

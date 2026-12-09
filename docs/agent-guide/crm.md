@@ -367,8 +367,8 @@ rows. Each row offers **Remove** (a trash icon) and **Make primary** (a pin)
 when it can take them: on desktop they appear while the pointer is on the row
 or focus is in it, and on touch they always show. Removing an address deletes
 nothing; the contact's Emails tab and the email attachments in Files then stop
-covering that address (threads linked via the Contacts or Companies property
-remain listed to viewers who can read them). Removing the primary promotes the oldest address left. Emails and
+covering that address (threads linked via the Contacts property remain listed to
+viewers who can read them). Removing the primary promotes the oldest address left. Emails and
 Files cover every address of the contact.
 
 A person's LinkedIn profile is a field of its own. Once set, a **LinkedIn**
@@ -610,9 +610,12 @@ Choosing a stage adds the row at once and shows `Added to <pipeline> at <stage>`
 with the new card in Pipelines; a stage with required fields opens **Add deal**
 (or **Add contact**) with the record fixed and the stage chosen. With no
 matching pipelines the menu says `No company pipelines yet` (or contact).
-Team lists the contacts with `Add contact`. Emails keeps the
+Team lists the contacts with `Add contact`. Emails (and Overview's `Recent emails`) keeps the
 `Signal`/`All` and `Team`/`Me` toggles; `Team` shows teammates' threads even to
-a viewer with no connected mailbox. It leaves out a teammate's thread that
+a viewer with no connected mailbox, and also merges viewer-readable threads
+whose `Companies` property names the company or whose `Contacts` property names
+one of its visible contacts (including when the company has no domains; setting
+the property never shares the thread). It leaves out a teammate's thread that
 copies a contact of a company with email sync off, and, for a plain member,
 one that copies a hidden contact or a contact of a hidden company. Files, Tasks, and Calls list items
 *associated* with the company: its `Companies` property names the company, its
@@ -662,9 +665,12 @@ company (opens it) pills, then **Email**, **Task** and **Add to pipeline**;
 Calls, and References show items associated with the contact itself (its `Contacts`
 property, an @mention of it, or for a task a custom entity property that names
 it), not everything associated with its company;
-Files also includes attachments of emails with its address. Contacts without an
-email still list their associated non-task files; they send no email-attachment
-participant filter. Verify both an empty list and linked files on desktop and phone.
+Files also includes attachments of emails with its address, and `Emails` /
+`Recent emails` merge viewer-readable threads whose `Contacts` property names
+the contact alongside address-matched mail. Contacts without an email still list
+both their associated non-task files (sending no email-attachment participant
+filter) and viewer-readable threads linked via `Contacts`. Verify both an empty
+list and linked files and emails on desktop and phone.
 Tasks and projects created from
 a contact also reference its company. The side panel contains Activity and
 References, with no empty Sharing section.

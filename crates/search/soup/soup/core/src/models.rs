@@ -650,13 +650,14 @@ impl SoupRequest<Option<EntityFilterAst>> {
             return Ok(None);
         }
 
-        let ids = crate::service::balanced_or_tree(
+        let Some(ids) = crate::service::balanced_or_tree(
             associated_threads
                 .iter()
                 .map(|id| Expr::val(EmailLiteral::ThreadId(*id)))
                 .collect(),
-        )
-        .expect("non-empty associated_threads yields an id tree");
+        ) else {
+            return Ok(None);
+        };
         let constrained = Some(crate::service::with_id_tree(ids, caller_tree.as_ref()));
         let filter = with_properties_filter(
             with_default_shared_email(constrained, self.link_ids.is_empty()),
