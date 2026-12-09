@@ -1,3 +1,4 @@
+import { untilAborted } from '@core/util/abort-signal';
 import type { CalendarRangeCacheResult } from '@graphql-cache/index';
 import { OWNER_HANDOFF_BLOCKED_ERROR_CODE } from '@graphql-cache/protocol';
 import { CombinedError } from '@urql/core';
@@ -168,6 +169,44 @@ describe('readCalendarViewport', () => {
     });
     expect(host.calendarCommit).not.toHaveBeenCalled();
   });
+
+  it.each([
+    { phone: true, filled: false },
+    { phone: false, filled: true },
+  ])(
+    'ends the gap fill once the server answers only on the phone apps (%o)',
+    async ({ phone, filled }) => {
+      const host = answeredHost();
+      host.calendarRange.mockResolvedValueOnce(
+        covered({
+          occurrenceKeys: [],
+          gaps: [{ kind: 'timed', start: 0, end: DAY_MS }],
+        })
+      );
+      const pending = deferred<ReturnType<typeof page>>();
+      let pageSignal: AbortSignal | undefined;
+      // The phone apps' page fetch ends its request on abort; elsewhere urql
+      // replaces the signal, so the response still arrives.
+      const fetchPage = vi.fn((_input: unknown, signal?: AbortSignal) => {
+        pageSignal = signal;
+        return phone && signal
+          ? untilAborted(pending.promise, signal)
+          : pending.promise;
+      });
+      const { result } = read(host, {
+        fetchPage,
+        ...(phone ? { dropFillOnServerAnswer: true } : {}),
+      });
+
+      await vi.advanceTimersByTimeAsync(CACHE_READ_DEADLINE_MS);
+      await expect(result).resolves.toMatchObject({ source: 'direct' });
+      expect(pageSignal?.aborted).toBe(phone);
+
+      pending.resolve(page());
+      await vi.advanceTimersByTimeAsync(0);
+      expect(host.calendarCommit).toHaveBeenCalledTimes(filled ? 1 : 0);
+    }
+  );
 
   it('keeps a slow cache answer that beats the server, and cancels the server read', async () => {
     const host = answeredHost();

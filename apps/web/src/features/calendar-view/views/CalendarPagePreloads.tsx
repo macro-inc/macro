@@ -9,7 +9,7 @@ import {
   createCalendarOccurrenceQueryRange,
   useCalendarOccurrencesQuery,
 } from '@queries/calendar/occurrences';
-import { createMemo, For } from 'solid-js';
+import { type Accessor, createMemo, For, Show } from 'solid-js';
 
 function CalendarRangePreload(props: { position: number }) {
   const pager = useCalendarPager();
@@ -48,12 +48,17 @@ function CalendarRangePreload(props: { position: number }) {
   return null;
 }
 
-/** Warm data beyond the DOM ring without mounting extra calendar grids. */
-export function CalendarPagePreloads() {
+/**
+ * Warm data beyond the DOM ring without mounting extra calendar grids, once
+ * `ready`.
+ */
+export function CalendarPagePreloads(props: { ready: Accessor<boolean> }) {
   const pager = useCalendarPager();
   return (
-    <For each={pager.preloadPositions()}>
-      {(position) => <CalendarRangePreload position={position} />}
-    </For>
+    <Show when={props.ready()}>
+      <For each={pager.preloadPositions()}>
+        {(position) => <CalendarRangePreload position={position} />}
+      </For>
+    </Show>
   );
 }

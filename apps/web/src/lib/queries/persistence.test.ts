@@ -108,19 +108,23 @@ describe('setupQueryPersistence', () => {
       startDate: '2026-11-08',
       endDate: '2026-11-15',
     };
+    const now = Date.parse('2026-11-10T12:00:00.000Z');
     const occurrences = calendarKeys.occurrences('viewer', range);
 
-    expect(shouldPersistCalendarQuery(occurrences.queryKey)).toBe(true);
-    expect(shouldPersistCalendarQuery(occurrences._ctx.graphql.queryKey)).toBe(
-      true
-    );
+    expect(shouldPersistCalendarQuery(occurrences.queryKey, now)).toBe(true);
+    expect(
+      shouldPersistCalendarQuery(occurrences._ctx.graphql.queryKey, now)
+    ).toBe(true);
     expect(
       shouldPersistCalendarQuery(
         calendarKeys.visibleCalendars('viewer').queryKey
       )
     ).toBe(true);
     expect(
-      shouldPersistCalendarQuery(calendarKeys.occurrences('', range).queryKey)
+      shouldPersistCalendarQuery(
+        calendarKeys.occurrences('', range).queryKey,
+        now
+      )
     ).toBe(false);
     expect(
       shouldPersistCalendarQuery(

@@ -67,6 +67,26 @@ describe('fetchCached', () => {
     await expect(fetchCached({} as never, {})).rejects.toBe(error);
     expect(metadata).not.toHaveBeenCalled();
   });
+
+  it('ends the request once aborted when asked to, so nothing is written', async () => {
+    let ended = false;
+    query.mockReturnValue(
+      make(() => () => {
+        ended = true;
+      })
+    );
+    const controller = new AbortController();
+    const reason = new Error('server answered');
+    const reading = fetchCached(
+      {} as never,
+      {},
+      { signal: controller.signal, endOnAbort: true }
+    );
+    controller.abort(reason);
+    await expect(reading).rejects.toBe(reason);
+    expect(ended).toBe(true);
+    expect(metadata).not.toHaveBeenCalled();
+  });
 });
 
 describe('fetchUncached', () => {

@@ -4,6 +4,7 @@ import { fireAndForget } from '@core/util/fireAndForget';
 import { isTauri } from '@core/util/platform';
 import { getOrCreateCacheScope } from '@graphql-cache/scope';
 import { partialMatchKey, type QueryKey } from '@tanstack/query-core';
+import { match, P } from 'ts-pattern';
 import { authKeys } from './auth/keys';
 import { hasCachedUserIdentity } from './auth/user-info-cache';
 import { calendarKeys } from './calendar/keys';
@@ -41,17 +42,32 @@ export function shouldPersistChannelQuery(queryKey: QueryKey): boolean {
   );
 }
 
-export function shouldPersistCalendarQuery(queryKey: QueryKey): boolean {
+/** Whether a calendar range (`CalendarOccurrenceQueryRange`) holds `now`. */
+function rangeHolds(range: unknown, now: number): boolean {
+  return match(range)
+    .with(
+      { start: P.string, end: P.string },
+      ({ start, end }) => Date.parse(start) <= now && now < Date.parse(end)
+    )
+    .otherwise(() => false);
+}
+
+export function shouldPersistCalendarQuery(
+  queryKey: QueryKey,
+  now = Date.now()
+): boolean {
   // Both keys name their account next; a read without one has no owner to
   // restore it for.
-  return [
-    calendarKeys.occurrences._def,
-    calendarKeys.visibleCalendars._def,
-  ].some(
-    (prefix) =>
-      partialMatchKey(queryKey, prefix) &&
-      typeof queryKey[prefix.length] === 'string' &&
-      queryKey[prefix.length] !== ''
+  const owned = (prefix: readonly unknown[]) =>
+    partialMatchKey(queryKey, prefix) &&
+    typeof queryKey[prefix.length] === 'string' &&
+    queryKey[prefix.length] !== '';
+  if (owned(calendarKeys.visibleCalendars._def)) return true;
+  const occurrences = calendarKeys.occurrences._def;
+  // Only the range around now, which a cold start opens on: every range the
+  // pager had read, restored stale, would all be read again as it opens.
+  return (
+    owned(occurrences) && rangeHolds(queryKey[occurrences.length + 1], now)
   );
 }
 
@@ -113,8 +129,8 @@ export function createQueryPersistenceScopes(
             shouldRestore: () => false,
           } satisfies PersistScope,
           {
-            // A cold start draws the periods seen last, in their calendar
-            // colors, before the cache engine can answer its first read.
+            // A cold start draws today's period, in its calendar colors,
+            // before the cache engine can answer its first read.
             store: createPerQueryIDBStore({
               dbName: scopedKey('calendar'),
             }),

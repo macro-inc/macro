@@ -144,6 +144,7 @@ export async function runCalendarBackfill(
   const { signal } = options;
   const delayMs = options.delayMs ?? CHUNK_DELAY_MS;
   const now = options.now ?? (() => new Date());
+  if (delayMs > 0) await sleep(delayMs, signal);
   for (const month of calendarBackfillMonths(now())) {
     if (signal.aborted) return;
     const range = servedPart(month, now());

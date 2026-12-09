@@ -435,6 +435,71 @@ describe('readCalendarRange', () => {
     );
     expect(calendarCacheAnswered(host)).toBe(false);
   });
+
+  it('answers not-ready at once, asking nothing, while a phone host is still opening', async () => {
+    let opened = false;
+    let resolveOpen!: () => void;
+    const whenReady = new Promise<void>((resolve) => {
+      resolveOpen = resolve;
+    });
+    const host = {
+      ...fakeHost([
+        range({ occurrenceKeys: ['GraphqlCalendarOccurrence:event-1:a'] }),
+      ]),
+      isReady: () => opened,
+      whenReady: () => whenReady,
+    };
+
+    const initial = await readCalendarRange(host, week, {
+      skipUnopened: true,
+    });
+    expect(initial).toEqual(NOT_READY);
+    expect(host.calendarRange).not.toHaveBeenCalled();
+    expect(calendarCacheAnswered(host)).toBe(false);
+
+    if (initial.kind !== 'not-ready') throw new Error('expected not-ready');
+    const latePromise = initial.later();
+    expect(host.calendarRange).not.toHaveBeenCalled();
+
+    opened = true;
+    resolveOpen();
+    const late = await latePromise;
+    expect(late.kind).toBe('range');
+    expect(host.calendarRange).toHaveBeenCalledExactlyOnceWith(
+      toCalendarRangeArgs(week)
+    );
+    expect(calendarCacheAnswered(host)).toBe(true);
+  });
+
+  it('rejects the late read when a phone host settles without opening', async () => {
+    const host = {
+      ...fakeHost([]),
+      isReady: () => false,
+      whenReady: async () => {},
+    };
+    const initial = await readCalendarRange(host, week, {
+      skipUnopened: true,
+    });
+    expect(initial).toEqual(NOT_READY);
+    if (initial.kind !== 'not-ready') throw new Error('expected not-ready');
+    await expect(initial.later()).rejects.toThrow('Cache host did not open');
+    expect(host.calendarRange).not.toHaveBeenCalled();
+  });
+
+  it('still asks a desktop host that is opening, so it answers as it opens', async () => {
+    const host = {
+      ...fakeHost([
+        range({ occurrenceKeys: ['GraphqlCalendarOccurrence:event-1:a'] }),
+      ]),
+      isReady: () => false,
+      whenReady: () => new Promise<void>(() => {}),
+    };
+
+    const result = await readCalendarRange(host, week);
+
+    expect(result.kind).toBe('range');
+    expect(host.calendarRange).toHaveBeenCalledOnce();
+  });
 });
 
 describe('calendarGapWindows', () => {

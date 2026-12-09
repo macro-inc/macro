@@ -14,6 +14,7 @@ import { useCalendarNavigation } from '@app/features/calendar/context/calendar-n
 import { createComposerPreviewNavigation } from '@app/features/calendar/core/composer-preview';
 import type { ComposerRecovery } from '@app/features/calendar/core/composer-session';
 import { CALENDAR_GRID_FULL_HEADER_WIDTH } from '@app/features/calendar/primitives/create-calendar-composer-pinning';
+import { createVisiblePageLoad } from '@app/features/calendar/primitives/create-visible-page-load';
 import type { CalendarPeriodView } from '@app/features/calendar/types';
 import { ViewTour } from '@app/features/tours/ViewTour';
 import { t } from '@app/lib/i18n';
@@ -24,6 +25,9 @@ import {
 } from '@components/app/split-layout/layoutUtils';
 import { SplitPanel } from '@components/app/split-panel';
 import { isMobile } from '@core/mobile/isMobile';
+import { isNativeMobilePlatform } from '@core/mobile/isNativeMobilePlatform';
+import { useGraphqlCalendarHost } from '@queries/calendar/graphql/flag';
+import { calendarCacheServed } from '@queries/calendar/graphql/readiness';
 import { createElementSize } from '@solid-primitives/resize-observer';
 import { Layer } from '@ui';
 import { SnapPager } from '@ui/components/SnapPager/SnapPager';
@@ -98,6 +102,20 @@ function CalendarPeriodPage(props: {
 function CalendarPages() {
   const calendarView = useCalendarView();
   const calendarPager = useCalendarPager();
+  const calendarCacheHost = useGraphqlCalendarHost();
+  // Until the visible page has loaded, nothing else loads: the hidden pages
+  // and ranges wait, so opening the calendar reads one range.
+  const visibleLoaded = createVisiblePageLoad({
+    view: calendarPager.periodView,
+    active: calendarPager.activeData,
+  });
+  // On the phone apps every range crosses the native bridge, and a cache that
+  // is still starting, or slow to fill, sends each range to the server too:
+  // until it serves a viewport itself, only the visible page's neighbors load.
+  const cacheServing = () => {
+    const host = calendarCacheHost();
+    return !isNativeMobilePlatform() || !host || calendarCacheServed(host);
+  };
   const fixedTimeAxis = () =>
     isMobile() && calendarPager.periodView() !== 'dayGridMonth';
 
@@ -163,7 +181,7 @@ function CalendarPages() {
       syncing={calendarPager.activeData()?.isSyncing() ?? false}
       data={calendarPager.activeData()}
     >
-      <CalendarPagePreloads />
+      <CalendarPagePreloads ready={() => visibleLoaded() && cacheServing()} />
       <div
         ref={setViewport}
         class="relative flex min-w-0 min-h-0 flex-1 overflow-hidden"
@@ -188,7 +206,11 @@ function CalendarPages() {
               : undefined,
           }}
         >
-          <StagedCalendarPages inert={pageIsInert}>
+          <StagedCalendarPages
+            inert={pageIsInert}
+            paused={() => !visibleLoaded()}
+            reach={() => (cacheServing() ? Number.POSITIVE_INFINITY : 1)}
+          >
             {(id) => (
               <CalendarPeriodPage
                 id={id}

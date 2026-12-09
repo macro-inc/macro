@@ -32,7 +32,7 @@ import {
   type FetchCalendarOccurrencePage,
   readCalendarRange,
 } from './range';
-import { calendarCacheAnswered } from './readiness';
+import { cacheHostOpen, calendarCacheAnswered } from './readiness';
 import type { CalendarSyncController } from './sync-controller';
 
 /**
@@ -76,7 +76,7 @@ type Contender =
   | { from: 'cache'; outcome: CacheOutcome }
   | { from: 'direct'; result: Result<CalendarOccurrencesData, unknown> };
 
-type TraceSpan = Pick<Span, 'setAttr' | 'event'>;
+type TraceSpan = Pick<Span, 'setAttr' | 'event'> & Partial<Pick<Span, 'run'>>;
 
 type CatchUpSource = Pick<CalendarSyncController, 'caughtUp' | 'catchUp'>;
 
@@ -208,6 +208,7 @@ class ViewportRead {
 
   fromCache(data: CalendarOccurrencesData): CalendarViewportRead {
     this.span.setAttr('calendar.read.source', 'cache');
+    this.span.setAttr('calendar.read.outcome', 'cache');
     this.ready('cache');
     return { source: 'cache', data };
   }
@@ -216,6 +217,7 @@ class ViewportRead {
   fromOlderCache(data: CalendarOccurrencesData): CalendarViewportRead {
     this.span.setAttr('calendar.read.source', 'cache');
     this.span.setAttr('calendar.read.older_cache', true);
+    this.span.setAttr('calendar.read.outcome', 'older_cache');
     this.ready('cache', 'older');
     return { source: 'cache', data };
   }
@@ -224,8 +226,14 @@ class ViewportRead {
     data: CalendarOccurrencesData,
     fallback: CalendarCacheFallback
   ): CalendarViewportRead {
+    this.span.setAttr('calendar.read.outcome', 'direct');
     this.ready(directSource(fallback), fallback);
     return { source: 'direct', data, fallback };
+  }
+
+  /** Visible time spent waiting before the read ended. */
+  waitedMs(): number {
+    return this.visible.elapsedMs();
   }
 
   /** Stops counting visible time, answered or not. */
@@ -286,7 +294,8 @@ function cacheUntilAborted(
 export function startDirectRead(
   direct: CalendarDirectRead,
   range: CalendarOccurrenceQueryRange,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  parent?: Pick<Span, 'run'>
 ) {
   const controller = new AbortController();
   const abort = () => controller.abort(signal?.reason);
@@ -298,7 +307,8 @@ export function startDirectRead(
   }, DIRECT_READ_DEADLINE_MS);
   const answer = async () => {
     try {
-      return await direct(range, controller.signal);
+      const request = () => direct(range, controller.signal);
+      return await (parent ? parent.run(request) : request());
     } finally {
       cancelDeadline();
     }
@@ -319,10 +329,15 @@ function serverRead(
   read: ViewportRead,
   direct: CalendarDirectRead,
   range: CalendarOccurrenceQueryRange,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  span?: TraceSpan
 ) {
   read.directStarted();
-  return startDirectRead(direct, range, signal);
+  const parent =
+    span && typeof span.run === 'function'
+      ? { run: span.run.bind(span) }
+      : undefined;
+  return startDirectRead(direct, range, signal, parent);
 }
 
 /**
@@ -398,10 +413,11 @@ async function serverInstead(
 /**
  * Past the deadline, the server read goes out beside the still-running cache
  * path and the first to answer wins. The cache path keeps running either way,
- * so a slow one still records the week and the cache catches up. When the
- * server read fails (offline), the cache path is the only source left, so the
- * read waits for it, up to `CACHE_AFTER_DIRECT_FAILURE_MS` of visible time,
- * and then `stop` ends the cache path.
+ * so a slow one still records the week and the cache catches up, unless
+ * `dropFill` ends it once the server answers. When the server read fails
+ * (offline), the cache path is the only source left, so the read waits for it,
+ * up to `CACHE_AFTER_DIRECT_FAILURE_MS` of visible time, and then `stop` ends
+ * the cache path.
  */
 async function raceCacheWithServer(
   read: ViewportRead,
@@ -412,11 +428,13 @@ async function raceCacheWithServer(
     fallback: 'deadline' | 'not-ready';
     stop: AbortController;
     signal?: AbortSignal;
+    span?: TraceSpan;
+    dropFill?: boolean;
   }
 ): Promise<CalendarViewportRead> {
   const { signal, stop } = options;
   if (signal?.aborted) throw signal.reason;
-  const direct = serverRead(read, options.direct, range, signal);
+  const direct = serverRead(read, options.direct, range, signal, options.span);
   try {
     const first = await Promise.race<Contender>([
       (async (): Promise<Contender> => ({
@@ -447,6 +465,7 @@ async function raceCacheWithServer(
       );
     }
     if (first.result.isOk()) {
+      if (options.dropFill) stop.abort();
       read.fellBack(options.fallback);
       return read.fromServer(first.result.value, options.fallback);
     }
@@ -474,7 +493,12 @@ async function raceCacheWithServer(
 export async function readCalendarViewport(
   host: Pick<
     CacheHost,
-    'calendarRange' | 'calendarCommit' | 'readRecordsByKeys'
+    | 'calendarRange'
+    | 'calendarCommit'
+    | 'readRecordsByKeys'
+    | 'disabled'
+    | 'isReady'
+    | 'whenReady'
   >,
   range: CalendarOccurrenceQueryRange,
   options: {
@@ -489,12 +513,28 @@ export async function readCalendarViewport(
      * for the cache instead of racing the server (`waitForCache`).
      */
     waitForCache?: boolean;
+    /** A host whose engine has not opened reads the server at once. */
+    skipUnopened?: boolean;
+    /**
+     * A server answer that beats the cache ends the cache path, so the week
+     * it was fetching is not written into the cache as well.
+     */
+    dropFillOnServerAnswer?: boolean;
   }
 ): Promise<CalendarViewportRead> {
   const { span, signal } = options;
+  span.setAttr('calendar.cache.host_ready', cacheHostOpen(host));
+  span.setAttr('calendar.cache.answered', calendarCacheAnswered(host));
   const read = new ViewportRead(span, signal);
   try {
     return await readThroughCache(host, range, options, read);
+  } catch (error) {
+    span.setAttr('cache_read.waited_ms', read.waitedMs());
+    span.setAttr(
+      'calendar.read.outcome',
+      signal?.aborted ? 'cancelled' : 'failed'
+    );
+    throw error;
   } finally {
     read.end();
   }
@@ -504,7 +544,12 @@ export async function readCalendarViewport(
 async function readThroughCache(
   host: Pick<
     CacheHost,
-    'calendarRange' | 'calendarCommit' | 'readRecordsByKeys'
+    | 'calendarRange'
+    | 'calendarCommit'
+    | 'readRecordsByKeys'
+    | 'disabled'
+    | 'isReady'
+    | 'whenReady'
   >,
   range: CalendarOccurrenceQueryRange,
   options: Parameters<typeof readCalendarViewport>[2],
@@ -552,7 +597,12 @@ function startupFallback(
 async function readFollowingCache(
   host: Pick<
     CacheHost,
-    'calendarRange' | 'calendarCommit' | 'readRecordsByKeys'
+    | 'calendarRange'
+    | 'calendarCommit'
+    | 'readRecordsByKeys'
+    | 'disabled'
+    | 'isReady'
+    | 'whenReady'
   >,
   range: CalendarOccurrenceQueryRange,
   options: Parameters<typeof readCalendarViewport>[2],
@@ -566,6 +616,7 @@ async function readFollowingCache(
       span,
       ...(options.fetchPage ? { fetchPage: options.fetchPage } : {}),
       ...(options.sync ? { sync: options.sync } : {}),
+      ...(options.skipUnopened ? { skipUnopened: true } : {}),
     }),
     (error) => error
   );
@@ -581,7 +632,9 @@ async function readFollowingCache(
       direct: options.direct,
       fallback: startupFallback(host),
       stop,
+      span,
       ...(signal ? { signal } : {}),
+      ...(options.dropFillOnServerAnswer ? { dropFill: true } : {}),
     });
   }
   const answer = cacheAnswer(first);
@@ -638,7 +691,7 @@ async function serverAlone(
   const { signal } = options;
   if (signal?.aborted) throw answer.error ?? signal.reason;
   read.fellBack(answer.fallback, answer.error);
-  const direct = serverRead(read, options.direct, range, signal);
+  const direct = serverRead(read, options.direct, range, signal, options.span);
   try {
     const result = await direct.result;
     if (signal?.aborted) throw signal.reason;

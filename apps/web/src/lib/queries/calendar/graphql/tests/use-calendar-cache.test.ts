@@ -26,9 +26,15 @@ const mocks = vi.hoisted(() => ({
   gatewayReconnect: undefined as (() => void) | undefined,
 }));
 
-vi.mock('../range', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../range')>()),
-  fetchCalendarOccurrencePage: mocks.fetchPage,
+// The status read stays out of the cache: it goes to the fetch-only client.
+vi.mock('../network', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../network')>()),
+  fetchUncached: async (
+    _document: unknown,
+    variables: { input: { first?: number } }
+  ) => ({
+    user: { calendarOccurrences: await mocks.fetchPage(variables.input) },
+  }),
 }));
 vi.mock('@queries/client', async () => {
   const { QueryClient } = await import('@tanstack/solid-query');
@@ -182,6 +188,34 @@ describe('useCalendarCache sync status', () => {
     expect(mocks.fetchPage).toHaveBeenCalledTimes(2);
     expect(mocks.markStale).toHaveBeenCalledWith('online');
     expect(latestCalendarSyncStatus()).toBe(CalendarSyncStatus.syncing);
+  });
+});
+
+describe('useCalendarCache while the cache starts', () => {
+  it('syncs nothing until the engine has started, then starts once', async () => {
+    let started!: () => void;
+    const starting = new Promise<void>((resolve) => {
+      started = resolve;
+    });
+    let open = false;
+    setHost({
+      ...cacheHost(),
+      isReady: () => open,
+      whenReady: () => starting,
+    } as CacheHost);
+    mocks.fetchPage.mockResolvedValue(page('READY'));
+    mount();
+    await vi.advanceTimersByTimeAsync(0);
+    window.dispatchEvent(new Event('online'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(mocks.fetchPage).not.toHaveBeenCalled();
+    expect(mocks.markStale).not.toHaveBeenCalled();
+
+    open = true;
+    started();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(mocks.markStale.mock.calls).toEqual([['start']]);
+    expect(mocks.fetchPage).toHaveBeenCalledOnce();
   });
 });
 

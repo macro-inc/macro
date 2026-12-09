@@ -1,5 +1,7 @@
+import { isNativeMobilePlatform } from '@core/mobile/isNativeMobilePlatform';
 import { deepEqual } from '@core/util/compareUtils';
 import { fireAndForget } from '@core/util/fireAndForget';
+import { isTauri } from '@core/util/platform';
 import { visibleStopwatch } from '@graphql-cache/host/visible-timeout';
 import type { CacheHost } from '@graphql-cache/index';
 import { Telemetry } from '@macro-inc/observability';
@@ -35,9 +37,14 @@ import {
 } from './graphql/flag';
 import { mapCalendarOccurrence, mapCalendarSyncStatus } from './graphql/map';
 import { fetchUncached } from './graphql/network';
-import { CALENDAR_CACHE_CHANGES } from './graphql/range';
 import {
+  CALENDAR_CACHE_CHANGES,
+  fetchCalendarOccurrencePageUntilAborted,
+} from './graphql/range';
+import {
+  cacheHostOpen,
   calendarCacheAnswered,
+  markCalendarCacheServed,
   recordCalendarDirectAnswer,
 } from './graphql/readiness';
 import {
@@ -204,8 +211,25 @@ async function fetchDirectViewport(
 }
 
 /**
+ * Keeps every native calendar read while the local cache has not opened or
+ * answered yet, so an unready-cache report never depends on perf sampling.
+ */
+export function calendarOccurrencesReadSampling(
+  host: Pick<CacheHost, 'disabled' | 'isReady'>,
+  native = isTauri()
+): 'always' | 'perf' {
+  return native && (!cacheHostOpen(host) || !calendarCacheAnswered(host))
+    ? 'always'
+    : 'perf';
+}
+
+/**
  * Reads a viewport through the cache, from the server whenever the cache
  * cannot answer, and records which path answered on the calendar load's trace.
+ * On the phone apps every cache request and response crosses the native
+ * bridge, whose startup can take minutes: a viewport reads the server at once
+ * while the engine has not opened, and a server answer that wins a race ends
+ * the cache's fill of the same week.
  */
 async function readCachedCalendarOccurrences(
   host: CacheHost,
@@ -213,9 +237,10 @@ async function readCachedCalendarOccurrences(
   signal: AbortSignal,
   waitForCache: boolean
 ): Promise<CalendarViewportRead> {
+  const phone = isNativeMobilePlatform();
   return Telemetry.span(
     'calendar.occurrences.read',
-    { sampling: 'perf' },
+    { sampling: calendarOccurrencesReadSampling(host) },
     async (span) => {
       const read = await ResultAsync.fromPromise(
         readCalendarViewport(host, range, {
@@ -224,6 +249,18 @@ async function readCachedCalendarOccurrences(
           signal,
           sync: calendarSyncSource(host),
           waitForCache,
+          ...(phone
+            ? {
+                skipUnopened: true,
+                dropFillOnServerAnswer: true,
+                // A reread of a cache change lets a page it waited past its
+                // deadline for land and commit: ending it would leave the
+                // week uncovered, to be fetched again on the next change.
+                ...(waitForCache
+                  ? {}
+                  : { fetchPage: fetchCalendarOccurrencePageUntilAborted }),
+              }
+            : {}),
         }),
         (error) => error
       );
@@ -237,6 +274,7 @@ async function readCachedCalendarOccurrences(
         }
         throw read.error;
       }
+      if (read.value.source === 'cache') markCalendarCacheServed(host);
       if (read.value.source === 'direct') {
         if (read.value.fallback === 'unsupported')
           markCalendarCacheUnsupported(host);

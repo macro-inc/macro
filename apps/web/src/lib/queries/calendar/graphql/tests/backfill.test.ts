@@ -282,4 +282,29 @@ describe('runCalendarBackfill', () => {
     });
     expect(host.calendarRange).toHaveBeenCalledTimes(1);
   });
+
+  it('waits one chunk delay before starting the first background month', async () => {
+    vi.useFakeTimers();
+    try {
+      const abort = new AbortController();
+      const host = {
+        calendarRange: vi.fn(async () => covered),
+        calendarCommit: vi.fn(),
+      };
+      const done = runCalendarBackfill(host, {
+        signal: abort.signal,
+        delayMs: 2_000,
+      });
+
+      await vi.advanceTimersByTimeAsync(1_999);
+      expect(host.calendarRange).not.toHaveBeenCalled();
+
+      await vi.advanceTimersByTimeAsync(1);
+      expect(host.calendarRange).toHaveBeenCalled();
+      abort.abort();
+      await done;
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

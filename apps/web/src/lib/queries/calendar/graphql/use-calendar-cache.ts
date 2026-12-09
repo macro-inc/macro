@@ -1,9 +1,12 @@
 import { createCrossTabBus } from '@core/cross-tab/cross-tab-bus';
 import { createTabLeaderSignal } from '@core/cross-tab/tab-leader';
+import { fireAndForget } from '@core/util/fireAndForget';
+import type { CacheHost } from '@graphql-cache/index';
 import { createReconnectEffect } from '@macro-inc/collaboration/websocket';
 import { queryClient } from '@queries/client';
 import { ws } from '@service-connection/websocket';
 import { CalendarSyncStatus } from '@service-storage/generated/schemas/calendarSyncStatus';
+import { CalendarOccurrencesDocument } from '@service-storage/graphql/generated/graphql';
 import { subscribeGraphqlSoupReconnected } from '@service-storage/graphql-soup';
 import { makeEventListener } from '@solid-primitives/event-listener';
 import {
@@ -23,12 +26,13 @@ import { runCalendarBackfill } from './backfill';
 import { useGraphqlCalendarHost } from './flag';
 import { mapCalendarSyncStatus } from './map';
 import { trackCalendarCreateSettlements } from './mutations';
+import { fetchUncached } from './network';
 import {
   beginCalendarSyncStatusSample,
-  fetchCalendarOccurrencePage,
   latestCalendarSyncStatus,
   recordCalendarSyncStatus,
 } from './range';
+import { cacheHostStarting } from './readiness';
 import {
   activeCalendarSyncController,
   type CalendarStaleReason,
@@ -68,8 +72,10 @@ const DELTA_PASSES = createCrossTabBus<DeltaPassMessage>({
 
 /**
  * Reads the server's viewer-wide ingestion state. Viewports already in the
- * cache fetch nothing, so they never report it themselves. A read that ends
- * after its controller was retired (sign-out, another account) is dropped.
+ * cache fetch nothing, so they never report it themselves. Only the status is
+ * needed, so the one occurrence it asks for stays out of the cache. A read
+ * that ends after its controller was retired (sign-out, another account) is
+ * dropped.
  */
 async function refreshSyncStatus(owner: CalendarSyncController): Promise<void> {
   const now = Date.now();
@@ -78,8 +84,12 @@ async function refreshSyncStatus(owner: CalendarSyncController): Promise<void> {
     new Date(now + DAY_MS)
   );
   const sample = beginCalendarSyncStatusSample();
-  const page = await fetchCalendarOccurrencePage({ ...range, first: 1 });
-  const status = mapCalendarSyncStatus(page.syncStatus);
+  const data = await fetchUncached(CalendarOccurrencesDocument, {
+    input: { ...range, first: 1 },
+  });
+  const status = mapCalendarSyncStatus(
+    data.user.calendarOccurrences.syncStatus
+  );
   if (activeCalendarSyncController() !== owner) return;
   const previous = latestCalendarSyncStatus();
   if (!recordCalendarSyncStatus(status, sample) || status === previous) return;
@@ -92,6 +102,41 @@ function startSyncStatusRefresh(owner: CalendarSyncController): void {
   refreshSyncStatus(owner).catch((error) => {
     console.warn('Calendar sync status refresh failed', error);
   });
+}
+
+type StartingHost = Pick<CacheHost, 'disabled' | 'isReady' | 'whenReady'>;
+
+/** Runs `onStarted` once `host` has started, unless `cancelled` first. */
+async function runOnceStarted(
+  host: StartingHost,
+  onStarted: () => void,
+  cancelled: () => boolean
+): Promise<void> {
+  await host.whenReady?.();
+  if (!cancelled()) onStarted();
+}
+
+/**
+ * Runs `onStarted` once `host`'s engine has finished starting, opened or not,
+ * and at once when it is not starting (open, paused or failed); nothing if
+ * the returned cancel runs first.
+ */
+export function whenCacheHostStarted(
+  host: StartingHost,
+  onStarted: () => void
+): () => void {
+  if (!cacheHostStarting(host)) {
+    onStarted();
+    return () => {};
+  }
+  let cancelled = false;
+  fireAndForget(
+    runOnceStarted(host, onStarted, () => cancelled),
+    'calendar-cache'
+  );
+  return () => {
+    cancelled = true;
+  };
 }
 
 /**
@@ -124,14 +169,23 @@ export function useCalendarCache(active: Accessor<boolean>): void {
       if (tab !== THIS_TAB) controller.passRanElsewhere();
     });
     setActiveCalendarSyncController(controller);
+    // While the engine starts, sync would queue behind its startup and run
+    // as it opens: the first sync waits for it instead.
+    let started = false;
     const resync = (reason: CalendarStaleReason) => {
+      if (!started) return;
       controller.markStale(reason);
       startSyncStatusRefresh(controller);
     };
-    resync('start');
+    const cancelStart = whenCacheHostStarted(cacheHost, () => {
+      started = true;
+      resync('start');
+    });
     controller.pollWhile(
       () =>
-        document.visibilityState === 'visible' && calendarOccurrencesObserved()
+        started &&
+        document.visibilityState === 'visible' &&
+        calendarOccurrencesObserved()
     );
     const unsubscribeReconnect = subscribeGraphqlSoupReconnected(() =>
       resync('reconnect')
@@ -166,6 +220,7 @@ export function useCalendarCache(active: Accessor<boolean>): void {
       resync('syncing');
     }, SYNCING_POLL_MS);
     onCleanup(() => {
+      cancelStart();
       unsubscribePasses();
       clearInterval(poll);
       removeVisibility();
@@ -194,11 +249,18 @@ export function useCalendarCache(active: Accessor<boolean>): void {
     if (!cacheHost || !active() || !isLeader()) return;
     generation();
     const abort = new AbortController();
-    runCalendarBackfill(cacheHost, { signal: abort.signal }).catch((error) => {
-      if (!abort.signal.aborted) {
-        console.warn('Calendar backfill stopped', error);
-      }
+    const cancelStart = whenCacheHostStarted(cacheHost, () => {
+      runCalendarBackfill(cacheHost, { signal: abort.signal }).catch(
+        (error) => {
+          if (!abort.signal.aborted) {
+            console.warn('Calendar backfill stopped', error);
+          }
+        }
+      );
     });
-    onCleanup(() => abort.abort());
+    onCleanup(() => {
+      cancelStart();
+      abort.abort();
+    });
   });
 }

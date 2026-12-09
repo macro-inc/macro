@@ -13,26 +13,59 @@ import {
   type AnyVariables,
   CombinedError,
   type DocumentInput,
+  type OperationResult,
 } from '@urql/core';
-import { filter, pipe } from 'wonka';
+import { filter, pipe, type Source } from 'wonka';
+
+/**
+ * The first settled answer of an urql query, ending its request once `signal`
+ * aborts: urql replaces a `fetchOptions` signal with its own, so passing one
+ * there would not. An already aborted `signal` sends nothing.
+ */
+async function settledOrAborted<Data, Variables extends AnyVariables>(
+  query: () => Source<OperationResult<Data, Variables>>,
+  signal: AbortSignal | undefined
+): Promise<OperationResult<Data, Variables>> {
+  signal?.throwIfAborted();
+  const settled = await firstOrAborted(
+    pipe(
+      query(),
+      filter((result) => !result.stale && !result.hasNext)
+    ),
+    signal
+  );
+  if (settled.kind !== 'value') {
+    signal?.throwIfAborted();
+    throw new Error('Calendar query ended without an answer');
+  }
+  return settled.value;
+}
 
 /**
  * Runs a network query and resolves only once its response is in the cache,
  * so a following coverage or delta commit never precedes the records it
- * describes. A response the cache cannot confirm rejects instead.
+ * describes. A response the cache cannot confirm rejects instead. With
+ * `endOnAbort`, aborting `signal` ends the request, so a response not yet in
+ * writes nothing.
  */
 export async function fetchCached<Data, Variables extends AnyVariables>(
   document: DocumentInput<Data, Variables>,
   variables: Variables,
-  options: { hydrateOnly?: boolean; signal?: AbortSignal } = {}
+  options: {
+    hydrateOnly?: boolean;
+    signal?: AbortSignal;
+    endOnAbort?: boolean;
+  } = {}
 ): Promise<Data> {
-  const result = await getGraphqlSoupClient()
-    .query(document, variables, {
+  const query = () =>
+    getGraphqlSoupClient().query(document, variables, {
       requestPolicy: 'network-only',
       ...(options.hydrateOnly ? { [HYDRATE_ONLY_CONTEXT_KEY]: true } : {}),
       ...(options.signal ? { fetchOptions: { signal: options.signal } } : {}),
-    })
-    .toPromise();
+    });
+  const result = options.endOnAbort
+    ? await settledOrAborted(query, options.signal)
+    : await query().toPromise();
   if (result.error) throw result.error;
   if (!result.data) throw new Error('Calendar query returned no data');
   const metadata = normalizedCacheResultMetadata(result);
@@ -65,22 +98,14 @@ export async function fetchUncached<Data, Variables extends AnyVariables>(
   variables: Variables,
   signal?: AbortSignal
 ): Promise<Data> {
-  signal?.throwIfAborted();
-  const settled = await firstOrAborted(
-    pipe(
+  const { error, data } = await settledOrAborted(
+    () =>
       getGraphqlSoupNetworkClient().query(document, variables, {
         requestPolicy: 'network-only',
       }),
-      filter((result) => !result.stale && !result.hasNext)
-    ),
     signal
   );
-  if (settled.kind !== 'value') {
-    signal?.throwIfAborted();
-    throw new Error('Calendar query ended without an answer');
-  }
   signal?.throwIfAborted();
-  const { error, data } = settled.value;
   if (error) throw accessRefusal(error) ?? error;
   if (!data) throw new Error('Calendar query returned no data');
   return data;

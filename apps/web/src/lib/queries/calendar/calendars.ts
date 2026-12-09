@@ -1,4 +1,5 @@
 import { useUserId } from '@core/context/user';
+import { isNativeMobilePlatform } from '@core/mobile/isNativeMobilePlatform';
 import { throwOnErr } from '@core/util/result';
 import type { CacheHost } from '@graphql-cache/index';
 import { Telemetry } from '@macro-inc/observability';
@@ -18,7 +19,7 @@ import { withinReadDeadline } from '../cache-read';
 import { useGraphqlCalendarHost } from './graphql/flag';
 import { mapVisibleCalendar } from './graphql/map';
 import { CALENDAR_CACHE_CHANGES } from './graphql/range';
-import { calendarCacheAnswered } from './graphql/readiness';
+import { cacheHostOpen, calendarCacheAnswered } from './graphql/readiness';
 import { calendarKeys } from './keys';
 
 export type { VisibleCalendar };
@@ -90,7 +91,11 @@ function cachedVisibleCalendarsQueryOptions(
   return {
     queryKey: calendarKeys.visibleCalendars(userId)._ctx.graphql.queryKey,
     queryFn: ({ client, queryKey }: CalendarListReadContext) =>
-      readCalendarList(host, client.getQueryData(queryKey) !== undefined),
+      readCalendarList(
+        host,
+        client.getQueryData(queryKey) !== undefined,
+        isNativeMobilePlatform()
+      ),
     // A list restored from the device is stamped 0 and must be read once.
     staleTime: (query: { state: { dataUpdatedAt: number } }) =>
       query.state.dataUpdatedAt === 0 ? 0 : Infinity,
@@ -135,12 +140,25 @@ async function listCalendars() {
  * from a cache that has not answered a calendar read, gets the read deadline;
  * past it the list comes from whichever of the cache and REST answers first,
  * and from REST at once if the cache's read fails. Until a list arrives the
- * week draws no events, so a stalled cache must not hold it.
+ * week draws no events, so a stalled cache must not hold it. With
+ * `skipUnopened` (the phone apps), a cache whose engine has not opened is not
+ * asked at all.
  */
-async function readCalendarList(host: CacheHost, shown: boolean) {
+export async function readCalendarList(
+  host: Pick<CacheHost, 'disabled' | 'isReady'>,
+  shown: boolean,
+  skipUnopened: boolean
+) {
   if (shown && calendarCacheAnswered(host)) return readCachedCalendars();
   return Telemetry.span('calendar.read_list', async (span) => {
+    const hostOpen = cacheHostOpen(host);
     span.setAttr('calendar.list.shown', shown);
+    span.setAttr('calendar.cache.host_ready', hostOpen);
+    if (skipUnopened && !hostOpen) {
+      span.setAttr('calendar.list.reason', 'not-ready');
+      span.setAttr('calendar.list.source', 'rest');
+      return listCalendars();
+    }
     const fromCache = (async () => {
       try {
         return await readCachedCalendars();
@@ -173,7 +191,7 @@ async function readCalendarList(host: CacheHost, shown: boolean) {
  */
 async function firstCalendarList(
   fromCache: Promise<VisibleCalendar[] | 'not-ready'>,
-  host: CacheHost
+  host: Pick<CacheHost, 'disabled' | 'isReady'>
 ): Promise<{ source: 'cache' | 'rest'; calendars: VisibleCalendar[] }> {
   const fromServer = settledListCalendars();
   const first = await Promise.race([

@@ -691,7 +691,7 @@ describe('bounded calendar preload window', () => {
       let pager!: ReturnType<typeof useCalendarPager>;
       function Pages() {
         pager = useCalendarPager();
-        return <CalendarPagePreloads />;
+        return <CalendarPagePreloads ready={() => true} />;
       }
       render(() => (
         <CalendarPagerContextProvider

@@ -1,6 +1,14 @@
 import { OutsideFlow, useFlow } from '@app/observability/flow';
 import { SnapPager } from '@ui/components/SnapPager/SnapPager';
-import { createMemo, For, type JSX, on, Show, untrack } from 'solid-js';
+import {
+  type Accessor,
+  createMemo,
+  For,
+  type JSX,
+  on,
+  Show,
+  untrack,
+} from 'solid-js';
 import {
   createPageStaging,
   type ScheduleIdle,
@@ -9,6 +17,10 @@ import { type CalendarPageId, useCalendarPager } from './CalendarPagerContext';
 
 interface StagedCalendarPagesProps {
   inert: (id: CalendarPageId) => boolean;
+  /** True while off-screen pages wait, such as for the visible page's data. */
+  paused?: Accessor<boolean>;
+  /** How many pages from the viewport off-screen builds go; all by default. */
+  reach?: Accessor<number>;
   /** When off-screen pages are built: the main thread's idle time by default. */
   schedule?: ScheduleIdle;
   children: (id: CalendarPageId) => JSX.Element;
@@ -44,6 +56,8 @@ export function StagedCalendarPages(props: StagedCalendarPagesProps) {
         moving: () =>
           calendarPager.pager.phase() !== 'idle' ||
           calendarPager.pager.locked(),
+        paused: props.paused,
+        reach: props.reach,
         trace: calendarPager.viewTrace() ?? {
           run: (work) => flow.span.run(work),
         },

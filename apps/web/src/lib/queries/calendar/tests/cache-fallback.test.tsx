@@ -21,6 +21,7 @@ import {
 } from '../../cache-read';
 import { mapCalendarOccurrence } from '../graphql/map';
 import {
+  calendarCacheServed,
   calendarDirectAnswers,
   markCalendarCacheAnswered,
 } from '../graphql/readiness';
@@ -213,6 +214,8 @@ describe('calendar week when the local cache cannot answer', () => {
       expect(query.isSuccess).toBe(true);
       expect(query.data).toEqual(restData);
     });
+    // An answered cache the server stood in for has not served a week.
+    expect(calendarCacheServed(cacheHost)).toBe(false);
   });
 
   it('loads the week on Retry once the server answers', async () => {
@@ -603,6 +606,7 @@ describe('calendar week after the server showed what the cache missed', () => {
     await query.refetch();
     expect(cache.fetchChanges).toHaveBeenCalledOnce();
     expect(mocks.directPage).not.toHaveBeenCalled();
+    expect(calendarCacheServed(cache.host)).toBe(true);
     cache.controller.dispose();
   });
 });

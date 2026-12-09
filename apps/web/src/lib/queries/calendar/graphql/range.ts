@@ -1,3 +1,4 @@
+import { untilAborted } from '@core/util/abort-signal';
 import {
   type CacheHost,
   type CalendarLinkWatermarkWire,
@@ -23,7 +24,11 @@ import type { CalendarOccurrenceQueryRange } from '../keys';
 import type { CalendarOccurrencesData } from '../occurrences';
 import { mapCalendarOccurrence, mapCalendarSyncStatus } from './map';
 import { fetchCached } from './network';
-import { calendarCacheAnswered, markCalendarCacheAnswered } from './readiness';
+import {
+  cacheHostOpen,
+  calendarCacheAnswered,
+  markCalendarCacheAnswered,
+} from './readiness';
 import type {
   CalendarCatchUp,
   CalendarSyncController,
@@ -195,6 +200,20 @@ export const fetchCalendarOccurrencePage: FetchCalendarOccurrencePage = async (
 ) =>
   (await fetchCached(CalendarOccurrencesDocument, { input }, { signal })).user
     .calendarOccurrences;
+
+/**
+ * Foreground page fetches whose request ends when their signal aborts, so a
+ * week the server already answered writes no more of itself into the cache.
+ */
+export const fetchCalendarOccurrencePageUntilAborted: FetchCalendarOccurrencePage =
+  async (input, signal) =>
+    (
+      await fetchCached(
+        CalendarOccurrencesDocument,
+        { input },
+        { signal, endOnAbort: true }
+      )
+    ).user.calendarOccurrences;
 
 /** Background page fetches that hydrate without re-executing foreground queries. */
 export const hydrateCalendarOccurrencePage: FetchCalendarOccurrencePage =
@@ -460,7 +479,12 @@ type BroughtForward =
 
 type RangeHost = Pick<
   CacheHost,
-  'calendarRange' | 'calendarCommit' | 'readRecordsByKeys'
+  | 'calendarRange'
+  | 'calendarCommit'
+  | 'readRecordsByKeys'
+  | 'disabled'
+  | 'isReady'
+  | 'whenReady'
 >;
 
 type RangeReadOptions = {
@@ -469,6 +493,12 @@ type RangeReadOptions = {
   headStartMs?: number;
   sync?: Pick<CalendarSyncController, 'caughtUp' | 'catchUp'>;
   span?: TraceSpan;
+  /**
+   * A host whose engine has not opened answers `not-ready` at once instead of
+   * queueing a read behind its startup (the phone apps, whose cache startup
+   * can take minutes).
+   */
+  skipUnopened?: boolean;
 };
 
 /** The host's first answer if it comes within the read deadline. */
@@ -484,14 +514,30 @@ async function withinStartup(
  * Share the unanswered host's startup wait (the read deadline, in visible
  * time) across concurrent viewports. Each caller then reads its own range; an
  * expired startup falls back immediately. A caller cancelled while it waited
- * reads no range.
+ * reads no range. With `skipUnopened`, a host whose engine has not opened
+ * answers `not-ready` at once, and reads its range only once it opens, for a
+ * viewport the server could not answer either.
  */
 async function askCalendarRange(
-  host: Pick<CacheHost, 'calendarRange'>,
+  host: Pick<CacheHost, 'calendarRange' | 'disabled' | 'isReady' | 'whenReady'>,
   args: CalendarRangeCacheArgs,
   headStartMs: number,
-  signal?: AbortSignal
+  signal: AbortSignal | undefined,
+  skipUnopened: boolean
 ): Promise<CalendarRangeCacheResult | NotReady<CalendarRangeCacheResult>> {
+  if (skipUnopened && !cacheHostOpen(host)) {
+    return {
+      kind: 'not-ready',
+      later: async (stop = signal) => {
+        const opened = host.whenReady?.() ?? Promise.resolve();
+        await (stop ? untilAborted(opened, stop) : opened);
+        if (!cacheHostOpen(host)) throw new Error('Cache host did not open');
+        const result = await host.calendarRange(args);
+        if (result.kind === 'range') markCalendarCacheAnswered(host);
+        return result;
+      },
+    };
+  }
   if (calendarCacheAnswered(host)) return host.calendarRange(args);
   const pending = firstReads.get(host);
   if (pending) {
@@ -575,7 +621,8 @@ export async function readCalendarRange(
     host,
     args,
     options.headStartMs ?? CACHE_READ_DEADLINE_MS,
-    options.signal
+    options.signal,
+    options.skipUnopened ?? false
   );
   if (first.kind === 'not-ready') {
     const { later } = first;

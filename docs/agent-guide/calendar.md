@@ -387,7 +387,11 @@ three-page buffer are assigned new dates during scrolling, without changing
 scrollLeft. No finite-ring edge or settlement-only mount queue gates a swipe.
 When the calendar opens, and when its view changes, only the visible slot builds
 its grid; the others follow one per idle moment while the pager is still,
-nearest first. A view change keeps the date shown and the hour scrolled to.
+nearest first, once the visible page has loaded (Safari and the iOS app, which
+have no idle callback, wait 180 ms after a paint between builds). On the phone
+apps, until the cache has served a week from its own records (a cache that is
+starting, or answers but fills slowly, sends every week to the server too), only
+the visible page's two neighbors build. A view change keeps the date shown and the hour scrolled to.
 Switching between Agenda and a grid view swaps only the view area, keeping the
 workspace and sidebar mounted (and preserving the date and scrolled hour).
 Next, Previous and Today build their slot before it paints; a swipe builds a
@@ -396,13 +400,16 @@ its real dated grid throughout gestures and loading. FullCalendar
 instances survive recycled date assignments and are replaced only when the view type
 changes. Phone Month uses MonthGrid without a hidden FullCalendar. Scroll position
 stays shared. No projected page or separate shared live grid sits behind the real grid.
-Ten exact data ranges stay warm: the seven slots' periods and three ahead of the pool.
+Ten exact data ranges stay warm once the visible page has loaded (on the phone
+apps, once the cache has also served a week): the seven slots' periods and three ahead
+of the pool, so opening the calendar reads one range first.
 The pool already retains three periods behind the viewport for a reversal. Reversing direction swaps the lookahead; obsolete observers
 release reads unless another consumer needs them. Only idle movement near the
 virtual track's distant boundary recentres its coordinates. Pending
 event reads leave the grid and its loading state navigable. On the iOS and Android
-apps, recently seen periods and the calendar
-list remain on the device for a week; fresh reads replace those restored results.
+apps, the period holding today and the calendar list remain on the device for a
+week; fresh reads replace those restored results. Other periods are not kept, so
+a launch restores and rereads one range, not every range the pager had read.
 
 Period headings follow the live viewport position. Each recycled slot updates
 its real grid immediately, independently of occurrence readiness. Page
@@ -424,7 +431,9 @@ pill. On a cold reload, the first event paint waits for calendar metadata so eve
 appear in their configured colors. A list read with no list on screen gives the
 cache the read deadline, then takes whichever of the cache and REST answers
 first, as week reads do; a failed REST read waits on a cache that has answered
-before (`calendar.read_list` records the source and why). A handoff between the cache and a read without it for the same user and
+before (`calendar.read_list` records the source and why). On the phone apps a
+cache whose engine has not opened is not asked: the list comes from REST
+(`not-ready`). A handoff between the cache and a read without it for the same user and
 date range keeps the visible events and calendar list while the new reader loads;
 changing the user or date range must not retain the old events. Verify both handoff
 directions with delayed responses and delay calendar metadata past occurrences.
@@ -444,7 +453,10 @@ With the GraphQL calendar cache, months already in the cache fetch nothing, so
 the client reads the status itself: when the cache starts, whenever it catches
 up with the server (a Soup or gateway reconnect, coming online, becoming
 visible after five minutes hidden, a cache reset),
-and every minute while the server says syncing. Verify a reload during an
+and every minute while the server says syncing. That read asks for one
+occurrence through the network-only client, so it writes nothing to the cache,
+and neither it nor delta sync and backfill start before the cache engine has
+finished starting (backfill also waits one chunk delay before its first month). Verify a reload during an
 import: load the calendar while the server reports syncing, let the background
 backfill settle, reload the same tab, and confirm the banner is back.
 Errors retain the separate retry state. Verify delayed occurrence
@@ -509,7 +521,11 @@ found nothing new while the cache was caught up, so it committed nothing and no
 view read again). RSVPs, edits, deletions, and creates show at once
 through the durable mutation queue: a rejected write rolls back with the usual
 error, and a write made offline stays visible and replays on reconnect. Native
-apps whose engine lacks the calendar cache commands read without the cache. Until the
+apps whose engine lacks the calendar cache commands read without the cache. On
+the phone apps, a viewport read while the engine has not opened (`isReady()` false
+or `disabled`) reads the server at once (`not-ready`) instead of queueing a cache
+read behind its startup; if the server read fails, it reads its range once the
+engine opens (`whenReady()`). Desktop and the Mac app still queue that read. Until an open
 cache answers its first calendar read, concurrent viewports share a single startup
 read, bounded by the one-second read deadline (visible time). Each then reads its own range
 from the ready cache; after that shared read expires, unanswered viewports read the server
@@ -527,7 +543,8 @@ server at once, and a cache path still running after one second of visible time 
 coverage commit or write acknowledgement waiting on an owner change) starts a
 direct read beside it. Whichever answers first decides, and a cache answer
 cancels the direct read. The cache path keeps running, so the week is cached
-once it finishes; every viewport gets the same second, however many others are
+once it finishes; on the phone apps, where every page crosses the native bridge
+twice, a server answer ends the cache path's page fetches and commits instead; every viewport gets the same second, however many others are
 overdue. A direct read that has not answered after 30 seconds of visible time
 fails (`cache_read.direct.timed-out`), and so does one while calendars do not read
 the cache (flag off, no host). If the direct read fails, the viewport
@@ -560,10 +577,15 @@ stays removed, and one created again under the same key keeps what it
 fetched, since neither held the write. Two failed
 writes whose times overlap restore in the order they fail, so the second can
 put back the first one's patch until the settle refresh reads again (a known
-limit). Retry takes the same path. Span `calendar.occurrences.read` records which
-path answered (`calendar.read.source`) and why it fell back
+limit). Retry takes the same path. Span `calendar.occurrences.read` (always kept
+in the native apps until the cache has opened and answered, perf-sampled
+otherwise) records whether the host had opened and answered
+(`calendar.cache.host_ready`, `calendar.cache.answered`), which path answered
+(`calendar.read.source`), the outcome (`calendar.read.outcome`: `cache`,
+`older_cache`, `direct`, `cancelled`, `failed`) and why it fell back
 (`calendar.read.fallback_reason`, `calendar.read.cache_error`), with the shared
-`cache_read.*` attributes and `cache_read.direct.*` events; a failed read sets
+`cache_read.*` attributes (`cache_read.waited_ms` also when it fails or is
+cancelled) and `cache_read.direct.*` events; server reads run inside it. A failed read sets
 `error.type` (a refusal code, `http-<status>`, `graphql`, `network`,
 `timed-out` or the cache failure kind), never the error message. Every outcome counts
 in the tab's `graphql_cache.read.summary` under surface `calendar`, including
