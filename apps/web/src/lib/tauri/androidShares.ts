@@ -1,11 +1,8 @@
 import { toast } from '@core/component/Toast/Toast';
 import { fireAndForget } from '@core/util/fireAndForget';
-import {
-  addPluginListener,
-  convertFileSrc,
-  invoke,
-} from '@tauri-apps/api/core';
+import { addPluginListener, convertFileSrc } from '@tauri-apps/api/core';
 import { onCleanup, onMount } from 'solid-js';
+import { invoke } from './invoke';
 import type { PendingShareFile } from './ShareTargetProvider';
 
 type AndroidSharedFile = Omit<PendingShareFile, 'previewSrc'> & {

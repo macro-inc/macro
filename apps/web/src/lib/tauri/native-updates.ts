@@ -5,11 +5,11 @@ import { fireAndForget } from '@core/util/fireAndForget';
 import { isPlatform } from '@core/util/platform';
 import { hasAutomaticReloadHolds } from '@core/util/reloadForNewerBuild';
 import { Telemetry } from '@macro-inc/observability';
-import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { createSignal, onCleanup, onMount } from 'solid-js';
 import { match } from 'ts-pattern';
 import type { Snapshot, Status } from './generated/native-update-status';
+import { invoke } from './invoke';
 import {
   createNativeUpdatePreparation,
   RESTART_BLOCKED_MESSAGE,

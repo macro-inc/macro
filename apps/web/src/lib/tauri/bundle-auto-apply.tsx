@@ -8,8 +8,8 @@ import {
 } from '@core/util/reloadForNewerBuild';
 import MacroLogo from '@icon/macro-logo.svg';
 import { Telemetry } from '@macro-inc/observability';
-import { invoke } from '@tauri-apps/api/core';
 import { onCleanup } from 'solid-js';
+import { invoke } from './invoke';
 import type { BundleUpdateStatus } from './TauriProvider';
 
 /**

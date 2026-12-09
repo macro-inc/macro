@@ -1,10 +1,10 @@
+import { invoke } from '@app/lib/tauri/invoke';
 import {
   type NativeStagedUploadData,
   tagNativeStagedUpload,
 } from '@core/mobile/nativeStagedUpload';
 import { createSyntheticFileEntry } from '@core/util/dataTransfer';
 import { isDesktopPlatform } from '@core/util/platform';
-import { invoke } from '@tauri-apps/api/core';
 import { ResultAsync } from 'neverthrow';
 
 /**

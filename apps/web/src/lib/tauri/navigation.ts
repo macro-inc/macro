@@ -7,9 +7,9 @@ import { setPostLoginRedirect } from '@core/util/postLoginRedirect';
 import { Telemetry } from '@macro-inc/observability';
 import { triggerNotificationNavigation } from '@notifications/notification-navigation-intent';
 import { useNavigate } from '@solidjs/router';
-import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { createEffect, onCleanup } from 'solid-js';
+import { invoke } from './invoke';
 import { registerMacroLinkInterceptor } from './macroLinkInterceptor';
 
 type NavigateEvent = {

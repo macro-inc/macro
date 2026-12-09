@@ -1,4 +1,4 @@
-import { invoke } from '@tauri-apps/api/core';
+import { invoke } from '@app/lib/tauri/invoke';
 import { exportNativeFile } from './nativeFileExport';
 
 /** Older installed binaries keep Web Share until the native bridge ships. */

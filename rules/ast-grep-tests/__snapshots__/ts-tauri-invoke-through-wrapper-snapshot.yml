@@ -1,0 +1,59 @@
+id: ts-tauri-invoke-through-wrapper
+snapshots:
+  ? |
+    import { Channel, invoke } from '@tauri-apps/api/core';
+  : labels:
+    - source: invoke
+      style: primary
+      start: 18
+      end: 24
+    - source: '''@tauri-apps/api/core'''
+      style: secondary
+      start: 32
+      end: 54
+    - source: import { Channel, invoke } from '@tauri-apps/api/core';
+      style: secondary
+      start: 0
+      end: 55
+    - source: invoke
+      style: secondary
+      start: 18
+      end: 24
+  ? |
+    import { invoke as call } from "@tauri-apps/api/core";
+  : labels:
+    - source: invoke as call
+      style: primary
+      start: 9
+      end: 23
+    - source: '"@tauri-apps/api/core"'
+      style: secondary
+      start: 31
+      end: 53
+    - source: import { invoke as call } from "@tauri-apps/api/core";
+      style: secondary
+      start: 0
+      end: 54
+    - source: invoke
+      style: secondary
+      start: 9
+      end: 15
+  ? |
+    import { invoke } from '@tauri-apps/api/core';
+  : labels:
+    - source: invoke
+      style: primary
+      start: 9
+      end: 15
+    - source: '''@tauri-apps/api/core'''
+      style: secondary
+      start: 23
+      end: 45
+    - source: import { invoke } from '@tauri-apps/api/core';
+      style: secondary
+      start: 0
+      end: 46
+    - source: invoke
+      style: secondary
+      start: 9
+      end: 15

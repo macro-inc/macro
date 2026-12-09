@@ -1,3 +1,4 @@
+import { invoke } from '@app/lib/tauri/invoke';
 import {
   createNativeStagedUploadFile,
   NATIVE_UPLOAD_MIN_BYTES,
@@ -7,7 +8,7 @@ import { fireAndForget } from '@core/util/fireAndForget';
 import { isDesktopPlatform, isTauri } from '@core/util/platform';
 import { webviewFetch } from '@core/util/platformFetch';
 import { Telemetry } from '@macro-inc/observability';
-import { convertFileSrc, invoke } from '@tauri-apps/api/core';
+import { convertFileSrc } from '@tauri-apps/api/core';
 import { ResultAsync } from 'neverthrow';
 
 /**

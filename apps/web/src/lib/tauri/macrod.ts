@@ -1,5 +1,5 @@
-import { invoke } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
+import { invoke } from './invoke';
 
 /**
  * Bridge to the bundled macrod daemon supervised by the desktop app's main

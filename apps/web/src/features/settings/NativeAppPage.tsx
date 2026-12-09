@@ -1,5 +1,6 @@
 import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import { t } from '@app/lib/i18n';
+import { invoke } from '@app/lib/tauri/invoke';
 import {
   disableAutoUpdateUi,
   enableAutoUpdateUiOverride,
@@ -13,7 +14,6 @@ import {
 } from '@macro/tauri/native-updates';
 import type { BundleUpdateStatus } from '@macro/tauri/TauriProvider';
 import { getVersion } from '@tauri-apps/api/app';
-import { invoke } from '@tauri-apps/api/core';
 import { ResultAsync } from 'neverthrow';
 import { type Accessor, createResource, Show } from 'solid-js';
 import { match } from 'ts-pattern';

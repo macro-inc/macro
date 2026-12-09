@@ -9,9 +9,9 @@ import type { MutationInspection } from '../protocol';
  * worker-host.ts.
  */
 
+import { invoke } from '@app/lib/tauri/invoke';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { Telemetry } from '@macro-inc/observability';
-import { invoke } from '@tauri-apps/api/core';
 import { emit, listen, type UnlistenFn } from '@tauri-apps/api/event';
 import {
   type AuthorityTransition,

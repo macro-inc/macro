@@ -9,9 +9,9 @@
  */
 import { isMacDesktopPlatform } from '@core/util/platform';
 import { Telemetry } from '@macro-inc/observability';
-import { invoke } from '@tauri-apps/api/core';
 import { ResultAsync } from 'neverthrow';
 import { z } from 'zod';
+import { invoke } from './invoke';
 
 export type MediaDevice = 'camera' | 'microphone';
 const MEDIA_ACCESS = z.enum(['granted', 'denied', 'restricted', 'unknown']);

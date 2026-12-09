@@ -1,8 +1,9 @@
+import { invoke } from '@app/lib/tauri/invoke';
 import { isNativeMobilePlatform } from '@core/mobile/isNativeMobilePlatform';
 import { createSyntheticFileEntry } from '@core/util/dataTransfer';
 import { isPlatform } from '@core/util/platform';
 import { isAndroid, isIOS } from '@solid-primitives/platform';
-import { invoke, isTauri } from '@tauri-apps/api/core';
+import { isTauri } from '@tauri-apps/api/core';
 import {
   createNativeStagedUploadFile,
   type NativeStagedUploadData,

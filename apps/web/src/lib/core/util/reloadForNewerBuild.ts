@@ -1,10 +1,10 @@
 import { t } from '@app/lib/i18n';
+import { invoke } from '@app/lib/tauri/invoke';
 import type { ReloadReason } from '@app/observability/generated/native-diagnostics';
 import { reloadApp } from '@app/observability/reload';
 import { toast } from '@core/component/Toast/Toast';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import MacroLogo from '@icon/macro-logo.svg';
-import { invoke } from '@tauri-apps/api/core';
 import { type Accessor, createEffect, createSignal, onCleanup } from 'solid-js';
 import { deviceLooksOffline } from './connectivity';
 import { fireAndForget } from './fireAndForget';

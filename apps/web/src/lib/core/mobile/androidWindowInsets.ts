@@ -1,6 +1,7 @@
+import { invoke } from '@app/lib/tauri/invoke';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { isPlatform } from '@core/util/platform';
-import { addPluginListener, invoke } from '@tauri-apps/api/core';
+import { addPluginListener } from '@tauri-apps/api/core';
 import { onCleanup, onMount } from 'solid-js';
 import {
   setVirtualKeyboardHeight,

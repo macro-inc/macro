@@ -1,4 +1,5 @@
 import { analytics } from '@app/lib/analytics';
+import { invoke } from '@app/lib/tauri/invoke';
 import {
   enableIosAppReviewPrompt,
   isFeatureEnabled,
@@ -8,7 +9,6 @@ import { isEditableInput } from '@core/util/isEditableInput';
 import { isPlatform } from '@core/util/platform';
 import { hasAutomaticReloadHolds } from '@core/util/reloadForNewerBuild';
 import { Telemetry } from '@macro-inc/observability';
-import { invoke } from '@tauri-apps/api/core';
 import { ResultAsync } from 'neverthrow';
 import { z } from 'zod';
 import { virtualKeyboardVisible } from './virtualKeyboard';

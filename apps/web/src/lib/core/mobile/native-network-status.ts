@@ -1,5 +1,6 @@
+import { invoke } from '@app/lib/tauri/invoke';
 import { isPlatform } from '@core/util/platform';
-import { Channel, invoke } from '@tauri-apps/api/core';
+import { Channel } from '@tauri-apps/api/core';
 import { createSignal } from 'solid-js';
 
 /** Reachability reported by the native platform monitor. */

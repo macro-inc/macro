@@ -3,13 +3,13 @@ import type {
   PlatformNotificationHandle,
   PlatformNotificationInterface,
 } from '@notifications';
-import { invoke } from '@tauri-apps/api/core';
 import {
   isPermissionGranted,
   requestPermission,
   sendNotification,
 } from '@tauri-apps/plugin-notification';
 import { type as osType } from '@tauri-apps/plugin-os';
+import { invoke } from './invoke';
 import { showLinuxNotification } from './linux-notification';
 import { MacOSNotificationUpdateRequiredError } from './notification-errors';
 

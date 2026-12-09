@@ -1,4 +1,4 @@
-import { invoke } from '@tauri-apps/api/core';
+import { invoke } from '@app/lib/tauri/invoke';
 
 /** Store listing for the app; HTTPS works even when the Play Store app is absent. */
 export function storeListingUrl(platform: 'ios' | 'android'): string {

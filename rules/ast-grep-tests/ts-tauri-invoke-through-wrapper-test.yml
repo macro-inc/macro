@@ -1,0 +1,17 @@
+id: ts-tauri-invoke-through-wrapper
+valid:
+  - |
+    import { invoke } from '@app/lib/tauri/invoke';
+  - |
+    import { Channel, convertFileSrc } from '@tauri-apps/api/core';
+  - |
+    import type { InvokeArgs } from '@tauri-apps/api/core';
+  - |
+    import { invoke } from './somewhere-else';
+invalid:
+  - |
+    import { invoke } from '@tauri-apps/api/core';
+  - |
+    import { Channel, invoke } from '@tauri-apps/api/core';
+  - |
+    import { invoke as call } from "@tauri-apps/api/core";

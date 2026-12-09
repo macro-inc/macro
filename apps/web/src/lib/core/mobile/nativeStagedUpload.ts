@@ -1,9 +1,10 @@
+import { invoke } from '@app/lib/tauri/invoke';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { contentHash } from '@core/util/hash';
 import { hashFile } from '@core/util/hashFile';
 import { isDesktopPlatform, isTauri } from '@core/util/platform';
 import { Telemetry } from '@macro-inc/observability';
-import { Channel, convertFileSrc, invoke } from '@tauri-apps/api/core';
+import { Channel, convertFileSrc } from '@tauri-apps/api/core';
 import { err, ok, type Result, ResultAsync } from 'neverthrow';
 
 /**

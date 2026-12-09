@@ -1,5 +1,5 @@
+import { invoke } from '@app/lib/tauri/invoke';
 import { isPlatform } from '@core/util/platform';
-import { invoke } from '@tauri-apps/api/core';
 
 /**
  * Whether the native iOS edit-menu integration applies: suppression of the

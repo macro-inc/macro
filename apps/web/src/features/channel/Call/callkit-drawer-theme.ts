@@ -1,6 +1,6 @@
+import { invoke } from '@app/lib/tauri/invoke';
 import { isPlatform } from '@core/util/platform';
 import { createLazyMemo } from '@solid-primitives/memo';
-import { invoke } from '@tauri-apps/api/core';
 import { resolvedThemeColors } from '@theme/signals/themeSignals';
 import Color from 'colorjs.io';
 import type { Accessor } from 'solid-js';

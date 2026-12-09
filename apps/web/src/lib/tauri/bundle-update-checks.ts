@@ -5,9 +5,9 @@ import {
   reportBundleCheck,
 } from '@app/observability/native-bundle-check';
 import { fireAndForget } from '@core/util/fireAndForget';
-import { invoke } from '@tauri-apps/api/core';
 import { onCleanup } from 'solid-js';
 import { match } from 'ts-pattern';
+import { invoke } from './invoke';
 import type { BundleUpdateStatus } from './TauriProvider';
 
 /**

@@ -1,5 +1,6 @@
+import { invoke } from '@app/lib/tauri/invoke';
 import { isPlatform, isTauri } from '@core/util/platform';
-import { Channel, invoke } from '@tauri-apps/api/core';
+import { Channel } from '@tauri-apps/api/core';
 import { ResultAsync } from 'neverthrow';
 import { match, P } from 'ts-pattern';
 import type {

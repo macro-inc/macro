@@ -1,3 +1,4 @@
+import { invoke } from '@app/lib/tauri/invoke';
 import { installedNativeBuild } from '@app/lib/tauri/native-build';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { getPlatform, isTauri } from '@core/util/platform';
@@ -8,7 +9,6 @@ import {
   Telemetry,
 } from '@macro-inc/observability';
 import { raceTimeout } from '@solid-primitives/promise';
-import { invoke } from '@tauri-apps/api/core';
 import { type Result, ResultAsync } from 'neverthrow';
 import type {
   BundleReloadDiagnostics,

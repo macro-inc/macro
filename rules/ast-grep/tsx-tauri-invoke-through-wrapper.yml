@@ -1,0 +1,28 @@
+id: tsx-tauri-invoke-through-wrapper
+language: tsx
+# Twin of ts-tauri-invoke-through-wrapper — ast-grep rules are
+# single-language, and `tsx` only scans .tsx files.
+severity: error
+message: Import `invoke` from `@app/lib/tauri/invoke`, not from `@tauri-apps/api/core`.
+note: |-
+  The wrapper reports each Tauri IPC call to devtools. Tauri defines its own
+  entry point, `window.__TAURI_INTERNALS__.invoke`, read-only, so nothing can
+  see a call that goes around the wrapper. A test may still import the real
+  `invoke` to mock it.
+files:
+  - apps/web/src/**
+ignores:
+  - apps/web/src/lib/tauri/invoke.ts
+  - '**/*.test.ts'
+  - '**/*.test.tsx'
+rule:
+  kind: import_specifier
+  has:
+    field: name
+    regex: ^invoke$
+  inside:
+    stopBy: end
+    kind: import_statement
+    has:
+      field: source
+      regex: ^['"]@tauri-apps/api/core['"]$

@@ -1,11 +1,11 @@
 import { t } from '@app/lib/i18n';
+import { invoke } from '@app/lib/tauri/invoke';
 import { toast } from '@core/component/Toast/Toast';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { getPlatform } from '@core/util/platform';
 import { catchToResult } from '@core/util/result';
 import MicrophoneSlash from '@icon/system/regular/microphone-slash.svg';
 import { Telemetry } from '@macro-inc/observability';
-import { invoke } from '@tauri-apps/api/core';
 import { match } from 'ts-pattern';
 
 type MicrophoneBlockedSource = 'join' | 'unmute';

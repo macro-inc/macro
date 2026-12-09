@@ -1,6 +1,6 @@
+import { invoke } from '@app/lib/tauri/invoke';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { getWebOrigin } from '@core/util/webOrigin';
-import { invoke } from '@tauri-apps/api/core';
 import { Button } from '@ui/components/Button';
 import { Dialog } from '@ui/components/Dialog';
 import { ResultAsync } from 'neverthrow';

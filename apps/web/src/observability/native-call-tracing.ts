@@ -1,4 +1,4 @@
-import { invoke } from '@tauri-apps/api/core';
+import { invoke } from '@app/lib/tauri/invoke';
 
 declare global {
   interface Window {

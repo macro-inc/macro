@@ -1,7 +1,7 @@
 import { analytics } from '@app/lib/analytics';
+import { invoke } from '@app/lib/tauri/invoke';
 import { isDesktopPlatform } from '@core/util/platform';
 import { sleep } from '@core/util/sleep';
-import { invoke } from '@tauri-apps/api/core';
 import { ResultAsync } from 'neverthrow';
 import { match } from 'ts-pattern';
 import type {

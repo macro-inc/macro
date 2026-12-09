@@ -1,5 +1,6 @@
 import * as ios from '@inkibra/tauri-plugins/packages/tauri-plugin-notifications';
-import { Channel, invoke } from '@tauri-apps/api/core';
+import { Channel } from '@tauri-apps/api/core';
+import { invoke } from './invoke';
 
 type LifecycleEvent<Type extends 'TOKEN_REFRESH' | 'RESUME'> = {
   type: Type;

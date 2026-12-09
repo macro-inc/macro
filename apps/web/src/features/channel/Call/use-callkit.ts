@@ -1,3 +1,4 @@
+import { invoke } from '@app/lib/tauri/invoke';
 import { whenSplitManagerReady } from '@app/signal/splitLayout';
 import { registerPushRegistrationLifecycle } from '@core/auth/push-registration-lifecycle';
 import { ENABLE_CALLKIT } from '@core/constant/featureFlags';
@@ -9,7 +10,7 @@ import type { UserName } from '@service-auth/generated/schemas/userName';
 import { notificationServiceClient } from '@service-notification/client';
 import type { DeviceType } from '@service-notification/generated/schemas/deviceType';
 import { raceTimeout } from '@solid-primitives/promise';
-import { addPluginListener, Channel, invoke } from '@tauri-apps/api/core';
+import { addPluginListener, Channel } from '@tauri-apps/api/core';
 import { createEffect, createMemo, on, onCleanup, onMount } from 'solid-js';
 import { joinChannelCall } from './join-channel-call';
 import { requestIosMicrophonePermission } from './microphone-access';

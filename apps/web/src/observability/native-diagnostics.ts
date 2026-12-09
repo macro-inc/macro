@@ -1,6 +1,6 @@
+import { invoke } from '@app/lib/tauri/invoke';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { isTauri } from '@core/util/platform';
-import { invoke } from '@tauri-apps/api/core';
 import type { DesktopSnapshot } from './desktop';
 import { clearDocumentLifecycle } from './document-lifecycle';
 import { frontendInstanceId } from './frontend-instance';

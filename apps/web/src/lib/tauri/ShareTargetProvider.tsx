@@ -1,6 +1,6 @@
 import { toast } from '@core/component/Toast/Toast';
 import { fireAndForget } from '@core/util/fireAndForget';
-import { convertFileSrc, invoke } from '@tauri-apps/api/core';
+import { convertFileSrc } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import type { OsType } from '@tauri-apps/plugin-os';
 import {
@@ -13,6 +13,7 @@ import {
   useContext,
 } from 'solid-js';
 import { useAndroidShares } from './androidShares';
+import { invoke } from './invoke';
 
 interface StagedSharedFileData {
   token: string;

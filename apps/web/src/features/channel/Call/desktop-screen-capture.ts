@@ -6,8 +6,9 @@
  * arms a one-shot native grant, and opens the chosen source with Chromium's
  * desktop `getUserMedia()` constraints.
  */
+
+import { invoke } from '@app/lib/tauri/invoke';
 import { isTauri } from '@core/util/platform';
-import { invoke } from '@tauri-apps/api/core';
 import { errAsync, ResultAsync } from 'neverthrow';
 
 export type ScreenCaptureSource = {

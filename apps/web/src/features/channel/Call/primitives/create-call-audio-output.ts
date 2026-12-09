@@ -1,5 +1,6 @@
+import { invoke } from '@app/lib/tauri/invoke';
 import { isPlatform } from '@core/util/platform';
-import { Channel, invoke } from '@tauri-apps/api/core';
+import { Channel } from '@tauri-apps/api/core';
 import { createEffect, on, onCleanup } from 'solid-js';
 import { createStore } from 'solid-js/store';
 import type { CallState } from '../CallContext';

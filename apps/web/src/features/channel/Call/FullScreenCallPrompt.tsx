@@ -1,5 +1,6 @@
 import { t } from '@app/lib/i18n';
 import { makePersistedState } from '@app/lib/persistence';
+import { invoke } from '@app/lib/tauri/invoke';
 import { toast } from '@core/component/Toast/Toast';
 import { useTutorialCompleted } from '@core/context/user';
 import { fireAndForget } from '@core/util/fireAndForget';
@@ -9,7 +10,6 @@ import { Telemetry } from '@macro-inc/observability';
 import { useNotificationSettings } from '@notifications/notification-settings';
 import PhoneIncoming from '@phosphor/phone-incoming.svg';
 import { useIsAuthenticated } from '@queries/auth';
-import { invoke } from '@tauri-apps/api/core';
 import { createMemo, createSignal, onCleanup, onMount, Show } from 'solid-js';
 import { z } from 'zod';
 import { isNativeCallEnabled } from './native-call-platform';
