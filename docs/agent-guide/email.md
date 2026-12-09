@@ -936,6 +936,8 @@ offline action followed by reconnect. Also wait for provider/metadata synchroniz
 before Undo, and repeat after reloading: an archived received thread can lose its
 inbox-sorting timestamp but must still be unarchivable. Sent-only threads and
 unsent drafts cannot be unarchived; sent mail addressed back to its sender can.
+Mail sent to yourself is received mail: it arrives in the inbox and stays there
+when read, unless it is in Trash or Spam.
 Threads without received mail hide Mark Not Done in the header, row, menu, and
 hotkeys. Older sent-only threads still offer it until their
 metadata is next recomputed, and the server rejects it.

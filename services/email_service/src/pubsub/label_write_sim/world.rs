@@ -597,7 +597,12 @@ impl World {
         }
         let threads: Vec<(String, bool, bool, bool, bool)> = sqlx::query_as(
             "SELECT t.provider_id, t.inbox_visible, t.is_read,
-                COALESCE(bool_or(f.in_inbox AND NOT f.in_sent AND NOT f.in_trash AND NOT f.in_junk), false),
+                COALESCE(bool_or(f.in_inbox AND NOT f.in_trash AND NOT f.in_junk AND (NOT f.in_sent OR EXISTS (
+                    SELECT 1 FROM email_message_recipients r
+                    JOIN email_contacts recipient ON recipient.id = r.contact_id
+                    JOIN email_contacts sender ON sender.id = m.from_contact_id
+                    WHERE r.message_id = m.id AND LOWER(recipient.email_address) = LOWER(sender.email_address)
+                ))), false),
                 COALESCE(bool_and(m.is_read), true)
              FROM email_threads t
              JOIN email_messages m ON m.thread_id = t.id

@@ -84,14 +84,14 @@ pub(super) async fn thread_mail_projections_by_ids(
     // `entity_access` once per source, thousands of times for some viewers,
     // instead of once per requested thread.
     //
-    // The Macro-draft and received-mail rules restate `recompute_thread_metadata`
+    // The inbox, Macro-draft and received-mail rules restate `recompute_thread_metadata`
     // (email_db_client threads/update.rs). Change both together.
     let rows = sqlx::query!(
         r#"
         WITH message_facts AS (
             SELECT m.id, m.thread_id, m.is_draft, m.is_read,
                 draft.macro_draft,
-                ((facts.in_inbox AND NOT facts.in_sent AND NOT facts.in_trash AND NOT facts.in_junk)
+                ((facts.in_inbox AND (NOT facts.in_sent OR self_sent.to_sender) AND NOT facts.in_trash AND NOT facts.in_junk)
                     OR (draft.macro_draft AND thread.has_received_mail)) AS inbox_visible,
                 NOT facts.in_trash
                 AND LOWER(SPLIT_PART(c.email_address, '@', 2)) IS DISTINCT FROM $3
@@ -106,11 +106,8 @@ pub(super) async fn thread_mail_projections_by_ids(
                     SELECT 1 FROM email_message_calendar_invites i WHERE i.message_id = m.id
                 )) AS has_calendar_attachment,
                 GREATEST(
-                    CASE WHEN facts.in_inbox AND NOT m.is_draft AND (
-                        NOT m.is_sent OR EXISTS (
-                            SELECT 1 FROM email_message_recipients r
-                            WHERE r.message_id = m.id AND r.contact_id = m.from_contact_id
-                        )) THEN m.internal_date_ts END,
+                    CASE WHEN facts.in_inbox AND NOT m.is_draft AND (NOT m.is_sent OR self_sent.to_sender)
+                        THEN m.internal_date_ts END,
                     CASE WHEN draft.macro_draft AND thread.has_received_mail THEN m.updated_at END
                 ) AS inbound_ts,
                 GREATEST(
@@ -132,6 +129,16 @@ pub(super) async fn thread_mail_projections_by_ids(
                     SELECT 1 FROM email_mailbox_drafts d WHERE d.message_id = m.id AND NOT d.delete_requested
                 )) AS macro_draft
             ) draft
+            -- Gmail keeps mail sent to yourself as one message labelled both INBOX
+            -- and SENT. OFFSET 0 keeps the check to one run per message.
+            CROSS JOIN LATERAL (
+                SELECT CASE WHEN facts.in_inbox AND (m.is_sent OR facts.in_sent) THEN EXISTS (
+                    SELECT 1 FROM email_message_recipients r
+                    JOIN email_contacts recipient ON recipient.id = r.contact_id
+                    WHERE r.message_id = m.id AND LOWER(recipient.email_address) = LOWER(c.email_address)
+                ) ELSE FALSE END AS to_sender
+                OFFSET 0
+            ) self_sent
             CROSS JOIN LATERAL (
                 SELECT COALESCE(bool_or(f.is_important) FILTER (WHERE LOWER(f.email_address) = LOWER(c.email_address)), false) AS address_true,
                     COALESCE(bool_or(NOT f.is_important) FILTER (WHERE LOWER(f.email_address) = LOWER(c.email_address)), false) AS address_false,

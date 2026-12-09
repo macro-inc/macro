@@ -409,7 +409,7 @@ pub async fn recompute_thread_metadata(
     link_id: Uuid,
 ) -> Result<(), sqlx::Error> {
     sync_thread_received_mail(tx, thread_id).await?;
-    // Keep the Macro-draft and received-mail rules in step with
+    // Keep the inbox, Macro-draft and received-mail rules in step with
     // `thread_mail_projections_by_ids` in the email crate.
     sqlx::query!(r#"
         WITH facts AS (
@@ -418,11 +418,22 @@ pub async fn recompute_thread_metadata(
                 m.is_draft AND (m.provider_id IS NULL OR EXISTS (
                     SELECT 1 FROM email_mailbox_drafts d WHERE d.message_id = m.id AND NOT d.delete_requested
                 )) AS macro_draft,
-                EXISTS (SELECT 1 FROM email_message_recipients r WHERE r.message_id = m.id AND r.contact_id = m.from_contact_id) AS sender_is_recipient
+                self_sent.sender_is_recipient
             FROM email_messages m JOIN email_message_mailbox_facts f ON f.id = m.id
+            -- OFFSET 0 keeps the check to one run per message, not one per use.
+            CROSS JOIN LATERAL (
+                SELECT CASE WHEN f.in_inbox AND (m.is_sent OR f.in_sent) THEN EXISTS (
+                    SELECT 1 FROM email_message_recipients r
+                    JOIN email_contacts recipient ON recipient.id = r.contact_id
+                    JOIN email_contacts sender ON sender.id = m.from_contact_id
+                    WHERE r.message_id = m.id AND LOWER(recipient.email_address) = LOWER(sender.email_address)
+                ) ELSE FALSE END AS sender_is_recipient
+                OFFSET 0
+            ) self_sent
             WHERE m.thread_id = $1 AND m.link_id = $2 AND f.is_present
         ), aggregate AS (
-            SELECT COALESCE(bool_or(in_inbox AND NOT in_sent AND NOT in_trash AND NOT in_junk),false) AS mailbox_visible,
+            -- Gmail keeps mail sent to yourself as one message labelled both INBOX and SENT.
+            SELECT COALESCE(bool_or(in_inbox AND (NOT in_sent OR sender_is_recipient) AND NOT in_trash AND NOT in_junk),false) AS mailbox_visible,
                 COALESCE(bool_or(macro_draft),false) AS has_macro_draft,
                 COALESCE(bool_or(in_inbox AND NOT in_trash AND NOT in_junk),false) AS has_inbox,
                 COALESCE(bool_and(is_read),true) AS is_read,

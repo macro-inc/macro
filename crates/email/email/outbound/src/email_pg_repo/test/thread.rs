@@ -684,6 +684,121 @@ async fn draft_aggregate_inbox_state_matches_canonical_metadata(
     Ok(())
 }
 
+/// A thread of one sent message from Alice, labelled INBOX and SENT plus
+/// `folder`, addressed to `recipient`.
+async fn sent_mail_in_inbox(
+    pool: &Pool<Postgres>,
+    recipient: &str,
+    folder: Option<&str>,
+) -> anyhow::Result<Uuid> {
+    let (thread_id, message_id) = (Uuid::now_v7(), Uuid::now_v7());
+    let recipient = sqlx::query_scalar!(
+        "INSERT INTO email_contacts (id, link_id, email_address) VALUES ($1, $2, $3)
+        ON CONFLICT (link_id, email_address) DO UPDATE SET email_address = EXCLUDED.email_address RETURNING id",
+        Uuid::now_v7(), DRAFT_FIXTURE_LINK, recipient,
+    )
+    .fetch_one(pool)
+    .await?;
+    sqlx::query!(
+        "INSERT INTO email_threads (id, link_id, provider_id, inbox_visible) VALUES ($1, $2, $3, TRUE)",
+        thread_id,
+        DRAFT_FIXTURE_LINK,
+        thread_id.to_string(),
+    )
+    .execute(pool)
+    .await?;
+    sqlx::query!(
+        "INSERT INTO email_messages (id, thread_id, link_id, provider_id, from_contact_id, is_sent, internal_date_ts)
+        VALUES ($1, $2, $3, $4, 'c0000001-0000-0000-0000-000000000001', TRUE, '2025-05-01T10:00:00Z')",
+        message_id, thread_id, DRAFT_FIXTURE_LINK, message_id.to_string(),
+    )
+    .execute(pool)
+    .await?;
+    sqlx::query!(
+        "INSERT INTO email_message_recipients (message_id, contact_id, recipient_type) VALUES ($1, $2, 'TO')",
+        message_id,
+        recipient,
+    )
+    .execute(pool)
+    .await?;
+    if let Some(folder) = folder {
+        sqlx::query!(
+            "INSERT INTO email_labels (id, link_id, provider_label_id, name, message_list_visibility, label_list_visibility, type, created_at)
+            VALUES ($1, $2, $3, $4, 'Hide', 'LabelHide', 'System', NOW())",
+            Uuid::now_v7(), DRAFT_FIXTURE_LINK, folder, folder,
+        )
+        .execute(pool)
+        .await?;
+    }
+    sqlx::query!(
+        "INSERT INTO email_message_labels (message_id, label_id)
+        SELECT $1, id FROM email_labels WHERE link_id = $2 AND provider_label_id = ANY($3)",
+        message_id,
+        DRAFT_FIXTURE_LINK,
+        &[Some("INBOX"), Some("SENT"), folder]
+            .into_iter()
+            .flatten()
+            .map(String::from)
+            .collect::<Vec<_>>(),
+    )
+    .execute(pool)
+    .await?;
+    Ok(thread_id)
+}
+
+// The inbox reads a thread's stored visibility, and offline draft edits
+// rebuild it from the projection: both count mail sent to yourself as
+// received, and sent mail to others, or in Trash or Spam, as not.
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../../fixtures", scripts("email_draft"))
+)]
+async fn mail_sent_to_yourself_projection_matches_canonical_metadata(
+    pool: Pool<Postgres>,
+) -> anyhow::Result<()> {
+    let to_self = sent_mail_in_inbox(&pool, "alice@example.com", None).await?;
+    let to_self_other_case = sent_mail_in_inbox(&pool, "Alice@Example.com", None).await?;
+    let to_other = sent_mail_in_inbox(&pool, "bob@example.com", None).await?;
+    let to_self_in_trash = sent_mail_in_inbox(&pool, "alice@example.com", Some("TRASH")).await?;
+    let to_self_in_spam = sent_mail_in_inbox(&pool, "alice@example.com", Some("SPAM")).await?;
+    let ids = [
+        to_self,
+        to_self_other_case,
+        to_other,
+        to_self_in_trash,
+        to_self_in_spam,
+    ];
+    let mut canonical = std::collections::HashMap::new();
+    for id in ids {
+        canonical.insert(id, recompute_inbox_state(&pool, id).await?);
+    }
+    let owner = sqlx::query_scalar!(
+        "SELECT macro_id FROM email_links WHERE id = $1",
+        DRAFT_FIXTURE_LINK
+    )
+    .fetch_one(&pool)
+    .await?;
+    let projections = EmailPgRepo::new(
+        pool.clone(),
+        std::sync::Arc::new(entity_access_outbound::PgAccessRepository::new(pool)),
+    )
+    .thread_mail_projections_by_ids(
+        macro_user_id::user_id::MacroUserIdStr::parse_from_str(&owner)?,
+        &ids,
+    )
+    .await?;
+    assert_eq!(projections.len(), ids.len());
+    for projection in projections {
+        let baseline = &projection.draft_state.as_ref().unwrap().baseline;
+        let projected = (baseline.inbox_visible, baseline.latest_inbound_message_ts);
+        let id = projection.thread_id;
+        assert_eq!(projected, canonical[&id], "thread {id}");
+        let to_yourself = id == to_self || id == to_self_other_case;
+        assert_eq!(projected.0, to_yourself, "thread {id}");
+    }
+    Ok(())
+}
+
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
     fixtures(path = "../../../../fixtures", scripts("email_draft"))
