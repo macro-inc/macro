@@ -140,3 +140,14 @@ async fn real_completion_entrypoint_retains_activated_financial_scope() {
         "structured completion failed: financial capability unavailable"
     );
 }
+
+#[tokio::test]
+async fn spawned_completion_retains_withhold_content_scope() {
+    let service = ToolFreeCompletionService::new(Arc::new(Recorder::default()));
+    let observed = genai_telemetry::withhold_content(
+        service.run(async { Ok(json!({ "withheld": genai_telemetry::content_withheld() })) }),
+    )
+    .await
+    .unwrap();
+    assert_eq!(observed, json!({ "withheld": true }));
+}
