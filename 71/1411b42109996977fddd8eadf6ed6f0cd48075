@@ -1,0 +1,19 @@
+apps/web/src/lib/queries/connectors/connect.ts
+  s_d50d5b5cbd0118::t_7778da35fe8041 36-38,62-76,98,100-101
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "711411b42109996977fddd8eadf6ed6f0cd48075",
+  "prompts": {},
+  "sessions": {
+    "s_d50d5b5cbd0118": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5986a806-1123-43c9-b3dd-cb8456e90bc8",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
