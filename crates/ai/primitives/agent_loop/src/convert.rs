@@ -221,14 +221,20 @@ fn convert_assistant(
                             ))
                         })
                 } else {
-                    // A string result reads as the string itself, as the
-                    // live call sent it, not as a JSON-quoted copy of it.
-                    let text = match json.as_str() {
-                        Some(text) => text.to_owned(),
-                        None => serde_json::to_string(json).unwrap_or_default(),
-                    };
-                    let mut content =
-                        OneOrMany::one(ToolResultContent::text(model_view(limit, id, text)));
+                    // Replay uncut JSON results with `ToolResultContent::json`,
+                    // matching live `ToolOutput::json`: Anthropic/OpenAI keep
+                    // JSON encoding (including quotes for string values) while
+                    // Gemini receives structured JSON without double-encoding.
+                    let part = limit
+                        .and_then(|limit| {
+                            let rendered = serde_json::to_string(json).unwrap_or_default();
+                            limit.view(id, &rendered)
+                        })
+                        .map_or_else(
+                            || ToolResultContent::json(json.clone()),
+                            ToolResultContent::text,
+                        );
+                    let mut content = OneOrMany::one(part);
                     if ai_toolset::transient_media::showed_transient_images(json) {
                         content.push(ToolResultContent::text(TRANSIENT_IMAGES_NOT_KEPT));
                     }

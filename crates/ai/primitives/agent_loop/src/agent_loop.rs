@@ -1,6 +1,6 @@
 /// The main entry point: [`AgentLoop`] and [`Session`].
 use crate::error::AgentError;
-use crate::hook::{BridgeInputs, RegisterFn, ToolLoads, ToolRouter, UserToolFinisher};
+use crate::hook::{BridgeInputs, RegisterFn, ToolRouter, UserToolFinisher};
 use crate::model::metering::MeteringContext;
 use crate::model::metering_http::MeteredHttpClient;
 use crate::model::router::{ModelRouter, ProviderAgent};
@@ -350,10 +350,6 @@ impl AgentLoop {
             })
         };
         let catalog = Arc::new(catalog);
-        let tool_search = ToolSearch {
-            catalog: catalog.clone(),
-            loads: ToolLoads::default(),
-        };
         // Resolve each definition once, so `already_available` matches the
         // description the provider shows the model.
         let definitions: Vec<_> = toolset
@@ -362,15 +358,20 @@ impl AgentLoop {
             .into_iter()
             .map(|schema| provider_definition(schema.name, schema.description, &schema.schema))
             .collect();
+        let tool_search = ToolSearch {
+            catalog: catalog.clone(),
+            eager: Arc::new(definitions.iter().map(|d| d.name.clone()).collect()),
+        };
         let advertised = definitions
             .iter()
             .map(|definition| ToolMatch {
                 name: definition.name.clone(),
                 description: definition.description.clone(),
+                parameters: None,
             })
             .collect();
         let request_context = RequestContext::new(usage_ctx.user.clone())
-            .with_tool_search(catalog, loader)
+            .with_tool_search(catalog.clone(), loader)
             .with_advertised_tools(Arc::new(advertised))
             .with_genai_telemetry(self.genai_telemetry);
         // TODO this is cringe, make request context a RW lock newtype
@@ -394,17 +395,33 @@ impl AgentLoop {
         for adapter in adapters {
             handle.add_dynamic_tool(adapter).await;
         }
+        // Names already loaded this session, so repeated searches don't register
+        // a tool twice (which would send a duplicate tool definition and 400)
+        // and `CallLoadedTool` only dispatches tools the session has loaded.
+        let loaded_names: Arc<Mutex<std::collections::HashSet<String>>> =
+            Arc::new(Mutex::new(std::collections::HashSet::new()));
+        // Declared from the first request, so the request's `tools` stay the
+        // same however many catalog tools the session loads (see
+        // `crate::loaded_tool_call`).
+        if tool_search.loads_on_demand() {
+            handle
+                .add_dynamic_tool(crate::loaded_tool_call::tool(
+                    catalog.clone(),
+                    loaded_names.clone(),
+                    toolset.clone(),
+                    context.clone(),
+                    request_context_rw.clone(),
+                ))
+                .await;
+        }
 
         // Registers `SearchTools`-discovered tools with the live tool server so
-        // they become advertised + callable next turn. Context-erased so the
+        // rig can run them from the next model call on; the request planners
+        // keep them out of the provider's `tools`. Context-erased so the
         // bridge (which is not generic over `Context`) can hold it. Captures
         // strong refs to the session's shared state but is itself only held by
         // the bridge/session — nothing the handle owns points back to it, so no
         // reference cycle.
-        // Names already loaded this session, so repeated searches don't register
-        // a tool twice (which would send a duplicate tool definition and 400).
-        let loaded_names: Arc<Mutex<std::collections::HashSet<String>>> =
-            Arc::new(Mutex::new(std::collections::HashSet::new()));
         let register_loaded: RegisterFn = {
             let handle = handle.clone();
             let toolset = toolset.clone();
@@ -503,7 +520,6 @@ impl AgentLoop {
                 routing,
                 loaded_buffer,
                 register_loaded,
-                tool_loads: tool_search.loads.clone(),
                 user_tool_finisher: self.user_tool_finisher.clone(),
                 stream_tool_calls: self.stream_tool_calls,
                 result_limit: self.result_limit.clone(),
@@ -609,11 +625,24 @@ impl AgentLoop {
     }
 }
 
-/// A session's on-demand tools: the catalog the model loads from, and which
-/// result loaded which of them.
+/// A session's on-demand tools: the catalog the model loads from, and the
+/// tools every request declares.
 pub(crate) struct ToolSearch {
     pub(crate) catalog: Arc<Vec<SearchableTool>>,
-    pub(crate) loads: ToolLoads,
+    /// The tools sent with every request.
+    pub(crate) eager: Arc<std::collections::HashSet<String>>,
+}
+
+impl ToolSearch {
+    /// Whether the session can load tools: it has a catalog, or a tool that
+    /// loads from one. A turn whose catalog is empty for now (an integration
+    /// unavailable) still declares `CallLoadedTool`, so its `tools` match
+    /// the turns before it.
+    pub(crate) fn loads_on_demand(&self) -> bool {
+        !self.catalog.is_empty()
+            || self.eager.contains(ai_toolset::tool_search::SEARCH_TOOLS)
+            || self.eager.contains(ai_toolset::tool_search::LOAD_TOOLS)
+    }
 }
 
 /// A single streaming conversation session.
@@ -735,9 +764,6 @@ impl Session {
         // first did, rather than have the model reload each tool every turn
         // or call a tool it loaded that is no longer there.
         let in_use = HistoryTools::of(history, &self.request_context.searchable_tools);
-        for (call_id, tools) in &in_use.loads {
-            self.bridge_inputs.tool_loads.record_call(call_id, tools);
-        }
         if !in_use.tools.is_empty() {
             (self.bridge_inputs.register_loaded)(in_use.tools).await;
         }
@@ -771,9 +797,6 @@ impl Session {
 struct HistoryTools {
     /// Every such tool, once.
     tools: Vec<SearchableTool>,
-    /// The tools each `SearchTools` or `LoadTools` call loaded, by the call's
-    /// provider id.
-    loads: Vec<(String, Vec<SearchableTool>)>,
 }
 
 impl HistoryTools {
@@ -788,11 +811,6 @@ impl HistoryTools {
                             continue;
                         };
                         call_names.insert(&call.id, &call.function.name);
-                        if let Some(tool) =
-                            catalog.iter().find(|tool| tool.name == call.function.name)
-                        {
-                            found.add(tool);
-                        }
                     }
                 }
                 Message::User { content } => {
@@ -807,25 +825,29 @@ impl HistoryTools {
                             .content
                             .iter()
                             .filter_map(|content| match content {
-                                ToolResultContent::Text(text) => Some(text.text.as_str()),
+                                ToolResultContent::Text(text) => {
+                                    Some(std::borrow::Cow::Borrowed(text.text.as_str()))
+                                }
+                                ToolResultContent::Json { value } => serde_json::to_string(value)
+                                    .ok()
+                                    .map(std::borrow::Cow::Owned),
                                 _ => None,
                             })
                             .collect();
                         // Every tool the call loaded, as the live turn
                         // recorded it, even one an earlier call loaded too.
-                        let loaded: Vec<SearchableTool> = tools_loaded_by(tool_name, &text)
-                            .iter()
-                            .filter_map(|name| catalog.iter().find(|tool| &tool.name == name))
-                            .cloned()
-                            .collect();
-                        for tool in &loaded {
-                            found.add(tool);
+                        for name in tools_loaded_by(tool_name, &text) {
+                            if let Some(tool) = catalog.iter().find(|tool| tool.name == name) {
+                                found.add(tool);
+                            }
                         }
-                        if !loaded.is_empty() {
-                            // Requests are laid out under the provider's call
-                            // id (see `replay_provider_ids`).
-                            let call_id = result.call_id.as_ref().unwrap_or(&result.id);
-                            found.loads.push((call_id.clone(), loaded));
+                        // A historical catalog tool call re-registers only when
+                        // its result shows it actually ran, never when it was
+                        // rejected as unloaded or failed to execute.
+                        if result_proves_loaded(&text)
+                            && let Some(tool) = catalog.iter().find(|tool| tool.name == *tool_name)
+                        {
+                            found.add(tool);
                         }
                     }
                 }
@@ -841,4 +863,16 @@ impl HistoryTools {
             self.tools.push(tool.clone());
         }
     }
+}
+
+/// Whether a replayed tool result came from an actual tool execution rather
+/// than an unloaded rejection or plain error string.
+fn result_proves_loaded(text: &str) -> bool {
+    let trimmed = text.trim_start();
+    if trimmed.is_empty() || trimmed.contains("has not been loaded yet") {
+        return false;
+    }
+    serde_json::from_str::<serde_json::Value>(trimmed).is_ok()
+        || trimmed.starts_with('{')
+        || trimmed.starts_with('[')
 }

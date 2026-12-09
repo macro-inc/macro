@@ -109,7 +109,7 @@ impl AsyncTool<()> for SearchToolsStandIn {
             })
             .cloned()
             .collect();
-        let results = matched.iter().map(ToolMatch::of).collect();
+        let results = matched.iter().map(ToolMatch::loaded).collect();
         if let Some(loader) = request_context.tool_loader.as_ref() {
             loader.load(matched);
         }
@@ -802,7 +802,7 @@ async fn anthropic_second_turn_after_tools_loaded() {
 }
 
 #[tokio::test]
-#[ignore = "fixed by wolf/cache-fixed-tools and wolf/cache-reasoning-replay: the deferred catalog grows in `tools`, and connected_integrations rewrites the system prompt between turns"]
+#[ignore = "fixed by wolf/cache-reasoning-replay: connected_integrations rewrites the system prompt between turns; flip by passing the frozen value and announcing the change in the prompt"]
 async fn anthropic_integration_connected_between_turns() {
     integration_connected_between_turns(Provider::Anthropic).await;
 }
@@ -841,7 +841,6 @@ async fn responses_parallel_tool_calls() {
 }
 
 #[tokio::test]
-#[ignore = "fixed by wolf/cache-fixed-tools: SearchTools/LoadTools register loaded tools into `tools` mid-turn"]
 async fn responses_tools_loaded_mid_turn() {
     tools_loaded_mid_turn(Provider::Responses).await;
 }
@@ -853,7 +852,7 @@ async fn responses_second_turn() {
 }
 
 #[tokio::test]
-#[ignore = "fixed by wolf/cache-fixed-tools: SearchTools/LoadTools register loaded tools into `tools` mid-turn"]
+#[ignore = "fixed by wolf/cache-reasoning-replay: replay drops reasoning and merges tool rounds into one message"]
 async fn responses_second_turn_after_tools_loaded() {
     second_turn_after_tools_loaded(Provider::Responses).await;
 }
@@ -903,7 +902,6 @@ async fn chat_completions_parallel_tool_calls() {
 }
 
 #[tokio::test]
-#[ignore = "fixed by wolf/cache-fixed-tools: SearchTools/LoadTools register loaded tools into `tools` mid-turn"]
 async fn chat_completions_tools_loaded_mid_turn() {
     tools_loaded_mid_turn(Provider::ChatCompletions).await;
 }
@@ -914,7 +912,7 @@ async fn chat_completions_second_turn() {
 }
 
 #[tokio::test]
-#[ignore = "fixed by wolf/cache-fixed-tools: SearchTools/LoadTools register loaded tools into `tools` mid-turn"]
+#[ignore = "fixed by wolf/cache-reasoning-replay: replay merges tool rounds into one message"]
 async fn chat_completions_second_turn_after_tools_loaded() {
     second_turn_after_tools_loaded(Provider::ChatCompletions).await;
 }
@@ -954,19 +952,16 @@ async fn gemini_parallel_tool_calls() {
 }
 
 #[tokio::test]
-#[ignore = "fixed by wolf/cache-fixed-tools: SearchTools/LoadTools register loaded tools into `tools` mid-turn"]
 async fn gemini_tools_loaded_mid_turn() {
     tools_loaded_mid_turn(Provider::Gemini).await;
 }
 
 #[tokio::test]
-#[ignore = "fixed by wolf/cache-reasoning-replay: a string tool result replays JSON-encoded again (convert.rs), so Gemini reads it quoted where the live turn sent it bare"]
 async fn gemini_second_turn() {
     second_turn(Provider::Gemini).await;
 }
 
 #[tokio::test]
-#[ignore = "fixed by wolf/cache-fixed-tools: SearchTools/LoadTools register loaded tools into `tools` mid-turn"]
 async fn gemini_second_turn_after_tools_loaded() {
     second_turn_after_tools_loaded(Provider::Gemini).await;
 }

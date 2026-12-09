@@ -39,7 +39,7 @@ const MAX_ALREADY_AVAILABLE: usize = 8;
 #[derive(Debug, Deserialize, JsonSchema)]
 #[schemars(
     title = "SearchTools",
-    description = "Find tools by keyword: Macro tools whose parameters are not loaded yet, and tools from connected integrations (e.g. Slack, Gmail, Linear, GitHub). The top matches are loaded automatically: call them by exact name on your next step. Matches past the auto-load cap come back under `additional_matches` and need `LoadTools` first. Tools sent with every request (such as `ExecuteCode`, when you have it) are never loaded by search; matching ones are named under `already_available`, so call them directly. Searching is cheap, so cast a wide net."
+    description = "Find tools by keyword: Macro tools whose parameters are not loaded yet, and tools from connected integrations (e.g. Slack, Gmail, Linear, GitHub). The top matches are loaded automatically, with their parameters: call them on your next step, by exact name when they are in your tool list and otherwise through `CallLoadedTool`. Matches past the auto-load cap come back under `additional_matches` and need `LoadTools` first. Tools sent with every request (such as `ExecuteCode`, when you have it) are never loaded by search; matching ones are named under `already_available`, so call them directly. Searching is cheap, so cast a wide net."
 )]
 pub struct SearchTools {
     /// Keywords describing the capability you need (matched against tool names
@@ -83,7 +83,7 @@ impl AsyncTool<ToolServiceContext> for SearchTools {
 #[derive(Debug, Deserialize, JsonSchema)]
 #[schemars(
     title = "LoadTools",
-    description = "Load tools by name (from the More Macro Tools list in your instructions, or from `SearchTools` results) so you can call them. After loading, invoke each tool by its name. Only load the tools you actually need."
+    description = "Load tools by name (from the More Macro Tools list in your instructions, or from `SearchTools` results) so you can call them. After loading, call each tool by its name when it is in your tool list and otherwise through `CallLoadedTool`, with the parameters the result gives. Only load the tools you actually need."
 )]
 pub struct LoadTools {
     /// Exact tool names to load, as returned by `SearchTools`.
@@ -142,7 +142,7 @@ fn search_and_stage(
     }
 
     SearchToolsResponse {
-        results: loaded.iter().copied().map(ToolMatch::of).collect(),
+        results: loaded.iter().copied().map(ToolMatch::loaded).collect(),
         additional_matches: additional.iter().copied().map(ToolMatch::of).collect(),
         // `rank` returns everything for a blank query; naming arbitrary tools
         // would only mislead.
@@ -171,7 +171,7 @@ fn load(
     for name in names {
         match catalog.iter().find(|t| &t.name == name) {
             Some(t) => {
-                loaded.push(ToolMatch::of(t));
+                loaded.push(ToolMatch::loaded(t));
                 to_load.push(t.clone());
             }
             None => not_found.push(name.clone()),

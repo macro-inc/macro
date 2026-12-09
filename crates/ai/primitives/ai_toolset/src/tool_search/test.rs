@@ -64,3 +64,29 @@ fn tools_loaded_by_reads_search_and_load_results() {
     assert!(tools_loaded_by("ReadInitiative", &load).is_empty());
     assert!(tools_loaded_by(LOAD_TOOLS, "Tool call failed").is_empty());
 }
+
+#[test]
+fn a_loaded_match_carries_its_parameters_and_an_unloaded_one_does_not() {
+    let tool = SearchableTool {
+        name: "ReadInitiative".to_owned(),
+        description: "Read a project".to_owned(),
+        schema: serde_json::from_value(serde_json::json!({
+            "type": "object",
+            "properties": {"id": {"type": "string"}},
+        }))
+        .unwrap(),
+    };
+
+    assert_eq!(
+        serde_json::to_value(ToolMatch::loaded(&tool)).unwrap(),
+        serde_json::json!({
+            "name": "ReadInitiative",
+            "description": "Read a project",
+            "parameters": {"type": "object", "properties": {"id": {"type": "string"}}},
+        })
+    );
+    assert_eq!(
+        serde_json::to_value(ToolMatch::of(&tool)).unwrap(),
+        serde_json::json!({"name": "ReadInitiative", "description": "Read a project"})
+    );
+}

@@ -681,19 +681,13 @@ fn a_replayed_result_that_showed_transient_images_says_they_are_not_kept() {
     let UserContent::ToolResult(result) = content.first() else {
         panic!("expected a tool result");
     };
-    let texts: Vec<_> = result
-        .content
-        .iter()
-        .map(|part| match part {
-            ToolResultContent::Text(text) => text.text.clone(),
-            other => panic!("expected only text on replay, got {other:?}"),
-        })
-        .collect();
     assert_eq!(
-        texts,
+        result.content.iter().collect::<Vec<_>>(),
         vec![
-            r#"{"slides":[1],"imagesShownOnce":1}"#.to_owned(),
-            "The images this result showed are not kept in the conversation; render again to look at them.".to_owned(),
+            &ToolResultContent::json(json!({"slides": [1], "imagesShownOnce": 1})),
+            &ToolResultContent::text(
+                "The images this result showed are not kept in the conversation; render again to look at them.",
+            ),
         ]
     );
 }
@@ -878,8 +872,8 @@ fn a_string_result_replays_as_the_string_the_model_read() {
     let UserContent::ToolResult(result) = content.first() else {
         panic!("expected a tool result");
     };
-    let ToolResultContent::Text(text) = result.content.first() else {
-        panic!("expected text");
-    };
-    assert_eq!(text.text, "found a");
+    assert_eq!(
+        result.content.first(),
+        ToolResultContent::json(json!("found a"))
+    );
 }
