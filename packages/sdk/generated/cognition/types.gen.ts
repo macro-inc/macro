@@ -54,7 +54,7 @@ export type AddServerRequest = {
  * Everything we use AI for. The wire / DB form of each variant is its
  * `snake_case` name.
  */
-export type AiFeature = 'chat' | 'memory' | 'automation' | 'dynamic_completions_api' | 'chat_rename' | 'call_summary' | 'channel_bot' | 'ai_projection' | 'ai_editing' | 'import' | 'agent_session' | 'agent_repository_choice' | 'agent_mode_choice' | 'agent_activity_summary' | 'dictation' | 'image_generation' | 'email_focus' | 'web_search' | 'non_billable_agent_session' | 'routine_condition' | 'routine_code_upgrade' | 'email_draft_reply' | 'email_draft_reply_free';
+export type AiFeature = 'chat' | 'memory' | 'automation' | 'dynamic_completions_api' | 'chat_rename' | 'call_summary' | 'channel_bot' | 'ai_projection' | 'ai_editing' | 'import' | 'agent_session' | 'agent_repository_choice' | 'agent_mode_choice' | 'agent_activity_summary' | 'dictation' | 'image_generation' | 'email_focus' | 'web_search' | 'message_translation' | 'non_billable_agent_session' | 'routine_condition' | 'routine_code_upgrade' | 'email_draft_reply' | 'email_draft_reply_free';
 
 /**
  * A structured part within an assistant message.
@@ -756,6 +756,11 @@ export type ConnectorTarget = {
      */
     url: string;
 };
+
+/**
+ * The stored representation a message is translated from and rendered as.
+ */
+export type ContentFormat = 'markdown' | 'html';
 
 export type ConversationRecord = {
     chat_id: string;
@@ -2876,6 +2881,65 @@ export type TrackImportOutcome = 'staged' | 'recorded_imported' | 'already_impor
  * Whether a tracked item is a candidate or an import already made.
  */
 export type TrackImportStatus = 'staged' | 'imported';
+
+/**
+ * Translate one stored message; the client sends no content.
+ */
+export type TranslateRequest = {
+    /**
+     * Source message, authorized afresh even when cached.
+     */
+    message: TranslationMessage;
+    /**
+     * App locale code, such as `fr` or `zh-Hant`.
+     */
+    targetLanguage: string;
+};
+
+/**
+ * The translated message, in the format it is stored and rendered in.
+ */
+export type TranslateResponse = {
+    /**
+     * True when nothing needed translating; `content` is then null.
+     */
+    alreadyInTarget: boolean;
+    /**
+     * The translated Markdown or sanitized HTML.
+     */
+    content?: string | null;
+    /**
+     * The format of `content`.
+     */
+    format: ContentFormat;
+};
+
+/**
+ * Stable error code with no input or model response content.
+ */
+export type TranslationErrorBody = {
+    /**
+     * Stable machine-readable error.
+     */
+    code: string;
+};
+
+/**
+ * The message whose currently accessible content is being translated.
+ */
+export type TranslationMessage = {
+    /**
+     * Persisted message identifier.
+     */
+    id: string;
+    type: 'channel';
+} | {
+    /**
+     * Persisted email identifier.
+     */
+    id: string;
+    type: 'email';
+};
 
 export type UpdateChannelSharePermission = {
     accessLevel?: null | AccessLevel;
@@ -5430,6 +5494,50 @@ export type StartManagedConnectorConnectResponses = {
 };
 
 export type StartManagedConnectorConnectResponse = StartManagedConnectorConnectResponses[keyof StartManagedConnectorConnectResponses];
+
+export type TranslateMessageData = {
+    body: TranslateRequest;
+    path?: never;
+    query?: never;
+    url: '/translate';
+};
+
+export type TranslateMessageErrors = {
+    400: TranslationErrorBody;
+    /**
+     * Unauthorized
+     */
+    401: unknown;
+    /**
+     * Translation is off for the caller, or the source message is missing, deleted, or inaccessible
+     */
+    404: TranslationErrorBody;
+    /**
+     * Request body too large, or message too long to translate
+     */
+    413: TranslationErrorBody;
+    /**
+     * Per-user hourly rate limit exceeded
+     */
+    429: unknown;
+    /**
+     * Rate limiter unavailable
+     */
+    500: unknown;
+    502: TranslationErrorBody;
+    503: TranslationErrorBody;
+};
+
+export type TranslateMessageError = TranslateMessageErrors[keyof TranslateMessageErrors];
+
+export type TranslateMessageResponses = {
+    /**
+     * The translated message, or already in the target language
+     */
+    200: TranslateResponse;
+};
+
+export type TranslateMessageResponse = TranslateMessageResponses[keyof TranslateMessageResponses];
 
 export type FetchWebPageData = {
     body: WebFetch;

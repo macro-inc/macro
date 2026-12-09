@@ -9,7 +9,8 @@ RUN bun install --frozen-lockfile
 
 WORKDIR /app/services/lexical_service
 RUN mkdir -p node_modules/@macro-inc \
-  && ln -sfn /app/packages/lexical-core node_modules/@macro-inc/lexical-core
+  && ln -sfn /app/packages/lexical-core node_modules/@macro-inc/lexical-core \
+  && ln -sfn /app/packages/email-renderer node_modules/@macro-inc/email-renderer
 
 # Run a bundle, not the TS entry. Executing the unbundled TS under Bun
 # evaluates the circular @lexical/* ESM imports in an order that triggers a TDZ

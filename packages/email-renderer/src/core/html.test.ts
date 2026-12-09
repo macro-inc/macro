@@ -1,5 +1,11 @@
+import { type DefaultTreeAdapterMap, parseFragment } from 'parse5';
 import { describe, expect, it } from 'vitest';
 import { prepareEmailBody, sanitizeEmailHtml } from './html';
+import {
+  type HtmlTree,
+  outlookHistoryIndex,
+  signatureDelimiterIndex,
+} from './signature';
 
 describe('prepareEmailBody in Node, without a DOM', () => {
   it('preserves inert editor metadata in outgoing HTML while stripping it from the reader', () => {
@@ -520,5 +526,60 @@ describe('content and resource policy', () => {
       '<style>p::after{content:"< /style>"}</style>'
     );
     expect(result).not.toContain('content:"<');
+  });
+});
+
+describe('sibling-run exclusions', () => {
+  type Node = DefaultTreeAdapterMap['node'];
+  const tree: HtmlTree<Node> = {
+    children: (node) => ('childNodes' in node ? node.childNodes : []),
+    tag: (node) => ('tagName' in node ? node.tagName : undefined),
+    text: (node) => ('value' in node ? node.value : undefined),
+    attr: (node, name) =>
+      'attrs' in node
+        ? node.attrs.find((attr) => attr.name === name)?.value
+        : undefined,
+  };
+  const root = (html: string) => parseFragment(html) as Node;
+
+  it('finds a -- delimiter in an element or a text node', () => {
+    expect(
+      signatureDelimiterIndex(
+        tree,
+        root('<div>Hi</div><div>-- <br></div><div>Ana</div>')
+      )
+    ).toBe(1);
+    const div = tree.children(root('<div>Thanks<br>--<br>Ana</div>'))[0];
+    expect(signatureDelimiterIndex(tree, div)).toBe(2);
+  });
+  it('ignores dashes inside other text, deeper nodes and comments', () => {
+    expect(
+      signatureDelimiterIndex(
+        tree,
+        root('<p>a -- b</p><p>---</p><!-- -- --><div><p>x</p></div>')
+      )
+    ).toBe(-1);
+  });
+  it('finds the first Outlook reply header by id or class', () => {
+    expect(
+      outlookHistoryIndex(
+        tree,
+        root(
+          '<p>Reply</p><hr><div id="divRplyFwdMsg">From:</div><div>Old</div>'
+        )
+      )
+    ).toBe(2);
+    expect(
+      outlookHistoryIndex(
+        tree,
+        root('<p>Reply</p><div class="a OutlookMessageHeader">From:</div>')
+      )
+    ).toBe(1);
+    expect(
+      outlookHistoryIndex(tree, root('<div id="replyForwardMsg"></div>'))
+    ).toBe(0);
+    expect(
+      outlookHistoryIndex(tree, root('<p>No history</p><hr><div>x</div>'))
+    ).toBe(-1);
   });
 });

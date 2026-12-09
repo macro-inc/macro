@@ -1,3 +1,4 @@
+import { useTranslation } from '@app/features/message-translation/message-translation';
 import { StaticMarkdown } from '@core/component/LexicalMarkdown/component/core/StaticMarkdown';
 import { channelTheme } from '@core/component/LexicalMarkdown/theme';
 import DotsThree from '@icon/system/regular/dots-three.svg';
@@ -10,8 +11,15 @@ import {
   type EmailMessageBodyProps,
 } from '../primitives/email-message-body';
 export function EmailMessageBody(props: EmailMessageBodyProps) {
+  // The view's translation is in the format it renders: Markdown for a Macro
+  // or plain-text body, sanitized HTML otherwise.
+  const translation = useTranslation();
   const { showFullHTML, setShowFullHTML, host, hasHiddenReplyStructure } =
-    createEmailMessageBody(props, useEmailRenderingContext());
+    createEmailMessageBody(props, useEmailRenderingContext(), () =>
+      props.message.body_macro || !props.message.body_html_sanitized
+        ? undefined
+        : translation.content()
+    );
   // Thread refreshes replace message objects. Read the plain-text body by
   // value, as the HTML path and the Macro body's Match do: re-parsing equal
   // markdown rebuilds the body and drops the reader's text selection.
@@ -41,7 +49,7 @@ export function EmailMessageBody(props: EmailMessageBodyProps) {
             {(bodyMacro) => {
               return (
                 <StaticMarkdown
-                  markdown={bodyMacro()}
+                  markdown={translation.content() ?? bodyMacro()}
                   theme={channelTheme}
                   target="internal"
                   promptBlocks={false}
@@ -51,7 +59,7 @@ export function EmailMessageBody(props: EmailMessageBodyProps) {
           </Match>
           <Match when={!props.message.body_html_sanitized}>
             <StaticMarkdown
-              markdown={bodyText()}
+              markdown={translation.content() ?? bodyText()}
               theme={channelTheme}
               target="internal"
               promptBlocks={false}

@@ -165,6 +165,13 @@ pub struct ApiContext {
     pub ai_stream_registry: AiStreamRegistry,
     /// Per-user limit on `/web/search` and `/web/fetch`.
     pub web_rate_limiter: WebRateLimiter,
+    /// Message translation with Redis cache and metered model.
+    pub translation_service: Arc<
+        message_translation_core::TranslationService<
+            message_translation_outbound::RedisTranslationCache,
+            message_translation_outbound::GeminiTranslator,
+        >,
+    >,
     pub connectors_state: DcsConnectorsRouterState,
     pub callbacks_state: DcsCallbacksState,
     /// The connector service's pushed grant events, when this process is its

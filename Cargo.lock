@@ -1359,6 +1359,9 @@ dependencies = [
  "memory_core",
  "memory_inbound",
  "memory_outbound",
+ "message_translation_core",
+ "message_translation_inbound",
+ "message_translation_outbound",
  "messages_core",
  "messages_outbound",
  "mimalloc",
@@ -18982,6 +18985,65 @@ dependencies = [
  "thiserror 2.0.18",
  "utoipa",
  "uuid",
+]
+
+[[package]]
+name = "message_translation_core"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "email_utils",
+ "futures",
+ "macro_user_id",
+ "model_user",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "thiserror 2.0.18",
+ "tokio",
+ "tracing",
+ "utoipa",
+ "uuid",
+ "workspace-hack",
+]
+
+[[package]]
+name = "message_translation_inbound"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "axum-extra",
+ "macro_authorization_core",
+ "macro_authorization_inbound",
+ "message_translation_core",
+ "rate_limit_core",
+ "rate_limit_inbound",
+ "rootcause",
+ "serde",
+ "tokio",
+ "utoipa",
+ "workspace-hack",
+]
+
+[[package]]
+name = "message_translation_outbound"
+version = "0.1.0"
+dependencies = [
+ "agent_loop",
+ "ai_usage_core",
+ "async-trait",
+ "feature_flags_core",
+ "genai_telemetry",
+ "lexical_client",
+ "macro_user_id",
+ "message_translation_core",
+ "model_user",
+ "redis",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tracing",
+ "workspace-hack",
 ]
 
 [[package]]

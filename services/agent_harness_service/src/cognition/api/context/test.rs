@@ -632,7 +632,7 @@ pub async fn test_api_context(pool: sqlx::Pool<sqlx::Postgres>) -> std::sync::Ar
         chat_tool_context,
         channel_tool_context: agent_tools::build_channel_tool_context_without_side_effects(
             pool.clone(),
-            std::sync::Arc::new(test_lexical_client),
+            std::sync::Arc::new(test_lexical_client.clone()),
         ),
         channel_media_upload_tool_context:
             agent_tools::build_channel_media_upload_tool_context_test(),
@@ -773,7 +773,7 @@ pub async fn test_api_context(pool: sqlx::Pool<sqlx::Postgres>) -> std::sync::Ar
                 recorder.clone(),
             ),
         ),
-        ai_admission: admission,
+        ai_admission: admission.clone(),
         ai_billing: Arc::new(
             ai_billing_core::BillingServiceImpl::new(
                 ai_billing_outbound::RolesTeamsEntitlementSource::new(
@@ -856,6 +856,33 @@ pub async fn test_api_context(pool: sqlx::Pool<sqlx::Postgres>) -> std::sync::Ar
         ai_stream_registry: crate::cognition::service::ai_stream_registry::AiStreamRegistry::new(
             Arc::new(redis::Client::open("redis://127.0.0.1:6379/").expect("valid redis url")),
         ),
+        translation_service: Arc::new(message_translation_core::TranslationService::new(
+            message_translation_outbound::RedisTranslationCache(
+                redis::Client::open("redis://127.0.0.1:6379/").expect("valid redis url"),
+            ),
+            message_translation_outbound::GeminiTranslator(recorder.clone()),
+            Arc::new(
+                crate::cognition::service::translation_source::AuthorizedTranslationSource {
+                    messages: document_tool_context.messages.clone(),
+                    emails: email_core::message_body::MessageBodyService::new(
+                        email_outbound::EmailPgRepo::new(
+                            pool.clone(),
+                            Arc::new(entity_access_outbound::PgAccessRepository::new(
+                                pool.clone(),
+                            )),
+                        ),
+                        (*entity_access_service).clone(),
+                    ),
+                    access: entity_access_service.clone(),
+                },
+            ),
+            Arc::new(message_translation_outbound::LexicalTextMasking(Arc::new(
+                test_lexical_client.clone(),
+            ))),
+            Arc::new(message_translation_outbound::FlagTranslationRollout::<
+                feature_flags_core::fake::FakeFeatureFlags,
+            >(None)),
+        )),
         web_rate_limiter: rate_limit_core::RateLimitServiceImpl {
             repo: rate_limit_outbound::redis::RedisRateLimitAdapter {
                 redis: redis::Client::open("redis://127.0.0.1:6379/").expect("valid redis url"),

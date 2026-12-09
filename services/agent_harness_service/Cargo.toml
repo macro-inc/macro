@@ -288,6 +288,9 @@ connectors_outbound = {workspace = true, features = ["macro_env_var", "providers
 memory_core = {workspace = true, default-features = false}
 memory_inbound = {workspace = true, default-features = false}
 memory_outbound = {workspace = true, default-features = false}
+message_translation_core = { workspace = true }
+message_translation_inbound = { workspace = true }
+message_translation_outbound = { workspace = true }
 messages_core = {workspace = true, features = ["broker"], default-features = false}
 messages_outbound = {workspace = true, features = ["broker", "delivery", "static_media"], default-features = false}
 notification_core = {workspace = true, features = ["ai_tool"], default-features = false}

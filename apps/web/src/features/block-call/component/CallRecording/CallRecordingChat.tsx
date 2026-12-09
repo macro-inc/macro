@@ -100,6 +100,7 @@ export function CallRecordingChat(props: {
                     <div class="flex min-w-0 items-center gap-2 text-sm">
                       <Message.SenderName />
                       <Message.Timestamp />
+                      <Message.Translation />
                       <Show when={seconds() !== null && props.onSeek}>
                         <Button
                           variant="secondary"

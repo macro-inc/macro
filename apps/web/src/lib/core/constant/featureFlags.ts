@@ -102,6 +102,12 @@ export const enableCarouselCreateMenu = defineFlag({
   env: 'ENABLE_CAROUSEL_CREATE_MENU',
 });
 
+// Translation stays opt-in, including local development, until its rollout is enabled.
+export const enableMessageTranslation = defineFlag({
+  key: 'enable-message-translation',
+  env: 'ENABLE_MESSAGE_TRANSLATION',
+});
+
 /**
  * Imperative snapshot. Env/`default` override wins. Otherwise PostHog,
  * or `false` if flags have not loaded or the key is unknown.

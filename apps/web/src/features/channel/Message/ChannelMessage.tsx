@@ -143,6 +143,7 @@ function RegularMessageLayout(props: {
             <Message.SenderName />
             <Message.AgentBadge />
             <Message.Timestamp class="shrink-0" />
+            <Message.Translation />
             <Message.EditedIndicator class="shrink-0" />
           </div>
           <Message.AgentSessionLink class="ml-auto" />
@@ -190,6 +191,9 @@ function GroupedMessageLayout(props: {
             messageEditor={props.messageEditor}
             class="min-w-0 flex-1"
           />
+          <Message.Translation>
+            <Message.Timestamp />
+          </Message.Translation>
           {/* No sender line to sit on: the link takes the top right of the
               content row instead. */}
           <Message.AgentSessionLink class="mt-0.5" />
@@ -225,6 +229,7 @@ export function ChannelMessage(props: ChannelMessageProps) {
           (props.inputMode === 'unified' &&
             isEditingMessage(props.messageEditor, props.message.id))
         }
+        translatable={!isEditingMessage(props.messageEditor, props.message.id)}
         onClick={props.onClick}
         ref={(el) => {
           messageSendMotion(el, () => `channel:${props.message.id}`);

@@ -1,4 +1,5 @@
 import type { EmailMessage } from '@app/features/email-message/core/email-message';
+import { TranslationControl } from '@app/features/message-translation/message-translation';
 import { deepEqual } from '@core/util/compareUtils';
 import CaretRight from '@icon/system/regular/caret-right.svg';
 import Checks from '@icon/system/regular/checks.svg';
@@ -236,6 +237,7 @@ function HeaderTopRow(props: {
         </div>
       </div>
       <div class="flex flex-row items-center shrink-0">
+        <TranslationControl surface="email" />
         <MessageActions
           message={props.message}
           showActions={true}

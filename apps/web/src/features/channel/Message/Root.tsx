@@ -1,7 +1,12 @@
+import {
+  TranslationProvider,
+  type TranslationSource,
+} from '@app/features/message-translation/message-translation';
 import type { MessageActions, MessageData } from '@core/messages/types';
 import { stickyGate } from '@core/util/debounce';
 import { cn } from '@ui';
 import { createSignal, type JSX, splitProps } from 'solid-js';
+import { splitMessageContent } from './agent-session-link';
 import {
   MessageActionMenuVisibilityProvider,
   MessageActionsProvider,
@@ -28,7 +33,27 @@ type RootProps = JSX.HTMLAttributes<HTMLDivElement> & {
    * navigation, points at this message. Renders the accent bar.
    */
   targeted?: boolean;
+  /**
+   * False while the message is being edited: the row shows the original, and
+   * a translation returns only when the reader asks again.
+   */
+  translatable?: boolean;
 };
+
+/** A live channel message translates as stored; its body is the prose. */
+function translationSource(
+  message: MessageData,
+  translatable = true
+): TranslationSource | undefined {
+  if (!translatable || message.parent?.type !== 'channel') return;
+  if (message.deleted_at) return;
+  return {
+    message: { type: 'channel', id: message.id },
+    format: 'markdown',
+    content: message.content,
+    detectionText: () => splitMessageContent(message).body,
+  };
+}
 
 function callEventHandler<E extends Event>(
   event: E & { currentTarget: HTMLDivElement; target: Element },
@@ -49,6 +74,7 @@ export function Root(props: RootProps) {
     'actions',
     'selected',
     'targeted',
+    'translatable',
     'onPointerEnter',
     'onPointerLeave',
     'onFocusIn',
@@ -115,7 +141,13 @@ export function Root(props: RootProps) {
       <MessageProvider value={() => local.message}>
         <MessageActionsProvider value={local.actions}>
           <MessageActionMenuVisibilityProvider value={actionMenuVisibility}>
-            {props.children}
+            <TranslationProvider
+              source={() =>
+                translationSource(local.message, local.translatable)
+              }
+            >
+              {props.children}
+            </TranslationProvider>
           </MessageActionMenuVisibilityProvider>
         </MessageActionsProvider>
       </MessageProvider>

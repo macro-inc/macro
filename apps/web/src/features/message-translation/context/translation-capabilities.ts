@@ -1,0 +1,12 @@
+import type { Accessor } from 'solid-js';
+import type { TranslateMessage, TranslationError } from '../core/translation';
+
+/** Viewer and transport capabilities supplied by the application host. */
+export type TranslationCapabilities = {
+  language: Accessor<string>;
+  scope: Accessor<string | undefined>;
+  translate: TranslateMessage;
+  onError: (error: TranslationError) => void;
+  /** The model found the content already in the viewer's language. */
+  onAlreadyInTarget: (language: string) => void;
+};

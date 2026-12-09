@@ -14,7 +14,7 @@ TSDoc is agent-facing. Endpoint wrappers: `add-sdk-endpoint` and
   LiveKit out of `src/macro.ts` (`CALLS.md`).
 - `../sdk-docs`, `../sdk-mcp` and `crates/ai/code_mode/code_mode_assets` are generated at build time, never committed.
 - `CallRecord.sharePermissions()` reads the owner-only saved policy and returns user/channel handles; it does not infer grants from call-record metadata.
-- Exclude human-session-only routes and web-only task policy controls from coverage.
+- Coverage skips human-session-only routes, web-only task policy, display-only translation.
 
 ## Checks
 - `bun test`, `bun run check`, `bun run coverage`, `bun run lint`; after a

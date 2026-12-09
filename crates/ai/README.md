@@ -87,6 +87,10 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`primitives/memory/core`](primitives/memory/core/AGENTS.md) (package `memory_core`) | Part of `memory`: the domain: models, ports and services. No I/O. |
 | [`primitives/memory/inbound`](primitives/memory/inbound/AGENTS.md) (package `memory_inbound`) | Part of `memory`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
 | [`primitives/memory/outbound`](primitives/memory/outbound/AGENTS.md) (package `memory_outbound`) | Part of `memory`: the outbound adapters behind the core's ports: storage, queues and external clients. |
+| [`primitives/message_translation`](primitives/message_translation/AGENTS.md) | Display-only translation of channel messages and emails, hosted by cognition. |
+| [`primitives/message_translation/core`](primitives/message_translation/core/AGENTS.md) (package `message_translation_core`) | Part of `message_translation`: the domain: models, ports and services. No I/O. |
+| [`primitives/message_translation/inbound`](primitives/message_translation/inbound/AGENTS.md) (package `message_translation_inbound`) | Part of `message_translation`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
+| [`primitives/message_translation/outbound`](primitives/message_translation/outbound/AGENTS.md) (package `message_translation_outbound`) | Part of `message_translation`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`primitives/shown_text`](primitives/shown_text/AGENTS.md) | Checks for text an AI session writes for a person to read after reading untrusted data such as their mail: one plain line, and no email address, phone number or street … |
 | [`primitives/universal_input`](primitives/universal_input/AGENTS.md) |  |
 | [`primitives/universal_input/core`](primitives/universal_input/core/AGENTS.md) (package `universal_input_core`) | Part of `universal_input`: the domain: models, ports and services. No I/O. |

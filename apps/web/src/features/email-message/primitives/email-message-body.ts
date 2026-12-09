@@ -5,7 +5,6 @@ import {
   type Accessor,
   createEffect,
   createMemo,
-  createSignal,
   onCleanup,
   untrack,
 } from 'solid-js';
@@ -22,14 +21,19 @@ export interface EmailMessageBodyProps {
   isFocused: boolean;
   /** Load Macro read-receipt pixels, so viewing this copy counts as an open. */
   showReadReceiptPixel?: boolean;
+  /** Quoted history and, for a Macro body, the full HTML it was made from. */
+  showFullHTML: Accessor<boolean>;
+  setShowFullHTML: (shown: boolean) => void;
 }
 
 /** Solid only translates reactive inputs and owns the renderer's lifetime. */
 export function createEmailMessageBody(
   props: EmailMessageBodyProps,
-  renderingContext: EmailRenderingContextValue
+  renderingContext: EmailRenderingContextValue,
+  /** Sanitized HTML shown to the viewer in place of the stored body. */
+  translatedHtml: Accessor<string | undefined> = () => undefined
 ) {
-  const [showFullHTML, setShowFullHTML] = createSignal(false);
+  const showFullHTML = () => props.showFullHTML();
   const pixels = renderingContext.readReceiptPixels ?? [];
   // Pixels stay hidden while ownership is unknown. Only a body that carries one
   // re-renders when it may show, so other bodies keep their image resources.
@@ -63,14 +67,20 @@ export function createEmailMessageBody(
   );
   const prepared = createMemo(() => {
     const images = renderingContext.images;
-    return prepareEmailBody(content(), {
-      showQuotedContent: showFullHTML(),
-      showFullContent: content().showFullContent,
-      images: images && {
-        ...images,
-        hiddenUrlPrefixes: content().hiddenPixels,
-      },
-    });
+    const translated = translatedHtml();
+    return prepareEmailBody(
+      translated === undefined
+        ? content()
+        : { ...content(), html: translated, replylessHtml: undefined },
+      {
+        showQuotedContent: showFullHTML(),
+        showFullContent: content().showFullContent,
+        images: images && {
+          ...images,
+          hiddenUrlPrefixes: content().hiddenPixels,
+        },
+      }
+    );
   });
   const rendered = createMemo(() => {
     // Preserve the app's existing Markdown paths without starting hidden HTML
@@ -97,7 +107,7 @@ export function createEmailMessageBody(
   createEffect(() => rendered()?.renderer.setExpanded(props.isBodyExpanded()));
   return {
     showFullHTML,
-    setShowFullHTML,
+    setShowFullHTML: props.setShowFullHTML,
     host: () => rendered()?.host,
     hasHiddenReplyStructure: () => prepared().hasHiddenContent,
   };

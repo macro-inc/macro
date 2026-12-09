@@ -83,6 +83,9 @@ import type {
   StructuredCompletionResponse,
   TrackImportEntityRequest,
   TrackImportEntityResponse,
+  TranslateRequest,
+  TranslateResponse,
+  TranslationErrorBody,
   UpdateConnectorRequest,
   UpdateExplicitMemoryRequest,
   UpdateToolCallRequest,
@@ -4563,6 +4566,99 @@ export const startManagedConnectorConnect = async (
     status: res.status,
     headers: res.headers,
   } as startManagedConnectorConnectResponse;
+};
+
+/**
+ * @summary Translate a stored message to an app locale: Markdown or sanitized HTML in the message's own format, or null when it is already in the target language.
+ */
+export type translateMessageResponse200 = {
+  data: TranslateResponse;
+  status: 200;
+};
+
+export type translateMessageResponse400 = {
+  data: TranslationErrorBody;
+  status: 400;
+};
+
+export type translateMessageResponse401 = {
+  data: void;
+  status: 401;
+};
+
+export type translateMessageResponse404 = {
+  data: TranslationErrorBody;
+  status: 404;
+};
+
+export type translateMessageResponse413 = {
+  data: TranslationErrorBody;
+  status: 413;
+};
+
+export type translateMessageResponse429 = {
+  data: void;
+  status: 429;
+};
+
+export type translateMessageResponse500 = {
+  data: void;
+  status: 500;
+};
+
+export type translateMessageResponse502 = {
+  data: TranslationErrorBody;
+  status: 502;
+};
+
+export type translateMessageResponse503 = {
+  data: TranslationErrorBody;
+  status: 503;
+};
+
+export type translateMessageResponseSuccess = translateMessageResponse200 & {
+  headers: Headers;
+};
+export type translateMessageResponseError = (
+  | translateMessageResponse400
+  | translateMessageResponse401
+  | translateMessageResponse404
+  | translateMessageResponse413
+  | translateMessageResponse429
+  | translateMessageResponse500
+  | translateMessageResponse502
+  | translateMessageResponse503
+) & {
+  headers: Headers;
+};
+
+export type translateMessageResponse =
+  | translateMessageResponseSuccess
+  | translateMessageResponseError;
+
+export const getTranslateMessageUrl = () => {
+  return `/translate`;
+};
+
+export const translateMessage = async (
+  translateRequest: TranslateRequest,
+  options?: RequestInit
+): Promise<translateMessageResponse> => {
+  const res = await fetch(getTranslateMessageUrl(), {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(translateRequest),
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: translateMessageResponse['data'] = body ? JSON.parse(body) : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as translateMessageResponse;
 };
 
 /**

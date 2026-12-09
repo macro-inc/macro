@@ -1,4 +1,5 @@
 import { ScreenLinkChips } from '@app/features/agent-screen/screen-chip';
+import { useTranslation } from '@app/features/message-translation/message-translation';
 import { AgentReplyLinks } from '@components/app/split-layout/split-router/agent-reply-links';
 import { StaticMarkdown } from '@core/component/LexicalMarkdown/component/core/StaticMarkdown';
 
@@ -88,15 +89,23 @@ export function Content(props: ContentProps) {
   const fromAgentTeammate = () =>
     isAgentAccount(tryMacroId(message().sender_id));
   const terms = createMemo(() => termsLookup?.(message().id));
+  // A translation is shown to the viewer only; its body is cut the same way.
+  const translation = useTranslation();
+  const shown = createMemo(() => {
+    const translated = translation.content();
+    return translated === undefined
+      ? content()
+      : splitMessageContent({ ...message(), content: translated }).body;
+  });
 
   const [markdownRoot, setMarkdownRoot] = createSignal<HTMLDivElement>();
 
-  createSearchHighlightOverlay({ root: markdownRoot, content, terms });
+  createSearchHighlightOverlay({ root: markdownRoot, content: shown, terms });
 
   const body = () => (
     <>
       <StaticMarkdown
-        markdown={content()}
+        markdown={shown()}
         theme={channelTheme}
         target="internal"
         rootRef={setMarkdownRoot}
@@ -116,6 +125,10 @@ export function Content(props: ContentProps) {
     <Show when={content()}>
       <div
         data-message-content
+        // Reply previews read the stored message, never a translation.
+        data-message-translated={
+          translation.content() === undefined ? undefined : ''
+        }
         class={cn(
           'whitespace-pre-wrap wrap-break-word max-w-full',
           bigEmoji() ? 'text-4xl' : 'text-base',

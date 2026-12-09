@@ -1077,6 +1077,30 @@ pub async fn build(
             cancellation.clone(),
         )?;
     }
+    let translation_service = Arc::new(message_translation_core::TranslationService::new(
+        message_translation_outbound::RedisTranslationCache((*redis_client).clone()),
+        message_translation_outbound::GeminiTranslator(tool_service_context.recorder.clone()),
+        Arc::new(
+            super::service::translation_source::AuthorizedTranslationSource {
+                messages: document_tool_context.messages.clone(),
+                emails: email_core::message_body::MessageBodyService::new(
+                    email_outbound::EmailPgRepo::new(
+                        db.clone(),
+                        Arc::new(entity_access_outbound::PgAccessRepository::new(db.clone())),
+                    ),
+                    (*entity_access_service).clone(),
+                ),
+                access: entity_access_service.clone(),
+            },
+        ),
+        Arc::new(message_translation_outbound::LexicalTextMasking(
+            lexical_client.clone(),
+        )),
+        // Without a PostHog key translation stays off.
+        Arc::new(message_translation_outbound::FlagTranslationRollout(
+            feature_flags.clone(),
+        )),
+    ));
     let router = api::build_router(ApiContext {
         db: db.clone(),
         email_service_client_external,
@@ -1112,6 +1136,7 @@ pub async fn build(
         ai_stream_registry: service::ai_stream_registry::AiStreamRegistry::new(
             redis_client.clone(),
         ),
+        translation_service,
         web_rate_limiter: rate_limit_core::RateLimitServiceImpl {
             repo: rate_limit_outbound::redis::RedisRateLimitAdapter {
                 redis: (*redis_client).clone(),

@@ -1,3 +1,4 @@
+import { useTranslation } from '@app/features/message-translation/message-translation';
 import { Telemetry } from '@macro-inc/observability';
 import { cn } from '@ui';
 import { createMemo, For, type ParentProps, Show } from 'solid-js';
@@ -24,6 +25,28 @@ type RepliesProps = ParentProps<{
    */
   onOpenMessage?: (messageId: string, e: MouseEvent) => void;
 }>;
+
+/**
+ * A grouped reply has no header for the Translate control, so while it is
+ * offered it sits beside the body, with the timestamp. The body stays mounted.
+ */
+function ReplyContentSlot(props: { grouped: boolean }) {
+  const translation = useTranslation();
+  const beside = () => props.grouped && translation.visible();
+  return (
+    <Message.Slot
+      placement="content"
+      class={beside() ? 'flex items-start gap-3' : undefined}
+    >
+      <Message.Content class={beside() ? 'min-w-0 flex-1' : undefined} />
+      <Show when={beside()}>
+        <Message.Translation>
+          <Message.Timestamp />
+        </Message.Translation>
+      </Show>
+    </Message.Slot>
+  );
+}
 
 export function Replies(props: RepliesProps) {
   const ctx = useStandaloneThread();
@@ -137,14 +160,15 @@ export function Replies(props: RepliesProps) {
                             <Message.SenderName />
                             <Message.AgentBadge />
                             <Message.Timestamp class="shrink-0" />
+                            <Message.Translation />
                             <Message.EditedIndicator class="shrink-0" />
                           </div>
                           <Message.FromPill />
                         </Message.Slot>
                       </Show>
-                      <Message.Slot placement="content">
-                        <Message.Content />
-                      </Message.Slot>
+                      <ReplyContentSlot
+                        grouped={!!meta()?.isGroupedWithPrevious}
+                      />
                       <Message.Slot
                         placement="footer"
                         class="flex flex-col min-w-0"

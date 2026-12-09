@@ -94,6 +94,9 @@ members = [
   "crates/ai/primitives/memory/core",
   "crates/ai/primitives/memory/inbound",
   "crates/ai/primitives/memory/outbound",
+  "crates/ai/primitives/message_translation/core",
+  "crates/ai/primitives/message_translation/inbound",
+  "crates/ai/primitives/message_translation/outbound",
   "crates/ai/primitives/shown_text",
   "crates/ai/primitives/universal_input/core",
   "crates/ai/primitives/universal_input/inbound",
@@ -1395,6 +1398,9 @@ memory_outbound = { path = "crates/ai/primitives/memory/outbound", default-featu
 mention_utils = { path = "crates/comms/mention_utils" }
 message_id = { path = "crates/types/ids/message_id" }
 message_parent = { path = "crates/types/models/message_parent" }
+message_translation_core = { path = "crates/ai/primitives/message_translation/core", default-features = false }
+message_translation_inbound = { path = "crates/ai/primitives/message_translation/inbound", default-features = false }
+message_translation_outbound = { path = "crates/ai/primitives/message_translation/outbound", default-features = false }
 messages_core = { path = "crates/comms/messages/core", default-features = false }
 messages_inbound = { path = "crates/comms/messages/inbound", default-features = false }
 messages_outbound = { path = "crates/comms/messages/outbound", default-features = false }
