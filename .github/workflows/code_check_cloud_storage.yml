@@ -9,7 +9,10 @@ env:
   RUST_BACKTRACE: '1'
   RUSTFLAGS: -C link-arg=-fuse-ld=lld
 on:
-  workflow_call: {}
+  workflow_call:
+    secrets:
+      DOPPLER_TOKEN:
+        description: Token for Doppler config validation.
 jobs:
   path-check:
     runs-on: namespace-profile-linux-small;overrides.cache-tag=rust-ci

@@ -7,7 +7,9 @@
 //! and macOS, and the launcher layout plus `install.ps1` on Windows. Nothing
 //! is published. Runs on pull requests that touch macrod, and on demand.
 
-use gh_workflow::{Event, Job, Level, Permissions, Run, Step, Workflow, WorkflowCall};
+use gh_workflow::{
+    Event, Job, Level, Permissions, Run, Step, Workflow, WorkflowCall, WorkflowCallSecret,
+};
 use xtask_paths::RepoGlob;
 
 use crate::workflows::actions::ActionsSetupNode;
@@ -35,7 +37,19 @@ pub fn test_macrod_update() -> Workflow {
         })
         .on(Event::default()
             .workflow_dispatch(gh_workflow::WorkflowDispatch::default())
-            .workflow_call(WorkflowCall::default()))
+            .workflow_call(
+                WorkflowCall::default()
+                    .add_secret(
+                        vars::AWS_ACCESS_KEY.0,
+                        WorkflowCallSecret::default()
+                            .description("Access key ID for reading the private Nix cache."),
+                    )
+                    .add_secret(
+                        vars::AWS_SECRET_ACCESS_KEY.0,
+                        WorkflowCallSecret::default()
+                            .description("Secret access key for reading the private Nix cache."),
+                    ),
+            ))
         .add_job("linux", linux_job())
         .add_job("macos", macos_job())
         .add_job("windows", windows_job())

@@ -34,34 +34,41 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           RUN_LABEL: pulumi-preview
-      - name: Checkout Repo # zizmor: ignore[artipacked] Pulumi previews run from the checkout
+      - name: Checkout Repo # zizmor: ignore[artipacked] Path detection may fetch the PR base commit
         uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        with:
+          fetch-depth: '2'
         env:
           GIT_HTTP_LOW_SPEED_LIMIT: '10000'
           GIT_HTTP_LOW_SPEED_TIME: '60'
       - id: changed-files
         name: Get changed files
-        uses: tj-actions/changed-files@24d32ffd492484c1d75e0c0b894501ddb9d30d62
+        uses: dorny/paths-filter@d1c1ffe0248fe513906c8e24db8ea791d46f8590
         with:
-          files: |-
-            infra/**
-            .github/kafka-cluster-topics.json
-            .github/services-config.json
-            .github/workflows/pulumi_preview_pr.yml
-            .github/workflows/reusable_preview_service.yml
-            .github/actions/preview-cloud-storage-pulumi/**
-            .github/scripts/build-cloud-storage-lambdas-nix.sh
-          json: 'true'
-          escape_json: 'false'
-          write_output_files: 'true'
+          filters: |
+            preview:
+              - 'infra/**'
+              - '.github/kafka-cluster-topics.json'
+              - '.github/services-config.json'
+              - '.github/workflows/pulumi_preview_pr.yml'
+              - '.github/workflows/reusable_preview_service.yml'
+              - '.github/actions/preview-cloud-storage-pulumi/**'
+              - '.github/scripts/build-cloud-storage-lambdas-nix.sh'
+          token: ''
+          list-files: json
+      - name: Read renamed paths
+        run: |
+          git diff --find-renames --name-status --diff-filter=R -z "$PR_BASE" HEAD |
+            jq -Rs 'split("\u0000") | [range(1; length; 3) as $i | .[$i]]' > "$RUNNER_TEMP/rename-sources.json"
+        shell: bash
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
       - name: Read the base services config
         run: |
-          base=$(git cat-file -p HEAD | sed -n 's/^parent //p' | head -1)
-          if [ -n "$base" ] && git fetch -q --depth=1 origin "$base" \
-              && git show "$base:.github/services-config.json" > .github/outputs/base-services-config.json; then
-            echo "Read the services config at $base"
+          if git show HEAD^1:.github/services-config.json > "$RUNNER_TEMP/base-services-config.json"; then
+            echo "Read the services config from the merge commit's first parent"
           else
-            rm -f .github/outputs/base-services-config.json
+            rm -f "$RUNNER_TEMP/base-services-config.json"
             echo "::notice::No base services config; a change to it previews every service"
           fi
       - id: detect
@@ -69,13 +76,10 @@ jobs:
         run: |
           services=()
 
-          # The action joins its plain-text output with spaces and no trailing
-          # newline, which `while read` never yields a line from, so read the
-          # JSON list and split it one path per line. `all_modified_files`,
-          # unlike `all_changed_files`, includes deletions. Markdown changes no
-          # stack, so a README edit previews nothing.
-          changed_files=.github/outputs/changed_files.txt
-          jq -r '.[] | select(endswith(".md") | not)' .github/outputs/all_modified_files.json > "$changed_files"
+          # Markdown changes no stack, so a README edit previews nothing.
+          changed_files="$RUNNER_TEMP/changed-files.txt"
+          jq -nr --argjson files "$CHANGED_FILES" --slurpfile renamed "$RUNNER_TEMP/rename-sources.json" \
+            '($files - $renamed[0])[] | select(endswith(".md") | not)' > "$changed_files"
 
           config=$(cat .github/services-config.json)
 
@@ -97,7 +101,7 @@ jobs:
           # A change to the services config previews the services whose entry
           # changed, or every service when anything outside `.services` changed
           # or the base config can't be read.
-          base_config=.github/outputs/base-services-config.json
+          base_config="$RUNNER_TEMP/base-services-config.json"
           config_changed=false
           if grep -qxF .github/services-config.json "$changed_files"; then
             if [[ -f "$base_config" ]] && \
@@ -168,6 +172,8 @@ jobs:
             echo "services=${services_json}" >> "$GITHUB_OUTPUT"
             echo "Services to preview: ${services[*]}"
           fi
+        env:
+          CHANGED_FILES: ${{ steps.changed-files.outputs.preview_files }}
   preview-services:
     needs:
       - detect-changes

@@ -23,9 +23,7 @@ use gh_workflow::{
 
 use xtask_paths::RepoGlob;
 
-use crate::workflows::actions::{
-    ActionsCheckout, CallReusablePreviewService, TjActionsChangedFiles,
-};
+use crate::workflows::actions::{ActionsCheckout, CallReusablePreviewService, DornyPathsFilter};
 use crate::workflows::runners;
 
 #[cfg(test)]
@@ -63,8 +61,16 @@ pub(crate) const DETECT: StepHandle<DetectOutputs> = StepHandle::new(
     },
 );
 
-/// The changed-files action, which writes the files [`DETECT`] reads.
-pub(crate) const CHANGED_FILES: StepHandle<()> = StepHandle::new("changed-files", ());
+struct ChangedFilesOutputs {
+    files: StepOutput<Str>,
+}
+
+const CHANGED_FILES: StepHandle<ChangedFilesOutputs> = StepHandle::new(
+    "changed-files",
+    ChangedFilesOutputs {
+        files: StepOutput::new("changed-files", "preview_files"),
+    },
+);
 
 pub(crate) const PREVIEW_SERVICES: JobHandle<()> = JobHandle::new("preview-services", ());
 
@@ -156,6 +162,7 @@ fn detect_changes() -> Job {
         .add_step(take_the_request())
         .add_step(checkout())
         .add_step(changed_files())
+        .add_step(read_rename_sources())
         .add_step(base_services_config())
         .add_step(detect_affected_services())
 }
@@ -179,12 +186,10 @@ fn take_the_request() -> Step<Run> {
 /// merge commit, whose first parent is the base this merge was built on.
 fn base_services_config() -> Step<Run> {
     Step::new("Read the base services config").run(indoc::indoc! {r#"
-        base=$(git cat-file -p HEAD | sed -n 's/^parent //p' | head -1)
-        if [ -n "$base" ] && git fetch -q --depth=1 origin "$base" \
-            && git show "$base:.github/services-config.json" > .github/outputs/base-services-config.json; then
-          echo "Read the services config at $base"
+        if git show HEAD^1:.github/services-config.json > "$RUNNER_TEMP/base-services-config.json"; then
+          echo "Read the services config from the merge commit's first parent"
         else
-          rm -f .github/outputs/base-services-config.json
+          rm -f "$RUNNER_TEMP/base-services-config.json"
           echo "::notice::No base services config; a change to it previews every service"
         fi
     "#})
@@ -223,26 +228,40 @@ fn preview_status() -> Job {
 }
 
 fn checkout() -> Step<Use> {
-    ActionsCheckout::new("Checkout Repo").step().zizmor_ignore(
-        ZizmorRule::Artipacked,
-        "Pulumi previews run from the checkout",
-    )
+    ActionsCheckout::new("Checkout Repo")
+        .fetch_depth(2)
+        .step()
+        .zizmor_ignore(
+            ZizmorRule::Artipacked,
+            "Path detection may fetch the PR base commit",
+        )
 }
 
 fn changed_files() -> Step<Use> {
-    TjActionsChangedFiles::new("Get changed files")
-        .files(
-            TRIGGER_PATHS
-                .iter()
-                .map(|path| path.as_str())
-                .collect::<Vec<_>>()
-                .join("\n"),
-        )
-        .json(true)
-        .escape_json(false)
-        .write_output_files(true)
+    let globs: String = TRIGGER_PATHS
+        .iter()
+        .map(|path| format!("  - '{}'\n", path.as_str()))
+        .collect();
+
+    // Compare the checked-out merge commit to the event's base SHA so a
+    // rerun still filters the original changes after the PR has moved on.
+    DornyPathsFilter::new("Get changed files", format!("preview:\n{globs}"))
+        .token("")
+        .list_files("json")
         .step()
         .id(CHANGED_FILES.id())
+}
+
+/// The path filter reports both sides of a rename. Keep only the destination,
+/// as with the previous action, while retaining standalone deletions.
+fn read_rename_sources() -> Step<Run> {
+    Step::new("Read renamed paths")
+        .run(indoc::indoc! {r#"
+            git diff --find-renames --name-status --diff-filter=R -z "$PR_BASE" HEAD |
+              jq -Rs 'split("\u0000") | [range(1; length; 3) as $i | .[$i]]' > "$RUNNER_TEMP/rename-sources.json"
+        "#})
+        .shell("bash")
+        .add_env(("PR_BASE", github().event::<Str>("pull_request.base.sha")))
 }
 
 fn detect_affected_services() -> Step<Run> {
@@ -250,13 +269,10 @@ fn detect_affected_services() -> Step<Run> {
         .run(indoc::indoc! {r#"
             services=()
 
-            # The action joins its plain-text output with spaces and no trailing
-            # newline, which `while read` never yields a line from, so read the
-            # JSON list and split it one path per line. `all_modified_files`,
-            # unlike `all_changed_files`, includes deletions. Markdown changes no
-            # stack, so a README edit previews nothing.
-            changed_files=.github/outputs/changed_files.txt
-            jq -r '.[] | select(endswith(".md") | not)' .github/outputs/all_modified_files.json > "$changed_files"
+            # Markdown changes no stack, so a README edit previews nothing.
+            changed_files="$RUNNER_TEMP/changed-files.txt"
+            jq -nr --argjson files "$CHANGED_FILES" --slurpfile renamed "$RUNNER_TEMP/rename-sources.json" \
+              '($files - $renamed[0])[] | select(endswith(".md") | not)' > "$changed_files"
 
             config=$(cat .github/services-config.json)
 
@@ -278,7 +294,7 @@ fn detect_affected_services() -> Step<Run> {
             # A change to the services config previews the services whose entry
             # changed, or every service when anything outside `.services` changed
             # or the base config can't be read.
-            base_config=.github/outputs/base-services-config.json
+            base_config="$RUNNER_TEMP/base-services-config.json"
             config_changed=false
             if grep -qxF .github/services-config.json "$changed_files"; then
               if [[ -f "$base_config" ]] && \
@@ -350,6 +366,7 @@ fn detect_affected_services() -> Step<Run> {
               echo "Services to preview: ${services[*]}"
             fi
         "#})
+        .add_env(("CHANGED_FILES", CHANGED_FILES.outputs.files.read()))
         .id(DETECT.id())
 }
 

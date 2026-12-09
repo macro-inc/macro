@@ -21,7 +21,9 @@ use gh_workflow::expr::typed::{
     Bool, Expr, Flag, JobHandle, JobOutput, StepHandle, StepOutput, Str, always, cancelled, env,
     github, steps as steps_context,
 };
-use gh_workflow::{Container, Env, Event, Job, Port, Run, Step, Workflow, WorkflowCall};
+use gh_workflow::{
+    Container, Env, Event, Job, Port, Run, Step, Workflow, WorkflowCall, WorkflowCallSecret,
+};
 use xtask_paths::RuntimePath;
 
 use crate::workflows::actions::{DenolandSetupDeno, DornyPathsFilter};
@@ -127,7 +129,12 @@ const DOPPLER_BINS: StepHandle<DopplerBinsOutputs> = StepHandle::new(
 /// Build the workflow.
 pub fn code_check_cloud_storage() -> Workflow {
     Workflow::new("cloud storage code check")
-        .on(Event::default().workflow_call(WorkflowCall::default()))
+        .on(
+            Event::default().workflow_call(WorkflowCall::default().add_secret(
+                vars::DOPPLER_TOKEN.0,
+                WorkflowCallSecret::default().description("Token for Doppler config validation."),
+            )),
+        )
         .map(vars::with_global_env)
         .add_job(PATH_CHECK, path_check())
         .add_job(CHECK, check())

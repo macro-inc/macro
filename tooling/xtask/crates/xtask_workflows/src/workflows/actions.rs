@@ -3874,6 +3874,16 @@ impl CallTestMacrodUpdate {
         Self(CallJob::new("./.github/workflows/test_macrod_update.yml"))
     }
 
+    /// Passes the secret `AWS_ACCESS_KEY`: Access key ID for reading the private Nix cache..
+    pub fn secret_aws_access_key(self, value: impl ToString) -> Self {
+        Self(self.0.add_secret("AWS_ACCESS_KEY", value))
+    }
+
+    /// Passes the secret `AWS_SECRET_ACCESS_KEY`: Secret access key for reading the private Nix cache..
+    pub fn secret_aws_secret_access_key(self, value: impl ToString) -> Self {
+        Self(self.0.add_secret("AWS_SECRET_ACCESS_KEY", value))
+    }
+
     /// Passes every secret the caller can read (`secrets: inherit`).
     pub fn inherit_secrets(self) -> Self {
         Self(self.0.inherit_secrets())
@@ -4170,6 +4180,11 @@ impl CallCodeCheckCloudStorage {
     /// A job calling the workflow, with its required inputs set.
     pub fn new() -> Self {
         Self(CallJob::new("./.github/workflows/code_check_cloud_storage.yml"))
+    }
+
+    /// Passes the secret `DOPPLER_TOKEN`: Token for Doppler config validation..
+    pub fn secret_doppler_token(self, value: impl ToString) -> Self {
+        Self(self.0.add_secret("DOPPLER_TOKEN", value))
     }
 
     /// Passes every secret the caller can read (`secrets: inherit`).
@@ -4967,6 +4982,11 @@ impl CallWebAppCheckMain {
     /// A job calling the workflow, with its required inputs set.
     pub fn new() -> Self {
         Self(CallJob::new("./.github/workflows/web-app-check-main.yml"))
+    }
+
+    /// Passes the secret `IOS_RELEASE_DOPPLER_TOKEN`: Token for the iOS App Store check..
+    pub fn secret_ios_release_doppler_token(self, value: impl ToString) -> Self {
+        Self(self.0.add_secret("IOS_RELEASE_DOPPLER_TOKEN", value))
     }
 
     /// Passes every secret the caller can read (`secrets: inherit`).

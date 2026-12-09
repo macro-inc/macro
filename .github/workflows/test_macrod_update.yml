@@ -2,7 +2,12 @@
 # Source: tooling/xtask/crates/xtask_workflows/src/workflows/test_macrod_update.rs
 name: Test macrod update
 on:
-  workflow_call: {}
+  workflow_call:
+    secrets:
+      AWS_ACCESS_KEY:
+        description: Access key ID for reading the private Nix cache.
+      AWS_SECRET_ACCESS_KEY:
+        description: Secret access key for reading the private Nix cache.
   workflow_dispatch: {}
 permissions:
   contents: read

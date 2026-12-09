@@ -1,2 +1,9 @@
-/crates/macro_db/macro_db_client/migrations/ @macro-inc/infra
+/.github/ @macro-inc/infra
+/tooling/xtask/ @macro-inc/infra
 /infra/ @macro-inc/infra
+/nix/ @macro-inc/infra
+/flake.nix @macro-inc/infra
+/flake.lock @macro-inc/infra
+/justfile @macro-inc/infra
+**/justfile @macro-inc/infra
+/crates/macro_db/macro_db_client/migrations/ @macro-inc/infra

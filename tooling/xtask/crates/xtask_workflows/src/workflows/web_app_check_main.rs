@@ -10,7 +10,9 @@ use gh_workflow::expr::typed::{
     Bool, Expr, Flag, JobHandle, JobOutput, Num, StepHandle, StepOutput, Str, always, cancelled,
     failure, github, matrix,
 };
-use gh_workflow::{Event, Job, Run, Step, Strategy, Use, Workflow, WorkflowCall, ZizmorRule};
+use gh_workflow::{
+    Event, Job, Run, Step, Strategy, Use, Workflow, WorkflowCall, WorkflowCallSecret, ZizmorRule,
+};
 
 use crate::workflows::actions::{
     ActionsCacheRestore, ActionsCacheSave, ActionsCheckout, DornyPathsFilter,
@@ -143,7 +145,12 @@ const CODEGEN: StepHandle<CodegenOutputs> = StepHandle::new(
 /// Build the workflow.
 pub fn web_app_check_main() -> Workflow {
     Workflow::new("Web App Pr Checks")
-        .on(Event::default().workflow_call(WorkflowCall::default()))
+        .on(
+            Event::default().workflow_call(WorkflowCall::default().add_secret(
+                vars::IOS_RELEASE_DOPPLER_TOKEN.0,
+                WorkflowCallSecret::default().description("Token for the iOS App Store check."),
+            )),
+        )
         .add_job(PATH_CHECK, path_check())
         .add_job(android_native_check::JOB, android_native_check())
         .add_job(TYPESCRIPT, typescript())

@@ -24,27 +24,28 @@ fn bootstrap_defers_preview_until_activation_without_hiding_paused_services() {
 
 /// Run the detect script against `changed` and return the services it picks.
 fn detect(changed: &[&str], config: &serde_json::Value) -> serde_json::Value {
-    detect_from(changed, config, None)
+    detect_from(changed, config, None, &[])
 }
 
-/// [`detect`], with the services config the base branch has, if it was read.
+/// Run detection with the base config and rename sources available to the job.
 fn detect_from(
     changed: &[&str],
     config: &serde_json::Value,
     base_config: Option<&serde_json::Value>,
+    rename_sources: &[&str],
 ) -> serde_json::Value {
     let dir = tempfile::tempdir().unwrap();
     let github = dir.path().join(".github");
-    std::fs::create_dir_all(github.join("outputs")).unwrap();
+    std::fs::create_dir(&github).unwrap();
     std::fs::write(
-        github.join("outputs/all_modified_files.json"),
-        serde_json::to_string(changed).unwrap(),
+        dir.path().join("rename-sources.json"),
+        serde_json::to_string(rename_sources).unwrap(),
     )
     .unwrap();
     std::fs::write(github.join("services-config.json"), config.to_string()).unwrap();
     if let Some(base) = base_config {
         std::fs::write(
-            github.join("outputs/base-services-config.json"),
+            dir.path().join("base-services-config.json"),
             base.to_string(),
         )
         .unwrap();
@@ -59,6 +60,8 @@ fn detect_from(
             &detect_affected_services().value.run.unwrap(),
         ])
         .current_dir(dir.path())
+        .env("RUNNER_TEMP", dir.path())
+        .env("CHANGED_FILES", serde_json::to_string(changed).unwrap())
         .env("GITHUB_OUTPUT", &output_path)
         .output()
         .unwrap();
@@ -140,11 +143,21 @@ fn previews_only_stacks_whose_infra_changed() {
 }
 
 #[test]
-fn changed_files_action_emits_json_list() {
-    let with = serde_json::to_string(&changed_files().value.with).expect("with serializes");
-    assert!(
-        with.contains(r#""json":"true""#) && with.contains(r#""escape_json":"false""#),
-        "{with}"
+fn previews_rename_destination_and_standalone_deletion() {
+    let config = serde_json::json!({"services": {
+        "source": {"stack_path": "infra/stacks/source/**"},
+        "destination": {"stack_path": "infra/stacks/destination/**"},
+        "deleted": {"stack_path": "infra/stacks/deleted/**"}
+    }});
+    let source = "infra/stacks/source/index.ts";
+    let files = [
+        source,
+        "infra/stacks/destination/index.ts",
+        "infra/stacks/deleted/index.ts",
+    ];
+    assert_eq!(
+        detect_from(&files, &config, None, &[source]),
+        serde_json::json!(["deleted", "destination"])
     );
 }
 
@@ -163,23 +176,23 @@ fn services_config_changes_preview_the_services_whose_entry_changed() {
     let mut one = base.clone();
     one["services"]["email-service"]["cpu"] = serde_json::json!(512);
     assert_eq!(
-        detect_from(&changed, &one, Some(&base)),
+        detect_from(&changed, &one, Some(&base), &[]),
         serde_json::json!(["email-service"])
     );
     let mut added = base.clone();
     added["services"]["new-service"] = serde_json::json!({"cpu": 256});
     assert_eq!(
-        detect_from(&changed, &added, Some(&base)),
+        detect_from(&changed, &added, Some(&base), &[]),
         serde_json::json!(["new-service"])
     );
     let mut shared = base.clone();
     shared["defaults"]["memory"] = serde_json::json!(1024);
     assert_eq!(
-        detect_from(&changed, &shared, Some(&base)),
+        detect_from(&changed, &shared, Some(&base), &[]),
         serde_json::json!(["email-service", "kafka-cluster"])
     );
     assert_eq!(
-        detect_from(&changed, &one, None),
+        detect_from(&changed, &one, None, &[]),
         serde_json::json!(["email-service", "kafka-cluster"])
     );
 }
@@ -232,12 +245,8 @@ fn previews_run_only_when_requested() {
 fn an_unreadable_services_config_fails_detection() {
     let dir = tempfile::tempdir().unwrap();
     let github = dir.path().join(".github");
-    std::fs::create_dir_all(github.join("outputs")).unwrap();
-    std::fs::write(
-        github.join("outputs/all_modified_files.json"),
-        r#"["infra/stacks/email-service/index.ts"]"#,
-    )
-    .unwrap();
+    std::fs::create_dir(&github).unwrap();
+    std::fs::write(dir.path().join("rename-sources.json"), "[]").unwrap();
     std::fs::write(github.join("services-config.json"), r#"{"services": {"#).unwrap();
     let output_path = dir.path().join("output");
     std::fs::write(&output_path, "").unwrap();
@@ -249,6 +258,11 @@ fn an_unreadable_services_config_fails_detection() {
             &detect_affected_services().value.run.unwrap(),
         ])
         .current_dir(dir.path())
+        .env("RUNNER_TEMP", dir.path())
+        .env(
+            "CHANGED_FILES",
+            r#"["infra/stacks/email-service/index.ts"]"#,
+        )
         .env("GITHUB_OUTPUT", &output_path)
         .output()
         .unwrap();
