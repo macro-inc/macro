@@ -420,6 +420,56 @@ pub fn require_crm_scope(
     })))
 }
 
+/// `tree` with one top-level conjunct matching `scope`'s expanded participant
+/// tree removed, leaving caller predicates (including any identical caller
+/// domain or address predicate).
+pub fn without_crm_scope(
+    tree: Option<&Expr<EmailLiteral>>,
+    scope: &crate::ast::CrmScope,
+) -> Result<crate::ast::LiteralTree<EmailLiteral>, ExpandErr> {
+    let Some(tree) = tree else {
+        return Ok(None);
+    };
+    let (domains, addresses) = match scope {
+        crate::ast::CrmScope::Domains(domains) => (domains.clone(), Vec::new()),
+        crate::ast::CrmScope::Addresses(addresses) => (Vec::new(), addresses.clone()),
+    };
+    let Some((scope_tree, _)) = expand_crm_scope(domains, addresses)? else {
+        return Ok(Some(std::sync::Arc::new(tree.clone())));
+    };
+    let mut removed = false;
+    Ok(strip_one_conjunct(tree, &scope_tree, &mut removed).map(std::sync::Arc::new))
+}
+
+fn strip_one_conjunct(
+    tree: &Expr<EmailLiteral>,
+    needle: &Expr<EmailLiteral>,
+    removed: &mut bool,
+) -> Option<Expr<EmailLiteral>> {
+    if *removed {
+        return Some(tree.clone());
+    }
+    if same_scope_tree(tree, needle) {
+        *removed = true;
+        return None;
+    }
+    match tree {
+        Expr::And(left, right) => {
+            // CRM scope expansion (`crmScopedEmail`, `axum_router`, and
+            // `require_crm_scope`) appends the scope conjunct on the right, so
+            // visit `right` first and preserve any left-hand caller conjuncts.
+            let right_out = strip_one_conjunct(right, needle, removed);
+            let left_out = strip_one_conjunct(left, needle, removed);
+            match (left_out, right_out) {
+                (Some(l), Some(r)) => Some(Expr::and(l, r)),
+                (Some(only), None) | (None, Some(only)) => Some(only),
+                (None, None) => None,
+            }
+        }
+        _ => Some(tree.clone()),
+    }
+}
+
 /// Whether `needle` is `tree` or one of the operands of its top-level ANDs.
 fn has_conjunct(tree: &Expr<EmailLiteral>, needle: &Expr<EmailLiteral>) -> bool {
     same_scope_tree(tree, needle)
@@ -427,23 +477,108 @@ fn has_conjunct(tree: &Expr<EmailLiteral>, needle: &Expr<EmailLiteral>) -> bool 
             if has_conjunct(left, needle) || has_conjunct(right, needle))
 }
 
-/// Structural equality over the shapes [`expand_crm_scope`] builds: ORs of
-/// direction literals on a domain or a complete address.
-fn same_scope_tree(a: &Expr<EmailLiteral>, b: &Expr<EmailLiteral>) -> bool {
+fn collect_or_leaves<'a>(expr: &'a Expr<EmailLiteral>, out: &mut Vec<&'a EmailLiteral>) -> bool {
+    match expr {
+        Expr::Or(left, right) => collect_or_leaves(left, out) && collect_or_leaves(right, out),
+        Expr::Literal(lit) => {
+            out.push(lit);
+            true
+        }
+        Expr::And(_, _) | Expr::Not(_) => false,
+    }
+}
+
+fn same_scope_literal(a: &EmailLiteral, b: &EmailLiteral) -> bool {
     use EmailLiteral::{Bcc, Cc, Recipient, Sender};
     match (a, b) {
-        (Expr::Or(a1, a2), Expr::Or(b1, b2)) => same_scope_tree(a1, b1) && same_scope_tree(a2, b2),
-        (Expr::Literal(a), Expr::Literal(b)) => match (a, b) {
-            (Sender(a), Sender(b))
-            | (Cc(a), Cc(b))
-            | (Bcc(a), Bcc(b))
-            | (Recipient(a), Recipient(b)) => match (a, b) {
-                (Email::Domain(a), Email::Domain(b)) => a == b,
-                (Email::Complete(a), Email::Complete(b)) => a.0.as_ref() == b.0.as_ref(),
-                _ => false,
-            },
+        (Sender(a), Sender(b))
+        | (Cc(a), Cc(b))
+        | (Bcc(a), Bcc(b))
+        | (Recipient(a), Recipient(b)) => match (a, b) {
+            (Email::Domain(a), Email::Domain(b)) => a == b,
+            (Email::Complete(a), Email::Complete(b)) => a.0.as_ref() == b.0.as_ref(),
             _ => false,
         },
         _ => false,
     }
+}
+
+/// Equality over the shapes [`expand_crm_scope`] builds: ORs of direction
+/// literals on a domain or a complete address, invariant to OR re-association
+/// when deep trees are balanced for transport.
+fn same_scope_tree(a: &Expr<EmailLiteral>, b: &Expr<EmailLiteral>) -> bool {
+    let (mut a_leaves, mut b_leaves) = (Vec::new(), Vec::new());
+    collect_or_leaves(a, &mut a_leaves)
+        && collect_or_leaves(b, &mut b_leaves)
+        && a_leaves.len() == b_leaves.len()
+        && a_leaves
+            .into_iter()
+            .zip(b_leaves)
+            .all(|(x, y)| same_scope_literal(x, y))
+}
+
+/// Top-level `ThreadId` disjunctions that pin a query to an explicit id set,
+/// paired with the remaining filter expression after stripping those conjuncts.
+///
+/// Preserves every deduplicated non-nil thread id so SQL orders all candidate
+/// rows by `(effective_ts, id)` without silently dropping older or lower UUIDs
+/// whose latest message may be the newest match.
+pub fn extract_wanted_thread_ids(
+    ast: &Expr<EmailLiteral>,
+) -> Option<(Vec<Uuid>, Option<Expr<EmailLiteral>>)> {
+    fn collect_disjunction(expr: &Expr<EmailLiteral>) -> Option<Vec<Uuid>> {
+        let mut stack = vec![expr];
+        let mut ids = Vec::new();
+        while let Some(node) = stack.pop() {
+            match node {
+                Expr::Literal(EmailLiteral::ThreadId(id)) => {
+                    if !id.is_nil() {
+                        ids.push(*id);
+                    }
+                }
+                Expr::Or(left, right) => {
+                    stack.push(right);
+                    stack.push(left);
+                }
+                _ => return None,
+            }
+        }
+        let mut seen = std::collections::HashSet::with_capacity(ids.len());
+        let deduped: Vec<Uuid> = ids.into_iter().filter(|id| seen.insert(*id)).collect();
+        Some(deduped)
+    }
+
+    fn split(expr: &Expr<EmailLiteral>) -> (Option<Vec<Uuid>>, Option<Expr<EmailLiteral>>) {
+        if let Some(ids) = collect_disjunction(expr) {
+            return (Some(ids), None);
+        }
+        if let Expr::And(left, right) = expr {
+            let (left_ids, left_rest) = split(left);
+            let (right_ids, right_rest) = split(right);
+            let ids = match (left_ids, right_ids) {
+                (Some(left_ids), Some(right_ids)) => {
+                    let right_set: std::collections::HashSet<Uuid> =
+                        right_ids.into_iter().collect();
+                    Some(
+                        left_ids
+                            .into_iter()
+                            .filter(|id| right_set.contains(id))
+                            .collect(),
+                    )
+                }
+                (Some(ids), None) | (None, Some(ids)) => Some(ids),
+                (None, None) => None,
+            };
+            let rest = match (left_rest, right_rest) {
+                (Some(l), Some(r)) => Some(Expr::and(l, r)),
+                (Some(r), None) | (None, Some(r)) => Some(r),
+                (None, None) => None,
+            };
+            return (ids, rest);
+        }
+        (None, Some(expr.clone()))
+    }
+
+    let (ids, rest) = split(ast);
+    ids.map(|ids| (ids, rest))
 }

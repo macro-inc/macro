@@ -223,15 +223,36 @@ fn row_edges(rows: &[Uuid]) -> Vec<CrmPropertyEdge> {
     edges
 }
 
+const ALL_SOUP_TYPES: &[EntityType] = &[
+    EntityType::Document,
+    EntityType::Task,
+    EntityType::Chat,
+    EntityType::Project,
+    EntityType::Initiative,
+    EntityType::DatabaseRow,
+    EntityType::CalendarEvent,
+    EntityType::Thread,
+    EntityType::CallRecord,
+    EntityType::Channel,
+    EntityType::Company,
+    EntityType::Contact,
+];
+
 async fn sorted_edges(
     pool: &PgPool,
     companies: &[Uuid],
     contacts: &[Uuid],
     custom_task_properties: bool,
 ) -> Vec<CrmPropertyEdge> {
-    let mut edges = property_edges(pool, companies, contacts, custom_task_properties)
-        .await
-        .unwrap();
+    let mut edges = property_edges(
+        pool,
+        companies,
+        contacts,
+        ALL_SOUP_TYPES,
+        custom_task_properties,
+    )
+    .await
+    .unwrap();
     edges.sort_by(|a, b| a.entity_id.cmp(&b.entity_id));
     edges
 }
@@ -263,7 +284,7 @@ async fn matches_companies_and_contacts_once(pool: PgPool) {
     .await;
     link(&pool, "doc-other", "DOCUMENT", contacts, &[OTHER]).await;
 
-    let mut edges = property_edges(&pool, &[COMPANY], &[CONTACT], false)
+    let mut edges = property_edges(&pool, &[COMPANY], &[CONTACT], ALL_SOUP_TYPES, false)
         .await
         .unwrap();
     edges.sort_by(|a, b| a.entity_id.cmp(&b.entity_id));
@@ -284,18 +305,78 @@ async fn matches_companies_and_contacts_once(pool: PgPool) {
             },
         ]
     );
+    // Filtering by entity_types restricts results to the requested kind.
+    assert_eq!(
+        property_edges(
+            &pool,
+            &[COMPANY],
+            &[CONTACT],
+            &[EntityType::CallRecord],
+            true
+        )
+        .await
+        .unwrap(),
+        vec![CrmPropertyEdge {
+            entity_type: EntityType::CallRecord,
+            entity_id: "call-contact".into()
+        }]
+    );
     assert!(
-        property_edges(&pool, &[], &[], true)
+        property_edges(&pool, &[COMPANY], &[CONTACT], &[], true)
             .await
             .unwrap()
             .is_empty()
     );
-    assert_eq!(
-        property_edges(&pool, &[], &[CONTACT], false)
+    assert!(
+        property_edges(&pool, &[], &[], ALL_SOUP_TYPES, true)
             .await
             .unwrap()
-            .len(),
-        2
+            .is_empty()
+    );
+    // Multi-chunk jsonpath batching (>64 contacts) matches across chunk boundaries
+    // and ignores non-EntityReference string arrays holding the same uuid text.
+    let many_contacts: Vec<Uuid> = (0..150).map(|n| Uuid::from_u128(0xd0_0000 + n)).collect();
+    link(
+        &pool,
+        "thread-first-chunk",
+        "THREAD",
+        contacts,
+        &[many_contacts[0]],
+    )
+    .await;
+    link(
+        &pool,
+        "thread-third-chunk",
+        "THREAD",
+        contacts,
+        &[many_contacts[149]],
+    )
+    .await;
+    property_value(
+        &pool,
+        "thread-select-option",
+        "THREAD",
+        contacts,
+        json!({ "type": "SelectOption", "value": [many_contacts[0].to_string()] }),
+    )
+    .await;
+    let mut chunked_edges =
+        property_edges(&pool, &[], &many_contacts, &[EntityType::Thread], false)
+            .await
+            .unwrap();
+    chunked_edges.sort_by(|a, b| a.entity_id.cmp(&b.entity_id));
+    assert_eq!(
+        chunked_edges,
+        vec![
+            CrmPropertyEdge {
+                entity_type: EntityType::Thread,
+                entity_id: "thread-first-chunk".into(),
+            },
+            CrmPropertyEdge {
+                entity_type: EntityType::Thread,
+                entity_id: "thread-third-chunk".into(),
+            },
+        ]
     );
 }
 

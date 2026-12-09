@@ -12,7 +12,7 @@ export const CRM_RECORD_PROPERTY_ORDER: readonly string[] = [
 
 /**
  * The Companies and Contacts rows in the Properties panel of an item that
- * links to CRM records (a task, a project).
+ * links to CRM records (a task, a project, an email thread).
  */
 export type CrmRecordRows = {
   /** Their empty rows, for people who can use CRM. */
@@ -24,12 +24,51 @@ export type CrmRecordRows = {
   hiddenDefinitionIds: Accessor<readonly string[]>;
 };
 
-export function useCrmRecordRows(): CrmRecordRows {
-  const canUseCrm = useCanUseCrm();
+export function createCrmRecordRows(
+  canUseCrm: Accessor<boolean>
+): CrmRecordRows {
   return {
     defaults: () => (canUseCrm() ? buildCrmRecordDefaultProperties() : []),
     hiddenDefinitionIds: () => (canUseCrm() ? [] : CRM_RECORD_PROPERTY_ORDER),
   };
+}
+
+export function useCrmRecordRows(): CrmRecordRows {
+  return createCrmRecordRows(useCanUseCrm());
+}
+
+/**
+ * Spread onto the Properties panel of an item whose default rows are Companies
+ * and Contacts (an email thread): shows their empty rows at the top for people
+ * who can use CRM, leaves them out for everyone else, and keeps them out of Add
+ * property.
+ */
+export type CrmRecordPanelRows = {
+  defaultProperties: Accessor<Property[]>;
+  readonly hidePropertyDefinitionIds: readonly string[];
+  addPropertyHiddenDefinitionIds: Accessor<string[]>;
+  pinnedPropertyDefinitionOrder: readonly string[];
+};
+
+export function createCrmRecordPanelRows(
+  canUseCrm: Accessor<boolean>
+): CrmRecordPanelRows {
+  const rows = createCrmRecordRows(canUseCrm);
+  return {
+    defaultProperties: rows.defaults,
+    get hidePropertyDefinitionIds() {
+      return rows.hiddenDefinitionIds();
+    },
+    addPropertyHiddenDefinitionIds: () => [
+      ...rows.defaults().map((property) => property.propertyDefinitionId),
+      ...rows.hiddenDefinitionIds(),
+    ],
+    pinnedPropertyDefinitionOrder: CRM_RECORD_PROPERTY_ORDER,
+  };
+}
+
+export function useCrmRecordPanelRows(): CrmRecordPanelRows {
+  return createCrmRecordPanelRows(useCanUseCrm());
 }
 
 /**

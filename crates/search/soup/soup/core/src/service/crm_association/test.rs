@@ -722,3 +722,23 @@ fn company_ids_all_nil_follows_the_id_list() {
     }
     assert!(!company_ids_all_nil(None));
 }
+
+#[test]
+fn crm_scoped_email_is_left_unconstrained_on_team_email_tree() {
+    let (scope_tree, scope) =
+        item_filters::ast::email::expand_crm_scope(vec!["acme.example.com".into()], Vec::new())
+            .unwrap()
+            .unwrap();
+    let expected_tree = Arc::new(scope_tree);
+    let ast = resolved(AssociatedEntities::default()).apply(EntityFilterAst {
+        crm_association: Some(CrmAssociation::Company(COMPANY)),
+        email_filter: item_filters::ast::EmailFilterAst {
+            tree: Some(expected_tree.clone()),
+            crm_scope: Some(scope.clone()),
+        },
+        ..EntityFilterAst::default()
+    });
+    assert_eq!(ast.crm_association, None);
+    assert_eq!(ast.email_filter.crm_scope, Some(scope));
+    assert_eq!(json(&ast.email_filter.tree), json(&Some(expected_tree)));
+}

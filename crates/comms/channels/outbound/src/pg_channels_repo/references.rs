@@ -24,23 +24,40 @@ impl PgChannelsRepo {
             .unzip();
         // Message sources resolve to their live message so deleted messages
         // stop matching; the CASE keeps document ids out of the uuid cast.
+        // Every target probes its mention and attachment indexes behind an
+        // `OFFSET 0` fence so stale statistics cannot scan `comms_entity_mentions`
+        // or `comms_attachments`.
+        let mut transaction = self.pool.begin().await?;
+        sqlx::query!("SET LOCAL statement_timeout = '15s'")
+            .execute(&mut *transaction)
+            .await?;
         let rows = sqlx::query!(
             r#"
-            WITH targets AS (
+            WITH targets AS MATERIALIZED (
                 SELECT * FROM UNNEST($1::text[], $2::text[]) AS t(entity_type, entity_id)
             ),
-            edges AS (
-                SELECT em.source_entity_type::text AS source_type,
-                       em.source_entity_id AS source_id
-                FROM comms_entity_mentions em
-                JOIN targets t
-                    ON em.entity_type = t.entity_type AND em.entity_id = t.entity_id
-                WHERE em.source_entity_type IN ('document', 'message')
+            edges AS MATERIALIZED (
+                SELECT em.source_type, em.source_id
+                FROM targets t
+                CROSS JOIN LATERAL (
+                    SELECT em.source_entity_type::text AS source_type,
+                           em.source_entity_id AS source_id
+                    FROM comms_entity_mentions em
+                    WHERE em.entity_type = t.entity_type
+                      AND em.entity_id = t.entity_id
+                      AND em.source_entity_type IN ('document', 'message')
+                    OFFSET 0
+                ) AS em
                 UNION
                 SELECT 'message', a.message_id::text
-                FROM comms_attachments a
-                JOIN targets t
-                    ON a.entity_type = t.entity_type AND a.entity_id = t.entity_id
+                FROM targets t
+                CROSS JOIN LATERAL (
+                    SELECT a.message_id
+                    FROM comms_attachments a
+                    WHERE a.entity_type = t.entity_type
+                      AND a.entity_id = t.entity_id
+                    OFFSET 0
+                ) AS a
             )
             SELECT
                 e.source_type AS "source_type!",
@@ -50,16 +67,22 @@ impl PgChannelsRepo {
                 m.parent_entity_type AS "parent_entity_type?",
                 m.parent_entity_id AS "parent_entity_id?"
             FROM edges e
-            LEFT JOIN comms_messages m
-                ON m.id = CASE WHEN e.source_type = 'message' THEN e.source_id::uuid END
-               AND m.deleted_at IS NULL
+            LEFT JOIN LATERAL (
+                SELECT m.id, m.thread_id, m.parent_entity_type, m.parent_entity_id
+                FROM comms_messages m
+                WHERE e.source_type = 'message'
+                  AND m.id = (CASE WHEN e.source_type = 'message' THEN e.source_id END)::uuid
+                  AND m.deleted_at IS NULL
+                OFFSET 0
+            ) AS m ON TRUE
             WHERE e.source_type = 'document' OR m.id IS NOT NULL
             "#,
             &entity_types,
             &entity_ids,
         )
-        .fetch_all(&self.pool)
+        .fetch_all(&mut *transaction)
         .await?;
+        transaction.commit().await?;
 
         let mut seen = HashSet::new();
         let mut sources = Vec::with_capacity(rows.len());

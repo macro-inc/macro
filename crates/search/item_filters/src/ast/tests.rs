@@ -2356,3 +2356,143 @@ fn initiative_due_bounds_take_the_viewer_zone_and_serialize_as_the_bare_instant(
         InitiativeLiteral::DueBefore(DueBound { at: read, whole_days_in: None }) if read == at
     );
 }
+
+#[test]
+fn crm_scope_helpers_recognize_and_strip_balanced_or_trees() {
+    use crate::ast::email::{EmailLiteral, expand_crm_scope, require_crm_scope, without_crm_scope};
+
+    fn collect_or_leaves(expr: &Expr<EmailLiteral>, out: &mut Vec<Expr<EmailLiteral>>) {
+        match expr {
+            Expr::Or(left, right) => {
+                collect_or_leaves(left, out);
+                collect_or_leaves(right, out);
+            }
+            other => out.push(other.clone()),
+        }
+    }
+
+    fn join_balanced_or(leaves: &[Expr<EmailLiteral>]) -> Expr<EmailLiteral> {
+        if leaves.len() == 1 {
+            return leaves[0].clone();
+        }
+        let middle = leaves.len().div_ceil(2);
+        Expr::or(
+            join_balanced_or(&leaves[..middle]),
+            join_balanced_or(&leaves[middle..]),
+        )
+    }
+
+    let addresses: Vec<String> = (0..50)
+        .map(|index| format!("contact-{index}@example.com"))
+        .collect();
+    let (scope_tree, scope) = expand_crm_scope(Vec::new(), addresses).unwrap().unwrap();
+    let mut leaves = Vec::new();
+    collect_or_leaves(&scope_tree, &mut leaves);
+    let balanced_scope_tree = join_balanced_or(&leaves);
+
+    // `require_crm_scope` recognizes the balanced OR tree instead of ANDing a duplicate copy.
+    let balanced_arc = Arc::new(balanced_scope_tree.clone());
+    let checked = require_crm_scope(Some(balanced_arc.clone()), &scope)
+        .unwrap()
+        .unwrap();
+    assert!(Arc::ptr_eq(&checked, &balanced_arc));
+
+    // `without_crm_scope` strips both left-nested and balanced scope trees, leaving caller terms.
+    assert!(
+        without_crm_scope(Some(&scope_tree), &scope)
+            .unwrap()
+            .is_none()
+    );
+    assert!(
+        without_crm_scope(Some(&balanced_scope_tree), &scope)
+            .unwrap()
+            .is_none()
+    );
+
+    let owner = Uuid::from_u128(0x11);
+    let caller = Expr::and(
+        Expr::val(EmailLiteral::Importance(true)),
+        Expr::val(EmailLiteral::Owner(owner)),
+    );
+    let combined = Expr::and(caller.clone(), balanced_scope_tree);
+    let stripped = without_crm_scope(Some(&combined), &scope).unwrap().unwrap();
+    assert_eq!(
+        serde_json::to_value(stripped.as_ref()).unwrap(),
+        serde_json::to_value(&caller).unwrap()
+    );
+
+    // Non-scope predicates such as nil-thread exclusions remain untouched.
+    let excluded = Expr::val(EmailLiteral::ThreadId(Uuid::nil()));
+    let kept = without_crm_scope(Some(&excluded), &scope).unwrap().unwrap();
+    assert_eq!(
+        serde_json::to_value(kept.as_ref()).unwrap(),
+        serde_json::to_value(&excluded).unwrap()
+    );
+}
+
+#[test]
+fn without_crm_scope_removes_only_one_scope_conjunct_preserving_identical_caller_predicate() {
+    use crate::ast::email::{EmailLiteral, expand_crm_scope, without_crm_scope};
+
+    let (scope_tree, scope) = expand_crm_scope(vec!["acme.example.com".to_string()], Vec::new())
+        .unwrap()
+        .unwrap();
+
+    // Caller supplies an identical domain predicate alongside the CRM scope tree.
+    let caller_plus_scope = Expr::and(scope_tree.clone(), scope_tree.clone());
+    let stripped = without_crm_scope(Some(&caller_plus_scope), &scope)
+        .unwrap()
+        .expect("caller's own identical domain predicate must survive");
+    assert_eq!(
+        serde_json::to_value(stripped.as_ref()).unwrap(),
+        serde_json::to_value(&scope_tree).unwrap()
+    );
+
+    // Nested caller tree `(Importance(true) AND caller_domain_tree) AND crm_scope_tree`.
+    let nested_caller = Expr::and(
+        Expr::val(EmailLiteral::Importance(true)),
+        scope_tree.clone(),
+    );
+    let nested_plus_scope = Expr::and(nested_caller.clone(), scope_tree);
+    let nested_stripped = without_crm_scope(Some(&nested_plus_scope), &scope)
+        .unwrap()
+        .expect("nested caller tree with identical domain predicate must survive");
+    assert_eq!(
+        serde_json::to_value(nested_stripped.as_ref()).unwrap(),
+        serde_json::to_value(&nested_caller).unwrap()
+    );
+}
+
+#[test]
+fn extract_wanted_thread_ids_preserves_every_id_above_ten_thousand_including_lowest_uuid() {
+    use crate::ast::email::{EmailLiteral, extract_wanted_thread_ids};
+
+    fn balanced_ids(ids: &[Uuid]) -> Expr<EmailLiteral> {
+        match ids {
+            [only] => Expr::Literal(EmailLiteral::ThreadId(*only)),
+            _ => {
+                let (left, right) = ids.split_at(ids.len() / 2);
+                Expr::or(balanced_ids(left), balanced_ids(right))
+            }
+        }
+    }
+
+    let ids: Vec<Uuid> = (1..=10_005).map(Uuid::from_u128).collect();
+    let expr = Expr::and(
+        balanced_ids(&ids),
+        Expr::val(EmailLiteral::Shared(crate::SharedEmailFilter::Include)),
+    );
+    let (extracted, rest) =
+        extract_wanted_thread_ids(&expr).expect("extracts top-level ThreadId set");
+
+    assert_eq!(
+        extracted.len(),
+        10_005,
+        "must not silently drop thread ids when a record has > 10,000 linked threads"
+    );
+    assert!(
+        extracted.contains(&Uuid::from_u128(1)),
+        "lowest UUID (which may be the newest thread by timestamp) must not be dropped"
+    );
+    assert!(rest.is_some());
+}

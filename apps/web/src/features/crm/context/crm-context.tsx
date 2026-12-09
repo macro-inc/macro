@@ -29,7 +29,12 @@ import type { MergeCommands, MergeRecordType } from '../core/merge';
 import type { CrmActivityTab } from '../core/navigation';
 import type { Pipeline } from '../core/pipeline';
 import type { PipelineEntryRecord } from '../core/pipeline-entry';
-import type { CrmRecordScope, CrmTaskRecord } from '../core/record';
+import type {
+  CompanyRecordScope,
+  ContactRecordScope,
+  CrmRecordScope,
+  CrmTaskRecord,
+} from '../core/record';
 import type {
   CompanyContactsFilter,
   CompanyContactsSource,
@@ -148,13 +153,13 @@ export type CrmContext = {
   feedback: { success(message: string): void; failure(message: string): void };
   /** `pageSize` threads a page; a preview asks for only what it shows. */
   createCompanyEmails(
-    domains: Accessor<string[]>,
+    record: Accessor<CompanyRecordScope | undefined>,
     scope: Accessor<CrmEmailScope>,
     signal: Accessor<CrmEmailSignal>,
     pageSize?: number
   ): ItemListSource;
   createContactEmails(
-    emails: Accessor<string[]>,
+    record: Accessor<ContactRecordScope | undefined>,
     scope: Accessor<CrmEmailScope>,
     signal: Accessor<CrmEmailSignal>,
     pageSize?: number

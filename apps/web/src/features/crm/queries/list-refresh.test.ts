@@ -18,7 +18,11 @@ import {
 const ID = '00000000-0000-4000-8000-0000000000c1';
 const DOMAINS = ['example.com', 'example.org', 'sub.example.com'];
 
-const STATE = { view: 'team', signalView: 'all', primaryLinkId: undefined };
+const STATE = {
+  view: 'team' as const,
+  signalView: 'all' as const,
+  primaryLinkId: undefined,
+};
 
 const COMPANY = { type: 'company' as const, id: ID, domains: DOMAINS };
 const CONTACT = { type: 'contact' as const, id: ID, emails: ['a@example.com'] };
@@ -31,7 +35,7 @@ const BUILT: [string, SoupInitialInput, boolean, boolean, boolean, boolean][] =
   [
     [
       'company emails',
-      companyEmailsSoupInput(DOMAINS, STATE as never),
+      companyEmailsSoupInput(COMPANY, STATE),
       false,
       false,
       true,
@@ -39,7 +43,7 @@ const BUILT: [string, SoupInitialInput, boolean, boolean, boolean, boolean][] =
     ],
     [
       'company emails, Me and Signal',
-      companyEmailsSoupInput(DOMAINS, {
+      companyEmailsSoupInput(COMPANY, {
         view: 'me',
         signalView: 'signal',
         primaryLinkId: ID,
@@ -50,12 +54,28 @@ const BUILT: [string, SoupInitialInput, boolean, boolean, boolean, boolean][] =
       true,
     ],
     [
+      'company emails, no domains (property-linked only)',
+      companyEmailsSoupInput({ type: 'company', id: ID, domains: [] }, STATE),
+      false,
+      false,
+      true,
+      false,
+    ],
+    [
       'contact emails',
-      contactEmailsSoupInput(['a@example.com'], STATE as never),
+      contactEmailsSoupInput(CONTACT, STATE),
       false,
       false,
       true,
       true,
+    ],
+    [
+      'contact emails, no addresses (property-linked only)',
+      contactEmailsSoupInput({ type: 'contact', id: ID, emails: [] }, STATE),
+      false,
+      false,
+      true,
+      false,
     ],
     ...(['tasks', 'notes', 'calls', 'email'] as const).map(
       (tab): (typeof BUILT)[number] => [
@@ -107,11 +127,10 @@ describe('CRM list readers over GraphQL input', () => {
     }
   );
 
-  it("read the builders' empty-scope inputs as no scope", () => {
-    const state = STATE as never;
+  it("read the builders' disabled inputs as no scope", () => {
     for (const graphql of [
-      { initial: companyEmailsSoupInput([], state) },
-      { initial: contactEmailsSoupInput([], state) },
+      { initial: companyEmailsSoupInput(undefined, STATE) },
+      { initial: contactEmailsSoupInput(undefined, STATE) },
     ]) {
       expect(inputReadsContributionEmail(graphql)).toBe(false);
       expect(inputReadsCrmEmail(graphql)).toBe(false);

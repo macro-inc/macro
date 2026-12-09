@@ -24,9 +24,9 @@ use item_filters::ast::{crm_association::CrmAssociation as Record, document::Doc
 use properties_types::EntityType as PropertyEntityType;
 
 const USER: &str = "macro|test@example.com";
-const COMPANY: Uuid = Uuid::from_u128(0xc0);
-const CONTACT: Uuid = Uuid::from_u128(0xc1);
-const SIBLING_CONTACT: Uuid = Uuid::from_u128(0xc2);
+pub(super) const COMPANY: Uuid = Uuid::from_u128(0xc0);
+pub(super) const CONTACT: Uuid = Uuid::from_u128(0xc1);
+pub(super) const SIBLING_CONTACT: Uuid = Uuid::from_u128(0xc2);
 const CHANNEL: Uuid = Uuid::from_u128(0xc4a);
 
 /// Resolves the company to its two contacts; any other record is not visible.
@@ -34,7 +34,7 @@ const CHANNEL: Uuid = Uuid::from_u128(0xc4a);
 /// per item kind ([`ACTIVITY_EDGES`]); its calls are recorded, and the access
 /// each edges read was given.
 #[derive(Clone, Default)]
-struct FakeCrm {
+pub(super) struct FakeCrm {
     activity_calls: Arc<Mutex<Vec<ActivityCall>>>,
     edge_access: Arc<Mutex<Vec<Option<EdgeAccess>>>>,
     /// Every company listing returns these, and records its order, cursor, and hidden filter.
@@ -518,8 +518,8 @@ impl CrmService for FakeCrm {
 /// contact, a channel reply mentioning the contact, and a document
 /// mentioning the company.
 #[derive(Clone, Default)]
-struct ReferencingComms {
-    targets: Arc<Mutex<Vec<Vec<ReferenceTarget>>>>,
+pub(super) struct ReferencingComms {
+    pub(super) targets: Arc<Mutex<Vec<Vec<ReferenceTarget>>>>,
     thread_filters: Arc<Mutex<Vec<String>>>,
 }
 
@@ -637,9 +637,11 @@ async fn company_scope_matches_properties_and_references_of_its_contacts() {
     let comms = ReferencingComms::default();
     let mut repo = MockSoupRepo::new();
     repo.expect_crm_property_edges().times(1).returning(
-        |companies, contacts, custom_task_properties| {
+        |companies, contacts, entity_types, custom_task_properties| {
             assert_eq!(companies, [COMPANY]);
             assert_eq!(contacts, [CONTACT, SIBLING_CONTACT]);
+            assert!(entity_types.contains(&PropertyEntityType::Document));
+            assert!(entity_types.contains(&PropertyEntityType::Task));
             assert!(custom_task_properties);
             // A contact-only task: Contacts property without Companies.
             Box::pin(async {
@@ -713,9 +715,10 @@ async fn contact_scope_excludes_company_only_and_sibling_items() {
     let comms = ReferencingComms::default();
     let mut repo = MockSoupRepo::new();
     repo.expect_crm_property_edges().times(1).returning(
-        |companies, contacts, custom_task_properties| {
+        |companies, contacts, entity_types, custom_task_properties| {
             assert!(companies.is_empty());
             assert_eq!(contacts, [CONTACT]);
+            assert!(entity_types.contains(&PropertyEntityType::Task));
             assert!(custom_task_properties);
             Box::pin(async { Ok(Vec::new()) })
         },
@@ -933,8 +936,16 @@ async fn activity_with_database_rows_takes_the_record_path() {
     let crm = FakeCrm::default();
     let mut repo = MockSoupRepo::new();
     repo.expect_crm_property_edges().times(1).returning(
-        |companies, contacts, custom_task_properties| {
+        |companies, contacts, entity_types, custom_task_properties| {
             assert!(companies.is_empty() && contacts.is_empty());
+            assert_eq!(
+                entity_types,
+                [
+                    PropertyEntityType::Document,
+                    PropertyEntityType::Task,
+                    PropertyEntityType::DatabaseRow,
+                ]
+            );
             // The activity scope matches the built-in properties only.
             assert!(!custom_task_properties);
             Box::pin(async { Ok(Vec::new()) })

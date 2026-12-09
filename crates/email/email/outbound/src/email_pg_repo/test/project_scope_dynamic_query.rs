@@ -360,3 +360,96 @@ async fn multi_project_filter_widens_every_accessible_project(
 
     Ok(())
 }
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(
+        path = "../../../../fixtures",
+        scripts("email_dynamic_query", "email_shared_threads", "email_project_scope")
+    )
+)]
+async fn thread_id_whitelist_returns_only_owned_and_shared_threads_without_leaking_private(
+    pool: Pool<Postgres>,
+) -> anyhow::Result<()> {
+    let own = Uuid::parse_str(OWN_IN_SHARED)?;
+    let shared = Uuid::parse_str(USER2_DIRECT_SHARE)?;
+    let private = Uuid::parse_str(USER2_IN_PRIVATE)?;
+    let whitelist = Expr::or(
+        Expr::Literal(EmailLiteral::ThreadId(own)),
+        Expr::or(
+            Expr::Literal(EmailLiteral::ThreadId(shared)),
+            Expr::Literal(EmailLiteral::ThreadId(private)),
+        ),
+    );
+
+    // Shared::Include returns viewer's own thread + explicitly shared thread,
+    // never user2's unshared private thread.
+    let include_ids = run_query(
+        &pool,
+        PreviewViewStandardLabel::All,
+        Arc::new(Expr::and(
+            whitelist.clone(),
+            Expr::Literal(EmailLiteral::Shared(
+                item_filters::SharedEmailFilter::Include,
+            )),
+        )),
+        USER1,
+    )
+    .await?;
+    assert_eq!(
+        include_ids,
+        vec![OWN_IN_SHARED.to_string(), USER2_DIRECT_SHARE.to_string()],
+    );
+
+    // Owner(user1_link) ("Me" view) restricts the whitelist to owned threads.
+    let me_ids = run_query(
+        &pool,
+        PreviewViewStandardLabel::All,
+        Arc::new(Expr::and(
+            whitelist.clone(),
+            Expr::and(
+                Expr::Literal(EmailLiteral::Shared(
+                    item_filters::SharedEmailFilter::Include,
+                )),
+                Expr::Literal(EmailLiteral::Owner(user1_link())),
+            ),
+        )),
+        USER1,
+    )
+    .await?;
+    assert_eq!(me_ids, vec![OWN_IN_SHARED.to_string()]);
+
+    // Shared::Only with no connected mailbox (`link_ids = []`) still returns
+    // the explicitly shared thread and blocks the private thread.
+    let no_mailbox_rows = dynamic::dynamic_email_thread_cursor(
+        &pool,
+        &[],
+        50,
+        &PreviewView::StandardLabel(PreviewViewStandardLabel::All),
+        Query::new(
+            None,
+            SimpleSortMethod::UpdatedAt,
+            Arc::new(Expr::and(
+                whitelist,
+                Expr::Literal(EmailLiteral::Shared(item_filters::SharedEmailFilter::Only)),
+            )),
+        ),
+        USER1,
+        None,
+    )
+    .await?;
+    let no_mailbox_ids: Vec<String> = no_mailbox_rows.iter().map(|r| r.id.to_string()).collect();
+    assert_eq!(no_mailbox_ids, vec![USER2_DIRECT_SHARE.to_string()]);
+
+    // Nil ThreadId short-circuits cleanly to an empty result.
+    let nil_ids = run_query(
+        &pool,
+        PreviewViewStandardLabel::All,
+        Arc::new(Expr::Literal(EmailLiteral::ThreadId(Uuid::nil()))),
+        USER1,
+    )
+    .await?;
+    assert!(nil_ids.is_empty());
+
+    Ok(())
+}

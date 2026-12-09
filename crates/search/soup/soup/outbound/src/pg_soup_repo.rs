@@ -385,12 +385,14 @@ impl SoupRepo for PgSoupRepo {
         &self,
         company_ids: &'a [uuid::Uuid],
         contact_ids: &'a [uuid::Uuid],
+        entity_types: &'a [properties_types::EntityType],
         custom_task_properties: bool,
     ) -> Result<Vec<CrmPropertyEdge>, Self::Err> {
         crm_association::property_edges(
             &self.pool.0,
             company_ids,
             contact_ids,
+            entity_types,
             custom_task_properties,
         )
         .await

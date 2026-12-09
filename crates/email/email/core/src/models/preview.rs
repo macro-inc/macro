@@ -129,6 +129,18 @@ pub struct EnrichedEmailThreadPreview {
     pub participants: Vec<Contact>,
 }
 
+impl EnrichedEmailThreadPreview {
+    pub fn plain(thread: EmailThreadPreview) -> Self {
+        Self {
+            thread,
+            attachments: Vec::new(),
+            labels: Vec::new(),
+            frecency_score: None,
+            participants: Vec::new(),
+        }
+    }
+}
+
 impl Identify for EnrichedEmailThreadPreview {
     type Id = Uuid;
 

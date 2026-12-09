@@ -1,4 +1,5 @@
 import { EntityActivitySectionConditional } from '@app/features/activity/views/entity-activity-section';
+import { useCrmRecordPanelRows } from '@app/features/crm/crm-record-properties';
 import { useEmailThreadState } from '@app/features/email-thread/context/email-thread-state-context';
 import {
   EntityPropertiesSection,
@@ -22,6 +23,7 @@ interface EmailSidePanelSectionsProps {
 export function EmailSidePanelSections(props: EmailSidePanelSectionsProps) {
   const emailCtx = useEmailThreadState();
   const canEdit = () => emailCtx.permissions().isOwner;
+  const crmRecordRows = useCrmRecordPanelRows();
 
   return (
     <>
@@ -46,6 +48,7 @@ export function EmailSidePanelSections(props: EmailSidePanelSectionsProps) {
             propertyFilter={(property) => property.isMetadata !== true}
             showTags={false}
             renderSection={renderSection}
+            {...crmRecordRows}
           />
         )}
       />

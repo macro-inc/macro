@@ -270,8 +270,11 @@ editor stops that so Tab reaches each action. Only committed responses update co
 and company eligibility included), both company lists, address lookups and
 normalized contact fields, with session and stale-response fences. A lookup
 keeps naming the contact only while the contact holds the looked-up address.
-The Emails tab sends every address as the CRM scope (`crmScope.addresses`),
-and Files adds one
+The Emails tab sends the record association (`crmAssociation`) alongside every
+address or domain as the CRM scope (`crmScope.addresses` / `crmScope.domains`),
+so viewer-readable threads linked via the Companies or Contacts property merge
+with team-contributed participant mail (and still list when a record has no
+domains or addresses); Files adds one
 email-attachment participant leaf per address; the server rejects the whole
 Emails request when an address is no longer the contact's, so both read the
 committed list.
@@ -349,12 +352,14 @@ The workspace activity tabs are labelled Sales Tasks, Sales Email, Sales Notes a
 Sales Calls. CRM supplies its composer context, and the task composer and Universal
 Input's task mode show the Customer / Contact pill to people who can use CRM
 (`useCanUseCrm`). The same people get empty Companies and Contacts rows in every
-task's and project's Properties panel, desktop and phone
-(`block-md/component/sidepanel/markdown-panel-rows.ts`), so linking an
-existing task to a record needs no Add property, which then doesn't offer them.
-Everyone else sees neither row nor a pinned title pill for them, set or not,
-and no Add property offer, on a task, a project or a document (Markdown or a
-file): `useCrmRecordRows` (`crm-record-properties.ts`) gives the panels both the
+task's, project's and email thread's Properties panel, desktop and phone
+(`block-md/component/sidepanel/markdown-panel-rows.ts`,
+`block-email/component/sidepanel/EmailSidePanelSections.tsx`), so linking an
+existing task, project or email thread to a record needs no Add property, which
+then doesn't offer them. Everyone else sees neither row nor a pinned title pill
+for them, set or not, and no Add property offer, on a task, a project, an email
+thread or a document (Markdown or a file): `useCrmRecordRows` and
+`useCrmRecordPanelRows` (`crm-record-properties.ts`) give the panels both the
 empty rows and the definitions to leave out, and `useCrmRecordHiddenRows` gives
 panels without rows of their own (files) the same props to spread. The values
 stay stored.
