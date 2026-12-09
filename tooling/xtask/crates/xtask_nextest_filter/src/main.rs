@@ -409,6 +409,9 @@ impl BaseWorktree {
         let path = temp_dir.path().join("base");
         let output = Command::new("git")
             .current_dir(repo_root)
+            // The base checkout is read only for Cargo manifests; fetching LFS
+            // objects needs credentials the CI checkout doesn't hand to git.
+            .env("GIT_LFS_SKIP_SMUDGE", "1")
             .args(["worktree", "add", "--detach"])
             .arg(&path)
             .arg(revision)
