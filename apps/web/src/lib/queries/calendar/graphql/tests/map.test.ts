@@ -130,6 +130,60 @@ describe('mapCalendarOccurrence', () => {
     ]);
     expect(item.event.attendees[0]?.responseStatus).toBe('needs_action');
   });
+
+  it('re-resolves organizer RSVP from occurrence override attendees', () => {
+    const soloSeries = graphqlEvent({
+      attendees: [
+        { ...attendee('me@example.com', 'ACCEPTED'), isOrganizer: true },
+      ],
+      viewerCan: {
+        editDetails: true,
+        inviteGuests: true,
+        removeGuests: true,
+        setGuestPolicy: true,
+        rsvp: false,
+        organize: true,
+      },
+    });
+
+    const withGuest = mapCalendarOccurrence(
+      graphqlOccurrence({
+        event: soloSeries,
+        overrideAttendees: [
+          { ...attendee('me@example.com', 'ACCEPTED'), isOrganizer: true },
+          { ...attendee('guest@example.com', 'NEEDS_ACTION'), isSelf: false },
+        ],
+      })
+    );
+    expect(withGuest.event.viewerCan.rsvp).toBe(true);
+
+    const soloException = mapCalendarOccurrence(
+      graphqlOccurrence({
+        event: {
+          ...soloSeries,
+          viewerCan: { ...soloSeries.viewerCan, rsvp: true },
+        },
+        overrideAttendees: [
+          { ...attendee('me@example.com', 'ACCEPTED'), isOrganizer: true },
+        ],
+      })
+    );
+    expect(soloException.event.viewerCan.rsvp).toBe(false);
+
+    const outlookWithGuest = mapCalendarOccurrence(
+      graphqlOccurrence({
+        event: {
+          ...soloSeries,
+          viewerCan: { ...soloSeries.viewerCan, setGuestPolicy: false },
+        },
+        overrideAttendees: [
+          { ...attendee('me@example.com', 'ACCEPTED'), isOrganizer: true },
+          { ...attendee('guest@example.com', 'NEEDS_ACTION'), isSelf: false },
+        ],
+      })
+    );
+    expect(outlookWithGuest.event.viewerCan.rsvp).toBe(false);
+  });
 });
 
 describe('mapVisibleCalendar', () => {

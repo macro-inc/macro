@@ -813,6 +813,42 @@ describe('canRsvpToCalendarEvent', () => {
     expect(
       canRsvpToCalendarEvent(
         invite((source) => {
+          source.event.attendees = [source.event.attendees[1]];
+        })
+      )
+    ).toBe(true);
+    expect(
+      canRsvpToCalendarEvent(
+        invite((source) => {
+          source.event.viewerCan = {
+            ...NO_VIEWER_CAPABILITIES,
+            rsvp: true,
+            organize: true,
+          };
+          source.event.attendees = [
+            { ...source.event.attendees[0], isSelf: true },
+            { ...source.event.attendees[1], isSelf: false },
+          ];
+        })
+      )
+    ).toBe(true);
+    expect(
+      canRsvpToCalendarEvent(
+        invite((source) => {
+          source.event.viewerCan = {
+            ...NO_VIEWER_CAPABILITIES,
+            rsvp: true,
+            organize: true,
+          };
+          source.event.attendees = [
+            { ...source.event.attendees[0], isSelf: true },
+          ];
+        })
+      )
+    ).toBe(false);
+    expect(
+      canRsvpToCalendarEvent(
+        invite((source) => {
           source.event.viewerCan = NO_VIEWER_CAPABILITIES;
         })
       )

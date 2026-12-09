@@ -1568,7 +1568,7 @@ guests` (Outlook lets only the organizer change a meeting) and shows the same
 explanation; an Outlook organizer adds guests like a Google one. The organizer's row on an
 Outlook event shows `Accepted`, as on Google, although Microsoft lists the organizer as not
 having answered. Microsoft refuses an organizer's answer, so an Outlook organizer gets no
-`Going?` footer (`viewerCan.rsvp` is false), while a Google organizer listed as a guest does.
+`Going?` footer (`viewerCan.rsvp` is false), while a Google organizer listed on an event with other guests does; an organizer's own event with no other guests gets none.
 A guest the organizer does not let modify the event (`viewerCan.editDetails` false while
 `viewerCan.rsvp` is true) opens an editor whose date/time, all-day, title, description,
 repeat, conferencing and location controls are disabled, each with the tooltip `Only the

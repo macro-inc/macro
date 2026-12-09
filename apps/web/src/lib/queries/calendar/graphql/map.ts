@@ -133,12 +133,38 @@ export function mapCalendarEvent(
   };
 }
 
+function occurrenceViewerCapabilities(
+  viewerCan: CalendarEvent['viewerCan'],
+  status: EventStatus,
+  attendees: readonly CalendarAttendee[]
+): CalendarEvent['viewerCan'] {
+  if (status === 'cancelled') {
+    return {
+      editDetails: false,
+      inviteGuests: false,
+      removeGuests: false,
+      setGuestPolicy: false,
+      rsvp: false,
+      organize: false,
+    };
+  }
+
+  const hasSelf = attendees.some((attendee) => attendee.isSelf);
+  const rsvp = viewerCan.organize
+    ? viewerCan.setGuestPolicy &&
+      hasSelf &&
+      attendees.some((attendee) => !attendee.isSelf)
+    : viewerCan.rsvp && hasSelf;
+
+  return { ...viewerCan, rsvp };
+}
+
 /**
  * Maps an occurrence to the REST item. Like the REST listing, `event` is the
  * series event with this occurrence's exception applied: an overridden
  * title, description, or location replaces the event's and every copy's,
  * an overridden status replaces the status, and instance attendees replace
- * the attendee list.
+ * the attendee list and re-resolve RSVP capability.
  */
 export function mapCalendarOccurrence(
   occurrence: CalendarOccurrenceItemFieldsFragment
@@ -161,6 +187,16 @@ export function mapCalendarOccurrence(
   }
   if (occurrence.overrideAttendees !== null) {
     event.attendees = occurrence.overrideAttendees.map(mapAttendee);
+  }
+  if (
+    occurrence.overrideStatus !== null ||
+    occurrence.overrideAttendees !== null
+  ) {
+    event.viewerCan = occurrenceViewerCapabilities(
+      event.viewerCan,
+      event.status,
+      event.attendees
+    );
   }
   return {
     event,

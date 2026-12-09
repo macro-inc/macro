@@ -934,9 +934,15 @@ impl OccurrenceListing {
             exception,
             ..
         } = self;
+        let has_override = exception.status.is_some() || exception.attendees.is_some();
         event.apply_occurrence_content(exception.content());
         if let Some(attendees) = exception.attendees {
             event.attendees = attendees;
+        }
+        if has_override {
+            event.viewer_can = event
+                .viewer_can
+                .for_occurrence_attendees(event.status, &event.attendees);
         }
         (event, occurrence)
     }
