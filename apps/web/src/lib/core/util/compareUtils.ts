@@ -71,7 +71,8 @@ function _uniqueByKeySorted<T>(
 
 /**
  * Deep equality check for two values.
- * Handles primitives, dates, arrays, objects, null, and undefined.
+ * Handles primitives, dates, maps, sets, arrays, objects, null, and undefined.
+ * Set members compare by identity.
  * Arrays are compared by value (order matters).
  */
 export function deepEqual(a: unknown, b: unknown): boolean {
@@ -89,6 +90,20 @@ export function deepEqual(a: unknown, b: unknown): boolean {
     return (
       a instanceof Date && b instanceof Date && a.getTime() === b.getTime()
     );
+  }
+
+  // Maps and Sets keep their contents out of their keys: compare entries.
+  if (a instanceof Map || b instanceof Map) {
+    if (!(a instanceof Map && b instanceof Map) || a.size !== b.size) {
+      return false;
+    }
+    for (const [key, value] of a) {
+      if (!b.has(key) || !deepEqual(value, b.get(key))) return false;
+    }
+    return true;
+  }
+  if (a instanceof Set || b instanceof Set) {
+    return a instanceof Set && b instanceof Set && setEquals(a, b);
   }
 
   // Arrays
