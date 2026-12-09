@@ -19,6 +19,11 @@ standard feature layering.
   undo (notice `keepFocus` Undo or Cmd+Z) restores list keyboard focus
   immediately (`returnToListOnUndo` in `views/notifications-view.tsx`) unless
   the split is inactive or focus left the list column.
+- **Hover never moves list focus:** `e`, Enter and the arrows act on
+  `list.focus`, which only a click, a row menu or the keys set. Rows have no
+  hover handler: one let a row crossed by the pointer, or slid under a resting
+  pointer by an arriving notification, take a done meant for the clicked row
+  (unlike Mail and Tasks, whose lists still focus on hover).
 - **Swipe collapse & dividers:** On touch, fold a done row (`SwipableRow`
   `collapseRow` via `setCollapseEntity`) *before* the feed hides it so the
   animation runs; draw row dividers inside `SwipableRow` so folded rows do not

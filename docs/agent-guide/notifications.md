@@ -117,7 +117,10 @@ alternate key opens a new split, a project's at that message, or moves a split
 already showing the project there. Hover a row and choose **Mark done**, or press `e`, to complete that row
 only: the channel thread stays when the channel's top-level row is done, and an
 open preview and the list's focus move to the next row, so `e` again completes
-that one and the arrows go on from it. A previewed email's checkmark, and `e` inside
+that one and the arrows go on from it. `e`, Enter and the arrows act on the
+list's focus, which a click, a row menu or the keys move; the pointer passing
+over a row only tints it, so a row it crosses on the way elsewhere, or one a new
+notification slides under it, never takes the focus. A previewed email's checkmark, and `e` inside
 the thread, are the row's Mark done: they archive the thread and move on the
 same way. A toast offers **Undo**, as does
 `⌘Z`/`Ctrl+Z`. A new notification in a done row brings it back. An empty inbox

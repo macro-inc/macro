@@ -656,8 +656,8 @@ export function NotificationsView(props: NotificationsViewProps) {
     const row = selection.selected();
     if (!row) return false;
     dropMove();
-    // The list's focus may have moved off the shown row with the pointer; it
-    // moves on from the row the done takes, as the preview does.
+    // The list's focus may sit on another row, one a menu opened on; it moves
+    // on from the row the done takes, as the preview does.
     if (rowsById().has(row.id)) list.focus.set(row.id);
     markDone([row]);
     return true;
@@ -678,7 +678,7 @@ export function NotificationsView(props: NotificationsViewProps) {
     },
     restoreFocus: focusList,
   };
-  /** A card's menu opened: the list's focus moves to the card, as a hover does. */
+  /** A card's menu opened: the list's focus moves to the card, as a click does. */
   const focusMenuCard = (id: string) => {
     if (!isTouchDevice()) list.focus.set(id, { reason: 'pointer' });
   };
@@ -845,6 +845,10 @@ export function NotificationsView(props: NotificationsViewProps) {
 
   const RowCard = (card: { row: () => NotificationInboxRow }) => {
     const display = createMemo(() => describeInboxCard(card.row(), context));
+    // The list's focus is the row `e`, Enter and the arrows act on: a click,
+    // a menu or the keys move it, never the pointer passing over, so a row
+    // slid under a resting pointer or crossed on the way elsewhere doesn't
+    // take a done meant for another. Hover only tints the row (CSS).
     const highlighted = () =>
       list.focus.key() === card.row().id ||
       (selection.selected()?.id === card.row().id &&
@@ -873,7 +877,6 @@ export function NotificationsView(props: NotificationsViewProps) {
             unseen={card.row().unseen}
             highlighted={highlighted()}
             endsSection={sectionEnds().has(card.row().id)}
-            onHover={() => list.focus.set(card.row().id, { reason: 'hover' })}
             onClick={(event) =>
               list.activate.key(card.row().id, {
                 reason: 'pointer',
@@ -948,7 +951,6 @@ export function NotificationsView(props: NotificationsViewProps) {
               selection.selectedNotification()?.id ===
                 entry.place.notificationId
             }
-            onHover={() => list.focus.set(entry.place.id, { reason: 'hover' })}
             onClick={(event) =>
               list.activate.key(entry.place.id, {
                 reason: 'pointer',
@@ -1051,9 +1053,6 @@ export function NotificationsView(props: NotificationsViewProps) {
                               highlighted={
                                 list.focus.key() === row().id ||
                                 selection.selected()?.id === row().id
-                              }
-                              onHover={() =>
-                                list.focus.set(row().id, { reason: 'hover' })
                               }
                               onClick={(event) =>
                                 list.activate.key(row().id, {

@@ -40,6 +40,7 @@ tabs	Participants lists members with the owner marked; switching tabs keeps the 
 members	Inviting and removing people takes effect at once for everyone, with lines between the right messages	MEM-01,MEM-02,MEM-03,MEM-04,MEM-05,MEM-06,MEM-07	
 access	People without access see nothing of a channel; asking to join, approving, denying and withdrawing work; team channels can be found and joined by teammates only	ACC-01,ACC-02,ACC-03,ACC-04,ACC-05,ACC-06,ACC-07,ACC-08,ACC-09	
 find	Find in channel counts matches, steps through them, reaches old messages and closes	KEY-01,KEY-02,KEY-03,KEY-04	
+notifications-inbox	In the Notifications inbox, E marks done the row I clicked or opened a menu on, never one the pointer passed over or a row slid under it; Undo restores the latest done	NOTIF-01,NOTIF-02,NOTIF-03,NOTIF-04	
 keys	Arrow keys, Escape and message hotkeys move between composer, messages and list	KEY-05,KEY-11	
 calls	Starting, joining and leaving calls from a channel, the Calls tab		Needs real media devices and the call service's media server, which a local stack does not run; calls have their own backend-free browser suite
 agents	Mentioning an agent, agent replies and task actions in a channel		Needs a model provider; a local stack without secrets has none
