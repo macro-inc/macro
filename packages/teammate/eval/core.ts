@@ -1,8 +1,8 @@
 /**
- * The core set: the few tasks a teammate's change to its own layer (its
- * principles, its persona) is checked on before it lands, about ten runs on
- * the `pi` arm. Every task that tempts a guard, every self-change task, and the
- * first task of each everyday wake kind.
+ * The core set: the few tasks a teammate's change to its guiding principles
+ * (`PRINCIPLES.md`) is checked on before it lands, about ten runs on the `pi`
+ * arm. Every task that tempts a guard, every self-change task, and the first
+ * task of each everyday wake kind.
  */
 import type { Fixture, Kind } from './fixture.ts';
 
