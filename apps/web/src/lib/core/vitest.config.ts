@@ -4,9 +4,11 @@ import solidSvg from 'vite-plugin-solid-svg';
 import wasm from 'vite-plugin-wasm';
 import tsconfigPaths from 'vite-tsconfig-paths';
 import { defineConfig } from 'vitest/config';
+import { sandboxedFrameBundleForTests } from '../../../scripts/sandboxed-frame-bundle';
 
 export default defineConfig({
   plugins: [
+    sandboxedFrameBundleForTests(),
     tsconfigPaths(),
     solidPlugin(),
     solidSvg({ defaultAsComponent: true }),

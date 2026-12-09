@@ -3,10 +3,12 @@ import solidPlugin from 'vite-plugin-solid';
 import solidSvg from 'vite-plugin-solid-svg';
 import tsconfigPaths from 'vite-tsconfig-paths';
 import { defineConfig } from 'vitest/config';
+import { sandboxedFrameBundleForTests } from '../../../scripts/sandboxed-frame-bundle';
 
 export default defineConfig({
   root: fileURLToPath(new URL('../../..', import.meta.url)),
   plugins: [
+    sandboxedFrameBundleForTests(),
     tsconfigPaths(),
     solidPlugin(),
     solidSvg({ defaultAsComponent: true }),
