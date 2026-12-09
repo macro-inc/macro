@@ -30,15 +30,35 @@ const LOAD_MORE_THRESHOLD = 300;
  */
 function mutedBySections(
   rail: ReturnType<typeof useChannelsRail>,
-  channelId: string
+  channelId: string,
+  record: { channelType: string } | undefined
 ): boolean {
   const settings = rail.channelNotifications;
   if (!settings.enabled()) return false;
   // Until its record resolves, the channel's built-in section is unknown,
   // and its other sections alone could read as all muted.
-  const channel = rail.channelById(channelId);
-  if (!channel) return false;
-  return settings.channel(channelId, channel.channelType).mutedBySections;
+  if (!record) return false;
+  return settings.channel(channelId, record.channelType).mutedBySections;
+}
+
+/**
+ * The channel's type once its record resolves, read only for channel
+ * Notification Settings. Records change with every message; the row's state
+ * reads only the type, so it reruns when that does.
+ */
+function useChannelRecordType(
+  rail: ReturnType<typeof useChannelsRail>,
+  channelId: Accessor<string>
+) {
+  return createMemo(
+    () => {
+      if (!rail.channelNotifications.enabled()) return undefined;
+      const channel = rail.channelById(channelId());
+      return channel ? { channelType: channel.channelType } : undefined;
+    },
+    undefined,
+    { equals: deepEqual }
+  );
 }
 
 export function useChannelRailItemState(
@@ -48,6 +68,7 @@ export function useChannelRailItemState(
 ) {
   const rail = useChannelsRail();
   const notificationSource = useGlobalNotificationSource();
+  const record = useChannelRecordType(rail, channelId);
 
   // Rerun on every live update; a row's own state rarely changes, so keep the
   // previous state then and leave the row's bindings alone.
@@ -66,7 +87,7 @@ export function useChannelRailItemState(
         isMutedItem(notificationSource.mutedEntities(), {
           item_id: id,
           item_type: 'channel',
-        }) || mutedBySections(rail, id),
+        }) || mutedBySections(rail, id, record()),
       mentionsOnly:
         !rail.channelNotifications.enabled() &&
         isMentionsOnlyItem(notificationSource.mutedEntities(), {
@@ -84,6 +105,7 @@ export function useChannelRailItemState(
 export function useChannelRailFavoriteItemState(favorite: Accessor<Favorite>) {
   const rail = useChannelsRail();
   const notificationSource = useGlobalNotificationSource();
+  const record = useChannelRecordType(rail, () => favorite().entityId);
 
   return createMemo(() => {
     const current = favorite();
@@ -103,7 +125,7 @@ export function useChannelRailFavoriteItemState(favorite: Accessor<Favorite>) {
         (muteItem !== undefined &&
           isMutedItem(notificationSource.mutedEntities(), muteItem)) ||
         (current.entityType === 'channel' &&
-          mutedBySections(rail, current.entityId)),
+          mutedBySections(rail, current.entityId, record())),
       mentionsOnly:
         !rail.channelNotifications.enabled() &&
         muteItem !== undefined &&

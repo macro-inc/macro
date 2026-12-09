@@ -1526,6 +1526,8 @@ export function ChannelsRail(props: ChannelsRailProps) {
     favorites,
     dialogOwner: labelDialogOwner,
   });
+  // Each row's notification view reads this; build it once per change.
+  const favoriteChannelIdSet = createMemo(() => new Set(favoriteChannelIds()));
   const channelNotifications = createChannelNotificationSettings({
     labels,
     resolveConflictChannels: true,
@@ -1536,12 +1538,7 @@ export function ChannelsRail(props: ChannelsRailProps) {
       directory.complete()
         ? directory.channels()
         : directory.readComplete(signal),
-    favoriteChannelIds: () =>
-      new Set(
-        favorites()
-          .filter((favorite) => favorite.entityType === 'channel')
-          .map((favorite) => favorite.entityId)
-      ),
+    favoriteChannelIds: favoriteChannelIdSet,
   });
 
   // Drops are resolved here rather than per row so a channel dragged from
