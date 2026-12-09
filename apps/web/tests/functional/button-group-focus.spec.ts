@@ -248,7 +248,9 @@ test('standalone Button and badge triggers gate focus outlines on keyboard modal
     expect(mouseState.fv).toBe(true);
     expect(mouseState.outlineStyle).toBe('none');
     if (name === 'Standalone secondary') {
-      expect(mouseState.color).toBe(baselineSecondaryColor);
+      await expect
+        .poll(async () => (await readFocusVisuals(btn)).color)
+        .toBe(baselineSecondaryColor);
     }
 
     await page.evaluate(() => {
