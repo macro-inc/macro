@@ -7,6 +7,7 @@
 use std::time::Duration;
 
 use hosted_runtimes_core::ids::ComputerId;
+use hosted_runtimes_core::models::PurchaseKey;
 use macro_user_id::user_id::MacroUserIdStr;
 use teammates_control_core::areas::agents::{
     AgentCommand, AgentDetail, AgentOutcome, AgentRef, AgentSummary, AgentsOf, CreatedAgent,
@@ -15,7 +16,7 @@ use teammates_control_core::areas::agents::{
 use teammates_control_core::{AdminCommand, AdminOutcome};
 use uuid::Uuid;
 
-use crate::cli::{Context, Exit, Failure, Outcome};
+use crate::cli::{Context, Exit, Failure, Outcome, parse_user_id};
 use crate::confirm;
 use crate::control_plane::ControlPlane;
 use crate::table;
@@ -35,8 +36,8 @@ pub enum AgentCommandLine {
         #[arg(long, conflicts_with = "owner", required_unless_present = "owner")]
         team: Option<Uuid>,
         /// The inviter: their email, or their user id (`macro|<email>`).
-        #[arg(long)]
-        owner: Option<String>,
+        #[arg(long, value_parser = owner_user_id)]
+        owner: Option<MacroUserIdStr<'static>>,
     },
     /// One agent: status, computer, runtime, image, mailbox and network.
     Show {
@@ -48,8 +49,8 @@ pub enum AgentCommandLine {
     /// their plan.
     Create {
         /// The owner: their email, or their user id (`macro|<email>`).
-        #[arg(long)]
-        owner: String,
+        #[arg(long, value_parser = owner_user_id)]
+        owner: MacroUserIdStr<'static>,
         /// Its display name.
         #[arg(long)]
         name: String,
@@ -64,8 +65,8 @@ pub enum AgentCommandLine {
         job: String,
         /// The purchase key an earlier run printed, to retry it without a
         /// second agent; a new one otherwise.
-        #[arg(long)]
-        purchase_key: Option<String>,
+        #[arg(long, value_parser = |value: &str| PurchaseKey::try_new(value.to_owned()))]
+        purchase_key: Option<PurchaseKey>,
         /// Check the owner and their team; create nothing.
         #[arg(long)]
         dry_run: bool,
@@ -149,26 +150,28 @@ impl std::str::FromStr for Agent {
     type Err = String;
 
     fn from_str(value: &str) -> Result<Self, Self::Err> {
-        if let Ok(computer) = value.parse::<Uuid>() {
-            return Ok(Self(AgentRef::Computer {
-                computer: ComputerId::new_from_uuid(computer),
-            }));
+        if let Ok(computer) = value.parse::<ComputerId>() {
+            return Ok(Self(AgentRef::Computer { computer }));
         }
-        if value.starts_with("macro|") {
-            return Ok(Self(AgentRef::Agent {
-                user_id: value.to_owned(),
-            }));
-        }
-        Err("neither a computer id nor a user id (macro|...)".to_owned())
+        parse_user_id(value)
+            .map(|user_id| {
+                Self(AgentRef::Agent {
+                    user_id: user_id.into(),
+                })
+            })
+            .map_err(|_| "neither a computer id nor a user id (macro|...)".to_owned())
     }
 }
 
 /// The command for `list`.
-fn list(team: Option<Uuid>, owner: Option<String>) -> Result<AgentCommand, Failure> {
+fn list(
+    team: Option<Uuid>,
+    owner: Option<MacroUserIdStr<'static>>,
+) -> Result<AgentCommand, Failure> {
     let of = match (team, owner) {
         (Some(team), None) => AgentsOf::Team { team },
         (None, Some(owner)) => AgentsOf::Owner {
-            user_id: owner_user_id(owner)?,
+            user_id: owner.into(),
         },
         _ => {
             return Err(Failure::new(
@@ -182,16 +185,10 @@ fn list(team: Option<Uuid>, owner: Option<String>) -> Result<AgentCommand, Failu
 
 /// An inviter's user id from what the operator typed: a user id as is, an
 /// email as the user id it signs in as.
-fn owner_user_id(owner: String) -> Result<String, Failure> {
-    MacroUserIdStr::parse_from_str(&owner)
-        .or_else(|_| MacroUserIdStr::try_from_email(&owner))
-        .map(|user_id| user_id.as_ref().to_owned())
-        .map_err(|_| {
-            Failure::new(
-                Exit::Usage,
-                rootcause::report!("--owner takes an email or a user id (macro|<email>)"),
-            )
-        })
+fn owner_user_id(owner: &str) -> Result<MacroUserIdStr<'static>, &'static str> {
+    parse_user_id(owner)
+        .or_else(|_| MacroUserIdStr::try_from_email(owner))
+        .map_err(|_| "expected an email or a user id (macro|<email>)")
 }
 
 /// What `create` sends, before its confirmation: the owner as a user id,
@@ -207,22 +204,24 @@ struct Creation {
 
 impl Creation {
     fn new(
-        owner: String,
+        owner: MacroUserIdStr<'static>,
         team: Option<Uuid>,
         name: String,
         job: String,
         reason: CreateReason,
-        purchase_key: Option<String>,
-    ) -> Result<Self, Failure> {
-        Ok(Self {
-            owner: owner_user_id(owner)?,
+        purchase_key: Option<PurchaseKey>,
+    ) -> Self {
+        Self {
+            owner: owner.into(),
             team,
             name,
             job,
             reason,
-            purchase_key: purchase_key
-                .unwrap_or_else(|| format!("operator-{}", Uuid::now_v7().simple())),
-        })
+            purchase_key: purchase_key.map_or_else(
+                || format!("operator-{}", Uuid::now_v7().simple()),
+                |key| key.as_str().to_owned(),
+            ),
+        }
     }
 
     fn command(self, confirm: String, dry_run: bool) -> AgentCommand {
@@ -276,11 +275,12 @@ pub async fn run(command: AgentCommandLine, context: Context) -> Outcome {
             dry_run,
             yes,
         } => {
-            let creation = Creation::new(owner, team, name, job, reason, purchase_key)?;
+            let creation = Creation::new(owner, team, name, job, reason, purchase_key);
             let confirm = if dry_run {
                 creation.owner.clone()
             } else {
                 confirm::confirmed(
+                    context.env,
                     yes,
                     &format!(
                         "Create agent {:?} for this owner, on their team and plan, buying its computer (purchase key {})",
@@ -304,12 +304,16 @@ pub async fn run(command: AgentCommandLine, context: Context) -> Outcome {
             dry_run,
             yes,
         } => {
+            if !dry_run {
+                confirm::require_terminal(yes)?;
+            }
             let read = show(&control_plane, agent.0.clone()).await?.agent;
             let typed = agent.0.typed();
             let confirm = if dry_run {
                 typed
             } else {
                 confirm::confirmed(
+                    context.env,
                     yes,
                     &format!(
                         "Remove agent {} ({:?}) and release its computer, keys, mailbox and repository",
@@ -325,7 +329,8 @@ pub async fn run(command: AgentCommandLine, context: Context) -> Outcome {
             .await?
         }
         AgentCommandLine::Restart { agent, yes } => {
-            let confirm = confirm::confirmed(yes, "Restart this agent", &agent.0.typed())?;
+            let confirm =
+                confirm::confirmed(context.env, yes, "Restart this agent", &agent.0.typed())?;
             agents(
                 &control_plane,
                 AgentCommand::Restart {

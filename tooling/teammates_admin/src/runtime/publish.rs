@@ -1,4 +1,4 @@
-//! `teammates_admin runtime publish`: release the teammate runtime `main`
+//! `teammates_admin --env prod runtime publish`: release the teammate runtime `main`
 //! builds to the catalog, as the `Teammate runtime release` workflow runs
 //! it. Straight against the runtime bucket with CI's key (`NIX_CACHE_URL`,
 //! the AWS credentials of the process), never through a control plane:
@@ -13,11 +13,19 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use hosted_runtimes_core::runtime_publish::{
-    BuiltBundle, BundleManifest, DrvPath, PackageVersion, Plan, Published, Publisher,
-    ReleaseSource, Sha256Hex, SourceHistory, SourceSha,
+    AlreadyReleased, BuiltBundle, BundleManifest, DrvPath, PackageVersion, Plan, Published,
+    Publisher, ReleaseSource, Sha256Hex, SourceHistory, SourceSha,
 };
 use hosted_runtimes_outbound::runtime_release_bucket::S3ReleaseBucket;
 use macro_env_var::{env_vars, maybe_env_vars};
+use semver::Version;
+use serde::Serialize;
+use service_urls::TeammateRuntimeBucketUrl;
+use service_urls::macro_env::Environment;
+use url::Url;
+
+use crate::cli::{Context, Exit, Failure, Outcome};
+use crate::confirm;
 
 env_vars! {
     struct NixCacheUrl;
@@ -28,11 +36,10 @@ env_vars! {
 }
 
 maybe_env_vars! {
-    struct GithubApiUrl;
     struct GithubOutput;
 }
 
-/// GitHub's API when the run names none.
+/// The API used for the release workflow's source history.
 const GITHUB_API: &str = "https://api.github.com";
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 
@@ -40,48 +47,86 @@ const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 #[derive(Debug, clap::Args)]
 pub struct PublishArgs {
     /// The checked-out commit (`git rev-parse HEAD`): the workflow's own.
-    #[arg(long)]
-    pub source: String,
+    #[arg(long, value_parser = |value: &str| SourceSha::try_from(value.to_owned()))]
+    source: SourceSha,
     /// `.#macro-agent-runtime`'s derivation path (`nix eval --raw
     /// .#macro-agent-runtime.drvPath`).
-    #[arg(long)]
-    pub drv: String,
+    #[arg(long, value_parser = |value: &str| DrvPath::try_from(value.to_owned()))]
+    drv: DrvPath,
     /// The checkout's template contract (`runtime_template_contract` in
     /// `agent_runtime_pack.sh`).
-    #[arg(long)]
-    pub template_contract: String,
+    #[arg(long, value_parser = |value: &str| Sha256Hex::try_from(value.to_owned()))]
+    template_contract: Sha256Hex,
     /// `packages/teammate/package.json`, whose `version` owns major.minor.
     #[arg(long, default_value = "packages/teammate/package.json")]
-    pub package_json: PathBuf,
+    package_json: PathBuf,
     /// The built bundle's directory (`runtime.tar.zst`, `runtime.tar`,
     /// `manifest.json`). Left out, only plan.
     #[arg(long)]
-    pub bundle: Option<PathBuf>,
+    bundle: Option<PathBuf>,
+    /// Skip confirmation when publishing a bundle.
+    #[arg(long)]
+    yes: bool,
 }
 
-/// `s3://<bucket>?…region=<region>…`, as `NIX_CACHE_URL` names the bucket.
-fn bucket_of(url: &str) -> Result<(String, String), rootcause::Report> {
-    let refused = || rootcause::report!("NIX_CACHE_URL is not an s3:// URL with a region");
-    let rest = url.strip_prefix("s3://").ok_or_else(refused)?;
-    let (bucket, query) = rest.split_once('?').ok_or_else(refused)?;
-    if bucket.is_empty()
-        || !bucket
-            .bytes()
-            .all(|c| matches!(c, b'a'..=b'z' | b'0'..=b'9' | b'.' | b'-'))
-    {
-        return Err(refused());
-    }
-    let region = query
-        .split('&')
-        .find_map(|pair| pair.strip_prefix("region="))
-        .filter(|region| {
-            !region.is_empty()
-                && region
-                    .bytes()
-                    .all(|c| matches!(c, b'a'..=b'z' | b'0'..=b'9' | b'-'))
+/// Both deployed environments consume the same release catalog.
+struct ReleaseTarget {
+    bucket: String,
+    region: String,
+    endpoint: String,
+}
+
+impl ReleaseTarget {
+    fn resolve(env: Environment) -> Result<Self, Failure> {
+        if !matches!(env, Environment::Production) {
+            return Err(Failure::new(
+                Exit::Refused,
+                rootcause::report!("the shared release catalog requires --env prod"),
+            ));
+        }
+
+        let url = TeammateRuntimeBucketUrl::default_for_environment(env);
+        let url = Url::parse(url.as_str()).map_err(Failure::failed)?;
+        let (bucket, endpoint) = url
+            .host_str()
+            .and_then(|host| host.split_once(".s3."))
+            .ok_or_else(|| Failure::failed("invalid runtime release bucket host"))?;
+        let region = endpoint
+            .strip_suffix(".amazonaws.com")
+            .ok_or_else(|| Failure::failed("invalid runtime release bucket region"))?;
+        Ok(Self {
+            bucket: bucket.to_owned(),
+            region: region.to_owned(),
+            endpoint: format!("https://s3.{endpoint}"),
         })
-        .ok_or_else(refused)?;
-    Ok((bucket.to_owned(), region.to_owned()))
+    }
+
+    fn verify_cache(&self, cache: &str) -> Outcome {
+        let refused = || {
+            Failure::new(
+                Exit::Refused,
+                rootcause::report!(
+                    "NIX_CACHE_URL does not name the configured runtime release bucket and region"
+                ),
+            )
+        };
+        let cache = Url::parse(cache).map_err(|_| refused())?;
+        let mut regions = cache.query_pairs().filter(|(key, _)| key == "region");
+        if cache.scheme() != "s3"
+            || cache.host_str() != Some(self.bucket.as_str())
+            || !matches!(cache.path(), "" | "/")
+            || !cache.username().is_empty()
+            || cache.password().is_some()
+            || cache.port().is_some()
+            || cache.fragment().is_some()
+            || cache.query_pairs().any(|(key, _)| key == "endpoint")
+            || regions.next().is_none_or(|(_, value)| value != self.region)
+            || regions.next().is_some()
+        {
+            return Err(refused());
+        }
+        Ok(())
+    }
 }
 
 /// `packages/teammate/package.json`'s `version`.
@@ -112,7 +157,6 @@ fn built_bundle(dir: &Path) -> Result<BuiltBundle, rootcause::Report> {
 /// `main`'s history from GitHub's compare API.
 struct GithubHistory {
     client: reqwest::Client,
-    api: String,
     repository: String,
 }
 
@@ -140,8 +184,8 @@ impl SourceHistory for GithubHistory {
         let comparison: Comparison = self
             .client
             .get(format!(
-                "{}/repos/{}/compare/{ancestor}...{descendant}",
-                self.api, self.repository
+                "{GITHUB_API}/repos/{}/compare/{ancestor}...{descendant}",
+                self.repository
             ))
             .header("accept", "application/vnd.github+json")
             .header("user-agent", "teammates_admin")
@@ -169,7 +213,9 @@ fn output(name: &str, value: &str) -> Result<(), rootcause::Report> {
 }
 
 /// Run `runtime publish`. Its spans and events go to stderr, the run's log.
-pub async fn run(args: PublishArgs) -> Result<(), rootcause::Report> {
+pub async fn run(args: PublishArgs, context: Context) -> Outcome {
+    let target = ReleaseTarget::resolve(context.env)?;
+    target.verify_cache(NixCacheUrl::new().map_err(Failure::failed)?.as_ref())?;
     let _ = tracing_subscriber::fmt()
         .with_writer(std::io::stderr)
         .with_env_filter(
@@ -177,86 +223,124 @@ pub async fn run(args: PublishArgs) -> Result<(), rootcause::Report> {
                 .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info")),
         )
         .try_init();
-    let github_ref = GithubRef::new()?;
+    let github_ref = GithubRef::new().map_err(Failure::failed)?;
     if github_ref.as_ref() != "refs/heads/main" {
-        return Err(rootcause::report!(
-            "teammate runtime releases are published only from main, not {}",
-            github_ref.as_ref()
+        return Err(Failure::new(
+            Exit::Refused,
+            rootcause::report!("teammate runtime releases are published only from main"),
         ));
     }
-    let source = SourceSha::try_from(args.source.clone())
-        .map_err(|error| rootcause::report!("--source: {error}"))?;
-    let workflow_sha = GithubSha::new()?;
-    if source.as_str() != workflow_sha.as_ref() {
-        return Err(rootcause::report!(
-            "checked out {source}, not the workflow's commit {}",
-            workflow_sha.as_ref()
+    let workflow_sha = GithubSha::new().map_err(Failure::failed)?;
+    if args.source.as_str() != workflow_sha.as_ref() {
+        return Err(Failure::new(
+            Exit::Refused,
+            rootcause::report!("the source must match the workflow's commit"),
         ));
+    }
+    if args.bundle.is_some() {
+        confirm::confirmed(
+            context.env,
+            args.yes,
+            &format!(
+                "Publish teammate runtime {} to bucket {}",
+                args.source, target.bucket
+            ),
+            args.source.as_str(),
+        )?;
     }
     let release = ReleaseSource {
-        sha: source,
+        sha: args.source,
         package: package_version(&args.package_json)?,
-        drv: DrvPath::try_from(args.drv).map_err(|error| rootcause::report!("--drv: {error}"))?,
-        contract: Sha256Hex::try_from(args.template_contract)
-            .map_err(|error| rootcause::report!("--template-contract: {error}"))?,
+        drv: args.drv,
+        contract: args.template_contract,
     };
-    let (bucket, region) = bucket_of(NixCacheUrl::new()?.as_ref())?;
-    let mut token =
-        reqwest::header::HeaderValue::from_str(&format!("Bearer {}", GhToken::new()?.as_ref()))
-            .map_err(|_| rootcause::report!("GH_TOKEN is not a header value"))?;
+    let mut token = reqwest::header::HeaderValue::from_str(&format!(
+        "Bearer {}",
+        GhToken::new().map_err(Failure::failed)?.as_ref()
+    ))
+    .map_err(|_| rootcause::report!("GH_TOKEN is not a header value"))?;
     token.set_sensitive(true);
     let history = GithubHistory {
         client: reqwest::Client::builder()
             .timeout(REQUEST_TIMEOUT)
+            .redirect(reqwest::redirect::Policy::none())
             .default_headers(
                 [(reqwest::header::AUTHORIZATION, token)]
                     .into_iter()
                     .collect(),
             )
-            .build()?,
-        api: GithubApiUrl::new().map_or_else(
-            || GITHUB_API.to_owned(),
-            |url| url.as_ref().trim_end_matches('/').to_owned(),
-        ),
-        repository: GithubRepository::new()?.as_ref().to_owned(),
+            .build()
+            .map_err(Failure::failed)?,
+        repository: GithubRepository::new()
+            .map_err(Failure::failed)?
+            .as_ref()
+            .to_owned(),
     };
-    let publisher = Publisher::new(S3ReleaseBucket::new(bucket, region).await, history);
+    let bucket = S3ReleaseBucket::new(target.bucket, target.region, target.endpoint)
+        .await
+        .map_err(|error| Failure::new(Exit::Refused, rootcause::report!("{error}")))?;
+    let publisher = Publisher::new(bucket, history);
     let line = format!(
         "{}.{}",
         release.package.version().major,
         release.package.version().minor
     );
-    match args.bundle {
-        None => match publisher.plan(&release).await? {
+    let (result, human) = match args.bundle {
+        None => match publisher.plan(&release).await.map_err(Failure::failed)? {
             Plan::Released { version, reason } => {
-                println!(
+                output("build", "false")?;
+                let human = format!(
                     "Teammate runtime {} is already the newest release of {line}, {version} ({}); nothing to build",
                     release.sha,
                     <&str>::from(reason)
                 );
-                output("build", "false")?;
+                (PublishResult::AlreadyReleased { version, reason }, human)
             }
             Plan::Build { version, .. } => {
-                println!(
+                output("build", "true")?;
+                let human = format!(
                     "Teammate runtime {} would be released as {version}",
                     release.sha
                 );
-                output("build", "true")?;
+                (PublishResult::Build { version }, human)
             }
         },
-        Some(dir) => match publisher.publish(&release, &built_bundle(&dir)?).await? {
-            Published::Released { version, reason } => println!(
-                "Teammate runtime {} is already the newest release of {line}, {version} ({}); nothing to publish",
-                release.sha,
-                <&str>::from(reason)
-            ),
+        Some(dir) => match publisher
+            .publish(&release, &built_bundle(&dir)?)
+            .await
+            .map_err(Failure::failed)?
+        {
+            Published::Released { version, reason } => {
+                let human = format!(
+                    "Teammate runtime {} is already the newest release of {line}, {version} ({}); nothing to publish",
+                    release.sha,
+                    <&str>::from(reason)
+                );
+                (PublishResult::AlreadyReleased { version, reason }, human)
+            }
             Published::Created { version } => {
-                println!("Released teammate runtime {version} from {}", release.sha);
                 output("version", &version.to_string())?;
+                let human = format!("Released teammate runtime {version} from {}", release.sha);
+                (PublishResult::Created { version }, human)
             }
         },
-    }
-    Ok(())
+    };
+    context.print(&result, |_| human)
+}
+
+#[derive(Serialize)]
+#[serde(tag = "outcome", rename_all = "snake_case")]
+enum PublishResult {
+    Build {
+        version: Version,
+    },
+    AlreadyReleased {
+        version: Version,
+        reason: AlreadyReleased,
+    },
+    Created {
+        version: Version,
+    },
 }
 
 #[cfg(test)]

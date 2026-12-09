@@ -207,7 +207,7 @@ then call `teammates_admin` against the target environment's harness with that
 environment's internal key, fetched from a GitHub environment secret, not a
 Doppler download:
 
-- Teammate runtime release: `teammates_admin runtime publish` publishes the
+- Teammate runtime release: `teammates_admin --env prod runtime publish` publishes the
   bundle and its release record straight to the bucket, with no harness:
   releases are build artifacts every environment reads. `follow_newest` on
   the default channel makes it desired (#13848), or `runtime set-desired`.

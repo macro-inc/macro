@@ -4,18 +4,19 @@
 //! version against the catalog, so the operator needs only the
 //! environment's internal API key.
 //!
-//! A command that changes what computers run (`set-candidate`,
-//! `set-target`, `promote`, `resume`, `edit`, `pin`) goes ahead only once
-//! the operator types the channel's name or the computer's id.
+//! Writes require confirmation with the channel name or computer ID.
 
 use std::time::Duration;
 
 use hosted_runtimes_core::ids::ComputerId;
+use hosted_runtimes_core::release_channel::{BatchPlan, ChannelName, PauseReason, RuntimeMajor};
 use hosted_runtimes_inbound::operator_router::{
     ChangedView, ChannelView, CreateRequest, EditRequest, PauseRequest, PinRequest, PinView,
     SettingsView, VersionRequest,
 };
+use semver::Version;
 
+use crate::cli::{Context, Outcome};
 use crate::confirm;
 use crate::harness::Harness;
 
@@ -29,18 +30,18 @@ pub enum ChannelCommand {
     /// Every channel: its major, target, candidate, batches and pause.
     List,
     /// One channel.
-    Show { channel: String },
+    Show { channel: ChannelName },
     /// Create a channel with no target or candidate. Nothing rolls until
     /// `set-candidate` or `set-target`.
     Create {
-        channel: String,
+        channel: ChannelName,
         /// The runtime major it rolls; fixed for the channel's life.
         #[arg(long)]
-        major: u64,
+        major: RuntimeMajor,
         /// Cumulative percent of the channel's computers per batch, ending
         /// at 100 (e.g. `10,50,100`).
-        #[arg(long, value_delimiter = ',', default_value = "100")]
-        batches: Vec<u8>,
+        #[arg(long, default_value = "100")]
+        batches: BatchPlan,
         /// Leave the channel rolling when an update rolls back.
         #[arg(long)]
         keep_rolling_on_rollback: bool,
@@ -50,13 +51,16 @@ pub enum ChannelCommand {
         /// Roll each newer release of the channel's major as it is released.
         #[arg(long)]
         follow_newest: bool,
+        /// Skip the typed confirmation.
+        #[arg(long)]
+        yes: bool,
     },
     /// Change a channel's settings; what is not given stays. Refused when
     /// someone changed them since this command read them.
     Edit {
-        channel: String,
-        #[arg(long, value_delimiter = ',')]
-        batches: Option<Vec<u8>>,
+        channel: ChannelName,
+        #[arg(long)]
+        batches: Option<BatchPlan>,
         /// Pause the channel when an update rolls back.
         #[arg(long)]
         pause_on_rollback: Option<bool>,
@@ -66,53 +70,87 @@ pub enum ChannelCommand {
         /// Whether it rolls each newer release of its major as it is released.
         #[arg(long)]
         follow_newest: Option<bool>,
+        /// Skip the typed confirmation.
+        #[arg(long)]
+        yes: bool,
     },
     /// Roll a released version of the channel's major in batches; it
     /// becomes the target once every computer runs it.
-    SetCandidate { channel: String, version: String },
+    SetCandidate {
+        channel: ChannelName,
+        version: Version,
+        /// Skip the typed confirmation.
+        #[arg(long)]
+        yes: bool,
+    },
     /// Make a released version of the channel's major the target at once
     /// (a rollback, say), dropping the candidate.
-    SetTarget { channel: String, version: String },
+    SetTarget {
+        channel: ChannelName,
+        version: Version,
+        /// Skip the typed confirmation.
+        #[arg(long)]
+        yes: bool,
+    },
     /// Make the channel's candidate its target now, without waiting for the
     /// rollout.
-    Promote { channel: String },
+    Promote {
+        channel: ChannelName,
+        /// Skip the typed confirmation.
+        #[arg(long)]
+        yes: bool,
+    },
     /// Stop the channel's rollout.
     Pause {
-        channel: String,
+        channel: ChannelName,
         #[arg(long)]
-        reason: String,
+        reason: PauseReason,
+        /// Skip the typed confirmation.
+        #[arg(long)]
+        yes: bool,
     },
     /// Let a paused channel roll again.
-    Resume { channel: String },
+    Resume {
+        channel: ChannelName,
+        /// Skip the typed confirmation.
+        #[arg(long)]
+        yes: bool,
+    },
     /// Pin a computer to a channel, or with `--default` return it to the
     /// default channel.
     Pin {
         computer: ComputerId,
         #[arg(long, required_unless_present = "default", conflicts_with = "default")]
-        channel: Option<String>,
+        channel: Option<ChannelName>,
         #[arg(long)]
         default: bool,
+        /// Skip the typed confirmation.
+        #[arg(long)]
+        yes: bool,
     },
 }
 
 /// Run one `channels` subcommand.
-pub async fn run(
-    command: ChannelCommand,
-    env: service_urls::macro_env::Environment,
-) -> Result<(), rootcause::Report> {
-    let harness = Harness::new(REQUEST_TIMEOUT, env)?;
+pub async fn run(command: ChannelCommand, context: Context) -> Outcome {
+    let harness = Harness::new(REQUEST_TIMEOUT, context.env)?;
     match command {
         ChannelCommand::List => {
             let channels: Vec<ChannelView> = harness.get(ROUTES).await?;
-            if channels.is_empty() {
-                println!("no channels: nothing rolls");
-            }
-            for channel in &channels {
-                print_channel(channel);
-            }
+            context.print(&channels, |channels| {
+                if channels.is_empty() {
+                    "no channels: nothing rolls".to_owned()
+                } else {
+                    channels
+                        .iter()
+                        .map(channel_line)
+                        .collect::<Vec<_>>()
+                        .join("\n")
+                }
+            })
         }
         ChannelCommand::Show { channel } => {
-            print_channel(&harness.get(&format!("{ROUTES}/{channel}")).await?);
+            let shown: ChannelView = harness.get(&format!("{ROUTES}/{channel}")).await?;
+            context.print(&shown, channel_line)
         }
         ChannelCommand::Create {
             channel,
@@ -121,23 +159,34 @@ pub async fn run(
             keep_rolling_on_rollback,
             default,
             follow_newest,
+            yes,
         } => {
+            let settings = SettingsView {
+                batches: batches.into(),
+                pause_on_rollback: !keep_rolling_on_rollback,
+                is_default: default,
+                follow_newest,
+            };
+            confirm::confirmed(
+                context.env,
+                yes,
+                &format!(
+                    "Create channel {channel} for runtime major {major}: {}",
+                    describe(&settings)
+                ),
+                channel.as_str(),
+            )?;
             let created: ChannelView = harness
                 .post(
                     ROUTES,
                     Some(&CreateRequest {
-                        name: channel,
-                        major,
-                        settings: SettingsView {
-                            batches,
-                            pause_on_rollback: !keep_rolling_on_rollback,
-                            is_default: default,
-                            follow_newest,
-                        },
+                        name: channel.to_string(),
+                        major: u64::from(major.get()),
+                        settings,
                     }),
                 )
                 .await?;
-            print_channel(&created);
+            context.print(&created, channel_line)
         }
         ChannelCommand::Edit {
             channel,
@@ -145,22 +194,26 @@ pub async fn run(
             pause_on_rollback,
             default,
             follow_newest,
+            yes,
         } => {
+            confirm::require_terminal(yes)?;
             let shown: ChannelView = harness.get(&format!("{ROUTES}/{channel}")).await?;
             let read = shown.settings;
             let settings = SettingsView {
-                batches: batches.unwrap_or_else(|| read.batches.clone()),
+                batches: batches.map_or_else(|| read.batches.clone(), Into::into),
                 pause_on_rollback: pause_on_rollback.unwrap_or(read.pause_on_rollback),
                 is_default: default.unwrap_or(read.is_default),
                 follow_newest: follow_newest.unwrap_or(read.follow_newest),
             };
-            confirm::typed(
+            confirm::confirmed(
+                context.env,
+                yes,
                 &format!(
                     "Change {channel}'s settings from {} to {}",
                     describe(&read),
                     describe(&settings)
                 ),
-                &channel,
+                channel.as_str(),
             )?;
             let edited: ChannelView = harness
                 .put(
@@ -168,39 +221,63 @@ pub async fn run(
                     &EditRequest { read, settings },
                 )
                 .await?;
-            print_channel(&edited);
+            context.print(&edited, channel_line)
         }
-        ChannelCommand::SetCandidate { channel, version } => {
-            confirm::typed(&format!("Roll {version} on {channel}"), &channel)?;
+        ChannelCommand::SetCandidate {
+            channel,
+            version,
+            yes,
+        } => {
+            confirm::confirmed(
+                context.env,
+                yes,
+                &format!("Roll {version} on {channel}"),
+                channel.as_str(),
+            )?;
             let rolling: ChannelView = harness
                 .put(
                     &format!("{ROUTES}/{channel}/candidate"),
-                    &VersionRequest { version },
+                    &VersionRequest {
+                        version: version.to_string(),
+                    },
                 )
                 .await?;
-            print_channel(&rolling);
+            context.print(&rolling, channel_line)
         }
-        ChannelCommand::SetTarget { channel, version } => {
-            confirm::typed(
+        ChannelCommand::SetTarget {
+            channel,
+            version,
+            yes,
+        } => {
+            confirm::confirmed(
+                context.env,
+                yes,
                 &format!("Make {version} {channel}'s target now, dropping its candidate"),
-                &channel,
+                channel.as_str(),
             )?;
             let set: ChannelView = harness
                 .put(
                     &format!("{ROUTES}/{channel}/target"),
-                    &VersionRequest { version },
+                    &VersionRequest {
+                        version: version.to_string(),
+                    },
                 )
                 .await?;
-            print_channel(&set);
+            context.print(&set, channel_line)
         }
-        ChannelCommand::Promote { channel } => {
+        ChannelCommand::Promote { channel, yes } => {
+            confirm::require_terminal(yes)?;
             let shown: ChannelView = harness.get(&format!("{ROUTES}/{channel}")).await?;
             let Some(version) = shown.candidate else {
-                return Err(rootcause::report!("{channel} has no candidate"));
+                return Err(crate::cli::Failure::failed(format!(
+                    "{channel} has no candidate"
+                )));
             };
-            confirm::typed(
+            confirm::confirmed(
+                context.env,
+                yes,
                 &format!("Make {channel}'s candidate {version} its target now"),
-                &channel,
+                channel.as_str(),
             )?;
             let promoted: ChangedView = harness
                 .post(
@@ -209,55 +286,88 @@ pub async fn run(
                 )
                 .await?;
             report(
+                context,
                 promoted,
                 "promoted",
                 "not promoted: the channel is paused or its candidate changed",
-            );
+            )
         }
-        ChannelCommand::Pause { channel, reason } => {
+        ChannelCommand::Pause {
+            channel,
+            reason,
+            yes,
+        } => {
+            confirm::confirmed(
+                context.env,
+                yes,
+                &format!("Pause rollout on {channel}"),
+                channel.as_str(),
+            )?;
             let paused: ChangedView = harness
                 .post(
                     &format!("{ROUTES}/{channel}/pause"),
-                    Some(&PauseRequest { reason }),
+                    Some(&PauseRequest {
+                        reason: reason.into(),
+                    }),
                 )
                 .await?;
             report(
+                context,
                 paused,
                 "paused",
                 "already paused: it keeps its first reason",
-            );
+            )
         }
-        ChannelCommand::Resume { channel } => {
-            confirm::typed(&format!("Let {channel} roll again"), &channel)?;
+        ChannelCommand::Resume { channel, yes } => {
+            confirm::confirmed(
+                context.env,
+                yes,
+                &format!("Let {channel} roll again"),
+                channel.as_str(),
+            )?;
             let resumed: ChangedView = harness
                 .post(&format!("{ROUTES}/{channel}/resume"), None::<&()>)
                 .await?;
-            report(resumed, "resumed", "it was not paused");
+            report(context, resumed, "resumed", "it was not paused")
         }
         ChannelCommand::Pin {
             computer,
             channel,
             default: _,
+            yes,
         } => {
             let id = computer.to_string();
             let to = channel
-                .clone()
-                .unwrap_or_else(|| "the default channel".to_owned());
-            confirm::typed(&format!("Move computer {id} to {to}"), &id)?;
+                .as_ref()
+                .map_or_else(|| "the default channel".to_owned(), ToString::to_string);
+            confirm::confirmed(
+                context.env,
+                yes,
+                &format!("Move computer {id} to {to}"),
+                &id,
+            )?;
             let pinned: PinView = harness
-                .put(&format!("{ROUTES}/computers/{id}"), &PinRequest { channel })
+                .put(
+                    &format!("{ROUTES}/computers/{id}"),
+                    &PinRequest {
+                        channel: channel.map(|channel| channel.to_string()),
+                    },
+                )
                 .await?;
-            println!(
-                "computer {id}: {} -> {to}",
-                pinned.previous.as_deref().unwrap_or("the default channel")
-            );
+            context.print(&pinned, |pinned| {
+                format!(
+                    "computer {id}: {} -> {to}",
+                    pinned.previous.as_deref().unwrap_or("the default channel")
+                )
+            })
         }
     }
-    Ok(())
 }
 
-fn report(answer: ChangedView, done: &str, unchanged: &str) {
-    println!("{}", if answer.changed { done } else { unchanged });
+fn report(context: Context, answer: ChangedView, done: &str, unchanged: &str) -> Outcome {
+    context.print(&answer, |answer| {
+        if answer.changed { done } else { unchanged }.to_owned()
+    })
 }
 
 fn describe(settings: &SettingsView) -> String {
@@ -283,8 +393,8 @@ fn describe(settings: &SettingsView) -> String {
     )
 }
 
-fn print_channel(channel: &ChannelView) {
-    println!(
+fn channel_line(channel: &ChannelView) -> String {
+    let mut line = format!(
         "{} (major {}): target {}, candidate {}; {}",
         channel.name,
         channel.major,
@@ -293,8 +403,9 @@ fn print_channel(channel: &ChannelView) {
         describe(&channel.settings)
     );
     if let Some(pause) = &channel.pause {
-        println!("  paused at {}: {}", pause.at, pause.reason);
+        line.push_str(&format!("\n  paused at {}: {}", pause.at, pause.reason));
     } else if let Some(resumed) = channel.resumed_at {
-        println!("  resumed at {resumed}");
+        line.push_str(&format!("\n  resumed at {resumed}"));
     }
+    line
 }

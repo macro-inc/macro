@@ -55,7 +55,13 @@ fn edit_changes_only_the_flags_given_over_what_was_read() {
     assert!(yes && !dry_run);
 
     assert_eq!(
-        edit(host, read(), &changes, "fc-host-1".to_owned(), false),
+        edit(
+            host.to_string(),
+            read(),
+            &changes,
+            "fc-host-1".to_owned(),
+            false
+        ),
         HostCommand::Edit {
             host: "fc-host-1".to_owned(),
             expected: read(),
@@ -89,6 +95,7 @@ fn register_reads_the_endpoint_and_certificate_file() {
         name,
         endpoint,
         certificate,
+        yes,
     } = parse(&[
         "register",
         "firecracker-prod-1",
@@ -100,7 +107,8 @@ fn register_reads_the_endpoint_and_certificate_file() {
     else {
         panic!("not register");
     };
-    assert_eq!(name, "firecracker-prod-1");
-    assert_eq!(endpoint, "https://10.0.0.7:8444");
+    assert_eq!(name.as_str(), "firecracker-prod-1");
+    assert!(!yes);
+    assert_eq!(endpoint.as_str(), "https://10.0.0.7:8444/");
     assert_eq!(certificate, PathBuf::from("server.crt"));
 }

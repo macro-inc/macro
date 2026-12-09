@@ -6,14 +6,15 @@
 
 use std::time::Duration;
 
-use macro_user_id::cowlike::CowLike;
+use agent_mailbox_core::models::ProviderMailboxId;
+use clap::builder::TypedValueParser;
 use macro_user_id::user_id::MacroUserIdStr;
 use teammates_control_core::areas::mail::{
     MailCommand, MailOutcome, MailboxOwnership, MailboxView, NewestMail,
 };
 use teammates_control_core::{AdminCommand, AdminOutcome};
 
-use crate::cli::{Context, Failure, Outcome};
+use crate::cli::{Context, Failure, Outcome, parse_user_id};
 use crate::confirm;
 use crate::control_plane::ControlPlane;
 
@@ -36,7 +37,7 @@ pub enum MailCommandLine {
     /// typed to confirm.
     Release {
         /// The agent's user id, `macro|<email>`.
-        #[arg(value_parser = agent_id)]
+        #[arg(value_parser = parse_user_id)]
         agent: MacroUserIdStr<'static>,
         /// Skip the typed confirmation.
         #[arg(long)]
@@ -48,17 +49,12 @@ pub enum MailCommandLine {
     /// to confirm.
     DeleteOrphan {
         /// The provider's mailbox id.
-        mailbox: String,
+        #[arg(value_parser = clap::builder::NonEmptyStringValueParser::new().map(ProviderMailboxId))]
+        mailbox: ProviderMailboxId,
         /// Skip the typed confirmation.
         #[arg(long)]
         yes: bool,
     },
-}
-
-fn agent_id(text: &str) -> Result<MacroUserIdStr<'static>, String> {
-    MacroUserIdStr::parse_from_str(text)
-        .map(CowLike::into_owned)
-        .map_err(|_| "not an agent user id: macro|<email>".to_owned())
 }
 
 /// Run one `mail` subcommand.
@@ -67,16 +63,23 @@ pub async fn run(command: MailCommandLine, context: Context) -> Outcome {
     let command = match command {
         MailCommandLine::List => MailCommand::List {},
         MailCommandLine::Release { agent, yes } => {
-            let typed = confirm::confirmed(
+            confirm::confirmed(
+                context.env,
                 yes,
                 &format!("Delete {}'s mailbox and all its mail", agent.as_ref()),
                 agent.as_ref(),
             )?;
-            let confirm = agent_id(&typed).map_err(|_| Failure::not_confirmed())?;
-            MailCommand::Release { agent, confirm }
+            MailCommand::Release {
+                confirm: agent.clone(),
+                agent,
+            }
         }
-        MailCommandLine::DeleteOrphan { mailbox, yes } => {
+        MailCommandLine::DeleteOrphan {
+            mailbox: ProviderMailboxId(mailbox),
+            yes,
+        } => {
             let confirm = confirm::confirmed(
+                context.env,
                 yes,
                 &format!("Delete mailbox {mailbox} and all its mail at the provider"),
                 &mailbox,

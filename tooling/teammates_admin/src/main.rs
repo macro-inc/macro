@@ -50,7 +50,7 @@ use crate::cli::{Context, Env};
 struct Cli {
     /// The environment to act on. Required: nothing defaults to prod.
     #[cfg(feature = "operator")]
-    #[arg(long, value_enum, global = true)]
+    #[arg(long, value_enum)]
     env: Option<Env>,
     /// Print the outcome as JSON, for scripts.
     #[cfg(feature = "operator")]
@@ -123,13 +123,6 @@ async fn main() -> ExitCode {
 
 #[cfg(feature = "operator")]
 async fn operate(env: Option<Env>, json: bool, command: OperatorCommand) -> ExitCode {
-    #[cfg(feature = "release")]
-    let command = match command {
-        OperatorCommand::Runtime(runtime::RuntimeCommandLine::Publish(args)) => {
-            return finish(runtime::release(args).await);
-        }
-        command => command,
-    };
     let Some(env) = env else {
         eprintln!("give --env local, dev or prod: nothing defaults to an environment");
         return cli::Exit::Usage.code();
@@ -148,9 +141,7 @@ async fn operate(env: Option<Env>, json: bool, command: OperatorCommand) -> Exit
         OperatorCommand::Runtime(command) => runtime::run(command, context).await,
         OperatorCommand::Images(command) => images::run(command, context).await,
         OperatorCommand::Mail(command) => mail::run(command, context).await,
-        OperatorCommand::Channels(command) => channels::run(command, context.env)
-            .await
-            .map_err(Into::into),
+        OperatorCommand::Channels(command) => channels::run(command, context).await,
     };
     finish(outcome)
 }

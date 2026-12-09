@@ -221,7 +221,7 @@ not shared across `zfs send`.
 Runtime releases publish themselves. Every push to `main` that touches
 the runtime's inputs runs **Teammate runtime release**, which releases a
 commit on `main` that is the newest release's commit or a descendant of it,
-through `teammates_admin runtime publish` straight to the bucket with the
+through `teammates_admin --env prod runtime publish` straight to the bucket with the
 workflow's key (`hosted_runtimes_core::runtime_publish`; no control plane
 writes releases). It evaluates `.#macro-agent-runtime`'s derivation and stops
 without building when the newest release of `packages/teammate`'s
@@ -273,14 +273,12 @@ rolls. The harness's release rollout pass rolls each channel out (below);
 it runs the same code in every environment, and the channel rows are the
 only difference between them.
 
-Channels are written with `teammates_admin channels`, which calls
+Channels are written with `teammates_admin --env <local|dev|prod> channels`, which calls
 agent_harness_service's internal `/internal/release-channels` routes with
 the environment's `INTERNAL_API_KEY`: the harness holds the database and
 the release catalog, so the operator needs neither database nor AWS
-access. A hosted environment needs explicit approval. A command that
-changes what computers run (`set-candidate`, `set-target`, `promote`,
-`resume`, `edit`, `pin`) prints the change and goes ahead only once the
-channel's name (or the computer's id) is typed.
+access. Every write asks you to type the channel name or computer ID on a
+terminal, including `create` and `pause`. Automation passes `--yes`.
 
 ```sh
 admin() {
@@ -390,7 +388,7 @@ changed. For each unpaused channel:
    <version>`), idle channels included. After an unpause that computer is
    skipped for the release; only a hold that starts after the unpause
    pauses the channel again. In production, get past a held computer by
-   moving it off the channel (`teammates_admin channels pin <computer-id>
+   moving it off the channel (`teammates_admin --env prod channels pin <computer-id>
    --channel <other-channel>`) or clearing its hold (an image upgrade),
    then resume: the rollout continues without it.
 8. When every running computer runs the candidate or is excluded, the
@@ -413,7 +411,7 @@ found (an operator's). The monitor `teammate-release-channel-halted`
 A rollout that stalls without pausing has no monitor yet; watch the
 channel span's `in_flight`, `waiting` and `started`. To resume, fix the
 cause and run
-`teammates_admin channels resume <channel>`. Evidence from before the
+`teammates_admin --env <local|dev|prod> channels resume <channel>`. Evidence from before the
 resume (`release_channel.resumed_at`) does not pause it again: the computer
 that rolled back is retried after its backoff; a computer held for
 operator recovery is skipped for the release. To give up on a candidate

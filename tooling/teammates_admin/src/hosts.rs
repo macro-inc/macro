@@ -7,6 +7,9 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
+use hosted_runtimes_core::models::HostName;
+use url::Url;
+
 use hosted_runtimes_core::host_admin::{HostCommand, HostOutcome, HostSettings, HostState};
 use teammates_control_core::{AdminCommand, AdminOutcome};
 
@@ -29,23 +32,29 @@ pub enum HostCommandLine {
     /// its hardware.
     Register {
         /// Its name: the host's `networking.hostName`.
-        name: String,
+        #[arg(value_parser = HostName::try_new)]
+        name: HostName,
         /// Its agent's base URL, `https://<externalAddress>:8444`.
-        #[arg(long)]
-        endpoint: String,
+        #[arg(long, value_parser = parse_endpoint)]
+        endpoint: Url,
         /// Its agent's `server.crt` (PEM).
         #[arg(long)]
         certificate: PathBuf,
+        /// Skip the typed confirmation.
+        #[arg(long)]
+        yes: bool,
     },
     /// One host and its settings.
     Show {
         /// The host's name.
-        host: String,
+        #[arg(value_parser = HostName::try_new)]
+        host: HostName,
     },
     /// Change a host's settings; the ones not given stay as read.
     Edit {
         /// The host's name.
-        host: String,
+        #[arg(value_parser = HostName::try_new)]
+        host: HostName,
         #[command(flatten)]
         changes: SettingsChanges,
         /// Check the edit and show the host as it would be; change nothing.
@@ -55,6 +64,13 @@ pub enum HostCommandLine {
         #[arg(long)]
         yes: bool,
     },
+}
+
+fn parse_endpoint(value: &str) -> Result<Url, &'static str> {
+    Url::parse(value)
+        .ok()
+        .filter(|url| url.scheme() == "https" && url.has_host())
+        .ok_or("expected an HTTPS host endpoint")
 }
 
 /// The settings an `edit` changes; `None` keeps what was read.
@@ -163,20 +179,30 @@ pub async fn run(command: HostCommandLine, context: Context) -> Outcome {
     let outcome = match command {
         HostCommandLine::List => hosts(&control_plane, HostCommand::List {}).await?,
         HostCommandLine::Show { host } => HostOutcome::Host {
-            host: find(&control_plane, &host).await?,
+            host: find(&control_plane, host.as_str()).await?,
         },
         HostCommandLine::Register {
             name,
             endpoint,
             certificate,
+            yes,
         } => {
+            confirm::confirmed(
+                context.env,
+                yes,
+                &format!(
+                    "Register this host at {}",
+                    endpoint.origin().ascii_serialization()
+                ),
+                name.as_str(),
+            )?;
             let server_certificate_pem =
                 std::fs::read_to_string(certificate).map_err(Failure::failed)?;
             hosts(
                 &control_plane,
                 HostCommand::Register {
-                    name,
-                    endpoint,
+                    name: name.to_string(),
+                    endpoint: endpoint.to_string(),
                     server_certificate_pem,
                 },
             )
@@ -188,7 +214,10 @@ pub async fn run(command: HostCommandLine, context: Context) -> Outcome {
             dry_run,
             yes,
         } => {
-            let read = find(&control_plane, &host).await?.settings;
+            if !dry_run {
+                confirm::require_terminal(yes)?;
+            }
+            let read = find(&control_plane, host.as_str()).await?.settings;
             let wanted = changes.over(read);
             if wanted == read {
                 return Err(Failure::new(
@@ -197,15 +226,20 @@ pub async fn run(command: HostCommandLine, context: Context) -> Outcome {
                 ));
             }
             let confirm = if dry_run {
-                host.clone()
+                host.to_string()
             } else {
                 confirm::confirmed(
+                    context.env,
                     yes,
                     &format!("Change host {host}: {}", difference(&read, &wanted)),
-                    &host,
+                    host.as_str(),
                 )?
             };
-            hosts(&control_plane, edit(host, read, &changes, confirm, dry_run)).await?
+            hosts(
+                &control_plane,
+                edit(host.to_string(), read, &changes, confirm, dry_run),
+            )
+            .await?
         }
     };
     context.print(&outcome, human)
