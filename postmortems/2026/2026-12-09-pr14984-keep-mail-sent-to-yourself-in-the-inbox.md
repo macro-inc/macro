@@ -36,7 +36,8 @@ in the inbox.
 
 Gmail stores mail sent to yourself as one message labelled both INBOX and SENT.
 The thread recompute counted a message toward inbox visibility only when it was
-`in_inbox AND NOT in_sent`, a rule from Outlook support (#7461), so a thread
+`in_inbox AND NOT in_sent`, a rule from #1270 that Outlook support (#7461)
+carried into SQL, so a thread
 whose only inbox mail was self-sent was hidden on its first recompute (any label
 change, such as reading it). The same query's received-mail timestamp, the
 thread's `has_received_mail` and unarchive already counted sent mail addressed
@@ -68,4 +69,5 @@ threads.
 
 - [#8800](https://github.com/macro-inc/macro/pull/8800): added `has_received_mail` with the self-sent exception, but left the visibility term's `NOT in_sent` without it.
 - [#12801](https://github.com/macro-inc/macro/pull/12801): changed the same visibility predicate in the recompute, the projection and the label-write simulation together; the rule lives in all three.
-- [#7461](https://github.com/macro-inc/macro/pull/7461): Outlook support, where `NOT in_sent` entered the rule.
+- [#1270](https://github.com/macro-inc/macro/pull/1270): made a thread visible only through a non-sent message with INBOX, which first hid mail sent to yourself.
+- [#7461](https://github.com/macro-inc/macro/pull/7461): Outlook support, which moved that rule into the SQL recompute as `NOT in_sent`.
