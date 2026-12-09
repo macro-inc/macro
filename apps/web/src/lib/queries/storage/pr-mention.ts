@@ -120,3 +120,70 @@ export function usePrMentionQuery(
     enabled: !!id() && readEnabled(enabled),
   }));
 }
+
+/**
+ * Resolve a pull request by Macro id outside a component, sharing the mention
+ * query's cache. Resolves `null` when this viewer cannot read it or the
+ * lookup fails.
+ */
+export async function fetchPullRequestById(
+  id: string
+): Promise<ForeignEntity | null> {
+  try {
+    return await queryClient.fetchQuery(prMentionQueryOptions(id));
+  } catch {
+    return null;
+  }
+}
+
+function cachedPullRequestKey(target: {
+  id?: string;
+  githubKey?: string;
+}): readonly unknown[] | undefined {
+  if (target.id)
+    return pullRequestMentionKeys.foreignEntity(target.id).queryKey;
+  if (target.githubKey) {
+    return pullRequestMentionKeys.byGithubKey(target.githubKey).queryKey;
+  }
+  return undefined;
+}
+
+/**
+ * What the cache already knows about a pull request, without a request: the
+ * record when a lookup found it, `null` when one settled without it (not
+ * synced, or not readable by this viewer, including while a failed lookup
+ * retries), `undefined` when none has settled. The Macro id wins over the
+ * GitHub key when both are given.
+ */
+export function readCachedPullRequest(target: {
+  id?: string;
+  githubKey?: string;
+}): ForeignEntity | null | undefined {
+  const queryKey = cachedPullRequestKey(target);
+  if (!queryKey) return undefined;
+  const state = queryClient.getQueryState<ForeignEntity | null>(queryKey);
+  if (!state) return undefined;
+  // A failed refetch keeps the record it had confirmed.
+  if (state.data) return state.data;
+  if (state.status !== 'pending') return null;
+  // A failed lookup that is being retried has still settled as a miss.
+  return state.errorUpdatedAt > 0 ? null : undefined;
+}
+
+/**
+ * Whether a lookup for this pull request is worth starting: none is in
+ * flight and the last one settled longer ago than the mention's stale time,
+ * so repeated hovers over a miss don't refetch it.
+ */
+export function pullRequestLookupIsDue(target: {
+  id?: string;
+  githubKey?: string;
+}): boolean {
+  const queryKey = cachedPullRequestKey(target);
+  if (!queryKey) return false;
+  const state = queryClient.getQueryState(queryKey);
+  if (!state) return true;
+  if (state.fetchStatus === 'fetching') return false;
+  const settledAt = Math.max(state.dataUpdatedAt, state.errorUpdatedAt);
+  return Date.now() - settledAt >= PR_MENTION_STALE_TIME;
+}

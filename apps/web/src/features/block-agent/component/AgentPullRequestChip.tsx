@@ -6,16 +6,15 @@
  * then this is a GitHub link with the same face.
  */
 
+import { usePullRequestOpener } from '@app/features/block-pr/hooks/usePullRequestOpener';
 import { GithubPullRequestStatusIcon } from '@app/features/block-pr/side-panel/github-pull-request';
 import {
   parseGithubPrUrl,
   toGithubKey,
 } from '@app/features/block-pr/util/prKey';
 import { HeaderActionGroup } from '@components/app/HeaderActionGroup';
-import { useSplitLayout } from '@components/app/split-layout/layout';
 import { HoverCard } from '@core/component/HoverCard';
 import { PullRequestPreviewCard } from '@core/component/LexicalMarkdown/component/decorator/PullRequestMention';
-import { openInNewSplitForMention } from '@core/util/openInNewSplit';
 import { useSplitNavigationHandler } from '@core/util/useSplitNavigationHandler';
 import { usePullRequestByGithubKeyQuery } from '@queries/storage/pr-mention';
 import type { ForeignEntity } from '@service-storage/generated/schemas';
@@ -112,15 +111,12 @@ function EntityChip(props: {
 }): JSX.Element {
   const status = () => pullRequestStatus(props.entity);
   const title = () => pullRequestTitle(props.entity);
-  const { openWithSplit } = useSplitLayout()!;
+  const pullRequests = usePullRequestOpener();
   // A synced PR opens in its PR view beside the session; its hover card
   // keeps Open on GitHub one click away.
   const navHandlers = useSplitNavigationHandler<HTMLButtonElement>((event) => {
     event.stopPropagation();
-    openWithSplit(
-      { type: 'pr', id: props.entity.id },
-      { preferNewSplit: openInNewSplitForMention(event.shiftKey, true) }
-    );
+    pullRequests.open({ entity: props.entity }, event);
   });
 
   return (

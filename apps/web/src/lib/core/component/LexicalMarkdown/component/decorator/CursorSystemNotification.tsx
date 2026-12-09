@@ -16,9 +16,11 @@
  * markdown), and keeps a long one collapsed until asked.
  */
 
+import { usePullRequestOpener } from '@app/features/block-pr/hooks/usePullRequestOpener';
 import { githubDisplayLogin } from '@app/features/block-pr/util/githubMarkdown';
 import { parseGithubPrUrl } from '@app/features/block-pr/util/prKey';
 import { openExternalUrl } from '@core/util/url';
+import { useSplitNavigationHandler } from '@core/util/useSplitNavigationHandler';
 import ArrowUpRightIcon from '@icon/system/regular/arrow-up-right.svg';
 import BellIcon from '@icon/system/regular/bell.svg';
 import CheckCircleIcon from '@icon/system/regular/check-circle.svg';
@@ -238,6 +240,8 @@ type Detail = {
   icon?: Component<{ class?: string }>;
   href?: string;
   title?: string;
+  /** A GitHub pull request: opens as a mention does, in-app once synced. */
+  pullRequest?: boolean;
 };
 
 /** The footer chips, in reading order. */
@@ -289,7 +293,10 @@ export function details(attributes: Record<string, string>): Detail[] {
   return chips;
 }
 
-/** A pull request as `#N`, opening it on GitHub when it is a GitHub URL. */
+/**
+ * A pull request as `#N`. A GitHub URL opens in its PR view once Macro has
+ * synced it, otherwise on GitHub.
+ */
 function pullRequestChip(pr: string): Detail {
   const href = safeHttpUrl(pr.trim());
   const reference = href ? parseGithubPrUrl(href) : null;
@@ -299,6 +306,7 @@ function pullRequestChip(pr: string): Detail {
       icon: GitPullRequestIcon,
       href,
       title: `${reference.owner}/${reference.repo}#${reference.number}`,
+      pullRequest: true,
     };
   }
   const number = pr.trim().replace(/^#/, '');
@@ -310,33 +318,65 @@ function pullRequestChip(pr: string): Detail {
 }
 
 function DetailChip(props: { detail: Detail }) {
+  const pullRequests = usePullRequestOpener();
   const href = () => props.detail.href;
-  return (
-    <Dynamic
-      component={href() ? 'a' : 'span'}
-      href={href()}
-      title={props.detail.title ?? href()}
-      class={cn(
-        'inline-flex max-w-full items-center gap-1 rounded-md border border-edge-frame px-1.5 py-0.5 text-xs text-ink-muted',
-        href() &&
-          'pointer-events-auto no-underline outline-none transition-colors hover:border-edge hover:text-ink focus-visible:text-ink'
-      )}
-      // The card sits in an editor: a click is an action, not a caret target.
-      onMouseDown={(event: MouseEvent) => {
-        if (href()) event.preventDefault();
-      }}
-      onClick={(event: MouseEvent) => {
-        const target = href();
-        if (!target) return;
-        event.preventDefault();
-        openExternalUrl(target);
-      }}
-    >
+  const pullRequestUrl = () =>
+    props.detail.pullRequest ? props.detail.href : undefined;
+  const chipClass = (interactive: boolean) =>
+    cn(
+      'inline-flex max-w-full items-center gap-1 rounded-md border border-edge-frame px-1.5 py-0.5 text-xs text-ink-muted',
+      interactive &&
+        'pointer-events-auto no-underline outline-none transition-colors hover:border-edge hover:text-ink focus-visible:text-ink'
+    );
+  const face = () => (
+    <>
       <Show when={props.detail.icon}>
         {(icon) => <Dynamic component={icon()} class="size-3 shrink-0" />}
       </Show>
       <span class="truncate">{props.detail.label}</span>
-    </Dynamic>
+    </>
+  );
+  return (
+    <Show
+      when={pullRequestUrl()}
+      fallback={
+        <Dynamic
+          component={href() ? 'a' : 'span'}
+          href={href()}
+          title={props.detail.title ?? href()}
+          class={chipClass(!!href())}
+          // The card sits in an editor: a click is an action, not a caret target.
+          onMouseDown={(event: MouseEvent) => {
+            if (href()) event.preventDefault();
+          }}
+          onClick={(event: MouseEvent) => {
+            const target = href();
+            if (!target) return;
+            event.preventDefault();
+            openExternalUrl(target);
+          }}
+        >
+          {face()}
+        </Dynamic>
+      }
+    >
+      {(url) => (
+        // A pull request opens as other Macro items do (its PR view once
+        // synced: Shift beside, Cmd or Ctrl a new tab), so it is a button.
+        <button
+          type="button"
+          title={props.detail.title ?? url()}
+          class={chipClass(true)}
+          onPointerEnter={() => pullRequests.prefetch({ url: url() })}
+          onFocus={() => pullRequests.prefetch({ url: url() })}
+          {...useSplitNavigationHandler<HTMLButtonElement>((event) =>
+            pullRequests.open({ url: url() }, event)
+          )}
+        >
+          {face()}
+        </button>
+      )}
+    </Show>
   );
 }
 

@@ -2,6 +2,9 @@
  * @vitest-environment jsdom
  */
 
+import { queryClient } from '@queries/client';
+import { pullRequestMentionKeys } from '@queries/storage/keys';
+import type { ForeignEntity } from '@service-storage/generated/schemas';
 import { fireEvent, render } from '@solidjs/testing-library';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -17,8 +20,21 @@ import {
   sourceLabel,
 } from './CursorSystemNotification';
 
-const mocks = vi.hoisted(() => ({ openExternalUrl: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  openExternalUrl: vi.fn(),
+  routerOpen: vi.fn(),
+  navigatePane: vi.fn(),
+}));
 vi.mock('@core/util/url', () => ({ openExternalUrl: mocks.openExternalUrl }));
+// The PR chip opens through the split router, as other Macro items do.
+vi.mock('@app/lib/split-router', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  useOptionalSplitRouter: () => ({
+    open: mocks.routerOpen,
+    navigatePane: mocks.navigatePane,
+    preload: vi.fn(),
+  }),
+}));
 
 const ci = {
   key: 'k',
@@ -38,6 +54,8 @@ const ci = {
 
 beforeEach(() => {
   mocks.openExternalUrl.mockReset();
+  mocks.routerOpen.mockReset();
+  mocks.navigatePane.mockReset();
   // jsdom has no layout; the body's overflow check is covered in the browser suite.
   vi.stubGlobal(
     'ResizeObserver',
@@ -51,6 +69,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  queryClient.clear();
 });
 
 describe('CursorSystemNotification', () => {
@@ -191,7 +210,13 @@ describe('a pull request comment', () => {
     expect(card.querySelector('[data-tone]')).toBeNull();
   });
 
+  const prKey = pullRequestMentionKeys.byGithubKey(
+    'macro-inc/macro/pull/13199'
+  ).queryKey;
+
   it('opens the pull request and the comment from their chips', () => {
+    // Macro has not synced this pull request: it opens on GitHub.
+    queryClient.setQueryData(prKey, null);
     const view = render(() => <CursorSystemNotification {...prComment} />);
     fireEvent.click(view.getByText('#13199'));
     expect(mocks.openExternalUrl).toHaveBeenCalledWith(
@@ -201,6 +226,45 @@ describe('a pull request comment', () => {
     expect(mocks.openExternalUrl).toHaveBeenCalledWith(
       prComment.attributes.commentUrl
     );
+  });
+
+  it('opens a pull request Macro has synced in its PR view, not on GitHub', () => {
+    const synced: ForeignEntity = {
+      id: 'pr-13199',
+      foreignEntityId: 'macro-inc/macro/pull/13199',
+      foreignEntitySource: 'github_pull_request',
+      metadata: { url: prComment.attributes.pr },
+      createdAt: '',
+      updatedAt: '',
+      storedForAuthEntity: '',
+      storedForId: '',
+    };
+    queryClient.setQueryData(prKey, synced);
+    const view = render(() => <CursorSystemNotification {...prComment} />);
+    const chip = view.getByRole('button', { name: '#13199' });
+    // A button, not a GitHub link: it opens as other Macro items do.
+    expect(chip.getAttribute('href')).toBeNull();
+    fireEvent.click(chip);
+    expect(mocks.routerOpen).toHaveBeenCalledWith(
+      {
+        location: {
+          route: {
+            matches: [
+              expect.anything(),
+              { id: 'pr-detail', params: { foreignEntityId: 'pr-13199' } },
+            ],
+          },
+        },
+      },
+      expect.objectContaining({ newPane: true }),
+      expect.anything()
+    );
+    expect(mocks.openExternalUrl).not.toHaveBeenCalled();
+
+    // Cmd-click is the router's too (its tab middleware), never GitHub.
+    fireEvent.click(chip, { metaKey: true });
+    expect(mocks.routerOpen).toHaveBeenCalledTimes(2);
+    expect(mocks.openExternalUrl).not.toHaveBeenCalled();
   });
 
   it('decodes the escaped body and cleans it as the PR block cleans comments', () => {

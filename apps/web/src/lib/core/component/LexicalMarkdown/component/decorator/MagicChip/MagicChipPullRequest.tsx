@@ -1,14 +1,14 @@
 import { MergePullRequestButton } from '@app/features/block-pr/component/MergePullRequestButton';
+import { usePullRequestOpener } from '@app/features/block-pr/hooks/usePullRequestOpener';
 import type { PullRequestCheck } from '@app/features/block-pr/primitives/pull-request-ready-to-merge';
 import {
   parseGithubPrUrl,
   prDisplayName,
   toGithubKey,
 } from '@app/features/block-pr/util/prKey';
-import { openExternalUrl } from '@core/util/url';
+import { useNativeSplitNavigationHandler } from '@core/util/useSplitNavigationHandler';
 import GitMerge from '@icon/system/regular/git-merge.svg';
 import GitPullRequest from '@icon/system/regular/git-pull-request.svg';
-import { isAllowedLinkUrl } from '@macro-inc/lexical-core/utils/link-url';
 import { usePullRequestByGithubKeyQuery } from '@queries/storage/pr-mention';
 import { buttonClasses } from '@ui';
 import { type Component, createMemo, Show } from 'solid-js';
@@ -22,6 +22,7 @@ export const MagicChipPullRequest: Component<{ url: string }> = (props) => {
   });
   const query = usePullRequestByGithubKeyQuery(githubKey);
   const entity = () => (query.isSuccess ? query.data : undefined);
+  const pullRequests = usePullRequestOpener();
   const metadata = (): Record<string, unknown> => {
     const value = entity()?.metadata;
     return value && typeof value === 'object' && !Array.isArray(value)
@@ -102,36 +103,38 @@ export const MagicChipPullRequest: Component<{ url: string }> = (props) => {
   // Hover swaps the row's translucent fill. The button's gradient overlay
   // stacked on that fill repaints only behind the text boxes, leaving stale
   // patches.
-  // The chip opens the PR on GitHub, never the PR block. A plain click goes
-  // through openExternalUrl so the desktop and mobile apps hand it to the
-  // system browser; modified clicks keep the browser's own link behavior.
-  // `internal-link` keeps an editor's link hover menu off the chip, and only
-  // a link-scheme URL becomes the href a modified click follows.
+  // The chip opens the PR as other Macro items do: its PR view once Macro
+  // has synced it and this viewer can read it (Shift beside, Cmd or Ctrl a
+  // new tab), otherwise GitHub through openExternalUrl, so the desktop and
+  // mobile apps hand it to the system browser. It is a button, not a GitHub
+  // link. Native listeners, as the chip can sit inside an editable editor.
+  const openHandlers = useNativeSplitNavigationHandler<HTMLButtonElement>(
+    (event) => {
+      event.stopPropagation();
+      const synced = entity();
+      pullRequests.open(
+        synced ? { entity: synced } : { url: props.url },
+        event
+      );
+    }
+  );
   return (
     <>
-      <a
-        href={isAllowedLinkUrl(props.url) ? props.url : undefined}
-        target="_blank"
-        rel="noopener noreferrer"
+      <button
+        type="button"
         aria-label={label()}
         class={buttonClasses({
           variant: 'ghost',
           size: 'sm',
           fullWidth: true,
           class:
-            'internal-link h-8 min-w-0 flex-1 justify-start rounded-lg bg-hover p-2 transition-none not-touch:not-disabled:hover:bg-active not-touch:not-disabled:hover:bg-none not-disabled:active:bg-none',
+            'h-8 min-w-0 flex-1 justify-start rounded-lg bg-hover p-2 transition-none not-touch:not-disabled:hover:bg-active not-touch:not-disabled:hover:bg-none not-disabled:active:bg-none',
         })}
         data-magic-chip-pull-request={props.url}
-        on:click={(event) => {
-          event.stopPropagation();
-          if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
-            return;
-          event.preventDefault();
-          openExternalUrl(props.url);
-        }}
+        {...openHandlers}
       >
         {content()}
-      </a>
+      </button>
       <Show when={entity() && reference()}>
         {(prRef) => (
           <MergePullRequestButton

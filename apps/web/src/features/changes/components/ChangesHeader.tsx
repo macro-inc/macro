@@ -6,6 +6,7 @@ import GitBranchIcon from '@icon/system/regular/git-branch.svg';
 import XIcon from '@icon/system/regular/x.svg';
 import { Button } from '@ui';
 import { Show } from 'solid-js';
+import { Dynamic } from 'solid-js/web';
 import { pullRequestNumber } from '../core/pull-request';
 
 /** Linked PR metadata and totals, expanded-pane title, and pane actions. */
@@ -19,7 +20,12 @@ export function ChangesHeader(props: {
   pullRequestUrl: string | undefined;
   pullRequestTitle?: string;
   changeCounts?: { additions: number; deletions: number };
-  onViewPullRequest: () => void;
+  onViewPullRequest: (event: MouseEvent) => void;
+  /**
+   * The host opens the pull request in Macro: the metadata is a button, as
+   * other Macro items are. Otherwise it is a link to GitHub.
+   */
+  pullRequestOpensInApp?: boolean;
   onSpotlight?: () => void;
   onClose: () => void;
 }) {
@@ -69,10 +75,31 @@ export function ChangesHeader(props: {
             }
           >
             {(url) => (
-              <a
-                href={url()}
-                target="_blank"
-                rel="noopener noreferrer"
+              // A button when the host opens the pull request in Macro, as
+              // other Macro items open (Shift beside, Cmd or Ctrl a new tab);
+              // otherwise a GitHub link, opened through the host so the
+              // desktop and mobile apps hand it to the system browser.
+              <Dynamic
+                component={props.pullRequestOpensInApp ? 'button' : 'a'}
+                {...(props.pullRequestOpensInApp
+                  ? {
+                      type: 'button',
+                      // Keep focus off this split until the open lands.
+                      onMouseDown: (event: MouseEvent) =>
+                        event.preventDefault(),
+                      onClick: (event: MouseEvent) =>
+                        props.onViewPullRequest(event),
+                    }
+                  : {
+                      href: url(),
+                      target: '_blank',
+                      rel: 'noopener noreferrer',
+                      onClick: (event: MouseEvent) => {
+                        if (event.button !== 0) return;
+                        event.preventDefault();
+                        props.onViewPullRequest(event);
+                      },
+                    })}
                 class="inline-flex min-w-0 items-center gap-1 text-ink-subtle underline-offset-2 hover:text-ink hover:underline focus-visible:outline-2 focus-visible:outline-accent"
                 aria-label={
                   number()
@@ -80,18 +107,6 @@ export function ChangesHeader(props: {
                     : 'View pull request'
                 }
                 title={props.range}
-                onClick={(event) => {
-                  if (
-                    event.button !== 0 ||
-                    event.metaKey ||
-                    event.ctrlKey ||
-                    event.shiftKey ||
-                    event.altKey
-                  )
-                    return;
-                  event.preventDefault();
-                  props.onViewPullRequest();
-                }}
               >
                 <Show when={props.range}>
                   {(range) => (
@@ -106,7 +121,7 @@ export function ChangesHeader(props: {
                 <span class="shrink-0">
                   {number() ? `#${number()}` : 'Pull request'}
                 </span>
-              </a>
+              </Dynamic>
             )}
           </Show>
           <Show when={props.changeCounts}>

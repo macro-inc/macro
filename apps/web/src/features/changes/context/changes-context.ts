@@ -68,9 +68,22 @@ export type ChangesHost = {
   /** GitHub's state of that pull request; undefined while unknown. */
   pullRequestState?: Accessor<PullRequestState | undefined>;
   openExternal: (url: string) => void;
+  /**
+   * Open the source's pull request from "View pull request". Omit to open
+   * it on GitHub; a session host opens it in its PR view once synced.
+   */
+  openPullRequest?: (url: string, event: MouseEvent) => void;
   copyText: (text: string) => Promise<boolean>;
   notify: (message: string, tone: 'success' | 'failure') => void;
 };
+
+/** "View pull request": the host's opener, or GitHub. */
+export function viewPullRequest(host: ChangesHost, event: MouseEvent): void {
+  const url = host.pullRequestUrl();
+  if (!url) return;
+  if (host.openPullRequest) host.openPullRequest(url, event);
+  else host.openExternal(url);
+}
 
 /** Which layout the pane is in, and how its diffs are drawn. */
 export type PaneViewState = {

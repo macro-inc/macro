@@ -5,15 +5,22 @@ import { createSignal, type JSX } from 'solid-js';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
-  openWithSplit: vi.fn(),
+  routerOpen: vi.fn(),
+  navigatePane: vi.fn(),
   openExternalUrl: vi.fn(),
   toastSuccess: vi.fn(),
   toastFailure: vi.fn(),
   writeText: vi.fn<(text: string) => Promise<void>>(),
 }));
 
-vi.mock('@components/app/split-layout/layout', () => ({
-  useSplitLayout: () => ({ openWithSplit: mocks.openWithSplit }),
+// The opener navigates through the split router, as other Macro items do.
+vi.mock('@app/lib/split-router', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  useOptionalSplitRouter: () => ({
+    open: mocks.routerOpen,
+    navigatePane: mocks.navigatePane,
+    preload: vi.fn(),
+  }),
 }));
 vi.mock('@core/component/Toast/Toast', () => ({
   toast: { success: mocks.toastSuccess, failure: mocks.toastFailure },
@@ -24,6 +31,10 @@ vi.mock('@core/util/url', () => ({
 vi.mock('@queries/storage/pr-mention', () => ({
   usePrMentionQuery: () => idQuery,
   usePullRequestByGithubKeyQuery: () => githubKeyQuery,
+  readCachedPullRequest: () => lookup.cached,
+  pullRequestLookupIsDue: () => lookup.cached === undefined,
+  fetchPullRequestById: (id: string) => lookup.fetch(id),
+  fetchPullRequestByGithubKey: (key: string) => lookup.fetch(key),
 }));
 vi.mock('@queries/auth/github-link', () => ({
   useGithubLinkStatusQuery: () => githubLinkStatusQuery,
@@ -37,6 +48,15 @@ vi.mock('../../context/LexicalWrapperContext', async () => {
   return { LexicalWrapperContext: createContext() };
 });
 
+import { setGlobalSplitManager } from '@app/signal/splitLayout';
+import {
+  SplitPanelContext,
+  type SplitPanelContextType,
+} from '@components/app/split-layout/context';
+import type {
+  SplitId,
+  SplitManager,
+} from '@components/app/split-layout/layoutManager';
 import { KEY_ENTER_COMMAND } from 'lexical';
 import { LexicalWrapperContext } from '../../context/LexicalWrapperContext';
 import {
@@ -44,6 +64,30 @@ import {
   PullRequestMention,
   PullRequestPreviewCard,
 } from './PullRequestMention';
+
+/** The PR view opened in a new pane through the router, beside this one. */
+function expectOpenedBeside(id: string) {
+  expect(mocks.routerOpen).toHaveBeenCalledWith(
+    {
+      location: {
+        route: {
+          matches: [
+            expect.anything(),
+            { id: 'pr-detail', params: { foreignEntityId: id } },
+          ],
+        },
+      },
+    },
+    expect.objectContaining({ newPane: true }),
+    expect.anything()
+  );
+  expect(mocks.navigatePane).not.toHaveBeenCalled();
+}
+
+function expectNotOpenedInApp() {
+  expect(mocks.routerOpen).not.toHaveBeenCalled();
+  expect(mocks.navigatePane).not.toHaveBeenCalled();
+}
 
 const title = 'feat(text-paste): smart paste for GitHub pull request URLs';
 const url = 'https://github.com/macro-inc/macro/pull/7956';
@@ -66,6 +110,16 @@ const pullRequest: ForeignEntity = {
 };
 
 const [resolved, setResolved] = createSignal<ForeignEntity>();
+// What the opener's own lookup sees: the cache, then a request.
+const lookup: {
+  cached: ForeignEntity | null | undefined;
+  fetch: ReturnType<
+    typeof vi.fn<(key: string) => Promise<ForeignEntity | null>>
+  >;
+} = {
+  cached: undefined,
+  fetch: vi.fn<(key: string) => Promise<ForeignEntity | null>>(),
+};
 const [githubLinkStatus, setGithubLinkStatus] = createSignal<
   'linked' | 'unlinked' | 'reauthentication_required'
 >('linked');
@@ -101,7 +155,10 @@ const githubLinkStatusQuery = {
 beforeEach(() => {
   setResolved(undefined);
   setGithubLinkStatus('linked');
-  mocks.openWithSplit.mockReset();
+  lookup.cached = undefined;
+  lookup.fetch.mockReset();
+  mocks.routerOpen.mockReset();
+  mocks.navigatePane.mockReset();
   mocks.openExternalUrl.mockReset();
   mocks.toastSuccess.mockReset();
   mocks.toastFailure.mockReset();
@@ -287,7 +344,7 @@ describe('pull request mention face', () => {
     expect(enterHandler).toBeDefined();
     expect(enterHandler?.(null)).toBe(true);
     expect(mocks.openExternalUrl).toHaveBeenCalledWith(url);
-    expect(mocks.openWithSplit).not.toHaveBeenCalled();
+    expectNotOpenedInApp();
   });
 });
 
@@ -300,10 +357,7 @@ describe('opening a pull request', () => {
 
     fireEvent.click(screen.getByText(title));
 
-    expect(mocks.openWithSplit).toHaveBeenCalledWith(
-      { type: 'pr', id: pullRequest.id },
-      { preferNewSplit: true }
-    );
+    expectOpenedBeside(pullRequest.id);
     expect(mocks.openExternalUrl).not.toHaveBeenCalled();
   });
 
@@ -313,42 +367,113 @@ describe('opening a pull request', () => {
 
     fireEvent.click(screen.getByText(title));
 
-    expect(mocks.openWithSplit).toHaveBeenCalledWith(
-      { type: 'pr', id: pullRequest.id },
-      { preferNewSplit: true }
-    );
+    expectOpenedBeside(pullRequest.id);
     expect(mocks.openExternalUrl).not.toHaveBeenCalled();
   });
 
   it('opens a mention Macro has not synced on GitHub', () => {
+    lookup.cached = null;
     render(() => <PullRequestMention id="" url={url} key="node" theme={{}} />);
 
     fireEvent.click(screen.getByText('macro-inc/macro#7956'));
 
     expect(mocks.openExternalUrl).toHaveBeenCalledWith(url);
-    expect(mocks.openWithSplit).not.toHaveBeenCalled();
+    expectNotOpenedInApp();
   });
 
-  it('opens a PR entity link on GitHub, from its key when the URL is missing', () => {
+  it('opens an unsettled URL mention on GitHub at once and starts its lookup', () => {
+    lookup.fetch.mockResolvedValue(pullRequest);
+    render(() => <PullRequestMention id="" url={url} key="node" theme={{}} />);
+
+    fireEvent.click(screen.getByText('macro-inc/macro#7956'));
+
+    expect(mocks.openExternalUrl).toHaveBeenCalledWith(url);
+    expectNotOpenedInApp();
+    expect(lookup.fetch).toHaveBeenCalledWith('macro-inc/macro/pull/7956');
+  });
+
+  it('opens a mention on GitHub when this viewer cannot read the synced PR', () => {
+    lookup.cached = null;
     render(() => (
-      <PullRequestEntityLink
-        entity={{
-          ...pullRequest,
-          metadata: {
-            name: title,
-            owner: 'macro-inc',
-            repo: 'macro',
-            number: 7956,
-            status: 'merged',
-          },
-        }}
+      <PullRequestMention id={pullRequest.id} url={url} key="node" theme={{}} />
+    ));
+
+    fireEvent.click(screen.getByText('macro-inc/macro#7956'));
+
+    expect(mocks.openExternalUrl).toHaveBeenCalledWith(url);
+    expectNotOpenedInApp();
+  });
+
+  it('opens an id-only mention in its PR view before its lookup settles', () => {
+    render(() => (
+      <PullRequestMention
+        id={pullRequest.id}
+        label="macro-inc/macro#7956"
+        key="node"
+        theme={{}}
       />
+    ));
+
+    fireEvent.click(screen.getByText('macro-inc/macro#7956'));
+
+    expectOpenedBeside(pullRequest.id);
+    expect(mocks.openExternalUrl).not.toHaveBeenCalled();
+  });
+
+  it('opens a mention with a Macro id in its PR view before its lookup settles', () => {
+    render(() => (
+      <PullRequestMention id={pullRequest.id} url={url} key="node" theme={{}} />
+    ));
+
+    fireEvent.click(screen.getByText('macro-inc/macro#7956'));
+
+    expectOpenedBeside(pullRequest.id);
+    expect(mocks.openExternalUrl).not.toHaveBeenCalled();
+  });
+
+  it('leaves Cmd-click on a synced PR to the router, not GitHub', () => {
+    // The router's tab middleware turns a Cmd-click navigation into a tab.
+    render(() => <PullRequestEntityLink entity={pullRequest} />);
+
+    fireEvent.click(screen.getByRole('button'), { metaKey: true });
+
+    expectOpenedBeside(pullRequest.id);
+    expect(mocks.openExternalUrl).not.toHaveBeenCalled();
+  });
+
+  it('opens from a popover split beside the active split, not the first pane', () => {
+    setGlobalSplitManager({
+      canAppendSplit: () => true,
+      activeSplit: () => ({
+        id: 'split-active' as SplitId,
+        activate: vi.fn(),
+        isPopover: () => false,
+      }),
+    } as unknown as SplitManager);
+    const popover = { handle: { id: 'popover', isPopover: () => true } };
+    render(() => (
+      <SplitPanelContext.Provider value={popover as SplitPanelContextType}>
+        <PullRequestEntityLink entity={pullRequest} />
+      </SplitPanelContext.Provider>
     ));
 
     fireEvent.click(screen.getByRole('button'));
 
-    expect(mocks.openExternalUrl).toHaveBeenCalledWith(url);
-    expect(mocks.openWithSplit).not.toHaveBeenCalled();
+    expect(mocks.routerOpen).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ newPane: true, source: 'split-active' }),
+      expect.anything()
+    );
+    setGlobalSplitManager(undefined);
+  });
+
+  it('opens a PR entity link in its PR view even when it has a GitHub URL', () => {
+    render(() => <PullRequestEntityLink entity={pullRequest} />);
+
+    fireEvent.click(screen.getByRole('button'));
+
+    expectOpenedBeside(pullRequest.id);
+    expect(mocks.openExternalUrl).not.toHaveBeenCalled();
   });
 });
 

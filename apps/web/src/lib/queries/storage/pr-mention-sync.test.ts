@@ -65,6 +65,7 @@ vi.mock('@queries/client', async () => {
 
 import { queryClient } from '@queries/client';
 import { pullRequestMentionKeys, reviewsMergeabilityKeys } from './keys';
+import { pullRequestLookupIsDue, readCachedPullRequest } from './pr-mention';
 import {
   handlePullRequestUpdated,
   invalidatePullRequestMentions,
@@ -1093,5 +1094,77 @@ describe('PR source context cache ownership', () => {
     } finally {
       read.mockRestore();
     }
+  });
+});
+
+describe('what the cache knows about a pull request', () => {
+  const failed = (queryKey: readonly unknown[]) =>
+    queryClient
+      .fetchQuery({
+        queryKey,
+        queryFn: () => Promise.reject(new Error('forbidden')),
+        staleTime: 0,
+      })
+      .catch(() => undefined);
+
+  it('is undefined until a lookup settles, so opening falls back without waiting', () => {
+    expect(readCachedPullRequest({ id: entity.id })).toBeUndefined();
+    expect(
+      readCachedPullRequest({ githubKey: entity.foreignEntityId })
+    ).toBeUndefined();
+  });
+
+  it('reads a settled miss or a failed lookup as not openable in Macro', async () => {
+    queryClient.setQueryData(byKey, null);
+    expect(readCachedPullRequest({ githubKey: entity.foreignEntityId })).toBe(
+      null
+    );
+    await failed(byId);
+    expect(readCachedPullRequest({ id: entity.id })).toBe(null);
+  });
+
+  it('is undefined while a first lookup is in flight', async () => {
+    const pending = queryClient.fetchQuery({
+      queryKey: byId,
+      queryFn: () => new Promise<never>(() => undefined),
+    });
+    expect(readCachedPullRequest({ id: entity.id })).toBeUndefined();
+    expect(pullRequestLookupIsDue({ id: entity.id })).toBe(false);
+    await queryClient.cancelQueries({ queryKey: byId });
+    await expect(pending).rejects.toBeDefined();
+  });
+
+  it('still reads a miss while a failed lookup is fetched again', async () => {
+    await failed(byId);
+    const again = queryClient.fetchQuery({
+      queryKey: byId,
+      queryFn: () => new Promise<never>(() => undefined),
+      staleTime: 0,
+    });
+    expect(readCachedPullRequest({ id: entity.id })).toBe(null);
+    await queryClient.cancelQueries({ queryKey: byId });
+    await expect(again).rejects.toBeDefined();
+  });
+
+  it('does not look a recent miss up again until it is stale', async () => {
+    expect(pullRequestLookupIsDue({ id: entity.id })).toBe(true);
+    await failed(byId);
+    expect(pullRequestLookupIsDue({ id: entity.id })).toBe(false);
+    queryClient.setQueryData(byKey, null, { updatedAt: Date.now() - 61_000 });
+    expect(pullRequestLookupIsDue({ githubKey: entity.foreignEntityId })).toBe(
+      true
+    );
+  });
+
+  it('keeps a confirmed record through a failed refetch, and prefers the Macro id', async () => {
+    queryClient.setQueryData(byKey, null);
+    queryClient.setQueryData(byId, entity);
+    await failed(byId);
+    expect(
+      readCachedPullRequest({
+        id: entity.id,
+        githubKey: entity.foreignEntityId,
+      })
+    ).toEqual(entity);
   });
 });

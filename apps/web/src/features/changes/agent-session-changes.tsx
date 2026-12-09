@@ -6,6 +6,7 @@
  */
 
 import { isCoderHarness } from '@app/features/agents-view/core/agent-kind';
+import { usePullRequestOpener } from '@app/features/block-pr/hooks/usePullRequestOpener';
 import { toast } from '@core/component/Toast/Toast';
 import { fireAndForget } from '@core/util/fireAndForget';
 import type { ParentProps } from 'solid-js';
@@ -20,6 +21,7 @@ import { createSessionChangesSource } from './queries/session-changes';
 
 export function AgentChangesProvider(props: ParentProps) {
   const session = useAgentSession();
+  const pullRequests = usePullRequestOpener();
   const pullRequestUrl = () => session.session()?.pullRequestUrl ?? undefined;
   // Only a coding harness has a repository to diff; a chat-only session
   // (in-memory) never fetches changes and shows none of the GitHub chrome.
@@ -66,6 +68,8 @@ export function AgentChangesProvider(props: ParentProps) {
     canHaveChanges,
     pullRequestUrl,
     ...createBrowserChangesActions(),
+    // Opens in its PR view once Macro has synced it, as the header chip does.
+    openPullRequest: (url, event) => pullRequests.open({ url }, event),
   };
   return (
     <ChangesProvider context={{ source, host }}>

@@ -15,7 +15,7 @@ export function ChangesReadyCard(props: {
   deletions: number;
   linkedUrl: string | undefined;
   onReview: () => void;
-  onViewPullRequest: () => void;
+  onViewPullRequest: (event: MouseEvent) => void;
   onDismiss: () => void;
 }) {
   const linkedNumber = () =>
