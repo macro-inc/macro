@@ -51,12 +51,15 @@ impl io::Write for BoundedCounter {
     }
 }
 
+/// Returns `true` when `value`'s JSON encoding exceeds `limit` bytes, stopping
+/// as soon as the limit is crossed instead of buffering the payload.
+pub(crate) fn exceeds_json_limit(value: &impl serde::Serialize, limit: usize) -> bool {
+    let mut counter = BoundedCounter { len: 0, limit };
+    serde_json::to_writer(&mut counter, value).is_err()
+}
+
 fn exceeds_command_limit(command: &impl serde::Serialize) -> bool {
-    let mut counter = BoundedCounter {
-        len: 0,
-        limit: MAX_COMMAND_BYTES,
-    };
-    serde_json::to_writer(&mut counter, command).is_err()
+    exceeds_json_limit(command, MAX_COMMAND_BYTES)
 }
 
 /// In-process wrapper over [`RoutineSessions`] that enforces per-operation
