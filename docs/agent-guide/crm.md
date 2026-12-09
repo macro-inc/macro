@@ -29,8 +29,8 @@ it again can retry. Marking read does not mark the notification done.
 Records lists Sales Tasks, Sales Email, Sales Notes and Sales Calls beside Companies
 and People. Members with CRM access receive its task-composer preset. Members
 whose access is proven get the Customer / Contact pill when creating tasks, and
-empty **Companies** and **Contacts** rows in every task's and project's
-Properties panel (see the Tasks guide); neither shows, set or not, while the
+empty **Companies** and **Contacts** rows in every task's, project's and email
+thread's Properties panel (see the Tasks guide); neither shows, set or not, while the
 access check is pending, after it fails, or to anyone else, and the same holds
 for a document's Companies and Contacts (see the Documents guide). Global task creation uses the standard
 composer; record-level New task still associates the new task with that record.
