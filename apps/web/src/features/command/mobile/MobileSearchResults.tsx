@@ -83,6 +83,7 @@ import { createSearchingLine } from '../views/searching-line';
 import { createMobileSearchEntry } from './create-mobile-search-entry';
 import { createSearchPagination } from './create-search-pagination';
 import { createSearchResultWindow } from './create-search-result-window';
+import { createSearchRowItem, createSearchRows } from './create-search-rows';
 import { createSearchScrollRestoration } from './create-search-scroll-restoration';
 import {
   createMobileSearchSuggestions,
@@ -179,6 +180,23 @@ function MobileSearchRowsSkeleton(props: { label: string }) {
   );
 }
 
+/** A name result's row: the same result object across keystrokes, its
+ * fields updated in place, so the icon and its queries stay mounted. */
+function MobileNameResultRow(props: {
+  item: QuickAccessItem;
+  onSelect: (item: QuickAccessItem) => void;
+}) {
+  const item = createSearchRowItem(() => props.item);
+  return (
+    <CommandMenuListItem
+      class="min-h-11"
+      onClick={() => props.onSelect(item())}
+    >
+      <ItemDisplay item={item()} />
+    </CommandMenuListItem>
+  );
+}
+
 function MobileNameResults(props: {
   session: MobileSearchSession;
   accountId: string;
@@ -238,6 +256,9 @@ function MobileNameResults(props: {
     discard: source.hasAuthoritativeError,
   });
   const items = results.items;
+  // The VList keys rows by object: list result keys, so a result's row, and
+  // its icon's queries, stay mounted across keystrokes.
+  const rows = createSearchRows(items, itemKey);
   const searchingLine = createSearchingLine(
     source.isSearchingEntities,
     () => items().length > 0
@@ -364,19 +385,23 @@ function MobileNameResults(props: {
       <Show when={items().length > 0}>
         <VList
           ref={setVirtualizer}
-          data={items()}
+          data={rows.keys()}
           role="region"
           aria-label={t('commandMenu.searchResults')}
           class="min-h-0 flex-1 overscroll-none"
           onScroll={loadMoreNearEnd}
         >
-          {(item) => (
-            <CommandMenuListItem
-              class="min-h-11"
-              onClick={() => fireAndForget(select(item), 'mobile-search')}
-            >
-              <ItemDisplay item={item} />
-            </CommandMenuListItem>
+          {(key) => (
+            <Show when={rows.item(key)}>
+              {(item) => (
+                <MobileNameResultRow
+                  item={item()}
+                  onSelect={(selected) =>
+                    fireAndForget(select(selected), 'mobile-search')
+                  }
+                />
+              )}
+            </Show>
           )}
         </VList>
       </Show>
