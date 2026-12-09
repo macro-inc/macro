@@ -215,6 +215,9 @@ async fn joining_by_link_adds_the_user_and_publishes_the_join_method() {
         published[0].envelope["metadata"]["join_method"],
         serde_json::json!({ "type": "invite_link" })
     );
+    let notifications = team_repository.join_notifications.lock().unwrap();
+    assert_eq!(notifications.len(), 1);
+    assert_eq!(notifications[0].method, TeamMemberJoinMethod::InviteLink);
 }
 
 #[tokio::test]
@@ -261,6 +264,13 @@ async fn joining_by_a_wrong_token_changes_nothing() {
         Err(JoinTeamByInviteLinkError::LinkNotFound)
     ));
     assert_eq!(*team_repository.add_user_to_team_calls.lock().unwrap(), 0);
+    assert!(
+        team_repository
+            .join_notifications
+            .lock()
+            .unwrap()
+            .is_empty()
+    );
 }
 
 #[tokio::test]

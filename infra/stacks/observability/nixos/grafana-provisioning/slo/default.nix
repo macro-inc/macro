@@ -13,8 +13,10 @@
 #   1 d and 2 h above 3      (10 % in a day)                   slow, warning
 #   3 d and 6 h above 1      (10 % in three days)              slow, warning
 #
-# The rules are in shadow: `shadow = "slo"`, `pages = "false"`, so they post
-# to GoAlert's Notify service and never page, whatever their severity.
+# The rules are in shadow: `shadow = "slo"`, `pages = "false"`, so they never
+# page, whatever their severity. The fast tier posts to GoAlert's Notify
+# service; alerting.nix mutes the slow tier (`burn = "slow"`), which only the
+# On call dashboard's SLO burn list shows.
 { lib }:
 let
   objectives = import ./objectives.nix;
@@ -492,8 +494,9 @@ let
     Generated from `objectives.nix` by `nix run .#render` in
     `infra/k8s/observability/cluster`; change the objectives there. Over a
     rolling ${toString windowDays} days. Alert rules (`SLOs` folder in
-    Grafana) read the source in the last column; they are in shadow: they
-    notify GoAlert's Notify service and never page. Burn-rate windows and
+    Grafana) read the source in the last column; they are in shadow and never
+    page: fast burns notify GoAlert's Notify service, slow burns only show in
+    Grafana (the On call dashboard's SLO burn list). Burn-rate windows and
     what to do when one fires: [the runbook](../../../../../../docs/runbooks/slo.md).
 
     | Service | Availability | Latency | Alerts read | Proposed from (28 days to 2026-11-30, load balancer) |

@@ -645,7 +645,11 @@ pub type ToolCrmToolContext =
     CrmToolContext<ToolCrmService, ToolEntityAccessService, ToolPropertiesService>;
 
 /// Build the CRM AI tool context from a Postgres pool.
-pub fn build_crm_tool_context(pool: sqlx::PgPool) -> ToolCrmToolContext {
+pub fn build_crm_tool_context(
+    pool: sqlx::PgPool,
+    flags: Option<feature_flags_outbound::posthog::PostHogFeatureFlags>,
+    logo_images: Arc<dyn crm_core::company_logo::CompanyLogoImages>,
+) -> ToolCrmToolContext {
     let entity_access_service =
         Arc::new(entity_access_core::service::EntityAccessServiceImpl::new(
             entity_access_outbound::PgAccessRepository::new(pool.clone()),
@@ -653,11 +657,18 @@ pub fn build_crm_tool_context(pool: sqlx::PgPool) -> ToolCrmToolContext {
     // This CRM-only context does not assign tasks. Task writes use the host's
     // shared properties context, which carries its lifecycle event broker.
     let properties = build_properties_service(pool.clone(), entity_access_service.clone());
+    let mut service = crm_core::service::CrmServiceImpl::new(
+        crm_outbound::companies_repo::CompaniesRepositoryImpl::new(pool.clone()),
+        crm_outbound::no_op_resolver::NoOpCompanyMetadataResolver,
+    )
+    .with_company_logo_images(logo_images);
+    if let Some(flags) = flags {
+        service = service.with_phone_rollout(Arc::new(
+            crm_outbound::phone_rollout::FlaggedContactPhones(flags),
+        ));
+    }
     CrmToolContext {
-        service: Arc::new(crm_core::service::CrmServiceImpl::new(
-            crm_outbound::companies_repo::CompaniesRepositoryImpl::new(pool.clone()),
-            crm_outbound::no_op_resolver::NoOpCompanyMetadataResolver,
-        )),
+        service: Arc::new(service),
         entity_access_service,
         properties,
     }

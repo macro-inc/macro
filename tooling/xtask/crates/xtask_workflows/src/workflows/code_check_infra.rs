@@ -12,6 +12,7 @@ use crate::workflows::{runners, steps, vars};
 /// Files whose change makes `PR CI` call this workflow.
 pub const PATHS: &[RepoGlob<'static>] = &[
     xtask_paths::repo_glob!("infra/**"),
+    xtask_paths::repo_glob!(".github/services-config.json"),
     xtask_paths::repo_glob!("flake.nix"),
     xtask_paths::repo_glob!("flake.lock"),
     xtask_paths::repo_glob!(".github/actions/setup-nix-dev-shell/**"),

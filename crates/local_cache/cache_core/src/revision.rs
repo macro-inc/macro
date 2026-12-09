@@ -20,7 +20,8 @@ impl CacheRevision {
     /// The initial revision of every newly created engine.
     pub const ZERO: Self = Self(0);
 
-    pub(crate) fn checked_successor(self) -> Option<Self> {
+    /// Returns the next monotonic revision, or `None` on `u64::MAX` overflow.
+    pub fn checked_successor(self) -> Option<Self> {
         self.0.checked_add(1).map(Self)
     }
 }

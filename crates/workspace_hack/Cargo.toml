@@ -67,6 +67,7 @@ fastrand = { version = "2" }
 flate2 = { version = "1", features = ["zlib", "zlib-rs"] }
 foldhash = { version = "0.2" }
 form_urlencoded = { version = "1" }
+futures = { version = "0.3" }
 futures-channel = { version = "0.3", features = ["sink"] }
 futures-core = { version = "0.3" }
 futures-executor = { version = "0.3" }
@@ -116,6 +117,7 @@ opentelemetry = { version = "0.31", default-features = false, features = ["inter
 opentelemetry-http = { version = "0.31", default-features = false, features = ["internal-logs", "reqwest-blocking", "reqwest-rustls"] }
 opentelemetry-otlp = { version = "0.31", default-features = false, features = ["grpc-tonic", "http-proto", "internal-logs", "logs", "reqwest-blocking-client", "reqwest-rustls"] }
 opentelemetry_sdk = { version = "0.31", default-features = false, features = ["internal-logs", "testing"] }
+p256 = { version = "0.13" }
 percent-encoding = { version = "2" }
 phf = { version = "0.13", features = ["macros"] }
 phf_shared-594e8ee84c453af0 = { package = "phf_shared", version = "0.13" }
@@ -250,6 +252,7 @@ fastrand = { version = "2" }
 flate2 = { version = "1", features = ["zlib", "zlib-rs"] }
 foldhash = { version = "0.2" }
 form_urlencoded = { version = "1" }
+futures = { version = "0.3" }
 futures-channel = { version = "0.3", features = ["sink"] }
 futures-core = { version = "0.3" }
 futures-executor = { version = "0.3" }
@@ -299,6 +302,7 @@ opentelemetry = { version = "0.31", default-features = false, features = ["inter
 opentelemetry-http = { version = "0.31", default-features = false, features = ["internal-logs", "reqwest-blocking", "reqwest-rustls"] }
 opentelemetry-otlp = { version = "0.31", default-features = false, features = ["grpc-tonic", "http-proto", "internal-logs", "logs", "reqwest-blocking-client", "reqwest-rustls"] }
 opentelemetry_sdk = { version = "0.31", default-features = false, features = ["internal-logs", "testing"] }
+p256 = { version = "0.13" }
 percent-encoding = { version = "2" }
 phf = { version = "0.13", features = ["macros"] }
 phf_shared-594e8ee84c453af0 = { package = "phf_shared", version = "0.13" }

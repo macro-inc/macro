@@ -1,34 +1,52 @@
 import { t } from '@app/lib/i18n';
 import SparkleIcon from '@icon/system/regular/sparkle.svg';
-import { Button, cn, Spinner } from '@ui';
+import { Button, cn } from '@ui';
 import { Show } from 'solid-js';
 import type { EmailThreadDraftReply } from '../context/email-thread-view-context';
+import { DraftReplyInput } from './draft-reply-input';
 
-/**
- * Draft reply's button at the end of the thread's last message: at the right
- * of the Reply… bar on desktop, alone where the draft's card would be on
- * touch. A spinner and Writing a reply… while Macro writes.
- */
+/** Opens the inline instruction row at the end of a thread. */
 export function DraftReplyButton(props: {
   draftReply: EmailThreadDraftReply;
   class?: string;
 }) {
-  const writing = () => props.draftReply.writing();
+  let button: HTMLButtonElement | undefined;
+  const active = () =>
+    props.draftReply.state().phase !== 'closed' || props.draftReply.writing();
+  const instruction = () => {
+    const state = props.draftReply.state();
+    return state.phase === 'closed' ? '' : state.instruction;
+  };
   return (
-    <Button
-      variant="ghost"
-      size="sm"
-      class={cn('shrink-0', props.class)}
-      disabled={writing() || props.draftReply.offline()}
-      onClick={() => props.draftReply.draft()}
+    <Show
+      when={active()}
+      fallback={
+        <Button
+          ref={button}
+          variant="ghost"
+          size="sm"
+          class={cn('shrink-0', props.class)}
+          disabled={props.draftReply.offline()}
+          onClick={() => props.draftReply.draft()}
+        >
+          <SparkleIcon class="size-4" aria-hidden="true" />
+          {t('emailThread.draftReply')}
+        </Button>
+      }
     >
-      <Show
-        when={writing()}
-        fallback={<SparkleIcon class="size-4" aria-hidden="true" />}
-      >
-        <Spinner size="sm" decorative />
-      </Show>
-      {writing() ? t('emailThread.writingReply') : t('emailThread.draftReply')}
-    </Button>
+      <div class="min-w-0 w-full">
+        <DraftReplyInput
+          instruction={instruction()}
+          writing={props.draftReply.writing()}
+          error={props.draftReply.state().phase === 'error'}
+          disabled={props.draftReply.offline()}
+          onSubmit={props.draftReply.submit}
+          onCancel={() => {
+            props.draftReply.cancel();
+            queueMicrotask(() => button?.focus());
+          }}
+        />
+      </div>
+    </Show>
   );
 }

@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "-- Requested IDs drive every lookup; access is the full CRM record-read policy.\nSELECT requested.id AS \"id!\", c.last_interaction AS \"last_interaction!\"\nFROM (SELECT DISTINCT id FROM unnest($2::uuid[]) AS ids(id)) requested\nLEFT JOIN crm_company_aliases alias ON alias.retired_id = requested.id\nCROSS JOIN LATERAL (\n    SELECT team_id, user_id, visibility, hidden, last_interaction\n    FROM crm_companies\n    WHERE id = COALESCE(alias.company_id, requested.id)\n    OFFSET 0\n) c\nJOIN team_user member ON member.team_id = c.team_id AND member.user_id = $1\nWHERE (member.crm_access OR member.team_role <> 'member')\n  AND (NOT c.hidden OR member.team_role <> 'member')\n  AND (c.visibility = 'team' OR c.user_id = $1)\n",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "last_interaction!",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      null,
+      false
+    ]
+  },
+  "hash": "eb26691d54db77ab31f7606733ac770e386bd7eb2c7c113bc6798ad0826d68ed"
+}

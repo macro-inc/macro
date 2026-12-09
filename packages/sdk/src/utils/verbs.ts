@@ -51,7 +51,8 @@ export type SdkVerb =
 const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
   'agent-harness': {
     read: `
-      getAgentAutoArchivePreferences getAgentCodingPreferences getAgentSandboxSize getAgentSession
+      getAgentAutoArchivePreferences getAgentCodingPreferences getAgentDefaults getAgentSandboxSize
+      getAgentSession
       getAgentSessionAutoArchive getAgentSessionChanges getAgentSessionChangesPatch getCodeExecution
       getAgentSessionLog getAgentSessionFoldedLog getAgentSessionPermissions getSessionReview
       getAgentVoiceSample listTeammateEvents
@@ -65,7 +66,8 @@ const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
     searched: 'discoverConnectedApps searchConnectedAppTools',
     created: 'createAgentSession createSessionReview',
     edited: `
-      putAgentAutoArchivePreferences putAgentCodingPreferences putAgentSandboxSize chooseAgentMode
+      putAgentAutoArchivePreferences putAgentCodingPreferences putAgentDefaults putAgentSandboxSize
+      chooseAgentMode
       putAgentSessionAutoArchive updateAgentSessionPermissions editQueuedAction
       putAgentSessionSandboxSize setAgentNextWake ackTeammateEvents
     `,
@@ -240,7 +242,7 @@ const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
     read: `
       getAccountManagerGrant getAccountManagerPair getDocumentAnchors getSelfBot getBot meetingLookup
       meetingInvitePermissions getCallRecord getCallSharePermissions previewSmartTag getActivity getChannel
-      getMyChannelAccessRequest getChannelAccessRequest getContactByEmail getContact getCompany getCompanyByDomain
+      getMyChannelAccessRequest getChannelAccessRequest getContactByEmail getContact getCrmContactPhones getCompany getCompanyByDomain
       getCrmPipeline getCrmPipelinePermissions getCrmPipelineStageRequirements getCrmPipelineTable
       getCrmEmailPolicy getCrmEmailPrivacy getCrmEmailRulePreview getCrmEmailRuleRevision
       getCrmMemberAccess getCrmTeamSettings getCrmTeamStages getDatabase getDatabasePermissions getDatabaseRowHistory
@@ -308,8 +310,8 @@ const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
       updateCrmEmailPolicy updateCrmEmailPrivacy
       resetCrmTeamStages updateAgent editAnchor patchBot meetingUpdate editCallRecord
       editCallTranscript patchChannel setChannelPicture setEmailSync setCompanyHidden
-      setCrmCompanyName setContactHidden setCrmContactName setCrmContactLinkedin
-      removeCrmContactLinkedin applyCrmPipelineOps
+      setCrmCompanyName setCrmCompanyLogo setContactHidden setCrmContactName setCrmContactLinkedin
+      removeCrmContactLinkedin setCrmContactPhones applyCrmPipelineOps
       updateCrmPipelinePermissions setCrmPipelineStageRequirement putCrmTeamSettings
       putCrmTeamStages applyDatabaseOps updateDatabasePermissions convertDatabaseColumn
       presaveDocumentHandler editDocument saveDocumentHandler editDocumentWithAi simpleSave

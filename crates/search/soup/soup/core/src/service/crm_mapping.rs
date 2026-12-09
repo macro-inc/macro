@@ -20,6 +20,8 @@ pub(super) fn crm_company(c: CrmCompanyForSoup) -> SoupCrmCompany<()> {
         company,
         name,
         description,
+        icon_url,
+        custom_logo_file_id,
         viewed_at,
     } = c;
     SoupCrmCompany {
@@ -27,6 +29,8 @@ pub(super) fn crm_company(c: CrmCompanyForSoup) -> SoupCrmCompany<()> {
         team_id: company.team_id,
         name,
         description,
+        icon_url,
+        custom_logo_file_id,
         email_sync: company.email_sync,
         hidden: company.hidden,
         created_at: company.created_at,

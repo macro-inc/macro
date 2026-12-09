@@ -268,7 +268,7 @@ async fn soup_listing_uses_name_override(pool: PgPool) -> anyhow::Result<()> {
             &team_id,
             "macro|owner@example.com",
             &[],
-            None,
+            crm_core::companies_repo::CrmCompanyHiddenFilter::VisibleOnly,
             None,
             crm_core::companies_repo::CrmCompanyListSort::UpdatedAt,
             None,

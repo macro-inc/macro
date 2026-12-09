@@ -17,6 +17,7 @@ const categoryLabel = (category: InboxCategory) =>
     .with('calendar', () => t('notificationsInbox.categoryCalendar'))
     .with('access', () => t('notificationsInbox.categoryAccess'))
     .with('agents', () => t('notificationsInbox.categoryAgents'))
+    .with('team', () => t('notificationsInbox.categoryTeam'))
     .exhaustive();
 
 /** The glyph a category's rows show. */
@@ -32,6 +33,7 @@ const categoryRowType = (category: InboxCategory): InboxRowType =>
     .with('calendar', () => 'calendar_event' as const)
     .with('access', () => 'access_requested' as const)
     .with('agents', () => 'agent' as const)
+    .with('team', () => 'team_member_joined' as const)
     .exhaustive();
 
 export type InboxFilterGroupId = 'type';

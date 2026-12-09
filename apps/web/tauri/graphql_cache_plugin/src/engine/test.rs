@@ -64,6 +64,39 @@ fn spawn_handle() -> EngineHandle {
     EngineHandle::new(storage, None)
 }
 
+/// Leaves the closed marker an earlier binary wrote before its selective
+/// cleanup, as an update finds it when that cleanup was interrupted.
+async fn leave_closed_marker(handle: &EngineHandle, policy: &str) {
+    let mut state = handle.inner.lock().await;
+    let engine = state.engine_mut().unwrap();
+    let current = engine.current_authority("profile").await.unwrap();
+    let marker = serde_json::json!({
+        "identity": current.identity, "account": current.account,
+        "generation": uuid::Uuid::now_v7(), "policy": policy, "ready": false,
+    });
+    engine
+        .put_records_with_projections(
+            None,
+            vec![(
+                cache_core::value::EntityKey(
+                    cache_core::engine::authority::AUTHORITY_META_KEY.into(),
+                ),
+                cache_core::value::Record {
+                    fields: [(
+                        "state".into(),
+                        cache_core::value::CacheValue::opaque(&marker),
+                    )]
+                    .into(),
+                },
+            )],
+            vec![],
+        )
+        .await
+        .unwrap();
+    // The engine reads the marker again, as it does after a restart.
+    engine.external_reset().unwrap();
+}
+
 #[test]
 fn scoped_native_hydration_rejects_late_pages_after_clear() {
     let handle = spawn_handle();
@@ -785,7 +818,12 @@ fn quiet_engine_checkpoints_the_wal_off_the_command_path() {
             std::thread::sleep(std::time::Duration::from_millis(5));
         }
         let state = block_on(handle.inner.lock());
-        let checkpoint = state.engine.storage().checkpoint_if_due().unwrap();
+        let checkpoint = state
+            .engine()
+            .unwrap()
+            .storage()
+            .checkpoint_if_due()
+            .unwrap();
         if checkpoint.wal_frames >= 500 {
             due = Some(checkpoint);
             break;

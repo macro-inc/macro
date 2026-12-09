@@ -32,6 +32,9 @@ pub struct CrmContactResponse {
     /// rest oldest first. Older servers omit it; clients then show `email`.
     #[schema(required = false)]
     pub emails: Vec<String>,
+    /// Phone numbers; omitted by servers that predate phone editing.
+    #[schema(required = false)]
+    pub phones: Vec<ContactPhoneResponse>,
     /// Whether the primary address uses a known personal provider. Linking
     /// or switching the company needs this and `companyDomain = false`.
     /// Older servers omit this classification; clients must then keep it read-only.
@@ -67,6 +70,24 @@ pub struct CrmContactResponse {
     pub updated_at: DateTime<Utc>,
 }
 
+/// A canonical dial target with its human-readable label.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct ContactPhoneResponse {
+    /// E.164 number used in a tel: link.
+    pub phone: String,
+    /// Number formatted for reading.
+    pub formatted: String,
+}
+
+impl From<String> for ContactPhoneResponse {
+    fn from(phone: String) -> Self {
+        let formatted = phone_number::PhoneNumber::parse(&phone)
+            .map(|number| number.readable())
+            .unwrap_or_else(|| phone.clone());
+        Self { phone, formatted }
+    }
+}
+
 impl From<CrmContact> for CrmContactResponse {
     fn from(c: CrmContact) -> Self {
         Self {
@@ -76,6 +97,11 @@ impl From<CrmContact> for CrmContactResponse {
             company_domain: c.is_company_domain(),
             email: c.email,
             emails: c.emails,
+            phones: c
+                .phones
+                .into_iter()
+                .map(ContactPhoneResponse::from)
+                .collect(),
             company_domain_emails: c.company_domain_emails,
             name: c.name,
             linkedin_url: c.linkedin_url,

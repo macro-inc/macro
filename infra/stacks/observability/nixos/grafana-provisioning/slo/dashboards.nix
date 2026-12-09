@@ -583,7 +583,7 @@ let
     panels = number (
       [
         (text
-          "Each service has two objectives over a rolling ${toString windowDays} days, changed in [`slo/objectives.nix`](https://github.com/macro-inc/macro/blob/main/infra/stacks/observability/nixos/grafana-provisioning/slo/objectives.nix): requests without a 5xx, and requests answered within a bound. The tiles read the prod load balancer for the last ${toString windowDays} days while the time range is relative (Last 7 days); zoomed to fixed dates, they cover those dates instead. The burn rates follow the time range. Open a service's row for its tiles and burn rate; closed rows run no queries. Burn-rate rules (folder *SLOs*) are in shadow: they post to GoAlert's Notify service and never page."
+          "Each service has two objectives over a rolling ${toString windowDays} days, changed in [`slo/objectives.nix`](https://github.com/macro-inc/macro/blob/main/infra/stacks/observability/nixos/grafana-provisioning/slo/objectives.nix): requests without a 5xx, and requests answered within a bound. The tiles read the prod load balancer for the last ${toString windowDays} days while the time range is relative (Last 7 days); zoomed to fixed dates, they cover those dates instead. The burn rates follow the time range. Open a service's row for its tiles and burn rate; closed rows run no queries. Burn-rate rules (folder *SLOs*) are in shadow and never page: fast burns post to GoAlert's Notify service, slow burns only show in Grafana (the On call dashboard's SLO burn list, or this dashboard's SLO alert rules link)."
           {
             x = 0;
             y = 0;

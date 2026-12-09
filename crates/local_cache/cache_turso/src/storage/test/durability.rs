@@ -360,7 +360,7 @@ fn a_failed_flush_makes_the_queue_write_s_outcome_uncertain() {
 fn durable_records_and_rewritten_layers_survive_a_power_loss() {
     let io = PowerIo::new("durability-records.db");
     let (mut storage, flushes) = open_browser_like(&io, true);
-    let queued = block_on(storage.enqueue_mutation(queued("Queued"))).unwrap();
+    block_on(storage.enqueue_mutation(queued("Queued"))).unwrap();
     let opened = flushes.load(Ordering::SeqCst);
 
     // The permission marker is written durably: one flush, which also
@@ -369,26 +369,26 @@ fn durable_records_and_rewritten_layers_survive_a_power_loss() {
     block_on(storage.put_batch_durable(vec![(key("Authority:marker"), record("ready"))])).unwrap();
     assert_eq!(flushes.load(Ordering::SeqCst), opened + 1);
 
-    // Rewriting a queued mutation's layer flushes too.
-    let layer = PersistedOptimisticLayer {
-        optimistic_data_json: r#"{"rewritten":true}"#.into(),
-        normalized_updates: RecordUpdates::default(),
-    };
-    block_on(storage.replace_optimistic_layers(&[(queued, layer)], &[], &[])).unwrap();
+    // The authority clear retires queued overlays durably with the records.
+    block_on(
+        storage.clear_keeping_queue(vec![(key("Authority:marker"), record("denied"))], |_, _| {}),
+    )
+    .unwrap();
     assert_eq!(flushes.load(Ordering::SeqCst), opened + 2);
     cache_write(&mut storage, "Document:after", "after");
 
     drop(storage);
     let io = io.after_power_loss();
     let (storage, _) = open_browser_like(&io, false);
-    assert_eq!(read(&storage, "Authority:marker"), Some(record("ready")));
-    assert_eq!(read(&storage, "Document:before"), Some(record("before")));
+    assert_eq!(read(&storage, "Authority:marker"), Some(record("denied")));
+    assert_eq!(read(&storage, "Document:before"), None);
     assert_eq!(read(&storage, "Document:after"), None);
     let queue = block_on(storage.load_mutation_queue()).unwrap();
-    assert_eq!(
-        queue[0].optimistic.optimistic_data_json,
-        r#"{"rewritten":true}"#
-    );
+    assert_eq!(queue.len(), 1);
+    assert!(cache_core::schema_change::is_retired(
+        &cache_core::queue::decode_optimistic_source(&queue[0].optimistic.optimistic_data_json)
+            .unwrap()
+    ));
 }
 
 fn lane(state: &str) -> cache_core::sync::SyncLaneRow {
@@ -537,17 +537,16 @@ fn a_failed_flush_after_a_sync_page_resets_and_a_power_loss_keeps_its_lane_with_
 }
 
 #[test]
-fn forgetting_the_sync_lanes_is_durable_with_the_marker_it_writes() {
-    use cache_core::store::SyncStorage;
+fn clearing_the_cache_is_durable_with_the_authority_it_writes() {
     let io = PowerIo::new("durability-forget-sync.db");
     let (mut storage, flushes) = open_browser_like(&io, true);
     sync_page(&mut storage, "Document:1", "page-1");
     let opened = flushes.load(Ordering::SeqCst);
 
-    // A retirement's marker forgets every lane, and is on disk when the
-    // write returns, as the marker always is.
+    // The clear and its authority marker must both survive a power loss.
+    // Later cache writes still wait for the deferred flush.
     block_on(
-        storage.put_batch_forgetting_sync(vec![(key("Authority:marker"), record("retiring"))]),
+        storage.clear_keeping_queue(vec![(key("Authority:marker"), record("denied"))], |_, _| {}),
     )
     .unwrap();
     assert_eq!(flushes.load(Ordering::SeqCst), opened + 1);
@@ -556,9 +555,9 @@ fn forgetting_the_sync_lanes_is_durable_with_the_marker_it_writes() {
     drop(storage);
     let io = io.after_power_loss();
     let (storage, _) = open_browser_like(&io, false);
-    assert_eq!(read(&storage, "Authority:marker"), Some(record("retiring")));
+    assert_eq!(read(&storage, "Authority:marker"), Some(record("denied")));
     assert_eq!(
         sync_state(&storage, &["Document:1", "Document:after"]),
-        (Vec::new(), Vec::new(), vec![true, false])
+        (Vec::new(), Vec::new(), vec![false, false])
     );
 }

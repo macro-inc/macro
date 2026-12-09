@@ -43,6 +43,8 @@ use {bots_core::models::BotId, bots_core::models::BotProfile, bots_core::ports::
 const VIEWER_PERMISSION_FIELD: &str = "viewerPermission";
 /// The item field read through the properties loader.
 const PROPERTIES_FIELD: &str = "properties";
+/// The task item field read through the dependency loader.
+const TASK_DEPENDENCIES_FIELD: &str = "taskDependencies";
 /// Email-thread fields read through the Mail projection loader: the cache
 /// projection and the Mail draft and preview fields resolved below. A field
 /// added there that reads the loader belongs here.
@@ -125,6 +127,13 @@ where
         graphql_properties::load_dependent_tasks(ctx, task_id).await
     }
 
+    async fn resolve_blocker_tasks(
+        ctx: &Context<'_>,
+        task_id: Uuid,
+    ) -> async_graphql::Result<Vec<Self::TaskDependencyState>> {
+        graphql_properties::load_blocker_tasks(ctx, task_id).await
+    }
+
     fn from_entity(entity: entity_kind::Entity<'static>) -> Self {
         Self {
             permission_entity: entity.clone(),
@@ -180,7 +189,12 @@ where
         Ok(Some(encode_cache_projection_supplement(&supplement)?))
     }
 
-    async fn prefetch_page(ctx: &Context<'_>, edges: Vec<Self>, thread_ids: Vec<Uuid>) {
+    async fn prefetch_page(
+        ctx: &Context<'_>,
+        edges: Vec<Self>,
+        thread_ids: Vec<Uuid>,
+        task_ids: Vec<Uuid>,
+    ) {
         // What the page's items select decides which loaders it fills; the
         // fields and their loaders are resolved below, in this crate.
         let items = ctx.look_ahead().field("items");
@@ -228,7 +242,14 @@ where
                 let _ = loader.load_many(thread_ids.iter().copied()).await;
             }
         };
-        tokio::join!(permissions, properties, projections, metadata);
+        // A page's task states load in one batch instead of a few per item;
+        // their property reads then hit the properties loaded above.
+        let dependencies = async {
+            if selects(&[TASK_DEPENDENCIES_FIELD]) {
+                graphql_properties::prefetch_task_dependencies(ctx, task_ids).await;
+            }
+        };
+        tokio::join!(permissions, properties, projections, metadata, dependencies);
     }
 
     fn initiative_edges(initiative_id: Uuid) -> Self::InitiativeEdges {

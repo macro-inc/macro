@@ -7,7 +7,7 @@ depend on its service trait and models, never its adapters.
 
 ## Gotchas
 
-- Keep `GraphqlTaskDependencyState` flat with canonical task IDs; `load_dependent_tasks` authorizes the root and one hop through the request loader.
+- Keep `GraphqlTaskDependencyState` flat; `load_{dependent,blocker}_tasks` authorize root and one hop. Its loader caches only on stream pages.
 - `src/task_dependencies.rs` holds request-scoped dependency facts; `setTaskProperty` returns the edited assignment and reciprocal normalized states.
 - Forward `SetEntityPropertyInput.addIds`/`removeIds` as deltas while retaining legacy `value`; use transactional reciprocal IDs rather than pre/post reads.
 - Blocking writes use `set_task_blocking_with_effects` with a primary View receipt; Blocked by and ordinary setters retain Edit checks.

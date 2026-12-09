@@ -560,7 +560,7 @@ async fn a_model_off_the_allowlist_is_refused_before_anthropic_is_called() {
             HttpRequest::post("/anthropic/v1/messages")
                 .header("authorization", "Bearer session-secret")
                 .body(Body::from(
-                    r#"{"model":"claude-3-opus-20240229","max_tokens":16,"messages":[]}"#,
+                    r#"{"model":"claude-opus-4-6","max_tokens":16,"messages":[]}"#,
                 ))
                 .unwrap(),
         )
@@ -576,10 +576,54 @@ async fn a_model_off_the_allowlist_is_refused_before_anthropic_is_called() {
             "type": "error",
             "error": {
                 "type": "invalid_request_error",
-                "message": "model `claude-3-opus-20240229` is not available on Macro credits; use one of: claude-opus-4-8, claude-sonnet-4-6, claude-opus-5-5, claude-opus-5, claude-sonnet-5-5, claude-sonnet-5, claude-haiku-4-5-20251001, claude-haiku-4-5, claude-fable-5-1",
+                "message": "model `claude-opus-4-6` is not available on Macro credits; use one of: claude-opus-4-8, claude-sonnet-4-6, claude-opus-5-5, claude-opus-5, claude-sonnet-5-5, claude-sonnet-5, claude-haiku-4-5-20251001, claude-haiku-4-5, claude-fable-5-1",
             },
         })
     );
+    assert!(seen.lock().unwrap().is_empty());
+    assert!(usage.0.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn a_retired_model_is_refused_with_its_replacement() {
+    let (upstream_url, seen) = fake_anthropic().await;
+    let (app, _session, usage) = gateway(&upstream_url).await;
+
+    for (model, message) in [
+        (
+            "claude-sonnet-4-5",
+            "model `claude-sonnet-4-5` is retired; use `claude-sonnet-5-5`",
+        ),
+        (
+            "claude-3-opus-20240229",
+            "model `claude-3-opus-20240229` is retired; use `claude-opus-5-5`",
+        ),
+    ] {
+        let response = app
+            .clone()
+            .oneshot(
+                HttpRequest::post("/anthropic/v1/messages")
+                    .header("authorization", "Bearer session-secret")
+                    .body(Body::from(format!(
+                        r#"{{"model":"{model}","max_tokens":16,"messages":[]}}"#
+                    )))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST, "{model}");
+        let body: serde_json::Value =
+            serde_json::from_slice(&to_bytes(response.into_body(), usize::MAX).await.unwrap())
+                .unwrap();
+        assert_eq!(
+            body,
+            serde_json::json!({
+                "type": "error",
+                "error": { "type": "invalid_request_error", "message": message },
+            })
+        );
+    }
     assert!(seen.lock().unwrap().is_empty());
     assert!(usage.0.lock().unwrap().is_empty());
 }

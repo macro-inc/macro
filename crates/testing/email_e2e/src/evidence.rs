@@ -154,6 +154,17 @@ impl Recorder {
         self.seen.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    /// Messages observed being acknowledged, including ones consumed too fast
+    /// for a queue-depth poll to see them.
+    pub(crate) fn handled_queue_messages(&self, queue: &str) -> u64 {
+        self.seen()
+            .queue
+            .iter()
+            .filter(|((url, step, _), _)| url == queue && *step == QueueStep::Handled)
+            .map(|(_, count)| count)
+            .sum()
+    }
+
     /// Records a request a service answered.
     pub(crate) fn served(&self, served: &Served<'_>) {
         let service = served.service.to_owned();

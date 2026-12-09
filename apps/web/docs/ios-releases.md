@@ -224,10 +224,11 @@ rollback, with one known limitation: queue inspection removes copied optimistic
 data from legacy queued `SaveEmailDraft` entries for every caller. Authored
 command variables remain, but an older bundle may lose its optimistic draft
 display or recovery data. The minimum native build only protects the reverse
-combination. Older bundles
-do not acquire CRM cache retirement by upgrading native code alone. Keep CRM
-access changes disabled until all access consumers are upgraded, as described
-in [CRM email privacy](../../../docs/CRM_EMAIL_PRIVACY.md#member-access).
+combination. Older bundles do not acquire CRM cache retirement by upgrading native
+code alone. The account-change-style denial clear keeps this command contract:
+new web bundles work with installed binaries, which retain selective retirement
+until a store release includes the shared engine change. Web workers receive the
+full clear with the bundle. See [CRM email privacy](../../../docs/CRM_EMAIL_PRIVACY.md#member-access).
 
 ## What counts as native code
 

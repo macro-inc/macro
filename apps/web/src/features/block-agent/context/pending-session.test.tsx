@@ -460,6 +460,13 @@ it('restores submitting context when speed configuration fails', async () => {
   expect(harness.control).not.toHaveBeenCalled();
 });
 
+it('refuses a model release channel the backend cannot resolve', () => {
+  expect(() =>
+    startPendingSession({ prompt: 'Hello', modelOverride: 'channel:astra' })
+  ).toThrow();
+  expect(harness.create).not.toHaveBeenCalled();
+});
+
 describe('first prompt on the create', () => {
   it("sends the default persona's first prompt with the create and traces it from there", async () => {
     const id = startPendingSession({ prompt: 'Hello', userId: 'me' });

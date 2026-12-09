@@ -1,0 +1,14 @@
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  labels:
+    app.kubernetes.io/component: operator
+    app.kubernetes.io/instance: keda
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/part-of: keda-operator
+    app.kubernetes.io/version: 2.21.1
+    helm.sh/chart: keda-2.21.1
+  name: keda-operator-selfsigned-issuer
+  namespace: keda
+spec:
+  selfSigned: {}

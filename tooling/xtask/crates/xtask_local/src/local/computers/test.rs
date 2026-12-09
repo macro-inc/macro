@@ -28,11 +28,7 @@ fn docker_computers_dial_the_stack_in_network() {
     assert_eq!(env["COMPUTERS_DOCKER_ENROLLMENT_DIR"], enrollment_dir);
     let overrides: BTreeMap<String, String> = env
         .iter()
-        .filter(|(name, _)| {
-            MACROD_SERVICES
-                .iter()
-                .any(|needed| name.as_str() == *needed)
-        })
+        .filter(|(name, _)| MACROD_SERVICES.contains(&name.as_str()))
         .map(|(name, value)| (name.clone(), value.clone()))
         .collect();
     assert_eq!(
@@ -80,7 +76,7 @@ fn docker_computers_dial_the_stack_in_network() {
             ),
             (
                 "OVERRIDE_DOCUMENT_STORAGE_SERVICE_URL".to_string(),
-                "http://document-storage-service:8080".to_string(),
+                format!("http://proxy:{}/dss", instance.port(Port::ComputerGateway)),
             ),
             (
                 "OVERRIDE_AGENT_GIT_SERVICE_URL".to_string(),

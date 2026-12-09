@@ -6,6 +6,7 @@
  */
 import { match } from 'ts-pattern';
 import { type ShownImage, showImage } from '../../agent/content.ts';
+import { ImageFitTimeoutError } from './image.ts';
 import type { EmailLine } from './macro.ts';
 
 /** An attachment as fetched from Macro, before it is shaped for the model. */
@@ -38,7 +39,7 @@ export type Shrunk = {
   readonly resized: boolean;
 };
 
-/** Fits an image for the model; throws when the bytes aren't an image it can decode. */
+/** Fits an image for the model. The fit can fail to decode or exceed its deadline. */
 export type Shrink = (bytes: Uint8Array) => Promise<Shrunk>;
 
 /** How much of a file's text is shown: about 15k tokens, inside a tool result's limit. */
@@ -96,6 +97,7 @@ export type ViewOutcome =
   | 'too_large'
   | 'unsupported'
   | 'unreachable'
+  | 'timeout'
   | 'undecodable';
 
 /** What the agent is shown, and what the span records of it. */
@@ -115,7 +117,13 @@ export const viewed = async (
       let shrunk: Shrunk;
       try {
         shrunk = await shrink(bytes);
-      } catch {
+      } catch (error) {
+        if (error instanceof ImageFitTimeoutError) {
+          return {
+            viewed: { kind: 'not_viewable', reason: error.message },
+            outcome: 'timeout',
+          };
+        }
         return {
           viewed: {
             kind: 'not_viewable',

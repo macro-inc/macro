@@ -15,12 +15,15 @@ approval, with the steps under [First apply](#first-apply).
 | --- | --- |
 | `bootstrap/state.nix` | The state bucket `macro-observability-k8s-tofu-state`: versioned, encrypted, private, TLS only. Holds the state of both configs. |
 | `modules/network.nix` | Private subnets in us-east-2b (`10.88.16.0/20`) and 2c (`10.88.32.0/20`), on the stack's private route table (its single NAT and S3 gateway endpoint). |
-| `modules/eks.nix` | EKS cluster `observability` (API access entries only, public endpoint limited to given CIDRs, control-plane logs 30 days, standard support only), managed node groups (`settings.cluster.nodeGroups`, today 6 × m7g.xlarge, two per zone) on AL2023 across 2a/2b/2c, add-ons VPC CNI (network policy on), kube-proxy, Pod Identity agent, CoreDNS, EBS CSI, and one cluster-admin access entry, for the role `observability-eks-admin` ("Cluster access"). |
+| `modules/eks.nix` | EKS cluster `observability` (API access entries only, public endpoint limited to given CIDRs, control-plane logs 30 days, standard support only), managed node groups (`settings.cluster.nodeGroups`) on AL2023 across 2a/2b/2c: `observability-xlarge`, 6 × m7g.xlarge, two per zone, and `ci`, 0 to 4 × m7a.2xlarge (amd64, 100 GiB disk) for Forgejo's runners, labelled `macro.com/pool=ci` and tainted `ci=true:NoSchedule`, on its own node role without SSM whose network-interface permissions are limited to this VPC and whose image pulls to the EKS add-on registry (a CI job can become root on its node through the runners' privileged Docker, `../cluster/README.md` "Forgejo runners"), sized by the cluster-autoscaler (its Auto Scaling group carries the discovery and node-template tags; apply ignores its desired size), add-ons VPC CNI (network policy on), kube-proxy, Pod Identity agent, CoreDNS, EBS CSI, and one cluster-admin access entry, for the role `observability-eks-admin` ("Cluster access"). |
 | `modules/pod-identity.nix` | One role per service account (below), bound with Pod Identity. |
-| `modules/buckets.nix` | Buckets `macro-observability-k8s-{loki,tempo,mimir}`, configured as the host's buckets. Loki and Tempo use theirs while the cluster is tested and move to the host's at the switch; Mimir keeps its own. |
+| `modules/buckets.nix` | Buckets `macro-observability-k8s-{loki,tempo,mimir}`, configured as the host's buckets. Loki and Tempo use theirs while the cluster is tested and move to the host's at the switch; Mimir keeps its own. Forgejo's `macro-forgejo`, the same plus versioning, noncurrent versions kept 30 days. |
 | `modules/rds.nix` | Grafana's Postgres 17, db.t4g.small, Multi-AZ, 20 GiB gp3, reachable only from the cluster security group; its RDS-managed password rotates once a year (first Sunday of January, 05:00–06:00 UTC) instead of every 7 days. |
-| `modules/edge.nix` | IP target groups `obs-k8s-grafana`, `obs-k8s-otlp` and `obs-k8s-argocd` and the security group rules ALB → pods on port 8080. At the switch (`settings.switched`), listener rules for `grafana.`, `otlp.` and `argo.macro-internal.com` (priorities 10, 11 and 12). `argo.` is new, not the stack's (`own`), so this layer also makes its alias record and a DNS-validated certificate added to the stack's listener by SNI. |
-| `modules/alarms.nix` | At the switch (`settings.switched`), per target group: no healthy target, and target 5xx, to the stack's alarm topic. |
+| `modules/forgejo.nix` | Forgejo's Postgres 17 `observability-forgejo` (db.t4g.micro, single-AZ, 20 GiB gp3, TLS only by parameter group, 14-day backups, RDS-managed password rotated yearly like Grafana's), reachable only from the cluster security group; its secrets under `forgejo/`, created without a value ("Forgejo"); and an AWS Backup vault and plan (daily, kept 35 days) for every EBS volume tagged `kubernetes.io/created-for/pvc/namespace = forgejo` (the EBS CSI driver tags each volume it provisions), with its backup role. |
+| `modules/forgejo-ssh.nix` | Git over SSH (`settings.forgejo.ssh`): an internet-facing Network Load Balancer `obs-k8s-forgejo-ssh` in the ALB's public subnets, TCP 22 open to `sourceCidrs` (any address), forwarding to the IP target group `obs-k8s-forgejo-ssh` (Forgejo's SSH port 2222, TCP health check), its security group rules NLB → pods, the alias record `ssh.git.macro-internal.com`, and once `forgejo.serving` a no-healthy-target alarm. |
+| `modules/edge.nix` | IP target groups `obs-k8s-grafana`, `obs-k8s-otlp` and `obs-k8s-argocd` and the security group rules ALB → pods on port 8080; `obs-k8s-forgejo` (port 3000, `GET /api/healthz`) straight to the Forgejo pods, with its own rules on 3000. At the switch (`settings.switched`), listener rules for `grafana.`, `otlp.`, `argo.` and `git.macro-internal.com` (priorities 10 to 13). `argo.` and `git.` are new, not the stack's (`own`), so this layer also makes their alias records (A only: the ALB is IPv4) and DNS-validated certificates added to the stack's listener by SNI. |
+| `modules/private-ingest.nix` | The private path into OTLP ingest for other AWS accounts (`settings.privateIngest`): two /27 subnets of its own in us-east-2a and 2b, an internal Network Load Balancer there with a security group, a TLS listener on 443 with the stack's certificate (it names `otlp.macro-internal.com`), the IP target group `obs-k8s-otlp-private` (edge pods, port 8080, health check `/healthz`), the security group rules NLB → pods, a PrivateLink endpoint service (acceptance required, only `allowedPrincipals`, also offered in `supportedRegions`) and a no-healthy-target alarm. See "Private ingest". |
+| `modules/alarms.nix` | At the switch (`settings.switched`), per target group: no healthy target, and target 5xx, to the stack's alarm topic. Forgejo's only once `settings.forgejo.serving` is on. |
 | `modules/firehose.nix` | In us-east-1 (production's region, provider `aws.production`): the Amazon Data Firehose stream `observability-cloudwatch-logs`, which posts CloudWatch Logs subscription data to `https://otlp.macro-internal.com/awsfirehose/api/v1/push` (gzip, at least every 60 s, retried 5 minutes), its access key secret `observability/firehose-access-key` (value set by hand, "Secrets"), the failed-records bucket `macro-observability-k8s-firehose-failed` (14 days) and its error log group; the delivery role, and the role CloudWatch Logs passes in a subscription filter (`observability-k8s-cloudwatch-logs`). |
 | `modules/ecs-events.nix` | In us-east-1 (provider `aws.production`): an EventBridge rule for every ECS task that stops (`ECS Task State Change`, `lastStatus` `STOPPED`), the log group `/aws/events/ecs-task-stopped` (14 days) it writes to with the resource policy that lets it, and that group's subscription filter to the Firehose stream, so stop codes, stopped reasons and container exit codes reach Loki (`service_name="aws-events-ecs-task-stopped"`). |
 | `modules/outputs.nix` | Names and ARNs the cluster layer needs; `nix run .#tofu -- main output`. |
@@ -39,9 +42,9 @@ stack's tagged buckets) and, for the Mimir backfill, the host's instance role
 OpenTofu only adds resources next to them: route table associations, one
 egress rule on the ALB's security group, which, like the stack's own
 `observability-alb-to-host` rule, Pulumi does not manage inline, and at the
-switch the listener rules (priorities 10 to 12; Pulumi has 1 and 2) and, for
-`argo.macro-internal.com`, a DNS record, its certificate's validation record
-and a listener certificate, plus,
+switch the listener rules (priorities 10 to 13; Pulumi has 1 and 2) and, for
+`argo.` and `git.macro-internal.com`, a DNS record, its certificate's validation record
+and a listener certificate each, plus,
 while `mimirBackfill.enable` is on, a statement in Mimir's bucket policy for
 the host's role. Before the switch nothing in this layer changes how the
 host is served. The Loki and Tempo roles may read and write the host's
@@ -54,8 +57,10 @@ removed first.
 
 - Pod Identity service accounts: `observability/{loki,tempo,mimir,grafana,cloudwatch-metrics}`,
   `external-secrets/external-secrets`, `kube-system/aws-load-balancer-controller`,
-  `kube-system/ebs-csi-controller-sa` (bound by the EBS CSI add-on). Each role
-  trusts only its own namespace and service account in this cluster.
+  `kube-system/ebs-csi-controller-sa` (bound by the EBS CSI add-on),
+  `forgejo/forgejo` and `kube-system/cluster-autoscaler`. Each role
+  trusts only its own namespace and service account in this cluster. Forgejo's
+  runner pods get none.
 - Grafana may read CloudWatch metrics in us-east-1 and us-east-2, run
   CloudWatch Logs Insights queries (read-only) on the log groups in
   `settings.grafanaLogGroups` (us-east-1), and publish to the alarm topic. A
@@ -63,10 +68,12 @@ removed first.
 - cloudwatch-metrics (an Alloy copying CloudWatch metrics into Mimir) may read
   CloudWatch metrics and resource tags in us-east-1, nothing else.
 - External Secrets may read `observability/prod`, the RDS-managed Grafana
-  database secret (`grafana_db_secret_arn` output) and any secret under
-  `observability/k8s/` (for cluster-only secrets such as Argo CD's deploy key).
+  database secret (`grafana_db_secret_arn` output), any secret under
+  `observability/k8s/` (for cluster-only secrets such as Argo CD's deploy key),
+  every secret under `forgejo/` and the RDS-managed Forgejo database secret
+  (`forgejo_db_secret_arn`).
 - The load balancer controller may only describe and register/deregister
-  targets in the two target groups: TargetGroupBinding only, no load balancers
+  targets in this layer's target groups (the ALB's and `obs-k8s-otlp-private`): TargetGroupBinding only, no load balancers
   or security group management. Give it `--aws-vpc-id` and `--aws-region`:
   pods can't reach the node's instance metadata (hop limit 1). The same holds
   for every AWS client in the cluster: give Loki, Tempo, Mimir and External
@@ -84,12 +91,34 @@ removed first.
   zones, spread across both. NetworkPolicies must allow port 8080 from the
   ALB's subnets `10.88.0.0/24` and `10.88.1.0/24` (`alb_source_cidrs`): the
   VPC CNI's policies match addresses, not security groups.
+- The private ingest NLB's target group is the edge's too
+  (`private_ingest_target_group_arn`, binding `otlp-private`), in the same
+  zones; NetworkPolicies must allow port 8080 from its subnets
+  (`private_ingest_source_cidrs`, `10.88.48.0/27` and `10.88.48.32/27`).
 - Grafana's database: `grafana_db_address`, port 5432, database and user
   `grafana`, password from the RDS-managed secret. Connect with TLS
   (`ssl_mode = require`, or `verify-full` with the RDS CA bundle): Postgres 17
   on RDS refuses unencrypted connections. RDS rotates that password
   once a year (`settings.grafanaDb.passwordRotation`, not the 7-day default),
   so Grafana must pick up a changed Secret (refresh it often, restart on change).
+- Forgejo: the `forgejo` Service on port 3000 is the only target of
+  `obs-k8s-forgejo` (its own TargetGroupBinding, not the edge's), health check
+  `GET /api/healthz` → 200; its pods, like the edge's, run only in the ALB's
+  zones and their NetworkPolicy allows 3000 from `alb_source_cidrs`. The
+  `forgejo/forgejo` role may read and write `macro-forgejo` (`forgejo_bucket`)
+  and nothing else; Forgejo reaches it as MinIO storage at
+  `s3.us-east-2.amazonaws.com` with TLS and no access key. Its database is
+  `forgejo_db_address`, port 5432, database and user `forgejo`, password from
+  `forgejo_db_secret_arn` (rotated yearly, like Grafana's), TLS required. Its
+  secrets are `forgejo/<name>` (`settings.forgejo.secrets`, `forgejo_secret_arns`).
+  Only the repository volume's PVC should be in namespace `forgejo`: every
+  volume there is backed up.
+- The `ci` node group (`ci_node_group_name`): label `macro.com/pool=ci`,
+  taint `ci=true:NoSchedule`, 0 to 4 nodes. The cluster-autoscaler discovers
+  only Auto Scaling groups tagged `macro.com/cluster-autoscaler=ci`
+  (`--node-group-auto-discovery=asg:tag=macro.com/cluster-autoscaler=ci`) and
+  may change only those, so it never touches `observability-xlarge`. Give it
+  `--aws-region` like every AWS client here.
 - CloudWatch Logs: a log group in us-east-1 sends to Loki with a subscription
   filter to `firehose_stream_arn` with role `cloudwatch_logs_role_arn`. The
   stream posts to the edge's `/awsfirehose/api/v1/push`, which Alloy ingest
@@ -104,7 +133,8 @@ keeps its certificate's private key. `nix flake check` fails on any resource
 type or argument that would carry a secret value (`aws_secretsmanager_secret_version`,
 `password`, `secret_string`, ...).
 
-One value is set by hand: Firehose's access key. This layer creates the secret
+Forgejo's secrets are set by hand too ("Forgejo"). One more value is set by
+hand: Firehose's access key. This layer creates the secret
 `observability/firehose-access-key` in us-east-1 without a value; it holds the
 OTLP token (Doppler `observability/prd` `OTLP_TOKEN`, the cluster's
 `otlp_token`) as `{"api_key": "<token>"}`. Create the secret first, set it, then
@@ -125,6 +155,41 @@ minutes, then change the cluster's `otlp_token`. Posts in between are refused
 (401) and retried for `retrySeconds`; those still refused after that land in
 the failed-records bucket, which keeps them `failedDays` for inspection. There
 is no replay: those events reach only Datadog.
+
+## Forgejo
+
+Forgejo's resources (`settings.forgejo`) come with an ordinary apply (steps 3
+to 5 of "First apply"): the plan adds them and changes only the External
+Secrets and load balancer controller policies in place. Then, in this order:
+
+1. Set the secrets Forgejo needs before its first start. Each is a plain
+   string except `google-oauth`:
+   ```sh
+   # `=`: a base64 value may start with `-`, which the CLI would take for a flag.
+   put() { aws secretsmanager put-secret-value --region us-east-2 --secret-id "forgejo/$1" --secret-string="$2"; }
+   b64url() { openssl rand -base64 32 | tr '+/' '-_' | tr -d '='; }
+   put secret-key "$(openssl rand -hex 32)"
+   put internal-token "$(openssl rand -hex 48)"
+   put jwt-secret "$(b64url)"           # oauth2 JWT signing key
+   put lfs-jwt-secret "$(b64url)"
+   put admin-password "$(openssl rand -base64 24)"   # break-glass user forgejo-admin
+   put metrics-token "$(openssl rand -hex 32)"
+   put runner-secret "$(openssl rand -hex 20)"       # exactly 40 hex characters
+   # A Google OAuth client (web application) whose redirect URI is the one
+   # ../cluster/README.md gives for Forgejo's Google sign-in:
+   put google-oauth '{"client_id":"<id>","client_secret":"<secret>"}'
+   ```
+   Changing `secret-key` later makes every stored credential unreadable;
+   set it once.
+2. In `../cluster/env/prod.nix` set `macro.forgejo.database` to
+   `{ host = <forgejo_db_address>; secretArn = <forgejo_db_secret_arn>; }`
+   (`nix run .#tofu -- main output`). Until then Forgejo runs no replicas.
+3. Once Forgejo serves, create an API token for KEDA to read pending jobs
+   with, as `forgejo-admin` through the CLI in the pod (`../cluster/README.md`
+   "Forgejo runners"), then `put keda-token "<token>"`. The runners don't
+   scale until it is set.
+4. When `obs-k8s-forgejo` shows a healthy target, set `forgejo.serving = true`
+   and apply: the plan adds its two alarms, nothing else.
 
 ## Working on it
 
@@ -204,6 +269,34 @@ Later applies are steps 3 to 5. To upgrade Kubernetes, raise
 `settings.cluster.version` by one minor version: one apply upgrades the
 control plane, then the add-ons to that version's defaults and the nodes, one
 at a time.
+
+## Private ingest
+
+Senders in other AWS accounts reach OTLP ingest without the internet through
+`modules/private-ingest.nix`. The sender makes an interface endpoint to the
+endpoint service (output `private_ingest_service_name`; from us-east-1 with
+`service_region = "us-east-2"`) and a private hosted zone in its VPC that
+answers `otlp.macro-internal.com` with that endpoint, so TLS still matches the
+certificate. It authenticates as every sender does, with the OTLP bearer
+token, and the edge serves it the same routes as through the ALB. Only
+`settings.privateIngest.allowedPrincipals` may ask, and each connection waits
+for acceptance:
+
+```sh
+id=$(nix run .#tofu -- main output -raw private_ingest_service_id)
+aws ec2 describe-vpc-endpoint-connections --region us-east-2 \
+  --filters Name=service-id,Values="$id" \
+  --query 'VpcEndpointConnections[].[VpcEndpointId,VpcEndpointOwner,VpcEndpointState]' --output text
+aws ec2 accept-vpc-endpoint-connections --region us-east-2 \
+  --service-id "$id" --vpc-endpoint-ids <vpce-id from the allowed account>
+```
+
+Apply this module before the cluster renders the edge's binding
+`otlp-private`: the load balancer controller's readiness gate holds every
+new edge pod unready while its target group is missing. The cluster renders
+it only with `macro.edge.privateIngest.enable` (`../cluster/env/prod.nix`,
+off), so the cluster side can merge first; flip it in a change of its own
+after this apply.
 
 ## Cluster access
 
@@ -294,7 +387,9 @@ and Tempo before the host's start again. This layer can stay switched.
 
 ## Removing it
 
-Buckets and the database have `prevent_destroy`, and the database also has
+Buckets and the databases have `prevent_destroy`, and the databases also have
 deletion protection, so `tofu destroy` stops on them. To remove everything,
-take those guards out in a reviewed change first; destroying the database
-leaves a final snapshot `observability-grafana-final`.
+take those guards out in a reviewed change first; destroying a database
+leaves a final snapshot `observability-grafana-final` or
+`observability-forgejo-final`. Forgejo's backup vault must be emptied of its
+recovery points before it can go.

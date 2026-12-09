@@ -1,0 +1,334 @@
+import { expect, type Page, test } from '@playwright/test';
+import { type CountryCode, getExampleNumber } from 'libphonenumber-js/min';
+import examples from 'libphonenumber-js/mobile/examples';
+
+const fixture = '/tests/functional/crm-phone-picker/index.html';
+
+function exampleFor(country: CountryCode) {
+  const example = getExampleNumber(country, examples);
+  if (!example) throw new Error(`Missing example number for ${country}`);
+  return example;
+}
+
+const gbExample = exampleFor('GB');
+const frExample = exampleFor('FR');
+
+async function stubNetwork(page: Page) {
+  await page.routeWebSocket('**', (socket) => socket.close());
+  await page.route('https://**', (route) => route.abort());
+  await page.route('**/__macro_dev/**', (route) => route.abort());
+}
+
+test.describe('CRM phone country picker (en-US default)', () => {
+  test.use({ locale: 'en-US' });
+
+  test('defaults to +1, formats as you type, and saves E.164', async ({
+    page,
+  }) => {
+    await stubNetwork(page);
+    await page.goto(fixture);
+
+    await page.getByRole('button', { name: 'Add phone', exact: true }).click();
+    const trigger = page.getByRole('button', {
+      name: 'Country code: United States (+1)',
+    });
+    await expect(trigger).toBeVisible();
+    await expect(trigger).toHaveText('+1');
+
+    const input = page.getByRole('textbox', { name: 'Phone' });
+    await expect(input).toBeFocused();
+    await input.pressSequentially('4155550199');
+    await expect(input).toHaveValue('(415) 555-0199');
+
+    await input.press('Enter');
+    await expect(page.getByTestId('saved-phones')).toHaveText('+14155550199');
+    await expect(
+      page.getByRole('link', { name: '+1 415-555-0199' })
+    ).toBeVisible();
+  });
+
+  test('restores the caret when editing in the middle of a formatted number', async ({
+    page,
+  }) => {
+    await stubNetwork(page);
+    await page.goto(fixture);
+
+    await page.getByRole('button', { name: 'Add phone', exact: true }).click();
+    const input = page.getByRole('textbox', { name: 'Phone' });
+    await expect(input).toBeFocused();
+
+    await input.pressSequentially('4155');
+    await expect(input).toHaveValue('(415) 5');
+
+    // Insert 9 at offset 3 (`(41|5) 5` -> `(419|) 55`) without jumping to end.
+    await input.evaluate((el: HTMLInputElement) => el.setSelectionRange(3, 3));
+    await page.keyboard.type('9');
+    await expect(input).toHaveValue('(419) 55');
+    await expect
+      .poll(() =>
+        input.evaluate((el: HTMLInputElement) => ({
+          start: el.selectionStart,
+          end: el.selectionEnd,
+        }))
+      )
+      .toEqual({ start: 4, end: 4 });
+  });
+
+  test('switches country on pasted + and 00 international numbers', async ({
+    page,
+  }) => {
+    await stubNetwork(page);
+    await page.goto(fixture);
+
+    await page.getByRole('button', { name: 'Add phone', exact: true }).click();
+    const input = page.getByRole('textbox', { name: 'Phone' });
+
+    await input.fill(gbExample.formatInternational());
+    await expect(
+      page.getByRole('button', { name: 'Country code: United Kingdom (+44)' })
+    ).toHaveText('+44');
+    await expect(input).toHaveValue(
+      gbExample.formatInternational().replace(/^\+44\s+/, '')
+    );
+
+    await input.fill(
+      `00${frExample.countryCallingCode} ${frExample.nationalNumber}`
+    );
+    await expect(
+      page.getByRole('button', { name: 'Country code: France (+33)' })
+    ).toHaveText('+33');
+
+    await input.press('Enter');
+    await expect(page.getByTestId('saved-phones')).toHaveText(frExample.number);
+  });
+
+  test('opens editing an existing number with that number country selected', async ({
+    page,
+  }) => {
+    await stubNetwork(page);
+    await page.goto(`${fixture}?phone=${encodeURIComponent(gbExample.number)}`);
+
+    await page.getByRole('link', { name: gbExample.number }).hover();
+    await page.getByRole('button', { name: 'Edit phone', exact: true }).click();
+    await expect(
+      page.getByRole('button', { name: 'Country code: United Kingdom (+44)' })
+    ).toHaveText('+44');
+    await expect(page.getByRole('textbox', { name: 'Phone' })).toHaveValue(
+      gbExample.formatInternational().replace(/^\+44\s+/, '')
+    );
+  });
+
+  test('supports keyboard open, filter, Escape-to-number, Tab order, and Enter save', async ({
+    page,
+  }) => {
+    await stubNetwork(page);
+    await page.goto(fixture);
+
+    await page.getByRole('button', { name: 'Add phone', exact: true }).click();
+    const trigger = page.getByRole('button', {
+      name: /^Country code:/,
+    });
+    const input = page.getByRole('textbox', { name: 'Phone' });
+    const save = page.getByRole('button', { name: 'Save', exact: true });
+
+    await expect(input).toBeFocused();
+
+    // Verify full Tab cycle with no extra wrapper stop:
+    // Phone field -> Save -> Country picker -> Phone field, and Shift+Tab back.
+    await page.keyboard.press('Tab');
+    await expect(save).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(trigger).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(input).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(save).toBeFocused();
+    await page.keyboard.press('Shift+Tab');
+    await expect(input).toBeFocused();
+    await page.keyboard.press('Shift+Tab');
+    await expect(trigger).toBeFocused();
+    await page.keyboard.press('Shift+Tab');
+    await expect(save).toBeFocused();
+
+    // Enter opens picker; typing filters; Escape closes only the picker and returns focus to number field.
+    await trigger.focus();
+    await page.keyboard.press('Enter');
+    const search = page.getByRole('combobox', {
+      name: 'Search countries or codes',
+    });
+    await expect(search).toBeFocused();
+    await search.fill('Germany');
+    await expect(page.getByRole('option', { name: /Germany/ })).toBeVisible();
+
+    await page.keyboard.press('Escape');
+    await expect(search).toHaveCount(0);
+    await expect(input).toBeFocused();
+
+    // Space opens picker with cleared search; Escape closes it back to number field.
+    await trigger.focus();
+    await page.keyboard.press('Space');
+    await expect(search).toBeFocused();
+    await expect(search).toHaveValue('');
+    await page.keyboard.press('Escape');
+    await expect(search).toHaveCount(0);
+    await expect(input).toBeFocused();
+
+    // ArrowDown opens picker; search by dialing code and select via keyboard.
+    await trigger.focus();
+    await page.keyboard.press('ArrowDown');
+    await expect(search).toBeFocused();
+    await search.fill('+44');
+    const ukOption = page.getByRole('option', { name: /United Kingdom/ });
+    await expect(ukOption).toBeVisible();
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Enter');
+
+    await expect(
+      page.getByRole('button', { name: 'Country code: United Kingdom (+44)' })
+    ).toHaveText('+44');
+    await expect(input).toBeFocused();
+
+    // National number with trunk 0 drops the 0 and saves E.164 on Enter.
+    await input.pressSequentially(`0${gbExample.nationalNumber}`);
+    await expect(input).toHaveValue(gbExample.formatNational());
+    await input.press('Enter');
+    await expect(page.getByTestId('saved-phones')).toHaveText(gbExample.number);
+  });
+});
+
+test.describe('CRM phone country picker (en-GB default)', () => {
+  test.use({ locale: 'en-GB' });
+
+  test('defaults to United Kingdom (+44) and drops national trunk 0', async ({
+    page,
+  }) => {
+    await stubNetwork(page);
+    await page.goto(fixture);
+
+    await page.getByRole('button', { name: 'Add phone', exact: true }).click();
+    await expect(
+      page.getByRole('button', { name: 'Country code: United Kingdom (+44)' })
+    ).toHaveText('+44');
+
+    const input = page.getByRole('textbox', { name: 'Phone' });
+    await input.pressSequentially(`0${gbExample.nationalNumber}`);
+    await expect(input).toHaveValue(gbExample.formatNational());
+    await input.press('Enter');
+    await expect(page.getByTestId('saved-phones')).toHaveText(gbExample.number);
+  });
+});
+
+test.describe('CRM phone country picker (touch PickerSheet)', () => {
+  test.use({
+    locale: 'en-US',
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+  });
+
+  test('opens the country picker in PickerSheet on touch and saves E.164', async ({
+    page,
+  }) => {
+    await stubNetwork(page);
+    await page.goto(fixture);
+
+    await page.getByRole('button', { name: 'Add phone', exact: true }).click();
+    const trigger = page.getByRole('button', {
+      name: 'Country code: United States (+1)',
+    });
+    await expect(trigger).toBeVisible();
+    await trigger.click();
+
+    const search = page.getByRole('textbox', {
+      name: 'Search countries or codes',
+    });
+    await expect(search).toBeVisible();
+    await search.fill('United Kingdom');
+    await page.getByRole('option', { name: /United Kingdom/ }).click();
+
+    await expect(
+      page.getByRole('button', { name: 'Country code: United Kingdom (+44)' })
+    ).toHaveText('+44');
+
+    const input = page.getByRole('textbox', { name: 'Phone' });
+    await input.fill(`0${gbExample.nationalNumber}`);
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(page.getByTestId('saved-phones')).toHaveText(gbExample.number);
+  });
+});
+
+test.describe('CRM phone country picker (touch tablet Dialog + PickerSheet)', () => {
+  test.use({
+    locale: 'en-US',
+    viewport: { width: 1024, height: 768 },
+    hasTouch: true,
+    isMobile: false,
+  });
+
+  test('cancelling the country sheet via its backdrop preserves the phone dialog and draft across mouse and touch', async ({
+    page,
+  }) => {
+    await stubNetwork(page);
+    await page.goto(fixture);
+
+    await page.getByRole('button', { name: 'Add phone', exact: true }).click();
+    const input = page.getByRole('textbox', { name: 'Phone' });
+    await expect(input).toBeVisible();
+    await input.fill('7400');
+
+    const trigger = page.getByRole('button', {
+      name: 'Country code: United States (+1)',
+    });
+    await trigger.click();
+
+    const search = page.getByRole('textbox', {
+      name: 'Search countries or codes',
+    });
+    const listbox = page.getByRole('listbox', { name: 'Country code' });
+    await expect(listbox).toBeVisible();
+    await search.click();
+    await search.fill('United Kingdom');
+    await page.getByRole('option', { name: /United Kingdom/ }).click();
+
+    // Dialog stayed open, country updated, and draft survived.
+    const ukTrigger = page.getByRole('button', {
+      name: 'Country code: United Kingdom (+44)',
+    });
+    await expect(ukTrigger).toHaveText('+44');
+    await expect(input).toHaveValue('7400');
+
+    // Re-opening the sheet and clicking its backdrop with a mouse/trackpad
+    // cancels only the country sheet, preserving the dialog, country, and draft.
+    await ukTrigger.click();
+    await expect(listbox).toBeVisible();
+    await page.mouse.click(10, 10);
+    await expect(search).toHaveCount(0);
+    await expect(input).toBeVisible();
+    await expect(ukTrigger).toHaveText('+44');
+    await expect(input).toHaveValue('7400');
+
+    // Touch tap on the sheet backdrop also cancels only the country sheet.
+    await ukTrigger.tap();
+    await expect(listbox).toBeVisible();
+    await page.touchscreen.tap(10, 10);
+    await expect(search).toHaveCount(0);
+    await expect(input).toBeVisible();
+    await expect(ukTrigger).toHaveText('+44');
+    await expect(input).toHaveValue('7400');
+
+    // Touch-tapping an unfiltered country option keeps the parent dialog and draft open.
+    await ukTrigger.tap();
+    await expect(listbox).toBeVisible();
+    await page.getByRole('option', { name: /Afghanistan/ }).tap();
+    await expect(search).toHaveCount(0);
+    await expect(
+      page.getByRole('button', { name: 'Country code: Afghanistan (+93)' })
+    ).toHaveText('+93');
+    await expect(input).toBeVisible();
+    await expect(input).toHaveValue('74 00');
+
+    // Clicking outside the dialog once the sheet is closed dismisses the editor.
+    await page.mouse.click(10, 10);
+    await expect(input).toHaveCount(0);
+  });
+});

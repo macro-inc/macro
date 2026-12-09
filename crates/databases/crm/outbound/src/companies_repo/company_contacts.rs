@@ -95,6 +95,7 @@ impl CompaniesRepositoryImpl {
                     WHERE ce.contact_id = ct.id
                     ORDER BY ce.email <> LOWER(BTRIM(ct.email)), ce.created_at, ce.email
                 ) AS "emails!",
+                ARRAY(SELECT p.phone FROM crm_contact_phones p WHERE p.contact_id = ct.id ORDER BY p.created_at, p.phone) AS "phones!",
                 ARRAY(
                     SELECT ce.email FROM crm_contact_emails ce
                     WHERE ce.contact_id = ct.id
@@ -183,6 +184,7 @@ impl CompaniesRepositoryImpl {
                 email: row.email,
                 name: row.name,
                 linkedin_url: row.linkedin_url,
+                phones: row.phones,
                 hidden,
                 first_interaction,
                 last_interaction,

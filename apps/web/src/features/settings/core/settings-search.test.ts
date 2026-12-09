@@ -68,6 +68,15 @@ describe('individual settings search', () => {
       []
     );
   });
+  it('finds Agents › Defaults only while conversation defaults are on', () => {
+    const defaults = (conversationDefaults: boolean) =>
+      searchSettings(SETTINGS_TAB_GROUPS, 'default model', {
+        conversationDefaults,
+      }).find((result) => result.title === 'Defaults');
+
+    expect(defaults(true)).toMatchObject({ tab: 'Agents', target: 'defaults' });
+    expect(defaults(false)).toBeUndefined();
+  });
   it('finds and targets a signature without knowing its page', () => {
     expect(search('signatre')[0]).toMatchObject({
       tab: 'Email',
@@ -166,6 +175,12 @@ describe('individual settings search', () => {
     expect(search('pending invites')[0]).toMatchObject({
       tab: 'Team Members',
       target: 'pending-invites',
+    });
+  });
+  it('finds the team join preference when searching for join notifications', () => {
+    expect(search('member joins')[0]).toMatchObject({
+      tab: 'Notifications',
+      target: 'team',
     });
   });
   it('finds team connections on Integrations', () => {

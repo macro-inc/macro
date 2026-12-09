@@ -19,6 +19,10 @@ pub struct CrmCompanyForSoup {
     pub name: Option<String>,
     /// Display description from the primary domain's directory entry.
     pub description: Option<String>,
+    /// Effective logo URL: custom static image, otherwise the primary domain logo.
+    pub icon_url: Option<String>,
+    /// Custom static image id, absent when the company uses its automatic logo.
+    pub custom_logo_file_id: Option<uuid::Uuid>,
     /// When the requesting user last viewed this company
     /// (`UserHistory.updatedAt`), or `None` if never viewed. Drives the
     /// soup `viewed_at` / `viewed_updated` sorts and the recently-viewed
@@ -41,9 +45,15 @@ pub struct CrmCompanyWithContacts {
     pub name: Option<String>,
     /// Display description from the primary domain's directory entry.
     pub description: Option<String>,
+    /// Effective logo URL: custom static image, otherwise the primary domain logo.
+    pub icon_url: Option<String>,
+    /// Custom static image id, absent when the company uses its automatic logo.
+    pub custom_logo_file_id: Option<uuid::Uuid>,
     /// Contacts attached to this company, subject to the caller's
     /// `include_hidden` flag (non-admins get only visible contacts).
     pub contacts: Vec<CrmContact>,
+    /// Whether a team domain exclusion or legacy company veto blocks its mail.
+    pub email_blocked: bool,
 }
 
 /// A known external company tracked by a team (CRM-style record). A company
@@ -64,8 +74,7 @@ pub struct CrmCompany {
     /// Whether email sync is enabled for this company
     pub email_sync: bool,
     /// Whether the company is hidden from CRM listings for the owning
-    /// team. Display-only opt-out; setting it to `true` also forces
-    /// `email_sync = false` (see
+    /// team. Unmarked archives disable email; future marked archives preserve it (see
     /// [`crate::service::CrmService::set_company_hidden`]).
     pub hidden: bool,
     /// Earliest known email interaction with this company. Repository
@@ -197,6 +206,8 @@ pub struct CrmContact {
     /// Every address the contact is known by, lowercased: the primary
     /// (`email`) first, then the rest oldest first
     pub emails: Vec<String>,
+    /// Telephone numbers in E.164, oldest first.
+    pub phones: Vec<String>,
     /// The addresses on a domain of the contact's company. A contact with
     /// any is a company-domain contact: it cannot be unlinked or moved, and
     /// the last of these addresses cannot be removed
@@ -528,6 +539,9 @@ pub enum CrmError {
     /// Storage layer error
     #[error("Storage layer error {0}")]
     StorageLayerError(#[from] anyhow::Error),
+    /// A third-party upstream failed, timed out, or rate-limited our request.
+    #[error(transparent)]
+    Upstream(#[from] upstream_error::UpstreamError),
     /// Company id is not owned by the requesting team.
     #[error("crm company not found for team")]
     CompanyNotFoundForTeam,
@@ -552,6 +566,9 @@ pub enum CrmError {
     /// The thread-exclusion rollout is disabled or its flag could not be loaded.
     #[error("thread exclusions are not available")]
     ThreadExclusionsUnavailable,
+    /// Phone writes are disabled while older servers may still delete phone-bearing records.
+    #[error("phone numbers are not available")]
+    ContactPhonesUnavailable,
     /// New policy authoring is disabled or the flag failed to load.
     #[error("selective email contribution is not available")]
     SelectiveEmailUnavailable,
@@ -618,6 +635,7 @@ impl CrmError {
             CrmError::ImportTeamChanged => "team_changed",
             CrmError::ImportRequestAlreadyMade => "already_made",
             CrmError::StorageLayerError(_) => "storage",
+            CrmError::Upstream(_) => "upstream",
             CrmError::InvalidRequest(_) => "invalid",
             CrmError::AccessDenied | CrmError::AdminRoleRequired | CrmError::CompanyHidden => {
                 "forbidden"

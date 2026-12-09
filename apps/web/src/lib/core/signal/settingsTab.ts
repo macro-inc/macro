@@ -12,3 +12,8 @@ import { createSignal } from 'solid-js';
  */
 export const [activeTabId, setActiveTabId] =
   createSignal<SettingsTab>('Account');
+
+/** A control requested by an entry point outside Settings search. */
+export type SettingsTarget = { target: string; focusSelector?: string };
+export const [settingsTarget, setSettingsTarget] =
+  createSignal<SettingsTarget>();

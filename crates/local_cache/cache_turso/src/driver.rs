@@ -864,6 +864,14 @@ fn execute_control(
     let _phase_guard = TestControlPhaseGuard::enter(phase);
     #[cfg(any(not(test), target_arch = "wasm32"))]
     let _ = phase;
+    #[cfg(feature = "migration-test-hooks")]
+    if matches!(phase, TestControlPhase::Commit)
+        && crate::storage::migration_test_hooks::take_fail_next_commit()
+    {
+        return Err(RunFailure::execution(TursoStorageError::reset(
+            PhysicalResetReason::TransactionOutcomeUncertain,
+        )));
+    }
     let mut statement = prepare(connection, sql).map_err(RunFailure::execution)?;
     execute_prepared_detailed(&mut statement, Vec::new())
 }

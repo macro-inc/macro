@@ -420,12 +420,6 @@ export default {
     guideProject: 'Groepeer gerelateerde taken rond een gedeeld doel.',
     guideTag:
       'Tag werk zodat je het over projecten heen kunt ordenen en filteren.',
-    guideConversation: 'Begin een conversatie met een bestaande agent.',
-    guideWorkAgent:
-      'Maak een assistent met instructies en toegang tot je Macro-werkruimte.',
-    guideCodingAgent:
-      'Maak een agent die werkt in een gekoppelde codeeromgeving.',
-    guideRoutine: 'Laat een agent volgens een terugkerend schema draaien.',
     guideCompany: 'Volg een organisatie, de mensen erin en je relatie ermee.',
     guideContact:
       'Koppel de gegevens en activiteit van een persoon aan diens bedrijf.',
@@ -930,7 +924,6 @@ export default {
     findATime: 'Vind een moment om te praten',
     chooseMeeting: 'Kies een afspraak',
     noEvents: 'Er zijn nu geen afspraken om te boeken.',
-    minutes: { one: '{{count}} minuut', other: '{{count}} minuten' },
     macroCall: 'Macro-gesprek',
     videoMeeting: 'Videogesprek',
     meeting: 'Afspraak',

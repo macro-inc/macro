@@ -16,7 +16,7 @@ modules/*.nix ──nix run .#render──▶ manifests/prod/ (committed) ──
 | Application | Namespace | What it is |
 | --- | --- | --- |
 | `apps` | `argocd` | The app of apps: one Application per directory below. Applied once by hand (bootstrap); it is in `apps/` itself, so from then on it manages itself too. |
-| `argocd` | `argocd` | Argo CD, managing itself. Every Application syncs with prune and self-heal, automatically while `macro.cluster.autoSync` is on (below). UI and API at `argo.macro-internal.com`, Google sign-in, read-only ("Argo CD" below). |
+| `argocd` | `argocd` | Argo CD, managing itself. Every Application syncs with prune and self-heal, automatically while `macro.cluster.autoSync` is on (below), except `forgejo`, `keda`, `cluster-autoscaler` and `forgejo-runners`, which are synced by hand. UI and API at `argo.macro-internal.com`, Google sign-in, read-only ("Argo CD" below). |
 | `cert-manager` | `cert-manager` | Issues the load balancer controller's webhook certificate. |
 | `aws-load-balancer-controller` | `kube-system` | Registers pods in ALB/NLB target groups (`TargetGroupBinding`). Creates no load balancers: no IngressClass, Service controller, Service mutator or Ingress validation, and its role can only register targets. |
 | `external-secrets` | `external-secrets` | External Secrets Operator and the `secrets-manager` ClusterSecretStore over the Secrets Manager secret `observability/prod`. Only cluster admins can create stores (namespace `edit` and `admin` can't), since a store without credentials reads with the operator's. |
@@ -26,14 +26,18 @@ modules/*.nix ──nix run .#render──▶ manifests/prod/ (committed) ──
 | `loki` | `observability` | Loki, three single-binary replicas, logs in S3. |
 | `tempo` | `observability` | Tempo (tempo-distributed), three ingesters, traces in S3; its metrics generator keeps recent blocks for TraceQL metrics. |
 | `mimir` | `observability` | Mimir, three monolithic replicas, metrics in S3, in place of the host's Prometheus. |
-| `reloader` | `observability` | Restarts a Deployment when a Secret it names in `secret.reloader.stakater.com/reload` changes (Grafana's rotated database password). |
+| `reloader` | `observability` | Restarts a Deployment when a Secret it names in `secret.reloader.stakater.com/reload` changes (Grafana's and Forgejo's rotated database passwords), in `observability` and, once it runs, `forgejo`. |
 | `grafana` | `observability` | Grafana, two replicas on RDS Postgres with HA alerting between them, provisioned from the host's `nixos/grafana-provisioning`. Sends no notification until the switch, except the watchdog heartbeat (below). |
-| `edge` | `observability` | nginx, the only target of the ALB: Grafana and Argo CD by hostname, OTLP to `alloy-ingest`, basic-auth remote write and Loki push. Runs only in the ALB's zones. |
+| `edge` | `observability` | nginx, the only target of the ALB and the private ingest NLB: Grafana and Argo CD by hostname, OTLP to `alloy-ingest`, basic-auth remote write and Loki push. Runs only in the ALB's zones. |
 | `query-gateway` | `observability` | nginx between Grafana's datasources and the backends: only query endpoints and methods pass, and Grafana's alert state history push. |
 | `alloy-ingest` | `observability` | Three Alloys, one per zone, running the host's `nixos/ingest.alloy`: check the OTLP token, send logs to Loki, metrics to Mimir and traces to the sampler. |
 | `derived-metrics` | `observability` | Two Alloys that compute the metrics Datadog derives from spans and write them to Mimir ("Derived metrics"). |
 | `cloudwatch-metrics` | `observability` | One Alloy that copies prod CloudWatch metrics the dashboards read into Mimir: today the SLO load balancer counts ("CloudWatch metrics"). |
 | `alloy-sampler` | `observability` | Three Alloys that each see whole traces: count span metrics and service graphs, keep or drop each trace, send the kept ones to Tempo ("Trace sampling" below). |
+| `forgejo` | `forgejo` | Forgejo, Macro's git forge with Actions, at `git.macro-internal.com`: one replica behind the ALB, on its own RDS Postgres, repositories on a gp3 volume, everything else in S3 ("Forgejo" below). 0 replicas until its database is set; synced by hand only. |
+| `keda` | `keda` | KEDA, which starts a Forgejo Actions runner Job for each job waiting in Forgejo ("Forgejo runners" below). ScaledJobs only: no metrics API server. Synced by hand only. |
+| `cluster-autoscaler` | `kube-system` | Grows the `ci` node group from zero for runner pods and removes an idle node after 15 minutes. Touches no other node group. Synced by hand only. |
+| `forgejo-runners` | `forgejo-runners` | The runners' ScaledJob (one `forgejo-runner one-job` and a privileged Docker daemon per pod, on `ci` nodes) and their shared cache server ("Forgejo runners"). Synced by hand only. |
 
 Charts are pinned in `charts/<repo>/<chart>/default.nix` (version and hash).
 
@@ -46,7 +50,7 @@ Run from this directory.
 | `nix run .#render` | Renders the modules into `manifests/prod/`, the derived metrics' `MAPPING.md` and the Datadog monitors' `MAPPING.md` (host stack, `grafana-provisioning/datadog/`). Commit the result with the change. |
 | `nix run .#check` | Fails when either differs from a fresh render, then validates. CI runs this (`observability_cluster.yml`). |
 | `nix run .#validate` | Validates the manifests strictly with kubeconform: core kinds against the Kubernetes schemas for the cluster's version, custom resources against the CRDs being installed. |
-| `nix run .#kind-smoke` | Bootstraps the pushed branch onto a throwaway kind cluster and waits for the applications. Every application must sync and be healthy except those that need AWS: `aws-load-balancer-controller` (VPC lookup), `external-secrets` (the ClusterSecretStore), `loki`, `tempo` and `mimir` (gp3 volumes and S3), and `grafana`, `edge`, `alloy-ingest` and `query-gateway` (their secrets); `edge` may also stay unsynced (its TargetGroupBindings need the controller's webhook). Pass `--delete` to remove the cluster afterwards. |
+| `nix run .#kind-smoke` | Bootstraps the pushed branch onto a throwaway kind cluster and waits for the applications. Every application must sync and be healthy except those that need AWS: `aws-load-balancer-controller` (VPC lookup), `external-secrets` (the ClusterSecretStore), `loki`, `tempo` and `mimir` (gp3 volumes and S3), and `grafana`, `edge`, `alloy-ingest` and `query-gateway` (their secrets), `keda` and `forgejo-runners` (their Forgejo secrets; the runner cache's gp3 volume) and `cluster-autoscaler` (AWS credentials); `edge` may also stay unsynced (its TargetGroupBindings need the controller's webhook). Pass `--delete` to remove the cluster afterwards. |
 | `nix run .#bootstrap -- --context <ctx>` | The one-time bootstrap below. |
 | `nix run .#backfill-alb` | Copies past SLO load balancer counts from CloudWatch into Mimir ("CloudWatch metrics"). |
 
@@ -126,16 +130,35 @@ DNS record and certificate from `../aws/` settings `hosts.argocd`) → the edge
   (`env/prod.nix`), with the EBS CSI driver and the Pod Identity agent add-ons.
 - A VPC tagged `project=observability`, `environment=prod`: the load balancer
   controller finds it by tag, because pods can't reach IMDS.
+- For Forgejo: the RDS instance `observability-forgejo`, the bucket
+  `macro-forgejo`, the empty `forgejo/*` secrets, the target group
+  `obs-k8s-forgejo` (port 3000, health check `/api/healthz`) with its
+  listener rule, certificate and DNS for `git.macro-internal.com`, and the
+  ALB's security group rules to the cluster on 3000 ("Forgejo").
 - Pod Identity associations for these service accounts:
 
   | Namespace | Service account | Needs |
   | --- | --- | --- |
   | `kube-system` | `aws-load-balancer-controller` | the controller's IAM policy |
   | `kube-system` | `ebs-csi-controller-sa` | EBS CSI |
-  | `external-secrets` | `external-secrets` | read `observability/prod` and Grafana's RDS-managed database secret |
+  | `external-secrets` | `external-secrets` | read `observability/prod`, Grafana's and Forgejo's RDS-managed database secrets, and every secret under `forgejo/` |
   | `observability` | `loki`, `tempo`, `mimir` | read and write their own bucket (below) |
   | `observability` | `grafana` | CloudWatch read, `sns:Publish` on the alerts topic |
   | `observability` | `cloudwatch-metrics` | CloudWatch metrics and resource tags read in us-east-1 |
+  | `forgejo` | `forgejo` | read and write the bucket `macro-forgejo` (Forgejo also lists it and reads its versioning at startup) |
+  | `kube-system` | `cluster-autoscaler` | describe Auto Scaling groups, instance types and launch templates; change only the `ci` group (by its tag) |
+
+- A managed node group `ci` for the runners (amd64, m7a.2xlarge, min 0,
+  max 4, root volumes of at least 100 GiB: each runner pod's Docker keeps
+  images and containers in an emptyDir and asks for 40 GiB), with the
+  Kubernetes label `macro.com/pool=ci` and the taint `ci=true:NoSchedule`.
+  Its Auto Scaling group carries the tag `macro.com/cluster-autoscaler=ci`,
+  by which the autoscaler finds it, and the node-template tags
+  `k8s.io/cluster-autoscaler/node-template/label/macro.com/pool=ci` and
+  `k8s.io/cluster-autoscaler/node-template/taint/ci=true:NoSchedule`, without
+  which it can't scale up from zero.
+- Secrets Manager secrets `forgejo/runner-secret` and `forgejo/keda-token`
+  (plain text), readable by External Secrets' role.
 
 ## Backends
 
@@ -209,6 +232,97 @@ handler, datasource and plugin from the metrics, and by dashboard from the
 request log's `referer`. The edge answers 404 on `/metrics`, which Grafana
 serves without sign-in.
 
+## Forgejo runners
+
+Forgejo Actions jobs of the `macro` organization run on runners that exist
+only while there is work, on their own nodes (`modules/forgejo-runners/`):
+
+```
+Forgejo ◀── waiting jobs (org API, every 15 s) ── KEDA ── one Job per job ──▶ runner pod (ci node)
+                                                                   │
+  cluster-autoscaler ── adds a ci node for a Pending pod, removes it 15 idle minutes later
+```
+
+- **A runner pod** is `forgejo-runner one-job` plus a privileged
+  `docker:dind` native sidecar listening on the pod's loopback. Jobs run in
+  that Docker on its host network, which is the pod's, so a test's
+  `docker run --publish 127.0.0.1::port` is reachable on 127.0.0.1, and
+  `DOCKER_HOST` points the job at the same daemon. Labels: `ubuntu-24.04`, in
+  catthehacker's weekly rebuild of GitHub's Ubuntu 24.04 image with Node,
+  rustup, git and the Docker CLI (`images.job`, pinned by digest; bump the
+  date and digest together). The pod asks for 3.7 CPUs and 12.5 GiB, so two fit
+  on a node: an m7a.2xlarge has 7910m allocatable (8 CPUs less EKS's 90m
+  kube-reserved), and the DaemonSets on it ask for about 240m (alloy-node
+  60m, kube-proxy 100m, aws-node 25m, the Pod Identity agent and EBS CSI
+  node about 55m), leaving 7670m for 2 × 3700m. At most 8 run at once. Runner
+  pods are `safe-to-evict: false`, so the autoscaler never removes a node
+  while a job runs on it. It runs one job, or gives up after 10
+  minutes without one (another pod took it, or it was cancelled), and ends.
+  Each pod pulls the job image anew (about 1 GB): a job on a fresh pod spends
+  its first half minute or so pulling, and a new node two to three minutes
+  booting.
+- **KEDA counts** the organization's jobs, waiting and running, whose
+  `runs-on` labels are all ours, and keeps that many runner Jobs. A job with
+  another label waits for ever, and nothing starts for it.
+- **Isolation**: the runner pods are the only pods that tolerate the `ci`
+  taint. They have no AWS role and no service account token; their
+  NetworkPolicy lets them reach DNS, Forgejo, the cache server and the
+  internet, but not the VPC (10.88.0.0/16), the cluster's Services
+  (172.20.0.0/16) or link-local addresses (`privateCidrs` in `env/prod.nix`).
+  Actions checks out from Forgejo's public URL, through the NAT and the ALB.
+  This holds only for jobs that stay in their containers: the Docker daemon
+  is privileged and every job can use it, so a job, or anything it runs, can
+  become root on its `ci` node. There it is outside the NetworkPolicy, can
+  use the `ci` node role (`../aws`: worker, image pulls from the EKS add-on
+  registry and network interfaces in this VPC only), and can read the shared
+  runner registration of the other pod on its node, with which it could take
+  later jobs (and their secrets) of any repository in the organization. The
+  node Alloy runs on `ci` nodes too, with Forgejo's metrics token once Forgejo
+  is enabled. That is the accepted cost of Docker-in-Docker: nothing else
+  runs on `ci` nodes, and only the organization's repositories run jobs.
+- **The cache**: one `forgejo-runner cache-server` (`forgejo-runner-cache`,
+  100 GiB gp3) that every runner's cache proxy uses, so `actions/cache` and
+  `Swatinem/rust-cache` hit whichever pod runs the job. Only runner pods may
+  reach it. Its shared secret is derived from the runner secret by the
+  ExternalSecrets, so the cache server never holds the runner's token.
+- **Metrics**: KEDA's operator serves Prometheus metrics on 8080 (the node
+  Alloy may scrape it). `keda_scaler_metrics_value{namespace="forgejo-runners",
+  scaledObject="forgejo-runner", type="scaledjob"}` is the number of jobs
+  waiting or running; `keda_scaler_errors_total` counts failed polls.
+
+### Bringing the runners up
+
+Once Forgejo runs and the organization `macro` exists, as a cluster admin
+with AWS access to the observability account:
+
+1. **Runner secret**: put 40 random hex characters in `forgejo/runner-secret`:
+   ```sh
+   aws secretsmanager put-secret-value --region us-east-2 --secret-id forgejo/runner-secret \
+     --secret-string "$(openssl rand -hex 20)"
+   ```
+2. **Register it** on the server, once (idempotent: running it again updates
+   the runner; a new secret needs it again):
+   ```sh
+   aws secretsmanager get-secret-value --region us-east-2 --secret-id forgejo/runner-secret \
+     --query SecretString --output text | tr -d '\n' |
+     kubectl --context observability -n forgejo exec -i deploy/forgejo -c forgejo -- \
+       forgejo forgejo-cli actions register --secret-stdin --scope macro --name cluster
+   ```
+   The runner declares its labels when it starts; none are needed here.
+3. **KEDA's token**: as an owner of `macro` (the break-glass admin, through
+   the CLI: "Forgejo"), create an access token with only `read:organization`,
+   and put it in `forgejo/keda-token`. The org endpoint needs an owner's token; KEDA only
+   reads the job queue with it.
+4. Within an hour the ExternalSecrets pick both up (or `kubectl annotate
+   externalsecret ... force-sync=$(date +%s) --overwrite` in `keda` and
+   `forgejo-runners`). Run a workflow with `runs-on: ubuntu-24.04`: a Job
+   appears in `forgejo-runners`, a `ci` node joins, and the job runs.
+   `kubectl -n keda logs deploy/keda-operator` shows the scaler's errors, if
+   any.
+
+To rotate the runner secret, repeat 1, 2 and 4; running pods keep the old
+one until they end.
+
 ## Adding a component
 
 Grafana, ingest and the edge each come as one module under
@@ -248,9 +362,9 @@ alloy-ingest ── tap: spans and logs some metric reads, before sampling ─�
   line with credentials and values (numbers, ids, URLs, emails, quoted words)
   replaced, at most 160 characters. `issue` is a hash of those. Mimir's ruler
   records each issue's 5-minute counts and when it was first and last seen
-  (rule namespace `errors`); Grafana's "Error tracking" dashboard and two
-  shadow alerts per environment (a new issue, a spiking one) read them
+  (rule namespace `errors`); Grafana's "Error tracking" dashboard reads them
   (`infra/stacks/observability/nixos/grafana-provisioning/error-tracking.nix`).
+  New and spiking issues are the dashboard's to show, not alerts.
   A message is a label, which alerts drop: what the normalisation misses makes
   series, until the raw metric's 50k cap; the recording rules remember at most
   4000 prod issues and 1000 others, and an alert fires near either bound. An
@@ -330,6 +444,7 @@ CloudWatch (us-east-1) ── GetMetricData, every 150 s ──▶ cloudwatch-me
 
 ```
 ALB ─▶ edge ─┬─ grafana.* ──▶ grafana ──▶ query-gateway ──▶ Loki, Mimir, Tempo
+NLB ─┘ (private ingest: other accounts over PrivateLink, same routes)
              ├─ /v1/{traces,logs,metrics} ──▶ alloy-ingest ─┬─ logs, metrics ──▶ Loki, Mimir
              │                                             └─ traces ──▶ alloy-sampler ──▶ Tempo
              ├─ /awsfirehose/api/v1/push ──▶ alloy-ingest ──▶ Loki
@@ -459,7 +574,13 @@ switch on
 (`macro.edge.albReadinessGate`), the edge's pods also carry the load balancer
 controller's readiness gate: a new pod is ready only once the ALB sees it
 healthy. Before the switch no listener rule uses the edge's target groups, so
-the ALB never checks them and a gated pod would never become ready.
+the ALB never checks them and a gated pod would never become ready. The
+private ingest NLB's target group (`../aws/` settings `privateIngest`,
+binding `edge-otlp-private`) gates the pods the same way, so the binding is
+rendered only with `macro.edge.privateIngest.enable` (`env/prod.nix`, off
+until the AWS layer has created the target group; flip it in a change of
+its own after that apply). The same switch adds its subnets to the edge's
+NetworkPolicy (`macro.edge.privateIngest.sourceCidrs`).
 
 **Notifications.** Only one Grafana may notify, and until the switch that
 was the host's. `macro.grafana.notify = false` (`env/prod.nix`) mutes every
@@ -841,6 +962,159 @@ again, every time:
 Logs, traces and metrics written to the cluster in the meantime stay there:
 metrics in Mimir's own bucket, and logs and traces in the host's buckets but
 with the cluster's index, which the host's Loki and Tempo may not list.
+
+## Forgejo
+
+`modules/forgejo.nix`; the runners and KEDA are separate applications.
+
+```
+ALB ── git.macro-internal.com, obs-k8s-forgejo ──────────▶ forgejo-http:3000 ──▶ forgejo ─┬─ RDS observability-forgejo (TLS, verify-full)
+NLB ── ssh.git.macro-internal.com:22, obs-k8s-forgejo-ssh ▶ forgejo-ssh:22 → 2222 ─┘       ├─ S3 macro-forgejo (Pod Identity)
+runners (forgejo-runners), KEDA (keda) ──────────────────▶ forgejo-http:3000              └─ /data: 50 GiB gp3 (repositories, host keys, queue, indexes)
+```
+
+- **Synced by hand**: the `forgejo` application has auto-sync off whatever
+  `macro.cluster.autoSync` says, so a merge shows its diff and changes nothing
+  until someone runs `argocd app sync argocd/forgejo`.
+- **One replica**, replaced rather than rolled (`Recreate`; its volume is
+  `ReadWriteOnce` in one zone), only in the ALB's zones, with the load
+  balancer controller's readiness gate. A restart is about a minute of
+  downtime: a release, a config change, the yearly password rotation
+  (Reloader, as Grafana's) or a new metrics token.
+- **Storage.** Repositories, the built-in queue and the issue indexer are on
+  the volume `forgejo-data`, the only volume in the namespace (`../aws/`'s
+  AWS Backup plan takes every EBS volume tagged with namespace `forgejo`);
+  Argo CD never prunes it. LFS, attachments, avatars, packages and Actions
+  logs and artifacts go to `macro-forgejo` through Forgejo's S3 client with
+  no access key: minio-go's IAM provider (v7.1.0 in Forgejo 17.0.2) reads
+  Pod Identity's `AWS_CONTAINER_CREDENTIALS_FULL_URI` and
+  `AWS_CONTAINER_AUTHORIZATION_TOKEN_FILE`. Sessions are in the database.
+- **Sign-in** is Google only, for macro.com accounts: the chart creates or
+  updates the OAuth source `Google` at every start (`gitea.oauth`, required
+  claim `hd = macro.com`), and an account is made at its first sign-in
+  (username: the email's local part). Its OAuth client is `forgejo/google-oauth`;
+  its authorized redirect URI is
+  `https://git.macro-internal.com/user/oauth2/Google/callback`. Passwords
+  work nowhere: password sign-in is off in the web UI
+  (`ENABLE_INTERNAL_SIGNIN = false`) and as HTTP basic auth
+  (`ENABLE_BASIC_AUTHENTICATION = false`). Git and the API take access
+  tokens and SSH keys ("Using Forgejo" below).
+- **Git over SSH** goes through its own internet-facing Network Load
+  Balancer (`../aws/` `modules/forgejo-ssh.nix`), since the ALB speaks only
+  HTTP(S): `ssh.git.macro-internal.com:22` to Forgejo's built-in SSH server
+  on 2222 (the TargetGroupBinding `forgejo-ssh`). Keys only, the ones users
+  add in their settings; open to any address, like the web UI. The host key
+  (RSA, `/data/ssh/gitea.rsa`) is generated once on the volume and survives
+  restarts. The pod sees the load balancer's address, not the client's.
+- **Break-glass admin** `forgejo-admin`, password `forgejo/admin-password`,
+  reset to that at every start. The password signs in nowhere; use the CLI
+  in the pod (`kubectl --context observability -n forgejo exec deploy/forgejo
+  -c forgejo -- forgejo admin user list`), and for the API a token it makes
+  (`forgejo admin user generate-access-token --username forgejo-admin
+  --token-name <name> --scopes <scopes> --raw`; delete it in the user's
+  tokens when done), e.g. to make a Google account admin
+  (`PATCH /api/v1/admin/users/<name>` with `{"admin": true}`) or with
+  `forgejo admin user create --admin`.
+- **Secrets** (Secrets Manager, filled by hand; `../aws/` creates them
+  empty). `secret-key`, `internal-token`, `jwt-secret` and `lfs-jwt-secret`
+  are written into `app.ini` on the volume at the first start and kept from
+  then on: changing them later does nothing, and a changed `secret-key`
+  would make the secrets Forgejo stored unreadable. The database password,
+  the metrics token, the OAuth client and the admin password are read at
+  every start.
+
+  | Secret | Value |
+  | --- | --- |
+  | `forgejo/secret-key`, `forgejo/internal-token`, `forgejo/jwt-secret`, `forgejo/lfs-jwt-secret` | `forgejo generate secret SECRET_KEY` (`INTERNAL_TOKEN`, `JWT_SECRET`, `LFS_JWT_SECRET`), e.g. `docker run --rm code.forgejo.org/forgejo/forgejo:17.0.2-rootless forgejo generate secret SECRET_KEY` |
+  | `forgejo/google-oauth` | `{"client_id": "...", "client_secret": "..."}` of a Google OAuth web client |
+  | `forgejo/admin-password` | a long random password |
+  | `forgejo/metrics-token` | a random token (`openssl rand -hex 32`) |
+  | `forgejo/runner-secret`, `forgejo/keda-token` | the runners' (see their module) |
+- **Network.** Forgejo takes port 3000 from the ALB's subnets, the
+  `forgejo-runners` namespace, KEDA's operator and the node Alloy, and SSH
+  (2222) from the ALB's subnets, where the SSH load balancer is too; nothing
+  else; it reaches its database, HTTPS anywhere (Google, S3, mirrors,
+  webhooks) and the Pod Identity agent. Pod Security `restricted`.
+- **Monitoring.** The node Alloy scrapes `/metrics` with the metrics token
+  (`job="forgejo/forgejo"`; a copy of the token is the Secret
+  `forgejo-metrics-token` in `alloy`) and KEDA's operator
+  (`job="keda/keda-operator"`). Grafana's `Forgejo` rule group (folder
+  Macro, GoAlert notify): Forgejo down (no successful scrape for 5 minutes),
+  the repository volume over 80% for 15 minutes (kubelet volume stats), Actions
+  jobs waiting (KEDA's count of waiting and running jobs above the runner
+  containers running, for 10 minutes: Forgejo exports no Actions metrics, so
+  a queue that never empties stands in for a job waiting 10 minutes) and
+  KEDA failing to read the queue. The ALB's
+  health check of `/api/healthz` (which checks the database too) has its own
+  CloudWatch alarms in `../aws/`.
+
+### Bringing Forgejo up
+
+1. **Apply `../aws/`** (its README), so the database, bucket, secrets,
+   target group and DNS exist.
+2. **Fill the secrets** in the table above (`aws secretsmanager
+   put-secret-value --region us-east-2 --secret-id forgejo/<name>
+   --secret-string ...`), except `forgejo/keda-token`. Register
+   `https://git.macro-internal.com/user/oauth2/Google/callback` on the Google
+   OAuth client.
+3. **Create the namespace**: `argocd app sync argocd/forgejo` ("Bootstrap"
+   has the CLI). The `forgejo` application never syncs by itself, even with
+   `autoSync` on; at this point it makes the namespace, its policies and a
+   Deployment at 0 replicas.
+4. **Set the database**: `macro.forgejo.database = { host = "<forgejo_db_address>";
+   secretArn = "<forgejo_db_secret_arn>"; }` in `env/prod.nix` (`nix run
+   .#tofu -- main output` in `../aws/`), render and merge. That deploys
+   Reloader's Role in `forgejo`, the node Alloy's scrape and the alert
+   rules; sync `forgejo` again at once (its ExternalSecrets, the volume, the
+   TargetGroupBinding and one replica), or `Forgejo down` fires after 5
+   minutes.
+5. **Check**: `kubectl --context observability -n forgejo get pods` is
+   ready (the readiness gate means the ALB sees it healthy), and
+   `kubectl ... logs deploy/forgejo -c configure-gitea` shows the admin and
+   the `Google` source configured. Open https://git.macro-internal.com and
+   sign in with Google; a non-macro.com account is refused.
+6. **Make admins**: with the break-glass admin, give the first Google
+   accounts admin rights (above).
+7. **KEDA's token**: as an admin, create an access token that can read the
+   `macro` organization's pending Actions jobs (the scope the runners'
+   module names), put it in `forgejo/keda-token`, and KEDA picks it up at
+   the ExternalSecret's next refresh.
+
+### Using Forgejo
+
+Sign in at https://git.macro-internal.com with Google first: that makes the
+account. Then, under **Settings**:
+
+- **SSH keys** (Settings > SSH / GPG keys > Add key): paste a public key. In
+  `~/.ssh/config`:
+  ```
+  Host ssh.git.macro-internal.com
+    User git
+    IdentityFile ~/.ssh/<your key>
+    IdentitiesOnly yes
+  ```
+  The SSH user is always `git` (set above). `ssh -T
+  ssh.git.macro-internal.com` answers "successfully authenticated"; clone
+  with `git clone ssh.git.macro-internal.com:<owner>/<repo>.git`, or the
+  `ssh://` URL the repository page shows, which is the same.
+- **Access tokens** (Settings > Applications > Generate new token): pick
+  only the scopes the tool needs: `read:repository` to clone,
+  `write:repository` to push; creating a repository also needs
+  `write:user` (your own) or `write:organization` (an organization's). A
+  token with too little scope gets 403.
+  - **Git over HTTPS**: the token is the password (any username), e.g. a
+    credential helper, or once `git -c credential.helper=store clone
+    https://git.macro-internal.com/<owner>/<repo>.git`.
+  - **API**: `curl -H "Authorization: token $FORGEJO_TOKEN"` (or
+    `Authorization: Bearer`) `https://git.macro-internal.com/api/v1/...`;
+    reference at https://git.macro-internal.com/api/swagger. Gitea-compatible
+    SDKs and CLIs work too: `fj` (`fj -H git.macro-internal.com auth
+    add-token`, then paste the token) and `tea` (`tea login add --name macro
+    --url https://git.macro-internal.com --token $FORGEJO_TOKEN`).
+- **OAuth2 applications** (Settings > Applications > Manage OAuth2
+  applications): for an SDK or tool that signs users in instead of using a
+  personal token. Forgejo is the provider; `/login/oauth/authorize` and
+  `/login/oauth/access_token`, with PKCE for public clients.
 
 ## Why it's built this way
 

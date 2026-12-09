@@ -42,6 +42,8 @@ pub mod generic_email_domains;
 
 /// Persistence port for CRM companies
 pub mod companies_repo;
+/// Custom company logos and their static-image storage port.
+pub mod company_logo;
 /// Outbound port for resolving company metadata from a domain
 pub mod company_metadata_resolver;
 /// The CRM service trait and implementation
@@ -89,6 +91,9 @@ pub mod record_import;
 /// Merging duplicate companies or contacts into the one that stays.
 pub mod record_merge;
 
+/// Owner-only record visibility, eligibility and staged authoring.
+pub mod record_visibility;
+
 /// Pipeline outcome and per-amount currency fields.
 pub mod pipeline_commercial;
 
@@ -101,3 +106,5 @@ pub mod company_domains;
 pub mod company_search;
 /// A person's LinkedIn profile link, as it is stored.
 pub(crate) mod contact_linkedin;
+/// Contact telephone values and storage port.
+pub mod contact_phones;

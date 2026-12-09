@@ -6,6 +6,7 @@
 //! `document_storage_service` and exported as SDL.
 #![deny(missing_docs)]
 #![deny(clippy::missing_docs_in_private_items)]
+#![cfg_attr(test, recursion_limit = "256")]
 
 /// Per-entity access inheritance queries and mutations.
 mod access_inheritance;
@@ -83,6 +84,7 @@ pub use graphql_properties::{
     EntityPropertiesLoader, EntityPropertyReader, EntityPropertyWriter, NoOpEntityPropertyReader,
     PropertiesEntityPropertyReader, PropertiesEntityPropertyWriter, PropertiesMutationRoot,
     PropertiesTaskDependencyReader, entity_properties_loader, task_dependency_loader,
+    task_state_property_loader,
 };
 pub use graphql_work_feed::{WorkFeedGraphqlContext, WorkFeedGraphqlService};
 pub use mail_cache_profile::{MAIL_CACHE_PROFILE_HEADER, MailCacheProfile};

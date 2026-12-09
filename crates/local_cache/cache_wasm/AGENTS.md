@@ -3,9 +3,11 @@
 The browser-only wasm-bindgen shell that exposes `cache-core`, `cache-turso` and
 `turso-opfs` as the `CacheEngine` JS class to the engine worker in
 `apps/web/src/lib/graphql-cache/`. Engine logic belongs in
-`crates/client/cache-core`; this crate owns only the wasm boundary.
+`crates/local_cache/cache_core`; this crate owns only the wasm boundary.
 
 ## Gotchas
+
+- Apply CRM denial through the shared authority clear, retaining queued commands; finish legacy closed markers before reads.
 
 - Register `soup_filter_cache_adapter::task_dependency::replay` on every adopted engine; task-specific semantics stay outside cache-core.
 
@@ -37,6 +39,6 @@ The browser-only wasm-bindgen shell that exposes `cache-core`, `cache-turso` and
 
 - `cargo test -p cache-wasm` compiles only the empty shell. Real coverage is
   `cargo test --target wasm32-unknown-unknown -p cache-wasm` (pattern in
-  `crates/client/turso-opfs/README.md`).
+  `crates/local_cache/turso_opfs/README.md`).
 - Schema-change cost: the ignored `schema_cost` test in
   `src/shell/test/schema_cost.rs` (release, `--include-ignored schema_cost`).

@@ -149,6 +149,88 @@ data:
       forward_to = [loki.write.loki.receiver]
     }
 
+    // Forgejo's /metrics (bearer token, modules/forgejo.nix) and the KEDA
+    // operator's, from their pods on this node.
+    discovery.kubernetes "forgejo" {
+      role = "pod"
+
+      namespaces {
+        names = ["forgejo", "keda"]
+      }
+
+      selectors {
+        role  = "pod"
+        field = "spec.nodeName=" + sys.env("K8S_NODE_NAME")
+      }
+    }
+
+    discovery.relabel "forgejo" {
+      targets = discovery.kubernetes.forgejo.targets
+
+      rule {
+        source_labels = ["__meta_kubernetes_namespace", "__meta_kubernetes_pod_label_app_kubernetes_io_name", "__meta_kubernetes_pod_container_port_name"]
+        separator     = "/"
+        regex         = "forgejo/forgejo/http"
+        action        = "keep"
+      }
+
+      rule {
+        target_label = "job"
+        replacement  = "forgejo/forgejo"
+      }
+
+      rule {
+        source_labels = ["__meta_kubernetes_pod_name"]
+        target_label  = "pod"
+      }
+
+      rule {
+        source_labels = ["__meta_kubernetes_pod_node_name"]
+        target_label  = "node"
+      }
+    }
+
+    prometheus.scrape "forgejo" {
+      targets           = discovery.relabel.forgejo.output
+      job_name          = "forgejo"
+      scrape_interval   = "30s"
+      bearer_token_file = "/etc/alloy/forgejo/token"
+      forward_to        = [prometheus.remote_write.mimir.receiver]
+    }
+
+    discovery.relabel "keda" {
+      targets = discovery.kubernetes.forgejo.targets
+
+      rule {
+        source_labels = ["__meta_kubernetes_namespace", "__meta_kubernetes_pod_label_app_kubernetes_io_name", "__meta_kubernetes_pod_container_port_name"]
+        separator     = "/"
+        regex         = "keda/keda-operator/metrics"
+        action        = "keep"
+      }
+
+      rule {
+        target_label = "job"
+        replacement  = "keda/keda-operator"
+      }
+
+      rule {
+        source_labels = ["__meta_kubernetes_pod_name"]
+        target_label  = "pod"
+      }
+
+      rule {
+        source_labels = ["__meta_kubernetes_pod_node_name"]
+        target_label  = "node"
+      }
+    }
+
+    prometheus.scrape "keda" {
+      targets         = discovery.relabel.keda.output
+      job_name        = "keda"
+      scrape_interval = "30s"
+      forward_to      = [prometheus.remote_write.mimir.receiver]
+    }
+
     prometheus.remote_write "mimir" {
       endpoint {
         url = "http://mimir.observability.svc.cluster.local:8080/api/v1/push"

@@ -16,7 +16,9 @@ use agent_loop::{ModelSpeed, PassthroughUsage, price_call};
 use ai_usage_core::financial::{
     FinalizeInvocation, InvocationId, ProviderModel, RunId, UnresolvedReason, UsageEvidence,
 };
-use ai_usage_core::{AiFeature, TrackedInvocation, UsageContext, UsageRecorder, UsageTracking};
+use ai_usage_core::{
+    AiFeature, CallDiagnostics, TrackedInvocation, UsageContext, UsageRecorder, UsageTracking,
+};
 use chrono::Utc;
 use tracing::Span;
 
@@ -228,7 +230,11 @@ async fn track_finish(
 ) {
     for _ in 0..TRACKING_TRIES {
         let delivered = match tracking.begin(invocation.clone()).await {
-            Ok(_) => tracking.finalize(evidence.clone()).await,
+            Ok(_) => {
+                tracking
+                    .finalize(evidence.clone(), CallDiagnostics::default())
+                    .await
+            }
             Err(error) => Err(error),
         };
         match delivered {

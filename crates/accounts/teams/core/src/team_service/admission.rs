@@ -14,7 +14,7 @@
 
 use macro_event_broker_core::MacroEventBroker;
 use macro_user_id::user_id::MacroUserIdStr;
-use notification_core::service::NotificationIngress;
+use notification_core::{service::NotificationIngress, trace_context};
 use roles_and_permissions_core::{
     model::{RoleId, UserRolesAndPermissionsError},
     port::UserRolesAndPermissionsService,
@@ -30,6 +30,8 @@ use crate::{
     contacts_enqueuer::ContactsEnqueuer,
     crm_enqueuer::CrmEnqueuer,
     customer_repo::CustomerRepository,
+    events::TeamJoinMethod,
+    join_notification::{TeamJoinNotification, TeamMemberJoinMethod},
     model::{
         AcceptedTeamInvite, CustomerError, JoinTeamError, SeatPlan, TeamError, TeamMember, TeamRole,
     },
@@ -86,6 +88,8 @@ struct Undo<'a, Provider: stripe_provider::StripeTypes> {
     channels: bool,
     /// The join linked the owner's subscription: the team started paying.
     linked: bool,
+    /// The outbox write began, so rollback must disarm it even if its reply was lost.
+    notification_id: Option<uuid::Uuid>,
 }
 
 impl<'a, Provider: stripe_provider::StripeTypes> Undo<'a, Provider> {
@@ -103,6 +107,7 @@ impl<'a, Provider: stripe_provider::StripeTypes> Undo<'a, Provider> {
             released: false,
             channels: false,
             linked: false,
+            notification_id: None,
         }
     }
 }
@@ -149,6 +154,7 @@ where
         membership: Membership<'_>,
         seat_billing: SeatBilling,
         billing: CR::TeamBillingGuard,
+        join_method: &TeamJoinMethod,
     ) -> Result<(), JoinTeamError> {
         let roles_before = match self
             .user_roles_and_permissions_service
@@ -165,11 +171,19 @@ where
         let mut undo = Undo::new(membership, seat_billing, roles_before);
         let mut billing = Some(billing);
         let admitted = self
-            .admit_member_steps(member, &mut undo, &mut billing)
+            .admit_member_steps(member, &mut undo, &mut billing, join_method)
             .await;
         let linked = undo.linked;
         if let Err(error) = &admitted {
             tracing::warn!(error = ?error, "admitting a team member failed; undoing the join");
+            if let Some(notification_id) = undo.notification_id
+                && let Err(error) = self
+                    .team_repository
+                    .abandon_member_join(notification_id)
+                    .await
+            {
+                tracing::error!(?error, %notification_id, "could not abandon a failed team join notification");
+            }
             // Undo under the guard too, so a team starting to pay never
             // counts a member whose seat the undo is taking back.
             let _billing = match billing.take() {
@@ -210,6 +224,7 @@ where
         member: &mut TeamMember<'static>,
         undo: &mut Undo<'_, Provider>,
         billing: &mut Option<CR::TeamBillingGuard>,
+        join_method: &TeamJoinMethod,
     ) -> Result<(), JoinTeamError> {
         let span = tracing::Span::current();
         let seat = self.joining_seat(member, undo.seat_billing).await?;
@@ -237,11 +252,41 @@ where
             .map_err(|error| JoinTeamError::TeamError(channel_error_to_team_error(error)))?;
         undo.channels = true;
 
-        // Last, since it cannot be undone. The personal plan's own
-        // cancellation revokes the roles it granted, and the team seat's
-        // roles are stamped again after that revoke
-        // (`TeamService::restore_member_seat_roles`).
-        self.end_personal_plan(&member.user_id).await?;
+        let customer = self
+            .team_repository
+            .get_stripe_customer_id(&member.user_id)
+            .await?;
+        let id = uuid::Uuid::now_v7();
+        let method = match join_method {
+            TeamJoinMethod::InviteAccepted { .. } => TeamMemberJoinMethod::InviteAccepted,
+            TeamJoinMethod::DomainAutoJoin => TeamMemberJoinMethod::DomainAutoJoin,
+            TeamJoinMethod::InviteLink => TeamMemberJoinMethod::InviteLink,
+            TeamJoinMethod::TeamAgent { .. } => TeamMemberJoinMethod::TeamAgent,
+        };
+        // Staging always holds delivery. Even a lost database reply here is
+        // safe to compensate, because only a later confirmation can send.
+        undo.notification_id = Some(id);
+        self.team_repository
+            .record_member_join(&TeamJoinNotification {
+                id,
+                team_id: member.team_id,
+                member_id: member.user_id.clone(),
+                method,
+                confirmed: false,
+                traceparent: trace_context::current().remove("traceparent"),
+            })
+            .await?;
+        if let Some(customer) = customer {
+            self.end_personal_plan(&customer).await?;
+        }
+        // The personal plan may have ended and an ambiguous database reply
+        // may already have made the notification ready. Retry under the same
+        // id and keep the membership even when confirmation stays unresolved.
+        if self.team_repository.confirm_member_join(id).await.is_err()
+            && let Err(error) = self.team_repository.confirm_member_join(id).await
+        {
+            tracing::error!(?error, notification_id = %id, "team join notification confirmation remains unresolved");
+        }
         Ok(())
     }
 
@@ -325,13 +370,13 @@ where
 
     /// Ends every plan the member pays for on their own. They join a free
     /// team on the free plan, and a paying team pays for their seat.
-    async fn end_personal_plan(&self, user_id: &MacroUserIdStr<'_>) -> Result<(), JoinTeamError> {
-        let Some(customer_id) = self.team_repository.get_stripe_customer_id(user_id).await? else {
-            return Ok(());
-        };
+    async fn end_personal_plan(
+        &self,
+        customer_id: &Provider::CustomerId,
+    ) -> Result<(), JoinTeamError> {
         let ended = self
             .customer_repository
-            .end_personal_subscriptions(&customer_id)
+            .end_personal_subscriptions(customer_id)
             .await?;
         if !ended.is_empty() {
             tracing::info!(

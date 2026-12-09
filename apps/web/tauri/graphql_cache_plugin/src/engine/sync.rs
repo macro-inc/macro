@@ -4,7 +4,9 @@
 
 use super::access::EngineAccess;
 use super::authority::AuthorityListener;
-use super::{AffectedOperationsResultWire, EngineState, WriteResultWire, wire_write_result};
+use super::{
+    AffectedOperationsResultWire, EngineParts, EngineState, WriteResultWire, wire_write_result,
+};
 use cache_core::sync::{
     SyncApplied, SyncFailureKind, SyncLaneState, SyncRun, SyncStartArgs, SyncStateError,
     SyncStreamError, SyncStreamFailureClass, SyncWriteError,
@@ -165,6 +167,9 @@ pub(crate) struct SyncApplyFailure {
     pub(crate) failure: SyncFailure,
     /// What to publish before the run stops.
     pub(crate) publication: Option<SyncPublication>,
+    /// True when the engine is about to physically reset on lock release, so
+    /// coalesced pages from the wiped epoch must not be published after reset.
+    pub(crate) discard_pending: bool,
 }
 
 impl From<SyncFailure> for SyncApplyFailure {
@@ -172,6 +177,7 @@ impl From<SyncFailure> for SyncApplyFailure {
         Self {
             failure,
             publication: None,
+            discard_pending: false,
         }
     }
 }
@@ -199,7 +205,8 @@ impl WeakEngineHandle {
         let inner = self.inner.upgrade().ok_or(SyncFailure::Aborted)?;
         let mut state = inner.lock().await;
         state
-            .engine
+            .engine_mut()
+            .map_err(|message| SyncFailure::Write { message })?
             .sync_begin(args, started_at_ms)
             .await
             .map_err(|error| match error {
@@ -220,7 +227,10 @@ impl WeakEngineHandle {
         // The cache was shut down or replaced: the run stops with it.
         let inner = self.inner.upgrade().ok_or(SyncFailure::Aborted)?;
         let mut state = inner.lock().await;
-        let EngineState { engine, ops, .. } = &mut *state;
+        let has_recovery = state.recovery.is_some();
+        let EngineParts { engine, ops, .. } = state
+            .parts_mut()
+            .map_err(|message| SyncFailure::Write { message })?;
         let generation = engine
             .authority_snapshot()
             .map(|authority| authority.generation);
@@ -245,15 +255,19 @@ impl WeakEngineHandle {
             }
             // A write that fails may already have committed part of the
             // frame, so views refresh against the current revision rather
-            // than miss it.
+            // than miss it. If storage latched a physical reset and recovery
+            // will replace the database on lock release, suppress the stale
+            // revision notice so it cannot race ahead of or follow the reset.
             Err(error) => {
+                let will_reset = has_recovery && engine.storage().latched_reason().is_some();
                 return Err(SyncApplyFailure {
                     failure: SyncFailure::Write {
                         message: error.to_string(),
                     },
-                    publication: Some(SyncPublication::WriteFailed {
+                    publication: (!will_reset).then(|| SyncPublication::WriteFailed {
                         revision: engine.current_revision().to_string(),
                     }),
+                    discard_pending: will_reset,
                 });
             }
         };
@@ -300,7 +314,9 @@ impl super::EngineHandle {
     pub async fn sync_fence(&self, keys: Vec<String>) {
         let keys: Vec<EntityKey<'static>> =
             keys.into_iter().map(|key| EntityKey(key.into())).collect();
-        self.inner.lock().await.engine.fence_sync_records(&keys);
+        if let Some(engine) = self.inner.lock().await.engine.as_mut() {
+            engine.fence_sync_records(&keys);
+        }
     }
 
     /// Saved state of every lane that has run against this database, for
@@ -312,7 +328,7 @@ impl super::EngineHandle {
         self.inner
             .read()
             .await
-            .engine
+            .engine()?
             .sync_lane_states()
             .await
             .map_err(|error| error.to_string())

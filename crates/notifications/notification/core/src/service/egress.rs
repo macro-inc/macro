@@ -16,7 +16,9 @@ use crate::models::queue_message::{
     APNSTargets, ConnGatewayNotification, DeliveryFailure, DeliverySuccess, EmailCreateBundle,
     EmailNotification, NotificationChannel, QueueMessage,
 };
-use crate::models::{NotificationExtEmail, NotificationTypeName, RateLimitResult};
+use crate::models::{
+    NotificationExtEmail, NotificationTypeName, RateLimitResult, TEAM_MEMBER_JOINED_EVENT_TYPE,
+};
 use crate::ports::{
     EmailSender, NotificationEgress, NotificationQueue, NotificationRepository, NotificationSender,
     RateLimitService, RealtimeSender,
@@ -165,14 +167,32 @@ where
     /// on failure. Returns a list of results for each delivery attempt.
     ///
     /// If a rate limit is configured and exceeded, returns an empty list (no delivery).
-    #[tracing::instrument(ret, skip_all, fields(message_type = message.message_type()))]
+    #[tracing::instrument(ret, skip_all, fields(message_type = message.message_type(), notification_id = tracing::field::Empty))]
     pub async fn deliver_notification(
         &self,
         message: QueueMessage<'static, serde_json::Value, serde_json::Value>,
     ) -> Vec<Result<DeliverySuccess, Report<DeliveryFailure>>> {
+        message.link_delivery_trace();
         let access_request = message.message_type() == "entity_access_requested";
         let message_type = message.message_type().to_owned();
         let content = message.into_inner();
+        if message_type == TEAM_MEMBER_JOINED_EVENT_TYPE {
+            let notification_id = match &content {
+                NotificationChannel::ConnGateway(conn) => Some(conn.notif.notification_id),
+                NotificationChannel::Ios(apns) => apns
+                    .notif
+                    .push_notification_data
+                    .get("notificationId")
+                    .and_then(serde_json::Value::as_str)
+                    .and_then(|id| uuid::Uuid::parse_str(id).ok()),
+                NotificationChannel::Email(_) => None,
+            };
+            if let Some(notification_id) = notification_id {
+                tracing::Span::current()
+                    .record("notification_id", tracing::field::display(notification_id));
+            }
+        }
+
         if access_request {
             let notification_id = match &content {
                 NotificationChannel::ConnGateway(conn) => conn.notif.notification_id,

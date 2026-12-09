@@ -14,6 +14,7 @@ import {
 import { ViewBreadcrumbs, ViewShell } from '@app/components/view-shell';
 import { useSplitRouter } from '@app/lib/split-router';
 import { MarkdownDetailBreadcrumbItem } from '@block-md/component/MarkdownDetailBreadcrumbItem';
+import { parkedDocumentPages } from '@block-md/leave-deleted-markdown-block';
 import type { MarkdownDocumentKind } from '@block-md/types';
 import { SidePanel } from '@components/app/side-panel';
 import { paneOf } from '@components/app/split-layout/layoutManager';
@@ -58,14 +59,14 @@ function useLeaveDeletedDocument() {
   const router = useSplitRouter();
   const panel = useSplitPanelOrThrow();
   const navigationStack = useDriveDetailNavigation();
-  return (documentId: string) =>
-    fireAndForget(
-      leaveDeletedEntry(router, showsDocument(router.routes, documentId), {
-        pane: paneOf(panel.handle.id),
-        openList: navigationStack.pop,
-      }),
-      'drive-view'
-    );
+  const leave = async (documentId: string) => {
+    await router.settled();
+    return leaveDeletedEntry(router, showsDocument(router.routes, documentId), [
+      { pane: paneOf(panel.handle.id), openList: navigationStack.pop },
+      ...parkedDocumentPages(router, documentId),
+    ]);
+  };
+  return (documentId: string) => fireAndForget(leave(documentId), 'drive-view');
 }
 
 function markdownKind(target: DocumentDetailTarget): MarkdownDocumentKind {

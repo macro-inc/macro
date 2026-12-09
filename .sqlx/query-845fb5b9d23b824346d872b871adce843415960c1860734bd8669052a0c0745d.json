@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM crm_email_consent WHERE team_id = $1 AND link_id = $2 AND user_id <> $3 AND NOT enabled AND NOT selected_enabled",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "845fb5b9d23b824346d872b871adce843415960c1860734bd8669052a0c0745d"
+}

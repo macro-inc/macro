@@ -31,7 +31,6 @@ import type { Pipeline } from '../core/pipeline';
 import type { PipelineEntryRecord } from '../core/pipeline-entry';
 import type { CrmRecordScope, CrmTaskRecord } from '../core/record';
 import type {
-  BlockedDomainsSource,
   CompanyContactsFilter,
   CompanyContactsSource,
   CompanyImporter,
@@ -75,6 +74,7 @@ export type CrmShareRecord = {
 export type CrmContext = {
   /** Admitted record data; pending/error stay gated. Pipeline grants are separate. */
   canAccess: Accessor<boolean>;
+  phoneNumbers: Accessor<{ enabled: boolean; loading: boolean }>;
   accessState: Accessor<'pending' | 'allowed' | 'denied' | 'error'>;
   retryAccess(): Promise<unknown>;
   createEmailPolicy(): EmailPolicySource;
@@ -82,6 +82,8 @@ export type CrmContext = {
   createMailboxRemoval(): MailboxRemovalSource;
   /** Opens the app's add-inbox flow; never changes CRM email consent. */
   connectMailbox(): void;
+  /** Opens the team’s Blocked domains list in CRM settings. */
+  openBlockedDomains(): void;
   /** Owner-scoped email reference, available independently of CRM viewing access. */
   EmailThreadMention: Component<{
     threadId: string;
@@ -310,7 +312,6 @@ export type CrmContext = {
   createContactSource(id: Accessor<string>): ContactSource;
   createTeamSource(): TeamSource;
   createTeamConfigSource(): TeamConfigSource;
-  createBlockedDomains(): BlockedDomainsSource;
   createCapabilities(): CrmCapabilities;
   createPersonalViews(): PersonalViewsSource;
   createTeamViews(): TeamViewsSource;
@@ -326,6 +327,8 @@ export type CrmContext = {
     { id?: string }
   >;
   renameCompany(): CrmMutation<{ companyId: string; name: string }>;
+  changeCompanyLogo(): CrmMutation<{ companyId: string; file: File | null }>;
+  chooseCompanyLogo(onChoose: (file: File) => void): void;
   renameContact(): CrmMutation<{
     contactId: string;
     companyId?: string | null;
@@ -337,6 +340,10 @@ export type CrmContext = {
   >;
   editContactCompany(): CrmMutation<
     { contact: CrmContact; companyId: string | null },
+    CrmContact
+  >;
+  editContactPhones(): CrmMutation<
+    { contactId: string; phones: string[] },
     CrmContact
   >;
   /** Null removes the link. */
@@ -351,7 +358,6 @@ export type CrmContext = {
   }>;
   hideCompany(): CrmMutation<{ companyId: string; hidden: boolean }>;
   hideContact(): CrmMutation<{ contactId: string; hidden: boolean }>;
-  setEmailSync(): CrmMutation<{ companyId: string; emailSync: boolean }>;
 };
 const Context = createContext<CrmContext>();
 export const CrmProvider = Context.Provider;

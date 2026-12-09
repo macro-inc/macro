@@ -22,6 +22,7 @@ import {
 import { EmailReminderStatus } from '@app/features/reminders/email-reminder-status';
 import { t } from '@app/lib/i18n';
 import type { BlockTool } from '@components/app/block-tool';
+import { useMaybePreviewPanel } from '@components/app/PreviewPanel';
 import { getPermissions } from '@core/component/SharePermissions';
 import { toast } from '@core/component/Toast/Toast';
 import {
@@ -98,6 +99,7 @@ export function useEmailThreadTools(props: EmailThreadToolsOptions) {
     };
   });
   const soup = useMaybeSoup();
+  const preview = useMaybePreviewPanel();
   const linksQuery = useEmailLinksQuery();
   const moveToProjectAction = makeMoveToProjectAction({
     userId: useUserId(),
@@ -190,6 +192,8 @@ export function useEmailThreadTools(props: EmailThreadToolsOptions) {
       );
       return;
     }
+    // In a preview, the host's own Mark done takes what it shows and moves on.
+    if (preview?.markDone()?.()) return;
     // Prefer the active Mark done command so it drives soup navigation and
     // notifications; fall back to archiving the thread directly. A command
     // can be found but still decline (condition/handler returns false, e.g.
