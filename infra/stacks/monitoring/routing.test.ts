@@ -169,6 +169,7 @@ test('every prod monitor is graphed on its dashboard with its thresholds', () =>
   expect(prod.map((monitor) => monitor.name).sort()).toEqual([
     'agent-harness-runtime-starvation',
     'agent-harness-task-memory',
+    'agent-prompt-cache-breaks',
     'agent-runtime-reattach-dials',
     'agent-runtime-reattach-sessions',
     'agent-tool-failures',
@@ -561,4 +562,14 @@ test('OpenBao watches leader churn, snapshot age and signing, paging only prod s
   for (const dev of openbao.filter((r) => r.name.endsWith('-dev'))) {
     expect(handles(dev.inputs.message)).toEqual([]);
   }
+});
+
+test('prompt cache break monitor stays muted via downtime until prefix fixes deploy', () => {
+  const downtime = resources.find(
+    (r) =>
+      r.type === 'datadog:index/downtimeSchedule:DowntimeSchedule' &&
+      r.name === 'agent-prompt-cache-breaks-downtime'
+  );
+  expect(downtime?.inputs.scope).toBe('*');
+  expect(downtime?.inputs.oneTimeSchedule).toEqual({});
 });

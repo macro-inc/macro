@@ -7,7 +7,7 @@
 //! [`ModelRouter`], so the provider arms, the request planner and the wire
 //! layout build every byte the API would see.
 
-use super::util;
+use super::util::{self, ScriptedProvider, sse};
 use crate::model::anthropic_prompt_layout::AnthropicPromptLayout;
 use crate::model::router::ModelRouter;
 use crate::stream::ToolResponse;
@@ -19,88 +19,12 @@ use ai_toolset::{
     ToolAnnotated, ToolAnnotations, ToolResult, ToolSet as AiToolSet, ToolSetError,
 };
 use async_trait::async_trait;
-use bytes::Bytes;
-use rig_core::http_client::HttpClientExt;
-use rig_core::http_client::{self, LazyBody, MultipartForm, Request, Response, StreamingResponse};
 use rig_core::providers::{anthropic, openai};
 use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::{Value, json};
-use std::collections::VecDeque;
 use std::pin::Pin;
-use std::sync::{Arc, Mutex};
-
-/// Records request bodies and answers each with the next scripted SSE body,
-/// or fails the request once the script runs out.
-#[derive(Clone, Debug, Default)]
-struct ScriptedProvider {
-    bodies: Arc<Mutex<Vec<Value>>>,
-    responses: Arc<Mutex<VecDeque<String>>>,
-}
-
-impl ScriptedProvider {
-    fn new(responses: impl IntoIterator<Item = String>) -> Self {
-        Self {
-            bodies: Arc::default(),
-            responses: Arc::new(Mutex::new(responses.into_iter().collect())),
-        }
-    }
-
-    fn bodies(&self) -> Vec<Value> {
-        self.bodies.lock().unwrap().clone()
-    }
-}
-
-impl HttpClientExt for ScriptedProvider {
-    fn send<T, U>(
-        &self,
-        _: Request<T>,
-    ) -> impl Future<Output = http_client::Result<Response<LazyBody<U>>>> + Send + 'static
-    where
-        T: Into<Bytes> + Send,
-        U: From<Bytes> + Send + 'static,
-    {
-        std::future::ready(Err(http_client::Error::StreamEnded))
-    }
-
-    fn send_multipart<U>(
-        &self,
-        _: Request<MultipartForm>,
-    ) -> impl Future<Output = http_client::Result<Response<LazyBody<U>>>> + Send + 'static
-    where
-        U: From<Bytes> + Send + 'static,
-    {
-        std::future::ready(Err(http_client::Error::StreamEnded))
-    }
-
-    async fn send_streaming<T>(&self, request: Request<T>) -> http_client::Result<StreamingResponse>
-    where
-        T: Into<Bytes> + Send,
-    {
-        let body = serde_json::from_slice(&request.into_body().into()).unwrap();
-        self.bodies.lock().unwrap().push(body);
-        let Some(sse) = self.responses.lock().unwrap().pop_front() else {
-            return Err(http_client::Error::StreamEnded);
-        };
-        let stream = futures::stream::iter([Ok(Bytes::from(sse))]);
-        Ok(Response::builder()
-            .header("content-type", "text/event-stream")
-            .body(Box::pin(stream) as http_client::sse::BoxedStream)
-            .unwrap())
-    }
-}
-
-fn sse(events: &[Value]) -> String {
-    events
-        .iter()
-        .map(|event| {
-            format!(
-                "event: {}\ndata: {event}\n\n",
-                event["type"].as_str().unwrap()
-            )
-        })
-        .collect()
-}
+use std::sync::Arc;
 
 fn tool_use_response(id: &str, name: &str, input: Value) -> String {
     sse(&[
@@ -128,7 +52,7 @@ fn text_response(text: &str) -> String {
 /// session's loader.
 #[derive(Deserialize, JsonSchema)]
 #[schemars(title = "LoadTools", description = "Load deferred tools by name.")]
-struct LoadToolsStandIn {
+pub(super) struct LoadToolsStandIn {
     names: Vec<String>,
 }
 
