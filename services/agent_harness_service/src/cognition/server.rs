@@ -113,7 +113,8 @@ impl CognitionRuntime {
 /// over on shutdown. `composed` is the process's one connectors composition:
 /// chat, imports, Granola's sync and onboarding read connections through it
 /// and the `/connectors` routes serve it. `coding_agent_tool_context` is the
-/// harness's in-process coding-agent and session-action adapter.
+/// harness's in-process coding-agent and session-action adapter, and
+/// `schedule_tool_context` is the harness's in-process routine CRUD adapter.
 pub async fn build(
     config: Config,
     db: sqlx::PgPool,
@@ -121,6 +122,7 @@ pub async fn build(
     import_jobs: agent_tools::ImportJobs,
     composed: &connectors_outbound::composition::Composed,
     coding_agent_tool_context: agent_tools::ToolCodingAgentToolContext,
+    schedule_tool_context: agent_tools::RoutineToolContext,
 ) -> anyhow::Result<CognitionRuntime> {
     let public_url = service_urls::CognitionPublicUrl::new()?;
     let aws_config = macro_aws_config::get_macro_aws_config().await;
@@ -997,7 +999,7 @@ pub async fn build(
             soup_service.clone(),
             &document_tool_context,
         ),
-        schedule_tool_context: agent_tools::build_routine_tool_context()?,
+        schedule_tool_context,
         web_search_provider: agent_tools::build_web_search_provider_from_env(),
         admission,
         recorder,

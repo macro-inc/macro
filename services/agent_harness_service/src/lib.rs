@@ -751,6 +751,10 @@ pub async fn run() -> anyhow::Result<()> {
     // before any listener or consumer serves work.
     let late_bound_coding_agents = coding_agents::LateBoundCodingAgentToolContext::new();
     tool_context.coding_agent_tool_context = late_bound_coding_agents.tool_context();
+    // Harness tools, public MCP, and cognition routes call this process's
+    // scheduled-action service in-process instead of looping back through HTTP.
+    let late_bound_routines = scheduling::in_process::LateBoundRoutineToolContext::new();
+    tool_context.schedule_tool_context = late_bound_routines.tool_context();
     let cognition_runtime = agent_harness_service::cognition::build(
         cognition_config,
         pool.clone(),
@@ -758,6 +762,7 @@ pub async fn run() -> anyhow::Result<()> {
         import_jobs.clone(),
         &connectors,
         late_bound_coding_agents.tool_context(),
+        late_bound_routines.tool_context(),
     )
     .await
     .context("failed to compose cognition APIs")?;
@@ -2512,6 +2517,9 @@ pub async fn run() -> anyhow::Result<()> {
         routine_sessions,
     )
     .await?;
+    late_bound_routines
+        .bind(Arc::clone(&scheduling_runtime.routine_service))
+        .map_err(|error| anyhow::anyhow!("{error}"))?;
     let scheduling_router = scheduling_runtime.router.clone();
     let coding_agents = coding_agents::router(
         coding_agent_service,

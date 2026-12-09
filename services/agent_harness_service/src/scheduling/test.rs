@@ -99,6 +99,10 @@ async fn shutdown_drains_executions() {
     let executions = lifecycle.executions.clone();
     SchedulingRuntime {
         router: Router::new(),
+        routine_service: in_process::LateBoundRoutineToolContext::new()
+            .tool_context()
+            .service
+            .expect("late-bound routine service"),
         lifecycle,
     }
     .shutdown()
@@ -117,6 +121,10 @@ async fn one_deadline_bounds_stalled_background_work() {
     let started = tokio::time::Instant::now();
     SchedulingRuntime {
         router: Router::new(),
+        routine_service: in_process::LateBoundRoutineToolContext::new()
+            .tool_context()
+            .service
+            .expect("late-bound routine service"),
         lifecycle,
     }
     .shutdown()

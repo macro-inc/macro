@@ -27,6 +27,7 @@ use {
     macro_authorization_outbound::PgUserApiKeyAuthorizer,
 };
 pub mod config;
+pub mod in_process;
 mod routine_analytics;
 mod routine_drafting;
 mod routine_run_notifications;
@@ -601,6 +602,9 @@ fn live_check_error(error: &(dyn std::error::Error + 'static)) -> rootcause::Rep
 /// Scheduling routes and workers owned by the harness process.
 pub struct SchedulingRuntime {
     pub router: Router,
+    /// In-process routine CRUD adapter shared by harness tools, public MCP,
+    /// and cognition routes without loopback HTTP.
+    pub routine_service: Arc<dyn routines_core::RoutineService>,
     lifecycle: ServiceLifecycle,
 }
 
@@ -1313,6 +1317,9 @@ where
         service: draft_jobs,
         authorization_state: authorization_state.clone(),
     };
+    let routine_service: Arc<dyn routines_core::RoutineService> = Arc::new(
+        in_process::InProcessRoutineService::new(Arc::clone(&service), Arc::clone(&access)),
+    );
     let state = ScheduledActionRouterState {
         service,
         access_service: access,
@@ -1333,7 +1340,11 @@ where
             macro_tower_layers::MacroRequestIdAndTracingLayer::new(Duration::from_millis(200))
                 .into_inner(),
         );
-    Ok(SchedulingRuntime { router, lifecycle })
+    Ok(SchedulingRuntime {
+        router,
+        routine_service,
+        lifecycle,
+    })
 }
 
 fn mount_router(routes: Router) -> Router {
