@@ -218,7 +218,6 @@ BASELINE: dict[str, int] = {
     "crates/ai/sessions/agent_inmem/outbound/src/local_attachments/test.rs": 2,
     "crates/ai/sessions/agent_inmem/outbound/src/manager/test.rs": 1,
     "crates/ai/sessions/agent_runtime_protocol/core/src/tool_approval/test.rs": 1,
-    "crates/ai/sessions/agent_session/cli/src/bin/seed_jsonl.rs": 1,
     "crates/ai/sessions/agent_session/core/src/events/test.rs": 1,
     "crates/ai/sessions/agent_session/core/src/lifecycle_activity/test.rs": 3,
     "crates/ai/sessions/agent_trigger/core/src/broker_events/test.rs": 3,

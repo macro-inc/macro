@@ -10,6 +10,11 @@ Command-line entry points that compose the agent session family layers. Family g
   Follow the [turn projection runbook](../README.md#agent-session-activity-projection)
   for credentials, write approval, and output. Keep its target and confirmation
   logic local to that binary.
+- `seed_jsonl` is a local-only fixture seeder that inserts a fresh session from
+  a JSONL recording without overwriting existing rows. It targets only loopback
+  PostgreSQL hosts (`localhost`, `127.0.0.0/8`, `::1`), rejects non-loopback
+  targets and ambient `PG*` overrides with exit code 3, writes results to
+  stdout (human text or `--json`), and writes progress and tracing to stderr.
 
 ## Boundaries
 

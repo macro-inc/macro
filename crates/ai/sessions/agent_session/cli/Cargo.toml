@@ -9,16 +9,16 @@ agent_session_core = {workspace = true, features = ["admission", "cli", "schema"
 agent_session_outbound = {workspace = true, features = ["cli", "schema"]}
 anyhow = {workspace = true}
 aws-sdk-secretsmanager = {workspace = true}
-bots_core = {workspace = true }
-bots_outbound = {workspace = true }
+bot_id = {workspace = true}
+bots_outbound = {workspace = true}
 clap = {workspace = true, features = ["derive"]}
 entity_registry_core = {workspace = true}
 entity_registry_db_utils = {workspace = true}
 macro_aws_config = {workspace = true}
 macro_env = {workspace = true}
 macro_user_id = {workspace = true, features = ["schema", "sqlx"]}
-macro_uuid = {workspace = true}
 model_owner = {workspace = true}
+rootcause = {workspace = true}
 serde = {workspace = true, features = ["derive"]}
 serde_json = {workspace = true}
 sqlx = {workspace = true, features = ["chrono", "json", "postgres", "runtime-tokio-rustls", "uuid"]}
