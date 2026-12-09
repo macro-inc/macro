@@ -1552,69 +1552,52 @@ async fn company_column_sorts_every_record_beyond_five_thousand_distinct_entries
     .await
     .unwrap();
 
-    let to_cells = |ids: &[Uuid]| -> Vec<Vec<CellWrite>> {
-        ids.iter()
-            .map(|company_id| {
-                vec![CellWrite {
-                    column: p.primary_column_id,
-                    value: CellValue::Entities(vec![EntityRef {
-                        entity_type: EntityKind::Company,
-                        entity_id: company_id.to_string(),
-                    }]),
-                }]
-            })
-            .collect()
-    };
-    let zeta_results = write(
+    let explicit_row_ids: Vec<RowId> = (1..=5_005_u128)
+        .map(|index| {
+            RowId::from_uuid(Uuid::from_u128(
+                0x0190_0000_0000_7000_8000_0000_0000_0000 + index,
+            ))
+        })
+        .collect();
+    let rows: Vec<Vec<CellWrite>> = company_ids
+        .iter()
+        .map(|company_id| {
+            vec![CellWrite {
+                column: p.primary_column_id,
+                value: CellValue::Entities(vec![EntityRef {
+                    entity_type: EntityKind::Company,
+                    entity_id: company_id.to_string(),
+                }]),
+            }]
+        })
+        .collect();
+    let results = write(
         &s,
         &a,
         &p,
         vec![DatabaseOp::Rows {
             table: p.table_id,
             change: RowsChange::Insert {
-                rows: to_cells(&company_ids[..5_000]),
-                ids: None,
+                rows,
+                ids: Some(explicit_row_ids.clone()),
             },
         }],
     )
     .await
     .unwrap();
-    let zeta_rows: Vec<RowId> = match &zeta_results[0] {
+    let inserted_rows: Vec<RowId> = match &results[0] {
         OpResult::Rows {
             change: RowsResult::Inserted { rows },
             ..
         } => rows.clone(),
         other => panic!("expected inserted rows, got {other:?}"),
     };
-    // Ensure Alpha row UUIDv7 timestamps sort strictly after all 5,000 Zeta rows
-    // in `storage_row_page`'s `ORDER BY id` scan.
-    tokio::time::sleep(std::time::Duration::from_millis(2)).await;
-    let alpha_results = write(
-        &s,
-        &a,
-        &p,
-        vec![DatabaseOp::Rows {
-            table: p.table_id,
-            change: RowsChange::Insert {
-                rows: to_cells(&company_ids[5_000..]),
-                ids: None,
-            },
-        }],
-    )
-    .await
-    .unwrap();
-    let alpha_rows: Vec<RowId> = match &alpha_results[0] {
-        OpResult::Rows {
-            change: RowsResult::Inserted { rows },
-            ..
-        } => rows.clone(),
-        other => panic!("expected inserted rows, got {other:?}"),
-    };
-    assert_eq!(zeta_rows.len(), 5_000);
-    assert_eq!(alpha_rows.len(), 5);
+    assert_eq!(inserted_rows, explicit_row_ids);
+    let zeta_rows = &inserted_rows[..5_000];
+    let alpha_rows = &inserted_rows[5_000..];
     assert!(
         alpha_rows[0] > *zeta_rows.iter().max().unwrap(),
-        "alpha rows must scan after the first 5,000 rows"
+        "every Alpha row ID is greater than every Zeta row ID"
     );
 
     let asc_query = json!({"sort":[{"column":p.primary_column_id,"direction":"ascending"}]});
@@ -1682,14 +1665,23 @@ async fn company_column_sorts_every_record_beyond_five_thousand_distinct_entries
     );
     assert_eq!(desc_tail.next, None);
 
-    let ranks = s
-        .record_sort_ranks(
+    let all_stored = s
+        .read_stored_rows(
             access(&a, p.id, EntityType::CrmPipeline, OWNER).await,
-            &company_ids,
+            &inserted_rows,
         )
         .await
         .unwrap();
-    assert_eq!(ranks.len(), 5_005);
-    assert_eq!(ranks.get(&company_ids[5_000]), Some(&1));
-    assert_eq!(ranks.get(&company_ids[4_999]), Some(&5_005));
+    let stored_refs: Vec<_> = all_stored.iter().collect();
+    let ranked = s
+        .ranked_row_records(
+            access(&a, p.id, EntityType::CrmPipeline, OWNER).await,
+            &stored_refs,
+        )
+        .await
+        .unwrap();
+    assert_eq!(ranked.records.len(), 5_005);
+    assert_eq!(ranked.ranks.len(), 5_005);
+    assert_eq!(ranked.ranks.get(&company_ids[5_000]), Some(&1));
+    assert_eq!(ranked.ranks.get(&company_ids[4_999]), Some(&5_005));
 }

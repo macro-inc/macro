@@ -20,6 +20,16 @@ pub struct PipelineRecord {
     pub detail: Option<String>,
 }
 
+/// Resolved [`PipelineRecord`] payloads paired with their ascending 1-based
+/// display-name sort ranks from the same read snapshot.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct RankedPipelineRecords {
+    /// Readable records tracked by the queried rows.
+    pub records: Vec<PipelineRecord>,
+    /// Ascending 1-based display-name ranks for named records in `records`.
+    pub ranks: std::collections::HashMap<Uuid, u64>,
+}
+
 impl PipelineRecord {
     /// A record known only by its id.
     pub(crate) fn unnamed(id: Uuid) -> Self {

@@ -1111,7 +1111,21 @@ where
             }
         }
 
-        let records = self.records(&receipt, &matched).await?;
+        let sort_by_record = sort.is_some_and(|(field, _)| field.is_record());
+        let (records, record_ranks) = if sort_by_record {
+            let ranked = self
+                .pipelines
+                .ranked_row_records(receipt.clone(), &matched)
+                .await?;
+            let by_id = ranked
+                .records
+                .into_iter()
+                .map(|record| (record.id, record))
+                .collect();
+            (by_id, ranked.ranks)
+        } else {
+            (self.records(&receipt, &matched).await?, HashMap::new())
+        };
         let mut entries: Vec<PipelineEntryView> = matched
             .into_iter()
             .map(|row| entry_view(&overview, row, &records))
@@ -1126,32 +1140,14 @@ where
         let totals = totals(&overview, &entries);
         if let Some((field, descending)) = sort {
             if field.is_record() {
-                let distinct: Vec<Uuid> = entries
-                    .iter()
-                    .filter_map(|entry| {
-                        entry
-                            .record
-                            .as_ref()
-                            .filter(|record| record.name.is_some())
-                            .map(|record| record.id)
-                    })
-                    .collect::<std::collections::BTreeSet<_>>()
-                    .into_iter()
-                    .collect();
-                let ranks = if distinct.len() <= 1 {
-                    HashMap::new()
-                } else {
-                    self.pipelines
-                        .record_sort_ranks(receipt.clone(), &distinct)
-                        .await?
-                };
+                let single_named = record_ranks.is_empty();
                 entries.sort_by(|left, right| {
                     let rank_of = |entry: &PipelineEntryView| {
                         let record = entry.record.as_ref().filter(|r| r.name.is_some())?;
-                        if distinct.len() <= 1 {
+                        if single_named {
                             Some(1)
                         } else {
-                            ranks.get(&record.id).copied()
+                            record_ranks.get(&record.id).copied()
                         }
                     };
                     match (rank_of(left), rank_of(right)) {

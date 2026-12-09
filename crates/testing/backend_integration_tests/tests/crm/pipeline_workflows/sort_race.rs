@@ -134,12 +134,12 @@ impl PipelineService for BeforeApplyPipelines {
     ) -> Result<Vec<crm_core::pipelines::records::PipelineRecord>, PipelineError> {
         self.inner.row_records(receipt, rows).await
     }
-    async fn record_sort_ranks(
+    async fn ranked_row_records(
         &self,
         receipt: EntityAccessReceipt<ViewAccessLevel>,
-        records: &[Uuid],
-    ) -> Result<std::collections::HashMap<Uuid, u64>, PipelineError> {
-        self.inner.record_sort_ranks(receipt, records).await
+        rows: &[&databases_core::storage::StorageRow],
+    ) -> Result<crm_core::pipelines::records::RankedPipelineRecords, PipelineError> {
+        self.inner.ranked_row_records(receipt, rows).await
     }
     async fn entry_records(
         &self,
