@@ -1,10 +1,13 @@
 import {
   AsYouType,
   type CountryCode,
+  type Examples,
   getCountries,
   getCountryCallingCode,
+  getExampleNumber,
   isSupportedCountry,
   parsePhoneNumberFromString,
+  validatePhoneNumberLength,
 } from 'libphonenumber-js/min';
 import metadata from 'libphonenumber-js/min/metadata';
 
@@ -21,6 +24,9 @@ export const FALLBACK_PHONE_COUNTRY: PhoneCountryCode = 'US';
 
 /** Characters accepted by the server's E.164 phone parser, with an optional leading `+`. */
 const PHONE_INPUT_CHARS = /^\+?[0-9\s\u00a0.()-]*$/;
+
+/** Characters the phone field drops as they are typed or pasted. */
+const NON_PHONE_CHARS = /[^0-9+\s\u00a0.()-]/g;
 
 /** Matches a leading international `00` prefix followed by a non-zero digit. */
 const LEADING_DOUBLE_ZERO = /^00[\s\u00a0.()-]*[1-9]/;
@@ -213,6 +219,34 @@ function extractDigits(text: string): string {
   return text.replace(/\D/g, '');
 }
 
+/** Drops letters and symbols, and every `+` but a leading one. */
+function keepPhoneCharacters(text: string): string {
+  const kept = text.replace(NON_PHONE_CHARS, '');
+  const plus = /^[\s\u00a0]*\+/.exec(kept)?.[0] ?? '';
+  return plus + kept.slice(plus.length).replace(/\+/g, '');
+}
+
+/** Whether `nationalDigits` are more digits than any `country` number has. */
+function isTooLongForCountry(
+  nationalDigits: string,
+  country: PhoneCountryCode
+): boolean {
+  const international = `+${getCountryCallingCode(country)}${nationalDigits}`;
+  return validatePhoneNumberLength(international, country) === 'TOO_LONG';
+}
+
+/** The longest start of `nationalDigits` that a `country` number can have. */
+function capPhoneDigits(
+  nationalDigits: string,
+  country: PhoneCountryCode
+): string {
+  let capped = nationalDigits;
+  while (capped && isTooLongForCountry(capped, country)) {
+    capped = capped.slice(0, -1);
+  }
+  return capped;
+}
+
 /**
  * Formats national digits for `country` as the user types.
  *
@@ -349,28 +383,23 @@ export type PhoneInputResult = {
  *   the number is never rewritten to another country.
  * - Backspacing a trailing formatting character (such as `)` in `(415)`) drops
  *   the preceding digit instead of trapping the cursor.
- * - Unexpected characters (such as letters) stay unformatted so submission
- *   reports a clear validation error instead of silently dropping text.
+ * - Letters, symbols and a `+` after the start are dropped.
+ * - Digits past the country's longest number are dropped when typed or pasted
+ *   at the end (`caret` is where the caret sits in `rawInput`, `null` for the
+ *   end), and refused with `previousValue` kept when inserted before it.
  */
 export function applyPhoneInput(
   rawInput: string,
   currentCountry: PhoneCountryCode,
-  previousValue = ''
+  previousValue = '',
+  caret: number | null = null
 ): PhoneInputResult {
-  const trimmed = rawInput.trimStart();
+  const typed = keepPhoneCharacters(rawInput);
+  const trimmed = typed.trimStart();
   if (!trimmed) {
     return {
       country: currentCountry,
       value: '',
-      switchedCountry: false,
-      strippedPrefix: false,
-    };
-  }
-
-  if (!PHONE_INPUT_CHARS.test(trimmed)) {
-    return {
-      country: currentCountry,
-      value: rawInput,
       switchedCountry: false,
       strippedPrefix: false,
     };
@@ -395,10 +424,21 @@ export function applyPhoneInput(
           parsed !== undefined
             ? parsed.nationalNumber
             : extractDigits(international).slice(callingCode.length);
-        const formatted =
-          parsed !== undefined && parsed.isPossible()
-            ? formatEditableNational(parsed, nextCountry, international)
-            : formatLocalPhoneDigits(remaining, nextCountry);
+        let formatted: string;
+        if (isTooLongForCountry(remaining, nextCountry)) {
+          formatted = formatLocalPhoneDigits(
+            capPhoneDigits(remaining, nextCountry),
+            nextCountry
+          );
+        } else if (parsed?.isPossible()) {
+          formatted = formatEditableNational(
+            parsed,
+            nextCountry,
+            international
+          );
+        } else {
+          formatted = formatLocalPhoneDigits(remaining, nextCountry);
+        }
 
         return {
           country: nextCountry,
@@ -429,15 +469,15 @@ export function applyPhoneInput(
     };
   }
 
-  const digits = extractDigits(trimmed);
+  let digits = extractDigits(trimmed);
   const previousDigits = extractDigits(previousValue);
 
   if (
     previousValue &&
-    rawInput.length < previousValue.length &&
+    typed.length < previousValue.length &&
     digits === previousDigits
   ) {
-    if (previousValue.startsWith(rawInput)) {
+    if (previousValue.startsWith(typed)) {
       const reduced = digits.slice(0, -1);
       return {
         country: currentCountry,
@@ -448,10 +488,23 @@ export function applyPhoneInput(
     }
     return {
       country: currentCountry,
-      value: rawInput,
+      value: typed,
       switchedCountry: false,
       strippedPrefix: false,
     };
+  }
+
+  if (isTooLongForCountry(digits, currentCountry)) {
+    const typedAtEnd = caret === null || !/\d/.test(rawInput.slice(caret));
+    if (!typedAtEnd) {
+      return {
+        country: currentCountry,
+        value: previousValue,
+        switchedCountry: false,
+        strippedPrefix: false,
+      };
+    }
+    digits = capPhoneDigits(digits, currentCountry);
   }
 
   return {
@@ -474,6 +527,29 @@ export function reformatPhoneForCountry(
 }
 
 /**
+ * Rewrites a national (or international `+` / `00`) phone input under
+ * `country` as `+<digits>`, or `undefined` when it isn't phone text.
+ */
+function toInternationalInput(
+  value: string,
+  country: PhoneCountryCode
+): string | undefined {
+  const trimmed = value.trim();
+  if (!trimmed || !PHONE_INPUT_CHARS.test(trimmed)) return undefined;
+  if (trimmed.startsWith('+')) return trimmed;
+  if (LEADING_DOUBLE_ZERO.test(trimmed)) return `+${trimmed.slice(2)}`;
+
+  // The country picker already supplies the calling code, so prepend it
+  // explicitly: bare national parsing strips a leading sequence matching the
+  // country's own calling code (for example `4930…` under `+49`), while
+  // `+<callingCode><digits>` preserves those digits and still drops national
+  // trunk prefixes (such as `0` in UK/DE/FR or `1` in US).
+  const localDigits = extractDigits(trimmed);
+  if (!localDigits) return undefined;
+  return `+${getCountryCallingCode(country)}${localDigits}`;
+}
+
+/**
  * Converts a national (or international `+` / `00`) phone input under
  * `country` into the canonical E.164 `+<digits>` string accepted by the
  * server, dropping national trunk prefixes (such as UK/DE/FR leading `0`).
@@ -483,24 +559,8 @@ export function toE164PhoneNumber(
   value: string,
   country: PhoneCountryCode
 ): string | undefined {
-  const trimmed = value.trim();
-  if (!trimmed || !PHONE_INPUT_CHARS.test(trimmed)) return undefined;
-
-  let normalized: string;
-  if (trimmed.startsWith('+')) {
-    normalized = trimmed;
-  } else if (LEADING_DOUBLE_ZERO.test(trimmed)) {
-    normalized = `+${trimmed.slice(2)}`;
-  } else {
-    // The country picker already supplies the calling code, so prepend it
-    // explicitly: bare national parsing strips a leading sequence matching the
-    // country's own calling code (for example `4930…` under `+49`), while
-    // `+<callingCode><digits>` preserves those digits and still drops national
-    // trunk prefixes (such as `0` in UK/DE/FR or `1` in US).
-    const localDigits = extractDigits(trimmed);
-    if (!localDigits) return undefined;
-    normalized = `+${getCountryCallingCode(country)}${localDigits}`;
-  }
+  const normalized = toInternationalInput(value, country);
+  if (!normalized) return undefined;
 
   const parsed = parsePhoneNumberFromString(normalized, country);
   if (!parsed || parsed.ext || !parsed.isPossible()) return undefined;
@@ -516,6 +576,41 @@ export function toE164PhoneNumber(
   }
 
   return parsed.number;
+}
+
+export type PhoneNumberProblem = 'tooShort' | 'invalid';
+
+/**
+ * Why a phone input can't be saved under `country`: too few digits for any
+ * of its numbers, or not a number it uses (`isValid` over the min metadata,
+ * which checks each country's number ranges and lengths but not per-type
+ * patterns). `undefined` when it can be saved.
+ */
+export function phoneNumberProblem(
+  value: string,
+  country: PhoneCountryCode
+): PhoneNumberProblem | undefined {
+  const international = toInternationalInput(value, country);
+  if (!international) return 'invalid';
+  if (validatePhoneNumberLength(international, country) === 'TOO_SHORT') {
+    return 'tooShort';
+  }
+
+  const parsed = parsePhoneNumberFromString(international, country);
+  if (!parsed?.isValid() || !toE164PhoneNumber(value, country)) {
+    return 'invalid';
+  }
+  return undefined;
+}
+
+/** The country's example mobile number as the field formats it, or `''`. */
+export function phoneExample(
+  country: PhoneCountryCode,
+  examples: Examples
+): string {
+  const example = getExampleNumber(country, examples);
+  if (!example) return '';
+  return formatLocalPhoneDigits(example.nationalNumber, country);
 }
 
 /**

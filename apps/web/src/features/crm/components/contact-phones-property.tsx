@@ -9,6 +9,7 @@ import TrashIcon from '@icon/system/regular/trash.svg';
 import { propertyPillClasses } from '@property/extractors/property-pill-classes';
 import { useSearchInputFocus } from '@property/utils';
 import { Button, badgeTriggerClasses, cn, Input } from '@ui';
+import examples from 'libphonenumber-js/mobile/examples';
 import {
   createMemo,
   createSignal,
@@ -26,12 +27,23 @@ import {
   getPhoneCountries,
   type PhoneCountryCode,
   parseExistingPhone,
+  phoneExample,
+  phoneNumberProblem,
   reformatPhoneForCountry,
   toE164PhoneNumber,
 } from '../core/phone';
 import { ValueEditor } from './contact-email-property';
 import { contactPropertyTouchTarget } from './contact-property-styles';
 import { PhoneCountryPicker } from './phone-country-picker';
+
+const CARET_KEYS: readonly string[] = [
+  'Home',
+  'End',
+  'ArrowUp',
+  'ArrowDown',
+  'PageUp',
+  'PageDown',
+];
 
 function browserLocales(): readonly string[] {
   if (typeof navigator === 'undefined') return [];
@@ -78,11 +90,26 @@ function PhoneEditor(props: {
   const [country, setCountry] = createSignal<PhoneCountryCode>(initial.country);
   const [draft, setDraft] = createSignal(initial.national);
   const [pickerOpen, setPickerOpen] = createSignal(false);
-  const [localError, setLocalError] = createSignal<string>();
+  // Checked from the first blur or Save on, so the first entry types freely.
+  const [checked, setChecked] = createSignal(false);
   const [input, setInput] = createSignal<HTMLInputElement>();
+  let form: HTMLFormElement | undefined;
+  let saveButton: HTMLButtonElement | undefined;
   const errorId = createUniqueId();
   const countries = createMemo(() => getPhoneCountries(formatLocale()));
-  const error = () => localError() ?? props.error;
+  const unchangedExisting = () =>
+    props.value !== '' &&
+    draft() === initial.national &&
+    country() === initial.country;
+  const problem = createMemo(() => {
+    if (!checked() || unchangedExisting()) return undefined;
+    return phoneNumberProblem(draft(), country());
+  });
+  const error = () => {
+    if (problem() === 'tooShort') return t('crm.phoneTooShort');
+    if (problem() === 'invalid') return t('crm.phoneInvalid');
+    return props.error;
+  };
   const focusInput = () => {
     if (!isTouchDevice()) input()?.focus();
   };
@@ -100,32 +127,39 @@ function PhoneEditor(props: {
   const selectCountry = (nextCountry: PhoneCountryCode) => {
     setCountry(nextCountry);
     setDraft((current) => reformatPhoneForCountry(current, nextCountry));
-    setLocalError(undefined);
     props.clearError();
   };
 
   return (
     <form
+      ref={form}
       class="flex w-full min-w-0 flex-col gap-1.5 p-2"
       aria-label={t('crm.phone')}
+      noValidate
       // The hosting menu would otherwise send Tab to its last control.
+      // It also takes Home, End and the vertical arrows as menu navigation,
+      // which keeps them from moving the caret in the number.
       on:keydown={(event) => {
         if (event.key === 'Tab') event.stopPropagation();
+        if (event.target === input() && CARET_KEYS.includes(event.key)) {
+          event.stopPropagation();
+        }
       }}
       onSubmit={(event) => {
         event.preventDefault();
-        const unchangedExisting =
-          props.value !== '' &&
-          draft() === initial.national &&
-          country() === initial.country;
-        const e164 = unchangedExisting
-          ? props.value
-          : toE164PhoneNumber(draft(), country());
-        if (!e164) {
-          setLocalError(t('crm.phoneInvalid'));
+        setChecked(true);
+        if (unchangedExisting()) {
+          fireAndForget(props.save(props.value), 'crm');
           return;
         }
-        setLocalError(undefined);
+        const e164 =
+          problem() === undefined
+            ? toE164PhoneNumber(draft(), country())
+            : undefined;
+        if (!e164) {
+          focusInput();
+          return;
+        }
         fireAndForget(props.save(e164), 'crm');
       }}
     >
@@ -149,7 +183,7 @@ function PhoneEditor(props: {
           aria-label={t('crm.phone')}
           aria-invalid={!!error()}
           aria-describedby={error() ? errorId : undefined}
-          placeholder={t('crm.phonePlaceholder')}
+          placeholder={phoneExample(country(), examples)}
           value={draft()}
           readOnly={props.saving}
           autocomplete="off"
@@ -159,23 +193,46 @@ function PhoneEditor(props: {
             const target = event.currentTarget;
             const raw = target.value;
             const rawCaret = target.selectionStart;
-            const next = applyPhoneInput(raw, country(), draft());
+            const previous = draft();
+            const next = applyPhoneInput(raw, country(), previous, rawCaret);
             setCountry(next.country);
             setDraft(next.value);
-            setLocalError(undefined);
             props.clearError();
             // Compare against `raw` because `setDraft` updates `target.value`
             // synchronously, which resets the browser caret to the end.
             if (raw !== next.value) {
               if (target.value !== next.value) target.value = next.value;
-              const nextCaret = next.strippedPrefix
-                ? next.value.length
-                : caretPositionAfterFormat(raw, rawCaret, next.value);
+              let nextCaret: number;
+              if (next.strippedPrefix) {
+                nextCaret = next.value.length;
+              } else if (
+                next.value === previous &&
+                raw.length > previous.length
+              ) {
+                // A refused digit or a dropped letter leaves the caret where
+                // it was before the keystroke or paste.
+                const inserted = raw.length - previous.length;
+                nextCaret = Math.max((rawCaret ?? raw.length) - inserted, 0);
+              } else {
+                nextCaret = caretPositionAfterFormat(raw, rawCaret, next.value);
+              }
               target.setSelectionRange(nextCaret, nextCaret);
             }
           }}
+          onBlur={(event) => {
+            if (!draft().trim() || !document.hasFocus()) return;
+            // Moving to the country picker is still entering the number.
+            const next = event.relatedTarget;
+            const toCountry =
+              next instanceof Node &&
+              !!form?.contains(next) &&
+              next !== saveButton;
+            if (toCountry || pickerOpen()) return;
+            setChecked(true);
+          }}
         />
         <Button
+          ref={saveButton}
           variant="secondary"
           size="md"
           type="submit"

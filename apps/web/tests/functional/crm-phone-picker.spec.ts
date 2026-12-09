@@ -56,6 +56,90 @@ test.describe('CRM phone country picker (en-US default)', () => {
     await expect(callChip).toHaveAttribute('href', 'tel:+14155550199');
   });
 
+  test('shows the example number, and refuses letters and digits past the longest number', async ({
+    page,
+  }) => {
+    await stubNetwork(page);
+    await page.goto(fixture);
+
+    await page.getByRole('button', { name: 'Add phone', exact: true }).click();
+    const input = page.getByRole('textbox', { name: 'Phone' });
+    await expect(input).toBeFocused();
+    await expect(input).toHaveAttribute('placeholder', '(201) 555-0123');
+
+    await input.pressSequentially('823132sssdfsdfsd');
+    await expect(input).toHaveValue('(823) 132');
+
+    await input.fill('');
+    await input.pressSequentially('415555019912345');
+    await expect(input).toHaveValue('(415) 555-0199');
+
+    // A digit typed into the middle of a full number is refused in place.
+    await input.evaluate((el: HTMLInputElement) => el.setSelectionRange(3, 3));
+    await page.keyboard.type('5');
+    await expect(input).toHaveValue('(415) 555-0199');
+    await expect
+      .poll(() =>
+        input.evaluate((el: HTMLInputElement) => ({
+          start: el.selectionStart,
+          end: el.selectionEnd,
+        }))
+      )
+      .toEqual({ start: 3, end: 3 });
+  });
+
+  test('marks an incomplete number on blur and Save, and clears the mark once it is fixed', async ({
+    page,
+  }) => {
+    await stubNetwork(page);
+    await page.goto(fixture);
+
+    await page.getByRole('button', { name: 'Add phone', exact: true }).click();
+    const input = page.getByRole('textbox', { name: 'Phone' });
+    const save = page.getByRole('button', { name: 'Save', exact: true });
+    const alert = page.getByRole('alert');
+
+    await input.pressSequentially('415555');
+    await expect(alert).toHaveCount(0);
+    await expect(input).toHaveAttribute('aria-invalid', 'false');
+
+    await page.keyboard.press('Tab');
+    await expect(save).toBeFocused();
+    await expect(alert).toHaveText('This number is too short.');
+    await expect(input).toHaveAttribute('aria-invalid', 'true');
+
+    await save.click();
+    await expect(input).toBeFocused();
+    await expect(page.getByTestId('saved-log')).toHaveText('');
+
+    await input.press('End');
+    await input.pressSequentially('019');
+    await expect(alert).toHaveText('This number is too short.');
+    await input.pressSequentially('9');
+    await expect(alert).toHaveCount(0);
+    await expect(input).toHaveAttribute('aria-invalid', 'false');
+
+    await input.press('Enter');
+    await expect(page.getByTestId('saved-phones')).toHaveText('+14155550199');
+  });
+
+  test('refuses a number of the right length outside the country ranges on Enter', async ({
+    page,
+  }) => {
+    await stubNetwork(page);
+    await page.goto(fixture);
+
+    await page.getByRole('button', { name: 'Add phone', exact: true }).click();
+    const input = page.getByRole('textbox', { name: 'Phone' });
+    await input.pressSequentially('1234567890');
+    await input.press('Enter');
+    await expect(page.getByRole('alert')).toHaveText(
+      'Enter a valid phone number.'
+    );
+    await expect(input).toHaveAttribute('aria-invalid', 'true');
+    await expect(page.getByTestId('saved-log')).toHaveText('');
+  });
+
   test('restores the caret when editing in the middle of a formatted number', async ({
     page,
   }) => {
@@ -81,6 +165,38 @@ test.describe('CRM phone country picker (en-US default)', () => {
         }))
       )
       .toEqual({ start: 4, end: 4 });
+  });
+
+  test('moves the caret with Home and End inside the number', async ({
+    page,
+  }) => {
+    await stubNetwork(page);
+    await page.goto(fixture);
+
+    await page.getByRole('button', { name: 'Add phone', exact: true }).click();
+    const input = page.getByRole('textbox', { name: 'Phone' });
+    const caret = () =>
+      input.evaluate((el: HTMLInputElement) => [
+        el.selectionStart,
+        el.selectionEnd,
+      ]);
+    await input.pressSequentially('415555');
+    await expect(input).toHaveValue('(415) 555');
+
+    await page.keyboard.press('Home');
+    await expect.poll(caret).toEqual([0, 0]);
+    await page.keyboard.press('End');
+    await expect.poll(caret).toEqual([9, 9]);
+    await page.keyboard.press('Shift+Home');
+    await expect.poll(caret).toEqual([0, 9]);
+
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Shift+Tab');
+    await expect(input).toBeFocused();
+    await page.keyboard.press('End');
+    await page.keyboard.type('0199');
+    await expect(input).toHaveValue('(415) 555-0199');
+    await expect(page.getByRole('alert')).toHaveCount(0);
   });
 
   test('switches country on pasted + and 00 international numbers', async ({
@@ -220,6 +336,15 @@ test.describe('CRM phone country picker (en-US default)', () => {
     await page.keyboard.press('Shift+Tab');
     await expect(save).toBeFocused();
 
+    // Escape closes the editor and returns focus to Add phone.
+    await page.keyboard.press('Escape');
+    await expect(input).toHaveCount(0);
+    await expect(
+      page.getByRole('button', { name: 'Add phone', exact: true })
+    ).toBeFocused();
+    await page.getByRole('button', { name: 'Add phone', exact: true }).click();
+    await expect(input).toBeFocused();
+
     // Enter opens picker; typing filters; Escape closes only the picker and returns focus to number field.
     await trigger.focus();
     await page.keyboard.press('Enter');
@@ -321,8 +446,19 @@ test.describe('CRM phone country picker (touch PickerSheet)', () => {
     ).toHaveText('+44');
 
     const input = page.getByRole('textbox', { name: 'Phone' });
-    await input.fill(`0${gbExample.nationalNumber}`);
-    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    const save = page.getByRole('button', { name: 'Save', exact: true });
+    await input.fill('7400x12');
+    await expect(input).toHaveValue('7400 12');
+    await save.click();
+    await expect(page.getByRole('alert')).toHaveText(
+      'This number is too short.'
+    );
+    await expect(page.getByTestId('saved-log')).toHaveText('');
+
+    await input.fill(`0${gbExample.nationalNumber}9`);
+    await expect(input).toHaveValue(gbExample.formatNational());
+    await expect(page.getByRole('alert')).toHaveCount(0);
+    await save.click();
     await expect(page.getByTestId('saved-phones')).toHaveText(gbExample.number);
     const formattedGb = gbExample.formatInternational();
     await expect(
