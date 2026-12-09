@@ -21,9 +21,15 @@ import {
 import { DevtoolsPanel } from './DevtoolsPanel';
 import { FloatingWindow } from './FloatingWindow';
 
-/** Each `install/<id>.ts` starts one source's reporting and returns its cleanup. */
+/**
+ * Each `install/<id>.ts` starts one source's reporting and returns its
+ * cleanup. A test beside an installer is not one.
+ */
 const INSTALLERS = Object.values(
-  import.meta.glob<{ default: () => () => void }>('../install/*.ts')
+  import.meta.glob<{ default: () => () => void }>([
+    '../install/*.ts',
+    '!../install/*.test.ts',
+  ])
 );
 
 /**
