@@ -1161,9 +1161,11 @@ The header measures its own controls in both the full calendar and Home preview,
 restoring labels whenever they fit. It collapses Search to its expanding icon,
 view tabs to a menu, and New to + before shortening the month title, then
 tightens the spacing between controls before dropping the year. Today keeps its
-label until the narrowest fallback, where it shows the date number. These
-decisions follow content fit, not fixed pane breakpoints, so a label a pane drops
-stays dropped in every narrower pane.
+label until the narrowest fallback, where it uses the phone's calendar icon with
+the current date, never a bare number. Its accessible name stays Today; the
+Go to today tooltip and shortcut remain unchanged. These decisions follow
+content fit, not fixed pane breakpoints, so a label a pane drops stays dropped
+in every narrower pane.
 The title keeps the width of the year's longest month at each length, so paging
 between months never changes which labels fit or moves the grid. When even the
 shortest labels don't fit, the view menu, New and Search wrap to a second row

@@ -100,7 +100,7 @@ const PERIOD_STEP_LABELS = {
 
 const TODAY_BUTTON_SIZES = {
   touch: 'icon-md',
-  date: 'icon-md',
+  compact: 'icon-md',
   label: 'md',
 } as const;
 
@@ -317,12 +317,11 @@ export function Header(props: {
       </ButtonGroup.Button>
     );
   };
-  const todayButton = (presentation: 'touch' | 'date' | 'label') => {
+  const todayButton = (presentation: 'touch' | 'compact' | 'label') => {
     const touch = presentation === 'touch';
-    const dateOnly = presentation === 'date';
     return (
       <Button
-        aria-label={t('calendar.goToToday')}
+        aria-label={t('calendar.today')}
         tooltip={{
           content: t('calendar.goToToday'),
           hotkey: TOKENS.calendar.period.today,
@@ -332,10 +331,7 @@ export function Header(props: {
         finish={touch ? 'island' : undefined}
         onClick={navigation.navigateToToday}
       >
-        <Show
-          when={touch}
-          fallback={dateOnly ? today().getDate() : t('calendar.today')}
-        >
+        <Show when={presentation !== 'label'} fallback={t('calendar.today')}>
           <span
             class="relative size-6 shrink-0 pointer-events-none"
             aria-hidden="true"
@@ -414,7 +410,7 @@ export function Header(props: {
                 {previous()}
                 {next()}
               </HeaderActionGroup>
-              {todayButton(collapsed('today') ? 'date' : 'label')}
+              {todayButton(collapsed('today') ? 'compact' : 'label')}
             </div>
             <h1
               class="grid min-w-0 max-w-full shrink-0 grid-cols-[minmax(0,max-content)] overflow-hidden"
