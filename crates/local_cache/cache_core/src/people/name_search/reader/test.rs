@@ -886,40 +886,40 @@ fn unified_profiles_blend_email_and_macro_activity_enforce_band_edges_and_preser
 
     // Stranger / quiet-teammate tiebreak: ExactLocalPart > ExactName > Prefix when match_local_part is true,
     // while omitting options preserves policy-8 Recipient behavior.
-    let mut teo_req = request("teo", PeopleMode::Recipient, 10);
-    teo_req.affinity_profile = Some(AffinityProfile::Email);
-    teo_req.match_local_part = Some(true);
-    let teo_rows = [
+    let mut sam_req = request("sam", PeopleMode::Recipient, 10);
+    sam_req.affinity_profile = Some(AffinityProfile::Email);
+    sam_req.match_local_part = Some(true);
+    let sam_rows = [
         unified_person(
-            &teo_req,
-            "macro|teo@example.com",
-            "Platymantis Lawtoni",
+            &sam_req,
+            "macro|sam@example.com",
+            "River Brooks",
             None,
             None,
             &[],
         ),
         unified_person(
-            &teo_req,
-            "macro|teo+qa@example.com",
-            "Teo QA",
+            &sam_req,
+            "macro|sam+alt@example.com",
+            "Sam Alt",
             None,
             None,
             &[],
         ),
         unified_person(
-            &teo_req,
-            "macro|teodoro@example.com",
-            "Teodoro Smith",
+            &sam_req,
+            "macro|samson@example.com",
+            "Samson Smith",
             None,
             None,
             &[],
         ),
     ];
-    let mut teo_read = NameSearchRead::new(&teo_req, Uuid::from_u128(2), VERSION).unwrap();
-    for (k, r) in &teo_rows {
-        teo_read.push(k, r, None);
+    let mut sam_read = NameSearchRead::new(&sam_req, Uuid::from_u128(2), VERSION).unwrap();
+    for (k, r) in &sam_rows {
+        sam_read.push(k, r, None);
     }
-    let PeopleSearchResult::Page { people, .. } = teo_read.finish().unwrap() else {
+    let PeopleSearchResult::Page { people, .. } = sam_read.finish().unwrap() else {
         panic!("expected page");
     };
     assert_eq!(
@@ -928,15 +928,15 @@ fn unified_profiles_blend_email_and_macro_activity_enforce_band_edges_and_preser
             .map(|p| (p.user_id.as_ref(), p.match_rank))
             .collect::<Vec<_>>(),
         vec![
-            ("macro|teo@example.com", 4),
-            ("macro|teo+qa@example.com", 3),
-            ("macro|teodoro@example.com", 2),
+            ("macro|sam@example.com", 4),
+            ("macro|sam+alt@example.com", 3),
+            ("macro|samson@example.com", 2),
         ]
     );
 
-    let legacy_req = request("teo", PeopleMode::Recipient, 10);
+    let legacy_req = request("sam", PeopleMode::Recipient, 10);
     let mut legacy_read = NameSearchRead::new(&legacy_req, Uuid::from_u128(2), VERSION).unwrap();
-    for (k, r) in &teo_rows {
+    for (k, r) in &sam_rows {
         legacy_read.push(k, r, None);
     }
     let PeopleSearchResult::Page { people, .. } = legacy_read.finish().unwrap() else {
@@ -948,24 +948,24 @@ fn unified_profiles_blend_email_and_macro_activity_enforce_band_edges_and_preser
             .map(|p| (p.user_id.as_ref(), p.match_rank))
             .collect::<Vec<_>>(),
         vec![
-            ("macro|teo+qa@example.com", 3),
-            ("macro|teodoro@example.com", 2),
-            ("macro|teo@example.com", 0),
+            ("macro|sam+alt@example.com", 3),
+            ("macro|samson@example.com", 2),
+            ("macro|sam@example.com", 0),
         ]
     );
 
     // Full typed address (Identity, priority 12) always stays on top.
-    let mut identity_req = teo_req.clone();
-    identity_req.query = "teo@example.com".into();
+    let mut identity_req = sam_req.clone();
+    identity_req.query = "sam@example.com".into();
     let mut id_read = NameSearchRead::new(&identity_req, Uuid::from_u128(2), VERSION).unwrap();
-    for (k, r) in &teo_rows {
+    for (k, r) in &sam_rows {
         id_read.push(k, r, None);
     }
     let PeopleSearchResult::Page { people, .. } = id_read.finish().unwrap() else {
         panic!("expected page");
     };
     assert_eq!(people.len(), 1);
-    assert_eq!(people[0].user_id.as_ref(), "macro|teo@example.com");
+    assert_eq!(people[0].user_id.as_ref(), "macro|sam@example.com");
     assert_eq!(people[0].match_rank, 12);
 }
 

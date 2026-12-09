@@ -21,10 +21,10 @@ import { createTagOptions } from './tag-filter-state';
 export type SearchOperatorPersonTyping = Accessor<string | undefined>;
 
 /**
- * What the Search field offers as operator values: people as the composer's
- * recipient picker finds and ranks them, read only while `person` gives the
- * value being typed after `assignee:`, `author:` or `from:`; the caller's tag
- * names, inbox addresses, and channels and DMs by the names they show.
+ * What the Search field offers as operator values: people from the contact
+ * recipient source, read only while `person` gives the value being typed after
+ * `assignee:`, `author:` or `from:`; the caller's tag names, inbox addresses,
+ * and channels and DMs by the names they show.
  */
 export function createSearchOperatorValues(
   person: SearchOperatorPersonTyping
@@ -160,7 +160,7 @@ export function createSearchPeopleValues(
   }));
 }
 
-/** People as the composer's recipient picker finds and ranks them. */
+/** People from the contact recipient source (`useContactRecipientSource`). */
 function createSearchPeople(person: SearchOperatorPersonTyping) {
   const namesPerson = () => person() !== undefined;
   const recipients = useContactRecipientSource({

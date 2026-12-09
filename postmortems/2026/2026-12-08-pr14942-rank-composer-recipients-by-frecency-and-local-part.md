@@ -102,7 +102,9 @@ paths:
   - "crates/macro_db/macro_db_client/src/user/get_user_name.rs"
   - "crates/macro_db/macro_db_client/src/user/get_user_name/names_with_email.sql"
   - "crates/testing/email_e2e/coverage/entrypoints.tsv"
+  - "crates/testing/email_e2e/coverage/functions.toml"
   - "crates/testing/email_e2e/tests/journey_composer.rs"
+  - "docs/agent-guide/email.md"
   - "docs/design/disk-backed-contacts.md"
   - "static_assets/schema.graphql"
 severity: user-facing

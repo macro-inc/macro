@@ -689,7 +689,10 @@ by = [
 ]
 gmail = ["provider gmail:messages.send"]
 outlook = ["provider outlook:messages.send"]
-also = ["http GET /email/contacts"]
+also = [
+  "http GET /email/contacts",
+  "graphql GraphqlUser.emailRecipientScores",
+]
 
 [F-098]  # Remove a recipient and move one between To, Cc and Bcc
 by = [

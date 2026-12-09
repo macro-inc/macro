@@ -1121,7 +1121,7 @@ it('upgrades unified policy-9 search options on policy 9 hosts and omits them on
   await readContactDirectory(
     VIEWER,
     host9,
-    { query: 'teo', policy: emailPolicy },
+    { query: 'sam', policy: emailPolicy },
     signal()
   );
   expect(host9.people.search).toHaveBeenCalledTimes(2);
@@ -1168,7 +1168,7 @@ it('upgrades unified policy-9 search options on policy 9 hosts and omits them on
     await readContactDirectory(
       VIEWER,
       legacyHost,
-      { query: 'teo', policy: emailPolicy },
+      { query: 'sam', policy: emailPolicy },
       signal()
     );
     expect(legacyHost.people.search).toHaveBeenCalledOnce();
@@ -1183,15 +1183,15 @@ it('classifies exact local part and local-part prefix on server fallback when ma
   const nodes = [
     {
       id: '1',
-      userId: 'macro|teo@example.com',
-      email: 'teo@example.com',
-      name: 'Platymantis Lawtoni',
+      userId: 'macro|sam@example.com',
+      email: 'sam@example.com',
+      name: 'River Brooks',
     },
     {
       id: '2',
-      userId: 'macro|teo+qa@example.com',
-      email: 'teo+qa@example.com',
-      name: 'Teo QA',
+      userId: 'macro|sam+alt@example.com',
+      email: 'sam+alt@example.com',
+      name: 'Sam Alt',
     },
     {
       id: '3',
@@ -1219,20 +1219,20 @@ it('classifies exact local part and local-part prefix on server fallback when ma
   const emailPage = await readContactDirectory(
     VIEWER,
     undefined,
-    { query: 'teo', policy: localPartPolicy },
+    { query: 'sam', policy: localPartPolicy },
     signal()
   );
-  expect(emailPage.named?.exactLocalPart).toEqual(['macro|teo@example.com']);
-  expect(emailPage.named?.exact).toEqual(['macro|teo+qa@example.com']);
+  expect(emailPage.named?.exactLocalPart).toEqual(['macro|sam@example.com']);
+  expect(emailPage.named?.exact).toEqual(['macro|sam+alt@example.com']);
 
   const legacyPage = await readContactDirectory(
     VIEWER,
     undefined,
-    { query: 'teo', policy: { mode: 'recipient', excluded: [] } },
+    { query: 'sam', policy: { mode: 'recipient', excluded: [] } },
     signal()
   );
   expect(legacyPage.named?.exactLocalPart).toBeUndefined();
-  expect(legacyPage.named?.exact).toEqual(['macro|teo+qa@example.com']);
+  expect(legacyPage.named?.exact).toEqual(['macro|sam+alt@example.com']);
   expect(legacyPage.named?.wordStart).toEqual([]);
 
   const prefixPage = await readContactDirectory(

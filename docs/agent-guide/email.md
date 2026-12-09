@@ -378,8 +378,9 @@ typed, and the keyboard stays in the field. Two or more letters of an
 operator's name list that operator above the recent searches (`su` gives
 `subject:`, `-fr` gives `-from:`); `is:` and `has:` list their values;
 `from:`, `to:`, `cc:` and `bcc:` list the people matching what follows,
-found and ranked as the composer's recipient picker finds them, and finish
-with their address; `label:` lists the person's tags and their inboxes' own
+ranked with the composer's email frecency and local-part rules while keeping
+automated senders (`noreply@`, `notifications@`) that the composer hides, and
+finish with their address; `label:` lists the person's tags and their inboxes' own
 labels (not system labels such as Inbox), quoting a name with a space and
 writing it without its own double quotes, as the search matches it (a tag
 named Q3 "Plan" finishes as `label:"Q3 Plan"`); a name an emoji alone makes
@@ -1523,10 +1524,13 @@ address and pressing Enter commits that address, ahead of longer matches such
 as `person+tag@example.com`, whether or not it is a saved contact. That holds
 when contacts or their names load after typing starts and reorder the list,
 including under a resting pointer, and when the address was typed or pasted
-before suggestions loaded. Name-word prefixes outrank substring matches;
-`jo sm` and `sm jo` both find John Smith. A domain (`gmail.com`) or a local part
-unlike the name finds the contact, below name matches. Within each name tier, and on empty
-input, personal suggestions are recent-first rather than domain/brevity-weighted.
+before suggestions loaded. Name-word prefixes and single-term address local-part
+matches (exact or prefix without `@`) outrank substring and domain-only matches;
+`jo sm` and `sm jo` both find John Smith, while a domain (`gmail.com`) still finds
+the contact below name matches. Across strong matches, people the viewer works with
+(ordered by blended sent-mail and DM frecency, with quiet teammates floored above
+strangers) lead passive contacts and strangers (who tie-break exact local part,
+exact name, then prefix), and empty input stays recent-first rather than domain/brevity-weighted.
 While the contact read for newly typed text is pending, the contacts already
 listed who still match it stay listed and no other contact shows before it
 lands (thread participants and a typed address can); none stay unless every
