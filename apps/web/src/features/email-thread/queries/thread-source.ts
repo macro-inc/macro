@@ -3,7 +3,10 @@ import { invalidateInvitationScheduling } from '@queries/calendar/invitations';
 import { isStructuralThreadError } from '@queries/email/graphql/thread';
 import { isListedLocalDraft } from '@queries/email/local-draft-entities';
 import { createLocalDraftSource } from '@queries/email/local-draft-source';
-import { localDraftMessage } from '@queries/email/local-drafts';
+import {
+  draftDiscardPending,
+  localDraftMessage,
+} from '@queries/email/local-drafts';
 import type { ThreadQueryData, ThreadQueryResult } from '@queries/email/thread';
 import type { ApiThread } from '@service-email/generated/schemas';
 import { type Accessor, createEffect, createMemo, on } from 'solid-js';
@@ -111,6 +114,12 @@ export function toEmailThread(thread: ApiThread): EmailThread {
   };
 }
 
+type DiscardedDraft = {
+  copy: string;
+  own: boolean;
+  forgotten?: { at: EmailThread | undefined };
+};
+
 export function createEmailThreadSource(
   threadId: Accessor<string>,
   query: ThreadQueryResult<ThreadQueryData>
@@ -163,6 +172,65 @@ export function createEmailThreadSource(
     omitSendLockedReplies: true,
   });
   const discoveringDrafts = () => !local.ready();
+  // Server drafts this device's pending discards delete: a copy's own, and
+  // for a copy that never learned its server ID, any draft no copy knows that
+  // answers its message, since a save on the wire when the discard began still
+  // makes one; another device's draft for that message hides with it. A
+  // discard that ends with its copy kept releases them. One whose copy is
+  // forgotten deleted them, but the delete forgets the copy before its commit
+  // drops the draft: a draft still listed then stays hidden until the next
+  // snapshot, and one that snapshot drops, or the copy's own draft already
+  // dropped, stays hidden, so a later read from a lagging replica can't bring
+  // it back.
+  const discarded = createMemo<{
+    base: EmailThread | undefined;
+    tracked: Map<string, DiscardedDraft>;
+    gone: Set<string>;
+  }>((previous) => {
+    const base = snapshot().thread;
+    const drafts = local.drafts();
+    const copies = new Map(drafts.map((draft) => [draft.key, draft]));
+    const known = new Set(
+      drafts.flatMap((draft) => [draft.draftId, draft.serverDraftId])
+    );
+    const listed = new Set(
+      (base?.messages ?? [])
+        .filter((message) => message.is_draft)
+        .map((message) => message.db_id)
+    );
+    const tracked = new Map<string, DiscardedDraft>();
+    const gone = new Set(previous?.gone);
+    for (const draft of drafts) {
+      if (!draftDiscardPending(draft)) continue;
+      for (const id of [draft.draftId, draft.serverDraftId])
+        if (id) tracked.set(id, { copy: draft.key, own: true });
+      const answering = !draft.serverDraftId && draft.content.replying_to_id;
+      if (!answering) continue;
+      for (const message of base?.messages ?? [])
+        if (
+          message.is_draft &&
+          message.replying_to_id === answering &&
+          !known.has(message.db_id)
+        )
+          tracked.set(message.db_id, { copy: draft.key, own: false });
+    }
+    for (const [id, entry] of previous?.tracked ?? []) {
+      if (tracked.has(id) || gone.has(id)) continue;
+      const copy = copies.get(entry.copy);
+      if (copy) {
+        if (draftDiscardPending(copy)) tracked.set(id, entry);
+        continue;
+      }
+      if (!entry.forgotten) {
+        if (listed.has(id))
+          tracked.set(id, { ...entry, forgotten: { at: base } });
+        else if (entry.own) gone.add(id);
+      } else if (base === entry.forgotten.at) tracked.set(id, entry);
+      else if (!listed.has(id) && base?.db_id === entry.forgotten.at?.db_id)
+        gone.add(id);
+    }
+    return { base, tracked, gone };
+  });
   const thread = () => {
     const base = snapshot().thread;
     // Establish the recovered draft before a reply editor can latch its seed.
@@ -175,7 +243,12 @@ export function createEmailThreadSource(
           [draft.threadId, draft.serverThreadId].includes(requested) ||
           (base && [draft.threadId, draft.serverThreadId].includes(base.db_id))
       );
-    const edits = copies.filter(isListedLocalDraft);
+    const { tracked, gone } = discarded();
+    // A copy whose discard is pending is gone, though the queue has yet to admit
+    // its delete, as after a reload.
+    const edits = copies.filter(
+      (draft) => isListedLocalDraft(draft) && !draftDiscardPending(draft)
+    );
     const messages = edits.map(localDraftMessage);
     if (!base) {
       const draft = edits.find((draft) => !draft.content.replying_to_id);
@@ -195,13 +268,17 @@ export function createEmailThreadSource(
         .filter((draft) => draft.status !== 'synced')
         .flatMap((draft) => [draft.draftId, draft.serverDraftId])
     );
-    return copies.length
+    const hidden = (message: EmailThread['messages'][number]) =>
+      message.is_draft &&
+      (ids.has(message.db_id) ||
+        tracked.has(message.db_id) ||
+        gone.has(message.db_id));
+    const shown = base.messages.filter((message) => !hidden(message));
+    return copies.length || shown.length < base.messages.length
       ? {
           ...base,
           messages: [
-            ...base.messages.filter(
-              (message) => !message.is_draft || !ids.has(message.db_id)
-            ),
+            ...shown,
             ...messages.filter(
               (message) =>
                 !base.messages.some(

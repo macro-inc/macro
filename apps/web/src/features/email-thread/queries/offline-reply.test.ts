@@ -1,11 +1,14 @@
 import 'fake-indexeddb/auto';
 import {
+  beginDraftAttempt,
+  forgetLocalDraft,
   listLocalDrafts,
   localDraftStore,
+  markDraftAttemptQueued,
   saveLocalDraft,
 } from '@queries/email/local-drafts';
 import type { ThreadQueryData, ThreadQueryResult } from '@queries/email/thread';
-import { createEffect, createMemo, createRoot } from 'solid-js';
+import { createEffect, createMemo, createRoot, createSignal } from 'solid-js';
 import { afterEach, expect, it, vi } from 'vitest';
 import { decodeBase64Utf8 } from '../../email-compose/core/decode-base64';
 import { createComposeContext } from '../../email-compose/tests/capabilities';
@@ -141,6 +144,156 @@ it('reopens a first-use local draft without sender metadata or any server thread
       body_html_sanitized: btoa('<p>Keep this text</p>'),
     });
     expect(reopened.source.thread()?.link_id).toBe('');
+  } finally {
+    reopened.dispose();
+  }
+});
+
+/**
+ * A reply discarded while its save was on the wire: the server still makes a
+ * draft, under an ID the copy never learns. A reload before the queue admits
+ * the delete leaves the discard only requested.
+ */
+async function discardedMidSave(admitted: boolean) {
+  const local = await saveLocalDraft({
+    clientHandles: { draftId: 'discarded', threadId: 'thread' },
+    draft: {
+      subject: 'Fwd: Lunch',
+      replying_to_id: 'parent',
+      to: [{ email: 'someone@example.com' }],
+      body_html: btoa('<p>Not needed</p>'),
+    },
+    attachments: [],
+  });
+  const attempt = await beginDraftAttempt(local, 'delete');
+  if (admitted) await markDraftAttemptQueued(attempt);
+}
+
+const serverDraft = (id: string, replyingTo: string) =>
+  message(id, {
+    is_draft: true,
+    replying_to_id: replyingTo,
+    to: [{ email: 'someone@example.com' }],
+    body_html_sanitized: '<p>Not needed</p>',
+    updated_at: '2026-09-01T11:00:00Z',
+  });
+
+function openThread(drafts: ReturnType<typeof message>[]) {
+  return createRoot((dispose) => {
+    const [served, serve] = createSignal(drafts);
+    const source = createEmailThreadSource(() => 'thread', {
+      isSuccess: true,
+      isError: false,
+      resolvedThreadId: 'thread',
+      get data() {
+        return {
+          thread: {
+            db_id: 'thread',
+            link_id: 'inbox',
+            access_level: 'owner',
+            messages: [message('parent'), message('other'), ...served()],
+          },
+          hasMore: false,
+        };
+      },
+    } as unknown as ThreadQueryResult<ThreadQueryData>);
+    const selected = createMemo(() => {
+      const thread = source.thread();
+      return thread && selectThreadMessages(thread);
+    });
+    return { dispose, source, serve, drafts: createThreadDrafts(selected) };
+  });
+}
+
+it.each([
+  ['requested, as a reload leaves it', false],
+  ['admitted by the queue', true],
+])(
+  'does not reopen a reply discarded mid-save, its delete %s',
+  async (_state, admitted) => {
+    await discardedMidSave(admitted);
+    const reopened = openThread([serverDraft('server-draft', 'parent')]);
+    try {
+      await vi.waitFor(() => expect(reopened.source.thread()).toBeDefined());
+      expect(reopened.drafts.getDraftForMessage('parent')).toBeUndefined();
+    } finally {
+      reopened.dispose();
+    }
+  }
+);
+
+it('keeps a draft discarded mid-save hidden after its delete, also from a stale read', async () => {
+  await discardedMidSave(true);
+  const reopened = openThread([serverDraft('server-draft', 'parent')]);
+  try {
+    await vi.waitFor(() => expect(reopened.source.thread()).toBeDefined());
+    // The delete forgets the copy before its commit drops the server's draft.
+    await forgetLocalDraft('discarded');
+    await saveLocalDraft({
+      clientHandles: { draftId: 'later', threadId: 'thread' },
+      draft: {
+        subject: 'Re: Lunch',
+        replying_to_id: 'other',
+        body_html: btoa('<p>Another reply</p>'),
+      },
+      attachments: [],
+    });
+    await vi.waitFor(() =>
+      expect(
+        reopened.source.thread()?.messages.map((message) => message.db_id)
+      ).toContain('later')
+    );
+    expect(reopened.drafts.getDraftForMessage('parent')).toBeUndefined();
+
+    reopened.serve([]);
+    expect(reopened.drafts.getDraftForMessage('parent')).toBeUndefined();
+    // A read from a lagging replica after the delete.
+    reopened.serve([serverDraft('server-draft', 'parent')]);
+    expect(reopened.drafts.getDraftForMessage('parent')).toBeUndefined();
+    reopened.serve([serverDraft('newer-draft', 'parent')]);
+    expect(reopened.drafts.getDraftForMessage('parent')?.db_id).toBe(
+      'newer-draft'
+    );
+  } finally {
+    reopened.dispose();
+  }
+});
+
+it('shows the draft again once an edit withdraws the discard', async () => {
+  await discardedMidSave(false);
+  const reopened = openThread([serverDraft('server-draft', 'parent')]);
+  const listed = () =>
+    reopened.source.thread()?.messages.map((message) => message.db_id);
+  try {
+    await vi.waitFor(() => expect(reopened.source.thread()).toBeDefined());
+    expect(listed()).not.toContain('server-draft');
+    reopened.serve([]);
+    await saveLocalDraft({
+      clientHandles: { draftId: 'discarded', threadId: 'thread' },
+      draft: {
+        subject: 'Fwd: Lunch',
+        replying_to_id: 'parent',
+        to: [{ email: 'someone@example.com' }],
+        body_html: btoa('<p>Needed after all</p>'),
+      },
+      attachments: [],
+    });
+    await vi.waitFor(() => expect(listed()).toContain('discarded'));
+    reopened.serve([serverDraft('server-draft', 'parent')]);
+    expect(listed()).toContain('server-draft');
+  } finally {
+    reopened.dispose();
+  }
+});
+
+it('keeps the drafts of other messages while a reply is discarded mid-save', async () => {
+  await discardedMidSave(true);
+  const reopened = openThread([serverDraft('server-draft', 'other')]);
+  try {
+    await vi.waitFor(() => expect(reopened.source.thread()).toBeDefined());
+    expect(reopened.drafts.getDraftForMessage('other')?.db_id).toBe(
+      'server-draft'
+    );
   } finally {
     reopened.dispose();
   }

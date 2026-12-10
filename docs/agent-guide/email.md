@@ -1739,7 +1739,8 @@ An explicitly queued draft's first server save must not show a replacement notic
 
 A completed discard must not resurrect on reload. Nor may one cut short:
 discard while a slow save is still on its way, close the tab at once and
-reopen; the next tab finishes the delete. The same goes for Discard draft on a
+reopen; Reply or Forward on that message opens empty, and the next tab
+finishes the delete. The same goes for Discard draft on a
 row whose draft was written on this device, closed while the thread loads, and
 for a discard in a tab whose cache does not answer, closed 15 s later.
 A clean, fully synchronized local copy must not hide newer server edits or sent state.

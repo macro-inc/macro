@@ -346,7 +346,13 @@ so For you doesn't read the server for it. Scheduling and unscheduling publish
 a plain change, which only composers act on.
 The list's Discard draft queues the deletes of working copies on this device
 while it reads the thread for the server's other drafts. A discard on its way to the server is never
-shown as a failure. **Retry discard** follows a server rejection or a delete the
+shown as a failure. A save already on the wire still makes its draft, under an
+ID the working copy never learns; the delete names it by its handle, which the
+server resolves. From the discard request until the thread is read after the
+delete, `thread-source.ts` treats the copy as gone and hides a server draft
+answering the same message that no working copy knows, so Reply and Forward
+don't reopen the discarded draft; a hidden draft that read no longer lists
+stays hidden, so a lagging replica can't bring it back. **Retry discard** follows a server rejection or a delete the
 queue lost (`delete-failed`); every copy that starts needing a retry logs
 `email_draft.sync_failed` with its status, cause and error code.
 
