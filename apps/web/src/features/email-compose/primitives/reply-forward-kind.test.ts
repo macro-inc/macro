@@ -432,6 +432,131 @@ it.each(providers)(
   }
 );
 
+function pressUndo(context: EmailComposeContext) {
+  vi.mocked(context.notices.feedback.loading)
+    .mock.calls.flatMap(([, options]) => options?.actions ?? [])
+    .find((action) => action.label === 'Undo')
+    ?.onClick();
+}
+
+it.each(providers)(
+  'keeps an undone %s forward a forward when its forwarded message was hidden',
+  async (provider) => {
+    const context = inboxContext(provider);
+    context.delivery.undoSend = vi.fn(async (input) => {
+      await input.onUndone();
+    });
+    const actions = cardActions();
+    const reply = mountReplyComposer(
+      context,
+      () => parent,
+      {},
+      { replyRequest: actions }
+    );
+    try {
+      await actions.click('forward');
+      reply.form.setRecipients('to', [teammate]);
+      // Shown unfolded, then hidden: nothing at Send is folded.
+      reply.toggleQuotedText();
+      reply.toggleQuotedText();
+      reply.toggleQuotedText();
+      expect(reply.form.replyAppended()).toBe(false);
+      expect(reply.quoteCollapsed()).toBe(false);
+      await reply.sendEmail();
+      pressUndo(context);
+      await vi.advanceTimersByTimeAsync(0);
+      await vi.advanceTimersByTimeAsync(0);
+
+      const { restoreBodyHtml } = vi.mocked(context.delivery.sendMessage).mock
+        .calls[0][0];
+      expect(decodeBase64Utf8(restoreBodyHtml ?? '')).toContain(
+        'Forwarded message'
+      );
+      const restored = vi.mocked(context.drafts.restoreDraft).mock.calls[0][0];
+      expect(restored.html).toContain('Forwarded message');
+      expect(reply.form.replyType()).toBe('forward');
+      // Hidden or folded, the forwarded message stays out of view.
+      expect(reply.form.replyAppended()).toBe(true);
+      expect(reply.quoteCollapsed()).toBe(true);
+
+      await reply.sendEmail();
+      expect(context.notices.feedback.failure).not.toHaveBeenCalled();
+      const sent = delivered(context, 1);
+      expect(sent.to).toEqual(['teammate@example.com']);
+      expect(sent.body.match(/Forwarded message/g)).toHaveLength(1);
+    } finally {
+      reply.dispose();
+    }
+  }
+);
+
+it.each(providers)(
+  'reloads an undone %s forward whose forwarded message was hidden as a forward',
+  async (provider) => {
+    const context = inboxContext(provider);
+    context.delivery.undoSend = vi.fn(async (input) => {
+      await input.onUndone({ draftRestored: true });
+    });
+    let restore: ((change: EmailDraftRestoration) => void) | undefined;
+    context.drafts.watchRestorations = (listener) => {
+      restore = listener;
+      return () => {};
+    };
+    // The server restores the draft with the body the send set aside.
+    const restoredDraft = () =>
+      message('draft', {
+        is_draft: true,
+        replying_to_id: 'parent',
+        from: { email: 'me@example.com' },
+        to: [{ email: 'teammate@example.com' }],
+        subject: 'Fwd: Numbers',
+        body_html_sanitized: vi.mocked(context.delivery.sendMessage).mock
+          .calls[0][0].restoreBodyHtml,
+      });
+    context.drafts.readDraft = vi.fn(async () => ({
+      draft: restoredDraft(),
+      persistence: 'committed' as const,
+    }));
+    const actions = cardActions();
+    const reply = mountReplyComposer(
+      context,
+      () => parent,
+      {},
+      { replyRequest: actions }
+    );
+    try {
+      await actions.click('forward');
+      reply.form.setRecipients('to', [teammate]);
+      reply.toggleQuotedText();
+      await reply.sendEmail();
+      pressUndo(context);
+      await vi.advanceTimersByTimeAsync(0);
+      restore?.({
+        draftId: 'draft',
+        originalDraftId: 'draft',
+        threadId: 'thread',
+        inboxId: 'inbox',
+        replyingToId: 'parent',
+      });
+      await vi.waitFor(() =>
+        expect(context.drafts.readDraft).toHaveBeenCalled()
+      );
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(reply.form.replyType()).toBe('forward');
+      expect(reply.form.replyAppended()).toBe(true);
+      expect(reply.quoteCollapsed()).toBe(true);
+      await reply.sendEmail();
+      expect(context.notices.feedback.failure).not.toHaveBeenCalled();
+      const sent = delivered(context, 1);
+      expect(sent.to).toEqual(['teammate@example.com']);
+      expect(sent.body.match(/Forwarded message/g)).toHaveLength(1);
+    } finally {
+      reply.dispose();
+    }
+  }
+);
+
 it.each(providers)(
   'keeps a reopened %s reply that quotes a forwarded message a reply',
   async (provider) => {

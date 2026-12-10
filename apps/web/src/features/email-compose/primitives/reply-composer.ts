@@ -74,6 +74,7 @@ import { addUserMentionToCc } from './mention-to-cc';
 import {
   $selectEndOfNote,
   appendedThreadKind,
+  appendThreadToEditorHtml,
   clearEmailBody,
   hasDraftContent,
   prepareEmailBody,
@@ -1235,14 +1236,24 @@ export function createReplyComposer(
     if (attachmentLinks.uploading())
       return refuseSend(props.notices, 'files-uploading');
     const currentEditor = editor();
+    // A forward sends its forwarded message even while it is hidden, and that
+    // header is the only record that a draft is a forward: Undo keeps it, as
+    // a saved draft does, and reopens it folded.
+    const hiddenForward =
+      form.replyType() === 'forward' && appendsQuotedThread() && replyTarget
+        ? { replyType: 'forward' as const, replyingTo: replyTarget }
+        : undefined;
     const rememberCurrentReply = () => {
       if (!currentEditor) return;
       const snapshotDraftId = savedDraftId();
       const snapshotThreadId = savedDraftThreadId();
       if (!snapshotDraftId || !snapshotThreadId) return;
-      const snapshotHtml = currentEditor.read(() =>
+      const editorHtml = currentEditor.read(() =>
         $generateHtmlFromNodes(currentEditor)
       );
+      const snapshotHtml = hiddenForward
+        ? appendThreadToEditorHtml(editorHtml, hiddenForward)
+        : editorHtml;
       replyUndo.remember({
         threadId: snapshotThreadId,
         inboxId,
@@ -1250,8 +1261,8 @@ export function createReplyComposer(
         bodyHtml: snapshotHtml,
         attachments: [...form.attachments.list()],
         includeSignature: includeSignature(),
-        replyAppended: form.replyAppended(),
-        quoteCollapsed: quoteCollapsed(),
+        replyAppended: !!hiddenForward || form.replyAppended(),
+        quoteCollapsed: !!hiddenForward || quoteCollapsed(),
         draftRestore: {
           sender_email: activeInboxEmail(),
           bcc,
@@ -1368,7 +1379,10 @@ export function createReplyComposer(
 
       // The body without the quoted thread Send appends, so undo-send
       // restores only what the user wrote.
-      const restoration = prepareEmailBody(currentEditor);
+      const restoration = prepareEmailBody(
+        currentEditor,
+        hiddenForward && { ...hiddenForward, reopenable: true }
+      );
       const restoreMacro = bodyMacro();
 
       const replyingTo = replyTarget;

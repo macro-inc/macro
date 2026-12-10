@@ -499,6 +499,20 @@ export function prepareEmailBody(
   return prepareEmailBodyFromHtml(generatedHtml, appendReply);
 }
 
+/** Editor HTML with the thread a saved draft appends, marked to reopen as it. */
+export function appendThreadToEditorHtml(
+  html: string,
+  { replyingTo, replyType }: Omit<AppendedReply, 'reopenable'>
+) {
+  const parsed = new DOMParser().parseFromString(html, 'text/html');
+  if (!parsed.body.querySelector('.macro_quote')) {
+    parsed.body.appendChild(
+      getAppendedReplyElement(replyingTo, replyType, true)
+    );
+  }
+  return parsed.body.innerHTML;
+}
+
 /**
  * Same pipeline as {@link prepareEmailBody}, but starting from
  * editor-generated HTML instead of a live editor — for callers holding a
