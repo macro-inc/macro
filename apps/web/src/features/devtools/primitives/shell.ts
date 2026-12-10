@@ -25,6 +25,8 @@ const windowSchema = z.object({
   y: z.number(),
   width: z.number(),
   height: z.number(),
+  /** Where the user dragged the minimized pill. Unset until they drag it. */
+  pill: z.object({ x: z.number(), y: z.number() }).optional(),
 });
 
 /** Whether the devtools window is open, and where the user left it. */

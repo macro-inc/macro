@@ -1,8 +1,12 @@
 import MinusIcon from '@icon/system/regular/minus.svg';
 import XIcon from '@icon/system/regular/x.svg';
-import { createWindowSize } from '@solid-primitives/resize-observer';
+import {
+  createElementSize,
+  createWindowSize,
+} from '@solid-primitives/resize-observer';
 import { Button } from '@ui';
-import { For, type JSX, Show } from 'solid-js';
+import { createSignal, For, type JSX, Show } from 'solid-js';
+import { type Point, placeInside, type Size } from '../core/floating';
 
 export type FloatingWindowRect = {
   x: number;
@@ -11,13 +15,22 @@ export type FloatingWindowRect = {
   height: number;
 };
 
-export type FloatingWindowState = FloatingWindowRect & { minimized: boolean };
-
-type Size = { width: number; height: number };
+export type FloatingWindowState = FloatingWindowRect & {
+  minimized: boolean;
+  /**
+   * Where the user dragged the pill. Until they do, the pill sits at the
+   * window's top left corner.
+   */
+  pill?: Point;
+};
 
 const MIN_SIZE: Size = { width: 320, height: 200 };
 /** How wide the strip along an edge that starts a resize is, in px. */
 const GRIP = 6;
+/** How far the pill stays from the viewport's edges, in px. */
+const PILL_GAP = 8;
+/** How far the pointer moves on the pill before a press is a drag, in px. */
+const DRAG_SLOP = 4;
 
 /**
  * Each resize grip, and which way it pulls on x and y. The id is also the
@@ -37,6 +50,9 @@ const GRIPS = [
 
 type Grip = (typeof GRIPS)[number];
 
+/** A pointer press on a handle. */
+type Press = PointerEvent & { currentTarget: HTMLElement };
+
 function clamp(value: number, min: number, max: number): number {
   return Math.min(Math.max(value, min), max);
 }
@@ -49,12 +65,7 @@ function fitToViewport(
   const width = clamp(rect.width, MIN_SIZE.width, viewport.width);
   const height = clamp(rect.height, MIN_SIZE.height, viewport.height);
 
-  return {
-    width,
-    height,
-    x: clamp(rect.x, 0, viewport.width - width),
-    y: clamp(rect.y, 0, viewport.height - height),
-  };
+  return { width, height, ...placeInside(rect, { width, height }, viewport) };
 }
 
 /**
@@ -101,8 +112,9 @@ function gripStyle(grip: Grip): JSX.CSSProperties {
 
 /**
  * A window that floats over the app. Drag it by its header, resize it from
- * its edges and corners, or minimize it to a pill. It always stays inside the
- * viewport. The owner keeps `state`, so it can persist it.
+ * its edges and corners, or minimize it to a pill, which drags to a place of
+ * its own. Both always stay inside the viewport. The owner keeps `state`, so
+ * it can persist it.
  */
 export function FloatingWindow(props: {
   title: string;
@@ -115,21 +127,19 @@ export function FloatingWindow(props: {
   // The stored place can be outside a viewport that has shrunk since.
   const rect = () => fitToViewport(props.state, viewport);
 
-  /** Follows the pointer from a press on a handle until its release. */
+  /**
+   * Tells `moved` how far the pointer is from where it pressed a handle,
+   * until its release.
+   */
   const followPointer = (
-    press: PointerEvent & { currentTarget: HTMLElement },
-    next: (
-      start: FloatingWindowRect,
-      dx: number,
-      dy: number
-    ) => FloatingWindowRect
+    press: Press,
+    moved: (dx: number, dy: number) => void
   ) => {
     if (press.button !== 0) return;
     // Without this the drag selects the app's text.
     press.preventDefault();
 
     const handle = press.currentTarget;
-    const start = rect();
     const released = new AbortController();
     const listen = { signal: released.signal };
     handle.setPointerCapture(press.pointerId);
@@ -138,9 +148,7 @@ export function FloatingWindow(props: {
       'pointermove',
       (move: PointerEvent) => {
         if (move.pointerId !== press.pointerId) return;
-        const dx = move.clientX - press.clientX;
-        const dy = move.clientY - press.clientY;
-        props.onChange(fitToViewport(next(start, dx, dy), viewport));
+        moved(move.clientX - press.clientX, move.clientY - press.clientY);
       },
       listen
     );
@@ -149,19 +157,68 @@ export function FloatingWindow(props: {
       handle.addEventListener(end, () => released.abort(), listen);
   };
 
+  /** Moves or resizes the window as the pointer moves from a press. */
+  const changeRect = (
+    press: Press,
+    next: (
+      start: FloatingWindowRect,
+      dx: number,
+      dy: number
+    ) => FloatingWindowRect
+  ) => {
+    const start = rect();
+    followPointer(press, (dx, dy) =>
+      props.onChange(fitToViewport(next(start, dx, dy), viewport))
+    );
+  };
+
+  const [pill, setPill] = createSignal<HTMLElement>();
+  const measuredPill = createElementSize(pill);
+  const pillSize = (): Size => ({
+    width: measuredPill.width ?? 0,
+    height: measuredPill.height ?? 0,
+  });
+  const pillPlace = () =>
+    placeInside(props.state.pill ?? rect(), pillSize(), viewport, PILL_GAP);
+
+  // The release that ends a drag also clicks the pill. That click must not
+  // open the window.
+  let dragged = false;
+  const dragPill = (press: Press) => {
+    const start = pillPlace();
+    dragged = false;
+    followPointer(press, (dx, dy) => {
+      if (!dragged && Math.hypot(dx, dy) < DRAG_SLOP) return;
+      dragged = true;
+      const moved = { x: start.x + dx, y: start.y + dy };
+      props.onChange({
+        pill: placeInside(moved, pillSize(), viewport, PILL_GAP),
+      });
+    });
+  };
+  const clickPill = (click: MouseEvent) => {
+    // A click from the keyboard has `detail` 0, and it never ends a drag.
+    const endsDrag = dragged && click.detail > 0;
+    dragged = false;
+    if (!endsDrag) props.onChange({ minimized: false });
+  };
+
   return (
     <Show
       when={!props.state.minimized}
       fallback={
         <div
+          ref={setPill}
           class="fixed z-float pointer-events-auto"
-          style={{ left: `${rect().x}px`, top: `${rect().y}px` }}
+          style={{ left: `${pillPlace().x}px`, top: `${pillPlace().y}px` }}
         >
           <Button
             variant="secondary"
             size="sm"
+            class="touch-none"
             data-testid="floating-window-pill"
-            onClick={() => props.onChange({ minimized: false })}
+            onPointerDown={dragPill}
+            onClick={clickPill}
           >
             {props.title}
           </Button>
@@ -184,7 +241,7 @@ export function FloatingWindow(props: {
             data-testid="floating-window-title"
             class="min-w-0 flex-1 cursor-move touch-none select-none truncate text-sm font-medium"
             onPointerDown={(press) =>
-              followPointer(press, (start, dx, dy) => ({
+              changeRect(press, (start, dx, dy) => ({
                 ...start,
                 x: start.x + dx,
                 y: start.y + dy,
@@ -221,7 +278,7 @@ export function FloatingWindow(props: {
               class="absolute touch-none"
               style={gripStyle(grip)}
               onPointerDown={(press) =>
-                followPointer(press, (start, dx, dy) =>
+                changeRect(press, (start, dx, dy) =>
                   resized(start, grip, dx, dy, viewport)
                 )
               }

@@ -1494,8 +1494,10 @@ reports while it runs. Open it in one of three ways:
   to close. Touch devices run no app hotkeys.
 
 On desktop it is a floating window. Drag its header to move it, drag an edge
-or a corner to resize it, and minimize it to a pill. It keeps its place and
-size across reloads. Each source the app registers gets a tab; a source with
+or a corner to resize it, and minimize it to a pill. Drag the pill to put it
+anywhere on screen; click it, or focus it and press `Enter`, to open
+devtools again. The window keeps its place and size across reloads, and the
+pill keeps its place. Each source the app registers gets a tab; a source with
 no tab of its own shows its snapshot as JSON.
 
 On a phone or tablet it is a full-screen sheet with the tabs that work at

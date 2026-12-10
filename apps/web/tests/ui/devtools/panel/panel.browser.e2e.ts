@@ -95,6 +95,105 @@ test('minimizes to a pill and opens again in place', async ({ page }) => {
   expect(await windowBox(page)).toEqual(start);
 });
 
+/** Minimizes the window and gives the pill it leaves. */
+async function minimize(page: Page) {
+  await page.getByRole('button', { name: 'Minimize' }).click();
+  const pill = page.getByTestId('floating-window-pill');
+  await expect(pill).toBeVisible();
+  return pill;
+}
+
+/** The pill's top left corner. */
+async function pillPlace(page: Page) {
+  const box = await page.getByTestId('floating-window-pill').boundingBox();
+  if (!box) throw new Error('The pill is not on the page.');
+  return { x: box.x, y: box.y };
+}
+
+test('drags the pill to a place of its own without opening the window', async ({
+  page,
+}) => {
+  await open(page);
+  const windowStart = await windowBox(page);
+  const pill = await minimize(page);
+  // Until its first drag the pill sits at the window's corner.
+  const start = await pillPlace(page);
+  expect(start).toEqual({ x: windowStart.x, y: windowStart.y });
+
+  await drag(page, 'floating-window-pill', 300, 200);
+  const moved = { x: start.x + 300, y: start.y + 200 };
+  expect(await pillPlace(page)).toEqual(moved);
+  await expect(page.getByTestId('floating-window')).toBeHidden();
+
+  // A click opens the window where it was, and the pill keeps its own place.
+  await pill.click();
+  expect(await windowBox(page)).toEqual(windowStart);
+  await minimize(page);
+  expect(await pillPlace(page)).toEqual(moved);
+});
+
+test('opens from the pill on a press that barely moves, and from the keyboard', async ({
+  page,
+}) => {
+  await open(page);
+  await minimize(page);
+  await drag(page, 'floating-window-pill', 300, 200);
+  const moved = await pillPlace(page);
+
+  await drag(page, 'floating-window-pill', 2, 1);
+  await expect(page.getByTestId('floating-window')).toBeVisible();
+
+  const pill = await minimize(page);
+  expect(await pillPlace(page)).toEqual(moved);
+  // Minimize left the page with the click, so Tab starts from the top.
+  await page.keyboard.press('Tab');
+  await expect(pill).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('floating-window')).toBeVisible();
+});
+
+test('keeps the pill clear of the edges, also when the viewport shrinks', async ({
+  page,
+}) => {
+  await open(page);
+  const pill = await minimize(page);
+  const size = await pill.boundingBox();
+  if (!size) throw new Error('The pill is not on the page.');
+  const full = viewport(page);
+
+  await drag(page, 'floating-window-pill', -5000, -5000);
+  expect(await pillPlace(page)).toEqual({ x: 8, y: 8 });
+
+  await drag(page, 'floating-window-pill', 5000, 5000);
+  const corner = await pillPlace(page);
+  expect(corner.x + size.width).toBeCloseTo(full.width - 8);
+  expect(corner.y + size.height).toBeCloseTo(full.height - 8);
+
+  await page.setViewportSize({ width: 600, height: 400 });
+  await expect
+    .poll(async () => (await pillPlace(page)).x + size.width)
+    .toBeCloseTo(600 - 8);
+  expect((await pillPlace(page)).y + size.height).toBeCloseTo(400 - 8);
+
+  // The place the user chose comes back with the room for it.
+  await page.setViewportSize(full);
+  await expect.poll(() => pillPlace(page)).toEqual(corner);
+});
+
+test('keeps the pill where it was dragged across a reload', async ({
+  page,
+}) => {
+  await open(page);
+  await minimize(page);
+  await drag(page, 'floating-window-pill', 300, 200);
+  const moved = await pillPlace(page);
+
+  await page.reload();
+  await expect(page.getByTestId('floating-window-pill')).toBeVisible();
+  expect(await pillPlace(page)).toEqual(moved);
+  await expect(page.getByTestId('floating-window')).toBeHidden();
+});
+
 test('closes from the corner of Close that the resize grip reaches', async ({
   page,
 }) => {
