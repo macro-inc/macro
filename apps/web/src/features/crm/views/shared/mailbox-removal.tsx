@@ -3,16 +3,12 @@ import { fireAndForget } from '@core/util/fireAndForget';
 import { Key } from '@solid-primitives/keyed';
 import { Button } from '@ui';
 import { Skeleton } from '@ui/components/Skeleton';
+import { Match, onCleanup, Show, Switch } from 'solid-js';
 import {
-  type Accessor,
-  type JSX,
-  Match,
-  onCleanup,
-  Show,
-  Switch,
-  untrack,
-} from 'solid-js';
-import { TeamMemberRow } from '../../../settings/components/team-member-row';
+  AddressBreak,
+  TeamMemberRow,
+} from '../../../settings/components/team-member-row';
+import { ConnectAction, StatusDot } from '../../../settings/integration-ui';
 import {
   SettingsCard,
   SettingsPage,
@@ -121,20 +117,71 @@ function RetryRow(props: { message: string; query: CrmQuery<unknown> }) {
   );
 }
 
+/** The address, when the name isn't it, and whether the mailbox shares. */
+function MailboxSummary(props: { mailbox: SharedMailbox; name: string }) {
+  return (
+    <span class="flex flex-wrap items-center gap-x-3 gap-y-0.5">
+      <Show when={props.mailbox.email !== props.name}>
+        <span class="min-w-0 break-words">
+          <AddressBreak text={props.mailbox.email} />
+        </span>
+      </Show>
+      <span class="inline-flex items-center gap-1.5 whitespace-nowrap">
+        <span aria-hidden="true" class="inline-flex">
+          <StatusDot
+            state={props.mailbox.sharing ? 'connected' : 'disconnected'}
+          />
+        </span>
+        {props.mailbox.sharing
+          ? t('crm.sharedMailboxSharing')
+          : t('crm.sharedMailboxStopped')}
+      </span>
+    </span>
+  );
+}
+
+/**
+ * A shared mailbox's Remove, which asks before removing what only that
+ * mailbox added. It spins while the counts load.
+ */
+function RemoveMailboxAction(props: {
+  mailbox: SharedMailbox;
+  disabled: boolean;
+  checking: boolean;
+  onRemove: (opener: HTMLElement | undefined) => void;
+}) {
+  let button: HTMLButtonElement | undefined;
+  return (
+    <ConnectAction
+      ref={(element) => {
+        button = element;
+      }}
+      label={t('crm.sharedMailboxRemove')}
+      ariaLabel={t('crm.sharedMailboxRemoveLabel', {
+        mailbox: props.mailbox.email,
+      })}
+      variant="danger"
+      disabled={props.disabled}
+      loading={props.checking}
+      onClick={() => props.onRemove(button)}
+    />
+  );
+}
+
 /**
  * Settings → CRM's Shared mailboxes: every mailbox that shares or has
- * shared, with its owner, and a ⋯ the view supplies. Hidden while there are
- * none.
+ * shared, with its owner and its Remove. Hidden while there are none.
  */
 export function SharedMailboxesSection(props: {
   query: CrmQuery<SharedMailbox[]>;
   userId: string | undefined;
   /** A person's display name, empty when it isn't known. */
   nameOf: (userId: string) => string;
-  menu: (
-    mailbox: Accessor<SharedMailbox>,
-    name: Accessor<string>
-  ) => JSX.Element;
+  /** A removal is under way, so no other Remove starts one. */
+  busy: boolean;
+  /** The mailbox whose counts are loading. */
+  checking: string | null;
+  onRemove: (linkId: string, opener: HTMLElement | undefined) => void;
 }) {
   const mailboxes = () => settled(props.query) ?? [];
   return (
@@ -164,24 +211,28 @@ export function SharedMailboxesSection(props: {
                 {(mailbox) => {
                   const name = () =>
                     props.nameOf(mailbox().userId) || mailbox().email;
-                  // Once per mailbox: when a removal changes the row, its ⋯
-                  // stays the element the prompt returns focus to.
-                  const menu = untrack(() => props.menu(mailbox, name));
+                  // Once per mailbox: when a removal changes the row, its
+                  // Remove stays the element the prompt returns focus to.
+                  const action = (
+                    <RemoveMailboxAction
+                      mailbox={mailbox()}
+                      disabled={props.busy}
+                      checking={props.checking === mailbox().linkId}
+                      onRemove={(from) =>
+                        props.onRemove(mailbox().linkId, from)
+                      }
+                    />
+                  );
                   return (
                     <TeamMemberRow
                       userId={mailbox().userId}
                       name={name()}
-                      email={
-                        mailbox().email === name() ? undefined : mailbox().email
-                      }
                       isCurrentUser={mailbox().userId === props.userId}
                       isAgent={false}
                       summary={
-                        mailbox().sharing
-                          ? t('crm.sharedMailboxSharing')
-                          : t('crm.sharedMailboxStopped')
+                        <MailboxSummary mailbox={mailbox()} name={name()} />
                       }
-                      menu={menu}
+                      menu={action}
                     />
                   );
                 }}

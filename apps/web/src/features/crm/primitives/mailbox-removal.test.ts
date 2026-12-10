@@ -165,10 +165,12 @@ it('drops a count that was dismissed before it came back', async () => {
 
   const offered = removal.offer('link-1');
   expect(removal.state.phase).toBe('checking');
+  expect(removal.state.linkId).toBe('link-1');
   removal.dismiss();
   answer(counted(2, 5));
   await offered;
   expect(removal.state.phase).toBe('closed');
+  expect(removal.state.linkId).toBeNull();
   expect(heard.nothing).not.toHaveBeenCalled();
 });
 

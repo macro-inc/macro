@@ -1302,9 +1302,10 @@ once the removal left the mailbox unlisted. A member
 denied CRM access is not asked.
 
 Owners and admins get **Shared mailboxes** in **Settings > CRM**: every mailbox
-that shares or once shared, each with **Shares with CRM** or **Stopped
-sharing**, and a ⋯ (a sheet on phones) holding **Remove what this mailbox
-added…**. Its confirm names the mailbox, has no **Keep**, and adds **This also
+that shares or once shared, with its address, a dot for **Shares with CRM** or
+**Stopped sharing**, and a **Remove** (named "Remove what <address> added",
+the same on phones) that spins while the counts load. Its confirm
+names the mailbox, has no **Keep**, and adds **This also
 stops sharing from this mailbox.** only while it still shares; removing then
 stops it and sends its owner a notification that opens **Settings > CRM**. When
 the removal takes archived companies, either confirm adds **This includes N

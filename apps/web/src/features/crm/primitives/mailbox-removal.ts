@@ -13,6 +13,8 @@ export type RemovalPromptPhase = 'closed' | 'checking' | 'confirm' | 'removing';
 
 export type RemovalPromptState = {
   phase: RemovalPromptPhase;
+  /** The mailbox being counted, asked about or removed. */
+  linkId: string | null;
   /** The counts the confirmation shows, which are what Remove removes. */
   preview: RemovalPreview | null;
   /** The counts changed since they were first shown. */
@@ -38,6 +40,7 @@ export type RemovalPrompt = {
 
 const CLOSED: RemovalPromptState = {
   phase: 'closed',
+  linkId: null,
   preview: null,
   changed: false,
   unconfirmed: false,
@@ -92,7 +95,7 @@ export function createRemovalPrompt(
     state,
     async offer(linkId) {
       if (state.phase === 'removing') return;
-      setState({ ...CLOSED, phase: 'checking' });
+      setState({ ...CLOSED, phase: 'checking', linkId });
       await count(linkId, false);
     },
     async confirm() {

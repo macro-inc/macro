@@ -41,6 +41,7 @@ export function ConnectAction(props: {
   ariaLabel?: string;
   /** 'connect' shows the external-link arrow; the others are plain buttons. */
   variant?: 'connect' | 'neutral' | 'danger';
+  ref?: (element: HTMLButtonElement) => void;
 }) {
   const variant = () => props.variant ?? 'connect';
   const inert = () => Boolean(props.disabled || props.loading);
@@ -91,6 +92,7 @@ export function ConnectAction(props: {
   }
   return (
     <button
+      ref={(element) => props.ref?.(element)}
       type="button"
       disabled={inert()}
       aria-label={props.ariaLabel}

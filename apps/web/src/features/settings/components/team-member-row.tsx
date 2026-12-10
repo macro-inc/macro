@@ -7,7 +7,7 @@ import { type JSX, Show } from 'solid-js';
  * Text that may be an email address, which a narrow row wraps before its
  * `@` rather than anywhere in the domain.
  */
-function AddressBreak(props: { text: string }) {
+export function AddressBreak(props: { text: string }) {
   const at = () => props.text.indexOf('@');
   return (
     <Show when={at() > 0} fallback={props.text}>
@@ -31,7 +31,7 @@ export function TeamMemberRow(props: {
   email?: string;
   isCurrentUser: boolean;
   isAgent: boolean;
-  summary: string;
+  summary: JSX.Element;
   menu?: JSX.Element;
 }) {
   return (
