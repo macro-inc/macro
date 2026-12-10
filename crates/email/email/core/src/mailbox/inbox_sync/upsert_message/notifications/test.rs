@@ -74,3 +74,18 @@ fn signal_filter_requires_importance_and_unshared() {
         other => panic!("expected thread AND signal predicates, got {other:?}"),
     }
 }
+
+#[test]
+fn sign_in_mail_raises_no_new_email_notification() {
+    for sender in email_types::sign_in_email::SIGN_IN_SENDERS {
+        assert!(raises_no_new_email_notification(sender));
+        assert!(raises_no_new_email_notification(&format!(
+            "Macro <{sender}>"
+        )));
+    }
+}
+
+#[test]
+fn other_mail_still_raises_a_new_email_notification() {
+    assert!(!raises_no_new_email_notification("friend@example.com"));
+}

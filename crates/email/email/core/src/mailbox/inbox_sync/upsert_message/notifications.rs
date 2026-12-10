@@ -5,6 +5,16 @@ use email_utils::is_macro_notification_sender;
 use filter_ast::Expr;
 use item_filters::{SharedEmailFilter, ast::email::EmailLiteral};
 use std::sync::Arc;
+/// Whether mail from this sender raises no new-email notification. Macro's
+/// own digest and system emails describe activity the user already has
+/// in-app notifications for. Macro's sign-in emails carry the sign-in code in
+/// their subject and snippet, which a notification row, push or stream event
+/// would hand to any program or account manager reading notifications.
+pub(super) fn raises_no_new_email_notification(sender_email: &str) -> bool {
+    is_macro_notification_sender(sender_email)
+        || email_types::sign_in_email::is_macro_sign_in_sender(sender_email)
+}
+
 /// Notify downstream services about new message in a user's inbox
 #[tracing::instrument(skip(ctx, link, new_message_provider_id))]
 pub(super) async fn notify_for_new_message<L, R, G, Q, E>(
@@ -69,13 +79,10 @@ where
         .from_contact_id
         .and_then(|from_id| sender_contacts.get(&from_id));
 
-    // Macro's own digest / system emails describe activity the user already
-    // has in-app notifications for; never raise a new-email notification
-    // (in-app row or push) on top of them.
-    if sender_contact.is_some_and(|contact| is_macro_notification_sender(&contact.email)) {
+    if sender_contact.is_some_and(|contact| raises_no_new_email_notification(&contact.email)) {
         tracing::debug!(
             thread_id = %message.thread_db_id,
-            "skipping new-email notification for Macro's own notification sender"
+            "skipping new-email notification for a Macro system or sign-in sender"
         );
         return Ok(());
     }
