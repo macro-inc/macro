@@ -47,16 +47,29 @@ const refused: DatabaseWriteFailure = {
   error: { code: 'NETWORK_ERROR', message: 'Connection lost', refusal: null },
 };
 
-// A write waits for `releaseWrites()`; while `failWrites` is set it is refused,
-// while `loseCreates` is set a new record's answer is lost, and while
-// `failRefreshes` is set the rows can't be read again.
+// A write waits for `releaseWrites()` unless `answerWrites` is set; while
+// `failWrites` is set it is refused, while `loseCreates` is set a new record's
+// answer is lost, and while `failRefreshes` is set the rows can't be read
+// again. `writesSent` counts the writes sent.
 const held: (() => void)[] = [];
 Reflect.set(window, 'releaseWrites', () => {
   for (const release of held.splice(0)) release();
 });
 Reflect.set(window, 'failWrites', false);
+Reflect.set(window, 'answerWrites', false);
+Reflect.set(window, 'writesSent', 0);
 Reflect.set(window, 'loseCreates', false);
 Reflect.set(window, 'failRefreshes', false);
+
+// A read publishes what the writes stored; while `holdReads` is set it waits
+// for `releaseReads()`.
+let stored = rows();
+let storedVersion = version();
+const heldReads: (() => void)[] = [];
+Reflect.set(window, 'holdReads', false);
+Reflect.set(window, 'releaseReads', () => {
+  for (const release of heldReads.splice(0)) release();
+});
 
 const source: DatabaseRowsSource = {
   columns: () => columns,
@@ -68,17 +81,27 @@ const source: DatabaseRowsSource = {
   refresh: () =>
     Reflect.get(window, 'failRefreshes')
       ? errAsync({ kind: 'fetch', message: 'Connection lost' } as const)
-      : okAsync(undefined),
+      : ResultAsync.fromSafePromise(
+          Reflect.get(window, 'holdReads')
+            ? new Promise<void>((resolve) => heldReads.push(resolve))
+            : Promise.resolve()
+        ).map(() => {
+          setRows(stored);
+          setVersion(storedVersion);
+        }),
   write: (mutation) => {
     if (Reflect.get(window, 'failWrites')) return errAsync(refused);
+    Reflect.set(window, 'writesSent', Reflect.get(window, 'writesSent') + 1);
     if (mutation.kind === 'create' && Reflect.get(window, 'loseCreates'))
       return errAsync({ kind: 'outcome-unknown' } as const);
     return ResultAsync.fromSafePromise(
-      new Promise<void>((resolve) => held.push(resolve))
+      Reflect.get(window, 'answerWrites')
+        ? Promise.resolve()
+        : new Promise<void>((resolve) => held.push(resolve))
     ).map(() => {
-      setRows((current) => optimisticRows(current, [mutation]));
-      setVersion((current) => current + 1);
-      return { version: version(), insertedRowIds: [] };
+      stored = optimisticRows(stored, [mutation]);
+      storedVersion += 1;
+      return { version: storedVersion, insertedRowIds: [] };
     });
   },
   addOption: () => okAsync(undefined),

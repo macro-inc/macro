@@ -69,6 +69,37 @@ for (const action of ['Retry', 'Dismiss save error']) {
   });
 }
 
+test('a table sends each edit while the edit before it is read back', async ({
+  page,
+}) => {
+  await open(page);
+  await page.evaluate(() => {
+    Reflect.set(window, 'answerWrites', true);
+    Reflect.set(window, 'holdReads', true);
+  });
+  await rename(page, 'Acme renewal', 'Acme renewal 2026');
+  // Enter saves and opens the next record's Name.
+  const editor = page.getByRole('textbox', { name: 'Edit Name' });
+  await editor.fill('Globex rollout');
+  await editor.press('Enter');
+  await page.keyboard.press('Escape');
+  await rename(page, 'Acme renewal 2026', 'Acme renewal 2027');
+  await page.keyboard.press('Escape');
+  await expect
+    .poll(() => page.evaluate(() => Reflect.get(window, 'writesSent')))
+    .toBe(3);
+  const acme = cell(page, /^Name: Acme renewal 2027/);
+  const globex = cell(page, /^Name: Globex rollout/);
+  await expect(acme).toHaveAttribute('aria-busy', 'true');
+  await expect(globex).toHaveAttribute('aria-busy', 'true');
+  await page.evaluate(() => {
+    Reflect.set(window, 'holdReads', false);
+    Reflect.get(window, 'releaseReads')();
+  });
+  await expect(acme).not.toHaveAttribute('aria-busy');
+  await expect(globex).not.toHaveAttribute('aria-busy');
+});
+
 test('Discard draft leaves focus on a cell the arrow keys move from', async ({
   page,
 }) => {
