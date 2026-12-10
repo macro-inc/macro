@@ -88,6 +88,7 @@ function PipelineActionsFocusFixture() {
             <PipelineView
               pipeline={pipeline}
               source={source}
+              crmAccessAllowed
               Editor={(editor) => (
                 <div class="flex items-center gap-2 p-4 text-sm">
                   Entries {editor.actions}

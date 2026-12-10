@@ -21,6 +21,7 @@ export function timelineRecordActions(params: {
   rangeWritable: boolean;
   titleWritable: boolean;
   groupWritable: boolean;
+  canDuplicate: boolean;
 }): TimelineRecordAction[] {
   if (!params.canEdit) return ['open'];
   return [
@@ -31,7 +32,7 @@ export function timelineRecordActions(params: {
     ...(params.rangeWritable
       ? ([params.dated ? 'remove-dates' : 'add-dates'] as const)
       : []),
-    'duplicate',
+    ...(params.canDuplicate ? (['duplicate'] as const) : []),
     'delete',
   ];
 }

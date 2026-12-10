@@ -2754,3 +2754,140 @@ describe('database table view', () => {
     await createdRecord;
   });
 });
+
+describe('records someone may edit but not add to', () => {
+  const oneRecord = () =>
+    createFakeRowsSource({
+      columns,
+      table: {
+        version: 1,
+        rows: [
+          { rowId: 'row', cells: { title: 'Plan launch', status: 'To do' } },
+        ],
+      },
+      view: allRecords,
+    });
+
+  it('shows a table without its blank row or Duplicate, and keeps its records editable', async () => {
+    const fixture = oneRecord();
+    let actions!: DatabaseRecordsActions;
+    render(() => (
+      <DatabaseRecordsView
+        name="Projects"
+        source={fixture.source}
+        canEdit
+        canAddRows={false}
+        view={allRecords}
+        stored={false}
+        addColumn={() => null}
+        boardPositions={unplacedCards}
+        actionsRef={(ready) => {
+          actions = ready;
+        }}
+      />
+    ));
+    const open = await screen.findByRole('button', {
+      name: 'Open Plan launch',
+    });
+    expect(
+      screen.getByRole('button', { name: 'Name: Plan launch. Click to edit' })
+    ).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Name: Empty/ })).toBeNull();
+    fireEvent.contextMenu(open);
+    await screen.findByRole('menuitem', { name: 'Delete record' });
+    expect(screen.queryByRole('menuitem', { name: 'Duplicate' })).toBeNull();
+    await expect(actions.createRecord()).resolves.toBe(false);
+    await expect(actions.createRow({ open: false })).resolves.toBe(false);
+    expect(fixture.source.write).not.toHaveBeenCalled();
+  });
+
+  it('shows a board without a lane’s add or New, while its cards still move', async () => {
+    const fixture = oneRecord();
+    let actions!: DatabaseRecordsActions;
+    render(() => (
+      <DatabaseRecordsView
+        name="Projects"
+        source={fixture.source}
+        canEdit
+        canAddRows={false}
+        view={statusBoard}
+        stored
+        boardPositions={unplacedCards}
+        addColumn={() => null}
+        actionsRef={(ready) => {
+          actions = ready;
+        }}
+      />
+    ));
+    const move = await screen.findByRole('button', {
+      name: 'Move Plan launch',
+    });
+    expect(
+      screen.queryByRole('button', { name: 'Add record to Done' })
+    ).toBeNull();
+    expect(screen.queryByRole('button', { name: 'New record' })).toBeNull();
+    fireEvent.keyDown(move, { key: 'n' });
+    await expect(actions.createRecord()).resolves.toBe(false);
+    expect(
+      screen.queryByRole('textbox', { name: 'New record title' })
+    ).toBeNull();
+    expect(fixture.source.write).not.toHaveBeenCalled();
+  });
+
+  it('shows a timeline without its add hint or Duplicate', async () => {
+    const dated: DatabaseViewColumn[] = [
+      ...columns,
+      {
+        id: 'when',
+        name: 'When',
+        dataType: 'DATE_RANGE',
+        isMultiSelect: false,
+        options: [],
+        writable: true,
+      },
+    ];
+    const timeline: DatabaseView = {
+      ...allRecords,
+      layout: {
+        kind: 'timeline',
+        range: 'when',
+        title: 'title',
+        groupBy: null,
+        barFields: [],
+        colorBy: null,
+      },
+    };
+    const renderTimeline = (canAddRows: boolean, rows: DatabaseRow[]) => {
+      const fixture = createFakeRowsSource({
+        columns: dated,
+        table: { version: 1, rows },
+        view: timeline,
+      });
+      return render(() => (
+        <DatabaseRecordsView
+          name="Projects"
+          source={fixture.source}
+          canEdit
+          canAddRows={canAddRows}
+          view={timeline}
+          stored
+          addColumn={() => null}
+          boardPositions={unplacedCards}
+        />
+      ));
+    };
+    const empty = renderTimeline(true, []);
+    await screen.findByRole('status');
+    empty.unmount();
+    renderTimeline(false, []);
+    await waitFor(() => expect(screen.queryByRole('status')).toBeNull());
+    cleanup();
+    renderTimeline(false, [
+      { rowId: 'row', cells: { title: 'Plan launch', status: 'To do' } },
+    ]);
+    const record = await screen.findByLabelText('Plan launch: No dates');
+    fireEvent.contextMenu(record);
+    await screen.findByRole('menuitem', { name: 'Open record' });
+    expect(screen.queryByRole('menuitem', { name: 'Duplicate' })).toBeNull();
+  });
+});

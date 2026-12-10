@@ -58,6 +58,8 @@ export function createRecordActions(options: {
   visibleColumns: Accessor<DatabaseViewColumn[]>;
   layout: Accessor<ViewLayout['kind']>;
   canEdit: Accessor<boolean>;
+  /** Whether new records may be started: created, duplicated or typed into the blank row. */
+  canAdd: Accessor<boolean>;
   /** The view filters, so a saved record can fall outside it. */
   constrained: Accessor<boolean>;
   /** Opens a table cell for typing. */
@@ -173,7 +175,7 @@ export function createRecordActions(options: {
   function focusBlankRow() {
     const editable = options.visibleColumns().filter(canEditCell);
     const field = editable.find((column) => column.primary) ?? editable[0];
-    if (!options.canEdit() || !field) return false;
+    if (!options.canAdd() || !field) return false;
     options.editCell(draftRows.blankId(), field.id);
     return true;
   }
@@ -221,7 +223,7 @@ export function createRecordActions(options: {
   }
   async function duplicateRow(rowId: string) {
     const actualId = actualRowId(rowId);
-    if (!options.canEdit() || !actualId) return false;
+    if (!options.canAdd() || !actualId) return false;
     const row = controller.knownRows().find((row) => row.rowId === actualId);
     if (!row) return false;
     const intent =
@@ -267,7 +269,7 @@ export function createRecordActions(options: {
     if (row) setSelectedId(row.rowId);
   }
   async function createRow(creation: RecordCreation) {
-    if (!options.canEdit()) return false;
+    if (!options.canAdd()) return false;
     const titleField =
       creation.titleColumn === undefined
         ? titleColumn(options.columns())
@@ -310,7 +312,8 @@ export function createRecordActions(options: {
       const field = options.visibleColumns().find(canEditCell);
       if (!field) return;
       const table = options.layout() === 'table';
-      const row = table ? draftRows.project(rows())[0] : rows()[0];
+      const row =
+        table && options.canAdd() ? draftRows.project(rows())[0] : rows()[0];
       if (row) {
         if (table) options.editCell(row.rowId, field.id);
         else open(row.rowId);

@@ -76,7 +76,8 @@ type DatabaseTimelineViewProps = {
   onViewChange?: (change: ViewChange) => void;
   rowPending: (rowId: string) => boolean;
   onOpen: (rowId: string) => void;
-  onCreate: (creation: RecordCreation) => Promise<boolean>;
+  /** Saves a new record; absent where none may be started. */
+  onCreate?: (creation: RecordCreation) => Promise<boolean>;
   /** Lets the host gather required fields before creating a record. */
   onCompose?: (values: Record<string, DatabaseCellValue>) => void;
   /** Writes one cell of a saved record; resolves whether it was saved. */
@@ -218,6 +219,7 @@ function TimelineChart(
     )
   );
   const canSchedule = () => props.canEdit && props.rangeColumn.writable;
+  const canCreate = () => canSchedule() && !!props.onCreate;
   const canRegroup = () => props.canEdit && !!groupColumn()?.writable;
   const toggle = (group: string) =>
     setCollapsed((current) => {
@@ -253,10 +255,10 @@ function TimelineChart(
       props.onCompose(values);
       return;
     }
-    fireAndForget(props.onCreate({ values, open: true }), 'database');
+    fireAndForget(props.onCreate?.({ values, open: true }), 'database');
   };
   const create = () =>
-    canSchedule()
+    canCreate()
       ? (range: GanttCreation) =>
           createRecord({ [props.rangeColumn.id]: toCellTimeRange(range) })
       : undefined;
@@ -296,6 +298,7 @@ function TimelineChart(
         rangeWritable: props.rangeColumn.writable,
         titleWritable: isWritableText(labelColumn()),
         groupWritable: canRegroup(),
+        canDuplicate: !!props.onDuplicate,
       }),
       group: column ? laneId(timelineLane(column, row)) : '',
       groups: items().flatMap((item) =>
@@ -416,7 +419,7 @@ function TimelineChart(
             >
               <TimelineContextMenu
                 record={recordMenu}
-                canCreate={canSchedule()}
+                canCreate={canCreate()}
                 onAction={act}
                 onMove={(rowId, group) =>
                   fireAndForget(

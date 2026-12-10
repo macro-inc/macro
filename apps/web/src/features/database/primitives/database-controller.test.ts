@@ -10,7 +10,11 @@ const disposers: (() => void)[] = [];
 afterEach(() => disposers.splice(0).forEach((dispose) => dispose()));
 
 function fixture(
-  capabilities: DatabaseCapabilities = { editRows: true, editColumns: true }
+  capabilities: DatabaseCapabilities = {
+    editRows: true,
+    addRows: true,
+    editColumns: true,
+  }
 ) {
   const [columns, setColumns] = createSignal<DatabaseViewColumn[]>([]);
   const [version, setVersion] = createSignal(7);

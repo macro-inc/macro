@@ -86,8 +86,8 @@ type DatabaseBoardProps = {
   /** The lanes, every one, in their new order. */
   onLaneOrderChange?: (order: LaneKey[]) => void;
   onHideLane?: (lane: LaneKey) => void;
-  /** Resolves whether the record was saved. `open` asks to show it once it is. */
-  onCreate: (
+  /** Resolves whether the record was saved. `open` asks to show it once it is. Absent where none may be started. */
+  onCreate?: (
     lane: LaneKey,
     title: string,
     intentId: string,
@@ -166,6 +166,7 @@ export function DatabaseBoard(props: DatabaseBoardProps) {
   const canSetTitle = () => isWritableText(titleField());
   const canMove = () =>
     props.canEdit && props.groupColumn.writable && !!props.onMove;
+  const canAdd = () => canMove() && !!props.onCreate;
   const isSaving = (draft: CardDraft) =>
     draft.saving || Boolean(props.createPending?.(draft.id));
   const laneDrafts = (lane: string) =>
@@ -220,7 +221,7 @@ export function DatabaseBoard(props: DatabaseBoardProps) {
     }
     updateDraft(id, { saving: true });
     if (submission === 'next') startDraft(draft.lane);
-    const saved = await props.onCreate(
+    const saved = await props.onCreate?.(
       laneOf(draft.lane),
       title,
       id,
@@ -236,7 +237,10 @@ export function DatabaseBoard(props: DatabaseBoardProps) {
   props.controlsRef?.({
     addCard: () => {
       const lane =
-        disposed || !props.canEdit || !props.groupColumn.writable
+        disposed ||
+        !props.canEdit ||
+        !props.groupColumn.writable ||
+        !props.onCreate
           ? undefined
           : lanes()[0];
       if (!lane) return false;
@@ -321,10 +325,11 @@ export function DatabaseBoard(props: DatabaseBoardProps) {
                   group={group()}
                   {...props}
                   groups={lanes()}
-                  drafts={laneDrafts(group().key)}
+                  drafts={canAdd() ? laneDrafts(group().key) : []}
                   canSetTitle={canSetTitle()}
                   titlePlaceholder={titleField()?.name ?? 'Record title'}
                   acceptsRecords={canMove()}
+                  canAdd={canAdd()}
                   canMove={canMove()}
                   isSaving={isSaving}
                   onStartDraft={() => startDraft(group().key)}
@@ -375,6 +380,7 @@ function BoardLane(
     canSetTitle: boolean;
     titlePlaceholder: string;
     acceptsRecords: boolean;
+    canAdd: boolean;
     canMove: boolean;
     isSaving: (draft: CardDraft) => boolean;
     onStartDraft: () => void;
@@ -401,7 +407,7 @@ function BoardLane(
           event.metaKey ||
           event.altKey ||
           event.shiftKey ||
-          !props.acceptsRecords ||
+          !props.canAdd ||
           !(event.target instanceof Element) ||
           !event.currentTarget.contains(event.target) ||
           isEditableInput(event.target)
@@ -420,7 +426,7 @@ function BoardLane(
           }
           class="flex min-h-7 min-w-0 w-full items-center gap-2 rounded outline-none focus-visible:ring-2 focus-visible:ring-ink/50"
           onKeyDown={
-            props.onLaneOrderChange || props.acceptsRecords
+            props.onLaneOrderChange || props.canAdd
               ? (event) => {
                   if (event.target !== event.currentTarget) return;
                   if (
@@ -433,7 +439,7 @@ function BoardLane(
                     props.onReorder(
                       event.key === 'ArrowLeft' ? 'left' : 'right'
                     );
-                  } else if (props.acceptsRecords && event.key === 'Enter') {
+                  } else if (props.canAdd && event.key === 'Enter') {
                     event.preventDefault();
                     props.onStartDraft();
                   }
@@ -453,7 +459,7 @@ function BoardLane(
                 ? () => props.onHideLane?.(props.group.lane)
                 : undefined
             }
-            onAdd={props.acceptsRecords ? props.onStartDraft : undefined}
+            onAdd={props.canAdd ? props.onStartDraft : undefined}
           >
             <LaneHeading
               group={props.group}
@@ -494,7 +500,7 @@ function BoardLane(
                 />
               )}
             </Key>
-            <Show when={props.acceptsRecords && !hasOpenDraft()}>
+            <Show when={props.canAdd && !hasOpenDraft()}>
               <Button
                 ref={props.newButtonRef}
                 variant="ghost"

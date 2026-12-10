@@ -16,6 +16,7 @@ type HostProps = Omit<
   | 'name'
   | 'source'
   | 'canEdit'
+  | 'canAddRows'
   | 'onChangeColumnType'
   | 'onDeleteColumn'
   | 'onReorderColumns'
@@ -38,6 +39,7 @@ export function DatabaseRecords(props: HostProps) {
           name={database.data.table()?.name ?? ''}
           source={database.data.rows}
           canEdit={database.capabilities().editRows}
+          canAddRows={database.capabilities().addRows}
           onChangeColumnType={database.schemaEditing()?.changeType}
           onDeleteColumn={database.schemaEditing()?.remove}
           onReorderColumns={database.schemaEditing()?.reorder}

@@ -621,6 +621,7 @@ export function CrmWorkspaceView(props: {
                         <PipelineView
                           pipeline={pipeline()}
                           source={pipelines}
+                          crmAccessAllowed={accessState() !== 'denied'}
                           transfer={{
                             source: useCrmContext().createPipelineTransfer(
                               pipeline()

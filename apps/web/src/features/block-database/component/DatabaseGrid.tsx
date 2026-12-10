@@ -367,6 +367,7 @@ function TableAdapter(props: DatabaseGridProps & { tableId: string }) {
               view={props.view}
               capabilities={{
                 editRows: canEdit(),
+                addRows: canEdit(),
                 editColumns: canEdit(),
               }}
               data={{ table: () => editorTable(table()), rows: source }}

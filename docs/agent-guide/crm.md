@@ -1412,7 +1412,11 @@ name on desktop and phone (agents and the SDK also get its domain or email):
 pipeline, only the records its rows reference, of a team the viewer belongs
 to, and never an archived company or hidden contact for a member. Clicking
 one opens the record's access-denied state; opening records still requires
-CRM access. This naming exception applies to Team records. The staged private
+CRM access. They edit a tracked pipeline's existing rows but start none,
+since a new row names a record they can't reach: no blank table row, Board
+lane **+** or **New**, Timeline create, **Duplicate** (the database
+editor's `addRows` capability) or **Import CSV**; a generic pipeline still
+takes new rows. This naming exception applies to Team records. The staged private
 record checks require current CRM access and check contact and parent-company
 ownership separately: a private company or standalone private person requires
 that record's owner, a Team person under a private company (which may have no

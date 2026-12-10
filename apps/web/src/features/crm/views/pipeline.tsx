@@ -24,7 +24,11 @@ import type {
   PipelinesSource,
   PipelineTransfer,
 } from '../context/pipelines';
-import { isTrackedPipeline, type Pipeline } from '../core/pipeline';
+import {
+  canAddPipelineEntries,
+  isTrackedPipeline,
+  type Pipeline,
+} from '../core/pipeline';
 import { createPipelineExport } from '../primitives/pipeline-transfer';
 import { PipelineImport } from './pipeline-import';
 
@@ -32,6 +36,8 @@ import { PipelineImport } from './pipeline-import';
 export function PipelineView(props: {
   pipeline: Pipeline;
   source: PipelinesSource;
+  /** False only on a proven CRM denial. */
+  crmAccessAllowed: boolean;
   navigation?: JSX.Element;
   Editor: PipelineEditor;
   Sharing: PipelineSharing;
@@ -70,6 +76,9 @@ export function PipelineView(props: {
   const isOwner = () => props.pipeline.grant === 'owner';
   const tracked = () =>
     isTrackedPipeline(props.pipeline) ? props.pipeline : undefined;
+  const canImport = () =>
+    !!tracked() &&
+    canAddPipelineEntries(props.pipeline, props.crmAccessAllowed);
   // A host supplies one transfer for the page's lifetime.
   const transfer = props.transfer;
   const exporter =
@@ -180,7 +189,7 @@ export function PipelineView(props: {
                       <DownloadIcon class="size-4" />
                       Export CSV
                     </Dropdown.Item>
-                    <Show when={canEdit() && tracked()}>
+                    <Show when={canImport()}>
                       <Dropdown.Item onSelect={() => setImporting(true)}>
                         <UploadIcon class="size-4" />
                         Import CSV
@@ -295,7 +304,7 @@ export function PipelineView(props: {
                 <DownloadIcon class="size-4" />
                 Export CSV
               </Button>
-              <Show when={canEdit() && tracked()}>
+              <Show when={canImport()}>
                 <Button
                   variant="ghost"
                   class="w-full justify-start"

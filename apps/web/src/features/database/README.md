@@ -15,7 +15,7 @@ const [view, setView] = createSignal<DatabaseViewState>({
   api={api}
   tableId={tableId}
   view={view()}
-  capabilities={{ editRows: canEdit, editColumns: canEditSchema }}
+  capabilities={{ editRows: canEdit, addRows: canEdit, editColumns: canEditSchema }}
 >
   <DatabaseRecords
     view={view()}
@@ -52,6 +52,11 @@ resource within the query cache. Authentication and resource authorization belon
 to the host's API/service; UI capabilities only determine which controls appear.
 
 ## Host capabilities
+
+`addRows` says whether someone who edits rows may also start them: off, the
+table has no blank row, a board's lanes no add or New, a timeline no create,
+and rows no Duplicate, while existing rows stay editable. A host turns it off
+when its service refuses new rows that it accepts edits to.
 
 `onComposeRecord` lets a host collect required fields for board and timeline
 creation. It receives the selected lane/group and date-range values before any

@@ -86,7 +86,8 @@ type DatabaseBoardViewProps = {
   createPending: (intentId: string) => boolean;
   createComplete: (intentId: string) => boolean;
   onOpen: (rowId: string) => void;
-  onCreate: (creation: RecordCreation) => Promise<boolean>;
+  /** Saves a new record; absent where none may be started. */
+  onCreate?: (creation: RecordCreation) => Promise<boolean>;
   onCompose?: (values: Record<string, DatabaseCellValue>) => void;
   /** Adds an option to the group column; absent for viewers. */
   onAddGroup?: (
@@ -295,20 +296,24 @@ function GroupedBoard(
     const value = laneValue(props.groupColumn, lane);
     return value === undefined ? {} : { [props.groupColumn.id]: value };
   };
-  function create(
-    lane: LaneKey,
-    title: string,
-    intentId: string,
-    options?: { open: true }
-  ) {
-    return props.onCreate({
-      values: laneValues(lane),
-      title,
-      titleColumn: props.layout.title,
-      intentId,
-      open: options?.open ?? false,
-    });
-  }
+  const create = () => {
+    const onCreate = props.onCreate;
+    return onCreate
+      ? (
+          lane: LaneKey,
+          title: string,
+          intentId: string,
+          options?: { open: true }
+        ) =>
+          onCreate({
+            values: laneValues(lane),
+            title,
+            titleColumn: props.layout.title,
+            intentId,
+            open: options?.open ?? false,
+          })
+      : undefined;
+  };
   const changeLayout = (layout: BoardLayout) =>
     props.onViewChange?.({ layout });
   const addGroup = () => {
@@ -362,7 +367,7 @@ function GroupedBoard(
                       changeLayout(withLaneHidden(props.layout, lane, true))
                   : undefined
               }
-              onCreate={create}
+              onCreate={create()}
               onCompose={
                 props.onCompose
                   ? (lane) => props.onCompose?.(laneValues(lane))

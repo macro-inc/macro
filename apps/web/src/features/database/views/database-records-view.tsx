@@ -116,6 +116,8 @@ export type DatabaseRecordsViewProps = {
   name: string;
   source: DatabaseRowsSource;
   canEdit: boolean;
+  /** Whether new records may be started here, when `canEdit`; they may unless false. */
+  canAddRows?: boolean;
   /** The view on screen: a stored one, or the table's own All records. */
   view: DatabaseViewState;
   /** Whether the view is stored, so changing it changes it for everyone. */
@@ -243,6 +245,7 @@ export function DatabaseRecordsView(props: DatabaseRecordsViewProps) {
     },
   });
   const visibleColumns = columnLayout.visibleColumns;
+  const canAddRows = () => props.canEdit && props.canAddRows !== false;
   const filtered = () => filterConditionCount(props.view.query.filter) > 0;
   const records = createRecordActions({
     controller,
@@ -252,6 +255,7 @@ export function DatabaseRecordsView(props: DatabaseRecordsViewProps) {
     visibleColumns,
     layout: layoutKind,
     canEdit: () => props.canEdit,
+    canAdd: canAddRows,
     constrained: filtered,
     editCell,
   });
@@ -263,7 +267,7 @@ export function DatabaseRecordsView(props: DatabaseRecordsViewProps) {
   }
   const gridRows = createHeldGridRows({
     rows: () =>
-      props.canEdit && visibleColumns().some(canEditCell)
+      canAddRows() && visibleColumns().some(canEditCell)
         ? draftRows.project(rows())
         : rows(),
     knownRows: controller.knownRows,
@@ -594,8 +598,8 @@ export function DatabaseRecordsView(props: DatabaseRecordsViewProps) {
               createPending={controller.createPending}
               createComplete={controller.createComplete}
               onOpen={openRecord}
-              onCreate={records.createRow}
-              onCompose={props.onComposeRecord}
+              onCreate={canAddRows() ? records.createRow : undefined}
+              onCompose={canAddRows() ? props.onComposeRecord : undefined}
               controlsRef={(controls) => {
                 boardControls = controls;
               }}
@@ -614,10 +618,10 @@ export function DatabaseRecordsView(props: DatabaseRecordsViewProps) {
               }
               rowPending={controller.rowPending}
               onOpen={openRecord}
-              onCreate={records.createRow}
+              onCreate={canAddRows() ? records.createRow : undefined}
               onWrite={writeRowCell}
-              onCompose={props.onComposeRecord}
-              onDuplicate={records.duplicateRow}
+              onCompose={canAddRows() ? props.onComposeRecord : undefined}
+              onDuplicate={canAddRows() ? records.duplicateRow : undefined}
               onRequestDelete={records.requestDelete}
               renderMentionValue={props.renderMentionValue}
             />
@@ -709,7 +713,7 @@ export function DatabaseRecordsView(props: DatabaseRecordsViewProps) {
               titleColumnId={titleColumn(columns())?.id}
               getRowTitle={(row) => rowTitle(row, columns())}
               onOpen={openRecord}
-              onDuplicate={records.duplicateRow}
+              onDuplicate={canAddRows() ? records.duplicateRow : undefined}
               onRequestDelete={records.requestDelete}
               relationTables={props.relationTables}
               columnCasts={props.columnCasts}

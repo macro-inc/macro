@@ -30,3 +30,14 @@ export type TrackedPipeline = Pipeline & { recordType: PipelineRecordType };
 export const isTrackedPipeline = (
   pipeline: Pipeline
 ): pipeline is TrackedPipeline => pipeline.recordType !== null;
+
+export const canEditPipeline = (pipeline: Pipeline) =>
+  pipeline.grant === 'owner' || pipeline.grant === 'edit';
+
+/** A tracked entry names a record, which a proven CRM denial can't reach. */
+export const canAddPipelineEntries = (
+  pipeline: Pipeline,
+  crmAccessAllowed: boolean
+) =>
+  canEditPipeline(pipeline) &&
+  (!isTrackedPipeline(pipeline) || crmAccessAllowed);

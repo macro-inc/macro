@@ -58,7 +58,12 @@ import { DatabaseRecords } from '../database/views/database-records';
 import type { DatabaseRecordsActions } from '../database/views/database-records-view';
 import { CrmListSkeleton } from './components/list-state';
 import { StageRequirementsDialog } from './components/stage-requirements-dialog';
-import { isTrackedPipeline, type Pipeline } from './core/pipeline';
+import {
+  canAddPipelineEntries,
+  canEditPipeline,
+  isTrackedPipeline,
+  type Pipeline,
+} from './core/pipeline';
 import { PipelineAddEntry } from './pipeline-add-entry';
 import { PipelineRecordMentionValue } from './pipeline-record-mention';
 import { usePipelineViewState } from './pipeline-view-state';
@@ -203,11 +208,10 @@ function PipelineRecords(props: {
         : undefined;
     },
   };
-  const canEdit = () =>
-    props.pipeline.grant === 'owner' || props.pipeline.grant === 'edit';
-  // A new entry names a record, which a proven CRM denial can't reach.
-  const canAddRecords = () =>
-    canEdit() && isTrackedPipeline(props.pipeline) && crmAccessAllowed();
+  const canEdit = () => canEditPipeline(props.pipeline);
+  const canAddRows = () =>
+    canAddPipelineEntries(props.pipeline, crmAccessAllowed());
+  const canAddRecords = () => canAddRows() && isTrackedPipeline(props.pipeline);
   const recordEntityType = () =>
     props.pipeline.recordType === 'company' ? 'COMPANY' : 'CONTACT';
   const openTitleMention = (
@@ -235,7 +239,11 @@ function PipelineRecords(props: {
           api={api}
           tableId={props.pipeline.tableId}
           view={view()}
-          capabilities={{ editRows: canEdit(), editColumns: canEdit() }}
+          capabilities={{
+            editRows: canEdit(),
+            addRows: canAddRows(),
+            editColumns: canEdit(),
+          }}
         >
           <PipelineRefresh />
           <PipelineRowsPending />

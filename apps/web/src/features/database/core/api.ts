@@ -54,5 +54,7 @@ export type DatabaseApi = {
 /** UI permissions are advisory; the host service authorizes every operation. */
 export type DatabaseCapabilities = {
   editRows: boolean;
+  /** Whether new records may be started: the table's draft row, a board's or timeline's add, and Duplicate. */
+  addRows: boolean;
   editColumns: boolean;
 };
