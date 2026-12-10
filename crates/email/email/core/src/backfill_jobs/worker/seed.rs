@@ -3,6 +3,7 @@ use super::*;
 use email_types::service::{
     backfill::*,
     link,
+    message::is_spam_or_trash,
     pubsub::{DetailedError, FailureReason, ProcessingError},
 };
 use macro_user_id::user_id::MacroUserIdStr;
@@ -43,19 +44,20 @@ where
     };
     let message = fetched.message;
 
-    let self_email = link.email_address.0.as_ref().to_ascii_lowercase();
+    // Listing leaves spam and trash out, but the message may have moved there
+    // since; what counts is its state now.
+    if is_spam_or_trash(&message) {
+        return Ok(());
+    }
 
-    // Recipients the user addressed on this sent message. Generic/automated
-    // addresses are dropped, the user's own address is dropped, and we dedupe
-    // so a recipient on both To and Cc is recorded once.
+    // Recipients the user addressed on this sent message, the user's own
+    // addresses included. Generic/automated addresses are dropped, and we
+    // dedupe so a recipient on both To and Cc is recorded once.
     let mut seen: HashSet<String> = HashSet::new();
     let mut recipients = Vec::new();
     for contact in message.to.iter().chain(&message.cc).chain(&message.bcc) {
         let email = contact.email.trim().to_ascii_lowercase();
-        if email.is_empty()
-            || email == self_email
-            || email_utils::is_generic_email(&email)
-            || !seen.insert(email.clone())
+        if email.is_empty() || email_utils::is_generic_email(&email) || !seen.insert(email.clone())
         {
             continue;
         }

@@ -217,7 +217,7 @@ fn missing_forwarded_sources_fail_before_provider_submission() {
 
 #[cfg(feature = "contacts_sync")]
 #[tokio::test]
-async fn record_sent_contacts_publishes_plus_subaddresses_and_skips_self_and_generic() {
+async fn record_sent_contacts_publishes_own_and_plus_subaddresses_and_skips_generic() {
     use crate::outbound::inbox_source::{
         inbox_source,
         recording::{Recorded, RecordingContactLists},
@@ -266,6 +266,7 @@ async fn record_sent_contacts_publishes_plus_subaddresses_and_skips_self_and_gen
     super::record_sent_contacts(&recorded, &link, &message).await;
 
     let alice = MacroUserIdStr::try_from_email("alice@example.com").unwrap();
+    let own = MacroUserIdStr::try_from_email("owner@example.com").unwrap();
     let alice_ops = MacroUserIdStr::try_from_email("alice+ops@example.com").unwrap();
     let bob_tag = MacroUserIdStr::try_from_email("bob+tag@example.com").unwrap();
     assert_eq!(
@@ -273,10 +274,11 @@ async fn record_sent_contacts_publishes_plus_subaddresses_and_skips_self_and_gen
         vec![
             Recorded::Connections(vec![
                 ContactConnection::new(owner.clone(), alice.clone()),
+                ContactConnection::new(owner.clone(), own.clone()),
                 ContactConnection::new(owner.clone(), alice_ops.clone()),
                 ContactConnection::new(owner, bob_tag.clone()),
             ]),
-            Recorded::InboxContacts(inbox_source(&link), vec![alice, alice_ops, bob_tag]),
+            Recorded::InboxContacts(inbox_source(&link), vec![alice, own, alice_ops, bob_tag]),
         ]
     );
 

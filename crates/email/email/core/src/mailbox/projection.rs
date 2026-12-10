@@ -39,6 +39,11 @@ pub enum ProjectionEvent {
         thread_ids: Vec<Uuid>,
         self_photo: bool,
     },
+    /// Addresses the owner saved in the inbox's address book, added or
+    /// changed in one committed page. They join the owner's contacts.
+    AddressBookContacts {
+        emails: Vec<String>,
+    },
     Message {
         #[serde(default)]
         agent_correlation_id: Option<Uuid>,
@@ -529,6 +534,11 @@ impl<R: MailboxProjectionRepository, E: MailboxProjectionEffects> MailboxProject
                     effects.refreshes += 1;
                 }
             }
+            ProjectionEvent::AddressBookContacts { emails } => {
+                self.effects
+                    .contacts(address_book(&context, emails))
+                    .await?;
+            }
             ProjectionEvent::LinkConnected { is_new, .. } => {
                 if *is_new {
                     self.effects
@@ -754,6 +764,7 @@ impl ProjectionEvent {
             Self::AttachmentRecheck { .. } => "attachment_recheck",
             Self::ReauthorizationRequired => "reauthorization_required",
             Self::ContactsChanged { .. } => "contacts_changed",
+            Self::AddressBookContacts { .. } => "address_book_contacts",
             Self::Message { .. } => "message",
             Self::Absent { .. } => "absent",
             Self::Organization { .. } => "organization",
@@ -901,19 +912,25 @@ fn correspondence(context: &ProjectionContext) -> CorrespondenceProjection {
     } else {
         message.from.iter().collect()
     };
+    // Mail in junk or trash when it is projected connects nobody, and
+    // connections are never removed. The owner's own addresses are contacts
+    // like anyone else's, but are not sent to CRM.
+    let connects = !current.in_junk && !current.in_trash;
+    let own_address = context.link.email_address.0.as_ref();
     let mut seen = HashSet::new();
     for contact in addresses {
         let address = contact.email.trim().to_ascii_lowercase();
-        if address.eq_ignore_ascii_case(context.link.email_address.0.as_ref())
-            || !seen.insert(address.clone())
-        {
+        if !seen.insert(address.clone()) {
             continue;
         }
         let Ok(person) = MacroUserIdStr::try_from_email(&address) else {
             continue;
         };
-        if !email_utils::is_generic_email(&address) {
+        if connects && !email_utils::is_generic_email(&address) {
             result.connections.push(person);
+        }
+        if address.eq_ignore_ascii_case(own_address) {
+            continue;
         }
         result.contacts.push(CorrespondenceContact {
             email: address,
@@ -922,6 +939,27 @@ fn correspondence(context: &ProjectionContext) -> CorrespondenceProjection {
         });
     }
     result
+}
+
+/// The owner's address-book entries as contacts: each distinct, non-generic
+/// address, as written and lowercased, the owner's own included. Saved
+/// addresses are not correspondence, so nothing is sent to CRM.
+fn address_book(context: &ProjectionContext, emails: &[String]) -> CorrespondenceProjection {
+    let mut seen = HashSet::new();
+    let connections = emails
+        .iter()
+        .map(|email| email.trim().to_ascii_lowercase())
+        .filter(|email| !email_utils::is_generic_email(email) && seen.insert(email.clone()))
+        .filter_map(|email| MacroUserIdStr::try_from_email(&email).ok())
+        .collect();
+    CorrespondenceProjection {
+        link_id: context.link.id,
+        owner: context.link.macro_id.clone(),
+        provider: context.link.provider,
+        is_sent: false,
+        contacts: Vec::new(),
+        connections,
+    }
 }
 
 fn notification(context: &ProjectionContext) -> Option<MailboxNotification> {

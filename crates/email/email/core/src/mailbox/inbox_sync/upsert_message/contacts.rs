@@ -6,6 +6,9 @@ pub type CrmContactRecipient = (
     chrono::DateTime<chrono::Utc>,
     chrono::DateTime<chrono::Utc>,
 );
+/// Connects the owner to the people on a message: its recipients when sent,
+/// its sender when received. Mail in spam or trash at the time it is synced
+/// connects nobody, and connections are never removed afterwards.
 #[tracing::instrument(skip(ctx, link, recipient_emails, sender_email))]
 pub(super) async fn handle_contacts_sync<L, R, G, Q, E>(
     ctx: &InboxSyncService<L, R, G, Q, E>,
@@ -13,6 +16,7 @@ pub(super) async fn handle_contacts_sync<L, R, G, Q, E>(
     recipient_emails: &[String],
     sender_email: Option<&str>,
     is_sent: bool,
+    is_spam_or_trash: bool,
 ) -> result::Result<(), ProcessingError>
 where
     L: GmailOpsLinks,
@@ -21,7 +25,7 @@ where
     Q: InboxSyncQueue,
     E: MacroEventBroker + InboxSyncRefresher + InboxSyncImportEffects,
 {
-    if !ctx.features.contacts_sync {
+    if !ctx.features.contacts_sync || is_spam_or_trash {
         return Ok(());
     }
 
@@ -70,25 +74,20 @@ pub fn build_contact_connections<'a>(
         .collect()
 }
 
-/// Distinct, non-self, non-generic recipient identities in first-seen order,
-/// preserving `+` subaddresses and skipping malformed addresses without logging
-/// their values.
+/// Distinct, non-generic recipient identities in first-seen order, as written
+/// and lowercased (the owner's own addresses and `+` subaddresses included),
+/// skipping malformed addresses without logging their values.
 pub fn sent_recipient_contacts<'a>(
     owner: &MacroUserIdStr<'static>,
-    own_email: &str,
     link_id: Uuid,
     emails: impl IntoIterator<Item = &'a str>,
 ) -> Vec<MacroUserIdStr<'static>> {
-    let own_email = own_email.trim().to_ascii_lowercase();
     let deduped = email_utils::dedupe_emails(emails.into_iter().map(str::to_owned).collect());
     let filtered = deduped
         .iter()
-        .filter(|email| **email != own_email && !email_utils::is_generic_email(email))
+        .filter(|email| !email_utils::is_generic_email(email))
         .map(String::as_str);
     build_contact_connections(owner, link_id, filtered)
-        .into_iter()
-        .filter(|contact| contact != owner)
-        .collect()
 }
 
 pub(super) async fn request_crm_populations<L, R, G, Q, E>(

@@ -131,6 +131,7 @@ impl AddressBookRepository for PgMailboxSync {
         };
         upsert_source(&mut tx, work, "", &contact).await?;
         project_contacts(&mut tx, work.stream.mailbox, &emails).await?;
+        connect_address_book(&mut tx, work.stream.mailbox, emails.clone()).await?;
         finish_work(&mut tx, work, None, true, 86400).await?;
         tx.commit().await.map_err(db_error)
     }
@@ -152,10 +153,12 @@ impl AddressBookRepository for PgMailboxSync {
         ids.extend(page.removed.iter().map(|id| id.as_str().to_owned()));
         let mut emails = sqlx::query_scalar!(r#"SELECT DISTINCT unnest(emails) AS "email!" FROM email_address_book_sources WHERE link_id = $1 AND folder_id = $2 AND provider_id = ANY($3)"#,link,folder,&ids)
             .fetch_all(&mut *tx).await.map_err(db_error)?;
+        let mut saved = Vec::new();
         for contact in &page.contacts {
             upsert_source(&mut tx, work, folder, contact).await?;
-            emails.extend(contact.emails.iter().cloned());
+            saved.extend(contact.emails.iter().cloned());
         }
+        emails.extend(saved.iter().cloned());
         let removed: Vec<_> = page
             .removed
             .iter()
@@ -181,6 +184,7 @@ impl AddressBookRepository for PgMailboxSync {
         emails.sort();
         emails.dedup();
         project_contacts(&mut tx, work.stream.mailbox, &emails).await?;
+        connect_address_book(&mut tx, work.stream.mailbox, saved).await?;
         finish_work(
             &mut tx,
             work,
@@ -425,6 +429,32 @@ async fn upsert_source(
             photo_due_at = now(),photo_lease_id = NULL,photo_lease_until = NULL"#,
         work.stream.mailbox.link_id,folder,contact.id.as_str(),name, &contact.emails,work.scan_id)
         .execute(&mut **tx).await.map_err(db_error)?;
+    Ok(())
+}
+
+/// Queues the addresses of saved or changed entries to join the owner's
+/// contacts, in the transaction that stores them, so a page is never stored
+/// without its contacts being sent. Removed entries send nothing.
+async fn connect_address_book(
+    tx: &mut Transaction<'_, Postgres>,
+    mailbox: MailboxKey,
+    emails: Vec<String>,
+) -> Result<(), MailboxError> {
+    if emails.is_empty() {
+        return Ok(());
+    }
+    let event = serde_json::to_value(ProjectionEvent::AddressBookContacts { emails })
+        .map_err(|_| MailboxError::Persistence)?;
+    sqlx::query!(
+        "INSERT INTO email_projection_outbox(id,link_id,generation,payload) VALUES ($1,$2,$3,$4)",
+        macro_uuid::generate_uuid_v7(),
+        mailbox.link_id,
+        mailbox.sync_generation,
+        event
+    )
+    .execute(&mut **tx)
+    .await
+    .map_err(db_error)?;
     Ok(())
 }
 

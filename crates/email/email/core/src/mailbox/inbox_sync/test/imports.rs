@@ -727,6 +727,60 @@ async fn contact_connections_follow_direction_and_enqueue_failure_is_terminal() 
     assert!(format!("{:#}", error.source).contains("Failed to enqueue contacts message"));
 }
 #[tokio::test]
+async fn sent_mail_connects_tagged_recipients_as_written_and_spam_connects_nobody() {
+    for spam in [false, true] {
+        let (mut svc, fake) = setup();
+        svc.features.contacts_sync = true;
+        {
+            let mut s = fake.0.lock().unwrap();
+            let message = &mut s.import.fetched.as_mut().unwrap().as_mut().unwrap().message;
+            message.is_sent = true;
+            if spam {
+                message.labels = vec![
+                    super::fakes::label(email_types::service::label::system_labels::SPAM).into(),
+                ];
+            }
+            message.to = [" Pal+News@Example.com ", "pal@example.com"]
+                .into_iter()
+                .map(|email| email_types::service::address::ContactInfo {
+                    email: email.into(),
+                    name: None,
+                    photo_url: None,
+                })
+                .collect();
+            message.cc = vec![email_types::service::address::ContactInfo {
+                email: "pal+news@example.com".into(),
+                name: None,
+                photo_url: None,
+            }];
+        }
+
+        assert!(matches!(
+            svc.process(Ok(input(operation()))).await,
+            InboxSyncDisposition::DoneDelete
+        ));
+        let connected: Vec<_> = fake
+            .calls()
+            .into_iter()
+            .filter_map(|call| match call {
+                Call::Import("connect", value) => Some(value),
+                _ => None,
+            })
+            .collect();
+        if spam {
+            assert!(connected.is_empty());
+        } else {
+            assert_eq!(
+                connected,
+                [serde_json::json!([
+                    "macro|pal+news@example.com",
+                    "macro|pal@example.com"
+                ])]
+            );
+        }
+    }
+}
+#[tokio::test]
 async fn notification_query_failures_retry_after_the_insert_and_publication_failure_is_best_effort()
 {
     for step in [

@@ -531,3 +531,93 @@ async fn fetch_contact_names_by_link_ids_and_emails_scopes_to_requested_links_ca
     );
     Ok(())
 }
+
+/// The end-of-backfill contact set: recipients of sent mail, as written and
+/// lowercased, leaving out mail that is in spam or trash now.
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../fixtures", scripts("fetch_contacts_in_bulk"))
+)]
+async fn sent_contact_emails_keep_plus_tags_and_skip_spam_and_trash(
+    pool: Pool<Postgres>,
+) -> Result<()> {
+    let link = Uuid::parse_str("00000000-0000-0000-0000-000000000601")?;
+    let tagged = Uuid::parse_str("00000000-0000-0000-0000-0000000c6006")?;
+    sqlx::query!(
+        "INSERT INTO email_contacts (id, link_id, email_address) VALUES ($1, $2, 'Charlie+News@example.com')",
+        tagged,
+        link
+    )
+    .execute(&pool)
+    .await?;
+    sqlx::query!(
+        "INSERT INTO email_message_recipients (message_id, contact_id, recipient_type) VALUES ('00000000-0000-0000-0000-000000006501', $1, 'TO')",
+        tagged
+    )
+    .execute(&pool)
+    .await?;
+    // Message 1 (to Charlie, Diana and the tagged address) is sent; message 2
+    // (to Eve, Charlie and Diana) is sent but in spam.
+    sqlx::query!(
+        "UPDATE email_messages SET is_sent = TRUE WHERE link_id = $1",
+        link
+    )
+    .execute(&pool)
+    .await?;
+    sqlx::query!(
+        "INSERT INTO email_labels (id, link_id, provider_label_id, name, message_list_visibility, label_list_visibility, type, created_at)
+         VALUES ('00000000-0000-0000-0000-00000001f001', $1, 'SPAM', 'SPAM', 'Show', 'LabelShow', 'System', NOW())",
+        link
+    )
+    .execute(&pool)
+    .await?;
+    sqlx::query!(
+        "INSERT INTO email_message_labels (message_id, label_id) VALUES ('00000000-0000-0000-0000-000000006502', '00000000-0000-0000-0000-00000001f001')"
+    )
+    .execute(&pool)
+    .await?;
+
+    assert_eq!(
+        fetch_contacts_emails_by_link_id(&pool, link).await?,
+        [
+            "charlie+news@example.com",
+            "charlie@example.com",
+            "diana@example.com"
+        ]
+    );
+
+    // Outlook and IMAP record trash and junk in the message's mailbox state,
+    // and have no system labels.
+    sqlx::query!(
+        "UPDATE email_links SET provider = 'OUTLOOK' WHERE id = $1",
+        link
+    )
+    .execute(&pool)
+    .await?;
+    sqlx::query!(
+        r#"UPDATE email_messages SET mailbox_state = '{"in_trash":true}'::jsonb
+           WHERE id = '00000000-0000-0000-0000-000000006501'"#
+    )
+    .execute(&pool)
+    .await?;
+    assert_eq!(
+        fetch_contacts_emails_by_link_id(&pool, link).await?,
+        [
+            "charlie@example.com",
+            "diana@example.com",
+            "eve@example.com"
+        ]
+    );
+    sqlx::query!(
+        r#"UPDATE email_messages SET mailbox_state = '{"in_junk":true}'::jsonb
+           WHERE id = '00000000-0000-0000-0000-000000006502'"#
+    )
+    .execute(&pool)
+    .await?;
+    assert!(
+        fetch_contacts_emails_by_link_id(&pool, link)
+            .await?
+            .is_empty()
+    );
+    Ok(())
+}

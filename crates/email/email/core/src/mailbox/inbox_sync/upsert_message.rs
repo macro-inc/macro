@@ -166,10 +166,12 @@ where
     let is_sent = message.is_sent;
     let is_spam_or_trash = is_spam_or_trash(&message);
 
+    // Contacts are addresses as written, lowercased: a plus-tagged address is a
+    // contact of its own, as it is in every other contacts producer.
     let sender_email = message
         .from
         .as_ref()
-        .map(|from| from.email.clone())
+        .map(|from| from.email.trim().to_ascii_lowercase())
         .filter(|e| !email_utils::is_generic_email(e));
 
     // deduped list of all non-generic emails the message was sent to
@@ -419,6 +421,7 @@ where
         &recipient_emails,
         sender_email.as_deref(),
         is_sent,
+        is_spam_or_trash,
     )
     .await?;
 

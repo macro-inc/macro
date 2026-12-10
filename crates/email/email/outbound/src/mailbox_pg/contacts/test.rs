@@ -75,6 +75,24 @@ async fn multiple_addresses_and_deletion_restore_header_names_without_deleting_c
     assert_eq!(rows[0].id, header);
     assert_eq!(rows[0].name.as_deref(), Some("Header name"));
     assert_eq!(rows[1].name, None);
+
+    // The saved page queued its addresses to join the owner's contacts; the
+    // deletion queued nothing.
+    let queued = sqlx::query_scalar!(
+        r#"SELECT payload AS "payload!" FROM email_projection_outbox
+        WHERE link_id = $1 AND payload->>'kind' = 'address_book_contacts'"#,
+        link
+    )
+    .fetch_all(&db)
+    .await
+    .unwrap();
+    assert_eq!(
+        queued,
+        vec![serde_json::json!({
+            "kind": "address_book_contacts",
+            "emails": ["a@example.com", "b@example.com"],
+        })]
+    );
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]

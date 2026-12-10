@@ -72,19 +72,16 @@ pub async fn sync_contacts<B: MacroEventBroker, I: ContactsIngress + ContactList
     Ok(())
 }
 
-/// Each distinct, non-automated address in `contacts` other than the link's own.
-fn address_book_contacts(link: &Link, contacts: &[Contact]) -> Vec<MacroUserIdStr<'static>> {
-    let own_email = link.email_address.0.as_ref().to_ascii_lowercase();
+/// Each distinct, non-automated address in `contacts`, as written and
+/// lowercased. The owner's own addresses are contacts like anyone else's.
+fn address_book_contacts(contacts: &[Contact]) -> Vec<MacroUserIdStr<'static>> {
     let mut seen: HashSet<String> = HashSet::new();
     contacts
         .iter()
         .filter_map(|contact| contact.email_address.as_deref())
         .map(|email| email.trim().to_ascii_lowercase())
         .filter(|email| {
-            !email.is_empty()
-                && *email != own_email
-                && !email_utils::is_generic_email(email)
-                && seen.insert(email.clone())
+            !email.is_empty() && !email_utils::is_generic_email(email) && seen.insert(email.clone())
         })
         .filter_map(|email| match MacroUserIdStr::try_from_email(&email) {
             Ok(contact) => Some(contact),
@@ -110,7 +107,7 @@ async fn connect_address_book<I: ContactsIngress + ContactListIngress>(
     if cfg!(not(feature = "contacts_sync")) {
         return Ok(());
     }
-    let contacts = address_book_contacts(link, contacts);
+    let contacts = address_book_contacts(contacts);
     if contacts.is_empty() {
         return Ok(());
     }

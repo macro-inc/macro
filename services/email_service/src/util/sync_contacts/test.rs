@@ -208,24 +208,29 @@ fn link_for(macro_id: &str, email: &str) -> Link {
 
 #[test]
 fn address_book_contacts_cover_saved_contacts_and_skip_noise() {
-    let link = link_for("macro|owner@acme.com", "owner@acme.com");
     let contacts = vec![
-        other_contact(Some("Alice@Acme.com"), Some("Alice")),
-        other_contact(Some("alice@acme.com"), Some("Alice again")),
-        other_contact(Some("owner@acme.com"), Some("Me")),
-        other_contact(Some("noreply@acme.com"), None),
+        other_contact(Some("Alice@Example.com"), Some("Alice")),
+        other_contact(Some("alice@example.com"), Some("Alice again")),
+        other_contact(Some("owner@example.com"), Some("Me")),
+        other_contact(Some("noreply@example.com"), None),
         other_contact(Some("   "), None),
         other_contact(None, Some("No address")),
-        other_contact(Some("friend@gmail.com"), Some("Friend")),
+        other_contact(Some("Alice+News@example.com"), Some("Alice")),
+        other_contact(Some("friend@example.org"), Some("Friend")),
     ];
 
-    let contacts: Vec<String> = address_book_contacts(&link, &contacts)
+    let contacts: Vec<String> = address_book_contacts(&contacts)
         .iter()
         .map(ToString::to_string)
         .collect();
     assert_eq!(
         contacts,
-        vec!["macro|alice@acme.com", "macro|friend@gmail.com"]
+        vec![
+            "macro|alice@example.com",
+            "macro|owner@example.com",
+            "macro|alice+news@example.com",
+            "macro|friend@example.org"
+        ]
     );
 }
 

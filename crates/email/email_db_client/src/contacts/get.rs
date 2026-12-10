@@ -5,10 +5,10 @@ use crate::parse::db_to_service::map_db_contact_to_service;
 use chrono::{DateTime, Utc};
 use email_types::service::address;
 use email_types::{db, service};
-use email_utils::{dedupe_emails, is_generic_email};
+use email_utils::is_generic_email;
 use sqlx::PgPool;
 use sqlx::types::Uuid;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 pub type ThreadContactsMap = HashMap<Uuid, Vec<(String, Option<String>)>>;
 
@@ -686,39 +686,101 @@ pub async fn fetch_top_sent_contact_emails_by_link_id(
         .collect())
 }
 
-/// returns all non-generic email addresses the passed link has sent emails to.
+/// Every distinct non-generic address the link has sent mail to, lowercased
+/// and as written (a plus-tagged address is its own contact). Messages in spam
+/// or trash now are left out: Gmail's by their SPAM or TRASH label, Outlook's
+/// and IMAP's by their mailbox state.
+///
+/// It reads the whole mailbox's sent mail once per backfill, about a second
+/// for 60k sent messages with a warm cache. The timeout leaves room for a
+/// cold cache under stale statistics, where the label probes are random reads,
+/// while still stopping a runaway read.
 #[tracing::instrument(skip(pool), err)]
 pub async fn fetch_contacts_emails_by_link_id(
     pool: &PgPool,
     link_id: Uuid,
 ) -> anyhow::Result<Vec<String>> {
-    let rows = sqlx::query!(
-        r#"
-        SELECT DISTINCT
-            c.email_address as "email_address!"
-        FROM
-            email_messages m
-        JOIN
-            email_message_recipients mr ON m.id = mr.message_id
-        JOIN
-            email_contacts c ON mr.contact_id = c.id
-        WHERE
-            m.link_id = $1
-            AND m.is_sent = TRUE
-            AND mr.contact_id IS NOT NULL
-        ORDER BY
-            c.email_address
-        "#,
+    let mut tx = pool.begin().await?;
+    sqlx::query!("SET LOCAL statement_timeout = '600s'")
+        .execute(&mut *tx)
+        .await?;
+
+    let is_gmail = sqlx::query_scalar!(
+        r#"SELECT provider = 'GMAIL' AS "is_gmail!" FROM email_links WHERE id = $1"#,
         link_id
     )
-    .fetch_all(pool)
-    .await?;
+    .fetch_optional(&mut *tx)
+    .await?
+    .unwrap_or(false);
 
-    let deduped = dedupe_emails(rows.into_iter().map(|row| row.email_address).collect());
-    Ok(deduped
+    // Each provider keeps spam and trash in one place, so each reads only
+    // that. Gmail's labels are probed through their index, which keeps the
+    // sent messages an index-only read; Outlook and IMAP need each message's
+    // mailbox state. A single query reading both would fetch every Gmail
+    // message's row, which made a cold read several times slower.
+    let emails = if is_gmail {
+        sqlx::query_scalar!(
+            r#"
+            SELECT DISTINCT
+                c.email_address as "email_address!"
+            FROM
+                email_messages m
+            JOIN
+                email_message_recipients mr ON m.id = mr.message_id
+            JOIN
+                email_contacts c ON mr.contact_id = c.id
+            WHERE
+                m.link_id = $1
+                AND m.is_sent = TRUE
+                AND NOT EXISTS (
+                    SELECT 1
+                    FROM email_message_labels ml
+                    WHERE ml.message_id = m.id
+                      AND ml.label_id = ANY (ARRAY(
+                          SELECT l.id
+                          FROM email_labels l
+                          WHERE l.link_id = $1
+                            AND l.provider_label_id IN ('SPAM', 'TRASH')
+                      ))
+                )
+            "#,
+            link_id
+        )
+        .fetch_all(&mut *tx)
+        .await?
+    } else {
+        sqlx::query_scalar!(
+            r#"
+            SELECT DISTINCT
+                c.email_address as "email_address!"
+            FROM
+                email_messages m
+            JOIN
+                email_message_recipients mr ON m.id = mr.message_id
+            JOIN
+                email_contacts c ON mr.contact_id = c.id
+            WHERE
+                m.link_id = $1
+                AND m.is_sent = TRUE
+                AND NOT COALESCE(
+                    m.mailbox_state @> '{"in_trash": true}'
+                        OR m.mailbox_state @> '{"in_junk": true}',
+                    false
+                )
+            "#,
+            link_id
+        )
+        .fetch_all(&mut *tx)
+        .await?
+    };
+    tx.commit().await?;
+
+    let emails: BTreeSet<String> = emails
         .into_iter()
-        .filter(|e| !is_generic_email(e))
-        .collect())
+        .map(|email| email.trim().to_ascii_lowercase())
+        .filter(|email| !is_generic_email(email))
+        .collect();
+    Ok(emails.into_iter().collect())
 }
 
 /// Upper bound on distinct lowercased addresses resolved in one display-name lookup.

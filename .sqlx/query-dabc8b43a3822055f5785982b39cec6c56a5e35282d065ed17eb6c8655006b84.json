@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT DISTINCT\n                c.email_address as \"email_address!\"\n            FROM\n                email_messages m\n            JOIN\n                email_message_recipients mr ON m.id = mr.message_id\n            JOIN\n                email_contacts c ON mr.contact_id = c.id\n            WHERE\n                m.link_id = $1\n                AND m.is_sent = TRUE\n                AND NOT COALESCE(\n                    m.mailbox_state @> '{\"in_trash\": true}'\n                        OR m.mailbox_state @> '{\"in_junk\": true}',\n                    false\n                )\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "email_address!",
+        "type_info": "Varchar"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "dabc8b43a3822055f5785982b39cec6c56a5e35282d065ed17eb6c8655006b84"
+}

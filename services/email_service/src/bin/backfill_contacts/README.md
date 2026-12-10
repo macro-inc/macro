@@ -3,6 +3,9 @@
 Operator CLI for backfilling sent-email contacts for one or more Macro user IDs
 into `contacts_service`.
 
+It creates contacts for every address the user has sent mail to, as written
+(lowercased, plus tags kept), except mail that is now in spam or trash.
+
 The command runs in **dry-run mode by default** and publishes to SQS only when
 `--execute` is passed and confirmed.
 

@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT DISTINCT\n                c.email_address as \"email_address!\"\n            FROM\n                email_messages m\n            JOIN\n                email_message_recipients mr ON m.id = mr.message_id\n            JOIN\n                email_contacts c ON mr.contact_id = c.id\n            WHERE\n                m.link_id = $1\n                AND m.is_sent = TRUE\n                AND NOT EXISTS (\n                    SELECT 1\n                    FROM email_message_labels ml\n                    WHERE ml.message_id = m.id\n                      AND ml.label_id = ANY (ARRAY(\n                          SELECT l.id\n                          FROM email_labels l\n                          WHERE l.link_id = $1\n                            AND l.provider_label_id IN ('SPAM', 'TRASH')\n                      ))\n                )\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "email_address!",
+        "type_info": "Varchar"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "5a7f1cedb351ef8b5ab6f80efdd3bdc4ea53b05f1fa91326c6a0cdede466e6b3"
+}

@@ -739,7 +739,6 @@ async fn record_sent_contacts<I: ContactsIngress + ContactListIngress>(
     }
     let recipients = email_core::mailbox::inbox_sync::sent_recipient_contacts(
         &link.macro_id,
-        link.email_address.0.as_ref(),
         link.id,
         message
             .to

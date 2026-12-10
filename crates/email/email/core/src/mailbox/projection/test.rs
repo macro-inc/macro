@@ -248,6 +248,8 @@ impl MailboxProjectionRepository for OneEvent {
 #[derive(Default, Clone)]
 struct Published(
     std::sync::Arc<std::sync::Mutex<Vec<macro_event_broker_core::Event<EmailTopicEvent>>>>,
+    /// The connections each `contacts` effect carried.
+    std::sync::Arc<std::sync::Mutex<Vec<Vec<MacroUserIdStr<'static>>>>>,
 );
 
 impl MailboxProjectionEffects for Published {
@@ -273,7 +275,8 @@ impl MailboxProjectionEffects for Published {
     async fn notify(&self, _: MailboxNotification) -> Result<(), MailboxError> {
         Ok(())
     }
-    async fn contacts(&self, _: CorrespondenceProjection) -> Result<(), MailboxError> {
+    async fn contacts(&self, correspondence: CorrespondenceProjection) -> Result<(), MailboxError> {
+        self.1.lock().unwrap().push(correspondence.connections);
         Ok(())
     }
     async fn attachments(
@@ -287,6 +290,77 @@ impl MailboxProjectionEffects for Published {
     async fn invitations(&self, _: Uuid, _: &[CalendarInvitation]) -> Result<(), MailboxError> {
         Ok(())
     }
+}
+
+fn people(emails: &[&str]) -> Vec<MacroUserIdStr<'static>> {
+    emails
+        .iter()
+        .map(|email| MacroUserIdStr::try_from_email(email).unwrap())
+        .collect()
+}
+
+#[test]
+fn correspondence_connects_own_and_tagged_addresses_and_junk_or_trash_connects_nobody() {
+    for (junk, trash) in [(false, false), (true, false), (false, true)] {
+        let mut context = context();
+        let current = context.message.as_mut().unwrap();
+        current.in_junk = junk;
+        current.in_trash = trash;
+        current.message.is_sent = true;
+        current.message.to = [
+            " Owner@Example.com ",
+            "pal+news@example.com",
+            "pal@example.com",
+        ]
+        .into_iter()
+        .map(|email| ContactInfo {
+            email: email.into(),
+            ..Default::default()
+        })
+        .collect();
+
+        let result = correspondence(&context);
+
+        let expected = if junk || trash {
+            vec![]
+        } else {
+            people(&[
+                "owner@example.com",
+                "pal+news@example.com",
+                "pal@example.com",
+            ])
+        };
+        assert_eq!(result.connections, expected);
+        // The owner is never sent to CRM.
+        let crm: Vec<_> = result.contacts.iter().map(|c| c.email.as_str()).collect();
+        assert_eq!(crm, ["pal+news@example.com", "pal@example.com"]);
+    }
+}
+
+#[tokio::test]
+async fn address_book_contacts_connect_each_saved_address_as_written() {
+    let published = Published::default();
+    let repository = OneEvent {
+        event: std::sync::Mutex::new(Some(
+            serde_json::from_value(serde_json::json!({
+                "kind": "address_book_contacts",
+                "emails": [" Owner@Example.com", "pal+news@example.com", "noreply@example.com", "PAL+news@example.com"],
+            }))
+            .unwrap(),
+        )),
+        context: std::sync::Mutex::new(Some(context())),
+        current_generation: true,
+    };
+
+    MailboxProjectionService::new(repository, published.clone())
+        .project_once()
+        .await
+        .unwrap();
+
+    assert_eq!(
+        *published.1.lock().unwrap(),
+        [people(&["owner@example.com", "pal+news@example.com"])]
+    );
 }
 
 /// The events that report labels a thread gained, and those labels.
