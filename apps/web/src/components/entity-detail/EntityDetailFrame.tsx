@@ -1,7 +1,7 @@
 import { SplitHeaderScope } from '@components/app/SplitHeaderScope';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { type JSX, type ParentProps, Show } from 'solid-js';
-import { entityDetailHostsSplitHeader } from './EntityDetail';
+import { entityDetailHostsSplitHeader } from './entity-detail-block-type';
 import type { EntityDetailTarget } from './entity-detail-target';
 
 /**

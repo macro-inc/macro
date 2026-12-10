@@ -1,9 +1,9 @@
+import { EntityDetail } from '@app/components/entity-detail/EntityDetail';
+import { EntityDetailFrame } from '@app/components/entity-detail/EntityDetailFrame';
 import {
-  EntityDetail,
   entityDetailBlockType,
   entityDetailOpensMarkdown,
-} from '@app/components/entity-detail/EntityDetail';
-import { EntityDetailFrame } from '@app/components/entity-detail/EntityDetailFrame';
+} from '@app/components/entity-detail/entity-detail-block-type';
 import type { EntityDetailTarget } from '@app/components/entity-detail/entity-detail-target';
 import { ViewBreadcrumbs, ViewShell } from '@app/components/view-shell';
 import { FileDetailBreadcrumbItem } from '@app/features/drive-view/views/FileDetailBreadcrumbItem';

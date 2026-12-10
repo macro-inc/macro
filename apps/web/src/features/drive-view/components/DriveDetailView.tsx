@@ -1,11 +1,11 @@
+import { EntityDetail } from '@app/components/entity-detail/EntityDetail';
+import { EntityDetailBreadcrumbItem } from '@app/components/entity-detail/EntityDetailBreadcrumbItem';
+import { EntityDetailFrame } from '@app/components/entity-detail/EntityDetailFrame';
 import {
-  EntityDetail,
   entityDetailBlockType,
   entityDetailHostsSplitHeader,
   entityDetailOpensMarkdown,
-} from '@app/components/entity-detail/EntityDetail';
-import { EntityDetailBreadcrumbItem } from '@app/components/entity-detail/EntityDetailBreadcrumbItem';
-import { EntityDetailFrame } from '@app/components/entity-detail/EntityDetailFrame';
+} from '@app/components/entity-detail/entity-detail-block-type';
 import {
   type EntityDetailNavigationEntry,
   type EntityDetailTarget,

@@ -1,10 +1,12 @@
 import {
   EntityDetail,
   type EntityDetailContext,
-  entityDetailBlockType,
-  entityDetailHostsSplitHeader,
 } from '@app/components/entity-detail/EntityDetail';
 import { EntityDetailFrame } from '@app/components/entity-detail/EntityDetailFrame';
+import {
+  entityDetailBlockType,
+  entityDetailHostsSplitHeader,
+} from '@app/components/entity-detail/entity-detail-block-type';
 import type { EntityDetailTarget } from '@app/components/entity-detail/entity-detail-target';
 import { ViewBreadcrumbs, ViewShell } from '@app/components/view-shell';
 import { channelsSearch } from '@app/features/channels-view/channels-route';

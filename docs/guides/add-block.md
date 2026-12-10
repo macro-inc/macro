@@ -136,7 +136,7 @@ in `block.ts`.
   views (Home, Drive, Settings), not blocks. Don't register a block there.
 - **Inline detail panes.** Drive and entity detail panes open a document inline
   only for the types in `entityDetailBlockType`
-  (`apps/web/src/components/entity-detail/EntityDetail.tsx`) and
+  (`apps/web/src/components/entity-detail/entity-detail-block-type.ts`) and
   `DRIVE_DOCUMENT_TYPES`
   (`apps/web/src/features/drive-view/primitives/drive-route-schema.ts`);
   everything else opens as a full block in a split. Leave a new block out

@@ -40,9 +40,6 @@ vi.mock('@app/routes/routes', () => ({
   driveTabDocumentRoute: { id: 'drive-tab-document' },
   driveTabRoute: { id: 'drive-tab' },
 }));
-vi.mock('@app/components/entity-detail/EntityDetail', () => ({
-  entityDetailBlockType: (target: { fileType?: string }) => target.fileType,
-}));
 vi.mock('@app/components/view-shell/use-inline-preview-layout', () => ({
   useInlinePreviewLayout: () => () => true,
 }));

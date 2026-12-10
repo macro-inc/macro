@@ -1,4 +1,4 @@
-import { entityDetailBlockType } from '@app/components/entity-detail/EntityDetail';
+import { entityDetailBlockType } from '@app/components/entity-detail/entity-detail-block-type';
 import type {
   EntityDetailNavigationEntry,
   EntityDetailNavigationOptions,
