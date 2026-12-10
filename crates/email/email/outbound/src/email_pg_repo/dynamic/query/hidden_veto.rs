@@ -1,7 +1,8 @@
 //! The part of the per-thread CRM check (`crm_fut` in `entity_access`'s
 //! `thread_access.rs`) that Team reads restate beside
-//! `crm_email_thread_allowed`: a teammate's thread is left out when any
-//! participant outside the reader's own domain, in any message, drafts
+//! `crm_email_thread_allowed`: a teammate's thread is left out when no
+//! message that isn't a draft names anyone outside the reader's own domain,
+//! or when any participant outside that domain, in any message, drafts
 //! included, is a contact of the team whose company has email sync off, or,
 //! for a plain member, a contact the team hides or a contact of a company it
 //! hides. The reader's own inboxes are not checked: they read their own mail
@@ -19,7 +20,8 @@ use sqlx::{Postgres, QueryBuilder};
 use uuid::Uuid;
 
 /// `hidden_veto_addresses`, the lowercased addresses that veto a teammate's
-/// thread for `user_id`, for a `WITH` list (no leading comma).
+/// thread for `user_id`, and `hidden_veto_reader`, that reader's email
+/// domain, for a `WITH` list (no leading comma).
 pub(super) fn push_ctes(
     builder: &mut QueryBuilder<'static, Postgres>,
     team_id: Uuid,
@@ -31,11 +33,15 @@ pub(super) fn push_ctes(
     builder.push_bind(team_id);
     builder.push(" AND reader.user_id = ");
     builder.push_bind(user_id.to_owned());
-    builder.push("\n        )");
+    builder.push("\n        ),\n        hidden_veto_reader AS MATERIALIZED (");
+    builder.push("\n            SELECT split_part(lower(");
+    builder.push_bind(user_id.to_owned());
+    builder.push("), '@', 2) AS domain\n        )");
 }
 
 /// `AND` whether the thread aliased `thread` (its `id` and `link_id`) passes
-/// the reader's veto: it is in one of `own_links`, or no message names a
+/// the reader's veto: it is in one of `own_links`, or a message that isn't a
+/// draft names someone outside the reader's domain and no message names a
 /// vetoed address.
 pub(super) fn push_passes(
     builder: &mut QueryBuilder<'static, Postgres>,

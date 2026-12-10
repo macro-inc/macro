@@ -23,6 +23,9 @@
 --     Otto's Outlook threads, each like Olga's case of the same name:
 --       outlook_plain, outlook_hidden, outlook_company, outlook_draft,
 --       outlook_sync_off
+--   • Olga's threads that only Kappa's own domain writes:
+--       internal        Olga to Kim
+--       internal_draft  Olga to Kim, and Olga's unsent reply to Carol
 
 INSERT INTO macro_user (id, username, email, stripe_customer_id) VALUES
 ('00000000-0000-4000-8000-000000000201', 'olga@kappa.example.com', 'olga@kappa.example.com', 'kappa-olga'),
@@ -148,3 +151,32 @@ WHERE dave.link_id = '00000000-0000-4000-8000-000000000213' AND dave.email = 'da
 UPDATE email_messages
 SET mailbox_state = '{"in_inbox":true,"in_trash":false,"in_junk":false,"attention":"primary"}'
 WHERE link_id = '00000000-0000-4000-8000-000000000214';
+
+INSERT INTO email_threads (id, provider_id, link_id, inbox_visible, latest_inbound_message_ts, latest_non_spam_message_ts)
+SELECT md5('kappa-thread' || name)::uuid, 'kappa:' || name, '00000000-0000-4000-8000-000000000211', TRUE,
+       '2026-01-09'::timestamptz, '2026-01-09'::timestamptz
+FROM (VALUES ('internal'), ('internal_draft')) AS thread(name);
+
+INSERT INTO email_messages (id, thread_id, link_id, provider_id, from_contact_id, subject, is_sent, is_draft,
+                            internal_date_ts, global_id)
+SELECT md5('kappa-message' || name)::uuid, md5('kappa-thread' || name)::uuid, olga.link_id,
+       'kappa-m:' || name, olga.id, name, TRUE, FALSE, '2026-01-09'::timestamptz,
+       '<' || name || '@kappa.example.com>'
+FROM (VALUES ('internal'), ('internal_draft')) AS thread(name)
+JOIN kappa_contact olga ON olga.link_id = '00000000-0000-4000-8000-000000000211'
+                       AND olga.email = 'olga@kappa.example.com'
+UNION ALL
+SELECT md5('kappa-draft' || 'internal_draft')::uuid, md5('kappa-thread' || 'internal_draft')::uuid, olga.link_id,
+       'kappa-d:internal_draft', olga.id, 'internal_draft', FALSE, TRUE, '2026-01-09 01:00'::timestamptz, NULL
+FROM kappa_contact olga
+WHERE olga.link_id = '00000000-0000-4000-8000-000000000211' AND olga.email = 'olga@kappa.example.com';
+
+INSERT INTO email_message_recipients (message_id, contact_id, recipient_type)
+SELECT md5('kappa-message' || name)::uuid, kim.id, 'TO'::email_recipient_type
+FROM (VALUES ('internal'), ('internal_draft')) AS thread(name)
+JOIN kappa_contact kim ON kim.link_id = '00000000-0000-4000-8000-000000000211'
+                      AND kim.email = 'kim@kappa.example.com'
+UNION ALL
+SELECT md5('kappa-draft' || 'internal_draft')::uuid, carol.id, 'TO'
+FROM kappa_contact carol
+WHERE carol.link_id = '00000000-0000-4000-8000-000000000211' AND carol.email = 'carol@acme.example.com';

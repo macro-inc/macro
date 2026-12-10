@@ -201,6 +201,38 @@ async fn a_member_still_lists_their_own_and_the_other_threads(
     Ok(())
 }
 
+/// Only Olga lists her threads that only Kappa's own domain writes, on the
+/// page of Kim, a contact at that domain, and on Acme's, which her unsent
+/// reply to Carol matches; a teammate lists only the thread Carol wrote.
+/// When this fails, a teammate lists threads the CRM does not let them open
+/// and the whole page fails to load.
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../../../fixtures", scripts("email_crm_hidden_contacts"))
+)]
+async fn a_teammate_lists_no_thread_only_the_teams_own_domain_writes(
+    pool: Pool<Postgres>,
+) -> anyhow::Result<()> {
+    let kim = contact(&["kim@kappa.example.com"]);
+    assert_eq!(
+        [
+            listed(&pool, OLGA_LINK, "macro|olga@kappa.example.com", &kim).await?,
+            listed(&pool, ARI_LINK, "macro|ari@kappa.example.com", &kim).await?,
+            listed(&pool, MIA_LINK, "macro|mia@kappa.example.com", &kim).await?,
+        ],
+        [
+            vec!["internal", "internal_draft", "own_domain"],
+            vec!["own_domain"],
+            vec!["own_domain"],
+        ]
+    );
+    assert_eq!(
+        who_lists(&pool, "internal_draft").await?,
+        [true, false, false]
+    );
+    Ok(())
+}
+
 /// Every reader's whole list is the same when the owner contributes through
 /// a selected policy that includes the company.
 #[sqlx::test(
