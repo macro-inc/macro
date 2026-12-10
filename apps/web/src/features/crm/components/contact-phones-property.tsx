@@ -276,22 +276,32 @@ export function ContactPhonesList(props: {
     setError(undefined);
     setEditing(phone);
   };
+  /** Resolves to whether the server committed the change. */
   const commit = async (phones: string[], closesEditor: boolean) => {
-    if (saving()) return;
+    if (saving()) return false;
     setSaving(true);
     setError(undefined);
     try {
       await props.save(phones);
       setSaving(false);
       if (closesEditor) close();
+      return true;
     } catch (error) {
       setError({
         message: props.errorMessage(error),
         invalid: props.invalidValue(error),
       });
+      return false;
     } finally {
       setSaving(false);
     }
+  };
+  const remove = async (removed: string) => {
+    const kept = props.phones
+      .filter((value) => value.phone !== removed)
+      .map((value) => value.phone);
+    if (!(await commit(kept, false)) || isTouchDevice()) return;
+    queueMicrotask(() => addControl?.focus());
   };
   return (
     <div
@@ -335,17 +345,7 @@ export function ContactPhonesList(props: {
                       aria-label={t('crm.removePhone')}
                       tooltip={t('crm.removePhone')}
                       disabled={saving()}
-                      onClick={() =>
-                        fireAndForget(
-                          commit(
-                            props.phones
-                              .filter((value) => value.phone !== phone.phone)
-                              .map((value) => value.phone),
-                            false
-                          ),
-                          'crm'
-                        )
-                      }
+                      onClick={() => fireAndForget(remove(phone.phone), 'crm')}
                     >
                       <TrashIcon class="size-4" />
                     </Button>

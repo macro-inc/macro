@@ -162,6 +162,26 @@ test.describe('CRM phone country picker (en-US default)', () => {
     }
   });
 
+  test('moves keyboard focus to Add phone after removing a number', async ({
+    page,
+  }) => {
+    await stubNetwork(page);
+    await page.goto(
+      `${fixture}?phone=${encodeURIComponent('+12025550143')}&phone=${encodeURIComponent('+14155550199')}`
+    );
+
+    await page
+      .getByRole('button', { name: 'Remove phone', exact: true })
+      .first()
+      .focus();
+    await page.keyboard.press('Enter');
+
+    await expect(page.getByTestId('saved-phones')).toHaveText('+14155550199');
+    await expect(
+      page.getByRole('button', { name: 'Add phone', exact: true })
+    ).toBeFocused();
+  });
+
   test('restores the caret when editing in the middle of a formatted number', async ({
     page,
   }) => {
