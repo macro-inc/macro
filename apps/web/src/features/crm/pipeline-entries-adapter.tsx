@@ -1,6 +1,5 @@
 import { StaticMarkdownContext } from '@core/component/LexicalMarkdown/component/core/StaticMarkdown';
 import { toast } from '@core/component/Toast/Toast';
-import { createSignal } from 'solid-js';
 import {
   DatabaseLinkValue,
   DatabaseMentionPicker,
@@ -18,6 +17,7 @@ import { databaseWriteMessage } from '../database/core/write-failure';
 import { PipelineEntryCards } from './components/pipeline-entry-cards';
 import type { PipelineEntriesView } from './context/pipelines';
 import type { PipelineEntry, PipelineEntryCell } from './core/pipeline-entry';
+import { createPipelineEntryCells } from './primitives/pipeline-entry-cells';
 import {
   createPipelineEntriesQuery,
   type PipelineEntriesDependencies,
@@ -35,15 +35,9 @@ export function createCrmPipelineEntries(
     const query = createPipelineEntriesQuery(deps.graphql, () => props.record);
     const openProjectMention = createDatabaseProjectNavigation();
     // A saved value shows until the refetched row replaces it.
-    const [pending, setPending] = createSignal<
-      Record<string, DatabaseCellValue>
-    >({});
-    const settle = (key: string) => setPending(({ [key]: _, ...rest }) => rest);
-    const shownValue = (entry: PipelineEntry, cell: PipelineEntryCell) => {
-      const written = pending();
-      const key = cellKey(entry, cell);
-      return key in written ? written[key] : cell.value;
-    };
+    const cells = createPipelineEntryCells(query);
+    const shownValue = (entry: PipelineEntry, cell: PipelineEntryCell) =>
+      cells.shown(cellKey(entry, cell), cell.value);
     async function write(
       entry: PipelineEntry,
       cell: PipelineEntryCell,
@@ -53,25 +47,22 @@ export function createCrmPipelineEntries(
       if (!entry.pipeline.canEdit || !cell.column.writable) return false;
       if (option === undefined && shownValue(entry, cell) === value)
         return true;
-      const key = cellKey(entry, cell);
-      setPending((written) => ({ ...written, [key]: value }));
-      const saved = await savePipelineEntryCell(
-        deps.storage,
-        entry,
-        props.record.type,
-        cell,
-        value,
-        option !== undefined
+      const saved = await cells.save(cellKey(entry, cell), value, () =>
+        savePipelineEntryCell(
+          deps.storage,
+          entry,
+          props.record.type,
+          cell,
+          value,
+          option !== undefined
+        )
       );
       if (saved.isErr()) {
-        settle(key);
         toast.failure(databaseWriteMessage(saved.error));
         return false;
       }
       if (cell.column.specificEntityType === 'INITIATIVE')
         refreshReferencedProjects();
-      await query.refetch();
-      settle(key);
       return true;
     }
     return (

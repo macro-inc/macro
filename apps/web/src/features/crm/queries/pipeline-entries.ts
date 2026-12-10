@@ -1,3 +1,5 @@
+import { sendOrderOf } from '@app/lib/urql-solid/send-order';
+import { normalizedCacheResultMetadata } from '@graphql-cache/exchange/cache-result-metadata';
 import { createLiveQuery } from '@graphql-cache/solid/create-live-query';
 import {
   buildGraphqlCrmContactSoupInput,
@@ -172,13 +174,33 @@ export function createPipelineEntriesQuery(
     })
   );
   return {
-    entries: (): PipelineEntry[] => (query.isSuccess ? (query.data ?? []) : []),
+    /** The last rows read, kept while a later read fails, as the table keeps them. */
+    entries: (): PipelineEntry[] => query.data ?? [],
     /** No answer yet, so `entries` cannot say the record is in no pipeline. */
     pending: () => query.isPending,
-    failed: () => !query.isSuccess && query.isError,
+    fetching: () => query.isFetching,
+    failed: () => query.isError && query.data === undefined,
+    /**
+     * The send whose network answer the rows show; undefined for rows from the
+     * on-device cache, which can predate any send. A client without that cache
+     * marks no source: every answer it gives is from the network.
+     */
+    answeredSend: (): number | undefined => {
+      const source = normalizedCacheResultMetadata(query)?.source;
+      return query.isSuccess &&
+        !query.stale &&
+        query.operation &&
+        (source === undefined || source === 'live-network')
+        ? sendOrderOf(query.operation)
+        : undefined;
+    },
     refetch: () => query.refetch({ requestPolicy: 'network-only' }),
   };
 }
+
+export type PipelineEntriesQuery = ReturnType<
+  typeof createPipelineEntriesQuery
+>;
 
 /** A pipeline's ops, written from a record's page. */
 function recordPageOps(

@@ -679,7 +679,7 @@ that row opens. Emails and other single-line values stay on one line and end
 in an ellipsis when cut. A value cleared in place keeps its row until the card
 folds again; a folded field that gets a value leaves the fold at once. The footer's `Show less` stays pinned to the bottom
 of the view while the card runs past it, and collapsing scrolls the card back
-into view. Cells edit like the pipeline table's when you can edit that pipeline. Inside Customers, the header's
+into view. Cells edit like the pipeline table's when you can edit that pipeline, and the cards read their rows again every 5 s, as the table does, so an edit made in the pipeline, on another device or by the agent shows without a reload. Inside Customers, the header's
 `Open <pipeline>` button opens it. The `Pipelines` caret header collapses and expands the cards, like the Discussion
 header; both start expanded on each visit. The
 section is absent when the record is in no pipeline.
