@@ -18,7 +18,7 @@ import {
   type Result,
   ResultAsync,
 } from 'neverthrow';
-import { createSignal, onMount } from 'solid-js';
+import { createSignal, onMount, Show } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type {
   Board,
@@ -2126,6 +2126,106 @@ describe('database table view', () => {
     expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
     expect(source.write).toHaveBeenCalledTimes(1);
   });
+
+  it('unmounts cleanly while focus is on the refresh notice', async () => {
+    const fixture = createFakeRowsSource({
+      columns,
+      table: {
+        version: 1,
+        rows: [{ rowId: 'one', cells: { title: 'Launch' } }],
+      },
+      view: allRecords,
+    });
+    fixture.persistWrites();
+    vi.mocked(fixture.source.refresh).mockReturnValue(
+      errAsync({ kind: 'fetch', message: 'Connection lost' })
+    );
+    const [host, setHost] = createSignal<
+      { view: typeof allRecords } | undefined
+    >({ view: allRecords });
+    render(() => (
+      <Show when={host()}>
+        {(shown) => (
+          <DatabaseRecordsView
+            name="Projects"
+            source={fixture.source}
+            canEdit
+            view={shown().view}
+            stored={false}
+            addColumn={() => null}
+            boardPositions={unplacedCards}
+          />
+        )}
+      </Show>
+    ));
+    fireEvent.click(screen.getByRole('button', { name: /^Name: Launch/ }));
+    const input = screen.getByRole('textbox', { name: 'Edit Name' });
+    fireEvent.input(input, { target: { value: 'Launch plan' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    await screen.findByText('The latest data could not be refreshed.');
+    screen.getByRole('button', { name: 'Refresh' }).focus();
+    expect(() => setHost(undefined)).not.toThrow();
+    expect(screen.queryByRole('grid')).toBeNull();
+  });
+
+  it.each([
+    ['its Refresh button', true],
+    ['a reload in the background', false],
+  ])(
+    'returns focus to a cell when the refresh notice clears after %s',
+    async (_name, pressRefresh) => {
+      const [refreshing, setRefreshing] = createSignal(false);
+      const fixture = createFakeRowsSource({
+        columns,
+        table: {
+          version: 1,
+          rows: [
+            { rowId: 'one', cells: { title: 'Launch' } },
+            { rowId: 'two', cells: { title: 'Review' } },
+          ],
+        },
+        view: allRecords,
+      });
+      fixture.persistWrites();
+      vi.mocked(fixture.source.refresh).mockReturnValueOnce(
+        errAsync({ kind: 'fetch', message: 'Connection lost' })
+      );
+      render(() => (
+        <DatabaseRecordsView
+          name="Projects"
+          source={{ ...fixture.source, refreshing }}
+          canEdit
+          view={allRecords}
+          stored={false}
+          addColumn={() => null}
+          boardPositions={unplacedCards}
+        />
+      ));
+      fireEvent.click(screen.getByRole('button', { name: /^Name: Launch/ }));
+      const input = screen.getByRole('textbox', { name: 'Edit Name' });
+      fireEvent.input(input, { target: { value: 'Launch plan' } });
+      fireEvent.keyDown(input, { key: 'Enter' });
+      await screen.findByText('The latest data could not be refreshed.');
+      const lastCell = document.activeElement?.closest('[role="gridcell"]');
+      expect(lastCell).toBeTruthy();
+      const refresh = screen.getByRole('button', { name: 'Refresh' });
+      refresh.focus();
+      if (pressRefresh) fireEvent.click(refresh);
+      else {
+        setRefreshing(true);
+        await Promise.resolve();
+        setRefreshing(false);
+      }
+      await waitFor(() =>
+        expect(
+          screen.queryByText('The latest data could not be refreshed.')
+        ).toBeNull()
+      );
+      await waitFor(() =>
+        expect(lastCell?.contains(document.activeElement)).toBe(true)
+      );
+    }
+  );
 
   it.each([
     { kind: 'editable title', schema: columns, editsTitle: true },

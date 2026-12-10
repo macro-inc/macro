@@ -48,13 +48,15 @@ const refused: DatabaseWriteFailure = {
 };
 
 // A write waits for `releaseWrites()`; while `failWrites` is set it is refused,
-// and while `loseCreates` is set a new record's answer is lost.
+// while `loseCreates` is set a new record's answer is lost, and while
+// `failRefreshes` is set the rows can't be read again.
 const held: (() => void)[] = [];
 Reflect.set(window, 'releaseWrites', () => {
   for (const release of held.splice(0)) release();
 });
 Reflect.set(window, 'failWrites', false);
 Reflect.set(window, 'loseCreates', false);
+Reflect.set(window, 'failRefreshes', false);
 
 const source: DatabaseRowsSource = {
   columns: () => columns,
@@ -63,7 +65,10 @@ const source: DatabaseRowsSource = {
   refreshing: () => false,
   error: () => undefined,
   retain: () => {},
-  refresh: () => okAsync(undefined),
+  refresh: () =>
+    Reflect.get(window, 'failRefreshes')
+      ? errAsync({ kind: 'fetch', message: 'Connection lost' } as const)
+      : okAsync(undefined),
   write: (mutation) => {
     if (Reflect.get(window, 'failWrites')) return errAsync(refused);
     if (mutation.kind === 'create' && Reflect.get(window, 'loseCreates'))

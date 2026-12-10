@@ -5,9 +5,11 @@ import { DeleteDialog } from '@ui/components/DeleteDialog';
 import { cn } from '@ui/utils/classname';
 import {
   type Accessor,
+  createComputed,
   createMemo,
   type JSX,
   Match,
+  on,
   onCleanup,
   Show,
   Switch,
@@ -228,6 +230,25 @@ export function DatabaseRecordsView(props: DatabaseRecordsViewProps) {
       leaving
     );
   }
+  const refreshNoticeShown = createMemo(
+    () =>
+      !!(
+        controller.refreshWarning() ||
+        (props.source.error() && controller.snapshot())
+      )
+  );
+  let refreshNotice: HTMLDivElement | undefined;
+  // Runs before the notice leaves the DOM, and never while the view is torn down.
+  createComputed(
+    on(
+      refreshNoticeShown,
+      (shown) => {
+        if (!shown && refreshNotice?.contains(document.activeElement))
+          focusEditedCell();
+      },
+      { defer: true }
+    )
+  );
   function focusFailedEdit(retrying: boolean) {
     const failure = controller.failure();
     if (!failure) return;
@@ -576,13 +597,9 @@ export function DatabaseRecordsView(props: DatabaseRecordsViewProps) {
             />
           )}
         </Show>
-        <Show
-          when={
-            controller.refreshWarning() ||
-            (props.source.error() && controller.snapshot())
-          }
-        >
+        <Show when={refreshNoticeShown()}>
           <RefreshNotice
+            ref={(element) => (refreshNotice = element)}
             onRefresh={() => fireAndForget(controller.refresh(), 'database')}
           />
         </Show>

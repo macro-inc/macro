@@ -96,3 +96,42 @@ test('Discard draft leaves focus on a cell the arrow keys move from', async ({
   await page.keyboard.press('ArrowUp');
   await expect.poll(focusedCell).toBe(String(Number(before) - 1));
 });
+
+for (const device of ['desktop keyboard', 'phone touch'] as const) {
+  test.describe(device, () => {
+    if (device === 'phone touch')
+      test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
+
+    test('focus lands on a cell when the refresh notice clears', async ({
+      page,
+    }) => {
+      await open(page);
+      await page.evaluate(() => Reflect.set(window, 'failRefreshes', true));
+      await rename(page, 'Acme renewal', 'Acme expansion');
+      await page.evaluate(() => Reflect.get(window, 'releaseWrites')());
+      const notice = page.getByText('The latest data could not be refreshed.');
+      await expect(notice).toBeVisible();
+      await page.evaluate(() => Reflect.set(window, 'failRefreshes', false));
+      const refresh = page.getByRole('button', { name: 'Refresh' });
+      if (device === 'phone touch') await refresh.tap();
+      else {
+        await refresh.focus();
+        await page.keyboard.press('Enter');
+      }
+      await expect(notice).toBeHidden();
+      const focusedRow = () =>
+        page.evaluate(
+          () =>
+            document.activeElement
+              ?.closest('[role="gridcell"]')
+              ?.getAttribute('data-grid-row') ?? null
+        );
+      await expect.poll(focusedRow).not.toBeNull();
+      if (device === 'desktop keyboard') {
+        const before = await focusedRow();
+        await page.keyboard.press('ArrowUp');
+        await expect.poll(focusedRow).toBe(String(Number(before) - 1));
+      }
+    });
+  });
+}

@@ -75,9 +75,13 @@ export function SaveFailureNotice(props: {
 }
 
 /** Rows on screen that may be behind the server. */
-export function RefreshNotice(props: { onRefresh: () => void }) {
+export function RefreshNotice(props: {
+  onRefresh: () => void;
+  ref: (element: HTMLDivElement) => void;
+}) {
   return (
     <div
+      ref={props.ref}
       role="status"
       class="flex shrink-0 items-center gap-2 border-b border-edge-muted px-5 py-2 text-xs text-ink-muted"
     >
