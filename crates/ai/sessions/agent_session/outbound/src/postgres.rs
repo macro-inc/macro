@@ -18,6 +18,7 @@ mod recovery;
 mod session_task;
 mod sharing;
 mod source;
+mod subagent_runs;
 mod turn_state;
 mod working_branch;
 
@@ -363,6 +364,7 @@ struct AgentSessionRow {
     created_at: DateTime<Utc>,
     modified_at: DateTime<Utc>,
     runtime_credential_stale: bool,
+    parent_session_id: Option<Uuid>,
 }
 
 impl TryFrom<AgentSessionRow> for AgentSession {
@@ -430,6 +432,7 @@ impl TryFrom<AgentSessionRow> for AgentSession {
                 }),
             status,
             runtime_credential_stale: row.runtime_credential_stale,
+            parent_session_id: row.parent_session_id.map(AgentSessionId::new_from_uuid),
             created_at: row.created_at,
             modified_at: row.modified_at,
         })
@@ -507,14 +510,14 @@ impl<B: BotFacts + 'static> AgentSessionRepo for PgAgentSessionRepo<B> {
                 harness, repo_url, workspace, sandbox_size, instructions,
                 acp_session_id, status, status_event_name, egress_token_hash,
                 mcp_scope, mcp_servers, repo_branch, for_warming, source, visibility, source_id,
-                billing
+                billing, parent_session_id
             )
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24)
             RETURNING
                 id, name, archived_by::TEXT AS "archived_by?", archived_at, owner_id, thread_id, originating_message_id, bot_id,
                 model, harness, repo_url, repo_branch, pull_request_url, task_id, source, visibility, workspace, sandbox_size, instructions,
                 mcp_scope, mcp_servers, acp_session_id, status,
-                status_event_name, created_at, modified_at, runtime_credential_stale,
+                status_event_name, created_at, modified_at, runtime_credential_stale, parent_session_id,
                 (SELECT jsonb_build_object('type', parent_entity_type, 'id', parent_entity_id)
                  FROM comms_messages WHERE id = agent_session.thread_id)
                     AS "thread_parent?: Json<MessageParent>",
@@ -549,6 +552,7 @@ impl<B: BotFacts + 'static> AgentSessionRepo for PgAgentSessionRepo<B> {
             <&str>::from(visibility),
             source_id,
             <&str>::from(billing),
+            purpose.parent_session().map(|parent| parent.as_uuid()),
         )
         .fetch_one(&mut *transaction)
         .await
@@ -693,7 +697,7 @@ impl<B: BotFacts + 'static> AgentSessionRepo for PgAgentSessionRepo<B> {
                 id, name, archived_by::TEXT AS "archived_by?", archived_at, owner_id, thread_id, originating_message_id, bot_id,
                 model, harness, repo_url, repo_branch, pull_request_url, task_id, source, visibility, workspace, sandbox_size, instructions,
                 mcp_scope, mcp_servers, acp_session_id, status,
-                status_event_name, agent_session.created_at, modified_at, runtime_credential_stale,
+                status_event_name, agent_session.created_at, modified_at, runtime_credential_stale, agent_session.parent_session_id,
                 (SELECT jsonb_build_object('type', parent_entity_type, 'id', parent_entity_id)
                  FROM comms_messages WHERE id = agent_session.thread_id)
                     AS "thread_parent?: Json<MessageParent>",
@@ -803,7 +807,7 @@ impl<B: BotFacts + 'static> AgentSessionRepo for PgAgentSessionRepo<B> {
                 id, name, archived_by::TEXT AS "archived_by?", archived_at, owner_id, thread_id, originating_message_id, bot_id,
                 model, harness, repo_url, repo_branch, pull_request_url, task_id, source, visibility, workspace, sandbox_size, instructions,
                 mcp_scope, mcp_servers, acp_session_id, status,
-                status_event_name, agent_session.created_at, modified_at, runtime_credential_stale,
+                status_event_name, agent_session.created_at, modified_at, runtime_credential_stale, agent_session.parent_session_id,
                 (SELECT jsonb_build_object('type', parent_entity_type, 'id', parent_entity_id)
                  FROM comms_messages WHERE id = agent_session.thread_id)
                     AS "thread_parent?: Json<MessageParent>",
@@ -847,7 +851,7 @@ impl<B: BotFacts + 'static> AgentSessionRepo for PgAgentSessionRepo<B> {
                 id, name, archived_by::TEXT AS "archived_by?", archived_at, owner_id, thread_id, originating_message_id, bot_id,
                 model, harness, repo_url, repo_branch, pull_request_url, task_id, source, visibility, workspace, sandbox_size, instructions,
                 mcp_scope, mcp_servers, acp_session_id, status,
-                status_event_name, agent_session.created_at, modified_at, runtime_credential_stale,
+                status_event_name, agent_session.created_at, modified_at, runtime_credential_stale, agent_session.parent_session_id,
                 (SELECT jsonb_build_object('type', parent_entity_type, 'id', parent_entity_id)
                  FROM comms_messages WHERE id = agent_session.thread_id)
                     AS "thread_parent?: Json<MessageParent>",
@@ -884,7 +888,7 @@ impl<B: BotFacts + 'static> AgentSessionRepo for PgAgentSessionRepo<B> {
                 id, name, archived_by::TEXT AS "archived_by?", archived_at, owner_id, thread_id, originating_message_id, bot_id,
                 model, harness, repo_url, repo_branch, pull_request_url, task_id, source, visibility, workspace, sandbox_size, instructions,
                 mcp_scope, mcp_servers, acp_session_id, status,
-                status_event_name, agent_session.created_at, modified_at, runtime_credential_stale,
+                status_event_name, agent_session.created_at, modified_at, runtime_credential_stale, agent_session.parent_session_id,
                 (SELECT jsonb_build_object('type', parent_entity_type, 'id', parent_entity_id)
                  FROM comms_messages WHERE id = agent_session.thread_id)
                     AS "thread_parent?: Json<MessageParent>",
@@ -923,7 +927,7 @@ impl<B: BotFacts + 'static> AgentSessionRepo for PgAgentSessionRepo<B> {
                 id, name, archived_by::TEXT AS "archived_by?", archived_at, owner_id, thread_id, originating_message_id, bot_id,
                 model, harness, repo_url, repo_branch, pull_request_url, task_id, source, visibility, workspace, sandbox_size, instructions,
                 mcp_scope, mcp_servers, acp_session_id, status,
-                status_event_name, agent_session.created_at, modified_at, runtime_credential_stale,
+                status_event_name, agent_session.created_at, modified_at, runtime_credential_stale, agent_session.parent_session_id,
                 (SELECT jsonb_build_object('type', parent_entity_type, 'id', parent_entity_id)
                  FROM comms_messages WHERE id = agent_session.thread_id)
                     AS "thread_parent?: Json<MessageParent>",

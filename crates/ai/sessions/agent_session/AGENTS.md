@@ -31,17 +31,14 @@ Layers: [`core`](core/AGENTS.md), [`inbound`](inbound/AGENTS.md), [`outbound`](o
 - The search indexing lease's `granted_at` is the database clock and versions
   every index write; never use a process clock.
 - `ReadAgentSession` folds the full history; raw log limits break replay.
-- `source` and `visibility` decide behavior; origin is descriptive. Only
-  `agent_trigger`'s teammate depth limit reads `depth`.
-- Following never grants access; a non-billable session never claims a warm
-  row. Only `name_is_generated` names are retitled; `auto_archived_at` is never
-  cleared.
-- Persist `AcpReady` through the fenced log before opening or restoring on an
-  already-initialized shared runtime.
-- Activity hides property events without current definition access.
-- A merged CRM record's old-id rows check as its survivor (`visible_crm_history`).
-- Activity summaries read only reader-visible labels;
-  `disable-agent-activity-summary` is the kill switch.
+- `source`/`visibility` decide behavior; only `agent_trigger` reads `depth`.
+- Following grants no access; non-billable sessions never claim warm rows. Only
+  `name_is_generated` names retitle; `auto_archived_at` is never cleared.
+- Persist `AcpReady` via fenced log before opening/restoring on a shared runtime.
+- Activity hides property events without definition access; merged CRM records check
+  as their survivor (`visible_crm_history`). `disable-agent-activity-summary` kills summaries.
+- Subagent runs are hidden child sessions (`SessionPurpose::Subagent`, `parent_session_id`),
+  watched in-process via `SubagentTurnWatch`; no naming or user notifications.
 - An agent without HTTP MCP refusing its servers reopens without them.
 
 Docs: [notifications](../../../../docs/design/agent-session-notifications.md),

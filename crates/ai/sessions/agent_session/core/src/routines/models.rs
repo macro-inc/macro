@@ -60,6 +60,10 @@ pub struct PrepareRoutineSession {
     /// here and what is particular to one request in the prompt.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub instructions: Option<String>,
+    /// The delegating session, when this one is a subagent run. Only the
+    /// in-process subagent runner sets it; other callers omit it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parent_session_id: Option<AgentSessionId>,
 }
 
 /// A verified, persisted session ready for its first prompt.

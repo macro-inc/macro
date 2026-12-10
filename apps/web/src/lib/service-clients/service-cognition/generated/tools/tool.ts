@@ -117,6 +117,7 @@ type ToolParserMap = {
   CreateSkill: { call: types.CreateSkill; response: types.CreateSkillResponse };
   CreateTag: { call: types.CreateTag; response: types.CreateTagResponse };
   Decide: { call: types.Decide; response: types.DecisionResponse };
+  Delegate: { call: types.Delegate; response: types.SubagentRun };
   DeleteBot: { call: types.DeleteBot; response: types.DeleteBotResponse };
   DeleteCalendarEvent: {
     call: types.DeleteCalendarEvent;
@@ -378,6 +379,7 @@ type ToolParserMap = {
     call: types.MergeRecords;
     response: types.MergeRecordsResponse;
   };
+  MessageRun: { call: types.MessageRun; response: types.SubagentRun };
   MoveToProject: {
     call: types.MoveToProject;
     response: types.MoveToProjectResponse;
@@ -477,6 +479,7 @@ type ToolParserMap = {
   };
   ReadProject: { call: types.ReadProject; response: types.ReadProjectResponse };
   ReadRoutine: { call: types.ReadRoutine; response: types.RoutineDetails };
+  ReadRun: { call: types.ReadRun; response: types.SubagentRunTranscript };
   ReadSkill: { call: types.ReadSkill; response: types.ReadSkillResponse };
   ReadSpreadsheet: {
     call: types.ReadSpreadsheet;
@@ -526,6 +529,7 @@ type ToolParserMap = {
     call: types.SaveDatabaseView;
     response: types.SavedDatabaseView;
   };
+  SearchRuns: { call: types.SearchRuns; response: types.SearchRunsResponse };
   SearchSkills: {
     call: types.SearchSkills;
     response: types.SearchSkillsResponse;
@@ -569,6 +573,7 @@ type ToolParserMap = {
     call: types.ShowPermissions;
     response: types.PermissionsShown;
   };
+  StopRun: { call: types.StopRun; response: types.SubagentRun };
   Subagent: { call: types.Subagent; response: types.SubagentResponse };
   TextEditorCodeExecution: {
     call: types.TextEditorCodeExecution;
@@ -729,6 +734,7 @@ const toolParserMap = {
   },
   CreateTag: { call: schemas.CreateTag, response: schemas.CreateTagResponse },
   Decide: { call: schemas.Decide, response: schemas.DecisionResponse },
+  Delegate: { call: schemas.Delegate, response: schemas.SubagentRun },
   DeleteBot: { call: schemas.DeleteBot, response: schemas.DeleteBotResponse },
   DeleteCalendarEvent: {
     call: schemas.DeleteCalendarEvent,
@@ -1017,6 +1023,7 @@ const toolParserMap = {
     call: schemas.MergeRecords,
     response: schemas.MergeRecordsResponse,
   },
+  MessageRun: { call: schemas.MessageRun, response: schemas.SubagentRun },
   MoveToProject: {
     call: schemas.MoveToProject,
     response: schemas.MoveToProjectResponse,
@@ -1134,6 +1141,7 @@ const toolParserMap = {
     response: schemas.ReadProjectResponse,
   },
   ReadRoutine: { call: schemas.ReadRoutine, response: schemas.RoutineDetails },
+  ReadRun: { call: schemas.ReadRun, response: schemas.SubagentRunTranscript },
   ReadSkill: { call: schemas.ReadSkill, response: schemas.ReadSkillResponse },
   ReadSpreadsheet: {
     call: schemas.ReadSpreadsheet,
@@ -1185,6 +1193,10 @@ const toolParserMap = {
   SaveDatabaseView: {
     call: schemas.SaveDatabaseView,
     response: schemas.SavedDatabaseView,
+  },
+  SearchRuns: {
+    call: schemas.SearchRuns,
+    response: schemas.SearchRunsResponse,
   },
   SearchSkills: {
     call: schemas.SearchSkills,
@@ -1238,6 +1250,7 @@ const toolParserMap = {
     call: schemas.ShowPermissions,
     response: schemas.PermissionsShown,
   },
+  StopRun: { call: schemas.StopRun, response: schemas.SubagentRun },
   Subagent: { call: schemas.Subagent, response: schemas.SubagentResponse },
   TextEditorCodeExecution: {
     call: schemas.TextEditorCodeExecution,
@@ -1409,6 +1422,7 @@ type ToolDataMap = {
   CreateSkill: { call: types.CreateSkill; response: types.CreateSkillResponse };
   CreateTag: { call: types.CreateTag; response: types.CreateTagResponse };
   Decide: { call: types.Decide; response: types.DecisionResponse };
+  Delegate: { call: types.Delegate; response: types.SubagentRun };
   DeleteBot: { call: types.DeleteBot; response: types.DeleteBotResponse };
   DeleteCalendarEvent: {
     call: types.DeleteCalendarEvent;
@@ -1670,6 +1684,7 @@ type ToolDataMap = {
     call: types.MergeRecords;
     response: types.MergeRecordsResponse;
   };
+  MessageRun: { call: types.MessageRun; response: types.SubagentRun };
   MoveToProject: {
     call: types.MoveToProject;
     response: types.MoveToProjectResponse;
@@ -1769,6 +1784,7 @@ type ToolDataMap = {
   };
   ReadProject: { call: types.ReadProject; response: types.ReadProjectResponse };
   ReadRoutine: { call: types.ReadRoutine; response: types.RoutineDetails };
+  ReadRun: { call: types.ReadRun; response: types.SubagentRunTranscript };
   ReadSkill: { call: types.ReadSkill; response: types.ReadSkillResponse };
   ReadSpreadsheet: {
     call: types.ReadSpreadsheet;
@@ -1818,6 +1834,7 @@ type ToolDataMap = {
     call: types.SaveDatabaseView;
     response: types.SavedDatabaseView;
   };
+  SearchRuns: { call: types.SearchRuns; response: types.SearchRunsResponse };
   SearchSkills: {
     call: types.SearchSkills;
     response: types.SearchSkillsResponse;
@@ -1861,6 +1878,7 @@ type ToolDataMap = {
     call: types.ShowPermissions;
     response: types.PermissionsShown;
   };
+  StopRun: { call: types.StopRun; response: types.SubagentRun };
   Subagent: { call: types.Subagent; response: types.SubagentResponse };
   TextEditorCodeExecution: {
     call: types.TextEditorCodeExecution;

@@ -35,6 +35,7 @@ skills_core = {workspace = true,  default-features = true}
 agent_code_mode_core = {workspace = true, default-features = false}
 agent_code_mode_inbound = {workspace = true, default-features = false}
 agent_session_core = {workspace = true, features = ["admission", "schema"], default-features = true}
+agent_session_inbound = { workspace = true, default-features = false, features = ["ai_tools"] }
 
 [dev-dependencies]
 macro_uuid = { workspace = true }

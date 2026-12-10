@@ -66,7 +66,9 @@ where
         Ok((
             identity,
             !is_dm && persona.is_coding,
-            session.is_background(),
+            // A subagent run is read through its parent: nobody is told
+            // about its turns either.
+            session.is_background() || session.is_subagent(),
         ))
     }
 

@@ -30,8 +30,8 @@ pub mod agent;
 /// Which model an Auto turn runs on.
 pub mod auto_model;
 pub mod engine;
-/// Whether a code-mode turn routes SDK entities and their guidance.
-pub mod entity_routing;
+/// Per-session experimental agent capabilities resolved once at session open.
+pub mod experiments;
 pub mod gemini_replay;
 pub mod mcp;
 pub mod model_access;

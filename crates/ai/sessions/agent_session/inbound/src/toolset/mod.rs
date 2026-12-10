@@ -20,4 +20,9 @@ pub use task_pull_requests::TaskPullRequestsTool;
 mod manage_agent_session;
 
 mod sharing;
+mod subagents;
 pub use sharing::{ReadAgentSessionSharing, UpdateAgentSessionSharing};
+pub use subagents::{
+    Delegate, MessageRun, ReadRun, SearchRuns, SearchRunsResponse, StopRun, SubagentToolContext,
+    subagent_toolset,
+};

@@ -70,7 +70,8 @@ pub fn may_act_for_owner(notifications: &[Notification]) -> bool {
                 NotificationEvent::AppConnected { .. }
                 | NotificationEvent::ReviewDecided { .. }
                 | NotificationEvent::ReviewSettled { .. }
-                | NotificationEvent::ImportPlanned { .. } => true,
+                | NotificationEvent::ImportPlanned { .. }
+                | NotificationEvent::SubagentFinished { .. } => true,
             })
 }
 
@@ -81,13 +82,15 @@ pub fn reviews_described(notifications: &[Notification]) -> impl Iterator<Item =
         .filter_map(|notification| notification.event.review())
 }
 
-/// What an owner-caused event answers: the card or review that asked.
+/// What an owner-caused event answers: the card, review, or subagent run that asked.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 enum Subject {
     /// An agent's connect card, by app slug.
     ConnectCard(String),
     /// A draft or import review, by id.
     Review(Uuid),
+    /// A background subagent run delegated by this session, by run id.
+    Subagent(Uuid),
 }
 
 /// What `notification` answers, when the owner's own action caused it;
@@ -118,6 +121,9 @@ fn owner_caused(
         NotificationEvent::ImportPlanned { review, .. } => {
             (origins.get(review)?.acting_user == *owner).then_some(Subject::Review(*review))
         }
+        // Produced internally by SubagentRunService when a child run of this
+        // owner's session finishes.
+        NotificationEvent::SubagentFinished { run_id, .. } => Some(Subject::Subagent(*run_id)),
     }
 }
 
@@ -173,12 +179,21 @@ pub fn wake_authority(
     // What turns acting for the owner raised since the chain last broke.
     let mut raised: HashSet<Subject> = HashSet::new();
     let mut ever_raised: HashSet<Subject> = HashSet::new();
+    let mut has_owner_turn = false;
+    let mut ever_had_owner_turn = false;
     let mut broken_by = None;
     let mut passed_over = 0;
+    let subjects_authorized =
+        |subjects: &[Subject], raised: &HashSet<Subject>, owner_turn: bool| {
+            subjects.iter().all(|subject| match subject {
+                Subject::Subagent(_) => owner_turn,
+                other => raised.contains(other),
+            })
+        };
     for (index, turn) in turns.iter().enumerate() {
         let acted_for_owner = if turn.system {
             match owner_caused_all(&turn.notifications, owner, origins) {
-                Some(subjects) if subjects.iter().all(|subject| raised.contains(subject)) => true,
+                Some(subjects) if subjects_authorized(&subjects, &raised, has_owner_turn) => true,
                 Some(_) => {
                     passed_over += 1;
                     continue;
@@ -192,6 +207,7 @@ pub fn wake_authority(
         };
         if !acted_for_owner {
             raised.clear();
+            has_owner_turn = false;
             broken_by = Some(if turn.system {
                 "system_turn"
             } else {
@@ -199,6 +215,8 @@ pub fn wake_authority(
             });
             continue;
         }
+        has_owner_turn = true;
+        ever_had_owner_turn = true;
         let cards = turn
             .last_text
             .as_deref()
@@ -215,11 +233,11 @@ pub fn wake_authority(
             raised.insert(subject);
         }
     }
-    if wanted.iter().all(|subject| raised.contains(subject)) {
+    if subjects_authorized(&wanted, &raised, has_owner_turn) {
         return decided(true, "raised_by_owner", passed_over);
     }
     let reason = match broken_by {
-        Some(reason) if wanted.iter().all(|subject| ever_raised.contains(subject)) => reason,
+        Some(reason) if subjects_authorized(&wanted, &ever_raised, ever_had_owner_turn) => reason,
         _ => "not_raised_by_owner",
     };
     decided(false, reason, passed_over)

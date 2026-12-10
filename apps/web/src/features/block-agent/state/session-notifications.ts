@@ -20,5 +20,8 @@ export function timelineNotifications(
     }
   };
   for (const message of messages) visit(message.parts);
-  return notifications.filter((event) => !subjects.has(event.subjectId));
+  return notifications.filter(
+    (event) =>
+      event.kind !== 'subagent.finished' && !subjects.has(event.subjectId)
+  );
 }

@@ -181,6 +181,7 @@ async fn record<Engine: TurnEngine, Out>(
         gemini_replays: None,
         feature: ai_usage_core::AiFeature::AgentSession,
         delivery: crate::engine::ReplyDelivery::Streamed,
+        parent_session_id: None,
         session_id,
         owner: model_owner::Owner::User(
             MacroUserIdStr::try_from_email("owner@macro.com").expect("a valid user id"),
@@ -1980,6 +1981,7 @@ async fn serve_with_mcp(
         gemini_replays: None,
         feature: ai_usage_core::AiFeature::AgentSession,
         delivery: crate::engine::ReplyDelivery::Streamed,
+        parent_session_id: None,
         session_id,
         owner: model_owner::Owner::User(
             MacroUserIdStr::try_from_email("owner@macro.com").expect("a valid user id"),
@@ -2044,6 +2046,7 @@ async fn session_new_dials_the_advertised_servers_except_macros_own() {
         gemini_replays: None,
         feature: ai_usage_core::AiFeature::AgentSession,
         delivery: crate::engine::ReplyDelivery::Streamed,
+        parent_session_id: None,
         session_id,
         owner: model_owner::Owner::User(
             MacroUserIdStr::try_from_email("owner@macro.com").expect("a valid user id"),
@@ -2141,6 +2144,7 @@ async fn first_prompt_waits_for_background_mcp_connect() {
         gemini_replays: None,
         feature: ai_usage_core::AiFeature::AgentSession,
         delivery: crate::engine::ReplyDelivery::Streamed,
+        parent_session_id: None,
         session_id,
         owner: model_owner::Owner::User(
             MacroUserIdStr::try_from_email("owner@macro.com").expect("a valid user id"),
@@ -2253,6 +2257,7 @@ where
         gemini_replays: None,
         feature: ai_usage_core::AiFeature::AgentSession,
         delivery: crate::engine::ReplyDelivery::Streamed,
+        parent_session_id: None,
         session_id,
         owner: model_owner::Owner::User(
             MacroUserIdStr::try_from_email("owner@macro.com").expect("a valid user id"),
@@ -3694,6 +3699,7 @@ async fn turns_redial_a_session_whose_connect_lacks_code_mode_tools() {
         gemini_replays: None,
         feature: ai_usage_core::AiFeature::AgentSession,
         delivery: crate::engine::ReplyDelivery::Streamed,
+        parent_session_id: None,
         session_id,
         owner: model_owner::Owner::User(
             MacroUserIdStr::try_from_email("owner@macro.com").expect("a valid user id"),

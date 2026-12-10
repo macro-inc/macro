@@ -269,6 +269,7 @@ impl SessionOpener for RecordingOpener {
             external: None,
             status: SessionStatus::NoMessages,
             runtime_credential_stale: false,
+            parent_session_id: None,
             created_at: Utc::now(),
             modified_at: Utc::now(),
             source: agent_session_core::model::SessionSource::User,
@@ -314,6 +315,7 @@ impl SessionOpener for RecordingOpener {
             external: None,
             status: SessionStatus::NoMessages,
             runtime_credential_stale: false,
+            parent_session_id: None,
             created_at: Utc::now(),
             modified_at: Utc::now(),
             source: agent_session_core::model::SessionSource::User,
@@ -553,6 +555,7 @@ impl ExternalSessionRequester for RecordingRequester {
             external: None,
             status: SessionStatus::NoMessages,
             runtime_credential_stale: false,
+            parent_session_id: None,
             created_at: Utc::now(),
             modified_at: Utc::now(),
             source: agent_session_core::model::SessionSource::User,
@@ -1793,6 +1796,7 @@ mod coding_preferences;
 mod log_credentials;
 mod owned_purge;
 mod read;
+mod subagents;
 mod task;
 mod updates;
 mod user_cleanup;

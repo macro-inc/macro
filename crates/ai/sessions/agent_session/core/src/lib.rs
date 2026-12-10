@@ -42,6 +42,8 @@ pub mod session;
 pub mod session_task;
 /// Session link, channel, and team sharing.
 pub mod sharing;
+/// Work a session's agent delegates to hidden child sessions.
+pub mod subagent_runs;
 pub mod updates;
 
 pub mod credentials;

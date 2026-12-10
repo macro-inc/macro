@@ -319,3 +319,36 @@ fn may_act_for_owner_needs_events() {
     assert!(!may_act_for_owner(&[]));
     assert!(may_act_for_owner(&[connected("jira")]));
 }
+
+#[test]
+fn subagent_finished_acts_for_owner_unless_other_prompter_intervened() {
+    let finished = notification(NotificationEvent::SubagentFinished {
+        run_id: Uuid::now_v7(),
+        finished: agent_runtime_protocol_core::notification::SubagentFinished {
+            title: "Draft memo".into(),
+            status: "completed".into(),
+            summary: "Done.".into(),
+            model: "auto".into(),
+        },
+    });
+    assert!(may_act_for_owner(std::slice::from_ref(&finished)));
+
+    let owner_turns = vec![
+        prompted(Some(owner()), "Kicked off background memo."),
+        prompted(Some(owner()), "Quick follow-up question."),
+    ];
+    let allowed = authority(
+        &owner_turns,
+        std::slice::from_ref(&finished),
+        &HashMap::new(),
+    );
+    assert!(allowed.for_owner);
+
+    let broken_turns = vec![
+        prompted(Some(owner()), "Kicked off background memo."),
+        prompted(Some(other()), "Someone else chimed in."),
+    ];
+    let denied = authority(&broken_turns, &[finished], &HashMap::new());
+    assert!(!denied.for_owner);
+    assert_eq!(denied.reason, "other_prompter");
+}

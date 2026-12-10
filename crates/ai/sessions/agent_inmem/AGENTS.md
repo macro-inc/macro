@@ -31,14 +31,14 @@ tasks and idle release. Layers: `core`, `inbound`, `outbound`.
   native; keep `ReadChat` out of both runtime catalogs.
 - Background sessions with instructions run unseen (`unseen::CodeModeOnly`: low
   effort, no opener, docs, or skills).
-- `rig_engine::system_prompt` holds only stable text, most stable first. Turn docs
-  ride on their request (`domain::turn_docs`); never edit/drop earlier docs. Memory
-  and connected integrations freeze at turn 1 (`session_prompt`); later changes ride
-  on the request that first saw them.
-- `auto` is a picker entry, not a model id: `AutoModelSelector` picks per turn and
-  falls back to the simple model; resolve capabilities with `models::resolve`.
-- Gemini turns replay signature state (`domain/gemini_replay.rs`); missing state
-  replays unsigned. Opener skips custom agents with instructions (`opener::NOT_OPENED`);
-  Macro's own agent (`MACRO_NEW_BOT_ID`) keeps it.
-- Skill routing ranks on the last two user messages; `SessionSkills` is in-memory.
+- `rig_engine::system_prompt` keeps stable text first. Turn docs (`turn_docs`) and
+  memory/integration changes (`session_prompt`, frozen at turn 1) ride on their request.
+- `auto` is a picker entry (`AutoModelSelector`); resolve capabilities via `models::resolve`.
+- Gemini turns replay signature state (`gemini_replay.rs`); missing state replays unsigned.
+  Opener skips custom agents with instructions (`opener::NOT_OPENED`); `MACRO_NEW_BOT_ID` keeps it.
+- Skill routing ranks on the last two user messages (`SessionSkills` is in-memory).
 - The egress MCP client accepts only the configured egress bases.
+- `AgentExperiments` + `ExperimentResolver` (`core/src/experiments.rs`) is the single
+  composition boundary for experimental flags (`subagent-orchestrator`, `auto-skills`),
+  resolved per turn in `RigTurnEngine` (zero network in `attach`/`rebuilds_identically`);
+  child, unseen, and scoped turns clear `subagent_orchestrator` (scope checked only when ON).

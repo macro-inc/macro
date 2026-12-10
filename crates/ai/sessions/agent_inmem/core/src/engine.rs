@@ -47,7 +47,7 @@ pub struct TurnRequest {
     /// compaction), so frozen prompt state resets across prefix resets even
     /// when a restarted conversation opens with identical text.
     pub history_generation: u64,
-    /// Whether the turn answers the user or condenses their conversation.
+    /// Whether the turn answers the user, runs as a subagent, or condenses the conversation.
     pub purpose: TurnPurpose,
     /// How the session's reader receives the reply.
     pub delivery: ReplyDelivery,
@@ -105,15 +105,60 @@ pub struct TurnRequest {
     pub code_mode_kind: agent_code_mode_core::CodeModeKind,
 }
 
-/// Whether a model call answers the user or condenses their conversation.
+/// What part a session's agent plays among subagents.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TurnRole {
+    /// It calls its tools itself.
+    Agent,
+    /// It only delegates: its tools are `Delegate`, `StopRun`, `MessageRun`,
+    /// `SearchRuns`, and `ReadRun`, and every other tool call happens in a
+    /// subagent run.
+    Delegating,
+    /// It is a subagent run, working one delegated task with the full toolset
+    /// and no human to ask.
+    Subagent,
+}
+
+impl TurnRole {
+    /// Derive the turn's role from its purpose and resolved experiments.
+    /// Child subagent turns and summaries never delegate, even if
+    /// `experiments.subagent_orchestrator` is set.
+    #[must_use]
+    pub const fn resolve(
+        purpose: TurnPurpose,
+        experiments: crate::experiments::AgentExperiments,
+    ) -> Self {
+        match purpose {
+            TurnPurpose::Subagent => Self::Subagent,
+            TurnPurpose::Conversation if experiments.subagent_orchestrator => Self::Delegating,
+            TurnPurpose::Conversation | TurnPurpose::Summary => Self::Agent,
+        }
+    }
+}
+
+/// Whether a model call answers the user, works a delegated subagent task, or
+/// condenses the conversation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TurnPurpose {
-    /// A turn of the conversation, with the agent's tools.
+    /// A turn of the conversation, with the agent's tools (or subagent tools
+    /// when `experiments.subagent_orchestrator` is enabled).
     Conversation,
+    /// A child subagent turn, with the full workspace toolset and no human
+    /// elicitation or further delegation.
+    Subagent,
     /// A call that condenses the conversation for its continuation - its
     /// summary, or an image read for it. No tools, no memory, no opening
     /// line, and `instructions` as its whole system prompt.
     Summary,
+}
+
+impl TurnPurpose {
+    /// Whether this turn answers a prompt with tools (top-level or subagent),
+    /// as opposed to summarizing history.
+    #[must_use]
+    pub const fn is_conversation(self) -> bool {
+        matches!(self, Self::Conversation | Self::Subagent)
+    }
 }
 
 /// How the session's reader receives a reply.

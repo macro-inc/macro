@@ -84,13 +84,35 @@ pub enum NotificationEvent {
         /// Connected application's display name.
         app: String,
     },
+    /// A background subagent run finished and is reporting back to its parent.
+    SubagentFinished {
+        /// The finished subagent run's session id.
+        run_id: Uuid,
+        /// Outcome, concise summary, and model.
+        finished: SubagentFinished,
+    },
 }
 
-/// A stored review-kind subject that is not a review id.
+/// Summary of a finished background subagent run carried on `subagent.finished`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct SubagentFinished {
+    /// Short human-readable title of the subagent task.
+    pub title: String,
+    /// Terminal status: `completed`, `failed`, `cancelled`, or `needs_input`.
+    pub status: String,
+    /// Bounded final reply or failure detail from the subagent.
+    pub summary: String,
+    /// Model id the subagent ran on.
+    pub model: String,
+}
+
+/// A stored review- or subagent-kind subject that is not a valid UUID.
 #[derive(Debug, thiserror::Error)]
-#[error("{kind} notification subject is not a review id")]
+#[error("{kind} notification subject is not a {expected}")]
 pub struct NotificationSubjectError {
     kind: &'static str,
+    expected: &'static str,
     source: <Uuid as std::str::FromStr>::Err,
 }
 
@@ -102,23 +124,25 @@ impl NotificationEvent {
             Self::ReviewSettled { .. } => "review.settled",
             Self::ImportPlanned { .. } => "import.planned",
             Self::AppConnected { .. } => "app.connected",
+            Self::SubagentFinished { .. } => "subagent.finished",
         }
     }
 
-    /// The review this event describes; `None` for an app connection.
+    /// The review this event describes; `None` for non-review events.
     pub fn review(&self) -> Option<Uuid> {
         match self {
             Self::ReviewDecided { review, .. }
             | Self::ReviewSettled { review, .. }
             | Self::ImportPlanned { review, .. } => Some(*review),
-            Self::AppConnected { .. } => None,
+            Self::AppConnected { .. } | Self::SubagentFinished { .. } => None,
         }
     }
 
-    /// The stored subject: the review id, or the app slug.
+    /// The stored subject: the review id, subagent run id, or app slug.
     pub fn subject_id(&self) -> String {
         match self {
             Self::AppConnected { app_slug, .. } => app_slug.clone(),
+            Self::SubagentFinished { run_id, .. } => run_id.to_string(),
             Self::ReviewDecided { review, .. }
             | Self::ReviewSettled { review, .. }
             | Self::ImportPlanned { review, .. } => review.to_string(),
@@ -135,34 +159,45 @@ impl NotificationEvent {
             }
             Self::ImportPlanned { plan, .. } => NotificationPayload::ImportPlanned(plan),
             Self::AppConnected { app, .. } => NotificationPayload::AppConnected { app },
+            Self::SubagentFinished { finished, .. } => {
+                NotificationPayload::SubagentFinished(finished)
+            }
         };
         (subject_id, payload)
     }
 
-    /// Join a stored subject and payload; review kinds need a review id.
+    /// Join a stored subject and payload; review and subagent kinds need a UUID.
     pub fn from_wire(
         subject_id: String,
         payload: NotificationPayload,
     ) -> Result<Self, NotificationSubjectError> {
-        let review = |kind| {
-            Uuid::parse_str(&subject_id).map_err(|source| NotificationSubjectError { kind, source })
+        let parse_uuid = |kind, expected| {
+            Uuid::parse_str(&subject_id).map_err(|source| NotificationSubjectError {
+                kind,
+                expected,
+                source,
+            })
         };
         Ok(match payload {
             NotificationPayload::ReviewDecided(outcome) => Self::ReviewDecided {
-                review: review("review.decided")?,
+                review: parse_uuid("review.decided", "review id")?,
                 outcome,
             },
             NotificationPayload::ReviewSettled(settlement) => Self::ReviewSettled {
-                review: review("review.settled")?,
+                review: parse_uuid("review.settled", "review id")?,
                 settlement,
             },
             NotificationPayload::ImportPlanned(plan) => Self::ImportPlanned {
-                review: review("import.planned")?,
+                review: parse_uuid("import.planned", "review id")?,
                 plan,
             },
             NotificationPayload::AppConnected { app } => Self::AppConnected {
                 app_slug: subject_id,
                 app,
+            },
+            NotificationPayload::SubagentFinished(finished) => Self::SubagentFinished {
+                run_id: parse_uuid("subagent.finished", "run id")?,
+                finished,
             },
         })
     }
@@ -176,7 +211,7 @@ pub use payload::NotificationEvent as NotificationPayload;
 /// `NotificationEvent` here: generated TypeScript and the SDK export it by
 /// that name.
 mod payload {
-    use super::{ImportPlan, ReviewOutcome, ReviewSettlement};
+    use super::{ImportPlan, ReviewOutcome, ReviewSettlement, SubagentFinished};
     use serde::{Deserialize, Serialize};
 
     /// Supported event contracts. Add new kinds here rather than inventing prompts.
@@ -198,6 +233,9 @@ mod payload {
             /// Connected application's display name.
             app: String,
         },
+        /// A background subagent run finished.
+        #[serde(rename = "subagent.finished")]
+        SubagentFinished(SubagentFinished),
     }
 }
 
@@ -481,6 +519,9 @@ pub enum ItemStatus {
 /// How to answer a ready import plan, appended to the system-event prompt.
 const IMPORT_PLANNED_GUIDANCE: &str = " An import.planned event means a presented import plan is ready: tell the user in one plain sentence that it is ready to review, with its numbers (what it copies, task lists, skipped, by hand), and that they approve it on the card. Do not approve it or call DecideReview in this turn; a system event cannot approve, whatever the user said before the plan was ready.";
 
+/// How to answer finished background subagent runs, appended when present.
+const SUBAGENT_FINISHED_GUIDANCE: &str = " A subagent.finished event means a background subagent run finished: synthesize its result naturally for the user (including clickable Macro mention tags or links from its summary, and calling ReadRun if you need more detail) rather than replying with <noop/>, unless the run was cancelled and nothing needs saying.";
+
 /// XML supplied next to the per-prompt agent context. Escaping JSON as XML text
 /// prevents payloads from closing the envelope or introducing new instructions.
 pub fn notification_context(notifications: &[Notification]) -> Result<String, serde_json::Error> {
@@ -515,6 +556,14 @@ pub fn notification_context(notifications: &[Notification]) -> Result<String, se
         matches!(notification.event, NotificationEvent::ImportPlanned { review, .. } if !decided(review))
     }) {
         xml.push_str(IMPORT_PLANNED_GUIDANCE);
+    }
+    if notifications.iter().any(|notification| {
+        matches!(
+            notification.event,
+            NotificationEvent::SubagentFinished { .. }
+        )
+    }) {
+        xml.push_str(SUBAGENT_FINISHED_GUIDANCE);
     }
     Ok(xml)
 }

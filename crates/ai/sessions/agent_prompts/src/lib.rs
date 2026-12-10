@@ -14,6 +14,7 @@ pub mod code_mode;
 pub mod coding_agents;
 pub mod databases;
 pub mod deferred_tools;
+pub mod delegating;
 pub mod do_not;
 pub mod math;
 pub mod mcp_item_links;
@@ -74,6 +75,16 @@ pub static CODE_MODE_SESSION_TOOL_USE_PROMPT: ComposedPrompt = SESSION_BASE_PROM
     .compose(&user_tools::CODE_MODE_SESSION_PROMPT)
     .compose(&skills::PROMPT);
 
+/// A delegating agent session's whole standing prompt: [`delegating`] on
+/// [`SESSION_BASE_PROMPT`]. No tool-use sections: its only tools describe
+/// themselves.
+pub static DELEGATING_SESSION_PROMPT: ComposedPrompt = delegating::PROMPT
+    .compose(&math::PROMPT)
+    .compose(&citations::PROMPT)
+    .compose(&mentions::PROMPT)
+    .compose(&do_not::PROMPT)
+    .compose(&about_macro::PROMPT);
+
 /// Database question instructions for hosts that only discover and read data.
 pub static DATABASE_READ_ONLY_TOOL_USE_PROMPT: ComposedPrompt =
     BASE_PROMPT.compose(&databases::READ_ONLY_PROMPT);
@@ -112,6 +123,15 @@ pub fn mcp_instructions(base_url: &str) -> String {
         "{}\n{MCP_STATIC_INSTRUCTIONS}",
         mcp_item_links::render(base_url)
     )
+}
+
+/// Compose runtime sections in their supplied order without retaining their data.
+pub fn compose(sections: &[&dyn std::fmt::Display]) -> String {
+    sections
+        .iter()
+        .map(ToString::to_string)
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 #[cfg(test)]
@@ -355,13 +375,4 @@ mod tests {
         assert!(in_app.contains("non-Markdown documents"));
         assert!(in_app.contains("apply to your own conversational replies only"));
     }
-}
-
-/// Compose runtime sections in their supplied order without retaining their data.
-pub fn compose(sections: &[&dyn std::fmt::Display]) -> String {
-    sections
-        .iter()
-        .map(ToString::to_string)
-        .collect::<Vec<_>>()
-        .join("\n")
 }

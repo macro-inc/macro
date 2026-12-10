@@ -52,6 +52,32 @@ const SELF_RENDERING_TOOLS: ReadonlySet<string> = new Set([
 ]);
 
 /**
+ * Whether a `Delegate` tool call is an active/background run that deserves its
+ * own elevated card outside collapsed tool groups. Quick passive runs stay
+ * tucked inside groups so normal lookups feel effortless and quiet.
+ */
+function isActiveDelegate(part: MessagePart): boolean {
+  if (part.kind !== 'tool_use' || part.detail.kind !== 'macro') return false;
+  const name = part.name.kind === 'mcp' ? part.name.tool : part.name.name;
+  if (name !== 'Delegate') return false;
+  const input = part.detail.input;
+  if (
+    input &&
+    typeof input === 'object' &&
+    'mode' in input &&
+    (input as { mode?: unknown }).mode === 'active'
+  ) {
+    return true;
+  }
+  const output = part.detail.output;
+  if (output && typeof output === 'object') {
+    const out = output as { mode?: unknown; status?: unknown };
+    if (out.mode === 'active' || out.status === 'running') return true;
+  }
+  return false;
+}
+
+/**
  * Whether a part is a tool call that renders its own view (see
  * {@link SELF_RENDERING_TOOLS}). Only Macro's own tools do: the fold names
  * them, and the chat component library is what renders them.
@@ -59,6 +85,7 @@ const SELF_RENDERING_TOOLS: ReadonlySet<string> = new Set([
 export function rendersOwnView(part: MessagePart | undefined): boolean {
   if (part?.kind !== 'tool_use') return false;
   if (presentedReviewId(part) || part.detail.kind === 'view') return true;
+  if (isActiveDelegate(part)) return true;
   const macroTool =
     part.detail.kind === 'macro' ||
     (part.detail.kind === 'other' &&

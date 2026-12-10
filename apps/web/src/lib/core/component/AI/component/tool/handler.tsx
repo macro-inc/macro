@@ -105,6 +105,13 @@ import { createProjectHandler } from './CreateProject';
 import { createSkillHandler } from './CreateSkill';
 import { createTagHandler } from './CreateTag';
 import { lazyDatabaseToolHandlers } from './DatabaseToolHandlers';
+import {
+  delegateHandler,
+  messageRunHandler,
+  readRunHandler,
+  searchRunsHandler,
+  stopRunHandler,
+} from './Delegate';
 import { deleteTagHandler } from './DeleteTag';
 import { readDesignHandler } from './Design';
 import {
@@ -390,6 +397,11 @@ const toolHandlers: ToolHandlerMap<RenderContext> = {
   SetEntityProperty: setEntityPropertyHandler,
   BulkSetEntityPropertyOptions: bulkSetEntityPropertyOptionsHandler,
   Subagent: subagentHandler,
+  Delegate: delegateHandler,
+  StopRun: stopRunHandler,
+  MessageRun: messageRunHandler,
+  SearchRuns: searchRunsHandler,
+  ReadRun: readRunHandler,
   TextEditorCodeExecution: textEditorCodeExecutionHandler,
   UpdateThreadLabels: updateThreadLabelsHandler,
   WebFetch: webFetchHandler,

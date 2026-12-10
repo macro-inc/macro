@@ -530,3 +530,65 @@ fn notification_turn_keeps_held_reasoning_when_its_response_has_no_stop_reason()
         [MessagePart::Thought { text }] if text == "Calendar was already connected."
     ));
 }
+
+#[test]
+fn subagent_finished_notification_never_becomes_a_user_message_and_suppresses_noop() {
+    use agent_runtime_protocol_core::notification::SubagentFinished;
+
+    let mut machine = LifecycleFold::new();
+    let run_id = macro_uuid::generate_uuid_v7();
+    let action = AgentAction::notification(vec![Notification {
+        id: macro_uuid::generate_uuid_v7(),
+        created_at: "2026-12-10T00:00:00Z".into(),
+        event: NotificationEvent::SubagentFinished {
+            run_id,
+            finished: SubagentFinished {
+                title: "Audit Q3 numbers".into(),
+                status: "completed".into(),
+                summary: "Revenue grew 18%.".into(),
+                model: "google/gemini-4-hydrogen".into(),
+            },
+        },
+    }]);
+    let request = action
+        .to_runtime(&SessionId::new("s"), RequestId::Str("subagent-wake".into()))
+        .unwrap();
+    let initial = machine.push(AgentSessionLog {
+        agent_session_id: test_session(),
+        user_id: None,
+        content: Message::Notification(request),
+        logged_at: None,
+    });
+    assert!(
+        initial
+            .events
+            .iter()
+            .all(|event| matches!(event, FoldEvent::MetadataUpdated(_)))
+    );
+    assert!(machine.inner().messages().is_empty());
+    assert_eq!(machine.inner().metadata().notifications.len(), 1);
+    for frame in parse_log(
+        r#"
+{"direction":"to_server","content":{"type":"acp","jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s","update":{"sessionUpdate":"agent_thought_chunk","content":{"type":"text","text":"Already reported."}}}}}
+{"direction":"to_server","content":{"type":"acp","jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"<noop/>"}}}}}
+"#,
+    ) {
+        let result = machine.push(frame);
+        assert!(result.events.iter().all(|event| !matches!(
+            event,
+            FoldEvent::NewMessage(_) | FoldEvent::MessageUpdate(_)
+        )));
+    }
+    let closed = machine.push(
+        parse_log(r#"{"direction":"to_server","content":{"type":"acp","jsonrpc":"2.0","id":"subagent-wake","result":{"stopReason":"end_turn"}}}"#)
+            .remove(0),
+    );
+    assert!(machine.inner().messages().is_empty());
+    assert!(matches!(
+        closed.signals.as_slice(),
+        [TurnSignal::TurnEnded {
+            notification_noop: true,
+            ..
+        }]
+    ));
+}

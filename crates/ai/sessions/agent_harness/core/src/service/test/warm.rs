@@ -129,6 +129,7 @@ async fn warming_initializes_without_a_prompt_or_visible_created_event() {
     assert!(signals.lifecycle.published().is_empty());
     let claimed = service
         .open_managed_session(OpenManagedSession {
+            parent_session_id: None,
             billing: Default::default(),
             origin: trigger_context::TriggerOrigin::Unknown,
             id: Some(id),
@@ -188,6 +189,7 @@ async fn a_warm_claim_delivers_its_first_prompt_under_the_callers_id() {
     let tab = agent_session_core::model::UiClientId::from_uuid(Uuid::from_u128(0xc1));
     service
         .open_managed_session(OpenManagedSession {
+            parent_session_id: None,
             billing: Default::default(),
             origin: trigger_context::TriggerOrigin::Unknown,
             id: Some(id),
@@ -273,6 +275,7 @@ async fn a_missed_warm_claim_records_why_on_the_open_span() {
     );
     let session = service
         .open_managed_session(OpenManagedSession {
+            parent_session_id: None,
             billing: Default::default(),
             origin: trigger_context::TriggerOrigin::Unknown,
             id: Some(AgentSessionId::new()),
@@ -328,6 +331,7 @@ async fn an_open_without_a_client_id_records_that_no_warm_id_was_sent() {
     );
     let session = service
         .open_managed_session(OpenManagedSession {
+            parent_session_id: None,
             billing: Default::default(),
             origin: trigger_context::TriggerOrigin::Unknown,
             id: None,
@@ -412,6 +416,7 @@ async fn a_routine_run_opens_its_own_session_instead_of_claiming_a_warm_one() {
     );
     let session = service
         .open_managed_session(OpenManagedSession {
+            parent_session_id: None,
             billing: Default::default(),
             origin: trigger_context::TriggerOrigin::Unknown,
             id: Some(AgentSessionId::new()),
@@ -450,6 +455,7 @@ async fn a_session_asked_for_out_of_sight_is_hidden_and_notifies_nobody() {
     let ((service, repo, _containers, _, _), turns) =
         harness_with_signals(PromptContextMock::default(), PromptComposerMock::default());
     let open = |visibility| OpenManagedSession {
+        parent_session_id: None,
         billing: Default::default(),
         origin: trigger_context::TriggerOrigin::Requested { by: sender() },
         id: Some(AgentSessionId::new()),

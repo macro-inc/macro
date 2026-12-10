@@ -31,6 +31,28 @@ pub trait RoutineSessions: Send + Sync + 'static {
         command: PromptRoutineSession,
     ) -> impl Future<Output = Result<RoutinePromptAccepted, RoutineSessionError>> + Send;
 
+    /// Submit the first prompt with an optional `reasoning_effort` (`"low"`,
+    /// `"medium"`, `"high"`) configured on the session right before the prompt
+    /// runs. Defaults to [`Self::prompt`] when not overridden.
+    fn prompt_with_reasoning_effort(
+        &self,
+        command: PromptRoutineSession,
+        reasoning_effort: Option<String>,
+    ) -> impl Future<Output = Result<RoutinePromptAccepted, RoutineSessionError>> + Send {
+        let _ = reasoning_effort;
+        self.prompt(command)
+    }
+
+    /// Submit a follow-up prompt to an existing session (e.g., `MessageRun` on a
+    /// subagent child session) without rejecting already-prompted sessions.
+    fn follow_up(
+        &self,
+        command: PromptRoutineSession,
+    ) -> impl Future<Output = Result<RoutinePromptAccepted, RoutineSessionError>> + Send {
+        let _ = command;
+        async { Err(RoutineSessionError::OperationFailed) }
+    }
+
     /// Read the initial action's progress, never the session's latest turn alone.
     fn status(
         &self,
@@ -85,6 +107,21 @@ impl<T: RoutineSessions> RoutineSessions for std::sync::Arc<T> {
         command: PromptRoutineSession,
     ) -> impl Future<Output = Result<RoutinePromptAccepted, RoutineSessionError>> + Send {
         (**self).prompt(command)
+    }
+
+    fn prompt_with_reasoning_effort(
+        &self,
+        command: PromptRoutineSession,
+        reasoning_effort: Option<String>,
+    ) -> impl Future<Output = Result<RoutinePromptAccepted, RoutineSessionError>> + Send {
+        (**self).prompt_with_reasoning_effort(command, reasoning_effort)
+    }
+
+    fn follow_up(
+        &self,
+        command: PromptRoutineSession,
+    ) -> impl Future<Output = Result<RoutinePromptAccepted, RoutineSessionError>> + Send {
+        (**self).follow_up(command)
     }
 
     fn status(

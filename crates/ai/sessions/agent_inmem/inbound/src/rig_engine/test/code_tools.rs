@@ -83,7 +83,8 @@ fn request(mcp_tools: Option<RemoteMcpToolSet>) -> TurnRequest {
 
 #[tokio::test]
 async fn conversation_turns_need_every_code_tool_and_never_fall_back() {
-    assert!(code_tools_listed(&request(None)).is_err());
+    let off = agent_inmem_core::experiments::AgentExperiments::default();
+    assert!(code_tools_listed(&request(None), off).is_err());
     for names in [
         vec![],
         vec!["ExecuteCode"],
@@ -92,24 +93,25 @@ async fn conversation_turns_need_every_code_tool_and_never_fall_back() {
     ] {
         let (server, tools) = remote(&names).await;
         assert!(
-            code_tools_listed(&request(Some(tools))).is_err(),
+            code_tools_listed(&request(Some(tools)), off).is_err(),
             "{names:?}"
         );
         server.cancel().await.unwrap();
     }
     let (server, tools) = remote(&["ExecuteCode", "DescribeCodeTools", "ReadCodeDocs"]).await;
-    assert!(code_tools_listed(&request(Some(tools))).is_ok());
+    assert!(code_tools_listed(&request(Some(tools)), off).is_ok());
     server.cancel().await.unwrap();
 }
 
 #[tokio::test]
 async fn summaries_and_other_owners_need_no_code_tools() {
+    let off = agent_inmem_core::experiments::AgentExperiments::default();
     let mut summary = request(None);
     summary.purpose = TurnPurpose::Summary;
-    assert!(code_tools_listed(&summary).is_ok());
+    assert!(code_tools_listed(&summary, off).is_ok());
     let mut team = request(None);
     team.owner = Owner::Team(uuid::Uuid::now_v7());
-    assert!(code_tools_listed(&team).is_ok());
+    assert!(code_tools_listed(&team, off).is_ok());
 }
 
 /// An unseen turn advertises code mode's three tools and nothing else the
@@ -179,6 +181,12 @@ async fn code_tools_from_a_lookalike_server_are_not_listed() {
         &["ExecuteCode", "DescribeCodeTools", "ReadCodeDocs"],
     )
     .await;
-    assert!(code_tools_listed(&request(Some(tools))).is_err());
+    assert!(
+        code_tools_listed(
+            &request(Some(tools)),
+            agent_inmem_core::experiments::AgentExperiments::default(),
+        )
+        .is_err()
+    );
     drop(server);
 }

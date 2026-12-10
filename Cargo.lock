@@ -1556,6 +1556,7 @@ dependencies = [
  "agent_loop",
  "agent_prompts",
  "agent_session_core",
+ "agent_session_inbound",
  "agent_tools",
  "ai_toolset",
  "ai_usage_core",

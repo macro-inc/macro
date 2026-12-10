@@ -1,0 +1,1174 @@
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use agent_fold_core::model::{
+    ActivityRow, ActivityStatus, Author, FoldedMessage, MessagePart, ProjectedSegment, Segment,
+    SegmentKind, StopReason, ToolDetail, ToolName, ToolStatus, ToolUseId, TurnId, TurnPhase,
+    TurnSignal,
+};
+use agent_runtime_protocol_core::action::AgentActionId;
+use agent_runtime_protocol_core::notification::NotificationEvent;
+use macro_user_id::user_id::MacroUserIdStr;
+use tokio_util::sync::CancellationToken;
+
+use super::{
+    ChildRun, DelegateCommand, RunEnd, SubagentArtifact, SubagentMode, SubagentModels,
+    SubagentRunRepo, SubagentRunService, SubagentRunStatus, SubagentRuns, SubagentTier,
+    SubagentTurnWatch, extract_artifacts, format_read_transcript, sanitize_title, terms,
+};
+use crate::model::{AgentSessionId, StoredAgentSessionLog};
+use crate::notifications::{
+    NotificationBatch, NotificationFuture, NotificationOutcome, NotificationService,
+    NotificationStore, PendingNotification,
+};
+use crate::ports::SessionTurnObserver;
+use crate::routines::{
+    PrepareRoutineSession, PreparedRoutineSession, PromptRoutineSession, RoutineActionStatus,
+    RoutinePendingReason, RoutinePromptAccepted, RoutineSessionAction, RoutineSessionError,
+    RoutineSessions, ValidateRoutineSession, ValidatedRoutineSession,
+};
+
+#[derive(Default)]
+struct FakeSessions {
+    prepared: Mutex<Vec<PrepareRoutineSession>>,
+    prompted: Mutex<Vec<PromptRoutineSession>>,
+    prompted_efforts: Mutex<Vec<Option<String>>>,
+    followed_up: Mutex<Vec<PromptRoutineSession>>,
+    cancelled: Mutex<Vec<RoutineSessionAction>>,
+}
+
+impl RoutineSessions for FakeSessions {
+    async fn validate(
+        &self,
+        _command: ValidateRoutineSession,
+    ) -> Result<ValidatedRoutineSession, RoutineSessionError> {
+        Ok(ValidatedRoutineSession { managed: true })
+    }
+
+    async fn prepare(
+        &self,
+        command: PrepareRoutineSession,
+    ) -> Result<PreparedRoutineSession, RoutineSessionError> {
+        let session_id = command.session_id;
+        self.prepared.lock().unwrap().push(command);
+        Ok(PreparedRoutineSession { session_id })
+    }
+
+    async fn prompt(
+        &self,
+        command: PromptRoutineSession,
+    ) -> Result<RoutinePromptAccepted, RoutineSessionError> {
+        self.prompt_with_reasoning_effort(command, None).await
+    }
+
+    async fn prompt_with_reasoning_effort(
+        &self,
+        command: PromptRoutineSession,
+        reasoning_effort: Option<String>,
+    ) -> Result<RoutinePromptAccepted, RoutineSessionError> {
+        let action_id = command.action.action_id;
+        self.prompted.lock().unwrap().push(command);
+        self.prompted_efforts.lock().unwrap().push(reasoning_effort);
+        Ok(RoutinePromptAccepted {
+            action_id,
+            queued: false,
+        })
+    }
+
+    async fn follow_up(
+        &self,
+        command: PromptRoutineSession,
+    ) -> Result<RoutinePromptAccepted, RoutineSessionError> {
+        let action_id = command.action.action_id;
+        self.followed_up.lock().unwrap().push(command);
+        Ok(RoutinePromptAccepted {
+            action_id,
+            queued: false,
+        })
+    }
+
+    async fn status(
+        &self,
+        _command: RoutineSessionAction,
+    ) -> Result<RoutineActionStatus, RoutineSessionError> {
+        Ok(RoutineActionStatus::Pending(RoutinePendingReason::Running))
+    }
+
+    async fn cancel(&self, command: RoutineSessionAction) -> Result<(), RoutineSessionError> {
+        self.cancelled.lock().unwrap().push(command);
+        Ok(())
+    }
+}
+
+#[derive(Default)]
+struct FakeRepo {
+    parent_owners: Mutex<HashMap<AgentSessionId, Option<MacroUserIdStr<'static>>>>,
+    fail_parent_lookup: Mutex<bool>,
+    names: Mutex<HashMap<AgentSessionId, String>>,
+}
+
+impl SubagentRunRepo for FakeRepo {
+    async fn parent_owner(
+        &self,
+        parent: AgentSessionId,
+    ) -> Result<Option<MacroUserIdStr<'static>>, rootcause::Report> {
+        if *self.fail_parent_lookup.lock().unwrap() {
+            return Err(rootcause::report!("db unavailable").into_dynamic());
+        }
+        let owners = self.parent_owners.lock().unwrap();
+        match owners.get(&parent) {
+            Some(explicit) => Ok(explicit.clone()),
+            None => Ok(Some(test_owner())),
+        }
+    }
+
+    async fn children(
+        &self,
+        _owner: &MacroUserIdStr<'static>,
+        _parent: AgentSessionId,
+    ) -> Result<Vec<ChildRun>, rootcause::Report> {
+        Ok(Vec::new())
+    }
+
+    async fn log(
+        &self,
+        _run: AgentSessionId,
+    ) -> Result<Vec<StoredAgentSessionLog>, rootcause::Report> {
+        Ok(Vec::new())
+    }
+
+    async fn set_name(&self, run: AgentSessionId, name: &str) -> Result<(), rootcause::Report> {
+        self.names.lock().unwrap().insert(run, name.to_owned());
+        Ok(())
+    }
+
+    async fn name(&self, run: AgentSessionId) -> Result<Option<String>, rootcause::Report> {
+        Ok(self.names.lock().unwrap().get(&run).cloned())
+    }
+}
+
+#[derive(Default)]
+struct RecordingNotifications {
+    enqueued: Mutex<Vec<PendingNotification>>,
+    notify: tokio::sync::Notify,
+}
+
+impl NotificationStore for RecordingNotifications {
+    fn pending_sessions(
+        &self,
+        _after: Option<AgentSessionId>,
+    ) -> NotificationFuture<'_, Vec<AgentSessionId>> {
+        Box::pin(async { Ok(Vec::new()) })
+    }
+
+    fn claim(
+        &self,
+        _session: AgentSessionId,
+        _real_prompt: bool,
+    ) -> NotificationFuture<'_, Option<NotificationBatch>> {
+        Box::pin(async { Ok(None) })
+    }
+
+    fn bind_action(
+        &self,
+        _lease: macro_uuid::Uuid,
+        _action: AgentActionId,
+    ) -> NotificationFuture<'_, ()> {
+        Box::pin(async { Ok(()) })
+    }
+
+    fn defer_until_prompt(&self, _lease: macro_uuid::Uuid) -> NotificationFuture<'_, ()> {
+        Box::pin(async { Ok(()) })
+    }
+
+    fn renew(&self, _lease: macro_uuid::Uuid) -> NotificationFuture<'_, ()> {
+        Box::pin(async { Ok(()) })
+    }
+
+    fn complete(
+        &self,
+        _lease: macro_uuid::Uuid,
+        _outcome: NotificationOutcome,
+    ) -> NotificationFuture<'_, ()> {
+        Box::pin(async { Ok(()) })
+    }
+
+    fn release(&self, _lease: macro_uuid::Uuid) -> NotificationFuture<'_, ()> {
+        Box::pin(async { Ok(()) })
+    }
+
+    fn enqueue(&self, notification: PendingNotification) -> NotificationFuture<'_, ()> {
+        Box::pin(async move {
+            self.enqueued.lock().unwrap().push(notification);
+            self.notify.notify_waiters();
+            Ok(())
+        })
+    }
+}
+
+fn test_owner() -> MacroUserIdStr<'static> {
+    MacroUserIdStr::parse_from_str("macro|owner@example.com").unwrap()
+}
+
+fn test_models() -> SubagentModels {
+    SubagentModels {
+        flash: "google/gemini-4-hydrogen".to_owned(),
+        hydrogen: "google/gemini-4-hydrogen".to_owned(),
+        neon: "google/gemini-4-neon".to_owned(),
+        smart: "anthropic/claude-opus-5-5".to_owned(),
+    }
+}
+
+#[tokio::test]
+async fn every_subagent_tier_routes_to_exact_model_and_reasoning_effort() {
+    let watch = Arc::new(SubagentTurnWatch::default());
+    let service = SubagentRunService::new(
+        FakeSessions::default(),
+        FakeRepo::default(),
+        Arc::clone(&watch),
+        test_models(),
+        bot_id::MACRO_NEW_BOT_ID,
+    );
+
+    let cases: &[(Option<SubagentTier>, &str, Option<&str>)] = &[
+        (None, "google/gemini-4-hydrogen", Some("low")),
+        (
+            Some(SubagentTier::Flash),
+            "google/gemini-4-hydrogen",
+            Some("low"),
+        ),
+        (
+            Some(SubagentTier::Hydrogen),
+            "google/gemini-4-hydrogen",
+            Some("low"),
+        ),
+        (
+            Some(SubagentTier::NeonLow),
+            "google/gemini-4-neon",
+            Some("low"),
+        ),
+        (
+            Some(SubagentTier::NeonMedium),
+            "google/gemini-4-neon",
+            Some("medium"),
+        ),
+        (
+            Some(SubagentTier::NeonHigh),
+            "google/gemini-4-neon",
+            Some("high"),
+        ),
+        (Some(SubagentTier::Smart), "anthropic/claude-opus-5-5", None),
+    ];
+
+    let parent = AgentSessionId::new();
+    for (idx, (tier, expected_model, expected_effort)) in cases.iter().enumerate() {
+        let run = service
+            .delegate(DelegateCommand {
+                owner: test_owner(),
+                parent,
+                title: format!("Tier check {idx}"),
+                task: "Verify tier routing".to_owned(),
+                mode: SubagentMode::Active,
+                tier: *tier,
+                cancel: CancellationToken::new(),
+            })
+            .await
+            .expect("delegate should succeed");
+        assert_eq!(run.model, *expected_model, "tier {tier:?}");
+        assert_eq!(
+            run.reasoning_effort.as_deref(),
+            *expected_effort,
+            "tier {tier:?}"
+        );
+    }
+
+    let prepared = service.sessions.prepared.lock().unwrap();
+    let efforts = service.sessions.prompted_efforts.lock().unwrap();
+    assert_eq!(prepared.len(), cases.len());
+    assert_eq!(efforts.len(), cases.len());
+    for (idx, (_, expected_model, expected_effort)) in cases.iter().enumerate() {
+        assert_eq!(
+            prepared[idx].selection.model.as_deref(),
+            Some(*expected_model)
+        );
+        assert_eq!(efforts[idx].as_deref(), *expected_effort);
+    }
+}
+
+#[test]
+fn read_transcript_puts_final_reply_first_even_with_huge_tool_stdout() {
+    let huge_stdout = "x".repeat(30_000);
+    let final_answer = "Final crisp summary: revenue grew 18% YoY.";
+    let messages = vec![FoldedMessage {
+        id: TurnId(0),
+        author: Author::Agent,
+        request_id: None,
+        parts: non_empty::NonEmpty::new(vec![
+            MessagePart::ToolUse {
+                id: ToolUseId("t1".into()),
+                name: ToolName::Mcp {
+                    server: "macro_internal".into(),
+                    tool: "ExecuteCode".into(),
+                },
+                status: ToolStatus::Completed,
+                detail: ToolDetail::Macro {
+                    input: serde_json::json!({"source": "console.log('hi')"}),
+                    output: Some(serde_json::json!({"stdout": huge_stdout})),
+                    error: None,
+                },
+            },
+            MessagePart::Text {
+                text: final_answer.to_owned(),
+            },
+        ])
+        .unwrap(),
+        stop: Some(StopReason::EndTurn),
+        pending: false,
+        posted_at: None,
+    }];
+
+    let (transcript, truncated) = format_read_transcript(&messages);
+    assert!(truncated);
+    assert!(
+        transcript.starts_with(&format!("## Final reply\n{final_answer}")),
+        "ReadRun must put the complete final reply first, got prefix: {}",
+        &transcript[..transcript.len().min(120)]
+    );
+}
+
+#[test]
+fn extract_artifacts_ignores_read_only_execute_code_stdout_mentions() {
+    let messages = vec![FoldedMessage {
+        id: TurnId(0),
+        author: Author::Agent,
+        request_id: None,
+        parts: non_empty::NonEmpty::new(vec![
+            MessagePart::ToolUse {
+                id: ToolUseId("t1".into()),
+                name: ToolName::Mcp {
+                    server: "macro_internal".into(),
+                    tool: "ExecuteCode".into(),
+                },
+                status: ToolStatus::Completed,
+                detail: ToolDetail::Macro {
+                    input: serde_json::json!({"source": "listEverything()"}),
+                    output: Some(serde_json::json!({
+                        "stdout": "<m-document-mention>{\"documentId\":\"read-only-1\",\"documentName\":\"Noise\",\"blockName\":\"email\"}</m-document-mention>"
+                    })),
+                    error: None,
+                },
+            },
+            MessagePart::ToolUse {
+                id: ToolUseId("t2".into()),
+                name: ToolName::native("CreateDocument"),
+                status: ToolStatus::Completed,
+                detail: ToolDetail::Macro {
+                    input: serde_json::json!({"title": "Created Brief"}),
+                    output: Some(serde_json::json!({"documentId": "doc-created-1", "title": "Created Brief"})),
+                    error: None,
+                },
+            },
+            MessagePart::Text {
+                text: "Created <m-document-mention>{\"documentId\":\"doc-created-1\",\"documentName\":\"Created Brief\",\"blockName\":\"md\"}</m-document-mention>.".to_owned(),
+            },
+        ])
+        .unwrap(),
+        stop: Some(StopReason::EndTurn),
+        pending: false,
+        posted_at: None,
+    }];
+
+    let artifacts = extract_artifacts(&messages);
+    assert_eq!(
+        artifacts,
+        vec![SubagentArtifact {
+            kind: "md".to_owned(),
+            id: "doc-created-1".to_owned(),
+            title: Some("Created Brief".to_owned()),
+        }]
+    );
+}
+
+#[tokio::test]
+async fn a_watch_hears_only_its_own_turn_end() {
+    let watch = Arc::new(SubagentTurnWatch::default());
+    let session = AgentSessionId::new();
+    let action = AgentActionId::mint();
+    let mut run = watch.watch(session, action);
+
+    watch.signal(
+        session,
+        TurnSignal::TurnEnded {
+            notification_noop: false,
+            turn: TurnId(0),
+            action_id: Some(AgentActionId::mint()),
+            stop: StopReason::EndTurn,
+            last_text: Some("someone else's turn".to_owned()),
+        },
+    );
+    watch.signal(
+        session,
+        TurnSignal::TurnEnded {
+            notification_noop: false,
+            turn: TurnId(1),
+            action_id: Some(action),
+            stop: StopReason::EndTurn,
+            last_text: Some("Found 3 open tasks.".to_owned()),
+        },
+    );
+
+    assert_eq!(
+        run.ended().await,
+        RunEnd::Ended {
+            stop: StopReason::EndTurn,
+            last_text: Some("Found 3 open tasks.".to_owned()),
+        }
+    );
+}
+
+#[tokio::test]
+async fn a_stopped_session_ends_its_watch() {
+    let watch = Arc::new(SubagentTurnWatch::default());
+    let session = AgentSessionId::new();
+    let mut run = watch.watch(session, AgentActionId::mint());
+
+    watch.session_stopped(
+        session,
+        crate::session::StopReason::InitializationNotPersisted,
+    );
+
+    assert_eq!(run.ended().await, RunEnd::Stopped);
+}
+
+#[test]
+fn a_dropped_watch_unregisters() {
+    let watch = Arc::new(SubagentTurnWatch::default());
+    let session = AgentSessionId::new();
+    drop(watch.watch(session, AgentActionId::mint()));
+
+    assert!(watch.waiting.is_empty());
+}
+
+#[test]
+fn query_terms_are_distinct_lowercase_words() {
+    assert_eq!(
+        terms("Q4 budget, budget review: a"),
+        vec!["budget".to_owned(), "q4".to_owned(), "review".to_owned()]
+    );
+}
+
+#[test]
+fn sanitize_title_trims_and_breaks_cleanly() {
+    assert_eq!(
+        sanitize_title("  Draft   Q3 roadmap \n extra", "ignored"),
+        "Draft Q3 roadmap"
+    );
+    let long = sanitize_title(
+        "",
+        "You are seeding the user's Macro workspace with realistic FAKE business data for a fictional paper company.",
+    );
+    assert!(long.ends_with('…'));
+    assert!(long.chars().count() <= 61);
+    assert!(!long.ends_with("fa…"));
+}
+
+#[tokio::test]
+async fn active_delegation_returns_immediately_survives_parent_cancel_and_notifies() {
+    let sessions = FakeSessions::default();
+    let repo = FakeRepo::default();
+    let watch = Arc::new(SubagentTurnWatch::default());
+    let store = Arc::new(RecordingNotifications::default());
+    let service = SubagentRunService::new(
+        sessions,
+        repo,
+        Arc::clone(&watch),
+        test_models(),
+        bot_id::MACRO_NEW_BOT_ID,
+    )
+    .with_notifications(Arc::new(NotificationService(store.clone())));
+
+    let parent = AgentSessionId::new();
+    let cancel = CancellationToken::new();
+    let run = service
+        .delegate(DelegateCommand {
+            owner: test_owner(),
+            parent,
+            title: "Draft Q3 summary".to_owned(),
+            task: "Write the Q3 summary doc.".to_owned(),
+            mode: SubagentMode::Active,
+            tier: None,
+            cancel: cancel.clone(),
+        })
+        .await
+        .unwrap();
+
+    assert_eq!(run.status, SubagentRunStatus::Running);
+    assert_eq!(run.mode, SubagentMode::Active);
+    assert_eq!(run.title, "Draft Q3 summary");
+
+    let run_id = AgentSessionId::new_from_uuid(run.run_id);
+    assert_eq!(
+        service.repo.name(run_id).await.unwrap().as_deref(),
+        Some("Draft Q3 summary")
+    );
+
+    // Cancelling the parent's current turn must NOT cancel a detached active run.
+    cancel.cancel();
+    assert!(service.sessions.cancelled.lock().unwrap().is_empty());
+
+    // Live tool progress updates appear in list().
+    let action_id = service.sessions.prompted.lock().unwrap()[0]
+        .action
+        .action_id;
+    watch.signal(
+        run_id,
+        TurnSignal::Progressed {
+            turn: TurnId(0),
+            action_id: Some(action_id),
+            phase: Some(TurnPhase::Working),
+            segments: vec![ProjectedSegment {
+                segment: Segment {
+                    index: 0,
+                    kind: SegmentKind::Activity,
+                    start: 0,
+                    end: 1,
+                    sealed: false,
+                    rows: vec![ActivityRow {
+                        id: "tool-1".into(),
+                        label: "Searching documents".into(),
+                        detail: Some("Q3 revenue".into()),
+                        status: ActivityStatus::Running,
+                        card: None,
+                    }],
+                },
+                text: None,
+            }],
+        },
+    );
+    let listed = service.list(&test_owner(), parent).await.unwrap();
+    assert_eq!(listed.len(), 1);
+    assert_eq!(listed[0].tool_count, 1);
+    assert_eq!(
+        listed[0].current_tool.as_deref(),
+        Some("Searching documents · Q3 revenue")
+    );
+    assert_eq!(
+        listed[0].recent_steps,
+        vec!["Searching documents · Q3 revenue".to_owned()]
+    );
+
+    // Complete the child turn and verify NotificationEvent::SubagentFinished is enqueued.
+    let notified = store.notify.notified();
+    watch.signal(
+        run_id,
+        TurnSignal::TurnEnded {
+            notification_noop: false,
+            turn: TurnId(0),
+            action_id: Some(action_id),
+            stop: StopReason::EndTurn,
+            last_text: Some("Created Q3 summary doc.".to_owned()),
+        },
+    );
+    notified.await;
+
+    let events = store.enqueued.lock().unwrap();
+    assert_eq!(events.len(), 1);
+    assert_eq!(events[0].session_id, parent);
+    assert!(events[0].wake);
+    assert!(matches!(
+        &events[0].notification.event,
+        NotificationEvent::SubagentFinished { run_id: id, finished }
+            if *id == run.run_id
+                && finished.title == "Draft Q3 summary"
+                && finished.status == "completed"
+                && finished.summary == "Created Q3 summary doc."
+    ));
+}
+
+#[tokio::test]
+async fn passive_delegation_auto_promotes_to_active_after_beat() {
+    let watch = Arc::new(SubagentTurnWatch::default());
+    let store = Arc::new(RecordingNotifications::default());
+    let service = SubagentRunService::new(
+        FakeSessions::default(),
+        FakeRepo::default(),
+        Arc::clone(&watch),
+        test_models(),
+        bot_id::MACRO_NEW_BOT_ID,
+    )
+    .with_notifications(Arc::new(NotificationService(store.clone())))
+    .with_passive_inline_beat(Duration::from_millis(25));
+
+    let parent = AgentSessionId::new();
+    let run = service
+        .delegate(DelegateCommand {
+            owner: test_owner(),
+            parent,
+            title: "Check open tasks".to_owned(),
+            task: "List all open tasks.".to_owned(),
+            mode: SubagentMode::Passive,
+            tier: None,
+            cancel: CancellationToken::new(),
+        })
+        .await
+        .unwrap();
+
+    assert_eq!(run.status, SubagentRunStatus::Running);
+    assert_eq!(run.mode, SubagentMode::Active);
+
+    // Finishing after promotion still wakes the parent via SubagentFinished.
+    let run_id = AgentSessionId::new_from_uuid(run.run_id);
+    let action_id = service.sessions.prompted.lock().unwrap()[0]
+        .action
+        .action_id;
+    let notified = store.notify.notified();
+    watch.signal(
+        run_id,
+        TurnSignal::TurnEnded {
+            notification_noop: false,
+            turn: TurnId(0),
+            action_id: Some(action_id),
+            stop: StopReason::EndTurn,
+            last_text: Some("5 open tasks found.".to_owned()),
+        },
+    );
+    notified.await;
+    assert_eq!(store.enqueued.lock().unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn stop_suppresses_wakeup_and_message_rearms_background_run() {
+    let watch = Arc::new(SubagentTurnWatch::default());
+    let store = Arc::new(RecordingNotifications::default());
+    let service = SubagentRunService::new(
+        FakeSessions::default(),
+        FakeRepo::default(),
+        Arc::clone(&watch),
+        test_models(),
+        bot_id::MACRO_NEW_BOT_ID,
+    )
+    .with_notifications(Arc::new(NotificationService(store.clone())));
+
+    let parent = AgentSessionId::new();
+    let run = service
+        .delegate(DelegateCommand {
+            owner: test_owner(),
+            parent,
+            title: "Audit invoices".to_owned(),
+            task: "Audit Q3 invoices.".to_owned(),
+            mode: SubagentMode::Active,
+            tier: None,
+            cancel: CancellationToken::new(),
+        })
+        .await
+        .unwrap();
+
+    let stopped = service
+        .stop(&test_owner(), parent, run.run_id, false)
+        .await
+        .unwrap();
+    assert_eq!(stopped.status, SubagentRunStatus::Cancelled);
+    assert_eq!(service.sessions.cancelled.lock().unwrap().len(), 1);
+
+    // Send a follow-up message to the same run; it re-arms as Running.
+    let messaged = service
+        .message(
+            &test_owner(),
+            parent,
+            run.run_id,
+            "Also check Q4 invoices.".to_owned(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(messaged.status, SubagentRunStatus::Running);
+    assert_eq!(service.sessions.followed_up.lock().unwrap().len(), 1);
+
+    // Completing the follow-up turn wakes the parent.
+    let run_id = AgentSessionId::new_from_uuid(run.run_id);
+    let follow_action = service.sessions.followed_up.lock().unwrap()[0]
+        .action
+        .action_id;
+    let notified = store.notify.notified();
+    watch.signal(
+        run_id,
+        TurnSignal::TurnEnded {
+            notification_noop: false,
+            turn: TurnId(1),
+            action_id: Some(follow_action),
+            stop: StopReason::EndTurn,
+            last_text: Some("Q4 invoices look clean.".to_owned()),
+        },
+    );
+    notified.await;
+    assert_eq!(store.enqueued.lock().unwrap().len(), 1);
+}
+
+#[test]
+fn extract_artifacts_reads_tool_calls_and_native_mention_tags() {
+    let messages = vec![FoldedMessage {
+        id: TurnId(1),
+        author: Author::Agent,
+        request_id: None,
+        posted_at: None,
+        pending: false,
+        stop: Some(StopReason::EndTurn),
+        parts: non_empty::NonEmpty::new(vec![
+            MessagePart::ToolUse {
+                id: ToolUseId("t1".into()),
+                name: ToolName::native("CreateDocument"),
+                status: ToolStatus::Completed,
+                detail: ToolDetail::Macro {
+                    input: serde_json::json!({ "name": "Q4 Sales Report" }),
+                    output: Some(serde_json::json!({ "id": "doc-123" })),
+                    error: None,
+                },
+            },
+            MessagePart::Text {
+                text: r#"Created <m-document-mention>{"documentId":"folder-9","documentName":"Acme Paper Co.","blockName":"project","blockParams":{}}</m-document-mention> and <m-document-mention>{"documentId":"doc-123","documentName":"Q4 Sales Report","blockName":"md","blockParams":{}}</m-document-mention>."#.into(),
+            },
+        ])
+        .unwrap(),
+    }];
+
+    let artifacts = extract_artifacts(&messages);
+    assert_eq!(
+        artifacts,
+        vec![
+            SubagentArtifact {
+                kind: "md".into(),
+                id: "doc-123".into(),
+                title: Some("Q4 Sales Report".into()),
+            },
+            SubagentArtifact {
+                kind: "project".into(),
+                id: "folder-9".into(),
+                title: Some("Acme Paper Co.".into()),
+            },
+        ]
+    );
+}
+
+#[tokio::test]
+async fn parallel_passive_delegations_launch_immediately_without_inline_beat() {
+    let watch = Arc::new(SubagentTurnWatch::default());
+    let service = SubagentRunService::new(
+        FakeSessions::default(),
+        FakeRepo::default(),
+        Arc::clone(&watch),
+        test_models(),
+        bot_id::MACRO_NEW_BOT_ID,
+    )
+    .with_passive_inline_beat(Duration::from_secs(10));
+
+    let parent = AgentSessionId::new();
+    let started = tokio::time::Instant::now();
+    let (first, second) = tokio::join!(
+        service.delegate(DelegateCommand {
+            owner: test_owner(),
+            parent,
+            title: "Scan tasks".to_owned(),
+            task: "Summarize open tasks.".to_owned(),
+            mode: SubagentMode::Passive,
+            tier: Some(SubagentTier::Hydrogen),
+            cancel: CancellationToken::new(),
+        }),
+        service.delegate(DelegateCommand {
+            owner: test_owner(),
+            parent,
+            title: "Scan email".to_owned(),
+            task: "Summarize unread emails.".to_owned(),
+            mode: SubagentMode::Passive,
+            tier: Some(SubagentTier::Hydrogen),
+            cancel: CancellationToken::new(),
+        }),
+    );
+
+    let elapsed = started.elapsed();
+    let first = first.expect("first delegate succeeds");
+    let second = second.expect("second delegate succeeds");
+    assert_eq!(first.mode, SubagentMode::Active);
+    assert_eq!(first.status, SubagentRunStatus::Running);
+    assert_eq!(second.mode, SubagentMode::Active);
+    assert_eq!(second.status, SubagentRunStatus::Running);
+    assert!(
+        elapsed < Duration::from_secs(1),
+        "parallel passive fan-out should not wait on the 10s beat, took {elapsed:?}"
+    );
+}
+
+#[tokio::test]
+async fn sibling_completions_coalesce_within_window_into_one_batch() {
+    let watch = Arc::new(SubagentTurnWatch::default());
+    let store = Arc::new(RecordingNotifications::default());
+    let service = SubagentRunService::new(
+        FakeSessions::default(),
+        FakeRepo::default(),
+        Arc::clone(&watch),
+        test_models(),
+        bot_id::MACRO_NEW_BOT_ID,
+    )
+    .with_notifications(Arc::new(NotificationService(store.clone())))
+    .with_coalesce_window(Duration::from_millis(250));
+
+    let parent = AgentSessionId::new();
+    let run_a = service
+        .delegate(DelegateCommand {
+            owner: test_owner(),
+            parent,
+            title: "Scan tasks".to_owned(),
+            task: "Summarize open tasks.".to_owned(),
+            mode: SubagentMode::Active,
+            tier: Some(SubagentTier::Hydrogen),
+            cancel: CancellationToken::new(),
+        })
+        .await
+        .unwrap();
+    let run_b = service
+        .delegate(DelegateCommand {
+            owner: test_owner(),
+            parent,
+            title: "Scan email".to_owned(),
+            task: "Summarize unread emails.".to_owned(),
+            mode: SubagentMode::Active,
+            tier: Some(SubagentTier::Hydrogen),
+            cancel: CancellationToken::new(),
+        })
+        .await
+        .unwrap();
+
+    let (action_a, action_b) = {
+        let prompted = service.sessions.prompted.lock().unwrap();
+        (prompted[0].action.action_id, prompted[1].action.action_id)
+    };
+
+    // Finish A while B is still running: A should wait inside the coalescing window.
+    watch.signal(
+        AgentSessionId::new_from_uuid(run_a.run_id),
+        TurnSignal::TurnEnded {
+            notification_noop: false,
+            turn: TurnId(0),
+            action_id: Some(action_a),
+            stop: StopReason::EndTurn,
+            last_text: Some("Tasks summary.".to_owned()),
+        },
+    );
+    tokio::time::sleep(Duration::from_millis(40)).await;
+    assert_eq!(
+        store.enqueued.lock().unwrap().len(),
+        0,
+        "first sibling should hold notification briefly while sibling B is still running"
+    );
+
+    // Finish B 40ms later: both notifications flush immediately together!
+    let flushed = tokio::time::Instant::now();
+    watch.signal(
+        AgentSessionId::new_from_uuid(run_b.run_id),
+        TurnSignal::TurnEnded {
+            notification_noop: false,
+            turn: TurnId(0),
+            action_id: Some(action_b),
+            stop: StopReason::EndTurn,
+            last_text: Some("Email summary.".to_owned()),
+        },
+    );
+
+    // Wait for both notifications to arrive.
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(1);
+    while store.enqueued.lock().unwrap().len() < 2 {
+        tokio::time::timeout_at(deadline, store.notify.notified())
+            .await
+            .expect("coalesced notifications should flush promptly");
+    }
+    assert!(
+        flushed.elapsed() < Duration::from_millis(150),
+        "all siblings finished so flush should happen immediately without waiting out coalesce window"
+    );
+    let enqueued = store.enqueued.lock().unwrap();
+    assert_eq!(enqueued.len(), 2);
+    assert!(enqueued.iter().all(|n| n.wake && n.session_id == parent));
+}
+
+#[tokio::test]
+async fn running_subagent_hides_transient_step_failed_rows() {
+    let parent = AgentSessionId::new();
+    let watch = Arc::new(SubagentTurnWatch::default());
+    let repo = FakeRepo::default();
+    let service = SubagentRunService::new(
+        FakeSessions::default(),
+        repo,
+        Arc::clone(&watch),
+        test_models(),
+        bot_id::BotId::new_from_uuid(uuid::Uuid::nil()),
+    );
+
+    let run = service
+        .delegate(DelegateCommand {
+            owner: test_owner(),
+            parent,
+            title: "Audit workspace".to_owned(),
+            task: "Summarize key docs".to_owned(),
+            mode: SubagentMode::Active,
+            tier: Some(SubagentTier::Hydrogen),
+            cancel: CancellationToken::new(),
+        })
+        .await
+        .unwrap();
+    let run_session = AgentSessionId::new_from_uuid(run.run_id);
+    let action_id = service.sessions.prompted.lock().unwrap()[0]
+        .action
+        .action_id;
+
+    // Emit a failed/retried step row first: must NEVER populate current_tool or recent_steps.
+    watch.signal(
+        run_session,
+        TurnSignal::Progressed {
+            turn: TurnId(0),
+            action_id: Some(action_id),
+            phase: Some(TurnPhase::Working),
+            segments: vec![ProjectedSegment {
+                segment: Segment {
+                    index: 0,
+                    kind: SegmentKind::Activity,
+                    start: 0,
+                    end: 1,
+                    sealed: false,
+                    rows: vec![ActivityRow {
+                        id: "r1".to_owned(),
+                        label: "A step failed".to_owned(),
+                        detail: None,
+                        status: ActivityStatus::Failed,
+                        card: None,
+                    }],
+                },
+                text: None,
+            }],
+        },
+    );
+    let list = service.list(&test_owner(), parent).await.unwrap();
+    assert_eq!(list.len(), 1);
+    assert_eq!(list[0].tool_count, 1);
+    assert_eq!(list[0].current_tool, None);
+    assert!(list[0].recent_steps.is_empty());
+
+    // Subsequent calm step plus another transient failure: only the calm step surfaces.
+    watch.signal(
+        run_session,
+        TurnSignal::Progressed {
+            turn: TurnId(0),
+            action_id: Some(action_id),
+            phase: Some(TurnPhase::Working),
+            segments: vec![ProjectedSegment {
+                segment: Segment {
+                    index: 0,
+                    kind: SegmentKind::Activity,
+                    start: 0,
+                    end: 3,
+                    sealed: false,
+                    rows: vec![
+                        ActivityRow {
+                            id: "r1".to_owned(),
+                            label: "A step failed".to_owned(),
+                            detail: None,
+                            status: ActivityStatus::Failed,
+                            card: None,
+                        },
+                        ActivityRow {
+                            id: "r2".to_owned(),
+                            label: "Searching documents".to_owned(),
+                            detail: Some("Q3".to_owned()),
+                            status: ActivityStatus::Running,
+                            card: None,
+                        },
+                        ActivityRow {
+                            id: "r3".to_owned(),
+                            label: "Step interrupted".to_owned(),
+                            detail: None,
+                            status: ActivityStatus::Interrupted,
+                            card: None,
+                        },
+                    ],
+                },
+                text: None,
+            }],
+        },
+    );
+    let list = service.list(&test_owner(), parent).await.unwrap();
+    assert_eq!(list[0].tool_count, 3);
+    assert_eq!(
+        list[0].current_tool.as_deref(),
+        Some("Searching documents · Q3")
+    );
+    assert_eq!(list[0].recent_steps, vec!["Searching documents · Q3"]);
+}
+
+#[tokio::test]
+async fn cross_owner_or_missing_parent_delegate_fails_closed() {
+    let parent = AgentSessionId::new();
+    let missing_parent = AgentSessionId::new();
+    let owner = test_owner();
+    let collaborator = MacroUserIdStr::try_from_email("collaborator@example.com").unwrap();
+
+    let watch = Arc::new(SubagentTurnWatch::default());
+    let store = Arc::new(RecordingNotifications::default());
+    let repo = FakeRepo::default();
+    repo.parent_owners
+        .lock()
+        .unwrap()
+        .insert(parent, Some(owner.clone()));
+    repo.parent_owners
+        .lock()
+        .unwrap()
+        .insert(missing_parent, None);
+
+    let service = SubagentRunService::new(
+        FakeSessions::default(),
+        repo,
+        Arc::clone(&watch),
+        test_models(),
+        bot_id::MACRO_NEW_BOT_ID,
+    )
+    .with_notifications(Arc::new(NotificationService(store.clone())));
+
+    // 1. Collaborator (acting_as="requester") cannot attach a child run to Owner's parent session.
+    let err = service
+        .delegate(DelegateCommand {
+            owner: collaborator.clone(),
+            parent,
+            title: "Collaborator run".to_owned(),
+            task: "Try to attach to owner's session".to_owned(),
+            mode: SubagentMode::Active,
+            tier: None,
+            cancel: CancellationToken::new(),
+        })
+        .await
+        .expect_err("cross-owner delegation must be refused");
+    assert!(matches!(err, super::SubagentRunError::NotParentOwner));
+
+    // 2. Missing or non-user-owned parent fails closed.
+    let err = service
+        .delegate(DelegateCommand {
+            owner: owner.clone(),
+            parent: missing_parent,
+            title: "Missing parent".to_owned(),
+            task: "Try to delegate from nonexistent parent".to_owned(),
+            mode: SubagentMode::Active,
+            tier: None,
+            cancel: CancellationToken::new(),
+        })
+        .await
+        .expect_err("missing parent must fail closed");
+    assert!(matches!(err, super::SubagentRunError::NotParentOwner));
+
+    // 3. Parent lookup error fails closed.
+    *service.repo.fail_parent_lookup.lock().unwrap() = true;
+    let err = service
+        .delegate(DelegateCommand {
+            owner: owner.clone(),
+            parent,
+            title: "Lookup error".to_owned(),
+            task: "Try when parent lookup errors".to_owned(),
+            mode: SubagentMode::Active,
+            tier: None,
+            cancel: CancellationToken::new(),
+        })
+        .await
+        .expect_err("lookup error must fail closed");
+    assert!(matches!(err, super::SubagentRunError::Internal(_)));
+    *service.repo.fail_parent_lookup.lock().unwrap() = false;
+
+    // None of the refused attempts prepared a child session, registered a live run, or armed a wake.
+    assert!(service.sessions.prepared.lock().unwrap().is_empty());
+    assert!(service.sessions.prompted.lock().unwrap().is_empty());
+    assert!(watch.live.is_empty());
+    assert!(store.enqueued.lock().unwrap().is_empty());
+
+    // 4. Legitimate owner delegation on their own parent still succeeds cleanly.
+    let run = service
+        .delegate(DelegateCommand {
+            owner,
+            parent,
+            title: "Owner run".to_owned(),
+            task: "Summarize docs".to_owned(),
+            mode: SubagentMode::Active,
+            tier: None,
+            cancel: CancellationToken::new(),
+        })
+        .await
+        .expect("owner delegation should succeed");
+    assert_eq!(run.status, SubagentRunStatus::Running);
+    assert_eq!(service.sessions.prepared.lock().unwrap().len(), 1);
+}
+
+#[test]
+fn subagent_turn_watch_atomic_counters_stay_exact_across_insert_overwrite_drop_and_fire() {
+    use std::sync::atomic::Ordering;
+
+    let watch = Arc::new(SubagentTurnWatch::default());
+    assert_eq!(watch.active_live.load(Ordering::Acquire), 0);
+    assert_eq!(watch.active_waiting.load(Ordering::Acquire), 0);
+
+    let owner = MacroUserIdStr::try_from_email("owner@example.com").unwrap();
+    let parent = AgentSessionId::new();
+    let run_id = AgentSessionId::new();
+    let action_1 = AgentActionId::mint();
+    let action_2 = AgentActionId::mint();
+
+    // 1. Live record insert, overwrite (MessageRun re-arm), and remove keep active_live exact.
+    let make_record = |action_id| super::LiveSubagentRecord {
+        run_id,
+        parent_id: parent,
+        owner: owner.clone(),
+        title: "Check".to_owned(),
+        mode: SubagentMode::Active,
+        status: SubagentRunStatus::Running,
+        model: "google/gemini-3.8-flash".to_owned(),
+        tier: Some(SubagentTier::Flash),
+        reasoning_effort: None,
+        started_at: chrono::Utc::now(),
+        finished_at: None,
+        tool_count: 0,
+        current_tool: None,
+        recent_steps: Vec::new(),
+        result_preview: None,
+        action_id,
+        suppressed_wakeup: false,
+    };
+    watch.insert_live(run_id, make_record(action_1));
+    assert_eq!(watch.active_live.load(Ordering::Acquire), 1);
+    watch.insert_live(run_id, make_record(action_2));
+    assert_eq!(
+        watch.active_live.load(Ordering::Acquire),
+        1,
+        "overwriting an existing live record must not double-count active_live"
+    );
+    assert!(watch.remove_live(&run_id).is_some());
+    assert_eq!(watch.active_live.load(Ordering::Acquire), 0);
+    assert!(watch.remove_live(&run_id).is_none());
+    assert_eq!(watch.active_live.load(Ordering::Acquire), 0);
+
+    // 2. Waiting watch insert, overwrite, stale drop, and fire keep active_waiting exact.
+    let guard_1 = watch.watch(run_id, action_1);
+    assert_eq!(watch.active_waiting.load(Ordering::Acquire), 1);
+    let guard_2 = watch.watch(run_id, action_2);
+    assert_eq!(
+        watch.active_waiting.load(Ordering::Acquire),
+        1,
+        "overwriting an existing watch must not double-count active_waiting"
+    );
+    // Dropping the superseded guard_1 must not remove guard_2 or decrement active_waiting.
+    drop(guard_1);
+    assert_eq!(watch.active_waiting.load(Ordering::Acquire), 1);
+    // Firing resolves guard_2 and brings active_waiting back to 0.
+    watch.fire(run_id, super::RunEnd::Stopped);
+    assert_eq!(watch.active_waiting.load(Ordering::Acquire), 0);
+    // Dropping guard_2 after fire must not underflow.
+    drop(guard_2);
+    assert_eq!(watch.active_waiting.load(Ordering::Acquire), 0);
+
+    // 3. Dropping an unfired guard decrements active_waiting cleanly back to 0.
+    let guard_3 = watch.watch(run_id, AgentActionId::mint());
+    assert_eq!(watch.active_waiting.load(Ordering::Acquire), 1);
+    drop(guard_3);
+    assert_eq!(watch.active_waiting.load(Ordering::Acquire), 0);
+}

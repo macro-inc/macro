@@ -106,6 +106,9 @@ mod owned_purge;
 /// Session-correlated activity read surface.
 pub mod activity;
 
+/// Live subagent runs read and stop surface.
+pub mod subagents;
+
 /// Shared state for the agent session router: the agent session service plus
 /// the authorization state the request extractors authenticate against.
 pub struct AgentSessionRouterState<T, Access, Auth> {
@@ -2623,6 +2626,7 @@ async fn create_agent_session<
         let session = state
             .opener
             .open_managed_session(OpenManagedSession {
+                parent_session_id: None,
                 billing: Default::default(),
                 id: request.id.map(AgentSessionId::new_from_uuid),
                 repo_url: request.repo_url,

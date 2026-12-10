@@ -209,6 +209,7 @@ fn facts(id: AgentSessionId) -> SessionFacts {
         model: "anthropic/claude-sonnet-5-5".to_owned(),
         identity: None,
         instructions: None,
+        parent_session_id: None,
         acp_session_id: None,
     }
 }
@@ -1938,5 +1939,125 @@ async fn a_view_presented_mid_turn_rebuilds_identically() {
             .await
             .expect("the log reads"),
         "a presented view is not part of the model's conversation"
+    );
+}
+
+#[tokio::test]
+async fn child_subagents_get_subagent_purpose_no_delegation_option_and_lossless_rebuild() {
+    use agent_inmem_core::engine::TurnPurpose;
+
+    let repo = InMemoryAgentSessionRepo::new();
+    let sessions = AgentSessionServiceImpl::new(
+        repo.clone(),
+        FoldedMessageService::new(repo.clone()),
+        NoOpRealtime,
+        NoOpAgentSessionNameGenerator,
+        Arc::new(NoOpTurnObserver),
+        Arc::new(NoopLifecyclePublisher),
+        ReplicaId::mint(),
+    );
+
+    let create_row = |id: AgentSessionId, purpose: agent_session_core::model::SessionPurpose| {
+        CreateAgentSessionParams {
+            billing: Default::default(),
+            origin: trigger_context::TriggerOrigin::Unknown,
+            purpose,
+            repo_branch: None,
+            id,
+            owner_id: Owner::User(owner()),
+            bot_id: BotId::TEST_A,
+            thread_id: None,
+            originating_message_id: None,
+            model: "anthropic/claude-sonnet-5-5".to_owned(),
+            harness: "macro-inmem".to_owned(),
+            repo_url: None,
+            workspace: "/workspace".to_owned(),
+            sandbox_size: agent_session_core::model::SandboxSize::Default,
+            instructions: None,
+            mcp_servers: Default::default(),
+            egress_token_hash: None,
+        }
+    };
+
+    let parent_id = AgentSessionId::new();
+    let child_id = AgentSessionId::new();
+    sessions
+        .create_session(create_row(
+            parent_id,
+            agent_session_core::model::SessionPurpose::Standalone,
+        ))
+        .await
+        .unwrap();
+    sessions
+        .create_session(create_row(
+            child_id,
+            agent_session_core::model::SessionPurpose::Subagent { parent: parent_id },
+        ))
+        .await
+        .unwrap();
+
+    let engine = Arc::new(ScriptedEngine::new(vec![StreamPart::Content("ok".into())]));
+    let mgr = manager(&repo, Arc::clone(&engine));
+
+    let parent_transport = mgr.attach(facts(parent_id), None).await.unwrap();
+    sessions
+        .attach_session(parent_id, RuntimeAttachment::solo(parent_transport))
+        .await
+        .unwrap();
+    sessions
+        .send_action(
+            parent_id,
+            Some(owner()),
+            AgentAction::prompt("parent turn"),
+            AgentActionId::mint(),
+        )
+        .await
+        .unwrap();
+    await_turns(&engine, "parent turn").await;
+
+    let child_transport = mgr
+        .attach(
+            SessionFacts {
+                parent_session_id: Some(parent_id),
+                ..facts(child_id)
+            },
+            None,
+        )
+        .await
+        .unwrap();
+    sessions
+        .attach_session(child_id, RuntimeAttachment::solo(child_transport))
+        .await
+        .unwrap();
+    sessions
+        .send_action(
+            child_id,
+            Some(owner()),
+            AgentAction::prompt("child turn"),
+            AgentActionId::mint(),
+        )
+        .await
+        .unwrap();
+    await_turns(&engine, "child turn").await;
+
+    let turns = engine.requests();
+    assert_eq!(turns.len(), 2);
+    assert_eq!(turns[0].purpose, TurnPurpose::Conversation);
+    assert_eq!(turns[1].purpose, TurnPurpose::Subagent);
+    let parent_frames = logged_frames(&repo, parent_id).await.join("\n");
+    assert!(
+        !parent_frames.contains("\"delegation\""),
+        "handshake must advertise zero delegation config options: {parent_frames}"
+    );
+    // InMemAgentManager rebuilds purely from local frames (zero network/flag dependencies).
+    let parent_row = sessions.get_session(parent_id).await.unwrap();
+    assert!(
+        mgr.rebuilds_identically(&SessionFacts {
+            acp_session_id: parent_row.acp_session_id,
+            ..facts(parent_id)
+        })
+        .await
+        .unwrap(),
+        "rebuilds_identically must remain lossless with zero external flag calls"
     );
 }

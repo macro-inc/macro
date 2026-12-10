@@ -135,6 +135,7 @@ fn session(id: AgentSessionId, bot_id: BotId) -> AgentSession {
         external: None,
         status: SessionStatus::NoMessages,
         runtime_credential_stale: false,
+        parent_session_id: None,
         created_at: Utc::now(),
         modified_at: Utc::now(),
         source: agent_session_core::model::SessionSource::User,

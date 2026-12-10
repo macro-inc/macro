@@ -118,6 +118,7 @@ pub struct ApiStates<T, R, Opener, Bots, Requests, Access, Auth, Models, Changes
     teammates: Router,
     code_executions: Router,
     activity: Router,
+    subagents: Router,
     notifications: Router,
     operational_telemetry: Router,
     changes: AgentChangesRouterState<Changes, Access, Auth>,
@@ -185,6 +186,7 @@ impl<T, R, Opener, Bots, Requests, Access, Auth, Models, Changes>
             teammates: Router::new(),
             code_executions: Router::new(),
             activity: Router::new(),
+            subagents: Router::new(),
             notifications: Router::new(),
             operational_telemetry: Router::new(),
             changes,
@@ -294,6 +296,12 @@ impl<T, R, Opener, Bots, Requests, Access, Auth, Models, Changes>
     /// Attach the session-authorized activity history.
     pub fn with_activity(mut self, router: Router) -> Self {
         self.activity = router;
+        self
+    }
+
+    /// Attach owner-authorized live subagent status and stop routes.
+    pub fn with_subagents(mut self, router: Router) -> Self {
+        self.subagents = router;
         self
     }
 
@@ -505,6 +513,7 @@ where
         .merge(states.app_connections)
         .merge(states.code_executions)
         .merge(states.activity)
+        .merge(states.subagents)
         .merge(states.notifications)
         .merge(agent_changes_router(states.changes));
     Router::new()

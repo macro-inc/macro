@@ -5286,6 +5286,31 @@ export type ReadThreadReadContent =
       type: 'itemPreviews';
     };
 /**
+ * Whether a delegated run starts tucked-away (passive) or immediately in the
+ * background (active).
+ */
+export type SubagentMode = 'passive' | 'active';
+/**
+ * Which model & reasoning-effort tier a subagent run should use.
+ * Without one, runs default to [`SubagentTier::Hydrogen`].
+ */
+export type SubagentTier =
+  | 'flash'
+  | 'hydrogen'
+  | 'neon_low'
+  | 'neon_medium'
+  | 'neon_high'
+  | 'smart';
+/**
+ * How a run stands or ended.
+ */
+export type SubagentRunStatus =
+  | 'completed'
+  | 'failed'
+  | 'cancelled'
+  | 'running'
+  | 'needs_input';
+/**
  * Content of a bash code execution response - either a result or an error
  */
 export type BashCodeExecutionContent =
@@ -18313,6 +18338,158 @@ export interface MessageWithAttachments {
   content: string;
   date: string;
   attachmentIds: string[];
+}
+/**
+ * Hand one self-contained task to a subagent. The subagent has every Macro tool (search, documents, email, channels, calendar, tasks, projects, databases, code execution, the user's connected apps) and acts as the user; you have none. Always provide a crisp 2-6 word human `title` (never a prompt sentence). Use `mode: "active"` for all multi-task fan-outs (2+ parallel Delegate calls), workspace scans/overviews, multi-step creation, research, bulk work, or anything >2s (returns immediately with status `running` and zero wait; you will be notified automatically when it finishes). Use `mode: "passive"` only for a single quick 1-step lookup. Ask for top 5-8 concise highlights (<=1,500 chars), never exhaustive dumps. Before delegating something already done in this conversation, SearchRuns for it.
+ */
+export interface Delegate {
+  /**
+   * Short 2-6 word human label describing the work (e.g. 'Draft Q3 roadmap', 'Check Q3 revenue'). Never paste instructions or a full prompt sentence.
+   */
+  title: string;
+  /**
+   * The complete, self-contained task: goal, every detail it needs from the conversation (names, ids, dates, constraints), and the concise output shape (top 5-8 highlights under ~1,500 chars; never ask for exhaustive lists or raw IDs).
+   */
+  task: string;
+  /**
+   * Execution mode: use 'active' for all multi-task fan-outs (2+ parallel Delegate calls), workspace scans, creation, research, or anything >2s (returns immediately with zero wait); use 'passive' only for a single quick 1-step lookup/read.
+   */
+  mode?: SubagentMode | null;
+  /**
+   * Choose the model & reasoning-effort tier: 'flash' (fastest single-step lookups/reads/simple edits), 'hydrogen' (go-to default for concrete multi-tool execution, doc/task creation, structured updates, bulk fan-out), 'neon_low' (concrete multi-step work needing stronger tool precision), 'neon_medium' (rich synthesis, multi-source reports, careful audits), 'neon_high' (deepest reasoning / hardest open-ended analysis), or 'smart' (Opus — reserve ONLY for rare open-ended creative/frontier tasks). Defaults to 'hydrogen' when omitted.
+   */
+  tier?: SubagentTier | null;
+}
+/**
+ * What a delegation, stop, or follow-up message hands back to the model.
+ */
+export interface SubagentRun {
+  /**
+   * The run's session id, for `ReadRun`, `StopRun`, `MessageRun`, and links.
+   */
+  runId: string;
+  /**
+   * Short human label for this subagent task.
+   */
+  title: string;
+  mode: SubagentMode;
+  status: SubagentRunStatus;
+  /**
+   * The model the run's session was opened on.
+   */
+  model: string;
+  /**
+   * The selected tier (`flash`, `hydrogen`, `neon_low`, `neon_medium`,
+   * `neon_high`, `smart`), when known.
+   */
+  tier?: SubagentTier | null;
+  /**
+   * Reasoning effort configured on the run (`low`, `medium`, `high`), if set.
+   */
+  reasoningEffort?: string | null;
+  /**
+   * The run's final reply, background notice, or why there is none.
+   */
+  result: string;
+}
+/**
+ * Send a follow-up message or updated instructions to an existing subagent run in this conversation. Returns immediately with status 'running' while the subagent continues in the background, and notifies you automatically when it finishes.
+ */
+export interface MessageRun {
+  /**
+   * The runId from Delegate or SearchRuns.
+   */
+  runId: string;
+  /**
+   * Follow-up instructions or additions for this subagent.
+   */
+  message: string;
+}
+/**
+ * Read one of this conversation's subagent runs whole: its task, every tool call and result, and its answer. Use it when a run's answer left out something you now need.
+ */
+export interface ReadRun {
+  /**
+   * The runId from Delegate or SearchRuns.
+   */
+  runId: string;
+}
+/**
+ * A run's transcript, read back by [`SubagentRuns::read`].
+ */
+export interface SubagentRunTranscript {
+  /**
+   * The run's session id.
+   */
+  runId: string;
+  /**
+   * The model it was opened on.
+   */
+  model: string;
+  /**
+   * Its whole transcript, tool activity included, oldest first.
+   */
+  transcript: string;
+  /**
+   * Whether the transcript was cut to fit.
+   */
+  truncated: boolean;
+}
+/**
+ * Search the transcripts of this conversation's earlier subagent runs (their titles, tasks, tool activity and answers). Returns the best matches with their title, task, the start of their answer and their runId. An empty query lists the latest runs.
+ */
+export interface SearchRuns {
+  /**
+   * Words to look for; empty lists the latest runs.
+   */
+  query: string;
+}
+/**
+ * The runs a search found.
+ */
+export interface SearchRunsResponse {
+  /**
+   * Best first.
+   */
+  runs: SubagentRunSummary[];
+}
+/**
+ * A run found by [`SubagentRuns::search`].
+ */
+export interface SubagentRunSummary {
+  /**
+   * The run's session id.
+   */
+  runId: string;
+  /**
+   * Short human label for the run.
+   */
+  title: string;
+  /**
+   * The task it was given.
+   */
+  task: string;
+  /**
+   * The start of its final reply.
+   */
+  resultSnippet: string;
+  /**
+   * How many of the query's terms its transcript contains.
+   */
+  matchedTerms: number;
+  /**
+   * When it started.
+   */
+  startedAt: string;
+}
+/**
+ * Stop a running background subagent belonging to this conversation. Use this when the user asks to cancel or stop a subagent run.
+ */
+export interface StopRun {
+  /**
+   * The runId from Delegate or SearchRuns.
+   */
+  runId: string;
 }
 export interface Subagent {
   task: string;

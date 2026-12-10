@@ -125,5 +125,46 @@ fn stored_notifications_read_and_write_back_byte_identical() {
 fn a_review_event_whose_subject_is_not_a_review_id_does_not_read() {
     let stored = r#"{"id":"019a0000-0000-7000-8000-000000000002","subjectId":"review","createdAt":"2026-10-22T12:00:00Z","kind":"review.decided","payload":{"outcome":"approved","by":"owner","via":"card","items":[]}}"#;
 
-    assert!(serde_json::from_str::<super::Notification>(stored).is_err());
+    let error = serde_json::from_str::<super::Notification>(stored).unwrap_err();
+    assert!(
+        error
+            .to_string()
+            .contains("review.decided notification subject is not a review id"),
+        "{error}"
+    );
+}
+
+#[test]
+fn subagent_finished_round_trips_and_includes_synthesis_guidance() {
+    use super::{Notification, NotificationEvent, SubagentFinished, notification_context};
+
+    let run_id = macro_uuid::Uuid::from_u128(0x019a0000_0000_7000_8000_000000000099);
+    let notification = Notification {
+        id: macro_uuid::Uuid::from_u128(0x019a0000_0000_7000_8000_000000000098),
+        created_at: "2026-12-09T17:00:00Z".into(),
+        event: NotificationEvent::SubagentFinished {
+            run_id,
+            finished: SubagentFinished {
+                title: "Research Q3 revenue".into(),
+                status: "completed".into(),
+                summary: "Revenue grew 18% QoQ.".into(),
+                model: "anthropic/claude-sonnet-5-5".into(),
+            },
+        },
+    };
+
+    let wire = serde_json::to_string(&notification).unwrap();
+    let decoded: Notification = serde_json::from_str(&wire).unwrap();
+    assert_eq!(decoded, notification);
+    assert_eq!(decoded.event.kind(), "subagent.finished");
+    assert_eq!(decoded.event.subject_id(), run_id.to_string());
+    assert_eq!(decoded.event.review(), None);
+
+    let context = notification_context(&[notification]).unwrap();
+    assert!(context.contains("kind=\"subagent.finished\""), "{context}");
+    assert!(context.contains("Research Q3 revenue"), "{context}");
+    assert!(
+        context.contains("A subagent.finished event means a background subagent run finished"),
+        "{context}"
+    );
 }

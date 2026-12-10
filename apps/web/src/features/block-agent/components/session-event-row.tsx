@@ -151,6 +151,12 @@ export function SessionEventRow(props: {
         ...importPlanSummary(event.payload),
         review: true,
       }))
+      .with({ kind: 'subagent.finished' }, (event) => ({
+        icon: CheckCircle,
+        summary: `${event.payload.title} · ${event.payload.status}`,
+        failed: event.payload.status === 'failed',
+        review: false,
+      }))
       .exhaustive((_unknown) => ({
         icon: Info,
         summary: 'System event',

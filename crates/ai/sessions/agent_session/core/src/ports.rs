@@ -356,6 +356,9 @@ pub struct OpenManagedSession {
     /// Only an in-process session reads it; a non-billable session never
     /// claims a warm session, whose row is billable.
     pub billing: crate::model::SessionBilling,
+    /// The delegating session, when this one is a subagent run (see
+    /// [`crate::model::SessionPurpose::Subagent`]).
+    pub parent_session_id: Option<AgentSessionId>,
 }
 
 /// The prompt a managed session opens with, delivered as soon as it can run.

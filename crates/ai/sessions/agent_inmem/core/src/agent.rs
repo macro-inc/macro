@@ -158,6 +158,8 @@ pub struct AgentState {
     pub feature: ai_usage_core::AiFeature,
     /// How the session's replies reach their reader.
     pub delivery: ReplyDelivery,
+    /// The delegating session, when this one is a subagent run.
+    pub parent_session_id: Option<AgentSessionId>,
     /// Runs the actual turns.
     pub engine: Arc<dyn TurnEngine>,
     /// What every provider-backed turn runs on, including direct ACP
@@ -1179,6 +1181,11 @@ async fn run_turn(
         rounds,
         history_generation,
     } = state.turn_input(&prompt);
+    let purpose = if state.parent_session_id.is_some() {
+        TurnPurpose::Subagent
+    } else {
+        TurnPurpose::Conversation
+    };
     // The Gemini 4 plan check above was for the model the session had then.
     if agent_loop::requires_gemini_4_client(&model) && model != session_model {
         return Err(AcpError::invalid_params().data("The model changed. Send the message again."));
@@ -1242,7 +1249,7 @@ async fn run_turn(
         gemini,
         rounds,
         history_generation,
-        purpose: TurnPurpose::Conversation,
+        purpose,
         delivery: state.delivery,
         session_id: state.session_id,
         awaiting: Arc::clone(&awaiting),

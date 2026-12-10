@@ -296,6 +296,88 @@ struct PendingHarnessWork {
 
 const DEFAULT_POSTHOG_HOST: &str = "https://us.i.posthog.com";
 
+/// Compose the single per-session experiment resolver for this deployment.
+///
+/// Production and development deployments always default every experiment OFF
+/// (`ExperimentDefaults::prod()`) and evaluate exclusively from PostHog.
+/// Local stacks (`Environment::Local`) accept explicit local-only env overrides
+/// (e.g. `ENABLE_SUBAGENT_ORCHESTRATOR=true`) so developers can exercise
+/// experiments without PostHog; prod and dev ignore them.
+fn build_experiment_resolver(
+    environment: Environment,
+    feature_flags: Option<feature_flags_outbound::posthog::PostHogFeatureFlags>,
+) -> Arc<dyn agent_inmem_core::experiments::ExperimentResolver> {
+    use agent_inmem_core::experiments::{
+        ExperimentDefaults, ExperimentOverrides, FlaggedExperimentResolver, StaticExperiments,
+    };
+
+    let (defaults, overrides) = if matches!(environment, Environment::Local) {
+        (
+            ExperimentDefaults::local(),
+            ExperimentOverrides {
+                subagent_orchestrator: local_bool_env("ENABLE_SUBAGENT_ORCHESTRATOR"),
+                auto_skills: local_bool_env("ENABLE_AUTO_SKILLS"),
+                entity_routing: local_bool_env("ENABLE_ENTITY_ROUTING"),
+            },
+        )
+    } else {
+        (ExperimentDefaults::prod(), ExperimentOverrides::default())
+    };
+    match feature_flags {
+        Some(flags) => {
+            Arc::new(FlaggedExperimentResolver::new(flags, defaults).with_overrides(overrides))
+        }
+        None => Arc::new(StaticExperiments(defaults.apply(overrides))),
+    }
+}
+
+fn local_bool_env(name: &'static str) -> Option<bool> {
+    let raw = macro_env_var::maybe_read_env(name)?;
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "1" | "true" | "yes" | "on" => Some(true),
+        "0" | "false" | "no" | "off" => Some(false),
+        _ => None,
+    }
+}
+
+/// Bridges [`code_mode::SessionScopes`] into [`agent_inmem_core::experiments::SessionScopeGuard`],
+/// failing closed (`true`) when scope lookup fails so delegation stays disabled.
+struct HarnessSessionScopeGuard(Arc<dyn code_mode::SessionScopes>);
+
+impl agent_inmem_core::experiments::SessionScopeGuard for HarnessSessionScopeGuard {
+    fn is_scoped(
+        &self,
+        session: agent_session_core::model::AgentSessionId,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = bool> + Send + '_>> {
+        Box::pin(async move {
+            match self.0.scope(session.as_uuid()).await {
+                Ok(scope) => scope.is_some(),
+                Err(error) => {
+                    tracing::error!(
+                        ?error,
+                        %session,
+                        "could not read session scope; disabling delegation"
+                    );
+                    true
+                }
+            }
+        })
+    }
+}
+
+/// Gates `/agent-sessions/{session_id}/subagents*` HTTP endpoints through the
+/// deployment's single [`agent_inmem_core::experiments::ExperimentResolver`].
+struct ExperimentSubagentGate(Arc<dyn agent_inmem_core::experiments::ExperimentResolver>);
+
+impl agent_session_inbound::axum_router::subagents::SubagentFeatureGate for ExperimentSubagentGate {
+    fn is_enabled<'a>(
+        &'a self,
+        owner: &'a macro_user_id::user_id::MacroUserIdStr<'_>,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = bool> + Send + 'a>> {
+        Box::pin(async move { self.0.resolve(owner).await.subagent_orchestrator })
+    }
+}
+
 /// TypeSafe's Jev at [`service_urls::TypesafeApiUrl`], so a local stack
 /// can point it at a stand-in with `OVERRIDE_TYPESAFE_API_URL`.
 fn typesafe_jev(api_key: &str) -> anyhow::Result<jev_classifier_outbound::SystemOneJev> {
@@ -1224,26 +1306,25 @@ pub async fn run() -> anyhow::Result<()> {
 
     let memory_service =
         agent_tools::memory::build_memory_service(pool.clone(), tool_context.clone());
-    let mut inmem_engine =
-        RigTurnEngine::new(memory_service, tool_context.clone()).with_gate(owner_tool_gate);
+    // A delegating session's runs open through the harness, which is built
+    // from this engine, so the engine gets them late-bound.
+    let experiment_resolver = build_experiment_resolver(config.environment, feature_flags.clone());
+    let subagent_runs =
+        Arc::new(agent_session_core::subagent_runs::LateBoundSubagentRuns::default());
+    let subagent_turns = Arc::new(agent_session_core::subagent_runs::SubagentTurnWatch::default());
+    let mut inmem_engine = RigTurnEngine::new(memory_service, tool_context.clone())
+        .with_gate(owner_tool_gate)
+        .with_experiments(Arc::clone(&experiment_resolver))
+        .with_session_scope_guard(Arc::new(HarnessSessionScopeGuard(Arc::clone(
+            &session_scopes,
+        ))))
+        .with_subagents(subagent_runs.clone());
     let gemini_4_key = config.gemini_4_api_key();
     if let Some(key) = gemini_4_key {
         let carbon_enabled =
             Config::gemini_4_carbon_standard_rate_started(chrono::Utc::now().date_naive());
         inmem_engine =
             inmem_engine.with_gemini_4_client(agent_loop::Gemini4Client::new(key, carbon_enabled)?);
-    }
-    // `auto-skills` decides, per user, whether a turn loads the user's skills
-    // its request needs, and whether code-mode turns load the SDK areas a
-    // request needs instead of carrying every area's guidance.
-    if let Some(flags) = &feature_flags {
-        inmem_engine = inmem_engine
-            .with_skill_routing(Arc::new(
-                agent_inmem_core::skill_routing::FlaggedSkillRouting::new(flags.clone()),
-            ))
-            .with_entity_routing(Arc::new(
-                agent_inmem_core::entity_routing::FlaggedEntityRouting::new(flags.clone()),
-            ));
     }
     let inmem_model_engine: Arc<dyn TurnEngine> = Arc::new(inmem_engine);
     // Normalize uploaded images before any provider sees them. In addition to
@@ -2344,13 +2425,16 @@ pub async fn run() -> anyhow::Result<()> {
     turn_observer.bind((
         harness.clone(),
         (
-            CaptureOnTurnEnd::new(changes.clone()),
+            Arc::clone(&subagent_turns),
             (
-                agent_harness_core::runtime_closed::ArchiveOnRuntimeClosed::new(
-                    runtime_close_archive,
-                    auto_archive_tasks.clone(),
+                CaptureOnTurnEnd::new(changes.clone()),
+                (
+                    agent_harness_core::runtime_closed::ArchiveOnRuntimeClosed::new(
+                        runtime_close_archive,
+                        auto_archive_tasks.clone(),
+                    ),
+                    activity_summaries,
                 ),
-                activity_summaries,
             ),
         ),
     ));
@@ -2572,6 +2656,56 @@ pub async fn run() -> anyhow::Result<()> {
         entity_access.clone(),
         MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
     );
+    let notification_service = Arc::new(agent_session_core::notifications::NotificationService(
+        Arc::new(agent_session_outbound::notifications::PgNotificationStore(
+            pool.clone(),
+        )),
+    ));
+    // Delegating sessions' subagent runs: hidden child sessions of the
+    // in-process agent, opened and prompted like any unattended run.
+    subagent_runs.bind(Arc::new(
+        agent_session_core::subagent_runs::SubagentRunService::new(
+            agent_session_core::routines::RoutineSessionsService::new(
+                (*bots_directory).clone(),
+                (*harness).clone(),
+                external_session_requests::BrokerExternalSessionRequests::new(
+                    broker.clone(),
+                    session_repo.clone(),
+                    PgHarnessRepo::new(pool.clone()),
+                ),
+                draining_sessions.clone(),
+                (*harness).clone(),
+                routine_sessions::RoutineConnectedApps::new(Arc::clone(&connectors_service)),
+            ),
+            session_repo.clone(),
+            subagent_turns,
+            agent_session_core::subagent_runs::SubagentModels {
+                flash: agent_inmem_core::models::resolve(agent_inmem_core::models::AUTO_MODEL)
+                    .to_owned(),
+                hydrogen: agent_inmem_core::models::resolve(agent_inmem_core::models::AUTO_MODEL)
+                    .to_owned(),
+                neon: if config.gemini_4_api_key().is_some() {
+                    agent_loop::GEMINI_4_NEON.to_owned()
+                } else {
+                    agent_inmem_core::models::resolve(agent_inmem_core::models::AUTO_MODEL)
+                        .to_owned()
+                },
+                smart: agent_inmem_core::auto_model::HIGH_MODEL.to_owned(),
+            },
+            bot_id::MACRO_NEW_BOT_ID,
+        )
+        .with_notifications(Arc::clone(&notification_service)),
+    ));
+    let subagents_router = agent_session_inbound::axum_router::subagents::router(
+        agent_session_inbound::axum_router::subagents::SubagentRunsRouterState::new(
+            subagent_runs,
+            entity_access.clone(),
+            MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
+        )
+        .with_feature_gate(Arc::new(ExperimentSubagentGate(Arc::clone(
+            &experiment_resolver,
+        )))),
+    );
     let create_state = CreateSessionState::new(
         harness.clone(),
         bots_directory,
@@ -2768,11 +2902,6 @@ pub async fn run() -> anyhow::Result<()> {
         entity_access.clone(),
         MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
     ));
-    let notification_service = Arc::new(agent_session_core::notifications::NotificationService(
-        Arc::new(agent_session_outbound::notifications::PgNotificationStore(
-            pool.clone(),
-        )),
-    ));
     let app_connections = agent_harness_inbound::app_connections::app_connections_router(
         agent_harness_inbound::app_connections::AppConnectionsRouterState::new(
             Arc::new(
@@ -2938,6 +3067,7 @@ pub async fn run() -> anyhow::Result<()> {
             .with_app_connections(app_connections)
             .with_code_executions(code_executions)
             .with_teammates(teammates)
+            .with_subagents(subagents_router)
             .with_notifications(notification_ingress)
             .with_operational_telemetry(operational_telemetry)
             .with_cognition(cognition_router)

@@ -1551,3 +1551,511 @@ async fn a_tool_that_uses_nobodys_access_still_asks_the_gate() {
     assert_eq!(*gate.asked.lock().unwrap(), ["WebFetch", "WebSearch"]);
     assert_eq!(*inner.0.lock().unwrap(), [("WebSearch".to_owned(), search)]);
 }
+
+#[test]
+fn flag_off_registers_zero_subagent_tools_and_zero_delegating_prompt() {
+    use agent_inmem_core::engine::{ReplyDelivery, TurnPurpose, TurnRole};
+    use agent_inmem_core::experiments::AgentExperiments;
+
+    let experiments = AgentExperiments::default();
+    assert!(!experiments.subagent_orchestrator);
+    assert_eq!(
+        TurnRole::resolve(TurnPurpose::Conversation, experiments),
+        TurnRole::Agent
+    );
+
+    let tools = NativeTools::new();
+    for supports_input in [true, false] {
+        let off_tools = tools.for_turn(supports_input);
+        for subagent_tool in ["Delegate", "StopRun", "MessageRun", "SearchRuns", "ReadRun"] {
+            assert!(
+                !off_tools.tools.contains_key(subagent_tool),
+                "Flag-OFF toolset must not register {subagent_tool}"
+            );
+        }
+    }
+
+    let off_prompt = system_prompt(
+        &TOOLS,
+        AgentSessionId::new(),
+        ReplyDelivery::Streamed,
+        None,
+        None,
+        None,
+    )
+    .to_string();
+    assert!(
+        !off_prompt.contains("SearchRuns and ReadRun"),
+        "Flag-OFF system prompt must not inject delegating.md text"
+    );
+    assert!(
+        !off_prompt.contains("You have no workspace tools yourself"),
+        "Flag-OFF system prompt must not inject delegating.md text"
+    );
+}
+
+#[test]
+fn flag_on_registers_only_the_five_subagent_tools_and_blocks_child_recursion() {
+    use agent_inmem_core::engine::{ReplyDelivery, TurnPurpose, TurnRole};
+    use agent_inmem_core::experiments::AgentExperiments;
+
+    let enabled = AgentExperiments {
+        subagent_orchestrator: true,
+        ..Default::default()
+    };
+    assert_eq!(
+        TurnRole::resolve(TurnPurpose::Conversation, enabled),
+        TurnRole::Delegating
+    );
+    // Child subagent sessions can NEVER recurse even if experiments has the bit set.
+    assert_eq!(
+        TurnRole::resolve(TurnPurpose::Subagent, enabled),
+        TurnRole::Subagent
+    );
+    assert_eq!(
+        TurnRole::resolve(TurnPurpose::Summary, enabled),
+        TurnRole::Agent
+    );
+
+    let tools = NativeTools::new();
+    let mut delegating_names: Vec<&str> =
+        tools.delegating.tools.keys().map(String::as_str).collect();
+    delegating_names.sort_unstable();
+    assert_eq!(
+        delegating_names,
+        ["Delegate", "MessageRun", "ReadRun", "SearchRuns", "StopRun"]
+    );
+
+    let on_prompt = delegating_system_prompt(
+        AgentSessionId::new(),
+        ReplyDelivery::Streamed,
+        None,
+        None,
+        None,
+    )
+    .to_string();
+    assert!(on_prompt.contains("You have no workspace tools yourself"));
+    assert!(on_prompt.contains("SearchRuns and ReadRun"));
+}
+
+#[tokio::test]
+async fn all_five_subagent_tools_are_gated_by_native_tool_gate_and_require_acting_as() {
+    use std::sync::Mutex;
+
+    const SUBAGENT_TOOLS: [&str; 5] =
+        ["Delegate", "StopRun", "MessageRun", "SearchRuns", "ReadRun"];
+
+    struct RecordingRefuseGate(Mutex<Vec<String>>);
+    impl NativeToolGate for RecordingRefuseGate {
+        fn check<'a>(
+            &'a self,
+            _: AgentSessionId,
+            tool: &'a str,
+            _: &'a serde_json::Value,
+        ) -> std::pin::Pin<Box<dyn Future<Output = NativeToolVerdict> + Send + 'a>> {
+            self.0.lock().unwrap().push(tool.to_owned());
+            Box::pin(async move { NativeToolVerdict::Refuse(format!("gate refused {tool}")) })
+        }
+
+        fn refuse_remote_mcp<'a>(
+            &'a self,
+            _: AgentSessionId,
+            _: &'a str,
+        ) -> std::pin::Pin<Box<dyn Future<Output = Option<String>> + Send + 'a>> {
+            Box::pin(async { None })
+        }
+    }
+
+    struct EchoToolset(Mutex<Vec<(String, String, serde_json::Value)>>);
+    impl AiToolSet<String> for EchoToolset {
+        fn dispatch_tool_call<'a>(
+            &'a self,
+            _: String,
+            request_context: RequestContext,
+            tool_name: &'a str,
+            json: &'a serde_json::Value,
+        ) -> ai_toolset::ToolCallFuture<'a> {
+            self.0.lock().unwrap().push((
+                tool_name.to_owned(),
+                request_context.user_id.to_string(),
+                json.clone(),
+            ));
+            Box::pin(async { Ok(Ok(serde_json::json!({"ok": true}))) })
+        }
+
+        fn request_schemas(&self) -> Option<Vec<ai_toolset::RequestSchema>> {
+            None
+        }
+
+        fn searchable_catalog(&self) -> Vec<ai_toolset::SearchableTool> {
+            Vec::new()
+        }
+
+        fn searchable_toolset_names(&self) -> Vec<String> {
+            Vec::new()
+        }
+
+        fn routing_description<'a>(&'a self, _: &'a str) -> Option<ai_toolset::ToolInfo> {
+            None
+        }
+    }
+
+    // 1. Every subagent tool schema must require `acting_as` (none are in UNGATED_NATIVE_TOOLS).
+    for tool in SUBAGENT_TOOLS {
+        assert!(
+            !UNGATED_NATIVE_TOOLS.contains(&tool),
+            "{tool} must never be in UNGATED_NATIVE_TOOLS"
+        );
+    }
+    let gated_real = GatedToolSet {
+        tools: NativeTools::new().delegating as Arc<dyn AiToolSet<InMemToolContext> + Send + Sync>,
+        gate: Arc::new(RecordingRefuseGate(Mutex::new(Vec::new()))),
+        session: AgentSessionId::new(),
+        awaiting: Arc::default(),
+        reviewed_tools: Vec::new(),
+        remote: None,
+    };
+    let schemas = gated_real.request_schemas().expect("delegating schemas");
+    assert_eq!(schemas.len(), SUBAGENT_TOOLS.len());
+    for schema in &schemas {
+        assert!(
+            schema.schema.as_value()["required"]
+                .as_array()
+                .unwrap()
+                .contains(&serde_json::json!("acting_as")),
+            "{} schema must require acting_as",
+            schema.name
+        );
+    }
+
+    // 2. When NativeToolGate refuses (non-owner denial or ScopedToolGate refusal),
+    //    none of the 5 subagent tools can dispatch to the underlying toolset.
+    let refuse_gate = Arc::new(RecordingRefuseGate(Mutex::new(Vec::new())));
+    let inner_refused = Arc::new(EchoToolset(Mutex::new(Vec::new())));
+    let gated_refused = GatedToolSet {
+        tools: inner_refused.clone(),
+        gate: refuse_gate.clone(),
+        session: AgentSessionId::new(),
+        awaiting: Arc::default(),
+        reviewed_tools: Vec::new(),
+        remote: None,
+    };
+    let owner = MacroUserIdStr::try_from_email("owner@example.com").unwrap();
+    for tool in SUBAGENT_TOOLS {
+        let outcome = gated_refused
+            .dispatch_tool_call(
+                "ctx".into(),
+                RequestContext::new(owner.clone()),
+                tool,
+                &serde_json::json!({"acting_as": "owner", "task": "check"}),
+            )
+            .await
+            .expect("tool lookup succeeds");
+        let err = outcome.expect_err("refused gate must block subagent tool");
+        assert!(err.description.contains(&format!("gate refused {tool}")));
+    }
+    assert_eq!(refuse_gate.0.lock().unwrap().as_slice(), SUBAGENT_TOOLS);
+    assert!(
+        inner_refused.0.lock().unwrap().is_empty(),
+        "refused calls must never reach the underlying subagent toolset"
+    );
+
+    // 3. When NativeToolGate approves as owner (normal owner-prompted turn),
+    //    all 5 subagent tools dispatch cleanly with `acting_as` stripped.
+    let inner_allowed = Arc::new(EchoToolset(Mutex::new(Vec::new())));
+    let gated_allowed = GatedToolSet {
+        tools: inner_allowed.clone(),
+        gate: Arc::new(SelectedActor(owner.clone())),
+        session: AgentSessionId::new(),
+        awaiting: Arc::default(),
+        reviewed_tools: Vec::new(),
+        remote: None,
+    };
+    for tool in SUBAGENT_TOOLS {
+        let outcome = gated_allowed
+            .dispatch_tool_call(
+                "ctx".into(),
+                RequestContext::new(owner.clone()),
+                tool,
+                &serde_json::json!({"acting_as": "owner", "task": "check"}),
+            )
+            .await
+            .expect("tool lookup succeeds");
+        assert!(outcome.is_ok(), "owner-approved {tool} should dispatch");
+    }
+    let dispatched = inner_allowed.0.lock().unwrap();
+    assert_eq!(dispatched.len(), SUBAGENT_TOOLS.len());
+    for ((name, user, args), expected) in dispatched.iter().zip(SUBAGENT_TOOLS) {
+        assert_eq!(name, expected);
+        assert_eq!(user, &owner.to_string());
+        assert!(args.get("acting_as").is_none());
+        assert_eq!(args["task"], "check");
+    }
+}
+
+#[test]
+fn unseen_delivery_never_delegates_even_when_flag_is_on() {
+    use agent_inmem_core::engine::{ReplyDelivery, TurnPurpose};
+    use agent_inmem_core::experiments::AgentExperiments;
+
+    let enabled = AgentExperiments {
+        subagent_orchestrator: true,
+        ..Default::default()
+    };
+    assert!(should_delegate(
+        TurnPurpose::Conversation,
+        ReplyDelivery::Streamed,
+        enabled
+    ));
+    assert!(should_delegate(
+        TurnPurpose::Conversation,
+        ReplyDelivery::Whole,
+        enabled
+    ));
+    assert!(
+        !should_delegate(TurnPurpose::Conversation, ReplyDelivery::Unseen, enabled),
+        "ReplyDelivery::Unseen must preserve CodeModeOnly and never enter delegating mode"
+    );
+    assert!(!should_delegate(
+        TurnPurpose::Subagent,
+        ReplyDelivery::Whole,
+        enabled
+    ));
+    assert!(!should_delegate(
+        TurnPurpose::Summary,
+        ReplyDelivery::Streamed,
+        enabled
+    ));
+}
+
+#[tokio::test]
+async fn turn_experiment_resolution_skips_scope_query_when_flag_off_and_fails_closed_when_on() {
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+
+    use agent_inmem_core::engine::{AwaitingUser, ReplyDelivery, TurnPurpose, TurnRequest};
+    use agent_inmem_core::experiments::{
+        AgentExperiments, ExperimentResolver, SessionScopeGuard, StaticExperiments,
+    };
+
+    struct CountingScopeGuard {
+        scoped: AtomicBool,
+        calls: AtomicUsize,
+    }
+    impl SessionScopeGuard for CountingScopeGuard {
+        fn is_scoped(
+            &self,
+            _: AgentSessionId,
+        ) -> std::pin::Pin<Box<dyn Future<Output = bool> + Send + '_>> {
+            self.calls.fetch_add(1, Ordering::SeqCst);
+            let scoped = self.scoped.load(Ordering::SeqCst);
+            Box::pin(async move { scoped })
+        }
+    }
+
+    struct SequenceResolver {
+        sequence: std::sync::Mutex<std::collections::VecDeque<AgentExperiments>>,
+        calls: AtomicUsize,
+    }
+    impl ExperimentResolver for SequenceResolver {
+        fn resolve<'a>(
+            &'a self,
+            _: &'a MacroUserIdStr<'_>,
+        ) -> std::pin::Pin<Box<dyn Future<Output = AgentExperiments> + Send + 'a>> {
+            self.calls.fetch_add(1, Ordering::SeqCst);
+            let next = self
+                .sequence
+                .lock()
+                .unwrap()
+                .pop_front()
+                .unwrap_or_default();
+            Box::pin(async move { next })
+        }
+    }
+
+    let make_req = |purpose: TurnPurpose, delivery: ReplyDelivery, owner: Owner| TurnRequest {
+        rounds: Vec::new(),
+        history_generation: 0,
+        gemini: None,
+        feature: ai_usage_core::AiFeature::AgentSession,
+        delivery,
+        purpose,
+        session_id: AgentSessionId::new(),
+        awaiting: Arc::new(AwaitingUser::default()),
+        owner,
+        model: "unused".into(),
+        reasoning_effort: Default::default(),
+        speed: Default::default(),
+        identity: None,
+        instructions: None,
+        messages: Vec::new(),
+        mcp_tools: None,
+        cancel: CancellationToken::new(),
+        user_input: None,
+        reviewer: None,
+        funding: agent_inmem_core::testing::macro_funding(),
+        code_mode_kind: agent_code_mode_core::CodeModeKind::TypeScript,
+    };
+    let user_owner = || Owner::User(MacroUserIdStr::try_from_email("owner@example.com").unwrap());
+
+    // 1. Flag-OFF conversation turn: resolves auto_skills/entity_routing, makes ZERO scope queries.
+    let off_resolver = StaticExperiments(AgentExperiments {
+        subagent_orchestrator: false,
+        auto_skills: true,
+        entity_routing: true,
+    });
+    let scope_guard = CountingScopeGuard {
+        scoped: AtomicBool::new(true),
+        calls: AtomicUsize::new(0),
+    };
+    let resolved = resolve_turn_experiments(
+        &off_resolver,
+        Some(&scope_guard),
+        &make_req(
+            TurnPurpose::Conversation,
+            ReplyDelivery::Streamed,
+            user_owner(),
+        ),
+    )
+    .await;
+    assert!(!resolved.subagent_orchestrator);
+    assert!(resolved.auto_skills);
+    assert!(resolved.entity_routing);
+    assert_eq!(
+        scope_guard.calls.load(Ordering::SeqCst),
+        0,
+        "Flag-OFF turns must never query SessionScopeGuard"
+    );
+
+    // 2. Flag-ON on Summary, non-user owner, Subagent, and Unseen: ZERO scope queries, delegation OFF.
+    let on_resolver = SequenceResolver {
+        sequence: std::sync::Mutex::new(std::collections::VecDeque::from([
+            AgentExperiments {
+                subagent_orchestrator: true,
+                auto_skills: true,
+                entity_routing: true,
+            },
+            AgentExperiments {
+                subagent_orchestrator: true,
+                auto_skills: true,
+                entity_routing: true,
+            },
+        ])),
+        calls: AtomicUsize::new(0),
+    };
+    let summary = resolve_turn_experiments(
+        &on_resolver,
+        Some(&scope_guard),
+        &make_req(TurnPurpose::Summary, ReplyDelivery::Streamed, user_owner()),
+    )
+    .await;
+    assert_eq!(summary, AgentExperiments::default());
+    let team = resolve_turn_experiments(
+        &on_resolver,
+        Some(&scope_guard),
+        &make_req(
+            TurnPurpose::Conversation,
+            ReplyDelivery::Streamed,
+            Owner::Team(uuid::Uuid::now_v7()),
+        ),
+    )
+    .await;
+    assert_eq!(team, AgentExperiments::default());
+    assert_eq!(
+        on_resolver.calls.load(Ordering::SeqCst),
+        0,
+        "Summary and non-user turns must not invoke ExperimentResolver"
+    );
+
+    let subagent = resolve_turn_experiments(
+        &on_resolver,
+        Some(&scope_guard),
+        &make_req(TurnPurpose::Subagent, ReplyDelivery::Whole, user_owner()),
+    )
+    .await;
+    assert!(!subagent.subagent_orchestrator);
+    assert!(subagent.auto_skills);
+    let unseen = resolve_turn_experiments(
+        &on_resolver,
+        Some(&scope_guard),
+        &make_req(
+            TurnPurpose::Conversation,
+            ReplyDelivery::Unseen,
+            user_owner(),
+        ),
+    )
+    .await;
+    assert!(!unseen.subagent_orchestrator);
+    assert!(unseen.auto_skills);
+    assert_eq!(
+        scope_guard.calls.load(Ordering::SeqCst),
+        0,
+        "Subagent and Unseen turns clear delegation before consulting SessionScopeGuard"
+    );
+
+    // 3. Flag-ON normal conversation turn consults SessionScopeGuard: scoped -> disabled, unscoped -> enabled.
+    let always_on = StaticExperiments(AgentExperiments {
+        subagent_orchestrator: true,
+        auto_skills: true,
+        entity_routing: true,
+    });
+    scope_guard.scoped.store(true, Ordering::SeqCst);
+    let scoped = resolve_turn_experiments(
+        &always_on,
+        Some(&scope_guard),
+        &make_req(
+            TurnPurpose::Conversation,
+            ReplyDelivery::Streamed,
+            user_owner(),
+        ),
+    )
+    .await;
+    assert!(
+        !scoped.subagent_orchestrator,
+        "scoped session must fail closed with subagent_orchestrator=false"
+    );
+    assert!(scoped.auto_skills);
+    assert_eq!(scope_guard.calls.load(Ordering::SeqCst), 1);
+
+    scope_guard.scoped.store(false, Ordering::SeqCst);
+    let unscoped = resolve_turn_experiments(
+        &always_on,
+        Some(&scope_guard),
+        &make_req(
+            TurnPurpose::Conversation,
+            ReplyDelivery::Streamed,
+            user_owner(),
+        ),
+    )
+    .await;
+    assert!(unscoped.subagent_orchestrator);
+    assert_eq!(scope_guard.calls.load(Ordering::SeqCst), 2);
+
+    // 4. Per-turn recovery & kill-switch semantics: turn 1 transient failure -> turn 2 recovery -> turn 3 kill-switch.
+    let dynamic_resolver = SequenceResolver {
+        sequence: std::sync::Mutex::new(std::collections::VecDeque::from([
+            AgentExperiments::default(),
+            AgentExperiments {
+                subagent_orchestrator: false,
+                auto_skills: true,
+                entity_routing: true,
+            },
+            AgentExperiments {
+                subagent_orchestrator: false,
+                auto_skills: false,
+                entity_routing: false,
+            },
+        ])),
+        calls: AtomicUsize::new(0),
+    };
+    let req = make_req(
+        TurnPurpose::Conversation,
+        ReplyDelivery::Streamed,
+        user_owner(),
+    );
+    let turn1 = resolve_turn_experiments(&dynamic_resolver, Some(&scope_guard), &req).await;
+    let turn2 = resolve_turn_experiments(&dynamic_resolver, Some(&scope_guard), &req).await;
+    let turn3 = resolve_turn_experiments(&dynamic_resolver, Some(&scope_guard), &req).await;
+    assert!(!turn1.auto_skills && !turn1.entity_routing);
+    assert!(turn2.auto_skills && turn2.entity_routing);
+    assert!(!turn3.auto_skills && !turn3.entity_routing);
+}

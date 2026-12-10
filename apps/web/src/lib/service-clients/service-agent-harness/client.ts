@@ -683,4 +683,67 @@ export const agentHarnessServiceClient = {
       }
     );
   },
+
+  /** Live and persisted subagent runs for a parent session, newest first. */
+  listSubagentRuns(sessionId: string) {
+    return fetchWithToken<ListSubagentRunsResponse>(
+      `${agentHarnessHost}/agent-sessions/${sessionId}/subagents`,
+      { method: 'GET' }
+    );
+  },
+
+  /** Stop a running background subagent belonging to this session. */
+  stopSubagentRun(sessionId: string, runId: string) {
+    return fetchWithToken<SubagentRunActionResponse>(
+      `${agentHarnessHost}/agent-sessions/${sessionId}/subagents/${runId}/stop`,
+      { method: 'POST' }
+    );
+  },
+};
+
+export type SubagentMode = 'passive' | 'active';
+
+export type SubagentRunStatus =
+  | 'completed'
+  | 'failed'
+  | 'cancelled'
+  | 'running'
+  | 'needs_input';
+
+export type SubagentArtifact = {
+  kind: string;
+  id: string;
+  title?: string | null;
+};
+
+export type SubagentRunSnapshot = {
+  runId: string;
+  title: string;
+  mode: SubagentMode;
+  status: SubagentRunStatus;
+  model: string;
+  tier?: string | null;
+  reasoningEffort?: string | null;
+  startedAt: string;
+  finishedAt?: string | null;
+  toolCount: number;
+  currentTool?: string | null;
+  recentSteps?: string[];
+  artifacts?: SubagentArtifact[];
+  resultPreview?: string | null;
+};
+
+export type ListSubagentRunsResponse = {
+  runs: SubagentRunSnapshot[];
+};
+
+export type SubagentRunActionResponse = {
+  runId: string;
+  title: string;
+  mode: SubagentMode;
+  status: SubagentRunStatus;
+  model: string;
+  tier?: string | null;
+  reasoningEffort?: string | null;
+  result: string;
 };

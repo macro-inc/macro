@@ -42,7 +42,7 @@ impl<N> AdmittedAgentSessionNameGenerator<N> {
     /// session (such as a routine draft) is never listed, so its name
     /// is never read: it isn't named at all.
     async fn admitted(&self, session: &AgentSession) -> bool {
-        if session.is_background() {
+        if session.is_background() || session.is_subagent() {
             return false;
         }
         let Ok(owner) = session.owner_user() else {

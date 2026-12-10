@@ -204,6 +204,7 @@ async fn bounded_routine_sessions_enforce_deadlines_without_prompt_replay() {
                 origin: trigger_context::TriggerOrigin::Unknown,
                 billing: Default::default(),
                 instructions: None,
+                parent_session_id: None,
             })
             .await,
         Err(RoutineSessionError::OperationFailed)

@@ -202,6 +202,11 @@ const MACRO_TOOLS: Record<MacroToolName, Wording | null> = {
   ShareWithChannel: (whose) =>
     `share an item from ${whose} account with a channel`,
   Subagent: (whose) => `start a helper agent with ${whose} access`,
+  Delegate: (whose) => `run a subagent with ${whose} access`,
+  StopRun: (whose) => `stop a subagent in ${whose} session`,
+  MessageRun: (whose) => `message a subagent in ${whose} session`,
+  SearchRuns: (whose) => `search subagent runs in ${whose} session`,
+  ReadRun: (whose) => `read a subagent run in ${whose} session`,
   TextEditorCodeExecution: (whose) => `edit files with ${whose} access`,
   UpdateBookingSettings: (whose) => `change ${whose} booking settings`,
   UpdateCalendarEvent: (whose) => `change an event on ${whose} calendar`,

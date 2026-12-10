@@ -43,12 +43,16 @@ use tracing::Instrument as _;
 
 use crate::ask_user::{AskUser, AskUserContext};
 use agent_inmem_core::auto_model::{AutoModelSelector, DefaultAutoModel, JevAutoModel};
-use agent_inmem_core::engine::{AgentIdentity, ReplyDelivery, TurnEngine, TurnRequest};
-use agent_inmem_core::entity_routing::{EntityRoutingPolicy, NoEntityRouting};
+use agent_inmem_core::engine::{AgentIdentity, ReplyDelivery, TurnEngine, TurnRequest, TurnRole};
+use agent_inmem_core::experiments::{
+    AgentExperiments, ExperimentResolver, SessionScopeGuard, StaticExperiments,
+};
 use agent_inmem_core::session_prompt::SessionPrompts;
-use agent_inmem_core::skill_routing::{NoSkillRouting, SessionSkills, SkillRoutingPolicy};
+use agent_inmem_core::skill_routing::SessionSkills;
 use agent_inmem_core::tool_gate::{NativeToolGate, NativeToolVerdict, UngatedNativeTools};
 use agent_inmem_core::turn_docs::SessionDocs;
+use agent_session_core::subagent_runs::{LateBoundSubagentRuns, SubagentRuns};
+use agent_session_inbound::toolset::SubagentToolContext;
 
 #[path = "rig_engine/opener.rs"]
 mod opener;
@@ -105,15 +109,16 @@ pub struct RigTurnEngine<Memory> {
     memory: Arc<Memory>,
     native_tools: Arc<NativeTools>,
     auto_model: Arc<dyn AutoModelSelector>,
-    skill_routing: Arc<dyn SkillRoutingPolicy>,
     session_skills: Arc<SessionSkills>,
     session_docs: Arc<SessionDocs>,
     session_prompts: Arc<SessionPrompts>,
-    entity_routing: Arc<dyn EntityRoutingPolicy>,
     tool_context: ToolServiceContext,
     gate: Arc<dyn NativeToolGate>,
+    experiments: Arc<dyn ExperimentResolver>,
+    scope_guard: Option<Arc<dyn SessionScopeGuard>>,
     gemini_4_client: Option<Gemini4Client>,
     supported_models: Vec<&'static str>,
+    subagents: Arc<dyn SubagentRuns>,
 }
 
 impl<Memory: MemoryService> RigTurnEngine<Memory> {
@@ -129,16 +134,43 @@ impl<Memory: MemoryService> RigTurnEngine<Memory> {
                 Some(cognition) => Arc::new(JevAutoModel::new(Arc::clone(cognition))),
                 None => Arc::new(DefaultAutoModel),
             },
-            skill_routing: Arc::new(NoSkillRouting),
             session_skills: Arc::new(SessionSkills::default()),
             session_docs: Arc::new(SessionDocs::default()),
             session_prompts: Arc::new(SessionPrompts::default()),
-            entity_routing: Arc::new(NoEntityRouting),
             tool_context,
             gate: Arc::new(UngatedNativeTools),
+            experiments: Arc::new(StaticExperiments::default()),
+            scope_guard: None,
             gemini_4_client: None,
             supported_models: agent_inmem_core::models::advertised_models(&[]),
+            // Unbound until the host says how runs are opened: a delegating
+            // turn's Delegate then fails instead of running anywhere else.
+            subagents: Arc::new(LateBoundSubagentRuns::default()),
         }
+    }
+
+    /// Resolve per-turn experimental capabilities (`subagent_orchestrator`,
+    /// `auto_skills`, `entity_routing`) at the turn boundary.
+    #[must_use]
+    pub fn with_experiments(mut self, resolver: Arc<dyn ExperimentResolver>) -> Self {
+        self.experiments = resolver;
+        self
+    }
+
+    /// Check whether a session carries a restricting scope before enabling
+    /// `subagent_orchestrator`. Queried only when `subagent_orchestrator` is
+    /// enabled (zero lookups on Flag-OFF turns).
+    #[must_use]
+    pub fn with_session_scope_guard(mut self, guard: Arc<dyn SessionScopeGuard>) -> Self {
+        self.scope_guard = Some(guard);
+        self
+    }
+
+    /// Open delegating sessions' subagent runs through `runs`.
+    #[must_use]
+    pub fn with_subagents(mut self, runs: Arc<dyn SubagentRuns>) -> Self {
+        self.subagents = runs;
+        self
     }
 
     /// Ask `gate` before each of Macro's own tools runs.
@@ -155,26 +187,31 @@ impl<Memory: MemoryService> RigTurnEngine<Memory> {
         self.gemini_4_client = Some(client);
         self
     }
-
-    /// Decide per turn whether the owner's turns load their skills on their own.
-    #[must_use]
-    pub fn with_skill_routing(mut self, policy: Arc<dyn SkillRoutingPolicy>) -> Self {
-        self.skill_routing = policy;
-        self
-    }
-
-    /// Decide per turn whether the owner's code-mode turns route SDK entities.
-    #[must_use]
-    pub fn with_entity_routing(mut self, policy: Arc<dyn EntityRoutingPolicy>) -> Self {
-        self.entity_routing = policy;
-        self
-    }
 }
 
-/// Native tools never gated: asking the user something, and finding or
-/// loading a connected app's tools, or reading the rest of a result the
-/// turn already got, spend nobody's access.
+/// Native tools never gated: asking the user something, finding or loading a
+/// connected app's tools, and reading the rest of a cut result. Every
+/// subagent tool (`Delegate`, `StopRun`, `MessageRun`, `SearchRuns`,
+/// `ReadRun`) stays gated through [`NativeToolGate`] so `OwnerApprovalGate`
+/// and `ScopedToolGate` enforce owner approval and session scopes before
+/// dispatch.
 const UNGATED_NATIVE_TOOLS: [&str; 4] = ["AskUser", "SearchTools", "LoadTools", "ReadToolResult"];
+
+/// Whether a turn should run in the delegating role (exposing subagent tools
+/// and `delegating.md`). Summaries, unseen background turns
+/// (`ReplyDelivery::Unseen`), and child subagent runs never delegate.
+fn should_delegate(
+    purpose: agent_inmem_core::engine::TurnPurpose,
+    delivery: ReplyDelivery,
+    experiments: agent_inmem_core::experiments::AgentExperiments,
+) -> bool {
+    purpose != agent_inmem_core::engine::TurnPurpose::Summary
+        && delivery != ReplyDelivery::Unseen
+        && TurnRole::resolve(purpose, experiments) == TurnRole::Delegating
+}
+
+/// The delegating tool that waits on a subagent run.
+const DELEGATE_TOOL: &str = "Delegate";
 
 /// A turn's tools, each call to one of Macro's own asked of the gate first,
 /// those that use nobody's access included. A remote MCP tool's account and
@@ -218,6 +255,9 @@ where
     ) -> ai_toolset::ToolCallFuture<'a> {
         Box::pin(async move {
             let mut request_context = request_context;
+            // A delegation waits on its run, which can outlast the turn's
+            // idle limit: the turn counts itself as waiting meanwhile.
+            let _delegating = (tool_name == DELEGATE_TOOL).then(|| self.awaiting.begin());
             if self.reaches_remote_server(tool_name)
                 && let Some(reason) = self.gate.refuse_remote_mcp(self.session, tool_name).await
             {
@@ -355,6 +395,13 @@ struct InMemToolContext {
     base: ToolServiceContext,
     ask_user: AskUserContext,
     tool_results: ToolResultLimit,
+    subagents: SubagentToolContext,
+}
+
+impl FromRef<InMemToolContext> for SubagentToolContext {
+    fn from_ref(context: &InMemToolContext) -> Self {
+        context.subagents.clone()
+    }
 }
 
 impl FromRef<InMemToolContext> for ToolServiceContext {
@@ -398,6 +445,9 @@ struct NativeTools {
     /// An unseen turn's native tools: only the pager for its cut results;
     /// code mode comes from the MCP servers.
     unseen: Arc<AsyncToolCollection<InMemToolContext>>,
+    /// A delegating turn's tools: delegate, stop/message, and find or read
+    /// earlier runs. The same for every turn, so its prompt prefix never changes.
+    delegating: Arc<AsyncToolCollection<InMemToolContext>>,
     prompt: String,
     /// [`Self::prompt`] without area guidance, for turns that route SDK
     /// entities.
@@ -434,6 +484,10 @@ impl NativeTools {
             unseen: Arc::new(
                 AsyncToolCollection::<InMemToolContext>::new()
                     .add_tool::<ReadToolResult, ToolResultLimit>(),
+            ),
+            delegating: Arc::new(
+                AsyncToolCollection::<InMemToolContext>::new()
+                    .add_subtoolset(agent_session_inbound::toolset::subagent_toolset()),
             ),
             prompt: tools.prompt.to_string(),
             routed_prompt: tools.routed_prompt.to_string(),
@@ -488,14 +542,15 @@ impl<Memory: MemoryService> TurnEngine for RigTurnEngine<Memory> {
         let memory = Arc::clone(&self.memory);
         let native_tools = Arc::clone(&self.native_tools);
         let auto_model = Arc::clone(&self.auto_model);
-        let skill_routing = Arc::clone(&self.skill_routing);
         let session_skills = Arc::clone(&self.session_skills);
         let session_docs = Arc::clone(&self.session_docs);
         let session_prompts = Arc::clone(&self.session_prompts);
-        let entity_routing = Arc::clone(&self.entity_routing);
         let tool_context = self.tool_context.clone();
         let gate = Arc::clone(&self.gate);
+        let experiments_resolver = Arc::clone(&self.experiments);
+        let scope_guard = self.scope_guard.clone();
         let gemini_4_client = self.gemini_4_client.clone();
+        let subagents = Arc::clone(&self.subagents);
         let metering = agent_loop::MeteringContext::current();
         // A turn whose content is withheld keeps it withheld in its task.
         let withheld = genai_telemetry::content_withheld();
@@ -515,7 +570,7 @@ impl<Memory: MemoryService> TurnEngine for RigTurnEngine<Memory> {
                         .take()
                         .unwrap_or_else(agent_inmem_core::gemini_replay::GeminiTurn::empty);
                     gemini.start(request.session_id, &request.model);
-                    if request.purpose == agent_inmem_core::engine::TurnPurpose::Conversation {
+                    if request.purpose.is_conversation() {
                         // User messages keep the images the attachment
                         // layer already inlined.
                         let resolved = std::mem::take(&mut request.messages);
@@ -528,11 +583,17 @@ impl<Memory: MemoryService> TurnEngine for RigTurnEngine<Memory> {
                 } else {
                     request.gemini = None;
                 }
-                let (routes, entities_routed) = tokio::join!(
-                    routes_skills(skill_routing.as_ref(), &request),
-                    routes_entities(entity_routing.as_ref(), &request),
-                );
-                if let Err(error) = code_tools_listed(&request) {
+                let experiments = resolve_turn_experiments(
+                    experiments_resolver.as_ref(),
+                    scope_guard.as_deref(),
+                    &request,
+                )
+                .await;
+                let is_user_conversation =
+                    request.purpose.is_conversation() && matches!(request.owner, Owner::User(_));
+                let routes = is_user_conversation && experiments.auto_skills;
+                let entities_routed = is_user_conversation && experiments.entity_routing;
+                if let Err(error) = code_tools_listed(&request, experiments) {
                     let _ = parts.send(Err(error)).await;
                     return;
                 }
@@ -546,6 +607,7 @@ impl<Memory: MemoryService> TurnEngine for RigTurnEngine<Memory> {
                     prompts: &session_prompts,
                     entities: entities_routed,
                     gemini_4_client: gemini_4_client.as_ref(),
+                    subagents,
                 };
                 let turn = Box::pin(drive_turn(
                     memory.as_ref(),
@@ -553,6 +615,7 @@ impl<Memory: MemoryService> TurnEngine for RigTurnEngine<Memory> {
                     routing,
                     tool_context,
                     gate,
+                    experiments,
                     request,
                     &parts,
                 ));
@@ -613,24 +676,6 @@ async fn select_auto_model(
     }
 }
 
-// Only conversation turns load skills; summaries read no instructions.
-async fn routes_skills(policy: &dyn SkillRoutingPolicy, request: &TurnRequest) -> bool {
-    let Owner::User(owner) = &request.owner else {
-        return false;
-    };
-    request.purpose == agent_inmem_core::engine::TurnPurpose::Conversation
-        && policy.routes(owner).await
-}
-
-// Only a user's conversation turns route SDK entities; summaries read none.
-async fn routes_entities(policy: &dyn EntityRoutingPolicy, request: &TurnRequest) -> bool {
-    let Owner::User(owner) = &request.owner else {
-        return false;
-    };
-    request.purpose == agent_inmem_core::engine::TurnPurpose::Conversation
-        && policy.routes(owner).await
-}
-
 /// What a turn loads on its own: the user's skills (and what its session has
 /// loaded already), and the SDK areas its request needs.
 struct TurnRouting<'a> {
@@ -640,6 +685,8 @@ struct TurnRouting<'a> {
     docs: &'a SessionDocs,
     prompts: &'a SessionPrompts,
     entities: bool,
+    /// Where a delegating turn's runs are opened.
+    subagents: Arc<dyn SubagentRuns>,
 }
 
 /// Route the turn's request to the user's skills. Boxed: the skill service's
@@ -661,15 +708,56 @@ fn select_skills<'a>(
     ))
 }
 
+/// Resolve per-turn experimental capabilities through `resolver`, then enforce
+/// structural delegation guards:
+/// - non-user owners and summaries return fail-closed defaults with zero calls;
+/// - child subagent runs (`TurnPurpose::Subagent`) and unseen turns
+///   (`ReplyDelivery::Unseen`) always clear `subagent_orchestrator`;
+/// - scoped sessions clear `subagent_orchestrator`, consulting `scope_guard`
+///   only when `subagent_orchestrator` is enabled (zero DB queries on Flag-OFF).
+async fn resolve_turn_experiments(
+    resolver: &dyn ExperimentResolver,
+    scope_guard: Option<&dyn SessionScopeGuard>,
+    request: &TurnRequest,
+) -> AgentExperiments {
+    let Owner::User(owner) = &request.owner else {
+        return AgentExperiments::default();
+    };
+    if !request.purpose.is_conversation() {
+        return AgentExperiments::default();
+    }
+    let mut experiments = resolver.resolve(owner).await;
+    if request.purpose == agent_inmem_core::engine::TurnPurpose::Subagent
+        || request.delivery == ReplyDelivery::Unseen
+    {
+        experiments = experiments.without_delegation();
+    }
+    if experiments.subagent_orchestrator
+        && let Some(guard) = scope_guard
+        && guard.is_scoped(request.session_id).await
+    {
+        experiments = experiments.without_delegation();
+    }
+    experiments
+}
+
 // A user's conversation turn needs the code-mode tools: every one runs code
 // mode, and there is no direct-tools fallback. Summaries advertise no tools,
 // and turns of other owners are refused when they run.
-fn code_tools_listed(request: &TurnRequest) -> Result<(), AgentError> {
-    let (agent_inmem_core::engine::TurnPurpose::Conversation, Owner::User(_)) =
-        (request.purpose, &request.owner)
-    else {
+fn code_tools_listed(
+    request: &TurnRequest,
+    experiments: AgentExperiments,
+) -> Result<(), AgentError> {
+    let Owner::User(_) = &request.owner else {
         return Ok(());
     };
+    if !request.purpose.is_conversation() {
+        return Ok(());
+    }
+    // A delegating turn calls no code tools; its runs do.
+    if should_delegate(request.purpose, request.delivery, experiments) {
+        return Ok(());
+    }
     if agent_inmem_core::mcp::has_code_mode_tools(request.mcp_tools.as_ref()) {
         Ok(())
     } else {
@@ -680,12 +768,14 @@ fn code_tools_listed(request: &TurnRequest) -> Result<(), AgentError> {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn drive_turn(
     memory: &impl MemoryService,
     native_tools: &NativeTools,
     routing: TurnRouting<'_>,
     base_context: ToolServiceContext,
     gate: Arc<dyn NativeToolGate>,
+    experiments: AgentExperiments,
     request: TurnRequest,
     parts: &mpsc::Sender<Result<StreamPart, AgentError>>,
 ) -> Result<(), AgentError> {
@@ -734,8 +824,19 @@ async fn drive_turn(
     // no opening line races it.
     let summarizing = purpose == agent_inmem_core::engine::TurnPurpose::Summary;
     // A turn nobody watches gets code mode and what its opener gave it, not a
-    // conversation's prompt and tools (see `unseen`).
+    // conversation's prompt and tools (see `unseen`). Unseen turns never
+    // delegate so background/scoped workflows keep their `CodeModeOnly` path.
     let unseen = delivery == ReplyDelivery::Unseen;
+    // One composition dispatch from `(purpose, experiments)`: a delegating
+    // turn only exposes subagent tools; a child subagent run has nobody to
+    // ask so it gets no question or review tools; Flag-OFF is untouched.
+    let role = TurnRole::resolve(purpose, experiments);
+    let delegating = should_delegate(purpose, delivery, experiments);
+    let (user_input, reviewer) = if role == TurnRole::Subagent {
+        (None, None)
+    } else {
+        (user_input, reviewer)
+    };
     // An unseen session keeps TypeScript code mode whatever the flag.
     let code_mode_kind = if unseen {
         agent_code_mode_core::CodeModeKind::TypeScript
@@ -818,6 +919,32 @@ async fn drive_turn(
                 Vec::new(),
                 Vec::new(),
                 None,
+            )
+        } else if delegating {
+            // The same prompt and tools for every turn of the session: no SDK
+            // documentation, skills or apps ride on its requests, and memory
+            // freezes at turn 1 via `session_prompts`, so its whole prefix is
+            // read back from the cache turn after turn.
+            let user_messages: Vec<String> = messages
+                .iter()
+                .filter(|message| message.role == agent_loop::types::Role::User)
+                .filter_map(|message| message.content.user_message_text())
+                .collect();
+            let user_memory = fetch_user_memory(memory, &owner).await;
+            (
+                delegating_system_prompt(
+                    session_id,
+                    delivery,
+                    identity.as_ref(),
+                    instructions.as_deref(),
+                    // Joins once the session has frozen it, below.
+                    None,
+                ),
+                Arc::clone(&native_tools.delegating),
+                Arc::from(Vec::new()),
+                Vec::new(),
+                Vec::new(),
+                Some((user_messages, user_memory)),
             )
         } else {
             let user_messages: Vec<String> = messages
@@ -941,6 +1068,10 @@ async fn drive_turn(
             requester: user_input,
         },
         tool_results: tool_results.clone(),
+        subagents: SubagentToolContext {
+            runs: Arc::clone(&routing.subagents),
+            session: session_id,
+        },
     };
 
     // GenAI telemetry stays off here: this runtime's turns and tool calls
@@ -1036,7 +1167,7 @@ async fn drive_turn(
     // gate's `refuse_remote_mcp`, then to the egress proxy's.
     // Keep remote MCP tools alongside the native and AskUser tools. The
     // finisher above reviews only Macro's native user tools.
-    let mcp_tools = mcp_tools.filter(|_| !summarizing);
+    let mcp_tools = mcp_tools.filter(|_| !summarizing && !delegating);
     let remote = mcp_tools.clone();
     let toolset: Arc<dyn AiToolSet<_> + Send + Sync> = match mcp_tools {
         Some(mcp) if unseen => Arc::new(
@@ -1210,6 +1341,54 @@ fn system_prompt(
     // whose replies never get one is told otherwise. An unseen turn's
     // prompt says nothing of openers.
     if delivery != ReplyDelivery::Unseen && !opened {
+        prompt.push(
+            PromptSection::OpenerNote,
+            &format!("\n{}", opener::NOT_OPENED),
+        );
+    }
+    push_memory(&mut prompt, user_memory);
+    prompt
+}
+
+/// A delegating turn's system prompt, ordered like [`system_prompt`]: the
+/// delegating preamble shared by every delegating session, then the session's
+/// identity, instructions, note and the owner's memory.
+fn delegating_system_prompt(
+    session_id: agent_session_core::model::AgentSessionId,
+    delivery: ReplyDelivery,
+    identity: Option<&AgentIdentity>,
+    instructions: Option<&str>,
+    user_memory: Option<&str>,
+) -> SystemPrompt {
+    let mut prompt = SystemPrompt::default();
+    prompt.push_shared(
+        PromptSection::Preamble,
+        &agent_prompts::DELEGATING_SESSION_PROMPT.to_string(),
+    );
+    if let Some(identity) = identity {
+        prompt.push(
+            PromptSection::Identity,
+            &format!(
+                "\n{}",
+                agent_prompts::agent_identity::render(&identity.name, &identity.handle)
+            ),
+        );
+    }
+    if let Some(text) = stated(instructions) {
+        prompt.push(
+            PromptSection::SessionInstructions,
+            &format!("\n<session_instructions>\n{text}\n</session_instructions>"),
+        );
+    }
+    prompt.push(
+        PromptSection::SessionNote,
+        &format!(
+            "\n<agent_session>\nThis conversation is agent session {session_id}. Once it grows \
+             long, its earlier part is summarized; SearchRuns and ReadRun still find every \
+             subagent run it made.\n</agent_session>"
+        ),
+    );
+    if !opens_replies(delivery, identity, instructions) {
         prompt.push(
             PromptSection::OpenerNote,
             &format!("\n{}", opener::NOT_OPENED),

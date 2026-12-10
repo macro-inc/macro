@@ -281,9 +281,12 @@ where
                             visibility: request.visibility,
                         }
                     }
-                    (false, SessionSource::Agent) => {
-                        agent_session_core::model::SessionPurpose::Dispatched
-                    }
+                    (false, SessionSource::Agent) => match request.parent_session_id {
+                        Some(parent) => {
+                            agent_session_core::model::SessionPurpose::Subagent { parent }
+                        }
+                        None => agent_session_core::model::SessionPurpose::Dispatched,
+                    },
                     // Asked for out of sight, such as a routine draft.
                     (false, SessionSource::User)
                         if request.visibility == SessionVisibility::Hidden =>
@@ -481,6 +484,7 @@ where
             reservations.insert(id, (owner.clone(), Instant::now()));
         }
         let request = OpenManagedSession {
+            parent_session_id: None,
             billing: Default::default(),
             origin: trigger_context::TriggerOrigin::Unknown,
             id: Some(id),

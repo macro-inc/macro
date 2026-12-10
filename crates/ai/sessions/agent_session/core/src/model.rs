@@ -191,6 +191,12 @@ pub enum SessionPurpose {
     /// elsewhere: a routine draft. Hidden, started by the person, and it
     /// notifies nobody (see [`AgentSession::is_background`]).
     Background,
+    /// A subagent run: work another session's agent delegated and waits on.
+    /// Hidden, notifies nobody, and read through its parent's transcript.
+    Subagent {
+        /// The delegating session.
+        parent: AgentSessionId,
+    },
 }
 
 impl SessionPurpose {
@@ -220,7 +226,7 @@ impl SessionPurpose {
             Self::AgentDm => hide_agent_dms,
             Self::Standalone => thread_id.is_some(),
             Self::Dispatched => false,
-            Self::Background => true,
+            Self::Background | Self::Subagent { .. } => true,
             Self::Routine { visibility } => return visibility,
         };
         if hidden {
@@ -249,10 +255,24 @@ impl SessionPurpose {
             )
     }
 
+    /// The delegating session of a subagent run.
+    #[must_use]
+    pub fn parent_session(self) -> Option<AgentSessionId> {
+        match self {
+            Self::Subagent { parent } => Some(parent),
+            Self::Standalone
+            | Self::Warm
+            | Self::AgentDm
+            | Self::Dispatched
+            | Self::Routine { .. }
+            | Self::Background => None,
+        }
+    }
+
     /// Who starts a session created for this purpose.
     pub fn source(self) -> SessionSource {
         match self {
-            Self::Dispatched => SessionSource::Agent,
+            Self::Dispatched | Self::Subagent { .. } => SessionSource::Agent,
             Self::Routine { .. } => SessionSource::Routine,
             Self::Standalone | Self::Warm | Self::AgentDm | Self::Background => SessionSource::User,
         }
@@ -501,6 +521,10 @@ pub struct AgentSession {
     /// holds a Macro credential the session has since replaced, so the agent's
     /// Macro calls are rejected until the runtime relaunches it.
     pub runtime_credential_stale: bool,
+    /// The session whose agent delegated this one's work to it, for a
+    /// subagent run (see [`SessionPurpose::Subagent`]). `None` for every
+    /// other session.
+    pub parent_session_id: Option<AgentSessionId>,
     /// When the session was created.
     pub created_at: DateTime<Utc>,
     /// When the stored session was last modified.
@@ -511,6 +535,14 @@ impl AgentSession {
     /// Whether the session is archived and therefore read-only.
     pub fn is_archived(&self) -> bool {
         self.archived.is_some()
+    }
+
+    /// Whether the session is a subagent run another session's agent
+    /// delegated work to: hidden, nobody is told about its turns, and its
+    /// result is read through the parent's transcript.
+    #[must_use]
+    pub fn is_subagent(&self) -> bool {
+        self.parent_session_id.is_some()
     }
 
     /// Whether the session is work its owner asked for that runs out of

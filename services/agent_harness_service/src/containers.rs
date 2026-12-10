@@ -107,7 +107,11 @@ pub struct RoutedContainers<Sessions> {
 /// reply is one message, rewritten only as each passage finishes; an opening
 /// line lands with what follows it.
 fn reply_delivery(row: &AgentSession) -> ReplyDelivery {
-    if row.is_background() && row.instructions.is_some() {
+    // A subagent run's reply is read once whole, by the agent that delegated
+    // it: no opening line, and the full toolset rather than an unseen turn's.
+    if row.is_subagent() {
+        ReplyDelivery::Whole
+    } else if row.is_background() && row.instructions.is_some() {
         ReplyDelivery::Unseen
     } else if row.thread_id.is_some() {
         ReplyDelivery::Whole
@@ -182,6 +186,7 @@ where
                     name: bot.name,
                 }),
                 instructions: row.instructions,
+                parent_session_id: row.parent_session_id,
                 acp_session_id: row.acp_session_id,
             })));
         }

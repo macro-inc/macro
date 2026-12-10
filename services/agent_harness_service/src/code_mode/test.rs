@@ -199,6 +199,58 @@ async fn a_scoped_session_uses_no_web_or_help_tool() {
     );
 }
 
+#[tokio::test]
+async fn a_scoped_session_refuses_all_five_subagent_tools() {
+    const SUBAGENT_TOOLS: [&str; 5] =
+        ["Delegate", "StopRun", "MessageRun", "SearchRuns", "ReadRun"];
+    let gate = |scope| ScopedToolGate {
+        inner: Arc::new(Open),
+        scopes: Arc::new(Scopes(scope)),
+    };
+    let session = AgentSessionId::new();
+    let args = serde_json::json!({"acting_as": "owner"});
+    for scope in [
+        SessionScope::Generation,
+        SessionScope::NoSend,
+        SessionScope::DryRun,
+        SessionScope::ArtifactView,
+        SessionScope::ArtifactUse,
+    ] {
+        let scoped_gate = gate(Some(scope));
+        for tool in SUBAGENT_TOOLS {
+            assert!(
+                matches!(
+                    scoped_gate.check(session, tool, &args).await,
+                    NativeToolVerdict::Refuse(_)
+                ),
+                "{scope:?} must refuse {tool}"
+            );
+        }
+    }
+    let unreadable = ScopedToolGate {
+        inner: Arc::new(Open),
+        scopes: Arc::new(UnreadableScopes),
+    };
+    for tool in SUBAGENT_TOOLS {
+        assert!(
+            matches!(
+                unreadable.check(session, tool, &args).await,
+                NativeToolVerdict::Refuse(_)
+            ),
+            "unreadable scope must fail closed for {tool}"
+        );
+    }
+    // Unscoped session forwards cleanly to inner gate.
+    let unscoped_gate = gate(None);
+    for tool in SUBAGENT_TOOLS {
+        assert_eq!(
+            unscoped_gate.check(session, tool, &args).await,
+            NativeToolVerdict::Run,
+            "unscoped session should pass {tool} to inner gate"
+        );
+    }
+}
+
 /// An SDK operation's path with every parameter filled in.
 fn concrete(path: &str) -> String {
     path.split('/')

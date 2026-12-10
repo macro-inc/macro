@@ -444,6 +444,9 @@ pub fn all_tool_frontend_schemas() -> FrontendSchemas {
             ToolEntityAccessService,
         >())
         .merge(&read::read_thread())
+        // The delegating agent's tools, offered only by the in-process
+        // runtime's delegating sessions.
+        .merge(&agent_session_inbound::toolset::subagent_toolset())
         .merge(&schemas::subagent::subagent())
         .merge(&schemas::anthropic_tools::bash_code_execution())
         .merge(&schemas::anthropic_tools::text_editor_code_execution())

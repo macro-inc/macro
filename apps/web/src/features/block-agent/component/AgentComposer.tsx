@@ -13,6 +13,7 @@ import {
   preferredSpeedRevision,
   setPreferredSpeed,
 } from '@core/component/AI/signal/speed';
+
 /**
  * The block's composer container: reads the session from context and drives
  * the dumb `AgentInput` with derived props. Every in-flight state it shows
@@ -27,6 +28,7 @@ import {
   type InputAttachmentData,
   uploadInputAttachments,
 } from '@channel/Input';
+import { useSessionSubagents } from '@core/agent-session/session-subagents';
 import { toast } from '@core/component/Toast/Toast';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { fireAndForget } from '@core/util/fireAndForget';
@@ -51,6 +53,7 @@ import {
   selectConfigOption,
 } from '../state/session-config';
 import { shownSessionModel, shownSessionModels } from '../state/session-model';
+import { detectSubagentActivity } from '../state/subagent-activity';
 import {
   AgentInput,
   type AgentInputProps,
@@ -60,6 +63,7 @@ import {
 } from '../ui';
 import { PermissionRequest } from './PermissionRequest';
 import { promptActionOf } from './prompt-action';
+import { SubagentDock } from './SubagentDock';
 import { ToolApprovalRequest } from './ToolApprovalRequest';
 
 export function AgentComposer(props: {
@@ -175,6 +179,30 @@ export function AgentComposer(props: {
     );
     return option && offered ? { id: option.id, option, offered } : undefined;
   };
+  // Strictly transcript-driven: zero `/subagents` requests on Flag-OFF sessions
+  // that have no Macro `Delegate`/`StopRun`/`MessageRun` calls or completion events.
+  const subagentActivity = createMemo(
+    () => detectSubagentActivity(messages(), metadata()?.notifications ?? []),
+    undefined,
+    {
+      equals: (a, b) =>
+        a.hasActivity === b.hasActivity &&
+        a.triggerCount === b.triggerCount &&
+        a.hasActiveTool === b.hasActiveTool,
+    }
+  );
+  const subagentTriggerKey = createMemo(() => {
+    const activity = subagentActivity();
+    if (!activity.hasActivity) return '';
+    return `${activity.triggerCount}:${activity.hasActiveTool ? 'active' : 'idle'}`;
+  });
+  const subagents = useSessionSubagents({
+    sessionId,
+    enabled: () =>
+      Boolean(sessionId()) && !pending() && subagentActivity().hasActivity,
+    keepPolling: () => subagentActivity().hasActiveTool,
+    triggerKey: subagentTriggerKey,
+  });
   const speed = () => {
     const tiers = speedOption();
     return tiers ? resolveSpeed(preferredSpeed(), tiers.offered) : undefined;
@@ -383,6 +411,15 @@ export function AgentComposer(props: {
           </div>
         )}
       </For>
+      <Show when={subagents.runningRuns().length > 0}>
+        <SubagentDock
+          runs={subagents.runs()}
+          readOnly={readOnly()}
+          onStop={(runId) =>
+            fireAndForget(subagents.stop(runId), 'agent-composer')
+          }
+        />
+      </Show>
       <Input
         initialInput={initialInput}
         draft={persistedDraft.draft()}

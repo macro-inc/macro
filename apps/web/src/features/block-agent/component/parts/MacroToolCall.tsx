@@ -16,6 +16,7 @@ import {
   RenderTool,
 } from '@core/component/AI/component/tool/handler';
 import { parseLegacyGeneratedImage } from '@core/component/AI/component/tool/legacy-generated-image';
+import { PulsingStar } from '@entity/components/PulsingStar';
 import type { ToolDetail } from '@service-agent-fold/generated/types';
 import {
   deserializeToolCall,
@@ -78,19 +79,50 @@ export function MacroToolCall(props: {
   };
   const error = () => props.detail.error ?? responseError(response());
   const failure = () => props.common.status === 'failed' || error() != null;
+  const streamingSubagentLabel = () => {
+    const label = props.common.label;
+    if (label !== 'Delegate' && label !== 'StopRun' && label !== 'MessageRun') {
+      return undefined;
+    }
+    if (label === 'Delegate') {
+      const title = extractPartialTitle(props.detail.input);
+      return title ? title : 'Starting subagent';
+    }
+    if (label === 'StopRun') return 'Stopping subagent';
+    return 'Messaging subagent';
+  };
 
   const fallback = () => (
-    <ToolCard
-      title={props.common.label}
-      subtitle={subtitle()}
-      status={props.common.status}
-      trailing={
-        props.common.trailing ??
-        (!failure() && props.common.status === 'completed'
-          ? resultSummary(response())
-          : undefined)
+    <Show
+      when={streamingSubagentLabel()}
+      fallback={
+        <ToolCard
+          title={props.common.label}
+          subtitle={subtitle()}
+          status={props.common.status}
+          trailing={
+            props.common.trailing ??
+            (!failure() && props.common.status === 'completed'
+              ? resultSummary(response())
+              : undefined)
+          }
+        />
       }
-    />
+    >
+      {(label) => (
+        <div
+          class="flex min-h-9 items-center gap-2 rounded-lg border border-edge-muted/60 bg-surface/60 px-3 py-1.5 text-xs text-ink-muted"
+          data-testid="delegate-preparing-row"
+        >
+          <PulsingStar
+            kind="streamIndicator"
+            animate
+            class="size-3.5 shrink-0"
+          />
+          <span class="min-w-0 truncate magic-chip-shimmer">{label()}</span>
+        </div>
+      )}
+    </Show>
   );
   const canRenderResults = () =>
     props.common.status === 'completed' &&
@@ -176,6 +208,25 @@ function responseError(response: ToolResponse | undefined): string | undefined {
     return 'message' in data && typeof data.message === 'string'
       ? data.message || 'The tool did not succeed.'
       : 'The tool did not succeed.';
+  }
+  return undefined;
+}
+
+/** Pull a partial `title` out of streaming `Delegate` arguments before full schema parse succeeds. */
+function extractPartialTitle(input: unknown): string | undefined {
+  if (input && typeof input === 'object' && 'title' in input) {
+    const raw = (input as { title?: unknown }).title;
+    if (typeof raw === 'string') {
+      const cleaned = raw.replace(/\s+/g, ' ').trim();
+      if (cleaned.length > 0) return cleaned.slice(0, 48);
+    }
+  }
+  if (typeof input === 'string') {
+    const match = /"title"\s*:\s*"([^"\\]{2,48})/.exec(input);
+    if (match?.[1]) {
+      const cleaned = match[1].replace(/\s+/g, ' ').trim();
+      if (cleaned.length > 0) return cleaned;
+    }
   }
   return undefined;
 }

@@ -57,6 +57,8 @@ pub struct SessionFacts {
     /// system prompt. Immutable for the session's life, so a reattach that
     /// finds a live conversation leaves what is stored alone.
     pub instructions: Option<String>,
+    /// The delegating session, when this one is a subagent run.
+    pub parent_session_id: Option<AgentSessionId>,
     /// Whether the session's conversation turns resolve their code-mode
     /// kind from the owner's agent permissions flag
     /// (`agent_code_mode_core::permissions_apply`); routine runs and
@@ -255,6 +257,7 @@ impl InMemAgentManager {
             owner: facts.owner,
             feature: agent_inmem_core::admission::session_feature(facts.billing),
             delivery: facts.delivery,
+            parent_session_id: facts.parent_session_id,
             engine: Arc::clone(&self.engine),
             funding: self.funding.clone(),
             model_access: Arc::clone(&self.model_access),

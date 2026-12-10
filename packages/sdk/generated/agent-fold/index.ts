@@ -1677,7 +1677,9 @@ export type NotificationEvent_Deserialize =
 { kind: "app.connected"; payload: {
 	/**  Connected application's display name. */
 	app: string,
-} };
+} } |
+/**  A background subagent run finished. */
+{ kind: "subagent.finished"; payload: SubagentFinished };
 
 /**  Supported event contracts. Add new kinds here rather than inventing prompts. */
 export type NotificationEvent_Serialize =
@@ -1691,7 +1693,9 @@ export type NotificationEvent_Serialize =
 { kind: "app.connected"; payload: {
 	/**  Connected application's display name. */
 	app: string,
-} };
+} } |
+/**  A background subagent run finished. */
+{ kind: "subagent.finished"; payload: SubagentFinished };
 
 /**
  *  The one elicitation the user can answer right now, surfaced on
@@ -2309,6 +2313,18 @@ message: string;
  *  reader shows as `message` alone.
  */
 notice?: FailureNotice | null };
+
+/**  Summary of a finished background subagent run carried on `subagent.finished`. */
+export type SubagentFinished = {
+	/**  Short human-readable title of the subagent task. */
+	title: string,
+	/**  Terminal status: `completed`, `failed`, `cancelled`, or `needs_input`. */
+	status: string,
+	/**  Bounded final reply or failure detail from the subagent. */
+	summary: string,
+	/**  Model id the subagent ran on. */
+	model: string,
+};
 
 /**
  *  What a subagent reported back, as far as its harness told us.

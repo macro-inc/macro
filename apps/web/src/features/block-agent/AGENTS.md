@@ -27,6 +27,11 @@ model selection live in `features/agents-view`.
 - **Live viewers:** Show live viewers via `BlockLiveIndicators` with the
   resolved session ID on `AgentSessionProvider`, never legacy placeholder block
   tracking.
+- **Subagent UI:** Strictly server-capability/transcript driven (no frontend
+  flag branching). `AgentComposer` activates `useSessionSubagents` only when
+  `detectSubagentActivity` sees a subagent tool call or `subagent.finished`
+  event, so Flag-OFF sessions make zero `/subagents` requests and never mount
+  `SubagentDock`.
 
 ## Checks
 
