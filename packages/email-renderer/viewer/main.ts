@@ -34,6 +34,7 @@ interface Fixture extends EmailBodyInput {
   container_widths?: number[];
   adaptColors?: boolean;
   normalizeFonts?: boolean;
+  reflowWideContent?: boolean;
 }
 const fixtures = Object.values(
   import.meta.glob<Fixture>('../tests/fixtures/*.json', {
@@ -71,6 +72,7 @@ function renderFixture() {
     theme,
     adaptColors: fixture.adaptColors ?? !prepared.hasTable,
     normalizeFonts: fixture.normalizeFonts ?? false,
+    reflowWideContent: fixture.reflowWideContent ?? false,
     expanded: expandedInput.checked,
   };
   if (renderer) renderer.update(prepared, options);

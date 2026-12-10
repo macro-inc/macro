@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { expect, type Page, test } from '@playwright/test';
 import type {} from '../viewer/main';
 
@@ -601,6 +602,129 @@ test('scrolls wide content at native size and hides collapsed images', async ({
   await expect(content).toHaveCSS('overflow-x', 'hidden');
   await expect(content).toHaveCSS('overflow-y', 'hidden');
   await expect(page.locator('#resize-host img')).toHaveCSS('display', 'none');
+});
+
+test('reflows designed email wider than a phone to its width at the sender type size', async ({
+  page,
+}) => {
+  const fixtures = [
+    'phone-job-notification',
+    'phone-table-signature',
+    'phone-newsletter',
+    'phone-receipt',
+  ].map(
+    (name) =>
+      JSON.parse(
+        readFileSync(
+          new URL(`./fixtures/${name}.json`, import.meta.url),
+          'utf8'
+        )
+      ) as { name: string; html: string }
+  );
+  // The app's sanitizer drops `data:` sources, which leaves a sized image
+  // showing only its alt text.
+  const newsletter = fixtures.find(({ name }) => name === 'phone-newsletter');
+  if (!newsletter) throw new Error('expected the newsletter fixture');
+  fixtures.push({
+    name: 'phone-newsletter-without-sources',
+    html: newsletter.html.replace(/ src="data:[^"]*"/g, ''),
+  });
+  const fits =
+    '<table width="100%" style="max-width:600px"><tr><td style="white-space:nowrap">Fits a phone</td></tr></table>';
+  await page.evaluate(
+    ({ fixtures, fits }) => {
+      const { prepareEmailBody, mountEmailBody, themes } = window.emailRenderer;
+      for (const { name, html } of [...fixtures, { name: 'fits', html: fits }])
+        for (const reflowWideContent of [true, false]) {
+          const host = document.createElement('div');
+          host.id = `${name}-${reflowWideContent ? 'reflow' : 'native'}`;
+          host.style.width = '358px';
+          document.body.append(host);
+          mountEmailBody(host, prepareEmailBody({ html }), {
+            theme: themes.light,
+            adaptColors: false,
+            normalizeFonts: false,
+            reflowWideContent,
+          });
+        }
+    },
+    { fixtures, fits }
+  );
+  const layout = (id: string) =>
+    page.locator(`#${id}`).evaluate((host) => {
+      const content = host.shadowRoot?.querySelector('div');
+      if (!content) throw new Error('expected mounted content');
+      return {
+        hostWidth: host.clientWidth,
+        contentWidth: content.scrollWidth,
+        reflowed: content.dataset.macroReflow !== undefined,
+        overflowX: getComputedStyle(content).overflowX,
+        fontSizes: [...content.querySelectorAll('*')].map(
+          (element) => getComputedStyle(element).fontSize
+        ),
+      };
+    });
+
+  for (const { name } of fixtures) {
+    await expect
+      .poll(async () => (await layout(`${name}-reflow`)).contentWidth)
+      .toBeLessThanOrEqual(358);
+    const reflowed = await layout(`${name}-reflow`);
+    const native = await layout(`${name}-native`);
+    expect(reflowed.reflowed).toBe(true);
+    expect(reflowed.overflowX).toBe('visible');
+    expect(native.contentWidth).toBeGreaterThan(358);
+    expect(native.overflowX).toBe('auto');
+    expect(reflowed.fontSizes).toEqual(native.fontSizes);
+  }
+  expect((await layout('fits-reflow')).reflowed).toBe(false);
+
+  // A reflow keeps what the sender sized to fit: prices whole on one line,
+  // a full-width band and divider full width, a card at its own max-width.
+  const receipt = await page
+    .locator('#phone-receipt-reflow')
+    .evaluate((host) => {
+      const content = host.shadowRoot?.querySelector('div');
+      if (!content) throw new Error('expected mounted content');
+      const lines = (cell: Element) => {
+        const range = document.createRange();
+        range.selectNodeContents(cell);
+        const tops = [...range.getClientRects()].map((rect) =>
+          Math.round(rect.top)
+        );
+        return new Set(tops).size;
+      };
+      const width = (element: Element) => element.getBoundingClientRect().width;
+      const button = [...content.querySelectorAll('a')].find(
+        (link) => link.textContent === 'Track package'
+      );
+      if (!button) throw new Error('expected the receipt button');
+      return {
+        priceLines: [...content.querySelectorAll('td')]
+          .filter((cell) => /^\$[\d,.]+$/.test(cell.textContent?.trim() ?? ''))
+          .map(lines),
+        fluidWidths: [...content.querySelectorAll('table')]
+          .filter((table) => table.style.width === '100%')
+          .map(width),
+        buttonWidth: width(button),
+      };
+    });
+  expect(receipt.priceLines).toEqual([1, 1, 1, 1]);
+  expect(receipt.fluidWidths).toEqual([358, 358]);
+  expect(receipt.buttonWidth).toBe(240);
+
+  // Turning a phone sideways gives the layout room to keep its own widths.
+  const turned = 'phone-job-notification-reflow';
+  const setWidth = (width: string) =>
+    page.locator(`#${turned}`).evaluate((host, width) => {
+      (host as HTMLElement).style.width = width;
+    }, width);
+  await setWidth('700px');
+  await expect.poll(async () => (await layout(turned)).reflowed).toBe(false);
+  expect((await layout(turned)).contentWidth).toBeLessThanOrEqual(700);
+  await setWidth('358px');
+  await expect.poll(async () => (await layout(turned)).reflowed).toBe(true);
+  expect((await layout(turned)).contentWidth).toBeLessThanOrEqual(358);
 });
 
 test('collapsed HTML stays within three lines without replacing image resources', async ({

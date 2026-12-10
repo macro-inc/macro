@@ -9,6 +9,8 @@ import type { EmailAttachment } from '../core/email-message';
 /** Rendering capabilities shared by email surfaces; no thread or block state. */
 export interface EmailRenderingContextValue {
   theme: Accessor<ThemeColorParams>;
+  /** Fit a body wider than its pane to the pane instead of scrolling it sideways. */
+  reflowWideContent?: Accessor<boolean>;
   images?: ImagePolicy;
   /** Macro read-receipt pixel URL prefixes, hidden unless a body may count an open. */
   readReceiptPixels?: readonly string[];

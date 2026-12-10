@@ -1579,6 +1579,19 @@ export const thread = {
       ],
     },
     {
+      id: 'STL-1002',
+      surface: 'SL-34',
+      fn: ['F-056'],
+      state:
+        'a formatted message wider than the phone (fixed-width tables, a table signature) fits its width and scrolls only down',
+      trigger: 'expand a formatted message on a phone',
+      source: [
+        'src/features/email-message/primitives/email-message-body.ts',
+        'src/features/email-message/rendering-adapter.ts',
+      ],
+      viewports: ['phone'],
+    },
+    {
       id: 'STL-928',
       surface: 'SL-28',
       fn: ['F-062'],

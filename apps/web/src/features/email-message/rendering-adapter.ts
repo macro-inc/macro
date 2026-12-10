@@ -3,6 +3,7 @@ import {
   EMAIL_SERVICE_EMBEDDED_HOSTS,
   SERVER_HOSTS,
 } from '@core/constant/servers';
+import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { interceptMailtoLinks } from '@core/util/interceptMailtoLinks';
 import type { EmailRenderingContextValue } from './context/email-rendering-context';
 import { readReceiptPixelPrefixes } from './core/read-receipt';
@@ -13,6 +14,9 @@ export function createEmailRenderingContext(): EmailRenderingContextValue {
   const theme = createEmailTheme();
   return {
     theme,
+    // Sideways scrolling inside a message fights the page's vertical scroll
+    // under a finger; a pointer and wheel scroll it fine at native size.
+    reflowWideContent: isTouchDevice,
     images: {
       remote: 'allow',
       proxyUrl: ENABLE_PROXY_EMAIL_IMAGES

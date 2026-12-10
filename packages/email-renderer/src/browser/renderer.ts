@@ -12,6 +12,8 @@ export interface BrowserOptions {
   theme: ThemeColorParams;
   adaptColors: boolean;
   normalizeFonts: boolean;
+  /** Fit a body wider than the host to its width, instead of scrolling it sideways. */
+  reflowWideContent?: boolean;
   expanded?: boolean;
   prepareLinks?: (container: HTMLElement) => void;
   resolveImages?: (
@@ -89,6 +91,19 @@ export function mountEmailBody(
 
     let expanded = settings.expanded !== false;
     let colorsPrepared = false;
+    let nativeWidth = 0;
+    const overflows = (width: number) => width - host.clientWidth > 1;
+    const reflow = () => {
+      // Measuring the native layout restyles the whole body, so a reflowed
+      // body stays reflowed until the host is wide enough for it.
+      if (content.dataset.macroReflow !== undefined && overflows(nativeWidth))
+        return;
+      delete content.dataset.macroReflow;
+      nativeWidth = content.scrollWidth;
+      if (!overflows(nativeWidth)) return;
+      markSizesThatFit(content, host.clientWidth);
+      content.dataset.macroReflow = '';
+    };
     const refresh = () => {
       // Solid can create a host well before inserting it. Computed colors are
       // unavailable while detached; retry on attachment via ResizeObserver.
@@ -100,11 +115,10 @@ export function mountEmailBody(
       content.style.overflowX = '';
       content.style.overflow = expanded ? '' : 'hidden';
       if (!expanded) return;
-      // Keep designed email at its native size. Constrained content wraps;
-      // any remaining wide canvas scrolls instead of shrinking the letter.
-      if (content.scrollWidth - host.clientWidth > 1) {
-        content.style.overflowX = 'auto';
-      }
+      if (settings.reflowWideContent) reflow();
+      // Keep designed email at its native type size. Constrained content
+      // wraps; any remaining wide canvas scrolls instead of shrinking the letter.
+      if (overflows(content.scrollWidth)) content.style.overflowX = 'auto';
     };
     applyExpanded = (value) => {
       expanded = value;
@@ -158,4 +172,25 @@ export function mountEmailBody(
       host.style.removeProperty('--macro-email-img-display');
     },
   };
+}
+
+/**
+ * Marks the sender's sizes a reflow keeps: a table sized as a percentage of
+ * its container (a full-width band or divider), and a `max-width` that
+ * already fits the host (a logo or card meant to stay small).
+ */
+function markSizesThatFit(content: HTMLElement, hostWidth: number) {
+  for (const table of content.querySelectorAll<HTMLElement>('table')) {
+    const width = table.style.width || table.getAttribute('width') || '';
+    table.toggleAttribute('data-macro-fluid', width.trim().endsWith('%'));
+  }
+  for (const element of content.querySelectorAll<HTMLElement>(
+    '[style*="max-width" i]'
+  )) {
+    const max = element.style.maxWidth;
+    const fits =
+      max.endsWith('%') ||
+      (max.endsWith('px') && Number.parseFloat(max) <= hostWidth);
+    element.toggleAttribute('data-macro-own-max', fits);
+  }
 }

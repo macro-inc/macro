@@ -1,8 +1,10 @@
 // A thread on a phone: its header (Back, the subject and Info, nothing
 // else), the dock's Reply all and Forward only where they do something, its
 // arrows at the ends of the list, no done check on a thread only sent, and a
-// saved reply's "Draft" row.
+// saved reply's "Draft" row, and formatted email that fits the phone's width.
 
+import { readFileSync } from 'node:fs';
+import type { Locator } from '@playwright/test';
 import { loadAppSteadily } from './harness/drafts';
 import { expect, test } from './harness/fixtures';
 import { rowIds } from './harness/list';
@@ -11,7 +13,55 @@ import { emptyReplyAtGmail, sharedByBob } from './harness/states-thread';
 import { sendAtProvider } from './harness/sync';
 import { hasDraft } from './harness/ways-compose2';
 import { FROM, phone } from './harness/ways-thread';
-import { saw } from './ledger/record';
+import { did, saw } from './ledger/record';
+
+/** The email renderer's phone fixtures: wider than a phone at their own size. */
+const FIXTURES = '../../../../packages/email-renderer/tests/fixtures';
+
+const FORMATTED = [
+  {
+    subject: 'New application',
+    fixture: 'phone-job-notification',
+    text: 'Alex Rivera',
+  },
+  {
+    subject: 'Revised schedule',
+    fixture: 'phone-table-signature',
+    text: 'Jordan Lee',
+  },
+  {
+    subject: 'This week',
+    fixture: 'phone-newsletter',
+    text: 'Faster search',
+  },
+];
+
+/**
+ * What scrolls sideways around a line of an email body: the body (its shadow
+ * root's first box), a box inside it such as a signature, a box the body sits
+ * in, or the page.
+ */
+function sidewaysScrollers(line: Locator): Promise<string[]> {
+  return line.evaluate((element) => {
+    const root = element.getRootNode();
+    if (!(root instanceof ShadowRoot)) throw new Error('not in an email body');
+    const wider = (box: Element) => box.scrollWidth - box.clientWidth > 1;
+    const scrolls = (box: Element) => {
+      const { overflowX } = getComputedStyle(box);
+      return (overflowX === 'auto' || overflowX === 'scroll') && wider(box);
+    };
+    const scrollers: string[] = [];
+    const body = root.querySelector('div');
+    if (body && wider(body)) scrollers.push('the email body');
+    for (const box of root.querySelectorAll('div *'))
+      if (scrolls(box)) scrollers.push(`a ${box.tagName} in the email body`);
+    for (let box = root.host.parentElement; box; box = box.parentElement)
+      if (scrolls(box)) scrollers.push(`a ${box.tagName} around it`);
+    const page = document.scrollingElement;
+    if (page && wider(page)) scrollers.push('the page');
+    return scrollers;
+  });
+}
 
 for (const provider of PROVIDERS) {
   test.describe(`a thread on a phone, ${anInbox(provider)}`, () => {
@@ -123,6 +173,37 @@ for (const provider of PROVIDERS) {
       const draft = page.getByRole('button', { name: /^Draft(?! reply)/ });
       await expect(draft).toContainText('Half a thought');
       saw('STL-071');
+    });
+
+    // When this fails, a formatted email (a 600px notice, a table signature,
+    // a newsletter with fixed widths) is wider than the phone, so it is read
+    // by scrolling sideways as well as down, inside the message or the page.
+    test('a formatted email fits the phone and scrolls only down', async ({
+      page,
+      mailbox,
+    }) => {
+      for (const { subject, fixture, text } of FORMATTED) {
+        const { html } = JSON.parse(
+          readFileSync(
+            new URL(`${FIXTURES}/${fixture}.json`, import.meta.url),
+            'utf8'
+          )
+        ) as { html: string };
+        await mailbox.deliver({ from: FROM, subject, html });
+        const thread = await mailbox.synced(subject);
+        await mailbox.open(`/app/mail/${thread.id}`);
+        did('AL-910');
+        // The thread's header and list rows preview the same words; read
+        // the line inside the message body itself.
+        const line = page
+          .locator('[data-message-body-id]')
+          .getByText(text, { exact: true });
+        await expect(line).toBeVisible();
+        await expect
+          .poll(() => sidewaysScrollers(line), { message: subject })
+          .toEqual([]);
+      }
+      saw('STL-1002');
     });
   });
 }

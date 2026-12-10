@@ -89,13 +89,15 @@ export function createEmailMessageBody(
     const body = prepared();
     const attachments = content().attachments;
     const host = document.createElement('div');
-    // Keep the renderer at pane width so wide designed email scrolls within it.
+    // Keep the renderer at pane width so wide designed email reflows to it on
+    // touch devices and scrolls within it elsewhere.
     host.style.minWidth = '0';
     host.style.width = '100%';
     const renderer = mountEmailBody(host, body, {
       theme: renderingContext.theme(),
       adaptColors: content().isPersonal || !body.hasTable,
       normalizeFonts: content().normalizeFonts,
+      reflowWideContent: renderingContext.reflowWideContent?.() ?? false,
       expanded: untrack(props.isBodyExpanded),
       prepareLinks: renderingContext.prepareLinks,
       resolveImages: (root, lifetime) =>
