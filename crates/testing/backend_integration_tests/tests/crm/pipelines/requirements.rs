@@ -849,3 +849,49 @@ async fn contended_pipeline_guards_release_pool_connections(pool: PgPool) {
         crm_core::pipelines::PipelineLock::Locked(_)
     ));
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn stage_requirements_read_while_an_edit_holds_the_pipeline(pool: PgPool) {
+    let (s, _db, a, team, _) = fixture(&pool).await;
+    let p = create(&s, team, PipelineRecordType::Company).await;
+    let detail = s
+        .table(access(&a, p.id, EntityType::CrmPipeline, OWNER).await)
+        .await
+        .unwrap();
+    let rule = StageRequirement {
+        stage_column_id: detail.columns[1].column.id,
+        stage_id: OptionId::from_uuid(detail.columns[1].definition.property_options[1].id),
+        required_column_ids: vec![detail.columns[4].column.id],
+    };
+    s.set_stage_requirement(
+        access(&a, p.id, EntityType::CrmPipeline, OWNER).await,
+        rule.clone(),
+    )
+    .await
+    .unwrap();
+    // An edit holds the pipeline as `lock_write` does, past the five-second
+    // lock timeout: it is released only once the read has answered.
+    let mut held = pool.begin().await.unwrap();
+    sqlx::query!(
+        "SELECT id FROM crm_pipeline_entities WHERE id = $1 FOR NO KEY UPDATE",
+        p.id
+    )
+    .fetch_one(&mut *held)
+    .await
+    .unwrap();
+
+    let read = s
+        .stage_requirements(access(&a, p.id, EntityType::CrmPipeline, OWNER).await)
+        .await;
+    held.rollback().await.unwrap();
+
+    assert_eq!(read.unwrap(), vec![rule]);
+    s.set_trashed(access(&a, p.id, EntityType::CrmPipeline, OWNER).await, true)
+        .await
+        .unwrap();
+    assert!(matches!(
+        s.stage_requirements(access(&a, p.id, EntityType::CrmPipeline, OWNER).await)
+            .await,
+        Err(PipelineError::NotFound)
+    ));
+}

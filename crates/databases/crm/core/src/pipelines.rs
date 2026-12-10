@@ -2074,8 +2074,10 @@ where
         &self,
         receipt: EntityAccessReceipt<ViewAccessLevel>,
     ) -> Result<Vec<StageRequirement>, PipelineError> {
-        let pipeline = self.pipeline(&receipt).await?;
-        self.wait_live(pipeline.id).await?;
+        // A rule changes in one transaction, so one read sees whole rules
+        // without waiting out an edit, which can hold the pipeline past the
+        // lock timeout.
+        let pipeline = self.live_pipeline(&receipt).await?;
         self.repo
             .stage_requirements(pipeline.id)
             .await
