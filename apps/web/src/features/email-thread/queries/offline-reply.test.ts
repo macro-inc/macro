@@ -507,3 +507,103 @@ it.each([
     }
   }
 );
+
+it('shows a newer reply after a discard, also one written in another tab, but never the discarded one', async () => {
+  const session = await emailStorageSession();
+  const first = await saveLocalDraft({
+    clientHandles: { draftId: 'first', threadId: 'thread' },
+    draft: {
+      subject: 'Re: Lunch',
+      replying_to_id: 'parent',
+      to: [{ email: 'someone@example.com' }],
+      body_html: btoa('<p>Not needed</p>'),
+    },
+    attachments: [],
+  });
+  await localDraftStore.update(session, first.key, (draft) => ({
+    ...draft,
+    serverDraftId: 'server-first',
+    status: 'synced',
+  }));
+  const reopened = openThread([serverDraft('server-first', 'parent')]);
+  const reply = () => reopened.view.drafts.getDraftForMessage('parent');
+  try {
+    await vi.waitFor(() => expect(reply()?.db_id).toBe('server-first'));
+    const attempt = await beginDraftAttempt(
+      (await listLocalDrafts())[0],
+      'delete'
+    );
+    await markDraftAttemptQueued(attempt);
+    reopened.view.drafts.deleteDraftForMessage('parent');
+    expect(reply()).toBeUndefined();
+    await forgetLocalDraft('first');
+    reopened.serve([]);
+
+    const second = await saveLocalDraft({
+      clientHandles: { draftId: 'second', threadId: 'thread' },
+      draft: {
+        subject: 'Re: Lunch',
+        replying_to_id: 'parent',
+        to: [{ email: 'someone@example.com' }],
+        body_html: btoa('<p>Written in another tab</p>'),
+      },
+      attachments: [],
+    });
+    await vi.waitFor(() => expect(reply()?.db_id).toBe('second'));
+
+    await localDraftStore.update(session, second.key, (draft) => ({
+      ...draft,
+      serverDraftId: 'server-second',
+      status: 'synced',
+    }));
+    reopened.serve([
+      serverDraft('server-second', 'parent', '2099-01-01T00:00:00Z'),
+    ]);
+    await vi.waitFor(() => expect(reply()?.db_id).toBe('server-second'));
+    // A read from a lagging replica that still lists the discarded draft.
+    reopened.serve([serverDraft('server-first', 'parent')]);
+    expect(reply()?.db_id).toBe('server-second');
+  } finally {
+    reopened.dispose();
+  }
+});
+
+it('keeps a reply discarded under its client id hidden when a read lists its server id, though its copy stays', async () => {
+  // Without the draft queue a discard deletes on the server alone, so the
+  // copy is neither marked as discarding nor forgotten.
+  const session = await emailStorageSession();
+  const copy = await saveLocalDraft({
+    clientHandles: { draftId: 'handle', threadId: 'thread' },
+    draft: {
+      subject: 'Re: Lunch',
+      replying_to_id: 'parent',
+      to: [{ email: 'someone@example.com' }],
+      body_html: btoa('<p>Not needed</p>'),
+    },
+    attachments: [],
+  });
+  const reopened = openThread([]);
+  const reply = () => reopened.view.drafts.getDraftForMessage('parent');
+  try {
+    await vi.waitFor(() => expect(reply()?.db_id).toBe('handle'));
+    await localDraftStore.update(session, copy.key, (draft) => ({
+      ...draft,
+      serverDraftId: 'server-draft',
+      acknowledgedRevision: draft.revision,
+      status: 'synced',
+    }));
+    await vi.waitFor(() =>
+      expect(reopened.source.liveDrafts()).toContainEqual([
+        'handle',
+        'server-draft',
+      ])
+    );
+    expect(reply()?.db_id).toBe('handle');
+    reopened.view.drafts.deleteDraftForMessage('parent');
+    expect(reply()).toBeUndefined();
+    reopened.serve([serverDraft('server-draft', 'parent')]);
+    expect(reply()).toBeUndefined();
+  } finally {
+    reopened.dispose();
+  }
+});

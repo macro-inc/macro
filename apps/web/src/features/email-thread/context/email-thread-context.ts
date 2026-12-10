@@ -41,6 +41,9 @@ export interface EmailThreadSource {
   sends?: Accessor<readonly (readonly string[])[]>;
   /** Every id of a draft whose discard the server refused, until it is discarded again. */
   refusedDiscards?: Accessor<readonly string[]>;
+  /** The ids of each working copy this device holds, while that copy isn't
+   *  being discarded: its client handle, then its server id once known. */
+  liveDrafts?: Accessor<readonly (readonly string[])[]>;
   /** Drafts this device discarded or is discarding, from any tab, by every
    *  id they have; a discard the server refused releases its draft. */
   discardedDrafts?: Accessor<ReadonlySet<string>>;

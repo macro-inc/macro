@@ -425,7 +425,8 @@ export function createEmailThreadState(
   const threadDrafts = createThreadDrafts(
     selected,
     keptDrafts,
-    () => threadContext.source.refusedDiscards?.() ?? []
+    () => threadContext.source.refusedDiscards?.() ?? [],
+    () => threadContext.source.liveDrafts?.() ?? []
   );
   // A reply to a sent message answers the server's id, even while the thread
   // still shows that message under the id it was sent under. It belongs to

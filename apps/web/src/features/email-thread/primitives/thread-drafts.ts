@@ -7,6 +7,11 @@ import type { EmailMessage } from '../../email-message/core/email-message';
  * `kept` names drafts written for the person after a discard (Draft reply's),
  * which show although their message's earlier draft was discarded.
  * `refused` names drafts whose discard the server refused.
+ * `live` lists the ids of each working copy this device holds. Such a draft
+ * also shows after a discard unless its copy is the discarded one, under any
+ * of its ids: a newer reply, written here or in another tab. A draft only the
+ * server knows stays hidden, since it may be the discarded one under an id
+ * this view never saw.
  */
 export function createThreadDrafts(
   source: Accessor<
@@ -18,7 +23,8 @@ export function createThreadDrafts(
     | undefined
   >,
   kept: Accessor<readonly string[]> = () => [],
-  refused: Accessor<readonly string[]> = () => []
+  refused: Accessor<readonly string[]> = () => [],
+  live: Accessor<readonly (readonly string[])[]> = () => []
 ) {
   // The newest version of each reply draft seen across query snapshots,
   // keyed by the replied-to message id. A server identity replacing a client
@@ -138,9 +144,10 @@ export function createThreadDrafts(
       discard !== undefined &&
       (state?.discard !== discard || state.phase !== 'released')
     ) {
-      return current &&
-        kept().includes(current.db_id) &&
-        !discardedDraftIds[current.db_id]
+      if (!current || discardedDraftIds[current.db_id]) return undefined;
+      const copy = live().find((ids) => ids.includes(current.db_id));
+      return kept().includes(current.db_id) ||
+        copy?.every((id) => !discardedDraftIds[id])
         ? current
         : undefined;
     }

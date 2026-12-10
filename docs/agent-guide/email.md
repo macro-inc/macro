@@ -1443,7 +1443,7 @@ composer; the trash at its right deletes the draft without opening it, the way
 the composer's trash does (no confirmation, no undo; a scheduled draft asks for
 its schedule to be cancelled first). A draft deleted in another tab, from
 its composer, its card or the Drafts list, leaves the card at once, and Reply
-there starts a new reply. Opening a
+there starts a new reply, whose card then shows in both tabs. Opening a
 thread never opens a draft by itself, on phones or tablets; after Back the card
 shows the saved text.
 For a thread shared at Edit, write a reply from the reader’s inbox, wait

@@ -18,6 +18,7 @@ import {
   on,
   onCleanup,
 } from 'solid-js';
+import type { LocalDraft } from '../../email-compose/core/local-draft';
 import type { EmailThreadSource } from '../context/email-thread-context';
 import type { EmailThread } from '../core/email-thread';
 
@@ -134,6 +135,7 @@ export function createEmailThreadSource(
 ): EmailThreadSource & {
   isLocalDraft: Accessor<boolean>;
   refusedDiscards: Accessor<readonly string[]>;
+  liveDrafts: Accessor<readonly (readonly string[])[]>;
   discardedDrafts: Accessor<ReadonlySet<string>>;
 } {
   // Status guards prevent a pending Solid resource from suspending its owner.
@@ -374,6 +376,10 @@ export function createEmailThreadSource(
         invalidateInvitationScheduling(next.threadId);
     })
   );
+  const idsOf = (draft: LocalDraft) =>
+    draft.serverDraftId
+      ? [draft.draftId, draft.serverDraftId]
+      : [draft.draftId];
   const refusedDiscards = createMemo(
     () =>
       local
@@ -382,21 +388,31 @@ export function createEmailThreadSource(
           (draft) =>
             draft.status === 'delete-failed' && !draftDiscardPending(draft)
         )
-        .flatMap((draft) =>
-          draft.serverDraftId
-            ? [draft.draftId, draft.serverDraftId]
-            : [draft.draftId]
-        ),
+        .flatMap(idsOf),
     [],
     {
       equals: (a, b) =>
         a.length === b.length && a.every((id, at) => id === b[at]),
     }
   );
+  const liveDrafts = createMemo(
+    () =>
+      local
+        .drafts()
+        .filter((draft) => !draftDiscardPending(draft))
+        .map(idsOf),
+    [],
+    {
+      equals: (a, b) =>
+        a.length === b.length &&
+        a.every((ids, at) => ids.join() === b[at].join()),
+    }
+  );
   return {
     id: () => thread()?.db_id ?? query.resolvedThreadId ?? threadId(),
     thread,
     refusedDiscards,
+    liveDrafts,
     discardedDrafts,
     // A first-use working copy may not have reached the mutation queue, so
     // its temporary thread ID can still return NOT_FOUND from the server.
