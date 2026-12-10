@@ -1,4 +1,8 @@
-use super::{is_generic_email_domain, is_personal_email_domain};
+use super::{
+    ALIAS_FORWARDER_DOMAINS, BULK_SENDER_DOMAINS, CONSUMER_BRAND_DOMAINS, CONSUMER_EMAIL_DOMAINS,
+    DISPOSABLE_EMAIL_DOMAINS, SAAS_VENDOR_DOMAINS, is_generic_email_domain,
+    is_personal_email_domain,
+};
 
 #[test]
 fn matches_common_consumer_providers() {
@@ -192,18 +196,89 @@ fn matches_carrier_mailboxes() {
 #[test]
 fn matches_bulk_mail_senders() {
     for domain in [
+        "hubspotemail.net",
+        "bf01x.hubspotemail.net",
         "bf08x.hubspotemail.net",
+        "bf05.eu1.hubspotemail.net",
+        "bf01.hubspotstarter.net",
+        "sslcom.hs-inbox.com",
+        "mktomail.com",
         "unsub-ab.mktomail.com",
+        "shard1050.mktomail.com",
+        "em-eu1-01.mktomail.com",
+        "  WWW.Shard1050.MktoMail.com  ",
+        "amazonses.com",
+        "us-west-2.amazonses.com",
+        "sendgrid.net",
+        "em1234.sendgrid.net",
+        "mailgun.org",
+        "mg.mailgun.org",
         "mailin.mcsv.net",
+        "mail12.mcdlv.net",
+        "unsubscribe.mailchimpapp.net",
+        "mail1.mandrillapp.com",
+        "us1.campaign-archive.com",
         "noreply.github.com",
         "mail.anthropic.com",
+        "em0001.email.openai.com",
         "outgoing.mixpanel.com",
         "unsubscribe.iterable.com",
         "imh.rsys2.com",
+        "sa.fbl.en25.com",
+        "phx1.rp.oracleemaildelivery.com",
+        "a000000.bnc3.mailjet.com",
+        "tenant.mail.e.sparkpost.com",
+        "unsub.spmta.com",
+        "sparkpostmail.com",
+        "mtasv.net",
+        "send.ksd1.klaviyomail.com",
+        "customeriomail.com",
+        "acme-000000000000.intercom-mail.com",
+        "em0001.lemonsqueezy-mail.com",
+        "1234567.email.netsuite.com",
+        "s10.avl1.acemsrva.com",
+        "s6.csa1.acemsc3.com",
+        "bounce.s7.exacttarget.com",
+        "bounce-token.org-id.usa1.bnc.salesforce.com",
+        "reply-token.org-id.na1.le.salesforce.com",
+        "leave.mail.salesforce.com",
+        "docos.bounces.google.com",
+        "camail.docusign.net",
     ] {
         assert!(
             is_generic_email_domain(domain),
             "expected {domain} to be flagged as a bulk-mail sender"
+        );
+    }
+}
+
+#[test]
+fn bulk_sender_parent_suffix_respects_label_boundaries() {
+    for domain in [
+        "notmktomail.com",
+        "myhubspotemail.net",
+        "fake-amazonses.com",
+        "mktomail.com.example.com",
+        ".mktomail.com",
+        "..mktomail.com",
+        "a..mktomail.com",
+        "mktomail.com.",
+        "netsuite.com",
+        "ironcladapp.com",
+        "beehiiv.com",
+        "iterable.com",
+        "glueup.com",
+        "klaviyo.com",
+        "intercom.com",
+        "lemonsqueezy.com",
+        "mailjet.com",
+        "sparkpost.com",
+        "activecampaign.com",
+        "qualtrics.com",
+    ] {
+        assert!(
+            !is_generic_email_domain(domain),
+            "expected {domain} to NOT match bulk-sender suffix rules"
         );
     }
 }
@@ -262,5 +337,35 @@ fn personal_email_domains_are_consumer_providers_only() {
     }
     for domain in ["github.com", "stripe.com", "mailinator.com", "acme.com", ""] {
         assert!(!is_personal_email_domain(domain), "{domain}");
+    }
+}
+
+#[test]
+fn domain_lists_are_canonical_lowercase_ascii() {
+    for list in [
+        CONSUMER_EMAIL_DOMAINS,
+        DISPOSABLE_EMAIL_DOMAINS,
+        ALIAS_FORWARDER_DOMAINS,
+        SAAS_VENDOR_DOMAINS,
+        CONSUMER_BRAND_DOMAINS,
+        BULK_SENDER_DOMAINS,
+    ] {
+        for entry in list {
+            assert!(!entry.is_empty());
+            assert_eq!(*entry, entry.trim(), "{entry} has surrounding whitespace");
+            assert_eq!(
+                *entry,
+                entry.to_ascii_lowercase(),
+                "{entry} must be lowercase ASCII"
+            );
+            assert!(
+                !entry.starts_with("www."),
+                "{entry} must not carry a www. prefix"
+            );
+            assert!(
+                entry.split('.').all(|label| !label.is_empty()),
+                "{entry} has an empty domain label"
+            );
+        }
     }
 }

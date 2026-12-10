@@ -37,9 +37,9 @@ mod test;
 /// Returns `true` when `domain` is a known personal / free email
 /// provider, a disposable-mail service, a privacy-relay / alias
 /// forwarder, a SaaS / dev-tool vendor, a big consumer brand, a
-/// bulk-mail sending domain, or a reserved-namespace TLD. Matching is
-/// case-insensitive and tolerates surrounding whitespace and a leading
-/// `www.` prefix.
+/// bulk-mail sending domain (or a subdomain of one), or a
+/// reserved-namespace TLD. Matching is case-insensitive and tolerates
+/// surrounding whitespace and a leading `www.` prefix.
 pub fn is_generic_email_domain(domain: &str) -> bool {
     let normalized = normalize_domain(domain);
     if normalized.is_empty() {
@@ -53,7 +53,7 @@ pub fn is_generic_email_domain(domain: &str) -> bool {
         || contains_ci(ALIAS_FORWARDER_DOMAINS, &normalized)
         || contains_ci(SAAS_VENDOR_DOMAINS, &normalized)
         || contains_ci(CONSUMER_BRAND_DOMAINS, &normalized)
-        || contains_ci(BULK_SENDER_DOMAINS, &normalized)
+        || matches_domain_or_subdomain(BULK_SENDER_DOMAINS, &normalized)
 }
 
 /// Returns `true` when `domain` is a personal / free email provider
@@ -97,6 +97,18 @@ fn contains_ci(haystack: &[&str], needle: &str) -> bool {
     haystack
         .iter()
         .any(|known| known.eq_ignore_ascii_case(needle))
+}
+
+fn matches_domain_or_subdomain(haystack: &[&str], domain: &str) -> bool {
+    haystack
+        .iter()
+        .any(|known| match domain.strip_suffix(known) {
+            Some("") => true,
+            Some(prefix) => prefix.strip_suffix('.').is_some_and(|sub| {
+                !sub.is_empty() && sub.split('.').all(|label| !label.is_empty())
+            }),
+            None => false,
+        })
 }
 
 /// Mainstream consumer / free-mail providers and ISP-hosted mailboxes.
@@ -622,52 +634,70 @@ const CONSUMER_BRAND_DOMAINS: &[&str] = &[
 /// Email-service-provider / marketing-automation infrastructure and the
 /// dedicated notification / unsubscribe subdomains that SaaS vendors
 /// send from. No human ever replies from these, so they're never a
-/// contact regardless of the brand behind them. Kept separate from
-/// [`SAAS_VENDOR_DOMAINS`] because many are brand-agnostic ESP plumbing.
+/// contact regardless of the brand behind them. Matched both exactly and
+/// as a parent suffix on dot-separated label boundaries so numbered and
+/// regional ESP shards are caught without enumerating every shard host.
+/// Kept separate from [`SAAS_VENDOR_DOMAINS`] because many are
+/// brand-agnostic ESP plumbing.
 const BULK_SENDER_DOMAINS: &[&str] = &[
     // ---- HubSpot ----
-    "bf08x.hubspotemail.net",
-    "bf03.hubspotemail.net",
-    "bf02x.hubspotemail.net",
-    "bf05x.hubspotemail.net",
-    "bf06x.hubspotemail.net",
-    "bf10x.hubspotemail.net",
-    "bf02.eu1.hubspotemail.net",
-    "bf01.hubspotstarter.net",
+    "hubspotemail.net",
+    "hubspotstarter.net",
+    "hs-inbox.com",
     "forward.hubspot.com",
     "bcc.hubspot.com",
     "notifybf1.hubspot.com",
-    "sslcom.hs-inbox.com",
     // ---- Marketo ----
-    "unsub-ab.mktomail.com",
-    "unsub-sj.mktomail.com",
+    "mktomail.com",
     // ---- Mailchimp / Mandrill ----
-    "mailin.mcsv.net",
-    "unsubscribe.mailchimpapp.net",
-    // ---- Oracle (Eloqua / Responsys) ----
-    "ca.fbl.en25.com",
-    "fbl.en25.com",
-    "imh.rsys2.com",
+    "mcsv.net",
+    "mcdlv.net",
+    "mailchimpapp.net",
+    "mandrillapp.com",
+    "campaign-archive.com",
+    // ---- Amazon SES / SendGrid / Mailgun / Postmark / SparkPost / Mailjet / Klaviyo ----
+    "amazonses.com",
+    "sendgrid.net",
+    "mailgun.org",
+    "mtasv.net",
+    "sparkpostmail.com",
+    "spmta.com",
+    "e.sparkpost.com",
+    "bnc3.mailjet.com",
+    "klaviyomail.com",
+    "mailersend.net",
+    "pipedrivemail.com",
+    // ---- Oracle (Eloqua / Responsys / OCI Email Delivery) ----
+    "en25.com",
+    "rsys2.com",
+    "oracleemaildelivery.com",
     // ---- Salesforce Marketing Cloud ----
-    "32pawhyk2ts8ayix0y02jragc4d91pyr7vmcjqvs7naucdvpgf.hs-1swttma0.na236.le.salesforce.com",
+    "exacttarget.com",
+    "le.salesforce.com",
+    "bnc.salesforce.com",
+    "mail.salesforce.com",
     // ---- Customer.io ----
+    "customeriomail.com",
     "unsubscribe2.customer.io",
     "unsubscribe-eu.customer.io",
     // ---- Other ESPs / bulk platforms ----
     "mx.sailthru.com",
     "listunsub.bluehornet.com",
-    "unsubscribe.qemailserver.com",
-    "bnc3.mailjet.com",
-    "1083664.email.netsuite.com",
-    "s6.csa1.acemsc3.com",
-    "unsub.spmta.com",
+    "qemailserver.com",
+    "email.netsuite.com",
+    "activehosted.com",
+    "acemsc3.com",
+    "acemsrva.com",
     "cmail19.com",
     "cmail20.com",
     "unsub.beehiiv.com",
     "unsubscribe.iterable.com",
     "unsub-guc-com.glueup.com",
-    "product-hunt.intercom-mail.com",
+    "intercom-mail.com",
+    "lemonsqueezy-mail.com",
     // ---- Vendor notification / unsubscribe subdomains ----
+    "bounces.google.com",
+    "notifications.google.com",
     "noreply.github.com",
     "reply.github.com",
     "e.atlassian.com",
@@ -678,7 +708,7 @@ const BULK_SENDER_DOMAINS: &[&str] = &[
     "email.gusto.com",
     "email.openai.com",
     "mail.anthropic.com",
-    "camail.docusign.net",
+    "docusign.net",
     "post.xero.com",
     "mail.pandadoc.com",
     "mail.producthunt.com",

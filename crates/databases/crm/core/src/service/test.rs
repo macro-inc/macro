@@ -1254,7 +1254,14 @@ async fn create_company_rejects_malformed_domains() {
 #[tokio::test]
 async fn create_company_rejects_generic_email_domains() {
     let access = receipt_with_role(TeamRole::Member);
-    for domain in ["gmail.com", "Yahoo.com", "outlook.com"] {
+    for domain in [
+        "gmail.com",
+        "Yahoo.com",
+        "outlook.com",
+        "shard1050.mktomail.com",
+        "bf01x.hubspotemail.net",
+        "us-west-2.amazonses.com",
+    ] {
         let err = service()
             .create_company(&access, "Acme", Some(domain))
             .await
