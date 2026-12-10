@@ -1,5 +1,8 @@
 import { expect, type Page, test } from '@playwright/test';
-import type { ItemPreviewsQuery } from '../../src/lib/service-clients/service-storage/graphql/generated/graphql';
+import type {
+  ItemPreviewsQuery,
+  PropertyCatalogDefinitionsWithOptionsQuery,
+} from '../../src/lib/service-clients/service-storage/graphql/generated/graphql';
 import { ABSENT_PARENT } from './task-tree/data';
 
 const fixture = '/tests/functional/task-tree/index.html';
@@ -49,6 +52,48 @@ const parentPreviews: ItemPreviewsQuery = {
   },
 };
 
+const STATUS = '00000001-0000-0000-0000-000000000002';
+const NOT_STARTED = '00000001-0000-0000-0002-000000000001';
+const IN_PROGRESS = '00000001-0000-0000-0002-000000000002';
+
+/** The Status definition, which makes the board's Status fields editable. */
+const statusDefinition: PropertyCatalogDefinitionsWithOptionsQuery = {
+  user: {
+    id: 'viewer',
+    propertyDefinitions: [
+      {
+        __typename: 'GraphqlPropertyDefinition',
+        id: STATUS,
+        owner: { scope: 'SYSTEM', principalId: null },
+        displayName: 'Status',
+        dataType: 'SELECT_STRING',
+        isMultiSelect: false,
+        specificEntityType: null,
+        isSystem: true,
+        isMetadata: false,
+        createdAt: '2026-01-01T00:00:00Z',
+        updatedAt: '2026-01-01T00:00:00Z',
+        options: [
+          [NOT_STARTED, 'Not started'],
+          [IN_PROGRESS, 'In progress'],
+        ].map(([id, name], index) => ({
+          __typename: 'GraphqlPropertyOption',
+          id,
+          propertyDefinitionId: STATUS,
+          displayOrder: index,
+          value: {
+            __typename: 'GraphqlStringPropertyOptionValue',
+            stringValue: name,
+          },
+          color: null,
+          createdAt: '2026-01-01T00:00:00Z',
+          updatedAt: '2026-01-01T00:00:00Z',
+        })),
+      },
+    ],
+  },
+};
+
 async function openFixture(page: Page, search = '') {
   await page.routeWebSocket('**', (socket) => socket.close());
   await page.route('https://**', (route) => route.abort());
@@ -56,7 +101,20 @@ async function openFixture(page: Page, search = '') {
   await page.route('**/graphql', async (route) => {
     const { operationName } = route.request().postDataJSON() ?? {};
     await route.fulfill({
-      json: operationName === 'ItemPreviews' ? { data: parentPreviews } : {},
+      json:
+        {
+          ItemPreviews: { data: parentPreviews },
+          PropertyCatalogDefinitionsWithOptions: { data: statusDefinition },
+          PropertyCatalogOptions: {
+            data: {
+              user: {
+                id: 'viewer',
+                propertyOptions:
+                  statusDefinition.user.propertyDefinitions[0]?.options,
+              },
+            },
+          },
+        }[operationName as string] ?? {},
     });
   });
   await page.goto(`${fixture}${search}`);
@@ -187,6 +245,73 @@ test('without the flag there is no Tree button, and a stored Tree layout shows t
   await expect.poll(() => taskRows(page)).toEqual(LIST_ROWS);
   await expect(layoutButton(page, 'Board')).toBeVisible();
   await expect(layoutButton(page, 'Tree')).toHaveCount(0);
+});
+
+test("changing a card's Status moves the card, and the board keeps working", async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await openFixture(page, '?layout=board');
+  // The cache shows the new Status while the save is in flight, then the
+  // save succeeds.
+  await page.route('**/graphql', async (route) => {
+    const { operationName } = route.request().postDataJSON() ?? {};
+    if (operationName !== 'SetTaskProperty') return route.fallback();
+    await page.evaluate(
+      (status) =>
+        (
+          window as Window & {
+            setTaskStatus?: (id: string, status: string) => void;
+          }
+        ).setTaskStatus?.('first', status),
+      IN_PROGRESS
+    );
+    await route.fulfill({
+      json: {
+        data: {
+          setTaskProperty: {
+            property: {
+              __typename: 'GraphqlProperty',
+              id: 'assignment:status',
+              propertyDefinitionId: STATUS,
+              displayName: 'Status',
+              dataType: 'SELECT_STRING',
+              isMultiSelect: false,
+              specificEntityType: null,
+              isSystem: true,
+              isMetadata: false,
+              value: {
+                __typename: 'GraphqlSelectOptionPropertyValue',
+                optionIds: [IN_PROGRESS],
+              },
+            },
+            tasks: [],
+            effectsComplete: true,
+          },
+        },
+      },
+    });
+  });
+  const column = (status: string) =>
+    page.locator(`[data-kanban-board-scroll="${status}"]`);
+  const card = (id: string) => page.locator(`[data-kanban-card="${id}"]`);
+
+  await expect(column(NOT_STARTED).locator(card('first'))).toBeVisible();
+  await card('first').getByRole('button', { name: 'Status' }).click();
+  await page
+    .getByRole('menu')
+    .getByText('In progress', { exact: true })
+    .click();
+
+  await expect(column(IN_PROGRESS).locator(card('first'))).toBeVisible();
+  await expect(column(NOT_STARTED).locator(card('first'))).toHaveCount(0);
+  // The card that stayed still opens its Status.
+  await card('second').getByRole('button', { name: 'Status' }).click();
+  await expect(
+    page.getByRole('menu').getByText('In progress', { exact: true })
+  ).toBeVisible();
+  expect(errors).toEqual([]);
 });
 
 test.describe('on a phone', () => {

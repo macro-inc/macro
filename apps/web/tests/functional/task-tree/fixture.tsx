@@ -1,9 +1,16 @@
-// The real layout switcher and task list over five synthetic tasks. The
-// tasks data source, the split shell around the list and HTTP are replaced.
+// The real layout switcher and task list over five synthetic tasks, and the
+// Status board over two. The tasks data source, the split shell around the
+// list and HTTP are replaced.
 import '../../../src/index.css';
+import { CreateContextProvider } from '@app/features/command/context/create-context';
 import { TasksControls } from '@app/features/tasks-view/components/TasksControls';
+import type { TasksDataSource } from '@app/features/tasks-view/queries/use-tasks-query';
 import { TasksContent } from '@app/features/tasks-view/tasks-content';
 import { TasksViewProvider } from '@app/features/tasks-view/tasks-view-context';
+import {
+  boardEntity,
+  boardProperty,
+} from '@app/features/tasks-view/tests/task-board-fixture';
 import {
   groupSource,
   task,
@@ -41,11 +48,13 @@ import {
 import type { BlockOrchestrator } from '@core/orchestrator';
 import { fireAndForget } from '@core/util/fireAndForget';
 import type { NotificationSource } from '@notifications';
+import { PROPERTY_OPTION_IDS, SYSTEM_PROPERTY_IDS } from '@property/constants';
 import { TagSetsProvider } from '@property/tags/tag-sets-context';
+import { authKeys } from '@queries/auth/keys';
 import { queryClient } from '@queries/client';
 import { MutationUndoProvider } from '@queries/undo';
 import { QueryClientProvider } from '@tanstack/solid-query';
-import { createRoot } from 'solid-js';
+import { createMemo, createRoot, createSignal } from 'solid-js';
 import { render } from 'solid-js/web';
 import { ABSENT_PARENT } from './data';
 
@@ -60,13 +69,75 @@ const TASKS = [
 ];
 
 // `?flag=off` is a person without the flag; `?layout=tree` is a stored Tree
-// layout, as a saved view or a link gives it.
+// layout, as a saved view or a link gives it. `?layout=board` is the Status
+// board, for a signed-in viewer who can edit its cards.
 const search = new URLSearchParams(location.search);
 enableTaskTree.override = search.get('flag') !== 'off';
+const layoutParam = search.get('layout');
 const layout: TasksViewState['layout'] =
-  search.get('layout') === 'tree' ? 'tree' : 'list';
+  layoutParam === 'tree' || layoutParam === 'board' ? layoutParam : 'list';
 
-// The list reads only these parts of the split shell and the notification feed.
+// The board's tasks and their Status.
+const [statuses, setStatuses] = createSignal<Record<string, string>>({
+  first: PROPERTY_OPTION_IDS.STATUS.NOT_STARTED,
+  second: PROPERTY_OPTION_IDS.STATUS.NOT_STARTED,
+});
+if (layout === 'board') {
+  queryClient.setQueryData(authKeys.userInfo.queryKey, {
+    id: 'viewer',
+    email: 'viewer@example.com',
+    authenticated: true,
+  });
+}
+
+/**
+ * Shows a task under another Status, as the cache's prediction does once a
+ * save starts. The test calls it while it holds the save's request.
+ */
+(
+  window as Window & { setTaskStatus?: (id: string, status: string) => void }
+).setTaskStatus = (id, status) =>
+  setStatuses((current) => ({ ...current, [id]: status }));
+
+function statusProperty(status: string) {
+  const property = boardProperty(
+    SYSTEM_PROPERTY_IDS.STATUS,
+    { type: 'SelectOption', value: [status] },
+    'SELECT_STRING'
+  );
+  return {
+    ...property,
+    definition: { ...property.definition, display_name: 'Status' },
+  };
+}
+
+/** The board's rows, each in its Status's group, as the tasks data source gives them. */
+function boardSource(): TasksDataSource {
+  const rows = createMemo(() =>
+    Object.entries(statuses()).map(([id, status]) => ({
+      kind: 'entity' as const,
+      id: `row:${id}`,
+      entity: boardEntity(id, [statusProperty(status)]),
+      groupId: status,
+    }))
+  );
+  return {
+    items: rows,
+    boardRows: rows,
+    isLoading: () => false,
+    isFetching: () => false,
+    isLoadingMore: () => false,
+    error: () => undefined,
+    refresh: async () => {},
+    hasMore: () => false,
+    loadMore: async () => {},
+    loadMoreGroup: async () => {},
+    sortsSearchResults: false,
+  };
+}
+
+// The list and board read only these parts of the split shell and the
+// notification feed.
 const manager: Partial<SplitManager> = {
   registerOpenViews: () => () => {},
   findOpenView: () => undefined,
@@ -145,15 +216,21 @@ function TaskTreeFixture() {
                               <TasksViewProvider
                                 initialState={{ layout, groupBy: 'status' }}
                                 sourceFactory={(_state, options) =>
-                                  groupSource(TASKS, options)
+                                  layout === 'board'
+                                    ? boardSource()
+                                    : groupSource(TASKS, options)
                                 }
                               >
                                 <header class="flex items-center justify-end gap-2 p-2">
                                   <TasksControls />
                                 </header>
-                                <ItemDndProvider>
-                                  <TasksContent />
-                                </ItemDndProvider>
+                                <CreateContextProvider
+                                  focusedPaneId={() => undefined}
+                                >
+                                  <ItemDndProvider>
+                                    <TasksContent />
+                                  </ItemDndProvider>
+                                </CreateContextProvider>
                               </TasksViewProvider>
                             </TagSetsProvider>
                           </MutationUndoProvider>

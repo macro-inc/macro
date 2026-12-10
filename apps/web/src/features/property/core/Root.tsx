@@ -104,6 +104,12 @@ export function Root(props: PropertyRootProps) {
       : local.property;
   });
   const [picked, setPicked] = createSignal<PickedNames>();
+  // Editors read this in event handlers and after awaits, outside any owner.
+  // Read there, a caller's conditional prop (`canEdit={a && b}`) compiles to a
+  // memo nothing disposes: it outlives this Root, re-runs on its sources, and
+  // reads accessors its card's <Show> has already let go of. Reading the prop
+  // only here keeps that memo under this Root.
+  const canEdit = createMemo(() => local.canEdit ?? false);
 
   const save: PropertyPickFn = async (saved, pick, entityNames) => {
     const onSave = local.onSave;
@@ -196,7 +202,7 @@ export function Root(props: PropertyRootProps) {
         ? current.names.get(entityId)
         : undefined;
     },
-    canEdit: () => local.canEdit ?? false,
+    canEdit,
     get onSave() {
       return local.onSave && save;
     },

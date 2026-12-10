@@ -47,4 +47,4 @@ only `TasksView` mounts saved-view sources, through the shared app GraphQL provi
 
 From `apps/web`:
 - `bun run test src/features/tasks-view`
-- `just test-functional task-tree.spec.ts` (the Tree layout in Chromium)
+- `just test-functional task-tree.spec.ts` (Tree layout, Board status change)
