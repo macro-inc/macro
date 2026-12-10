@@ -279,3 +279,94 @@ async fn crm_records_reach_only_members_with_crm_access(pool: PgPool) {
         "only CRM records are gated here"
     );
 }
+
+/// A private record, or a contact of a private company, reaches only the
+/// member who owns it, as `crm_entity_users` and the per-user access checks
+/// decide.
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../../../fixtures", scripts("user_team"))
+)]
+async fn private_crm_records_reach_only_their_owner(pool: PgPool) {
+    let admin = team_user(&pool, "admin").await;
+    let member = team_user(&pool, "member").await;
+    let private_company = Uuid::now_v7();
+    sqlx::query!(
+        "INSERT INTO crm_companies (id, team_id, visibility, user_id, first_interaction, last_interaction)
+        VALUES ($1, $2, 'private', $3, now(), now())",
+        private_company,
+        CRM_TEAM,
+        member,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let contact_of_private_company = Uuid::now_v7();
+    let private_contact = Uuid::now_v7();
+    sqlx::query!(
+        "INSERT INTO crm_contacts (id, company_id, team_id, email, visibility, user_id, first_interaction, last_interaction)
+        VALUES ($1, $2, $3, 'shared@example.com', 'team', NULL, now(), now()),
+               ($4, NULL, $3, 'private@example.com', 'private', $5, now(), now())",
+        contact_of_private_company,
+        private_company,
+        CRM_TEAM,
+        private_contact,
+        admin,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let asked = vec![admin.clone(), member.clone()];
+    let viewers = |entity_id: Uuid, entity_type: EntityType| {
+        let pool = pool.clone();
+        let asked = asked.clone();
+        async move {
+            crm_team_viewers(&pool, &entity_id, entity_type, &CRM_TEAM, &asked)
+                .await
+                .unwrap()
+        }
+    };
+
+    assert_eq!(
+        viewers(private_company, EntityType::CrmCompany).await,
+        vec![member.clone()],
+        "an admin doesn't see a member's private company"
+    );
+    assert_eq!(
+        viewers(contact_of_private_company, EntityType::CrmContact).await,
+        vec![member.clone()],
+        "a contact of a private company is its owner's only"
+    );
+    assert_eq!(
+        viewers(private_contact, EntityType::CrmContact).await,
+        vec![admin.clone()]
+    );
+    assert_eq!(
+        crm_team(&pool, &private_company, EntityType::CrmCompany)
+            .await
+            .unwrap(),
+        Some(CRM_TEAM)
+    );
+
+    sqlx::query!(
+        "UPDATE team_user SET crm_access = false WHERE user_id = $1",
+        member,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        crm_team(&pool, &private_company, EntityType::CrmCompany)
+            .await
+            .unwrap(),
+        None,
+        "no member may see a private company once its owner loses CRM access"
+    );
+    assert_eq!(
+        crm_team(&pool, &contact_of_private_company, EntityType::CrmContact)
+            .await
+            .unwrap(),
+        None
+    );
+}

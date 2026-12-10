@@ -66,8 +66,9 @@ pub async fn channel_team(pool: &PgPool, channel_id: &Uuid) -> Result<Option<Uui
 
 /// The team that owns a CRM company or contact, when at least one of its
 /// members may see it: as `crm_entity_users` lists them, members with CRM
-/// access (`crm_access`, or a role above member), and only admins and owners
-/// for a hidden record (or a contact of a hidden company). Which of the team
+/// access (`crm_access`, or a role above member), only admins and owners
+/// for a hidden record (or a contact of a hidden company), and only the owner
+/// for a private record (or a contact of a private company). Which of the team
 /// a team-workspace webhook speaks for is decided per creator by
 /// [`crm_team_viewers`].
 #[tracing::instrument(err, skip(pool))]
@@ -86,6 +87,7 @@ pub async fn crm_team(
                     WHERE tu.team_id = c.team_id
                       AND (tu.crm_access OR tu.team_role <> 'member')
                       AND (NOT c.hidden OR tu.team_role <> 'member')
+                      AND (c.visibility = 'team' OR c.user_id = tu.user_id)
                 )
                 "#,
                 entity_id,
@@ -103,6 +105,8 @@ pub async fn crm_team(
                     WHERE tu.team_id = ct.team_id
                       AND (tu.crm_access OR tu.team_role <> 'member')
                       AND (NOT (ct.hidden OR c.hidden IS TRUE) OR tu.team_role <> 'member')
+                      AND (ct.visibility = 'team' OR ct.user_id = tu.user_id)
+                      AND (c.id IS NULL OR c.visibility = 'team' OR c.user_id = tu.user_id)
                 )
                 "#,
                 entity_id,
@@ -116,9 +120,10 @@ pub async fn crm_team(
 
 /// Of `users`, the members of `team_id` who may see a CRM record through that
 /// team, by the rule `crm_entity_users` and `crm_company_access` apply: CRM
-/// access (`crm_access`, or a role above member), and for a hidden company or
-/// contact (or a contact of a hidden company) admins and owners only. A
-/// pipeline has no hidden flag: CRM access is enough. One read bounded by
+/// access (`crm_access`, or a role above member), for a hidden company or
+/// contact (or a contact of a hidden company) admins and owners only, and for
+/// a private one (or a contact of a private company) its owner only. A
+/// pipeline has no hidden flag or visibility: CRM access is enough. One read bounded by
 /// the team's members (`team_user` by team), plus the record by primary key.
 #[tracing::instrument(err, skip(pool, users), fields(user_count = users.len()))]
 pub async fn crm_team_viewers(
@@ -137,6 +142,7 @@ pub async fn crm_team_viewers(
                 WHERE c.id = $1 AND c.team_id = $2 AND tu.user_id = ANY($3)
                   AND (tu.crm_access OR tu.team_role <> 'member')
                   AND (NOT c.hidden OR tu.team_role <> 'member')
+                  AND (c.visibility = 'team' OR c.user_id = tu.user_id)
                 "#,
                 entity_id,
                 team_id,
@@ -154,6 +160,8 @@ pub async fn crm_team_viewers(
                 WHERE ct.id = $1 AND ct.team_id = $2 AND tu.user_id = ANY($3)
                   AND (tu.crm_access OR tu.team_role <> 'member')
                   AND (NOT (ct.hidden OR c.hidden IS TRUE) OR tu.team_role <> 'member')
+                  AND (ct.visibility = 'team' OR ct.user_id = tu.user_id)
+                  AND (c.id IS NULL OR c.visibility = 'team' OR c.user_id = tu.user_id)
                 "#,
                 entity_id,
                 team_id,

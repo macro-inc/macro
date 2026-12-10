@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                SELECT c.team_id FROM crm_companies c\n                WHERE c.id = $1 AND EXISTS (\n                    SELECT 1 FROM team_user tu\n                    WHERE tu.team_id = c.team_id\n                      AND (tu.crm_access OR tu.team_role <> 'member')\n                      AND (NOT c.hidden OR tu.team_role <> 'member')\n                      AND (c.visibility = 'team' OR c.user_id = tu.user_id)\n                )\n                ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "team_id",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "c4bc1d3588a8c1f01d6ecb39f98a92886d1651138222ee9523d20a825558c130"
+}
