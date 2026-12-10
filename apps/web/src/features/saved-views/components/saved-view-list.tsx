@@ -447,7 +447,8 @@ export function SavedViewListRow(props: {
           }
         >
           <ContextMenuContent
-            class="min-w-44 p-0"
+            class="min-w-44"
+            flush
             onCloseAutoFocus={finishMenuClose}
           >
             {props.menu(defer)}

@@ -165,7 +165,7 @@ export function CreateMenuPreview(props: {
             items={items()}
             selectedIndex={c.selectedIndex()}
             itemId={itemId}
-            class="min-h-0 max-h-none flex-1 overflow-y-auto p-2.5"
+            class="max-h-none p-2.5"
             onSelect={props.onChoose}
             onItemMouseMove={c.setSelectedIndexFromPointer}
           >

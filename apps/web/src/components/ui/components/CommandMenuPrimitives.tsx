@@ -1,3 +1,4 @@
+import { MenuScrollArea } from '@core/component/ScrollArea';
 import {
   type Accessor,
   children,
@@ -218,14 +219,11 @@ export function CommandMenuList<T>(props: {
   };
 
   return (
-    <div
+    <MenuScrollArea
       id={props.id}
       ref={listRef}
       role="listbox"
-      class={cn(
-        'max-h-54 overflow-y-auto overflow-x-hidden scrollbar-hidden p-2.5',
-        props.class
-      )}
+      class={cn('max-h-54 overflow-x-hidden p-2.5', props.class)}
       onScroll={() => {
         suppressPointerSelectionUntil = performance.now() + 120;
       }}
@@ -250,7 +248,7 @@ export function CommandMenuList<T>(props: {
           </>
         )}
       </For>
-    </div>
+    </MenuScrollArea>
   );
 }
 

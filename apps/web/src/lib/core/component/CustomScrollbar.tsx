@@ -36,6 +36,12 @@ interface CustomScrollbarProps {
    * thumb run only between them.
    */
   insets?: { start: number; end: number };
+  /**
+   * Hide the thumb until the container scrolls or the pointer nears it.
+   * Defaults to true. False keeps it shown whenever the content overflows, so
+   * the bar itself tells the reader there is more to see.
+   */
+  autoHide?: boolean;
 }
 
 const MIN_THUMB_SIZE = 24;
@@ -134,6 +140,9 @@ function InnerCustomScrollbar(props: CustomScrollbarProps) {
     if (max <= 0) return 0;
     return THUMB_INSET + (scrollOffset() / max) * maxTop();
   };
+
+  const thumbShown = () =>
+    props.autoHide === false || isDragging() || isScrolling() || isHovered();
 
   // A track squeezed shorter than the smallest thumb (insets taking most of a
   // short container) has no room to scroll in.
@@ -309,12 +318,18 @@ function InnerCustomScrollbar(props: CustomScrollbarProps) {
                 }
               }
         }
-        onPointerDown={handlePointerDown}
-        onPointerMove={handlePointerMove}
-        onPointerUp={handlePointerUp}
-        onPointerCancel={handlePointerUp}
+        // Native listeners, not Solid's delegated ones: a host that stops a
+        // pointerdown from bubbling (an editor menu) would otherwise swallow
+        // the drag. mousedown is cancelled too, so a click on the bar never
+        // blurs the editor a typeahead menu belongs to.
+        on:pointerdown={handlePointerDown}
+        on:pointermove={handlePointerMove}
+        on:pointerup={handlePointerUp}
+        on:pointercancel={handlePointerUp}
+        on:mousedown={(e) => e.preventDefault()}
         onPointerEnter={() => setIsHovered(true)}
         onPointerLeave={() => setIsHovered(false)}
+        data-custom-scrollbar=""
         aria-hidden="true"
       >
         {/* Thumb */}
@@ -331,7 +346,7 @@ function InnerCustomScrollbar(props: CustomScrollbarProps) {
                   'background-color': 'var(--color-content-4)',
                   'border-radius': '2px',
                   'pointer-events': 'none',
-                  opacity: isDragging() || isScrolling() || isHovered() ? 1 : 0,
+                  opacity: thumbShown() ? 1 : 0,
                   transition: 'opacity 150ms ease-in-out',
                 }
               : {
@@ -343,7 +358,7 @@ function InnerCustomScrollbar(props: CustomScrollbarProps) {
                   'background-color': 'var(--color-content-4)',
                   'border-radius': '2px',
                   'pointer-events': 'none',
-                  opacity: isDragging() || isScrolling() || isHovered() ? 1 : 0,
+                  opacity: thumbShown() ? 1 : 0,
                   transition: 'opacity 150ms ease-in-out',
                 }
           }

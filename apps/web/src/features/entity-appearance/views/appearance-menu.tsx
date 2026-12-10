@@ -57,10 +57,7 @@ export function DesktopAppearanceMenu(props: {
   return (
     <ContextMenu.Sub open={open()} onOpenChange={setOpen}>
       <SubTrigger text={t('appearance.title')} icon={PaintBrushIcon} />
-      <ContextMenuContent
-        submenu
-        class="p-0 max-h-[calc(100dvh-24px)] overflow-y-auto"
-      >
+      <ContextMenuContent submenu class="max-h-[calc(100dvh-24px)]" flush>
         <Show when={open()}>
           <div
             onKeyDown={(event) => {

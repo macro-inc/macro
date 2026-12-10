@@ -1,4 +1,5 @@
 import { createCloseOnNavigation } from '@components/app/mobile/close-on-navigation';
+import { MenuScrollArea } from '@core/component/ScrollArea';
 import { isModality } from '@core/mobile/inputModality';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import CheckIcon from '@icon/system/regular/check.svg';
@@ -305,16 +306,16 @@ function DropdownContent(props: DropdownContentProps) {
           />
         </Show>
         <KobalteDropdownMenu.Content
-          class={local.class}
+          class={cn('flex flex-col', local.class)}
           depth={local.depth}
           as={DropdownContentFrame}
           {...rest}
           onOpenAutoFocus={handleOpenAutoFocus}
           ref={setContentRef}
         >
-          <div class="flex flex-col divide-y divide-edge-divider size-full">
+          <MenuScrollArea class="flex flex-col divide-y divide-edge-divider">
             {local.children}
-          </div>
+          </MenuScrollArea>
         </KobalteDropdownMenu.Content>
       </KobalteDropdownMenu.Portal>
     </MenuStackProvider>
@@ -350,15 +351,15 @@ function DropdownSubContent(props: DropdownSubContentProps) {
         }
       >
         <KobalteDropdownMenu.SubContent
-          class={local.class}
+          class={cn('flex flex-col', local.class)}
           depth={local.depth}
           as={DropdownContentFrame}
           {...rest}
           ref={setContentRef}
         >
-          <div class="flex flex-col divide-y divide-edge-divider size-full">
+          <MenuScrollArea class="flex flex-col divide-y divide-edge-divider">
             {local.children}
-          </div>
+          </MenuScrollArea>
         </KobalteDropdownMenu.SubContent>
       </KobalteDropdownMenu.Portal>
     </MenuStackProvider>

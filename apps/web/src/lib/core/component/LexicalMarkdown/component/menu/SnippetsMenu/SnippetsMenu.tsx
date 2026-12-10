@@ -1,5 +1,6 @@
 import { useAnalytics } from '@app/lib/analytics/analytics-context';
 import { type PortalScope, ScopedPortal } from '@core/component/ScopedPortal';
+import { MenuScrollArea } from '@core/component/ScrollArea';
 import type { EntityItem } from '@core/context/quickAccess';
 import clickOutside from '@core/directive/clickOutside';
 import { debouncedDependent } from '@core/util/debounce';
@@ -236,8 +237,7 @@ function SnippetsMenuInner(props: SnippetsMenuProps) {
                 </Show>
               }
             >
-              <div
-                class="overflow-y-auto scrollbar-hidden"
+              <MenuScrollArea
                 style={{ 'max-height': `${contentMaxHeight()}px` }}
               >
                 <For each={filteredSnippets()}>
@@ -252,7 +252,7 @@ function SnippetsMenuInner(props: SnippetsMenuProps) {
                     />
                   )}
                 </For>
-              </div>
+              </MenuScrollArea>
             </Show>
           </Surface>
         </div>

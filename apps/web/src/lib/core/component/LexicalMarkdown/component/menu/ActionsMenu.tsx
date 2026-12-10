@@ -1,4 +1,5 @@
 import { type PortalScope, ScopedPortal } from '@core/component/ScopedPortal';
+import { MenuScrollArea } from '@core/component/ScrollArea';
 import clickOutside from '@core/directive/clickOutside';
 import { fuzzyFilter } from '@core/util/fuzzy';
 import { useIsKeyPressActive } from '@core/util/useIsKeyPressActive';
@@ -342,8 +343,7 @@ export function ActionMenu(props: {
           ref={menuRef}
         >
           <Surface depth={2} hideBorder class="menu-surface rounded-xl py-1.5">
-            <div
-              class="overflow-y-auto scrollbar-hidden"
+            <MenuScrollArea
               style={{
                 'max-height':
                   contentMaxHeight() !== undefined
@@ -352,7 +352,7 @@ export function ActionMenu(props: {
               }}
             >
               {inner()}
-            </div>
+            </MenuScrollArea>
           </Surface>
         </div>
       </ScopedPortal>

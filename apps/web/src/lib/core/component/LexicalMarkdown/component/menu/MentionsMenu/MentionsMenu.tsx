@@ -9,6 +9,7 @@ import type { BlockName } from '@core/block';
 import { useMaybeBlockId, useMaybeBlockName } from '@core/block';
 import { SUPPORTED_CHAT_ATTACHMENT_BLOCKS } from '@core/component/AI/constant/fileType';
 import { type PortalScope, ScopedPortal } from '@core/component/ScopedPortal';
+import { MenuScrollArea } from '@core/component/ScrollArea';
 import {
   disableCrmContactSearch,
   enableWhatsappLinked,
@@ -1040,7 +1041,7 @@ function MentionsMenuInner(props: MentionsMenuProps) {
       <ScopedPortal scope={props.portalScope} mount={props.portalMount}>
         <div
           data-holds-prompts
-          class="w-96 max-w-[calc(100cqw-1rem-2px)] cursor-default select-none z-modal-content"
+          class="flex flex-col w-96 max-w-[calc(100cqw-1rem-2px)] cursor-default select-none z-modal-content"
           classList={{ 'menu-open-animation': props.animate !== false }}
           on:touchstart={(e) => e.stopPropagation()}
           onPointerDown={(event) => {
@@ -1055,10 +1056,13 @@ function MentionsMenuInner(props: MentionsMenuProps) {
             clickOutside(el, () => clickOutsideHandler);
           }}
         >
+          {/* floatWithSelection caps this element at the room beside the
+              caret. The column lets the list shrink and scroll to fit that
+              room, so a tall menu never spills over the text being typed. */}
           <Surface
             depth={2}
             hideBorder
-            class="menu-surface rounded-xl pt-2 pb-1.5"
+            class="menu-surface flex flex-col rounded-xl pt-2 pb-1.5"
           >
             <Show
               when={controller.viewAllMode()}
@@ -1069,7 +1073,7 @@ function MentionsMenuInner(props: MentionsMenuProps) {
                     <div class="px-2 text-ink-extra-muted">{emptyLabel()}</div>
                   }
                 >
-                  <div>
+                  <MenuScrollArea>
                     <Key
                       each={visibleBuckets()}
                       by={(bucket) => bucket.config.id}
@@ -1131,7 +1135,7 @@ function MentionsMenuInner(props: MentionsMenuProps) {
                         </>
                       )}
                     </Key>
-                  </div>
+                  </MenuScrollArea>
                 </Show>
               }
             >
@@ -1298,10 +1302,9 @@ function VirtualizedItemList(props: {
   );
 
   return (
-    <div
+    <MenuScrollArea
       ref={scrollContainerRef}
       onScroll={loadNearEnd}
-      class="overflow-y-auto scrollbar-hidden"
       style={{
         'max-height':
           props.maxHeight !== undefined ? `${props.maxHeight}px` : '16rem',
@@ -1348,6 +1351,6 @@ function VirtualizedItemList(props: {
           }}
         </For>
       </div>
-    </div>
+    </MenuScrollArea>
   );
 }

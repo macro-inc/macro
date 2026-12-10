@@ -1,4 +1,5 @@
 import { type PortalScope, ScopedPortal } from '@core/component/ScopedPortal';
+import { MenuScrollArea } from '@core/component/ScrollArea';
 import clickOutside from '@core/directive/clickOutside';
 import { fireAndForget } from '@core/util/fireAndForget';
 import PlusIcon from '@icon/system/regular/plus.svg';
@@ -519,10 +520,7 @@ function TagMenuItems(props: {
   onCreateSelect: () => void;
 }) {
   return (
-    <div
-      class="overflow-y-auto scrollbar-hidden"
-      style={{ 'max-height': props.contentMaxHeight }}
-    >
+    <MenuScrollArea style={{ 'max-height': props.contentMaxHeight }}>
       <For each={props.items}>
         {(item, index) => (
           <ScrollIntoViewOnSelect selected={props.selectedIndex === index()}>
@@ -582,7 +580,7 @@ function TagMenuItems(props: {
           </button>
         </ScrollIntoViewOnSelect>
       </Show>
-    </div>
+    </MenuScrollArea>
   );
 }
 

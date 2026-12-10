@@ -49,7 +49,8 @@ export function EntityTagSubmenu(props: {
       <Show when={open() || saving()}>
         <ContextMenuContent
           submenu
-          class="w-96 max-w-[min(24rem,calc(100vw-1.5rem))] p-0"
+          class="w-96 max-w-[min(24rem,calc(100vw-1.5rem))]"
+          flush
         >
           {/* The picker's first reads (the item's tags, the current team)
               suspend. Caught here, they load inside the submenu; caught by

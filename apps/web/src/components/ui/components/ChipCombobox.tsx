@@ -1,3 +1,4 @@
+import { MenuScrollArea } from '@core/component/ScrollArea';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import XIcon from '@icon/system/regular/x.svg';
 import { Combobox, useComboboxContext } from '@kobalte/core/combobox';
@@ -90,6 +91,9 @@ function Chip(props: {
 export function ChipCombobox(props: ChipComboboxProps): JSX.Element {
   const [text, setText] = createSignal('');
   const [open, setOpen] = createSignal(false);
+  // Focus stays in the input, so Kobalte scrolls this element to the
+  // highlighted option.
+  const [listViewport, setListViewport] = createSignal<HTMLDivElement>();
   let input: HTMLInputElement | undefined;
   let content: HTMLElement | undefined;
   let mountProbe: HTMLDivElement | undefined;
@@ -314,7 +318,12 @@ export function ChipCombobox(props: ChipComboboxProps): JSX.Element {
             }}
             class="menu-surface z-modal-content translate-y-1 p-1.5 menu-open-animation"
           >
-            <Combobox.Listbox class="flex max-h-64 flex-col gap-0.5 overflow-y-auto" />
+            <MenuScrollArea ref={setListViewport} class="max-h-64">
+              <Combobox.Listbox
+                scrollRef={listViewport}
+                class="flex flex-col gap-0.5"
+              />
+            </MenuScrollArea>
           </Combobox.Content>
         </MenuLayer>
       </Combobox.Portal>

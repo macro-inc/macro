@@ -1,3 +1,4 @@
+import { MenuScrollArea } from '@core/component/ScrollArea';
 import CaretDownIcon from '@icon/system/regular/caret-down.svg';
 import CheckIcon from '@icon/system/regular/check.svg';
 import type {
@@ -110,12 +111,12 @@ function SelectContent(props: SelectContentProps) {
         <MenuLayer depth={local.depth}>
           <KobalteSelect.Content
             class={cn(
-              'menu-surface z-action-menu max-h-[var(--kb-popper-content-available-height)] min-w-[var(--kb-popper-anchor-width)] overflow-y-auto p-1.5 menu-open-animation',
+              'menu-surface z-action-menu flex max-h-[var(--kb-popper-content-available-height)] min-w-[var(--kb-popper-anchor-width)] flex-col overflow-clip p-1.5 menu-open-animation',
               local.class
             )}
             {...rest}
           >
-            {local.children}
+            <MenuScrollArea>{local.children}</MenuScrollArea>
           </KobalteSelect.Content>
         </MenuLayer>
       </KobalteSelect.Portal>

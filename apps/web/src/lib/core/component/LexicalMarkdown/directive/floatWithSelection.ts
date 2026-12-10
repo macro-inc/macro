@@ -286,7 +286,16 @@ export function floatWithSelection(
 
   const resizeObserver = new ResizeObserver(repositionInBackground);
 
-  const mutationObserver = new MutationObserver(repositionInBackground);
+  // A scrollbar redraws its thumb on every scroll frame; that never moves
+  // the menu, so it need not reposition it.
+  const mutationObserver = new MutationObserver((records) => {
+    const onlyScrollbars = records.every(
+      (record) =>
+        record.target instanceof Element &&
+        record.target.closest('[data-custom-scrollbar]')
+    );
+    if (!onlyScrollbars) repositionInBackground();
+  });
 
   onMount(() => {
     placeInBackground(accessor()?.selection);
