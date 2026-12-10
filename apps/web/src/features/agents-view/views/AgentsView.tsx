@@ -99,7 +99,7 @@ import {
   partitionArchived,
   selectRecentAgentConversations,
 } from '../core/recent-conversations';
-import { kindForBot } from '../core/roster';
+import { kindForBot, knownKindForBot } from '../core/roster';
 import { type AgentsRoute, agentsRouteId } from '../core/route';
 import { PhoneAgentsList } from '../phone-list';
 import { PhoneAgentsSidebar } from '../phone-sidebar';
@@ -278,7 +278,7 @@ function AgentsWorkspace(props: AgentsViewProps) {
     );
   const modeForConversation = (conversation: AgentConversationEntity) =>
     conversationMode(conversation, (botId) =>
-      kindForBot(botId, rosterSource.roster())
+      knownKindForBot(botId, rosterSource.roster())
     );
 
   onMount(() => panel.handle.setDisplayName('Agents'));

@@ -188,6 +188,8 @@ describe('buildAgentRoster', () => {
       ],
     });
     expect(resident.at(-1)?.needsRuntimeAccess).toBe(false);
+    // Saved as a chat agent, it is offered in the Chat composer, not Code.
+    expect(resident.at(-1)?.kind).toBe('agent');
 
     const user = buildAgentRoster({
       ...EMPTY,
@@ -195,6 +197,14 @@ describe('buildAgentRoster', () => {
       agents: [persisted({ harness: 'macrod', harness_id: 'h1' })],
     });
     expect(user.at(-1)?.needsRuntimeAccess).toBe(false);
+    expect(user.at(-1)?.kind).toBe('coder');
+
+    // Only a machine has residents: Cursor runs code whatever was saved.
+    const cursor = buildAgentRoster({
+      ...EMPTY,
+      agents: [persisted({ harness: 'cursor', is_coding: false })],
+    });
+    expect(cursor.at(-1)?.kind).toBe('coder');
   });
 });
 

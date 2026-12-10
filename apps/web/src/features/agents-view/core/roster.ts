@@ -14,7 +14,7 @@ import { isMacroNewId } from '@core/constant/macroNew';
 import {
   type AgentKind,
   isMacroHarness,
-  kindForHarness,
+  kindForAgent,
   systemBotKind,
 } from './agent-kind';
 
@@ -206,7 +206,7 @@ function persistedAgent(
   return {
     id: agent.bot.id,
     botId: agent.bot.id,
-    kind: kindForHarness(agent.harness),
+    kind: kindForAgent(agent.harness, agent.is_coding),
     name: agent.bot.name,
     handle: agent.bot.handle,
     description: agent.bot.description ?? undefined,
@@ -287,21 +287,29 @@ export function rosterForAgentPicker(
 }
 
 /**
- * The kind of the bot behind a session: fixed for first-party bots, read from
- * the harness for saved agents, and Chat for anything the roster cannot see
- * (a teammate's private agent, or one since deleted).
+ * The kind of a bot the caller can see: fixed for first-party bots, the
+ * roster's for saved agents, and unknown for anything else.
+ */
+export function knownKindForBot(
+  botId: string | null | undefined,
+  roster: readonly RosterAgent[]
+): AgentKind | undefined {
+  if (!botId) return undefined;
+  const bare = botId.startsWith('bot|') ? botId.slice('bot|'.length) : botId;
+  return (
+    systemBotKind(bare) ?? roster.find((agent) => agent.botId === bare)?.kind
+  );
+}
+
+/**
+ * The kind of the bot behind a session, and Chat for anything the roster
+ * cannot see (a teammate's private agent, or one since deleted).
  */
 export function kindForBot(
   botId: string | null | undefined,
   roster: readonly RosterAgent[]
 ): AgentKind {
-  if (!botId) return 'agent';
-  const bare = botId.startsWith('bot|') ? botId.slice('bot|'.length) : botId;
-  return (
-    systemBotKind(bare) ??
-    roster.find((agent) => agent.botId === bare)?.kind ??
-    'agent'
-  );
+  return knownKindForBot(botId, roster) ?? 'agent';
 }
 
 /**

@@ -73,21 +73,36 @@ export function selectRecentAgentConversations(
   );
 }
 
-/** Names the bot behind a session. Plain chats are always Macro's. */
-export type ConversationKindResolver = (botId: string | undefined) => AgentKind;
+/**
+ * Names the bot behind a session, or undefined when the caller can't see it.
+ * Plain chats are always Macro's.
+ */
+export type ConversationKindResolver = (
+  botId: string | undefined
+) => AgentKind | undefined;
 
 /** Resolve navigation from the conversation itself, independent of composer mode. */
 export function conversationMode(
   conversation: AgentConversationEntity,
   kindOf: ConversationKindResolver
 ): AgentsMode {
-  return conversation.type === 'chat'
-    ? 'chat'
-    : modeForKind(
-        conversation.harness
-          ? kindForHarness(conversation.harness)
-          : kindOf(conversationBotId(conversation))
-      );
+  if (conversation.type === 'chat') return 'chat';
+  const known = kindOf(conversationBotId(conversation));
+  return modeForKind(sessionKind(conversation.harness, known));
+}
+
+/**
+ * A session's kind: its saved harness's, since the bot may have changed
+ * since, except that a macrod resident's session (the bot's roster kind is
+ * chat) is a chat; with no harness, the bot's kind, else Chat.
+ */
+export function sessionKind(
+  harness: string | null | undefined,
+  botKind: AgentKind | undefined
+): AgentKind {
+  if (!harness) return botKind ?? 'agent';
+  if (harness === 'macrod' && botKind === 'agent') return 'agent';
+  return kindForHarness(harness);
 }
 
 export type PartitionedConversations = {

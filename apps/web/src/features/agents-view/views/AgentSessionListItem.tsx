@@ -11,11 +11,14 @@ import {
   AgentSessionRow,
   AgentSessionStatusIndicator,
 } from '../components/AgentSessionRow';
-import { kindForHarness, modeForKind, systemBotKind } from '../core/agent-kind';
+import { kindForMode, modeForKind, systemBotKind } from '../core/agent-kind';
 import { conversationState } from '../core/conversation-state';
 import { compactAge } from '../core/format-age';
 import type { AgentsMode } from '../core/mode';
-import { conversationTimestamp } from '../core/recent-conversations';
+import {
+  conversationTimestamp,
+  sessionKind,
+} from '../core/recent-conversations';
 import { conversationCodeDetails } from '../queries/conversation-code-details';
 
 type Props = {
@@ -35,11 +38,16 @@ type Props = {
 /** Persisted list metadata stays fresh through the session update events. */
 export function AgentSessionListItem(props: Props) {
   const pullRequests = usePullRequestOpener();
-  const mode = () =>
-    props.entity.harness
-      ? modeForKind(kindForHarness(props.entity.harness))
-      : (props.mode ??
-        modeForKind(systemBotKind(props.entity.botId) ?? 'agent'));
+  // The saved harness decides, read with the host's mode, which knows the
+  // roster (a macrod resident chats); Home has no roster.
+  const mode = () => {
+    const botKind = props.mode
+      ? kindForMode(props.mode)
+      : systemBotKind(props.entity.botId);
+    return props.entity.harness
+      ? modeForKind(sessionKind(props.entity.harness, botKind))
+      : (props.mode ?? modeForKind(botKind ?? 'agent'));
+  };
   const state = () =>
     conversationState(props.entity.status, props.entity.turnState);
   const failed = () => props.entity.turnState === 'failed';

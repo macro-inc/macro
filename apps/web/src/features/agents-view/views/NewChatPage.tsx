@@ -478,8 +478,10 @@ export function NewChatPage(props: {
   // Auto holds the send while the backend picks Chat or Code.
   const [choosingMode, setChoosingMode] = createSignal(false);
   const localRuntime = () => selected()?.harness === 'macrod';
+  // A resident (a chat agent on a machine) takes no repository.
   const canSelectRepository = () =>
-    selected()?.harness === 'cursor' || localRuntime();
+    selected()?.kind === 'coder' &&
+    (selected()?.harness === 'cursor' || localRuntime());
   const blocked = () => {
     if (choosingMode()) return 'Choosing Chat or Code…';
     const agent = selected();

@@ -104,6 +104,14 @@ describe('mixed conversation navigation', () => {
       )
     ).toBe('chat');
   });
+  it("opens a macrod resident's session as a chat, and a machine coder's as code", () => {
+    const roster = (kind: 'agent' | 'coder' | undefined) => () => kind;
+    const onMachine = session('m', { harness: 'macrod', botId: 'bot-m' });
+    expect(conversationMode(onMachine, roster('agent'))).toBe('chat');
+    expect(conversationMode(onMachine, roster('coder'))).toBe('code');
+    expect(conversationMode(onMachine, roster(undefined))).toBe('code');
+  });
+
   it('resolves each conversation mode independently of the new composer', () => {
     expect(
       conversationMode(session('code', { botId: 'bot-coder' }), kindOf)

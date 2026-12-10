@@ -9,8 +9,9 @@ import type { AgentsMode } from './mode';
  * a coding runtime (Cursor's cloud agents, or a macrod daemon on someone's
  * machine). Every other agent chats from Macro's own in-memory harness.
  *
- * The kind is not stored on the agent — the harness decides it, because only a
- * coding runtime can actually do coding work.
+ * The harness decides the kind, because only a coding runtime can actually do
+ * coding work. The one exception is a resident: a macrod agent saved as a chat
+ * agent (`is_coding: false`), which lives on its machine and chats.
  */
 export type AgentKind = 'agent' | 'coder';
 
@@ -32,6 +33,16 @@ export function isCoderHarness(harness: string | null | undefined): boolean {
 
 export function kindForHarness(harness: string | null | undefined): AgentKind {
   return isCoderHarness(harness) ? 'coder' : 'agent';
+}
+
+/** A saved agent's kind: its harness's, unless it is a macrod resident. */
+export function kindForAgent(
+  harness: string | null | undefined,
+  isCoding: boolean | null | undefined
+): AgentKind {
+  return harness === 'macrod' && isCoding === false
+    ? 'agent'
+    : kindForHarness(harness);
 }
 
 /** The first-party bots, whose kind is fixed by what mentioning them does. */
