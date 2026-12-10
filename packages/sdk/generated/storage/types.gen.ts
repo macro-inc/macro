@@ -164,6 +164,7 @@ export type AccountManagerGrant = {
      * The account being managed.
      */
     managedUserId: string;
+    managerProfile?: null | AccountManagerProfile;
     /**
      * The agent account doing the managing.
      */
@@ -188,6 +189,26 @@ export type AccountManagerGrantStatus = 'pending' | 'approved' | 'declined' | 'a
  */
 export type AccountManagerPair = {
     grant?: null | AccountManagerGrant;
+};
+
+/**
+ * Who an agent teammate is, so a person can tell it apart from an account
+ * that only borrowed its display name. Its address is its mailbox's, which
+ * the app reads with every account's name.
+ */
+export type AccountManagerProfile = {
+    /**
+     * The account that created the agent, when it still exists.
+     */
+    createdByUserId?: string | null;
+    /**
+     * The team the agent is a teammate on.
+     */
+    teamId: string;
+    /**
+     * That team's name.
+     */
+    teamName: string;
 };
 
 /**

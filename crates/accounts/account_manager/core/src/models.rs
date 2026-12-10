@@ -90,6 +90,34 @@ pub struct AccountManagerGrant {
     pub claimed_at: Option<DateTime<Utc>>,
     /// When the credential was last used, to the minute.
     pub last_used_at: Option<DateTime<Utc>>,
+    /// Who the manager is beyond its display name, filled on reads that show
+    /// a grant to a person (`null` elsewhere, or once the agent left its team).
+    #[serde(default)]
+    pub manager_profile: Option<AccountManagerProfile>,
+}
+
+/// Who an agent teammate is, so a person can tell it apart from an account
+/// that only borrowed its display name. Its address is its mailbox's, which
+/// the app reads with every account's name.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct AccountManagerProfile {
+    /// The team the agent is a teammate on.
+    pub team_id: Uuid,
+    /// That team's name.
+    pub team_name: String,
+    /// The account that created the agent, when it still exists.
+    #[schema(value_type = Option<String>)]
+    pub created_by_user_id: Option<MacroUserIdStr<'static>>,
+}
+
+/// How the caller signed in, as far as a person's decision needs to know.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CallerSignIn {
+    /// A person in their own signed-in session, with no program attribution.
+    PersonalSession,
+    /// Anything else: an API key, an API or scoped JWT, a program's credential.
+    Other,
 }
 
 impl AccountManagerGrant {

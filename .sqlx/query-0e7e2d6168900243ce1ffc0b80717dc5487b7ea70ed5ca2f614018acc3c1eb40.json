@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT EXISTS (\n                SELECT 1\n                FROM team_agents ta\n                JOIN team_user agent_member\n                  ON agent_member.user_id = ta.user_id\n                 AND agent_member.team_id = ta.team_id\n                JOIN team_user person_member\n                  ON person_member.user_id = $2\n                 AND person_member.team_id = ta.team_id\n                WHERE ta.user_id = $1\n            ) AS \"shared!\"\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "shared!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "0e7e2d6168900243ce1ffc0b80717dc5487b7ea70ed5ca2f614018acc3c1eb40"
+}

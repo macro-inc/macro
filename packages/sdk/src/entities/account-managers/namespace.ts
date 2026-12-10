@@ -38,7 +38,7 @@ export class AccountManagerNamespace {
   }
 
   /**
-   * Ask to manage `user`'s account, in your DM. The caller must be an agent account and `user` a person.
+   * Ask to manage `user`'s account, in your DM. The caller must be an agent teammate on a team `user`, a person, belongs to.
    *
    * @write
    */
@@ -47,7 +47,7 @@ export class AccountManagerNamespace {
   }
 
   /**
-   * Ask `user`, an agent account, to manage the caller's account, in your DM. The caller must be a person.
+   * Ask `user`, an agent teammate on your team, to manage your account, in your DM. Works only from a person's signed-in Macro app session; an API key or token is refused with 403.
    *
    * @write
    */

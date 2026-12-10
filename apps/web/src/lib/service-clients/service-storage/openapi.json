@@ -38046,6 +38046,17 @@
             "type": "string",
             "description": "The account being managed."
           },
+          "managerProfile": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AccountManagerProfile",
+                "description": "Who the manager is beyond its display name, filled on reads that show\na grant to a person (`null` elsewhere, or once the agent left its team)."
+              }
+            ]
+          },
           "managerUserId": {
             "type": "string",
             "description": "The agent account doing the managing."
@@ -38086,6 +38097,26 @@
                 "description": "The newest grant between the two, in either direction and any status;\n`null` when they have never had one."
               }
             ]
+          }
+        }
+      },
+      "AccountManagerProfile": {
+        "type": "object",
+        "description": "Who an agent teammate is, so a person can tell it apart from an account\nthat only borrowed its display name. Its address is its mailbox's, which\nthe app reads with every account's name.",
+        "required": ["teamId", "teamName"],
+        "properties": {
+          "createdByUserId": {
+            "type": ["string", "null"],
+            "description": "The account that created the agent, when it still exists."
+          },
+          "teamId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The team the agent is a teammate on."
+          },
+          "teamName": {
+            "type": "string",
+            "description": "That team's name."
           }
         }
       },

@@ -294,3 +294,123 @@ async fn the_pair_reads_the_newest_grant_from_either_side(pool: PgPool) {
             .is_none()
     );
 }
+
+const OTHER_PERSON: &str = "macro|other-person@example.com";
+const CREATOR: &str = "macro|creator@example.com";
+
+async fn new_team(pool: &PgPool, name: &str, owner: &str) -> Uuid {
+    let team_id = Uuid::now_v7();
+    sqlx::query!(
+        "INSERT INTO team (id, name, owner_id) VALUES ($1, $2, $3)",
+        team_id,
+        name,
+        owner,
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+    team_id
+}
+
+async fn join(pool: &PgPool, user_id: &str, team_id: Uuid) {
+    sqlx::query!(
+        "INSERT INTO team_user (user_id, team_id, team_role) VALUES ($1, $2, 'member')",
+        user_id,
+        team_id,
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+async fn make_teammate(pool: &PgPool, agent: &str, team_id: Uuid, created_by: &str) {
+    join(pool, agent, team_id).await;
+    sqlx::query!(
+        "INSERT INTO team_agents (user_id, team_id, created_by, persona_seed) VALUES ($1, $2, $3, '{}')",
+        agent,
+        team_id,
+        created_by,
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn share_team_needs_an_agent_teammate_on_the_persons_team(pool: PgPool) {
+    seed(
+        &pool,
+        &[
+            (AGENT, true),
+            (PERSON, false),
+            (OTHER_PERSON, false),
+            (CREATOR, false),
+        ],
+    )
+    .await;
+    let repo = PgAccountManagerRepo::new(pool.clone());
+    let team = new_team(&pool, "Ours", CREATOR).await;
+    let other_team = new_team(&pool, "Theirs", OTHER_PERSON).await;
+    join(&pool, PERSON, team).await;
+    join(&pool, OTHER_PERSON, other_team).await;
+
+    // A plain member that is an agent account, but not the team's agent.
+    join(&pool, AGENT, team).await;
+    assert!(!repo.share_team(&user(AGENT), &user(PERSON)).await.unwrap());
+
+    sqlx::query!(
+        "INSERT INTO team_agents (user_id, team_id, created_by, persona_seed) VALUES ($1, $2, $3, '{}')",
+        AGENT,
+        team,
+        CREATOR,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert!(repo.share_team(&user(AGENT), &user(PERSON)).await.unwrap());
+    assert!(
+        !repo
+            .share_team(&user(AGENT), &user(OTHER_PERSON))
+            .await
+            .unwrap()
+    );
+
+    // The person leaves: they no longer share a team.
+    sqlx::query!("DELETE FROM team_user WHERE user_id = $1", PERSON)
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert!(!repo.share_team(&user(AGENT), &user(PERSON)).await.unwrap());
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn an_agent_that_left_its_team_shares_none(pool: PgPool) {
+    seed(&pool, &[(AGENT, true), (PERSON, false), (CREATOR, false)]).await;
+    let repo = PgAccountManagerRepo::new(pool.clone());
+    let team = new_team(&pool, "Ours", CREATOR).await;
+    join(&pool, PERSON, team).await;
+    make_teammate(&pool, AGENT, team, CREATOR).await;
+    assert!(repo.share_team(&user(AGENT), &user(PERSON)).await.unwrap());
+
+    sqlx::query!("DELETE FROM team_user WHERE user_id = $1", AGENT)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    assert!(!repo.share_team(&user(AGENT), &user(PERSON)).await.unwrap());
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn manager_profile_reads_the_team_and_creator(pool: PgPool) {
+    seed(&pool, &[(AGENT, true), (PERSON, false), (CREATOR, false)]).await;
+    let repo = PgAccountManagerRepo::new(pool.clone());
+    let team = new_team(&pool, "Ours", CREATOR).await;
+    make_teammate(&pool, AGENT, team, CREATOR).await;
+
+    let profile = repo.manager_profile(&user(AGENT)).await.unwrap().unwrap();
+
+    assert_eq!(profile.team_id, team);
+    assert_eq!(profile.team_name, "Ours");
+    assert_eq!(profile.created_by_user_id.unwrap().as_ref(), CREATOR);
+    assert!(repo.manager_profile(&user(PERSON)).await.unwrap().is_none());
+}

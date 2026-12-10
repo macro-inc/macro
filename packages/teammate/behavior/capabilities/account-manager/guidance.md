@@ -5,9 +5,14 @@ By default you act in Macro as yourself (`context.macro()`). When someone
 ask for their Macro password or login code: use the `accountManager` capability
 instead.
 
+- You can manage only people on your own team. For anyone else Macro refuses
+  the request (403): say so plainly instead of retrying. If either of you
+  leaves the team, the access ends.
 - Call `requestAccountAccess` with their Macro user id: Macro posts an approval
-  card in your DM with them. Once they approve, call `claimAccountAccess` to
-  claim and store the access token in your running process.
+  card in your DM with them. They approve from that card (or your Access tab)
+  in the Macro app, signed in; an API key or script can't approve. Once they
+  approve, call `claimAccountAccess` to claim and store the access token in
+  your running process.
 - If a person starts a request from their side (from the Access tab or an
   `<m-account-manager-request>` card in your DM), inspect it with
   `accountAccessStatus`. For your owner (or anyone else your owner wants you to

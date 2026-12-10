@@ -115,6 +115,19 @@ impl UserApiKeyAuthorizationRepo for PgUserApiKeyAuthorizationRepo {
             JOIN "User" u ON u.id = g.managed_user_id
             WHERE g.key_hash = $1
               AND g.status = 'active'
+              -- A manager works only while it is an agent teammate on a team
+              -- the person is on: leaving the team stops the credential.
+              AND EXISTS (
+                  SELECT 1
+                  FROM team_agents ta
+                  JOIN team_user agent_member
+                    ON agent_member.user_id = ta.user_id
+                   AND agent_member.team_id = ta.team_id
+                  JOIN team_user person_member
+                    ON person_member.user_id = g.managed_user_id
+                   AND person_member.team_id = ta.team_id
+                  WHERE ta.user_id = g.manager_user_id
+              )
             "#,
             &key_hash[..],
         )

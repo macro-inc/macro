@@ -29,6 +29,9 @@ an entity is an entity-access receipt in the calling domain, not this crate. Lay
 - Use `AccountHolderOrInternal` on anything that mints credentials, changes
   sign-in, deletes the account or changes its managers: it excludes account
   managers and scoped Macro API tokens (`agent_scope` or `artifact_id`).
+- A manager credential resolves only while its grant is active and the
+  manager is the agent teammate of a team the managed person is on
+  (`find_key_owner`); leaving the team stops it without a write.
 - Read the credential only through
   `macro_auth::credential::request_credential`. Conflicting explicit
   credentials are 400 `conflicting_credentials`; an ambient cookie beside

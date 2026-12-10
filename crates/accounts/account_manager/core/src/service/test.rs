@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::sync::{Arc, Mutex};
 
 use chrono::{DateTime, Duration, Utc};
@@ -5,6 +6,7 @@ use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
 use uuid::Uuid;
 
 use super::*;
+use crate::models::AccountManagerProfile;
 use crate::ports::OpenedRequest;
 
 fn user(id: &'static str) -> MacroUserIdStr<'static> {
@@ -19,9 +21,24 @@ struct FakeError;
 #[derive(Clone, Default)]
 struct FakeRepo {
     grants: Arc<Mutex<Vec<AccountManagerGrant>>>,
+    /// `(manager, managed)` pairs that don't share a team; every other pair
+    /// does.
+    apart: Arc<Mutex<HashSet<(String, String)>>>,
 }
 
 impl FakeRepo {
+    fn part(&self, manager: &str, managed: &str) {
+        self.apart
+            .lock()
+            .unwrap()
+            .insert((manager.to_string(), managed.to_string()));
+    }
+
+    fn status(&self, id: Uuid) -> AccountManagerGrantStatus {
+        let grants = self.grants.lock().unwrap();
+        grants.iter().find(|grant| grant.id == id).unwrap().status
+    }
+
     fn expire(&self, id: Uuid) {
         let mut grants = self.grants.lock().unwrap();
         let grant = grants.iter_mut().find(|grant| grant.id == id).unwrap();
@@ -38,6 +55,29 @@ impl AccountManagerRepo for FakeRepo {
             "macro|person@example.com" | "macro|person2@example.com" => Some(false),
             _ => None,
         })
+    }
+
+    async fn share_team(
+        &self,
+        manager: &MacroUserIdStr<'_>,
+        managed: &MacroUserIdStr<'_>,
+    ) -> Result<bool, FakeError> {
+        Ok(!self
+            .apart
+            .lock()
+            .unwrap()
+            .contains(&(manager.as_ref().to_string(), managed.as_ref().to_string())))
+    }
+
+    async fn manager_profile(
+        &self,
+        _manager: &MacroUserIdStr<'_>,
+    ) -> Result<Option<AccountManagerProfile>, FakeError> {
+        Ok(Some(AccountManagerProfile {
+            team_id: Uuid::nil(),
+            team_name: "Team".to_string(),
+            created_by_user_id: Some(user(OWNER)),
+        }))
     }
 
     async fn open_request(
@@ -75,6 +115,7 @@ impl AccountManagerRepo for FakeRepo {
             created_at: Utc::now(),
             claimed_at: None,
             last_used_at: None,
+            manager_profile: None,
         };
         grants.push(grant.clone());
         Ok(OpenedRequest {
@@ -253,13 +294,33 @@ const AGENT: &str = "macro|agent@example.com";
 const AGENT_2: &str = "macro|agent2@example.com";
 const PERSON: &str = "macro|person@example.com";
 const PERSON_2: &str = "macro|person2@example.com";
+const OWNER: &str = "macro|owner@example.com";
+
+/// A person in their own signed-in session.
+const SESSION: CallerSignIn = CallerSignIn::PersonalSession;
+/// An API key, an API JWT, or a program's credential.
+const KEY: CallerSignIn = CallerSignIn::Other;
+
+/// How each side signs in in the normal flow: the person in the app, the
+/// agent with its API key.
+fn sign_in(role: AccountManagerRole) -> CallerSignIn {
+    match role {
+        AccountManagerRole::Managed => SESSION,
+        AccountManagerRole::Manager => KEY,
+    }
+}
 
 #[tokio::test]
 async fn an_agent_can_ask_to_manage_a_person() {
     let (service, _, delivery) = service();
 
     let grant = service
-        .request(&user(AGENT), &user(PERSON), AccountManagerRole::Manager)
+        .request(
+            &user(AGENT),
+            &user(PERSON),
+            AccountManagerRole::Manager,
+            KEY,
+        )
         .await
         .unwrap();
 
@@ -277,7 +338,12 @@ async fn a_person_can_ask_an_agent_to_manage_them() {
     let (service, _, _) = service();
 
     let grant = service
-        .request(&user(PERSON), &user(AGENT), AccountManagerRole::Managed)
+        .request(
+            &user(PERSON),
+            &user(AGENT),
+            AccountManagerRole::Managed,
+            SESSION,
+        )
         .await
         .unwrap();
 
@@ -290,10 +356,20 @@ async fn an_agent_can_never_be_managed() {
     let (service, _, delivery) = service();
 
     let offered = service
-        .request(&user(AGENT), &user(AGENT_2), AccountManagerRole::Manager)
+        .request(
+            &user(AGENT),
+            &user(AGENT_2),
+            AccountManagerRole::Manager,
+            KEY,
+        )
         .await;
     let asked = service
-        .request(&user(AGENT), &user(AGENT_2), AccountManagerRole::Managed)
+        .request(
+            &user(AGENT),
+            &user(AGENT_2),
+            AccountManagerRole::Managed,
+            SESSION,
+        )
         .await;
 
     assert!(matches!(offered, Err(AccountManagerError::BadRequest(_))));
@@ -306,10 +382,20 @@ async fn a_person_can_never_be_the_manager() {
     let (service, _, delivery) = service();
 
     let offered = service
-        .request(&user(PERSON), &user(PERSON_2), AccountManagerRole::Manager)
+        .request(
+            &user(PERSON),
+            &user(PERSON_2),
+            AccountManagerRole::Manager,
+            KEY,
+        )
         .await;
     let asked = service
-        .request(&user(AGENT), &user(PERSON), AccountManagerRole::Managed)
+        .request(
+            &user(AGENT),
+            &user(PERSON),
+            AccountManagerRole::Managed,
+            SESSION,
+        )
         .await;
 
     assert!(matches!(offered, Err(AccountManagerError::BadRequest(_))));
@@ -322,11 +408,21 @@ async fn asking_again_returns_the_pending_request_without_reposting() {
     let (service, _, delivery) = service();
 
     let first = service
-        .request(&user(AGENT), &user(PERSON), AccountManagerRole::Manager)
+        .request(
+            &user(AGENT),
+            &user(PERSON),
+            AccountManagerRole::Manager,
+            KEY,
+        )
         .await
         .unwrap();
     let second = service
-        .request(&user(AGENT), &user(PERSON), AccountManagerRole::Manager)
+        .request(
+            &user(AGENT),
+            &user(PERSON),
+            AccountManagerRole::Manager,
+            KEY,
+        )
         .await
         .unwrap();
 
@@ -340,13 +436,23 @@ async fn a_request_that_could_not_be_delivered_does_not_block_a_retry() {
     *delivery.fail.lock().unwrap() = true;
 
     let failed = service
-        .request(&user(AGENT), &user(PERSON), AccountManagerRole::Manager)
+        .request(
+            &user(AGENT),
+            &user(PERSON),
+            AccountManagerRole::Manager,
+            KEY,
+        )
         .await;
     assert!(matches!(failed, Err(AccountManagerError::Internal(_))));
 
     *delivery.fail.lock().unwrap() = false;
     service
-        .request(&user(AGENT), &user(PERSON), AccountManagerRole::Manager)
+        .request(
+            &user(AGENT),
+            &user(PERSON),
+            AccountManagerRole::Manager,
+            KEY,
+        )
         .await
         .unwrap();
 
@@ -357,15 +463,25 @@ async fn a_request_that_could_not_be_delivered_does_not_block_a_retry() {
 async fn only_the_side_that_did_not_ask_can_respond() {
     let (service, _, _) = service();
     let grant = service
-        .request(&user(AGENT), &user(PERSON), AccountManagerRole::Manager)
+        .request(
+            &user(AGENT),
+            &user(PERSON),
+            AccountManagerRole::Manager,
+            KEY,
+        )
         .await
         .unwrap();
 
     let by_requester = service
-        .respond(&user(AGENT), grant.id, AccountManagerDecision::Approve)
+        .respond(&user(AGENT), grant.id, AccountManagerDecision::Approve, KEY)
         .await;
     let by_stranger = service
-        .respond(&user(PERSON_2), grant.id, AccountManagerDecision::Approve)
+        .respond(
+            &user(PERSON_2),
+            grant.id,
+            AccountManagerDecision::Approve,
+            SESSION,
+        )
         .await;
 
     assert!(matches!(
@@ -379,13 +495,23 @@ async fn only_the_side_that_did_not_ask_can_respond() {
 async fn an_expired_request_cannot_be_approved_and_reads_as_expired() {
     let (service, repo, _) = service();
     let grant = service
-        .request(&user(AGENT), &user(PERSON), AccountManagerRole::Manager)
+        .request(
+            &user(AGENT),
+            &user(PERSON),
+            AccountManagerRole::Manager,
+            KEY,
+        )
         .await
         .unwrap();
     repo.expire(grant.id);
 
     let response = service
-        .respond(&user(PERSON), grant.id, AccountManagerDecision::Approve)
+        .respond(
+            &user(PERSON),
+            grant.id,
+            AccountManagerDecision::Approve,
+            SESSION,
+        )
         .await;
     let read = service.get(&user(PERSON), grant.id).await.unwrap();
 
@@ -397,11 +523,21 @@ async fn an_expired_request_cannot_be_approved_and_reads_as_expired() {
 async fn approval_posts_the_link_to_the_manager_and_only_the_manager_can_claim_once() {
     let (service, _, delivery) = service();
     let grant = service
-        .request(&user(AGENT), &user(PERSON), AccountManagerRole::Manager)
+        .request(
+            &user(AGENT),
+            &user(PERSON),
+            AccountManagerRole::Manager,
+            KEY,
+        )
         .await
         .unwrap();
     service
-        .respond(&user(PERSON), grant.id, AccountManagerDecision::Approve)
+        .respond(
+            &user(PERSON),
+            grant.id,
+            AccountManagerDecision::Approve,
+            SESSION,
+        )
         .await
         .unwrap();
 
@@ -426,11 +562,16 @@ async fn approval_posts_the_link_to_the_manager_and_only_the_manager_can_claim_o
 async fn a_declined_request_cannot_be_claimed() {
     let (service, _, _) = service();
     let grant = service
-        .request(&user(PERSON), &user(AGENT), AccountManagerRole::Managed)
+        .request(
+            &user(PERSON),
+            &user(AGENT),
+            AccountManagerRole::Managed,
+            SESSION,
+        )
         .await
         .unwrap();
     service
-        .respond(&user(AGENT), grant.id, AccountManagerDecision::Decline)
+        .respond(&user(AGENT), grant.id, AccountManagerDecision::Decline, KEY)
         .await
         .unwrap();
 
@@ -443,13 +584,23 @@ async fn a_declined_request_cannot_be_claimed() {
 async fn a_failed_approval_message_does_not_undo_the_approval() {
     let (service, _, delivery) = service();
     let grant = service
-        .request(&user(AGENT), &user(PERSON), AccountManagerRole::Manager)
+        .request(
+            &user(AGENT),
+            &user(PERSON),
+            AccountManagerRole::Manager,
+            KEY,
+        )
         .await
         .unwrap();
     *delivery.fail.lock().unwrap() = true;
 
     let approved = service
-        .respond(&user(PERSON), grant.id, AccountManagerDecision::Approve)
+        .respond(
+            &user(PERSON),
+            grant.id,
+            AccountManagerDecision::Approve,
+            SESSION,
+        )
         .await
         .unwrap();
 
@@ -461,7 +612,12 @@ async fn a_failed_approval_message_does_not_undo_the_approval() {
 async fn either_side_can_revoke_but_a_stranger_cannot() {
     let (service, _, _) = service();
     let grant = service
-        .request(&user(AGENT), &user(PERSON), AccountManagerRole::Manager)
+        .request(
+            &user(AGENT),
+            &user(PERSON),
+            AccountManagerRole::Manager,
+            KEY,
+        )
         .await
         .unwrap();
 
@@ -492,7 +648,7 @@ async fn either_side_reads_the_pair_whoever_asked() {
     ] {
         let (service, _, _) = service();
         let grant = service
-            .request(&user(asker), &user(other), role)
+            .request(&user(asker), &user(other), role, sign_in(role))
             .await
             .unwrap();
 
@@ -510,20 +666,40 @@ async fn either_side_reads_the_pair_whoever_asked() {
 async fn the_pair_shows_the_newest_grant_and_ignores_other_pairs() {
     let (service, _, _) = service();
     let old = service
-        .request(&user(AGENT), &user(PERSON), AccountManagerRole::Manager)
+        .request(
+            &user(AGENT),
+            &user(PERSON),
+            AccountManagerRole::Manager,
+            KEY,
+        )
         .await
         .unwrap();
     service.revoke(&user(PERSON), old.id).await.unwrap();
     let new = service
-        .request(&user(PERSON), &user(AGENT), AccountManagerRole::Managed)
+        .request(
+            &user(PERSON),
+            &user(AGENT),
+            AccountManagerRole::Managed,
+            SESSION,
+        )
         .await
         .unwrap();
     service
-        .request(&user(AGENT_2), &user(PERSON), AccountManagerRole::Manager)
+        .request(
+            &user(AGENT_2),
+            &user(PERSON),
+            AccountManagerRole::Manager,
+            KEY,
+        )
         .await
         .unwrap();
     service
-        .request(&user(AGENT), &user(PERSON_2), AccountManagerRole::Manager)
+        .request(
+            &user(AGENT),
+            &user(PERSON_2),
+            AccountManagerRole::Manager,
+            KEY,
+        )
         .await
         .unwrap();
 
@@ -541,7 +717,12 @@ async fn the_pair_shows_the_newest_grant_and_ignores_other_pairs() {
 async fn a_lapsed_request_reads_as_expired_in_the_pair() {
     let (service, repo, _) = service();
     let grant = service
-        .request(&user(AGENT), &user(PERSON), AccountManagerRole::Manager)
+        .request(
+            &user(AGENT),
+            &user(PERSON),
+            AccountManagerRole::Manager,
+            KEY,
+        )
         .await
         .unwrap();
     repo.expire(grant.id);
@@ -553,4 +734,239 @@ async fn a_lapsed_request_reads_as_expired_in_the_pair() {
         .unwrap();
 
     assert_eq!(pair.status, AccountManagerGrantStatus::Expired);
+}
+
+#[tokio::test]
+async fn a_person_asks_to_be_managed_only_from_their_session() {
+    let (service, _, delivery) = service();
+
+    let asked = service
+        .request(
+            &user(PERSON),
+            &user(AGENT),
+            AccountManagerRole::Managed,
+            KEY,
+        )
+        .await;
+
+    assert!(matches!(
+        asked,
+        Err(AccountManagerError::Forbidden(NEEDS_SESSION))
+    ));
+    assert!(delivery.posts.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn a_person_approves_only_from_their_session_but_may_decline_from_anywhere() {
+    let (service, repo, _) = service();
+    let grant = service
+        .request(
+            &user(AGENT),
+            &user(PERSON),
+            AccountManagerRole::Manager,
+            KEY,
+        )
+        .await
+        .unwrap();
+
+    let by_key = service
+        .respond(
+            &user(PERSON),
+            grant.id,
+            AccountManagerDecision::Approve,
+            KEY,
+        )
+        .await;
+    assert!(matches!(
+        by_key,
+        Err(AccountManagerError::Forbidden(NEEDS_SESSION))
+    ));
+    assert_eq!(repo.status(grant.id), AccountManagerGrantStatus::Pending);
+
+    let declined = service
+        .respond(
+            &user(PERSON),
+            grant.id,
+            AccountManagerDecision::Decline,
+            KEY,
+        )
+        .await
+        .unwrap();
+    assert_eq!(declined.status, AccountManagerGrantStatus::Declined);
+}
+
+#[tokio::test]
+async fn the_agent_accepts_a_persons_request_with_its_own_key() {
+    let (service, _, _) = service();
+    let grant = service
+        .request(
+            &user(PERSON),
+            &user(AGENT),
+            AccountManagerRole::Managed,
+            SESSION,
+        )
+        .await
+        .unwrap();
+
+    let accepted = service
+        .respond(&user(AGENT), grant.id, AccountManagerDecision::Approve, KEY)
+        .await
+        .unwrap();
+
+    assert_eq!(accepted.status, AccountManagerGrantStatus::Approved);
+}
+
+#[tokio::test]
+async fn an_agent_outside_the_persons_team_can_neither_ask_nor_be_asked() {
+    let (service, repo, delivery) = service();
+    repo.part(AGENT, PERSON);
+
+    let offered = service
+        .request(
+            &user(AGENT),
+            &user(PERSON),
+            AccountManagerRole::Manager,
+            KEY,
+        )
+        .await;
+    let asked = service
+        .request(
+            &user(PERSON),
+            &user(AGENT),
+            AccountManagerRole::Managed,
+            SESSION,
+        )
+        .await;
+
+    assert!(matches!(
+        offered,
+        Err(AccountManagerError::Forbidden(NOT_TEAMMATES))
+    ));
+    assert!(matches!(
+        asked,
+        Err(AccountManagerError::Forbidden(NOT_TEAMMATES))
+    ));
+    assert!(delivery.posts.lock().unwrap().is_empty());
+    assert!(repo.grants.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn approval_is_refused_and_the_request_ended_once_the_pair_parts() {
+    let (service, repo, _) = service();
+    let grant = service
+        .request(
+            &user(AGENT),
+            &user(PERSON),
+            AccountManagerRole::Manager,
+            KEY,
+        )
+        .await
+        .unwrap();
+    repo.part(AGENT, PERSON);
+
+    let approved = service
+        .respond(
+            &user(PERSON),
+            grant.id,
+            AccountManagerDecision::Approve,
+            SESSION,
+        )
+        .await;
+
+    assert!(matches!(
+        approved,
+        Err(AccountManagerError::Forbidden(NOT_TEAMMATES))
+    ));
+    assert_eq!(repo.status(grant.id), AccountManagerGrantStatus::Revoked);
+}
+
+#[tokio::test]
+async fn claiming_is_refused_and_the_approval_ended_once_the_pair_parts() {
+    let (service, repo, _) = service();
+    let grant = service
+        .request(
+            &user(AGENT),
+            &user(PERSON),
+            AccountManagerRole::Manager,
+            KEY,
+        )
+        .await
+        .unwrap();
+    service
+        .respond(
+            &user(PERSON),
+            grant.id,
+            AccountManagerDecision::Approve,
+            SESSION,
+        )
+        .await
+        .unwrap();
+    repo.part(AGENT, PERSON);
+
+    let claimed = service.claim(&user(AGENT), grant.id).await;
+
+    assert!(matches!(
+        claimed,
+        Err(AccountManagerError::Forbidden(NOT_TEAMMATES))
+    ));
+    assert_eq!(repo.status(grant.id), AccountManagerGrantStatus::Revoked);
+}
+
+#[tokio::test]
+async fn an_active_grant_reads_as_revoked_once_the_pair_parts() {
+    let (service, repo, _) = service();
+    let grant = service
+        .request(
+            &user(AGENT),
+            &user(PERSON),
+            AccountManagerRole::Manager,
+            KEY,
+        )
+        .await
+        .unwrap();
+    service
+        .respond(
+            &user(PERSON),
+            grant.id,
+            AccountManagerDecision::Approve,
+            SESSION,
+        )
+        .await
+        .unwrap();
+    service.claim(&user(AGENT), grant.id).await.unwrap();
+    repo.part(AGENT, PERSON);
+
+    let read = service.get(&user(AGENT), grant.id).await.unwrap();
+    let managers = service.list_managers(&user(PERSON)).await.unwrap();
+
+    assert_eq!(read.status, AccountManagerGrantStatus::Revoked);
+    assert_eq!(repo.status(grant.id), AccountManagerGrantStatus::Revoked);
+    assert!(managers.is_empty());
+}
+
+#[tokio::test]
+async fn reads_show_who_the_manager_is() {
+    let (service, _, _) = service();
+    let grant = service
+        .request(
+            &user(AGENT),
+            &user(PERSON),
+            AccountManagerRole::Manager,
+            KEY,
+        )
+        .await
+        .unwrap();
+
+    let read = service.get(&user(PERSON), grant.id).await.unwrap();
+    let pair = service
+        .get_pair(&user(PERSON), &user(AGENT))
+        .await
+        .unwrap()
+        .unwrap();
+
+    for shown in [read, pair] {
+        let profile = shown.manager_profile.unwrap();
+        assert_eq!(profile.team_name, "Team");
+        assert_eq!(profile.created_by_user_id.unwrap().as_ref(), OWNER);
+    }
 }

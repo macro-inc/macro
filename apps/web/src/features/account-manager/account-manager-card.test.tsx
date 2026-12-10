@@ -13,6 +13,7 @@ import { AccountManagerCard } from './account-manager-card';
 
 const MANAGED = 'macro|person@example.com';
 const MANAGER = 'macro|agent@example.com';
+const PLACEHOLDER_MANAGER = 'macro|ops-helper@agents.macro.invalid';
 const GRANT_ID = '019a4f2e-7c1b-7d3a-9e2f-3b1c8d5a6f70';
 
 const mocks = vi.hoisted(() => ({
@@ -48,6 +49,11 @@ function grant(status: string, requestedBy: 'managed' | 'manager') {
     createdAt: '2026-11-04T00:00:00Z',
     claimedAt: null,
     lastUsedAt: null,
+    managerProfile: {
+      teamId: '019a4f2e-7c1b-7d3a-9e2f-3b1c8d5a6f71',
+      teamName: 'Acme Ops',
+      createdByUserId: 'macro|creator@example.com',
+    },
   };
 }
 
@@ -87,6 +93,41 @@ describe('AccountManagerCard', () => {
         decision: 'approve',
       })
     );
+  });
+
+  it('shows the person who the agent is, on the card and when confirming', async () => {
+    await showCard(MANAGED, grant('pending', 'manager'));
+
+    const line = await screen.findByText(
+      /^agent@example\.com · Agent teammate on Acme Ops · Created by /
+    );
+    expect(line).toBeTruthy();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Approve' }));
+
+    await screen.findByText('Acme Ops');
+    expect(screen.getByText('Address')).toBeTruthy();
+    expect(screen.getByText('agent@example.com')).toBeTruthy();
+    expect(screen.getAllByText('Created by').length).toBe(1);
+  });
+
+  it('never shows an agent teammate’s placeholder address', async () => {
+    await showCard(MANAGED, {
+      ...grant('pending', 'manager'),
+      managerUserId: PLACEHOLDER_MANAGER,
+    });
+
+    await screen.findByText(/^Agent teammate on Acme Ops · Created by /);
+
+    expect(screen.queryByText(/agents\.macro\.invalid/)).toBeNull();
+  });
+
+  it('does not describe the agent to the agent itself', async () => {
+    await showCard(MANAGER, grant('pending', 'managed'));
+
+    await screen.findByRole('button', { name: 'Approve' });
+
+    expect(screen.queryByText(/Agent teammate on/)).toBeNull();
   });
 
   it('the side that asked can withdraw but not approve', async () => {

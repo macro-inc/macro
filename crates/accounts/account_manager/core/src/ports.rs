@@ -6,7 +6,8 @@ use user_api_key_core::models::UserApiKey;
 use uuid::Uuid;
 
 use crate::models::{
-    AccountManagerDecision, AccountManagerError, AccountManagerGrant, AccountManagerRole,
+    AccountManagerDecision, AccountManagerError, AccountManagerGrant, AccountManagerProfile,
+    AccountManagerRole, CallerSignIn,
 };
 
 /// Outbound persistence port for grants. Every status change is one conditional
@@ -20,6 +21,21 @@ pub trait AccountManagerRepo: Send + Sync + 'static {
         &self,
         user: &MacroUserIdStr<'_>,
     ) -> impl Future<Output = Result<Option<bool>, Self::Err>> + Send;
+
+    /// Whether `manager` is an agent teammate on a team `managed` belongs to,
+    /// with both still members.
+    fn share_team(
+        &self,
+        manager: &MacroUserIdStr<'_>,
+        managed: &MacroUserIdStr<'_>,
+    ) -> impl Future<Output = Result<bool, Self::Err>> + Send;
+
+    /// Who an agent teammate is: its team and creator. `None` when
+    /// the account isn't an agent teammate.
+    fn manager_profile(
+        &self,
+        manager: &MacroUserIdStr<'_>,
+    ) -> impl Future<Output = Result<Option<AccountManagerProfile>, Self::Err>> + Send;
 
     /// Open a request, or return the pair's request that is already pending.
     fn open_request(
@@ -116,11 +132,13 @@ pub struct ClaimedCredential {
 /// Inbound service port: the account manager API used by drivers (HTTP).
 pub trait AccountManagerService: Send + Sync + 'static {
     /// Ask `counterparty` for a grant in which the caller takes `caller_role`.
+    /// A person asks only from a [`CallerSignIn::PersonalSession`].
     fn request(
         &self,
         caller: &MacroUserIdStr<'static>,
         counterparty: &MacroUserIdStr<'static>,
         caller_role: AccountManagerRole,
+        sign_in: CallerSignIn,
     ) -> impl Future<Output = Result<AccountManagerGrant, AccountManagerError>> + Send;
 
     /// Read a grant the caller is part of.
@@ -144,12 +162,14 @@ pub trait AccountManagerService: Send + Sync + 'static {
         counterparty: &MacroUserIdStr<'static>,
     ) -> impl Future<Output = Result<Option<AccountManagerGrant>, AccountManagerError>> + Send;
 
-    /// Approve or decline a request the caller didn't make.
+    /// Approve or decline a request the caller didn't make. A person approves
+    /// only from a [`CallerSignIn::PersonalSession`].
     fn respond(
         &self,
         caller: &MacroUserIdStr<'static>,
         id: Uuid,
         decision: AccountManagerDecision,
+        sign_in: CallerSignIn,
     ) -> impl Future<Output = Result<AccountManagerGrant, AccountManagerError>> + Send;
 
     /// Issue the credential to the manager. Works once.

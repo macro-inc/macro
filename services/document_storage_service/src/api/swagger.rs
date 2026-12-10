@@ -154,6 +154,7 @@ use {
     account_manager_core::models::AccountManagerDecision,
     account_manager_core::models::AccountManagerGrant,
     account_manager_core::models::AccountManagerGrantStatus,
+    account_manager_core::models::AccountManagerProfile,
     account_manager_core::models::AccountManagerRole,
 };
 use {
@@ -1141,6 +1142,7 @@ impl Modify for StableTags {
             AccountManagerDecision,
             AccountManagerGrant,
             AccountManagerGrantStatus,
+            AccountManagerProfile,
             AccountManagerRole,
             AccountManagerPair,
             AccountManagersList,

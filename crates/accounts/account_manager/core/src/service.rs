@@ -10,11 +10,18 @@ use uuid::Uuid;
 
 use crate::models::{
     AccountManagerDecision, AccountManagerError, AccountManagerGrant, AccountManagerGrantStatus,
-    AccountManagerRole, RESPONSE_WINDOW,
+    AccountManagerRole, CallerSignIn, RESPONSE_WINDOW,
 };
 use crate::ports::{
     AccountManagerDelivery, AccountManagerRepo, AccountManagerService, ClaimedCredential,
 };
+
+/// Refusal for a person's side of a grant made without their own session.
+pub const NEEDS_SESSION: &str = "A person asks for or approves an account manager only from the Macro app, signed in. An API key, an API token or a program can't.";
+
+/// Refusal for a pair that doesn't share a team.
+pub const NOT_TEAMMATES: &str =
+    "An account manager must be an agent teammate on a team the person belongs to.";
 
 fn internal(error: impl std::error::Error + Send + Sync + 'static) -> AccountManagerError {
     rootcause::Report::new(error).into_dynamic().into()
@@ -54,6 +61,56 @@ where
 
         Ok((grant.at(Utc::now()), role))
     }
+
+    /// End an open grant whose agent and person no longer share a team, so
+    /// every read shows what the credential can do. Returns the grant as it
+    /// now stands, and whether this call ended it.
+    async fn settle(
+        &self,
+        grant: AccountManagerGrant,
+    ) -> Result<(AccountManagerGrant, bool), AccountManagerError> {
+        let open = matches!(
+            grant.status,
+            AccountManagerGrantStatus::Pending
+                | AccountManagerGrantStatus::Approved
+                | AccountManagerGrantStatus::Active
+        );
+        if !open
+            || self
+                .repo
+                .share_team(&grant.manager_user_id, &grant.managed_user_id)
+                .await
+                .map_err(internal)?
+        {
+            return Ok((grant, false));
+        }
+
+        tracing::info!(
+            grant_id = %grant.id,
+            "ended an account manager grant: the agent and the person no longer share a team"
+        );
+        match self.repo.revoke(grant.id).await.map_err(internal)? {
+            Some(revoked) => Ok((revoked, true)),
+            // Something else moved it first; show where it went.
+            None => {
+                let current = self.repo.get(grant.id).await.map_err(internal)?;
+                Ok((current.unwrap_or(grant).at(Utc::now()), false))
+            }
+        }
+    }
+
+    /// Attach who the manager is, for a person deciding about it.
+    async fn with_profile(
+        &self,
+        mut grant: AccountManagerGrant,
+    ) -> Result<AccountManagerGrant, AccountManagerError> {
+        grant.manager_profile = self
+            .repo
+            .manager_profile(&grant.manager_user_id)
+            .await
+            .map_err(internal)?;
+        Ok(grant)
+    }
 }
 
 impl<R, D> AccountManagerService for AccountManagerServiceImpl<R, D>
@@ -67,7 +124,14 @@ where
         caller: &MacroUserIdStr<'static>,
         counterparty: &MacroUserIdStr<'static>,
         caller_role: AccountManagerRole,
+        sign_in: CallerSignIn,
     ) -> Result<AccountManagerGrant, AccountManagerError> {
+        // Asking to be managed hands over the account once the agent accepts,
+        // so it is the person's own decision, made signed in.
+        if caller_role == AccountManagerRole::Managed && sign_in != CallerSignIn::PersonalSession {
+            return Err(AccountManagerError::Forbidden(NEEDS_SESSION));
+        }
+
         if caller.as_ref() == counterparty.as_ref() {
             return Err(AccountManagerError::BadRequest(
                 "an account cannot manage itself",
@@ -96,6 +160,17 @@ where
             return Err(AccountManagerError::BadRequest(
                 "an agent account cannot be managed",
             ));
+        }
+
+        // Anyone can sign up an agent account and pick its display name, so
+        // only an agent the person's team runs may ask or be asked.
+        if !self
+            .repo
+            .share_team(manager, managed)
+            .await
+            .map_err(internal)?
+        {
+            return Err(AccountManagerError::Forbidden(NOT_TEAMMATES));
         }
 
         let now = Utc::now();
@@ -131,7 +206,8 @@ where
         id: Uuid,
     ) -> Result<AccountManagerGrant, AccountManagerError> {
         let (grant, _) = self.load(caller, id).await?;
-        Ok(grant)
+        let (grant, _) = self.settle(grant).await?;
+        self.with_profile(grant).await
     }
 
     #[tracing::instrument(err, skip_all)]
@@ -141,11 +217,17 @@ where
     ) -> Result<Vec<AccountManagerGrant>, AccountManagerError> {
         let grants = self.repo.list_for_managed(caller).await.map_err(internal)?;
         let now = Utc::now();
-        Ok(grants
-            .into_iter()
-            .map(|grant| grant.at(now))
-            .filter(|grant| grant.status != AccountManagerGrantStatus::Expired)
-            .collect())
+        let mut managers = Vec::with_capacity(grants.len());
+        for grant in grants {
+            let (grant, _) = self.settle(grant.at(now)).await?;
+            if matches!(
+                grant.status,
+                AccountManagerGrantStatus::Approved | AccountManagerGrantStatus::Active
+            ) {
+                managers.push(self.with_profile(grant).await?);
+            }
+        }
+        Ok(managers)
     }
 
     #[tracing::instrument(err, skip_all, fields(grant_id = tracing::field::Empty))]
@@ -162,8 +244,11 @@ where
         if let Some(grant) = &grant {
             tracing::Span::current().record("grant_id", tracing::field::display(grant.id));
         }
-        let now = Utc::now();
-        Ok(grant.map(|grant| grant.at(now)))
+        let Some(grant) = grant else {
+            return Ok(None);
+        };
+        let (grant, _) = self.settle(grant.at(Utc::now())).await?;
+        Ok(Some(self.with_profile(grant).await?))
     }
 
     #[tracing::instrument(err, skip(self, caller))]
@@ -172,12 +257,24 @@ where
         caller: &MacroUserIdStr<'static>,
         id: Uuid,
         decision: AccountManagerDecision,
+        sign_in: CallerSignIn,
     ) -> Result<AccountManagerGrant, AccountManagerError> {
-        let (grant, _) = self.load(caller, id).await?;
+        let (grant, role) = self.load(caller, id).await?;
         if grant.responder().as_ref() != caller.as_ref() {
             return Err(AccountManagerError::Forbidden(
                 "only the side that didn't ask can respond",
             ));
+        }
+
+        // Declining only takes access away, so it needs neither check.
+        if decision == AccountManagerDecision::Approve {
+            if role == AccountManagerRole::Managed && sign_in != CallerSignIn::PersonalSession {
+                return Err(AccountManagerError::Forbidden(NEEDS_SESSION));
+            }
+            let (_, ended) = self.settle(grant.clone()).await?;
+            if ended {
+                return Err(AccountManagerError::Forbidden(NOT_TEAMMATES));
+            }
         }
 
         let now = Utc::now();
@@ -191,9 +288,9 @@ where
             ))?;
 
         if decision == AccountManagerDecision::Approve {
-            let recipient = match grant.role_of(caller) {
-                Some(AccountManagerRole::Managed) => &responded.manager_user_id,
-                _ => &responded.managed_user_id,
+            let recipient = match role {
+                AccountManagerRole::Managed => &responded.manager_user_id,
+                AccountManagerRole::Manager => &responded.managed_user_id,
             };
             // The approval stands without the message: the card already shows
             // it, and the manager can still claim from there.
@@ -211,11 +308,17 @@ where
         caller: &MacroUserIdStr<'static>,
         id: Uuid,
     ) -> Result<ClaimedCredential, AccountManagerError> {
-        let (_, role) = self.load(caller, id).await?;
+        let (grant, role) = self.load(caller, id).await?;
         if role != AccountManagerRole::Manager {
             return Err(AccountManagerError::Forbidden(
                 "only the manager can claim this token",
             ));
+        }
+
+        // The pair may have parted between approval and claim.
+        let (_, ended) = self.settle(grant).await?;
+        if ended {
+            return Err(AccountManagerError::Forbidden(NOT_TEAMMATES));
         }
 
         let key = UserApiKey::generate();

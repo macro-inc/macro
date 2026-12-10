@@ -17,7 +17,7 @@ use model_error_response::ErrorResponse;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 use {
-    macro_authorization_core::models::MacroUserAuthentication,
+    macro_authorization_core::models::{CredentialAttribution, MacroUserAuthentication},
     macro_authorization_core::ports::MacroAuthorizationService,
     macro_authorization_inbound::AccountHolderOrInternal,
     macro_authorization_inbound::MacroAuthorizationExtractor,
@@ -28,6 +28,7 @@ use {
 use account_manager_core::{
     models::{
         AccountManagerDecision, AccountManagerError, AccountManagerGrant, AccountManagerRole,
+        CallerSignIn,
     },
     ports::AccountManagerService,
 };
@@ -121,6 +122,18 @@ fn refuse_program(
     Ok(())
 }
 
+/// Whether the caller is a person in their own signed-in session, the only
+/// credential that may make a person's side of a grant (ask to be managed,
+/// approve a manager): not their API key, an API or scoped JWT, a manager's
+/// credential or a program. The core decides which side needs it.
+fn sign_in(user: &MacroUserAuthentication) -> CallerSignIn {
+    if user.is_human_session() && user.attribution() == CredentialAttribution::Person {
+        CallerSignIn::PersonalSession
+    } else {
+        CallerSignIn::Other
+    }
+}
+
 /// Request body for asking for a grant.
 #[derive(Debug, Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
@@ -208,6 +221,7 @@ where
             &user.authorization.user.macro_user_id,
             &body.counterparty_id,
             body.caller_role,
+            sign_in(&user.authorization.user),
         )
         .await?;
     Ok(Json(grant))
@@ -358,6 +372,7 @@ where
             &user.authorization.user.macro_user_id,
             params.id,
             body.decision,
+            sign_in(&user.authorization.user),
         )
         .await?;
     Ok(Json(grant))

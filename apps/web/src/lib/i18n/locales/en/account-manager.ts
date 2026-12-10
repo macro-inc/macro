@@ -42,6 +42,14 @@ export default {
     '{{name}} will get a token with full access to your account: your documents, messages, and everything else except its managers, API keys, sign-in, and deleting the account. It lasts until you revoke it in Settings → Account Managers.',
   confirmManager: 'You’ll get a token with full access to {{name}}’s account.',
 
+  /** Who the agent is, beyond the display name it chose. */
+  identityTeam: 'Agent teammate on {{team}}',
+  identityCreatedBy: 'Created by {{name}}',
+  identityAddress: 'Address',
+  identityTeamLabel: 'Team',
+  identityCreatorLabel: 'Created by',
+  identityCreatorGone: 'Unknown',
+
   tokenTitle: 'Your token',
   tokenLabel: 'SDK token',
   tokenHelp: 'Shown only once',

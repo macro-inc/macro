@@ -9,7 +9,8 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use account_manager_core::models::{
-    AccountManagerDecision, AccountManagerGrant, AccountManagerGrantStatus, AccountManagerRole,
+    AccountManagerDecision, AccountManagerGrant, AccountManagerGrantStatus, AccountManagerProfile,
+    AccountManagerRole,
 };
 use account_manager_core::ports::{AccountManagerRepo, OpenedRequest};
 
@@ -73,6 +74,7 @@ impl TryFrom<GrantRow> for AccountManagerGrant {
             created_at: row.created_at,
             claimed_at: row.claimed_at,
             last_used_at: row.last_used_at,
+            manager_profile: None,
         })
     }
 }
@@ -93,6 +95,67 @@ impl AccountManagerRepo for PgAccountManagerRepo {
         .await?;
 
         Ok(is_agent)
+    }
+
+    async fn share_team(
+        &self,
+        manager: &MacroUserIdStr<'_>,
+        managed: &MacroUserIdStr<'_>,
+    ) -> Result<bool, Self::Err> {
+        // Primary-key lookups only: the agent's team_agents row, then both
+        // memberships of that team.
+        let shared = sqlx::query_scalar!(
+            r#"
+            SELECT EXISTS (
+                SELECT 1
+                FROM team_agents ta
+                JOIN team_user agent_member
+                  ON agent_member.user_id = ta.user_id
+                 AND agent_member.team_id = ta.team_id
+                JOIN team_user person_member
+                  ON person_member.user_id = $2
+                 AND person_member.team_id = ta.team_id
+                WHERE ta.user_id = $1
+            ) AS "shared!"
+            "#,
+            manager.as_ref(),
+            managed.as_ref(),
+        )
+        .fetch_one(&self.pool)
+        .await?;
+
+        Ok(shared)
+    }
+
+    async fn manager_profile(
+        &self,
+        manager: &MacroUserIdStr<'_>,
+    ) -> Result<Option<AccountManagerProfile>, Self::Err> {
+        let row = sqlx::query!(
+            r#"
+            SELECT ta.team_id, t.name AS team_name, ta.created_by
+            FROM team_agents ta
+            JOIN team t ON t.id = ta.team_id
+            WHERE ta.user_id = $1
+            "#,
+            manager.as_ref(),
+        )
+        .fetch_optional(&self.pool)
+        .await?;
+
+        row.map(|row| {
+            let created_by_user_id = row
+                .created_by
+                .map(MacroUserIdStr::try_from)
+                .transpose()
+                .map_err(|_| PgAccountManagerRepoError::InvalidRow)?;
+            Ok(AccountManagerProfile {
+                team_id: row.team_id,
+                team_name: row.team_name,
+                created_by_user_id,
+            })
+        })
+        .transpose()
     }
 
     async fn open_request(

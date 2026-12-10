@@ -34,6 +34,27 @@ export const listAccountManagersResponse = zod
               .nullish()
               .describe('When the credential was last used, to the minute.'),
             managedUserId: zod.string().describe('The account being managed.'),
+            managerProfile: zod
+              .union([
+                zod.null(),
+                zod
+                  .object({
+                    createdByUserId: zod
+                      .string()
+                      .nullish()
+                      .describe(
+                        'The account that created the agent, when it still exists.'
+                      ),
+                    teamId: zod
+                      .uuid()
+                      .describe('The team the agent is a teammate on.'),
+                    teamName: zod.string().describe("That team's name."),
+                  })
+                  .describe(
+                    "Who an agent teammate is, so a person can tell it apart from an account\nthat only borrowed its display name. Its address is its mailbox's, which\nthe app reads with every account's name."
+                  ),
+              ])
+              .optional(),
             managerUserId: zod
               .string()
               .describe('The agent account doing the managing.'),
@@ -88,6 +109,25 @@ export const requestAccountManagerResponse = zod
       .nullish()
       .describe('When the credential was last used, to the minute.'),
     managedUserId: zod.string().describe('The account being managed.'),
+    managerProfile: zod
+      .union([
+        zod.null(),
+        zod
+          .object({
+            createdByUserId: zod
+              .string()
+              .nullish()
+              .describe(
+                'The account that created the agent, when it still exists.'
+              ),
+            teamId: zod.uuid().describe('The team the agent is a teammate on.'),
+            teamName: zod.string().describe("That team's name."),
+          })
+          .describe(
+            "Who an agent teammate is, so a person can tell it apart from an account\nthat only borrowed its display name. Its address is its mailbox's, which\nthe app reads with every account's name."
+          ),
+      ])
+      .optional(),
     managerUserId: zod
       .string()
       .describe('The agent account doing the managing.'),
@@ -134,6 +174,27 @@ export const getAccountManagerPairResponse = zod
               .nullish()
               .describe('When the credential was last used, to the minute.'),
             managedUserId: zod.string().describe('The account being managed.'),
+            managerProfile: zod
+              .union([
+                zod.null(),
+                zod
+                  .object({
+                    createdByUserId: zod
+                      .string()
+                      .nullish()
+                      .describe(
+                        'The account that created the agent, when it still exists.'
+                      ),
+                    teamId: zod
+                      .uuid()
+                      .describe('The team the agent is a teammate on.'),
+                    teamName: zod.string().describe("That team's name."),
+                  })
+                  .describe(
+                    "Who an agent teammate is, so a person can tell it apart from an account\nthat only borrowed its display name. Its address is its mailbox's, which\nthe app reads with every account's name."
+                  ),
+              ])
+              .optional(),
             managerUserId: zod
               .string()
               .describe('The agent account doing the managing.'),
@@ -183,6 +244,25 @@ export const getAccountManagerGrantResponse = zod
       .nullish()
       .describe('When the credential was last used, to the minute.'),
     managedUserId: zod.string().describe('The account being managed.'),
+    managerProfile: zod
+      .union([
+        zod.null(),
+        zod
+          .object({
+            createdByUserId: zod
+              .string()
+              .nullish()
+              .describe(
+                'The account that created the agent, when it still exists.'
+              ),
+            teamId: zod.uuid().describe('The team the agent is a teammate on.'),
+            teamName: zod.string().describe("That team's name."),
+          })
+          .describe(
+            "Who an agent teammate is, so a person can tell it apart from an account\nthat only borrowed its display name. Its address is its mailbox's, which\nthe app reads with every account's name."
+          ),
+      ])
+      .optional(),
     managerUserId: zod
       .string()
       .describe('The agent account doing the managing.'),
@@ -221,6 +301,25 @@ export const revokeAccountManagerGrantResponse = zod
       .nullish()
       .describe('When the credential was last used, to the minute.'),
     managedUserId: zod.string().describe('The account being managed.'),
+    managerProfile: zod
+      .union([
+        zod.null(),
+        zod
+          .object({
+            createdByUserId: zod
+              .string()
+              .nullish()
+              .describe(
+                'The account that created the agent, when it still exists.'
+              ),
+            teamId: zod.uuid().describe('The team the agent is a teammate on.'),
+            teamName: zod.string().describe("That team's name."),
+          })
+          .describe(
+            "Who an agent teammate is, so a person can tell it apart from an account\nthat only borrowed its display name. Its address is its mailbox's, which\nthe app reads with every account's name."
+          ),
+      ])
+      .optional(),
     managerUserId: zod
       .string()
       .describe('The agent account doing the managing.'),
@@ -267,6 +366,25 @@ export const respondToAccountManagerRequestResponse = zod
       .nullish()
       .describe('When the credential was last used, to the minute.'),
     managedUserId: zod.string().describe('The account being managed.'),
+    managerProfile: zod
+      .union([
+        zod.null(),
+        zod
+          .object({
+            createdByUserId: zod
+              .string()
+              .nullish()
+              .describe(
+                'The account that created the agent, when it still exists.'
+              ),
+            teamId: zod.uuid().describe('The team the agent is a teammate on.'),
+            teamName: zod.string().describe("That team's name."),
+          })
+          .describe(
+            "Who an agent teammate is, so a person can tell it apart from an account\nthat only borrowed its display name. Its address is its mailbox's, which\nthe app reads with every account's name."
+          ),
+      ])
+      .optional(),
     managerUserId: zod
       .string()
       .describe('The agent account doing the managing.'),
@@ -308,6 +426,27 @@ export const claimAccountManagerTokenResponse = zod
           .nullish()
           .describe('When the credential was last used, to the minute.'),
         managedUserId: zod.string().describe('The account being managed.'),
+        managerProfile: zod
+          .union([
+            zod.null(),
+            zod
+              .object({
+                createdByUserId: zod
+                  .string()
+                  .nullish()
+                  .describe(
+                    'The account that created the agent, when it still exists.'
+                  ),
+                teamId: zod
+                  .uuid()
+                  .describe('The team the agent is a teammate on.'),
+                teamName: zod.string().describe("That team's name."),
+              })
+              .describe(
+                "Who an agent teammate is, so a person can tell it apart from an account\nthat only borrowed its display name. Its address is its mailbox's, which\nthe app reads with every account's name."
+              ),
+          ])
+          .optional(),
         managerUserId: zod
           .string()
           .describe('The agent account doing the managing.'),

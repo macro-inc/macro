@@ -1,13 +1,16 @@
 use super::*;
 use account_manager_core::{
-    models::{AccountManagerDecision, AccountManagerRole},
+    models::{AccountManagerDecision, AccountManagerRole, CallerSignIn},
     ports::ClaimedCredential,
 };
 use axum::{body::Body, http::Request};
 use rootcause::Report;
+use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use tower::ServiceExt;
 use {
+    macro_authorization_core::models::AccountManagerCredential,
+    macro_authorization_core::models::AuthorizedUserApiKey,
     macro_authorization_core::models::CredentialOrigin,
     macro_authorization_core::models::InternalAuthConfig,
     macro_authorization_core::models::MacroAuthorizationError,
@@ -15,7 +18,7 @@ use {
     macro_authorization_core::models::ValidatedIdentity,
     macro_authorization_core::ports::JwtValidator,
     macro_authorization_core::ports::NoBotAuthorizer,
-    macro_authorization_core::ports::NoUserApiKeyAuthorizer,
+    macro_authorization_core::ports::UserApiKeyAuthorizer,
     macro_authorization_core::service::MacroAuthorizationServiceImpl,
 };
 
@@ -23,14 +26,24 @@ const PERSON: &str = "macro|owner@example.com";
 const NOBODY: &str = "macro|nobody@example.com";
 
 /// Counts every call and answers it with a conflict, so a request the route
-/// let through shows as 409.
+/// let through shows as 409. Records how the caller signed in on the routes
+/// that pass it, where the core refuses a person's side without a session.
 #[derive(Default)]
-struct Reached(AtomicUsize);
+struct Reached(AtomicUsize, Mutex<Vec<CallerSignIn>>);
 
 impl Reached {
     fn reached<T>(&self) -> Result<T, AccountManagerError> {
         self.0.fetch_add(1, Ordering::SeqCst);
         Err(AccountManagerError::Conflict("reached the service"))
+    }
+
+    fn signed_in<T>(&self, sign_in: CallerSignIn) -> Result<T, AccountManagerError> {
+        self.1.lock().unwrap().push(sign_in);
+        self.reached()
+    }
+
+    fn sign_ins(&self) -> Vec<CallerSignIn> {
+        self.1.lock().unwrap().clone()
     }
 }
 
@@ -40,8 +53,9 @@ impl AccountManagerService for Reached {
         _: &MacroUserIdStr<'static>,
         _: &MacroUserIdStr<'static>,
         _: AccountManagerRole,
+        sign_in: CallerSignIn,
     ) -> Result<AccountManagerGrant, AccountManagerError> {
-        self.reached()
+        self.signed_in(sign_in)
     }
     async fn get(
         &self,
@@ -72,8 +86,9 @@ impl AccountManagerService for Reached {
         _: &MacroUserIdStr<'static>,
         _: Uuid,
         _: AccountManagerDecision,
+        sign_in: CallerSignIn,
     ) -> Result<AccountManagerGrant, AccountManagerError> {
-        self.reached()
+        self.signed_in(sign_in)
     }
     async fn claim(
         &self,
@@ -91,8 +106,43 @@ impl AccountManagerService for Reached {
     }
 }
 
+/// The person's own API key.
+const OWN_KEY: &str = "mak_own_key";
+/// An account manager's credential for the person.
+const MANAGER_KEY: &str = "mak_manager_key";
+
+/// Resolves [`OWN_KEY`] and [`MANAGER_KEY`] to the person.
+#[derive(Clone)]
+struct ApiKeys;
+
+impl UserApiKeyAuthorizer for ApiKeys {
+    async fn authorize_user_api_key(
+        &self,
+        api_key: &str,
+    ) -> Result<AuthorizedUserApiKey, Report<MacroAuthorizationError>> {
+        let account_manager = match api_key {
+            OWN_KEY => None,
+            MANAGER_KEY => Some(AccountManagerCredential {
+                grant_id: Uuid::nil(),
+                manager_user_id: MacroUserIdStr::parse_from_str("macro|agent@example.com").unwrap(),
+            }),
+            _ => return Err(Report::new(MacroAuthorizationError::InvalidCredentials)),
+        };
+        Ok(AuthorizedUserApiKey {
+            user_context: model_user::UserContext {
+                user_id: PERSON.to_owned(),
+                fusion_user_id: "fusion-user".to_owned(),
+                permissions: None,
+                organization_id: None,
+            },
+            account_manager,
+        })
+    }
+}
+
 /// A bearer `agent:` or `routine:` stands for a Macro API JWT signed for an
-/// agent or a routine run; any other bearer is a person's session.
+/// agent or a routine run, `api:` for one signed for nothing (an SDK or MCP
+/// token); any other bearer is a person's session.
 #[derive(Clone)]
 struct Validator;
 
@@ -103,7 +153,8 @@ impl JwtValidator for Validator {
     ) -> Result<ValidatedCredential, Report<MacroAuthorizationError>> {
         let agent = jwt.strip_prefix("agent:");
         let routine = jwt.strip_prefix("routine:");
-        let user_id = agent.or(routine).unwrap_or(jwt);
+        let api = jwt.strip_prefix("api:");
+        let user_id = agent.or(routine).or(api).unwrap_or(jwt);
         Ok(ValidatedCredential {
             origin: if user_id == jwt {
                 CredentialOrigin::Session
@@ -132,16 +183,26 @@ fn router(service: Arc<Reached>) -> axum::Router {
             default_user_id: None,
         },
         NoBotAuthorizer,
-        NoUserApiKeyAuthorizer,
+        ApiKeys,
     )));
     account_manager_router(AccountManagerRouterState::new(service, authorization))
 }
 
 fn requests(bearer: &str, code_execution: bool) -> Vec<(&'static str, Request<Body>)> {
+    requests_with(
+        ("authorization", format!("Bearer {bearer}")),
+        code_execution,
+    )
+}
+
+fn requests_with(
+    credential: (&'static str, String),
+    code_execution: bool,
+) -> Vec<(&'static str, Request<Body>)> {
     let grant = Uuid::now_v7();
     let post = |uri: String, body: &'static str| {
         let mut request = Request::post(uri)
-            .header("authorization", format!("Bearer {bearer}"))
+            .header(credential.0, credential.1.clone())
             .header("content-type", "application/json");
         if code_execution {
             request = request.header(macro_authorization_inbound::CODE_EXECUTION_HEADER, "1");
@@ -213,6 +274,64 @@ async fn a_person_reaches_the_service() {
             "{route}"
         );
         assert_eq!(service.0.load(Ordering::SeqCst), 1, "{route}");
+    }
+}
+
+/// Only a person's own signed-in session reaches the service as one: the core
+/// refuses anything else on the person's side of asking and approving, and
+/// the agent's side keeps working with its own API key.
+#[tokio::test]
+async fn the_service_hears_whether_the_caller_is_in_their_own_session() {
+    for (credential, header, expected) in [
+        (
+            "a session",
+            ("authorization", format!("Bearer {PERSON}")),
+            CallerSignIn::PersonalSession,
+        ),
+        (
+            "the person's own API key",
+            ("x-macro-user-api-key", OWN_KEY.to_owned()),
+            CallerSignIn::Other,
+        ),
+        (
+            "an API JWT",
+            ("authorization", format!("Bearer api:{PERSON}")),
+            CallerSignIn::Other,
+        ),
+    ] {
+        for (route, request) in requests_with(header.clone(), false) {
+            if route == "claim" {
+                continue;
+            }
+            let service = Arc::new(Reached::default());
+
+            let response = router(service.clone()).oneshot(request).await.unwrap();
+
+            assert_eq!(
+                response.status(),
+                axum::http::StatusCode::CONFLICT,
+                "{credential} {route}"
+            );
+            assert_eq!(service.sign_ins(), [expected], "{credential} {route}");
+        }
+    }
+}
+
+/// A manager's credential can't ask, approve or claim at all: the policy
+/// turns it away before the service.
+#[tokio::test]
+async fn a_manager_credential_cannot_ask_approve_or_claim() {
+    for (route, request) in requests_with(("x-macro-user-api-key", MANAGER_KEY.to_owned()), false) {
+        let service = Arc::new(Reached::default());
+
+        let response = router(service.clone()).oneshot(request).await.unwrap();
+
+        assert_eq!(
+            response.status(),
+            axum::http::StatusCode::FORBIDDEN,
+            "{route}"
+        );
+        assert_eq!(service.0.load(Ordering::SeqCst), 0, "{route}");
     }
 }
 

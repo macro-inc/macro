@@ -51,6 +51,39 @@ async fn insert_user_and_key(pool: &PgPool, user_id: &str, email: &str, key: &st
     macro_user_id
 }
 
+/// Put `agent` on a new team as its agent teammate, with `person` a member.
+async fn put_on_one_team(pool: &PgPool, agent: &str, person: &str) -> Uuid {
+    let team_id = Uuid::now_v7();
+    sqlx::query!(
+        "INSERT INTO team (id, name, owner_id) VALUES ($1, 'Team', $2)",
+        team_id,
+        person,
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+    for user_id in [agent, person] {
+        sqlx::query!(
+            "INSERT INTO team_user (user_id, team_id, team_role) VALUES ($1, $2, 'member')",
+            user_id,
+            team_id,
+        )
+        .execute(pool)
+        .await
+        .unwrap();
+    }
+    sqlx::query!(
+        "INSERT INTO team_agents (user_id, team_id, created_by, persona_seed) VALUES ($1, $2, $3, '{}')",
+        agent,
+        team_id,
+        person,
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+    team_id
+}
+
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn finds_owner_from_user_id_and_macro_user_id(pool: PgPool) {
     let fusion_user_id = insert_user_and_key(&pool, USER_ID, USER_EMAIL, API_KEY).await;
@@ -105,6 +138,10 @@ async fn a_manager_credential_resolves_to_the_managed_account_until_revoked(pool
     .unwrap();
     let repo = PgUserApiKeyAuthorizationRepo::new(pool.clone());
 
+    // Not yet teammates: the credential doesn't resolve.
+    assert!(repo.find_key_owner(MANAGER_KEY).await.unwrap().is_none());
+    let team_id = put_on_one_team(&pool, MANAGER_ID, USER_ID).await;
+
     let owner = repo.find_key_owner(MANAGER_KEY).await.unwrap().unwrap();
     let credential = owner.account_manager.unwrap();
     assert_eq!(owner.macro_user_id.as_ref(), USER_ID);
@@ -114,6 +151,26 @@ async fn a_manager_credential_resolves_to_the_managed_account_until_revoked(pool
     let own_key = repo.find_key_owner("mak_own").await.unwrap().unwrap();
     assert_eq!(own_key.macro_user_id.as_ref(), MANAGER_ID);
     assert_eq!(own_key.account_manager, None);
+
+    // The person leaves the team: the credential stops at once.
+    sqlx::query!(
+        "DELETE FROM team_user WHERE user_id = $1 AND team_id = $2",
+        USER_ID,
+        team_id,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert!(repo.find_key_owner(MANAGER_KEY).await.unwrap().is_none());
+    sqlx::query!(
+        "INSERT INTO team_user (user_id, team_id, team_role) VALUES ($1, $2, 'member')",
+        USER_ID,
+        team_id,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert!(repo.find_key_owner(MANAGER_KEY).await.unwrap().is_some());
 
     sqlx::query!(
         "UPDATE account_manager_grants SET status = 'revoked', key_hash = NULL WHERE id = $1",

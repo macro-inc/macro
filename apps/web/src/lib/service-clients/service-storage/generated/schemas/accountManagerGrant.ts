@@ -7,6 +7,7 @@
 import type { AccountManagerGrantClaimedAt } from './accountManagerGrantClaimedAt';
 import type { AccountManagerGrantExpiresAt } from './accountManagerGrantExpiresAt';
 import type { AccountManagerGrantLastUsedAt } from './accountManagerGrantLastUsedAt';
+import type { AccountManagerGrantManagerProfile } from './accountManagerGrantManagerProfile';
 import type { AccountManagerGrantStatus } from './accountManagerGrantStatus';
 import type { AccountManagerRole } from './accountManagerRole';
 
@@ -26,6 +27,7 @@ export interface AccountManagerGrant {
   lastUsedAt?: AccountManagerGrantLastUsedAt;
   /** The account being managed. */
   managedUserId: string;
+  managerProfile?: AccountManagerGrantManagerProfile;
   /** The agent account doing the managing. */
   managerUserId: string;
   /** The side that asked. */

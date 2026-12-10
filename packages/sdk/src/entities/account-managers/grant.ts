@@ -64,7 +64,7 @@ export class AccountManagerGrant extends MacroEntity<AccountManagerGrantRecord> 
   }
 
   /**
-   * Approve a request you didn't make. Only the side that didn't ask can.
+   * Approve a request you didn't make. Only the side that didn't ask can, and a person approves only signed in to the Macro app (an API key or token is refused with 403); an agent accepts with its own key.
    *
    * @destructive
    */

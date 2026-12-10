@@ -1,7 +1,7 @@
 import { formatLocale, t } from '@app/lib/i18n';
 import { CredentialField } from '@channel/Bots/CredentialField';
 import { useUserId } from '@core/context/user';
-import { getDisplayName, tryMacroId } from '@core/user';
+import { getDisplayName, getShownEmail, tryMacroId } from '@core/user';
 import XIcon from '@icon/system/regular/x.svg';
 import {
   useAccountManagerGrantQuery,
@@ -10,6 +10,7 @@ import {
   useRevokeAccountManagerGrantMutation,
 } from '@queries/account-managers/account-managers';
 import type { AccountManagerGrant } from '@service-storage/generated/schemas/accountManagerGrant';
+import type { AccountManagerProfile } from '@service-storage/generated/schemas/accountManagerProfile';
 import { Button, Dialog, Panel } from '@ui';
 import { Skeleton } from '@ui/components/Skeleton';
 import { createSignal, Show, Suspense } from 'solid-js';
@@ -62,6 +63,13 @@ function GrantContent(props: { grant: AccountManagerGrant }) {
       : props.grant.managerUserId;
     return getDisplayName(tryMacroId(other));
   };
+  // Only the person deciding about a manager needs to tell who it is.
+  const managerProfile = () =>
+    isManager() ? undefined : (props.grant.managerProfile ?? undefined);
+  // An agent teammate's address is its mailbox's, read with its name; its
+  // account's own address is a placeholder never shown.
+  const managerAddress = () =>
+    getShownEmail(tryMacroId(props.grant.managerUserId));
   const askedByViewer = () =>
     props.grant.requestedBy === (isManager() ? 'manager' : 'managed');
   const expiryDate = () => {
@@ -134,6 +142,11 @@ function GrantContent(props: { grant: AccountManagerGrant }) {
   return (
     <>
       <span class="truncate text-sm font-medium text-ink">{title()}</span>
+      <Show when={managerProfile()}>
+        {(profile) => (
+          <ManagerIdentityLine profile={profile()} address={managerAddress()} />
+        )}
+      </Show>
       <span class="flex items-center gap-1">
         <Show when={failed()}>
           <span class="truncate text-xs text-alert-ink">
@@ -228,6 +241,14 @@ function GrantContent(props: { grant: AccountManagerGrant }) {
                 ? t('accountManager.confirmManager', { name: otherName() })
                 : t('accountManager.confirmManaged', { name: otherName() })}
             </p>
+            <Show when={managerProfile()}>
+              {(profile) => (
+                <ManagerIdentityDetails
+                  profile={profile()}
+                  address={managerAddress()}
+                />
+              )}
+            </Show>
             <div class="flex justify-end gap-1 pt-2">
               <Button
                 variant="ghost"
@@ -276,5 +297,68 @@ function GrantContent(props: { grant: AccountManagerGrant }) {
         </Panel>
       </Dialog>
     </>
+  );
+}
+
+function creatorName(profile: AccountManagerProfile): string | undefined {
+  const creator = profile.createdByUserId;
+  return creator ? getDisplayName(tryMacroId(creator)) : undefined;
+}
+
+/**
+ * Who the agent is, in one line under the card's title: its address, its team
+ * and who created it, which an account that only borrowed the display name
+ * can't fake.
+ */
+type IdentityProps = {
+  profile: AccountManagerProfile;
+  /** The agent's mailbox address, once it has one. */
+  address: string | undefined;
+};
+
+function ManagerIdentityLine(props: IdentityProps) {
+  const parts = () => {
+    const creator = creatorName(props.profile);
+    return [
+      ...(props.address ? [props.address] : []),
+      t('accountManager.identityTeam', { team: props.profile.teamName }),
+      ...(creator
+        ? [t('accountManager.identityCreatedBy', { name: creator })]
+        : []),
+    ].join(' · ');
+  };
+
+  return (
+    <span
+      class="truncate text-xs text-ink-muted"
+      data-account-manager-identity
+      title={parts()}
+    >
+      {parts()}
+    </span>
+  );
+}
+
+/** The same facts, one per row, in the approval confirmation. */
+function ManagerIdentityDetails(props: IdentityProps) {
+  return (
+    <dl class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 rounded-lg border border-edge-muted px-3 py-2 text-xs">
+      <Show when={props.address}>
+        {(address) => (
+          <>
+            <dt class="text-ink-muted">
+              {t('accountManager.identityAddress')}
+            </dt>
+            <dd class="wrap-anywhere text-ink">{address()}</dd>
+          </>
+        )}
+      </Show>
+      <dt class="text-ink-muted">{t('accountManager.identityTeamLabel')}</dt>
+      <dd class="wrap-anywhere text-ink">{props.profile.teamName}</dd>
+      <dt class="text-ink-muted">{t('accountManager.identityCreatorLabel')}</dt>
+      <dd class="wrap-anywhere text-ink">
+        {creatorName(props.profile) ?? t('accountManager.identityCreatorGone')}
+      </dd>
+    </dl>
   );
 }
