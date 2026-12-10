@@ -9,16 +9,7 @@ import {
   ListLayoutProvider,
 } from '@entity';
 import { Avatar } from '@ui';
-import {
-  createMemo,
-  createRenderEffect,
-  createSignal,
-  For,
-  Match,
-  on,
-  Show,
-  Switch,
-} from 'solid-js';
+import { createMemo, createSignal, For, Match, Show, Switch } from 'solid-js';
 import { useInfiniteScrollSentinel } from '../../../lib/primitives/infinite-scroll-sentinel';
 import {
   CrmListEmpty,
@@ -33,6 +24,7 @@ import { RecordVisibilityFilter } from '../components/record-visibility-filter';
 import { useCrmContext } from '../context/crm-context';
 import type { CrmContact } from '../core/contact';
 import { whenListFails } from '../primitives/list-failure';
+import { createArchivedChoice } from './archived-choice';
 import { useCompanyContactsQuery, useIsTeamAdmin } from './use-crm';
 
 function ContactRow(props: {
@@ -100,21 +92,11 @@ export function CompanyContactsSection(props: {
   const context = useCrmContext();
   const { openWithSplit } = context.createNavigation();
   const isAdmin = useIsTeamAdmin();
-  const [archivedCompany, setArchivedCompany] = createSignal<string>();
-  const archived = () =>
-    isAdmin() && !!props.company && archivedCompany() === props.company?.id;
-  createRenderEffect(
-    on(
-      [
-        context.userId,
-        isAdmin,
-        () => props.company?.teamId,
-        () => props.company?.id,
-      ],
-      () => setArchivedCompany(undefined),
-      { defer: true }
-    )
-  );
+  const [archived, setArchived] = createArchivedChoice({
+    userId: context.userId,
+    isAdmin: () => isAdmin(),
+    record: () => props.company,
+  });
   const [search, setSearch] = createSignal('');
   const serverSearch = debouncedDependent(
     () => search().trim(),
@@ -168,9 +150,7 @@ export function CompanyContactsSection(props: {
       actions={
         <RecordVisibilityFilter
           archived={archived()}
-          onChange={(value) =>
-            setArchivedCompany(value ? props.company?.id : undefined)
-          }
+          onChange={setArchived}
           disabled={!isAdmin()}
         />
       }

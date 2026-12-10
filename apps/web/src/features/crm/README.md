@@ -333,20 +333,30 @@ Visible/Archived choice and search it came from (anything else answers 400), and
 loaded pages list each contact once. The server's search answer is shown as it
 came; only rows of an earlier search, kept while the new one loads, are narrowed
 on the client. The company read itself passes `includeContacts=false`. Confirmed visibility and contact edits patch cached Team
-pages in place and refresh the lists a contact can move between.
+pages in place and refresh the lists a contact can move between; a company's
+archive or restore also reads again its open tab the change fills (Archived, or
+Visible), whose pages never held the people it brings.
 
 Another device's edit arrives as a Soup patch, which updates list rows through the
 normalized cache. Open records, address lookups and Team lists are REST reads the
 cache doesn't hold: `queries/remote-edits.ts` reads one again when the patch
 differs from it (a person's `updatedAt`, a company's name, logo, domains, email
-sync or archive state), so the editing device's own echo reads nothing. An archive
+sync or archive state), so the editing device's own echo reads nothing but lookups
+that found no one. An archive
 sends viewers who lose the record a Soup deletion: the normalized cache drops its
 rows, and `remote-edits.ts` reads the open record and Team lists holding it again,
 which fail and show it unavailable. A restore patch reads a refused record again.
+A visible person's patch, or one for a company the viewer didn't hold as visible,
+reads again every address lookup that found no one: a lookup matches any of the
+person's addresses, while a patch names only the primary one (a company's none).
 Past `MAX_PEOPLE_TOLD` people a company's archive or restore patches only the
 company: open people of it and its Team list read again when their archive state
 differs or their read failed, and open People lists read again on its archive.
-`createAppCrmContext` registers it once per query client.
+CRM views (`createAppCrmContext`) and open person cards' address lookups
+(`useCrmContactByEmailQuery` in `record-adapter.ts`) hold it through
+`holdRemoteCrmEdits`, one reader per query client, so a card keeps its lookup
+current with no CRM view open. A Team list whose read
+failed shows loading, not its failure, while it is read again.
 
 Successful REST mutations write confirmed flags through the normalized Soup update
 path and patch paginated suggestions, company search pages and embedded detail

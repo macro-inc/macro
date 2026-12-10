@@ -202,7 +202,7 @@ it('settles the committed write and remaining refreshes when restored Properties
   unsubscribe();
 });
 
-it('re-reads a Team list read while the company was archived when it is restored', async () => {
+it('re-reads the Team tab an archive or restore fills, and only that one', async () => {
   vi.mocked(storageServiceClient.getCompany).mockResolvedValue(ok(company));
   const row = {
     id: 'contact-1',
@@ -215,20 +215,24 @@ it('re-reads a Team list read while the company was archived when it is restored
     firstInteraction: '2026-10-15',
     lastInteraction: '2026-10-15',
   };
-  const team = (search: string, contacts: (typeof row)[]) => {
+  const tab = (archived: boolean) => {
     const queryKey = [
       ...crmKeys.companyContacts(company.id).queryKey,
-      false,
-      search,
+      archived,
+      '',
     ];
-    client.setQueryData(queryKey, {
-      pages: [{ contacts, nextCursor: null, search }],
+    const data = {
+      pages: [
+        {
+          contacts: [{ ...row, hidden: archived }],
+          nextCursor: null,
+          search: '',
+        },
+      ],
       pageParams: [null],
-    });
-    const read = vi.fn(async () => ({
-      pages: [{ contacts: [row], nextCursor: null, search }],
-      pageParams: [null],
-    }));
+    };
+    client.setQueryData(queryKey, data);
+    const read = vi.fn(async () => data);
     const unsubscribe = new QueryObserver(client, {
       queryKey,
       staleTime: Infinity,
@@ -236,11 +240,16 @@ it('re-reads a Team list read while the company was archived when it is restored
     }).subscribe(() => {});
     return { read, unsubscribe };
   };
-  const empty = team('', []);
-  const shown = team('Example', [row]);
+  const visible = tab(false);
+  const archived = tab(true);
+
+  await mount().mutateAsync({ companyId: company.id, hidden: true });
+  expect(archived.read).toHaveBeenCalledOnce();
+  expect(visible.read).not.toHaveBeenCalled();
+
   await mount().mutateAsync({ companyId: company.id, hidden: false });
-  expect(empty.read).toHaveBeenCalledOnce();
-  expect(shown.read).not.toHaveBeenCalled();
-  empty.unsubscribe();
-  shown.unsubscribe();
+  expect(visible.read).toHaveBeenCalledOnce();
+  expect(archived.read).toHaveBeenCalledOnce();
+  visible.unsubscribe();
+  archived.unsubscribe();
 });

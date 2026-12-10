@@ -450,6 +450,8 @@ unavailable, while admins' copies show it archived; on restore, it comes back fo
 everyone who can see it. A company of more than 50 people is sent as the company
 alone: its open people and Team list read again, and open People lists drop its
 people on archive but show them again only on their next read after a restore.
+An open person card (hover card or phone sheet) follows too: a member's
+**Open contact** goes away when the person is archived and returns on restore.
 Verify with two browser contexts, one at phone width.
 
 The company is one split pill: its name opens the company, or brings forward the

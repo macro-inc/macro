@@ -20,7 +20,7 @@ import {
 } from '@service-storage/crm-access-authority';
 import { useQuery, useQueryClient } from '@tanstack/solid-query';
 import { errAsync, type ResultAsync } from 'neverthrow';
-import { type Accessor, createMemo } from 'solid-js';
+import { type Accessor, createMemo, onCleanup } from 'solid-js';
 import { match } from 'ts-pattern';
 import type { CrmRecordTarget } from './core/record';
 import {
@@ -39,6 +39,7 @@ import {
   companyMentionQueryOptions,
   crmMentionLookup,
 } from './queries/mention-lookup';
+import { holdRemoteCrmEdits } from './queries/remote-edits';
 
 /** CRM record capabilities used by app-wide entity actions and user cards. */
 export function useSetCompanyHiddenMutation() {
@@ -52,8 +53,12 @@ export function useCrmContactByEmailQuery(
   email: Accessor<string>,
   enabled: Accessor<boolean>
 ) {
+  const client = useQueryClient();
+  // A teammate's archive or restore reaches the lookup only through this
+  // reader; no CRM view need be open while a person card is.
+  onCleanup(holdRemoteCrmEdits(client));
   return createContactByEmailQuery(
-    { storage: storageServiceClient, client: useQueryClient() },
+    { storage: storageServiceClient, client },
     teamId,
     email,
     () => enabled() && crmAccessAllowed()

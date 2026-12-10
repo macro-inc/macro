@@ -72,11 +72,17 @@ export type CompanyContactsSource = {
    * earlier one. `undefined` while nothing is loaded.
    */
   readonly loadedSearch: string | undefined;
-  /** True until the first page of the filter is readable. */
+  /**
+   * True until the first page of the filter is readable, and again while a
+   * failed list is read again.
+   */
   readonly isPending: boolean;
   /** Rows of the previous search stay on screen while this one loads. */
   readonly isSearching: boolean;
-  /** The first page or a refetch failed; a failed continuation is not one. */
+  /**
+   * The first page or a refetch failed, and is not being read again; a failed
+   * continuation is not one.
+   */
   readonly isError: boolean;
   readonly hasNextPage: boolean;
   readonly isFetchingNextPage: boolean;

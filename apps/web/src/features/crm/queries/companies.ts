@@ -32,10 +32,7 @@ import { type Accessor, createMemo } from 'solid-js';
 import type { CompanyImporter } from '../context/crm-sources';
 import type { CompanyDomainChange } from '../core/company';
 import { contactCompanySummary } from '../core/contact';
-import {
-  companyContactsRows,
-  isCompanyContactsQuery,
-} from './company-contacts';
+import { isCompanyContactsQuery } from './company-contacts';
 import { responseToEntity } from './company-entity';
 import {
   invalidateCrmCreateQueries,
@@ -549,13 +546,17 @@ export function useSetCompanyHiddenMutation(deps: CrmRecordDependencies) {
                       predicate: (query) =>
                         visibilityDetailsFilter(change)(query) &&
                         (query.state.data === undefined ||
+                          // The tab the change fills holds none of the people
+                          // it brings: Archived on an archive, and on a restore
+                          // Visible, which also gets people archived on their own.
+                          isCompanyContactsQuery(
+                            query.queryKey,
+                            companyId,
+                            hidden
+                          ) ||
                           // Restore also changes sync eligibility. Re-read open
                           // record details, but not every loaded contact page.
-                          (!hidden &&
-                            (!isCompanyContactsQuery(query.queryKey) ||
-                              // Read while archived: it holds no one to restore.
-                              companyContactsRows(query.state.data).length ===
-                                0))),
+                          (!hidden && !isCompanyContactsQuery(query.queryKey))),
                     }),
                   ]);
                   const errors = [...writes, ...reads].flatMap((result) =>

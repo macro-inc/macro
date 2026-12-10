@@ -1,7 +1,8 @@
-import type {
-  CrmCompanyPatch,
-  CrmContactPatch,
-  CrmRecordPatches,
+import {
+  type CrmCompanyPatch,
+  type CrmContactPatch,
+  type CrmRecordPatches,
+  registerCrmRecordReader,
 } from '@queries/soup/graphql/crm-record-revalidation';
 import type { CrmCompanyResponse } from '@service-storage/generated/schemas/crmCompanyResponse';
 import type { CrmContactDetailResponse } from '@service-storage/generated/schemas/crmContactDetailResponse';
@@ -165,6 +166,19 @@ function peopleMoved(
   };
 }
 
+/**
+ * An address lookup that found no one. A member's lookup of an archived
+ * person answers no one, and it matches any of the person's addresses, while
+ * the patch restoring them names only their primary one (a company's patch
+ * none of its people), so a restore reads all of them again.
+ */
+function lookupFoundNoOne(query: Query): boolean {
+  const [scope, kind] = query.queryKey;
+  return (
+    scope === 'crm' && kind === 'contactByEmail' && query.state.data === null
+  );
+}
+
 /** An open person showing their company under the name it had before. */
 function personShowsOldName(patch: CrmCompanyPatch) {
   const name = patch.crmCompanyName ?? patch.domains[0] ?? '';
@@ -196,6 +210,12 @@ export function readRemoteCrmEdits(client: QueryClient) {
         peopleMoved(patch, companyHidden(patch.id))
       ),
       ...patches.companies.map((patch) => personShowsOldName(patch)),
+      ...(patches.contacts.some((patch) => !patch.hidden) ||
+      patches.companies.some(
+        (patch) => !patch.hidden && companyHidden(patch.id) !== false
+      )
+        ? [lookupFoundNoOne]
+        : []),
       ...patches.removedContactIds.map((id) => holdsRemovedContact(id)),
       ...patches.removedCompanyIds.map((id) => holdsRemovedCompany(id)),
     ];
@@ -204,4 +224,13 @@ export function readRemoteCrmEdits(client: QueryClient) {
       predicate: (query) => changed.some((differs) => differs(query)),
     });
   };
+}
+
+/**
+ * Keeps `client`'s open CRM reads current with another device's edits until
+ * the returned release runs. CRM views and person cards hold one shared
+ * reader, so whichever closes first leaves it running for the rest.
+ */
+export function holdRemoteCrmEdits(client: QueryClient): () => void {
+  return registerCrmRecordReader(client, readRemoteCrmEdits(client));
 }

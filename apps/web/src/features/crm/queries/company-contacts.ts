@@ -114,6 +114,17 @@ export function useCompanyContactsQuery(
       ? []
       : flattenCompanyContactsPages(query.data.pages)
   );
+  // A refetch forgets which read failed; the last settled one says whether it
+  // was a continuation, whose loaded rows stay current.
+  const continuationFailed = createMemo<boolean>(
+    (previous) =>
+      query.fetchStatus === 'idle' ? query.isFetchNextPageError : previous,
+    false
+  );
+  // A failed list read again, by Try again or another device's restore, shows
+  // as loading: its failure no longer answers and its rows may not be current.
+  const retrying = () =>
+    query.isError && query.isRefetching && !continuationFailed();
   return {
     get contacts() {
       return contacts();
@@ -124,7 +135,7 @@ export function useCompanyContactsQuery(
         : query.data.pages[0]?.search;
     },
     get isPending() {
-      return query.isPending;
+      return query.isPending || retrying();
     },
     get isSearching() {
       if (!query.isPlaceholderData) return false;
@@ -141,7 +152,7 @@ export function useCompanyContactsQuery(
     // Like `recordListFailure`: a failed refetch means the loaded rows may no
     // longer be current (access revoked), so only a continuation keeps them.
     get isError() {
-      return query.isError && !query.isFetchNextPageError;
+      return query.isError && !continuationFailed() && !retrying();
     },
     // A placeholder's cursor belongs to the previous search.
     get hasNextPage() {
@@ -151,19 +162,24 @@ export function useCompanyContactsQuery(
       return query.isFetchingNextPage;
     },
     get isFetchNextPageError() {
-      return query.isFetchNextPageError;
+      return query.isError && continuationFailed();
     },
     fetchNextPage: () => query.fetchNextPage(),
     refetch: () => query.refetch(),
   };
 }
 
-/** Whether a query is one of the Team lists of `companyId`, or of any company. */
+/**
+ * Whether a query is one of the Team lists of `companyId`, or of any company;
+ * with `archived`, only its Archived (true) or Visible (false) tab.
+ */
 export function isCompanyContactsQuery(
   queryKey: QueryKey,
-  companyId?: string | null
+  companyId?: string | null,
+  archived?: boolean
 ): boolean {
   if (queryKey[0] !== 'crm' || queryKey[1] !== 'companyContacts') return false;
+  if (archived !== undefined && queryKey[3] !== archived) return false;
   return companyId === undefined || companyOfKey(queryKey) === companyId;
 }
 

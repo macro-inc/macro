@@ -1,18 +1,20 @@
-import type {
-  CrmCompanyPatch,
-  CrmContactPatch,
-  CrmRecordPatches,
+import {
+  type CrmCompanyPatch,
+  type CrmContactPatch,
+  type CrmRecordPatches,
+  revalidateCrmRecordsForSoupUpdates,
 } from '@queries/soup/graphql/crm-record-revalidation';
 import type { CrmCompanyResponse } from '@service-storage/generated/schemas/crmCompanyResponse';
 import type { CrmContactResponse } from '@service-storage/generated/schemas/crmContactResponse';
+import type { SoupUpdatesSubscription } from '@service-storage/graphql/generated/graphql';
 import {
   QueryClient,
   type QueryKey,
   QueryObserver,
 } from '@tanstack/solid-query';
-import { expect, it } from 'vitest';
+import { expect, it, onTestFinished } from 'vitest';
 import { crmKeys } from './keys';
-import { readRemoteCrmEdits } from './remote-edits';
+import { holdRemoteCrmEdits, readRemoteCrmEdits } from './remote-edits';
 
 const BEFORE = '2026-12-10T10:00:00.000000Z';
 const AFTER = '2026-12-10T10:05:00.123456+00:00';
@@ -460,4 +462,112 @@ it('ignores a company summary left from the company a person was at before', asy
     patches({ companies: [companyPatch({ hidden: true })] })
   );
   expect(invalidated(client, personDetail)).toBe(true);
+});
+
+it('reads address lookups that found no one again once a company they could not see is restored', async () => {
+  const client = new QueryClient();
+  const atDomain = crmKeys.contactByEmail(
+    'team-1',
+    'person@example.com'
+  ).queryKey;
+  const elsewhere = crmKeys.contactByEmail(
+    'team-1',
+    'person@example.org'
+  ).queryKey;
+  const found = crmKeys.contactByEmail('team-1', 'other@example.com').queryKey;
+  client.setQueryData(atDomain, null);
+  client.setQueryData(elsewhere, null);
+  client.setQueryData(found, {
+    ...person,
+    id: 'contact-2',
+    companyId: 'company-2',
+  });
+
+  await readRemoteCrmEdits(client)(
+    patches({ companies: [companyPatch({ hidden: true })] })
+  );
+  expect(invalidated(client, atDomain)).toBe(false);
+
+  // A company's patch names none of its people, whose addresses need not be
+  // at its domains.
+  await readRemoteCrmEdits(client)(
+    patches({ companies: [companyPatch({ hidden: false })] })
+  );
+  expect(invalidated(client, atDomain)).toBe(true);
+  expect(invalidated(client, elsewhere)).toBe(true);
+  expect(invalidated(client, found)).toBe(false);
+});
+
+it('leaves address lookups alone for an edit to a company the viewer holds as visible', async () => {
+  const client = new QueryClient();
+  const lookup = crmKeys.contactByEmail(
+    'team-1',
+    'person@example.com'
+  ).queryKey;
+  client.setQueryData(lookup, null);
+  client.setQueryData(crmKeys.company(company.id).queryKey, company);
+
+  await readRemoteCrmEdits(client)(
+    patches({ companies: [companyPatch({ crmCompanyName: 'Renamed' })] })
+  );
+  expect(invalidated(client, lookup)).toBe(false);
+});
+
+it('reads address lookups that found no one again once a person is restored, at any of their addresses', async () => {
+  const client = new QueryClient();
+  const primary = crmKeys.contactByEmail(
+    'team-1',
+    'person@example.com'
+  ).queryKey;
+  const secondary = crmKeys.contactByEmail(
+    'team-1',
+    'person@example.org'
+  ).queryKey;
+  const found = crmKeys.contactByEmail('team-1', 'other@example.com').queryKey;
+  client.setQueryData(primary, null);
+  client.setQueryData(secondary, null);
+  client.setQueryData(found, { ...person, id: 'contact-2' });
+
+  await readRemoteCrmEdits(client)(
+    patches({
+      contacts: [
+        { ...contactPatch(AFTER), contactEmail: 'person@example.com' },
+      ],
+    })
+  );
+  expect(invalidated(client, primary)).toBe(true);
+  expect(invalidated(client, secondary)).toBe(true);
+  expect(invalidated(client, found)).toBe(false);
+});
+
+it('keeps an open card or view current until the last of them closes', async () => {
+  const client = new QueryClient();
+  const lookup = crmKeys.contactByEmail(
+    'team-1',
+    'person@example.com'
+  ).queryKey;
+  const archive: SoupUpdatesSubscription['soupUpdates'] = [
+    {
+      __typename: 'GraphqlCacheDeletion',
+      graphqlTypeName: 'GraphqlSoupCrmContact',
+      entityId: person.id,
+    },
+  ];
+  const readsAfterArchive = async () => {
+    client.setQueryData(lookup, person);
+    await revalidateCrmRecordsForSoupUpdates(archive);
+    return invalidated(client, lookup);
+  };
+
+  const releaseCard = holdRemoteCrmEdits(client);
+  onTestFinished(releaseCard);
+  expect(await readsAfterArchive()).toBe(true);
+
+  const releaseView = holdRemoteCrmEdits(client);
+  onTestFinished(releaseView);
+  releaseCard();
+  expect(await readsAfterArchive()).toBe(true);
+
+  releaseView();
+  expect(await readsAfterArchive()).toBe(false);
 });
