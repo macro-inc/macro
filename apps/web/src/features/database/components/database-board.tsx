@@ -771,27 +771,27 @@ function BoardCard(props: {
                   <Dropdown.Content class="min-w-44">
                     <Dropdown.Group>
                       <Dropdown.GroupLabel>Move to</Dropdown.GroupLabel>
-                      <For each={props.groups}>
+                      <Key each={props.groups} by="key">
                         {(group) => (
                           <Dropdown.Item
-                            disabled={group.key === props.laneId}
+                            disabled={group().key === props.laneId}
                             onSelect={() =>
-                              props.onMove(props.row.rowId, group)
+                              props.onMove(props.row.rowId, group())
                             }
                           >
                             <span class="flex-1">
                               <LanePill
-                                group={group}
+                                group={group()}
                                 column={props.groupColumn}
                                 renderMentionValue={props.renderMentionValue}
                               />
                             </span>
-                            <Show when={group.key === props.laneId}>
+                            <Show when={group().key === props.laneId}>
                               <CheckIcon class="size-3.5" />
                             </Show>
                           </Dropdown.Item>
                         )}
-                      </For>
+                      </Key>
                     </Dropdown.Group>
                   </Dropdown.Content>
                 </Dropdown>

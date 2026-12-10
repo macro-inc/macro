@@ -923,6 +923,77 @@ describe('database board', () => {
     );
   });
 
+  it("keeps the Move menu's focused lane while rows refresh", async () => {
+    const statusColumn = (done: string): DatabaseViewColumn => ({
+      id: 'status',
+      name: 'Status',
+      dataType: 'SELECT_STRING',
+      isMultiSelect: false,
+      options: [
+        { id: 'todo', label: 'To do', color: null },
+        { id: 'done', label: done, color: null },
+      ],
+      writable: true,
+    });
+    const [status, setStatus] = createSignal(statusColumn('Done'));
+    const launch = (): DatabaseRow => ({
+      rowId: 'launch',
+      cells: { title: 'Launch project', status: 'To do' },
+    });
+    const [rows, setRows] = createSignal([launch()]);
+    render(() => (
+      <DatabaseBoard
+        rows={rows()}
+        columns={[
+          {
+            id: 'title',
+            name: 'Name',
+            dataType: 'STRING',
+            isMultiSelect: false,
+            options: [],
+            writable: true,
+          },
+          status(),
+        ]}
+        board={{
+          lanes: [
+            {
+              key: { kind: 'option', id: 'todo' },
+              hidden: false,
+              cards: ['launch'],
+            },
+            { key: { kind: 'option', id: 'done' }, hidden: false, cards: [] },
+          ],
+        }}
+        layout={{
+          kind: 'board',
+          title: 'title',
+          groupBy: 'status',
+          lanes: [],
+          cardFields: [],
+          hideEmptyLanes: false,
+        }}
+        groupColumn={status()}
+        canEdit
+        rowPending={() => false}
+        onOpen={vi.fn()}
+        onMove={vi.fn()}
+        onCreate={vi.fn(async () => true)}
+      />
+    ));
+    const trigger = screen.getByRole('button', { name: 'Move Launch project' });
+    trigger.focus();
+    fireEvent.keyDown(trigger, { key: 'Enter' });
+    const done = await screen.findByRole('menuitem', { name: 'Done' });
+    done.focus();
+    setRows([launch()]);
+    expect(screen.getByRole('menuitem', { name: 'Done' })).toBe(done);
+    expect(document.activeElement).toBe(done);
+    setStatus(statusColumn('Shipped'));
+    expect(screen.getByRole('menuitem', { name: 'Shipped' })).toBe(done);
+    expect(document.activeElement).toBe(done);
+  });
+
   it('hides a lane from its lane menu, the lane without an option as null', async () => {
     const status: DatabaseViewColumn = {
       id: 'status',
