@@ -189,9 +189,16 @@ export const DateSelector = (props: DateSelectorProps) => {
     setMode('search');
   };
 
+  let trigger: HTMLButtonElement | undefined;
+  // A press outside leaves the keyboard where the user put it.
+  let restoreTriggerFocus = true;
+
   const onOpenChange = (open: boolean) => {
     setInternalOpen(open);
-    if (open) props.onOpen?.();
+    if (open) {
+      restoreTriggerFocus = true;
+      props.onOpen?.();
+    }
     if (!open) {
       resetState();
       props.onClose?.();
@@ -318,6 +325,7 @@ export const DateSelector = (props: DateSelectorProps) => {
       <Show when={typeof props.trigger !== 'undefined'}>
         <Combobox.Control>
           <Combobox.Trigger
+            ref={trigger}
             class={props.triggerClass ?? 'flex group/date-selector-trigger'}
             aria-label={props.triggerLabel}
             tabIndex={0}
@@ -345,6 +353,18 @@ export const DateSelector = (props: DateSelectorProps) => {
           as={Surface}
           depth={3}
           on:keydown={handleKeyDown}
+          onInteractOutside={() => {
+            restoreTriggerFocus = false;
+          }}
+          onCloseAutoFocus={(event: Event) => {
+            // Already prevented when Tab or a press put focus on another control.
+            if (event.defaultPrevented) return;
+            // The search unmounts with the menu; restore its trigger instead.
+            event.preventDefault();
+            if (restoreTriggerFocus && trigger?.isConnected) {
+              trigger.focus({ preventScroll: true });
+            }
+          }}
         >
           <WithCustomDateMode
             selectedDate={selectedDate()}

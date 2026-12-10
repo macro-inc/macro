@@ -2285,7 +2285,8 @@ viewer's timezone, e.g. **Sep 25 at 8:00 AM EDT**) in a bar attached
 below the composer (a strip along the bottom of the message card for replies), and
 performs no schedule, unschedule, archive, or delivery request. The bar's **Cancel**,
 at its far right, clears the local choice; the clock's tooltip reads **Schedule send
-time**. The clock and
+time**. Closing the clock's menu with `Escape` or by choosing a time puts the
+keyboard back on the clock; Tab or a click outside leaves it where it went. The clock and
 primary arrow remain icon-sized; the clock turns accent-colored when a time is
 selected, while the primary action's accessible name and tooltip change from
 **Send email** to **Schedule send**. Clicking it or pressing `Ctrl`/`Cmd`+`Enter

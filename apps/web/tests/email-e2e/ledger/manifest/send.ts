@@ -110,6 +110,16 @@ export const send = {
       flag: SCHEDULE_FLAG,
     },
     {
+      id: 'AC-918',
+      surface: 'SC-08',
+      fn: ['F-142'],
+      action: 'close the picker from the keyboard',
+      trigger: 'Escape in the open picker',
+      source: ['src/features/email-compose/components/date-selector.tsx'],
+      viewports: ['desktop'],
+      flag: SCHEDULE_FLAG,
+    },
+    {
       id: 'AC-048',
       surface: 'SC-09',
       fn: ['F-142'],

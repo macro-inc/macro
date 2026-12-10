@@ -197,3 +197,37 @@ for (const provider of PROVIDERS) {
     });
   });
 }
+
+test.describe('the send-time picker from the keyboard', () => {
+  test.beforeEach(({ page }) => loadAppSteadily(page));
+
+  // When this fails, Escape closes the send-time picker but leaves the
+  // keyboard on the page: the next Tab starts again from the top of the page
+  // instead of the clock.
+  test('Escape closes the picker and gives the keyboard back to the clock', async ({
+    page,
+    mailbox,
+  }) => {
+    await composeNew(page, mailbox, {
+      to: 'grace@example.com',
+      subject: 'Keyboard only',
+      body: 'Back to the clock.',
+    });
+    const trigger = clock(page);
+    await trigger.focus();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('option').first()).toBeVisible();
+    await expect(trigger).not.toBeFocused();
+
+    await page.keyboard.press('Escape');
+    did('AC-918');
+    await expect(page.getByRole('option')).toHaveCount(0);
+    await expect(trigger).toBeFocused();
+    await expect(page.getByPlaceholder(/subject/i)).toHaveValue(
+      'Keyboard only'
+    );
+
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('option').first()).toBeVisible();
+  });
+});
