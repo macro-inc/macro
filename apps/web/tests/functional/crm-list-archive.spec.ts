@@ -110,5 +110,29 @@ for (const device of ['phone', 'desktop'] as const) {
         page.locator('[data-company="co-initech"][data-hidden]')
       ).toHaveCount(0);
     });
+
+    test("one tap on the confirmation archives a company from its row's actions sheet", async ({
+      page,
+    }) => {
+      test.skip(
+        device === 'desktop',
+        'The actions sheet is the phone row menu'
+      );
+      await page.goto(fixture);
+      await press(page.getByRole('button', { name: 'Actions for Acme' }));
+      const sheet = page.getByRole('dialog', { name: 'Entity actions' });
+      await press(sheet.getByRole('button', { name: 'Archive' }));
+
+      const dialog = page.getByRole('dialog', { name: 'Archive company?' });
+      await press(dialog.getByRole('button', { name: 'Archive' }));
+      await expect(writes(page)).toHaveText('1');
+      await expect(sheet).toHaveCount(0);
+      await page.locator('[data-answer]').dispatchEvent('click');
+      await expect(dialog).toHaveCount(0);
+      await expect(page.locator('[data-company="co-acme"]')).toHaveAttribute(
+        'data-hidden',
+        ''
+      );
+    });
   });
 }

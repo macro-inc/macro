@@ -8,6 +8,7 @@ import { render } from 'solid-js/web';
 import { makeHideCompanyAction } from '../../../src/features/crm/crm-hide-action';
 import type { EntityActionListState } from '../../../src/features/next-soup/actions/entity-action-context';
 import type { SoupRow } from '../../../src/features/next-soup/create-soup-state';
+import { SoupEntityActionDrawer } from '../../../src/features/soup/SoupEntityActionDrawer';
 
 const company = (
   id: string,
@@ -90,6 +91,12 @@ const soup: EntityActionListState = {
 };
 
 const action = makeHideCompanyAction({ canManage: () => true, setHidden });
+const [sheetFor, setSheetFor] = createSignal<CrmCompanyEntity>();
+const sheetGroups = () => {
+  const entry = sheetFor();
+  const item = entry && action.menuItem([entry], soup);
+  return item ? [{ items: [item] }] : [];
+};
 
 function Fixture() {
   return (
@@ -114,6 +121,15 @@ function Fixture() {
               >
                 {`${entry.hidden ? 'Restore' : 'Archive'} ${entry.name}`}
               </Button>
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  setFocused(entry.id);
+                  setSheetFor(entry);
+                }}
+              >
+                {`Actions for ${entry.name}`}
+              </Button>
             </li>
           )}
         </For>
@@ -125,6 +141,14 @@ function Fixture() {
       <button type="button" data-refuse onClick={() => held.shift()?.refuse()}>
         Refuse write
       </button>
+      <SoupEntityActionDrawer
+        entity={undefined}
+        groups={sheetGroups()}
+        open={sheetFor() !== undefined}
+        onOpenChange={(open) => {
+          if (!open) setSheetFor(undefined);
+        }}
+      />
       <ImperativeDialogHost />
     </main>
   );

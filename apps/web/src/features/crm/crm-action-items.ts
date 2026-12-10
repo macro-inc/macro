@@ -1,7 +1,4 @@
-import { t } from '@app/lib/i18n';
 import type { EntityData } from '@entity';
-import ArchiveIcon from '@icon/system/regular/archive.svg';
-import ArrowCounterClockwiseIcon from '@icon/system/regular/arrow-counter-clockwise.svg';
 import GitMergeIcon from '@icon/system/regular/git-merge.svg';
 import { useIsTeamAdmin } from '@queries/team/teams';
 import type { Component, JSX } from 'solid-js';
@@ -42,20 +39,8 @@ export function createCrmEntityActionItems() {
     // selection of companies or people.
     const crmItems: CrmEntityActionItem[] = [];
 
-    const singleEntity = entities.length === 1 ? entities[0] : undefined;
-    if (
-      singleEntity?.type === 'crm_company' &&
-      hideCompanyAction.canExecute(singleEntity)
-    ) {
-      crmItems.push({
-        id: 'hide-company',
-        icon: singleEntity.hidden ? ArrowCounterClockwiseIcon : ArchiveIcon,
-        label: singleEntity.hidden
-          ? t('viewMenus.crmRestore')
-          : t('viewMenus.crmArchive'),
-        onClick: () => hideCompanyAction.executeWithSoup(entities, soup),
-      });
-    }
+    const hideCompany = hideCompanyAction.menuItem(entities, soup);
+    if (hideCompany) crmItems.push(hideCompany);
 
     const merging = canMerge() ? mergeCandidates(entities) : undefined;
     if (merging) {

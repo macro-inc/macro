@@ -1,6 +1,9 @@
 import { t } from '@app/lib/i18n';
+import { fireAndForget } from '@core/util/fireAndForget';
 import { catchToResult } from '@core/util/result';
 import type { EntityData } from '@entity';
+import ArchiveIcon from '@icon/system/regular/archive.svg';
+import ArrowCounterClockwiseIcon from '@icon/system/regular/arrow-counter-clockwise.svg';
 import { confirmDialog } from '@ui';
 import { createSignal, Show } from 'solid-js';
 import type { EntityActionListState } from '../next-soup/actions/entity-action-context';
@@ -88,5 +91,24 @@ export const makeHideCompanyAction = (options: MakeHideCompanyOptions) => {
     }
   };
 
-  return { canExecute, executeWithSoup };
+  /**
+   * The row menus' Archive or Restore of one company. It opens the
+   * confirmation and returns, so a phone's actions sheet closes under it
+   * instead of taking the first tap on the confirmation.
+   */
+  const menuItem = (entities: EntityData[], soup: EntityActionListState) => {
+    const entity = entities.length === 1 ? entities[0] : undefined;
+    if (entity?.type !== 'crm_company' || !canExecute(entity)) return;
+    return {
+      id: 'hide-company',
+      icon: entity.hidden ? ArrowCounterClockwiseIcon : ArchiveIcon,
+      label: entity.hidden
+        ? t('viewMenus.crmRestore')
+        : t('viewMenus.crmArchive'),
+      onClick: () =>
+        fireAndForget(executeWithSoup(entities, soup), 'crm.hide_company'),
+    };
+  };
+
+  return { canExecute, executeWithSoup, menuItem };
 };
