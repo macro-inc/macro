@@ -1984,7 +1984,11 @@ with a quoted or forwarded message folded or shown as it was (a forwarded
 message hidden at Send, which a forward still sends, reopens folded and keeps
 the draft a forward after a reload), and takes the
 keyboard with the cursor at the end of what was written (above the quoted
-message), so typing and `Ctrl`/`Cmd`+`Enter` work without a click. The open
+message), so typing and `Ctrl`/`Cmd`+`Enter` work without a click. A click
+or tap on another control, `Tab` or `Escape` after pressing Undo, even before
+the server answers and the draft comes back, keeps the keyboard where the user
+put it, such as the send-time picker, which stays open; a second press on Undo
+does not. The open
 conversation reads the thread again, so the cancelled message never stays
 visible as sent beside the restored draft. If another reply to the same message is already open and edited,
 its editor stays open when the cancelled card disappears. Undo shows a notice

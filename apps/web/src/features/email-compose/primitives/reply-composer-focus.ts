@@ -22,9 +22,27 @@ export function takesFocusOnMount(mount: {
   );
 }
 
+const FOCUSABLE = [
+  'a[href]',
+  'button',
+  'input',
+  'select',
+  'textarea',
+  '[contenteditable="true"]',
+  '[contenteditable=""]',
+  '[tabindex]',
+  '[role="button"]',
+  '[role="combobox"]',
+  '[role="option"]',
+  '[role="menuitem"]',
+  '[role="tab"]',
+].join(', ');
+
 /** Keeps forward recipients focused through Lexical's deferred selection work. */
 export function createReplyComposerFocus(options: {
   editor: Accessor<{ focus(): void } | undefined>;
+  /** The note's editable root. */
+  note: Accessor<HTMLElement | null | undefined>;
   container: Accessor<HTMLElement | undefined>;
   footer: Accessor<HTMLElement | undefined>;
   scrollContainer: Accessor<HTMLElement | undefined>;
@@ -34,6 +52,8 @@ export function createReplyComposerFocus(options: {
   let bounceEditorFocusGrabs = false;
   const timers = new Set<ReturnType<typeof setTimeout>>();
   const frames = new Set<number>();
+  let inputAt = Number.NEGATIVE_INFINITY;
+  let movedOnAt = Number.NEGATIVE_INFINITY;
   function cancel() {
     for (const timer of timers) clearTimeout(timer);
     timers.clear();
@@ -55,12 +75,34 @@ export function createReplyComposerFocus(options: {
     const disarm = () => {
       bounceEditorFocusGrabs = false;
     };
-    makeEventListener(document, 'pointerdown', disarm, true);
+    // A click, tap, Tab or Escape; one that takes the keyboard out of the note
+    // moves the user on.
+    const interacted = (movesOn: boolean) => {
+      disarm();
+      inputAt = Date.now();
+      if (movesOn) movedOnAt = inputAt;
+    };
+    makeEventListener(
+      document,
+      'pointerdown',
+      (event) => {
+        const target = event.target;
+        const inNote =
+          target instanceof Node && !!options.note()?.contains(target);
+        // A press on plain content, such as the second press of a
+        // double-clicked Undo landing behind its closing notice, focuses
+        // nothing.
+        const focusesControl =
+          target instanceof Element && !!target.closest(FOCUSABLE);
+        interacted(!inNote && focusesControl);
+      },
+      true
+    );
     makeEventListener(
       document,
       'keydown',
       (event) => {
-        if (event.key === 'Tab' || event.key === 'Escape') disarm();
+        if (event.key === 'Tab' || event.key === 'Escape') interacted(true);
       },
       true
     );
@@ -125,5 +167,9 @@ export function createReplyComposerFocus(options: {
     },
     /** Drops focus still queued for the composer once the user has left it. */
     cancel,
+    /** Whether a click, tap, `Tab` or `Escape` came after `at`. */
+    inputSince: (at: number) => inputAt > at,
+    /** Whether one came after `at` that took the user out of the note. */
+    movedOnSince: (at: number) => movedOnAt > at,
   };
 }

@@ -114,8 +114,22 @@ type UndoReplySnapshot = {
    * signature), so undo re-saves the draft with the pre-send content —
    * bodyHtml above, prepared at undo time, fills body_html. */
   draftRestore: EmailDraft;
+  /** When the user pressed Undo, set once it has gone through. */
+  undoneAt?: number;
 };
 const replyUndo = createEmailUndoStore<UndoReplySnapshot>();
+
+// Writing a restored body never moves the keyboard: Lexical would focus the
+// note to show its selection, closing whatever the user opened meanwhile.
+function replaceNote(editor: LexicalEditor, html: string) {
+  editor.update(
+    () => {
+      $addUpdateTag('skip-dom-selection');
+      setEditorStateFromHtml(editor, html, true);
+    },
+    { discrete: true }
+  );
+}
 
 export type ReplyComposerOptions = {
   /** An inline rewrite temporarily locks all draft edits and delivery. */
@@ -376,6 +390,7 @@ export function createReplyComposer(
   });
   const focus = createReplyComposerFocus({
     editor,
+    note: () => editor()?.getRootElement(),
     container: dom.container,
     footer: dom.footer,
     scrollContainer,
@@ -459,11 +474,28 @@ export function createReplyComposer(
   let hasLocalChanges = false;
   // Undo hands the keyboard back at the end of what the user wrote. The caret
   // commits with the focus that follows, which moves the browser's caret.
-  const resumeUndoneSend = () =>
+  // A click, tap, Tab or Escape before it lands keeps the keyboard there, and
+  // so does one elsewhere since Undo: the draft comes back a server round trip
+  // after the press, and the box is usable before that.
+  const resumeUndoneSend = (undoneAt: number) => {
+    const queuedAt = Date.now();
     focus.resume(
       () => editor()?.update(() => $selectEndOfNote(replyTarget?.db_id)),
-      () => !props.suppressAutofocus?.()
+      () =>
+        !props.suppressAutofocus?.() &&
+        !focus.inputSince(queuedAt) &&
+        !focus.movedOnSince(undoneAt)
     );
+  };
+  // Restoring disables the note, which blurs it: a click into the note still
+  // counts as staying in it.
+  const stillInUndoneNote = (undoneAt: number) => {
+    const active = document.activeElement;
+    if (active && editor()?.getRootElement()?.contains(active)) return true;
+    return (
+      (!active || active === document.body) && !focus.movedOnSince(undoneAt)
+    );
+  };
   // A new forward starts in To; one that already has recipients, such as a
   // saved one, resumes at the end of its note.
   const focusForward = (stillWanted?: () => boolean) => {
@@ -477,7 +509,11 @@ export function createReplyComposer(
   };
   // A send just undone into this box: its draft can reload after Undo says
   // so, and must open as the user left it.
-  let undoneSend: { snapshot: UndoReplySnapshot; at: number } | undefined;
+  // `at` is when the box restored it, which starts the reload's window;
+  // `undoneAt` is the press, a server round trip earlier.
+  let undoneSend:
+    | { snapshot: UndoReplySnapshot; at: number; undoneAt: number }
+    | undefined;
   const takeUndoneSend = () => {
     const pending = undoneSend;
     undoneSend = undefined;
@@ -518,7 +554,7 @@ export function createReplyComposer(
     if (snapshot.bodyHtml) form.restoreReplyType(snapshot.bodyHtml);
     const currentEditor = editor();
     if (currentEditor && snapshot.bodyHtml) {
-      setEditorStateFromHtml(currentEditor, snapshot.bodyHtml);
+      replaceNote(currentEditor, snapshot.bodyHtml);
     }
     form.attachments.replace(snapshot.attachments);
     setIncludeSignature(snapshot.includeSignature);
@@ -530,9 +566,11 @@ export function createReplyComposer(
   // Only Undo hands the keyboard back; a failed send leaves it where it went.
   const restoreUndoneReply = (snapshot: UndoReplySnapshot, mode?: 'notify') => {
     if (!restoreMountedReply(snapshot, mode)) return;
-    undoneSend = { snapshot, at: Date.now() };
+    const at = Date.now();
+    const undoneAt = snapshot.undoneAt ?? at;
+    undoneSend = { snapshot, at, undoneAt };
     setQuoteCollapsed(snapshot.quoteCollapsed);
-    resumeUndoneSend();
+    resumeUndoneSend(undoneAt);
   };
   let mounted = true;
   // An Undo can name this box by any id its card has shown since it opened:
@@ -580,7 +618,8 @@ export function createReplyComposer(
     draftId: string,
     sentThreadId: string | undefined,
     inboxId: string | undefined,
-    draftRestored = false
+    draftRestored: boolean,
+    undoneAt: number
   ) => {
     const snapshot = replyUndo.peek(draftId);
 
@@ -600,10 +639,11 @@ export function createReplyComposer(
       // Keep the recovery snapshot available if restoring the server draft
       // fails. Consume it only after the authoritative restore succeeds.
       replyUndo.take(draftId);
-      if (draftRestored) replyUndo.notifyMounted(undoKey(), snapshot);
+      const undone = { ...snapshot, undoneAt };
+      if (draftRestored) replyUndo.notifyMounted(undoKey(), undone);
       else {
         // Resolve the legacy restore after cache updates and unmounts settle.
-        setTimeout(() => replyUndo.restore(undoKey(), snapshot), 0);
+        setTimeout(() => replyUndo.restore(undoKey(), undone), 0);
       }
       props.setShowReply?.(true);
     }
@@ -676,7 +716,8 @@ export function createReplyComposer(
     untrack(() => {
       setComposerExpanded(false);
       if (takeFocus) {
-        if (resumesUndoneSend) resumeUndoneSend();
+        if (resumesUndoneSend)
+          resumeUndoneSend(reopenedSend?.undoneAt ?? Date.now());
         else if (rt === 'forward')
           focusForward(() => !props.suppressAutofocus?.());
         else focus.reply(() => !props.suppressAutofocus?.());
@@ -954,10 +995,14 @@ export function createReplyComposer(
         draftEditorHtml(draft) ?? plainTextToHtml(draft.body_text ?? '');
       setRestoredBodyHtml(bodyHtml);
       const currentEditor = editor();
-      if (currentEditor) setEditorStateFromHtml(currentEditor, bodyHtml);
+      if (currentEditor) replaceNote(currentEditor, bodyHtml);
+      const undoneAt = undoneSend?.undoneAt;
       const undone = takeUndoneSend();
       setQuoteCollapsed(undone ? undone.quoteCollapsed : reopensFolded());
-      if (undone) resumeUndoneSend();
+      // Undo already handed the keyboard back; the reload only puts back the
+      // caret it replaced, never pulling the user out of what they opened since.
+      if (undone && undoneAt !== undefined && stillInUndoneNote(undoneAt))
+        resumeUndoneSend(undoneAt);
       hasLocalChanges = false;
       setTerminalState(undefined);
       props.onEngaged?.();
@@ -1098,8 +1143,8 @@ export function createReplyComposer(
     lifecycleState: lifecycle.state,
     reconcile: lifecycle.refresh,
     reconcileIdentity: lifecycle.refreshIdentity,
-    onScheduleUndone: ({ draftId, threadId, inboxId }) =>
-      restoreAfterUndoSend(draftId, threadId, inboxId),
+    onScheduleUndone: ({ draftId, threadId, inboxId, undoneAt }) =>
+      restoreAfterUndoSend(draftId, threadId, inboxId, false, undoneAt),
     // The scheduled reply stays in its thread, locked; bring it back into view.
     onViewScheduled: ({ threadId }) => {
       const container = dom.container();
@@ -1511,7 +1556,7 @@ export function createReplyComposer(
             props.notices.feedback.failure('Failed to restore thread to inbox'),
         });
       };
-      const undoSend = (draftId: string) =>
+      const undoSend = (draftId: string, undoneAt: number) =>
         props.delivery.undoSend({
           sendAttemptId: result.sendAttemptId,
           threadId: result.threadId,
@@ -1524,7 +1569,8 @@ export function createReplyComposer(
               undo?.draftRestored ? (currentDraftId ?? draftId) : draftId,
               result.threadId,
               inboxId,
-              undo?.draftRestored
+              !!undo?.draftRestored,
+              undoneAt
             );
             await returnToInbox();
           },
@@ -1538,7 +1584,9 @@ export function createReplyComposer(
         queuedOffline: offline,
         undo: draftId
           ? () => {
-              void undoSend(draftId).catch(props.notices.reportError);
+              void undoSend(draftId, Date.now()).catch(
+                props.notices.reportError
+              );
             }
           : undefined,
         onUndelivered: () => fireAndForget(returnToInbox(), 'email-compose'),

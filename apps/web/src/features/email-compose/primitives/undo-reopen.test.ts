@@ -486,6 +486,252 @@ it.each(['before', 'after'] as const)(
   }
 );
 
+// When this fails, Undo's cursor and the restored draft reloading after it
+// either pull the keyboard out of a control the user opened right away (the
+// send-time picker closes by itself), or leave a user who stayed in the note,
+// or clicked back into it, without a cursor once the reload lands.
+it.each([
+  ['nothing else', 150, 'nothing', 2],
+  ['nothing else, the note keeping focus', 150, 'kept', 2],
+  ['a click into the note', 150, 'note', 2],
+  ["the picker before Undo's cursor lands", 50, 'picker', 0],
+  ["the picker after Undo's cursor lands", 150, 'picker', 1],
+] as const)(
+  'keeps the keyboard where the user put it after Undo: %s',
+  async (_case, wait, clicked, focusCalls) => {
+    vi.useFakeTimers();
+    const context = undoAfterSend(true);
+    let reloaded: ((event: EmailDraftRestoration) => void) | undefined;
+    context.drafts.watchRestorations = (listener) => {
+      reloaded = listener;
+      return () => {};
+    };
+    let restoredHtml = '';
+    context.drafts.readDraft = vi.fn(async () => ({
+      draft: message('draft', {
+        is_draft: true,
+        replying_to_id: 'parent',
+        body_html_sanitized: restoredHtml,
+      }),
+      persistence: 'queued' as const,
+    }));
+    const box = mountReplyComposer(context, () => parent, {
+      draft: message('draft', { is_draft: true, replying_to_id: 'parent' }),
+    });
+    const root = document.createElement('div');
+    root.setAttribute('contenteditable', 'true');
+    document.body.append(root);
+    box.editor.setRootElement(root);
+    const picker = document.createElement('input');
+    document.body.append(picker);
+    // A focused note makes Lexical measure the caret, which jsdom can't.
+    Object.defineProperty(Range.prototype, 'getBoundingClientRect', {
+      configurable: true,
+      value: () => new DOMRect(),
+    });
+    try {
+      box.edit('Works for me.');
+      await box.sendEmail();
+      restoredHtml = decodeBase64Utf8(
+        vi.mocked(context.delivery.sendMessage).mock.calls[0][0].message
+          .body_html ?? ''
+      );
+      const focus = vi.spyOn(box.editor, 'focus');
+      pressUndo(context);
+      await vi.advanceTimersByTimeAsync(wait);
+
+      if (clicked === 'note' || clicked === 'picker') {
+        const target = clicked === 'note' ? root : picker;
+        target.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+        target.focus();
+        target.dispatchEvent(new Event('pointerup', { bubbles: true }));
+      }
+      // The reload disables the note while it lands, which blurs it.
+      if (clicked === 'nothing' || clicked === 'note') root.blur();
+      reloaded?.({
+        draftId: 'draft',
+        originalDraftId: 'draft',
+        threadId: 'thread',
+        inboxId: 'inbox',
+        replyingToId: 'parent',
+      });
+      await vi.waitFor(() =>
+        expect(context.drafts.readDraft).toHaveBeenCalled()
+      );
+      await vi.advanceTimersByTimeAsync(500);
+
+      expect(focus).toHaveBeenCalledTimes(focusCalls);
+      if (clicked === 'picker') {
+        expect(document.activeElement).toBe(picker);
+      } else {
+        // Writing the caret is what moves a browser's focus into the note.
+        expect(caretAtEnd(box.editor)).toBe(true);
+        expect(browserCaretIn(root)).toBe(true);
+      }
+    } finally {
+      box.dispose();
+      delete (Range.prototype as Partial<Range>).getBoundingClientRect;
+    }
+  }
+);
+
+/** A reply sent or scheduled with "Works for me.", whose Undo the server
+ * answers `answerMs` later. */
+async function replyUndoneSlowly(sent: 'send' | 'schedule', answerMs: number) {
+  const context = createComposeContext();
+  const answer = () => new Promise((resolve) => setTimeout(resolve, answerMs));
+  context.delivery.sendMessage = vi.fn(async () => ({
+    draftId: 'draft',
+    threadId: 'thread',
+    inboxId: 'inbox',
+  }));
+  context.delivery.undoSend = vi.fn(async (input) => {
+    await answer();
+    await input.onUndone({ draftRestored: true });
+  });
+  context.drafts.restoreDraft = vi.fn(async () => {
+    await answer();
+  });
+  let reloaded: ((event: EmailDraftRestoration) => void) | undefined;
+  context.drafts.watchRestorations = (listener) => {
+    reloaded = listener;
+    return () => {};
+  };
+  context.drafts.readDraft = vi.fn(async () => ({
+    draft: message('draft', {
+      is_draft: true,
+      replying_to_id: 'parent',
+      body_html_sanitized: '<p>Works for me.</p>',
+    }),
+    persistence: 'queued' as const,
+  }));
+  const box = mountReplyComposer(context, () => parent, {
+    draft: message('draft', { is_draft: true, replying_to_id: 'parent' }),
+  });
+  const root = document.createElement('div');
+  root.setAttribute('contenteditable', 'true');
+  document.body.append(root);
+  box.editor.setRootElement(root);
+  // A focused note makes Lexical measure the caret, which jsdom can't.
+  Object.defineProperty(Range.prototype, 'getBoundingClientRect', {
+    configurable: true,
+    value: () => new DOMRect(),
+  });
+  box.edit('Works for me.');
+  // Typing leaves the browser's caret after the text, where Lexical finds it
+  // again once the restored body is written.
+  box.editor.update(() => $selectEndOfNote('parent'), { discrete: true });
+  root.blur();
+  if (sent === 'schedule')
+    box.handleSendTimeChange(new Date(Date.now() + 86_400_000));
+  await box.sendEmail();
+  return {
+    context,
+    box,
+    root,
+    undo() {
+      if (sent === 'send') pressUndo(context);
+      else
+        vi.mocked(context.notices.feedback.success)
+          .mock.calls.find(([text]) => text === 'Email scheduled')?.[1]
+          ?.actions?.find(({ kind }) => kind === 'undo')
+          ?.onClick();
+    },
+    reload() {
+      reloaded?.({
+        draftId: 'draft',
+        originalDraftId: 'draft',
+        threadId: 'thread',
+        inboxId: 'inbox',
+        replyingToId: 'parent',
+      });
+    },
+    dispose() {
+      box.dispose();
+      delete (Range.prototype as Partial<Range>).getBoundingClientRect;
+    },
+  };
+}
+
+// When this fails, a control the user opens while Undo goes through, such as
+// the send-time picker, closes by itself once the server answers: the cursor
+// Undo hands back, or the restored body being written, takes the keyboard.
+// Pressing Undo twice must still hand the keyboard back.
+it.each([
+  ['a sent reply', 'nothing', 'send', 1],
+  ['a sent reply', 'the picker', 'send', 0],
+  ['a sent reply', 'a second press on Undo', 'send', 1],
+  ['a scheduled reply', 'nothing', 'schedule', 1],
+  ['a scheduled reply', 'the picker', 'schedule', 0],
+  ['a scheduled reply', 'a second press on Undo', 'schedule', 1],
+] as const)(
+  'Undo on %s, then %s before the server answers',
+  async (_reply, clicked, sent, focusCalls) => {
+    vi.useFakeTimers();
+    const undone = await replyUndoneSlowly(sent, 300);
+    const picker = document.createElement('button');
+    // The closing notice lets presses through to the text behind it.
+    const behindNotice = document.createElement('p');
+    document.body.append(picker, behindNotice);
+    try {
+      const focus = vi.spyOn(undone.box.editor, 'focus');
+      undone.undo();
+      await vi.advanceTimersByTimeAsync(100);
+
+      if (clicked === 'the picker') {
+        const selection = document.getSelection();
+        const caret = selection?.anchorNode;
+        const offset = selection?.anchorOffset ?? 0;
+        picker.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+        picker.focus();
+        // A browser leaves the caret in the note when a button takes focus;
+        // jsdom moves it to the button.
+        if (caret) selection?.collapse(caret, offset);
+        picker.dispatchEvent(new Event('pointerup', { bubbles: true }));
+      } else if (clicked === 'a second press on Undo') {
+        behindNotice.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+        behindNotice.dispatchEvent(new Event('pointerup', { bubbles: true }));
+      }
+      await vi.advanceTimersByTimeAsync(1_000);
+
+      expect(focus).toHaveBeenCalledTimes(focusCalls);
+      if (clicked === 'the picker') {
+        expect(document.activeElement).toBe(picker);
+      } else {
+        expect(caretAtEnd(undone.box.editor)).toBe(true);
+        expect(browserCaretIn(undone.root)).toBe(true);
+      }
+    } finally {
+      undone.dispose();
+    }
+  }
+);
+
+// When this fails, a draft that reloads after a slow Undo opens folded
+// differently from how it was sent, without the cursor at its end.
+it('puts the cursor back when the draft reloads after a slow Undo', async () => {
+  vi.useFakeTimers();
+  const undone = await replyUndoneSlowly('schedule', 3_000);
+  try {
+    const focus = vi.spyOn(undone.box.editor, 'focus');
+    undone.undo();
+    await vi.advanceTimersByTimeAsync(6_500);
+    expect(focus).toHaveBeenCalledOnce();
+
+    undone.reload();
+    await vi.waitFor(() =>
+      expect(undone.context.drafts.readDraft).toHaveBeenCalled()
+    );
+    await vi.advanceTimersByTimeAsync(500);
+
+    expect(focus).toHaveBeenCalledTimes(2);
+    expect(caretAtEnd(undone.box.editor)).toBe(true);
+    expect(browserCaretIn(undone.root)).toBe(true);
+  } finally {
+    undone.dispose();
+  }
+});
+
 // When this fails, a reply box Undo opens before the restored draft reaches it
 // claims the older, empty copy, never remounts on the restored one, and the
 // user's text is gone.

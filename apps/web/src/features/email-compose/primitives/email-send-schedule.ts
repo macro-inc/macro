@@ -135,6 +135,8 @@ export function createEmailSendSchedule(options: {
     threadId: string | undefined;
     inboxId: string | undefined;
     sendTime: Date;
+    /** When the user pressed Undo. */
+    undoneAt: number;
   }) => Promise<void> | void;
   /** Opens the scheduled message; the success notice offers it when present. */
   onViewScheduled?: (input: {
@@ -312,6 +314,7 @@ export function createEmailSendSchedule(options: {
     inboxId: string | undefined;
     sendTime: Date;
     markedDone: boolean;
+    undoneAt: number;
   };
 
   const restoreToInbox = async (input: UndoScheduleInput, span: Span) => {
@@ -584,6 +587,7 @@ export function createEmailSendSchedule(options: {
                         inboxId,
                         sendTime: requested,
                         markedDone,
+                        undoneAt: Date.now(),
                       }),
                       'email-compose'
                     );

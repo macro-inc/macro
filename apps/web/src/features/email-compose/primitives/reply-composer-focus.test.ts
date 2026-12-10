@@ -34,6 +34,7 @@ function setup() {
     disposers.push(dispose);
     const focus = createReplyComposerFocus({
       editor: () => editor,
+      note: () => body,
       container: () => container,
       footer: () => undefined,
       scrollContainer: () => body,
@@ -119,6 +120,33 @@ describe('resuming after Undo', () => {
 
     expect(placeCaret).toHaveBeenCalledOnce();
     expect(document.activeElement).toBe(state.editorInput);
+  });
+
+  // When this fails, Undo's hand-off takes the keyboard back from a control
+  // the user moved to, or a click into the note counts as leaving it.
+  it('tells a click into the note from a move elsewhere', () => {
+    const state = setup();
+    const start = Date.now();
+    vi.advanceTimersByTime(1);
+    state.editorInput.dispatchEvent(
+      new Event('pointerdown', { bubbles: true })
+    );
+    expect(state.focus.inputSince(start)).toBe(true);
+    expect(state.focus.movedOnSince(start)).toBe(false);
+    vi.advanceTimersByTime(1);
+    // Plain content takes no keyboard, like a second press on Undo that
+    // lands behind its closing notice.
+    const text = document.createElement('p');
+    document.body.append(text);
+    text.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    expect(state.focus.movedOnSince(start)).toBe(false);
+    vi.advanceTimersByTime(1);
+    state.to.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    expect(state.focus.movedOnSince(start)).toBe(true);
+    const later = Date.now();
+    vi.advanceTimersByTime(1);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab' }));
+    expect(state.focus.movedOnSince(later)).toBe(true);
   });
 });
 
