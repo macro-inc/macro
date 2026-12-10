@@ -56,7 +56,9 @@ use tracing::Instrument;
 use upstream_error::UpstreamError;
 
 /// Macro team members added to every new user's support channel.
-const MACRO_SUPPORT_EMAILS: [&str; 15] = [
+/// Includes an agent teammate (`agents.macro.invalid`) so it can follow
+/// those threads; existing channels are unchanged.
+const MACRO_SUPPORT_EMAILS: [&str; 16] = [
     "jacob@macro.com",
     "julia@macro.com",
     "teo@macro.com",
@@ -70,6 +72,7 @@ const MACRO_SUPPORT_EMAILS: [&str; 15] = [
     "peter@macro.com",
     "rahul@macro.com",
     "sean@macro.com",
+    "timmy-90eedb@agents.macro.invalid",
     "wolf@macro.com",
     "zhamilya@macro.com",
 ];

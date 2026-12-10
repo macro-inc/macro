@@ -26,7 +26,7 @@ use {
 /// `authentication_service`'s `create_user_webhook.rs`) has held. Each
 /// version kept the first three, so any channel created from one holds an
 /// address here.
-const SUPPORT_ROSTER: [&str; 15] = [
+const SUPPORT_ROSTER: [&str; 16] = [
     "jacob@macro.com",
     "julia@macro.com",
     "teo@macro.com",
@@ -40,6 +40,7 @@ const SUPPORT_ROSTER: [&str; 15] = [
     "peter@macro.com",
     "rahul@macro.com",
     "sean@macro.com",
+    "timmy-90eedb@agents.macro.invalid",
     "wolf@macro.com",
     "zhamilya@macro.com",
 ];
