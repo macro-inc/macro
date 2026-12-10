@@ -13,7 +13,14 @@ describe('connection sources', () => {
     expect(sourceName('nango')).toBe('Nango');
     expect(sourceName('pipedream')).toBe('Pipedream');
     expect(sourceName('composio')).toBe('Composio');
-    expect(sourceName('custom')).toBe('Custom');
+    expect(sourceName('custom', { app: 'Wiki', host: 'mcp.example.com' })).toBe(
+      'Custom'
+    );
+  });
+
+  it('name a catalog app reached at its own server Direct, never Custom', () => {
+    expect(sourceName('custom')).toBe('Direct');
+    expect(sourceName('custom', { app: 'Linear' })).toBe('Direct');
   });
 
   it('count only third-party services as third parties', () => {
@@ -51,7 +58,17 @@ describe('connection sources', () => {
       sourceNotice('nango', { app: 'Wiki' })?.title
     );
     expect(server?.body).toContain('mcp.example.com');
-    expect(sourceNotice('custom', { app: 'Stripe' })?.body).toContain('Stripe');
+    expect(server?.body).toContain('You added this server yourself');
+  });
+
+  it('never tell a user they added a catalog app reached at its own server', () => {
+    const vendor = sourceNotice('custom', { app: 'Linear' });
+    expect(vendor?.body).toContain('Linear');
+    expect(vendor?.body).not.toContain('yourself');
+    expect(vendor?.title).not.toBe(
+      sourceNotice('custom', { app: 'Wiki', host: 'mcp.example.com' })?.title
+    );
+    expect(sourceHint('custom', { app: 'Linear' })).not.toContain('yourself');
   });
 
   it('hint who serves Macro’s own, and the notice for the rest', () => {

@@ -22,17 +22,34 @@ export type SourceSubject = {
 
 /**
  * The provider as the page names it: "Macro", a third party by its name,
- * or "Custom" for a server the user added. An unknown
+ * "Custom" for a server the user added by URL (one with a `host`), or
+ * "Direct" for a catalog app reached at its own vendor's server. An unknown
  * value (a source newer than this build) is shown as the server spells it.
  */
-export function sourceName(source: ConnectionSource): string {
+export function sourceName(
+  source: ConnectionSource,
+  subject?: SourceSubject
+): string {
   return match(source)
     .with('macro', () => 'Macro')
     .with('nango', () => 'Nango')
     .with('pipedream', () => 'Pipedream')
     .with('composio', () => 'Composio')
-    .with('custom', () => t('settingsIntegrations.customSource'))
+    .with('custom', () =>
+      isAddedServer(subject)
+        ? t('settingsIntegrations.customSource')
+        : t('settingsIntegrations.directSource')
+    )
     .exhaustive((unknown) => String(unknown));
+}
+
+/**
+ * Whether a `custom` connection is a server the user added by URL. The
+ * server says `custom` for those and for vendors' own servers Macro signs in
+ * to; only a server added by URL has an address of its own.
+ */
+function isAddedServer(subject: SourceSubject | undefined): boolean {
+  return subject?.host !== undefined;
 }
 
 /**
@@ -52,20 +69,28 @@ export function isThirdParty(
 
 /**
  * What the page tells the user about who handles a connection: for a third
- * party, that it, not Macro, stores and handles it; for a custom server,
- * that the user added it themselves. Nothing for Macro's own.
+ * party, that it, not Macro, stores and handles it; for a server the user
+ * added by URL, that they added it themselves; for an app's own server, that
+ * the connection goes straight to it. Nothing for Macro's own.
  */
 export function sourceNotice(
   source: ConnectionSource,
   subject: SourceSubject
 ): { title: string; body: string } | undefined {
   if (source === 'custom') {
-    const party =
-      subject.host ??
-      t('settingsIntegrations.appOwnServer', { app: subject.app });
+    if (subject.host !== undefined) {
+      return {
+        title: t('settingsIntegrations.customTitle'),
+        body: t('settingsIntegrations.customBody', {
+          app: subject.app,
+          party: subject.host,
+        }),
+      };
+    }
+    const party = t('settingsIntegrations.appOwnServer', { app: subject.app });
     return {
-      title: t('settingsIntegrations.customTitle'),
-      body: t('settingsIntegrations.customBody', { app: subject.app, party }),
+      title: t('settingsIntegrations.directTitle'),
+      body: t('settingsIntegrations.directBody', { app: subject.app, party }),
     };
   }
   if (!isThirdParty(source)) return undefined;
@@ -89,7 +114,9 @@ export function sourceHint(
 ): string {
   const notice = sourceNotice(source, subject);
   if (notice) return `${notice.title}. ${notice.body}`;
-  return t('settingsIntegrations.servedBy', { source: sourceName(source) });
+  return t('settingsIntegrations.servedBy', {
+    source: sourceName(source, subject),
+  });
 }
 
 /** A plain pill naming a row's provider. Hover or focus says more. */
@@ -111,7 +138,7 @@ export function SourceBadge(props: {
             class="min-w-0 max-w-full truncate text-ink-muted"
             data-source={source()}
           >
-            {sourceName(source())}
+            {sourceName(source(), props.subject)}
           </Badge>
         </Tooltip>
       )}
