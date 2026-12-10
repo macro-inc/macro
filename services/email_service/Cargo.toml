@@ -51,7 +51,7 @@ path = "src/bin/find_used_sfs_ids/main.rs"
 
 [[bin]]
 name = "find_unused_sfs_ids"
-path = "src/bin/find_unused_sfs_ids/find_unused_sfs_ids.rs"
+path = "src/bin/find_unused_sfs_ids/main.rs"
 
 [[bin]]
 name = "cleanup_unused_sfs"
