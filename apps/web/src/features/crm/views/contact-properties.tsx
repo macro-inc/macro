@@ -175,6 +175,9 @@ export function ContactPhonesField(props: {
                   ? t('crm.phoneInvalid')
                   : editError(error)
               }
+              invalidValue={(error) =>
+                thrownResultErrorHasCode(error, 'BAD_REQUEST')
+              }
               save={async (phones) => {
                 await mutation.mutateAsync({ contactId, phones });
               }}

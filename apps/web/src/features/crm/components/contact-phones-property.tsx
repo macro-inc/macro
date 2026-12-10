@@ -66,10 +66,12 @@ export function ContactPhoneChip(props: { phone: CrmPhone }) {
   );
 }
 
+type PhoneSaveError = { message: string; invalid: boolean };
+
 function PhoneEditor(props: {
   value: string;
   saving: boolean;
-  error: string | undefined;
+  error: PhoneSaveError | undefined;
   clearError(): void;
   save(value: string): Promise<void>;
   onPickerContentRef(element: HTMLElement | undefined): void;
@@ -100,8 +102,9 @@ function PhoneEditor(props: {
   const error = () => {
     if (problem() === 'tooShort') return t('crm.phoneTooShort');
     if (problem() === 'invalid') return t('crm.phoneInvalid');
-    return props.error;
+    return props.error?.message;
   };
+  const invalid = () => problem() !== undefined || !!props.error?.invalid;
   const focusInput = () => {
     if (!isTouchDevice()) input()?.focus();
   };
@@ -173,7 +176,7 @@ function PhoneEditor(props: {
           size={isTouchDevice() ? 'lg' : 'md'}
           required
           aria-label={t('crm.phone')}
-          aria-invalid={!!error()}
+          aria-invalid={invalid()}
           aria-describedby={error() ? errorId : undefined}
           placeholder={phoneExample(country(), examples)}
           value={draft()}
@@ -249,10 +252,12 @@ export function ContactPhonesList(props: {
   phones: CrmPhone[];
   save(phones: string[]): Promise<void>;
   errorMessage(error: unknown): string;
+  /** Whether a refused save was about the number itself, which outlines it. */
+  invalidValue(error: unknown): boolean;
 }) {
   const [editing, setEditing] = createSignal<string | null>();
   const [saving, setSaving] = createSignal(false);
-  const [error, setError] = createSignal<string>();
+  const [error, setError] = createSignal<PhoneSaveError>();
   const [pickerContent, setPickerContent] = createSignal<HTMLElement>();
   let escapeHandler: (() => boolean) | undefined;
   let trigger: HTMLButtonElement | undefined;
@@ -280,7 +285,10 @@ export function ContactPhonesList(props: {
       setSaving(false);
       if (closesEditor) close();
     } catch (error) {
-      setError(props.errorMessage(error));
+      setError({
+        message: props.errorMessage(error),
+        invalid: props.invalidValue(error),
+      });
     } finally {
       setSaving(false);
     }
@@ -402,7 +410,7 @@ export function ContactPhonesList(props: {
                   original !== null &&
                   !props.phones.some((phone) => phone.phone === original)
                 ) {
-                  setError(t('crm.phoneChanged'));
+                  setError({ message: t('crm.phoneChanged'), invalid: false });
                   return;
                 }
                 const numbers = props.phones.map((phone) =>
@@ -416,9 +424,9 @@ export function ContactPhonesList(props: {
         </Show>
       </ValueEditor>
       <Show when={editing() === undefined && error()}>
-        {(message) => (
+        {(shown) => (
           <p role="alert" class="px-2 text-xs text-failure">
-            {message()}
+            {shown().message}
           </p>
         )}
       </Show>

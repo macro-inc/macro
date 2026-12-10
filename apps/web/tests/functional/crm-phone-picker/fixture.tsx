@@ -5,6 +5,7 @@ import {
 } from '@app/features/crm/components/contact-phones-property';
 import type { CrmPhone } from '@app/features/crm/core/contact';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
+import { ThrownResultError, thrownResultErrorHasCode } from '@core/util/result';
 import { createSignal, For } from 'solid-js';
 import { render } from 'solid-js/web';
 
@@ -20,6 +21,12 @@ function initialPhones(): CrmPhone[] {
   const params = new URLSearchParams(location.search);
   const raw = params.getAll('phone');
   return raw.map((phone) => ({ phone, formatted: formatReadable(phone) }));
+}
+
+/** `?refuse=<code>` makes every save fail with that error code, as the server would. */
+function refusal() {
+  const code = new URLSearchParams(location.search).get('refuse');
+  return code ? new ThrownResultError([{ code, message: code }]) : undefined;
 }
 
 function CrmPhonePickerFixture() {
@@ -45,9 +52,16 @@ function CrmPhonePickerFixture() {
           <ContactPhonesList
             phones={phones()}
             errorMessage={(error) =>
-              error instanceof Error ? error.message : 'Save failed'
+              thrownResultErrorHasCode(error, 'BAD_REQUEST')
+                ? 'Enter a valid phone number.'
+                : 'Could not save this change. Try again.'
+            }
+            invalidValue={(error) =>
+              thrownResultErrorHasCode(error, 'BAD_REQUEST')
             }
             save={async (next) => {
+              const refused = refusal();
+              if (refused) throw refused;
               setSavedLog((prev) => [...prev, next.join(',')]);
               setPhones(
                 next.map((phone) => ({

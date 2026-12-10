@@ -140,6 +140,28 @@ test.describe('CRM phone country picker (en-US default)', () => {
     await expect(page.getByTestId('saved-log')).toHaveText('');
   });
 
+  test('outlines the number only when a refused save says it is invalid, and keeps it', async ({
+    page,
+  }) => {
+    await stubNetwork(page);
+    for (const [code, message, invalid] of [
+      ['HTTP_ERROR', 'Could not save this change. Try again.', 'false'],
+      ['FORBIDDEN', 'Could not save this change. Try again.', 'false'],
+      ['BAD_REQUEST', 'Enter a valid phone number.', 'true'],
+    ] as const) {
+      await page.goto(`${fixture}?refuse=${code}`);
+      await page
+        .getByRole('button', { name: 'Add phone', exact: true })
+        .click();
+      const input = page.getByRole('textbox', { name: 'Phone' });
+      await input.pressSequentially('4155550199');
+      await input.press('Enter');
+      await expect(page.getByRole('alert')).toHaveText(message);
+      await expect(input).toHaveAttribute('aria-invalid', invalid);
+      await expect(input).toHaveValue('(415) 555-0199');
+    }
+  });
+
   test('restores the caret when editing in the middle of a formatted number', async ({
     page,
   }) => {
