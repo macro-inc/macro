@@ -335,9 +335,10 @@ export function RecordValueList<Kind extends string>(props: {
     if (next || isTouchDevice()) return;
     target()?.focus();
   };
-  // A removed value's row leaves as soon as the record updates, while its save
-  // still refreshes the record's lists. Focus moves to the add pill then,
-  // not when the save settles, and stays wherever the person has put it since.
+  // A removed value's row leaves as soon as the record updates, a moment before
+  // its save ends (longer when a conflicting edit makes it read the record
+  // again). Focus moves to the add pill then, not when the save settles, and
+  // stays wherever the person has put it since.
   const [removing, setRemoving] = createSignal<string>();
   let rowLeft = false;
   createEffect(() => {

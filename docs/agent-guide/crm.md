@@ -391,7 +391,8 @@ or focus is in it, and on touch they always show. Removing an address deletes
 nothing; the contact's Emails tab and the email attachments in Files then stop
 covering that address (threads linked via the Contacts property remain listed to
 viewers who can read them). Removing the primary promotes the oldest address left. Emails and
-Files cover every address of the contact.
+Files cover every address of the contact. The editor takes the next change as
+soon as the record shows the saved one; lists that show the contact catch up after.
 
 On touch, Escape in a dialog opened from **Show details** (the email or domain
 editor, the company dialog, **Email contribution settings**) closes only that

@@ -1,3 +1,4 @@
+import { fireAndForget } from '@core/util/fireAndForget';
 import { throwOnErr } from '@core/util/result';
 import { Telemetry } from '@macro-inc/observability';
 import { refreshActiveGraphqlSoupQueries } from '@queries/soup/graphql/active-queries';
@@ -77,7 +78,7 @@ export async function editContact(
           id: contact.id,
           hidden: contact.hidden,
         });
-        await span.span('crm.contact_edit.refresh', () =>
+        await span.span('crm.contact_edit.refresh', (trace) =>
           Promise.all([
             refreshActiveGraphqlSoupQueries({
               where: inputCanIncludeCrmContacts,
@@ -85,6 +86,7 @@ export async function editContact(
               // company edit can hand a contact's place to another with its
               // email, which the cache cannot vouch for.
               unmaintainedOnly: false,
+              trace,
             }),
             deps.client.invalidateQueries({ predicate: lists }),
             deps.client.invalidateQueries({
@@ -160,7 +162,9 @@ export async function editContact(
         cache.commit(contact, companyName)
       );
       if (!cache.isCurrent()) return contact;
-      await refresh(false);
+      // The record already shows the committed edit, so the person can make
+      // the next one while the lists that hold the contact read again.
+      fireAndForget(refresh(false), 'crm.contact_edit.refresh');
     } catch (error) {
       // The write has committed. A cache/network refresh failure is not a failed save.
       span.run(() => Telemetry.error(error));
