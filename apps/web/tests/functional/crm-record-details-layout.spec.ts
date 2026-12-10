@@ -48,3 +48,49 @@ for (const layout of ['mouse', 'touch'] as const) {
     });
   }
 }
+
+// 959px is a 1280px window's pane beside the default sidebar.
+for (const { record, details } of [
+  { record: 'company', details: 'Company details' },
+  { record: 'contact', details: 'Contact details' },
+] as const) {
+  for (const width of [900, 959]) {
+    test(`mouse layout opens the ${record}'s details beside a ${width}px pane, clear of the record`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 800 });
+      await page.goto(
+        `/tests/functional/crm-record-unavailable/index.html?record=${record}&phase=loaded&touch=0`
+      );
+      const card = page.getByRole('complementary', { name: 'Block details' });
+      await expect(card).toBeVisible();
+      await expect(page.locator('[data-side-panel-scrim]')).toHaveCount(0);
+
+      const cardBox = await card.boundingBox();
+      const recordBox = await page
+        .getByLabel(details, { exact: true })
+        .boundingBox();
+      expect(cardBox).not.toBeNull();
+      expect(recordBox).not.toBeNull();
+      if (!cardBox || !recordBox) return;
+      expect(recordBox.x + recordBox.width).toBeLessThanOrEqual(cardBox.x);
+    });
+  }
+}
+
+test('mouse layout closes the details under a 900px pane and reopens them at 900px', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 900, height: 800 });
+  await page.goto(
+    '/tests/functional/crm-record-unavailable/index.html?record=contact&phase=loaded&touch=0'
+  );
+  const card = page.getByRole('complementary', { name: 'Block details' });
+  await expect(card).toBeVisible();
+
+  await page.setViewportSize({ width: 899, height: 800 });
+  await expect(card).toHaveCount(0);
+
+  await page.setViewportSize({ width: 900, height: 800 });
+  await expect(card).toBeVisible();
+});

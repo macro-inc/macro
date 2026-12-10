@@ -63,7 +63,7 @@ const FLOATING_CLEARANCE_PX = FLOATING_WIDTH_PX + 2 * FLOATING_INSET_PX;
  * A floating panel opens beside the content, instead of covering it, once the
  * pane is at least this wide. Narrower panes keep the closed overlay.
  */
-const BESIDE_MIN_PX = 960;
+const BESIDE_MIN_PX = 900;
 
 /**
  * Wide-mode open state for a side panel.

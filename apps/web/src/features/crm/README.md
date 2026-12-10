@@ -167,7 +167,7 @@ island; Email and Task sit beside the name (`views/record-actions.tsx`), then
 Add to pipeline and Archive, and
 Recent emails, the newest five threads of the Emails list, sits above the
 discussion. `RecordLayout` opens the details panel beside the record in a pane
-960px or wider and leaves it closed elsewhere; a pane that narrows below 960px
+900px or wider and leaves it closed elsewhere; a pane that narrows below 900px
 closes it until it widens again. A visible record's Archive follows Add to
 pipeline beside Email and Task; an archived record has none there, only
 Restore beside its name. Archived identities group one Archived chip with a flat secondary Restore button;
