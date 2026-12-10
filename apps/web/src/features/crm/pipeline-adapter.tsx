@@ -23,7 +23,6 @@ import {
   createMemo,
   createSignal,
   type JSX,
-  onCleanup,
   onMount,
   Show,
   Suspense,
@@ -69,6 +68,10 @@ import {
 import { PipelineAddEntry } from './pipeline-add-entry';
 import { PipelineRecordMentionValue } from './pipeline-record-mention';
 import { usePipelineViewState } from './pipeline-view-state';
+import {
+  createPipelinePoll,
+  createPipelineWrites,
+} from './primitives/pipeline-poll';
 import { createPipelineApi } from './queries/pipeline-data';
 import {
   createPipelineViews,
@@ -141,7 +144,16 @@ function PipelineRecords(props: {
     event?: MouseEvent | KeyboardEvent
   ): void;
 }) {
-  const deps = { storage: storageServiceClient, client: useQueryClient() };
+  const writes = createPipelineWrites();
+  const deps = {
+    storage: {
+      ...storageServiceClient,
+      applyCrmPipelineOps: (
+        ...request: Parameters<typeof storageServiceClient.applyCrmPipelineOps>
+      ) => writes.track(storageServiceClient.applyCrmPipelineOps(...request)),
+    },
+    client: useQueryClient(),
+  };
   const openProjectMention = createDatabaseProjectNavigation();
   const tableQuery = usePipelineTableQuery(deps, props.pipeline);
   const views = createPipelineViews(deps, props.pipeline);
@@ -247,7 +259,7 @@ function PipelineRecords(props: {
             editColumns: canEdit(),
           }}
         >
-          <PipelineRefresh />
+          <PipelineRefresh writing={writes.writing} />
           <PipelineRowsPending />
           <DatabasePageRecords>
             <DatabaseRecords
@@ -495,13 +507,8 @@ function PipelineRowsPending() {
 }
 
 /** CRM owns the polling subscription; the shared source owns invalidation. */
-function PipelineRefresh() {
+function PipelineRefresh(props: { writing: () => boolean }) {
   const database = useDatabase();
-  onMount(() => {
-    const timer = setInterval(() => {
-      database.data.rows.refresh('refresh');
-    }, 5000);
-    onCleanup(() => clearInterval(timer));
-  });
+  onMount(() => createPipelinePoll(database.data.rows, props.writing));
   return null;
 }

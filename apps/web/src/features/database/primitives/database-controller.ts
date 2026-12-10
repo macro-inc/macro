@@ -1,4 +1,5 @@
 import type { DatabaseOp } from '@core/database-sql/generated/types';
+import { Telemetry } from '@macro-inc/observability';
 import { errAsync, ok, okAsync, ResultAsync } from 'neverthrow';
 import {
   type Accessor,
@@ -64,15 +65,18 @@ export function createDatabaseController(args: {
       columns,
       write: (mutation, baseVersion, createOptions) => {
         const waitingForColumn = creating.size > 0;
+        const save = Telemetry.captureContext();
         return ready()
           .mapErr((error) => ({ kind: 'ops' as const, error }))
           .andThen(() =>
-            data.rows.write(
-              mutation,
-              waitingForColumn
-                ? (data.table()?.version ?? baseVersion)
-                : baseVersion,
-              createOptions
+            save.run(() =>
+              data.rows.write(
+                mutation,
+                waitingForColumn
+                  ? (data.table()?.version ?? baseVersion)
+                  : baseVersion,
+                createOptions
+              )
             )
           );
       },

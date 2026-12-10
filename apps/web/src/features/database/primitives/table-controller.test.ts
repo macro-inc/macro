@@ -1,3 +1,7 @@
+import {
+  hasAutomaticReloadHolds,
+  resetReloadForNewerBuildForTests,
+} from '@core/util/reloadForNewerBuild';
 import type { DatabaseOpsError } from '@service-storage/databases';
 import {
   err,
@@ -8,7 +12,7 @@ import {
   ResultAsync,
 } from 'neverthrow';
 import { createEffect, createRoot, createSignal } from 'solid-js';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type {
   DatabaseRowsSnapshot,
   DatabaseRowsSource,
@@ -514,5 +518,38 @@ it('clears cells optimistically as one write and restores them after a refused b
     title: 'Plan launch',
   });
   expect(source.write).toHaveBeenCalledTimes(1);
+  dispose();
+});
+
+afterEach(() => resetReloadForNewerBuildForTests());
+
+/** Whether the page would ask before a reload or close. */
+function unloadAsks() {
+  const unload = new Event('beforeunload', { cancelable: true });
+  window.dispatchEvent(unload);
+  return unload.defaultPrevented;
+}
+
+it('keeps the page from reloading until an edit is written, queued or sent, and from reloading by itself while a failed one shows', async () => {
+  const { controller, source, dispose } = setup();
+  const first = deferred<WriteOutcome>();
+  const second = deferred<WriteOutcome>();
+  vi.mocked(source.write)
+    .mockReturnValueOnce(new ResultAsync(first.promise))
+    .mockReturnValueOnce(new ResultAsync(second.promise));
+  const sent = controller.save(move);
+  const queued = controller.save({ ...move, columnId: 'title', value: 'Ship' });
+  expect(hasAutomaticReloadHolds()).toBe(true);
+  expect(unloadAsks()).toBe(true);
+  first.resolve(ok({ insertedRowIds: [], version: 2 }));
+  await sent;
+  expect(hasAutomaticReloadHolds()).toBe(true);
+  expect(unloadAsks()).toBe(true);
+  second.resolve(err(offline));
+  expect((await queued).isErr()).toBe(true);
+  expect(hasAutomaticReloadHolds()).toBe(true);
+  expect(unloadAsks()).toBe(false);
+  controller.dismissFailure();
+  expect(hasAutomaticReloadHolds()).toBe(false);
   dispose();
 });

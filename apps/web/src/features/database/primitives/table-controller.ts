@@ -1,3 +1,7 @@
+import {
+  createAutomaticReloadHold,
+  holdAutomaticReload,
+} from '@core/util/reloadForNewerBuild';
 import { Telemetry } from '@macro-inc/observability';
 import type { DatabaseOpsError } from '@service-storage/databases';
 import { err, ok, type Result } from 'neverthrow';
@@ -67,6 +71,26 @@ const GROUP_UNMOUNTED: DatabaseOpsError = {
   refusal: null,
 };
 
+/**
+ * Until an edit is written, the page does not reload by itself into a newer
+ * build, and a reload or close asks first. The release can run twice.
+ */
+function holdPageForEdit() {
+  const releaseReload = holdAutomaticReload();
+  const warn = (event: BeforeUnloadEvent) => {
+    event.preventDefault();
+    event.returnValue = '';
+  };
+  window.addEventListener('beforeunload', warn);
+  let held = true;
+  return () => {
+    if (!held) return;
+    held = false;
+    releaseReload();
+    window.removeEventListener('beforeunload', warn);
+  };
+}
+
 /** The same edit: one object, or a later value for the same cell. */
 function sameEdit(left: DatabaseRowMutation, right: DatabaseRowMutation) {
   return (
@@ -90,6 +114,7 @@ export function createTableController(
   );
   const [pending, setPending] = createSignal<PendingWrite[]>([]);
   const [failures, setFailures] = createSignal<FailedWrite[]>([]);
+  createAutomaticReloadHold(() => failures().length > 0);
   const [committed, setCommitted] = createSignal<
     {
       version: number | undefined;
@@ -133,7 +158,9 @@ export function createTableController(
     span.event('queued');
     let result: DatabaseSave;
     let didWrite = false;
+    let releasePage = () => {};
     try {
+      releasePage = holdPageForEdit();
       result = await span.run(() =>
         writes.run(TABLE_WRITES, async (): Promise<DatabaseSave> => {
           span.setAttr('database.queue_ms', performance.now() - queued);
@@ -202,6 +229,7 @@ export function createTableController(
             return err(failure);
           }
           didWrite = true;
+          releasePage();
           span.event('committed');
           const saved = written.value;
           batch(() => {
@@ -243,6 +271,7 @@ export function createTableController(
       span.setAttr('database.outcome', 'error');
       throw error;
     } finally {
+      releasePage();
       setPending((writes) => writes.filter((write) => write.id !== id));
       span.end();
     }

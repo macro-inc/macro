@@ -166,7 +166,8 @@ export function createDatabaseApiSource(args: {
             }
           : undefined,
       loading: () => table.isPending || rows.isPending,
-      refreshing: () => table.isRefetching || rows.isRefetching,
+      refreshing: () =>
+        table.isRefetching || rows.isRefetching || held.isFetching,
       error: () =>
         table.isError ||
         rows.isError ||

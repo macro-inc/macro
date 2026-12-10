@@ -1,4 +1,5 @@
 import { analytics } from '@app/lib/analytics';
+import { fireAndForget } from '@core/util/fireAndForget';
 import type { StorageRowsQuery } from '@service-storage/generated/schemas/storageRowsQuery';
 import type { TableDetail } from '@service-storage/generated/schemas/tableDetail';
 import { cleanup, render, waitFor } from '@solidjs/testing-library';
@@ -7,12 +8,22 @@ import {
   QueryClientProvider,
   QueryObserver,
 } from '@tanstack/solid-query';
-import { errAsync, okAsync } from 'neverthrow';
-import { createRenderEffect, createSignal, Suspense } from 'solid-js';
+import { errAsync, ok, okAsync, ResultAsync } from 'neverthrow';
+import {
+  createRenderEffect,
+  createRoot,
+  createSignal,
+  Suspense,
+} from 'solid-js';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { DatabaseViewState } from '../../database/core/view-state';
+import { createTableController } from '../../database/primitives/table-controller';
 import { createDatabaseApiSource } from '../../database/queries/api-source';
 import type { Pipeline } from '../core/pipeline';
+import {
+  createPipelinePoll,
+  createPipelineWrites,
+} from '../primitives/pipeline-poll';
 import { crmKeys } from './keys';
 import {
   createPipelineApi,
@@ -578,4 +589,132 @@ it('refreshes the view settings schema after adding or deleting a column, but no
   } finally {
     unsubscribe();
   }
+});
+
+/** Holds every rows read until the test answers it. */
+function holdReads(host: ReturnType<typeof setup>) {
+  const held: { retained: boolean; answer: (ids: string[]) => void }[] = [];
+  let started = 0;
+  host.storage.queryCrmPipelineRows.mockImplementation(
+    (_id: string, { rowIds }: StorageRowsQuery) =>
+      new Promise((resolve) => {
+        started++;
+        held.push({
+          retained: rowIds !== undefined,
+          answer: (ids) => resolve(rowsPage(ids, null)),
+        });
+      })
+  );
+  const answer = (
+    which: (read: { retained: boolean }) => boolean,
+    ids = ['1', '2']
+  ) => {
+    for (const read of held.filter(which)) {
+      held.splice(held.indexOf(read), 1);
+      read.answer(ids);
+    }
+  };
+  return {
+    started: () => started,
+    answerAll: () => answer(() => true),
+    answerListed: (ids: string[]) => answer((read) => !read.retained, ids),
+  };
+}
+
+/** Polls the host's rows on demand rather than on a timer. */
+function poll(host: ReturnType<typeof setup>, writing = () => false) {
+  let tick!: () => void;
+  const dispose = createRoot((dispose) => {
+    createPipelinePoll(host.data().rows, writing, (next) => {
+      tick = next;
+      return () => {};
+    });
+    return dispose;
+  });
+  return { tick: () => tick(), dispose };
+}
+
+it("starts no read while a save's own read of the rows is out", async () => {
+  const host = setup();
+  await waitFor(() =>
+    expect(host.data().rows.snapshot()?.rows).toHaveLength(2)
+  );
+  const reads = holdReads(host);
+  const before = host.storage.queryCrmPipelineRows.mock.calls.length;
+  const polling = poll(host);
+  const { controller, dispose } = createRoot((dispose) => ({
+    controller: createTableController(host.data().rows),
+    dispose,
+  }));
+  const saved = controller.save({
+    kind: 'cell',
+    rowId: 'row1',
+    columnId: 'company',
+    value: 'company9',
+  });
+  await waitFor(() => expect(host.data().rows.refreshing()).toBe(true));
+  polling.tick();
+  polling.tick();
+  await waitFor(() => {
+    reads.answerAll();
+    expect(host.data().rows.refreshing()).toBe(false);
+  });
+  expect((await saved).isOk()).toBe(true);
+  expect(controller.refreshWarning()).toBe(false);
+  expect(host.storage.queryCrmPipelineRows).toHaveBeenCalledTimes(before + 1);
+  dispose();
+  polling.dispose();
+});
+
+it("polls again only once the pipeline's writes are answered", async () => {
+  const host = setup();
+  await waitFor(() =>
+    expect(host.data().rows.snapshot()?.rows).toHaveLength(2)
+  );
+  const reads = holdReads(host);
+  const writes = createPipelineWrites();
+  const polling = poll(host, writes.writing);
+  let answer!: () => void;
+  const write = writes.track(
+    new ResultAsync(
+      new Promise<ReturnType<typeof ok<undefined>>>((resolve) => {
+        answer = () => resolve(ok(undefined));
+      })
+    )
+  );
+  polling.tick();
+  expect(reads.started()).toBe(0);
+  answer();
+  await write;
+  polling.tick();
+  await waitFor(() => expect(reads.started()).toBe(1));
+  reads.answerAll();
+  polling.dispose();
+});
+
+it('starts no read while the read of an edited row is out', async () => {
+  const host = setup();
+  await waitFor(() =>
+    expect(host.data().rows.snapshot()?.rows).toHaveLength(2)
+  );
+  host.data().rows.retain(() => ['row1']);
+  await waitFor(() =>
+    expect(host.data().rows.snapshot()?.retained).toHaveLength(2)
+  );
+  const reads = holdReads(host);
+  const polling = poll(host);
+  fireAndForget(host.data().rows.refresh('after-write'), 'crm');
+  await waitFor(() => expect(reads.started()).toBe(2));
+  reads.answerListed(['1']);
+  await waitFor(() =>
+    expect(host.data().rows.snapshot()?.rows).toHaveLength(1)
+  );
+  polling.tick();
+  expect(reads.started()).toBe(2);
+  reads.answerAll();
+  await waitFor(() => expect(host.data().rows.refreshing()).toBe(false));
+  polling.tick();
+  await waitFor(() => expect(reads.started()).toBeGreaterThan(2));
+  reads.answerAll();
+  polling.dispose();
 });

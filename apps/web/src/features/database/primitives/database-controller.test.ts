@@ -1,13 +1,39 @@
+import { Telemetry } from '@macro-inc/observability';
+import { StackContextManager } from '@macro-inc/observability/web';
+import { context, trace } from '@opentelemetry/api';
+import {
+  BasicTracerProvider,
+  InMemorySpanExporter,
+  SimpleSpanProcessor,
+} from '@opentelemetry/sdk-trace-base';
 import { err, errAsync, ok, okAsync, ResultAsync } from 'neverthrow';
 import { createRoot, createSignal } from 'solid-js';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { DatabaseRowsSource } from '../context/table-source';
 import type { DatabaseApi, DatabaseCapabilities } from '../core/api';
 import type { DatabaseViewColumn } from '../core/database-view';
 import { createDatabaseController } from './database-controller';
 
+context.setGlobalContextManager(new StackContextManager().enable());
+const exporter = new InMemorySpanExporter();
+trace.setGlobalTracerProvider(
+  new BasicTracerProvider({
+    spanProcessors: [new SimpleSpanProcessor(exporter)],
+  })
+);
+beforeAll(() =>
+  Telemetry.init({
+    serviceName: 'test',
+    environment: 'test',
+    enabled: async () => true,
+  })
+);
+
 const disposers: (() => void)[] = [];
-afterEach(() => disposers.splice(0).forEach((dispose) => dispose()));
+afterEach(() => {
+  disposers.splice(0).forEach((dispose) => dispose());
+  exporter.reset();
+});
 
 function fixture(
   capabilities: DatabaseCapabilities = {
@@ -71,6 +97,30 @@ function fixture(
 }
 
 describe('shared database controller', () => {
+  it('sends a row write in the trace of the save that made it', async () => {
+    const { controller, rows } = fixture();
+    vi.mocked(rows.write).mockImplementationOnce(() => {
+      Telemetry.span('write.request', { kind: 'client' }).end();
+      return okAsync({ insertedRowIds: [], version: 8 });
+    });
+    const save = Telemetry.span('database.rows.save');
+    const written = save.run(() =>
+      controller.data.rows.write(
+        { kind: 'cell', rowId: 'row', columnId: 'status', value: 'Lead' },
+        7,
+        false
+      )
+    );
+    expect((await written).isOk()).toBe(true);
+    save.end();
+    const spans = new Map(
+      exporter.getFinishedSpans().map((span) => [span.name, span])
+    );
+    const saveId = spans.get('database.rows.save')?.spanContext().spanId;
+    expect(saveId).toBeDefined();
+    expect(spans.get('write.request')?.parentSpanContext?.spanId).toBe(saveId);
+  });
+
   it('keeps a committed column creation successful when refreshing fails', async () => {
     const { controller, applyOps, refresh } = fixture();
     const result = await controller.schemaEditing()!.createDefaultColumn();

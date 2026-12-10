@@ -901,8 +901,11 @@ values; **Duplicate** copies a row into a new entry referencing the same company
 can be renamed but cannot be removed or changed to another type. Stage, Owner,
 and Revenue are pipeline fields; companies have none of their own. Use **Add column** or a column header's menu to customize
 columns. A new pipeline's Stage options copy the team's default stages for new pipelines. Open
-pipelines refresh other editors' changes periodically; a local edit refreshes
-immediately after saving. A new sort or filter keeps the current rows and scroll
+pipelines refresh other editors' changes periodically, skipping a turn while a
+read or a write is still out; a local edit refreshes immediately after saving.
+While an edit is saving, the page does not reload itself into a newer build and
+a reload or close asks first; it also does not reload itself while a failed
+edit's notice shows. A new sort or filter keeps the current rows and scroll
 position on screen until its rows arrive; verify on a table scrolled right.
 Every pipeline that tracks a company or contact also has **Outcome**: **Open**, **Won**, **Lost**, or **Declined**
 (a deal the team turned down: closed, but not lost), independent of Stage. Edit it from the table, a board card, a record's Pipelines card, or
