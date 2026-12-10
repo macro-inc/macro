@@ -104,6 +104,9 @@ const DEFAULT_DOCUMENT_BUCKETS: EntityBucket[] = [
   'form',
   'initiative',
 ];
+// Sources a menu lists only when its `sources` name them. A database row is
+// still mentionable anywhere by pasting its link; only database cells list rows.
+const OPT_IN_SOURCES: ReadonlySet<MentionBucketId> = new Set(['databaseRows']);
 
 type MentionsMenuProps = {
   menu: MenuOperations;
@@ -130,7 +133,7 @@ type MentionsMenuProps = {
   sourceDocumentId?: string;
   /** whether to show open tabs as a bucket in the menu */
   showOpenTabs?: boolean;
-  /** restrict which mention source buckets to show (e.g. ['users'] for user-only mentions) */
+  /** restrict which mention source buckets to show (e.g. ['users'] for user-only mentions); database rows show only when listed here */
   sources?: MentionBucketId[];
   /** Restrict the document bucket at the query source (e.g. task-only reference fields). */
   documentBuckets?: EntityBucket[];
@@ -258,7 +261,9 @@ function MentionsMenuInner(props: MentionsMenuProps) {
       enabled: () => props.menu.isOpen() && companiesEnabled(),
     });
   const sourceEnabled = (source: MentionBucketId) =>
-    !props.sources || props.sources.includes(source);
+    props.sources
+      ? props.sources.includes(source)
+      : !OPT_IN_SOURCES.has(source);
   const contactSearchDisabled = useFeatureFlag(disableCrmContactSearch);
   const contactsEnabled = () =>
     props.includeContacts !== false &&

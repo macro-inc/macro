@@ -33,6 +33,9 @@ const mocks = vi.hoisted(() => ({
   calendarEvents:
     [] as import('../../../utils/mentionsUtils').CalendarEventMentionItem[],
   pipelines: [] as import('../../../utils/mentionsUtils').PipelineMentionItem[],
+  databaseRows:
+    [] as import('../../../utils/mentionsUtils').DatabaseRowMentionItem[],
+  databaseRowSearchEnabled: undefined as (() => boolean) | undefined,
 }));
 
 vi.mock('@app/features/crm/record-adapter', () => ({
@@ -213,6 +216,17 @@ vi.mock('./hooks/useBookingLinkMention', () => ({
 vi.mock('./hooks/useCalendarEventMention', () => ({
   useCalendarEventMention: () => ({ events: () => mocks.calendarEvents }),
 }));
+vi.mock('./hooks/useDatabaseRowMention', () => ({
+  useDatabaseRowMention: (options: { enabled: () => boolean }) => {
+    mocks.databaseRowSearchEnabled = options.enabled;
+    return {
+      rows: () => (options.enabled() ? mocks.databaseRows : []),
+      isLoading: () => false,
+      error: () => undefined,
+      retry: () => {},
+    };
+  },
+}));
 vi.mock('@core/component/EntityIcon', () => ({ EntityIcon: () => null }));
 vi.mock('@core/component/UserIcon', () => ({ UserIcon: () => null }));
 vi.mock('@ui', () => ({
@@ -264,6 +278,8 @@ afterEach(() => {
   mocks.loadMoreContacts.mockImplementation(async () => {});
   mocks.calendarEvents = [];
   mocks.pipelines = [];
+  mocks.databaseRows = [];
+  mocks.databaseRowSearchEnabled = undefined;
   cleanup();
   vi.useRealTimers();
   vi.restoreAllMocks();
@@ -718,6 +734,46 @@ it('offers calendar events and picks one', () => {
   fireEvent.click(screen.getByText('Planning'));
   expect(onPick).toHaveBeenCalledWith(mocks.calendarEvents[0]);
 });
+
+it.each([
+  { sources: undefined, listed: false },
+  { sources: ['users', 'databaseRows'] as MentionBucketId[], listed: true },
+])(
+  'lists database rows only where the menu asks for them (sources $sources)',
+  ({ sources, listed }) => {
+    Element.prototype.scrollIntoView = vi.fn();
+    mockNoEmails();
+    mocks.databaseRows = [
+      {
+        kind: 'databaseRow',
+        id: 'row-1',
+        data: {
+          id: 'row-1',
+          tableId: 'table-1',
+          databaseId: 'database-1',
+          title: 'Quarterly plan',
+          tableName: 'Table',
+          databaseName: 'Plans',
+          updatedAt: '2026-12-10T00:00:00Z',
+        },
+      },
+    ];
+    const menu = createMenuOperations();
+    menu.openMenu();
+    render(() => (
+      <MentionsMenu
+        menu={menu}
+        users={() => []}
+        sources={sources}
+        anchor={document.createElement('div')}
+        onPick={vi.fn()}
+      />
+    ));
+    expect(mocks.databaseRowSearchEnabled?.()).toBe(listed);
+    expect(screen.queryByText('Database rows') !== null).toBe(listed);
+    expect(screen.queryByText('Quarterly plan') !== null).toBe(listed);
+  }
+);
 
 it('opens cell pickers without replaying the menu entrance animation', () => {
   const menu = createMenuOperations();
