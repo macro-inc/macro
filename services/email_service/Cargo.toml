@@ -27,7 +27,7 @@ path = "src/bin/backfill_signal_flags/backfill_signal_flags.rs"
 
 [[bin]]
 name = "backfill_outlook_snippets"
-path = "src/bin/backfill_outlook_snippets/backfill_outlook_snippets.rs"
+path = "src/bin/backfill_outlook_snippets/main.rs"
 
 [[bin]]
 name = "reimport_outlook_folders"
