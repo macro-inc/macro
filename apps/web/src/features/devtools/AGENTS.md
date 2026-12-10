@@ -2,8 +2,8 @@
 
 ## What it is
 
-Devtools for Macro staff: a floating window whose tabs show what the app's
-sources report. The core that app code reports to is `src/lib/devtools/`.
+Devtools for Macro staff: a window, or a sheet on touch devices for tabs with
+`phone: true`, that shows what sources report. Core: `src/lib/devtools/`.
 
 ## Scope
 

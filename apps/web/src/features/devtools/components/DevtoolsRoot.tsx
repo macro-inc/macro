@@ -18,7 +18,8 @@ import {
   devtoolsWindow,
   setDevtoolsWindow,
 } from '../primitives/shell';
-import { DevtoolsPanel } from './DevtoolsPanel';
+import { DEFINED_TABS, DevtoolsPanel } from './DevtoolsPanel';
+import { DevtoolsSheet } from './DevtoolsSheet';
 import { FloatingWindow } from './FloatingWindow';
 
 /**
@@ -35,7 +36,7 @@ const INSTALLERS = Object.values(
 /**
  * Devtools in the app: turns recording on for a user the gate allows, loads
  * the installers, lets devtools windows read this tab, and shows the window
- * when it is open.
+ * when it is open. A touch device gets the sheet in its place.
  */
 export default function DevtoolsRoot() {
   const gate = useDevtoolsGate();
@@ -102,18 +103,30 @@ export default function DevtoolsRoot() {
   );
 
   return (
-    <Show
-      when={allowed() && installed() && devtoolsWindow.open && !isTouchDevice()}
-    >
+    <Show when={allowed() && installed()}>
       <DevtoolsShellContext.Provider value={shell}>
-        <FloatingWindow
-          title="Devtools"
-          state={devtoolsWindow}
-          onChange={setDevtoolsWindow}
-          onClose={() => setDevtoolsWindow('open', false)}
+        <Show
+          when={isTouchDevice()}
+          fallback={
+            <Show when={devtoolsWindow.open}>
+              <FloatingWindow
+                title="Devtools"
+                state={devtoolsWindow}
+                onChange={setDevtoolsWindow}
+                onClose={() => setDevtoolsWindow('open', false)}
+              >
+                <DevtoolsPanel />
+              </FloatingWindow>
+            </Show>
+          }
         >
-          <DevtoolsPanel />
-        </FloatingWindow>
+          {/* Stays mounted while closed, so the sheet can slide out. */}
+          <DevtoolsSheet
+            tabs={DEFINED_TABS}
+            open={devtoolsWindow.open}
+            onClose={() => setDevtoolsWindow('open', false)}
+          />
+        </Show>
       </DevtoolsShellContext.Provider>
     </Show>
   );

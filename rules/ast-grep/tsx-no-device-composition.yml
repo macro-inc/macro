@@ -70,7 +70,7 @@ ignores:
   - apps/web/src/features/crm/add-to-pipeline.tsx
   - apps/web/src/features/crm/mailbox-removal-settings.tsx
   - apps/web/src/features/crm/pipeline-add-entry.tsx
-  # Devtools: a floating window on desktop, nothing on touch.
+  # Devtools: a floating window on desktop, a sheet on touch.
   - apps/web/src/features/devtools/components/DevtoolsRoot.tsx
   - apps/web/src/features/drive-view/drive-redesign-entry.tsx
   - apps/web/src/features/email-view/components/EmailComposeRouteView.tsx

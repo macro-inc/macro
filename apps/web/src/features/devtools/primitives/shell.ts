@@ -51,6 +51,14 @@ export const [devtoolsWindow, setDevtoolsWindow] = makePersistedState(
   }
 );
 
+/**
+ * Opens devtools from an entry point: the window on desktop, out of its pill
+ * if it was minimized, or the sheet on a touch device.
+ */
+export function openDevtools() {
+  setDevtoolsWindow({ open: true, minimized: false });
+}
+
 /** Which client the tabs read, and how a tab opens another one. */
 export type DevtoolsShell = {
   client: Accessor<DevtoolsClient>;

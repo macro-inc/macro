@@ -22,6 +22,7 @@ import { useHandleFileUpload } from '@app/util/handleFileUpload';
 import { useLogout } from '@core/auth/logout';
 import { toast } from '@core/component/Toast/Toast';
 import { LOCAL_ONLY } from '@core/constant/featureFlags';
+import { IS_MAC } from '@core/constant/isMac';
 import {
   type SettingsTab,
   useSettingsState,
@@ -31,7 +32,6 @@ import { registerHotkey } from '@core/hotkey/hotkeys';
 import { activeScope, setActiveScope } from '@core/hotkey/state';
 import { TOKENS } from '@core/hotkey/tokens';
 import type { ValidHotkey } from '@core/hotkey/types';
-import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { fireAndForget } from '@core/util/fireAndForget';
 import {
   handleFolderSelect,
@@ -646,11 +646,13 @@ export default function GlobalShortcuts() {
   }
 
   registerHotkey({
+    // The Control key and backtick on every platform: off macOS the hotkey
+    // system calls the Control key `cmd`.
+    hotkey: IS_MAC ? 'ctrl+`' : 'cmd+`',
     scopeId: 'global',
     description: 'Toggle devtools',
     tags: ['debug', 'dev'],
-    // The window does not show on touch devices.
-    condition: () => devtoolsAllowed() && !isTouchDevice(),
+    condition: devtoolsAllowed,
     keyDownHandler: () => {
       setDevtoolsWindow('open', (open) => !open);
       return true;

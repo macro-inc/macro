@@ -136,6 +136,8 @@ vi.mock('@channel/Input', async () => ({
 vi.mock('@core/context/user', () => ({
   useUserId: () => () => mocks.userId(),
   useHasPermission: () => () => false,
+  // The settings tab gate asks devtools, which reads the sign-in state.
+  useUserContext: () => ({ isAuthenticated: () => true }),
 }));
 vi.mock('@queries/connectors', () => ({
   useConnectors: () => ({

@@ -1483,6 +1483,35 @@ The Macro link survives a failed reconnect, but replacing the FusionAuth grant
 is not atomic. A crash or failed restoration may leave it missing; retry OAuth
 to recreate it after the provider recovers.
 
+### Devtools
+
+Devtools is for Macro staff. It shows feature flags, logs, and what the app
+reports while it runs. Open it in one of three ways:
+
+- **Settings → Debug → Open devtools**. Settings closes and devtools opens.
+- The **Toggle devtools** command in the command menu.
+- `Ctrl` + `` ` `` on desktop (the Control key on macOS too). Press it again
+  to close. Touch devices run no app hotkeys.
+
+On desktop it is a floating window. Drag its header to move it, drag an edge
+or a corner to resize it, and minimize it to a pill. It keeps its place and
+size across reloads. Each source the app registers gets a tab; a source with
+no tab of its own shows its snapshot as JSON.
+
+On a phone or tablet it is a full-screen sheet with the tabs that work at
+phone width: Flags, Logs and Native. Close it with its X button or swipe it
+down from the handle.
+
+The Debug page, the row, the command and the hotkey exist only for a user
+that devtools allows:
+
+- In production the PostHog flag `enable-devtools` must be on, and the user
+  needs the admin panel permission.
+- A dev build allows every user. So does a preview build with
+  `VITE_ENABLE_DEVTOOLS=true`.
+- `VITE_ENABLE_DEVTOOLS=false` turns devtools off for everyone. The Debug page
+  then shows only to users with the admin panel permission, without the row.
+
 ## Bots
 
 Open **Developer → Bots** to create an account for a program. The page explains

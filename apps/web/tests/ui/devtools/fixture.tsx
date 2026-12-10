@@ -3,7 +3,11 @@ import '../../../src/index.css';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { Show } from 'solid-js';
 import { render } from 'solid-js/web';
-import { DevtoolsPanel } from '../../../src/features/devtools/components/DevtoolsPanel';
+import {
+  DEFINED_TABS,
+  DevtoolsPanel,
+} from '../../../src/features/devtools/components/DevtoolsPanel';
+import { DevtoolsSheet } from '../../../src/features/devtools/components/DevtoolsSheet';
 import { FloatingWindow } from '../../../src/features/devtools/components/FloatingWindow';
 import {
   createDevtoolsShell,
@@ -15,10 +19,12 @@ import { macroLightTheme } from '../../../src/features/theme/themes/macro-light'
 import { themeCssVars } from '../../../src/features/theme/utils/themeCssVars';
 import type { DevtoolsEvent } from '../../../src/lib/devtools';
 import { createFakeClient, type DevtoolsFixture } from './fake-client';
+import { SHEET_SPEC_TABS } from './sheet/tabs';
 
 /**
- * The devtools window and panel as the app mounts them, over a fake client
- * built from every `<id>/fixture.ts`. No gate, backend or sign-in.
+ * The devtools window and panel as the app mounts them, or the sheet on a
+ * touch device, over a fake client built from every `<id>/fixture.ts`. No
+ * gate, backend or sign-in.
  */
 const FIXTURES = Object.values(
   import.meta.glob<{ default: DevtoolsFixture }>('./*/fixture.ts', {
@@ -65,18 +71,29 @@ const root = document.getElementById('root');
 if (root)
   render(
     () => (
-      <Show when={devtoolsWindow.open}>
-        <DevtoolsShellContext.Provider value={shell}>
-          <FloatingWindow
-            title="Devtools"
-            state={devtoolsWindow}
-            onChange={setDevtoolsWindow}
+      <DevtoolsShellContext.Provider value={shell}>
+        <Show
+          when={isTouchDevice()}
+          fallback={
+            <Show when={devtoolsWindow.open}>
+              <FloatingWindow
+                title="Devtools"
+                state={devtoolsWindow}
+                onChange={setDevtoolsWindow}
+                onClose={() => setDevtoolsWindow('open', false)}
+              >
+                <DevtoolsPanel />
+              </FloatingWindow>
+            </Show>
+          }
+        >
+          <DevtoolsSheet
+            tabs={[...DEFINED_TABS, ...SHEET_SPEC_TABS]}
+            open={devtoolsWindow.open}
             onClose={() => setDevtoolsWindow('open', false)}
-          >
-            <DevtoolsPanel />
-          </FloatingWindow>
-        </DevtoolsShellContext.Provider>
-      </Show>
+          />
+        </Show>
+      </DevtoolsShellContext.Provider>
     ),
     root
   );

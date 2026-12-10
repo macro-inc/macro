@@ -3,24 +3,23 @@ import { devtoolsTabId } from '@app/lib/devtools/remote/bridge';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { isTauri } from '@core/util/platform';
 import ArrowSquareOutIcon from '@icon/system/regular/arrow-square-out.svg';
-import { Telemetry } from '@macro-inc/observability';
-import { Button, Skeleton, TabSelector } from '@ui';
+import { Button, TabSelector } from '@ui';
 import {
   createEffect,
   createMemo,
   createSignal,
-  ErrorBoundary,
   For,
   on,
   Show,
-  Suspense,
 } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
 import type { DevtoolsTab } from '../core/tab';
 import { setDevtoolsWindow, useDevtoolsShell } from '../primitives/shell';
+import { DevtoolsTabBody } from './DevtoolsTabBody';
 import { GenericTab } from './GenericTab';
 
-const DEFINED_TABS = Object.values(
+/** Every `tabs/<id>/definition.ts`, lowest `order` first. */
+export const DEFINED_TABS = Object.values(
   import.meta.glob<{ default: DevtoolsTab }>('../tabs/*/definition.ts', {
     eager: true,
   })
@@ -158,32 +157,7 @@ export function DevtoolsPanel() {
                 value={tab.id}
                 class="flex min-h-0 flex-1 flex-col"
               >
-                {/* A tab that throws must not take the app down with it. */}
-                <ErrorBoundary
-                  fallback={(error) => {
-                    Telemetry.error(error, { surface: 'devtools' });
-                    return (
-                      <p class="p-3 text-sm text-ink-muted">
-                        This tab failed. The error was reported.
-                      </p>
-                    );
-                  }}
-                >
-                  <Suspense
-                    fallback={
-                      <Skeleton.Root label={`Loading ${tab.title}`}>
-                        <Skeleton.Text lines={4} class="p-3" />
-                      </Skeleton.Root>
-                    }
-                  >
-                    {/* Keyed, so a tab starts again on a new client. */}
-                    <Show when={shell.client()} keyed>
-                      {(client) => (
-                        <Dynamic component={tab.component} client={client} />
-                      )}
-                    </Show>
-                  </Suspense>
-                </ErrorBoundary>
+                <DevtoolsTabBody tab={tab} />
               </TabSelector.Panel>
             )}
           </For>

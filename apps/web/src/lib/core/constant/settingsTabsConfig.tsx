@@ -1,3 +1,4 @@
+import { useDevtoolsAllowed } from '@app/features/devtools/primitives/allowed';
 import { t } from '@app/lib/i18n';
 import settingsNavMessages from '@app/lib/i18n/locales/en/settings-nav';
 import BellIcon from '@icon/system/regular/bell-simple.svg';
@@ -429,6 +430,7 @@ export const settingsSlugToTab = (
  */
 export const useSettingsTabAvailable = () => {
   const hasAdminPanel = useHasPermission(PERMISSION_IDS.WRITE_ADMIN_PANEL);
+  const devtoolsAllowed = useDevtoolsAllowed();
 
   return (tab: SettingsTab): boolean => {
     switch (tab) {
@@ -481,8 +483,9 @@ export const useSettingsTabAvailable = () => {
         return true;
       case 'Mobile':
         return isNativeMobilePlatform() && DEV_MODE_ENV;
+      // The Debug page is where devtools opens from.
       case 'Admin':
-        return hasAdminPanel();
+        return hasAdminPanel() || devtoolsAllowed();
       default:
         return false;
     }
