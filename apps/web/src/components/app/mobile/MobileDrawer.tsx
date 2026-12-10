@@ -1,3 +1,4 @@
+import { swallowRestOfTap } from '@core/mobile/swallowRestOfTap';
 import { virtualKeyboardVisible } from '@core/mobile/virtualKeyboard';
 import { isEditableInput } from '@core/util/isEditableInput';
 import Drawer, { type Size } from '@corvu/drawer';
@@ -412,35 +413,6 @@ function dismissesDrawer(event: PointerEvent) {
 }
 
 /**
- * The rest of a tap that dismisses a drawer must not reach what its scrim
- * covered. Corvu dismisses on the tap's pointerdown or pointerup, and a sheet
- * its owner unmounts on close (a `<Show>` around it, or `openDialog`'s host)
- * takes the scrim with it, so pointerup can dismiss the parent and mouse events
- * can press the control underneath. Swallow them until the tap's
- * click, the next pointerdown or a key press, but only once the drawer has
- * really closed: an owner that keeps it open leaves the tap to its target.
- */
-function swallowRestOfTap() {
-  const listening = new AbortController();
-  const swallow = (event: Event) => {
-    if (!event.isTrusted) return;
-    event.preventDefault();
-    event.stopPropagation();
-    if (event.type === 'click') listening.abort();
-  };
-  for (const type of ['pointerup', 'mousedown', 'mouseup', 'click'])
-    window.addEventListener(type, swallow, {
-      capture: true,
-      signal: listening.signal,
-    });
-  for (const type of ['pointerdown', 'keydown'])
-    window.addEventListener(type, () => listening.abort(), {
-      capture: true,
-      signal: listening.signal,
-    });
-}
-
-/**
  * A sheet opens with focus on itself unless its first tab stop is something to
  * type into. Corvu's focus trap otherwise focuses that stop, and a browser
  * paints the focus ring for a scripted focus arriving while nothing on the
@@ -551,6 +523,15 @@ export const MobileDrawer = Object.assign(
           if (!dismissesDrawer(event)) event.preventDefault();
           local.onOutsidePointer?.(event);
           if (event.defaultPrevented) return;
+          // The rest of a tap that dismisses a drawer must not reach what its
+          // scrim covered. Corvu dismisses on the tap's pointerdown or
+          // pointerup, and a sheet its owner unmounts on close (a `<Show>`
+          // around it, or `openDialog`'s host) takes the scrim with it, so
+          // pointerup can dismiss the parent and mouse events can press the
+          // control underneath. Swallow them until the tap's click, the next
+          // pointerdown or a key press, but only once the drawer has really
+          // closed: an owner that keeps it open leaves the tap to its target.
+
           // Corvu asks to close next, but the owner may keep the drawer open:
           // a sheet stacked from another dismiss stack (an imperative
           // dialog's host) is outside it, and the tap belongs to that sheet.

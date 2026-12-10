@@ -58,6 +58,10 @@ export default defineConfig(async (environment) => {
             directory,
             'database-board-names/index.html'
           ),
+          databaseBoardMoveTap: resolve(
+            directory,
+            'database-board-move-tap/index.html'
+          ),
           databaseEntityCellTab: resolve(
             directory,
             'database-entity-cell-tab/index.html'

@@ -1,3 +1,4 @@
+import { swallowRestOfTap } from '@core/mobile/swallowRestOfTap';
 import { fireAndForget } from '@core/util/fireAndForget';
 import OpenIcon from '@icon/system/regular/arrows-out-simple.svg';
 import CheckIcon from '@icon/system/regular/check.svg';
@@ -823,25 +824,38 @@ function BoardCard(props: {
                     <Dropdown.Group>
                       <Dropdown.GroupLabel>Move to</Dropdown.GroupLabel>
                       <Key each={props.groups} by="key">
-                        {(group) => (
-                          <Dropdown.Item
-                            disabled={group().key === props.laneId}
-                            onSelect={() =>
-                              props.onMove(props.row.rowId, group())
-                            }
-                          >
-                            <span class="flex-1">
-                              <LanePill
-                                group={group()}
-                                column={props.groupColumn}
-                                renderMentionValue={props.renderMentionValue}
-                              />
-                            </span>
-                            <Show when={group().key === props.laneId}>
-                              <CheckIcon class="size-3.5" />
-                            </Show>
-                          </Dropdown.Item>
-                        )}
+                        {(group) => {
+                          const current = () => group().key === props.laneId;
+                          return (
+                            <Dropdown.Item
+                              disabled={current()}
+                              onPointerUp={(event: PointerEvent) => {
+                                // The menu picks on this pointerup; a tap's click
+                                // follows after the menu and this card are gone.
+                                if (
+                                  event.pointerType !== 'mouse' &&
+                                  event.button === 0 &&
+                                  !current()
+                                )
+                                  swallowRestOfTap();
+                              }}
+                              onSelect={() =>
+                                props.onMove(props.row.rowId, group())
+                              }
+                            >
+                              <span class="flex-1">
+                                <LanePill
+                                  group={group()}
+                                  column={props.groupColumn}
+                                  renderMentionValue={props.renderMentionValue}
+                                />
+                              </span>
+                              <Show when={current()}>
+                                <CheckIcon class="size-3.5" />
+                              </Show>
+                            </Dropdown.Item>
+                          );
+                        }}
                       </Key>
                     </Dropdown.Group>
                   </Dropdown.Content>

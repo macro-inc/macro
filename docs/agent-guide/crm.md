@@ -1025,11 +1025,13 @@ Card titles wrap long company/contact names, and
 visible fields show their labels above full-width values; unset fields show a
 dash. Click the title to open its record, edit a field inline, or use the grip
 at the top right to drag the card with a mouse. On touch screens, swipe
-horizontally between lanes and use the card's Move menu to change groups.
+horizontally between lanes and use the card's Move menu to change groups; the
+tap that picks a group presses nothing on the card that takes its place.
 Views cannot be reordered yet. The selected view is remembered
 per pipeline. To verify a board, move a card between lanes and within a lane,
 reload, and confirm its group and order; also check click-to-open and field
-editing in light and dark themes.
+editing in light and dark themes, and on a phone tap a Move choice and confirm
+the card that takes its place opens nothing.
 **Trash pipeline** asks for confirmation (**Trash**), then removes its table from
 navigation without deleting the linked companies or contacts and returns to
 Companies, with keyboard focus on that split on desktop. Closing the
