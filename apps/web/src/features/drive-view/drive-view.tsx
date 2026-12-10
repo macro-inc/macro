@@ -34,7 +34,11 @@ import {
 import { markRowNotificationsSeenOnOpen } from '@notifications/mark-row-seen';
 import { useDropDeletedTags } from '@property/tags/drop-deleted-tags';
 import { useTagSets, useTagSetsReady } from '@property/tags/tag-sets-context';
-import { getGraphqlSoupNetworkClient } from '@service-storage/graphql-soup';
+import {
+  getGraphqlSoupCacheHost,
+  getGraphqlSoupNetworkClient,
+} from '@service-storage/graphql-soup';
+import { graphqlSoupProjectionSupported } from '@service-storage/graphql-soup-transport';
 import { startOfDay } from 'date-fns';
 import {
   type Accessor,
@@ -220,6 +224,8 @@ function DriveComposition(props: { route: DriveRouteState }) {
       tagSets,
       tagSetsReady,
       notificationSource,
+      cacheHost: getGraphqlSoupCacheHost,
+      projectionSupported: graphqlSoupProjectionSupported,
     })
   );
   usePending('drive.items', source.isLoading);

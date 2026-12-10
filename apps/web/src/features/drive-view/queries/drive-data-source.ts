@@ -3,15 +3,27 @@ import { buildFlatSoupRows } from '@app/features/soup/collection/rows';
 import { withEntityNotifications } from '@app/features/soup/entity-notifications';
 import {
   createTagFacetContext,
+  NIL_UUID,
   tagFacetReady,
   testFacets,
 } from '@app/features/soup/filters';
 import {
   createSearchState,
+  createSoupFreshSearch,
+  nameFuzzySearchFilter,
+  type SoupSearchPoolEntry,
   useOptionalSearchContext,
 } from '@app/features/soup/search';
+import { arrayEquals } from '@core/util/compareUtils';
+import { fireAndForget } from '@core/util/fireAndForget';
 import type { EntityData } from '@entity';
+import type { CacheHost } from '@graphql-cache/host/types';
 import type { NotificationSource } from '@notifications';
+import {
+  balancedOr,
+  soupEntityKey,
+  soupFiltersForKind,
+} from '@queries/soup/graphql/entity-input';
 import {
   type SoupEntityFilter,
   type SoupItemsQuery,
@@ -19,7 +31,15 @@ import {
 } from '@queries/soup/items';
 import type { TagSetResponse } from '@service-properties/generated/schemas/tagSetResponse';
 import { startOfDay } from 'date-fns';
-import { type Accessor, createMemo } from 'solid-js';
+import { ResultAsync } from 'neverthrow';
+import {
+  type Accessor,
+  createMemo,
+  createRenderEffect,
+  createSignal,
+  on,
+  onCleanup,
+} from 'solid-js';
 import type {
   DriveListSource,
   DriveSelection,
@@ -106,6 +126,251 @@ function sectionEntities(query: SoupItemsQuery): EntityData[] {
   return query.data?.entities ?? [];
 }
 
+/** Cache surface needed to verify attachment membership for local search hits. */
+export type DriveSearchCacheHost = Pick<
+  CacheHost,
+  'entityFilter' | 'onCacheChanged'
+> & {
+  onCacheGenerationChanged: (listener: () => void) => () => void;
+};
+
+type AttachmentScope = Exclude<DriveSelection['scope'], 'all'>;
+
+type ScopedDocumentSnapshot = {
+  readonly scope: AttachmentScope;
+  readonly generation: number;
+  readonly ids: readonly string[];
+};
+
+// Baseline rows carry a sort value only for rows whose membership the cache
+// cannot decide, and those are dropped; a fixed value keeps requests stable.
+const UNUSED_SORT_TIMESTAMP = '1970-01-01T00:00:00.000Z';
+const NO_DOCUMENT_IDS: readonly string[] = [];
+const EMPTY_DOCUMENT_IDS: ReadonlySet<string> = new Set();
+// Local search surfaces at most 3 featured non-channel rows; checking the top
+// 64 ranked document name matches leaves headroom for non-matching rows in the
+// opposite attachment scope without growing with the account.
+const MAX_SCOPED_DOCUMENT_CHECKS = 64;
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+// Quick Access emits 'note' for markdown and 'document', 'snippet' or 'skill'
+// for binary files, snippets and skills.
+const DOCUMENT_SEARCH_BUCKETS: ReadonlySet<string> = new Set([
+  'document',
+  'note',
+  'snippet',
+  'skill',
+]);
+
+function scopedDocumentFilter(
+  ids: readonly string[],
+  isEmailAttachment: boolean
+) {
+  // The cache seeks an exact-value list of 2+ IDs directly by index, whereas a
+  // single ID falls through the sort window; pad a lone ID with NIL_UUID.
+  const paddedIds = ids.length === 1 ? [...ids, NIL_UUID] : ids;
+  const idExpr = balancedOr(paddedIds.map((id) => ({ literal: { id } })));
+  if (!idExpr) return undefined;
+  return soupFiltersForKind(
+    {
+      documentFilter: {
+        and: {
+          left: idExpr,
+          right: { literal: { isEmailAttachment } },
+        },
+      },
+    },
+    'GraphqlSoupDocument'
+  );
+}
+
+/**
+ * Evaluates bounded document IDs against the GraphQL cache's local
+ * `isEmailAttachment` predicate projection, dropping retained keys whose
+ * projection lacks attachment facts (for example a document record seeded from
+ * a Mail attachment open before list or sync projection facts arrive).
+ */
+function createScopedDocumentIds(options: {
+  scope: Accessor<AttachmentScope | undefined>;
+  documentIds: Accessor<readonly string[]>;
+  host: Accessor<DriveSearchCacheHost | undefined>;
+  projectionSupported: Accessor<boolean>;
+}): Accessor<ReadonlySet<string>> {
+  const [snapshot, setSnapshot] = createSignal<ScopedDocumentSnapshot>();
+  const [generation, setGeneration] = createSignal(0);
+  const [cacheEpoch, setCacheEpoch] = createSignal(0);
+  const activeHost = createMemo(() =>
+    options.scope() ? options.host() : undefined
+  );
+
+  let hasRetained = false;
+  let evaluated:
+    | {
+        readonly host: DriveSearchCacheHost;
+        readonly scope: AttachmentScope;
+        readonly generation: number;
+        readonly epoch: number;
+        readonly checked: ReadonlySet<string>;
+      }
+    | undefined;
+
+  createRenderEffect(
+    on(activeHost, (currentHost) => {
+      hasRetained = false;
+      evaluated = undefined;
+      if (!currentHost) return;
+      const unsubscribeChanges = currentHost.onCacheChanged(
+        (_revision, changes) => {
+          const buckets = changes?.searchChangedBuckets;
+          if (
+            buckets !== undefined &&
+            !buckets.some((bucket) => DOCUMENT_SEARCH_BUCKETS.has(bucket)) &&
+            !hasRetained
+          )
+            return;
+          setCacheEpoch((value) => value + 1);
+        },
+        { includeHydration: true }
+      );
+      const unsubscribeGeneration = currentHost.onCacheGenerationChanged(() => {
+        hasRetained = false;
+        evaluated = undefined;
+        setGeneration((value) => value + 1);
+        setSnapshot(undefined);
+      });
+      onCleanup(() => {
+        unsubscribeChanges();
+        unsubscribeGeneration();
+      });
+    })
+  );
+
+  createRenderEffect(
+    on(
+      [
+        options.scope,
+        options.documentIds,
+        activeHost,
+        options.projectionSupported,
+        generation,
+        cacheEpoch,
+      ],
+      ([
+        currentScope,
+        rawIds,
+        currentHost,
+        supported,
+        currentGeneration,
+        currentEpoch,
+      ]) => {
+        const ids = rawIds.filter((id) => UUID_PATTERN.test(id));
+        if (!currentScope || !currentHost || !supported || ids.length === 0) {
+          evaluated = undefined;
+          hasRetained = false;
+          setSnapshot(undefined);
+          return;
+        }
+        const lastEvaluated = evaluated;
+        if (
+          lastEvaluated &&
+          lastEvaluated.host === currentHost &&
+          lastEvaluated.scope === currentScope &&
+          lastEvaluated.generation === currentGeneration &&
+          lastEvaluated.epoch === currentEpoch &&
+          ids.every((id) => lastEvaluated.checked.has(id))
+        ) {
+          return;
+        }
+        const filters = scopedDocumentFilter(
+          ids,
+          currentScope === 'attachments'
+        );
+        if (!filters) return;
+        const controller = new AbortController();
+        let active = true;
+        onCleanup(() => {
+          active = false;
+          controller.abort();
+        });
+        const keyEntries = ids.flatMap((id) => {
+          const key = soupEntityKey({ type: 'document', id });
+          return key ? [{ id, key }] : [];
+        });
+        const checkDocuments = async () => {
+          const result = await ResultAsync.fromPromise(
+            currentHost.entityFilter(
+              {
+                filters,
+                sortMethod: 'UPDATED_AT',
+                sortDirection: 'DESC',
+                limit: 1,
+                baseline: keyEntries.map(({ key }) => ({
+                  key,
+                  sortTimestamp: UNUSED_SORT_TIMESTAMP,
+                })),
+              },
+              { priority: 'typed-search', signal: controller.signal }
+            ),
+            (cause) => cause
+          );
+          if (!active || controller.signal.aborted) return;
+          if (result.isErr() || result.value.kind !== 'reconciled') {
+            evaluated = undefined;
+            hasRetained = false;
+            setSnapshot({
+              scope: currentScope,
+              generation: currentGeneration,
+              ids: NO_DOCUMENT_IDS,
+            });
+            return;
+          }
+          const retained = new Set(result.value.retainedKeys);
+          const members = new Set(result.value.keys);
+          for (const key of retained) members.delete(key);
+          hasRetained = keyEntries.some(({ key }) => retained.has(key));
+          evaluated = {
+            host: currentHost,
+            scope: currentScope,
+            generation: currentGeneration,
+            epoch: currentEpoch,
+            checked: new Set(ids),
+          };
+          const admitted = keyEntries
+            .filter(({ key }) => members.has(key))
+            .map(({ id }) => id);
+          setSnapshot((previous) =>
+            previous &&
+            previous.scope === currentScope &&
+            previous.generation === currentGeneration &&
+            arrayEquals(previous.ids, admitted)
+              ? previous
+              : {
+                  scope: currentScope,
+                  generation: currentGeneration,
+                  ids: admitted,
+                }
+          );
+        };
+        fireAndForget(checkDocuments(), 'drive-local-search');
+      }
+    )
+  );
+
+  return createMemo((): ReadonlySet<string> => {
+    const currentScope = options.scope();
+    const currentSnapshot = snapshot();
+    if (
+      !currentScope ||
+      !currentSnapshot ||
+      currentSnapshot.scope !== currentScope ||
+      currentSnapshot.generation !== generation()
+    ) {
+      return EMPTY_DOCUMENT_IDS;
+    }
+    return new Set(currentSnapshot.ids);
+  });
+}
+
 /** Query, local/service search and row assembly owned by Drive. */
 export function createDriveDataSource(options: {
   selection: Accessor<DriveSelection>;
@@ -121,6 +386,8 @@ export function createDriveDataSource(options: {
   tagSets: Accessor<readonly TagSetResponse[]>;
   tagSetsReady: Accessor<boolean>;
   notificationSource: NotificationSource;
+  cacheHost?: Accessor<DriveSearchCacheHost | undefined>;
+  projectionSupported?: Accessor<boolean>;
 }): DriveListSource {
   const { selection, userId, notificationSource } = options;
   const allowCrossOwnerCreatorFilter = () =>
@@ -128,9 +395,14 @@ export function createDriveDataSource(options: {
   const hideProjectBackingFolders = () =>
     options.hideProjectBackingFolders?.() ?? false;
 
-  const entityPool = useOptionalSearchContext()?.entityPool(() =>
-    Boolean(selection().search.trim())
+  const isDedicatedTab = () => {
+    const loc = selection().location;
+    return loc.kind === 'tab' && (loc.tab === 'starred' || loc.tab === 'trash');
+  };
+  const isSearching = createMemo(
+    () => Boolean(selection().search.trim()) && !isDedicatedTab()
   );
+  const entityPool = useOptionalSearchContext()?.entityPool(isSearching);
   const todayAnchor = startOfDay(new Date());
 
   const facetContext = createMemo<DriveFacetContext>(() => ({
@@ -279,38 +551,72 @@ export function createDriveDataSource(options: {
   const matchesFacets = (entity: EntityData) =>
     testFacets(selection().facets, DRIVE_FACETS, entity, facetContext());
 
-  const localPool = createMemo(() => {
-    const attachmentScoped = selection().scope !== 'all';
-
-    const admittedDocuments = new Set<string>();
-
-    if (attachmentScoped && !query.isPlaceholderData) {
-      for (const entity of queryData()?.entities ?? []) {
-        if (entity.type === 'document') admittedDocuments.add(entity.id);
-      }
-    }
-
-    return (entityPool?.() ?? []).filter(({ data: entity }) => {
-      if (
-        !driveEntityMatchesLocation(entity, selection(), userId(), {
-          allowCrossOwnerCreatorFilter: allowCrossOwnerCreatorFilter(),
-          hideProjectBackingFolders: hideProjectBackingFolders(),
-        })
-      )
-        return false;
-      if (!matchesFacets(entity)) return false;
-      if (entity.type !== 'document' || !attachmentScoped) return true;
-
-      // Local documents lack attachment status: trust only membership already
-      // established by this exact scoped query, never another view's cache.
-      return admittedDocuments.has(entity.id);
-    });
+  const locationPool = createMemo<SoupSearchPoolEntry[]>(() => {
+    if (!isSearching()) return [];
+    const current = selection();
+    const viewer = userId();
+    const crossOwner = allowCrossOwnerCreatorFilter();
+    const hideBacking = hideProjectBackingFolders();
+    return (entityPool?.() ?? []).filter(
+      ({ data: entity }) =>
+        driveEntityMatchesLocation(entity, current, viewer, {
+          allowCrossOwnerCreatorFilter: crossOwner,
+          hideProjectBackingFolders: hideBacking,
+        }) && matchesFacets(entity)
+    );
   });
 
-  const isDedicatedTab = () => {
-    const loc = selection().location;
-    return loc.kind === 'tab' && (loc.tab === 'starred' || loc.tab === 'trash');
-  };
+  const attachmentScope = createMemo<AttachmentScope | undefined>(() => {
+    if (!isSearching()) return undefined;
+    const currentScope = selection().scope;
+    return currentScope === 'all' ? undefined : currentScope;
+  });
+
+  const matchedDocumentIds = createMemo<readonly string[]>(
+    () => {
+      const currentScope = attachmentScope();
+      const queryText = selection().search.trim();
+      if (!currentScope || !queryText) return NO_DOCUMENT_IDS;
+      const documents = locationPool().filter(
+        (entry) => entry.data.type === 'document'
+      );
+      if (documents.length === 0) return NO_DOCUMENT_IDS;
+      const ranked = createSoupFreshSearch(userId())(documents, queryText);
+      const matchedIds = new Set(
+        nameFuzzySearchFilter(
+          ranked.map((hit) => hit.item.data),
+          queryText
+        ).map((entity) => entity.id)
+      );
+      const ids: string[] = [];
+      for (const { item } of ranked) {
+        if (!matchedIds.has(item.data.id) || ids.includes(item.data.id))
+          continue;
+        ids.push(item.data.id);
+        if (ids.length >= MAX_SCOPED_DOCUMENT_CHECKS) break;
+      }
+      return ids;
+    },
+    NO_DOCUMENT_IDS,
+    { equals: arrayEquals }
+  );
+
+  const admittedScopedDocuments = createScopedDocumentIds({
+    scope: attachmentScope,
+    documentIds: matchedDocumentIds,
+    host: () => options.cacheHost?.(),
+    projectionSupported: options.projectionSupported ?? (() => true),
+  });
+
+  const localPool = createMemo(() => {
+    const inLocation = locationPool();
+    if (selection().scope === 'all') return inLocation;
+    const admitted = admittedScopedDocuments();
+    return inLocation.filter(
+      ({ data: entity }) =>
+        entity.type !== 'document' || admitted.has(entity.id)
+    );
+  });
 
   const search = createSearchState({
     surface: () => 'drive',
