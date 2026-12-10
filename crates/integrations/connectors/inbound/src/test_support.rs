@@ -89,6 +89,7 @@ pub(crate) struct TwoApps;
 fn unavailable_entry(slug: &str, name: &str) -> CatalogApp {
     CatalogApp {
         availability: connectors_core::discovery::Availability::TemporarilyUnavailable,
+        provider: connectors_core::models::Provider::Pipedream,
         ..entry(slug, name)
     }
 }
@@ -102,6 +103,7 @@ fn entry(slug: &str, name: &str) -> CatalogApp {
         categories: vec!["Productivity".to_owned()],
         surfaces: None,
         availability: connectors_core::discovery::Availability::Available,
+        provider: connectors_core::models::Provider::Pipedream,
     }
 }
 

@@ -1059,7 +1059,17 @@ natively. LinkedIn never appears in the catalog or its search: the backend
 hides it. Scrolling toward the end loads the next catalog page; a failed page
 keeps loaded apps and offers Retry.
 Every row's status is the server's (`GET /connectors`); the page computes
-none and never says which provider holds a connection. Connect asks the server
+none. Who serves a connection or catalog app is the server's too (`source`:
+`macro`, `nango`, `pipedream`, `composio`, `custom`; every
+connection and catalog entry carries one). The list shows it in a **Provider**
+column (beside the name on narrow screens) as a plain pill: **Macro** for
+everything Macro runs (its own integrations and Macro Connect), the third
+party's name (**Nango**, **Pipedream**, **Composio**), or **Custom** for a
+server the user added. Hovering it explains it; a first **Connect** to a
+third-party app first shows a **Connect <app>** dialog ("Managed by a third
+party (…)") with **Continue**, and a featured app's page reads **Served by
+<provider>** with that notice inline (a custom server's says the user added
+it). Connect asks the server
 how (`POST /connectors/{key}/connect`) and follows its answer: a consent page
 in a new tab (system browser on native) or the embedded connect dialog, then
 `POST /connectors/{key}/complete` records it. A server added by URL is listed

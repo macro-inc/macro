@@ -87,6 +87,16 @@ async fn the_catalog_is_the_overlaid_apps_and_github_by_name() {
 
     assert_eq!(ids(&page), vec!["github", "sentry", "zeta_app"]);
     assert_eq!(page.next_cursor, None);
+    // GitHub is Macro's own; an overlaid app is its vendor's own server.
+    let served: Vec<_> = page.apps.iter().map(|app| app.provider).collect();
+    assert_eq!(
+        served,
+        [
+            connectors_core::models::Provider::Macro,
+            connectors_core::models::Provider::Custom,
+            connectors_core::models::Provider::Custom,
+        ]
+    );
     let sentry = &page.apps[1];
     assert_eq!(sentry.description.as_deref(), Some("Error monitoring."));
     assert_eq!(

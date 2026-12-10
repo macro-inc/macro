@@ -1,4 +1,8 @@
-import type { Connector, ConnectorStatus } from '@queries/connectors';
+import type {
+  Connector,
+  ConnectorSource,
+  ConnectorStatus,
+} from '@queries/connectors';
 import { Result } from 'neverthrow';
 import { match } from 'ts-pattern';
 
@@ -32,6 +36,8 @@ export type Capability = {
    * again grants it (a step-up into the same grant). It stays usable.
    */
   needsMoreAccess: boolean;
+  /** Who serves the connection, as the server says. */
+  source: ConnectorSource;
 };
 
 /** A held connector without a featured row of its own. */
@@ -45,6 +51,10 @@ export type Leftover =
       /** Its address, shortened for display. */
       subtitle: string;
       status: CapabilityStatus;
+      /** Who serves the connection, as the server says. */
+      source: ConnectorSource;
+      /** The server's host, which handles a direct connection. */
+      host: string;
     }
   | {
       /** A catalog app. */
@@ -61,6 +71,8 @@ export type Leftover =
       surfaces: { mcp: boolean; api: boolean };
       /** Its only source is down: kept, but not usable or reconnectable. */
       temporarilyUnavailable: boolean;
+      /** Who serves the connection, as the server says. */
+      source: ConnectorSource;
     };
 
 export type ConnectionsModel = {
@@ -111,6 +123,11 @@ const parseUrl = Result.fromThrowable(
   () => ({ kind: 'invalid-url' as const })
 );
 
+function urlHost(url: string): string {
+  const parsed = parseUrl(url);
+  return parsed.isErr() ? url : parsed.value.host;
+}
+
 function urlPreview(url: string): string {
   const parsed = parseUrl(url);
   if (parsed.isErr()) return url;
@@ -139,6 +156,8 @@ export function toConnectionsModel(
           title: connector.name,
           subtitle: urlPreview(target.url),
           status,
+          source: connector.source,
+          host: urlHost(target.url),
         })
       )
       .with({ type: 'app' }, (target) => {
@@ -154,6 +173,7 @@ export function toConnectionsModel(
             importAvailable: connector.importAvailable,
             needsMoreAccess: connector.needsMoreAccess ?? false,
             surfaces: { mcp: connector.mcp, api: connector.api },
+            source: connector.source,
           });
           return;
         }
@@ -168,6 +188,7 @@ export function toConnectionsModel(
           needsMoreAccess: connector.needsMoreAccess ?? false,
           surfaces: { mcp: connector.mcp, api: connector.api },
           temporarilyUnavailable: connector.temporarilyUnavailable,
+          source: connector.source,
         });
       })
       .exhaustive();

@@ -12,7 +12,7 @@
 use super::native::{NativeApp, ShippedMetadata, page};
 use crate::hosted_apps::AppsAbove;
 use connectors_core::discovery::{AppDirectory, AppTool, Availability, CatalogApp, CatalogPage};
-use connectors_core::models::{ConnectorId, Surfaces};
+use connectors_core::models::{ConnectorId, Provider, Surfaces};
 use connectors_core::ports::RolloutFlagReader;
 use macro_user_id::user_id::MacroUserIdStr;
 use rootcause::Report;
@@ -53,7 +53,7 @@ pub(crate) struct ConnectorAppDirectory {
     connector: Arc<dyn ConnectorAppCatalog>,
     shipped: Arc<ShippedMetadata>,
     nango: Vec<ConnectorId>,
-    hosted: Vec<Arc<dyn AppsAbove>>,
+    hosted: Vec<(Provider, Arc<dyn AppsAbove>)>,
 }
 
 impl ConnectorAppDirectory {
@@ -73,10 +73,11 @@ impl ConnectorAppDirectory {
     }
 
     /// The same, listing the apps a hosted source (Nango, Composio) serves
-    /// too, read from the source at each ask.
+    /// too, read from the source at each ask, as served by `served_by`.
+    /// Add the sources highest first.
     #[must_use]
-    pub(crate) fn with_hosted(mut self, hosted: Arc<dyn AppsAbove>) -> Self {
-        self.hosted.push(hosted);
+    pub(crate) fn with_hosted(mut self, provider: Provider, hosted: Arc<dyn AppsAbove>) -> Self {
+        self.hosted.push((provider, hosted));
         self
     }
 
@@ -105,19 +106,36 @@ impl ConnectorAppDirectory {
         let mut apps: HashMap<ConnectorId, NativeApp> = HashMap::from([(
             github.clone(),
             NativeApp {
-                app: self.shipped.app(&github),
+                app: CatalogApp {
+                    provider: Provider::Macro,
+                    ..self.shipped.app(&github)
+                },
                 hosted_lists_it: false,
             },
         )]);
-        let mut hosted: Vec<ConnectorId> = self.nango.clone();
-        for source in &self.hosted {
-            hosted.extend(source.apps().await);
+        // Who serves each until the rules say otherwise: a source added
+        // earlier (higher) keeps an app a later one lists too, and the
+        // connector's listing, below, takes an app over from all of them.
+        let mut hosted: Vec<(ConnectorId, Provider)> = self
+            .nango
+            .iter()
+            .map(|app| (app.clone(), Provider::Nango))
+            .collect();
+        for (served_by, source) in &self.hosted {
+            hosted.extend(source.apps().await.into_iter().map(|app| (app, *served_by)));
         }
-        for app in &hosted {
+        for (app, served_by) in &hosted {
+            if apps.contains_key(app) {
+                continue;
+            }
+            let served_by = *served_by;
             apps.insert(
                 app.clone(),
                 NativeApp {
-                    app: self.shipped.app(app),
+                    app: CatalogApp {
+                        provider: served_by,
+                        ..self.shipped.app(app)
+                    },
                     hosted_lists_it: false,
                 },
             );
@@ -164,6 +182,7 @@ impl ConnectorAppDirectory {
                             categories,
                             surfaces: Some(connector_app.surfaces),
                             availability: Availability::Available,
+                            provider: Provider::Macro,
                         },
                         hosted_lists_it: false,
                     },

@@ -3,8 +3,8 @@
 The apps and MCP servers a user connects, which connection counts for each app,
 and how chat, agents, the sandbox proxy, imports and the web reach them. No
 other crate may name a source (native, GitHub link, Pipedream, the connector
-service, Nango, Composio)
-or tell which one holds a connection. Layers: [`core`](core/AGENTS.md), [`inbound`](inbound/AGENTS.md), [`outbound`](outbound/AGENTS.md).
+service, Nango, Composio) or tell which one holds a connection; the web is
+told only who provides one (`Provider`), for display. Layers: [`core`](core/AGENTS.md), [`inbound`](inbound/AGENTS.md), [`outbound`](outbound/AGENTS.md).
 
 ## Checks
 
@@ -46,5 +46,4 @@ or tell which one holds a connection. Layers: [`core`](core/AGENTS.md), [`inboun
   soon as the migration runs; old overlay connections become custom servers.
 - OAuth state lives in Redis apart from the server row: a surviving row does
   not mean its sign-in finished.
-- A URL server with no grant is connected; one with a dead grant needs reauth.
-  A revoked refresh token is found only when dialing.
+- A URL server with no grant is connected; one with a dead grant needs reauth; a revoked refresh token shows only when dialing.

@@ -9,6 +9,7 @@ import type { CatalogAppDescription } from './catalogAppDescription';
 import type { CatalogAppIconUrl } from './catalogAppIconUrl';
 import type { CatalogAppSurfaces } from './catalogAppSurfaces';
 import type { CatalogAvailability } from './catalogAvailability';
+import type { ConnectorSource } from './connectorSource';
 
 /**
  * One connectable app.
@@ -28,5 +29,7 @@ export interface CatalogApp {
   name: string;
   /** Its canonical slug. */
   slug: string;
+  /** Who connecting it would go through. */
+  source: ConnectorSource;
   surfaces?: CatalogAppSurfaces;
 }

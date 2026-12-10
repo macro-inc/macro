@@ -9,7 +9,7 @@
 use crate::catalog::{HostedApps, Overlays};
 use crate::models::{
     AddedBy, ApiBytesResponse, ApiRequest, ApiResponse, ConnectRedirect, ConnectStep, ConnectorId,
-    ConnectorKey, ServerUrl, Surfaces, Upstream, VendorRevocation,
+    ConnectorKey, Provider, ServerUrl, Surfaces, Upstream, VendorRevocation,
 };
 use macro_user_id::user_id::MacroUserIdStr;
 use std::sync::Arc;
@@ -34,6 +34,18 @@ pub enum SourceKind {
 }
 
 impl SourceKind {
+    /// Who a connection through this source is served by.
+    pub(crate) fn provider(self) -> Provider {
+        match self {
+            Self::Native => Provider::Custom,
+            Self::GithubLink => Provider::Macro,
+            Self::Pipedream => Provider::Pipedream,
+            Self::ConnectV2 => Provider::Macro,
+            Self::Nango => Provider::Nango,
+            Self::Composio => Provider::Composio,
+        }
+    }
+
     /// Whether only the account signed in to the browser can connect through
     /// this source: the GitHub link page links whoever is signed in, so it
     /// can't connect a managed account.

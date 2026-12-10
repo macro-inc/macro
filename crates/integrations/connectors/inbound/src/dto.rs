@@ -20,7 +20,7 @@ use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use connectors_core::discovery::{Availability, CatalogApp};
 use connectors_core::models::{
     ConnectStep, Connector, ConnectorId, ConnectorKey, InvalidConnectorId, InvalidServerUrl,
-    ReplacedConnection, ServerUrl,
+    Provider, ReplacedConnection, ServerUrl,
 };
 pub use connectors_core::tools::ConnectorStatus;
 use serde::{Deserialize, Serialize};
@@ -243,8 +243,7 @@ impl Importable {
     }
 }
 
-/// One app or server and where the user stands with it. It never says
-/// which provider holds the connection.
+/// One app or server and where the user stands with it, and who serves it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[schema(as = Connector)]
@@ -274,6 +273,40 @@ pub struct ConnectorResponse {
     /// Whether the app's only source is down: the connection is kept, but
     /// cannot be used or made again until it is back.
     pub temporarily_unavailable: bool,
+    /// Who serves the connection: who keeps its credentials and handles its
+    /// calls. For one not connected, who connecting it would go through.
+    pub source: ConnectorSource,
+}
+
+/// Who provides a connection, for display: Macro (anything Macro runs, its
+/// own integrations and Macro Connect), a third party (Nango, Pipedream,
+/// Composio), which settings tells the user about, or a custom server the
+/// user added. Stable on the wire.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum ConnectorSource {
+    /// Macro: its own integrations and Macro Connect.
+    Macro,
+    /// Nango, a third party that keeps the grant and proxies calls.
+    Nango,
+    /// Pipedream, a third party that keeps the grant and proxies calls.
+    Pipedream,
+    /// Composio, a third party that keeps the grant and proxies calls.
+    Composio,
+    /// A server the user added (or an app's own server), reached directly.
+    Custom,
+}
+
+impl From<Provider> for ConnectorSource {
+    fn from(provider: Provider) -> Self {
+        match provider {
+            Provider::Macro => Self::Macro,
+            Provider::Nango => Self::Nango,
+            Provider::Pipedream => Self::Pipedream,
+            Provider::Composio => Self::Composio,
+            Provider::Custom => Self::Custom,
+        }
+    }
 }
 
 impl ConnectorResponse {
@@ -290,6 +323,7 @@ impl ConnectorResponse {
             import_available: importable.available(connector),
             needs_more_access: connector.needs_more_access(),
             temporarily_unavailable: false,
+            source: connector.provider().into(),
         }
     }
 
@@ -434,6 +468,8 @@ pub struct CatalogAppResponse {
     pub surfaces: Option<CatalogSurfacesResponse>,
     /// Whether it can be connected now.
     pub availability: CatalogAvailability,
+    /// Who connecting it would go through.
+    pub source: ConnectorSource,
 }
 
 /// What connecting a catalog app provides.
@@ -481,6 +517,7 @@ impl From<CatalogApp> for CatalogAppResponse {
                 api: surfaces.api(),
             }),
             availability: app.availability.into(),
+            source: app.provider.into(),
         }
     }
 }

@@ -4900,7 +4900,14 @@
       "CatalogApp": {
         "type": "object",
         "description": "One connectable app.",
-        "required": ["key", "slug", "name", "categories", "availability"],
+        "required": [
+          "key",
+          "slug",
+          "name",
+          "categories",
+          "availability",
+          "source"
+        ],
         "properties": {
           "availability": {
             "$ref": "#/components/schemas/CatalogAvailability",
@@ -4932,6 +4939,10 @@
           "slug": {
             "type": "string",
             "description": "Its canonical slug."
+          },
+          "source": {
+            "$ref": "#/components/schemas/ConnectorSource",
+            "description": "Who connecting it would go through."
           },
           "surfaces": {
             "oneOf": [
@@ -5605,7 +5616,7 @@
       },
       "Connector": {
         "type": "object",
-        "description": "One app or server and where the user stands with it. It never says\nwhich provider holds the connection.",
+        "description": "One app or server and where the user stands with it, and who serves it.",
         "required": [
           "key",
           "target",
@@ -5615,7 +5626,8 @@
           "mcp",
           "api",
           "importAvailable",
-          "temporarilyUnavailable"
+          "temporarilyUnavailable",
+          "source"
         ],
         "properties": {
           "api": {
@@ -5646,6 +5658,10 @@
             "type": "boolean",
             "description": "Set when a call was refused for a scope the connection's grant lacks:\nconnecting it again grants that access (a step-up merged into the\nsame grant). It stays usable meanwhile. Absent when false."
           },
+          "source": {
+            "$ref": "#/components/schemas/ConnectorSource",
+            "description": "Who serves the connection: who keeps its credentials and handles its\ncalls. For one not connected, who connecting it would go through."
+          },
           "status": {
             "$ref": "#/components/schemas/ConnectorStatus",
             "description": "Where the user stands with it."
@@ -5664,6 +5680,11 @@
         "type": "string",
         "description": "Which kind of connector a key names.",
         "enum": ["app", "server"]
+      },
+      "ConnectorSource": {
+        "type": "string",
+        "description": "Who provides a connection, for display: Macro (anything Macro runs, its\nown integrations and Macro Connect), a third party (Nango, Pipedream,\nComposio), which settings tells the user about, or a custom server the\nuser added. Stable on the wire.",
+        "enum": ["macro", "nango", "pipedream", "composio", "custom"]
       },
       "ConnectorStatus": {
         "type": "string",

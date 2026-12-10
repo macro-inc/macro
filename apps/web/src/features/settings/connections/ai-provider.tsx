@@ -1,8 +1,10 @@
+import { t } from '@app/lib/i18n';
 import { toast } from '@core/component/Toast/Toast';
 import { createConnectAction } from '@core/connectors/connect-action';
 import { fireAndForget } from '@core/util/fireAndForget';
 import {
   appConnectorKey,
+  useConnectorCatalogAppsQuery,
   useRemoveConnectorMutation,
   useUpdateConnectorMutation,
 } from '@queries/connectors';
@@ -17,6 +19,11 @@ import {
   SettingsSection,
 } from '../primitives';
 import { AiGrantActions } from './ai-grant-actions';
+import {
+  confirmThirdPartyConnect,
+  SourceNotice,
+  sourceName,
+} from './connection-source';
 import {
   type DisconnectConfirm,
   DisconnectConfirmDialog,
@@ -64,10 +71,27 @@ export function AiProviderPage(props: {
   const row = () => capabilityFor(props.model, props.provider);
   const status = () => row()?.status ?? 'not-connected';
   const indicator = () => statusIndicator(status());
-  // The connection's own name, when it says more than the app's.
+  const catalogApps = useConnectorCatalogAppsQuery();
+  // Who serves the held connection; before connecting, who connecting it
+  // would go through, as the catalog says.
+  const source = () =>
+    row()?.source ??
+    (catalogApps.isSuccess
+      ? catalogApps.data.get(props.provider)?.source
+      : undefined) ??
+    undefined;
+  // The connection's own name, when it says more than the app's, and who
+  // serves it.
   const facts = () => {
     const account = row()?.account;
-    return account && account !== copy.title ? account : undefined;
+    const served = source();
+    const parts = [
+      account && account !== copy.title ? account : undefined,
+      served
+        ? t('settingsIntegrations.servedBy', { source: sourceName(served) })
+        : undefined,
+    ].filter((part): part is string => part !== undefined);
+    return parts.length > 0 ? parts.join(' · ') : undefined;
   };
   const update = useUpdateConnectorMutation();
   const remove = useRemoveConnectorMutation();
@@ -103,6 +127,13 @@ export function AiProviderPage(props: {
     });
 
   const startConnect = () => fireAndForget(connect(), 'connections-settings');
+  // A first connect says who would serve it before anything is connected.
+  async function connectAfterNotice() {
+    const goOn = await confirmThirdPartyConnect(source(), { app: copy.title });
+    if (goOn) await connect();
+  }
+  const startFirstConnect = () =>
+    fireAndForget(connectAfterNotice(), 'connections-settings');
 
   return (
     <SettingsPage
@@ -128,7 +159,7 @@ export function AiProviderPage(props: {
               status={status()}
               held={row() !== undefined}
               needsMoreAccess={row()?.needsMoreAccess ?? false}
-              onConnect={startConnect}
+              onConnect={startFirstConnect}
               onReconnect={startConnect}
               onEnable={() => setEnabled(true)}
               onDisable={() => setEnabled(false)}
@@ -138,6 +169,15 @@ export function AiProviderPage(props: {
               removePending={remove.isPending}
             />
           </IntegrationRow>
+          <Show when={source()}>
+            {(served) => (
+              <SourceNotice
+                source={served()}
+                subject={{ app: copy.title }}
+                class="mx-4 mb-3"
+              />
+            )}
+          </Show>
         </SettingsCard>
       </SettingsSection>
       <Show

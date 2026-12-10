@@ -34,6 +34,7 @@ fn catalog_app(slug: &str) -> CatalogApp {
         categories: Vec::new(),
         surfaces: None,
         availability: connectors_core::discovery::Availability::Available,
+        provider: connectors_core::models::Provider::Pipedream,
     }
 }
 
@@ -188,4 +189,48 @@ async fn search_trims_the_query_and_clamps_the_page_size() {
             (None, 1),
         ]
     );
+}
+
+#[tokio::test]
+async fn the_catalog_says_who_would_serve_each_app() {
+    let off_user = user("off");
+    let on_user = user("on");
+    let fake = FakeConnectors::new()
+        .with_catalog_app("linear")
+        .with_overlay("notion", "https://mcp.notion.com/mcp")
+        .with_connector_app("linear", true)
+        .with_nango_app("notion")
+        .with_connect_v2_enabled(&on_user)
+        .with_nango_enabled(&on_user);
+    let catalog = catalog(&fake, FakeDirectory::new(0));
+    let served = |page: CatalogPage| -> Vec<(String, Provider)> {
+        page.apps
+            .into_iter()
+            .map(|app| (app.id.as_str().to_owned(), app.provider))
+            .collect()
+    };
+
+    let off = catalog.search(&off_user, None, None, None).await.unwrap();
+    let on = catalog.search(&on_user, None, None, None).await.unwrap();
+    let inspected = catalog
+        .inspect(&on_user, &app("notion"))
+        .await
+        .unwrap()
+        .unwrap();
+
+    assert_eq!(
+        served(off),
+        [
+            ("linear".to_owned(), Provider::Pipedream),
+            ("notion".to_owned(), Provider::Custom),
+        ]
+    );
+    assert_eq!(
+        served(on),
+        [
+            ("linear".to_owned(), Provider::Macro),
+            ("notion".to_owned(), Provider::Nango),
+        ]
+    );
+    assert_eq!(inspected.app.provider, Provider::Nango);
 }

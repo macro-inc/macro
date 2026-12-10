@@ -39,6 +39,7 @@ import { ConnectAction } from '../integration-ui';
 import { useTeamViewer } from '../Team';
 import { catalogCategories } from './catalog-rows';
 import { ConnectionRowActions } from './connection-more';
+import { confirmThirdPartyConnect } from './connection-source';
 import { ImportAction } from './import-action';
 import {
   type IntegrationItem,
@@ -120,6 +121,8 @@ function emailItem(
     name: details.name,
     badge: provider === 'GMAIL' ? undefined : <BetaBadge />,
     kind: 'native',
+    // Macro syncs mail itself.
+    source: 'macro',
     icon: details.icon,
     get description() {
       if (links().length > 0)
@@ -306,6 +309,10 @@ export function useGithubItem(
     id: 'github',
     name: 'GitHub',
     kind: 'native',
+    // The account link is Macro's own; the server says so once it's held.
+    get source() {
+      return capability()?.source ?? 'macro';
+    },
     icon: providerIcon('github'),
     get description() {
       const summary =
@@ -477,12 +484,34 @@ export function useAgentProviderItem(
     get status() {
       return status();
     },
+    // The held connection's source; before connecting, the catalog's word
+    // on who connecting it would go through.
+    get source() {
+      return (
+        capabilityFor(model(), provider)?.source ??
+        (catalogApps.isSuccess
+          ? catalogApps.data.get(provider)?.source
+          : undefined) ??
+        undefined
+      );
+    },
     Actions,
   };
 }
 
 export function useGranolaItem(): IntegrationItem {
   const granola = createGranolaConnection();
+  const catalogApps = useConnectorCatalogAppsQuery();
+  const source = () =>
+    granola.source() ??
+    (catalogApps.isSuccess
+      ? catalogApps.data.get(GRANOLA_APP_SLUG)?.source
+      : undefined) ??
+    undefined;
+  async function connectAfterNotice() {
+    const goOn = await confirmThirdPartyConnect(source(), { app: 'Granola' });
+    if (goOn) await granola.connect();
+  }
 
   function Actions() {
     return (
@@ -513,7 +542,14 @@ export function useGranolaItem(): IntegrationItem {
           <ConnectAction
             label="Connect"
             ariaLabel="Connect Granola"
-            onClick={() => fireAndForget(granola.connect(), 'granola-settings')}
+            onClick={() =>
+              fireAndForget(
+                granola.status() === 'available'
+                  ? connectAfterNotice()
+                  : granola.connect(),
+                'granola-settings'
+              )
+            }
             loading={granola.connecting()}
           />
         </Match>
@@ -535,6 +571,9 @@ export function useGranolaItem(): IntegrationItem {
     description:
       'Import Granola meetings into Calls to make transcripts available to agents and team-level memory.',
     categories: ['Meetings'],
+    get source() {
+      return source();
+    },
     get status(): IntegrationStatus {
       const status = granola.status();
       if (status === 'connected') return 'connected';
@@ -562,6 +601,8 @@ export function aiAppItems(hosts: IntegrationItemHosts): IntegrationItem[] {
       id: 'macro-mcp',
       name: 'Claude Code, Codex, and ChatGPT',
       kind: 'mcp',
+      // Macro's own MCP server.
+      source: 'macro',
       icon: <ClaudeIcon />,
       description:
         'Use your Macro workspace from Claude Code, Codex, ChatGPT, Claude.ai, and IDEs through the Macro MCP server.',
@@ -583,6 +624,8 @@ export function aiAppItems(hosts: IntegrationItemHosts): IntegrationItem[] {
       id: 'local-agents',
       name: 'Coding agents on your computer',
       kind: 'native',
+      // Paired with Macro itself.
+      source: 'macro',
       icon: <DesktopIcon />,
       description:
         'Pair your computer so Macro agents run on Claude Code, Codex, OpenCode, OpenClaw, or Hermes there, with each session streamed into Macro.',

@@ -17,6 +17,7 @@ function app(
     api: false,
     importAvailable: false,
     temporarilyUnavailable: false,
+    source: 'macro',
     ...overrides,
   };
 }
@@ -36,6 +37,7 @@ function server(
     api: false,
     importAvailable: false,
     temporarilyUnavailable: false,
+    source: 'custom',
   };
 }
 
@@ -95,6 +97,7 @@ describe('toConnectionsModel', () => {
         needsMoreAccess: false,
         surfaces: { mcp: true, api: false },
         temporarilyUnavailable: false,
+        source: 'macro',
       },
       {
         kind: 'server',
@@ -103,6 +106,8 @@ describe('toConnectionsModel', () => {
         title: 'Example',
         subtitle: 'mcp.example.com/mcp',
         status: 'not-connected',
+        source: 'custom',
+        host: 'mcp.example.com',
       },
     ]);
   });

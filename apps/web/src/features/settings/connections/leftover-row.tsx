@@ -16,6 +16,7 @@ import {
   type ConnectionMenuItem,
   ConnectionRowActions,
 } from './connection-more';
+import { confirmThirdPartyConnect } from './connection-source';
 import {
   type DisconnectConfirm,
   DisconnectConfirmDialog,
@@ -96,6 +97,25 @@ export function LeftoverRow(props: {
     );
 
   const startConnect = () => fireAndForget(connect(), 'connections-settings');
+
+  // Who would serve it is said before a first connect; reconnecting what
+  // the user already holds needs no second notice.
+  async function connectAfterNotice() {
+    const goOn = await confirmThirdPartyConnect(props.leftover.source, {
+      app: props.leftover.title,
+    });
+    if (goOn) await connect();
+  }
+  const startFirstConnect = () =>
+    fireAndForget(connectAfterNotice(), 'connections-settings');
+
+  const provider = () => ({
+    source: props.leftover.source,
+    subject: {
+      app: props.leftover.title,
+      host: props.leftover.kind === 'server' ? props.leftover.host : undefined,
+    },
+  });
 
   const askRemove = (connected: boolean) =>
     setDisconnect({
@@ -229,7 +249,11 @@ export function LeftoverRow(props: {
           primary={
             <ConnectAction
               label="Connect"
-              onClick={startConnect}
+              onClick={
+                props.leftover.status === 'not-connected'
+                  ? startFirstConnect
+                  : startConnect
+              }
               disabled={busy()}
             />
           }
@@ -310,6 +334,7 @@ export function LeftoverRow(props: {
           categories={leftoverCategories(item, props.catalogCategories)}
           status={status()}
           statusLabel={statusLabel()}
+          provider={provider()}
           muted={status() === 'disconnected'}
         >
           {actions()}
@@ -328,6 +353,7 @@ export function LeftoverRow(props: {
               ? TEMPORARILY_UNAVAILABLE
               : statusLabel()
           }
+          provider={provider()}
           muted={item.temporarilyUnavailable || status() === 'disconnected'}
         >
           {actions()}

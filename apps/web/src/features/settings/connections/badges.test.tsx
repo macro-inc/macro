@@ -21,6 +21,7 @@ function entry(slug: string, surfaces?: CatalogApp['surfaces']): CatalogApp {
     categories: [],
     surfaces,
     availability: 'available',
+    source: 'macro',
   };
 }
 
@@ -52,6 +53,7 @@ function held(account: string, surfaces: Capability['surfaces']): Capability {
     importAvailable: false,
     needsMoreAccess: false,
     surfaces,
+    source: 'macro',
   };
 }
 
@@ -125,6 +127,7 @@ describe('integration badges', () => {
       needsMoreAccess: false,
       surfaces: { mcp: true, api: false },
       temporarilyUnavailable: false,
+      source: 'macro' as const,
     };
     expect(leftoverCategories(app, ['Productivity'])).toEqual(['Productivity']);
     expect(leftoverCategories(app)).toEqual(['Agent tools']);

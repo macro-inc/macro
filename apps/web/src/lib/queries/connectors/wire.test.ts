@@ -23,6 +23,7 @@ const APP_CONNECTOR = {
   importAvailable: true,
   needsMoreAccess: true,
   temporarilyUnavailable: false,
+  source: 'nango',
 } as const satisfies Connector;
 
 const SERVER_TARGET = {
@@ -60,6 +61,7 @@ const CATALOG_PAGE = {
       categories: [],
       surfaces: { mcp: true, api: true },
       availability: 'available',
+      source: 'nango',
     },
   ],
   nextCursor: null,

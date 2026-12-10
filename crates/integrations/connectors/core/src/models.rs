@@ -285,8 +285,28 @@ pub enum AddedBy {
     Agent,
 }
 
-/// One app or server as the web shows it. It never says which source holds
-/// the connection.
+/// Who provides a connection: who keeps its credentials and handles its
+/// calls, as settings shows it so a user knows when a third party, not
+/// Macro, holds their access. It names a party for display; which source
+/// counts is still the rules' alone (`resolve`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum Provider {
+    /// Macro: anything Macro runs (its own integrations such as the GitHub
+    /// account link, and Macro Connect, its connector service).
+    Macro,
+    /// Nango Cloud: a third party keeps the grant and proxies the calls.
+    Nango,
+    /// Pipedream Connect: a third party keeps the grant and proxies the calls.
+    Pipedream,
+    /// Composio: a third party keeps the grant and proxies the calls.
+    Composio,
+    /// The app's or server's own MCP server, dialed directly: a server the
+    /// user added by URL, or a vendor's server Macro signs in to.
+    Custom,
+}
+
+/// One app or server as the web shows it, with who serves it
+/// ([`Provider`]) but never which source's row holds it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Connector {
     key: ConnectorKey,
@@ -294,6 +314,7 @@ pub struct Connector {
     status: Status,
     connectable: bool,
     surfaces: Surfaces,
+    provider: Provider,
     needs_more_access: bool,
 }
 
@@ -305,6 +326,7 @@ impl Connector {
         status: Status,
         connectable: bool,
         surfaces: Surfaces,
+        provider: Provider,
     ) -> Self {
         Self {
             key,
@@ -312,8 +334,15 @@ impl Connector {
             status,
             connectable,
             surfaces,
+            provider,
             needs_more_access: false,
         }
+    }
+
+    /// Who serves it: the connection's source, or for one not connected,
+    /// the source connecting it would go through.
+    pub fn provider(&self) -> Provider {
+        self.provider
     }
 
     /// The same connector, marked as needing more access when `needs`: a
@@ -661,6 +690,8 @@ pub(crate) struct Resolved<Server> {
     pub(crate) name: String,
     pub(crate) status: Status,
     pub(crate) surfaces: Surfaces,
+    /// Who serves the counted connection.
+    pub(crate) provider: Provider,
     pub(crate) mcp: Option<McpHandle<Server>>,
     /// A call was refused for a scope the grant lacks: connecting again
     /// steps it up.
@@ -675,6 +706,7 @@ impl<Server> Clone for Resolved<Server> {
             name: self.name.clone(),
             status: self.status,
             surfaces: self.surfaces,
+            provider: self.provider,
             mcp: self.mcp.clone(),
             needs_more_access: self.needs_more_access,
         }
@@ -689,6 +721,7 @@ impl<Server> fmt::Debug for Resolved<Server> {
             .field("name", &self.name)
             .field("status", &self.status)
             .field("surfaces", &self.surfaces)
+            .field("provider", &self.provider)
             .field("mcp", &self.mcp)
             .field("needs_more_access", &self.needs_more_access)
             .finish()

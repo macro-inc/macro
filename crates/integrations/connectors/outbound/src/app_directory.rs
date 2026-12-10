@@ -6,7 +6,7 @@
 use crate::pipedream::models::{CatalogEntry, CatalogPage as DirectoryPage};
 use crate::reported;
 use connectors_core::discovery::{AppDirectory, AppTool, Availability, CatalogApp, CatalogPage};
-use connectors_core::models::ConnectorId;
+use connectors_core::models::{ConnectorId, Provider};
 use macro_user_id::user_id::MacroUserIdStr;
 use rootcause::Report;
 use std::collections::HashSet;
@@ -87,6 +87,7 @@ fn catalog_app(entry: CatalogEntry) -> Option<CatalogApp> {
         categories: entry.categories,
         surfaces: None,
         availability: Availability::Available,
+        provider: Provider::Pipedream,
     })
 }
 

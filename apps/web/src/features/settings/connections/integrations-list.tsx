@@ -1,10 +1,16 @@
 import { rowPillClasses } from '@app/features/entity/components/row-pill';
 import { TAG_COLORS } from '@app/features/property/tags/tagColors';
+import type { ConnectorSource } from '@queries/connectors';
 import { Badge, cn, TagDot } from '@ui';
 import { type Component, For, type JSX, Show } from 'solid-js';
 import { match } from 'ts-pattern';
 import { settingsTarget } from '../core/settings-target';
 import { type ConnectionState, StatusDot } from '../integration-ui';
+import {
+  type ConnectionSource,
+  SourceBadge,
+  type SourceSubject,
+} from './connection-source';
 
 /** Whether an integration is in use; connected rows sort to the top. */
 export type IntegrationStatus = ConnectionState | 'available';
@@ -51,6 +57,8 @@ export type IntegrationItem = {
   status: IntegrationStatus;
   /** Overrides the status word, e.g. "Reconnect required". */
   statusLabel?: string;
+  /** Who serves it, when it is a connection; a third party gets a badge. */
+  source?: ConnectorSource;
   /** Rendered in the row's trailing cell; reads its own reactive state. */
   Actions: Component;
 };
@@ -120,7 +128,8 @@ export function CategoryTags(props: { categories: string[] }) {
 
 /**
  * The list's columns. As the list narrows, category drops out first, so the
- * name keeps room in a split; then status, whose dot moves beside the name.
+ * name keeps room in a split; then provider and status, whose pill and dot
+ * move beside the name.
  */
 function Columns(props: {
   class?: string;
@@ -135,8 +144,8 @@ function Columns(props: {
       data-settings-target={settingsTarget(props.target)}
       class={cn(
         'grid items-center gap-3 grid-cols-[minmax(0,1fr)_auto]',
-        '@[640px]/integrations:grid-cols-[minmax(0,1fr)_7rem_12.5rem]',
-        '@[860px]/integrations:grid-cols-[minmax(0,1fr)_15rem_7rem_12.5rem]',
+        '@[640px]/integrations:grid-cols-[minmax(0,1fr)_7rem_7rem_12.5rem]',
+        '@[860px]/integrations:grid-cols-[minmax(0,1fr)_15rem_7rem_7rem_12.5rem]',
         props.class
       )}
     >
@@ -179,6 +188,9 @@ function IntegrationsListHeader() {
         Category
       </span>
       <span role="columnheader" class="hidden @[640px]/integrations:block">
+        Provider
+      </span>
+      <span role="columnheader" class="hidden @[640px]/integrations:block">
         Status
       </span>
       <span role="columnheader" class="sr-only">
@@ -199,6 +211,8 @@ export function IntegrationListRow(props: {
   categories: string[];
   status: IntegrationStatus;
   statusLabel?: string;
+  /** Who serves it, in the Provider column (beside the name when narrow). */
+  provider?: { source: ConnectionSource | undefined; subject: SourceSubject };
   /** Soften the row when the integration is paused. */
   muted?: boolean;
   children?: JSX.Element;
@@ -250,6 +264,16 @@ export function IntegrationListRow(props: {
                 </Badge>
               )}
             </For>
+            <Show when={props.provider}>
+              {(provider) => (
+                <span class="flex min-w-0 @[640px]/integrations:hidden">
+                  <SourceBadge
+                    source={provider().source}
+                    subject={provider().subject}
+                  />
+                </span>
+              )}
+            </Show>
             <Show when={dotState()}>
               {(state) => (
                 <span class="flex @[640px]/integrations:hidden">
@@ -268,6 +292,19 @@ export function IntegrationListRow(props: {
       </div>
       <div role="cell" class="hidden min-w-0 @[860px]/integrations:block">
         <CategoryTags categories={props.categories} />
+      </div>
+      <div role="cell" class="hidden min-w-0 @[640px]/integrations:flex">
+        <Show
+          when={props.provider}
+          fallback={<span class="text-xs text-ink-muted">—</span>}
+        >
+          {(provider) => (
+            <SourceBadge
+              source={provider().source}
+              subject={provider().subject}
+            />
+          )}
+        </Show>
       </div>
       <div
         role="cell"
@@ -297,6 +334,10 @@ export function IntegrationItemRow(props: { item: IntegrationItem }) {
       categories={props.item.categories}
       status={props.item.status}
       statusLabel={props.item.statusLabel}
+      provider={{
+        source: props.item.source,
+        subject: { app: props.item.name },
+      }}
       muted={props.item.status === 'disconnected'}
     >
       <props.item.Actions />

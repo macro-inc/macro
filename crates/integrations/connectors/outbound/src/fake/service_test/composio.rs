@@ -297,3 +297,25 @@ async fn an_app_nango_and_composio_serve_goes_to_the_users_highest_flagged_sourc
         "on composio alone, Composio's row counts"
     );
 }
+
+#[tokio::test]
+async fn composio_is_named_as_who_serves_its_apps() {
+    let world = World::new()
+        .holding(row(SourceKind::Composio, app_key("asana")))
+        .composio_flagged(&user());
+
+    let listing = world.connectors().list(&user()).await.unwrap();
+    let served = world
+        .connectors()
+        .providers(&user(), &[app("notion"), app("slack")])
+        .await
+        .unwrap();
+
+    assert_eq!(
+        provider_in(&listing, &app_key("asana")),
+        Some(Provider::Composio)
+    );
+    assert_eq!(served.get(&app("notion")), Some(&Provider::Composio));
+    // The connector stays above Composio for Slack.
+    assert_eq!(served.get(&app("slack")), Some(&Provider::Macro));
+}

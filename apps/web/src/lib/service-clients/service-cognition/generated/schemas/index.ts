@@ -111,6 +111,7 @@ export * from './connectedServer';
 export * from './connector';
 export * from './connectorKind';
 export * from './connectorOauthCallbackParams';
+export * from './connectorSource';
 export * from './connectorStatus';
 export * from './connectorTarget';
 export * from './connectorTargetOneOf';

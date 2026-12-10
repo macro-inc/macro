@@ -70,13 +70,14 @@ fn malformed_keys_are_refused() {
 }
 
 #[test]
-fn a_connector_serializes_without_any_source() {
+fn a_connector_serializes_who_serves_it() {
     let connector = Connector::new(
         app("linear"),
         "Linear".to_owned(),
         Status::NeedsReauth,
         true,
         Surfaces::new(true, true),
+        Provider::Nango,
     );
     let importable =
         Importable::new().with(ConnectorId::parse("linear").unwrap(), ImportSurface::Api);
@@ -95,8 +96,20 @@ fn a_connector_serializes_without_any_source() {
             "api": true,
             "importAvailable": true,
             "temporarilyUnavailable": false,
+            "source": "nango",
         })
     );
+}
+
+#[test]
+fn every_server_names_its_source_on_the_wire() {
+    let wire = |served_by| serde_json::to_value(ConnectorSource::from(served_by)).unwrap();
+
+    assert_eq!(wire(Provider::Macro), json!("macro"));
+    assert_eq!(wire(Provider::Nango), json!("nango"));
+    assert_eq!(wire(Provider::Pipedream), json!("pipedream"));
+    assert_eq!(wire(Provider::Composio), json!("composio"));
+    assert_eq!(wire(Provider::Custom), json!("custom"));
 }
 
 #[test]
@@ -104,8 +117,16 @@ fn import_needs_the_surface_the_import_reads() {
     let importable = Importable::new()
         .with(ConnectorId::parse("notion").unwrap(), ImportSurface::Api)
         .with(ConnectorId::parse("slack").unwrap(), ImportSurface::Mcp);
-    let connector =
-        |key, surfaces| Connector::new(key, "x".to_owned(), Status::Connected, true, surfaces);
+    let connector = |key, surfaces| {
+        Connector::new(
+            key,
+            "x".to_owned(),
+            Status::Connected,
+            true,
+            surfaces,
+            Provider::Macro,
+        )
+    };
 
     let mcp_only = Surfaces::new(true, false);
     assert!(!importable.available(&connector(app("notion"), mcp_only)));
@@ -122,6 +143,7 @@ fn a_server_connector_names_its_url() {
         Status::Connected,
         true,
         Surfaces::new(true, false),
+        Provider::Custom,
     );
 
     let body =
@@ -132,6 +154,7 @@ fn a_server_connector_names_its_url() {
         json!({"type": "server", "url": "https://mcp.example.com/mcp"})
     );
     assert_eq!(body["status"], "connected");
+    assert_eq!(body["source"], "custom");
 }
 
 #[test]
@@ -186,7 +209,14 @@ fn a_flagged_import_changes_surface_only_for_users_with_its_flag_on() {
             "enable-google-drive-import",
         );
     let connector = |slug, surfaces| {
-        Connector::new(app(slug), "x".to_owned(), Status::Connected, true, surfaces)
+        Connector::new(
+            app(slug),
+            "x".to_owned(),
+            Status::Connected,
+            true,
+            surfaces,
+            Provider::Macro,
+        )
     };
     let api_only = connector("google_drive", Surfaces::new(false, true).downloading(true));
     // An API that cannot download file contents.
@@ -237,6 +267,7 @@ fn a_catalog_app_says_what_it_offers_only_when_its_source_does() {
         categories: Vec::new(),
         surfaces,
         availability: Availability::Available,
+        provider: Provider::Macro,
     };
 
     let api_only = serde_json::to_value(CatalogAppResponse::from(catalog_app(Some(
@@ -247,4 +278,25 @@ fn a_catalog_app_says_what_it_offers_only_when_its_source_does() {
 
     assert_eq!(api_only["surfaces"], json!({"mcp": false, "api": true}));
     assert!(unknown.get("surfaces").is_none());
+}
+
+#[test]
+fn a_catalog_app_always_names_its_source() {
+    let catalog_app = |served_by| CatalogApp {
+        id: ConnectorId::parse("hubspot").unwrap(),
+        name: "HubSpot".to_owned(),
+        description: None,
+        icon_url: None,
+        categories: Vec::new(),
+        surfaces: None,
+        availability: Availability::Available,
+        provider: served_by,
+    };
+    let source = |served_by| {
+        serde_json::to_value(CatalogAppResponse::from(catalog_app(served_by))).unwrap()["source"]
+            .clone()
+    };
+
+    assert_eq!(source(Provider::Nango), "nango");
+    assert_eq!(source(Provider::Macro), "macro");
 }

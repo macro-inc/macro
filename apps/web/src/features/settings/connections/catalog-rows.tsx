@@ -9,6 +9,7 @@ import { Button } from '@ui';
 import { Skeleton } from '@ui/components/Skeleton';
 import { type Accessor, createSignal, For, Show } from 'solid-js';
 import { ConnectAction } from '../integration-ui';
+import { confirmThirdPartyConnect } from './connection-source';
 import { connectorDescription, ImportAction } from './import-action';
 import {
   type IntegrationKind,
@@ -136,6 +137,10 @@ function UnavailableCatalogRow(props: { entry: CatalogApp }) {
       categories={catalogCategories(props.entry)}
       status="available"
       statusLabel={TEMPORARILY_UNAVAILABLE}
+      provider={{
+        source: props.entry.source,
+        subject: { app: props.entry.name },
+      }}
       muted
     />
   );
@@ -149,6 +154,13 @@ function AvailableCatalogRow(props: { entry: CatalogApp }) {
     name,
     onConnected: () => toast.success(`${name()} connected`),
   });
+  // A third party serving the app is said before anything is connected.
+  async function connectAfterNotice() {
+    const goOn = await confirmThirdPartyConnect(props.entry.source, {
+      app: name(),
+    });
+    if (goOn) await connect();
+  }
 
   return (
     <IntegrationListRow
@@ -164,13 +176,16 @@ function AvailableCatalogRow(props: { entry: CatalogApp }) {
       description={connectorDescription(props.entry.slug, name(), flagOn)}
       categories={catalogCategories(props.entry)}
       status="available"
+      provider={{ source: props.entry.source, subject: { app: name() } }}
     >
       <ImportAction appSlug={props.entry.slug} name={name()} />
       <ConnectAction
         label="Connect"
         ariaLabel={busy() ? `Connecting ${name()}` : `Connect ${name()}`}
         loading={busy()}
-        onClick={() => fireAndForget(connect(), 'connections-settings')}
+        onClick={() =>
+          fireAndForget(connectAfterNotice(), 'connections-settings')
+        }
       />
     </IntegrationListRow>
   );

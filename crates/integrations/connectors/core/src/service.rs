@@ -6,8 +6,8 @@ use crate::catalog::{ComposioApps, ConnectorSupport, HostedApps, NangoApps, Over
 use crate::models::{
     AddedBy, AgentAccount, ApiBytesResponse, ApiHandle, ApiRequest, ApiResponse, ClosedConnections,
     ConnectRedirect, ConnectStep, ConnectingFor, Connector, ConnectorId, ConnectorKey,
-    ConnectorsError, McpConnections, McpHandle, Permitted, ReplacedConnection, Result, ServerUrl,
-    Sought, Status, Surfaces, Upstream, VendorRevocation,
+    ConnectorsError, McpConnections, McpHandle, Permitted, Provider, ReplacedConnection, Result,
+    ServerUrl, Sought, Status, Surfaces, Upstream, VendorRevocation,
 };
 use crate::ports::{
     DialedServer, HostedAppsReader, McpRuntime, OverlayCatalog, RolloutFlagReader, RolloutFlags,
@@ -119,6 +119,15 @@ pub trait ConnectionManagementService: Send + Sync + 'static {
         &self,
         user: &MacroUserIdStr<'static>,
     ) -> impl Future<Output = Result<Vec<ReplacedConnection>>> + Send;
+
+    /// Who would serve each of `apps` for the user, as the rules decide
+    /// which source counts for it. An app nothing serves for this user is
+    /// left out.
+    fn providers(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        apps: &[ConnectorId],
+    ) -> impl Future<Output = Result<BTreeMap<ConnectorId, Provider>>> + Send;
 
     /// Whether an app exists in the catalog at all. Agent app pins use this.
     fn connectable(&self, app: &ConnectorId) -> impl Future<Output = Result<bool>> + Send;
@@ -498,11 +507,6 @@ impl<Runtime: McpRuntime> Connectors<Runtime> {
         overlays: &Overlays,
         connections: &[SourceConnection<Runtime::Server>],
     ) -> Result<ConnectorSupport> {
-        let (ConnectV2Flag::On, Some(connector)) = (flag, self.source(SourceKind::ConnectV2))
-        else {
-            return Ok(ConnectorSupport::default());
-        };
-
         let apps: HashSet<ConnectorId> = connections
             .iter()
             .flat_map(|connection| resolve::identify_under(flag, connection, overlays))
@@ -511,6 +515,20 @@ impl<Runtime: McpRuntime> Connectors<Runtime> {
                 ConnectorKey::Server(_) => None,
             })
             .collect();
+        self.connector_support_of(flag, apps).await
+    }
+
+    /// What the connector serves among `apps`. Only asked with the flag on.
+    async fn connector_support_of(
+        &self,
+        flag: ConnectV2Flag,
+        apps: HashSet<ConnectorId>,
+    ) -> Result<ConnectorSupport> {
+        let (ConnectV2Flag::On, Some(connector)) = (flag, self.source(SourceKind::ConnectV2))
+        else {
+            return Ok(ConnectorSupport::default());
+        };
+
         let answers = futures::future::join_all(apps.into_iter().map(|app| async move {
             let surfaces = connector.supports(&app).await?;
             Ok::<_, rootcause::Report>(surfaces.map(|surfaces| (app, surfaces)))
@@ -720,6 +738,7 @@ impl<Runtime: McpRuntime> Connectors<Runtime> {
                     resolved.status,
                     true,
                     resolved.surfaces,
+                    resolved.provider,
                 )
                 .needing_more_access(resolved.needs_more_access),
             );
@@ -765,6 +784,7 @@ impl<Runtime: McpRuntime> Connectors<Runtime> {
                         Status::NotConnected,
                         true,
                         surfaces,
+                        counted.provider(),
                     ),
                 );
             }
@@ -999,6 +1019,29 @@ impl<Runtime: McpRuntime> ConnectionManagementService for Connectors<Runtime> {
         tracing::Span::current().record("replaced", replaced.len());
 
         Ok(replaced)
+    }
+
+    #[tracing::instrument(name = "connectors.provider", skip_all, err, fields(apps = apps.len()))]
+    async fn providers(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        apps: &[ConnectorId],
+    ) -> Result<BTreeMap<ConnectorId, Provider>> {
+        let (rollout, overlays) = futures::join!(self.rollout(user), self.inner.overlays.read());
+        let overlays = overlays?;
+        let connector = self
+            .connector_support_of(rollout.flag, apps.iter().cloned().collect())
+            .await?;
+        let nango = self.nango_apps(rollout).await;
+        let composio = self.composio_apps(rollout).await;
+
+        Ok(apps
+            .iter()
+            .filter_map(|app| {
+                resolve::counted_source(app, rollout.flag, &overlays, &connector, &nango, &composio)
+                    .map(|source| (app.clone(), source.provider()))
+            })
+            .collect())
     }
 
     #[tracing::instrument(name = "connectors.connectable", skip(self), err)]

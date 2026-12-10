@@ -93,14 +93,15 @@ fn server_key(url: &str) -> String {
     key_string(&ConnectorKey::Server(ServerUrl::parse(url).unwrap()))
 }
 
-/// Every field of a listed connector: no source, no provider.
-const CONNECTOR_FIELDS: [&str; 9] = [
+/// Every field of a listed connector: who serves it, never which store holds it.
+const CONNECTOR_FIELDS: [&str; 10] = [
     "api",
     "connectable",
     "importAvailable",
     "key",
     "mcp",
     "name",
+    "source",
     "status",
     "target",
     "temporarilyUnavailable",
@@ -123,7 +124,7 @@ async fn requests_without_a_valid_user_are_refused() {
 }
 
 #[tokio::test]
-async fn the_list_shows_what_the_user_holds_and_never_a_source() {
+async fn the_list_shows_what_the_user_holds_and_who_serves_it() {
     let owner = user("owner");
     let fake = FakeConnectors::new()
         .with_catalog_app("linear")
@@ -166,14 +167,17 @@ async fn the_list_shows_what_the_user_holds_and_never_a_source() {
     assert_eq!(linear["api"], true);
     assert_eq!(linear["importAvailable"], true);
     assert_eq!(linear["target"], json!({"type": "app", "slug": "linear"}));
+    assert_eq!(linear["source"], "pipedream");
 
     // An overlaid app reads as the app, not as the server behind it.
     let figma = harness.find("owner", "app/figma").await.unwrap();
     assert_eq!(figma["status"], "connected");
     assert_eq!(figma["api"], false);
+    assert_eq!(figma["source"], "custom");
 
     let github = harness.find("owner", "app/github").await.unwrap();
     assert_eq!(github["status"], "needsReauth");
+    assert_eq!(github["source"], "macro");
 }
 
 #[tokio::test]
@@ -706,6 +710,7 @@ async fn the_catalog_lists_apps_by_key() {
             "iconUrl": null,
             "categories": ["Productivity"],
             "availability": "available",
+            "source": "pipedream",
         })
     );
     assert_eq!(page["apps"][2]["slug"], "gmail");

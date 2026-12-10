@@ -23,4 +23,29 @@ export default {
   // The failure toast for connecting an app when the user's consent was
   // declined or expired, so connecting again can work
   connectAgain: '{{name}} wasn’t connected. Try connecting it again.',
+  // Who serves a connection, shown on its detail page and when hovering a
+  // row's provider: Macro, a third party, or Custom ({{source}} is its name)
+  servedBy: 'Served by {{source}}',
+  // The provider of a server the user added themselves (by URL), as the
+  // Integrations list names it beside Macro and third parties
+  customSource: 'Custom',
+  // Who handles a custom connection, when only its app is known ({{app}} is
+  // the app's name)
+  appOwnServer: '{{app}}’s own server',
+  // The heading of the notice on a connection a third party manages
+  // ({{party}} is that party: a service such as Nango, or a server's address)
+  thirdPartyTitle: 'Managed by a third party ({{party}})',
+  // The notice's text for a connection kept by a third-party service
+  thirdPartyStoredBody:
+    'Your {{app}} connection and its access are stored and handled by {{party}}, not by Macro.',
+  // The heading of the notice on a server the user added themselves
+  customTitle: 'Custom server',
+  // The notice's text for a server the user added themselves ({{party}} is
+  // its address, or the app's own server)
+  customBody:
+    'You added this server yourself. Your {{app}} connection goes straight to {{party}}, not through Macro.',
+  // The title of the step before connecting an app a third party manages
+  connectThirdPartyTitle: 'Connect {{app}}',
+  // The button that goes on to connect, after that notice
+  connectThirdPartyContinue: 'Continue',
 };

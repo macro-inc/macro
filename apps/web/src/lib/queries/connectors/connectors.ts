@@ -15,6 +15,7 @@ import { connectorKeys, connectorListKey } from './keys';
 export type {
   CatalogApp,
   Connector,
+  ConnectorSource,
   ConnectorStatus,
 } from '@service-cognition/generated/schemas';
 

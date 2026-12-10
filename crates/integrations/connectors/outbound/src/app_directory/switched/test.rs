@@ -51,6 +51,7 @@ impl OneApp {
             categories: Vec::new(),
             surfaces: None,
             availability: self.availability,
+            provider: connectors_core::models::Provider::Pipedream,
         }
     }
 }

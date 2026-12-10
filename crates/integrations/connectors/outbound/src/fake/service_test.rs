@@ -998,3 +998,110 @@ async fn a_fake_account_switch_is_another_credential_and_a_disable_disconnects()
             .is_none()
     );
 }
+
+// Who serves each connection.
+
+fn provider_in(listing: &[Connector], key: &ConnectorKey) -> Option<Provider> {
+    listing
+        .iter()
+        .find(|connector| connector.key() == key)
+        .map(Connector::provider)
+}
+
+#[tokio::test]
+async fn the_listing_names_who_serves_each_connection_with_the_flag_off() {
+    let world = World::new()
+        .holding(row(SourceKind::Pipedream, app_key("linear")))
+        .holding(row(SourceKind::GithubLink, app_key("github")))
+        .holding(row(SourceKind::Native, server_key(STRIPE_SERVER)))
+        .holding(row(
+            SourceKind::Native,
+            server_key("https://mcp.example.com/mcp"),
+        ));
+
+    let listing = world.connectors().list(&user()).await.unwrap();
+
+    assert_eq!(
+        provider_in(&listing, &app_key("linear")),
+        Some(Provider::Pipedream)
+    );
+    assert_eq!(
+        provider_in(&listing, &app_key("github")),
+        Some(Provider::Macro)
+    );
+    // The vendor's own server at its overlay is the app, dialed directly.
+    assert_eq!(
+        provider_in(&listing, &app_key("stripe")),
+        Some(Provider::Custom)
+    );
+    assert_eq!(
+        provider_in(&listing, &server_key("https://mcp.example.com/mcp")),
+        Some(Provider::Custom)
+    );
+}
+
+#[tokio::test]
+async fn the_listing_names_macro_connect_and_nango_with_both_flags_on() {
+    let world = World::new()
+        .holding(row(SourceKind::ConnectV2, app_key("linear")))
+        .holding(row(SourceKind::Nango, app_key("microsoft_teams")))
+        // Held through Nango while the connector, above it, serves Slack:
+        // not connected, and connecting it goes through the connector.
+        .holding(row(SourceKind::Nango, app_key("slack")))
+        .nango_flagged(&user());
+
+    let listing = world.connectors().list(&user()).await.unwrap();
+
+    assert_eq!(
+        provider_in(&listing, &app_key("linear")),
+        Some(Provider::Macro)
+    );
+    assert_eq!(
+        provider_in(&listing, &app_key("microsoft_teams")),
+        Some(Provider::Nango)
+    );
+    assert_eq!(
+        status_in(&listing, &app_key("slack")),
+        Some(Status::NotConnected)
+    );
+    assert_eq!(
+        provider_in(&listing, &app_key("slack")),
+        Some(Provider::Macro)
+    );
+}
+
+#[tokio::test]
+async fn served_by_follows_the_rules_for_apps_nobody_holds() {
+    let apps = [
+        app("linear"),
+        app("slack"),
+        app("microsoft_teams"),
+        app("stripe"),
+        app("github"),
+        app("unknown_app"),
+    ];
+
+    let off = World::new()
+        .connectors()
+        .providers(&user(), &apps)
+        .await
+        .unwrap();
+    let on = World::new()
+        .nango_flagged(&user())
+        .connectors()
+        .providers(&user(), &apps)
+        .await
+        .unwrap();
+
+    assert_eq!(off.get(&app("linear")), Some(&Provider::Pipedream));
+    assert_eq!(off.get(&app("stripe")), Some(&Provider::Custom));
+    assert_eq!(off.get(&app("github")), Some(&Provider::Macro));
+    assert_eq!(on.get(&app("linear")), Some(&Provider::Macro));
+    assert_eq!(on.get(&app("stripe")), Some(&Provider::Macro));
+    // The connector is above Nango for Slack.
+    assert_eq!(on.get(&app("slack")), Some(&Provider::Macro));
+    assert_eq!(on.get(&app("microsoft_teams")), Some(&Provider::Nango));
+    assert_eq!(on.get(&app("github")), Some(&Provider::Macro));
+    // Nothing serves it with the flag on.
+    assert_eq!(on.get(&app("unknown_app")), None);
+}

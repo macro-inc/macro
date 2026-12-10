@@ -50,6 +50,7 @@ use crate::pipedream_outage_flag::{CachedPipedreamOutageFlag, PipedreamOutage};
 use authentication_service_rpc::{AccountLinks, ProviderTokens};
 use connectors_core::catalog::{HostedApps, Overlays};
 use connectors_core::discovery::{AppDirectory, Catalog};
+use connectors_core::models::Provider as ConnectionProvider;
 use connectors_core::ports::{
     HostedAppsReader, OverlayCatalog, RolloutFlagReader, RolloutFlags, ServerDirectory, Source,
     SourceKind,
@@ -445,10 +446,16 @@ pub fn compose<Auth: ProviderTokens + AccountLinks>(
             let mut directory =
                 ConnectorAppDirectory::new(Arc::clone(&catalog), Arc::clone(&shipped), Vec::new());
             if let (Some(apps), true) = (&nango_apps, with_nango) {
-                directory = directory.with_hosted(Arc::clone(apps) as Arc<dyn AppsAbove>);
+                directory = directory.with_hosted(
+                    ConnectionProvider::Nango,
+                    Arc::clone(apps) as Arc<dyn AppsAbove>,
+                );
             }
             if let (Some(apps), true) = (&composio_apps, with_composio) {
-                directory = directory.with_hosted(Arc::clone(apps) as Arc<dyn AppsAbove>);
+                directory = directory.with_hosted(
+                    ConnectionProvider::Composio,
+                    Arc::clone(apps) as Arc<dyn AppsAbove>,
+                );
             }
             Arc::new(directory) as Arc<dyn AppDirectory>
         };

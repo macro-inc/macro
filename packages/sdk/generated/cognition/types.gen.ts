@@ -271,6 +271,10 @@ export type CatalogApp = {
      * Its canonical slug.
      */
     slug: string;
+    /**
+     * Who connecting it would go through.
+     */
+    source: ConnectorSource;
     surfaces?: null | CatalogSurfaces;
 };
 
@@ -681,8 +685,7 @@ export type ConnectedServer = {
 };
 
 /**
- * One app or server and where the user stands with it. It never says
- * which provider holds the connection.
+ * One app or server and where the user stands with it, and who serves it.
  */
 export type Connector = {
     /**
@@ -716,6 +719,11 @@ export type Connector = {
      */
     needsMoreAccess?: boolean;
     /**
+     * Who serves the connection: who keeps its credentials and handles its
+     * calls. For one not connected, who connecting it would go through.
+     */
+    source: ConnectorSource;
+    /**
      * Where the user stands with it.
      */
     status: ConnectorStatus;
@@ -734,6 +742,14 @@ export type Connector = {
  * Which kind of connector a key names.
  */
 export type ConnectorKind = 'app' | 'server';
+
+/**
+ * Who provides a connection, for display: Macro (anything Macro runs, its
+ * own integrations and Macro Connect), a third party (Nango, Pipedream,
+ * Composio), which settings tells the user about, or a custom server the
+ * user added. Stable on the wire.
+ */
+export type ConnectorSource = 'macro' | 'nango' | 'pipedream' | 'composio' | 'custom';
 
 /**
  * Where a user stands with an app or server.

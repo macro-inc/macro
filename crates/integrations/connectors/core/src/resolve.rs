@@ -235,6 +235,7 @@ pub(crate) fn resolve<Server>(
             name: connection.name,
             status,
             surfaces,
+            provider: connection.source.provider(),
             mcp,
             needs_more_access: connection.grant == GrantState::NeedsScope,
         });

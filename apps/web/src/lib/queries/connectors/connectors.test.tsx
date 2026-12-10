@@ -68,6 +68,7 @@ function connector(
     api: false,
     importAvailable: false,
     temporarilyUnavailable: false,
+    source: 'macro',
   };
 }
 

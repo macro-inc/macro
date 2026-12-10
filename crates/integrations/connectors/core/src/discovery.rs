@@ -1,12 +1,13 @@
 //! The catalog of connectable apps: browsing it, and what one app offers to
 //! a user who has not connected it yet.
 //!
-//! A catalog entry names an app, never a source. Whether the user holds the
+//! A directory's entry names an app, never a source; [`Catalog`] adds who
+//! would serve it for the user ([`Provider`]). Whether the user holds the
 //! app comes from [`McpConnectionsService::connections`], the same answer
 //! chat and agents get, never from a store's rows.
 
-use crate::models::{ConnectorId, ConnectorKey, Result, Status, Surfaces};
-use crate::service::McpConnectionsService;
+use crate::models::{ConnectorId, ConnectorKey, Provider, Result, Status, Surfaces};
+use crate::service::{ConnectionManagementService, McpConnectionsService};
 use macro_user_id::user_id::MacroUserIdStr;
 use std::collections::BTreeSet;
 use std::sync::Arc;
@@ -37,6 +38,10 @@ pub struct CatalogApp {
     pub surfaces: Option<Surfaces>,
     /// Whether it can be connected now.
     pub availability: Availability,
+    /// Who connecting it would go through for this user. A directory says
+    /// who serves what it lists; [`Catalog`] replaces that with the rules'
+    /// answer wherever the rules can give one, so every entry names a party.
+    pub provider: Provider,
 }
 
 /// Whether a catalog app can be connected now.
@@ -185,7 +190,35 @@ impl<C> Catalog<C> {
     }
 }
 
-impl<C: McpConnectionsService> ConnectorCatalogService for Catalog<C> {
+impl<C: McpConnectionsService + ConnectionManagementService> Catalog<C> {
+    /// `apps` with who would serve each for `user`, as the rules decide.
+    /// Where they can't tell (the connector's catalog unreadable), an app
+    /// keeps the party its directory named rather than failing the page.
+    async fn attributed(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        mut apps: Vec<CatalogApp>,
+    ) -> Vec<CatalogApp> {
+        let ids: Vec<ConnectorId> = apps.iter().map(|app| app.id.clone()).collect();
+        let served_by = match self.connections.providers(user, &ids).await {
+            Ok(served_by) => served_by,
+            Err(error) => {
+                tracing::warn!(error = ?error, "could not tell who serves the catalog's apps; keeping their directories' word");
+                return apps;
+            }
+        };
+        for app in &mut apps {
+            if let Some(served) = served_by.get(&app.id) {
+                app.provider = *served;
+            }
+        }
+        apps
+    }
+}
+
+impl<C: McpConnectionsService + ConnectionManagementService> ConnectorCatalogService
+    for Catalog<C>
+{
     #[tracing::instrument(name = "connectors.catalog_search", skip(self, user, search), err, fields(apps = tracing::field::Empty, incomplete = tracing::field::Empty))]
     async fn search(
         &self,
@@ -196,10 +229,11 @@ impl<C: McpConnectionsService> ConnectorCatalogService for Catalog<C> {
     ) -> Result<CatalogPage> {
         let search = search.map(str::trim).filter(|search| !search.is_empty());
         let limit = limit.unwrap_or(DEFAULT_PAGE_SIZE).clamp(1, MAX_PAGE_SIZE);
-        let page = self.directory.search(user, search, cursor, limit).await?;
+        let mut page = self.directory.search(user, search, cursor, limit).await?;
         tracing::Span::current()
             .record("apps", page.apps.len())
             .record("incomplete", page.incomplete);
+        page.apps = self.attributed(user, std::mem::take(&mut page.apps)).await;
 
         Ok(page)
     }
@@ -213,10 +247,12 @@ impl<C: McpConnectionsService> ConnectorCatalogService for Catalog<C> {
         let Some(entry) = self.directory.retrieve(user, app).await? else {
             return Ok(None);
         };
-        let (connections, tools) = futures::join!(
+        let (connections, tools, attributed) = futures::join!(
             self.connections.connections(user),
             self.directory.tools(user, app),
+            self.attributed(user, vec![entry.clone()]),
         );
+        let entry = attributed.into_iter().next().unwrap_or(entry);
         let status = connections?.status(&ConnectorKey::App(entry.id.clone()));
         let mut tools = tools?;
         let tools_truncated = tools.len() > MAX_TOOLS;

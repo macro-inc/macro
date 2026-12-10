@@ -97,6 +97,10 @@ async fn lists_the_apps_only_nango_serves() {
     let page = directory.search(&user(), None, None, 50).await.unwrap();
 
     assert_eq!(ids(&page), ["github", "microsoft_teams", "slack"]);
+    // Each entry names who serves it, before the rules refine it: the
+    // connector takes over an app it lists from Nango.
+    let served: Vec<Provider> = page.apps.iter().map(|app| app.provider).collect();
+    assert_eq!(served, [Provider::Macro, Provider::Nango, Provider::Macro]);
     assert_eq!(page.apps[1].name, "Microsoft Teams");
     assert_eq!(page.apps[1].categories, ["Communication"]);
     assert_eq!(
@@ -164,6 +168,7 @@ async fn an_unreadable_connector_catalog_still_lists_macros_own_apps() {
         let page = directory.search(&user(), None, None, 50).await.unwrap();
 
         assert_eq!(ids(&page), ["github"], "{failure}");
+        assert_eq!(page.apps[0].provider, Provider::Macro, "{failure}");
         assert!(page.incomplete, "{failure}");
         assert_eq!(page.next_cursor, None);
     }
@@ -242,6 +247,7 @@ impl AppDirectory for Named {
                 categories: Vec::new(),
                 surfaces: None,
                 availability: connectors_core::discovery::Availability::Available,
+                provider: connectors_core::models::Provider::Pipedream,
             }],
             next_cursor: None,
             incomplete: false,

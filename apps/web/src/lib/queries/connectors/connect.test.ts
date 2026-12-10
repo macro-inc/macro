@@ -62,6 +62,7 @@ function connector(key: string, status: Connector['status'] = 'connected') {
     api: true,
     importAvailable: false,
     temporarilyUnavailable: false,
+    source: 'macro',
   });
 }
 

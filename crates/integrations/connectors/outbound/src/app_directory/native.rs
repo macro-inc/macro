@@ -13,7 +13,7 @@
 //! without one is listed under its slug, with no icon or description.
 
 use connectors_core::discovery::{AppDirectory, AppTool, Availability, CatalogApp, CatalogPage};
-use connectors_core::models::ConnectorId;
+use connectors_core::models::{ConnectorId, Provider};
 use connectors_core::ports::OverlayCatalog;
 use macro_user_id::user_id::MacroUserIdStr;
 use rootcause::Report;
@@ -57,7 +57,11 @@ impl ShippedMetadata {
 
     /// The stored snapshot of Pipedream's directory, in the same shape.
     pub(crate) fn pipedream_snapshot() -> Result<Self, Report> {
-        Self::parse(PIPEDREAM_SNAPSHOT)
+        let mut snapshot = Self::parse(PIPEDREAM_SNAPSHOT)?;
+        for app in snapshot.apps.values_mut() {
+            app.provider = Provider::Pipedream;
+        }
+        Ok(snapshot)
     }
 
     pub(crate) fn parse(json: &str) -> Result<Self, Report> {
@@ -75,6 +79,9 @@ impl ShippedMetadata {
                     categories: entry.categories,
                     surfaces: None,
                     availability: Availability::Available,
+                    // The vendor's own server, unless a directory says
+                    // otherwise.
+                    provider: Provider::Custom,
                 };
                 Ok::<_, Report>((id, app))
             })
@@ -105,6 +112,7 @@ impl ShippedMetadata {
             categories: Vec::new(),
             surfaces: None,
             availability: Availability::Available,
+            provider: Provider::Custom,
         })
     }
 }
@@ -159,7 +167,10 @@ where
             .chain(std::iter::once(&ConnectorId::github()))
             .map(|id| {
                 let app = NativeApp {
-                    app: self.shipped.app(id),
+                    app: CatalogApp {
+                        provider: native_provider(id),
+                        ..self.shipped.app(id)
+                    },
                     hosted_lists_it: true,
                 };
                 (id.clone(), app)
@@ -172,6 +183,15 @@ where
                 .cmp(&(right.app.name.to_lowercase(), &right.app.id))
         });
         Ok(apps)
+    }
+}
+
+/// Who serves an app a native source connects: GitHub is Macro's own (the
+/// account link); any other is its vendor's own server.
+fn native_provider(app: &ConnectorId) -> Provider {
+    match *app == ConnectorId::github() {
+        true => Provider::Macro,
+        false => Provider::Custom,
     }
 }
 

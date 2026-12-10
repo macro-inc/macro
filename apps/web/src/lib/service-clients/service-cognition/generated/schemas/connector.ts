@@ -4,12 +4,12 @@
  * Document Cognition Service
  * OpenAPI spec version: 1.0.0
  */
+import type { ConnectorSource } from './connectorSource';
 import type { ConnectorStatus } from './connectorStatus';
 import type { ConnectorTarget } from './connectorTarget';
 
 /**
- * One app or server and where the user stands with it. It never says
-which provider holds the connection.
+ * One app or server and where the user stands with it, and who serves it.
  */
 export interface Connector {
   /** Whether its connection provides the app's REST API. */
@@ -28,6 +28,9 @@ export interface Connector {
 connecting it again grants that access (a step-up merged into the
 same grant). It stays usable meanwhile. Absent when false. */
   needsMoreAccess?: boolean;
+  /** Who serves the connection: who keeps its credentials and handles its
+calls. For one not connected, who connecting it would go through. */
+  source: ConnectorSource;
   /** Where the user stands with it. */
   status: ConnectorStatus;
   /** What the key names. */

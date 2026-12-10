@@ -28,6 +28,7 @@ fn hosted_app(slug: &str) -> CatalogApp {
         categories: vec!["Hosted".to_owned()],
         surfaces: None,
         availability: connectors_core::discovery::Availability::Available,
+        provider: connectors_core::models::Provider::Pipedream,
     }
 }
 
