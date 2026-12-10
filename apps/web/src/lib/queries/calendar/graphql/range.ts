@@ -193,13 +193,32 @@ export function lowestWatermark(
   return [...lowest].map(([linkId, seq]) => ({ linkId, seq: String(seq) }));
 }
 
+/**
+ * An occurrence page the server answered that the cache did not take, such as
+ * one whose write a newer foreground write superseded in the desktop cache.
+ */
+export class UncachedCalendarPageError extends Error {
+  constructor(readonly page: CalendarOccurrencePage) {
+    super('Calendar occurrence page could not be cached');
+    this.name = 'UncachedCalendarPageError';
+  }
+}
+
+const uncachedPage = (data: CalendarOccurrencesQuery) =>
+  new UncachedCalendarPageError(data.user.calendarOccurrences);
+
 /** Foreground page fetches written like any query response. */
 export const fetchCalendarOccurrencePage: FetchCalendarOccurrencePage = async (
   input,
   signal
 ) =>
-  (await fetchCached(CalendarOccurrencesDocument, { input }, { signal })).user
-    .calendarOccurrences;
+  (
+    await fetchCached(
+      CalendarOccurrencesDocument,
+      { input },
+      { signal, uncachedError: uncachedPage }
+    )
+  ).user.calendarOccurrences;
 
 /**
  * Foreground page fetches whose request ends when their signal aborts, so a
@@ -211,7 +230,7 @@ export const fetchCalendarOccurrencePageUntilAborted: FetchCalendarOccurrencePag
       await fetchCached(
         CalendarOccurrencesDocument,
         { input },
-        { signal, endOnAbort: true }
+        { signal, endOnAbort: true, uncachedError: uncachedPage }
       )
     ).user.calendarOccurrences;
 
@@ -368,11 +387,96 @@ async function fetchViewport(
   }
 }
 
+/** Attempts at a viewport refetch whose pages the cache did not take. */
+const VIEWPORT_REFETCH_ATTEMPTS = 3;
+/**
+ * The base wait before another attempt, jittered so viewports that lost to
+ * the same write do not retry in step.
+ */
+const VIEWPORT_REFETCH_DELAY_MS = 150;
+
+type ViewportRefetch =
+  | { kind: 'refetched'; attempts: number }
+  | {
+      kind: 'failed';
+      attempts: number;
+      reason: 'uncached' | 'error';
+      /** The occurrences the last attempt's pages answered. */
+      fetched: CalendarOccurrencePage['nodes'];
+    };
+
+/**
+ * Refetches a viewport, again when the cache did not take a page it fetched:
+ * on desktop, a write that begins while a page's write waits supersedes it,
+ * as one viewport's coverage commit does another's after an update.
+ */
+async function refetchViewport(
+  host: Pick<CacheHost, 'calendarCommit'>,
+  args: CalendarRangeCacheArgs,
+  fetchPage: FetchCalendarOccurrencePage,
+  signal?: AbortSignal
+): Promise<ViewportRefetch> {
+  for (let attempt = 1; ; attempt += 1) {
+    const pages: CalendarOccurrencePage[] = [];
+    const keepPages: FetchCalendarOccurrencePage = async (
+      input,
+      pageSignal
+    ) => {
+      try {
+        const page = await fetchPage(input, pageSignal);
+        pages.push(page);
+        return page;
+      } catch (error) {
+        if (error instanceof UncachedCalendarPageError) pages.push(error.page);
+        throw error;
+      }
+    };
+    const fetched = await ResultAsync.fromPromise(
+      fetchViewport(host, args, keepPages, signal),
+      (error) => error
+    );
+    if (fetched.isOk()) return { kind: 'refetched', attempts: attempt };
+    if (signal?.aborted) throw fetched.error;
+    const uncached = fetched.error instanceof UncachedCalendarPageError;
+    if (!uncached || attempt >= VIEWPORT_REFETCH_ATTEMPTS) {
+      return {
+        kind: 'failed',
+        attempts: attempt,
+        reason: uncached ? 'uncached' : 'error',
+        fetched: pages.flatMap((page) => page.nodes),
+      };
+    }
+    const wait = new Promise<void>((resolve) =>
+      setTimeout(
+        resolve,
+        VIEWPORT_REFETCH_DELAY_MS * attempt * (0.5 + Math.random())
+      )
+    );
+    await (signal ? untilAborted(wait, signal) : wait);
+  }
+}
+
+/**
+ * The fetched occurrences a read could not read. What it could read stays as
+ * the cache holds it: a response the cache refused may predate a write the
+ * cache has since taken.
+ */
+function fetchedUnreadable(
+  fetched: CalendarOccurrencePage['nodes'],
+  unreadable: readonly string[]
+) {
+  const missing = new Set(unreadable);
+  return fetched
+    .filter((node) => missing.has(`${node.__typename}:${node.id}`))
+    .map(mapCalendarOccurrence);
+}
+
 /**
  * Reads a covered viewport's occurrences. When the current build cannot read
- * some of them, the viewport is refetched once, rewriting them with every
- * field it selects, as any cache miss goes to the network. A failed refetch
- * answers with what was readable, as the viewport does offline.
+ * some of them, the viewport is refetched, rewriting them with every field it
+ * selects, as any cache miss goes to the network. A failed refetch answers
+ * with what was readable and the server's answer for the rest, so a view never
+ * leaves out an occurrence it fetched.
  */
 async function readViewportItems(
   host: Pick<
@@ -393,17 +497,27 @@ async function readViewportItems(
     'calendar.refetch_unreadable_occurrences',
     async (span) => {
       span.setAttr('calendar.cache.unreadable_count', unreadable.length);
-      const fetched = await ResultAsync.fromPromise(
-        fetchViewport(host, args, fetchPage, signal),
+      const refetch = await ResultAsync.fromPromise(
+        refetchViewport(host, args, fetchPage, signal),
         (error) => error
       );
-      if (fetched.isErr()) {
+      if (refetch.isErr()) {
+        releaseUnreadable(host, unreadable);
+        throw refetch.error;
+      }
+      span.setAttr('calendar.cache.refetch_attempts', refetch.value.attempts);
+      if (refetch.value.kind === 'failed') {
         // A later read retries what this one could not refetch.
         releaseUnreadable(host, unreadable);
-        if (signal?.aborted) throw fetched.error;
         span.setAttr('calendar.cache.refetch_outcome', 'failed');
+        span.setAttr('calendar.cache.refetch_failure', refetch.value.reason);
+        const answered = fetchedUnreadable(
+          refetch.value.fetched,
+          read.unreadable
+        );
+        span.setAttr('calendar.cache.fetched_count', answered.length);
         span.error('Refetching unreadable calendar occurrences failed');
-        return read.items;
+        return [...read.items, ...answered];
       }
       // What the refetch read is committed; a read nothing waits for any
       // more reads none of it back.

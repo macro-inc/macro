@@ -16,6 +16,7 @@ import {
   readCalendarRange,
   recordCalendarSyncStatus,
   toCalendarRangeArgs,
+  UncachedCalendarPageError,
 } from '../range';
 import { calendarCacheAnswered } from '../readiness';
 import { graphqlOccurrence } from './fixtures';
@@ -334,6 +335,118 @@ describe('readCalendarRange', () => {
 
     expect((await readData(host, week, { fetchPage })).items).toEqual([]);
     expect(host.calendarCommit).not.toHaveBeenCalled();
+
+    expect((await readData(host, week, { fetchPage })).items).toHaveLength(1);
+    expect(fetchPage).toHaveBeenCalledTimes(2);
+    expect(host.calendarCommit).toHaveBeenCalledTimes(1);
+  });
+
+  it('retries a refetch whose page the cache did not take', async () => {
+    const key = 'GraphqlCalendarOccurrence:event-1:a';
+    const host = fakeHost([
+      range({ occurrenceKeys: [key] }),
+      range({ occurrenceKeys: [key] }),
+    ]);
+    host.readRecordsByKeys.mockResolvedValueOnce({
+      revision: '2' as never,
+      records: [],
+    });
+    const fetchPage = vi
+      .fn()
+      .mockRejectedValueOnce(new UncachedCalendarPageError(page()))
+      .mockResolvedValueOnce(page());
+
+    expect((await readData(host, week, { fetchPage })).items).toHaveLength(1);
+    expect(fetchPage).toHaveBeenCalledTimes(2);
+    expect(host.calendarCommit).toHaveBeenCalledTimes(1);
+  });
+
+  it('answers with the occurrences a refetch fetched when the cache never takes them, and caches them on a later read', async () => {
+    const fetchedKey = 'GraphqlCalendarOccurrence:event-1:a';
+    const readableKey = 'GraphqlCalendarOccurrence:event-2:b';
+    const host = fakeHost([
+      range({ occurrenceKeys: [fetchedKey, readableKey] }),
+      range({ occurrenceKeys: [fetchedKey, readableKey] }),
+      range({ occurrenceKeys: [fetchedKey, readableKey] }),
+    ]);
+    const readable = {
+      revision: '2' as never,
+      records: [
+        {
+          recordKey: readableKey,
+          record: graphqlOccurrence({
+            id: 'event-2:b',
+            eventId: 'event-2',
+            occurrenceKey: 'b',
+          }),
+        },
+      ],
+    };
+    host.readRecordsByKeys
+      .mockResolvedValueOnce(readable)
+      .mockResolvedValueOnce(readable);
+    // The server's answer for the occurrence the cache could read stays out.
+    const answered = page({
+      nodes: [
+        graphqlOccurrence({
+          id: 'event-1:a',
+          eventId: 'event-1',
+          occurrenceKey: 'a',
+        }),
+        graphqlOccurrence({
+          id: 'event-2:b',
+          eventId: 'event-2',
+          occurrenceKey: 'b',
+          overrideTitle: 'Server copy',
+        }),
+      ],
+    });
+    const fetchPage = vi
+      .fn()
+      .mockRejectedValueOnce(new UncachedCalendarPageError(answered))
+      .mockRejectedValueOnce(new UncachedCalendarPageError(answered))
+      .mockRejectedValueOnce(new UncachedCalendarPageError(answered))
+      .mockResolvedValueOnce(answered);
+
+    const first = await readData(host, week, { fetchPage });
+    expect(
+      first.items.map(({ occurrence }) => occurrence.eventId).sort()
+    ).toEqual(['event-1', 'event-2']);
+    expect(
+      first.items.find(({ occurrence }) => occurrence.eventId === 'event-2')
+        ?.event.title
+    ).not.toBe('Server copy');
+    expect(fetchPage).toHaveBeenCalledTimes(3);
+    expect(host.calendarCommit).not.toHaveBeenCalled();
+
+    expect((await readData(host, week, { fetchPage })).items).toHaveLength(2);
+    expect(fetchPage).toHaveBeenCalledTimes(4);
+    expect(host.calendarCommit).toHaveBeenCalledTimes(1);
+  });
+
+  it('stops retrying a refetch once nothing waits for it, and refetches on a later read', async () => {
+    const key = 'GraphqlCalendarOccurrence:event-1:a';
+    const host = fakeHost([
+      range({ occurrenceKeys: [key] }),
+      range({ occurrenceKeys: [key] }),
+      range({ occurrenceKeys: [key] }),
+    ]);
+    host.readRecordsByKeys
+      .mockResolvedValueOnce({ revision: '2' as never, records: [] })
+      .mockResolvedValueOnce({ revision: '2' as never, records: [] });
+    const controller = new AbortController();
+    const fetchPage = vi
+      .fn()
+      .mockImplementationOnce(async () => {
+        setTimeout(() => controller.abort(), 0);
+        throw new UncachedCalendarPageError(page());
+      })
+      .mockResolvedValueOnce(page());
+
+    await expect(
+      readCalendarRange(host, week, { fetchPage, signal: controller.signal })
+    ).rejects.toThrow();
+    expect(fetchPage).toHaveBeenCalledTimes(1);
 
     expect((await readData(host, week, { fetchPage })).items).toHaveLength(1);
     expect(fetchPage).toHaveBeenCalledTimes(2);

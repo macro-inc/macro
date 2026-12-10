@@ -44,7 +44,8 @@ async function settledOrAborted<Data, Variables extends AnyVariables>(
 /**
  * Runs a network query and resolves only once its response is in the cache,
  * so a following coverage or delta commit never precedes the records it
- * describes. A response the cache cannot confirm rejects instead. With
+ * describes. A response the cache cannot confirm rejects instead, with
+ * `uncachedError`'s error when given, which can carry the answer. With
  * `endOnAbort`, aborting `signal` ends the request, so a response not yet in
  * writes nothing.
  */
@@ -55,6 +56,7 @@ export async function fetchCached<Data, Variables extends AnyVariables>(
     hydrateOnly?: boolean;
     signal?: AbortSignal;
     endOnAbort?: boolean;
+    uncachedError?: (data: Data) => Error;
   } = {}
 ): Promise<Data> {
   const query = () =>
@@ -78,7 +80,10 @@ export async function fetchCached<Data, Variables extends AnyVariables>(
         ? await metadata.persistence
         : metadata.revision;
   if (revision === undefined) {
-    throw new Error('Calendar query response could not be cached');
+    throw (
+      options.uncachedError?.(result.data) ??
+      new Error('Calendar query response could not be cached')
+    );
   }
   return result.data;
 }
