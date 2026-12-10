@@ -165,8 +165,17 @@ function LoadedReferenceRow(props: { type: LoadableType; id: string }) {
   );
 }
 
-/** A kind of item, as a reader would name it: `crm_contact` → `Crm contact`. */
+/** CRM kinds by the names the CRM gives them. */
+const KIND_LABEL_BY_TYPE: Partial<Record<EntityRef['type'], string>> = {
+  crm_company: 'Company',
+  crm_contact: 'Person',
+  crm_pipeline: 'Pipeline',
+};
+
+/** A kind of item, as a reader would name it: `static_file` → `Static file`. */
 function kindLabel(type: EntityRef['type']): string {
+  const label = KIND_LABEL_BY_TYPE[type];
+  if (label) return label;
   const words = type.replaceAll('_', ' ');
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
