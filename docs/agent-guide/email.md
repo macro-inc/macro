@@ -1504,7 +1504,10 @@ collapsed reply header; inside a composer they never fall through to the
 thread's Copy link. Clicking the Cc or Bcc button also focuses the revealed
 field, so typing goes there instead of to app shortcuts. On a phone, tapping
 `Cc/Bcc, From:` in a new email or the `Cc/Bcc` arrow beside a reply's To puts
-the cursor in Cc with the keyboard up. Tab runs To, Cc and
+the cursor in Cc with the keyboard up. A row holding people stays shown, so in a
+reply-all with Cc filled the arrow points right, shows Bcc and puts the cursor
+there; it points down only once both rows show, and is disabled while the reply
+can't be edited. Tab runs To, Cc and
 Bcc when shown, Subject (new emails only), then the body, and Shift+Tab goes
 back; the new email's Cc and Bcc buttons are left out of it. In the body,
 Shift+Tab outdents while there is something to outdent and otherwise leaves.

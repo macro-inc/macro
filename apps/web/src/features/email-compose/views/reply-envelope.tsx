@@ -311,6 +311,7 @@ export function ReplyEnvelope(props: ReplyEnvelopeProps) {
               tooltip={mobileDrawerCcBccOpen() ? 'Hide Cc/Bcc' : 'Show Cc/Bcc'}
               aria-label="Cc/Bcc"
               aria-expanded={mobileDrawerCcBccOpen()}
+              disabled={props.fields.disabled()}
               onClick={toggleMobileDrawerCcBcc}
             >
               <Show

@@ -67,8 +67,9 @@ for (const provider of ['GMAIL', 'OUTLOOK'] as const) {
     });
 
     // When this fails, the caret beside To: on a phone no longer shows (or
-    // hides) the Cc: and Bcc: rows or puts the cursor in Cc:, or an address
-    // typed in the row it showed is not copied on the reply the provider sends.
+    // hides) the Cc: and Bcc: rows or puts the cursor in the row it shows,
+    // can't show Bcc: once Cc: holds someone, or an address typed in the row
+    // it showed is not copied on the reply the provider sends.
     test('the caret shows and hides Cc and Bcc, and an address in the shown Cc is copied', async ({
       page,
       mailbox,
@@ -99,6 +100,23 @@ for (const provider of ['GMAIL', 'OUTLOOK'] as const) {
       await expect(field).toBeFocused({ timeout: 5_000 });
       await page.keyboard.type(YARA);
       await page.keyboard.press('Enter');
+      // With someone in Cc, the caret hides only Bcc and points right, then
+      // shows it again with the cursor in it.
+      await caret.tap();
+      await expect(bcc).toBeHidden();
+      await expect(cc).toBeVisible();
+      await expect(caret).toHaveAttribute('aria-expanded', 'false');
+      await expect(
+        caret.locator('svg[data-macro-icon="caret-right"]')
+      ).toBeVisible();
+      await caret.tap();
+      await expect(caret).toHaveAttribute('aria-expanded', 'true');
+      await expect(
+        caret.locator('svg[data-macro-icon="caret-down"]')
+      ).toBeVisible();
+      await expect(bcc.locator('xpath=..').getByRole('combobox')).toBeFocused({
+        timeout: 5_000,
+      });
       await write(editor, 'Copying Yara.');
       await composer.getByRole('button', { name: 'Send email' }).tap();
       await expect(composer).toHaveCount(0);

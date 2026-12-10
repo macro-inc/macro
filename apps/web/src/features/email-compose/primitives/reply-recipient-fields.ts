@@ -86,15 +86,19 @@ export function createReplyRecipientFields(options: {
   const isCcVisible = () => Boolean(showCc()) || options.values().cc.length > 0;
   const isBccVisible = () =>
     Boolean(showBcc()) || options.values().bcc.length > 0;
-  const mobileDrawerCcBccOpen = () => isCcVisible() || isBccVisible();
+  // A row holding recipients stays shown, so the arrow reveals whichever
+  // row is still hidden and counts as open only once both show.
+  const mobileDrawerCcBccOpen = () => isCcVisible() && isBccVisible();
   const toggleMobileDrawerCcBcc = () => {
+    if (options.disabled()) return;
     const next = !mobileDrawerCcBccOpen();
+    const revealed = isCcVisible() ? bccRef : ccRef;
     setShowCc(next);
     setShowBcc(next);
     if (next)
       triggerFocusInput(() => {
-        const cc = ccRef();
-        return cc?.isConnected ? cc : undefined;
+        const field = revealed();
+        return field?.isConnected ? field : undefined;
       });
   };
 

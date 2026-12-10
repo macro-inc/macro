@@ -19,7 +19,7 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
-function setup(initial: EmailFormRecipients) {
+function setup(initial: EmailFormRecipients, disabled = false) {
   const container = document.createElement('div');
   document.body.append(container);
   return createRoot((dispose) => {
@@ -29,7 +29,7 @@ function setup(initial: EmailFormRecipients) {
     const fields = createReplyRecipientFields({
       values,
       container: () => container,
-      disabled: () => false,
+      disabled: () => disabled,
       onChange,
       setValues: (field, recipients) =>
         setValues((prev) => ({ ...prev, [field]: recipients })),
@@ -110,6 +110,39 @@ describe('reply recipient fields', () => {
     state.fields.toggleMobileDrawerCcBcc();
     expect(state.fields.isCcVisible()).toBe(false);
     expect(document.activeElement).toBe(cc);
+  });
+
+  it("shows a reply-all's hidden Bcc from the phone's arrow, with the cursor in it", async () => {
+    const state = setup({ to: [alice], cc: [alice], bcc: [] });
+    expect(state.fields.mobileDrawerCcBccOpen()).toBe(false);
+    state.fields.toggleMobileDrawerCcBcc();
+    expect(state.fields.isBccVisible()).toBe(true);
+    expect(state.fields.mobileDrawerCcBccOpen()).toBe(true);
+    const bcc = document.createElement('input');
+    bcc.getBoundingClientRect = () => new DOMRect(0, 0, 200, 24);
+    state.fields.setBccRef(bcc);
+    state.container.append(bcc);
+    await vi.waitFor(() => expect(document.activeElement).toBe(bcc));
+
+    // Closing hides only the empty row; the next tap shows it again.
+    state.fields.toggleMobileDrawerCcBcc();
+    expect(state.fields.isCcVisible()).toBe(true);
+    expect(state.fields.isBccVisible()).toBe(false);
+    state.fields.toggleMobileDrawerCcBcc();
+    expect(state.fields.isBccVisible()).toBe(true);
+  });
+
+  it("shows Cc from the phone's arrow when only Bcc holds people", () => {
+    const state = setup({ to: [alice], cc: [], bcc: [alice] });
+    state.fields.toggleMobileDrawerCcBcc();
+    expect(state.fields.isCcVisible()).toBe(true);
+  });
+
+  it("leaves the rows alone while the composer can't be edited", () => {
+    const state = setup({ to: [alice], cc: [], bcc: [] }, true);
+    state.fields.toggleMobileDrawerCcBcc();
+    expect(state.fields.isCcVisible()).toBe(false);
+    expect(state.fields.isBccVisible()).toBe(false);
   });
 });
 
