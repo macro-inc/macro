@@ -572,6 +572,10 @@ pub enum CrmError {
     /// Phone writes are disabled while older servers may still delete phone-bearing records.
     #[error("phone numbers are not available")]
     ContactPhonesUnavailable,
+    /// Whether phone writes are on couldn't be read; the same request can be
+    /// sent again.
+    #[error("couldn't check whether phone numbers are available; try again")]
+    ContactPhonesAvailabilityUnknown,
     /// New policy authoring is disabled or the flag failed to load.
     #[error("selective email contribution is not available")]
     SelectiveEmailUnavailable,
@@ -649,6 +653,7 @@ impl CrmError {
             }
             CrmError::CrmDisabledForTeam => "crm_disabled",
             CrmError::Contended => "contended",
+            CrmError::ContactPhonesAvailabilityUnknown => "unavailable",
             CrmError::CompanyNotFoundForTeam | CrmError::ContactNotFoundForTeam => "not_found",
             CrmError::CompanyAlreadyExistsForTeam
             | CrmError::CompanyDomainPrivate

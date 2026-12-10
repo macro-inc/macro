@@ -221,7 +221,7 @@ impl From<CsvError> for TransferError {
 /// viewer.
 pub trait TransferRecords: Send + Sync + 'static {
     /// Whether phone columns become person fields; false keeps ordinary pipeline columns.
-    fn phone_numbers_enabled(&self) -> impl Future<Output = bool> + Send;
+    fn phone_numbers_enabled(&self) -> impl Future<Output = Result<bool, CrmError>> + Send;
 
     /// Add normalized CSV phone values to visible people without replacing existing values.
     fn add_contact_phones(

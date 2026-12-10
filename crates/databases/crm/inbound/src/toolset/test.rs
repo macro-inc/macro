@@ -187,3 +187,33 @@ fn upstream_errors_map_to_gateway_status_and_preserve_retry_after() {
     }));
     assert!(tool_err.description.contains("unavailable"));
 }
+
+#[tokio::test]
+async fn phone_rollout_refusals_carry_a_code_the_app_can_tell_from_lost_access() {
+    use crate::axum_router::contact_phones::ContactPhonesHttpError;
+    use axum::{http::StatusCode, response::IntoResponse};
+
+    async fn answer(error: CrmError) -> (StatusCode, serde_json::Value) {
+        let response = ContactPhonesHttpError::from(error).into_response();
+        let status = response.status();
+        let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+            .await
+            .expect("body");
+        (status, serde_json::from_slice(&body).expect("json body"))
+    }
+
+    let (status, body) = answer(CrmError::ContactPhonesAvailabilityUnknown).await;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(body["code"], "contact_phones_availability_unknown");
+
+    let (status, body) = answer(CrmError::ContactPhonesUnavailable).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(body["code"], "contact_phones_unavailable");
+
+    let (status, body) = answer(CrmError::AccessDenied).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert!(body.get("code").is_none());
+
+    let tool_err = crm_error(CrmError::ContactPhonesAvailabilityUnknown);
+    assert!(tool_err.description.contains("try again"));
+}

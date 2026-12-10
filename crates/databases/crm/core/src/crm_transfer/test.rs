@@ -255,11 +255,15 @@ struct Records {
     contacts_created: Mutex<Vec<(Uuid, String)>>,
     phones: Mutex<Vec<(Uuid, phone_number::PhoneNumber)>>,
     phone_numbers_disabled: bool,
+    phone_rollout_unreadable: bool,
 }
 
 impl TransferRecords for Records {
-    async fn phone_numbers_enabled(&self) -> bool {
-        !self.phone_numbers_disabled
+    async fn phone_numbers_enabled(&self) -> Result<bool, CrmError> {
+        if self.phone_rollout_unreadable {
+            return Err(CrmError::ContactPhonesAvailabilityUnknown);
+        }
+        Ok(!self.phone_numbers_disabled)
     }
 
     async fn add_contact_phones(
@@ -1060,6 +1064,48 @@ async fn csv_phone_columns_remain_pipeline_fields_when_rollout_is_off() {
     assert_eq!(outcome.filled_fields, ["Phone"]);
     assert!(service.records.phones.lock().unwrap().is_empty());
     assert_eq!(service.workflows.added.lock().unwrap()[0].set.len(), 1);
+}
+
+#[tokio::test]
+async fn csv_phone_columns_ask_for_a_retry_before_writing_when_the_rollout_is_unreadable() {
+    let mut contacts = overview(PipelineRecordType::Contact);
+    contacts.fields[0].name = "Contact".into();
+    contacts.fields.push(field("Phone", FieldKind::Text));
+    let pipeline = contacts.pipeline.pipeline.id;
+    let service = CrmTransferServiceImpl::new(
+        Arc::new(Workflows::new(contacts)),
+        Records {
+            phone_rollout_unreadable: true,
+            ..Records::default()
+        },
+        Files::default(),
+    );
+    let error = service
+        .import_to_pipeline(
+            &viewer(),
+            pipeline,
+            CsvInput::Text("Email,Phone\nnew@example.com,+12025550143\n".into()),
+        )
+        .await
+        .unwrap_err();
+    assert!(matches!(
+        error,
+        TransferError::Crm(CrmError::ContactPhonesAvailabilityUnknown)
+    ));
+    assert_eq!(error.import_error_kind(), "unavailable");
+    assert!(service.records.contacts_created.lock().unwrap().is_empty());
+    assert!(service.records.phones.lock().unwrap().is_empty());
+    assert!(service.workflows.added.lock().unwrap().is_empty());
+
+    let outcome = service
+        .import_to_pipeline(
+            &viewer(),
+            pipeline,
+            CsvInput::Text("Email\nnew@example.com\n".into()),
+        )
+        .await
+        .expect("a CSV without phone columns doesn't need the rollout");
+    assert_eq!(outcome.added, 1);
 }
 
 #[tokio::test]

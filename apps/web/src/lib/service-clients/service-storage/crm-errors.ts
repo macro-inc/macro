@@ -14,3 +14,24 @@ export async function crmValidationError(response: Response) {
     }))
     .otherwise(() => fallback);
 }
+
+const CONTACT_PHONES_ERROR_CODES = [
+  'contact_phones_unavailable',
+  'contact_phones_availability_unknown',
+] as const;
+
+/** A phone write refused by the rollout (off, or unread: try again). */
+export type CrmContactPhonesErrorCode =
+  (typeof CONTACT_PHONES_ERROR_CODES)[number];
+
+/** The rollout's code on a refused phone write, so it isn't read as a lost record. */
+export async function crmContactPhonesRefusal(response: Response) {
+  if (response.status !== 403 && response.status !== 503) return undefined;
+  const { body, message } = await errorBody(response);
+  return match(body)
+    .with({ code: P.union(...CONTACT_PHONES_ERROR_CODES) }, ({ code }) => ({
+      code,
+      message,
+    }))
+    .otherwise(() => undefined);
+}

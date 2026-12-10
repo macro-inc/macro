@@ -23,8 +23,9 @@ pub const CONTACT_PHONES_FLAGS_CONTEXT: &str = "crm-phone-numbers";
 /// Rollout policy for every manual and imported phone write, separate from access.
 #[async_trait::async_trait]
 pub trait ContactPhonesGate: std::fmt::Debug + Send + Sync {
-    /// Missing or failed evaluation must return false.
-    async fn enabled(&self) -> bool;
+    /// A missing evaluation is off. A failed one is neither on nor off:
+    /// [`CrmError::ContactPhonesAvailabilityUnknown`], so the caller can try again.
+    async fn enabled(&self) -> Result<bool, CrmError>;
 }
 
 /// Default-off snapshot owned and refreshed by the service composition root.
@@ -45,8 +46,8 @@ impl ContactPhonesRollout {
 
 #[async_trait::async_trait]
 impl ContactPhonesGate for ContactPhonesRollout {
-    async fn enabled(&self) -> bool {
-        self.enabled()
+    async fn enabled(&self) -> Result<bool, CrmError> {
+        Ok(self.enabled())
     }
 }
 

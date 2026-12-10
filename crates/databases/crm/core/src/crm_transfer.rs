@@ -22,8 +22,8 @@ use uuid::Uuid;
 
 use super::{
     crm_csv::{
-        CsvTable, RecordRow, company_pipeline_rows, encode_csv, parse_csv, record_rows,
-        unique_companies,
+        CsvTable, RecordRow, company_pipeline_rows, encode_csv, has_phone_columns, parse_csv,
+        record_rows, unique_companies,
     },
     model::CrmError,
     pipeline_workflows::{
@@ -804,7 +804,8 @@ where
         let record_type = tracked_record_type(&overview)?;
         let (table, _) = self.read(viewer, csv).await?;
         let phone_numbers_enabled = record_type == PipelineRecordType::Contact
-            && self.records.phone_numbers_enabled().await;
+            && has_phone_columns(&table)
+            && self.records.phone_numbers_enabled().await?;
         let parsed = record_rows(&table, record_type, phone_numbers_enabled)?;
         if parsed.rows.is_empty() {
             return Err(TransferError::Invalid(

@@ -35,8 +35,9 @@ use subsequence_match::ranking::is_automated_recipient;
 /// The CrmService exposes operations over CRM records (companies, their
 /// domains and contacts).
 pub trait CrmService: super::email_privacy::EmailPrivacyService {
-    /// Whether CSV planning should consume phone columns as person fields. Writes recheck.
-    fn phone_numbers_enabled(&self) -> impl Future<Output = bool> + Send;
+    /// Whether CSV planning should consume phone columns as person fields; an
+    /// unreadable rollout is [`CrmError::ContactPhonesAvailabilityUnknown`]. Writes recheck.
+    fn phone_numbers_enabled(&self) -> impl Future<Output = Result<bool, CrmError>> + Send;
 
     /// Replace or clear a person's numbers with the same access as a rename.
     fn set_contact_phones(
@@ -1125,6 +1126,22 @@ where
         self
     }
 
+    async fn phone_writes_enabled(&self) -> Result<bool, CrmError> {
+        match &self.phone_rollout {
+            Some(gate) => gate.enabled().await,
+            None => Ok(false),
+        }
+    }
+
+    /// Refuses a phone write while the rollout is off or couldn't be read.
+    async fn require_phone_writes(&self) -> Result<(), CrmError> {
+        if self.phone_writes_enabled().await? {
+            Ok(())
+        } else {
+            Err(CrmError::ContactPhonesUnavailable)
+        }
+    }
+
     /// Supply the rollout gate for rule authoring; stored restrictions are unconditional.
     pub fn with_selective_email_gate(
         mut self,
@@ -1459,11 +1476,8 @@ where
         Ok(())
     }
 
-    async fn phone_numbers_enabled(&self) -> bool {
-        match &self.phone_rollout {
-            Some(gate) => gate.enabled().await,
-            None => false,
-        }
+    async fn phone_numbers_enabled(&self) -> Result<bool, CrmError> {
+        self.phone_writes_enabled().await
     }
 
     #[tracing::instrument(skip_all, fields(team_id = %access.team_id(), count = phones.len() as i64), err)]
@@ -1472,9 +1486,7 @@ where
         access: &CrmContactReceipt<ViewAccessLevel>,
         phones: &[String],
     ) -> Result<CrmContact, CrmError> {
-        if !self.phone_numbers_enabled().await {
-            return Err(CrmError::ContactPhonesUnavailable);
-        }
+        self.require_phone_writes().await?;
         let contact_id = access.contact_id()?;
         let current = self
             .companies_repository
@@ -1508,9 +1520,7 @@ where
         access: &CrmContactReceipt<ViewAccessLevel>,
         phones: &[String],
     ) -> Result<CrmContact, CrmError> {
-        if !self.phone_numbers_enabled().await {
-            return Err(CrmError::ContactPhonesUnavailable);
-        }
+        self.require_phone_writes().await?;
         let contact_id = access.contact_id()?;
         let current = self
             .companies_repository
@@ -1544,9 +1554,7 @@ where
         access: &CrmTeamReceipt<MemberTeamRole>,
         phones: &[(uuid::Uuid, PhoneNumber)],
     ) -> Result<u64, CrmError> {
-        if !self.phone_numbers_enabled().await {
-            return Err(CrmError::ContactPhonesUnavailable);
-        }
+        self.require_phone_writes().await?;
         access.check_access(&self.companies_repository).await?;
         self.companies_repository
             .add_contact_phones_for_viewer(
@@ -2273,8 +2281,8 @@ where
 pub struct NoOpCrmService;
 
 impl CrmService for NoOpCrmService {
-    async fn phone_numbers_enabled(&self) -> bool {
-        false
+    async fn phone_numbers_enabled(&self) -> Result<bool, CrmError> {
+        Ok(false)
     }
 
     async fn set_contact_phones(

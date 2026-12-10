@@ -1442,8 +1442,14 @@ lab profile enables it for verification. The app hides phone
 controls while off; web and agent CSV imports keep phone columns as ordinary
 pipeline fields.
 Backend replace, append, and CSV phone writes evaluate the same key using the
-stable service context `crm-phone-numbers`, failing closed on missing or failed
-flag reads. Configure that context along with the intended frontend audience.
+stable service context `crm-phone-numbers`, failing closed on a missing flag.
+A failed read is tried once more. If that fails too, the write is refused with
+503 (`contact_phones_availability_unknown` on the phone route), and the app says
+to try again. An agent or SDK CSV import with phone columns is refused the same
+way before it creates anything; the web import, which creates records first,
+stops at its first phone save. Off answers 403 `contact_phones_unavailable`; the
+app shows the same try-again message, never the lost-record one. Configure that
+context along with the intended frontend audience.
 This gate is independent of CRM access checks.
 
 Enable only after every running server, including agent CSV hosts and all

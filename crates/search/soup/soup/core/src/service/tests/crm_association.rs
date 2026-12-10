@@ -106,8 +106,8 @@ impl EmailPrivacyService for FakeCrm {
 }
 
 impl CrmService for FakeCrm {
-    async fn phone_numbers_enabled(&self) -> bool {
-        false
+    async fn phone_numbers_enabled(&self) -> Result<bool, CrmError> {
+        Ok(false)
     }
 
     async fn set_contact_phones(

@@ -31,7 +31,11 @@ import type { SerializedEditorState } from 'lexical';
 import { err, ok, type Result } from 'neverthrow';
 import { createArtifactsClient } from './artifacts';
 import { createChannelLabelsClient } from './channel-labels';
-import { crmValidationError } from './crm-errors';
+import {
+  type CrmContactPhonesErrorCode,
+  crmContactPhonesRefusal,
+  crmValidationError,
+} from './crm-errors';
 import { fetchDatabaseOps } from './databases';
 import type { AccessiblePipeline as PipelineResponse } from './generated/schemas/accessiblePipeline';
 import type { AccessLevel } from './generated/schemas/accessLevel';
@@ -341,6 +345,13 @@ async function contactEditErrorHandler(response: Response) {
     };
   }
   return statusError(response.status);
+}
+
+async function contactPhonesErrorHandler(response: Response) {
+  return (
+    (await crmContactPhonesRefusal(response)) ??
+    contactEditErrorHandler(response)
+  );
 }
 
 export async function getDocumentPermissionToken(
@@ -2876,14 +2887,14 @@ export const storageServiceClient = {
     contactId,
     ...body
   }: { contactId: string } & SetContactPhonesRequest) {
-    return await fetchWithToken<CrmContactResponse, 'BAD_REQUEST'>(
-      `${dssHost}/crm/contacts/${contactId}/phones`,
-      {
-        method: 'PUT',
-        body: JSON.stringify(body),
-        errorResponseHandler: contactEditErrorHandler,
-      }
-    );
+    return await fetchWithToken<
+      CrmContactResponse,
+      'BAD_REQUEST' | CrmContactPhonesErrorCode
+    >(`${dssHost}/crm/contacts/${contactId}/phones`, {
+      method: 'PUT',
+      body: JSON.stringify(body),
+      errorResponseHandler: contactPhonesErrorHandler,
+    });
   },
   async setContactLinkedin({
     contactId,

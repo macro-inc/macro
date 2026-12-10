@@ -1620,6 +1620,7 @@ impl Modify for StableTags {
             crm_inbound::axum_router::contact_linkedin::SetContactLinkedinRequest,
             crm_inbound::axum_router::contact_role::SetContactRoleRequest,
             crm_inbound::axum_router::contact_phones::SetContactPhonesRequest,
+            crm_inbound::axum_router::contact_phones::ContactPhonesErrorResponse,
             crm_inbound::axum_router::set_contact_email::SetContactEmailRequest,
             crm_inbound::axum_router::contact_emails::ContactEmailRequest,
             crm_inbound::axum_router::set_contact_company::SetContactCompanyRequest,

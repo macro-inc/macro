@@ -12028,11 +12028,11 @@
             }
           },
           "403": {
-            "description": "Phone writes are not enabled",
+            "description": "Phone writes are not enabled (`contact_phones_unavailable`)",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
+                  "$ref": "#/components/schemas/ContactPhonesErrorResponse"
                 }
               }
             }
@@ -12053,6 +12053,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Whether phone writes are enabled couldn't be read (`contact_phones_availability_unknown`); try again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContactPhonesErrorResponse"
                 }
               }
             }
@@ -46609,6 +46619,21 @@
           "phone": {
             "type": "string",
             "description": "E.164 number used in a tel: link."
+          }
+        }
+      },
+      "ContactPhonesErrorResponse": {
+        "type": "object",
+        "description": "Why a phone write was refused by the rollout, not by the record or access.",
+        "required": ["code", "message"],
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "A stable code: `contact_phones_unavailable` (phone writes are off) or\n`contact_phones_availability_unknown` (try again)."
+          },
+          "message": {
+            "type": "string",
+            "description": "What happened, for people."
           }
         }
       },

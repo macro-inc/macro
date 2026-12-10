@@ -192,6 +192,15 @@ pub struct RecordRows {
     pub other_headers: Vec<String>,
 }
 
+fn is_phone_header(header: &str) -> bool {
+    CONTACT_PHONE_HEADERS.contains(&header.trim().to_ascii_lowercase().as_str())
+}
+
+/// Whether a contact CSV has a column phone numbers would be read from.
+pub fn has_phone_columns(table: &CsvTable) -> bool {
+    table.headers.iter().any(|header| is_phone_header(header))
+}
+
 /// The records a CSV names: companies by domain, contacts by email. Rows are
 /// kept in file order, repeats included, since a pipeline export lists one
 /// row per deal.
@@ -222,7 +231,7 @@ pub fn record_rows(
         .filter(|(_, header)| {
             phone_numbers_enabled
                 && record_type == PipelineRecordType::Contact
-                && CONTACT_PHONE_HEADERS.contains(&header.trim().to_ascii_lowercase().as_str())
+                && is_phone_header(header)
         })
         .map(|(index, _)| index)
         .collect();

@@ -2057,6 +2057,42 @@ async fn phone_writes_stay_off_until_rollout_and_stop_again_when_disabled() {
 }
 
 #[tokio::test]
+async fn phone_writes_ask_for_a_retry_when_the_rollout_cannot_be_read() {
+    #[derive(Debug)]
+    struct Unreadable;
+
+    #[async_trait::async_trait]
+    impl crate::contact_phones::ContactPhonesGate for Unreadable {
+        async fn enabled(&self) -> Result<bool, CrmError> {
+            Err(CrmError::ContactPhonesAvailabilityUnknown)
+        }
+    }
+
+    let svc = service().with_phone_rollout(std::sync::Arc::new(Unreadable));
+    let team_id = uuid::Uuid::now_v7();
+    let contact = CrmContactReceipt::dangerously_internal(uuid::Uuid::now_v7(), team_id);
+    let team = CrmTeamReceipt::dangerously_internal(team_id);
+    assert!(matches!(
+        svc.set_contact_phones(&contact, &["+1 415 555 0143".into()])
+            .await,
+        Err(CrmError::ContactPhonesAvailabilityUnknown)
+    ));
+    assert!(matches!(
+        svc.append_contact_phones(&contact, &["+1 415 555 0143".into()])
+            .await,
+        Err(CrmError::ContactPhonesAvailabilityUnknown)
+    ));
+    assert!(matches!(
+        svc.import_contact_phones(&team, &[]).await,
+        Err(CrmError::ContactPhonesAvailabilityUnknown)
+    ));
+    assert!(matches!(
+        svc.phone_numbers_enabled().await,
+        Err(CrmError::ContactPhonesAvailabilityUnknown)
+    ));
+}
+
+#[tokio::test]
 async fn noop_service_returns_typed_refusal_for_atomic_domain_contact_create() {
     let team = CrmTeamReceipt::dangerously_internal(uuid::Uuid::now_v7());
     assert!(matches!(

@@ -786,6 +786,7 @@ export * from './conferenceProvider';
 export * from './conjunction';
 export * from './contactEmailRequest';
 export * from './contactPhoneResponse';
+export * from './contactPhonesErrorResponse';
 export * from './conversationId';
 export * from './conversationKind';
 export * from './conversationMetadata';

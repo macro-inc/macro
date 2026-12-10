@@ -294,32 +294,95 @@ async fn phone_rollout_uses_one_global_identity_and_fails_closed() {
     };
     use feature_flags_core::{FlagSnapshot, FlagValue, ServiceContext, fake::FakeFeatureFlags};
     for (result, expected) in [
-        (Ok(FlagSnapshot::default()), false),
-        (Err("flag evaluation unavailable".into()), false),
+        (Ok(FlagSnapshot::default()), Some(false)),
+        (Err("flag evaluation unavailable".into()), None),
         (
             Ok(FlagSnapshot::new([(
                 CONTACT_PHONES_FLAG.into(),
                 FlagValue::Boolean(false),
             )])),
-            false,
+            Some(false),
         ),
         (
             Ok(FlagSnapshot::new([(
                 CONTACT_PHONES_FLAG.into(),
                 FlagValue::Boolean(true),
             )])),
-            true,
+            Some(true),
         ),
     ] {
         let mut flags = FakeFeatureFlags::default();
         flags.set_service(ServiceContext::new(CONTACT_PHONES_FLAGS_CONTEXT), result);
-        assert_eq!(
-            crate::phone_rollout::FlaggedContactPhones(flags)
-                .enabled()
-                .await,
-            expected
-        );
+        let answer = crate::phone_rollout::FlaggedContactPhones(flags)
+            .enabled()
+            .await;
+        match expected {
+            Some(expected) => assert!(matches!(answer, Ok(enabled) if enabled == expected)),
+            None => assert!(matches!(
+                answer,
+                Err(CrmError::ContactPhonesAvailabilityUnknown)
+            )),
+        }
     }
+}
+
+#[tokio::test]
+async fn phone_rollout_reads_a_failed_flag_again_before_refusing() {
+    use crm_core::contact_phones::{
+        CONTACT_PHONES_FLAG, CONTACT_PHONES_FLAGS_CONTEXT, ContactPhonesGate,
+    };
+    use feature_flags_core::{FlagSnapshot, FlagValue, ServiceContext, ServiceFeatureFlags};
+    use std::collections::VecDeque;
+    use std::sync::Mutex;
+
+    /// Answers each read with the next answer; an `Err` is a failed read.
+    struct Flags(Mutex<VecDeque<Result<bool, &'static str>>>);
+
+    impl ServiceFeatureFlags for Flags {
+        async fn load_service(
+            &self,
+            context: ServiceContext,
+        ) -> Result<FlagSnapshot, rootcause::Report> {
+            assert_eq!(context.distinct_id(), CONTACT_PHONES_FLAGS_CONTEXT);
+            let answer = self
+                .0
+                .lock()
+                .expect("answers lock")
+                .pop_front()
+                .expect("an answer for every read");
+            match answer {
+                Ok(enabled) => Ok(FlagSnapshot::new([(
+                    CONTACT_PHONES_FLAG.into(),
+                    FlagValue::Boolean(enabled),
+                )])),
+                Err(message) => Err(rootcause::report!("{message}")),
+            }
+        }
+    }
+
+    let timed_out = crate::phone_rollout::FlaggedContactPhones(Flags(Mutex::new(
+        [Err("PostHog request timed out"), Ok(true)].into(),
+    )));
+    assert!(matches!(timed_out.enabled().await, Ok(true)));
+    assert!(timed_out.0.0.lock().expect("answers lock").is_empty());
+
+    let down = crate::phone_rollout::FlaggedContactPhones(Flags(Mutex::new(
+        [
+            Err("PostHog request timed out"),
+            Err("PostHog request timed out"),
+        ]
+        .into(),
+    )));
+    assert!(matches!(
+        down.enabled().await,
+        Err(CrmError::ContactPhonesAvailabilityUnknown)
+    ));
+    assert!(down.0.0.lock().expect("answers lock").is_empty());
+
+    let off =
+        crate::phone_rollout::FlaggedContactPhones(Flags(Mutex::new([Ok(false), Ok(true)].into())));
+    assert!(matches!(off.enabled().await, Ok(false)));
+    assert_eq!(off.0.0.lock().expect("answers lock").len(), 1);
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]

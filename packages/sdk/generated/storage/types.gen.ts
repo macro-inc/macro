@@ -6125,6 +6125,21 @@ export type ContactPhoneResponse = {
 };
 
 /**
+ * Why a phone write was refused by the rollout, not by the record or access.
+ */
+export type ContactPhonesErrorResponse = {
+    /**
+     * A stable code: `contact_phones_unavailable` (phone writes are off) or
+     * `contact_phones_availability_unknown` (try again).
+     */
+    code: string;
+    /**
+     * What happened, for people.
+     */
+    message: string;
+};
+
+/**
  * Source Slack conversation ID (C, G or D prefix); unique only within a source.
  */
 export type ConversationId = string;
@@ -36042,11 +36057,15 @@ export type SetCrmContactPhonesErrors = {
     400: ErrorResponse;
     401: ErrorResponse;
     /**
-     * Phone writes are not enabled
+     * Phone writes are not enabled (`contact_phones_unavailable`)
      */
-    403: ErrorResponse;
+    403: ContactPhonesErrorResponse;
     404: ErrorResponse;
     500: ErrorResponse;
+    /**
+     * Whether phone writes are enabled couldn't be read (`contact_phones_availability_unknown`); try again
+     */
+    503: ContactPhonesErrorResponse;
 };
 
 export type SetCrmContactPhonesError = SetCrmContactPhonesErrors[keyof SetCrmContactPhonesErrors];

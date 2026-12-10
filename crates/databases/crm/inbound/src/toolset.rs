@@ -260,6 +260,7 @@ pub(crate) fn crm_error_description(err: &CrmError) -> String {
             role.as_db_str()
         ),
         CrmError::Upstream(error) => error.to_string(),
+        CrmError::ContactPhonesAvailabilityUnknown => err.to_string(),
         _ => "CRM request failed".to_string(),
     }
 }

@@ -317,8 +317,8 @@ impl crm_core::email_privacy::EmailPrivacyService for FakeCrmService {
 }
 
 impl CrmService for FakeCrmService {
-    async fn phone_numbers_enabled(&self) -> bool {
-        false
+    async fn phone_numbers_enabled(&self) -> Result<bool, CrmError> {
+        Ok(false)
     }
 
     async fn set_contact_phones(

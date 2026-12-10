@@ -394,6 +394,12 @@ impl IntoResponse for CrmHttpError {
                     message: "phone numbers are not available".into(),
                 }),
             ),
+            CrmError::ContactPhonesAvailabilityUnknown => (
+                StatusCode::SERVICE_UNAVAILABLE,
+                Json(ErrorResponse {
+                    message: "couldn't check whether phone numbers are available; try again".into(),
+                }),
+            ),
             CrmError::SelectiveEmailUnavailable => (
                 StatusCode::FORBIDDEN,
                 Json(ErrorResponse {
