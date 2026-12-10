@@ -102,6 +102,7 @@ const FIELD_TARGETS: Record<CompiledFieldName, QueryTarget> = {
   crmCompanyId: 'ccf',
   crmCompanyHidden: 'ccf',
   crmCompanySearch: 'ccf',
+  crmContactId: 'crmf',
   crmContactHidden: 'crmf',
   crmContactTeamId: 'crmf',
   crmContactSearch: 'crmf',

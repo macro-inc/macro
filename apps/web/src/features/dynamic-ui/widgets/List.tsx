@@ -25,7 +25,7 @@ import { createMemo, For, Match, Show, Suspense, Switch } from 'solid-js';
 import { messageTarget } from '../core/preview-entity';
 import type { EntityRef, WidgetOf } from '../view';
 import { ChannelMessageRow } from './ChannelMessageRow';
-import { listSoupInput } from './list-input';
+import { LIST_LIMIT, listSoupInput } from './list-input';
 import { PlainRow } from './PlainRow';
 import { TaskResultRow } from './TaskResultRow';
 
@@ -84,9 +84,10 @@ const ID_FIELD_BY_TYPE: Partial<Record<EntityRef['type'], IdFieldName>> = {
   call: 'callId',
   foreign_entity: 'foreignEntityRecordId',
   crm_company: 'crmCompanyId',
+  crm_contact: 'crmContactId',
   calendar_event: 'calendarEventId',
-  // user / team / crm_contact / static_file have no soup item filter; an
-  // items list still shows them, as rows loaded by id.
+  // user / team / static_file have no soup item filter; an items list still
+  // shows them, as rows loaded by id.
 };
 
 /** The card kind a ref the soup query did not return loads as, by id. */
@@ -103,14 +104,20 @@ const REFERENCE_TYPE_BY_TYPE: Partial<Record<EntityRef['type'], LoadableType>> =
     initiative: 'initiative',
   };
 
-/** Build a soup `Query` that fetches exactly the given refs by id. */
+/**
+ * Build a soup `Query` that fetches exactly the given refs by id. People stop
+ * at one page of the list: the server rejects a filter past its size limit,
+ * and people beyond a page would not be listed anyway.
+ */
 function refsToQuery(refs: EntityRef[]): Query {
   const include: FieldFilters = {};
   for (const ref of refs) {
     const field = ID_FIELD_BY_TYPE[ref.type];
     if (!field) continue;
     include[field] ??= [];
-    (include[field] as string[]).push(ref.id);
+    const ids = include[field] as string[];
+    if (field === 'crmContactId' && ids.length >= LIST_LIMIT) continue;
+    ids.push(ref.id);
   }
   return { include };
 }

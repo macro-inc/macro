@@ -105,6 +105,7 @@ export type ScalarFieldFilters = {
   crmCompanyHidden?: boolean;
   /** Text a CRM company's name or a domain contains, applied by the server in the list's sort. */
   crmCompanySearch?: string;
+  crmContactId?: string[];
   crmContactHidden?: boolean;
   /** Owning teams, applied by the server before contact deduplication and paging. */
   crmContactTeamId?: string[];

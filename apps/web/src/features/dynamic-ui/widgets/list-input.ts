@@ -16,7 +16,7 @@ const GROUP_BY_BY_NAME: Record<GroupBy, GroupByField> = {
   project: { type: 'project' },
 };
 
-const LIST_LIMIT = 200;
+export const LIST_LIMIT = 200;
 
 /**
  * A list widget's Soup input. `defineQueryFilters` matches nothing in the

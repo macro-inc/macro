@@ -134,6 +134,7 @@ const ID_FIELDS = [
   'callSpeakerId',
   'foreignEntityRecordId',
   'crmCompanyId',
+  'crmContactId',
   'crmContactTeamId',
 ] as const satisfies readonly FieldName[];
 
@@ -561,6 +562,21 @@ describe('mapped field values', () => {
       { crmCompanySearch: 'acme' },
       'crmCompanyFilter',
       { literal: { search: 'acme' } },
+    ],
+    [
+      { crmContactId: [uuid(1)] },
+      'crmContactFilter',
+      { literal: { id: uuid(1) } },
+    ],
+    [
+      { crmContactId: [uuid(1), uuid(2)] },
+      'crmContactFilter',
+      {
+        or: {
+          left: { literal: { id: uuid(1) } },
+          right: { literal: { id: uuid(2) } },
+        },
+      },
     ],
     [
       { crmCompanyHidden: false, crmCompanySearch: 'acme' },
