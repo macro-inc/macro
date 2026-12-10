@@ -22,8 +22,8 @@ pub use pending_labels::{
     MessageResyncRepository, PendingAroundRead, read_around as read_pending_around, resync_snapshot,
 };
 pub use ports::*;
-pub use upsert_message::contacts::build_contact_connections;
 pub use upsert_message::contacts::{CrmContactRecipient, crm_contact_requests};
+pub use upsert_message::contacts::{build_contact_connections, sent_recipient_contacts};
 pub use upsert_message::notifications::build_notification_recipients;
 pub use upsert_message::{process_and_insert_message, resync_around, upload_claimed_attachments};
 

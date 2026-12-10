@@ -22,6 +22,7 @@ pub fn context(
     macro_event_broker: PubSubEventBroker,
     read_receipts: crate::composition::ReadReceipts,
     scheduled_queue: sqs_client::SQS,
+    contacts_ingress: std::sync::Arc<crate::composition::ContactsProducer>,
 ) -> ScheduledContext {
     let adapter = crate::outbound::scheduled_delivery::ScheduledDeliveryAdapter {
         db: db.clone(),
@@ -35,6 +36,7 @@ pub fn context(
         macro_event_broker,
         read_receipts,
         scheduled_queue,
+        contacts_ingress,
     };
     ScheduledContext {
         sqs_worker: worker,

@@ -1030,3 +1030,47 @@ async fn a_message_with_known_or_system_labels_never_reads_gmails_catalog() {
         assert!(!names(&fake.calls()).contains(&"provider_catalog"));
     }
 }
+
+#[tokio::test]
+async fn sent_message_contacts_preserve_plus_subaddresses() {
+    let address = |email: &str| email_types::service::address::ContactInfo {
+        email: email.into(),
+        name: None,
+        photo_url: None,
+    };
+    let (mut svc, fake) = setup();
+    svc.features.contacts_sync = true;
+    {
+        let mut s = fake.0.lock().unwrap();
+        let msg = &mut s.import.fetched.as_mut().unwrap().as_mut().unwrap().message;
+        msg.is_sent = true;
+        msg.is_draft = false;
+        msg.from = Some(address("Owner@example.com"));
+        msg.to = vec![address("alice@example.com")];
+        msg.cc = vec![address("  Alice+Ops@Example.com ")];
+        msg.bcc = vec![
+            address("alice+ops@example.com"),
+            address("bob+tag@example.com"),
+        ];
+    }
+    assert!(matches!(
+        svc.process(Ok(input(operation()))).await,
+        InboxSyncDisposition::DoneDelete
+    ));
+    let connected: Vec<_> = fake
+        .calls()
+        .into_iter()
+        .filter_map(|call| match call {
+            Call::Import("connect", value) => Some(value),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        connected,
+        vec![serde_json::json!([
+            "macro|alice@example.com",
+            "macro|alice+ops@example.com",
+            "macro|bob+tag@example.com",
+        ])]
+    );
+}

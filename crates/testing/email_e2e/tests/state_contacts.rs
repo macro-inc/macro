@@ -40,7 +40,11 @@ async fn sent_mail_connects_the_sender_with_each_recipient(
         .send(&json!({
             "subject": "Kickoff",
             "to": [{ "email": "xavier@example.com" }],
-            "cc": [{ "email": "yara@example.com" }, { "email": "zoe@example.com" }],
+            "cc": [
+                { "email": "yara@example.com" },
+                { "email": "zoe@example.com" },
+                { "email": "zoe+ops@example.com" },
+            ],
             "body_text": "See you all there.",
         }))
         .await?;
@@ -58,7 +62,7 @@ async fn sent_mail_connects_the_sender_with_each_recipient(
     inbox.wait_for_preview("sent", "Afterwards").await?;
 
     let mut seen = Vec::new();
-    let expected: BTreeSet<(String, String)> = ["walt", "xavier", "yara", "zoe"]
+    let expected: BTreeSet<(String, String)> = ["walt", "xavier", "yara", "zoe", "zoe+ops"]
         .into_iter()
         .map(|name| {
             (

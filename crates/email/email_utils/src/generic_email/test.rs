@@ -295,48 +295,54 @@ fn test_is_generic_email_invalid_input() {
 #[test]
 fn test_dedupe_emails() {
     let emails = vec![
-        // Basic duplicates
+        // Basic and case/whitespace duplicates
         "user@example.com".to_string(),
-        "user@example.com".to_string(),
-        // Plus aliases that should normalize to the same email
+        "  USER@Example.com ".to_string(),
+        "   ".to_string(),
+        // Plus subaddresses remain distinct from the base address and from each other
         "user+shopping@example.com".to_string(),
+        "USER+SHOPPING@example.com".to_string(),
         "user+newsletter@example.com".to_string(),
-        "user@example.com".to_string(),
-        // Different emails that should remain separate
+        // Different emails that remain separate
         "alice@example.com".to_string(),
         "bob@example.com".to_string(),
-        // Plus aliases for different base emails
         "alice+work@example.com".to_string(),
         "alice+personal@example.com".to_string(),
         "bob+shopping@example.com".to_string(),
         // Edge cases
-        "user+@example.com".to_string(),         // Empty plus part
-        "user++extra@example.com".to_string(),   // Multiple plus signs
-        "user+tag+more@example.com".to_string(), // Plus in the tag part
+        "user+@example.com".to_string(),
+        "user++extra@example.com".to_string(),
+        "user+tag+more@example.com".to_string(),
         "no-plus@example.com".to_string(),
-        // Plus sign after @ (shouldn't be processed)
         "user@example+tag.com".to_string(),
         "user@example+tag.com".to_string(),
-        // Complex cases
-        "test.user+tag@domain.co.uk".to_string(),
-        "test.user+different@domain.co.uk".to_string(),
-        "test.user@domain.co.uk".to_string(),
+        "test.user+tag@sub.example.com".to_string(),
+        "test.user+different@sub.example.com".to_string(),
+        "test.user@sub.example.com".to_string(),
     ];
 
-    let mut result = dedupe_emails(emails);
-    result.sort();
+    let result = dedupe_emails(emails);
 
     let expected = vec![
+        "user@example.com".to_string(),
+        "user+shopping@example.com".to_string(),
+        "user+newsletter@example.com".to_string(),
         "alice@example.com".to_string(),
         "bob@example.com".to_string(),
+        "alice+work@example.com".to_string(),
+        "alice+personal@example.com".to_string(),
+        "bob+shopping@example.com".to_string(),
+        "user+@example.com".to_string(),
+        "user++extra@example.com".to_string(),
+        "user+tag+more@example.com".to_string(),
         "no-plus@example.com".to_string(),
-        "test.user@domain.co.uk".to_string(),
-        "user@example+tag.com".to_string(), // Plus after @ should remain
-        "user@example.com".to_string(),
+        "user@example+tag.com".to_string(),
+        "test.user+tag@sub.example.com".to_string(),
+        "test.user+different@sub.example.com".to_string(),
+        "test.user@sub.example.com".to_string(),
     ];
 
     assert_eq!(result, expected);
-    assert_eq!(result.len(), 6);
 }
 
 #[test]
@@ -353,8 +359,7 @@ fn test_dedupe_emails_no_duplicates() {
         "user2@example.com".to_string(),
         "user3@example.com".to_string(),
     ];
-    let mut result = dedupe_emails(emails);
-    result.sort();
+    let result = dedupe_emails(emails);
 
     let expected = vec![
         "user1@example.com".to_string(),
@@ -370,11 +375,17 @@ fn test_dedupe_emails_all_same_base() {
     let emails = vec![
         "user+tag1@example.com".to_string(),
         "user+tag2@example.com".to_string(),
-        "user+tag3@example.com".to_string(),
+        "User+Tag1@EXAMPLE.COM".to_string(),
         "user@example.com".to_string(),
     ];
     let result = dedupe_emails(emails);
 
-    assert_eq!(result.len(), 1);
-    assert_eq!(result[0], "user@example.com");
+    assert_eq!(
+        result,
+        vec![
+            "user+tag1@example.com".to_string(),
+            "user+tag2@example.com".to_string(),
+            "user@example.com".to_string(),
+        ]
+    );
 }

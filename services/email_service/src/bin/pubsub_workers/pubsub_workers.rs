@@ -1019,6 +1019,7 @@ async fn main() -> anyhow::Result<()> {
     let attachment_bucket_scheduled = config.attachment_bucket.to_string();
     let macro_event_broker_scheduled = macro_event_broker.clone();
     let sqs_client_scheduled = sqs_client.clone();
+    let contacts_ingress_scheduled = contacts_ingress.clone();
     let cancellation_token = worker_cancellation_token.clone();
     // send scheduled emails
     worker_tracker.spawn(async move {
@@ -1033,6 +1034,7 @@ async fn main() -> anyhow::Result<()> {
                 macro_event_broker_scheduled,
                 read_receipts,
                 sqs_client_scheduled,
+                contacts_ingress_scheduled,
             ),
             cancellation_token,
         )

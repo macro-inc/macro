@@ -1,5 +1,6 @@
 //! PostgreSQL and provider adapters for scheduled email delivery.
 use crate::outbound::email_api::GmailApi;
+use crate::outbound::inbox_source::inbox_source;
 use crate::util::gmail::send::{
     attachment_snapshot::prepare_delivery_attachments, cleanup_draft_attachments,
     generate_email_threading_headers, threading_headers,
@@ -13,6 +14,10 @@ use macro_user_id::cowlike::CowLike as _;
 use macro_user_id::user_id::MacroUserIdStr;
 use std::time::Instant;
 use uuid::Uuid;
+use {
+    contacts_core::models::messages::ContactConnection, contacts_core::ports::ContactListIngress,
+    contacts_core::ports::ContactsIngress,
+};
 use {
     email_core::events::EmailEventOrigin, email_core::events::EmailMacroEvent,
     email_core::events::MessageDeletedMetadata, email_core::events::MessageSentMetadata,
@@ -54,7 +59,7 @@ use email_core::scheduled_delivery::identity::process_sent_message;
 mod content;
 
 /// Concrete worker adapters, wired by the scheduled worker's composition root.
-pub struct ScheduledDeliveryAdapter {
+pub struct ScheduledDeliveryAdapter<C = crate::composition::ContactsProducer> {
     pub db: sqlx::PgPool,
     pub forwarded_attachments: email_core::forwarded_attachments::ForwardedAttachmentService<
         crate::outbound::forwarded_attachments::PgForwardedAttachmentRepo,
@@ -73,6 +78,7 @@ pub struct ScheduledDeliveryAdapter {
     >,
     /// Wakes a reply again once it has waited for the message it answers.
     pub scheduled_queue: sqs_client::SQS,
+    pub contacts_ingress: std::sync::Arc<C>,
 }
 
 /// Context obtained only by winning an atomic database claim.
@@ -87,7 +93,10 @@ pub struct SentDelivery {
     attachments: Option<Vec<AttachmentDraft>>,
 }
 
-impl ScheduledDeliveryRepo for ScheduledDeliveryAdapter {
+impl<C> ScheduledDeliveryRepo for ScheduledDeliveryAdapter<C>
+where
+    C: ContactsIngress + ContactListIngress + 'static,
+{
     type Claim = ScheduledClaim;
     type Sent = SentDelivery;
 
@@ -352,6 +361,8 @@ impl ScheduledDeliveryRepo for ScheduledDeliveryAdapter {
                     .await;
                 }
 
+                record_sent_contacts(ctx.contacts_ingress.as_ref(), link, &message_to_send).await;
+
                 // Cleanup attachments in the background after successful send
                 if let (Some(draft_id), Some(attachments)) = (message_to_send.db_id, db_attachments)
                 {
@@ -399,7 +410,10 @@ struct ReplyThreading {
     provider_thread_id: Option<String>,
 }
 
-impl ScheduledMessageSender<ScheduledClaim, SentDelivery> for ScheduledDeliveryAdapter {
+impl<C> ScheduledMessageSender<ScheduledClaim, SentDelivery> for ScheduledDeliveryAdapter<C>
+where
+    C: ContactsIngress + ContactListIngress + 'static,
+{
     type Prepared = PreparedDelivery;
 
     async fn prepare(&self, claim: &ScheduledClaim) -> Result<PreparedDelivery, PreparationError> {
@@ -478,7 +492,7 @@ impl ScheduledMessageSender<ScheduledClaim, SentDelivery> for ScheduledDeliveryA
     }
 }
 
-impl ScheduledDeliveryAdapter {
+impl<C> ScheduledDeliveryAdapter<C> {
     #[tracing::instrument(skip_all, fields(
         link_id = %claim.link.id, message_id = %claim.delivery.schedule.message_id,
         claim_id = %claim.delivery.token.0, phase = "load_content",
@@ -713,6 +727,57 @@ fn classify_submission_error(error: EmailApiError) -> SubmissionError {
 fn apply_sent_ids(message: &mut MessageToSend, sent_ids: SentIds) {
     message.provider_id = Some(sent_ids.provider_message_id);
     message.provider_thread_id = Some(sent_ids.provider_thread_id);
+}
+
+async fn record_sent_contacts<I: ContactsIngress + ContactListIngress>(
+    contacts_ingress: &I,
+    link: &Link,
+    message: &MessageToSend,
+) {
+    if cfg!(not(feature = "contacts_sync")) {
+        return;
+    }
+    let recipients = email_core::mailbox::inbox_sync::sent_recipient_contacts(
+        &link.macro_id,
+        link.email_address.0.as_ref(),
+        link.id,
+        message
+            .to
+            .iter()
+            .flatten()
+            .chain(message.cc.iter().flatten())
+            .chain(message.bcc.iter().flatten())
+            .map(|contact| contact.email.as_str()),
+    );
+    if recipients.is_empty() {
+        return;
+    }
+    let connections = recipients
+        .iter()
+        .map(|contact| ContactConnection::new(link.macro_id.clone(), contact.clone()))
+        .collect();
+    let count = recipients.len();
+    let _ = contacts_ingress
+        .enqueue_contact_connections(connections)
+        .await
+        .inspect_err(|error| {
+            tracing::warn!(
+                error = ?error,
+                link_id = %link.id,
+                count,
+                "failed to enqueue sent-mail contact connections"
+            );
+        });
+    let _ = contacts_ingress
+        .record_inbox_contacts(inbox_source(link), recipients)
+        .await
+        .inspect_err(|error| {
+            tracing::warn!(
+                error = ?error,
+                link_id = %link.id,
+                "failed to record sent-mail inbox contacts"
+            );
+        });
 }
 
 #[cfg(test)]
