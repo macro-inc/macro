@@ -197,3 +197,112 @@ fn stages_sort_in_pipeline_order_with_empty_cells_last() {
     );
     assert_eq!(compare(&stage, None, Some(&lead), true), Ordering::Greater);
 }
+
+#[test]
+fn entries_currencies_and_totals_use_pipeline_default_currency_when_unset() {
+    use std::collections::{BTreeMap, HashMap};
+
+    use chrono::Utc;
+    use databases_core::models::{DatabaseId, RowId, TableId, TableVersion};
+    use entity_access_core::models::AccessLevel;
+    use uuid::Uuid;
+
+    use crate::{
+        pipeline_commercial::{CommercialFields, MoneyColumn},
+        pipeline_workflows::{
+            FieldTotal, PipelineEntryView, PipelineOverview,
+            entries::{currencies, totals},
+        },
+        pipelines::{AccessiblePipeline, Pipeline, PipelineRecordType, PipelineSharing},
+    };
+
+    let revenue = PipelineField {
+        name: "Revenue".into(),
+        ..field(FieldKind::Number)
+    };
+    let (usd, cad) = (OptionId::generate(), OptionId::generate());
+    let currency = PipelineField {
+        name: "Revenue currency".into(),
+        options: vec![(usd, "USD".into()), (cad, "CAD".into())],
+        ..field(FieldKind::Select)
+    };
+    let pipeline = Pipeline {
+        id: Uuid::now_v7(),
+        team_id: Uuid::now_v7(),
+        user_id: "macro|me@example.com".into(),
+        name: "Sales".into(),
+        record_type: Some(PipelineRecordType::Company),
+        database_id: DatabaseId::generate(),
+        table_id: TableId::generate(),
+        primary_column_id: ColumnId::generate(),
+        commercial_fields: CommercialFields {
+            outcome: None,
+            money: vec![MoneyColumn {
+                amount: revenue.id,
+                currency: currency.id,
+            }],
+        },
+        default_currency: "CAD".into(),
+        last_activity_column_id: None,
+        sharing: PipelineSharing::Team,
+        created_at: Utc::now(),
+        trashed_at: None,
+    };
+    let fields = vec![revenue.clone(), currency.clone()];
+
+    assert_eq!(
+        currencies(&pipeline, &fields, &HashMap::new()),
+        BTreeMap::from([("Revenue".to_owned(), "CAD".to_owned())])
+    );
+    let existing_usd =
+        HashMap::from([(currency.id, PropertyValue::SelectOption(vec![usd.into()]))]);
+    assert_eq!(
+        currencies(&pipeline, &fields, &existing_usd),
+        BTreeMap::from([("Revenue".to_owned(), "USD".to_owned())])
+    );
+
+    let overview = PipelineOverview {
+        pipeline: AccessiblePipeline {
+            pipeline,
+            grant: AccessLevel::Owner,
+        },
+        views: Vec::new(),
+        fields,
+        version: TableVersion(1),
+    };
+    let entries = vec![
+        PipelineEntryView {
+            entry_id: RowId::generate(),
+            record: None,
+            fields: vec![("Revenue".into(), FieldValue::Number(150.0))],
+            currencies: BTreeMap::new(),
+        },
+        PipelineEntryView {
+            entry_id: RowId::generate(),
+            record: None,
+            fields: vec![
+                ("Revenue".into(), FieldValue::Number(200.0)),
+                (
+                    "Revenue currency".into(),
+                    FieldValue::Labels(vec!["USD".into()]),
+                ),
+            ],
+            currencies: BTreeMap::new(),
+        },
+    ];
+    assert_eq!(
+        totals(&overview, &entries),
+        vec![
+            FieldTotal {
+                field: "Revenue".into(),
+                currency: Some("CAD".into()),
+                sum: 150.0,
+            },
+            FieldTotal {
+                field: "Revenue".into(),
+                currency: Some("USD".into()),
+                sum: 200.0,
+            },
+        ]
+    );
+}

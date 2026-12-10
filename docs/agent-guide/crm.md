@@ -916,8 +916,10 @@ filled cell; the project lists the deal under **Referenced by**, to viewers who
 can open the pipeline.
 
 **Revenue currency** (and the corresponding field for a migrated Amount column)
-sets the denomination per entry. Existing amounts and new rows default to **USD**;
-no conversion is performed. Amounts display their currency code. Summary sums,
+sets the denomination per entry. Existing amounts start on **USD**, and new rows
+default to the team's **Default currency** in **Settings → CRM** (**USD** unless
+an owner or admin changes it; changing it leaves existing deals on their stored
+currency); no conversion is performed. Amounts display their currency code. Summary sums,
 averages and extrema keep currencies separate; agent `FindPipelineEntries`
 totals carry a currency code for the same reason. Outcome and currency options
 are fixed. Changing an amount's name preserves its currency association. Agent
@@ -1034,7 +1036,7 @@ Rows match companies by domain and contacts by email, creating missing ones
 (personal domains such as gmail.com cannot be created); other headers fill the
 pipeline columns of the same name, adding missing custom select options. Monetary
 amounts and currency codes occupy separate CSV columns; omitted currencies
-default to USD, and unsupported currency or Outcome labels refuse the affected
+default to the team's default currency, and unsupported currency or Outcome labels refuse the affected
 row. Outcome exports and imports as Open, Won, Lost or Declined. A record
 the pipeline already had is not added again, so retrying an interrupted import
 adds only what is missing; several rows for one new record add separate entries
@@ -1102,11 +1104,11 @@ Settings > CRM, with the same member and admin permissions; check both roles.
 Proven denial closes these in-workspace settings and hides their sidebar entry;
 individually shared pipelines remain reachable. Members without CRM access keep
 their email contribution controls in **Settings > CRM**. Revoke access while that
-separate settings page is open: **Default stages for new pipelines** and **Email sync** disappear while
+separate settings page is open: **Default stages for new pipelines**, **Deals**, and **Email sync** disappear while
 contribution settings remain usable, including the owner’s excluded-thread list
 and email mentions. Open an excluded thread and remove its exclusion while CRM
 access is denied; no CRM record data is required. Restoring access returns
-the default stages and Email sync.
+the default stages, Deals, and Email sync.
 
 Company and person overview headers show **Team**, using the sharing dialog’s
 visibility badge. It describes record access, not email contribution; archived

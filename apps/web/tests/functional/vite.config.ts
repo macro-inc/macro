@@ -56,6 +56,10 @@ export default defineConfig(async (environment) => {
           crmPhonePicker: resolve(directory, 'crm-phone-picker/index.html'),
           crmRoleLinkedin: resolve(directory, 'crm-role-linkedin/index.html'),
           crmEmailPrivacy: resolve(directory, 'crm-email-privacy/index.html'),
+          crmDefaultCurrency: resolve(
+            directory,
+            'crm-default-currency/index.html'
+          ),
           emailDraftReply: resolve(directory, 'email-draft-reply/index.html'),
           eventMentionKeys: resolve(directory, 'event-mention-keys/index.html'),
           crmContactEmail: resolve(directory, 'crm-contact-email/index.html'),

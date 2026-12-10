@@ -5,20 +5,26 @@ import {
 } from '@app/lib/queries/auth/account-scope';
 import { useQueryAccount } from '@app/lib/queries/auth/use-query-account';
 import { captureQueryAuthorization } from '@app/lib/urql-solid/authorization';
-import type {
-  TeamCrmConfig,
-  TeamCrmConfigPatch,
-  TeamCrmSavedView,
+import type { Pipeline } from '../core/pipeline';
+import {
+  DEFAULT_CRM_CURRENCY,
+  type TeamCrmConfig,
+  type TeamCrmConfigPatch,
+  type TeamCrmSavedView,
 } from '../core/team-config';
 import type { CrmQueryDependencies } from './dependencies';
+import { crmKeys } from './keys';
+import { patchPipelineList } from './pipelines';
 import { parseTeamViews } from './team-view-codec';
 
-export type {
-  CrmPermissionRole,
-  CrmPermissions,
-  TeamCrmConfig,
-  TeamCrmConfigPatch,
-  TeamCrmSavedView,
+export {
+  CRM_CURRENCIES,
+  type CrmPermissionRole,
+  type CrmPermissions,
+  DEFAULT_CRM_CURRENCY,
+  type TeamCrmConfig,
+  type TeamCrmConfigPatch,
+  type TeamCrmSavedView,
 } from '../core/team-config';
 
 /**
@@ -70,6 +76,7 @@ export function useTeamCrmConfig(deps: CrmQueryDependencies) {
       teamViews: parseTeamViews(data.team_views),
       defaultTeamViewId: data.default_team_view_id ?? undefined,
       excludePersonalEmails: data.exclude_personal_emails,
+      defaultCurrency: data.default_currency ?? DEFAULT_CRM_CURRENCY,
     };
   });
 
@@ -104,11 +111,12 @@ export function useTeamCrmConfig(deps: CrmQueryDependencies) {
             ? { default_team_view_id: patch.defaultTeamViewId }
             : {}),
           exclude_personal_emails: patch.excludePersonalEmails,
+          default_currency: patch.defaultCurrency,
         };
         assertQueryAccount(owner);
         return await throwOnErr(() => deps.storage.updateCrmTeamSettings(body));
       },
-      onSuccess: (settings, _variables, canCache, context) => {
+      onSuccess: (settings, variables, canCache, context) => {
         if (
           !isCurrentQueryAccount(mutationQueryAccount(context)) ||
           !canCache?.()
@@ -116,12 +124,35 @@ export function useTeamCrmConfig(deps: CrmQueryDependencies) {
           return;
         // The PUT returns the resulting row — seed the cache with it.
         queryClient.setQueryData(CRM_TEAM_SETTINGS_QUERY_KEY, settings);
+        if (
+          variables.defaultCurrency !== undefined &&
+          settings.default_currency
+        ) {
+          for (const [key] of queryClient.getQueriesData<Pipeline[]>({
+            queryKey: crmKeys.pipelines._def,
+          })) {
+            patchPipelineList(queryClient, key, (list) =>
+              list?.map((pipeline) => ({
+                ...pipeline,
+                defaultCurrency: settings.default_currency,
+              }))
+            );
+          }
+        }
       },
-      onSettled: (_settings, _error, _variables, _result, context) => {
+      onSettled: async (_settings, _error, variables, _result, context) => {
         if (!isCurrentQueryAccount(mutationQueryAccount(context))) return;
-        return queryClient.invalidateQueries({
+        await queryClient.invalidateQueries({
           queryKey: CRM_TEAM_SETTINGS_QUERY_KEY,
         });
+        if (variables.defaultCurrency !== undefined) {
+          await queryClient.invalidateQueries({
+            queryKey: crmKeys.pipelines._def,
+          });
+          await queryClient.invalidateQueries({
+            queryKey: ['crm', 'pipeline'],
+          });
+        }
       },
     }),
     () => deps.client

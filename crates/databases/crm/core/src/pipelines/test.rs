@@ -62,6 +62,7 @@ fn an_insert_with_client_row_ids_still_names_its_primary_records() {
         record_type: Some(PipelineRecordType::Company),
         last_activity_column_id: None,
         commercial_fields: Default::default(),
+        default_currency: "USD".to_owned(),
         database_id: DatabaseId::from_uuid(Uuid::nil()),
         table_id: TableId::from_uuid(Uuid::from_u128(1)),
         primary_column_id: ColumnId::from_uuid(Uuid::from_u128(2)),

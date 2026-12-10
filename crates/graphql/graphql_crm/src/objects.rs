@@ -96,7 +96,7 @@ impl GraphqlCrmPipelineEntry {
                     system_default: if self.0.pipeline.pipeline.commercial_fields.outcome
                         == Some(self.0.columns[index].column.id)
                     {
-                        Some("Open")
+                        Some("Open".into())
                     } else if self
                         .0
                         .pipeline
@@ -106,7 +106,7 @@ impl GraphqlCrmPipelineEntry {
                         .iter()
                         .any(|pair| pair.currency == self.0.columns[index].column.id)
                     {
-                        Some("USD")
+                        Some(self.0.pipeline.pipeline.default_currency.clone())
                     } else {
                         None
                     },
@@ -183,7 +183,7 @@ pub struct GraphqlCrmPipelineColumn {
     columns: Arc<[ColumnDetail]>,
     index: usize,
     currency_column: Option<databases_core::models::ColumnId>,
-    system_default: Option<&'static str>,
+    system_default: Option<String>,
 }
 
 impl GraphqlCrmPipelineColumn {
@@ -207,7 +207,7 @@ impl GraphqlCrmPipelineColumn {
 
     /// Default for a CRM system select; its options and name are fixed.
     async fn system_default(&self) -> Option<&str> {
-        self.system_default
+        self.system_default.as_deref()
     }
 
     /// The property definition the column binds.

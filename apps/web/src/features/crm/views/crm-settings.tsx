@@ -1,5 +1,5 @@
 import type { ItemDragOverlayData } from '@app/components/app/ItemDragAndDrop';
-import { t } from '@app/lib/i18n';
+import { interfaceLanguage, t } from '@app/lib/i18n';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { fireAndForget } from '@core/util/fireAndForget';
 import CaretDownIcon from '@icon/system/regular/caret-down.svg';
@@ -18,7 +18,9 @@ import {
 } from '@thisbeyond/solid-dnd';
 import { Button, ConfirmDialog, cn, Tooltip } from '@ui';
 import { Skeleton } from '@ui/components/Skeleton';
+import { Spinner } from '@ui/components/Spinner';
 import {
+  createMemo,
   createSignal,
   For,
   type JSX,
@@ -27,6 +29,7 @@ import {
   Suspense,
   Switch,
 } from 'solid-js';
+import { SettingsSelect } from '../../settings/components/settings-select';
 import {
   SettingsCard,
   SettingsPage,
@@ -36,6 +39,7 @@ import {
 import { returnFocusTo } from '../components/return-focus';
 import { CrmStageIcon } from '../components/stage-icon';
 import { useCrmContext } from '../context/crm-context';
+import { CRM_CURRENCIES, DEFAULT_CRM_CURRENCY } from '../core/team-config';
 import {
   MailboxRemovalSettings,
   TrashRemovalSettings,
@@ -47,6 +51,7 @@ import {
   useCrmPermissions,
   useCurrentTeamQuery,
   useDefaultStages,
+  useIsTeamAdmin,
   useReplaceCrmStagesMutation,
   useResetCrmStagesMutation,
   useTeamCrmConfig,
@@ -536,6 +541,95 @@ export function StagesSection() {
 }
 
 /* ------------------------------------------------------------------ */
+/* Deals                                                              */
+/* ------------------------------------------------------------------ */
+
+function currencyDisplayNames(locale: string): Intl.DisplayNames | undefined {
+  try {
+    return new Intl.DisplayNames([locale], { type: 'currency' });
+  } catch {
+    try {
+      return new Intl.DisplayNames(['en'], { type: 'currency' });
+    } catch {
+      return undefined;
+    }
+  }
+}
+
+function currencyOptionName(
+  code: string,
+  displayNames: Intl.DisplayNames | undefined
+): string {
+  try {
+    const name = displayNames?.of(code);
+    return name && name !== code ? `${code} · ${name}` : code;
+  } catch {
+    return code;
+  }
+}
+
+export function DealsSection() {
+  const isTeamAdmin = useIsTeamAdmin();
+  const settings = useTeamCrmConfig();
+  const currency = () =>
+    settings.config().defaultCurrency ?? DEFAULT_CRM_CURRENCY;
+  const options = createMemo(() => {
+    const current = currency();
+    const displayNames = currencyDisplayNames(interfaceLanguage());
+    const codes: readonly string[] = CRM_CURRENCIES.includes(
+      current as (typeof CRM_CURRENCIES)[number]
+    )
+      ? CRM_CURRENCIES
+      : [current, ...CRM_CURRENCIES];
+    return codes.map((code) => ({
+      id: code,
+      name: currencyOptionName(code, displayNames),
+    }));
+  });
+  const changeCurrency = (next: string) => {
+    if (!isTeamAdmin() || next === currency()) return;
+    settings.update.mutate({ defaultCurrency: next });
+  };
+
+  return (
+    <SettingsSection title={t('crm.dealsSettingsTitle')} target="Deals">
+      <SettingsCard>
+        <SettingsRow
+          stackOnNarrow
+          target="Default currency"
+          label={t('crm.defaultCurrency')}
+          description={
+            isTeamAdmin()
+              ? t('crm.defaultCurrencyDescription')
+              : t('crm.defaultCurrencyAdminOnly')
+          }
+        >
+          <Show when={settings.update.isPending}>
+            <Spinner
+              size="sm"
+              label={t('crm.savingSettings')}
+              class="text-ink-muted"
+            />
+          </Show>
+          <SettingsSelect
+            label={t('crm.defaultCurrency')}
+            class="min-w-0 flex-1 @[460px]:w-auto @[460px]:min-w-56 @[460px]:max-w-80 @[460px]:flex-none"
+            options={options()}
+            value={currency()}
+            onChange={changeCurrency}
+            disabled={
+              !isTeamAdmin() ||
+              settings.isLoading() ||
+              settings.update.isPending
+            }
+          />
+        </SettingsRow>
+      </SettingsCard>
+    </SettingsSection>
+  );
+}
+
+/* ------------------------------------------------------------------ */
 /* Page                                                               */
 /* ------------------------------------------------------------------ */
 
@@ -611,6 +705,7 @@ function CrmContent(props: { onOpenThread?: () => void }) {
               <Show when={accessState() !== 'denied'}>
                 <MailboxRemovalSettings onViewRemoval={setTrashRemoval} />
                 <StagesSection />
+                <DealsSection />
                 <EmailSyncSection />
               </Show>
             </SettingsPage>

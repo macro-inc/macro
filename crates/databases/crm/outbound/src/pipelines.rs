@@ -46,6 +46,7 @@ struct PipelineRow {
     primary_column_id: Uuid,
     last_activity_column_id: Option<Uuid>,
     commercial_fields: sqlx::types::Json<CommercialFields>,
+    default_currency: String,
     team_shared: bool,
 }
 
@@ -63,6 +64,7 @@ impl TryFrom<PipelineRow> for Pipeline {
         };
         Ok(Pipeline {
             commercial_fields: row.commercial_fields.0,
+            default_currency: row.default_currency,
             last_activity_column_id: row.last_activity_column_id.map(ColumnId::from_uuid),
             id: row.id,
             team_id: row.team_id,
@@ -394,6 +396,7 @@ where
             r#"SELECT p.id, p.team_id, p.record_type, p.database_id, p.table_id,
                       p.name, p.user_id, p.created_at, p.trashed_at, p.primary_column_id, p.last_activity_column_id,
                       p.commercial_fields AS "commercial_fields!: sqlx::types::Json<CommercialFields>",
+                      COALESCE((SELECT s.default_currency FROM team_crm_settings s WHERE s.team_id = p.team_id), 'USD') AS "default_currency!",
                       EXISTS (SELECT 1 FROM entity_access ea WHERE ea.entity_id = p.id
                         AND ea.entity_type = 'crm_pipeline' AND ea.source_type = 'team'
                         AND ea.source_id = p.team_id::text) AS "team_shared!"
@@ -692,6 +695,7 @@ where
             r#"SELECT p.id, p.team_id, p.record_type, p.database_id, p.table_id,
                       p.name, p.user_id, p.created_at, p.trashed_at, p.primary_column_id, p.last_activity_column_id,
                       p.commercial_fields AS "commercial_fields!: sqlx::types::Json<CommercialFields>",
+                      COALESCE((SELECT s.default_currency FROM team_crm_settings s WHERE s.team_id = p.team_id), 'USD') AS "default_currency!",
                       EXISTS (SELECT 1 FROM entity_access ea WHERE ea.entity_id = p.id
                         AND ea.entity_type = 'crm_pipeline' AND ea.source_type = 'team'
                         AND ea.source_id = p.team_id::text) AS "team_shared!"

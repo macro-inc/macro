@@ -4075,6 +4075,7 @@ export * from './updateChannelSharePermission';
 export * from './updateChannelSharePermissionAccessLevel';
 export * from './updateCrmTeamSettingsRequest';
 export * from './updateCrmTeamSettingsRequestClosedStageIds';
+export * from './updateCrmTeamSettingsRequestDefaultCurrency';
 export * from './updateCrmTeamSettingsRequestDefaultTeamViewId';
 export * from './updateCrmTeamSettingsRequestDeleteRecordsRole';
 export * from './updateCrmTeamSettingsRequestEditStagesRole';

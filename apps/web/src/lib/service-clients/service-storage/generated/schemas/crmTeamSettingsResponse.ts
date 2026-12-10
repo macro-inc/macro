@@ -19,6 +19,8 @@ export interface CrmTeamSettingsResponse {
   /** Stage option ids counting as closed deals; absent = the client
 falls back to its label heuristic. */
   closed_stage_ids?: CrmTeamSettingsResponseClosedStageIds;
+  /** Currency code new deals start with unless a row specifies another. */
+  default_currency?: string;
   /** Team view applied by default when a member opens the CRM view. */
   default_team_view_id?: CrmTeamSettingsResponseDefaultTeamViewId;
   /** Who can delete (hide) CRM records. */

@@ -150,6 +150,7 @@ async fn one_read_per_record_type_answers_every_record_without_its_own_column() 
     let row = RowId::generate();
     let pipeline = Pipeline {
         commercial_fields: Default::default(),
+        default_currency: "USD".into(),
         id: Uuid::now_v7(),
         team_id: Uuid::now_v7(),
         name: "Deals".into(),
@@ -241,5 +242,73 @@ fn write_error_maps_archived_company_to_conflict_and_keeps_private_domain_distin
     assert_eq!(
         private.extensions.as_ref().and_then(|ext| ext.get("code")),
         Some(&Value::from("COMPANY_DOMAIN_PRIVATE"))
+    );
+}
+
+#[tokio::test]
+async fn system_default_reflects_pipeline_team_default_currency() {
+    use crm_core::pipeline_commercial::{CommercialFields, MoneyColumn};
+
+    let table = TableId::generate();
+    let primary = column(table, "Company", DataType::Entity);
+    let outcome = column(table, "Outcome", DataType::SelectString);
+    let revenue = column(table, "Revenue", DataType::Number);
+    let currency = column(table, "Revenue currency", DataType::SelectString);
+    let pipeline = Pipeline {
+        commercial_fields: CommercialFields {
+            outcome: Some(outcome.column.id),
+            money: vec![MoneyColumn {
+                amount: revenue.column.id,
+                currency: currency.column.id,
+            }],
+        },
+        default_currency: "CAD".into(),
+        id: Uuid::now_v7(),
+        team_id: Uuid::now_v7(),
+        name: "Sales".into(),
+        user_id: "macro|owner@example.com".into(),
+        record_type: Some(PipelineRecordType::Company),
+        last_activity_column_id: None,
+        database_id: DatabaseId::generate(),
+        table_id: table,
+        primary_column_id: primary.column.id,
+        sharing: PipelineSharing::Team,
+        created_at: Utc::now(),
+        trashed_at: None,
+    };
+    let fake = Arc::new(FakePipelines {
+        entry: PipelineEntry {
+            row_id: RowId::generate(),
+            record_id: Uuid::nil(),
+            pipeline: Arc::new(AccessiblePipeline {
+                pipeline,
+                grant: AccessLevel::Edit,
+            }),
+            columns: vec![primary, outcome, revenue, currency].into(),
+            cells: Default::default(),
+        },
+        calls: Mutex::default(),
+    });
+    let viewer = MacroUserIdStr::parse_from_str("macro|viewer@example.com")
+        .unwrap()
+        .into_owned();
+    let schema = Schema::build(Query, EmptyMutation, EmptySubscription).finish();
+    let company_id = Uuid::now_v7();
+    let response = schema
+        .execute(
+            Request::new(format!(
+                r#"{{ company(id: "{company_id}") {{ cells {{ column {{ name systemDefault }} }} }} }}"#
+            ))
+            .data(pipeline_entries_loader(CrmGraphqlContext(fake), viewer)),
+        )
+        .await;
+    assert!(response.errors.is_empty(), "{:?}", response.errors);
+    assert_eq!(
+        response.data.into_json().unwrap()["company"][0]["cells"],
+        json!([
+            { "column": { "name": "Outcome", "systemDefault": "Open" } },
+            { "column": { "name": "Revenue", "systemDefault": null } },
+            { "column": { "name": "Revenue currency", "systemDefault": "CAD" } },
+        ])
     );
 }

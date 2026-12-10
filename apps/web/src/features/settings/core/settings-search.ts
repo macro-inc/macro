@@ -45,6 +45,12 @@ const SETTINGS: Setting[] = [
   },
   {
     tab: 'CRM',
+    title: 'Default currency',
+    target: 'Default currency',
+    keywords: 'deal deals money revenue amount value pipeline usd cad eur gbp',
+  },
+  {
+    tab: 'CRM',
     title: 'Blocked domains',
     target: 'Blocked domains',
     keywords: 'email sharing privacy exclude customers contacts companies team',

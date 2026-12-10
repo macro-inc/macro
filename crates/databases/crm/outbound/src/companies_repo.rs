@@ -4457,7 +4457,8 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
                    default_stages AS "default_stages: sqlx::types::Json<Vec<TeamStage>>",
                    team_views,
                    default_team_view_id,
-                   exclude_personal_emails
+                   exclude_personal_emails,
+                   default_currency
             FROM team_crm_settings
             WHERE team_id = $1
             "#,
@@ -4478,6 +4479,7 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
                 team_views: r.team_views,
                 default_team_view_id: r.default_team_view_id,
                 exclude_personal_emails: r.exclude_personal_emails,
+                default_currency: r.default_currency,
             })
             .unwrap_or_default())
     }
@@ -4517,7 +4519,7 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
             INSERT INTO team_crm_settings (
                 team_id, edit_stages_role, move_closed_deals_role, delete_records_role,
                 closed_stage_ids, team_views, default_team_view_id, legacy_stage_ids,
-                exclude_personal_emails, default_stages
+                exclude_personal_emails, default_stages, default_currency
             )
             VALUES (
                 $1,
@@ -4529,7 +4531,8 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
                 CASE WHEN $8 THEN $9 END,
                 COALESCE($10, '{}'::jsonb),
                 COALESCE($11, TRUE),
-                CASE WHEN $12 THEN $13::jsonb END
+                CASE WHEN $12 THEN $13::jsonb END,
+                COALESCE($14, 'USD')
             )
             ON CONFLICT (team_id) DO UPDATE SET
                 edit_stages_role       = COALESCE($2::text::team_role, team_crm_settings.edit_stages_role),
@@ -4541,6 +4544,7 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
                 legacy_stage_ids       = COALESCE($10, team_crm_settings.legacy_stage_ids),
                 exclude_personal_emails = COALESCE($11, team_crm_settings.exclude_personal_emails),
                 default_stages         = CASE WHEN $12 THEN $13::jsonb ELSE team_crm_settings.default_stages END,
+                default_currency       = COALESCE($14, team_crm_settings.default_currency),
                 updated_at             = now()
             RETURNING
                 edit_stages_role AS "edit_stages_role!: CrmPermissionRole",
@@ -4551,7 +4555,8 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
                 default_team_view_id,
                 legacy_stage_ids AS "legacy_stage_ids!: sqlx::types::Json<BTreeMap<Uuid, Uuid>>",
                 exclude_personal_emails AS "exclude_personal_emails!",
-                default_stages AS "default_stages: sqlx::types::Json<Vec<TeamStage>>"
+                default_stages AS "default_stages: sqlx::types::Json<Vec<TeamStage>>",
+                default_currency AS "default_currency!"
             "#,
             team_id,
             edit_stages as Option<&str>,
@@ -4566,6 +4571,7 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
             patch.exclude_personal_emails,
             stages_provided,
             stages_value as Option<sqlx::types::Json<&Vec<TeamStage>>>,
+            patch.default_currency.as_deref(),
         )
         .fetch_one(&mut *tx)
         .await
@@ -4589,6 +4595,7 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
             team_views: row.team_views,
             default_team_view_id: row.default_team_view_id,
             exclude_personal_emails: row.exclude_personal_emails,
+            default_currency: row.default_currency,
         })
     }
 }

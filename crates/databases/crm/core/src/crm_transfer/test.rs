@@ -43,6 +43,7 @@ fn overview(record_type: PipelineRecordType) -> PipelineOverview {
             pipeline: Pipeline {
                 last_activity_column_id: None,
                 commercial_fields: Default::default(),
+                default_currency: "USD".into(),
                 id: Uuid::now_v7(),
                 team_id: Uuid::now_v7(),
                 user_id: "macro|me@example.com".into(),

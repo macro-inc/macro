@@ -438,6 +438,12 @@ export default {
   pipelineTrashConfirm: 'Trash',
   settings: 'Settings',
   settingsLabel: 'CRM settings',
+  dealsSettingsTitle: 'Deals',
+  defaultCurrency: 'Default currency',
+  defaultCurrencyDescription: 'Existing deals keep their currency.',
+  defaultCurrencyAdminOnly:
+    'Existing deals keep their currency. Only team admins can change this.',
+  savingSettings: 'Saving',
   pipelineTrack: 'Track',
   pipelineTrackChoice: 'Track {{choice}}',
   pipelineTrackCompanies: 'Companies',

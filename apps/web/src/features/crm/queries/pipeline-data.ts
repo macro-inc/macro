@@ -69,7 +69,7 @@ export function pipelineViewColumn(
   const currency = money.some((pair) => pair.currency === id);
   let defaultValue: DatabaseCellValue | undefined;
   if (outcome) defaultValue = 'Open';
-  if (currency) defaultValue = 'USD';
+  if (currency) defaultValue = pipeline.defaultCurrency ?? 'USD';
   return {
     ...toViewColumn(column),
     primary: id === pipeline.primaryColumnId,
@@ -122,14 +122,19 @@ export function createPipelineApi(
     >;
     client: CrmRecordDependencies['client'];
   },
-  pipeline: Pipeline
+  pipelineOrAccessor: Pipeline | (() => Pipeline)
 ): DatabaseApi {
   const { storage, client } = deps;
+  const currentPipeline =
+    typeof pipelineOrAccessor === 'function'
+      ? pipelineOrAccessor
+      : () => pipelineOrAccessor;
+  const initial = currentPipeline();
   const failure = () => ({
     kind: 'fetch' as const,
     message: 'Could not read this pipeline.',
   });
-  const schema = pipelineSchemaOptions(storage, pipeline.id);
+  const schema = pipelineSchemaOptions(storage, initial.id);
   const shared = () =>
     new ResultAsync(catchToResult(() => client.fetchQuery(schema))).mapErr(
       failure
@@ -138,7 +143,7 @@ export function createPipelineApi(
   const fresh = () => {
     if (client.getQueryState(schema.queryKey)?.fetchStatus !== 'fetching')
       return shared();
-    return new ResultAsync(storage.getCrmPipelineTable(pipeline.id))
+    return new ResultAsync(storage.getCrmPipelineTable(initial.id))
       .mapErr(failure)
       .map((detail) => {
         client.setQueryData(schema.queryKey, (cached) =>
@@ -166,21 +171,25 @@ export function createPipelineApi(
       );
   };
   return {
-    key: ['crm', 'pipeline', pipeline.id],
-    readTable: (tableId) =>
-      tableId !== pipeline.tableId
-        ? errAsync(failure())
-        : fresh().map((detail) => ({
-            id: detail.table.id,
-            databaseId: detail.table.database_id,
-            name: pipeline.name,
-            version: detail.table.version,
-            columns: detail.columns.map((column) =>
-              pipelineViewColumn(column, pipeline)
-            ),
-          })),
-    readRows: (request) =>
-      request.tableId !== pipeline.tableId
+    key: ['crm', 'pipeline', initial.id],
+    readTable: (tableId) => {
+      if (tableId !== currentPipeline().tableId) return errAsync(failure());
+      return fresh().map((detail) => {
+        const pipeline = currentPipeline();
+        return {
+          id: detail.table.id,
+          databaseId: detail.table.database_id,
+          name: pipeline.name,
+          version: detail.table.version,
+          columns: detail.columns.map((column) =>
+            pipelineViewColumn(column, pipeline)
+          ),
+        };
+      });
+    },
+    readRows: (request) => {
+      const pipeline = currentPipeline();
+      return request.tableId !== pipeline.tableId
         ? errAsync(failure())
         : new ResultAsync(
             storage.queryCrmPipelineRows(pipeline.id, {
@@ -207,9 +216,11 @@ export function createPipelineApi(
                   ),
                 })),
               }))
-            ),
-    applyOps: (batch) =>
-      storage
+            );
+    },
+    applyOps: (batch) => {
+      const pipeline = currentPipeline();
+      return storage
         .applyCrmPipelineOps(pipeline.id, batch)
         .mapErr(([error]) => error)
         .map(async (applied) => {
@@ -228,6 +239,7 @@ export function createPipelineApi(
             });
           }
           return applied;
-        }),
+        });
+    },
   };
 }

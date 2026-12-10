@@ -16,6 +16,8 @@ export type Pipeline = {
     outcome?: string | null;
     money?: { amount: string; currency: string }[];
   };
+  /** Team default currency for new monetary entries; USD when omitted by an older server. */
+  defaultCurrency?: string;
   sharing: 'private' | 'team';
   grant: 'view' | 'comment' | 'edit' | 'owner';
   createdAt: string;

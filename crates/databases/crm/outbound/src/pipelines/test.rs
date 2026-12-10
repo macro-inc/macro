@@ -198,3 +198,40 @@ async fn a_provisioned_pipeline_removed_in_a_live_team_is_not_found(pool: PgPool
         "{read:?}"
     );
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn pipeline_reads_team_default_currency_and_defaults_to_usd(pool: PgPool) {
+    use crate::companies_repo::CompaniesRepositoryImpl;
+    use crm_core::companies_repo::CompaniesRepository;
+    use crm_core::model::CrmTeamSettingsPatch;
+
+    let team = seed(&pool).await;
+    let repo = PgPipelineRepo::new(
+        pool.clone(),
+        PgCellStore::new(pool.clone(), PropertiesPgRepo::new(pool.clone())),
+    );
+    let id = provision(&repo, team).await;
+
+    let initial = repo.get_many(&[id]).await.unwrap();
+    assert_eq!(initial[0].default_currency, "USD");
+    let (_guard, locked_initial) = repo.lock_live_many(&[id]).await.unwrap();
+    assert_eq!(locked_initial[0].default_currency, "USD");
+    drop(_guard);
+
+    let settings_repo = CompaniesRepositoryImpl::new(pool.clone());
+    settings_repo
+        .update_team_settings(
+            &team,
+            &CrmTeamSettingsPatch {
+                default_currency: Some("CAD".into()),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+
+    let updated = repo.get_many(&[id]).await.unwrap();
+    assert_eq!(updated[0].default_currency, "CAD");
+    let (_guard, locked_updated) = repo.lock_live_many(&[id]).await.unwrap();
+    assert_eq!(locked_updated[0].default_currency, "CAD");
+}

@@ -22,6 +22,7 @@ async fn get_team_settings_missing_row_returns_defaults(pool: PgPool) -> anyhow:
     assert!(settings.legacy_stage_ids.is_empty());
     assert_eq!(settings.team_views, json!([]));
     assert_eq!(settings.default_team_view_id, None);
+    assert_eq!(settings.default_currency, "USD");
     Ok(())
 }
 
@@ -81,6 +82,7 @@ async fn get_team_settings_row_from_enable_flow_returns_defaults(
     assert_eq!(settings.closed_stage_ids, None);
     assert_eq!(settings.team_views, json!([]));
     assert_eq!(settings.default_team_view_id, None);
+    assert_eq!(settings.default_currency, "USD");
     Ok(())
 }
 
@@ -136,6 +138,7 @@ async fn update_team_settings_partial_changes_only_provided_fields(
             id: stage_id,
             label: "Won".to_string(),
         }])),
+        default_currency: Some("CAD".to_string()),
     };
     repo.update_team_settings(&team_id, &full).await?;
 
@@ -160,6 +163,7 @@ async fn update_team_settings_partial_changes_only_provided_fields(
         settings.default_stages.map(|stages| stages[0].id),
         Some(stage_id)
     );
+    assert_eq!(settings.default_currency, "CAD");
     Ok(())
 }
 

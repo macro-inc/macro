@@ -19,6 +19,8 @@ export interface Pipeline {
   createdAt: string;
   /** Dedicated backing database. */
   databaseId: string;
+  /** Currency code new monetary entries in this pipeline's team start with. */
+  defaultCurrency?: string;
   /** Entity identity, used with `CrmPipeline` access receipts. */
   id: string;
   /** Pipeline display name. */

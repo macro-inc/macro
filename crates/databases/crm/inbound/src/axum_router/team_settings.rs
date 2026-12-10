@@ -44,6 +44,9 @@ pub struct CrmTeamSettingsResponse {
     /// Whether email sync keeps personal-provider addresses (gmail.com
     /// etc.) out of the CRM.
     pub exclude_personal_emails: bool,
+    /// Currency code new deals start with unless a row specifies another.
+    #[serde(default = "crm_core::pipeline_commercial::default_currency")]
+    pub default_currency: String,
 }
 
 impl From<CrmTeamSettings> for CrmTeamSettingsResponse {
@@ -57,6 +60,7 @@ impl From<CrmTeamSettings> for CrmTeamSettingsResponse {
             team_views: settings.team_views,
             default_team_view_id: settings.default_team_view_id,
             exclude_personal_emails: settings.exclude_personal_emails,
+            default_currency: settings.default_currency,
         }
     }
 }
@@ -94,6 +98,8 @@ pub struct UpdateCrmTeamSettingsRequest {
     /// Whether email sync keeps personal-provider addresses out of the
     /// CRM. Admin/owner only.
     pub exclude_personal_emails: Option<bool>,
+    /// Supported three-letter currency code for new deals. Admin/owner only.
+    pub default_currency: Option<String>,
 }
 
 impl From<UpdateCrmTeamSettingsRequest> for CrmTeamSettingsPatch {
@@ -108,6 +114,7 @@ impl From<UpdateCrmTeamSettingsRequest> for CrmTeamSettingsPatch {
             team_views: req.team_views,
             default_team_view_id: req.default_team_view_id,
             exclude_personal_emails: req.exclude_personal_emails,
+            default_currency: req.default_currency,
         }
     }
 }

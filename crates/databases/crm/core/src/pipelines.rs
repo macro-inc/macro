@@ -143,6 +143,9 @@ pub struct Pipeline {
     pub primary_column_id: ColumnId,
     /// Stable identities for Outcome and amount/currency fields.
     pub commercial_fields: super::pipeline_commercial::CommercialFields,
+    /// Currency code new monetary entries in this pipeline's team start with.
+    #[serde(default = "super::pipeline_commercial::default_currency")]
+    pub default_currency: String,
     /// Internal identity retained even after the optional activity field is deleted.
     #[serde(skip)]
     pub last_activity_column_id: Option<ColumnId>,
@@ -1344,7 +1347,9 @@ where
         let mut table = None;
         if pipeline.commercial_fields.has_system_fields() {
             let loaded = self.pipeline_table(pipeline).await?;
-            pipeline.commercial_fields.prepare(&loaded, &mut batch)?;
+            pipeline
+                .commercial_fields
+                .prepare(&loaded, &mut batch, &pipeline.default_currency)?;
             table = Some(loaded);
         }
         self.validate_stage_requirements(pipeline, table, &mut batch)

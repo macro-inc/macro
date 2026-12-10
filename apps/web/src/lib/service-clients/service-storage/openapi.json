@@ -49057,6 +49057,10 @@
             },
             "description": "Stage option ids counting as closed deals; absent = the client\nfalls back to its label heuristic."
           },
+          "default_currency": {
+            "type": "string",
+            "description": "Currency code new deals start with unless a row specifies another."
+          },
           "default_team_view_id": {
             "type": ["string", "null"],
             "description": "Team view applied by default when a member opens the CRM view."
@@ -70245,6 +70249,10 @@
             "format": "uuid",
             "description": "Dedicated backing database."
           },
+          "defaultCurrency": {
+            "type": "string",
+            "description": "Currency code new monetary entries in this pipeline's team start with."
+          },
           "id": {
             "type": "string",
             "format": "uuid",
@@ -83663,6 +83671,10 @@
               "format": "uuid"
             },
             "description": "New closed-stage set. Omit to keep the current value; pass\n`null` to clear it (falling back to the client label heuristic)."
+          },
+          "default_currency": {
+            "type": ["string", "null"],
+            "description": "Supported three-letter currency code for new deals. Admin/owner only."
           },
           "default_team_view_id": {
             "type": ["string", "null"],

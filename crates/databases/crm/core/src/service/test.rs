@@ -740,6 +740,9 @@ impl CompaniesRepository for StubRepo {
         if let Some(default_id) = &patch.default_team_view_id {
             settings.default_team_view_id = default_id.clone();
         }
+        if let Some(currency) = &patch.default_currency {
+            settings.default_currency = currency.clone();
+        }
         Ok(settings)
     }
 }
@@ -1222,6 +1225,10 @@ async fn member_cannot_update_governance_fields() {
             exclude_personal_emails: Some(false),
             ..Default::default()
         },
+        CrmTeamSettingsPatch {
+            default_currency: Some("CAD".into()),
+            ..Default::default()
+        },
     ] {
         let err = service()
             .update_team_settings(&access, patch)
@@ -1259,6 +1266,39 @@ async fn team_views_must_be_an_array() {
         .await
         .unwrap_err();
     assert!(matches!(err, CrmError::InvalidRequest(_)));
+}
+
+#[tokio::test]
+async fn update_team_settings_validates_and_normalizes_default_currency() {
+    let access = receipt_with_role(TeamRole::Admin);
+    let saved = service()
+        .update_team_settings(
+            &access,
+            CrmTeamSettingsPatch {
+                default_currency: Some(" cad ".into()),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(saved.default_currency, "CAD");
+
+    for invalid in ["", "   ", "XYZ", "US"] {
+        let err = service()
+            .update_team_settings(
+                &access,
+                CrmTeamSettingsPatch {
+                    default_currency: Some(invalid.into()),
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap_err();
+        assert!(
+            matches!(err, CrmError::InvalidRequest(_)),
+            "currency {invalid:?}"
+        );
+    }
 }
 
 #[tokio::test]

@@ -8036,6 +8036,10 @@ export type CrmTeamSettingsResponse = {
      */
     closed_stage_ids?: Array<string> | null;
     /**
+     * Currency code new deals start with unless a row specifies another.
+     */
+    default_currency?: string;
+    /**
      * Team view applied by default when a member opens the CRM view.
      */
     default_team_view_id?: string | null;
@@ -20992,6 +20996,10 @@ export type Pipeline = {
      */
     databaseId: string;
     /**
+     * Currency code new monetary entries in this pipeline's team start with.
+     */
+    defaultCurrency?: string;
+    /**
      * Entity identity, used with `CrmPipeline` access receipts.
      */
     id: string;
@@ -29756,6 +29764,10 @@ export type UpdateCrmTeamSettingsRequest = {
      * `null` to clear it (falling back to the client label heuristic).
      */
     closed_stage_ids?: Array<string> | null;
+    /**
+     * Supported three-letter currency code for new deals. Admin/owner only.
+     */
+    default_currency?: string | null;
     /**
      * New default team view id. Omit to keep the current value; pass
      * `null` to clear it.

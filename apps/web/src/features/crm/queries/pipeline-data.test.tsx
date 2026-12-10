@@ -119,6 +119,40 @@ it('accepts commercial metadata with its default-empty monetary roles omitted', 
   expect(column.fixedOptions).toBe(false);
 });
 
+it('uses the pipeline default currency for monetary currency columns and falls back to USD', () => {
+  const currencyDetail = {
+    ...table.columns[0],
+    column: { ...table.columns[0].column, id: 'revenue_currency' },
+    definition: {
+      ...table.columns[0].definition,
+      definition: {
+        ...table.columns[0].definition.definition,
+        display_name: 'Revenue currency',
+        data_type: 'SELECT_STRING' as const,
+        specific_entity_type: null,
+      },
+    },
+  };
+  const commercialFields = {
+    outcome: 'outcome',
+    money: [{ amount: 'revenue', currency: 'revenue_currency' }],
+  };
+
+  expect(
+    pipelineViewColumn(currencyDetail, {
+      ...pipeline,
+      commercialFields,
+      defaultCurrency: 'CAD',
+    }).defaultValue
+  ).toBe('CAD');
+  expect(
+    pipelineViewColumn(currencyDetail, {
+      ...pipeline,
+      commercialFields,
+    }).defaultValue
+  ).toBe('USD');
+});
+
 afterEach(() => {
   cleanup();
   for (const client of clients.splice(0)) client.clear();

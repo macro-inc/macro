@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT p.id, p.team_id, p.record_type, p.database_id, p.table_id,\n                      p.name, p.user_id, p.created_at, p.trashed_at, p.primary_column_id, p.last_activity_column_id,\n                      p.commercial_fields AS \"commercial_fields!: sqlx::types::Json<CommercialFields>\",\n                      EXISTS (SELECT 1 FROM entity_access ea WHERE ea.entity_id = p.id\n                        AND ea.entity_type = 'crm_pipeline' AND ea.source_type = 'team'\n                        AND ea.source_id = p.team_id::text) AS \"team_shared!\"\n               FROM crm_pipeline_entities p\n               WHERE p.id = ANY($1) AND p.trashed_at IS NULL\n               ORDER BY p.id\n               FOR SHARE OF p",
+  "query": "SELECT p.id, p.team_id, p.record_type, p.database_id, p.table_id,\n                      p.name, p.user_id, p.created_at, p.trashed_at, p.primary_column_id, p.last_activity_column_id,\n                      p.commercial_fields AS \"commercial_fields!: sqlx::types::Json<CommercialFields>\",\n                      COALESCE((SELECT s.default_currency FROM team_crm_settings s WHERE s.team_id = p.team_id), 'USD') AS \"default_currency!\",\n                      EXISTS (SELECT 1 FROM entity_access ea WHERE ea.entity_id = p.id\n                        AND ea.entity_type = 'crm_pipeline' AND ea.source_type = 'team'\n                        AND ea.source_id = p.team_id::text) AS \"team_shared!\"\n               FROM crm_pipeline_entities p\n               WHERE p.id = ANY($1) ORDER BY p.id",
   "describe": {
     "columns": [
       {
@@ -65,6 +65,11 @@
       },
       {
         "ordinal": 12,
+        "name": "default_currency!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 13,
         "name": "team_shared!",
         "type_info": "Bool"
       }
@@ -87,8 +92,9 @@
       false,
       true,
       false,
+      null,
       null
     ]
   },
-  "hash": "77cf739f0345739e4611385cb082de88be4f7e1315dcca516e0a006172112253"
+  "hash": "57e2df6bebb0224d2ccd75d207c64adc4549ff9ca60c061b7c4a8f5728a6b16d"
 }

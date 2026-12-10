@@ -18,6 +18,14 @@ use super::pipelines::PipelineError;
 #[cfg(test)]
 mod test;
 
+/// Default currency when a team has not chosen another.
+pub const DEFAULT_CURRENCY: &str = "USD";
+
+/// Owned default currency for serde and schema defaults.
+pub fn default_currency() -> String {
+    DEFAULT_CURRENCY.to_owned()
+}
+
 /// Supported denominations. Amounts are never converted between these codes.
 pub const CURRENCIES: &[&str] = &[
     "USD", "EUR", "GBP", "CAD", "AUD", "JPY", "CHF", "CNY", "INR", "BRL", "MXN", "SGD", "HKD",
@@ -124,6 +132,7 @@ impl CommercialFields {
         &self,
         table: &TableDetail,
         batch: &mut OpBatch,
+        default_currency: &str,
     ) -> Result<(), PipelineError> {
         // The grouping we validate must still be the grouping used to commit.
         if batch
@@ -190,7 +199,7 @@ impl CommercialFields {
                                 default_cell(table, cells, column, "Open");
                             }
                             for pair in &self.money {
-                                default_cell(table, cells, pair.currency, "USD");
+                                default_cell(table, cells, pair.currency, default_currency);
                             }
                         }
                     }

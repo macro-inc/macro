@@ -2235,7 +2235,7 @@ where
     async fn update_team_settings(
         &self,
         access: &CrmTeamReceipt<MemberTeamRole>,
-        patch: CrmTeamSettingsPatch,
+        mut patch: CrmTeamSettingsPatch,
     ) -> Result<CrmTeamSettings, CrmError> {
         access.check_access(&self.companies_repository).await?;
         // Members may manage team views; the governance fields require
@@ -2245,9 +2245,20 @@ where
             || patch.move_closed_deals_role.is_some()
             || patch.delete_records_role.is_some()
             || patch.closed_stage_ids.is_some()
-            || patch.exclude_personal_emails.is_some();
+            || patch.exclude_personal_emails.is_some()
+            || patch.default_currency.is_some();
         if touches_governance && !access.has_admin_role() {
             return Err(CrmError::SettingsAdminRequired);
+        }
+
+        if let Some(currency) = &mut patch.default_currency {
+            let normalized = currency.trim().to_ascii_uppercase();
+            if !crate::record_import::supports_currency(&normalized) {
+                return Err(CrmError::InvalidRequest(
+                    "unsupported default_currency".into(),
+                ));
+            }
+            *currency = normalized;
         }
 
         // team_views is an opaque blob, but it must at least be an array

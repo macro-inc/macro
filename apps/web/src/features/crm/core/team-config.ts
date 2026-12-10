@@ -23,6 +23,42 @@ export type TeamCrmSavedView = {
   createdAt?: string;
 };
 
+export const DEFAULT_CRM_CURRENCY = 'USD';
+
+export const CRM_CURRENCIES = [
+  'USD',
+  'EUR',
+  'GBP',
+  'CAD',
+  'AUD',
+  'JPY',
+  'CHF',
+  'CNY',
+  'INR',
+  'BRL',
+  'MXN',
+  'SGD',
+  'HKD',
+  'NZD',
+  'SEK',
+  'NOK',
+  'DKK',
+  'ZAR',
+  'AED',
+  'KRW',
+  'PLN',
+  'CZK',
+  'ILS',
+  'SAR',
+  'TRY',
+  'THB',
+  'IDR',
+  'MYR',
+  'PHP',
+  'TWD',
+  'VND',
+] as const;
+
 export type TeamCrmConfig = {
   permissions?: CrmPermissions;
   teamViews?: TeamCrmSavedView[];
@@ -30,6 +66,8 @@ export type TeamCrmConfig = {
   defaultTeamViewId?: string;
   /** Whether email sync keeps personal addresses (gmail.com etc.) out. */
   excludePersonalEmails?: boolean;
+  /** Currency code new deals start with unless a row specifies another. */
+  defaultCurrency?: string;
 };
 
 /**
@@ -47,6 +85,7 @@ export type TeamCrmConfigPatch = {
     | ((current: TeamCrmSavedView[]) => TeamCrmSavedView[]);
   defaultTeamViewId?: string | null;
   excludePersonalEmails?: boolean;
+  defaultCurrency?: string;
 };
 
 export const DEFAULT_CRM_PERMISSIONS: CrmPermissions = {

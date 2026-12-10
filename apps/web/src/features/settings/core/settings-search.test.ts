@@ -4,6 +4,15 @@ import { searchSettings } from './settings-search';
 
 const search = (query: string) => searchSettings(SETTINGS_TAB_GROUPS, query);
 describe('individual settings search', () => {
+  it('finds and targets CRM default currency without knowing its page', () => {
+    for (const query of ['currency', 'default currency', 'deal money', 'cad']) {
+      expect(search(query)[0]).toMatchObject({
+        tab: 'CRM',
+        title: 'Default currency',
+        target: 'default-currency',
+      });
+    }
+  });
   it('finds agent tools on the unified Integrations page', () => {
     expect(
       search('agent apps').find(

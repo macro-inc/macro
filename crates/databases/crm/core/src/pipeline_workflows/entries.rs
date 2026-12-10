@@ -36,7 +36,7 @@ pub(super) fn currencies(
                 Some(FieldValue::Labels(labels)) => labels.into_iter().next(),
                 _ => None,
             }
-            .unwrap_or_else(|| "USD".into());
+            .unwrap_or_else(|| pipeline.default_currency.clone());
             Some((amount.name.clone(), code))
         })
         .collect()
@@ -164,10 +164,11 @@ pub(super) fn totals(
                 };
                 let currency =
                     currency_field.map(|currency| match value_of(entry, &currency.name) {
-                        Some(FieldValue::Labels(labels)) => {
-                            labels.first().cloned().unwrap_or_else(|| "USD".into())
-                        }
-                        _ => "USD".into(),
+                        Some(FieldValue::Labels(labels)) => labels
+                            .first()
+                            .cloned()
+                            .unwrap_or_else(|| overview.pipeline.pipeline.default_currency.clone()),
+                        _ => overview.pipeline.pipeline.default_currency.clone(),
                     });
                 *sums.entry(currency).or_default() += value;
             }

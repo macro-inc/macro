@@ -14458,6 +14458,12 @@ export const listCrmPipelinesResponseItem = zod
       .describe('CRM-owned roles for columns in the reusable table.'),
     createdAt: zod.iso.datetime({}).describe('Creation time.'),
     databaseId: zod.uuid().describe('Dedicated backing database.'),
+    defaultCurrency: zod
+      .string()
+      .optional()
+      .describe(
+        "Currency code new monetary entries in this pipeline's team start with."
+      ),
     id: zod
       .uuid()
       .describe('Entity identity, used with `CrmPipeline` access receipts.'),
@@ -14569,6 +14575,12 @@ export const createCrmPipelineResponse = zod
       .describe('CRM-owned roles for columns in the reusable table.'),
     createdAt: zod.iso.datetime({}).describe('Creation time.'),
     databaseId: zod.uuid().describe('Dedicated backing database.'),
+    defaultCurrency: zod
+      .string()
+      .optional()
+      .describe(
+        "Currency code new monetary entries in this pipeline's team start with."
+      ),
     id: zod
       .uuid()
       .describe('Entity identity, used with `CrmPipeline` access receipts.'),
@@ -14715,6 +14727,12 @@ export const createCrmPipelineWithFieldsResponse = zod
       .describe('CRM-owned roles for columns in the reusable table.'),
     createdAt: zod.iso.datetime({}).describe('Creation time.'),
     databaseId: zod.uuid().describe('Dedicated backing database.'),
+    defaultCurrency: zod
+      .string()
+      .optional()
+      .describe(
+        "Currency code new monetary entries in this pipeline's team start with."
+      ),
     id: zod
       .uuid()
       .describe('Entity identity, used with `CrmPipeline` access receipts.'),
@@ -14896,6 +14914,12 @@ export const listCrmPipelineDetailsResponseItem = zod
       .describe('CRM-owned roles for columns in the reusable table.'),
     createdAt: zod.iso.datetime({}).describe('Creation time.'),
     databaseId: zod.uuid().describe('Dedicated backing database.'),
+    defaultCurrency: zod
+      .string()
+      .optional()
+      .describe(
+        "Currency code new monetary entries in this pipeline's team start with."
+      ),
     id: zod
       .uuid()
       .describe('Entity identity, used with `CrmPipeline` access receipts.'),
@@ -15198,6 +15222,12 @@ export const searchCrmPipelineEntriesResponseItem = zod
           .describe('CRM-owned roles for columns in the reusable table.'),
         createdAt: zod.iso.datetime({}).describe('Creation time.'),
         databaseId: zod.uuid().describe('Dedicated backing database.'),
+        defaultCurrency: zod
+          .string()
+          .optional()
+          .describe(
+            "Currency code new monetary entries in this pipeline's team start with."
+          ),
         id: zod
           .uuid()
           .describe(
@@ -15404,6 +15434,12 @@ export const listCrmRecordPipelineEntriesResponseItem = zod
           .describe('CRM-owned roles for columns in the reusable table.'),
         createdAt: zod.iso.datetime({}).describe('Creation time.'),
         databaseId: zod.uuid().describe('Dedicated backing database.'),
+        defaultCurrency: zod
+          .string()
+          .optional()
+          .describe(
+            "Currency code new monetary entries in this pipeline's team start with."
+          ),
         id: zod
           .uuid()
           .describe(
@@ -15501,6 +15537,12 @@ export const getCrmPipelineResponse = zod
       .describe('CRM-owned roles for columns in the reusable table.'),
     createdAt: zod.iso.datetime({}).describe('Creation time.'),
     databaseId: zod.uuid().describe('Dedicated backing database.'),
+    defaultCurrency: zod
+      .string()
+      .optional()
+      .describe(
+        "Currency code new monetary entries in this pipeline's team start with."
+      ),
     id: zod
       .uuid()
       .describe('Entity identity, used with `CrmPipeline` access receipts.'),
@@ -15757,6 +15799,12 @@ export const editCrmPipelineResponse = zod
       .describe('CRM-owned roles for columns in the reusable table.'),
     createdAt: zod.iso.datetime({}).describe('Creation time.'),
     databaseId: zod.uuid().describe('Dedicated backing database.'),
+    defaultCurrency: zod
+      .string()
+      .optional()
+      .describe(
+        "Currency code new monetary entries in this pipeline's team start with."
+      ),
     id: zod
       .uuid()
       .describe('Entity identity, used with `CrmPipeline` access receipts.'),
@@ -16701,6 +16749,12 @@ export const findCrmPipelineEntriesResponse = zod
           .describe('CRM-owned roles for columns in the reusable table.'),
         createdAt: zod.iso.datetime({}).describe('Creation time.'),
         databaseId: zod.uuid().describe('Dedicated backing database.'),
+        defaultCurrency: zod
+          .string()
+          .optional()
+          .describe(
+            "Currency code new monetary entries in this pipeline's team start with."
+          ),
         id: zod
           .uuid()
           .describe(
@@ -22311,6 +22365,12 @@ export const getCrmTeamSettingsResponse = zod
       .describe(
         'Stage option ids counting as closed deals; absent = the client\nfalls back to its label heuristic.'
       ),
+    default_currency: zod
+      .string()
+      .optional()
+      .describe(
+        'Currency code new deals start with unless a row specifies another.'
+      ),
     default_team_view_id: zod
       .string()
       .nullish()
@@ -22367,6 +22427,12 @@ export const putCrmTeamSettingsBody = zod
       .nullish()
       .describe(
         'New closed-stage set. Omit to keep the current value; pass\n`null` to clear it (falling back to the client label heuristic).'
+      ),
+    default_currency: zod
+      .string()
+      .nullish()
+      .describe(
+        'Supported three-letter currency code for new deals. Admin\/owner only.'
       ),
     default_team_view_id: zod
       .string()
@@ -22426,6 +22492,12 @@ export const putCrmTeamSettingsResponse = zod
       .nullish()
       .describe(
         'Stage option ids counting as closed deals; absent = the client\nfalls back to its label heuristic.'
+      ),
+    default_currency: zod
+      .string()
+      .optional()
+      .describe(
+        'Currency code new deals start with unless a row specifies another.'
       ),
     default_team_view_id: zod
       .string()

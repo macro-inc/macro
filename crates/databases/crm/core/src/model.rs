@@ -457,6 +457,8 @@ pub struct CrmTeamSettings {
     /// etc.) out of the CRM. When off, sync files them as contacts
     /// without a company.
     pub exclude_personal_emails: bool,
+    /// Currency code new deals start with unless a row specifies another.
+    pub default_currency: String,
 }
 
 impl Default for CrmTeamSettings {
@@ -471,6 +473,7 @@ impl Default for CrmTeamSettings {
             team_views: Value::Array(Vec::new()),
             default_team_view_id: None,
             exclude_personal_emails: true,
+            default_currency: crate::pipeline_commercial::DEFAULT_CURRENCY.to_owned(),
         }
     }
 }
@@ -507,6 +510,8 @@ pub struct CrmTeamSettingsPatch {
     pub default_team_view_id: Option<Option<String>>,
     /// New `exclude_personal_emails`, if provided.
     pub exclude_personal_emails: Option<bool>,
+    /// New `default_currency`, if provided.
+    pub default_currency: Option<String>,
 }
 
 /// Why a domain exclusion would hide an affected mailbox's entire history.

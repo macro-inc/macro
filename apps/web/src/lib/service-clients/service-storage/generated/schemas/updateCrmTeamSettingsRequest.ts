@@ -5,6 +5,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { UpdateCrmTeamSettingsRequestClosedStageIds } from './updateCrmTeamSettingsRequestClosedStageIds';
+import type { UpdateCrmTeamSettingsRequestDefaultCurrency } from './updateCrmTeamSettingsRequestDefaultCurrency';
 import type { UpdateCrmTeamSettingsRequestDefaultTeamViewId } from './updateCrmTeamSettingsRequestDefaultTeamViewId';
 import type { UpdateCrmTeamSettingsRequestDeleteRecordsRole } from './updateCrmTeamSettingsRequestDeleteRecordsRole';
 import type { UpdateCrmTeamSettingsRequestEditStagesRole } from './updateCrmTeamSettingsRequestEditStagesRole';
@@ -19,6 +20,8 @@ export interface UpdateCrmTeamSettingsRequest {
   /** New closed-stage set. Omit to keep the current value; pass
 `null` to clear it (falling back to the client label heuristic). */
   closed_stage_ids?: UpdateCrmTeamSettingsRequestClosedStageIds;
+  /** Supported three-letter currency code for new deals. Admin/owner only. */
+  default_currency?: UpdateCrmTeamSettingsRequestDefaultCurrency;
   /** New default team view id. Omit to keep the current value; pass
 `null` to clear it. */
   default_team_view_id?: UpdateCrmTeamSettingsRequestDefaultTeamViewId;
