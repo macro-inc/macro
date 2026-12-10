@@ -59,7 +59,7 @@ path = "src/bin/cleanup_unused_sfs/main.rs"
 
 [[bin]]
 name = "reverse_sfs_mappings"
-path = "src/bin/reverse_sfs_mappings/reverse_sfs_mappings.rs"
+path = "src/bin/reverse_sfs_mappings/main.rs"
 
 [[bin]]
 name = "email_service_openapi"
