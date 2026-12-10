@@ -1,5 +1,6 @@
 /** A table's typed views as the grid, board and timeline draw them, and the layouts new views start with. */
 
+import { moveBeside } from '@app/components/list/columns/move-beside';
 import type { DatabaseView } from '@service-storage/generated/schemas/databaseView';
 import type { ViewColumn } from '@service-storage/generated/schemas/viewColumn';
 import type { ViewLayout } from '@service-storage/generated/schemas/viewLayout';
@@ -10,7 +11,6 @@ import type {
   LaneKey,
 } from '../../../lib/core/database-sql/generated/types';
 import { type DatabaseViewColumn, isBoardGroupColumn } from './database-view';
-import { moveBeside } from './move-beside';
 import { titleColumn } from './table';
 import type { DatabaseViewState } from './view-state';
 

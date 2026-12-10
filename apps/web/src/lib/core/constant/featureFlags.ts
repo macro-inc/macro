@@ -318,6 +318,13 @@ export const enableTaskTree = defineFlag({
   default: onInDev,
 });
 
+/** Tasks list and tree: choose, resize and reorder the property columns. */
+export const enableTaskColumns = defineFlag({
+  key: 'enable-task-columns',
+  env: 'ENABLE_TASK_COLUMNS',
+  default: onInDev,
+});
+
 /**
  * Redesigned Drive workspace (unified My Drive hierarchy, List/Grid/Columns
  * views, inline rename and folder creation, Shared with me provenance, Trash,

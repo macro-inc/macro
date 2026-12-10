@@ -1,3 +1,4 @@
+import type { ColumnLayout } from '@app/components/list/columns/column-layout';
 import type { FacetSelection, SortSelection } from '@app/features/soup';
 import type { TaskComposerContext } from '../task-composer/core/context';
 import type {
@@ -69,6 +70,8 @@ export type TasksViewState = {
   /** Parent tasks whose subtasks the tree layout hides. */
   collapsedTaskIds: string[];
   collapsedSidebarSectionIds: string[];
+  /** The columns a person chose for the list and tree; unset shows the defaults. */
+  columns?: ColumnLayout;
   /** Transient marker: never persist saved-view filter drafts in entry history. */
   savedViewActive?: boolean;
 };

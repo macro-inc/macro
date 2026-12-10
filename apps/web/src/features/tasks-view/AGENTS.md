@@ -1,23 +1,20 @@
 # Tasks view
 
-Main Tasks workspace and reusable task-list hosts. Projects and CRM embed
-`TasksViewProvider`; only `TasksView` mounts saved-view sources, through the
-shared app GraphQL provider.
+Main Tasks workspace and reusable task-list hosts. Projects and CRM embed `TasksViewProvider`;
+only `TasksView` mounts saved-view sources, through the shared app GraphQL provider.
 
 ## Start here
 
 - `tasks-view.tsx` + `tasks-view-context.tsx`: composition, filters, saved-view
   selection, and routing (`s0.tasks.savedView`).
 - `queries/use-tasks-query.ts`: list, board, Gantt, and search ([query guide](queries/README.md)).
-- `filters/task-saved-view.ts`: strict capture and permissive decoding over
-  `features/saved-views/`.
+- `filters/task-saved-view.ts`: strict capture and permissive decoding over `features/saved-views/`.
 - `core/task-due-date.ts`: date buckets and midnight or time zone restarts.
 
 ## Boundaries
 
-- Embedded Project and CRM task lists get no saved-view management;
-  single-project hosts drop the Project facet and repeated columns via
-  `hideTaskProject` / `hideTaskAssignees`.
+- Embedded Project and CRM task lists get no saved-view management; single-project hosts
+  drop the Project facet and repeated columns via `hideTaskProject` / `hideTaskAssignees`.
 - `SubtaskHostContext`: a host's `onCreateTask` scopes Add subtask; without one, none.
 - `views`, `projects`, and `time` (`enable-time-tracking`) are separate sidebar
   sections with independent route restoration keys.
@@ -42,6 +39,9 @@ shared app GraphQL provider.
 - Mark row opens via `features/notifications/mark-row-seen.ts`. Close menus
   before opening mobile action dialogs (`onCloseAutoFocus`).
 - Tree: branch on `state.layout`, not the flag; `source.items()` is pre-nested.
+- Columns (`enable-task-columns`): only `useTasksView().columns` reads the flag. Flag
+  off or no layout: `modified()` is false and the list must look as it always has. Ids:
+  `TASK_BUILTIN_COLUMNS` (`core/task-columns.ts`) and `property:<definition id>`.
 
 ## Checks
 

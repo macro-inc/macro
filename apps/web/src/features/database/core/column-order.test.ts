@@ -1,10 +1,10 @@
+import { moveBeside } from '@app/components/list/columns/move-beside';
 import { describe, expect, it } from 'vitest';
 import {
   mergeDatabaseColumnOrder,
   reorderDatabaseColumns,
 } from './column-order';
 import { convertedColumnName } from './column-schema';
-import { moveBeside } from './move-beside';
 
 describe('column insertion edges', () => {
   const order = ['name', 'status', 'owner', 'due'];

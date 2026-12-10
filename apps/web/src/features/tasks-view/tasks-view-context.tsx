@@ -86,6 +86,10 @@ import {
 import { createTasksViewPersistence } from './persistence';
 import { createDateBucketBoundariesSignal } from './primitives/create-date-bucket-boundaries';
 import {
+  createTaskColumns,
+  type TaskColumns,
+} from './primitives/create-task-columns';
+import {
   createTaskSavedViewDraft,
   type TaskSavedViewDraft,
 } from './primitives/create-task-saved-view-draft';
@@ -191,6 +195,8 @@ export type TasksViewContext = {
   ganttEnabled: Accessor<boolean>;
   /** The `enable-task-tree` flag; false while it loads. */
   treeEnabled: Accessor<boolean>;
+  /** The list and tree columns a person chose (`enable-task-columns`). */
+  columns: TaskColumns;
   setState: SetStoreFunction<TasksViewState>;
   selectedTask: Accessor<TaskDetailTarget | undefined>;
   source: TasksDataSource;
@@ -291,6 +297,7 @@ const [TasksViewStateProvider, useTasksView] = createAssertedContextProvider<
         collapsedSidebarSectionIds: [
           ...(initial.collapsedSidebarSectionIds ?? []),
         ],
+        columns: initial.columns?.map((entry) => ({ ...entry })),
       }),
       createTasksViewPersistence({
         handle: panel.handle,
@@ -330,6 +337,13 @@ const [TasksViewStateProvider, useTasksView] = createAssertedContextProvider<
     get tab(): TasksTab {
       return persistedState.tab;
     },
+  });
+
+  const columns = createTaskColumns({
+    layout: () => state.layout,
+    columns: () => persistedState.columns,
+    setColumns: (next) => setState('columns', next),
+    host: props,
   });
 
   const routeTab = (): TasksTab => {
@@ -884,6 +898,7 @@ const [TasksViewStateProvider, useTasksView] = createAssertedContextProvider<
     showProjectFilter: () => !props.hideTaskProject,
     ganttEnabled,
     treeEnabled,
+    columns,
     setState: setStateWithSearch,
     selectedTask,
     source,

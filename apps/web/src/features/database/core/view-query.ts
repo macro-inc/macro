@@ -3,6 +3,7 @@
  * path of indexes from the root group; `[]` is the root.
  */
 
+import { moveBeside } from '@app/components/list/columns/move-beside';
 import { match } from 'ts-pattern';
 import type {
   Conjunction,
@@ -21,7 +22,6 @@ import type {
   ValueKind,
 } from '../../../lib/core/database-sql/generated/types';
 import type { DatabaseViewColumn } from './database-view';
-import { moveBeside } from './move-beside';
 
 export type FilterPath = readonly number[];
 

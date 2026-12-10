@@ -1,4 +1,4 @@
-import { moveBeside } from './move-beside';
+import { moveBeside } from '@app/components/list/columns/move-beside';
 
 /** The order with `columnId` dropped at `targetId`'s edge; `undefined` when nothing moves. */
 export function reorderDatabaseColumns(

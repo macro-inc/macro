@@ -74,7 +74,10 @@ vi.mock('@components/app/createPreviewSelectionGuard', () => ({
 vi.mock('@components/app/GlobalAppState', () => ({
   useGlobalNotificationSource: () => undefined,
 }));
-vi.mock('@core/context/user', () => ({ useUserId: () => () => 'viewer' }));
+vi.mock('@core/context/user', () => ({
+  useUserId: () => () => 'viewer',
+  useIsAuthenticated: () => () => true,
+}));
 const flags = vi.hoisted(() => ({ taskTree: true }));
 vi.mock('@app/lib/analytics/posthog', () => ({
   useFeatureFlag: (flag: { key: string }) => () => ({

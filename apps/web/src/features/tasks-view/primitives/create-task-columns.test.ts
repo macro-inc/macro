@@ -1,0 +1,341 @@
+import type { ColumnLayout } from '@app/components/list/columns/column-layout';
+import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
+import type { PropertyDefinitionDomain } from '@property/types';
+import { type Accessor, createRoot, createSignal } from 'solid-js';
+import { createStore } from 'solid-js/store';
+import { afterEach, expect, it } from 'vitest';
+import {
+  TASK_BUILTIN_COLUMNS,
+  type TaskBuiltinColumn,
+  type TaskColumnHostHides,
+} from '../core/task-columns';
+import type { TasksViewState } from '../types';
+import { createTaskColumns, type TaskColumns } from './create-task-columns';
+
+function definition(
+  id: string,
+  displayName: string,
+  valueType: PropertyDefinitionDomain['valueType'] = 'STRING'
+): PropertyDefinitionDomain {
+  return {
+    id,
+    displayName,
+    valueType,
+    isMultiSelect: false,
+    isMetadata: false,
+    isSystem: false,
+    owner: { scope: 'system' },
+    createdAt: new Date(0),
+    updatedAt: new Date(0),
+  };
+}
+
+const SPRINT = definition('sprint', 'Sprint');
+const EFFORT = definition('effort', 'Effort', 'NUMBER');
+const DEFINITIONS = [
+  SPRINT,
+  EFFORT,
+  definition('labels', 'Labels', 'TAG'),
+  definition(SYSTEM_PROPERTY_IDS.STATUS, 'Status', 'SELECT_STRING'),
+  definition(SYSTEM_PROPERTY_IDS.PRIORITY, 'Priority', 'SELECT_STRING'),
+  definition(SYSTEM_PROPERTY_IDS.DUE_DATE, 'Due Date', 'DATE'),
+  definition(SYSTEM_PROPERTY_IDS.ASSIGNEES, 'Assignees', 'ENTITY'),
+  definition(SYSTEM_PROPERTY_IDS.PROJECT, 'Project', 'ENTITY'),
+  definition(SYSTEM_PROPERTY_IDS.PARENT_TASK, 'Parent Task', 'ENTITY'),
+  definition(SYSTEM_PROPERTY_IDS.START_DATE, 'Start Date', 'DATE'),
+  definition(SYSTEM_PROPERTY_IDS.TIME_LOGGED, 'Time logged', 'NUMBER'),
+];
+
+const DEFAULT_ORDER = [
+  'dueDate',
+  'initiative',
+  'assignees',
+  'timestamp',
+  'createdBy',
+];
+
+const disposers: (() => void)[] = [];
+
+afterEach(() => {
+  for (const dispose of disposers.splice(0)) dispose();
+});
+
+/** A controller over a store and a fake definitions read that records whether it started. */
+function setup(
+  options: {
+    flag?: boolean;
+    layout?: TasksViewState['layout'];
+    columns?: ColumnLayout;
+    host?: TaskColumnHostHides;
+    builtins?: readonly TaskBuiltinColumn[];
+  } = {}
+) {
+  return createRoot((dispose) => {
+    disposers.push(dispose);
+    const [flag, setFlag] = createSignal(options.flag ?? true);
+    const [state, setState] = createStore<
+      Pick<TasksViewState, 'layout' | 'columns'>
+    >({ layout: options.layout ?? 'list', columns: options.columns });
+    let definitionsRead: Accessor<boolean> = () => false;
+
+    const columns = createTaskColumns({
+      layout: () => state.layout,
+      columns: () => state.columns,
+      setColumns: (next) => setState('columns', next),
+      host: options.host ?? {},
+      flag,
+      builtins: options.builtins,
+      useDefinitions: (enabled) => {
+        definitionsRead = enabled;
+        return () => (enabled() ? DEFINITIONS : []);
+      },
+    });
+
+    return {
+      columns,
+      state,
+      setFlag,
+      definitionsStarted: () => definitionsRead(),
+    };
+  });
+}
+
+const shownIds = (columns: TaskColumns) =>
+  columns.shown().map((column) => column.spec.id);
+const availableIds = (columns: TaskColumns) =>
+  columns.available().map((column) => column.id);
+
+it('shows the default order, unmodified, while there is no layout', () => {
+  const { columns } = setup();
+
+  expect(shownIds(columns)).toEqual(DEFAULT_ORDER);
+  expect(columns.shown().every((column) => !column.sized)).toBe(true);
+  expect(columns.modified()).toBe(false);
+  expect(columns.enabled()).toBe(true);
+});
+
+it('ignores a stored layout and every edit while the flag is off', () => {
+  const { columns, state, setFlag } = setup({
+    flag: false,
+    columns: [{ id: 'timestamp', width: 200 }],
+  });
+
+  columns.toggle('dueDate');
+  columns.setWidth('timestamp', 300);
+  columns.previewWidth('timestamp', 300);
+  columns.move('timestamp', 'dueDate', 'before');
+  columns.reset();
+
+  expect(columns.enabled()).toBe(false);
+  expect(columns.modified()).toBe(false);
+  expect(shownIds(columns)).toEqual(DEFAULT_ORDER);
+  expect(state.columns).toEqual([{ id: 'timestamp', width: 200 }]);
+
+  setFlag(true);
+
+  expect(columns.modified()).toBe(true);
+  expect(columns.shown()).toMatchObject([
+    { spec: { id: 'timestamp' }, width: 200, sized: true },
+  ]);
+});
+
+it('edits only the list and tree layouts', () => {
+  const { columns, state } = setup({ layout: 'board' });
+
+  columns.toggle('dueDate');
+
+  expect(columns.enabled()).toBe(false);
+  expect(state.columns).toBeUndefined();
+  expect(setup({ layout: 'tree' }).columns.enabled()).toBe(true);
+});
+
+it('stores a full layout at the first toggle, and reset removes it', () => {
+  const { columns, state } = setup();
+
+  columns.toggle('initiative');
+
+  expect(columns.modified()).toBe(true);
+  expect(state.columns).toEqual([
+    { id: 'dueDate' },
+    { id: 'assignees' },
+    { id: 'timestamp' },
+    { id: 'createdBy' },
+  ]);
+
+  columns.toggle('initiative');
+
+  expect(shownIds(columns)).toEqual([
+    'dueDate',
+    'assignees',
+    'timestamp',
+    'createdBy',
+    'initiative',
+  ]);
+
+  columns.reset();
+
+  expect(state.columns).toBeUndefined();
+  expect(columns.modified()).toBe(false);
+  expect(shownIds(columns)).toEqual(DEFAULT_ORDER);
+});
+
+it('stays unmodified after an edit that changes nothing', () => {
+  const { columns, state } = setup();
+
+  columns.move('dueDate', 'dueDate', 'after');
+  columns.toggle('no-such-column');
+  columns.setWidth('no-such-column', 200);
+
+  expect(state.columns).toBeUndefined();
+  expect(columns.modified()).toBe(false);
+});
+
+it('stores a clamped width, and draws a previewed width without storing it', () => {
+  const { columns, state } = setup();
+
+  columns.previewWidth('dueDate', 300);
+
+  expect(columns.shown()[0]).toMatchObject({ width: 300, sized: true });
+  expect(state.columns).toBeUndefined();
+  expect(columns.modified()).toBe(false);
+
+  columns.previewWidth('dueDate', undefined);
+
+  expect(columns.shown()[0]).toMatchObject({ width: 144, sized: false });
+
+  columns.setWidth('dueDate', 5000);
+  columns.previewWidth('dueDate', 20);
+
+  expect(state.columns?.[0]).toEqual({ id: 'dueDate', width: 960 });
+  expect(columns.shown()[0]).toMatchObject({ width: 64, sized: true });
+
+  columns.setWidth('dueDate', 20);
+
+  expect(state.columns?.[0]).toEqual({ id: 'dueDate', width: 64 });
+  expect(columns.shown()[0]).toMatchObject({ width: 64, sized: true });
+});
+
+it('moves a column beside another', () => {
+  const { columns, state } = setup();
+
+  columns.move('createdBy', 'dueDate', 'before');
+
+  expect(state.columns?.map((entry) => entry.id)).toEqual([
+    'createdBy',
+    'dueDate',
+    'initiative',
+    'assignees',
+    'timestamp',
+  ]);
+});
+
+it('never gives a host that hides Project or assignees those columns', () => {
+  const { columns } = setup({
+    host: { hideTaskProject: true, hideTaskAssignees: true },
+  });
+
+  expect(availableIds(columns)).not.toContain('initiative');
+  expect(availableIds(columns)).not.toContain('assignees');
+  expect(shownIds(columns)).toEqual(['dueDate', 'timestamp', 'createdBy']);
+
+  columns.toggle('initiative');
+
+  expect(columns.modified()).toBe(false);
+
+  const stored = setup({
+    host: { hideTaskProject: true },
+    columns: [{ id: 'initiative' }, { id: 'dueDate' }],
+  });
+
+  expect(shownIds(stored.columns)).toEqual(['dueDate']);
+});
+
+it('offers a column added to the registry, and shows it by default when the entry says so', () => {
+  const estimate: TaskBuiltinColumn = {
+    id: 'estimate',
+    label: 'Estimate',
+    defaultWidth: 100,
+    minWidth: 64,
+    defaultShown: true,
+  };
+  const reviewer: TaskBuiltinColumn = {
+    id: 'reviewer',
+    label: 'Reviewer',
+    defaultWidth: 120,
+    minWidth: 64,
+    defaultShown: false,
+  };
+  const { columns } = setup({
+    builtins: [...TASK_BUILTIN_COLUMNS, estimate, reviewer],
+  });
+
+  expect(availableIds(columns).slice(0, 7)).toEqual([
+    ...DEFAULT_ORDER,
+    'estimate',
+    'reviewer',
+  ]);
+  expect(shownIds(columns)).toEqual([...DEFAULT_ORDER, 'estimate']);
+  expect(columns.modified()).toBe(false);
+});
+
+it('does not read the property definitions while the flag is off', () => {
+  const { columns, definitionsStarted } = setup({
+    flag: false,
+    columns: [{ id: 'property:sprint' }],
+  });
+
+  columns.available();
+  columns.shown();
+
+  expect(definitionsStarted()).toBe(false);
+});
+
+it('reads the property definitions only once a caller asks for the columns', () => {
+  const { columns, definitionsStarted } = setup();
+
+  columns.shown();
+  columns.toggle('dueDate');
+  columns.setWidth('timestamp', 120);
+
+  expect(definitionsStarted()).toBe(false);
+
+  columns.available();
+
+  expect(definitionsStarted()).toBe(true);
+});
+
+it('reads the property definitions when the layout names a custom column', () => {
+  const { columns, definitionsStarted } = setup({
+    columns: [{ id: 'property:sprint', width: 200 }, { id: 'property:gone' }],
+  });
+
+  expect(definitionsStarted()).toBe(true);
+  expect(columns.shown()).toEqual([
+    {
+      spec: {
+        kind: 'property',
+        id: 'property:sprint',
+        label: 'Sprint',
+        defaultWidth: 144,
+        minWidth: 64,
+        definition: SPRINT,
+      },
+      width: 200,
+      sized: true,
+    },
+  ]);
+});
+
+it('offers the built-in columns, then the custom properties a row does not draw, by name', () => {
+  const { columns } = setup();
+
+  expect(availableIds(columns)).toEqual([
+    ...DEFAULT_ORDER,
+    'property:effort',
+    'property:sprint',
+  ]);
+
+  columns.toggle('property:effort');
+
+  expect(shownIds(columns)).toEqual([...DEFAULT_ORDER, 'property:effort']);
+});
