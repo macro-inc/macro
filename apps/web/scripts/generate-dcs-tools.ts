@@ -244,6 +244,28 @@ export type NamedTool<
   data: ToolDataMap[TName][TDirection];
 };
 
+// Gated native tools inject acting_as ('owner' | 'requester') into the model's
+// request schema at runtime (GatedToolSet::request_schemas), while their Rust
+// input structs (except ExecuteCode) omit it and compile to .strict() Zod
+// objects. Strip only that exact injected key/value pair on a fallback parse so
+// tools that declare acting_as keep it and unknown keys still fail .strict().
+function stripInjectedActor(json: unknown): unknown {
+  if (
+    typeof json !== 'object' ||
+    json === null ||
+    Array.isArray(json) ||
+    !('acting_as' in json)
+  ) {
+    return undefined;
+  }
+  const actor = (json as Record<string, unknown>).acting_as;
+  if (actor !== 'owner' && actor !== 'requester') {
+    return undefined;
+  }
+  const { acting_as: _actor, ...rest } = json as Record<string, unknown>;
+  return rest;
+}
+
 function deserializeTool<T extends NamedTool>(
   tool: NamedRawTool,
   direction: 'call' | 'response'
@@ -252,7 +274,14 @@ function deserializeTool<T extends NamedTool>(
     return err([{ code: 'not_found', message: \`tool name not found \${tool.name}\` }]);
   }
   const parser = toolParserMap[tool.name as ToolName];
-  const maybeToolCall = parser[direction].safeParse(bookingLinkHistory(tool.name, direction, tool.json));
+  const normalized = bookingLinkHistory(tool.name, direction, tool.json);
+  let maybeToolCall = parser[direction].safeParse(normalized);
+  if (direction === 'call' && !maybeToolCall.success) {
+    const withoutActor = stripInjectedActor(normalized);
+    if (withoutActor !== undefined) {
+      maybeToolCall = parser.call.safeParse(withoutActor);
+    }
+  }
   if (maybeToolCall.success) {
     return ok({
       id: tool.id,

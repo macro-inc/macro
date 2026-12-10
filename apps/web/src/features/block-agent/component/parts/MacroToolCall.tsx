@@ -16,7 +16,6 @@ import {
   RenderTool,
 } from '@core/component/AI/component/tool/handler';
 import { parseLegacyGeneratedImage } from '@core/component/AI/component/tool/legacy-generated-image';
-import { PulsingStar } from '@entity/components/PulsingStar';
 import type { ToolDetail } from '@service-agent-fold/generated/types';
 import {
   deserializeToolCall,
@@ -24,8 +23,10 @@ import {
   type NamedTool,
   type ToolName,
 } from '@service-cognition/generated/tools/tool';
+import { Spinner } from '@ui/components/Spinner';
 import { createMemo, ErrorBoundary, type JSX, Show, Suspense } from 'solid-js';
 import { isToolActive, ToolCard } from '../../ui';
+import { TextShimmer } from '../../ui/TextShimmer';
 import type { ToolCallCommon, ToolCallContext } from './shared';
 
 type MacroDetail = Extract<ToolDetail, { kind: 'macro' }>;
@@ -79,7 +80,9 @@ export function MacroToolCall(props: {
   };
   const error = () => props.detail.error ?? responseError(response());
   const failure = () => props.common.status === 'failed' || error() != null;
+  const running = () => isToolActive(props.common.status);
   const streamingSubagentLabel = () => {
+    if (!running()) return undefined;
     const label = props.common.label;
     if (label !== 'Delegate' && label !== 'StopRun' && label !== 'MessageRun') {
       return undefined;
@@ -110,17 +113,50 @@ export function MacroToolCall(props: {
       }
     >
       {(label) => (
-        <div
-          class="flex min-h-9 items-center gap-2 rounded-lg border border-edge-muted/60 bg-surface/60 px-3 py-1.5 text-xs text-ink-muted"
-          data-testid="delegate-preparing-row"
+        <Show
+          when={props.common.label === 'Delegate'}
+          fallback={
+            <div
+              class="flex min-h-9 items-center gap-2 rounded-lg border border-edge-muted/60 bg-surface/60 px-3 py-1.5 text-xs text-ink-muted"
+              data-testid="delegate-preparing-row"
+            >
+              <Spinner size="sm" decorative class="text-ink-muted" />
+              <span class="min-w-0 truncate magic-chip-shimmer">{label()}</span>
+            </div>
+          }
         >
-          <PulsingStar
-            kind="streamIndicator"
-            animate
-            class="size-3.5 shrink-0"
-          />
-          <span class="min-w-0 truncate magic-chip-shimmer">{label()}</span>
-        </div>
+          {/* Matches Delegate.tsx's 82px card skeleton (52px header + 28px footer + 2px borders) to avoid height jump while args stream. */}
+          <div
+            class="my-1 min-h-[82px] overflow-hidden rounded-xl border border-edge-muted bg-surface/90 shadow-2xs"
+            data-testid="delegate-preparing-row"
+          >
+            <div class="flex items-center gap-2.5 px-3 py-2">
+              <span class="flex size-4 shrink-0 items-center justify-center">
+                <Spinner size="sm" decorative class="text-ink-muted" />
+              </span>
+              <div class="min-w-0 flex-1">
+                <div class="flex h-5 min-w-0 items-center gap-1.5">
+                  <span class="truncate text-sm leading-5 font-medium text-ink">
+                    {label()}
+                  </span>
+                </div>
+                <div class="flex h-4 min-w-0 items-center truncate text-xs leading-4 text-ink-muted">
+                  <TextShimmer
+                    text="Starting…"
+                    active
+                    truncate
+                    class="max-w-full"
+                  />
+                </div>
+              </div>
+            </div>
+            <div class="flex h-7 items-center overflow-hidden border-t border-edge-muted/50 px-3 text-xs">
+              <span class="min-w-0 flex-1 truncate text-[11px] leading-4 text-ink-extra-muted">
+                Working through workspace items…
+              </span>
+            </div>
+          </div>
+        </Show>
       )}
     </Show>
   );
@@ -133,7 +169,6 @@ export function MacroToolCall(props: {
   const canRenderFailure = () =>
     (props.common.status === 'completed' || props.common.status === 'failed') &&
     failure();
-  const running = () => isToolActive(props.common.status);
   const showsResult = () => !running() && !props.common.stopped && !failure();
 
   return (
