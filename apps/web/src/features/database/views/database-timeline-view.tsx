@@ -13,12 +13,14 @@ import { Button } from '@ui/components/Button';
 import {
   createMemo,
   createSignal,
+  createUniqueId,
   type JSX,
   Match,
   Show,
   Switch,
 } from 'solid-js';
 import { match } from 'ts-pattern';
+import { RowName } from '../components/row-name';
 import { SelectPill } from '../components/select-pill';
 import {
   TimelineBarText,
@@ -34,6 +36,7 @@ import type {
   DatabaseViewColumn,
 } from '../core/database-view';
 import {
+  cellMention,
   cellTitle,
   type DatabaseRow,
   formatCellValue,
@@ -483,6 +486,7 @@ function TimelineChart(
                               }
                               renaming={renaming() === record().row.rowId}
                               renameField={renameField}
+                              renderMentionValue={props.renderMentionValue}
                               onOpen={props.onOpen}
                               onSchedule={(dates) =>
                                 writeRange(
@@ -539,17 +543,30 @@ function TimelineRecordRow(props: {
   schedulable: boolean;
   renaming: boolean;
   renameField: (rowId: string) => JSX.Element;
+  renderMentionValue?: (id: string, type: DatabaseEntityType) => JSX.Element;
   onOpen: (rowId: string) => void;
   onSchedule: (dates: GanttCreation) => Promise<boolean>;
 }) {
   const rowId = () => props.record.row.rowId;
   const title = () => cellTitle(props.record.row, props.labelColumn);
+  // A company's or person's name exists only as its rendered mention.
+  const mentioned = () =>
+    !!props.renderMentionValue &&
+    !!cellMention(props.record.row, props.labelColumn);
+  const name = () => (
+    <RowName
+      row={props.record.row}
+      column={props.labelColumn}
+      renderMentionValue={props.renderMentionValue}
+    />
+  );
+  const ids = createUniqueId();
   const color = () => timelineBarColor(props.record.row, props.colorColumn);
   const editor = () =>
     props.renaming ? props.renameField(rowId()) : undefined;
   const trailing = () => (
     <TimelineBarTrailing
-      title={title()}
+      name={name()}
       rowId={rowId()}
       dots={color().dots}
       onMenu={openTimelineMenuAt}
@@ -572,11 +589,11 @@ function TimelineRecordRow(props: {
               type="button"
               data-timeline-record={rowId()}
               class="flex h-7 w-full min-w-0 items-center overflow-hidden rounded-md px-2 text-left text-xs outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
-              title={title()}
+              title={mentioned() ? undefined : title()}
               onClick={() => props.onOpen(rowId())}
             >
               <span class="min-w-0 flex-1 leading-3.5">
-                <span class="block truncate">{title()}</span>
+                <span class="block truncate">{name()}</span>
                 <Show
                   when={props.record.range}
                   fallback={
@@ -605,16 +622,23 @@ function TimelineRecordRow(props: {
           fallback={
             <Gantt.UndatedChip
               data-timeline-record={rowId()}
-              aria-label={`${title()}: No dates`}
-              title={`${title()}: No dates`}
+              aria-label={mentioned() ? undefined : `${title()}: No dates`}
+              aria-labelledby={
+                mentioned() ? `${ids}-chip-name ${ids}-chip-dates` : undefined
+              }
+              title={mentioned() ? undefined : `${title()}: No dates`}
               regroup
               onClick={() => props.onOpen(rowId())}
               onSchedule={props.schedulable ? props.onSchedule : undefined}
               trailing={trailing()}
               editor={editor()}
             >
-              <span class="min-w-0 truncate text-ink">{title()}</span>
-              <span class="shrink-0 text-xxs">No dates</span>
+              <span id={`${ids}-chip-name`} class="min-w-0 truncate text-ink">
+                {name()}
+              </span>
+              <span id={`${ids}-chip-dates`} class="shrink-0 text-xxs">
+                No dates
+              </span>
             </Gantt.UndatedChip>
           }
         >
@@ -625,6 +649,7 @@ function TimelineRecordRow(props: {
               end={range().end}
               timed={!range().allDay}
               title={title()}
+              renderTitle={mentioned() ? name : undefined}
               deadlineWarning={false}
               regroup
               tint={color().tint}
@@ -634,7 +659,7 @@ function TimelineRecordRow(props: {
               onReschedule={props.schedulable ? props.onSchedule : undefined}
             >
               <TimelineBarText
-                title={title()}
+                title={name()}
                 time={timelineBarTime(range())}
                 fields={timelineBarFields(
                   props.record.row,

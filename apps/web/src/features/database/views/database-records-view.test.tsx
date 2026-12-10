@@ -9,6 +9,7 @@ import {
   within,
 } from '@solidjs/testing-library';
 import userEvent from '@testing-library/user-event';
+import { addDays, startOfDay } from 'date-fns';
 import {
   err,
   errAsync,
@@ -25,6 +26,7 @@ import type {
   Outcome,
 } from '../../../lib/core/database-sql/generated/types';
 import type { DatabaseWriteResult } from '../context/table-source';
+import { toCellTimeRange } from '../core/cell-date-range';
 import type { DatabaseViewColumn } from '../core/database-view';
 import type { DatabaseRow } from '../core/table';
 import type { ViewChange } from '../core/view-state';
@@ -1940,6 +1942,171 @@ describe('database table view', () => {
     expect(screen.getByRole('button', { name: 'Drag Acme' })).toBeTruthy();
     fireEvent.click(open);
     expect(await screen.findByRole('dialog', { name: 'Acme' })).toBeTruthy();
+  });
+
+  describe("a company's name, wherever a row is named", () => {
+    const company: DatabaseViewColumn = {
+      id: 'company',
+      name: 'Company',
+      dataType: 'ENTITY',
+      specificEntityType: 'COMPANY',
+      isMultiSelect: false,
+      options: [],
+      writable: true,
+      primary: true,
+    };
+    const acme = (id: string) => (
+      <span>{id === 'acme' ? 'Acme' : id === 'globex' ? 'Globex' : id}</span>
+    );
+    const companyTable = () => {
+      const fixture = createFakeRowsSource({
+        columns: [company, { ...columns[0], primary: false }, columns[1]],
+        table: {
+          version: 1,
+          rows: [
+            {
+              rowId: 'row',
+              cells: { company: 'acme', title: 'Plan launch', status: 'To do' },
+            },
+          ],
+        },
+        view: allRecords,
+      });
+      fixture.setAnswer(
+        () => (rows: DatabaseRow[]) => rows.filter((row) => row.rowId === 'row')
+      );
+      fixture.persistWrites();
+      render(() => (
+        <DatabaseRecordsView
+          name="Sales"
+          source={fixture.source}
+          canEdit
+          view={{
+            ...allRecords,
+            query: {
+              filter: {
+                conjunction: 'and',
+                conditions: [
+                  {
+                    kind: 'condition',
+                    column: 'title',
+                    test: {
+                      kind: 'text',
+                      operator: 'contains',
+                      value: 'launch',
+                    },
+                  },
+                ],
+              },
+              sort: [],
+            },
+          }}
+          stored
+          boardPositions={unplacedCards}
+          addColumn={() => null}
+          renderMentionValue={acme}
+        />
+      ));
+    };
+    const chooseRowAction = async (name: string) => {
+      fireEvent.contextMenu(
+        await screen.findByRole('button', { name: 'Open Acme' })
+      );
+      const item = await screen.findByRole('menuitem', { name });
+      item.focus();
+      fireEvent.keyDown(item, { key: 'Enter' });
+    };
+
+    it('names the row and its delete confirmation', async () => {
+      companyTable();
+      await chooseRowAction('Delete record');
+      const dialog = await screen.findByRole('dialog', {
+        name: 'Delete record?',
+      });
+      expect(dialog.textContent).toContain('“Acme” will be deleted.');
+    });
+
+    it('names a copy that the filters hide', async () => {
+      companyTable();
+      await chooseRowAction('Duplicate');
+      const notice = (
+        await screen.findByText('Record created outside this view')
+      ).closest('[role="status"]');
+      expect(notice?.textContent).toContain(
+        '“Acme” doesn’t match your filters.'
+      );
+    });
+
+    it('names timeline bars, undated chips and their menus', async () => {
+      const when: DatabaseViewColumn = {
+        id: 'when',
+        name: 'When',
+        dataType: 'DATE_RANGE',
+        isMultiSelect: false,
+        options: [],
+        writable: true,
+      };
+      const today = startOfDay(new Date());
+      const timeline: DatabaseView = {
+        ...allRecords,
+        layout: {
+          kind: 'timeline',
+          range: 'when',
+          title: 'company',
+          groupBy: null,
+          barFields: [],
+          colorBy: null,
+        },
+      };
+      const fixture = createFakeRowsSource({
+        columns: [company, when],
+        table: {
+          version: 1,
+          rows: [
+            {
+              rowId: 'dated',
+              cells: {
+                company: 'acme',
+                when: toCellTimeRange({
+                  allDay: true,
+                  start: today,
+                  end: addDays(today, 2),
+                }),
+              },
+            },
+            { rowId: 'undated', cells: { company: 'globex', when: null } },
+          ],
+        },
+        view: timeline,
+      });
+      render(() => (
+        <DatabaseRecordsView
+          name="Sales"
+          source={fixture.source}
+          canEdit
+          view={timeline}
+          stored
+          addColumn={() => null}
+          boardPositions={unplacedCards}
+          renderMentionValue={acme}
+        />
+      ));
+      expect(
+        await screen.findByRole('button', { name: 'Globex No dates' })
+      ).toBeTruthy();
+      expect(
+        screen.getByRole('button', { name: 'More actions for Globex' })
+      ).toBeTruthy();
+      expect(
+        screen.getByRole('button', {
+          name: 'Acme',
+          description: /^\w{3} \d+, \d{4} → /,
+        })
+      ).toBeTruthy();
+      expect(
+        screen.getByRole('button', { name: 'More actions for Acme' })
+      ).toBeTruthy();
+    });
   });
 
   it.each([

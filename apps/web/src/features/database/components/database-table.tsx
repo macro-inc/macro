@@ -22,6 +22,7 @@ import {
   createEffect,
   createMemo,
   createSignal,
+  createUniqueId,
   For,
   type JSX,
   on,
@@ -152,7 +153,8 @@ export type DatabaseTableProps = {
     row: Accessor<DatabaseRow>,
     column: Accessor<DatabaseViewColumn>
   ) => JSX.Element;
-  getRowTitle: (row: DatabaseRow) => string;
+  /** A row's name, as its title cell shows it, for its Open button. */
+  renderRowName: (row: Accessor<DatabaseRow>) => JSX.Element;
   onOpen: (rowId: string) => void;
   onDuplicate?: (rowId: string) => Promise<boolean>;
   onRequestDelete?: (rowId: string) => void;
@@ -183,6 +185,7 @@ export type DatabaseTableProps = {
 };
 
 export function DatabaseTable(props: DatabaseTableProps) {
+  const ids = createUniqueId();
   const columns = () => props.model.visibleColumns();
   const rows = () => props.model.rows();
   const addColumn = children(() =>
@@ -1131,7 +1134,9 @@ export function DatabaseTable(props: DatabaseTableProps) {
                                 }}
                                 type="button"
                                 class="relative grid size-7 place-items-center rounded text-[10px] tabular-nums text-ink-placeholder outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-ink/50"
-                                aria-label={`Open ${props.getRowTitle(row())}`}
+                                id={`${ids}-open-${rowId}`}
+                                aria-label="Open"
+                                aria-labelledby={`${ids}-open-${rowId} ${ids}-name-${rowId}`}
                                 title="Open record"
                                 onClick={() => props.onOpen(row().rowId)}
                               >
@@ -1139,6 +1144,12 @@ export function DatabaseTable(props: DatabaseTableProps) {
                                   {index() + 1}
                                 </span>
                                 <ArrowSquareOutIcon class="absolute size-3.5 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100" />
+                                <span
+                                  id={`${ids}-name-${rowId}`}
+                                  class="sr-only"
+                                >
+                                  {props.renderRowName(row)}
+                                </span>
                               </button>
                             </Show>
                           </div>

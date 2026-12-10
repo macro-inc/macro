@@ -852,6 +852,77 @@ describe('database board', () => {
     expect(screen.queryByRole('menuitem', { name: 'No status' })).toBeNull();
   });
 
+  it("announces a company's card moved by the company's name", async () => {
+    const status: DatabaseViewColumn = {
+      id: 'status',
+      name: 'Status',
+      dataType: 'SELECT_STRING',
+      isMultiSelect: false,
+      options: [
+        { id: 'todo', label: 'To do', color: null },
+        { id: 'done', label: 'Done', color: null },
+      ],
+      writable: true,
+    };
+    render(() => (
+      <DatabaseBoard
+        rows={[{ rowId: 'acme', cells: { company: 'acme', status: 'To do' } }]}
+        columns={[
+          {
+            id: 'company',
+            name: 'Company',
+            dataType: 'ENTITY',
+            specificEntityType: 'COMPANY',
+            isMultiSelect: false,
+            options: [],
+            writable: true,
+          },
+          status,
+        ]}
+        board={{
+          lanes: [
+            {
+              key: { kind: 'option', id: 'todo' },
+              hidden: false,
+              cards: ['acme'],
+            },
+            { key: { kind: 'option', id: 'done' }, hidden: false, cards: [] },
+          ],
+        }}
+        layout={{
+          kind: 'board',
+          title: 'company',
+          groupBy: 'status',
+          lanes: [],
+          cardFields: [],
+          hideEmptyLanes: false,
+        }}
+        groupColumn={status}
+        canEdit
+        rowPending={() => false}
+        onOpen={vi.fn()}
+        onMove={vi.fn()}
+        onCreate={vi.fn(async () => true)}
+        renderMentionValue={() => (
+          <span>
+            <span aria-hidden="true">AC</span>Acme
+          </span>
+        )}
+      />
+    ));
+    const trigger = screen.getByRole('button', { name: 'Move Acme' });
+    trigger.focus();
+    fireEvent.keyDown(trigger, { key: 'Enter' });
+    fireEvent.keyDown(await screen.findByRole('menuitem', { name: 'Done' }), {
+      key: 'Enter',
+    });
+    await waitFor(() =>
+      expect(screen.getByRole('status').textContent).toContain(
+        'Acme moved to Done.'
+      )
+    );
+  });
+
   it('hides a lane from its lane menu, the lane without an option as null', async () => {
     const status: DatabaseViewColumn = {
       id: 'status',

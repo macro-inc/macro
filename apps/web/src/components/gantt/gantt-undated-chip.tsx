@@ -1,5 +1,5 @@
 import { cn, Layer } from '@ui';
-import { createMemo, type JSX, Show, splitProps } from 'solid-js';
+import { children, createMemo, type JSX, Show, splitProps } from 'solid-js';
 import type { GanttCreation } from './create-gantt-creation';
 import { createGanttReschedule } from './create-gantt-reschedule';
 import { useGantt } from './gantt-context';
@@ -44,6 +44,7 @@ export function GanttUndatedChip(
     'children',
     'class',
   ]);
+  const trailing = children(() => local.trailing);
   const timed = () => gantt.hours() && gantt.scale() === 'hour';
   const drawerInset = () =>
     gantt.labelWidth() === 0 && gantt.sidebar.open()
@@ -129,10 +130,8 @@ export function GanttUndatedChip(
           >
             {local.children}
           </button>
-          <Show when={local.trailing && !dropped()}>
-            <span class="flex shrink-0 items-center pr-1">
-              {local.trailing}
-            </span>
+          <Show when={trailing() && !dropped()}>
+            <span class="flex shrink-0 items-center pr-1">{trailing()}</span>
           </Show>
         </div>
       </Layer>

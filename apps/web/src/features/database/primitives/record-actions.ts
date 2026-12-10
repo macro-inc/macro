@@ -11,9 +11,9 @@ import type {
 } from '../core/database-view';
 import {
   canEditCell,
+  type DatabaseRow,
   type DatabaseRowMutation,
   isWritableText,
-  rowTitle,
   rowValue,
   titleColumn,
 } from '../core/table';
@@ -70,7 +70,7 @@ export function createRecordActions(options: {
   const [selectedId, setSelectedId] = createSignal<string>();
   const [deleteTarget, setDeleteTarget] = createSignal<{
     rowId: string;
-    name: string;
+    row: DatabaseRow;
   }>();
   const [hiddenSavedRecord, setHiddenSavedRecord] =
     createSignal<HiddenSavedRecord>();
@@ -252,10 +252,7 @@ export function createRecordActions(options: {
     if (!row) return;
     if (document.activeElement instanceof HTMLElement)
       deleteReturnFocus = document.activeElement;
-    setDeleteTarget({
-      rowId: actualId,
-      name: rowTitle(row, options.columns()),
-    });
+    setDeleteTarget({ rowId: actualId, row });
   }
   async function deleteRow(rowId: string) {
     if (!options.canEdit() || controller.pending()) return false;

@@ -1,7 +1,7 @@
 import { Gantt } from '@app/components/gantt/gantt';
 import DotsIcon from '@icon/system/regular/dots-three.svg';
 import { TagDot } from '@ui';
-import { For, type JSX, Show } from 'solid-js';
+import { createUniqueId, For, type JSX, Show } from 'solid-js';
 import type { TimelineBarField } from '../core/timeline-bar';
 
 /**
@@ -10,7 +10,7 @@ import type { TimelineBarField } from '../core/timeline-bar';
  * the end rather than truncating; only a title longer than its bar is cut.
  */
 export function TimelineBarText(props: {
-  title: string;
+  title: JSX.Element;
   time?: string;
   fields: TimelineBarField[];
 }) {
@@ -50,11 +50,13 @@ function Segment(props: { children: JSX.Element }) {
  * touch, where pressing a bar drags it, a button opening its menu.
  */
 export function TimelineBarTrailing(props: {
-  title: string;
+  /** The record's name, as its bar shows it. */
+  name: JSX.Element;
   rowId: string;
   dots: string[];
   onMenu: (button: HTMLElement) => void;
 }) {
+  const ids = createUniqueId();
   return (
     <>
       <Show when={props.dots.length}>
@@ -66,12 +68,17 @@ export function TimelineBarTrailing(props: {
       </Show>
       <button
         type="button"
+        id={`${ids}-more`}
         data-timeline-record={props.rowId}
-        aria-label={`More actions for ${props.title}`}
+        aria-label="More actions for"
+        aria-labelledby={`${ids}-more ${ids}-name`}
         class="mr-0.5 hidden size-5 shrink-0 items-center justify-center rounded text-ink-muted outline-none focus-visible:ring-2 focus-visible:ring-current touch:inline-flex"
         onClick={(event) => props.onMenu(event.currentTarget)}
       >
         <DotsIcon class="size-3.5" />
+        <span id={`${ids}-name`} class="sr-only">
+          {props.name}
+        </span>
       </button>
     </>
   );

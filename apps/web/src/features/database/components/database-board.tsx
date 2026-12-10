@@ -158,7 +158,10 @@ export function DatabaseBoard(props: DatabaseBoardProps) {
   );
   const laneOf = (key: string): LaneKey =>
     lanes().find((lane) => lane.key === key)?.lane ?? { kind: 'none' };
-  const [announcement, setAnnouncement] = createSignal('');
+  const [announcement, setAnnouncement] = createSignal<{
+    row: DatabaseRow;
+    lane: string;
+  }>();
   const draftPrefix = createUniqueId();
   let draftSequence = 0;
   const [drafts, setDrafts] = createSignal<CardDraft[]>([]);
@@ -254,7 +257,7 @@ export function DatabaseBoard(props: DatabaseBoardProps) {
     const row = props.rows.find((row) => row.rowId === rowId);
     if (!row || !canMove()) return;
     props.onMove?.(rowId, lane.lane, next);
-    setAnnouncement(`${cellTitle(row, titleField())} moved to ${lane.label}.`);
+    setAnnouncement({ row, lane: lane.label });
   }
   function reorder(from: string, to: string, edge?: 'before' | 'after') {
     if (from === to || !props.onLaneOrderChange) return;
@@ -280,7 +283,18 @@ export function DatabaseBoard(props: DatabaseBoardProps) {
   return (
     <div class="flex min-h-0 min-w-0 flex-1 flex-col [&_button:focus-visible]:ring-2 [&_button:focus-visible]:ring-ink/50">
       <p class="sr-only" role="status" aria-live="polite">
-        {announcement()}
+        <Show when={announcement()}>
+          {(moved) => (
+            <>
+              <RowName
+                row={moved().row}
+                column={titleField()}
+                renderMentionValue={props.renderMentionValue}
+              />{' '}
+              moved to {moved().lane}.
+            </>
+          )}
+        </Show>
       </p>
       <KanbanBoard.Root
         mode="ordered"

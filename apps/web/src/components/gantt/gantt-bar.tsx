@@ -1,8 +1,10 @@
 import { cn, Layer } from '@ui';
 import { endOfDay, startOfDay } from 'date-fns';
 import {
+  children,
   createMemo,
   createSignal,
+  createUniqueId,
   type JSX,
   onCleanup,
   onMount,
@@ -37,10 +39,13 @@ const BESIDE_TITLE_ROOM = 328;
 
 const cut = (element: Element) => element.scrollWidth > element.clientWidth + 1;
 
-/** Whether the label is cut off, or its title is; other truncated text does not count. */
+/** Whether the label is cut off, or its title or text within it is; other truncated text does not count. */
 function labelCut(label: HTMLElement) {
   const title = label.querySelector('[data-gantt-bar-title]');
-  return cut(label) || (!!title && cut(title));
+  return (
+    cut(label) ||
+    (!!title && (cut(title) || [...title.querySelectorAll('*')].some(cut)))
+  );
 }
 
 /** A bar's title, cut at the bar's end; when it is cut, the bar shows it beside itself instead. */
@@ -82,6 +87,11 @@ export function GanttBar(
     trailing?: JSX.Element;
     /** Shown over the bar in place of its label while set, such as a name field. */
     editor?: JSX.Element;
+    /**
+     * The title as rendered, for one only its host can name, such as a person;
+     * it then names the bar in place of `title`.
+     */
+    renderTitle?: () => JSX.Element;
   }
 ) {
   const gantt = useGantt();
@@ -101,6 +111,8 @@ export function GanttBar(
     'class',
     'children',
     'title',
+    'renderTitle',
+    'aria-label',
   ]);
   // On a timed bar an end saved without a time covers its whole day.
   const times = (start: GanttDate, end: GanttDate): GanttTimes | undefined => {
@@ -231,7 +243,9 @@ export function GanttBar(
           onCleanup(() => observer.disconnect());
         });
         const besideTitle = () =>
-          cramped() && !local.editor ? local.title : undefined;
+          !!(cramped() && !local.editor && (local.renderTitle || local.title));
+        const ids = createUniqueId();
+        const trailing = children(() => local.trailing);
         return (
           <div
             data-gantt-bar=""
@@ -305,8 +319,15 @@ export function GanttBar(
                     {...rest}
                     type="button"
                     data-gantt-no-drag={reschedulable() ? '' : undefined}
-                    title={description()}
-                    aria-label={rest['aria-label'] ?? description()}
+                    title={local.renderTitle ? dates() : description()}
+                    aria-label={
+                      local.renderTitle
+                        ? undefined
+                        : (local['aria-label'] ?? description())
+                    }
+                    aria-labelledby={
+                      local.renderTitle ? `${ids}-title` : undefined
+                    }
                     class={cn(
                       'relative h-full min-w-0 flex-1 text-left whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-current',
                       local.editor && 'invisible'
@@ -327,22 +348,31 @@ export function GanttBar(
                         {local.children}
                       </span>
                     </span>
+                    <Show when={local.renderTitle}>
+                      {(renderTitle) => (
+                        <span id={`${ids}-title`} class="sr-only">
+                          {renderTitle()()}
+                        </span>
+                      )}
+                    </Show>
                   </button>
-                  <Show when={local.trailing}>
+                  <Show when={trailing()}>
                     <span class="relative flex max-w-[50%] shrink-0 items-center overflow-hidden">
-                      {local.trailing}
+                      {trailing()}
                     </span>
                   </Show>
                   <Show when={besideTitle()}>
-                    {(title) => (
-                      <span
-                        aria-hidden="true"
-                        data-gantt-bar-beside=""
-                        class="pointer-events-none absolute top-0 left-full ml-1.5 flex h-full max-w-80 items-center text-xs text-ink-muted"
-                      >
-                        <span class="truncate">{title()}</span>
+                    <span
+                      aria-hidden="true"
+                      data-gantt-bar-beside=""
+                      class="pointer-events-none absolute top-0 left-full ml-1.5 flex h-full max-w-80 items-center text-xs text-ink-muted"
+                    >
+                      <span class="truncate">
+                        <Show when={local.renderTitle} fallback={local.title}>
+                          {(renderTitle) => renderTitle()()}
+                        </Show>
                       </span>
-                    )}
+                    </span>
                   </Show>
                   <Show when={reschedulable()}>
                     <ResizeHandle

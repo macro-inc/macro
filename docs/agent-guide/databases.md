@@ -455,6 +455,10 @@ Right-click a cell or row number for **Edit cell**, **Open record**, **Rename**,
 key opens the same menu for a focused cell. Right-clicking an active text input
 keeps its native copy/paste menu. Duplicate copies editable values into a new row
 and focuses its name. Deletion requires confirmation.
+A record titled by a company or person goes by that name, as its title cell
+shows it, wherever it is named: a row's Open button, the delete confirmation,
+the notice for a saved record the filters hide, a board move's announcement, and
+a timeline's labels, bars, chips and their menus.
 
 Click a row number or choose **Open record** for a compact centered dialog. The
 name is editable once at the top, with the remaining properties below. Tab moves

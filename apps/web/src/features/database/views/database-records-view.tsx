@@ -38,6 +38,7 @@ import {
   type GridCellProps,
 } from '../components/grid-cell';
 import { RecordPanel } from '../components/record-panel';
+import { RowName } from '../components/row-name';
 import type { DatabaseRowsSource } from '../context/table-source';
 import { toCellTimeRange } from '../core/cell-date-range';
 import type {
@@ -61,7 +62,6 @@ import type { GridCellEditorOptions } from '../core/grid-cell-editor';
 import {
   canEditCell,
   type DatabaseRow,
-  rowTitle,
   rowValue,
   titleColumn,
 } from '../core/table';
@@ -525,11 +525,21 @@ export function DatabaseRecordsView(props: DatabaseRecordsViewProps) {
                     : 'Record saved outside this view'
               }
               message={
-                records.hiddenSavedRecord()?.noEditableColumns
-                  ? 'This view has no editable columns. Open the record to see its details.'
-                  : records.hiddenSavedRecord()?.unloaded
-                    ? 'Open the record to view or edit it.'
-                    : `“${rowTitle(row(), columns())}” doesn’t match your filters.`
+                records.hiddenSavedRecord()?.noEditableColumns ? (
+                  'This view has no editable columns. Open the record to see its details.'
+                ) : records.hiddenSavedRecord()?.unloaded ? (
+                  'Open the record to view or edit it.'
+                ) : (
+                  <>
+                    “
+                    <RowName
+                      row={row()}
+                      column={titleColumn(columns())}
+                      renderMentionValue={props.renderMentionValue}
+                    />
+                    ” doesn’t match your filters.
+                  </>
+                )
               }
               onOpen={() => openRecord(row().rowId)}
               onDismiss={records.dismissHiddenRecord}
@@ -711,7 +721,13 @@ export function DatabaseRecordsView(props: DatabaseRecordsViewProps) {
               )}
               controlsRef={tableReady}
               titleColumnId={titleColumn(columns())?.id}
-              getRowTitle={(row) => rowTitle(row, columns())}
+              renderRowName={(row) => (
+                <RowName
+                  row={row()}
+                  column={titleColumn(columns())}
+                  renderMentionValue={props.renderMentionValue}
+                />
+              )}
               onOpen={openRecord}
               onDuplicate={canAddRows() ? records.duplicateRow : undefined}
               onRequestDelete={records.requestDelete}
@@ -822,9 +838,19 @@ export function DatabaseRecordsView(props: DatabaseRecordsViewProps) {
           }}
           body={
             <>
-              <p class="break-words">
-                “{records.deleteTarget()?.name}” will be deleted.
-              </p>
+              <Show when={records.deleteTarget()}>
+                {(target) => (
+                  <p class="break-words">
+                    “
+                    <RowName
+                      row={target().row}
+                      column={titleColumn(columns())}
+                      renderMentionValue={props.renderMentionValue}
+                    />
+                    ” will be deleted.
+                  </p>
+                )}
+              </Show>
               <Show when={records.deletionError()}>
                 <p role="alert" class="mt-2 text-failure-ink">
                   {records.deletionError()}

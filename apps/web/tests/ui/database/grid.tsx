@@ -109,7 +109,7 @@ function Fixture() {
         widths={{ title: 180, owner: 140, notes: 220 }}
         canEdit
         pending={false}
-        getRowTitle={(row) => String(row.cells.title)}
+        renderRowName={(row) => String(row().cells.title)}
         onOpen={() => {}}
         onSort={() => {}}
         remoteUsers={remoteUsers()}

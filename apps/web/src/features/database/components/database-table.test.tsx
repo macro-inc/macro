@@ -100,7 +100,7 @@ function setup(
         controls = tableControls;
         ready?.(tableControls);
       }}
-      getRowTitle={(row) => String(row.cells.name)}
+      renderRowName={(row) => String(row().cells.name)}
       onOpen={onOpen}
       onClearCells={onClearCells}
       onCellFocus={onCellFocus}
@@ -291,7 +291,7 @@ describe('spreadsheet interactions', () => {
         canEdit={false}
         pending={false}
         addColumn={null}
-        getRowTitle={(row) => String(row.cells.name)}
+        renderRowName={(row) => String(row().cells.name)}
         onOpen={() => {}}
         onSort={() => {}}
         renderCell={(row, column) => {
@@ -937,7 +937,7 @@ describe('presence and reveal', () => {
         canEdit
         pending={false}
         addColumn={<button>Add column</button>}
-        getRowTitle={(row) => String(row.cells.name)}
+        renderRowName={(row) => String(row().cells.name)}
         onOpen={vi.fn()}
         onSort={vi.fn()}
         onCellFocus={onCellFocus}
@@ -1026,7 +1026,7 @@ describe('sort and column widths', () => {
         canEdit
         pending={false}
         addColumn={<button>Add column</button>}
-        getRowTitle={(row) => String(row.cells.name)}
+        renderRowName={(row) => String(row().cells.name)}
         onOpen={vi.fn()}
         onSort={vi.fn()}
         renderCell={(row, column, options) => (
