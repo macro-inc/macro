@@ -9,8 +9,9 @@ interface MessageCardProps {
   isTouch: boolean;
   aboveSentReply?: boolean;
   /**
-   * Click or Enter on the row. Clicks landing on a control inside the card are
-   * excluded so row activation never fights an inner button.
+   * Click or Enter on the row. Clicks landing on a control inside the card, and
+   * clicks and keys inside its reply, are excluded so row activation never
+   * fights an inner button or what the user types.
    */
   onActivate?: () => void;
   onSelect?: () => void;
@@ -68,14 +69,12 @@ export function MessageCard(props: MessageCardProps) {
             // Selection is unconditional: a click that lands on a link or a
             // button inside the card focuses that child, not the card.
             props.onSelect?.();
-            const target = e.target;
-            if (target instanceof Element && target.closest('[data-button]')) {
-              return;
-            }
+            if (insideReplyOrControl(e.currentTarget, e.target)) return;
             props.onActivate?.();
           }}
           onKeyDown={(e) => {
             if (e.key !== 'Enter' || !props.onActivate) return;
+            if (insideReply(e.currentTarget, e.target)) return;
             e.preventDefault();
             e.stopPropagation();
             props.onActivate();
@@ -91,5 +90,28 @@ export function MessageCard(props: MessageCardProps) {
         </ComposerSurface>
       </div>
     </div>
+  );
+}
+
+// A menu opened from the reply (From, Send later) renders outside the card,
+// yet Solid still hands its clicks and keys to the card.
+function outsideCard(card: Element, target: EventTarget | null): boolean {
+  return target instanceof Node && !card.contains(target);
+}
+
+function insideReply(card: Element, target: EventTarget | null): boolean {
+  return (
+    outsideCard(card, target) ||
+    (target instanceof Element && !!target.closest('[data-message-reply]'))
+  );
+}
+
+function insideReplyOrControl(
+  card: Element,
+  target: EventTarget | null
+): boolean {
+  return (
+    insideReply(card, target) ||
+    (target instanceof Element && !!target.closest('[data-button]'))
   );
 }

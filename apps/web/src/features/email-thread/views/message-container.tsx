@@ -113,10 +113,18 @@ export function MessageContainer(props: MessageContainerProps) {
     return draftReply?.available() ? draftReply : undefined;
   };
 
+  // A message the reader folded keeps its reply, open or saved, under the
+  // folded row; the fold a send below it makes closes the reply as before.
+  const foldedByReader = () =>
+    !!props.message.db_id &&
+    context.messages.expandedBodyIds[props.message.db_id] === false;
+  const showsReply = () => props.isExpanded || foldedByReader();
+
   const showInlineReplyArea = createMemo(
     () =>
       context.permissions().canReply &&
-      (showInlineReplyInput() || showDesktopLastReplyControls())
+      ((showsReply() && showInlineReplyInput()) ||
+        (props.isExpanded && showDesktopLastReplyControls()))
   );
 
   const setShowReply = (value: boolean | ((prev: boolean) => boolean)) => {
@@ -218,80 +226,83 @@ export function MessageContainer(props: MessageContainerProps) {
               })
           : undefined
       }
-    >
-      <Switch>
-        <Match when={touchDraft()}>
-          {(draft) => (
-            <div class="-mx-4 mt-3 border-t border-edge-muted">
-              <div class="px-4">
-                <DraftReplyPreview
-                  text={draftPreviewText(draft())}
-                  deleting={deletingDraft()}
-                  onDelete={() =>
-                    fireAndForget(deleteTouchDraft(), 'email-thread')
-                  }
-                  onOpen={() => {
-                    // A draft being deleted no longer opens.
-                    if (deletingDraft()) return;
-                    const messageId = props.message.db_id;
-                    if (messageId)
-                      context.mobileReplyComposer.openForMessage(messageId);
-                  }}
+      reply={
+        <>
+          <Switch>
+            <Match when={showsReply() && touchDraft()}>
+              {(draft) => (
+                <div class="-mx-4 mt-3 border-t border-edge-muted">
+                  <div class="px-4">
+                    <DraftReplyPreview
+                      text={draftPreviewText(draft())}
+                      deleting={deletingDraft()}
+                      onDelete={() =>
+                        fireAndForget(deleteTouchDraft(), 'email-thread')
+                      }
+                      onOpen={() => {
+                        // A draft being deleted no longer opens.
+                        if (deletingDraft()) return;
+                        const messageId = props.message.db_id;
+                        if (messageId)
+                          context.mobileReplyComposer.openForMessage(messageId);
+                      }}
+                    />
+                  </div>
+                  <Show when={draft().db_id} keyed>
+                    {(draftId) => {
+                      return rendering.renderDraftOrigin?.(draftId, {
+                        onRewrite: () => {
+                          const messageId = props.message.db_id;
+                          if (messageId)
+                            context.mobileReplyComposer.openForMessage(
+                              messageId,
+                              true
+                            );
+                        },
+                      });
+                    }}
+                  </Show>
+                </div>
+              )}
+            </Match>
+            <Match when={props.isExpanded && touchDraftReply()}>
+              {(capability) => (
+                <div class="-mx-4 mt-3 flex min-h-11 items-center border-t border-edge-muted px-1.5 py-1">
+                  <DraftReplyButton draftReply={capability()} />
+                </div>
+              )}
+            </Match>
+          </Switch>
+          <Show when={showInlineReplyArea()}>
+            <div class="relative -mx-4 mb-0 border-t border-edge-frame mt-4">
+              <Show when={props.isLastMessage && !isTouchDevice()}>
+                <FloatingInputLoader
+                  isLoading={context.query.isFetching}
+                  loadingText="Loading messages"
                 />
-              </div>
-              <Show when={draft().db_id} keyed>
-                {(draftId) => {
-                  return rendering.renderDraftOrigin?.(draftId, {
-                    onRewrite: () => {
-                      const messageId = props.message.db_id;
-                      if (messageId)
-                        context.mobileReplyComposer.openForMessage(
-                          messageId,
-                          true
-                        );
-                    },
-                  });
-                }}
               </Show>
+              <div class="px-4">
+                <Switch>
+                  <Match when={showInlineReplyInput()}>
+                    <ThreadReplyInput
+                      replyingTo={() => props.message}
+                      setShowReply={setShowReply}
+                      draft={draftChild()}
+                      markdownDomRef={
+                        props.isLastMessage ? props.markdownDomRef : undefined
+                      }
+                      unframed
+                    />
+                  </Match>
+                  <Match when={props.isLastMessage && !isTouchDevice()}>
+                    <BottomReplyButtons lastMessage={props.message} />
+                  </Match>
+                </Switch>
+              </div>
             </div>
-          )}
-        </Match>
-        <Match when={touchDraftReply()}>
-          {(capability) => (
-            <div class="-mx-4 mt-3 flex min-h-11 items-center border-t border-edge-muted px-1.5 py-1">
-              <DraftReplyButton draftReply={capability()} />
-            </div>
-          )}
-        </Match>
-      </Switch>
-      <Show when={showInlineReplyArea()}>
-        <div class="relative -mx-4 mb-0 border-t border-edge-frame mt-4">
-          <Show when={props.isLastMessage && !isTouchDevice()}>
-            <FloatingInputLoader
-              isLoading={context.query.isFetching}
-              loadingText="Loading messages"
-            />
           </Show>
-          <div class="px-4">
-            <Switch>
-              <Match when={showInlineReplyInput()}>
-                <ThreadReplyInput
-                  replyingTo={() => props.message}
-                  setShowReply={setShowReply}
-                  draft={draftChild()}
-                  markdownDomRef={
-                    props.isLastMessage ? props.markdownDomRef : undefined
-                  }
-                  unframed
-                />
-              </Match>
-              <Match when={props.isLastMessage && !isTouchDevice()}>
-                <BottomReplyButtons lastMessage={props.message} />
-              </Match>
-            </Switch>
-          </div>
-        </div>
-      </Show>
-    </EmailMessageView>
+        </>
+      }
+    />
   );
 }

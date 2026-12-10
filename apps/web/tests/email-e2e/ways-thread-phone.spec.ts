@@ -1,12 +1,14 @@
 // A thread on a phone: the dock's arrows to the previous and next email and
 // its check for done and not done, the saved reply's "Draft" row, and the
 // header's subject (the thread's menu) and Info (its details). For a Gmail
-// and an Outlook inbox.
+// and an Outlook inbox. The Draft row stays when its message is closed, in a
+// Gmail inbox.
 
 import { loadAppSteadily } from './harness/drafts';
 import { expect, test } from './harness/fixtures';
 import { rowIds } from './harness/list';
 import { anInbox, PROVIDERS } from './harness/providers';
+import { messageDate } from './harness/thread';
 import { hasDraft } from './harness/ways-compose2';
 import { deliverEach, held, phone } from './harness/ways-thread';
 import { openedOnPhone, phoneHeaderSubject } from './harness/ways-thread-more';
@@ -216,5 +218,45 @@ test.describe('a saved reply open in two tabs on a phone', () => {
       timeout: 10_000,
     });
     await other.close();
+  });
+});
+
+test.describe('a saved reply under a closed message on a phone', () => {
+  test.use({ ...phone, provider: 'GMAIL' });
+  test.beforeEach(({ page }) => loadAppSteadily(page));
+
+  // When this fails, closing a message by tapping its date on a phone takes
+  // the saved reply's "Draft" row away until the message is opened again.
+  // (Its names open the person's card on a tap.)
+  test('the Draft row stays under its message when the message is closed', async ({
+    page,
+    mailbox,
+  }) => {
+    const { Delta: id } = await deliverEach(mailbox, ['Delta']);
+    await mailbox.open(`/app/email/${id}`);
+    await expect(page.getByText('About Delta.').first()).toBeVisible();
+    await page
+      .locator('[data-mobile-dock-island]')
+      .getByRole('button', { name: 'Reply', exact: true })
+      .tap();
+    const composer = page.getByRole('dialog', { name: 'Reply composer' });
+    const editor = composer.getByRole('textbox', { name: /reference files/ });
+    await editor.tap();
+    await editor.pressSequentially('Half a thought');
+    await composer.getByRole('button', { name: 'Go Back' }).tap();
+    await expect(composer).toHaveCount(0);
+    await expect.poll(() => hasDraft(mailbox, id)).toBe(true);
+    const draft = page.getByRole('button', { name: /^Draft(?! reply)/ });
+    await expect(draft).toContainText('Half a thought');
+
+    const card = page.locator('[data-message-body-id]').filter({ has: draft });
+    await messageDate(card).tap();
+    did('AL-164');
+    await expect(card.getByText('to Me')).toHaveCount(0);
+    await expect(draft).toContainText('Half a thought');
+    await draft.tap();
+    did('AL-175');
+    await expect(composer).toBeVisible();
+    await expect(editor).toHaveText('Half a thought');
   });
 });

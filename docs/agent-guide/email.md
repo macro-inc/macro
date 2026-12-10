@@ -62,6 +62,14 @@ reply, so Reply... clicked right after Send lands; cards the send leaves open
 still move when the reader folds them later. Touch replies keep their existing
 drawer behavior.
 
+A message with a reply in progress opens expanded. The reader can still fold it:
+a click on its header outside its buttons, `O`, or `Escape`. The reply stays
+under the folded row: on desktop the reply box, open or saved, with its text,
+and on touch devices the saved reply's Draft row. A fold the thread makes
+after a send below the message closes the reply as before. Clicks and Enter in that
+reply never unfold the message. The Reply… bar and the touch Draft reply button
+show only while the message is expanded.
+
 An open thread keeps the layout it opened with: each message's default
 expansion is decided the first time the thread shows it (expanded if it was the
 newest or unread then, or arrived after the thread opened), so later reads

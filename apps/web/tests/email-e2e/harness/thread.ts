@@ -77,6 +77,11 @@ export function messageCard(page: Page, text: string): Locator {
   return page.locator('[data-message-body-id]').filter({ hasText: text });
 }
 
+/** The date in a message's header, such as "Dec 10", for mail of this year. */
+export function messageDate(card: Locator): Locator {
+  return card.getByText(/^[A-Z][a-z]{2} \d{1,2}$/);
+}
+
 /**
  * The bytes the email service answers for a received attachment of a thread,
  * by file name; undefined while the service does not answer them.

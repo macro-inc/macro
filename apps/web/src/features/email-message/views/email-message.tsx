@@ -66,7 +66,10 @@ export interface EmailMessageViewProps {
   /** Settles once the attachment's viewer has opened, or failed to. */
   onOpenAttachment?: (attachment: EmailAttachment) => Promise<void>;
   onDownloadAttachment?: (attachment: EmailAttachment) => void;
-  children?: JSX.Element;
+  /** The reply to this message: its reply box, saved reply or Reply… bar. It
+   *  stays mounted while the message is collapsed, and its clicks and keys
+   *  never expand the message. */
+  reply?: JSX.Element;
 }
 
 const DISCLOSURE_SUMMARY =
@@ -396,8 +399,8 @@ export function EmailMessageView(props: EmailMessageViewProps) {
             </Show>
           </div>
         </TranslationProvider>
-        {props.children}
       </Show>
+      <div data-message-reply="">{props.reply}</div>
       <Show when={calendarFile()}>
         {(file) => (
           <CalendarFilePreview
