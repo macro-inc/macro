@@ -3957,6 +3957,70 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
         .map_err(|e| CrmError::StorageLayerError(e.into()))
     }
 
+    #[tracing::instrument(skip_all, fields(link_id = %link_id, active_only), err)]
+    async fn get_team_ids_for_link(
+        &self,
+        link_id: &uuid::Uuid,
+        owner_macro_id: &str,
+        active_only: bool,
+    ) -> Result<Vec<uuid::Uuid>, CrmError> {
+        if active_only {
+            sqlx::query_scalar!(
+                r#"
+                SELECT team_id
+                FROM team_user
+                WHERE user_id = $1
+                ORDER BY team_id
+                "#,
+                owner_macro_id,
+            )
+            .fetch_all(&self.pool)
+            .await
+            .map_err(|e| CrmError::StorageLayerError(e.into()))
+        } else {
+            // Recursive loose index skip-scan over crm_contact_sources_link_team_idx
+            // (link_id, team_id) finds distinct source teams in O(teams) B-tree
+            // probes rather than scanning every contact row sourced by link_id.
+            sqlx::query_scalar!(
+                r#"
+                WITH RECURSIVE source_teams(team_id) AS (
+                    (
+                        SELECT s.team_id
+                        FROM crm_contact_sources s
+                        WHERE s.link_id = $1 AND s.team_id IS NOT NULL
+                        ORDER BY s.team_id
+                        LIMIT 1
+                    )
+                    UNION ALL
+                    SELECT next_team.team_id
+                    FROM source_teams prev
+                    CROSS JOIN LATERAL (
+                        SELECT s.team_id
+                        FROM crm_contact_sources s
+                        WHERE s.link_id = $1 AND s.team_id > prev.team_id
+                        ORDER BY s.team_id
+                        LIMIT 1
+                    ) next_team
+                )
+                SELECT team_id AS "team_id!"
+                FROM (
+                    SELECT team_id FROM team_user WHERE user_id = $2
+                    UNION
+                    SELECT c.team_id FROM crm_email_consent c WHERE c.link_id = $1
+                    UNION
+                    SELECT st.team_id FROM source_teams st WHERE st.team_id IS NOT NULL
+                ) teams
+                ORDER BY team_id
+                "#,
+                link_id,
+                owner_macro_id,
+            )
+            .fetch_all(&self.pool)
+            .await
+            .map_err(|e| CrmError::StorageLayerError(e.into()))
+        }
+    }
+
     #[tracing::instrument(skip_all, fields(%team_id), err)]
     async fn crm_scope_precheck_for_viewer(
         &self,

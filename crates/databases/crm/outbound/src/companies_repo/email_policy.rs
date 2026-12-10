@@ -75,7 +75,10 @@ impl EmailPolicyRepository for CompaniesRepositoryImpl {
             .await
             .map_err(|e| CrmError::StorageLayerError(e.into()))?,
             _ => sqlx::query_scalar!(
-                "SELECT link_id FROM crm_email_consent WHERE team_id = $1 AND user_id = $2",
+                r#"SELECT link_id FROM crm_email_consent
+                   WHERE team_id = $1 AND member_user_id = $2 AND user_id = $2
+                   ORDER BY (enabled OR selected_enabled) DESC, updated_at DESC, link_id DESC
+                   LIMIT 1"#,
                 team,
                 user
             )
@@ -94,14 +97,23 @@ impl EmailPolicyRepository for CompaniesRepositoryImpl {
             _ => return Ok(None),
         };
         let absent = existing_link.is_none();
+        let member_locked = sqlx::query_scalar!(
+            "SELECT user_id FROM team_user WHERE team_id = $1 AND user_id = $2 FOR KEY SHARE",
+            team,
+            user
+        )
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+        if member_locked.is_none() {
+            return Ok(None);
+        }
         let locked = sqlx::query_scalar!(
             r#"SELECT l.id FROM email_links l
-               JOIN team_user member ON member.user_id = l.macro_id AND member.team_id = $1
-               WHERE l.id = $3 AND l.macro_id = $2
-                 AND (NOT $4 OR (l.is_primary AND l.deleting_at IS NULL
+               WHERE l.id = $2 AND l.macro_id = $1
+                 AND (NOT $3 OR (l.is_primary AND l.deleting_at IS NULL
                       AND l.disconnect_requested_at IS NULL AND NOT l.needs_reauth))
-               FOR SHARE OF l FOR KEY SHARE OF member"#,
-            team,
+               FOR SHARE"#,
             user,
             link,
             absent

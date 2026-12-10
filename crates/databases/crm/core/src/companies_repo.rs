@@ -712,6 +712,28 @@ pub trait CompaniesRepository:
         pairs: &[(uuid::Uuid, String)],
     ) -> impl Future<Output = Result<Vec<(uuid::Uuid, String)>, CrmError>> + Send;
 
+    /// Returns every team ID associated with `link_id`.
+    ///
+    /// When `active_only` is `true`, returns teams with active sharing or
+    /// current member ownership (`team_user`). When `active_only` is `false`,
+    /// also includes teams holding consent or `crm_contact_sources` rows for
+    /// `link_id` so cleanup and mailbox deletion tear down prior teams even
+    /// after membership and consent rows are gone.
+    fn get_team_ids_for_link(
+        &self,
+        _link_id: &uuid::Uuid,
+        owner_macro_id: &str,
+        _active_only: bool,
+    ) -> impl Future<Output = Result<Vec<uuid::Uuid>, CrmError>> + Send {
+        async move {
+            Ok(self
+                .get_team_id_for_user(owner_macro_id)
+                .await?
+                .into_iter()
+                .collect())
+        }
+    }
+
     /// Bulk counterpart to [`depopulate_contact`]: removes what the link
     /// alone contributed to a single team's CRM rows. In one transaction:
     ///   1. Find what only the link added and nobody worked on, by the

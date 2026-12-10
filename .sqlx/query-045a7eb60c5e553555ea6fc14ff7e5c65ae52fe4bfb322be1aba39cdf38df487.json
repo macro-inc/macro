@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM crm_email_backfill_outbox WHERE team_id = $1 AND mailbox_link_id = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "045a7eb60c5e553555ea6fc14ff7e5c65ae52fe4bfb322be1aba39cdf38df487"
+}

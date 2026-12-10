@@ -38,6 +38,7 @@ pub(super) struct State {
     pub errors: HashMap<&'static str, String>,
     pub fail: HashSet<&'static str>,
     pub team: Option<Uuid>,
+    pub link_teams: Option<Vec<Uuid>>,
     pub minted: Option<Uuid>,
     pub held: bool,
     pub stop_results: VecDeque<Result<(), EmailApiError>>,
@@ -57,6 +58,7 @@ pub(super) fn service() -> (Service, Fake) {
         fail: HashSet::new(),
         errors: HashMap::new(),
         team: Some(TEAM),
+        link_teams: None,
         minted: None,
         held: false,
         stop_results: VecDeque::new(),
@@ -230,6 +232,20 @@ impl LinkDeletionCrm for Fake {
         self.step("team", Call::Team(owner.into()))
             .map_err(|e| CrmError::InvalidRequest(e.to_string()))?;
         Ok(self.0.lock().unwrap().team)
+    }
+    async fn get_team_ids_for_link(
+        &self,
+        _link: &Uuid,
+        owner: &str,
+        _active_only: bool,
+    ) -> Result<Vec<Uuid>, CrmError> {
+        self.step("team", Call::Team(owner.into()))
+            .map_err(|e| CrmError::InvalidRequest(e.to_string()))?;
+        let state = self.0.lock().unwrap();
+        if let Some(teams) = &state.link_teams {
+            return Ok(teams.clone());
+        }
+        Ok(state.team.into_iter().collect())
     }
     async fn depopulate_link_in_team(&self, team: &Uuid, link: &Uuid) -> Result<(), CrmError> {
         self.step("crm_delete", Call::CrmDelete(*team, *link))

@@ -11,11 +11,15 @@ impl EmailHistoryPopulationRepository for CompaniesRepositoryImpl {
         sqlx::query_as!(EmailContributionMailbox,
             r#"SELECT l.id AS link_id, l.email_address FROM (
                    SELECT team_id,user_id,link_id,enabled,mode,consent_incarnation
-                   FROM crm_email_consent WHERE team_id=$1 AND user_id=$2 OFFSET 0
+                   FROM crm_email_consent
+                   WHERE team_id=$1 AND member_user_id=$2 AND user_id=$2
+                   OFFSET 0
                ) c
                JOIN email_links l ON l.id = c.link_id AND l.macro_id = c.user_id AND l.is_primary AND l.deleting_at IS NULL
                JOIN team_user tu ON tu.team_id = c.team_id AND tu.user_id = c.user_id
-               WHERE c.enabled AND c.mode = 'all' AND c.consent_incarnation IS NULL"#,
+               WHERE c.enabled AND c.mode = 'all' AND c.consent_incarnation IS NULL
+               ORDER BY (l.disconnect_requested_at IS NULL AND NOT l.needs_reauth) DESC, l.updated_at DESC, l.id DESC
+               LIMIT 1"#,
             team, user
         ).fetch_optional(&self.pool).await.map_err(|e| CrmError::StorageLayerError(e.into()))
     }

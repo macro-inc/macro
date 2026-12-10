@@ -328,15 +328,24 @@ impl EmailPolicyAuthoringRepository for CompaniesRepositoryImpl {
         let Some(link) = observed.link_id else {
             return Ok(None);
         };
-        // Keep the lifecycle order: mailbox and member before consent. SHARE
+        // Keep canonical team_user -> email_links -> crm_email_consent order in
+        // separate statements so planner join order cannot invert locks. SHARE
         // also stabilizes the role used when authorizing live CRM references.
-        let locked = sqlx::query_scalar!(
-            r#"SELECT l.id FROM email_links l JOIN team_user member
-                   ON member.user_id=l.macro_id AND member.team_id=$1
-               WHERE l.id=$3 AND l.macro_id=$2 FOR SHARE OF l,member"#,
+        let member_locked = sqlx::query_scalar!(
+            "SELECT user_id FROM team_user WHERE team_id=$1 AND user_id=$2 FOR SHARE",
             team,
-            user,
-            link
+            user
+        )
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+        if member_locked.is_none() {
+            return Ok(None);
+        }
+        let locked = sqlx::query_scalar!(
+            "SELECT id FROM email_links WHERE id=$1 AND macro_id=$2 FOR SHARE",
+            link,
+            user
         )
         .fetch_optional(&mut *tx)
         .await

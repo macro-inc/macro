@@ -739,9 +739,30 @@ impl MailboxRemovalRepository for CompaniesRepositoryImpl {
             tx.commit().await.map_err(db)?;
             return Ok(None);
         }
+        // Preserve canonical team_user -> email_links -> crm_email_consent lock
+        // order before updating consent and inserting into crm_email_policy_audit
+        // (FKs -> team_user and email_links), preventing 40P01 deadlocks with
+        // concurrent team departure or PgMailboxSync::remove.
+        if mailbox.user_id != scope.actor {
+            sqlx::query_scalar!(
+                "SELECT user_id FROM team_user WHERE team_id = $1 AND user_id = $2 FOR KEY SHARE",
+                scope.team_id,
+                mailbox.user_id,
+            )
+            .fetch_optional(&mut *tx)
+            .await
+            .map_err(db)?;
+        }
+        sqlx::query!(
+            "SELECT id FROM email_links WHERE id = $1 FOR KEY SHARE",
+            mailbox.link_id,
+        )
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(db)?;
         let Some(stopped) = sqlx::query!(
             r#"UPDATE crm_email_consent SET enabled = FALSE, selected_enabled = FALSE
-               WHERE team_id = $1 AND user_id = $2 AND link_id = $3 AND (enabled OR selected_enabled)
+               WHERE team_id = $1 AND link_id = $3 AND user_id = $2 AND (enabled OR selected_enabled)
                RETURNING link_id, consent_incarnation, policy_version, mode, active_rule_revision"#,
             scope.team_id,
             mailbox.user_id,
@@ -754,19 +775,19 @@ impl MailboxRemovalRepository for CompaniesRepositoryImpl {
             tx.commit().await.map_err(db)?;
             return Ok(None);
         };
-        // What the member's own Stop cancels: unfinished history.
+        // What the member's own Stop cancels: unfinished history for this mailbox only.
         sqlx::query!(
-            "DELETE FROM crm_email_backfill_outbox WHERE team_id = $1 AND user_id = $2",
+            "DELETE FROM crm_email_backfill_outbox WHERE team_id = $1 AND mailbox_link_id = $2",
             scope.team_id,
-            mailbox.user_id,
+            mailbox.link_id,
         )
         .execute(&mut *tx)
         .await
         .map_err(db)?;
         sqlx::query!(
-            "DELETE FROM crm_email_policy_work WHERE team_id = $1 AND user_id = $2",
+            "DELETE FROM crm_email_policy_work WHERE team_id = $1 AND link_id = $2",
             scope.team_id,
-            mailbox.user_id,
+            mailbox.link_id,
         )
         .execute(&mut *tx)
         .await
@@ -832,8 +853,10 @@ impl MailboxRemovalRepository for CompaniesRepositoryImpl {
             _ => return Err(RemovalError::PermissionRequired),
         };
         let sharing = sqlx::query_scalar!(
-            r#"SELECT link_id = $3 AND (enabled OR selected_enabled) AS "sharing!"
-               FROM crm_email_consent WHERE team_id = $1 AND user_id = $2 FOR SHARE"#,
+            r#"SELECT (enabled OR selected_enabled) AS "sharing!"
+               FROM crm_email_consent
+               WHERE team_id = $1 AND link_id = $3 AND user_id = $2
+               FOR SHARE"#,
             scope.team_id,
             mailbox.user_id,
             mailbox.link_id,
@@ -1231,13 +1254,13 @@ async fn shared_mailboxes(
                   COALESCE(c.link_id = l.id AND (c.enabled OR c.selected_enabled), FALSE) AS "sharing!"
            FROM team_user tu
            JOIN email_links l ON l.macro_id = tu.user_id
-           LEFT JOIN crm_email_consent c ON c.team_id = tu.team_id AND c.user_id = tu.user_id
+           LEFT JOIN crm_email_consent c
+             ON c.team_id = tu.team_id AND c.link_id = l.id AND c.user_id = tu.user_id
            WHERE tu.team_id = $1
              AND ($2::uuid IS NULL OR l.id = $2)
-             AND ((c.link_id = l.id AND (c.enabled OR c.selected_enabled))
+             AND ((c.enabled OR c.selected_enabled)
                   OR EXISTS (SELECT 1 FROM crm_contact_sources s
-                             JOIN crm_contacts ct ON ct.id = s.contact_id
-                             WHERE s.link_id = l.id AND ct.team_id = $1))
+                             WHERE s.team_id = $1 AND s.link_id = l.id))
            ORDER BY lower(l.email_address), l.id"#,
         team_id,
         link_id,

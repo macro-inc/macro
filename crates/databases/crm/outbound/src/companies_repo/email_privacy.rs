@@ -164,8 +164,11 @@ impl CompaniesRepositoryImpl {
         let mailbox = sqlx::query!(
             r#"SELECT l.id, l.email_address, COALESCE(c.enabled OR c.selected_enabled, FALSE) AS "enabled!"
                FROM email_links l LEFT JOIN crm_email_consent c
-                 ON c.link_id = l.id AND c.user_id = $2 AND c.team_id = $1
-               WHERE l.macro_id = $2 AND l.is_primary AND l.deleting_at IS NULL AND l.disconnect_requested_at IS NULL AND NOT l.needs_reauth LIMIT 1"#,
+                 ON c.team_id = $1 AND c.link_id = l.id AND c.user_id = $2
+               WHERE l.macro_id = $2 AND l.is_primary AND l.deleting_at IS NULL
+                 AND l.disconnect_requested_at IS NULL AND NOT l.needs_reauth
+               ORDER BY COALESCE(c.enabled OR c.selected_enabled, FALSE) DESC, l.updated_at DESC, l.id DESC
+               LIMIT 1"#,
             team,
             user
         )
@@ -587,7 +590,10 @@ impl EmailPrivacyRepository for CompaniesRepositoryImpl {
             r#"SELECT l.id AS link_id, l.email_address FROM crm_email_consent c
                JOIN email_links l ON l.id = c.link_id AND l.macro_id = c.user_id AND l.is_primary AND l.deleting_at IS NULL
                JOIN team_user tu ON tu.team_id = c.team_id AND tu.user_id = c.user_id
-               WHERE c.team_id = $1 AND c.user_id = $2 AND (c.enabled OR c.selected_enabled)"#,
+               WHERE c.team_id = $1 AND c.member_user_id = $2 AND c.user_id = $2
+                 AND (c.enabled OR c.selected_enabled)
+               ORDER BY (l.disconnect_requested_at IS NULL AND NOT l.needs_reauth) DESC, l.updated_at DESC, l.id DESC
+               LIMIT 1"#,
             team,
             user
         )
@@ -788,37 +794,90 @@ impl EmailPrivacyRepository for CompaniesRepositoryImpl {
                     backfill_user = removed.rows_affected() > 0;
                 }
             }
-            EmailPrivacyChange::SetConsent { enabled: false, .. } => {
+            EmailPrivacyChange::SetConsent {
+                enabled: false,
+                link_id,
+            } => {
                 // Withdrawal is independent of the current connection state.
-                let before = sqlx::query_scalar!(
-                    "SELECT policy_version FROM crm_email_consent WHERE team_id = $1 AND user_id = $2 FOR NO KEY UPDATE",
-                    team, user
-                ).fetch_optional(&mut *tx).await.map_err(|e| CrmError::StorageLayerError(e.into()))?;
-                let stopped = sqlx::query!(
-                    r#"UPDATE crm_email_consent SET enabled = FALSE, updated_at = now() WHERE team_id = $1 AND user_id = $2
-                       RETURNING link_id, consent_incarnation, policy_version, mode, active_rule_revision"#,
-                    team, user
-                ).fetch_optional(&mut *tx).await.map_err(|e| CrmError::StorageLayerError(e.into()))?;
-                // The history entry the policy API's withdrawal writes. The
-                // version moves only when sharing was on, so stopping again
-                // records nothing.
-                if let (Some(before), Some(stopped)) = (before, stopped)
-                    && stopped.policy_version != before
-                {
-                    let action = serde_json::to_value(EmailPolicyAuditAction::Withdrawn)
-                        .map_err(|e| CrmError::StorageLayerError(e.into()))?;
-                    let actor_kind = serde_json::to_value(actor.kind)
-                        .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+                // Resolve the target link unlocked first, then lock team_user
+                // FOR KEY SHARE and email_links FOR KEY SHARE before
+                // crm_email_consent FOR NO KEY UPDATE so inserting into
+                // crm_email_policy_audit (FKs -> team_user and email_links)
+                // preserves canonical team_user -> email_links -> consent order
+                // and cannot 40P01-deadlock with team departure or PgMailboxSync::remove.
+                let target_link = match link_id {
+                    Some(link_id) => Some(link_id),
+                    None => sqlx::query_scalar!(
+                        r#"SELECT link_id FROM crm_email_consent
+                           WHERE team_id = $1 AND member_user_id = $2 AND user_id = $2
+                           ORDER BY (enabled OR selected_enabled) DESC, updated_at DESC, link_id DESC
+                           LIMIT 1"#,
+                        team,
+                        user
+                    )
+                    .fetch_optional(&mut *tx)
+                    .await
+                    .map_err(|e| CrmError::StorageLayerError(e.into()))?,
+                };
+                if let Some(target_link) = target_link {
+                    sqlx::query_scalar!(
+                        "SELECT user_id FROM team_user WHERE team_id = $1 AND user_id = $2 FOR KEY SHARE",
+                        team,
+                        user
+                    )
+                    .fetch_optional(&mut *tx)
+                    .await
+                    .map_err(|e| CrmError::StorageLayerError(e.into()))?;
                     sqlx::query!(
-                        r#"INSERT INTO crm_email_policy_audit
-                           (team_id, user_id, event_id, link_id, consent_incarnation, policy_version,
-                            action, actor_kind, agent_id, agent_session_id, previous_revision, next_revision, details)
-                           VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb #>> '{}', $8::jsonb #>> '{}', $9, $10, $11, $11, $12)"#,
-                        team, user, Uuid::now_v7(), stopped.link_id, stopped.consent_incarnation,
-                        stopped.policy_version, action, actor_kind, actor.agent_id, actor.session_id,
-                        stopped.active_rule_revision,
-                        serde_json::json!({ "mode": stopped.mode, "enabled": false, "consent_wording_version": 1 }),
-                    ).execute(&mut *tx).await.map_err(|e| CrmError::StorageLayerError(e.into()))?;
+                        "SELECT id FROM email_links WHERE id = $1 FOR KEY SHARE",
+                        target_link
+                    )
+                    .fetch_optional(&mut *tx)
+                    .await
+                    .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+                    let before = sqlx::query_scalar!(
+                        r#"SELECT policy_version FROM crm_email_consent
+                           WHERE team_id = $1 AND link_id = $2 AND user_id = $3
+                           FOR NO KEY UPDATE"#,
+                        team,
+                        target_link,
+                        user
+                    )
+                    .fetch_optional(&mut *tx)
+                    .await
+                    .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+                    let stopped = sqlx::query!(
+                        r#"UPDATE crm_email_consent SET enabled = FALSE, updated_at = now()
+                           WHERE team_id = $1 AND link_id = $2 AND user_id = $3
+                           RETURNING link_id, consent_incarnation, policy_version, mode, active_rule_revision"#,
+                        team,
+                        target_link,
+                        user
+                    )
+                    .fetch_optional(&mut *tx)
+                    .await
+                    .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+                    // The history entry the policy API's withdrawal writes. The
+                    // version moves only when sharing was on, so stopping again
+                    // records nothing.
+                    if let (Some(before), Some(stopped)) = (before, stopped)
+                        && stopped.policy_version != before
+                    {
+                        let action = serde_json::to_value(EmailPolicyAuditAction::Withdrawn)
+                            .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+                        let actor_kind = serde_json::to_value(actor.kind)
+                            .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+                        sqlx::query!(
+                            r#"INSERT INTO crm_email_policy_audit
+                               (team_id, user_id, event_id, link_id, consent_incarnation, policy_version,
+                                action, actor_kind, agent_id, agent_session_id, previous_revision, next_revision, details)
+                               VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb #>> '{}', $8::jsonb #>> '{}', $9, $10, $11, $11, $12)"#,
+                            team, user, Uuid::now_v7(), stopped.link_id, stopped.consent_incarnation,
+                            stopped.policy_version, action, actor_kind, actor.agent_id, actor.session_id,
+                            stopped.active_rule_revision,
+                            serde_json::json!({ "mode": stopped.mode, "enabled": false, "consent_wording_version": 1 }),
+                        ).execute(&mut *tx).await.map_err(|e| CrmError::StorageLayerError(e.into()))?;
+                    }
                 }
                 // Do not wait for an outbox publisher holding its row lock
                 // through a network request. It and its consumer recheck consent.
@@ -831,13 +890,32 @@ impl EmailPrivacyRepository for CompaniesRepositoryImpl {
                 if !Self::team_exists(&mut tx, &team).await? {
                     return Err(CrmError::CrmDisabledForTeam);
                 }
-                // Serialize admission with mailbox lifecycle changes. Those
-                // writers hold the mailbox row before revoking consent; do not
-                // acquire this lock after touching the consent row.
+                // Preserve canonical team_user -> email_links -> crm_email_consent
+                // lock order in separate statements.
+                let member_locked = sqlx::query_scalar!(
+                    "SELECT user_id FROM team_user WHERE team_id = $1 AND user_id = $2 FOR KEY SHARE",
+                    team,
+                    user
+                )
+                .fetch_optional(&mut *tx)
+                .await
+                .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+                if member_locked.is_none() {
+                    return Err(CrmError::InvalidRequest(
+                        "review your connected primary mailbox before contributing to CRM".into(),
+                    ));
+                }
                 let current = sqlx::query_scalar!(
-                    "SELECT l.id FROM email_links l JOIN team_user tu ON tu.user_id = l.macro_id AND tu.team_id = $3 WHERE l.id = $1 AND l.macro_id = $2 AND l.is_primary AND l.deleting_at IS NULL AND l.disconnect_requested_at IS NULL AND NOT l.needs_reauth FOR SHARE OF l FOR KEY SHARE OF tu",
-                    link_id, user, team
-                ).fetch_optional(&mut *tx).await.map_err(|e| CrmError::StorageLayerError(e.into()))?;
+                    r#"SELECT id FROM email_links
+                       WHERE id = $1 AND macro_id = $2 AND is_primary AND deleting_at IS NULL
+                         AND disconnect_requested_at IS NULL AND NOT needs_reauth
+                       FOR SHARE"#,
+                    link_id,
+                    user
+                )
+                .fetch_optional(&mut *tx)
+                .await
+                .map_err(|e| CrmError::StorageLayerError(e.into()))?;
                 if current.is_none() {
                     return Err(CrmError::InvalidRequest(
                         "review your connected primary mailbox before contributing to CRM".into(),

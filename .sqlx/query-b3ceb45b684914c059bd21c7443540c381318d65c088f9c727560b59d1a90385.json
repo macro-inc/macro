@@ -1,12 +1,12 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT link_id FROM crm_email_consent WHERE team_id = $1 AND user_id = $2",
+  "query": "SELECT user_id FROM team_user WHERE team_id=$1 AND user_id=$2 FOR SHARE",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
-        "name": "link_id",
-        "type_info": "Uuid"
+        "name": "user_id",
+        "type_info": "Text"
       }
     ],
     "parameters": {
@@ -19,5 +19,5 @@
       false
     ]
   },
-  "hash": "6e7b43d85af46f0850f258237c99980f65927a30d23e6c614411febd03021d7e"
+  "hash": "b3ceb45b684914c059bd21c7443540c381318d65c088f9c727560b59d1a90385"
 }

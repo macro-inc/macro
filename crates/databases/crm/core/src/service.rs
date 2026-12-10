@@ -237,6 +237,24 @@ pub trait CrmService: super::email_privacy::EmailPrivacyService {
         macro_id: &str,
     ) -> impl Future<Output = Result<Option<uuid::Uuid>, CrmError>> + Send;
 
+    /// Returns every team ID associated with `link_id` (active-only for live
+    /// population, or including historical consent/source teams when
+    /// `active_only` is `false` for cleanup and mailbox deletion).
+    fn get_team_ids_for_link(
+        &self,
+        _link_id: &uuid::Uuid,
+        owner_macro_id: &str,
+        _active_only: bool,
+    ) -> impl Future<Output = Result<Vec<uuid::Uuid>, CrmError>> + Send {
+        async move {
+            Ok(self
+                .get_team_id_for_user(owner_macro_id)
+                .await?
+                .into_iter()
+                .collect())
+        }
+    }
+
     /// Manually creates a company by name with an optional domain. Any team
     /// member may create one. A supplied domain must be a bare company domain,
     /// not a generic email provider, and unique within the team. Omit it for a
@@ -1361,6 +1379,18 @@ where
     async fn get_team_id_for_user(&self, macro_id: &str) -> Result<Option<uuid::Uuid>, CrmError> {
         self.companies_repository
             .get_team_id_for_user(macro_id)
+            .await
+    }
+
+    #[tracing::instrument(skip_all, fields(link_id = %link_id, active_only), err)]
+    async fn get_team_ids_for_link(
+        &self,
+        link_id: &uuid::Uuid,
+        owner_macro_id: &str,
+        active_only: bool,
+    ) -> Result<Vec<uuid::Uuid>, CrmError> {
+        self.companies_repository
+            .get_team_ids_for_link(link_id, owner_macro_id, active_only)
             .await
     }
 

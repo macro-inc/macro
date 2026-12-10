@@ -266,6 +266,22 @@ pub trait BackfillCrm: Send + Sync + 'static {
         &self,
         user: &str,
     ) -> impl Future<Output = Result<Option<Uuid>, CrmError>> + Send;
+    /// Every team associated with `link` (member team, plus consent/source
+    /// teams when `active_only` is false).
+    fn get_team_ids_for_link(
+        &self,
+        _link: &Uuid,
+        owner: &str,
+        _active_only: bool,
+    ) -> impl Future<Output = Result<Vec<Uuid>, CrmError>> + Send {
+        async move {
+            Ok(self
+                .get_team_id_for_user(owner)
+                .await?
+                .into_iter()
+                .collect())
+        }
+    }
     /// The legacy, uninitialized all-mail consented mailbox, if any.
     fn contribution_mailbox(
         &self,

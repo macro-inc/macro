@@ -66,7 +66,10 @@ async fn read_preview(
     sqlx::query_as!(PreviewRow,
         r#"SELECT team_id,user_id,link_id,preview_id,context_id,definition,status,counts,
            created_at,expires_at,as_of,scanned_threads,observed_token,observed_fingerprint,request_hash,traceparent
-           FROM crm_email_policy_previews WHERE team_id=$1 AND user_id=$2"#,team,user
+           FROM crm_email_policy_previews
+           WHERE team_id=$1 AND member_user_id=$2 AND user_id=$2
+           ORDER BY created_at DESC, link_id DESC
+           LIMIT 1"#,team,user
     ).fetch_optional(conn).await.map_err(|e|CrmError::StorageLayerError(e.into()))
 }
 
@@ -118,12 +121,28 @@ impl EmailPreviewRepository for CompaniesRepositoryImpl {
         let Some(link) = observed.link_id else {
             return Err(CrmError::EmailPolicyConflict);
         };
-        let locked=sqlx::query_scalar!(
-            r#"SELECT l.id FROM email_links l JOIN team_user member ON member.user_id=l.macro_id AND member.team_id=$1
-               WHERE l.id=$3 AND l.macro_id=$2 AND l.is_primary AND l.deleting_at IS NULL
-                 AND l.disconnect_requested_at IS NULL AND NOT l.needs_reauth FOR SHARE OF l,member"#,
-            team,user,link
-        ).fetch_optional(&mut *tx).await.map_err(|e|CrmError::StorageLayerError(e.into()))?;
+        let member_locked = sqlx::query_scalar!(
+            "SELECT user_id FROM team_user WHERE team_id=$1 AND user_id=$2 FOR SHARE",
+            team,
+            user
+        )
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+        if member_locked.is_none() {
+            return Err(CrmError::EmailPolicyConflict);
+        }
+        let locked = sqlx::query_scalar!(
+            r#"SELECT id FROM email_links
+               WHERE id=$2 AND macro_id=$1 AND is_primary AND deleting_at IS NULL
+                 AND disconnect_requested_at IS NULL AND NOT needs_reauth
+               FOR SHARE"#,
+            user,
+            link
+        )
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(|e| CrmError::StorageLayerError(e.into()))?;
         if locked.is_none() {
             return Err(CrmError::EmailPolicyConflict);
         }
@@ -261,7 +280,7 @@ impl EmailPreviewRepository for CompaniesRepositoryImpl {
     ) -> Result<(), CrmError> {
         sqlx::query!(
             r#"UPDATE crm_email_policy_previews SET status='cancelled'
-               WHERE team_id=$1 AND user_id=$2 AND preview_id=$3
+               WHERE team_id=$1 AND member_user_id=$2 AND user_id=$2 AND preview_id=$3
                  AND EXISTS(SELECT 1 FROM team_user WHERE team_id=$1 AND user_id=$2)"#,
             team,
             user,

@@ -601,3 +601,62 @@ async fn a_superseded_live_request_recovers_stored_hints_before_acknowledging() 
     assert!(state.recorded.is_empty());
     assert_eq!(state.populated.len(), 1);
 }
+
+#[tokio::test]
+async fn live_population_for_promoted_shared_inbox_populates_each_enrolled_team() {
+    let fake = Fake::default();
+    let team_a = Uuid::from_u128(31);
+    let team_b = Uuid::from_u128(32);
+    {
+        let mut s = fake.0.lock().unwrap();
+        s.link_teams = Some(vec![team_a, team_b]);
+        s.taken = PendingContact::Claimed(hints(900, true));
+    }
+    let disposition = fake
+        .service()
+        .process(&delivered("buyer@example.com"), 1)
+        .await;
+    assert_eq!(disposition, PopulationDisposition::Done);
+    let state = fake.0.lock().unwrap();
+    assert_eq!(state.populated_teams, vec![team_a, team_b]);
+}
+
+#[tokio::test]
+async fn one_teams_retry_exhaustion_still_populates_healthy_sibling_teams() {
+    let fake = Fake::default();
+    let team_a = Uuid::from_u128(41);
+    let team_b = Uuid::from_u128(42);
+    {
+        let mut s = fake.0.lock().unwrap();
+        s.link_teams = Some(vec![team_a, team_b]);
+        s.failing_teams.insert(team_a);
+        s.taken = PendingContact::Claimed(hints(900, true));
+        // Simulate attempt 5 already recorded so this failure hits MAX_ATTEMPTS (6).
+        s.attempts = 5;
+    }
+    let disposition = fake
+        .service()
+        .process(&delivered("buyer@example.com"), 6)
+        .await;
+    assert_eq!(disposition, PopulationDisposition::Done);
+    let state = fake.0.lock().unwrap();
+    assert_eq!(
+        state.populated_teams,
+        vec![team_a, team_b],
+        "healthy team_b must still be populated before settling team_a's gave_up"
+    );
+    let settle_idx = state
+        .calls
+        .iter()
+        .position(|call| *call == "settle")
+        .expect("claim must be settled after team_a exhausts retries");
+    let populate_before_settle = state.calls[..settle_idx]
+        .iter()
+        .filter(|call| **call == "populate")
+        .count();
+    assert_eq!(
+        populate_before_settle, 2,
+        "both team population attempts must run before settle: {:?}",
+        state.calls
+    );
+}

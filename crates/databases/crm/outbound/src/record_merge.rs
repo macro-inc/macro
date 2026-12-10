@@ -536,7 +536,7 @@ fn sharing_preview(
 fn sharing_revisions(sharing: &[MemberRules]) -> impl Iterator<Item = String> + '_ {
     sharing
         .iter()
-        .map(|member| format!("{}:{}", member.user_id, member.revision))
+        .map(|member| format!("{}:{}:{}", member.user_id, member.link_id, member.revision))
 }
 
 /// The review of a company merge, and the value plan behind it.

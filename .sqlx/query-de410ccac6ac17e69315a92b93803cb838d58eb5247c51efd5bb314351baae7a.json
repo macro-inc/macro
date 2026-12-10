@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                WITH RECURSIVE source_teams(team_id) AS (\n                    (\n                        SELECT s.team_id\n                        FROM crm_contact_sources s\n                        WHERE s.link_id = $1 AND s.team_id IS NOT NULL\n                        ORDER BY s.team_id\n                        LIMIT 1\n                    )\n                    UNION ALL\n                    SELECT next_team.team_id\n                    FROM source_teams prev\n                    CROSS JOIN LATERAL (\n                        SELECT s.team_id\n                        FROM crm_contact_sources s\n                        WHERE s.link_id = $1 AND s.team_id > prev.team_id\n                        ORDER BY s.team_id\n                        LIMIT 1\n                    ) next_team\n                )\n                SELECT team_id AS \"team_id!\"\n                FROM (\n                    SELECT team_id FROM team_user WHERE user_id = $2\n                    UNION\n                    SELECT c.team_id FROM crm_email_consent c WHERE c.link_id = $1\n                    UNION\n                    SELECT st.team_id FROM source_teams st WHERE st.team_id IS NOT NULL\n                ) teams\n                ORDER BY team_id\n                ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "team_id!",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "de410ccac6ac17e69315a92b93803cb838d58eb5247c51efd5bb314351baae7a"
+}

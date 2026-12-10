@@ -7,7 +7,9 @@ use crate::companies_repo::CompaniesRepositoryImpl;
 use crate::company_test_fixtures::{email_thread_allowed as allowed, seed_email_privacy as setup};
 use chrono::Utc;
 use crm_core::companies_repo::CompaniesRepository;
-use crm_core::email_policy_api::{EmailPolicyActor, EmailPolicyAuthoringRepository};
+use crm_core::email_policy_api::{
+    EmailPolicyActor, EmailPolicyAuthoringRepository, EmailPolicyAuthoringTransaction,
+};
 use crm_core::email_privacy::{EmailBlockScope, EmailPrivacyChange, EmailPrivacyRepository};
 use crm_core::email_rules::{EmailPolicyActorKind, EmailPolicyAuditAction};
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
@@ -1247,6 +1249,483 @@ async fn rehomed_mailbox_consent_claims_link_for_new_owner_without_reenabling_pr
     .fetch_all(&pool)
     .await?;
     assert_eq!(outbox_owners, vec![new_owner.to_string()]);
+    Ok(())
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn concurrent_mailbox_remove_and_consent_withdrawal_do_not_deadlock(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    use crm_core::mailbox_removal::{
+        RemovalScope, SharedMailbox, service::MailboxRemovalRepository,
+    };
+
+    let (_repo, team, link) = setup(&pool).await?;
+    let single_url = std::env::var("DATABASE_URL")?;
+    let db_name: String = sqlx::query_scalar("SELECT current_database()")
+        .fetch_one(&pool)
+        .await?;
+    let base = single_url
+        .rsplit_once('/')
+        .map(|(prefix, _)| prefix)
+        .unwrap();
+
+    // Deterministic barrier (no sleep, no polling): signals lock 991060 either
+    // right as the withdrawal transaction enters its email_links lock probe (new
+    // canonical lock order) or right after it updates crm_email_consent before
+    // the audit FK check on email_links (old inverted lock order -> 40P01).
+    sqlx::query(
+        r#"CREATE FUNCTION aaa_test_consent_updated_barrier() RETURNS trigger LANGUAGE plpgsql AS $$
+           BEGIN
+               PERFORM pg_advisory_unlock(991060);
+               RETURN NEW;
+           END $$"#,
+    )
+    .execute(&pool)
+    .await?;
+    sqlx::query(
+        r#"CREATE TRIGGER aaa_00_test_consent_updated_barrier
+           AFTER UPDATE ON crm_email_consent
+           FOR EACH ROW EXECUTE FUNCTION aaa_test_consent_updated_barrier()"#,
+    )
+    .execute(&pool)
+    .await?;
+
+    for use_admin_stop in [false, true] {
+        consent_to_mailbox(&pool, team, link).await?;
+
+        let withdraw_pool = sqlx::postgres::PgPoolOptions::new()
+            .max_connections(1)
+            .min_connections(1)
+            .connect(&format!("{base}/{db_name}"))
+            .await?;
+        {
+            let mut c = withdraw_pool.acquire().await?;
+            sqlx::query("SELECT pg_advisory_lock(991060)")
+                .execute(&mut *c)
+                .await?;
+            sqlx::query(
+                r#"CREATE TEMP VIEW email_links AS
+                   SELECT * FROM public.email_links
+                   WHERE pg_advisory_unlock(991060) IS NOT NULL"#,
+            )
+            .execute(&mut *c)
+            .await?;
+        }
+        let withdraw_repo = CompaniesRepositoryImpl::new(withdraw_pool.clone());
+
+        // Connection 1 (standing in for PgMailboxSync::remove): holds
+        // email_links FOR UPDATE before revoking crm_email_consent.
+        let mut tx_remove = pool.begin().await?;
+        sqlx::query("SELECT id FROM public.email_links WHERE id = $1 FOR UPDATE")
+            .bind(link)
+            .fetch_one(&mut *tx_remove)
+            .await?;
+
+        let mut waiter = pool.acquire().await?;
+        let entered = tokio::spawn(async move {
+            sqlx::query("SELECT pg_advisory_lock(991060)")
+                .execute(&mut *waiter)
+                .await?;
+            sqlx::query("SELECT pg_advisory_unlock(991060)")
+                .execute(&mut *waiter)
+                .await?;
+            Ok::<_, sqlx::Error>(())
+        });
+
+        let withdraw_task = tokio::spawn(async move {
+            if use_admin_stop {
+                let scope = RemovalScope {
+                    team_id: team,
+                    actor: OWNER.into(),
+                    admin: true,
+                };
+                let mailbox = SharedMailbox {
+                    link_id: link,
+                    email: "owner@example.com".into(),
+                    user_id: OWNER.into(),
+                    sharing: true,
+                };
+                withdraw_repo
+                    .stop_sharing(&scope, &mailbox, Uuid::now_v7())
+                    .await
+                    .map(|_| ())
+                    .map_err(|e| anyhow::anyhow!("{e:?}"))
+            } else {
+                withdraw_repo
+                    .change_email_privacy(
+                        team,
+                        OWNER,
+                        &EmailPolicyActor::member(),
+                        EmailPrivacyChange::SetConsent {
+                            enabled: false,
+                            link_id: Some(link),
+                        },
+                    )
+                    .await
+                    .map_err(anyhow::Error::from)
+            }
+        });
+
+        tokio::time::timeout(std::time::Duration::from_secs(10), entered).await???;
+
+        // Connection 1 now updates crm_email_consent (as PgMailboxSync::remove
+        // does on disconnect/detach) and commits. Without email_links-first lock
+        // ordering in withdrawal, Postgres aborts one side with 40P01 deadlock.
+        sqlx::query(
+            "UPDATE public.crm_email_consent SET enabled = FALSE, updated_at = now() WHERE team_id = $1 AND link_id = $2",
+        )
+        .bind(team)
+        .bind(link)
+        .execute(&mut *tx_remove)
+        .await?;
+        tx_remove.commit().await?;
+
+        tokio::time::timeout(std::time::Duration::from_secs(10), withdraw_task).await???;
+        withdraw_pool.close().await;
+    }
+
+    Ok(())
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn concurrent_member_departure_and_consent_withdrawal_do_not_deadlock(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    use crm_core::mailbox_removal::{
+        RemovalScope, SharedMailbox, service::MailboxRemovalRepository,
+    };
+
+    let (db_name,): (String,) = sqlx::query_as("SELECT current_database()")
+        .fetch_one(&pool)
+        .await?;
+    let base_url = std::env::var("DATABASE_URL")?;
+    let base = base_url
+        .rsplit_once('/')
+        .map(|(prefix, _)| prefix)
+        .unwrap_or(&base_url);
+
+    let (_repo, team, _owner_link) = setup(&pool).await?;
+    let departing = "macro|departing@example.com";
+    let departing_macro_id = Uuid::now_v7();
+    sqlx::query(
+        "INSERT INTO macro_user (id, username, email, stripe_customer_id) VALUES ($1, $2, $2, $2)",
+    )
+    .bind(departing_macro_id)
+    .bind(departing)
+    .execute(&pool)
+    .await?;
+    sqlx::query(r#"INSERT INTO "User" (id, email, macro_user_id) VALUES ($1, $1, $2)"#)
+        .bind(departing)
+        .bind(departing_macro_id)
+        .execute(&pool)
+        .await?;
+    let member_link = insert_email_link(&pool, departing, "departing@example.com").await?;
+
+    sqlx::raw_sql(
+        r#"CREATE OR REPLACE FUNCTION test_unlock_991061_on_consent_update() RETURNS TRIGGER
+           LANGUAGE plpgsql AS $$
+           BEGIN
+               PERFORM pg_advisory_unlock(991061);
+               RETURN NEW;
+           END $$;
+           CREATE TRIGGER test_zzzz_unlock_991061
+               BEFORE UPDATE ON crm_email_consent
+               FOR EACH ROW EXECUTE FUNCTION test_unlock_991061_on_consent_update();"#,
+    )
+    .execute(&pool)
+    .await?;
+
+    for use_admin_stop in [false, true] {
+        consent_to_mailbox(&pool, team, member_link).await?;
+
+        let withdraw_pool = sqlx::postgres::PgPoolOptions::new()
+            .max_connections(1)
+            .min_connections(1)
+            .connect(&format!("{base}/{db_name}"))
+            .await?;
+        {
+            let mut c = withdraw_pool.acquire().await?;
+            sqlx::query("SELECT pg_advisory_lock(991061)")
+                .execute(&mut *c)
+                .await?;
+            sqlx::query(
+                r#"CREATE TEMP VIEW team_user AS
+                   SELECT * FROM public.team_user
+                   WHERE CASE
+                       WHEN user_id = 'macro|departing@example.com'
+                           THEN pg_advisory_unlock(991061) IS NOT NULL
+                       ELSE TRUE
+                   END"#,
+            )
+            .execute(&mut *c)
+            .await?;
+        }
+        let withdraw_repo = CompaniesRepositoryImpl::new(withdraw_pool.clone());
+
+        // Connection 1 (team departure): holds team_user FOR UPDATE on the
+        // departing member before DELETE FROM team_user cascades to consent.
+        let mut tx_depart = pool.begin().await?;
+        sqlx::query(
+            "SELECT user_id FROM public.team_user WHERE team_id = $1 AND user_id = $2 FOR UPDATE",
+        )
+        .bind(team)
+        .bind(departing)
+        .fetch_one(&mut *tx_depart)
+        .await?;
+
+        let mut waiter = pool.acquire().await?;
+        let entered = tokio::spawn(async move {
+            sqlx::query("SELECT pg_advisory_lock(991061)")
+                .execute(&mut *waiter)
+                .await?;
+            sqlx::query("SELECT pg_advisory_unlock(991061)")
+                .execute(&mut *waiter)
+                .await?;
+            Ok::<_, sqlx::Error>(())
+        });
+
+        let withdraw_task = tokio::spawn(async move {
+            if use_admin_stop {
+                let scope = RemovalScope {
+                    team_id: team,
+                    actor: OWNER.into(),
+                    admin: true,
+                };
+                let mailbox = SharedMailbox {
+                    link_id: member_link,
+                    email: "departing@example.com".into(),
+                    user_id: departing.into(),
+                    sharing: true,
+                };
+                withdraw_repo
+                    .stop_sharing(&scope, &mailbox, Uuid::now_v7())
+                    .await
+                    .map(|_| ())
+                    .map_err(|e| anyhow::anyhow!("{e:?}"))
+            } else {
+                withdraw_repo
+                    .change_email_privacy(
+                        team,
+                        departing,
+                        &EmailPolicyActor::member(),
+                        EmailPrivacyChange::SetConsent {
+                            enabled: false,
+                            link_id: Some(member_link),
+                        },
+                    )
+                    .await
+                    .map_err(anyhow::Error::from)
+            }
+        });
+
+        tokio::time::timeout(std::time::Duration::from_secs(10), entered).await???;
+
+        // Connection 1 now deletes the member from team_user, cascading to
+        // crm_email_consent via crm_email_consent_member_owner_fkey.
+        sqlx::query("DELETE FROM public.team_user WHERE team_id = $1 AND user_id = $2")
+            .bind(team)
+            .bind(departing)
+            .execute(&mut *tx_depart)
+            .await?;
+        tx_depart.commit().await?;
+
+        let outcome =
+            tokio::time::timeout(std::time::Duration::from_secs(10), withdraw_task).await??;
+        if let Err(err) = outcome {
+            let msg = format!("{err:#}");
+            assert!(
+                !msg.contains("deadlock detected"),
+                "40P01 deadlock on use_admin_stop={use_admin_stop}: {msg}"
+            );
+            // SetConsent(false) checks team membership first via lock_member or sees
+            // AccessDenied / clean no-op once team_user is deleted, never 40P01.
+            assert!(
+                msg.contains("AccessDenied") || msg.contains("access denied"),
+                "unexpected withdrawal error after concurrent departure: {msg}"
+            );
+        }
+        withdraw_pool.close().await;
+    }
+
+    Ok(())
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn flag_off_refuses_second_active_primary_and_preserves_single_row_and_outbox_link(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    use crm_core::email_policy::EmailPolicyTransaction;
+
+    let (repo, team, gmail_primary) = setup(&pool).await?;
+    // Connect a second primary link on OUTLOOK for the same primary address.
+    let outlook_primary = Uuid::now_v7();
+    sqlx::query(
+        r#"INSERT INTO email_links (id, macro_id, fusionauth_user_id, email_address, provider)
+           VALUES ($1, $2, $3, 'owner@example.com', 'OUTLOOK')"#,
+    )
+    .bind(outlook_primary)
+    .bind(OWNER)
+    .bind(format!("fa_{outlook_primary}"))
+    .execute(&pool)
+    .await?;
+
+    consent_to_mailbox(&pool, team, gmail_primary).await?;
+
+    // Enabling a second active primary while gmail_primary is sharing must be refused.
+    let err = repo
+        .change_email_privacy(
+            team,
+            OWNER,
+            &EmailPolicyActor::member(),
+            EmailPrivacyChange::SetConsent {
+                enabled: true,
+                link_id: Some(outlook_primary),
+            },
+        )
+        .await
+        .expect_err("must not allow two active primary consent rows with flag off");
+    assert!(
+        matches!(err, crm_core::model::CrmError::InvalidRequest(_)),
+        "expected InvalidRequest, got {err:?}"
+    );
+    let consent_count: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM crm_email_consent WHERE team_id = $1 AND user_id = $2",
+    )
+    .bind(team)
+    .bind(OWNER)
+    .fetch_one(&pool)
+    .await?;
+    assert_eq!(consent_count, 1);
+
+    // Deterministic single-primary observation and consent reads succeed without 21000.
+    let observed = repo.inspect_email_policy(team, OWNER).await?;
+    assert_eq!(observed.link_id, Some(gmail_primary));
+    assert_eq!(
+        repo.email_privacy(team, OWNER).await?.mailbox_link_id,
+        Some(gmail_primary)
+    );
+    assert_eq!(
+        repo.contribution_mailbox(team, OWNER)
+            .await?
+            .map(|m| m.link_id),
+        Some(gmail_primary)
+    );
+
+    // Activate selected mode on gmail_primary, then mark gmail_primary disconnecting
+    // (revoking consent while retaining mode = 'selected'), and opt in outlook_primary.
+    let mut authoring = repo
+        .open_email_policy_authoring(
+            team,
+            OWNER,
+            observed.token.as_ref().expect("legacy token"),
+            true,
+        )
+        .await?
+        .expect("authoring tx");
+    let rules = crm_core::email_rules::EmailRuleSet {
+        schema_version: 1,
+        include: vec![crm_core::email_rules::EmailInclusionRule::Domain {
+            domain: "client.example.org".into(),
+        }],
+    };
+    let rev = authoring.save_rule_revision(&rules).await?;
+    authoring
+        .set_policy(
+            &crm_core::email_policy_api::EmailPolicyChange::ReplaceRules { rules },
+            Some(rev),
+        )
+        .await?;
+    authoring.commit().await?;
+
+    sqlx::query(
+        "UPDATE email_links SET is_sync_active = FALSE, disconnect_requested_at = now() WHERE id = $1",
+    )
+    .bind(gmail_primary)
+    .execute(&pool)
+    .await?;
+
+    // Opting in outlook_primary replaces the disabled selected-mode slot cleanly with a fresh row.
+    repo.change_email_privacy(
+        team,
+        OWNER,
+        &EmailPolicyActor::member(),
+        EmailPrivacyChange::SetConsent {
+            enabled: true,
+            link_id: Some(outlook_primary),
+        },
+    )
+    .await?;
+    let rows: Vec<(Uuid, bool, Option<Uuid>)> = sqlx::query_as(
+        "SELECT link_id, enabled, consent_incarnation FROM crm_email_consent WHERE team_id = $1 AND user_id = $2",
+    )
+    .bind(team)
+    .bind(OWNER)
+    .fetch_all(&pool)
+    .await?;
+    assert_eq!(rows, vec![(outlook_primary, true, None)]);
+
+    // Domain add + remove schedules legacy outbox backfill pinned to outlook_primary without 21000.
+    repo.change_email_privacy(
+        team,
+        OWNER,
+        &EmailPolicyActor::member(),
+        EmailPrivacyChange::AddDomain {
+            scope: EmailBlockScope::Team,
+            domain: "temp-block.example.org".into(),
+        },
+    )
+    .await?;
+    repo.change_email_privacy(
+        team,
+        OWNER,
+        &EmailPolicyActor::member(),
+        EmailPrivacyChange::RemoveDomain {
+            scope: EmailBlockScope::Team,
+            domain: "temp-block.example.org".into(),
+        },
+    )
+    .await?;
+    let outbox_links: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT mailbox_link_id FROM crm_email_backfill_outbox WHERE team_id = $1 AND user_id = $2",
+    )
+    .bind(team)
+    .bind(OWNER)
+    .fetch_all(&pool)
+    .await?;
+    assert_eq!(outbox_links, vec![outlook_primary]);
+    Ok(())
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn get_team_ids_for_link_discovers_prior_source_teams_after_membership_and_consent_delete(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    let (repo, team_a, link) = setup(&pool).await?;
+    let team_b = Uuid::now_v7();
+    let other_owner = "macro|other-team@example.com";
+    seed_team(&pool, team_b, other_owner).await?;
+    enable_crm_for_team(&pool, team_b).await?;
+
+    // Plant a remaining contact source row in team_b for `link` (simulating a
+    // departed team whose membership and consent rows are already deleted).
+    let company_b = insert_company(&pool, team_b, true, &["example.org"]).await?;
+    let contact_b = insert_contact(&pool, company_b, "buyer@example.org").await?;
+    sqlx::query("INSERT INTO crm_contact_sources (contact_id, link_id) VALUES ($1, $2)")
+        .bind(contact_b)
+        .bind(link)
+        .execute(&pool)
+        .await?;
+
+    assert_eq!(
+        repo.get_team_ids_for_link(&link, OWNER, true).await?,
+        vec![team_a]
+    );
+    let mut all = repo.get_team_ids_for_link(&link, OWNER, false).await?;
+    all.sort();
+    let mut expected = vec![team_a, team_b];
+    expected.sort();
+    assert_eq!(all, expected);
     Ok(())
 }
 

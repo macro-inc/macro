@@ -623,13 +623,40 @@ user_id)`) and deployed `ON CONFLICT (team_id, user_id)` writers remain intact:
   `(team_id, link_id, event_id DESC)` index; `crm_email_policy_source_events`
   gains nullable `after_link_id` (constrained to `source_kind = 'team'`).
 
-Rollout proceeds in stages: deploy the additive schema first, then deploy the
-writer/claim cutover to `(team_id, link_id)` / `(team_id, mailbox_link_id)`
-(with a temporary single-primary `member_user_id` replacement bridge while the
-legacy `(team_id, user_id)` primary keys remain), then swap primary keys, remove
-the bridge, and ship multi-inbox and shared-inbox behavior behind the
-default-off `enable-crm-multi-inbox` flag, followed by UI/SDK/docs and legacy
-path cleanup.
+Rollout proceeds in stages:
+1. Deploy the additive schema foundation and owner foreign keys (`#14780`).
+2. Deploy the writer/claim cutover to `(team_id, link_id)` /
+   `(team_id, mailbox_link_id)` (`#14801`).
+3. Swap the four primary keys (`crm_email_backfill_outbox`, `crm_email_consent`,
+   `crm_email_policy_work`, `crm_email_policy_previews`) in single-table
+   metadata-only migrations with bounded `lock_timeout`, harden the legacy outbox
+   compatibility triggers, add `crm_contact_sources.team_id` with batched
+   backfill and `(team_id, link_id)` / `(link_id, team_id)` concurrent indexes,
+   and keep strict single-row-per-`(team_id, user_id)` primary parity while
+   multi-inbox enrollment is absent so coexisting or rolled-back Step 2a pods
+   remain compatible.
+4. Ship secondary-mailbox and promoted shared-inbox opt-in, CRM reads/access,
+   delegate lifecycle, and fenced orphan teardown behind `enable-crm-multi-inbox`,
+   followed by UI/SDK/docs and legacy outbox trigger cleanup.
+
+#### Canonical mailbox lock order
+
+Every transaction that locks mailbox lifecycle, membership, or CRM email consent
+rows follows one global hierarchy:
+
+`[lock_email_privacy(team)]` -> `team_user` -> `email_links` (ordered by `id`) ->
+`crm_email_consent` -> (`crm_email_backfill_outbox` -> `crm_email_policy_work` ->
+`crm_email_policy_previews` -> `crm_email_policy_audit`).
+
+In particular, consent withdrawal paths (`SetConsent(false)` and admin
+`stop_sharing`) lock `email_links FOR KEY SHARE` before locking
+`crm_email_consent FOR NO KEY UPDATE`, so inserting into
+`crm_email_policy_audit` (`link_id` foreign key -> `email_links`) never inverts
+lock order against `PgMailboxSync::remove` (`email_links FOR UPDATE` ->
+`crm_email_consent`). Policy authoring, initialization, preview start, and
+`SetConsent(true)` acquire `team_user` and `email_links` in separate sequential
+statements rather than a single joined `FOR SHARE` query so planner join order
+cannot invert `email_links` ahead of `team_user`.
 
 The initial rollout is internal only. It depends on the full cache retirement and
 generation contract, including a store build for native clients. Older installed

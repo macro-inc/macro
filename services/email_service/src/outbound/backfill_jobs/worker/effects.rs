@@ -181,6 +181,14 @@ impl BackfillCrm for BackfillWorkerCrm {
     async fn get_team_id_for_user(&self, user: &str) -> Result<Option<Uuid>, CrmError> {
         self.0.get_team_id_for_user(user).await
     }
+    async fn get_team_ids_for_link(
+        &self,
+        link: &Uuid,
+        owner: &str,
+        active_only: bool,
+    ) -> Result<Vec<Uuid>, CrmError> {
+        self.0.get_team_ids_for_link(link, owner, active_only).await
+    }
     async fn contribution_mailbox(
         &self,
         team: Uuid,
