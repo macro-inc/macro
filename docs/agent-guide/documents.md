@@ -2971,7 +2971,9 @@ list and no Sales view reads a custom property.
 the name that the built-in property exists and what it links, with **Use
 Contacts** (or **Use Companies**), which leaves creation and opens that
 property's value instead. For every type but **Any Entity** the note adds that
-the type can't link to CRM records. **Create** still creates the property.
+the type can't link to CRM records. **Create** still creates the property; SDK
+`properties.create` refuses those six names (trimmed, any case, every type),
+pointing agents at `task.setCustomer` or a more specific name.
 A name that is exactly a built-in property's (`Contacts`, `Status`, `Owner`, in
 any case) cannot be used: the note says the name belongs to a built-in
 property, **Create** is disabled, and **Use <name>** appears when that property

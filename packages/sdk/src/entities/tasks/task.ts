@@ -1,8 +1,13 @@
-import type { PropertyInput } from '../../../generated/storage/types.gen';
+import type {
+  PropertyInput,
+  SetPropertyValue,
+} from '../../../generated/storage/types.gen';
 import { documentCard, type MentionPart, wrapXml } from '../../mentions';
 import { MacroError, unwrap } from '../../utils';
 import type { MacroClient } from '../../utils/client';
 import { rejectUnknownOptions } from '../../utils/options';
+import { Company } from '../crm/company';
+import { Contact } from '../crm/contact';
 import { Document, searchHitDetail } from '../documents/document';
 import type { Initiative } from '../initiatives/initiative';
 import type { Project } from '../projects/project';
@@ -35,6 +40,8 @@ import { User } from '../users/user';
  * crate.
  */
 const ASSIGNEES_PROPERTY_ID = '00000001-0000-0000-0000-000000000001';
+const COMPANIES_PROPERTY_ID = '00000001-0000-0000-0000-00000000000c';
+const CONTACTS_PROPERTY_ID = '00000001-0000-0000-0000-000000000013';
 const DEPENDS_ON_PROPERTY_ID = '00000001-0000-0000-0000-000000000007';
 const BLOCKING_PROPERTY_ID = '00000001-0000-0000-0000-000000000017';
 const STATUS_PROPERTY_ID = '00000001-0000-0000-0000-000000000002';
@@ -111,8 +118,8 @@ export class Task extends Document {
   }
 
   /**
-   * Create a task, with its initiative, assignees, start and due dates in the
-   * same request. The task starts Not started.
+   * Create a task, with its initiative, assignees, start and due dates and
+   * CRM customer in the same request. The task starts Not started.
    */
   static async create(
     client: MacroClient,
@@ -147,6 +154,12 @@ export class Task extends Document {
        * Date with that zone's UTC offset on that date.
        */
       withTimes?: boolean;
+      /**
+       * The CRM company or contact the task is for, listed on that record's
+       * Tasks tab; a contact also sets its company. Link a task to a CRM
+       * record this way, never through a property you create.
+       */
+      customer?: Company | Contact;
       /** Scopes the team task number; may be omitted when the creator belongs to exactly one team. */
       team?: Team;
       /** Defaults to team sharing, or private when the session cannot share. */
@@ -166,11 +179,16 @@ export class Task extends Document {
       dueDate: true,
       startDate: true,
       withTimes: true,
+      customer: true,
       team: true,
       shareWithTeam: true,
     });
     if (typeof opts.name !== 'string' || !opts.name.trim())
       throw new MacroError('tasks.create needs `name`, the task title.');
+    if (Object.hasOwn(opts, 'customer') && opts.customer == null)
+      throw new MacroError(
+        `tasks.create got no \`customer\`: ${NO_CRM_RECORD}, or leave \`customer\` out.`,
+      );
     const { documentId } = unwrap(
       await client.storage.createTaskHandler({
         body: {
@@ -302,6 +320,30 @@ export class Task extends Document {
     await this.setProperty(
       PropertyDefinition.byId(this.client, STATUS_PROPERTY_ID),
       { type: 'select_option', option_id: STATUS_OPTION_IDS[status] },
+    );
+  }
+
+  /**
+   * Links the task to the CRM company or contact it is for, replacing every company and contact it had; a contact also sets its company, and `null` unlinks both.
+   * The task is listed on that record's Tasks tab. Link a task to a CRM
+   * record this way, never through a property you create.
+   *
+   * @write
+   * @idempotent
+   */
+  async setCustomer(customer: Company | Contact | null): Promise<void> {
+    if (customer === undefined)
+      throw new MacroError(
+        `task.setCustomer got no CRM record: ${NO_CRM_RECORD}, or pass null to unlink.`,
+      );
+    const values = await customerValues('task.setCustomer', customer);
+    await this.setProperty(
+      PropertyDefinition.byId(this.client, COMPANIES_PROPERTY_ID),
+      values.companies,
+    );
+    await this.setProperty(
+      PropertyDefinition.byId(this.client, CONTACTS_PROPERTY_ID),
+      values.contacts,
     );
   }
 
@@ -594,8 +636,17 @@ async function initialProperties(
   client: MacroClient,
   opts: Parameters<typeof Task.create>[1],
 ): Promise<PropertyInput[] | null> {
-  if (!opts.initiative && !opts.assignees && !opts.dueDate && !opts.startDate)
+  if (
+    !opts.initiative &&
+    !opts.assignees &&
+    !opts.dueDate &&
+    !opts.startDate &&
+    !opts.customer
+  )
     return null;
+  const customer = opts.customer
+    ? await customerValues('tasks.create', opts.customer)
+    : {};
   const assignees = opts.assignees ?? (await defaultAssignees(client));
   const values: PropertyInput[] = [
     {
@@ -636,5 +687,49 @@ async function initialProperties(
       value: dateValue(opts.startDate, opts.withTimes),
     });
   }
+  if (customer.companies) {
+    values.push({
+      propertyId: COMPANIES_PROPERTY_ID,
+      value: customer.companies,
+    });
+  }
+  if (customer.contacts) {
+    values.push({ propertyId: CONTACTS_PROPERTY_ID, value: customer.contacts });
+  }
   return values;
+}
+
+/** Why a CRM lookup handed a customer method nothing, and what to do instead. */
+const NO_CRM_RECORD =
+  'crm.contactByEmail and crm.companyByDomain return undefined when nothing matches; create the record with crm.createContact or crm.createCompany first';
+
+/**
+ * A task's Companies and Contacts values for its customer, as the task
+ * composer's Customer / Contact pick sets them: a company leaves Contacts
+ * empty, and a contact also sets the company it belongs to.
+ */
+async function customerValues(
+  method: string,
+  customer: Company | Contact | null,
+): Promise<{ companies?: SetPropertyValue; contacts?: SetPropertyValue }> {
+  if (customer === null) return {};
+  if (customer instanceof Company)
+    return { companies: recordReferences([customer]) };
+  if (customer instanceof Contact) {
+    const company = await customer.company();
+    return {
+      companies: company ? recordReferences([company]) : undefined,
+      contacts: recordReferences([customer]),
+    };
+  }
+  throw new MacroError(
+    `${method} takes a CRM company or contact, such as one from crm.companyByDomain, crm.searchCompanies, crm.contactByEmail or crm.searchContacts.`,
+  );
+}
+
+function recordReferences(records: (Company | Contact)[]): SetPropertyValue {
+  return {
+    type: 'multi_entity_reference',
+    references: records.map((record) => record.propertyReference()),
+  };
 }

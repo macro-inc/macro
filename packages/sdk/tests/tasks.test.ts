@@ -530,6 +530,250 @@ describe('Task.create', () => {
   });
 });
 
+const CONTACTS_PROPERTY_ID = '00000001-0000-0000-0000-000000000013';
+const COMPANIES_PROPERTY_ID = '00000001-0000-0000-0000-00000000000c';
+const CUSTOMER_TASK_ID = '0198a4cc-e138-7670-a308-a6b766602740';
+const CUSTOMER_CONTACT_ID = '01a26193-0000-7000-8000-000000000001';
+const CUSTOMER_COMPANY_ID = '01a26193-0000-7000-8000-000000000002';
+
+/** Serves a contact's detail, with or without a company, and records every request. */
+function serveCustomer(requests: Request[], contactCompanyId: string | null) {
+  globalThis.fetch = (async (input, init) => {
+    const request = input instanceof Request ? input : new Request(input, init);
+    requests.push(request.clone());
+    const path = new URL(request.url).pathname;
+    if (path === `/crm/contacts/${CUSTOMER_CONTACT_ID}`) {
+      return Response.json({
+        id: CUSTOMER_CONTACT_ID,
+        companyId: contactCompanyId,
+        createdAt: '2026-12-10T00:00:00Z',
+        firstInteraction: '2026-12-10T00:00:00Z',
+        lastInteraction: '2026-12-10T00:00:00Z',
+        updatedAt: '2026-12-10T00:00:00Z',
+      });
+    }
+    if (path === '/user/me') {
+      return Response.json({ user_id: 'macro|creator@example.test' });
+    }
+    if (path === '/crm/contacts/by-email') {
+      return Response.json({ contact: null });
+    }
+    if (path === '/documents/create_task') {
+      return Response.json({ documentId: CUSTOMER_TASK_ID });
+    }
+    return new Response(null, { status: 204 });
+  }) as typeof fetch;
+  return new Macro({
+    token: 'user-token',
+    hosts: {
+      auth: 'https://auth.example.test',
+      properties: 'https://properties.example.test',
+      storage: 'https://storage.example.test',
+    },
+  });
+}
+
+function references(entityType: string, id: string) {
+  return {
+    type: 'multi_entity_reference',
+    references: [{ entity_id: id, entity_type: entityType }],
+  };
+}
+
+describe('Task customer', () => {
+  test("create links a contact and the contact's company, keeping the defaults", async () => {
+    const requests: Request[] = [];
+    const macro = serveCustomer(requests, CUSTOMER_COMPANY_ID);
+
+    await macro.tasks.create({
+      name: 'Send the renewal quote',
+      customer: macro.crm.contactById(CUSTOMER_CONTACT_ID),
+    });
+
+    expect(requests.map((request) => new URL(request.url).pathname)).toEqual([
+      `/crm/contacts/${CUSTOMER_CONTACT_ID}`,
+      '/user/me',
+      '/documents/create_task',
+    ]);
+    expect((await requests[2].json()).propertyValues).toEqual([
+      {
+        propertyId: '00000001-0000-0000-0000-000000000002',
+        value: {
+          type: 'select_option',
+          option_id: '00000001-0000-0000-0002-000000000001',
+        },
+      },
+      {
+        propertyId: '00000001-0000-0000-0000-000000000001',
+        value: references('USER', 'macro|creator@example.test'),
+      },
+      {
+        propertyId: COMPANIES_PROPERTY_ID,
+        value: references('COMPANY', CUSTOMER_COMPANY_ID),
+      },
+      {
+        propertyId: CONTACTS_PROPERTY_ID,
+        value: references('CONTACT', CUSTOMER_CONTACT_ID),
+      },
+    ]);
+  });
+
+  test('create links a company alone, leaving Contacts unset', async () => {
+    const requests: Request[] = [];
+    const macro = serveCustomer(requests, null);
+
+    await macro.tasks.create({
+      name: 'Send the renewal quote',
+      assignees: [],
+      customer: macro.crm.companyById(CUSTOMER_COMPANY_ID),
+    });
+
+    expect(requests).toHaveLength(1);
+    expect((await requests[0].json()).propertyValues).toEqual([
+      {
+        propertyId: '00000001-0000-0000-0000-000000000002',
+        value: {
+          type: 'select_option',
+          option_id: '00000001-0000-0000-0002-000000000001',
+        },
+      },
+      {
+        propertyId: COMPANIES_PROPERTY_ID,
+        value: references('COMPANY', CUSTOMER_COMPANY_ID),
+      },
+    ]);
+  });
+
+  test('create links a contact without a company to Contacts alone', async () => {
+    const requests: Request[] = [];
+    const macro = serveCustomer(requests, null);
+
+    await macro.tasks.create({
+      name: 'Send the renewal quote',
+      assignees: [],
+      customer: macro.crm.contactById(CUSTOMER_CONTACT_ID),
+    });
+
+    expect((await requests[1].json()).propertyValues).toEqual([
+      {
+        propertyId: '00000001-0000-0000-0000-000000000002',
+        value: {
+          type: 'select_option',
+          option_id: '00000001-0000-0000-0002-000000000001',
+        },
+      },
+      {
+        propertyId: CONTACTS_PROPERTY_ID,
+        value: references('CONTACT', CUSTOMER_CONTACT_ID),
+      },
+    ]);
+  });
+
+  test('create refuses a lookup that found no CRM record instead of creating an unlinked task', async () => {
+    const requests: Request[] = [];
+    const macro = serveCustomer(requests, null);
+
+    await expect(
+      macro.tasks.create({
+        name: 'Follow up',
+        customer: await macro.crm.contactByEmail('nobody@example.test'),
+      }),
+    ).rejects.toThrow(
+      'tasks.create got no `customer`: crm.contactByEmail and crm.companyByDomain return undefined when nothing matches',
+    );
+    expect(requests.map((request) => new URL(request.url).pathname)).toEqual([
+      '/crm/contacts/by-email',
+    ]);
+  });
+
+  test('setCustomer refuses a lookup that found nothing, and names null for unlinking', async () => {
+    const requests: Request[] = [];
+    const macro = serveCustomer(requests, null);
+    const contact = await macro.crm.contactByEmail('nobody@example.test');
+
+    await expect(
+      // @ts-expect-error An untyped program can pass a lookup that found nothing.
+      macro.tasks.byId(CUSTOMER_TASK_ID).setCustomer(contact),
+    ).rejects.toThrow('or pass null to unlink.');
+    expect(requests.filter((request) => request.method === 'PUT')).toEqual([]);
+  });
+
+  test('setCustomer refuses a raw id', async () => {
+    const requests: Request[] = [];
+    const macro = serveCustomer(requests, null);
+
+    await expect(
+      macro.tasks
+        .byId(CUSTOMER_TASK_ID)
+        .setCustomer(JSON.parse(`"${CUSTOMER_CONTACT_ID}"`)),
+    ).rejects.toThrow('task.setCustomer takes a CRM company or contact');
+    expect(requests).toEqual([]);
+  });
+
+  test('create refuses a customer that is not a CRM record handle', async () => {
+    const requests: Request[] = [];
+    const macro = serveCustomer(requests, null);
+
+    await expect(
+      macro.tasks.create(
+        JSON.parse(`{"name":"Follow up","customer":"${CUSTOMER_CONTACT_ID}"}`),
+      ),
+    ).rejects.toThrow(
+      'tasks.create takes a CRM company or contact, such as one from crm.companyByDomain, crm.searchCompanies, crm.contactByEmail or crm.searchContacts.',
+    );
+    expect(requests).toHaveLength(0);
+  });
+
+  test.each([
+    {
+      pick: 'a contact at a company',
+      contactCompanyId: CUSTOMER_COMPANY_ID,
+      customer: (macro: Macro) => macro.crm.contactById(CUSTOMER_CONTACT_ID),
+      companies: references('COMPANY', CUSTOMER_COMPANY_ID),
+      contacts: references('CONTACT', CUSTOMER_CONTACT_ID),
+    },
+    {
+      pick: 'a contact without a company',
+      contactCompanyId: null,
+      customer: (macro: Macro) => macro.crm.contactById(CUSTOMER_CONTACT_ID),
+      companies: null,
+      contacts: references('CONTACT', CUSTOMER_CONTACT_ID),
+    },
+    {
+      pick: 'a company',
+      contactCompanyId: null,
+      customer: (macro: Macro) => macro.crm.companyById(CUSTOMER_COMPANY_ID),
+      companies: references('COMPANY', CUSTOMER_COMPANY_ID),
+      contacts: null,
+    },
+    {
+      pick: 'nothing',
+      contactCompanyId: null,
+      customer: () => null,
+      companies: null,
+      contacts: null,
+    },
+  ])('setCustomer with $pick replaces both Companies and Contacts', async ({
+    contactCompanyId,
+    customer,
+    companies,
+    contacts,
+  }) => {
+    const requests: Request[] = [];
+    const macro = serveCustomer(requests, contactCompanyId);
+
+    await macro.tasks.byId(CUSTOMER_TASK_ID).setCustomer(customer(macro));
+
+    const writes = requests.filter((request) => request.method === 'PUT');
+    expect(writes.map((request) => new URL(request.url).pathname)).toEqual([
+      `/properties/entities/DOCUMENT/${CUSTOMER_TASK_ID}/${COMPANIES_PROPERTY_ID}`,
+      `/properties/entities/DOCUMENT/${CUSTOMER_TASK_ID}/${CONTACTS_PROPERTY_ID}`,
+    ]);
+    expect(await writes[0].json()).toEqual({ value: companies });
+    expect(await writes[1].json()).toEqual({ value: contacts });
+  });
+});
+
 describe('Task.summaries', () => {
   test('reads many task names in one request, in the order given', async () => {
     const requests: Request[] = [];
@@ -932,7 +1176,7 @@ describe('Task.create options', () => {
         body: 'Signing in sends you back to the login page.',
       } as unknown as { name: string }),
     ).rejects.toThrow(
-      'tasks.create does not take `title`, `body`; its options are `name`, `markdown`, `project`, `initiative`, `assignees`, `dueDate`, `startDate`, `withTimes`, `team`, `shareWithTeam`.',
+      'tasks.create does not take `title`, `body`; its options are `name`, `markdown`, `project`, `initiative`, `assignees`, `dueDate`, `startDate`, `withTimes`, `customer`, `team`, `shareWithTeam`.',
     );
     expect(requests).toHaveLength(0);
   });

@@ -82,6 +82,7 @@ describe('buildTools', () => {
       'Task.planTime',
       'Task.removeBlockers',
       'Task.removeDependents',
+      'Task.setCustomer',
       'Task.setPriority',
       'Task.setStatus',
       'Task.startTimer',

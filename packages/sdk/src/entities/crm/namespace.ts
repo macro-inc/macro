@@ -42,6 +42,8 @@ import { PipelineNamespace } from './pipelines';
  *
  * A company's deals live on pipeline entries; `crm.pipelines.entriesFor` finds them. Its `properties()` retain uncopied legacy Stage, Owner and Revenue as read-only values. Archived values remain private until restore copies them; copied values are omitted.
  *
+ * Link a task to the company or contact it is for with `tasks.create({ customer })` or `task.setCustomer(record)`: they set the task's built-in Companies and Contacts properties, and a contact also sets its company. Never create a `Contact`, `Company` or `Customer` property to link one; `properties.create` refuses those names.
+ *
  * Companies and contacts both take the team's custom properties, such as a phone number: create the definition once with `properties.create` (scope `team`), then call `setProperty` on each company or contact and read them back with `properties()`. A person's LinkedIn profile is the contact's own field, not a property: read it with `contact.linkedinUrl()` and set it with `contact.setLinkedinUrl(url)`. So is their role at the company: read it with `contact.role()` and set it with `contact.setRole(role)`.
  */
 export class CrmNamespace {

@@ -69,7 +69,7 @@ export class PropertiesNamespace {
   }
 
   /**
-   * Create a new custom property definition.
+   * Create a custom property definition; a name like `Contact` or `Customer` is refused, as tasks link CRM records with `task.setCustomer`.
    *
    * @write
    */

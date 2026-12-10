@@ -3593,6 +3593,7 @@
 "Task.search hidden",
 "Task.setAppearance call promise(data) request write <Document> \"Replace Markdown or snippet appearance.\"",
 "Task.setContent call promise(data) request delete <Document> \"Replace a markdown document's or task body's text with `markdown`, only if the task is still at `expectedRevision`, the revision from `contentWithRevision()`.\"",
+"Task.setCustomer call promise(data) request write",
 "Task.setPriority call promise(data) request write",
 "Task.setProperty call promise(data) request write <PropertiedEntity> \"Set a property value on this task, or attach the property without a value when `value` is omitted.\"",
 "Task.setSkillDescription call promise(data) request write <Document> \"Set when to use this skill: one line starting \\\"Use when\\\", at most 300 characters, e.g. \\\"Use when drafting release notes; not changelogs\\\".\"",

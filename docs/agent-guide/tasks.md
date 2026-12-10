@@ -1557,7 +1557,9 @@ under **Add property**. Creating a property there under a look-alike name
 (`Contact`, `Company`, `Customer`) shows a note with **Use Contacts** or **Use
 Companies**, which opens that property's own multi-select picker on the draft's
 current value; picks add to it. The pill then shows the record, or a count when
-there are several, and its hover card names them all.
+there are several, and its hover card names them all. SDK
+`tasks.create({ customer })` and `task.setCustomer(record)` write the pill's
+values for agents, replacing both properties' values.
 
 Customers supplies its preset. Record-level task
 creation prefills the company or contact, including the contact's company when

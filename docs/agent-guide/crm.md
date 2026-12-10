@@ -734,7 +734,12 @@ one that copies a hidden contact or a contact of a hidden company. Files, Tasks,
 message attaches) the company or one of those contacts. Tasks and References
 also list a task whose own custom entity property (one a team or a person
 created, such as a `Contact` property) names the company or one of those
-contacts; Files and Calls do not read custom properties.
+contacts; Files and Calls do not read custom properties. Agents link a task
+through the built-in properties: SDK `tasks.create({ customer })` and
+`task.setCustomer(record)` write `Companies` and `Contacts` as the Customer /
+Contact pill does (a contact also sets its company, a lookup that found no
+record is refused, and `null` clears both), and SDK `properties.create`
+refuses the look-alike names the app only notes, whatever the type.
 Contacts beyond the Team
 tab's first page count, hidden contacts count only for team admins and owners,
 and an item matching several ways appears once. Files lists non-task documents

@@ -1,4 +1,6 @@
 import type { MacroClient } from '../../utils/client';
+import type { Company } from '../crm/company';
+import type { Contact } from '../crm/contact';
 import type { Initiative } from '../initiatives/initiative';
 import type { Project } from '../projects/project';
 import type { SearchOpts } from '../search/options';
@@ -16,6 +18,10 @@ import { type SimilarTask, Task, type TaskSummary } from './task';
  *
  * @agent
  * Never edit, merge or delete the tasks `findSimilar` matches unless the user asks.
+ * Link a task to a CRM company or contact with `create`'s `customer`, or
+ * `task.setCustomer` on an existing task: they set its built-in Companies and
+ * Contacts, and a contact also sets its company. Never create a property for
+ * it, and never stand in for it with an @mention.
  * When changing both of a task's dates, set the Due Date before the Start Date:
  * a start after the current due date is saved as that due date.
  * Give a day without a time as a `'YYYY-MM-DD'` string (`dueDate: '2026-12-05'`);
@@ -44,8 +50,8 @@ export class TaskNamespace {
   }
 
   /**
-   * Create a task, with its initiative, assignees, start and due dates in the
-   * same request. The task starts Not started.
+   * Create a task, with its initiative, assignees, start and due dates and
+   * CRM customer in the same request. The task starts Not started.
    *
    * @write
    */
@@ -84,6 +90,12 @@ export class TaskNamespace {
      * zone is unknown, it is UTC: say which zone you used.
      */
     withTimes?: boolean;
+    /**
+     * The CRM company or contact the task is for, listed on that record's
+     * Tasks tab; a contact also sets its company. Link a task to a CRM
+     * record this way, never through a property you create.
+     */
+    customer?: Company | Contact;
     /** Scopes the team task number; may be omitted when the creator belongs to exactly one team. */
     team?: Team;
     /** Defaults to team sharing, or private when the session cannot share. */
