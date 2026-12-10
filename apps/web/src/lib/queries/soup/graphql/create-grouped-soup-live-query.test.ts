@@ -60,6 +60,10 @@ function setup(filters: GraphqlEntityFilterAst = {}) {
         | 'normalized-cache-hit'
         | 'normalized-cache-patch'
     ): void;
+    publishMalformed(
+      data: Record<string, unknown>,
+      error?: CombinedError
+    ): void;
     fail(): void;
   };
   const executions: Execution[] = [];
@@ -69,8 +73,7 @@ function setup(filters: GraphqlEntityFilterAst = {}) {
       request: GraphQLRequest<GroupSoupQuery, GroupSoupQueryVariables>,
       context: Partial<OperationContext>
     ) {
-      const subject =
-        makeSubject<OperationResult<GroupSoupQuery, GroupSoupQueryVariables>>();
+      const subject = makeSubject<OperationResult>();
       const operation = makeOperation('query', request, {
         url: 'http://unused',
         requestPolicy: 'cache-first',
@@ -88,6 +91,14 @@ function setup(filters: GraphqlEntityFilterAst = {}) {
             extensions: {
               __macroNormalizedCache: { source, persistence },
             },
+          }),
+        publishMalformed: (data, error) =>
+          subject.next({
+            operation,
+            data,
+            error,
+            hasNext: false,
+            stale: false,
           }),
         fail: () =>
           subject.next({
@@ -645,5 +656,41 @@ describe('grouped Soup live ownership', () => {
     await old.promise;
     expect(ids(state.query.data())?.flatMap((bin) => bin.ids)).toEqual(['a']);
     expect(state.query.paging.hasNextPage('todo')).toBe(true);
+  });
+
+  it('surfaces a continuation error without throwing when a continuation lacks groupSoup, and recovers on retry', async () => {
+    const state = setup();
+    state.executions[0].publish(page([groupedDocument('a')]));
+
+    const first = state.query.paging.fetchNextPage('todo');
+    expect(() =>
+      state.executions[1].publishMalformed({ user: { id: 'viewer' } })
+    ).not.toThrow();
+    await first;
+    expect(ids(state.query.data())?.[0].ids).toEqual(['a']);
+    expect(state.query.paging.error('todo')).toBeInstanceOf(CombinedError);
+    expect(state.query.paging.hasNextPage('todo')).toBe(true);
+
+    const retryFirst = state.query.paging.fetchNextPage('todo');
+    state.executions[2].publish(page([groupedDocument('b')], 'third'));
+    await retryFirst;
+    expect(ids(state.query.data())?.[0].ids).toEqual(['a', 'b']);
+    expect(state.query.paging.error('todo')).toBeNull();
+
+    const second = state.query.paging.fetchNextPage('todo');
+    expect(() =>
+      state.executions[3].publishMalformed({ user: { id: 'viewer' } })
+    ).not.toThrow();
+    await second;
+    expect(ids(state.query.data())?.[0].ids).toEqual(['a', 'b']);
+    expect(state.query.paging.error('todo')).toBeInstanceOf(CombinedError);
+
+    const retrySecond = state.query.paging.fetchNextPage('todo');
+    state.executions[4].publish(page([groupedDocument('b')], 'third'));
+    (await state.execution(5)).publish(page([groupedDocument('c')], null));
+    await retrySecond;
+    expect(ids(state.query.data())?.[0].ids).toEqual(['a', 'b', 'c']);
+    expect(state.query.paging.error('todo')).toBeNull();
+    expect(state.query.paging.hasNextPage('todo')).toBe(false);
   });
 });

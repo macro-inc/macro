@@ -8,6 +8,10 @@ import type {
   GroupSoupQueryVariables,
 } from '../../../service-clients/service-storage/graphql/generated/graphql';
 
+import {
+  groupedSoupBins,
+  hasGroupedSoupBins,
+} from './grouped-local-projection';
 import { soupItemKey } from './reconciliation';
 
 type Evidence = {
@@ -59,6 +63,7 @@ export function createGroupedPageEvidence(scope: Accessor<string>) {
         disposed ||
         requestScope !== scope() ||
         !result.data ||
+        !hasGroupedSoupBins(result.data) ||
         result.hasNext ||
         result.error
       )
@@ -109,7 +114,7 @@ export function createGroupedPageEvidence(scope: Accessor<string>) {
         [...pages().values()]
           .filter((page) => page.scope === scope() && !page.network)
           .flatMap((page) =>
-            page.data.user.groupSoup.bins.flatMap((bin) =>
+            groupedSoupBins(page.data).flatMap((bin) =>
               bin.items.map(soupItemKey)
             )
           )

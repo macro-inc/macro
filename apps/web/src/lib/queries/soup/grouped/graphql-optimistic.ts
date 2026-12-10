@@ -161,7 +161,9 @@ async function readGroupPage(
   });
   if (result.kind === 'miss') return null;
   const data = result.data as GroupSoupMembershipQuery;
-  return { input, bins: data.user.groupSoup.bins };
+  const bins = data?.user?.groupSoup?.bins;
+  if (!Array.isArray(bins)) return null;
+  return { input, bins };
 }
 
 /** Creates relation recipes from active grouped pages, never a cache-wide inspection. */

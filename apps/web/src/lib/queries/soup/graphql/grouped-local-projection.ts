@@ -13,6 +13,19 @@ import { soupItemKey } from './reconciliation';
 export type GroupedSoupBin =
   GroupSoupQuery['user']['groupSoup']['bins'][number];
 
+export function hasGroupedSoupBins(
+  page: GroupSoupQuery | null | undefined
+): boolean {
+  return Array.isArray(page?.user?.groupSoup?.bins);
+}
+
+export function groupedSoupBins(
+  page: GroupSoupQuery | null | undefined
+): readonly GroupedSoupBin[] {
+  const bins = page?.user?.groupSoup?.bins;
+  return Array.isArray(bins) ? bins : [];
+}
+
 /** Only complete selected grouping evidence can replace server membership. */
 export function localSoupGroupKeys(
   item: SoupItemFieldsFragment,
@@ -140,7 +153,7 @@ export function mergeGroupedSoupBins(
     { metadata: GroupedSoupBin; items: Map<string, SoupItemFieldsFragment> }
   >();
   for (const page of pages) {
-    for (const bin of page.user.groupSoup.bins) {
+    for (const bin of groupedSoupBins(page)) {
       let merged = bins.get(bin.key);
       if (!merged) {
         merged = { metadata: bin, items: new Map() };

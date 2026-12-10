@@ -3,7 +3,7 @@ import { whileReading } from '@app/lib/urql-solid/paged-network-revalidation';
 import { TRACE_PARENT_CONTEXT_KEY } from '@app/lib/urql-solid/trace-parent-exchange';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { Telemetry, type TraceContext } from '@macro-inc/observability';
-import type { OperationResult } from '@urql/core';
+import { CombinedError, type OperationResult } from '@urql/core';
 import {
   type Accessor,
   batch,
@@ -34,6 +34,8 @@ import { registerGraphqlSoupRevalidations } from './active-queries';
 import { createPredicateQuery } from './create-predicate-query';
 import { soupExternalWriteTypes } from './external-write-scope';
 import {
+  groupedSoupBins,
+  hasGroupedSoupBins,
   mergeGroupedSoupBins,
   projectLocalGroupedSoup,
 } from './grouped-local-projection';
@@ -107,7 +109,12 @@ export function createGroupedSoupLiveQuery(
         result: OperationResult<GroupSoupQuery, GroupSoupQueryVariables>
       ) => {
         if (scope() !== requestScope) return;
-        if (result.data && !result.error && !result.hasNext) {
+        if (
+          result.data &&
+          hasGroupedSoupBins(result.data) &&
+          !result.error &&
+          !result.hasNext
+        ) {
           const resultScope = JSON.stringify([
             requestScope,
             result.data.user.id,
@@ -126,10 +133,17 @@ export function createGroupedSoupLiveQuery(
         }
         initialEvidence.accept(result, 0, requestScope);
       },
-      select: (data: GroupSoupQuery) => ({
-        inputKey: JSON.stringify(queryInput),
-        data,
-      }),
+      select: (data: GroupSoupQuery) => {
+        if (!hasGroupedSoupBins(data)) {
+          throw new CombinedError({
+            graphQLErrors: ['Grouped Soup response is missing groupSoup.bins'],
+          });
+        }
+        return {
+          inputKey: JSON.stringify(queryInput),
+          data,
+        };
+      },
     };
     return queryOptions.enabled && queryInput
       ? { ...common, variables: { input: queryInput }, enabled: true }
@@ -137,12 +151,14 @@ export function createGroupedSoupLiveQuery(
   });
   const currentInitial = () => {
     const initial = query.data;
-    return initial?.inputKey === JSON.stringify(input())
-      ? initial?.data
+    if (!initial) return undefined;
+    return initial.inputKey === JSON.stringify(input()) &&
+      hasGroupedSoupBins(initial.data)
+      ? initial.data
       : undefined;
   };
   const continuationScope = () =>
-    JSON.stringify([scope(), currentInitial()?.user.id]);
+    JSON.stringify([scope(), currentInitial()?.user?.id]);
 
   const createContinuation = (
     key: string,
@@ -198,12 +214,32 @@ export function createGroupedSoupLiveQuery(
             ? 'network-only'
             : 'cache-first',
         keepPreviousData: false,
-        getNextPageParam: (page) =>
-          page.user.groupSoup.bins.find((bin) => bin.key === key)?.nextCursor ??
-          undefined,
+        getNextPageParam: (page, allPages) => {
+          if (!allPages.every(hasGroupedSoupBins)) {
+            throw new CombinedError({
+              graphQLErrors: [
+                'Grouped Soup continuation response is missing groupSoup.bins',
+              ],
+            });
+          }
+          return (
+            groupedSoupBins(page).find((bin) => bin.key === key)?.nextCursor ??
+            undefined
+          );
+        },
         onResult: (result, page) =>
           evidence.accept(result, page.pageIndex, requestScope),
-        select: ({ pages, pageParams }) => ({ pages: () => pages, pageParams }),
+        select: ({ pages, pageParams }) => {
+          const validPages = pages.filter(hasGroupedSoupBins);
+          if (pages.length > 0 && validPages.length === 0) {
+            throw new CombinedError({
+              graphQLErrors: [
+                'Grouped Soup continuation response is missing groupSoup.bins',
+              ],
+            });
+          }
+          return { pages: () => validPages, pageParams };
+        },
       }));
       onCleanup(
         registerGraphqlSoupRevalidations(
@@ -337,7 +373,7 @@ export function createGroupedSoupLiveQuery(
     setRefreshErrors(new Map());
     for (const [key, previous] of continuations()) {
       cancelRefresh(key);
-      const cursor = data.user.groupSoup.bins.find(
+      const cursor = groupedSoupBins(data).find(
         (bin) => bin.key === key
       )?.nextCursor;
       if (!cursor) {
@@ -361,7 +397,7 @@ export function createGroupedSoupLiveQuery(
   createComputed(on(continuationScope, () => resetContinuations()));
   createComputed(
     on(
-      () => currentInitial()?.user.groupSoup.bins.map((bin) => bin.key) ?? [],
+      () => groupedSoupBins(currentInitial()).map((bin) => bin.key),
       (keys) => {
         const active = new Set(keys);
         const remaining = new Map(continuations());
@@ -389,7 +425,9 @@ export function createGroupedSoupLiveQuery(
         (continuation) => continuation.query.data?.pages() ?? []
       ),
     ]
-      .filter((page) => page.user.id === initial.user.id)
+      .filter(
+        (page) => hasGroupedSoupBins(page) && page.user.id === initial.user.id
+      )
       .map(serverSnapshot);
     return shareServerRows(pages, previous);
   });
@@ -398,7 +436,7 @@ export function createGroupedSoupLiveQuery(
     if (
       !initial ||
       !currentInitial() ||
-      initial[0].user.id !== currentInitial()?.user.id
+      initial[0]?.user?.id !== currentInitial()?.user?.id
     )
       return undefined;
     const pages = [...initial];
@@ -414,7 +452,10 @@ export function createGroupedSoupLiveQuery(
     }
     return {
       bins: mergeGroupedSoupBins(
-        pages.filter((page) => page.user.id === initial[0].user.id)
+        pages.filter(
+          (page) =>
+            hasGroupedSoupBins(page) && page.user.id === initial[0].user.id
+        )
       ),
       untrustedKeys,
     };
@@ -461,7 +502,7 @@ export function createGroupedSoupLiveQuery(
     try {
       const currentItems = new Map<string, SoupItemFieldsFragment>();
       for (const page of serverPages())
-        for (const bin of page.user.groupSoup.bins)
+        for (const bin of groupedSoupBins(page))
           for (const item of bin.items)
             currentItems.set(soupItemKey(item), item);
       const result = projectLocalGroupedSoup(
@@ -506,8 +547,14 @@ export function createGroupedSoupLiveQuery(
       const current = continuations().get(key);
       if (current) {
         if (current.query.isFetching) return;
-        if (!current.query.data) await current.query.refetch();
-        else await current.query.fetchNextPage();
+        if (
+          !current.query.data ||
+          (current.query.error && !current.query.isFetchNextPageError)
+        ) {
+          await current.query.refetch({ requestPolicy: 'network-only' });
+        } else {
+          await current.query.fetchNextPage();
+        }
         return;
       }
       const cursor = bins().find((bin) => bin.key === key)?.nextCursor;
@@ -547,7 +594,10 @@ export function createGroupedSoupLiveQuery(
     data: createMemo((previous: GroupSoupQuery | undefined) => {
       const initial = currentInitial();
       if (!initial) {
-        const data = query.data && serverSnapshot(query.data.data);
+        const retained = query.data?.data;
+        const data = hasGroupedSoupBins(retained)
+          ? serverSnapshot(retained)
+          : undefined;
         return data && shareServerRows(data, previous);
       }
       return {

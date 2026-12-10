@@ -40,6 +40,10 @@ vi.mock('../grouped/api', () => ({
 import { authKeys } from '@queries/auth/keys';
 import { queryClient } from '@queries/client';
 import type { GroupedSoupInitialInput } from '@service-storage/graphql/generated/graphql';
+import {
+  LiveQuery,
+  withLiveQueryData,
+} from '../../../graphql-cache/exchange/live-query';
 import { createGraphqlGroupedSoupItemsQuery } from './grouped-items';
 
 beforeEach(() => {
@@ -51,7 +55,9 @@ beforeEach(() => {
 });
 
 function fixture() {
-  const executions: Array<(result: Partial<OperationResult>) => void> = [];
+  const executions: Array<
+    (result: Partial<OperationResult> & { liveData?: unknown }) => void
+  > = [];
   mocks.client.mockReturnValue({
     executeQuery(request: GraphQLRequest, context: Partial<OperationContext>) {
       const subject = makeSubject<OperationResult>();
@@ -60,9 +66,17 @@ function fixture() {
         requestPolicy: 'cache-and-network',
         ...context,
       });
-      executions.push((result) =>
-        subject.next({ operation, stale: false, hasNext: false, ...result })
-      );
+      executions.push(({ liveData, ...result }) => {
+        const next: OperationResult = {
+          operation,
+          stale: false,
+          hasNext: false,
+          ...result,
+        };
+        subject.next(
+          liveData !== undefined ? withLiveQueryData(next, liveData) : next
+        );
+      });
       return subject.source;
     },
   } as unknown as Client);
@@ -79,15 +93,19 @@ function fixture() {
       keepPreviousData: true,
     })),
   }));
-  const publish = (result: Partial<OperationResult>) =>
+  const publish = (result: Partial<OperationResult> & { liveData?: unknown }) =>
     executions[executions.length - 1](result);
   return {
     ...root,
     setInput,
+    publish,
+    publishLive(view: LiveQuery, error?: CombinedError) {
+      publish({ data: view.snapshot, error, liveData: view.data });
+    },
     fail: (error: CombinedError) => publish({ error }),
-    cache(empty = false, error?: CombinedError) {
+    cache(empty = false, error?: CombinedError, stale = true) {
       publish({
-        stale: true,
+        stale,
         error,
         data: {
           user: {
@@ -189,6 +207,83 @@ describe('grouped Soup transport failures', () => {
       await vi.waitFor(() => f.cache());
       f.fail(error);
       expect(f.query.error()).toBe(error);
+    } finally {
+      f.dispose();
+    }
+  });
+
+  it.each([
+    {
+      label: 'partial viewer payload with GraphQL error',
+      data: { user: { id: 'viewer' } },
+      error: new CombinedError({ graphQLErrors: ['Resolver failed'] }),
+    },
+    {
+      label: 'viewer payload without groupSoup or error',
+      data: { user: { id: 'viewer' } },
+      error: undefined,
+    },
+    {
+      label: 'viewer payload with null groupSoup',
+      data: { user: { id: 'viewer', groupSoup: null } },
+      error: undefined,
+    },
+  ])(
+    'surfaces a list error instead of throwing for $label, and recovers on refresh',
+    async ({ data, error }) => {
+      const f = fixture();
+      try {
+        await vi.waitFor(() =>
+          expect(() => f.publish({ data, error })).not.toThrow()
+        );
+        expect(f.query.data()).toBeUndefined();
+        expect(f.query.hasPageData()).toBe(false);
+        expect(f.query.error()).toBeInstanceOf(CombinedError);
+
+        const refresh = f.query.refresh();
+        f.cache(false, undefined, false);
+        await refresh;
+        expect(f.query.error()).toBeUndefined();
+        expect(f.query.hasPageData()).toBe(true);
+        expect(f.query.data()?.entities).toHaveLength(1);
+      } finally {
+        f.dispose();
+      }
+    }
+  );
+
+  it('surfaces a list error instead of throwing when a live-query update strips groupSoup', async () => {
+    const f = fixture();
+    try {
+      const view = new LiveQuery({
+        user: {
+          id: 'viewer',
+          groupSoup: {
+            bins: [
+              {
+                key: 'high',
+                totalCount: 1,
+                nextCursor: null,
+                items: [
+                  {
+                    __typename: 'GraphqlSoupDocument',
+                    id: 'task',
+                    type: 'document',
+                  },
+                ],
+              },
+            ],
+          },
+        },
+      });
+      await vi.waitFor(() => f.publishLive(view));
+      expect(f.query.data()?.entities).toHaveLength(1);
+      expect(f.query.hasPageData()).toBe(true);
+
+      expect(() => view.replace({ user: { id: 'viewer' } })).not.toThrow();
+      expect(f.query.data()).toBeUndefined();
+      expect(f.query.hasPageData()).toBe(false);
+      expect(f.query.error()).toBeInstanceOf(CombinedError);
     } finally {
       f.dispose();
     }

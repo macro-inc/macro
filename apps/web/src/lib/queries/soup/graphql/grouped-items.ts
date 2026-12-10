@@ -26,6 +26,7 @@ import { registerGraphqlSoupRevalidations } from './active-queries';
 import { createGroupedSoupLiveQuery } from './create-grouped-soup-live-query';
 import { createGraphqlSoupDoneProjection } from './done-projection';
 import { soupEntityKey } from './entity-input';
+import { hasGroupedSoupBins } from './grouped-local-projection';
 import { createGraphqlGroupedSoupProjection } from './grouped-projection';
 import type { GraphqlSoupItemsQuery } from './items';
 import {
@@ -96,7 +97,7 @@ export function createGraphqlGroupedSoupItemsQuery(
   // Missing data during a refetch does not itself switch identities. A new
   // viewer's first response still invalidates every old restoration snapshot.
   const viewerId = createMemo<string | undefined>(
-    (previous) => query.data?.data.user.id ?? previous,
+    (previous) => query.data?.data?.user?.id ?? previous,
     undefined
   );
 
@@ -115,7 +116,7 @@ export function createGraphqlGroupedSoupItemsQuery(
   );
 
   const hasPageData = () =>
-    query.data?.inputKey === inputKey() && query.data?.data !== undefined;
+    query.data?.inputKey === inputKey() && hasGroupedSoupBins(query.data?.data);
   const error = (): CombinedError | undefined => {
     const error = query.error;
     // A failed refresh must not hide usable current-query data, including an

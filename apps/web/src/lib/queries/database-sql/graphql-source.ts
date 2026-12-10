@@ -681,11 +681,14 @@ function groupBins(
         signal
       )
     )
-    .andThen((data) =>
-      Result.combine(
-        data.user.groupSoup.bins.map(({ key, totalCount }) =>
+    .andThen((data) => {
+      const bins = data.user?.groupSoup?.bins;
+      if (!Array.isArray(bins))
+        return err(fetchFailure('the grouped Soup query returned no bins'));
+      return Result.combine(
+        bins.map(({ key, totalCount }) =>
           binKey(key).map((cell) => ({ key: cell, count: totalCount }))
         )
-      )
-    );
+      );
+    });
 }

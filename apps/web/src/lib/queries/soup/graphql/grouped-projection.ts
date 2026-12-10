@@ -7,6 +7,10 @@ import { createKeyedProjection } from '../create-keyed-projection';
 import { makeGroupComparator, resolveGroupMetaForKey } from '../grouped/api';
 import type { GroupByField, GroupMeta } from '../grouped/types';
 import type { SoupItemsData } from '../items';
+import {
+  groupedSoupBins,
+  hasGroupedSoupBins,
+} from './grouped-local-projection';
 import { plainSoupRecord } from './plain-record';
 import { soupItemKey } from './reconciliation';
 import {
@@ -26,7 +30,7 @@ export function createGraphqlGroupedSoupProjection(
   groupBy: Accessor<GroupByField | undefined>,
   options: Accessor<{ showSupportedForeignEntities?: boolean }>
 ): Accessor<SoupItemsData | undefined> {
-  const bins = createMemo(() => source()?.user.groupSoup.bins ?? []);
+  const bins = createMemo(() => groupedSoupBins(source()));
   const records = createMemo(
     () => {
       const unique = new Map<string, GraphqlSoupItem>();
@@ -110,7 +114,7 @@ export function createGraphqlGroupedSoupProjection(
     { equals: arrayEquals }
   );
   // Each result is a new snapshot: depend on whether there is one, not on it.
-  const hasSource = createMemo(() => source() !== undefined);
+  const hasSource = createMemo(() => hasGroupedSoupBins(source()));
   return createMemo(() =>
     hasSource()
       ? {
