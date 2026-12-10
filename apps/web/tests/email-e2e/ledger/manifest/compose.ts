@@ -864,8 +864,8 @@ export const compose = {
       id: 'AC-076',
       surface: 'SC-04',
       fn: ['F-099'],
-      action: 'show / hide the Cc: and Bcc: rows',
-      trigger: 'caret button Show Cc/Bcc / Hide Cc/Bcc',
+      action: 'show / hide the Cc: and Bcc: rows, focusing Cc: when shown',
+      trigger: 'caret button aria "Cc/Bcc"',
       source: ['src/features/email-compose/views/reply-envelope.tsx'],
     },
     {

@@ -66,29 +66,28 @@ for (const provider of ['GMAIL', 'OUTLOOK'] as const) {
     });
 
     // When this fails, the caret beside To: on a phone no longer shows (or
-    // hides) the Cc: and Bcc: rows, or an address typed in the row it showed
-    // is not copied on the reply the provider sends.
+    // hides) the Cc: and Bcc: rows or puts the cursor in Cc:, or an address
+    // typed in the row it showed is not copied on the reply the provider sends.
     test('the caret shows and hides Cc and Bcc, and an address in the shown Cc is copied', async ({
       page,
       mailbox,
     }) => {
       const subject = 'Phone copy';
       const { composer, editor } = await phoneReply(page, mailbox, subject);
-      // The caret has a tooltip but no name: it is the To: row's button that
-      // expands.
-      const caret = composer
-        .getByText('To:', { exact: true })
-        .locator('xpath=..')
-        .locator('button[aria-expanded]');
+      const caret = composer.getByRole('button', {
+        name: 'Cc/Bcc',
+        exact: true,
+      });
       const cc = composer.getByText('Cc:', { exact: true });
       const bcc = composer.getByText('Bcc:', { exact: true });
+      const field = cc.locator('xpath=..').getByRole('combobox');
       await expect(caret).toHaveAttribute('aria-expanded', 'false');
       await expect(cc).toBeHidden();
 
       await caret.tap();
       did('AC-076');
       await expect(caret).toHaveAttribute('aria-expanded', 'true');
-      await expect(cc).toBeVisible();
+      await expect(field).toBeFocused({ timeout: 5_000 });
       await expect(bcc).toBeVisible();
       await caret.tap();
       did('AC-076');
@@ -96,9 +95,8 @@ for (const provider of ['GMAIL', 'OUTLOOK'] as const) {
       await expect(bcc).toBeHidden();
 
       await caret.tap();
-      const field = cc.locator('xpath=..').getByRole('combobox');
-      await field.tap();
-      await field.fill(YARA);
+      await expect(field).toBeFocused({ timeout: 5_000 });
+      await page.keyboard.type(YARA);
       await page.keyboard.press('Enter');
       await write(editor, 'Copying Yara.');
       await composer.getByRole('button', { name: 'Send email' }).tap();

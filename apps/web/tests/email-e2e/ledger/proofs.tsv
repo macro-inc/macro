@@ -71,7 +71,7 @@ AC-072	a file added while offline is attached anyway after the You're offline no
 AC-073	clicking a reply's one-line recipient summary does not open its recipient fields
 AC-074	the Cc button of a reply's open recipient fields does not show the Cc field
 AC-075	the Bcc button of a reply's open recipient fields does not show the Bcc field
-AC-076	on a phone, the caret beside a reply's To does not show or hide Cc and Bcc
+AC-076	on a phone, the caret beside a reply's To does not show or hide Cc and Bcc, or does not put the cursor in Cc
 AC-077	The reply envelope's recipient fields in reply-envelope.tsx drop every selection change instead of calling setRecipients, so a reply's To, Cc and Bcc cannot be changed.
 AC-078	a recipient chip dragged between the rows of a reply does not move
 AC-079	an inbox picked in a reply's From menu does not become the sender

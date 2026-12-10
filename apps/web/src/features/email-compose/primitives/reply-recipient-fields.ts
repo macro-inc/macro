@@ -1,3 +1,4 @@
+import { triggerFocusInput } from '@core/directive/focusInput';
 import { makeEventListener } from '@solid-primitives/event-listener';
 import { type Accessor, createSignal, onMount } from 'solid-js';
 import type { EmailRecipient, RecipientFieldId } from '../core/email-recipient';
@@ -90,6 +91,11 @@ export function createReplyRecipientFields(options: {
     const next = !mobileDrawerCcBccOpen();
     setShowCc(next);
     setShowBcc(next);
+    if (next)
+      triggerFocusInput(() => {
+        const cc = ccRef();
+        return cc?.isConnected ? cc : undefined;
+      });
   };
 
   return {

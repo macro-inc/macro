@@ -84,6 +84,33 @@ describe('reply recipient fields', () => {
     replyAll.fields.setRecipients('cc', []);
     expect(replyAll.fields.isCcVisible()).toBe(false);
   });
+
+  it("puts the cursor in Cc when the phone's arrow opens Cc and Bcc", async () => {
+    const state = setup({ to: [alice], cc: [], bcc: [] });
+    // jsdom lays nothing out.
+    const field = () => {
+      const input = document.createElement('input');
+      input.getBoundingClientRect = () => new DOMRect(0, 0, 200, 24);
+      return input;
+    };
+    // The Cc row an earlier tap closed left its field behind.
+    state.fields.setCcRef(field());
+    const arrow = document.createElement('button');
+    state.container.append(arrow);
+    arrow.focus();
+    state.fields.toggleMobileDrawerCcBcc();
+    expect(state.fields.isCcVisible()).toBe(true);
+    expect(state.fields.isBccVisible()).toBe(true);
+    // The view mounts the rows it shows.
+    const cc = field();
+    state.fields.setCcRef(cc);
+    state.container.append(cc);
+    await vi.waitFor(() => expect(document.activeElement).toBe(cc));
+
+    state.fields.toggleMobileDrawerCcBcc();
+    expect(state.fields.isCcVisible()).toBe(false);
+    expect(document.activeElement).toBe(cc);
+  });
 });
 
 describe('mention recipients', () => {

@@ -309,6 +309,7 @@ export function ReplyEnvelope(props: ReplyEnvelopeProps) {
               size="icon-sm"
               class="shrink-0 bg-transparent text-ink-placeholder"
               tooltip={mobileDrawerCcBccOpen() ? 'Hide Cc/Bcc' : 'Show Cc/Bcc'}
+              aria-label="Cc/Bcc"
               aria-expanded={mobileDrawerCcBccOpen()}
               onClick={toggleMobileDrawerCcBcc}
             >
