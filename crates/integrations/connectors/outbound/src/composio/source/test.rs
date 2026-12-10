@@ -91,6 +91,7 @@ impl ComposioVendor for FakeComposio {
             .map(|toolkit| AuthConfig {
                 id: ComposioId::parse(&format!("ac_{toolkit}")).unwrap(),
                 toolkit: ComposioId::parse(toolkit).unwrap(),
+                logo: None,
             })
             .collect())
     }

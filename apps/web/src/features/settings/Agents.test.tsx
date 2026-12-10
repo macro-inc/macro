@@ -290,6 +290,7 @@ const connectorMocks = vi.hoisted(() => ({
       description: 'Issue tracking',
       iconUrl: null,
       categories: [],
+      products: [],
     },
     {
       key: 'app/notion',
@@ -298,6 +299,7 @@ const connectorMocks = vi.hoisted(() => ({
       description: 'Docs and wikis',
       iconUrl: null,
       categories: [],
+      products: [],
     },
   ],
 }));

@@ -16,6 +16,7 @@ const entry = (slug: string, name = slug) => ({
   name,
   iconUrl: `https://example.com/${slug}.png`,
   categories: [],
+  products: [],
 });
 
 afterEach(() => vi.clearAllMocks());

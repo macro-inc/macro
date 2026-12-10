@@ -59,6 +59,7 @@ const CATALOG_PAGE = {
       description: null,
       iconUrl: null,
       categories: [],
+      products: [],
       surfaces: { mcp: true, api: true },
       availability: 'available',
       source: 'nango',

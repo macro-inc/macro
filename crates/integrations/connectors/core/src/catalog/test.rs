@@ -86,3 +86,60 @@ fn an_apps_display_name_is_its_canonical_slug_in_words() {
     assert_eq!(name("google_sheets"), "Google Sheets");
     assert_eq!(name("slack_v2"), "Slack");
 }
+
+#[test]
+fn a_products_name_is_its_server_name_in_words() {
+    assert_eq!(product_name("drive"), "Drive");
+    assert_eq!(product_name("entra-id"), "Entra ID");
+    assert_eq!(product_name("onedrive"), "Onedrive");
+}
+
+#[test]
+fn search_finds_an_app_by_its_products_and_their_shorthands() {
+    let google = ConnectorId::parse("google").unwrap();
+    let products = ["Drive".to_owned(), "Docs".to_owned(), "Sheets".to_owned()];
+    let finds = |query: &str| search_matches(&google, "Google", &products, query);
+
+    for query in [
+        "drive",
+        "Drive",
+        "google drive",
+        "gdrive",
+        "docs",
+        "sheets",
+        "GOOGLE SHEETS",
+        "goo",
+        "",
+    ] {
+        assert!(finds(query), "{query:?} should find Google");
+    }
+    for query in ["slides", "notion", "msdrive"] {
+        assert!(!finds(query), "{query:?} should not find Google");
+    }
+
+    let microsoft = ConnectorId::parse("microsoft").unwrap();
+    let products = [
+        "Onedrive".to_owned(),
+        "Excel".to_owned(),
+        "Entra ID".to_owned(),
+    ];
+    let finds = |query: &str| search_matches(&microsoft, "Microsoft", &products, query);
+    for query in [
+        "onedrive",
+        "one drive",
+        "microsoft excel",
+        "excel",
+        "entra id",
+    ] {
+        assert!(finds(query), "{query:?} should find Microsoft");
+    }
+}
+
+#[test]
+fn search_finds_an_app_by_an_alias_slug() {
+    let slack = ConnectorId::parse("slack").unwrap();
+
+    assert!(search_matches(&slack, "Slack", &[], "slack_v2"));
+    assert!(search_matches(&slack, "Slack", &[], "Sla"));
+    assert!(!search_matches(&slack, "Slack", &[], "drive"));
+}

@@ -203,6 +203,17 @@ pub(crate) trait AppsAbove: Send + Sync {
     async fn apps_if_read(&self) -> HashSet<ConnectorId> {
         self.apps().await
     }
+
+    /// Every app the source serves now, each with the vendor logo the
+    /// source lists for it, if any: the catalog's icon for an app Macro
+    /// ships none for.
+    async fn apps_with_logos(&self) -> HashMap<ConnectorId, Option<String>> {
+        self.apps()
+            .await
+            .into_iter()
+            .map(|app| (app, None))
+            .collect()
+    }
 }
 
 /// A fixed set, for tests.

@@ -460,6 +460,10 @@ pub struct CatalogAppResponse {
     pub icon_url: Option<String>,
     /// The directory's categories for it.
     pub categories: Vec<String>,
+    /// The products a grant through it reaches, by display name, when it
+    /// is several: the connector's Google is Drive, Docs and Sheets. Empty
+    /// for an app that is one product.
+    pub products: Vec<String>,
     /// What connecting it provides, where its source says: set for the
     /// connector service's providers, absent for the other directories and
     /// Macro's own apps.
@@ -512,6 +516,7 @@ impl From<CatalogApp> for CatalogAppResponse {
             description: app.description,
             icon_url: app.icon_url,
             categories: app.categories,
+            products: app.products,
             surfaces: app.surfaces.map(|surfaces| CatalogSurfacesResponse {
                 mcp: surfaces.mcp(),
                 api: surfaces.api(),

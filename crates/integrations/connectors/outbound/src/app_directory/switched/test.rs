@@ -49,6 +49,7 @@ impl OneApp {
             description: None,
             icon_url: None,
             categories: Vec::new(),
+            products: Vec::new(),
             surfaces: None,
             availability: self.availability,
             provider: connectors_core::models::Provider::Pipedream,

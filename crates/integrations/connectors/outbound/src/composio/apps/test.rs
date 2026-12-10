@@ -20,6 +20,7 @@ fn config(id: &str, toolkit: &str) -> AuthConfig {
     AuthConfig {
         id: ComposioId::parse(id).unwrap(),
         toolkit: ComposioId::parse(toolkit).unwrap(),
+        logo: None,
     }
 }
 
@@ -118,6 +119,7 @@ impl ConnectorAppCatalog for Connector {
                 name: slug.to_owned(),
                 description: None,
                 icon_url: None,
+                products: Vec::new(),
                 surfaces: Surfaces::new(true, true),
             })
             .collect())

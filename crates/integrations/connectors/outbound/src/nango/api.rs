@@ -193,6 +193,9 @@ impl NangoClient {
                     Ok(key) => Some(Integration {
                         key,
                         provider: integration.provider,
+                        logo: integration.logo.filter(|logo| {
+                            Url::parse(logo).is_ok_and(|url| url.scheme() == "https")
+                        }),
                     }),
                     Err(_) => {
                         tracing::warn!("skipping a Nango integration with a malformed key");
@@ -705,6 +708,8 @@ struct Data<T> {
 struct IntegrationWire {
     unique_key: String,
     provider: String,
+    #[serde(default)]
+    logo: Option<String>,
 }
 
 #[derive(Deserialize)]

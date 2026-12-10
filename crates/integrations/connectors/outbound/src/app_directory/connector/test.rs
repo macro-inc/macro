@@ -38,6 +38,7 @@ fn entry(slug: &str, name: &str, icon: Option<&str>) -> ConnectorCatalogApp {
         name: name.to_owned(),
         description: None,
         icon_url: icon.map(str::to_owned),
+        products: Vec::new(),
         surfaces: Surfaces::new(true, false),
     }
 }
@@ -245,6 +246,7 @@ impl AppDirectory for Named {
                 description: None,
                 icon_url: None,
                 categories: Vec::new(),
+                products: Vec::new(),
                 surfaces: None,
                 availability: connectors_core::discovery::Availability::Available,
                 provider: connectors_core::models::Provider::Pipedream,
@@ -406,4 +408,75 @@ async fn entries_carry_the_providers_surfaces_and_github_none() {
     assert_eq!(surfaces("notion-mcp"), Some((true, false)));
     assert_eq!(surfaces("notion-api"), Some((false, true)));
     assert_eq!(surfaces("github"), None);
+}
+
+/// A hosted source serving `apps`, each with its logo.
+struct LogoSource(Vec<(&'static str, Option<&'static str>)>);
+
+#[async_trait::async_trait]
+impl AppsAbove for LogoSource {
+    async fn apps(&self) -> std::collections::HashSet<ConnectorId> {
+        self.0.iter().map(|(slug, _)| app(slug)).collect()
+    }
+
+    async fn apps_with_logos(&self) -> HashMap<ConnectorId, Option<String>> {
+        self.0
+            .iter()
+            .map(|(slug, logo)| (app(slug), logo.map(str::to_owned)))
+            .collect()
+    }
+}
+
+#[tokio::test]
+async fn a_hosted_app_without_a_shipped_icon_shows_the_sources_logo() {
+    let directory = connector_directory(Vec::new()).with_hosted(
+        Provider::Composio,
+        Arc::new(LogoSource(vec![
+            ("slackbot", Some("https://logos.example/slackbot")),
+            ("sentry", Some("https://logos.example/sentry")),
+        ])),
+    );
+
+    let page = directory.search(&user(), None, None, 50).await.unwrap();
+    let icon = |slug: &str| {
+        page.apps
+            .iter()
+            .find(|listed| listed.id.as_str() == slug)
+            .and_then(|listed| listed.icon_url.clone())
+    };
+
+    assert_eq!(
+        icon("slackbot").as_deref(),
+        Some("https://logos.example/slackbot")
+    );
+    // Macro's shipped icon wins where there is one.
+    assert_eq!(
+        icon("sentry").as_deref(),
+        Some("https://sentry.example/icon.png")
+    );
+}
+
+#[tokio::test]
+async fn a_providers_products_are_listed_and_searchable() {
+    let google = ConnectorCatalogApp {
+        products: vec!["Drive".to_owned(), "Docs".to_owned(), "Sheets".to_owned()],
+        ..entry("google", "Google", None)
+    };
+    let directory = connector_directory(vec![google, entry("notion", "Notion", None)]);
+
+    let page = directory.search(&user(), None, None, 50).await.unwrap();
+    let listed = page
+        .apps
+        .iter()
+        .find(|listed| listed.id.as_str() == "google")
+        .unwrap();
+    assert_eq!(listed.products, ["Drive", "Docs", "Sheets"]);
+
+    for query in ["drive", "google drive", "gdrive", "docs", "sheets"] {
+        let page = directory
+            .search(&user(), Some(query), None, 50)
+            .await
+            .unwrap();
+        assert_eq!(ids(&page), ["google"], "searching {query:?}");
+    }
 }

@@ -1,5 +1,6 @@
 import { SearchBar } from '@app/components/view-shell';
 import { toast } from '@core/component/Toast/Toast';
+import { catalogProductsLine } from '@core/connectors/catalog-products';
 import { connectFailureMessage } from '@core/connectors/connect-failure';
 import {
   clearPendingConnectApp,
@@ -37,7 +38,7 @@ import { SettingsRowsSkeleton } from '../components/settings-skeletons';
 import { SettingsPage } from '../primitives';
 import { AddCustomMcpDialog } from './add-custom-mcp-dialog';
 import { AiProviderPage } from './ai-provider';
-import { CatalogRows, catalogCategories } from './catalog-rows';
+import { CatalogRows } from './catalog-rows';
 import {
   aiAppItems,
   type IntegrationItemHosts,
@@ -52,7 +53,7 @@ import {
   IntegrationsTable,
   matchesIntegration,
 } from './integrations-list';
-import { LeftoverRow, leftoverCategories } from './leftover-row';
+import { LeftoverRow } from './leftover-row';
 import {
   type ConnectionsModel,
   CURATED_AI,
@@ -238,13 +239,13 @@ function ConnectionsContent(props: IntegrationsViewProps) {
 function leftoverMatches(
   leftover: Leftover,
   query: string,
-  fromCatalog: readonly string[]
+  products: string | undefined
 ): boolean {
   return matchesIntegration(
     {
       name: leftover.title,
-      description: leftover.kind === 'server' ? leftover.subtitle : '',
-      categories: leftoverCategories(leftover, fromCatalog),
+      description:
+        leftover.kind === 'server' ? leftover.subtitle : (products ?? ''),
     },
     query
   );
@@ -269,11 +270,11 @@ function IntegrationsOverview(
   // from the catalog like any other app.
   const connectV2 = useConnectV2Enabled();
   const catalogApps = useConnectorCatalogAppsQuery();
-  // On the connector service a connected app keeps its catalog categories.
-  const connectedCategories = (leftover: Leftover): string[] =>
+  // On the connector service a connected app says what its grant reaches.
+  const connectedProducts = (leftover: Leftover): string | undefined =>
     connectV2() && leftover.kind === 'app'
-      ? catalogCategories(catalogApps.data?.get(leftover.appSlug))
-      : [];
+      ? catalogProductsLine(catalogApps.data?.get(leftover.appSlug))
+      : undefined;
   const catalog = createConnectorCatalogSearch(() =>
     connectV2() ? CONNECT_V2_CATALOG_HIDDEN_SLUGS : CATALOG_HIDDEN_SLUGS
   );
@@ -320,7 +321,7 @@ function IntegrationsOverview(
     props
       .model()
       .leftovers.filter((row) =>
-        leftoverMatches(row, query(), connectedCategories(row))
+        leftoverMatches(row, query(), connectedProducts(row))
       );
   // Servers the user added themselves lead the list.
   const customLeftovers = () =>
@@ -344,19 +345,29 @@ function IntegrationsOverview(
           ),
       ])
   );
+  const catalogSearched = () =>
+    !catalog.query.isPlaceholderData &&
+    catalog.search().trim() === query().trim();
   const catalogEntries = createMemo(() =>
     props.agentToolsAvailable
       ? catalog.entries().filter(
           (entry) =>
             !alreadyHave().has(entry.slug) &&
-            matchesIntegration(
-              {
-                name: entry.name,
-                description: `${entry.description ?? ''} ${entry.slug}`,
-                categories: entry.categories ?? [],
-              },
-              query()
-            )
+            // The server searched for what is typed: its matches stand (it
+            // finds an app by its products and their shorthands, such as
+            // "gdrive" for Google). Until then, narrow the shown page here.
+            (catalogSearched() ||
+              matchesIntegration(
+                {
+                  name: entry.name,
+                  description: [
+                    entry.description ?? '',
+                    entry.slug,
+                    ...(entry.products ?? []),
+                  ].join(' '),
+                },
+                query()
+              ))
         )
       : []
   );
@@ -402,7 +413,7 @@ function IntegrationsOverview(
             <LeftoverRow
               leftover={leftover}
               connectV2={connectV2()}
-              catalogCategories={connectedCategories(leftover)}
+              products={connectedProducts(leftover)}
             />
           )}
         </For>
@@ -412,7 +423,7 @@ function IntegrationsOverview(
             <LeftoverRow
               leftover={leftover}
               connectV2={connectV2()}
-              catalogCategories={connectedCategories(leftover)}
+              products={connectedProducts(leftover)}
             />
           )}
         </For>

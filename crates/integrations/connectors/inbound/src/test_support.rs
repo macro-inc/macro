@@ -101,6 +101,7 @@ fn entry(slug: &str, name: &str) -> CatalogApp {
         description: Some(format!("{name} from the directory")),
         icon_url: None,
         categories: vec!["Productivity".to_owned()],
+        products: Vec::new(),
         surfaces: None,
         availability: connectors_core::discovery::Availability::Available,
         provider: connectors_core::models::Provider::Pipedream,

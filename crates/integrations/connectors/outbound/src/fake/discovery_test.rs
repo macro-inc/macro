@@ -32,6 +32,7 @@ fn catalog_app(slug: &str) -> CatalogApp {
         description: None,
         icon_url: None,
         categories: Vec::new(),
+        products: Vec::new(),
         surfaces: None,
         availability: connectors_core::discovery::Availability::Available,
         provider: connectors_core::models::Provider::Pipedream,

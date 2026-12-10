@@ -65,7 +65,7 @@ const CATALOG_PAGES_MAX = 40;
 
 /**
  * Every catalog app by slug, page by page: connected apps carry only a slug,
- * so their logo and categories come from here.
+ * so their logo and products come from here.
  */
 async function fetchCatalogApps() {
   const apps = new Map<string, CatalogApp>();
@@ -95,8 +95,8 @@ function connectorCatalogAppsQueryOptions() {
 
 /**
  * Every catalog app by slug, from every catalog page: connectors carry only
- * a slug, so a connected app's logo and categories come from here. An app
- * the catalog doesn't list keeps its fallback icon and categories.
+ * a slug, so a connected app's logo and products come from here. An app
+ * the catalog doesn't list keeps its fallback icon.
  */
 export function useConnectorCatalogAppsQuery() {
   return useQuery(connectorCatalogAppsQueryOptions);

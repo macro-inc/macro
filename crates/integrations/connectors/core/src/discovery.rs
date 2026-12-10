@@ -32,6 +32,10 @@ pub struct CatalogApp {
     pub icon_url: Option<String>,
     /// The directory's categories for it.
     pub categories: Vec<String>,
+    /// The products a grant through it reaches, by display name, where
+    /// its source lists several (the connector service's Google: Drive,
+    /// Docs, Sheets); empty otherwise.
+    pub products: Vec<String>,
     /// What connecting it provides, MCP tools and/or the REST API, where
     /// its source says so (the connector service's providers); `None` for
     /// the other directories and for Macro's own apps.

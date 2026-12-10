@@ -145,6 +145,7 @@ impl NangoAppCatalog {
                     integration_key: integration.key,
                     api_base,
                     name,
+                    logo: integration.logo,
                 },
             );
         }
@@ -186,6 +187,14 @@ impl HostedAppsReader for SharedNangoApps {
 impl AppsAbove for NangoAppCatalog {
     async fn apps(&self) -> HashSet<ConnectorId> {
         NangoAppCatalog::apps(self).await.keys().cloned().collect()
+    }
+
+    async fn apps_with_logos(&self) -> HashMap<ConnectorId, Option<String>> {
+        NangoAppCatalog::apps(self)
+            .await
+            .iter()
+            .map(|(id, app)| (id.clone(), app.logo.clone()))
+            .collect()
     }
 
     async fn apps_if_read(&self) -> HashSet<ConnectorId> {

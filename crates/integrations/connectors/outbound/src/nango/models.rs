@@ -22,6 +22,9 @@ pub(crate) struct NangoApp {
     pub(crate) api_base: Url,
     /// The display name a new connection gets.
     pub(crate) name: String,
+    /// The vendor's logo as Nango lists it for the integration, https only; the catalog
+    /// shows it for an app Macro ships no icon for.
+    pub(crate) logo: Option<String>,
 }
 
 /// One integration in the Nango environment.
@@ -31,6 +34,9 @@ pub(crate) struct Integration {
     pub(crate) key: IntegrationKey,
     /// The Nango provider it is for (`slack`, `microsoft-teams`).
     pub(crate) provider: String,
+    /// The vendor's logo as Nango lists it for the integration, https only; the catalog
+    /// shows it for an app Macro ships no icon for.
+    pub(crate) logo: Option<String>,
 }
 
 /// A Nango integration's unique key ("provider config key"):

@@ -91,7 +91,6 @@ vi.mock('./integration-items', async (importOriginal) => {
     name,
     icon: null,
     description: `${name} description`,
-    categories: ['Agent tools'],
     get status() {
       return name === 'Granola' && mocks.granolaConnected
         ? ('connected' as const)
@@ -478,9 +477,8 @@ describe('unified Integrations page', () => {
       return found;
     };
     expect(row('My issues').textContent).toContain('mcp.linear.app/mcp');
-    expect(row('My issues').textContent).toContain('Custom MCP');
     expect(row('My issues').textContent).toContain('Sign in required');
-    expect(row('Notion').textContent).toContain('Custom MCP');
+    expect(row('Notion').textContent).toContain('mcp');
     // A held connection that no longer counts says so.
     expect(row('Stripe').textContent).toContain('Not connected');
   });

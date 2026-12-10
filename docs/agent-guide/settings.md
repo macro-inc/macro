@@ -1000,8 +1000,11 @@ plus GitHub (no Pipedream apps, no native MCP overlays); servers added by URL
 stay, and so does a connection made straight to an app's own MCP server, listed
 as a server added by URL. Settings → Integrations then shows the Slack, Linear, Notion and Granola
 rows only once connected, and lists the rest from that catalog. Each catalog
-and connected connector row carries the provider's own name, logo and catalog
-categories (connecting changes none of them, nor the importer's name) and badges
+and connected connector row carries the provider's own name and logo, and a
+provider of several products (Google: Drive, Docs, Sheets; Microsoft: its
+Microsoft 365 servers) lists them, from the connector's MCP servers, as the row's second
+line and in the agent connections picker (connecting changes none of them, nor
+the importer's name), and badges
 for what it offers (`mcp`, `api`, or both, so "Notion API" reads `api`); GitHub and
 servers added by URL keep `mcp`. Connecting opens
 the connector's consent page in a tab, which returns to
@@ -1028,12 +1031,11 @@ Settings → Integrations is one searchable list
 styled like the Drive and Tasks lists, spanning nearly the full settings page
 width. Rows are separated by faint dividers and have Name (icon, name,
 `native`, `mcp`, `api` or `mcp` and `api` badges, and a smaller, fainter second line on what it does in
-Macro or which accounts are connected), Category (tag pills like email tags; several per row, e.g. Email,
-Calendar), Status, and the row's actions. There is one row per integration; custom MCP
+Macro or which accounts are connected), Provider, Status, and the row's actions. There is one row per integration; custom MCP
 servers come first, then integrations in use (connected, off, or needing
 attention), then the rest, then the app catalog. The columns follow the list's
-width, so the name keeps room in a split: below an 860px list Category hides;
-below 640px Status hides too and its dot moves beside the name. A name's badges
+width, so the name keeps room in a split: below a 640px list Provider and
+Status hide, and their pill and dot move beside the name. A name's badges
 wrap under it whenever the name would otherwise show less than 6rem, or less
 than its whole width when it is shorter.
 
@@ -1067,13 +1069,17 @@ Turning the flag off in PostHog removes both without a deploy.
   Hermes; opens Machines within Integrations and follows the Machines
   availability gate; Back returns to Integrations).
 - Installed catalog apps and custom MCP servers, with their More menus.
-- The catalog: every app not yet held, tagged with its directory categories.
+- The catalog: every app not yet held. An app Nango or Composio serves that
+  Macro ships no icon for shows the logo that source lists, through the image
+  proxy.
   Apps Macro can import from show **Import** beside **Connect**; a held app
   shows **Import** only when the server says its connection can be imported
   from (`importAvailable`).
 
-The search filters every row by name, description and category and also searches
-the catalog. **Add custom** sits beside it. Gmail, Google Calendar and Google
+The search filters every row by name and description and also searches
+the catalog on the server, which finds an app by name, slug, any of its products,
+the app and product together, or the product after the app's initial (`drive`,
+`google drive`, `gdrive`, `docs` and `sheets` all find Google). **Add custom** sits beside it. Gmail, Google Calendar and Google
 Sheets are hidden from the catalog because Macro syncs email and calendars
 natively. LinkedIn never appears in the catalog or its search: the backend
 hides it. Scrolling toward the end loads the next catalog page; a failed page

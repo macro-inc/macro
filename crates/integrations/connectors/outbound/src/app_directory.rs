@@ -85,6 +85,7 @@ fn catalog_app(entry: CatalogEntry) -> Option<CatalogApp> {
         description: entry.description,
         icon_url: entry.icon_url,
         categories: entry.categories,
+        products: Vec::new(),
         surfaces: None,
         availability: Availability::Available,
         provider: Provider::Pipedream,

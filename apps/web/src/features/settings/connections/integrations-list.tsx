@@ -1,7 +1,5 @@
-import { rowPillClasses } from '@app/features/entity/components/row-pill';
-import { TAG_COLORS } from '@app/features/property/tags/tagColors';
 import type { ConnectorSource } from '@queries/connectors';
-import { Badge, cn, TagDot } from '@ui';
+import { Badge, cn } from '@ui';
 import { type Component, For, type JSX, Show } from 'solid-js';
 import { match } from 'ts-pattern';
 import { settingsTarget } from '../core/settings-target';
@@ -53,7 +51,6 @@ export type IntegrationItem = {
   icon: JSX.Element;
   /** What it does in Macro, or which accounts are connected. */
   description: string;
-  categories: string[];
   status: IntegrationStatus;
   /** Overrides the status word, e.g. "Reconnect required". */
   statusLabel?: string;
@@ -62,28 +59,6 @@ export type IntegrationItem = {
   /** Rendered in the row's trailing cell; reads its own reactive state. */
   Actions: Component;
 };
-
-const CATEGORY_COLORS: Record<string, string> = {
-  Email: TAG_COLORS[0],
-  Calendar: TAG_COLORS[7],
-  Chat: TAG_COLORS[9],
-  Tasks: TAG_COLORS[8],
-  Docs: TAG_COLORS[6],
-  Code: TAG_COLORS[11],
-  Meetings: TAG_COLORS[5],
-  'AI apps': TAG_COLORS[3],
-  'Agent tools': TAG_COLORS[2],
-  'Custom MCP': TAG_COLORS[11],
-};
-
-/** Known categories keep their color; catalog categories get a stable one. */
-function categoryColor(category: string): string {
-  const known = CATEGORY_COLORS[category];
-  if (known) return known;
-  let hash = 0;
-  for (const char of category) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
-  return TAG_COLORS[hash % TAG_COLORS.length];
-}
 
 function statusWord(
   status: IntegrationStatus,
@@ -98,38 +73,19 @@ function statusWord(
     .exhaustive();
 }
 
-/** Matches the name, description and categories, ignoring case. */
+/** Matches the name and description, ignoring case. */
 export function matchesIntegration(
-  item: Pick<IntegrationItem, 'name' | 'description' | 'categories'>,
+  item: Pick<IntegrationItem, 'name' | 'description'>,
   query: string
 ): boolean {
   const needle = query.trim().toLowerCase();
   if (!needle) return true;
-  return [item.name, item.description, ...item.categories]
-    .join(' ')
-    .toLowerCase()
-    .includes(needle);
-}
-
-export function CategoryTags(props: { categories: string[] }) {
-  return (
-    <div class="flex min-w-0 items-center gap-1 overflow-hidden">
-      <For each={props.categories}>
-        {(category) => (
-          <span title={category} class={rowPillClasses('max-w-full shrink')}>
-            <TagDot fill={categoryColor(category)} size="sm" />
-            <span class="min-w-0 truncate">{category}</span>
-          </span>
-        )}
-      </For>
-    </div>
-  );
+  return [item.name, item.description].join(' ').toLowerCase().includes(needle);
 }
 
 /**
- * The list's columns. As the list narrows, category drops out first, so the
- * name keeps room in a split; then provider and status, whose pill and dot
- * move beside the name.
+ * The list's columns. As the list narrows, provider and status drop out, and
+ * their pill and dot move beside the name.
  */
 function Columns(props: {
   class?: string;
@@ -145,7 +101,6 @@ function Columns(props: {
       class={cn(
         'grid items-center gap-3 grid-cols-[minmax(0,1fr)_auto]',
         '@[640px]/integrations:grid-cols-[minmax(0,1fr)_7rem_7rem_12.5rem]',
-        '@[860px]/integrations:grid-cols-[minmax(0,1fr)_15rem_7rem_7rem_12.5rem]',
         props.class
       )}
     >
@@ -184,9 +139,6 @@ function IntegrationsListHeader() {
       class="h-8 border-b border-ink/5 px-3 text-xs font-medium text-ink-extra-muted"
     >
       <span role="columnheader">Name</span>
-      <span role="columnheader" class="hidden @[860px]/integrations:block">
-        Category
-      </span>
       <span role="columnheader" class="hidden @[640px]/integrations:block">
         Provider
       </span>
@@ -208,7 +160,6 @@ export function IntegrationListRow(props: {
   /** One badge per kind, in order. */
   kind: IntegrationKind | readonly IntegrationKind[];
   description: string;
-  categories: string[];
   status: IntegrationStatus;
   statusLabel?: string;
   /** Who serves it, in the Provider column (beside the name when narrow). */
@@ -290,9 +241,6 @@ export function IntegrationListRow(props: {
           </span>
         </div>
       </div>
-      <div role="cell" class="hidden min-w-0 @[860px]/integrations:block">
-        <CategoryTags categories={props.categories} />
-      </div>
       <div role="cell" class="hidden min-w-0 @[640px]/integrations:flex">
         <Show
           when={props.provider}
@@ -331,7 +279,6 @@ export function IntegrationItemRow(props: { item: IntegrationItem }) {
       badge={props.item.badge}
       kind={props.item.kind}
       description={props.item.description}
-      categories={props.item.categories}
       status={props.item.status}
       statusLabel={props.item.statusLabel}
       provider={{

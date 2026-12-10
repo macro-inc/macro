@@ -29,19 +29,6 @@ import {
 } from './integrations-list';
 import type { Leftover } from './model';
 
-/**
- * Apps read as agent tools, or as the catalog files them when given
- * (`fromCatalog`, on the connector service) so connecting keeps a row's
- * categories; servers added by URL are custom.
- */
-export function leftoverCategories(
-  leftover: Leftover,
-  fromCatalog: readonly string[] = []
-): string[] {
-  if (leftover.kind === 'server') return ['Custom MCP'];
-  return fromCatalog.length > 0 ? [...fromCatalog] : ['Agent tools'];
-}
-
 const AGENT_APP_DESCRIPTION =
   'Agents can use this app when you ask them to. Nothing is copied into Macro.';
 
@@ -60,8 +47,11 @@ export function LeftoverRow(props: {
   leftover: Leftover;
   /** Whether the user is on the connector service (`connect-v2`). */
   connectV2?: boolean;
-  /** The catalog's categories for a connected app, when it files them. */
-  catalogCategories?: readonly string[];
+  /**
+   * What a connected app's grant reaches (`Drive, Docs, Sheets`), when the
+   * catalog lists several products for it.
+   */
+  products?: string;
 }) {
   const [disconnect, setDisconnect] = createSignal<DisconnectConfirm | null>(
     null
@@ -331,7 +321,6 @@ export function LeftoverRow(props: {
           name={item.title}
           kind="mcp"
           description={item.subtitle}
-          categories={leftoverCategories(item, props.catalogCategories)}
           status={status()}
           statusLabel={statusLabel()}
           provider={provider()}
@@ -345,8 +334,7 @@ export function LeftoverRow(props: {
           icon={<ConnectedAppIcon appSlug={item.appSlug} class="size-5" />}
           name={item.title}
           kind={leftoverAppKinds(item.surfaces, props.connectV2 ?? false)}
-          description={AGENT_APP_DESCRIPTION}
-          categories={leftoverCategories(item, props.catalogCategories)}
+          description={props.products ?? AGENT_APP_DESCRIPTION}
           status={item.temporarilyUnavailable ? 'available' : status()}
           statusLabel={
             item.temporarilyUnavailable

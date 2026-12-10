@@ -137,6 +137,7 @@ impl ComposioAppCatalog {
                     auth_config_id: config.id,
                     toolkit: config.toolkit,
                     name,
+                    logo: config.logo,
                 },
             );
         }
@@ -185,6 +186,14 @@ impl AppsAbove for ComposioAppCatalog {
             .await
             .keys()
             .cloned()
+            .collect()
+    }
+
+    async fn apps_with_logos(&self) -> HashMap<ConnectorId, Option<String>> {
+        ComposioAppCatalog::apps(self)
+            .await
+            .iter()
+            .map(|(id, app)| (id.clone(), app.logo.clone()))
             .collect()
     }
 }

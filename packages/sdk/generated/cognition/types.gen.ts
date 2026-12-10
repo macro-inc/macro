@@ -268,6 +268,12 @@ export type CatalogApp = {
      */
     name: string;
     /**
+     * The products a grant through it reaches, by display name, when it
+     * is several: the connector's Google is Drive, Docs and Sheets. Empty
+     * for an app that is one product.
+     */
+    products: Array<string>;
+    /**
      * Its canonical slug.
      */
     slug: string;

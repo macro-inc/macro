@@ -26,6 +26,7 @@ fn hosted_app(slug: &str) -> CatalogApp {
         description: None,
         icon_url: Some(format!("https://hosted.example/{slug}.png")),
         categories: vec!["Hosted".to_owned()],
+        products: Vec::new(),
         surfaces: None,
         availability: connectors_core::discovery::Availability::Available,
         provider: connectors_core::models::Provider::Pipedream,

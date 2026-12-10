@@ -27,6 +27,10 @@ export interface CatalogApp {
   key: string;
   /** The display name. */
   name: string;
+  /** The products a grant through it reaches, by display name, when it
+is several: the connector's Google is Drive, Docs and Sheets. Empty
+for an app that is one product. */
+  products: string[];
   /** Its canonical slug. */
   slug: string;
   /** Who connecting it would go through. */

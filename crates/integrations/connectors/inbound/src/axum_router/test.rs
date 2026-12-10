@@ -709,6 +709,7 @@ async fn the_catalog_lists_apps_by_key() {
             "description": "Linear from the directory",
             "iconUrl": null,
             "categories": ["Productivity"],
+            "products": [],
             "availability": "available",
             "source": "pipedream",
         })

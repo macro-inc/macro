@@ -41,6 +41,58 @@ pub fn display_name(app: &ConnectorId) -> String {
         .join(" ")
 }
 
+/// What users call a product a provider's grant reaches, from the name its
+/// source lists it under: each word capitalized, a word of two letters or
+/// fewer in capitals, so `drive` is "Drive" and `entra-id` is "Entra ID".
+pub fn product_name(server: &str) -> String {
+    server
+        .split(['_', '-'])
+        .filter(|word| !word.is_empty())
+        .map(|word| match word.chars().count() <= 2 {
+            true => word.to_uppercase(),
+            false => {
+                let mut chars = word.chars();
+                chars.next().map_or_else(String::new, |first| {
+                    first.to_uppercase().chain(chars).collect()
+                })
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// Whether a catalog search for `query` finds the app `app` named `name`
+/// whose grant reaches `products`. Letters and digits only, case ignored,
+/// are compared, so spacing and punctuation never matter. It finds the app
+/// by any part of its name or slug (or an alias slug), by any product
+/// ("drive"), by the app and product together ("google drive"), and by the
+/// product after the app's initial, the usual shorthand ("gdrive").
+pub fn search_matches(app: &ConnectorId, name: &str, products: &[String], query: &str) -> bool {
+    let query = search_key(query);
+    if query.is_empty() {
+        return true;
+    }
+    let name_key = search_key(name);
+    let initial: String = name_key.chars().take(1).collect();
+    let mut keys: Vec<String> = slugs_of(app).into_iter().map(search_key).collect();
+    keys.push(name_key.clone());
+    for product in products {
+        let product = search_key(product);
+        keys.push(format!("{name_key}{product}"));
+        keys.push(format!("{initial}{product}"));
+        keys.push(product);
+    }
+    keys.iter().any(|key| key.contains(&query))
+}
+
+/// `text` as search compares it: its letters and digits, lowercased.
+fn search_key(text: &str) -> String {
+    text.chars()
+        .filter(|c| c.is_alphanumeric())
+        .flat_map(char::to_lowercase)
+        .collect()
+}
+
 /// Every slug that names `app`: its own, then each alias that folds to it.
 pub fn slugs_of(app: &ConnectorId) -> Vec<&str> {
     let aliases = ALIASES

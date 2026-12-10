@@ -624,6 +624,20 @@ impl Source<McpServer> for ConnectorSource {
     }
 }
 
+/// What a provider's grant reaches, as the catalog names it: each of its
+/// MCP servers by display name (Google's `drive`, `docs`, `sheets` as
+/// Drive, Docs, Sheets) when it lists several; none for a provider that is
+/// one product, whose name already says it.
+fn product_names(servers: &[String]) -> Vec<String> {
+    match servers.len() {
+        0 | 1 => Vec::new(),
+        _ => servers
+            .iter()
+            .map(|server| catalog::product_name(server))
+            .collect(),
+    }
+}
+
 /// The apps the connector serves, for the catalog of a user on ConnectV2:
 /// one per provider, whatever products its client covers.
 pub(crate) struct ConnectorCatalog(pub(crate) Arc<ConnectorAccess>);
@@ -642,6 +656,7 @@ impl ConnectorAppCatalog for ConnectorCatalog {
                 name: provider.name.clone(),
                 description: None,
                 icon_url: provider.icon_url.as_ref().map(ToString::to_string),
+                products: product_names(&provider.mcp),
                 surfaces: surfaces_of(&provider.id, &providers),
             });
         }

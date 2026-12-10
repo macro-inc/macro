@@ -227,7 +227,11 @@ impl ComposioClient {
                     ComposioId::parse(&config.id),
                     ComposioId::parse(&config.toolkit.slug),
                 ) {
-                    (Ok(id), Ok(toolkit)) => configs.push(AuthConfig { id, toolkit }),
+                    (Ok(id), Ok(toolkit)) => configs.push(AuthConfig {
+                        id,
+                        toolkit,
+                        logo: https_logo(config.toolkit.logo),
+                    }),
                     _ => tracing::warn!("skipping a Composio auth config with a malformed id"),
                 }
             }
@@ -679,6 +683,11 @@ struct AuthConfigsWire {
     next_cursor: Option<String>,
 }
 
+/// `logo` when it is an https URL; anything else is no logo.
+fn https_logo(logo: Option<String>) -> Option<String> {
+    logo.filter(|logo| Url::parse(logo).is_ok_and(|url| url.scheme() == "https"))
+}
+
 #[derive(Deserialize)]
 struct ProjectAuthConfigWire {
     id: String,
@@ -689,6 +698,8 @@ struct ProjectAuthConfigWire {
 #[derive(Deserialize)]
 struct ToolkitWire {
     slug: String,
+    #[serde(default)]
+    logo: Option<String>,
 }
 
 #[derive(Deserialize)]

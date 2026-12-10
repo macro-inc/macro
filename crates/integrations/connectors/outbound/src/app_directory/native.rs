@@ -12,6 +12,7 @@
 //! vocabulary. Add an entry with every overlay a migration adds; an app
 //! without one is listed under its slug, with no icon or description.
 
+use connectors_core::catalog;
 use connectors_core::discovery::{AppDirectory, AppTool, Availability, CatalogApp, CatalogPage};
 use connectors_core::models::{ConnectorId, Provider};
 use connectors_core::ports::OverlayCatalog;
@@ -77,6 +78,7 @@ impl ShippedMetadata {
                     description: entry.description,
                     icon_url: entry.icon_url,
                     categories: entry.categories,
+                    products: Vec::new(),
                     surfaces: None,
                     availability: Availability::Available,
                     // The vendor's own server, unless a directory says
@@ -110,6 +112,7 @@ impl ShippedMetadata {
             description: None,
             icon_url: None,
             categories: Vec::new(),
+            products: Vec::new(),
             surfaces: None,
             availability: Availability::Available,
             provider: Provider::Custom,
@@ -195,7 +198,8 @@ fn native_provider(app: &ConnectorId) -> Provider {
     }
 }
 
-/// One page of `apps` matching `search` by name or slug, in their order,
+/// One page of `apps` matching `search` (by name, slug or product, as
+/// [`catalog::search_matches`] says), in their order,
 /// from the offset `cursor` holds.
 pub(crate) fn page(
     apps: Vec<CatalogApp>,
@@ -209,12 +213,11 @@ pub(crate) fn page(
             .map_err(|_| rootcause::report!("not a catalog cursor"))?,
         None => 0,
     };
-    let search = search.map(str::to_lowercase);
     let matching: Vec<CatalogApp> = apps
         .into_iter()
         .filter(|app| {
-            search.as_deref().is_none_or(|search| {
-                app.name.to_lowercase().contains(search) || app.id.as_str().contains(search)
+            search.is_none_or(|search| {
+                catalog::search_matches(&app.id, &app.name, &app.products, search)
             })
         })
         .collect();

@@ -57,6 +57,7 @@ impl NangoVendor for FakeNango {
             .map(|provider| Integration {
                 key: IntegrationKey::parse(provider).unwrap(),
                 provider: provider.to_owned(),
+                logo: None,
             })
             .collect())
     }

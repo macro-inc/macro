@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { catalogKinds } from './catalog-rows';
 import { agentProviderDisplay } from './integration-items';
 import { type IntegrationKind, IntegrationListRow } from './integrations-list';
-import { leftoverAppKinds, leftoverCategories } from './leftover-row';
+import { leftoverAppKinds } from './leftover-row';
 import type { Capability } from './model';
 
 // catalog-rows pulls in the import flags, which read PostHog.
@@ -19,6 +19,7 @@ function entry(slug: string, surfaces?: CatalogApp['surfaces']): CatalogApp {
     slug,
     name: slug,
     categories: [],
+    products: [],
     surfaces,
     availability: 'available',
     source: 'macro',
@@ -32,7 +33,6 @@ function badges(kind: readonly IntegrationKind[]): string[] {
       name="Row"
       kind={kind}
       description=""
-      categories={[]}
       status="available"
     />
   ));
@@ -93,44 +93,16 @@ describe('integration badges', () => {
     expect(badges(['mcp', 'api'])).toEqual(['mcp', 'api']);
   });
 
-  it('name, badge and file a held featured app as its connector provider', () => {
+  it('name and badge a held featured app as its connector provider', () => {
     const notionApi = held('Notion API', { mcp: false, api: true });
-    const filed = ['Productivity', 'Documents & Files'];
-    expect(agentProviderDisplay('notion', notionApi, true, filed)).toEqual({
+    expect(agentProviderDisplay('notion', notionApi, true)).toEqual({
       name: 'Notion API',
       kind: ['api'],
-      categories: filed,
     });
     // Off the connector service, Macro's featured row stays.
-    const featured = {
-      name: 'Notion',
-      kind: ['mcp'],
-      categories: ['Docs', 'Agent tools'],
-    };
-    expect(agentProviderDisplay('notion', notionApi, false, filed)).toEqual(
-      featured
-    );
-    expect(agentProviderDisplay('notion', undefined, true, filed)).toEqual(
-      featured
-    );
-  });
-
-  it('keep a connected app filed as the catalog files it', () => {
-    const app = {
-      kind: 'app' as const,
-      id: 'app/notion-mcp',
-      key: 'app/notion-mcp',
-      title: 'Notion',
-      appSlug: 'notion-mcp',
-      status: 'connected' as const,
-      importAvailable: false,
-      needsMoreAccess: false,
-      surfaces: { mcp: true, api: false },
-      temporarilyUnavailable: false,
-      source: 'macro' as const,
-    };
-    expect(leftoverCategories(app, ['Productivity'])).toEqual(['Productivity']);
-    expect(leftoverCategories(app)).toEqual(['Agent tools']);
+    const featured = { name: 'Notion', kind: ['mcp'] };
+    expect(agentProviderDisplay('notion', notionApi, false)).toEqual(featured);
+    expect(agentProviderDisplay('notion', undefined, true)).toEqual(featured);
   });
 
   it('give a connector provider for one surface of an app that app’s logo', () => {

@@ -863,6 +863,7 @@ async fn catalog_entries_carry_what_each_provider_offers(pool: PgPool) {
             {"id": "notion-mcp", "name": "Notion", "icon_url": null, "scopes": [], "api": false, "mcp": ["notion"]},
             {"id": "notion-api", "name": "Notion API", "icon_url": null, "scopes": [], "api": true, "mcp": []},
             {"id": "linear", "name": "Linear", "icon_url": null, "scopes": [], "api": true, "mcp": ["linear"]},
+            {"id": "google", "name": "Google", "icon_url": null, "scopes": [], "api": true, "mcp": ["drive", "docs", "sheets"]},
         ])))
         .mount(&server)
         .await;
@@ -882,6 +883,17 @@ async fn catalog_entries_carry_what_each_provider_offers(pool: PgPool) {
     assert_eq!(offers("notion-mcp"), (true, false));
     assert_eq!(offers("notion-api"), (false, true));
     assert_eq!(offers("linear"), (true, true));
+
+    // A provider of several products names them; one of one names none.
+    let products = |slug: &str| {
+        apps.iter()
+            .find(|app| app.ids.contains(&ConnectorId::parse(slug).unwrap()))
+            .unwrap()
+            .products
+            .clone()
+    };
+    assert_eq!(products("google"), ["Drive", "Docs", "Sheets"]);
+    assert!(products("linear").is_empty());
 }
 
 /// An MCP server the grant lacks the scopes for is refused when its session

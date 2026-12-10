@@ -4905,6 +4905,7 @@
           "slug",
           "name",
           "categories",
+          "products",
           "availability",
           "source"
         ],
@@ -4935,6 +4936,13 @@
           "name": {
             "type": "string",
             "description": "The display name."
+          },
+          "products": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The products a grant through it reaches, by display name, when it\nis several: the connector's Google is Drive, Docs and Sheets. Empty\nfor an app that is one product."
           },
           "slug": {
             "type": "string",

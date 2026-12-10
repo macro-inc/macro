@@ -28,6 +28,7 @@ fn app(slug: &str, key: &str, api_base: &str) -> NangoApp {
         integration_key: IntegrationKey::parse(key).unwrap(),
         api_base: Url::parse(api_base).unwrap(),
         name: slug.to_owned(),
+        logo: None,
     }
 }
 

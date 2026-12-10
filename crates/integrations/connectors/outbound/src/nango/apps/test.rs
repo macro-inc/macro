@@ -19,6 +19,7 @@ fn integration(key: &str, provider: &str) -> Integration {
     Integration {
         key: IntegrationKey::parse(key).unwrap(),
         provider: provider.to_owned(),
+        logo: None,
     }
 }
 
@@ -132,6 +133,7 @@ impl ConnectorAppCatalog for Connector {
                 name: (*slug).to_owned(),
                 description: None,
                 icon_url: None,
+                products: Vec::new(),
                 surfaces: Surfaces::new(true, true),
             })
             .collect())

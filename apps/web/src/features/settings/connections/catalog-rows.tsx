@@ -2,6 +2,7 @@ import { useImportFlags } from '@app/features/connector-import/primitives/import
 import { useInfiniteScrollSentinel } from '@app/lib/primitives/infinite-scroll-sentinel';
 import { toast } from '@core/component/Toast/Toast';
 import { ConnectorIcon } from '@core/connectors/ConnectorIcon';
+import { catalogProductsLine } from '@core/connectors/catalog-products';
 import { createConnectAction } from '@core/connectors/connect-action';
 import { fireAndForget } from '@core/util/fireAndForget';
 import type { CatalogApp, ConnectorCatalogSearch } from '@queries/connectors';
@@ -19,14 +20,6 @@ import {
 
 /** Status word of an app whose only source is down. */
 export const TEMPORARILY_UNAVAILABLE = 'Temporarily unavailable';
-
-/** The directory's categories for an app, at most two. */
-export function catalogCategories(entry: CatalogApp | undefined): string[] {
-  return (entry?.categories ?? [])
-    .map((category) => category.trim())
-    .filter(Boolean)
-    .slice(0, 2);
-}
 
 /**
  * The badges for a catalog app: what its provider offers where the catalog
@@ -133,8 +126,11 @@ function UnavailableCatalogRow(props: { entry: CatalogApp }) {
       }
       name={props.entry.name}
       kind="mcp"
-      description={props.entry.description ?? TEMPORARILY_UNAVAILABLE}
-      categories={catalogCategories(props.entry)}
+      description={
+        catalogProductsLine(props.entry) ??
+        props.entry.description ??
+        TEMPORARILY_UNAVAILABLE
+      }
       status="available"
       statusLabel={TEMPORARILY_UNAVAILABLE}
       provider={{
@@ -173,8 +169,10 @@ function AvailableCatalogRow(props: { entry: CatalogApp }) {
       }
       name={name()}
       kind={catalogKinds(props.entry)}
-      description={connectorDescription(props.entry.slug, name(), flagOn)}
-      categories={catalogCategories(props.entry)}
+      description={
+        catalogProductsLine(props.entry) ??
+        connectorDescription(props.entry.slug, name(), flagOn)
+      }
       status="available"
       provider={{ source: props.entry.source, subject: { app: name() } }}
     >

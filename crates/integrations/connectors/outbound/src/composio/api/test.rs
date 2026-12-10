@@ -28,6 +28,7 @@ fn app() -> ComposioApp {
         auth_config_id: ComposioId::parse("ac_notion").unwrap(),
         toolkit: ComposioId::parse("notion").unwrap(),
         name: "Notion".to_owned(),
+        logo: None,
     }
 }
 

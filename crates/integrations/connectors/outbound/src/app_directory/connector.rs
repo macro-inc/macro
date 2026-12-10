@@ -33,6 +33,9 @@ pub(crate) struct ConnectorCatalogApp {
     pub(crate) description: Option<String>,
     /// Its icon.
     pub(crate) icon_url: Option<String>,
+    /// The products a grant through it reaches, by display name, when it
+    /// is several (Google: Drive, Docs, Sheets).
+    pub(crate) products: Vec<String>,
     /// What a grant through it provides: MCP where it lists an MCP server,
     /// the API where it lists the REST API.
     pub(crate) surfaces: Surfaces,
@@ -85,7 +88,8 @@ impl ConnectorAppDirectory {
     /// by name, and whether the connector's apps are left out. The
     /// connector's name, description and icon win where it lists them;
     /// otherwise the shipped ones stay (it lists no categories at all). An
-    /// app only Nango serves is listed from the shipped metadata. The entry
+    /// app only a hosted source serves is listed from the shipped metadata,
+    /// with the logo the source lists where none is shipped. The entry
     /// names an app, never which source counts for it.
     ///
     /// When the connector's catalog can't be read (Macro's client login is
@@ -116,25 +120,35 @@ impl ConnectorAppDirectory {
         // Who serves each until the rules say otherwise: a source added
         // earlier (higher) keeps an app a later one lists too, and the
         // connector's listing, below, takes an app over from all of them.
-        let mut hosted: Vec<(ConnectorId, Provider)> = self
+        let mut hosted: Vec<(ConnectorId, Provider, Option<String>)> = self
             .nango
             .iter()
-            .map(|app| (app.clone(), Provider::Nango))
+            .map(|app| (app.clone(), Provider::Nango, None))
             .collect();
         for (served_by, source) in &self.hosted {
-            hosted.extend(source.apps().await.into_iter().map(|app| (app, *served_by)));
+            let mut served: Vec<(ConnectorId, Option<String>)> =
+                source.apps_with_logos().await.into_iter().collect();
+            served.sort_unstable_by(|left, right| left.0.cmp(&right.0));
+            hosted.extend(
+                served
+                    .into_iter()
+                    .map(|(app, logo)| (app, *served_by, logo)),
+            );
         }
-        for (app, served_by) in &hosted {
-            if apps.contains_key(app) {
+        for (app, served_by, logo) in hosted {
+            if apps.contains_key(&app) {
                 continue;
             }
-            let served_by = *served_by;
+            let shipped = self.shipped.app(&app);
+            // Macro's shipped icon first; else the logo the source lists.
+            let icon_url = shipped.icon_url.clone().or(logo);
             apps.insert(
                 app.clone(),
                 NativeApp {
                     app: CatalogApp {
                         provider: served_by,
-                        ..self.shipped.app(app)
+                        icon_url,
+                        ..shipped
                     },
                     hosted_lists_it: false,
                 },
@@ -180,6 +194,7 @@ impl ConnectorAppDirectory {
                             description,
                             icon_url,
                             categories,
+                            products: connector_app.products.clone(),
                             surfaces: Some(connector_app.surfaces),
                             availability: Availability::Available,
                             provider: Provider::Macro,

@@ -37,7 +37,6 @@ import { useConnectInbox } from '../Email';
 import { GITHUB_APP_INSTALL_URL, useGithubAccountLink } from '../GitHub';
 import { ConnectAction } from '../integration-ui';
 import { useTeamViewer } from '../Team';
-import { catalogCategories } from './catalog-rows';
 import { ConnectionRowActions } from './connection-more';
 import { confirmThirdPartyConnect } from './connection-source';
 import { ImportAction } from './import-action';
@@ -131,7 +130,6 @@ function emailItem(
           .join(', ');
       return details.description;
     },
-    categories: provider === 'IMAP' ? ['Email'] : ['Email', 'Calendar'],
     get status() {
       if (
         links().some(
@@ -320,7 +318,6 @@ export function useGithubItem(
       const username = link.username();
       return username ? `@${username} · ${summary}` : summary;
     },
-    categories: ['Code', 'Agent tools'],
     get status() {
       return status();
     },
@@ -385,41 +382,26 @@ function TeamSlackImport(props: { team: TeamSummary; offered: boolean }) {
   );
 }
 
-const AGENT_PROVIDER_CATEGORIES: Record<CuratedAiProvider, string[]> = {
-  github: ['Code', 'Agent tools'],
-  linear: ['Tasks', 'Agent tools'],
-  notion: ['Docs', 'Agent tools'],
-  slack: ['Chat', 'Agent tools'],
-};
-
 /** Slack, Linear and Notion: agent tools with Macro's importer beside them. */
 /**
- * A featured app's row name, badges and categories. On the connector
- * service (`connectV2`) a held connection is that provider's own: its name
- * (a provider such as "Notion API" is not the "Notion" Macro features), what
- * it offers, and the catalog's categories for it (`fromCatalog`) so
- * connecting keeps them. Otherwise Macro's featured row, as before.
+ * A featured app's row name and badges. On the connector service
+ * (`connectV2`) a held connection is that provider's own: its name (a
+ * provider such as "Notion API" is not the "Notion" Macro features) and what
+ * it offers. Otherwise Macro's featured row, as before.
  */
 export function agentProviderDisplay(
   provider: Exclude<CuratedAiProvider, 'github'>,
   held: Capability | undefined,
-  connectV2: boolean,
-  fromCatalog: readonly string[] = []
-): { name: string; kind: IntegrationKind[]; categories: string[] } {
-  const featured: {
-    name: string;
-    kind: IntegrationKind[];
-    categories: string[];
-  } = {
+  connectV2: boolean
+): { name: string; kind: IntegrationKind[] } {
+  const featured: { name: string; kind: IntegrationKind[] } = {
     name: CURATED_AI[provider].title,
     kind: ['mcp'],
-    categories: AGENT_PROVIDER_CATEGORIES[provider],
   };
   if (!connectV2 || !held) return featured;
   return {
     name: held.account || featured.name,
     kind: surfaceKinds(held.surfaces),
-    categories: fromCatalog.length > 0 ? [...fromCatalog] : featured.categories,
   };
 }
 
@@ -434,8 +416,7 @@ export function useAgentProviderItem(
     agentProviderDisplay(
       provider,
       capabilityFor(model(), provider),
-      connectV2(),
-      connectV2() ? catalogCategories(catalogApps.data?.get(provider)) : []
+      connectV2()
     );
   const name = () => display().name;
   const status = () => agentToolStatus(model, provider);
@@ -478,9 +459,6 @@ export function useAgentProviderItem(
     },
     icon: providerIcon(provider),
     description: CURATED_AI[provider].outcome,
-    get categories() {
-      return display().categories;
-    },
     get status() {
       return status();
     },
@@ -570,7 +548,6 @@ export function useGranolaItem(): IntegrationItem {
     ),
     description:
       'Import Granola meetings into Calls to make transcripts available to agents and team-level memory.',
-    categories: ['Meetings'],
     get source() {
       return source();
     },
@@ -606,7 +583,6 @@ export function aiAppItems(hosts: IntegrationItemHosts): IntegrationItem[] {
       icon: <ClaudeIcon />,
       description:
         'Use your Macro workspace from Claude Code, Codex, ChatGPT, Claude.ai, and IDEs through the Macro MCP server.',
-      categories: ['AI apps'],
       status: 'available',
       Actions: () => (
         <ConnectAction
@@ -629,7 +605,6 @@ export function aiAppItems(hosts: IntegrationItemHosts): IntegrationItem[] {
       icon: <DesktopIcon />,
       description:
         'Pair your computer so Macro agents run on Claude Code, Codex, OpenCode, OpenClaw, or Hermes there, with each session streamed into Macro.',
-      categories: ['AI apps'],
       status: 'available',
       Actions: () => (
         <ConnectAction

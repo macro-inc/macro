@@ -24,6 +24,9 @@ pub(crate) struct ComposioApp {
     pub(crate) toolkit: ComposioId,
     /// The display name a new connection gets.
     pub(crate) name: String,
+    /// The vendor's logo as Composio lists it, https only; the catalog
+    /// shows it for an app Macro ships no icon for.
+    pub(crate) logo: Option<String>,
 }
 
 /// One enabled auth config in the Composio project.
@@ -33,6 +36,9 @@ pub(crate) struct AuthConfig {
     pub(crate) id: ComposioId,
     /// The toolkit it is for.
     pub(crate) toolkit: ComposioId,
+    /// The vendor's logo as Composio lists it for the toolkit, https only; the catalog
+    /// shows it for an app Macro ships no icon for.
+    pub(crate) logo: Option<String>,
 }
 
 /// A Composio identifier (an auth config id `ac_...`, a connected account id
