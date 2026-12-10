@@ -61,6 +61,8 @@ export type DatabaseMentionPickerProps = {
   onSearchChange?: (search: string) => void;
   onSelect: (mention: DatabaseMention, direction?: 1 | -1) => void;
   onClose: (restoreFocus?: boolean) => void;
+  /** Tab or Shift+Tab out of the picker without choosing, keeping the value. */
+  onLeave?: (direction: 1 | -1) => void;
   /** Where the picker mounts in place of the page body. */
   mount?: HTMLElement;
 };
@@ -334,14 +336,28 @@ export function GridCell(props: GridCellProps) {
       originalValue: props.value,
     };
     setSelectedMention(preview);
-    setEditing(false);
-    setMentionOpen(false);
+    if (isEntity()) {
+      // Close the picker first: removing the focused editor under an open menu
+      // makes it close as if dismissed, and that takes focus back to the cell.
+      setMentionOpen(false);
+      setEditing(false);
+    } else {
+      // A text editor removed while the picker is open does not save its draft.
+      setEditing(false);
+      setMentionOpen(false);
+    }
     fireAndForget(writeMention(onMention, preview), 'database');
     if (direction && props.onNavigate?.(direction)) return;
     queueMicrotask(() => {
       if (direction) focusAdjacent(trigger, direction);
       else trigger?.focus();
     });
+  };
+  const leaveMention = (direction: 1 | -1) => {
+    setMentionOpen(false);
+    setEditing(false);
+    if (props.onNavigate?.(direction)) return;
+    queueMicrotask(() => focusAdjacent(trigger, direction));
   };
   const finishEdit = (restoreFocus = true) => {
     setEditing(false);
@@ -552,6 +568,9 @@ export function GridCell(props: GridCellProps) {
           },
           onSelect: selectMention,
           onClose: closeMention,
+          get onLeave() {
+            return isEntity() ? leaveMention : undefined;
+          },
         })}
       </Show>
     </div>

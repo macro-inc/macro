@@ -25,7 +25,10 @@ import type {
   DatabaseMentionPickerProps,
   DatabaseTextEditorProps,
 } from '../database/components/grid-cell';
-import type { DatabaseEntityType } from '../database/core/column-inference';
+import type {
+  DatabaseEntityType,
+  DatabaseMention,
+} from '../database/core/column-inference';
 import {
   databaseMentionFromItem,
   databaseMentionScope,
@@ -48,6 +51,12 @@ export function DatabaseMentionPicker(props: DatabaseMentionPickerProps) {
 }
 
 function DatabaseMentionsMenu(props: DatabaseMentionPickerProps) {
+  const fits = (mention: DatabaseMention | undefined) =>
+    mention &&
+    (!props.specificEntityType ||
+      mention.entityType === props.specificEntityType)
+      ? mention
+      : undefined;
   const menu = createMenuOperations();
   menu.openMenu();
   const operations: MenuOperations = {
@@ -73,14 +82,19 @@ function DatabaseMentionsMenu(props: DatabaseMentionPickerProps) {
           includeContacts={false}
           showOpenTabs={false}
           includeGroups={false}
+          onTab={
+            props.onLeave &&
+            ((direction, item) => {
+              const mention = item && fits(databaseMentionFromItem(item));
+              if (mention) props.onSelect(mention, direction);
+              else props.onLeave?.(direction);
+            })
+          }
           onPick={(item) => {
             const mention = databaseMentionFromItem(item);
-            if (
-              mention &&
-              (!props.specificEntityType ||
-                mention.entityType === props.specificEntityType)
-            ) {
-              props.onSelect(mention);
+            const fitting = fits(mention);
+            if (fitting) {
+              props.onSelect(fitting);
               return;
             }
             toast.failure(

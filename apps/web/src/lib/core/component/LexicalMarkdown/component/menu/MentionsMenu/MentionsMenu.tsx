@@ -140,6 +140,12 @@ type MentionsMenuProps = {
   searchContactsOnly?: boolean;
   /** Repeated cell editing opens immediately instead of animating each picker. */
   animate?: boolean;
+  /**
+   * Tab and Shift+Tab leave the menu instead of moving its highlight, with the
+   * item they choose: the highlighted one once a search is typed or the
+   * highlight has moved, as a select field's Tab chooses.
+   */
+  onTab?: (direction: 1 | -1, item: MentionItem | undefined) => void;
 } & (
   | { editor: LexicalEditor; onPick?: never }
   | { editor?: never; anchor: HTMLElement; onPick: (item: MentionItem) => void }
@@ -436,8 +442,12 @@ function MentionsMenuInner(props: MentionsMenuProps) {
 
   const [menuOpen, setMenuOpen] = [props.menu.isOpen, props.menu.setIsOpen];
 
+  // Whether the person moved the highlight since the last search, which makes
+  // the highlighted item Tab's choice.
+  let highlightMoved = false;
   const setSelectedIndexFromMouse = (index: number) => {
     if (isKeypressActive()) return;
+    highlightMoved = true;
     controller.selectItem(index);
     selectionAnchor.hold();
   };
@@ -721,7 +731,14 @@ function MentionsMenuInner(props: MentionsMenuProps) {
   });
   createEffect(
     // Set the index itself: the list is often still empty at this moment.
-    on(activeSearchTerm, () => controller.setSelectedIndex(0), { defer: true })
+    on(
+      activeSearchTerm,
+      () => {
+        highlightMoved = false;
+        controller.setSelectedIndex(0);
+      },
+      { defer: true }
+    )
   );
   // While People keeps rows for people still loading, the highlighted row is
   // held by identity, so the people landing above it don't change what Enter
@@ -790,16 +807,32 @@ function MentionsMenuInner(props: MentionsMenuProps) {
   // Phones only show the full list, so there is no grouped view to go back to.
   const canExitViewAll = () => controller.isViewAllMode() && !isMobile();
 
+  const onTab = props.onTab;
   useMenuKeyboardNavigation({
     isActive: menuOpen,
     onUp: () => {
+      highlightMoved = true;
       controller.selectPrev();
       selectionAnchor.hold();
     },
     onDown: () => {
+      highlightMoved = true;
       controller.selectNext();
       selectionAnchor.hold();
     },
+    onTab:
+      onTab &&
+      ((event) => {
+        flushSearchTerm();
+        const highlighted =
+          highlightMoved || props.menu.searchTerm().trim()
+            ? controller.selectedItem()
+            : undefined;
+        const item =
+          highlighted && !isOffline(highlighted) ? highlighted : undefined;
+        if (item) analytics.track('mentions_menu_use', { itemType: item.kind });
+        onTab(event.shiftKey ? -1 : 1, item);
+      }),
     onLeft: () => {
       if (canExitViewAll()) {
         controller.exitViewAll();

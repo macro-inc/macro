@@ -258,6 +258,101 @@ afterEach(() => {
   Element.prototype.scrollIntoView = originalScrollIntoView;
 });
 
+const tabPeople: IUser[] = [
+  {
+    id: 'macro|ada@example.com',
+    name: 'Ada Lovelace',
+    email: 'ada@example.com',
+  },
+  {
+    id: 'macro|grace@example.com',
+    name: 'Grace Hopper',
+    email: 'grace@example.com',
+  },
+];
+
+function openTabMenu(search: string, onTab?: (...args: unknown[]) => void) {
+  Element.prototype.scrollIntoView = vi.fn();
+  const menu = createMenuOperations();
+  menu.setSearchTerm(search);
+  menu.openMenu();
+  const onPick = vi.fn();
+  render(() => (
+    <MentionsMenu
+      menu={menu}
+      entities={() => []}
+      users={() => tabPeople}
+      sources={['users']}
+      anchor={document.createElement('div')}
+      onPick={onPick}
+      onTab={onTab}
+    />
+  ));
+  return { menu, onPick };
+}
+
+const person = (name: string) =>
+  expect.objectContaining({
+    kind: 'user',
+    data: expect.objectContaining({ name }),
+  });
+
+it.each([
+  { search: 'grace', keys: [], shift: false, chosen: 'Grace Hopper' },
+  { search: '', keys: ['ArrowDown'], shift: false, chosen: 'Grace Hopper' },
+  { search: '', keys: [], shift: true, chosen: undefined },
+])(
+  'leaves on Tab with the item it chooses instead of moving the highlight (search $search, keys $keys)',
+  ({ search, keys, shift, chosen }) => {
+    const onTab = vi.fn();
+    const { onPick } = openTabMenu(search, onTab);
+    for (const key of keys) fireEvent.keyDown(document, { key });
+    fireEvent.keyDown(document, { key: 'Tab', shiftKey: shift });
+    expect(onTab).toHaveBeenCalledExactlyOnceWith(
+      shift ? -1 : 1,
+      chosen === undefined ? undefined : person(chosen)
+    );
+    expect(onPick).not.toHaveBeenCalled();
+  }
+);
+
+it('chooses the row the pointer highlighted on Tab', () => {
+  const onTab = vi.fn();
+  openTabMenu('', onTab);
+  // The menu ignores the pointer while a key is down.
+  fireEvent.keyUp(document, { key: 'Shift' });
+  fireEvent.mouseMove(screen.getByTitle('Grace Hopper grace@example.com'));
+  fireEvent.keyDown(document, { key: 'Tab' });
+  expect(onTab).toHaveBeenCalledExactlyOnceWith(1, person('Grace Hopper'));
+});
+
+it('chooses nothing on Tab once a search that moved the highlight is cleared', async () => {
+  vi.useFakeTimers();
+  const onTab = vi.fn();
+  const { menu } = openTabMenu('', onTab);
+  fireEvent.keyDown(document, { key: 'ArrowDown' });
+  menu.setSearchTerm('zz');
+  await vi.advanceTimersByTimeAsync(100);
+  menu.setSearchTerm('');
+  await vi.advanceTimersByTimeAsync(100);
+  fireEvent.keyDown(document, { key: 'Tab' });
+  expect(onTab).toHaveBeenCalledExactlyOnceWith(1, undefined);
+});
+
+it('leaves Tab to an input method while text is composing', () => {
+  const onTab = vi.fn();
+  openTabMenu('grace', onTab);
+  fireEvent.keyDown(document, { key: 'Tab', isComposing: true });
+  expect(onTab).not.toHaveBeenCalled();
+});
+
+it('moves the highlight on Tab where nothing takes Tab', () => {
+  const { onPick } = openTabMenu('');
+  fireEvent.keyDown(document, { key: 'Tab' });
+  fireEvent.keyDown(document, { key: 'Enter' });
+  expect(onPick).toHaveBeenCalledExactlyOnceWith(person('Grace Hopper'));
+});
+
 it('keeps matching category and row nodes mounted across typing and updated people', async () => {
   vi.useFakeTimers();
   Element.prototype.scrollIntoView = vi.fn();

@@ -1,10 +1,10 @@
 import { onCleanup, onMount } from 'solid-js';
 
 type MenuKeyboardHandlers = {
-  /** Called when the user navigates up (ArrowUp, Ctrl+K, Ctrl+P, Shift+Tab) */
+  /** Called when the user navigates up (ArrowUp, Ctrl+K, Ctrl+P, Shift+Tab without onTab) */
   onUp?: (e: KeyboardEvent) => void;
 
-  /** Called when the user navigates down (ArrowDown, Ctrl+J, Ctrl+N, Tab) */
+  /** Called when the user navigates down (ArrowDown, Ctrl+J, Ctrl+N, Tab without onTab) */
   onDown?: (e: KeyboardEvent) => void;
 
   /** Called when the user navigates left (ArrowLeft, Ctrl+H) */
@@ -15,6 +15,9 @@ type MenuKeyboardHandlers = {
 
   /** Called when the user confirms selection (Enter) */
   onSelect?: (e: KeyboardEvent) => void;
+
+  /** Called on Tab and Shift+Tab in place of navigating down and up, except while composing text */
+  onTab?: (e: KeyboardEvent) => void;
 
   /** Called when the user cancels/closes (Escape) */
   onClose?: (e: KeyboardEvent) => void;
@@ -52,8 +55,9 @@ type MenuKeyboardHandlers = {
  * directional navigation callbacks.
  *
  * Key mappings:
- * - Up: ArrowUp, Ctrl+K, Ctrl+P, Shift+Tab
- * - Down: ArrowDown, Ctrl+J, Ctrl+N, Tab (without Shift)
+ * - Up: ArrowUp, Ctrl+K, Ctrl+P, Shift+Tab (without onTab)
+ * - Down: ArrowDown, Ctrl+J, Ctrl+N, Tab (without Shift or onTab)
+ * - Tab: Tab and Shift+Tab, with onTab
  * - Left: ArrowLeft, Ctrl+H
  * - Right: ArrowRight, Ctrl+L
  * - Select: Enter
@@ -82,6 +86,7 @@ function createMenuKeyboardNavigation(handlers: MenuKeyboardHandlers): {
     onLeft,
     onRight,
     onSelect,
+    onTab,
     onClose,
     onSpace,
     onOtherKey,
@@ -112,7 +117,9 @@ function createMenuKeyboardNavigation(handlers: MenuKeyboardHandlers): {
         break;
 
       case 'Tab':
-        handler = e.shiftKey ? onUp : onDown;
+        // An input method may take Tab to pick its own suggestion.
+        if (onTab && (e.isComposing || e.keyCode === 229)) return;
+        handler = onTab ?? (e.shiftKey ? onUp : onDown);
         break;
 
       case 'j':

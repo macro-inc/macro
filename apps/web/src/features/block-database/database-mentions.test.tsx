@@ -305,6 +305,28 @@ describe('native database mention adapter', () => {
     menu.menu.setIsOpen(false);
     expect(close).toHaveBeenCalledTimes(1);
   });
+
+  it("leaves a cell on Tab with the person it chose, or keeps the cell's value", () => {
+    const leave = vi.fn();
+    const { menu, select } = setup({
+      specificEntityType: 'USER',
+      onLeave: leave,
+    });
+    menu.onTab?.(1, ada);
+    expect(select).toHaveBeenCalledExactlyOnceWith(
+      { id: 'macro|ada@example.com', entityType: 'USER', label: 'Ada' },
+      1
+    );
+    menu.onTab?.(-1, undefined);
+    expect(leave).toHaveBeenCalledExactlyOnceWith(-1);
+    menu.onTab?.(1, task);
+    expect(leave).toHaveBeenLastCalledWith(1);
+    expect(select).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps Tab moving through the list where nothing takes it', () => {
+    expect(setup().menu.onTab).toBeUndefined();
+  });
 });
 
 describe('database mention display', () => {

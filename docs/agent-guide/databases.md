@@ -296,6 +296,9 @@ zeros. Choosing Text explicitly disables inference. Populated columns never infe
 a new type. Single-value reference cells use Macro’s native mention menu, limited
 to the selected kind (for example, People shows users and Tasks shows tasks).
 Arrow keys navigate, Enter chooses, and Escape returns without changing the value.
+Tab and Shift+Tab move on to the next or previous cell, choosing the highlighted
+entry once a search is typed or the highlight has moved, and otherwise keeping the
+value, as a select cell does.
 Delete clears a selected reference cell. A Projects cell (Task Projects, entity
 `INITIATIVE`; `PROJECT` is a Drive folder) opens the task Project field picker
 directly. Typing on the cell starts the search, and a phone opens the picker as a

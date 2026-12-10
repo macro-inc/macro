@@ -89,6 +89,26 @@ function MentionPicker(props: DatabaseMentionPickerProps) {
   );
 }
 
+/** A picker whose Tab chooses nothing, as the mention menu's does before a search. */
+function LeavingPicker(props: DatabaseMentionPickerProps) {
+  let input!: HTMLInputElement;
+  onMount(() => input.focus());
+  return (
+    <div role="dialog" aria-label="Choose linked item">
+      <input
+        ref={input}
+        aria-label="Find an item"
+        onKeyDown={(event) => {
+          if (event.key !== 'Tab') return;
+          event.preventDefault();
+          event.stopPropagation();
+          props.onLeave?.(event.shiftKey ? -1 : 1);
+        }}
+      />
+    </div>
+  );
+}
+
 describe('grid cell', () => {
   it.each([true, false])(
     'preserves inline editor bounds only when requested (%s)',
@@ -720,6 +740,67 @@ describe('grid cell', () => {
     expect(onMention).not.toHaveBeenCalled();
     await userEvent.keyboard('{Delete}');
     expect(onWrite).toHaveBeenCalledExactlyOnceWith(null);
+  });
+
+  it.each([
+    ['Tab', 1],
+    ['Shift+Tab', -1],
+  ] as const)(
+    "leaves an entity cell's picker with %s through the grid, keeping its value",
+    async (_, direction) => {
+      const onWrite = vi.fn(async () => true);
+      const onMention = vi.fn(async () => true);
+      const onNavigate = vi.fn(() => true);
+      render(() => (
+        <GridCell
+          column={{ ...column, dataType: 'ENTITY', specificEntityType: 'USER' }}
+          value="user-1"
+          canEdit
+          onWrite={onWrite}
+          onAddOption={vi.fn(async () => true)}
+          onMention={onMention}
+          onNavigate={onNavigate}
+          renderMentionValue={() => <span>Maya</span>}
+          renderMentionPicker={(props) => <LeavingPicker {...props} />}
+        />
+      ));
+      fireEvent.click(screen.getByRole('button', { name: 'Name: Maya' }));
+      (await screen.findByRole('textbox', { name: 'Find an item' })).focus();
+      await userEvent.keyboard(
+        direction === 1 ? '{Tab}' : '{Shift>}{Tab}{/Shift}'
+      );
+      expect(onNavigate).toHaveBeenCalledExactlyOnceWith(direction);
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(onWrite).not.toHaveBeenCalled();
+      expect(onMention).not.toHaveBeenCalled();
+    }
+  );
+
+  it("moves focus on from an entity field's picker where no grid takes Tab", async () => {
+    render(() => (
+      <>
+        <GridCell
+          column={{ ...column, dataType: 'ENTITY', specificEntityType: 'USER' }}
+          value="user-1"
+          canEdit
+          onWrite={vi.fn(async () => true)}
+          onAddOption={vi.fn(async () => true)}
+          onMention={vi.fn(async () => true)}
+          renderMentionValue={() => <span>Maya</span>}
+          renderMentionPicker={(props) => <LeavingPicker {...props} />}
+        />
+        <button type="button">Next field</button>
+      </>
+    ));
+    fireEvent.click(screen.getByRole('button', { name: 'Name: Maya' }));
+    (await screen.findByRole('textbox', { name: 'Find an item' })).focus();
+    await userEvent.keyboard('{Tab}');
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        screen.getByRole('button', { name: 'Next field' })
+      )
+    );
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 
   it('opens a Projects cell on its picker alone, searching the key typed on it', async () => {
