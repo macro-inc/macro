@@ -325,6 +325,74 @@ let
     ];
   };
 
+  # Node caches. A `ci` node keeps, in the host directory `nc.hostPath`
+  # (`nodeCacheMount` in the dind container, the daemon's view):
+  #
+  # - `slots/<n>/`, n < `nc.slots`: one per runner pod at a time, claimed
+  #   by an flock on `slots/<n>.lock` that dockerd holds (the shell's fd 9,
+  #   inherited through `exec`) until the pod ends. `docker/` is that
+  #   daemon's data root, so the job image and test images (Postgres,
+  #   LocalStack) stay pulled; `cache/` is bind-mounted at `slotMount` and
+  #   into jobs at `<CI_CACHE_DIR>/slot`, theirs alone (per-slot Cargo
+  #   target dirs). Two dockerds can't share a data root, hence slots.
+  # - `shared/`: every job on the node at `<CI_CACHE_DIR>/shared`, at the
+  #   same time (Cargo's registry and git checkouts, which Cargo locks).
+  #
+  # With no free slot (a pod still terminating), the pod runs as before: an
+  # emptyDir data root and an empty cache. Disk bound: before dockerd
+  # starts, if the node disk is over `nc.maxDiskPercent` full, the claimed
+  # slot is wiped, then `shared/`; after it starts, stopped containers,
+  # unused volumes and networks, dangling images and build cache over 5 GB
+  # are pruned (what a killed pod left), before the startup probe lets the
+  # runner start.
+  nc = cfg.nodeCache;
+  nodeCacheMount = "/ci";
+  slotMount = "/ci-slot";
+  jobCacheDir = "/ci-cache";
+  dindScript = ''
+    set -eu
+    root=/var/lib/docker
+    mkdir -p ${nodeCacheMount}/slots ${nodeCacheMount}/shared /tmp/no-slot
+    used() { df -P ${nodeCacheMount} | awk 'NR == 2 { sub("%", "", $5); print $5 }'; }
+    slot=
+    n=0
+    while [ "$n" -lt ${toString nc.slots} ]; do
+      exec 9>"${nodeCacheMount}/slots/$n.lock"
+      if flock -n 9; then slot=$n; break; fi
+      exec 9>&-
+      n=$((n + 1))
+    done
+    if [ -n "$slot" ]; then
+      dir=${nodeCacheMount}/slots/$slot
+      if [ "$(used)" -ge ${toString nc.maxDiskPercent} ]; then
+        echo "node disk $(used)% full: wiping slot $slot"
+        rm -rf "$dir"
+      fi
+      if [ "$(used)" -ge ${toString nc.maxDiskPercent} ]; then
+        echo "node disk $(used)% full: wiping shared"
+        rm -rf ${nodeCacheMount}/shared && mkdir -p ${nodeCacheMount}/shared
+      fi
+      mkdir -p "$dir/docker" "$dir/cache"
+      root=$dir/docker
+      mkdir -p ${slotMount} && mount --bind "$dir/cache" ${slotMount}
+      echo "slot $slot ($(du -sh "$dir" 2>/dev/null | cut -f1))"
+    else
+      echo "no free slot: cold daemon and cache"
+      mkdir -p ${slotMount} && mount --bind /tmp/no-slot ${slotMount}
+    fi
+    (
+      until docker --host=${dockerHost} version >/dev/null 2>&1; do sleep 1; done
+      docker --host=${dockerHost} container prune -f >/dev/null
+      docker --host=${dockerHost} volume prune -af >/dev/null
+      docker --host=${dockerHost} network prune -f >/dev/null
+      docker --host=${dockerHost} image prune -f >/dev/null
+      docker --host=${dockerHost} builder prune -f --keep-storage 5GB >/dev/null
+      echo "pruned"
+      touch /tmp/dind-ready
+    ) &
+    exec dockerd-entrypoint.sh dockerd --host=${dockerHost} --tls=false --data-root="$root"
+  '';
+
   # A cluster runner pod (top of this file).
   clusterPod = {
     restartPolicy = "Never";
@@ -342,26 +410,28 @@ let
         # A native sidecar: started first, stopped after the
         # runner, and the Job completes when the runner exits.
         restartPolicy = "Always";
-        # `dockerd` first: the entrypoint then adds no default
-        # listeners (0.0.0.0:2375 or :2376) and generates no TLS
+        # Claims a cache slot on the node, then runs the image's
+        # entrypoint with `dockerd` first: the entrypoint then adds no
+        # default listeners (0.0.0.0:2375 or :2376) and generates no TLS
         # certificates, whatever DOCKER_TLS_CERTDIR says.
-        args = [
-          "dockerd"
-          "--host=${dockerHost}"
-          "--tls=false"
+        command = [
+          "/bin/sh"
+          "-c"
+          dindScript
         ];
         securityContext.privileged = true;
         # Run in the pod: a tcpSocket probe's `host` is dialled
-        # from the node, whose 127.0.0.1 isn't the pod's.
+        # from the node, whose 127.0.0.1 isn't the pod's. Ready once
+        # `dindScript` has pruned, so no job starts during the prune.
         startupProbe = {
           exec.command = [
-            "docker"
-            "--host=${dockerHost}"
-            "version"
+            "test"
+            "-f"
+            "/tmp/dind-ready"
           ];
           periodSeconds = 2;
           timeoutSeconds = 2;
-          failureThreshold = 60;
+          failureThreshold = 150;
         };
         resources = {
           # With the runner's 200m and 512Mi, two pods fit on an
@@ -381,6 +451,10 @@ let
           {
             name = "workspace";
             mountPath = "/workspace";
+          }
+          {
+            name = "node-cache";
+            mountPath = nodeCacheMount;
           }
         ];
       }
@@ -478,6 +552,14 @@ let
         name = "workspace";
         emptyDir = { };
       }
+      # The node's caches (`dindScript`), kept across pods.
+      {
+        name = "node-cache";
+        hostPath = {
+          path = nc.hostPath;
+          type = "DirectoryOrCreate";
+        };
+      }
       {
         name = "config";
         configMap.name = "forgejo-runner";
@@ -507,8 +589,12 @@ let
     log.level = "info";
     runner = {
       capacity = 1;
-      # Jobs reach the pod's Docker daemon as on a GitHub VM.
-      envs.DOCKER_HOST = dockerHost;
+      envs = {
+        # Jobs reach the pod's Docker daemon as on a GitHub VM.
+        DOCKER_HOST = dockerHost;
+        # The node caches' contract (README "Node caches").
+        CI_CACHE_DIR = jobCacheDir;
+      };
       labels = map (name: "${name}:docker://${cfg.images.job}") cfg.labels;
     };
     cache = {
@@ -524,6 +610,16 @@ let
       # The daemon is TCP, which the runner never mounts into a job;
       # `DOCKER_HOST` above points jobs at it instead.
       docker_host = "-";
+      # The job image stays in the slot's daemon (`dindScript`): pull it
+      # only when it isn't there (it is pinned by digest).
+      force_pull = false;
+      # The node caches, in every job container (README "Node caches").
+      # Bind mounts in `options` must also be in `valid_volumes`.
+      options = "-v ${nodeCacheMount}/shared:${jobCacheDir}/shared -v ${slotMount}:${jobCacheDir}/slot";
+      valid_volumes = [
+        "${nodeCacheMount}/shared"
+        slotMount
+      ];
     };
     server.connections.forgejo = {
       url = "${cfg.forgejo.url}/";
@@ -694,6 +790,24 @@ in
         # together.
         default = "ghcr.io/catthehacker/ubuntu:rust-24.04-20261202@sha256:46b85904957200f36072e490bca1e6ff259a55320168767deae20b588100eee0";
         description = "The image every job's container runs (Ubuntu 24.04, amd64).";
+      };
+    };
+    nodeCache = {
+      hostPath = mkOption {
+        type = types.str;
+        default = "/var/lib/forgejo-ci";
+        description = "Directory on each `ci` node that holds the runner slots and shared caches (`dindScript`).";
+      };
+      slots = mkOption {
+        type = types.ints.positive;
+        # Two runner pods a node, and one more for a pod still terminating.
+        default = 3;
+        description = "Runner slots per node: a pod claims a free one for its Docker data root and cache.";
+      };
+      maxDiskPercent = mkOption {
+        type = types.ints.between 1 99;
+        default = 70;
+        description = "Node disk use above which a starting pod wipes its slot, then the shared cache.";
       };
     };
     pool = {

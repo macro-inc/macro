@@ -188,9 +188,9 @@ DNS record and certificate from `../aws/` settings `hosts.argocd`) → the edge
   | `forgejo` | `forgejo` | read and write the bucket `macro-forgejo` (Forgejo also lists it and reads its versioning at startup) |
   | `kube-system` | `cluster-autoscaler` | describe Auto Scaling groups, instance types and launch templates; change only the `ci` group (by its tag) |
 
-- A managed node group `ci` for the runners (amd64, m7a.2xlarge, min 0,
-  max 8, root volumes of at least 100 GiB: each runner pod's Docker keeps
-  images and containers in an emptyDir and asks for 40 GiB), with the
+- A managed node group `ci` for the runners (amd64, m7a.2xlarge, min 1,
+  max 8, root volumes of at least 200 GiB: each runner pod's Docker keeps
+  images and containers in a runner slot on the node, "Node caches"), with the
   Kubernetes label `macro.com/pool=ci` and the taint `ci=true:NoSchedule`.
   Its Auto Scaling group carries the tag `macro.com/cluster-autoscaler=ci`,
   by which the autoscaler finds it, and the node-template tags
@@ -368,9 +368,10 @@ Forgejo ◀── waiting jobs (org API, every 15 s) ── KEDA ── one Job 
   pods are `safe-to-evict: false`, so the autoscaler never removes a node
   while a job runs on it. It runs one job, or gives up after 10
   minutes without one (another pod took it, or it was cancelled), and ends.
-  Each pod pulls the job image anew (about 1 GB): a job on a fresh pod spends
-  its first half minute or so pulling, and a new node two to three minutes
-  booting.
+  The job image (about 1.5 GB) stays pulled in the pod's runner slot ("Node
+  caches"): only the first job in a slot pulls it (about 40 s). One `ci` node
+  stays up (`min = 1` in `../aws`); a job that needs another node waits two
+  to three minutes for it to boot.
 - **Workspace bind mounts** (`docker run -v $PWD/x:...`, compose
   `./x:...`): a job's workspace is a Docker volume, not a daemon path, so a
   small loop (`workspaceLinks` in `runners.nix`: a sidecar on the cluster, a
@@ -404,10 +405,54 @@ Forgejo ◀── waiting jobs (org API, every 15 s) ── KEDA ── one Job 
   `Swatinem/rust-cache` hit whichever pod runs the job. Only runner pods may
   reach it. Its shared secret is derived from the runner secret by the
   ExternalSecrets, so the cache server never holds the runner's token.
+- **Node caches**: below.
 - **Metrics**: KEDA's operator serves Prometheus metrics on 8080 (the node
   Alloy may scrape it). `keda_scaler_metrics_value{namespace="forgejo-runners",
   scaledObject="forgejo-runner", type="scaledjob"}` is the number of jobs
   waiting or running (`forgejo-runner-namespace` for Namespace's); `keda_scaler_errors_total` counts failed polls.
+
+### Node caches
+
+Each `ci` node keeps caches in `/var/lib/forgejo-ci` (`nodeCache` in
+`runners.nix`), so a job on a node that ran one before skips most of its
+setup:
+
+- **Runner slots** (`nodeCache.slots`, 3: two pods a node and one still
+  terminating). A pod's Docker daemon claims a free slot by an `flock` it
+  holds until the pod ends, and keeps its data root there: the job image and
+  any image a job pulls (Postgres, LocalStack) stay pulled for the next pod in
+  the slot. With no free slot a pod runs cold, as before.
+- **Disk bound**: before the daemon starts, if the node disk (200 GiB) is over
+  `nodeCache.maxDiskPercent` (70%) full, the pod wipes its slot, then the
+  shared cache. After it starts, and before the runner may take a job, it
+  prunes stopped containers, unused volumes and networks, dangling images and
+  build cache over 5 GB. A new node starts empty.
+
+**The contract jobs can rely on** (cluster backend, `runs-on: ubuntu-24.04`):
+
+| What | Where | Shared with |
+| --- | --- | --- |
+| `CI_CACHE_DIR` | env var, `/ci-cache`; unset on any other runner (Namespace, GitHub) | |
+| `$CI_CACHE_DIR/shared` | a directory kept on the node | every job on the node, at once |
+| `$CI_CACHE_DIR/slot` | a directory kept in the pod's runner slot | no job at the same time: one job a slot |
+
+Both start empty on a new node or after a wipe, and may vanish between any two
+jobs; a job must work without them. Uses:
+
+- Cargo's registry and git checkouts in `shared` (Cargo locks them, so
+  concurrent jobs are safe), e.g. `mkdir -p "$CI_CACHE_DIR/shared/cargo" &&
+  export CARGO_HOME="$CI_CACHE_DIR/shared/cargo"` with the toolchain on
+  `PATH` from elsewhere (Nix, or rustup's `RUSTUP_HOME`), or symlink
+  `~/.cargo/registry` and `~/.cargo/git` there.
+- Cargo target directories in `slot`, one per job kind (they differ in
+  profile and features): `export
+  CARGO_TARGET_DIR="$CI_CACHE_DIR/slot/target/<repo>/<job>"`. Exclusive to the
+  job, so no lock contention; a later job in the slot builds incrementally.
+- Skip a restore-from-cache-server step (`Swatinem/rust-cache`,
+  `actions/cache`) when the directory already holds what it would restore.
+
+Not cached: the Nix store (`/nix` is in the job container, installed each
+job). A per-slot `/nix` is a follow-up.
 
 ### Bringing the runners up
 

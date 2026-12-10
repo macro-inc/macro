@@ -107,15 +107,17 @@ rec {
         count = 6;
       };
       # Forgejo Actions runners (`forgejo`): only runner pods tolerate the
-      # taint. Idle at zero nodes; the autoscaler adds one per pending job
-      # batch and removes it after 15 idle minutes.
+      # taint. One node stays warm (its runner slots keep the job image,
+      # test images and Cargo caches: ../cluster README "Node caches"); the
+      # autoscaler adds one per pending job batch and removes extras after
+      # 15 idle minutes. The disk holds those caches (wiped above 70%).
       ci = {
         instanceType = "m7a.2xlarge";
         amiType = "AL2023_x86_64_STANDARD";
-        diskGiB = 100;
+        diskGiB = 200;
         role = "ci";
         autoscaled = "ci";
-        min = 0;
+        min = 1;
         # Two runner pods a node: a 16-job CI run starts at once.
         max = 8;
         labels."macro.com/pool" = "ci";

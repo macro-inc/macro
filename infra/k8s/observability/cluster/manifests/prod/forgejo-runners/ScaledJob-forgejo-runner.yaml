@@ -77,10 +77,51 @@ spec:
                 name: tmp
         enableServiceLinks: false
         initContainers:
-          - args:
-              - dockerd
-              - --host=tcp://127.0.0.1:2375
-              - --tls=false
+          - command:
+              - /bin/sh
+              - -c
+              - |
+                set -eu
+                root=/var/lib/docker
+                mkdir -p /ci/slots /ci/shared /tmp/no-slot
+                used() { df -P /ci | awk 'NR == 2 { sub("%", "", $5); print $5 }'; }
+                slot=
+                n=0
+                while [ "$n" -lt 3 ]; do
+                  exec 9>"/ci/slots/$n.lock"
+                  if flock -n 9; then slot=$n; break; fi
+                  exec 9>&-
+                  n=$((n + 1))
+                done
+                if [ -n "$slot" ]; then
+                  dir=/ci/slots/$slot
+                  if [ "$(used)" -ge 70 ]; then
+                    echo "node disk $(used)% full: wiping slot $slot"
+                    rm -rf "$dir"
+                  fi
+                  if [ "$(used)" -ge 70 ]; then
+                    echo "node disk $(used)% full: wiping shared"
+                    rm -rf /ci/shared && mkdir -p /ci/shared
+                  fi
+                  mkdir -p "$dir/docker" "$dir/cache"
+                  root=$dir/docker
+                  mkdir -p /ci-slot && mount --bind "$dir/cache" /ci-slot
+                  echo "slot $slot ($(du -sh "$dir" 2>/dev/null | cut -f1))"
+                else
+                  echo "no free slot: cold daemon and cache"
+                  mkdir -p /ci-slot && mount --bind /tmp/no-slot /ci-slot
+                fi
+                (
+                  until docker --host=tcp://127.0.0.1:2375 version >/dev/null 2>&1; do sleep 1; done
+                  docker --host=tcp://127.0.0.1:2375 container prune -f >/dev/null
+                  docker --host=tcp://127.0.0.1:2375 volume prune -af >/dev/null
+                  docker --host=tcp://127.0.0.1:2375 network prune -f >/dev/null
+                  docker --host=tcp://127.0.0.1:2375 image prune -f >/dev/null
+                  docker --host=tcp://127.0.0.1:2375 builder prune -f --keep-storage 5GB >/dev/null
+                  echo "pruned"
+                  touch /tmp/dind-ready
+                ) &
+                exec dockerd-entrypoint.sh dockerd --host=tcp://127.0.0.1:2375 --tls=false --data-root="$root"
             image: docker.io/library/docker:29.10.1-dind@sha256:788c403e819858c41171119a6fa32ac79431d3ea5b50596a9712a5a7db5a1679
             name: dind
             resources:
@@ -96,10 +137,10 @@ spec:
             startupProbe:
               exec:
                 command:
-                  - docker
-                  - --host=tcp://127.0.0.1:2375
-                  - version
-              failureThreshold: 60
+                  - test
+                  - -f
+                  - /tmp/dind-ready
+              failureThreshold: 150
               periodSeconds: 2
               timeoutSeconds: 2
             volumeMounts:
@@ -107,6 +148,8 @@ spec:
                 name: docker
               - mountPath: /workspace
                 name: workspace
+              - mountPath: /ci
+                name: node-cache
           - command:
               - /bin/sh
               - -c
@@ -151,6 +194,10 @@ spec:
             name: docker
           - emptyDir: {}
             name: workspace
+          - hostPath:
+              path: /var/lib/forgejo-ci
+              type: DirectoryOrCreate
+            name: node-cache
           - configMap:
               name: forgejo-runner
             name: config
