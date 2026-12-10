@@ -10,10 +10,11 @@
 
 import type { Locator, Page } from '@playwright/test';
 import { loadAppSteadily } from './harness/drafts';
-import { expect, test } from './harness/fixtures';
+import { expect, type Mailbox, test } from './harness/fixtures';
 import { hold, scheduleRequest } from './harness/states-send1';
 import { backfilled } from './harness/states-send2';
 import { openPhoneComposer, phone, phoneBody } from './harness/ways-compose1';
+import { openThread, textOf } from './harness/ways-compose2';
 import {
   clock,
   preset,
@@ -47,6 +48,43 @@ async function chooseTomorrow(page: Page, subject: string): Promise<void> {
 }
 
 const TIME = String.raw`[A-Z][a-z]{2} \d+, \d{4}\s+8:00 AM`;
+
+function replyNote(page: Page) {
+  return page
+    .getByRole('dialog', { name: 'Reply composer' })
+    .getByRole('textbox', { name: /reference files/ });
+}
+
+/** The phone's reply to `subject`, written and held for tomorrow. */
+async function scheduledReply(page: Page, mailbox: Mailbox, subject: string) {
+  await openThread(page, mailbox, subject);
+  await page
+    .locator('[data-mobile-dock-island]')
+    .getByRole('button', { name: 'Reply', exact: true })
+    .tap();
+  await replyNote(page).tap();
+  await page.keyboard.type('Works for me.');
+  const composer = page.getByRole('dialog', { name: 'Reply composer' });
+  await clock(composer).tap();
+  // The picker's options sit outside the dialog, hidden from its roles.
+  await page
+    .locator('[role="option"]')
+    .filter({ hasText: /^Tomorrow/ })
+    .tap();
+  await composer
+    .getByRole('button', { name: 'Schedule send', exact: true })
+    .tap();
+  await expect(scheduledNotice(page)).toBeVisible({ timeout: 30_000 });
+  await expect.poll(async () => (await scheduled(mailbox)).length).toBe(1);
+}
+
+/** Opens the thread's draft again from its row, unless it is open. */
+async function reopenReply(page: Page) {
+  const row = page.getByRole('button', { name: /^Draft(?! reply)/ });
+  await expect(replyNote(page).or(row).first()).toBeVisible();
+  if (!(await replyNote(page).isVisible())) await row.tap();
+  await expect(replyNote(page)).toBeVisible();
+}
 
 test.describe("the phone composer's send time, Gmail inbox", () => {
   test.use({ ...phone, provider: 'GMAIL' });
@@ -221,5 +259,28 @@ test.describe("the phone composer's send time, Gmail inbox", () => {
     // No notice: the message unlocking under the user's own tap says it.
     await expect(phoneBody(page)).toBeEditable();
     await expect.poll(() => scheduled(mailbox)).toEqual([]);
+  });
+
+  // When this fails, a reply reopened on a phone while Undo takes its
+  // schedule back shows the message it answers unfolded under the note.
+  test('a reply reopened while Undo takes its schedule back keeps its quote folded', async ({
+    page,
+    mailbox,
+  }) => {
+    const subject = 'Thursday lunch';
+    await scheduledReply(page, mailbox, subject);
+    const unschedule = await hold(page, scheduleRequest('DELETE'));
+    await scheduledNotice(page).getByRole('button', { name: 'Undo' }).tap();
+    await unschedule.arrived;
+    await reopenReply(page);
+    const quote = replyNote(page).getByText(textOf(subject), { exact: true });
+    await expect(quote).toHaveCount(1);
+    await expect(quote.filter({ visible: true })).toHaveCount(0);
+
+    await unschedule.release();
+    await expect.poll(() => scheduled(mailbox)).toEqual([]);
+    await reopenReply(page);
+    await expect(replyNote(page)).toBeEditable({ timeout: 30_000 });
+    await expect(quote.filter({ visible: true })).toHaveCount(0);
   });
 });

@@ -11,6 +11,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { message } from '../../email-message/tests/messages';
 import type { EmailDraftRestoration } from '../context/compose-capabilities';
 import { decodeBase64Utf8 } from '../core/decode-base64';
+import { draftEditorHtml } from '../core/draft-editor-html';
 import type { EmailRecipient } from '../core/email-recipient';
 import type { ReplyType } from '../core/reply-type';
 import { createComposeContext } from '../tests/capabilities';
@@ -20,6 +21,7 @@ import { mountReplyComposer } from '../tests/reply';
 import { resetScheduledNoticesForTests } from './email-send-schedule';
 import {
   $selectEndOfNote,
+  prepareEmailBody,
   registerToggleAppendedThread,
   TOGGLE_APPEND_EMAIL_THREAD_COMMAND,
 } from './prepare-email-body';
@@ -567,7 +569,7 @@ it.each([
         expect(document.activeElement).toBe(picker);
       } else {
         // Writing the caret is what moves a browser's focus into the note.
-        expect(caretAtEnd(box.editor)).toBe(true);
+        expect(caretAtEndOf(box.editor, 'Works for me.')).toBe(true);
         expect(browserCaretIn(root)).toBe(true);
       }
     } finally {
@@ -824,5 +826,104 @@ it('puts the cursor back in a reply that remounts on its restored draft', async 
     expect(browserCaretIn(root)).toBe(true);
   } finally {
     remounted.dispose();
+  }
+});
+
+/** A reply as the composer builds it to send, saved as the thread's draft. */
+function draftBuiltToSend(note: string) {
+  const editor = createEmailEditor(note);
+  return message('draft', {
+    is_draft: true,
+    replying_to_id: 'parent',
+    from: { email: 'me@example.com' },
+    body_html_sanitized: prepareEmailBody(editor, {
+      replyType: 'reply',
+      replyingTo: parent,
+    })!.bodyHtml,
+  });
+}
+
+function quoteCopies(html: string) {
+  return html.split('Original message text').length - 1;
+}
+
+// When this fails, a reply opened while its schedule or send is held, or
+// while Undo takes it back, repeats the message it answers: it reads the
+// quote the send appended as the note's own text, saves it so, and every
+// later send appends the thread again.
+it('sends one quote from a reply reopened on the body built to send it', async () => {
+  vi.useFakeTimers();
+  const context = createComposeContext();
+  const draft = draftBuiltToSend('Works for me.');
+  const reopened = mountReplyComposer(context, () => parent, {
+    draft,
+    preloadedHtml: draftEditorHtml(draft),
+  });
+  let saved: ReturnType<typeof message>;
+  try {
+    expect(reopened.quoteCollapsed()).toBe(true);
+    // Any edit saves the box as it shows the reply.
+    reopened.onContentChange('Works for me.');
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(context.drafts.saveDraft).toHaveBeenCalled();
+    const { draft: save } = vi
+      .mocked(context.drafts.saveDraft)
+      .mock.calls.at(-1)![0];
+    saved = message('draft', {
+      is_draft: true,
+      replying_to_id: 'parent',
+      from: { email: 'me@example.com' },
+      body_html_sanitized: decodeBase64Utf8(save.body_html ?? ''),
+    });
+    expect(quoteCopies(saved.body_html_sanitized ?? '')).toBe(1);
+    const { body } = new DOMParser().parseFromString(
+      saved.body_html_sanitized ?? '',
+      'text/html'
+    );
+    expect(body.querySelector('div.macro_quote[data-classed-block]')).not.toBe(
+      null
+    );
+  } finally {
+    reopened.dispose();
+  }
+
+  const next = mountReplyComposer(context, () => parent, {
+    draft: saved,
+    preloadedHtml: draftEditorHtml(saved),
+  });
+  try {
+    await next.sendEmail();
+    expect(context.delivery.sendMessage).toHaveBeenCalledOnce();
+    const sent = vi.mocked(context.delivery.sendMessage).mock.calls[0][0];
+    expect(quoteCopies(decodeBase64Utf8(sent.message.body_html ?? ''))).toBe(1);
+  } finally {
+    next.dispose();
+  }
+});
+
+// When this fails, a saved reply whose quoted message was itself sent from
+// Macro reopens with the quote the user had shown folded away.
+it('reopens a saved reply quoting a message sent from Macro as it was left', () => {
+  const quoted = message('quoted', {
+    from: { name: 'Ada Lovelace', email: 'ada@example.com' },
+    to: [{ email: 'me@example.com' }],
+    subject: 'Numbers',
+  });
+  const draft = message('draft', {
+    is_draft: true,
+    replying_to_id: 'quoted',
+    from: { email: 'me@example.com' },
+    body_html_sanitized:
+      '<p>Works for me.</p><div class="macro_quote gmail_quote" data-classed-block="true"><p>On Monday, Ada wrote:</p><blockquote><div>Original message text</div><div class="macro_quote"><blockquote>Earlier</blockquote></div></blockquote></div>',
+  });
+  const reopened = mountReplyComposer(createComposeContext(), () => quoted, {
+    draft,
+    preloadedHtml: draftEditorHtml(draft),
+  });
+  try {
+    expect(reopened.form.replyAppended()).toBe(true);
+    expect(reopened.quoteCollapsed()).toBe(false);
+  } finally {
+    reopened.dispose();
   }
 });

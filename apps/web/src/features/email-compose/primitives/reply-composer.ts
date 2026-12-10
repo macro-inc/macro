@@ -38,7 +38,8 @@ import type {
   EmailUndoHandle,
 } from '../context/compose-capabilities';
 import type { EmailReplySession } from '../context/email-form-inputs';
-import { draftEditorHtml } from '../core/draft-editor-html';
+import { decodeBase64Utf8 } from '../core/decode-base64';
+import { carriesSentQuote, draftEditorHtml } from '../core/draft-editor-html';
 import type { EmailDraft } from '../core/email-draft';
 import { plainTextToHtml } from '../core/plain-text-to-html';
 import {
@@ -593,9 +594,13 @@ export function createReplyComposer(
   const loadedHtml = untrack(initialHtml);
   if (loadedHtml) form.restoreReplyType(loadedHtml);
   // A forward appends its forwarded message folded, so a saved one reopens so.
-  const reopensFolded = () =>
-    !form.replyAppended() || form.replyType() === 'forward';
-  if (!reopenedSend) setQuoteCollapsed(reopensFolded());
+  // So does a reply built to send, as the composer showed it before it sent.
+  const reopensFolded = (draft: EmailMessage | undefined) =>
+    !form.replyAppended() ||
+    form.replyType() === 'forward' ||
+    (!!draft?.body_html_sanitized &&
+      carriesSentQuote(decodeBase64Utf8(draft.body_html_sanitized)));
+  if (!reopenedSend) setQuoteCollapsed(reopensFolded(draftSeed));
   const [editorConnected, setEditorConnected] = createSignal(false);
   const handleEditorConnect = () => {
     const currentEditor = editor();
@@ -998,7 +1003,7 @@ export function createReplyComposer(
       if (currentEditor) replaceNote(currentEditor, bodyHtml);
       const undoneAt = undoneSend?.undoneAt;
       const undone = takeUndoneSend();
-      setQuoteCollapsed(undone ? undone.quoteCollapsed : reopensFolded());
+      setQuoteCollapsed(undone ? undone.quoteCollapsed : reopensFolded(draft));
       // Undo already handed the keyboard back; the reload only puts back the
       // caret it replaced, never pulling the user out of what they opened since.
       if (undone && undoneAt !== undefined && stillInUndoneNote(undoneAt))

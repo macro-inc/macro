@@ -42,12 +42,53 @@ export function draftEditorHtml(
 ): string | undefined {
   const encoded = draft.body_html_sanitized;
   if (!encoded) return undefined;
-  const html = withoutWatermark(decodeBase64Utf8(encoded));
+  const html = withMarkedSentQuote(withoutWatermark(decodeBase64Utf8(encoded)));
   const replyless = draft.body_replyless?.trim();
   if (!draft.replying_to_id || !replyless) return html;
   return carriesProviderQuote(html)
     ? trimTrailingBreaks(withoutWatermark(replyless))
     : html;
+}
+
+/**
+ * The composer's quote in a body built to send, without the reopen mark. Not
+ * one inside a quote: a message sent from Macro carries its own, unmarked
+ * once its provider's copy drops the composer's attributes.
+ */
+function sentQuotes(body: HTMLElement): Element[] {
+  return Array.from(
+    body.querySelectorAll('div.macro_quote:not([data-classed-block])')
+  ).filter(
+    (quote) =>
+      !quote.parentElement?.closest(
+        '.macro_quote, .gmail_quote, blockquote, [data-html-render]'
+      )
+  );
+}
+
+/**
+ * Whether a saved body was built to send (a scheduled reply, or one whose
+ * send was undone): the composer appended its quote without the mark that
+ * reopens it as the appended thread.
+ */
+export function carriesSentQuote(html: string): boolean {
+  if (!html.includes('macro_quote')) return false;
+  const { body } = new DOMParser().parseFromString(html, 'text/html');
+  return sentQuotes(body).length > 0;
+}
+
+/**
+ * Marks the quote of a body built to send so the editor reopens it as the
+ * thread it appends. Read as the note's own text, it would be saved without
+ * the mark, and the next send would append the thread again.
+ */
+function withMarkedSentQuote(html: string): string {
+  if (!html.includes('macro_quote')) return html;
+  const { body } = new DOMParser().parseFromString(html, 'text/html');
+  const quotes = sentQuotes(body);
+  if (quotes.length === 0) return html;
+  for (const quote of quotes) quote.setAttribute('data-classed-block', 'true');
+  return body.innerHTML;
 }
 
 /**
