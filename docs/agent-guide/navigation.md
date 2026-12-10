@@ -1922,7 +1922,7 @@ any text with a search operator (`type:task`, `from:me`, `type:doc frogs`), leav
 `MCP setup`. Keys: Tab cycles category, Esc closes; clicking a category, the
 selected one too, leaves focus in the field, so typing goes on there (arrow
 keys on a focused category still move between categories); the menu opens on All again,
-except that a category shortcut opens it on its category. Esc, a click outside
+except that a category shortcut (`o` then a letter) opens it on its category; those category shortcuts stay keyboard-only and are not listed in the command menu (the `?` shortcut sheet still lists them). Esc, a click outside
 and Cmd+K again (`CommandState.dismiss`) keep what was typed, with the
 composer's draft (Search for included); the next opening on All shows it again
 with its text selected (decided as it opens, `beginOpening`), so typing

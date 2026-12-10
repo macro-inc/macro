@@ -1,4 +1,7 @@
+import { COMMAND_MENU_CATEGORY_SCOPE } from '@app/constants/hotkeys';
 import type { CommandWithInfo } from '@core/hotkey/getCommands';
+import { activeScope } from '@core/hotkey/state';
+import { activateClosestDOMScope } from '@core/hotkey/utils';
 import { createControlledOpenSignal } from '@core/util/createControlledOpenSignal';
 import type { EntityData } from '@entity';
 import { type Accessor, createSignal, type Setter, untrack } from 'solid-js';
@@ -196,6 +199,9 @@ function createCommandState(): ICommandState {
   // An opening of its own (All, no command scope or entity actions) shows
   // the kept draft; one for something else starts empty and leaves it.
   function beginOpening() {
+    if (activeScope() === COMMAND_MENU_CATEGORY_SCOPE) {
+      activateClosestDOMScope();
+    }
     restored =
       kept !== undefined &&
       !isInCommandScope() &&

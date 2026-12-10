@@ -1,5 +1,21 @@
+import {
+  COMMAND_MENU_CATEGORY_LEADER_KEY,
+  COMMAND_MENU_CATEGORY_SCOPE,
+} from '@app/constants/hotkeys';
+import {
+  getActiveCommandsFromScope,
+  getShortcutSheet,
+} from '@core/hotkey/getCommands';
+import {
+  activeScope,
+  hotkeyScopeTree,
+  setActiveScope,
+} from '@core/hotkey/state';
+import { getCommandsForHotkey } from '@core/hotkey/utils';
 import type { EntityData } from '@entity';
+import { createRoot } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { registerCommandMenuCategoryHotkeys } from './category-hotkeys';
 import { CommandState } from './state';
 
 describe('command menu hint', () => {
@@ -152,6 +168,107 @@ describe('command menu category', () => {
     CommandState.setCategoryFilter('people');
     CommandState.onMenuOpen();
     expect(CommandState.categoryFilter()).toBe('people');
+  });
+
+  it('keeps category tab shortcuts out of Cmd+K while keeping them runnable and on the shortcut sheet', () => {
+    const dispose = createRoot((cleanup) => {
+      registerCommandMenuCategoryHotkeys();
+      return cleanup;
+    });
+
+    try {
+      const capturedCommands = getActiveCommandsFromScope('global', {
+        sortByScopeLevel: false,
+        hideShadowedCommands: false,
+        hideCommandsWithoutHotkeys: false,
+        ignoreInputFocused: true,
+      });
+      const surfacedNested = capturedCommands.flatMap((command) =>
+        command.surfaceNestedCommands && command.activateCommandScopeId
+          ? getActiveCommandsFromScope(command.activateCommandScopeId, {
+              sortByScopeLevel: false,
+              hideShadowedCommands: false,
+              hideCommandsWithoutHotkeys: false,
+              limitToCurrentScope: true,
+              ignoreInputFocused: true,
+            })
+          : []
+      );
+      const listedDescriptions = [...capturedCommands, ...surfacedNested].map(
+        (command) =>
+          typeof command.description === 'function'
+            ? command.description()
+            : command.description
+      );
+
+      expect(listedDescriptions).not.toContain('Open category');
+      expect(listedDescriptions).not.toContain('Open Tasks');
+      expect(listedDescriptions).not.toContain('Open Agents');
+      expect(listedDescriptions).not.toContain('Open All');
+      expect(listedDescriptions).not.toContain('Open Command');
+      expect(listedDescriptions).not.toContain('Open Files');
+      expect(listedDescriptions).not.toContain('Open Channels');
+      expect(listedDescriptions).not.toContain('Open People');
+
+      const sheet = getShortcutSheet('global');
+      expect(sheet.app).toContainEqual({
+        description: 'Open Tasks',
+        bindings: [['o', 't']],
+      });
+      expect(sheet.app).toContainEqual({
+        description: 'Open Agents',
+        bindings: [['o', 'a']],
+      });
+      expect(sheet.app).toContainEqual({
+        description: 'Open Files',
+        bindings: [['o', 'f']],
+      });
+      expect(sheet.app).toContainEqual({
+        description: 'Open All',
+        bindings: [['o', 'l']],
+      });
+      expect(sheet.app.map((entry) => entry.description)).not.toContain(
+        'Open category'
+      );
+
+      const globalScope = hotkeyScopeTree.get('global');
+      const categoryScope = hotkeyScopeTree.get(COMMAND_MENU_CATEGORY_SCOPE);
+      if (!globalScope || !categoryScope) {
+        throw new Error('Expected global and category scopes to be registered');
+      }
+
+      const leaders = getCommandsForHotkey(
+        globalScope,
+        COMMAND_MENU_CATEGORY_LEADER_KEY
+      );
+      expect(
+        leaders.some(
+          (command) =>
+            command.activateCommandScopeId === COMMAND_MENU_CATEGORY_SCOPE
+        )
+      ).toBe(true);
+
+      const openTasks = getCommandsForHotkey(categoryScope, 't')[0];
+      expect(openTasks).toBeDefined();
+      CommandState.close();
+      CommandState.onMenuClose();
+      openTasks?.keyDownHandler?.();
+      expect(CommandState.isOpen()).toBe(true);
+      expect(CommandState.categoryFilter()).toBe('tasks');
+
+      // Opening Cmd+K while the `o` leader scope is active exits it first so
+      // category commands never leak into the menu from any Cmd+K handler.
+      CommandState.close();
+      CommandState.onMenuClose();
+      setActiveScope(COMMAND_MENU_CATEGORY_SCOPE);
+      CommandState.toggle();
+      expect(activeScope()).not.toBe(COMMAND_MENU_CATEGORY_SCOPE);
+    } finally {
+      CommandState.close();
+      CommandState.onMenuClose();
+      setActiveScope('global');
+      dispose();
+    }
   });
 });
 
