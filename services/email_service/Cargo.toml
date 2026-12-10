@@ -23,7 +23,7 @@ path = "src/bin/backfill_attachment_flags/backfill_attachment_flags.rs"
 
 [[bin]]
 name = "backfill_signal_flags"
-path = "src/bin/backfill_signal_flags/backfill_signal_flags.rs"
+path = "src/bin/backfill_signal_flags/main.rs"
 
 [[bin]]
 name = "backfill_outlook_snippets"

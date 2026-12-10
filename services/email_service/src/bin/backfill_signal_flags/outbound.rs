@@ -1,56 +1,145 @@
-use crate::config::BackfillMode;
-use sqlx::types::Uuid;
+#[cfg(test)]
+mod test;
 
-/// Flags every thread on one of the user's links that has at least one
-/// non-TRASH message matching the importance heuristic. One statement per
-/// link keeps transactions small and the progress output per-mailbox.
-/// `FullRecompute` also clears stale true flags (clear + re-set in one
-/// transaction per link); `Verify` is read-only and counts disagreements.
-/// Returns the number of threads flagged (or mismatched, for `Verify`).
-pub async fn process_macro_id(
-    pool: &sqlx::PgPool,
-    macro_id: &str,
+use std::time::Duration;
+
+use macro_user_id::user_id::MacroUserIdStr;
+use rootcause::{Report, report};
+use sqlx::{
+    PgPool, Postgres, Transaction,
+    postgres::{PgConnectOptions, PgPoolOptions, PgSslMode},
+};
+use tracing::Subscriber;
+use tracing_subscriber::{
+    EnvFilter, Layer as _,
+    filter::filter_fn,
+    fmt::{MakeWriter, format::FmtSpan},
+    layer::SubscriberExt as _,
+};
+use uuid::Uuid;
+
+use crate::core::{
+    BackfillMode, Concurrency, FullRecomputeResult, SignalBackfillStore, SslMode, TargetRefusal,
+    ValidatedPostgresTarget,
+};
+
+const APPLICATION_NAME: &str = "backfill_signal_flags";
+const ACQUIRE_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// Raw environment values loaded once via `macro_env_var`.
+#[derive(Default)]
+pub(crate) struct RawEnvConfig {
+    pub(crate) environment: Option<String>,
+    pub(crate) database_url: Option<String>,
+    pub(crate) macro_ids: Option<String>,
+    pub(crate) concurrency: Option<String>,
+}
+
+impl RawEnvConfig {
+    pub(crate) fn load_from_env() -> Result<Self, TargetRefusal> {
+        Ok(Self {
+            environment: read_optional_env_var("ENVIRONMENT")?,
+            database_url: read_optional_env_var("DATABASE_URL")?,
+            macro_ids: read_optional_env_var("MACRO_IDS")?,
+            concurrency: read_optional_env_var("CONCURRENCY")?,
+        })
+    }
+}
+
+fn read_optional_env_var(name: &'static str) -> Result<Option<String>, TargetRefusal> {
+    macro_env_var::optional_read_env_var(name).map_err(|_| TargetRefusal::NonUtf8EnvVar { name })
+}
+
+/// Build `PgConnectOptions` explicitly without reading `.pgpass` or reparsing raw URLs.
+///
+/// Dry-run (`Verify`) mode marks every session transaction read-only.
+pub(crate) fn build_postgres_options(
+    target: &ValidatedPostgresTarget,
     mode: BackfillMode,
-) -> anyhow::Result<u64> {
-    let link_ids: Vec<Uuid> =
-        sqlx::query_scalar!("SELECT id FROM email_links WHERE macro_id = $1", macro_id)
-            .fetch_all(pool)
-            .await?;
+) -> PgConnectOptions {
+    let ssl_mode = match target.ssl_mode() {
+        SslMode::Disable => PgSslMode::Disable,
+        SslMode::Allow => PgSslMode::Allow,
+        SslMode::Prefer => PgSslMode::Prefer,
+        SslMode::Require => PgSslMode::Require,
+        SslMode::VerifyCa => PgSslMode::VerifyCa,
+        SslMode::VerifyFull => PgSslMode::VerifyFull,
+    };
 
-    if link_ids.is_empty() {
-        println!("No email links found for {macro_id}.");
-        return Ok(0);
+    let mut options = PgConnectOptions::new_without_pgpass()
+        .host(target.host())
+        .port(target.port())
+        .database(target.database())
+        .ssl_mode(ssl_mode)
+        .application_name(APPLICATION_NAME);
+
+    if !mode.is_write() {
+        options = options.options([("default_transaction_read_only", "on")]);
     }
 
-    let mut total = 0u64;
-    for link_id in link_ids {
-        if mode == BackfillMode::Verify {
-            let mismatched = verify_link(pool, link_id).await?;
-            println!("[{macro_id}] link {link_id}: {mismatched} threads mismatched");
-            total += mismatched;
-            continue;
+    if let Some(username) = target.username() {
+        options = options.username(username);
+    }
+
+    if let Some(password) = target.password() {
+        options = options.password(password);
+    }
+
+    options
+}
+
+/// Convert `sqlx::Error` to a sanitized error summary that never echoes credentials,
+/// email addresses, macro IDs, or SQL parameters.
+fn sanitize_sqlx_error(operation: &'static str, error: &sqlx::Error) -> Report {
+    match error {
+        sqlx::Error::Database(db_err) => match db_err.code() {
+            Some(code) => report!("{operation} failed with database error code {code}"),
+            None => report!("{operation} failed with database error"),
+        },
+        sqlx::Error::PoolTimedOut => {
+            report!("{operation} timed out waiting for a database connection")
         }
+        sqlx::Error::PoolClosed => report!("{operation} failed because the database pool closed"),
+        sqlx::Error::Io(_) => report!("{operation} failed with a database I/O error"),
+        sqlx::Error::Tls(_) => report!("{operation} failed with a database TLS error"),
+        sqlx::Error::Protocol(_) => report!("{operation} failed with a database protocol error"),
+        _ => report!("{operation} failed with a database error"),
+    }
+}
 
-        let mut tx = pool.begin().await?;
+/// PostgreSQL adapter implementing [`SignalBackfillStore`].
+pub(crate) struct PgSignalBackfillStore {
+    pool: PgPool,
+}
 
-        // Full recompute: clear everything first so the set-true pass below
-        // yields exactly the heuristic verdict. Same transaction, so readers
-        // never observe the intermediate all-false state.
-        if mode == BackfillMode::FullRecompute {
-            let cleared = sqlx::query!(
-                r#"
-                UPDATE email_threads
-                SET is_signal = false
-                WHERE link_id = $1 AND is_signal
-                "#,
-                link_id
-            )
-            .execute(&mut *tx)
-            .await?
-            .rows_affected();
-            println!("[{macro_id}] link {link_id}: cleared {cleared} flags for recompute");
-        }
+impl PgSignalBackfillStore {
+    pub(crate) async fn connect(
+        target: &ValidatedPostgresTarget,
+        concurrency: Concurrency,
+        mode: BackfillMode,
+    ) -> Result<Self, Report> {
+        let options = build_postgres_options(target, mode);
+        let max_connections = u32::try_from(concurrency.get()).unwrap_or(u32::MAX);
+        let pool = PgPoolOptions::new()
+            .min_connections(1)
+            .max_connections(max_connections)
+            .acquire_timeout(ACQUIRE_TIMEOUT)
+            .connect_with(options)
+            .await
+            .map_err(|_| {
+                report!(
+                    "could not connect to PostgreSQL at {}",
+                    target.sanitized_display()
+                )
+            })?;
 
+        Ok(Self { pool })
+    }
+
+    async fn set_true_in_tx(
+        tx: &mut Transaction<'_, Postgres>,
+        link_id: Uuid,
+    ) -> Result<u64, Report> {
         // Mirrors sync_thread_signal_flag (email_db_client/threads/update.rs)
         // and the Importance(true) predicate in the dynamic query builder,
         // including the exclusion of Macro's own notification sender ($2).
@@ -156,31 +245,48 @@ pub async fn process_macro_id(
             link_id,
             email_utils::MACRO_NOTIFICATION_SENDER_DOMAIN,
         )
-        .execute(&mut *tx)
-        .await?
+        .execute(&mut **tx)
+        .await
+        .map_err(|err| sanitize_sqlx_error("setting signal flags", &err))?
         .rows_affected();
 
-        tx.commit().await?;
-
-        // Prefix with the user so interleaved concurrent output stays readable.
-        // FullRecompute clears first, so its count is "threads that ended
-        // true", not rows changed.
-        if mode == BackfillMode::FullRecompute {
-            println!("[{macro_id}] link {link_id}: computed {flagged} signal threads");
-        } else {
-            println!("[{macro_id}] link {link_id}: flagged {flagged} threads");
-        }
-        total += flagged;
+        Ok(flagged)
     }
-
-    Ok(total)
 }
 
-/// Read-only differential check: counts the link's threads whose stored
-/// is_signal disagrees with the live heuristic verdict. Mirrors
-/// sync_thread_signal_flag (email_db_client/threads/update.rs).
-async fn verify_link(pool: &sqlx::PgPool, link_id: Uuid) -> anyhow::Result<u64> {
-    let mismatched = sqlx::query_scalar!(
+impl SignalBackfillStore for PgSignalBackfillStore {
+    async fn list_all_macro_ids(&self) -> Result<Vec<MacroUserIdStr<'static>>, Report> {
+        let raw_ids =
+            sqlx::query_scalar!("SELECT DISTINCT macro_id FROM email_links ORDER BY macro_id")
+                .fetch_all(&self.pool)
+                .await
+                .map_err(|err| sanitize_sqlx_error("listing macro IDs", &err))?;
+
+        let mut parsed = Vec::with_capacity(raw_ids.len());
+        for raw_id in raw_ids {
+            let macro_id = MacroUserIdStr::try_from(raw_id)
+                .map_err(|_| report!("email_links contains an invalid macro user ID"))?;
+            parsed.push(macro_id);
+        }
+
+        Ok(parsed)
+    }
+
+    async fn list_links_for_macro_id(
+        &self,
+        macro_id: &MacroUserIdStr<'_>,
+    ) -> Result<Vec<Uuid>, Report> {
+        sqlx::query_scalar!(
+            "SELECT id FROM email_links WHERE macro_id = $1",
+            macro_id.as_ref()
+        )
+        .fetch_all(&self.pool)
+        .await
+        .map_err(|err| sanitize_sqlx_error("listing email links", &err))
+    }
+
+    async fn verify_link(&self, link_id: Uuid) -> Result<u64, Report> {
+        let mismatched = sqlx::query_scalar!(
         r#"
         SELECT count(*) AS "mismatched!"
         FROM email_threads t
@@ -278,22 +384,83 @@ async fn verify_link(pool: &sqlx::PgPool, link_id: Uuid) -> anyhow::Result<u64> 
                 )
           )
         "#,
-        link_id,
-        email_utils::MACRO_NOTIFICATION_SENDER_DOMAIN,
-    )
-    .fetch_one(pool)
-    .await?;
+            link_id,
+            email_utils::MACRO_NOTIFICATION_SENDER_DOMAIN,
+        )
+        .fetch_one(&self.pool)
+        .await
+        .map_err(|err| sanitize_sqlx_error("verifying signal flags", &err))?;
 
-    Ok(mismatched as u64)
+        u64::try_from(mismatched)
+            .map_err(|_| report!("verifying signal flags returned a negative count"))
+    }
+
+    async fn set_true_only_link(&self, link_id: Uuid) -> Result<u64, Report> {
+        let mut tx = self
+            .pool
+            .begin()
+            .await
+            .map_err(|err| sanitize_sqlx_error("starting signal flag transaction", &err))?;
+
+        let flagged = Self::set_true_in_tx(&mut tx, link_id).await?;
+
+        tx.commit()
+            .await
+            .map_err(|err| sanitize_sqlx_error("committing signal flag transaction", &err))?;
+
+        Ok(flagged)
+    }
+
+    async fn full_recompute_link(&self, link_id: Uuid) -> Result<FullRecomputeResult, Report> {
+        let mut tx = self.pool.begin().await.map_err(|err| {
+            sanitize_sqlx_error("starting signal flag recompute transaction", &err)
+        })?;
+
+        // Full recompute clears first inside the same transaction so readers
+        // never observe the intermediate all-false state.
+        let cleared_threads = sqlx::query!(
+            r#"
+                UPDATE email_threads
+                SET is_signal = false
+                WHERE link_id = $1 AND is_signal
+                "#,
+            link_id
+        )
+        .execute(&mut *tx)
+        .await
+        .map_err(|err| sanitize_sqlx_error("clearing signal flags", &err))?
+        .rows_affected();
+
+        let flagged_threads = Self::set_true_in_tx(&mut tx, link_id).await?;
+
+        tx.commit().await.map_err(|err| {
+            sanitize_sqlx_error("committing signal flag recompute transaction", &err)
+        })?;
+
+        Ok(FullRecomputeResult {
+            cleared_threads,
+            flagged_threads,
+        })
+    }
 }
 
-/// Every macro ID that owns at least one email link. Connected secondary
-/// mailboxes carry their own macro_id row in email_links, so iterating these
-/// covers every link exactly once.
-pub async fn fetch_all_macro_ids(pool: &sqlx::PgPool) -> anyhow::Result<Vec<String>> {
-    Ok(
-        sqlx::query_scalar!("SELECT DISTINCT macro_id FROM email_links ORDER BY macro_id")
-            .fetch_all(pool)
-            .await?,
+/// Tracing subscriber emitting only `backfill_signal_flags` diagnostics to stderr.
+pub(crate) fn subscriber(
+    operator_filter: EnvFilter,
+    diagnostics: impl for<'a> MakeWriter<'a> + Send + Sync + 'static,
+) -> impl Subscriber + Send + Sync {
+    // Restrict targets independently of RUST_LOG so sqlx and other dependency crates
+    // cannot emit credentials, URLs, macro IDs, or email addresses even under RUST_LOG=trace.
+    let allowed_targets = filter_fn(|metadata| {
+        let target = metadata.target();
+        target == "backfill_signal_flags" || target.starts_with("backfill_signal_flags::")
+    });
+
+    tracing_subscriber::registry().with(
+        tracing_subscriber::fmt::layer()
+            .with_writer(diagnostics)
+            .with_span_events(FmtSpan::CLOSE)
+            .with_filter(operator_filter)
+            .with_filter(allowed_targets),
     )
 }
