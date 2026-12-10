@@ -472,7 +472,10 @@ describe('FolderDropZone', () => {
   });
 
   it('refuses a row already at the Drive root', () => {
-    const { start, drop } = setup(dragData(doc('loose'), {}), DriveRootRow);
+    // Rows say they are at the root with an empty folder; a row with no
+    // folder field may be in any folder.
+    const loose = { ...doc('loose'), projectId: undefined };
+    const { start, drop } = setup(dragData(loose, {}), DriveRootRow);
 
     start();
     expect(screen.getByTestId('drive-root').dataset.over).toBe('false');
