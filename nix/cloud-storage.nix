@@ -90,6 +90,11 @@
       # the Rust source hash.
       routineCatalogFilter =
         path: _type: builtins.match ".*/crates/ai/routines/routine_program/src/catalog/[^/]*\\.ts$" (toString path) != null;
+      # `crates/documents/artifacts/core` embeds its versioned static page scripts
+      # with `include_str!`. Only that assets dir: matching every `.js` would pull
+      # the web app into the Rust source hash.
+      artifactsAssetsFilter =
+        path: _type: builtins.match ".*/crates/documents/artifacts/core/src/assets/[^/]*\\.js$" (toString path) != null;
       # Rust templates (askama, minijinja) include their stylesheets, such as
       # `services/mcp_auth_proxy_service/templates/broker_page.css`. Only `templates/`
       # stylesheets under Rust crates and services: matching every `.css` would
@@ -119,6 +124,7 @@
         || (pdfiumFilter path type)
         || (assetFilter path type)
         || (routineCatalogFilter path type)
+        || (artifactsAssetsFilter path type)
         || (templateCssFilter path type)
         || (binFilter path type)
         || (starterAgentFilter path type)
