@@ -1,7 +1,10 @@
 apiVersion: v1
 kind: Service
 metadata:
-  annotations: {}
+  annotations:
+    tailscale.com/expose: "true"
+    tailscale.com/hostname: forgejo-ssh
+    tailscale.com/tags: tag:forgejo
   labels:
     app: forgejo
     app.kubernetes.io/component: ssh

@@ -110,6 +110,9 @@
     ssh = {
       hostname = "ssh.git.macro-internal.com";
       targetGroup = "obs-k8s-forgejo-ssh";
+      # Its node's tag in the tailnet (`macro.tailscale`), which the policy
+      # lets members reach on tcp:22 and the operator's tag owns.
+      tailnet.tag = "tag:forgejo";
     };
     # ../aws outputs forgejo_db_address and forgejo_db_secret_arn
     # (`nix run .#tofu -- main output`), as `{ host; secretArn; }`. Forgejo
@@ -118,6 +121,12 @@
       host = "observability-forgejo.c7laebw90i5d.us-east-2.rds.amazonaws.com";
       secretArn = "arn:aws:secretsmanager:us-east-2:569036502058:secret:rds!db-15fe1783-35cf-42c0-9f09-cec4d93e7506-cAIFqn";
     };
+  };
+  # ../aws settings `tailnet` (README "Tailnet"): the tailnet Forgejo's SSH
+  # is on, through the operator's OAuth client in `oauthSecret`.
+  macro.tailscale = {
+    tailnet = "tail41eab0.ts.net";
+    oauthSecret = "observability/k8s/tailscale-operator";
   };
   macro.forgejoRunners.privateCidrs = [
     # The VPC (../aws), the cluster's Service range

@@ -108,17 +108,30 @@ in
       ];
     };
 
-    # A for the NLB (IPv4 only).
+    # A for Forgejo's SSH node in the tailnet once its address is known
+    # (`tailnetAddress`), until then for the NLB (IPv4 only). The tailnet
+    # address is private: it routes only on a device in the tailnet or one
+    # the node is shared into.
     aws_route53_record.forgejo_ssh = {
       zone_id = ref "data.aws_route53_zone.public.zone_id";
       name = cfg.hostname;
       type = "A";
-      alias = {
-        name = ref "aws_lb.forgejo_ssh.dns_name";
-        zone_id = ref "aws_lb.forgejo_ssh.zone_id";
-        evaluate_target_health = true;
-      };
-    };
+    }
+    // (
+      if cfg.tailnetAddress != null then
+        {
+          ttl = 300;
+          records = [ cfg.tailnetAddress ];
+        }
+      else
+        {
+          alias = {
+            name = ref "aws_lb.forgejo_ssh.dns_name";
+            zone_id = ref "aws_lb.forgejo_ssh.zone_id";
+            evaluate_target_health = true;
+          };
+        }
+    );
 
     # As modules/alarms.nix for the ALB's: no healthy Forgejo SSH target.
     aws_cloudwatch_metric_alarm = lib.optionalAttrs settings.forgejo.serving {

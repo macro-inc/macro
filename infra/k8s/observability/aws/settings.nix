@@ -4,6 +4,9 @@
 rec {
   region = "us-east-2";
   accountId = "569036502058";
+  # The egress address of the agent host that runs this cluster's rollouts:
+  # it reaches the API endpoint and Git over SSH.
+  agentHostCidr = "34.23.82.86/32";
   # The account of the regional EKS add-on image registry
   # (602401143452.dkr.ecr.<region>.amazonaws.com), the only ECR registry the
   # `ci` nodes may pull from.
@@ -16,6 +19,19 @@ rec {
     project = "observability-k8s";
     environment = "prod";
     managed-by = "opentofu";
+  };
+
+  # Load balancer logs (modules/lb-logs.nix): one private bucket, expired
+  # after `expireDays`. The SSH NLB has only a TCP listener, for which AWS
+  # writes no access logs, so its network interfaces get VPC flow logs here
+  # instead. ALB access logs can go to the same bucket (`alb/` prefix): the
+  # ALB is the Pulumi stack's.
+  lbLogs = {
+    bucket = "macro-observability-k8s-lb-logs";
+    expireDays = 90;
+    # Elastic Load Balancing's account in us-east-2, which writes ALB access
+    # logs there (AWS's ELB access log docs, per region).
+    elbAccount = "033677994240";
   };
 
   state = {
@@ -64,6 +80,12 @@ rec {
     name = "observability";
     # Newest version in EKS standard support; check before apply (README).
     version = "1.37";
+    # The operators' egress addresses that reach the public API endpoint
+    # (`var.public_access_cidrs` defaults to these; README "Cluster access").
+    publicAccessCidrs = [
+      "34.24.216.82/32"
+      agentHostCidr
+    ];
     # Managed node groups by name. To change the instance type, add a group,
     # apply, drain the old group's nodes, then remove it and apply again:
     # changing a group's type in place replaces the group, and every node
@@ -94,7 +116,8 @@ rec {
         role = "ci";
         autoscaled = "ci";
         min = 0;
-        max = 4;
+        # Two runner pods a node: a 16-job CI run starts at once.
+        max = 8;
         labels."macro.com/pool" = "ci";
         taints = [
           {
@@ -347,9 +370,15 @@ rec {
       targetGroup = "obs-k8s-forgejo-ssh";
       # The container's SSH_LISTEN_PORT (rootless image: not root, so not 22).
       port = 2222;
-      # Open to the internet like the ALB: people clone from anywhere, and
-      # the server takes only keys registered in Forgejo.
-      sourceCidrs = [ "0.0.0.0/0" ];
+      # Only the agent host, which pushes and pulls over SSH; people use
+      # HTTPS. The NLB's traffic is in VPC flow logs (`lbLogs`).
+      sourceCidrs = [ agentHostCidr ];
+      # The tailnet address of Forgejo's SSH node (`tailnet`): once set,
+      # `hostname` resolves to it instead of the NLB. The operator keeps the
+      # node's key in a Secret, so it survives restarts; a node made anew
+      # (its Service or that Secret deleted) gets a new one, to set here.
+      # Admin console > Machines > forgejo-ssh, or `tailscale ip forgejo-ssh`.
+      tailnetAddress = null;
     };
 
     db = {
@@ -386,6 +415,8 @@ rec {
       "metrics-token"
       "runner-secret"
       "keda-token"
+      # The runners' Namespace token (../cluster, backend "namespace").
+      "nsc-token"
     ];
 
     # Macro's Forgejo image (modules/forgejo-image.nix), built from the fork
@@ -434,6 +465,22 @@ rec {
         value = "forgejo";
       };
     };
+  };
+
+  # The tailnet Git over SSH to Forgejo goes over (Tailscale; README
+  # "Tailnet"). The Tailscale operator in the cluster (../cluster,
+  # modules/tailscale.nix, `macro.tailscale`) signs in to it with an OAuth
+  # client kept in `operatorSecret`, made empty here and filled by hand; the
+  # client decides the tailnet. For now an operator's own tailnet, whose
+  # policy is edited by hand; Macro's own tailnet replaces it (README
+  # "Moving to another tailnet"), with its policy as code in
+  # tailnet/policy.hujson (`nix run .#tailnet-policy`).
+  tailnet = {
+    # The tailnet's DNS name (MagicDNS suffix), for the docs and checks.
+    name = "tail41eab0.ts.net";
+    operatorSecret = "${clusterSecretPrefix}tailscale-operator";
+    # Whether `policy.hujson` is this tailnet's policy.
+    policyAsCode = false;
   };
 
   # ECS task stops to Loki (modules/ecs-events.nix): the log group in

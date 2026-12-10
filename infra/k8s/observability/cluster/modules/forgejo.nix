@@ -22,9 +22,13 @@
 #   and not as HTTP basic auth. The API and git over HTTPS take access tokens
 #   (and OAuth2 tokens of applications users register); the break-glass admin
 #   `forgejo-admin` uses the CLI in the pod (README "Forgejo").
-# - Git over SSH through its own Network Load Balancer (`ssh`): Forgejo's
-#   built-in SSH server on `ssh.port`, keys users add in their settings, host
-#   keys generated once on the volume.
+# - Git over SSH (`ssh`): Forgejo's built-in SSH server on `ssh.port`, keys
+#   users add in their settings, host keys generated once on the volume.
+#   Reached over a tailnet: the Tailscale operator (tailscale.nix)
+#   puts the SSH Service on it as the node `ssh.tailnet.hostname`, and
+#   `ssh.hostname` resolves to that node's tailnet address (../aws). Until
+#   the cut-over, also through its own Network Load Balancer, open only to
+#   the agent host.
 #
 # Until `macro.forgejo.database` is set (after ../aws/ is applied) Forgejo
 # runs 0 replicas and nothing here needs AWS: no ExternalSecrets, no
@@ -282,17 +286,28 @@ let
         description = "Git repositories, the queue and the indexes live on it; a full volume fails pushes. Grow it: raise the PVC's request (the gp3 class allows expansion) in modules/forgejo.nix and sync; EBS resizes online.";
       })
       (rule {
+        uid = "forgejo-ssh-proxy-down";
+        title = "Forgejo SSH tailnet proxy down";
+        # cAdvisor sees the proxy's container only while it runs.
+        expr = ''count(container_start_time_seconds{job="cadvisor",namespace="${config.macro.tailscale.namespace}",container="tailscale",pod=~"ts-${sshService}-.*"}) or vector(0)'';
+        condition = "$B < 1";
+        for = "5m";
+        summary = "The Tailscale proxy for Forgejo's SSH (${cfg.ssh.tailnet.hostname} in ${config.macro.tailscale.tailnet}) has not run for 5 minutes.";
+        description = "Git over SSH (${cfg.ssh.hostname}) goes only through this proxy: it is down. kubectl -n ${config.macro.tailscale.namespace} get pods,events; kubectl -n ${config.macro.tailscale.namespace} logs deploy/operator; the operator's OAuth client (observability/k8s/tailscale-operator) may be revoked or the tailnet policy may no longer let it own ${cfg.ssh.tailnet.tag}.";
+      })
+      (rule {
         uid = "forgejo-runner-jobs-waiting";
         title = "Forgejo Actions jobs waiting for a runner";
-        # Forgejo exports no Actions metrics. KEDA's ScaledJob reads the
-        # organization's waiting and running jobs (modules/forgejo-runners/); each
-        # runner pod runs one job, so jobs minus runner containers running
+        # Forgejo exports no Actions metrics. KEDA's ScaledJobs (one per
+        # backend) read the organization's waiting and running jobs
+        # (modules/forgejo-runners/); each runner or Namespace launcher pod
+        # runs one job, so jobs minus those containers running
         # (cAdvisor, which sees a container only once it started: a Pending
         # pod counts as waiting) is the jobs waiting. Above 0 for 10 minutes
         # stands in for "a job has waited 10 minutes": a queue that keeps
         # moving but never empties fires it too, which still means jobs wait
         # for capacity.
-        expr = ''max(keda_scaler_metrics_value{job="${kedaJob}",namespace="forgejo-runners",scaledObject="forgejo-runner",type="scaledjob"}) - (count(container_start_time_seconds{job="cadvisor",namespace="forgejo-runners",container="runner"}) or vector(0))'';
+        expr = ''sum(max by (scaledObject) (keda_scaler_metrics_value{job="${kedaJob}",namespace="forgejo-runners",scaledObject=~"forgejo-runner|forgejo-runner-namespace",type="scaledjob"})) - (count(container_start_time_seconds{job="cadvisor",namespace="forgejo-runners",container=~"runner|launcher"}) or vector(0))'';
         condition = "$B > 0";
         for = "10m";
         summary = "${value} Forgejo Actions jobs have been waiting for a runner for over 10 minutes.";
@@ -426,6 +441,17 @@ in
         default = config.macro.edge.albSourceCidrs;
         description = "Where the SSH load balancer's traffic and health checks come from (`../aws/` output `forgejo_ssh_source_cidrs`).";
       };
+      tailnet = {
+        hostname = mkOption {
+          type = types.str;
+          default = "forgejo-ssh";
+          description = "The SSH Service's node name in the tailnet (Tailscale operator, tailscale.nix).";
+        };
+        tag = mkOption {
+          type = types.str;
+          description = "The node's tag: the tailnet policy lets members reach it on port 22, and nothing else (README \"Tailnet\").";
+        };
+      };
     };
     bucket = mkOption {
       type = types.str;
@@ -496,6 +522,23 @@ in
     macro.reloader.namespaces = lib.optional enabled namespace;
 
     macro.grafana.ruleGroups = lib.optional enabled ruleGroup;
+
+    # The SSH proxy reaches the Service's cluster IP, which the node turns
+    # into the pod's address and port.
+    macro.tailscale.egress = [
+      {
+        to = [
+          {
+            namespaceSelector.matchLabels."kubernetes.io/metadata.name" = namespace;
+            podSelector.matchLabels = selector;
+          }
+        ];
+        ports = workload.tcpPorts [
+          22
+          cfg.ssh.port
+        ];
+      }
+    ];
 
     macro.alloyNode = lib.mkIf enabled {
       extraConfig = alloyScrape;
@@ -571,7 +614,16 @@ in
 
           service = {
             http.port = port;
-            ssh.port = 22;
+            ssh = {
+              port = 22;
+              # The Tailscale operator's proxy for this Service: tailnet
+              # address port 22 -> the Service -> the pod's `ssh.port`.
+              annotations = {
+                "tailscale.com/expose" = "true";
+                "tailscale.com/hostname" = cfg.ssh.tailnet.hostname;
+                "tailscale.com/tags" = cfg.ssh.tailnet.tag;
+              };
+            };
           };
           persistence = {
             enabled = true;
@@ -726,9 +778,15 @@ in
                   ];
                 ports = workload.tcpPorts [ port ];
               }
-              # Git over SSH from its load balancer: traffic and health checks.
+              # Git over SSH: from the tailnet through the Tailscale
+              # operator's proxy (which masquerades: the pod sees the proxy's
+              # address), and from its load balancer (traffic and health
+              # checks).
               {
-                from = workload.cidrs cfg.ssh.sourceCidrs;
+                from = [
+                  (config.macro.tailscale.proxyPeer namespace sshService)
+                ]
+                ++ workload.cidrs cfg.ssh.sourceCidrs;
                 ports = workload.tcpPorts [ cfg.ssh.port ];
               }
             ];

@@ -45,6 +45,8 @@
               ./modules/rds.nix
               ./modules/forgejo.nix
               ./modules/forgejo-ssh.nix
+              ./modules/tailnet.nix
+              ./modules/lb-logs.nix
               ./modules/forgejo-image.nix
               ./modules/edge.nix
               ./modules/private-ingest.nix
@@ -141,6 +143,27 @@
             '';
           };
 
+          # Macro's tailnet policy (tailnet/policy.hujson, README "Tailnet"):
+          # `nix run .#tailnet-policy -- <diff|apply>`.
+          tailnetPolicyApp = pkgs.writeShellApplication {
+            name = "tailnet-policy";
+            runtimeInputs = [
+              pkgs.python3
+              pkgs.git
+            ];
+            text = ''
+              mode="''${1:-diff}"
+              ${lib.optionalString (!settings.tailnet.policyAsCode) ''
+                if [ "$mode" = apply ]; then
+                  echo "settings.tailnet.policyAsCode is false: ${settings.tailnet.name}'s policy is edited by hand" >&2
+                  exit 1
+                fi
+              ''}
+              exec python3 -I ${./tailnet/policy.py} "$mode" \
+                "$(git rev-parse --show-toplevel)/infra/k8s/observability/aws/tailnet/policy.hujson"
+            '';
+          };
+
           # Renders each config and runs `tofu validate` on it offline, and
           # refuses any resource or argument that would put a secret value in
           # the config or its state.
@@ -199,8 +222,16 @@
               type = "app";
               program = lib.getExe bootstrapApp;
             };
+            tailnet-policy = {
+              type = "app";
+              program = lib.getExe tailnetPolicyApp;
+            };
           };
           checks.validate = validate;
+          checks.tailnet-policy = pkgs.runCommand "observability-tailnet-policy" { } ''
+            ${lib.getExe pkgs.python3} -I ${./tailnet/policy.py} check ${./tailnet/policy.hujson}
+            touch $out
+          '';
           devShells.default = pkgs.mkShell {
             packages = [
               tofu

@@ -1,0 +1,179 @@
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  annotations:
+    controller-gen.kubebuilder.io/version: v0.22.0
+  name: connectors.tailscale.com
+spec:
+  group: tailscale.com
+  names:
+    kind: Connector
+    listKind: ConnectorList
+    plural: connectors
+    shortNames:
+      - cn
+    singular: connector
+  scope: Cluster
+  versions:
+    - additionalPrinterColumns:
+        - description: CIDR ranges exposed to tailnet by a subnet router defined via this Connector instance.
+          jsonPath: .status.subnetRoutes
+          name: SubnetRoutes
+          type: string
+        - description: Whether this Connector instance defines an exit node.
+          jsonPath: .status.isExitNode
+          name: IsExitNode
+          type: string
+        - description: Whether this Connector instance is an app connector.
+          jsonPath: .status.isAppConnector
+          name: IsAppConnector
+          type: string
+        - description: Status of the deployed Connector resources.
+          jsonPath: .status.conditions[?(@.type == "ConnectorReady")].reason
+          name: Status
+          type: string
+        - jsonPath: .metadata.creationTimestamp
+          name: Age
+          type: date
+      name: v1alpha1
+      schema:
+        openAPIV3Schema:
+          properties:
+            apiVersion:
+              type: string
+            kind:
+              type: string
+            metadata:
+              type: object
+            spec:
+              properties:
+                appConnector:
+                  properties:
+                    routes:
+                      items:
+                        format: cidr
+                        type: string
+                      minItems: 1
+                      type: array
+                  type: object
+                exitNode:
+                  type: boolean
+                hostname:
+                  pattern: ^[a-z0-9][a-z0-9-]{0,61}[a-z0-9]$
+                  type: string
+                hostnamePrefix:
+                  pattern: ^[a-z0-9][a-z0-9-]{0,61}$
+                  type: string
+                proxyClass:
+                  type: string
+                replicas:
+                  format: int32
+                  minimum: 0
+                  type: integer
+                subnetRouter:
+                  properties:
+                    advertiseRoutes:
+                      items:
+                        format: cidr
+                        type: string
+                      minItems: 1
+                      type: array
+                  required:
+                    - advertiseRoutes
+                  type: object
+                tags:
+                  items:
+                    pattern: ^tag:[a-zA-Z][a-zA-Z0-9-]*$
+                    type: string
+                  type: array
+                tailnet:
+                  type: string
+                  x-kubernetes-validations:
+                    - message: Connector tailnet is immutable
+                      rule: self == oldSelf
+              type: object
+              x-kubernetes-validations:
+                - message: A Connector needs to have at least one of exit node, subnet router or app connector configured.
+                  rule: has(self.subnetRouter) || (has(self.exitNode) && self.exitNode == true) || has(self.appConnector)
+                - message: The appConnector field is mutually exclusive with exitNode and subnetRouter fields.
+                  rule: '!((has(self.subnetRouter) || (has(self.exitNode)  && self.exitNode == true)) && has(self.appConnector))'
+                - message: The hostname field cannot be specified when replicas is greater than 1.
+                  rule: '!(has(self.hostname) && has(self.replicas) && self.replicas > 1)'
+                - message: The hostname and hostnamePrefix fields are mutually exclusive.
+                  rule: '!(has(self.hostname) && has(self.hostnamePrefix))'
+            status:
+              properties:
+                conditions:
+                  items:
+                    properties:
+                      lastTransitionTime:
+                        format: date-time
+                        type: string
+                      message:
+                        maxLength: 32768
+                        type: string
+                      observedGeneration:
+                        format: int64
+                        minimum: 0
+                        type: integer
+                      reason:
+                        maxLength: 1024
+                        minLength: 1
+                        pattern: ^[A-Za-z]([A-Za-z0-9_,:]*[A-Za-z0-9_])?$
+                        type: string
+                      status:
+                        enum:
+                          - "True"
+                          - "False"
+                          - Unknown
+                        type: string
+                      type:
+                        maxLength: 316
+                        pattern: ^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*/)?(([A-Za-z0-9][-A-Za-z0-9_.]*)?[A-Za-z0-9])$
+                        type: string
+                    required:
+                      - lastTransitionTime
+                      - message
+                      - reason
+                      - status
+                      - type
+                    type: object
+                  type: array
+                  x-kubernetes-list-map-keys:
+                    - type
+                  x-kubernetes-list-type: map
+                devices:
+                  items:
+                    properties:
+                      hostname:
+                        type: string
+                      staticEndpoints:
+                        items:
+                          type: string
+                        type: array
+                      tailnetIPs:
+                        items:
+                          type: string
+                        type: array
+                    type: object
+                  type: array
+                hostname:
+                  type: string
+                isAppConnector:
+                  type: boolean
+                isExitNode:
+                  type: boolean
+                subnetRoutes:
+                  type: string
+                tailnetIPs:
+                  items:
+                    type: string
+                  type: array
+              type: object
+          required:
+            - spec
+          type: object
+      served: true
+      storage: true
+      subresources:
+        status: {}

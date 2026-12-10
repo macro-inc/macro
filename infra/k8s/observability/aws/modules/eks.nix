@@ -123,6 +123,7 @@ in
     public_access_cidrs = {
       type = "list(string)";
       description = "CIDRs allowed to reach the cluster's public API endpoint.";
+      default = cluster.publicAccessCidrs;
       validation = [
         {
           condition = ref "length(var.public_access_cidrs) > 0 && !contains(var.public_access_cidrs, \"0.0.0.0/0\")";

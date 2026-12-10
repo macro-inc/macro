@@ -1,6 +1,26 @@
 # The `forgejo-runners` application: Forgejo Actions runners that exist only
 # while there is a job for them, and the cache server they share.
 #
+# Two backends side by side, chosen by a job's `runs-on` label, each its own
+# KEDA ScaledJob and runner registration (a registration's labels are the
+# last ones a runner declared, so two label sets can't share one):
+#
+# - the cluster (`forgejo-runner`, `labels`, ubuntu-24.04): below;
+# - Namespace (`forgejo-runner-namespace`, `namespaceCloud.labels`, opt-in).
+#
+# On Namespace (namespace.so) each runner Job is a small launcher pod that
+# `nsc run`s the runner image on its own ephemeral instance (`machineType`,
+# with Docker), passes it the registration and config, and waits until the
+# instance is gone (it ends when the runner exits: after one job, or
+# `idleMinutes` without one); a deleted pod destroys its instance. On the
+# instance, jobs run in the instance's Docker on its host network, as below,
+# and `actions/cache` goes to the runner's own cache server on a Namespace
+# cache volume (`cacheVolume`). The instance holds the runner secret (an `nsc
+# run` environment variable, visible to the Namespace workspace) and no AWS
+# credentials. Its registration secret is derived from the cluster's
+# (`namespaceSecretTemplate`), registered once as `namespace` (README).
+# The rest of this comment is the cluster backend.
+#
 # KEDA (keda.nix) asks Forgejo how many of the `macro` organization's jobs
 # with our labels are waiting or running, and keeps that many runner Jobs
 # (ScaledJob `forgejo-runner`). Each Job's pod is on a `ci` node (the
@@ -55,6 +75,431 @@ let
   # The runner's cache proxy, which jobs reach on the pod's loopback.
   cacheProxyPort = 4002;
   dockerHost = "tcp://127.0.0.1:2375";
+  onNamespace = ns.enable;
+  ns = cfg.namespaceCloud;
+  idleSeconds = toString (cfg.idleMinutes * 60);
+
+  # A job's workspace is a Docker volume mounted at /workspace/<owner>/<repo>
+  # in its container (forgejo-runner never bind-mounts it), so a bind mount
+  # of a workspace file (`docker run -v $PWD/x:...`, compose `./x:...`)
+  # names a path the daemon doesn't have. This loop links each such path, on
+  # the daemon's filesystem, to the volume's data directory, which the
+  # daemon follows (replacing an empty directory the daemon may have made
+  # for an earlier bind). `link` makes one link from `$dst` to `$src`.
+  workspaceLinks = link: ''
+    while :; do
+      for c in $(docker ps -q 2>/dev/null); do
+        docker inspect -f '{{range .Mounts}}{{if eq .Type "volume"}}{{println .Destination .Source}}{{end}}{{end}}' "$c" 2>/dev/null
+      done | sort -u | while read -r dst src; do
+        case "$dst" in /workspace/?*/?*) ;; *) continue ;; esac
+        grep -qxF "$dst $src" /tmp/linked 2>/dev/null && continue
+        ${link} && echo "$dst $src" >>/tmp/linked && echo "linked $dst"
+      done
+      sleep 0.5
+    done
+  '';
+
+  # Runs on the Namespace instance, in the runner image (busybox sh), as root
+  # with the instance's Docker socket. RUNNER_TOKEN and RUNNER_UUID come from
+  # the launcher. The socket only exists inside this container (bind-mounting
+  # its path into a job gives an empty file), so socat offers it on this
+  # container's bridge address, which jobs on the instance's host network
+  # reach as DOCKER_HOST.
+  namespaceRunnerScript = ''
+    set -eu
+    mkdir -p /run/fr /cache/actcache
+    apk add --no-cache socat docker-cli >/dev/null
+    ip=$(hostname -i | awk '{print $1}')
+    socat TCP-LISTEN:2375,bind="$ip",fork,reuseaddr UNIX-CONNECT:/var/run/docker.sock &
+    # Workspace bind mounts (`workspaceLinks`): the daemon runs outside this
+    # container, so each link is made in a helper container that has the
+    # daemon's root at /host.
+    docker run -d --name workspace-links --network none -v /:/host ${ns.image} sleep infinity >/dev/null ||
+      echo "workspace links unavailable"
+    (
+    ${workspaceLinks ''docker exec workspace-links sh -c 'mkdir -p "/host$(dirname "$1")" && { [ -L "/host$1" ] || rm -rf "/host$1"; } && ln -sfn "$2" "/host$1"' _ "$dst" "$src"''}
+    ) >/tmp/workspace-links.log 2>&1 &
+    printf %s "$RUNNER_TOKEN" > /run/fr/token
+    cat > /run/fr/config.yml <<YML
+    ${builtins.toJSON {
+      log.level = "info";
+      runner = {
+        capacity = 1;
+        envs.DOCKER_HOST = "tcp://@IP@:2375";
+        labels = map (name: "${name}:docker://${cfg.images.job}") ns.labels;
+      };
+      # The runner's own cache server, on the cache volume.
+      cache = {
+        enabled = true;
+        dir = "/cache/actcache";
+      };
+      container = {
+        network = "host";
+        privileged = false;
+        # No socket mount (it wouldn't work); DOCKER_HOST above instead.
+        docker_host = "-";
+      };
+      # Outside the cluster: Forgejo's public URL.
+      server.connections.forgejo = {
+        url = "https://${config.macro.forgejo.hostname}/";
+        uuid = "@UUID@";
+        token_url = "file:/run/fr/token";
+      };
+    }}
+    YML
+    sed -i -e "s/@UUID@/$RUNNER_UUID/" -e "s/@IP@/$ip/" /run/fr/config.yml
+    deadline=$(($(date +%s) + ${idleSeconds}))
+    while :; do
+      s=0
+      forgejo-runner --config /run/fr/config.yml one-job || s=$?
+      if [ "$s" -ne 2 ]; then exit "$s"; fi
+      if [ "$(date +%s)" -ge "$deadline" ]; then echo "no job for ${toString cfg.idleMinutes} minutes"; exit 0; fi
+      sleep 5
+    done
+  '';
+
+  # The launcher pod: one instance, held until it ends (or destroyed when the
+  # pod is deleted). `nsc list` drops an instance once its container exits.
+  launcherScript = ''
+    set -eu
+    export HOME=/tmp NSC_TOKEN_FILE=/nsc-token/token.json
+    nsc=/nsc/nsc
+    secret=$(tr -d '[:space:]' </secrets/runner-secret)
+    hex=$(printf %s "$secret" | cut -c1-16 | tr -d '\n' | od -An -tx1 -v | tr -d ' \n')
+    uuid=$(echo "$hex" | sed -E 's/^(.{8})(.{4})(.{4})(.{4})(.{12})$/\1-\2-\3-\4-\5/')
+    # The workspace's concurrency limit is shared with Macro's GitHub CI:
+    # while it is full, wait for room (the job waits in Forgejo meanwhile).
+    give_up=$(($(date +%s) + ${toString (ns.capacityWaitMinutes * 60)}))
+    while :; do
+      s=0
+      out=$("$nsc" run --image ${cfg.images.runner} --enable_docker --user root \
+        --machine_type ${ns.machineType} --duration ${ns.duration} --volume ${ns.cacheVolume} \
+        --documented_purpose "forgejo-runner one-job ($POD_NAME)" \
+        -e RUNNER_TOKEN="$secret" -e RUNNER_UUID="$uuid" \
+        --wait -o json -- sh -c "$(cat /config/namespace-runner.sh)" 2>&1) || s=$?
+      [ "$s" -eq 0 ] && break
+      case "$out" in
+        *"out of capacity"*)
+          if [ "$(date +%s)" -ge "$give_up" ]; then echo "Namespace full for ${toString ns.capacityWaitMinutes} minutes"; exit 1; fi
+          echo "Namespace at its concurrency limit; retrying in 30 s"
+          sleep 30 & wait $!
+          ;;
+        *) echo "nsc run failed: $out"; exit 1 ;;
+      esac
+    done
+    id=$(printf %s "$out" | tr -d ' \n' | sed -n 's/.*"instance_id":"\([^"]*\)".*/\1/p')
+    [ -n "$id" ] || { echo "nsc run gave no instance: $out"; exit 1; }
+    echo "instance $id"
+    trap '"$nsc" destroy --force "$id" >/dev/null 2>&1 || true' TERM INT
+    misses=0
+    while :; do
+      if list=$("$nsc" list -o json 2>/dev/null); then
+        misses=0
+        case "$list" in *"\"$id\""*) ;; *) echo "instance $id ended"; exit 0 ;; esac
+      else
+        misses=$((misses + 1))
+        if [ "$misses" -ge 20 ]; then echo "nsc list failing"; "$nsc" destroy --force "$id" || true; exit 1; fi
+      fi
+      sleep 15 & wait $!
+    done
+  '';
+  # The launcher runs on the cluster's arm64 nodes (the `ci` nodes are for
+  # the cluster backend).
+  nscUrl = "https://get.namespace.so/packages/nsc/v${ns.nsc.version}/nsc_${ns.nsc.version}_linux_arm64.tar.gz";
+
+  namespacePod = {
+    restartPolicy = "Never";
+    serviceAccountName = "forgejo-runner";
+    automountServiceAccountToken = false;
+    enableServiceLinks = false;
+    securityContext = workload.podSecurity 1000;
+    nodeSelector."kubernetes.io/arch" = "arm64";
+    # Time to destroy the instance of a cancelled job.
+    terminationGracePeriodSeconds = 30;
+    initContainers = [
+      {
+        name = "nsc";
+        image = ns.image;
+        command = [
+          "/bin/sh"
+          "-c"
+          ''
+            set -eu
+            for i in 1 2 3 4 5; do wget -T 60 -qO /tmp/nsc.tgz ${nscUrl} && break; echo "download failed ($i)"; sleep 5; done
+            echo "${ns.nsc.sha256}  /tmp/nsc.tgz" | sha256sum -c -
+            tar -xzf /tmp/nsc.tgz -C /nsc nsc
+          ''
+        ];
+        securityContext = workload.containerSecurity;
+        resources = {
+          requests = {
+            cpu = "50m";
+            memory = "64Mi";
+          };
+          limits.memory = "256Mi";
+        };
+        volumeMounts = [
+          {
+            name = "nsc";
+            mountPath = "/nsc";
+          }
+          {
+            name = "tmp";
+            mountPath = "/tmp";
+          }
+        ];
+      }
+    ];
+    containers = [
+      {
+        name = "launcher";
+        image = ns.image;
+        command = [
+          "/bin/sh"
+          "-c"
+          launcherScript
+        ];
+        env = [
+          {
+            name = "POD_NAME";
+            valueFrom.fieldRef.fieldPath = "metadata.name";
+          }
+        ];
+        securityContext = workload.containerSecurity;
+        resources = {
+          requests = {
+            cpu = "20m";
+            memory = "64Mi";
+          };
+          limits.memory = "256Mi";
+        };
+        volumeMounts = [
+          {
+            name = "nsc";
+            mountPath = "/nsc";
+            readOnly = true;
+          }
+          {
+            name = "config";
+            mountPath = "/config";
+            readOnly = true;
+          }
+          {
+            name = "secrets";
+            mountPath = "/secrets";
+            readOnly = true;
+          }
+          {
+            name = "nsc-token";
+            mountPath = "/nsc-token";
+            readOnly = true;
+          }
+          {
+            name = "tmp";
+            mountPath = "/tmp";
+          }
+        ];
+      }
+    ];
+    volumes = [
+      {
+        name = "nsc";
+        emptyDir = { };
+      }
+      {
+        name = "config";
+        configMap.name = "forgejo-runner";
+      }
+      {
+        name = "secrets";
+        secret.secretName = "forgejo-runner-namespace";
+      }
+      {
+        name = "nsc-token";
+        secret.secretName = "forgejo-runner-nsc";
+      }
+      {
+        name = "tmp";
+        emptyDir = { };
+      }
+    ];
+  };
+
+  # A cluster runner pod (top of this file).
+  clusterPod = {
+    restartPolicy = "Never";
+    serviceAccountName = "forgejo-runner";
+    automountServiceAccountToken = false;
+    enableServiceLinks = false;
+    nodeSelector = cfg.pool.nodeSelector;
+    tolerations = [ cfg.pool.toleration ];
+    # A cancelled job's containers get time to stop.
+    terminationGracePeriodSeconds = 60;
+    initContainers = [
+      {
+        name = "dind";
+        image = cfg.images.dind;
+        # A native sidecar: started first, stopped after the
+        # runner, and the Job completes when the runner exits.
+        restartPolicy = "Always";
+        # `dockerd` first: the entrypoint then adds no default
+        # listeners (0.0.0.0:2375 or :2376) and generates no TLS
+        # certificates, whatever DOCKER_TLS_CERTDIR says.
+        args = [
+          "dockerd"
+          "--host=${dockerHost}"
+          "--tls=false"
+        ];
+        securityContext.privileged = true;
+        # Run in the pod: a tcpSocket probe's `host` is dialled
+        # from the node, whose 127.0.0.1 isn't the pod's.
+        startupProbe = {
+          exec.command = [
+            "docker"
+            "--host=${dockerHost}"
+            "version"
+          ];
+          periodSeconds = 2;
+          timeoutSeconds = 2;
+          failureThreshold = 60;
+        };
+        resources = {
+          # With the runner's 200m and 512Mi, two pods fit on an
+          # m7a.2xlarge (README "Forgejo runners").
+          requests = {
+            cpu = "3500m";
+            memory = "12Gi";
+            ephemeral-storage = "40Gi";
+          };
+          limits.memory = "12Gi";
+        };
+        volumeMounts = [
+          {
+            name = "docker";
+            mountPath = "/var/lib/docker";
+          }
+          {
+            name = "workspace";
+            mountPath = "/workspace";
+          }
+        ];
+      }
+      # Workspace bind mounts (`workspaceLinks`): links in the volume at
+      # /workspace that the daemon shares, to its volumes' data.
+      {
+        name = "workspace-links";
+        image = cfg.images.dind;
+        restartPolicy = "Always";
+        command = [
+          "/bin/sh"
+          "-c"
+          (workspaceLinks ''mkdir -p "$(dirname "$dst")" && { [ -L "$dst" ] || rm -rf "$dst"; } && ln -sfn "$src" "$dst"'')
+        ];
+        env = [
+          {
+            name = "DOCKER_HOST";
+            value = dockerHost;
+          }
+        ];
+        resources = {
+          requests = {
+            cpu = "10m";
+            memory = "32Mi";
+          };
+          limits.memory = "128Mi";
+        };
+        volumeMounts = [
+          {
+            name = "workspace";
+            mountPath = "/workspace";
+          }
+        ];
+      }
+    ];
+    containers = [
+      {
+        name = "runner";
+        image = cfg.images.runner;
+        command = [
+          "/bin/bash"
+          "-c"
+          runnerScript
+        ];
+        env = [
+          {
+            name = "DOCKER_HOST";
+            value = dockerHost;
+          }
+        ];
+        securityContext = workload.containerSecurity // {
+          runAsNonRoot = true;
+          runAsUser = 1000;
+          runAsGroup = 1000;
+        };
+        resources = {
+          requests = {
+            cpu = "200m";
+            memory = "512Mi";
+          };
+          limits.memory = "1Gi";
+        };
+        volumeMounts = [
+          {
+            name = "config";
+            mountPath = "/config";
+            readOnly = true;
+          }
+          {
+            name = "secrets";
+            mountPath = "/secrets";
+            readOnly = true;
+          }
+          {
+            name = "run";
+            mountPath = "/run/forgejo-runner";
+          }
+          {
+            name = "data";
+            mountPath = "/data";
+          }
+          {
+            name = "tmp";
+            mountPath = "/tmp";
+          }
+        ];
+      }
+    ];
+    volumes = [
+      {
+        name = "docker";
+        emptyDir = { };
+      }
+      {
+        name = "workspace";
+        emptyDir = { };
+      }
+      {
+        name = "config";
+        configMap.name = "forgejo-runner";
+      }
+      {
+        name = "secrets";
+        secret.secretName = "forgejo-runner";
+      }
+      {
+        name = "run";
+        emptyDir.medium = "Memory";
+      }
+      {
+        name = "data";
+        emptyDir = { };
+      }
+      {
+        name = "tmp";
+        emptyDir = { };
+      }
+    ];
+  };
 
   # The runner's configuration (config.example.yaml in the runner's
   # repository). `@UUID@` is filled in at start from the secret.
@@ -145,6 +590,70 @@ let
   # The cache server's secret, derived from the runner secret so that it
   # needs no secret of its own and doesn't hold the runner's token.
   cacheSecretTemplate = ''{{ printf "%s/cache" (.secret | trim) | sha256sum }}'';
+  # The Namespace runners' registration: 40 hex characters derived from the
+  # runner secret, so it needs no secret of its own.
+  namespaceSecretTemplate = ''{{ printf "%s/namespace" (.secret | trim) | sha256sum | trunc 40 }}'';
+
+  # One ScaledJob per backend: KEDA counts the organization's waiting and
+  # running jobs whose `runs-on` labels are all in `labels`.
+  scaledJob =
+    {
+      name,
+      backend,
+      labels,
+      maxJobs,
+      podSpec,
+    }:
+    {
+      apiVersion = "keda.sh/v1alpha1";
+      kind = "ScaledJob";
+      metadata = {
+        inherit name;
+        # The CRD comes from the keda application.
+        annotations."argocd.argoproj.io/sync-options" = "SkipDryRunOnMissingResource=true";
+      };
+      spec = {
+        pollingInterval = 15;
+        maxReplicaCount = maxJobs;
+        successfulJobsHistoryLimit = 5;
+        failedJobsHistoryLimit = 5;
+        # Forgejo counts waiting and running jobs; `default` subtracts the
+        # runner Jobs already running.
+        scalingStrategy.strategy = "default";
+        # A changed ScaledJob leaves running Jobs alone; KEDA's default
+        # (`immediate`) deletes them, killing every job in flight.
+        rollout.strategy = "gradual";
+        jobTargetRef = {
+          backoffLimit = 0;
+          template = {
+            metadata = {
+              labels = runnerPods // {
+                "macro.com/runner-backend" = backend;
+              };
+              # The autoscaler never drains a node from under a running
+              # job (a node with one pod of two is under its utilization
+              # threshold); an idle pod ends by itself after `idleMinutes`.
+              annotations."cluster-autoscaler.kubernetes.io/safe-to-evict" = "false";
+            };
+            spec = podSpec;
+          };
+        };
+        triggers = [
+          {
+            type = "forgejo-runner";
+            metadata = {
+              address = cfg.forgejo.url;
+              org = cfg.org;
+              labels = lib.concatStringsSep "," labels;
+            };
+            authenticationRef = {
+              kind = "ClusterTriggerAuthentication";
+              name = "forgejo";
+            };
+          }
+        ];
+      };
+    };
 in
 {
   options.macro.forgejoRunners = with lib; {
@@ -214,196 +723,64 @@ in
     # syncs it.
     syncPolicy.autoSync.enable = lib.mkForce false;
 
-    yamls = map builtins.toJSON [
-      (externalSecret "forgejo-runner" {
-        runner-secret = "{{ .secret | trim }}";
-        cache-secret = cacheSecretTemplate;
-      })
-      (externalSecret "forgejo-runner-cache" { cache-secret = cacheSecretTemplate; })
-
-      {
-        apiVersion = "keda.sh/v1alpha1";
-        kind = "ScaledJob";
-        metadata = {
-          name = "forgejo-runner";
-          # The CRD comes from the keda application.
-          annotations."argocd.argoproj.io/sync-options" = "SkipDryRunOnMissingResource=true";
-        };
-        spec = {
-          pollingInterval = 15;
-          maxReplicaCount = cfg.maxJobs;
-          successfulJobsHistoryLimit = 5;
-          failedJobsHistoryLimit = 5;
-          # Forgejo counts waiting and running jobs; `default` subtracts the
-          # runner Jobs already running.
-          scalingStrategy.strategy = "default";
-          jobTargetRef = {
-            backoffLimit = 0;
-            template = {
-              metadata = {
-                labels = runnerPods;
-                # The autoscaler never drains a node from under a running
-                # job (a node with one pod of two is under its utilization
-                # threshold); an idle pod ends by itself after `idleMinutes`.
-                annotations."cluster-autoscaler.kubernetes.io/safe-to-evict" = "false";
-              };
-              spec = {
-                restartPolicy = "Never";
-                serviceAccountName = "forgejo-runner";
-                automountServiceAccountToken = false;
-                enableServiceLinks = false;
-                nodeSelector = cfg.pool.nodeSelector;
-                tolerations = [ cfg.pool.toleration ];
-                # A cancelled job's containers get time to stop.
-                terminationGracePeriodSeconds = 60;
-                initContainers = [
-                  {
-                    name = "dind";
-                    image = cfg.images.dind;
-                    # A native sidecar: started first, stopped after the
-                    # runner, and the Job completes when the runner exits.
-                    restartPolicy = "Always";
-                    # `dockerd` first: the entrypoint then adds no default
-                    # listeners (0.0.0.0:2375 or :2376) and generates no TLS
-                    # certificates, whatever DOCKER_TLS_CERTDIR says.
-                    args = [
-                      "dockerd"
-                      "--host=${dockerHost}"
-                      "--tls=false"
-                    ];
-                    securityContext.privileged = true;
-                    # Run in the pod: a tcpSocket probe's `host` is dialled
-                    # from the node, whose 127.0.0.1 isn't the pod's.
-                    startupProbe = {
-                      exec.command = [
-                        "docker"
-                        "--host=${dockerHost}"
-                        "version"
-                      ];
-                      periodSeconds = 2;
-                      timeoutSeconds = 2;
-                      failureThreshold = 60;
-                    };
-                    resources = {
-                      # With the runner's 200m and 512Mi, two pods fit on an
-                      # m7a.2xlarge (README "Forgejo runners").
-                      requests = {
-                        cpu = "3500m";
-                        memory = "12Gi";
-                        ephemeral-storage = "40Gi";
-                      };
-                      limits.memory = "12Gi";
-                    };
-                    volumeMounts = [
-                      {
-                        name = "docker";
-                        mountPath = "/var/lib/docker";
-                      }
-                    ];
-                  }
-                ];
-                containers = [
-                  {
-                    name = "runner";
-                    image = cfg.images.runner;
-                    command = [
-                      "/bin/bash"
-                      "-c"
-                      runnerScript
-                    ];
-                    env = [
-                      {
-                        name = "DOCKER_HOST";
-                        value = dockerHost;
-                      }
-                    ];
-                    securityContext = workload.containerSecurity // {
-                      runAsNonRoot = true;
-                      runAsUser = 1000;
-                      runAsGroup = 1000;
-                    };
-                    resources = {
-                      requests = {
-                        cpu = "200m";
-                        memory = "512Mi";
-                      };
-                      limits.memory = "1Gi";
-                    };
-                    volumeMounts = [
-                      {
-                        name = "config";
-                        mountPath = "/config";
-                        readOnly = true;
-                      }
-                      {
-                        name = "secrets";
-                        mountPath = "/secrets";
-                        readOnly = true;
-                      }
-                      {
-                        name = "run";
-                        mountPath = "/run/forgejo-runner";
-                      }
-                      {
-                        name = "data";
-                        mountPath = "/data";
-                      }
-                      {
-                        name = "tmp";
-                        mountPath = "/tmp";
-                      }
-                    ];
-                  }
-                ];
-                volumes = [
-                  {
-                    name = "docker";
-                    emptyDir = { };
-                  }
-                  {
-                    name = "config";
-                    configMap.name = "forgejo-runner";
-                  }
-                  {
-                    name = "secrets";
-                    secret.secretName = "forgejo-runner";
-                  }
-                  {
-                    name = "run";
-                    emptyDir.medium = "Memory";
-                  }
-                  {
-                    name = "data";
-                    emptyDir = { };
-                  }
-                  {
-                    name = "tmp";
-                    emptyDir = { };
-                  }
-                ];
-              };
+    yamls =
+      map builtins.toJSON [
+        (externalSecret "forgejo-runner" {
+          runner-secret = "{{ .secret | trim }}";
+          cache-secret = cacheSecretTemplate;
+        })
+        (externalSecret "forgejo-runner-cache" { cache-secret = cacheSecretTemplate; })
+      ]
+      ++ map builtins.toJSON (
+        [
+          (scaledJob {
+            name = "forgejo-runner";
+            backend = "cluster";
+            inherit (cfg) labels maxJobs;
+            podSpec = clusterPod;
+          })
+        ]
+        ++ lib.optionals onNamespace [
+          (externalSecret "forgejo-runner-namespace" { runner-secret = namespaceSecretTemplate; })
+          # The launcher's Namespace token: the JSON file `nsc token create
+          # --token_file` writes, kept whole.
+          {
+            apiVersion = "external-secrets.io/v1";
+            kind = "ExternalSecret";
+            metadata = {
+              name = "forgejo-runner-nsc";
+              annotations."argocd.argoproj.io/sync-options" = "SkipDryRunOnMissingResource=true";
             };
-          };
-          triggers = [
-            {
-              type = "forgejo-runner";
-              metadata = {
-                address = cfg.forgejo.url;
-                org = cfg.org;
-                labels = lib.concatStringsSep "," cfg.labels;
+            spec = {
+              refreshInterval = "1h";
+              secretStoreRef = {
+                kind = "ClusterSecretStore";
+                name = cluster.secretStore;
               };
-              authenticationRef = {
-                kind = "ClusterTriggerAuthentication";
-                name = "forgejo";
+              target = {
+                name = "forgejo-runner-nsc";
+                creationPolicy = "Owner";
               };
-            }
-          ];
-        };
-      }
-    ];
+              data = [
+                {
+                  secretKey = "token.json";
+                  remoteRef.key = ns.tokenSecret;
+                }
+              ];
+            };
+          }
+          (scaledJob {
+            name = "forgejo-runner-namespace";
+            backend = "namespace";
+            inherit (ns) labels maxJobs;
+            podSpec = namespacePod;
+          })
+        ]
+      );
 
     resources = {
-      # Docker-in-Docker needs a privileged container.
+      # Docker-in-Docker needs a privileged container (the Namespace
+      # launcher would pass `restricted`).
       namespaces.${namespace}.metadata.labels = {
         "pod-security.kubernetes.io/enforce" = "privileged";
       };
@@ -411,7 +788,10 @@ in
       serviceAccounts.forgejo-runner.automountServiceAccountToken = false;
       serviceAccounts.forgejo-runner-cache.automountServiceAccountToken = false;
 
-      configMaps.forgejo-runner.data."config.yml" = runnerConfig;
+      configMaps.forgejo-runner.data = {
+        "config.yml" = runnerConfig;
+      }
+      // lib.optionalAttrs onNamespace { "namespace-runner.sh" = namespaceRunnerScript; };
 
       persistentVolumeClaims.forgejo-runner-cache.spec = {
         accessModes = [ "ReadWriteOnce" ];

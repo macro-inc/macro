@@ -46,6 +46,15 @@ spec:
         - port: 3000
           protocol: TCP
     - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: tailscale
+          podSelector:
+            matchLabels:
+              tailscale.com/managed: "true"
+              tailscale.com/parent-resource: forgejo-ssh
+              tailscale.com/parent-resource-ns: forgejo
+              tailscale.com/parent-resource-type: svc
         - ipBlock:
             cidr: 10.88.0.0/24
         - ipBlock:

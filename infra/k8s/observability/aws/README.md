@@ -20,9 +20,11 @@ approval, with the steps under [First apply](#first-apply).
 | `modules/buckets.nix` | Buckets `macro-observability-k8s-{loki,tempo,mimir}`, configured as the host's buckets. Loki and Tempo use theirs while the cluster is tested and move to the host's at the switch; Mimir keeps its own. Forgejo's `macro-forgejo`, the same plus versioning, noncurrent versions kept 30 days. |
 | `modules/rds.nix` | Grafana's Postgres 17, db.t4g.small, Multi-AZ, 20 GiB gp3, reachable only from the cluster security group; its RDS-managed password rotates once a year (first Sunday of January, 05:00–06:00 UTC) instead of every 7 days. |
 | `modules/forgejo.nix` | Forgejo's Postgres 17 `observability-forgejo` (db.t4g.micro, single-AZ, 20 GiB gp3, TLS only by parameter group, 14-day backups, RDS-managed password rotated yearly like Grafana's), reachable only from the cluster security group; its secrets under `forgejo/`, created without a value ("Forgejo"); and an AWS Backup vault and plan (daily, kept 35 days) for every EBS volume tagged `kubernetes.io/created-for/pvc/namespace = forgejo` (the EBS CSI driver tags each volume it provisions), with its backup role. |
-| `modules/forgejo-ssh.nix` | Git over SSH (`settings.forgejo.ssh`): an internet-facing Network Load Balancer `obs-k8s-forgejo-ssh` in the ALB's public subnets, TCP 22 open to `sourceCidrs` (any address), forwarding to the IP target group `obs-k8s-forgejo-ssh` (Forgejo's SSH port 2222, TCP health check), its security group rules NLB → pods, the alias record `ssh.git.macro-internal.com`, and once `forgejo.serving` a no-healthy-target alarm. |
+| `modules/forgejo-ssh.nix` | Git over SSH (`settings.forgejo.ssh`): an internet-facing Network Load Balancer `obs-k8s-forgejo-ssh` in the ALB's public subnets, TCP 22 open only to `sourceCidrs` (the agent host, `agentHostCidr`; people use HTTPS), forwarding to the IP target group `obs-k8s-forgejo-ssh` (Forgejo's SSH port 2222, TCP health check), its security group rules NLB → pods, the record `ssh.git.macro-internal.com` (an alias for the NLB, or once `tailnetAddress` is set an A record for Forgejo's SSH node in the tailnet, "Tailnet"), and once `forgejo.serving` a no-healthy-target alarm. |
 | `modules/forgejo-image.nix` | Macro's Forgejo image (`settings.forgejo.image`): ECR repository `forgejo` (immutable tags, scan on push; keeps the newest 30 multi-arch images, `<tag>`, for rollback and their platform images, `<tag>-amd64`/`-arm64`, 10 releases longer; untagged leftovers expire after 14 days), which the nodes pull with their ECR read policy, and the role `forgejo-image-push`, which only GitHub Actions in `macro-inc/forgejo` on `macro` or a `v*-macro.*` tag can assume (through the account's GitHub OIDC provider, read as a data source) and which may push only to that repository. The fork's `MACRO.md` has the build and rollback. |
+| `modules/tailnet.nix` | The secret `observability/k8s/tailscale-operator` (`settings.tailnet.operatorSecret`), without a value: the Tailscale operator's OAuth client ("Tailnet"). |
 | `modules/edge.nix` | IP target groups `obs-k8s-grafana`, `obs-k8s-otlp` and `obs-k8s-argocd` and the security group rules ALB → pods on port 8080; `obs-k8s-forgejo` (port 3000, `GET /api/healthz`) straight to the Forgejo pods, with its own rules on 3000. At the switch (`settings.switched`), listener rules for `grafana.`, `otlp.`, `argo.` and `git.macro-internal.com` (priorities 10 to 13). `argo.` and `git.` are new, not the stack's (`own`), so this layer also makes their alias records (A only: the ALB is IPv4) and DNS-validated certificates added to the stack's listener by SNI. |
+| `modules/lb-logs.nix` | Load balancer logs (`settings.lbLogs`): the private bucket `macro-observability-k8s-lb-logs` (SSE-S3, TLS only, no public access, objects expire after 90 days; its policy admits ALB access logs under `alb/` and VPC flow log delivery) and VPC flow logs of the SSH NLB's two network interfaces into `forgejo-ssh/` (a TCP-only NLB gets no access logs). The ALB is the Pulumi stack's; its access logs are off until that stack turns them on with this bucket and prefix `alb`. |
 | `modules/private-ingest.nix` | The private path into OTLP ingest for other AWS accounts (`settings.privateIngest`): two /27 subnets of its own in us-east-2a and 2b, an internal Network Load Balancer there with a security group, a TLS listener on 443 with the stack's certificate (it names `otlp.macro-internal.com`), the IP target group `obs-k8s-otlp-private` (edge pods, port 8080, health check `/healthz`), the security group rules NLB → pods, a PrivateLink endpoint service (acceptance required, only `allowedPrincipals`, also offered in `supportedRegions`) and a no-healthy-target alarm. See "Private ingest". |
 | `modules/alarms.nix` | At the switch (`settings.switched`), per target group: no healthy target, and target 5xx, to the stack's alarm topic. Forgejo's only once `settings.forgejo.serving` is on. |
 | `modules/firehose.nix` | In us-east-1 (production's region, provider `aws.production`): the Amazon Data Firehose stream `observability-cloudwatch-logs`, which posts CloudWatch Logs subscription data to `https://otlp.macro-internal.com/awsfirehose/api/v1/push` (gzip, at least every 60 s, retried 5 minutes), its access key secret `observability/firehose-access-key` (value set by hand, "Secrets"), the failed-records bucket `macro-observability-k8s-firehose-failed` (14 days) and its error log group; the delivery role, and the role CloudWatch Logs passes in a subscription filter (`observability-k8s-cloudwatch-logs`). |
@@ -191,6 +193,84 @@ Secrets and load balancer controller policies in place. Then, in this order:
    scale until it is set.
 4. When `obs-k8s-forgejo` shows a healthy target, set `forgejo.serving = true`
    and apply: the plan adds its two alarms, nothing else.
+
+## Tailnet
+
+Git over SSH to Forgejo goes over a tailnet (Tailscale), not the internet:
+the Tailscale operator in the cluster (`../cluster/README.md` "Tailscale")
+puts Forgejo's SSH Service on the tailnet as the node `forgejo-ssh`, tagged
+`tag:forgejo`, port 22. `ssh.git.macro-internal.com` is a public A record for
+that node's tailnet address (`forgejo.ssh.tailnetAddress`), which routes only
+from a device in the tailnet or one the node is shared into.
+
+`settings.tailnet` names the tailnet and the secret with its operator's
+OAuth client; the client decides which tailnet the operator joins. For now
+it is an operator's own tailnet, whose policy is edited by hand
+(`policyAsCode = false`); Macro's own tailnet replaces it ("Moving to another
+tailnet").
+
+**The tailnet's policy** must have:
+
+- `tagOwners`: `tag:k8s-operator` owned by the admins (the operator's OAuth
+  client is made with that tag), `tag:forgejo` owned by `tag:k8s-operator`;
+- grants: members (`group:engineers`, or `autogroup:member` in a tailnet
+  that is only engineers) and `autogroup:shared` to `tag:forgejo` on
+  `tcp:22`, and nothing else to it;
+- no allow-all (`"src": ["*"]`) and no rule with `tag:k8s-operator` or
+  `tag:forgejo` as a source. The cluster holds an OAuth client that can make
+  nodes with those tags; under an allow-all, they (or whoever obtains the
+  client) reach every device in the tailnet on every port. Check this before
+  the operator's secret is filled.
+
+For Macro's tailnet that is `tailnet/policy.hujson`, applied with
+`nix run .#tailnet-policy -- diff` (shows the change after Tailscale
+validates it) and `-- apply` (refused while `policyAsCode` is false). It
+reads an OAuth client with scope Policy File (write) from
+`~/.config/tailscale-macro/policy.json` (`$TAILSCALE_POLICY_OAUTH`). Group
+members are people, so they stay out of the repository: the file lists the
+groups empty, the script keeps the live members of each, and everything
+else in the live policy is replaced by the file. Add or remove an engineer
+in the admin console (Access controls), nowhere else.
+
+**The operator's OAuth client** (admin console > Settings > OAuth clients):
+scopes Devices Core (write) and Auth Keys (write), tag `tag:k8s-operator`.
+Put it in the secret as JSON, straight from the file it was saved to,
+never through the terminal:
+
+```sh
+nix run .#tofu -- main apply -target=aws_secretsmanager_secret.tailscale_operator
+aws secretsmanager put-secret-value --region us-east-2 \
+  --secret-id observability/k8s/tailscale-operator \
+  --secret-string file://$HOME/.config/tailscale-macro/operator.json
+```
+
+Then sync the cluster's `tailscale` application and Forgejo
+(`../cluster/README.md` "Tailscale"). Once the node `forgejo-ssh` is in the
+tailnet, set `forgejo.ssh.tailnetAddress` to its address (admin console >
+Machines, or `tailscale ip -4 forgejo-ssh` on a device in the tailnet) and
+apply: the plan changes the record `ssh.git.macro-internal.com` in place.
+
+**People outside the tailnet** (another tailnet's users): share the node
+`forgejo-ssh` with them (admin console > Machines > Share, or `POST
+/api/v2/device/<id>/device-invites`); they accept the link signed in to their
+own tailnet, and `autogroup:shared` lets them reach port 22.
+
+### Moving to another tailnet
+
+1. In the new tailnet, set the policy above (Macro's: `policyAsCode = true`,
+   `nix run .#tailnet-policy -- apply`) and make the operator's OAuth client.
+2. Put the new client in `observability/k8s/tailscale-operator` (above) and
+   set `tailnet.name` here and `macro.tailscale.tailnet` in
+   `../cluster/env/prod.nix`.
+3. The operator and the proxy keep their old tailnet's node keys in Secrets
+   in `tailscale`: delete them so both join the new one
+   (`kubectl --context observability -n tailscale delete secret operator`
+   and the proxy's `ts-forgejo-ssh-*` state Secret), then restart the
+   operator (`kubectl ... -n tailscale rollout restart deploy/operator`);
+   it recreates the proxy. Remove the old nodes from the old tailnet.
+4. Set `forgejo.ssh.tailnetAddress` to the new node's address and apply.
+   Git over SSH is down from step 3 until DNS has the new address (TTL 5
+   minutes).
 
 ## Working on it
 

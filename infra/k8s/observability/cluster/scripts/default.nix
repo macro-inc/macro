@@ -74,6 +74,8 @@ in
   bootstrap = script "bootstrap" (
     common
     ++ [
+      pkgs.awscli2
+      pkgs.jq
       pkgs.kubectl
       pkgs.yq-go
     ]

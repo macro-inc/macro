@@ -42,6 +42,20 @@ echo "Bootstrapping Argo CD on $(k config view --minify -o jsonpath='{.clusters[
 # takes these objects over without conflicts.
 apply() { k apply --server-side --force-conflicts --field-manager=argocd-controller "$@"; }
 apply -f "$manifests/argocd/Namespace-argocd.yaml"
+# The repository is private and Argo CD's ExternalSecret for its deploy key
+# comes with its first sync, so seed that Secret from the cluster secret
+# bundle (AWS credentials for the observability account, also for kind);
+# the ExternalSecret takes it over.
+repo_secret=$(yq 'select(.kind == "ExternalSecret") | .spec.target.name' "$manifests/argocd/ExternalSecret-argocd-repo-macro-internal.yaml")
+repo_url=$(yq '.spec.target.template.data.url' "$manifests/argocd/ExternalSecret-argocd-repo-macro-internal.yaml")
+aws secretsmanager get-secret-value --region us-east-2 --secret-id observability/prod \
+  --query SecretString --output text |
+  jq --arg name "$repo_secret" --arg url "$repo_url" '{
+    apiVersion: "v1", kind: "Secret",
+    metadata: {name: $name, namespace: "argocd", labels: {
+      "argocd.argoproj.io/secret-type": "repository", "app.kubernetes.io/part-of": "argocd"}},
+    stringData: {name: "macro", type: "git", url: $url, depth: "1", sshPrivateKey: .argocd_repo_ssh_key}}' |
+  k apply -f -
 # Not the ExternalSecrets: their CRD comes with the external-secrets
 # application, and Argo CD's first sync of itself creates them.
 files=()

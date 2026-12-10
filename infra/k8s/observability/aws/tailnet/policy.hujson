@@ -1,0 +1,33 @@
+// Macro's tailnet policy (Tailscale), applied with `nix run .#tailnet-policy`
+// from infra/k8s/observability/aws (README "Tailnet"). The tailnet exists
+// for one thing: Git over SSH to Forgejo, whose SSH Service the Tailscale
+// operator in the observability cluster puts on it as `forgejo-ssh`
+// (../../cluster/modules/tailscale.nix). Anything this file doesn't grant is
+// denied: members can't reach each other, nor the operator.
+//
+// Group members are people, so they live only in the tailnet: edit them in
+// the admin console (Access controls). `tailnet-policy` keeps the live
+// members of every group below and replaces the rest of the policy with
+// this file; anything else edited in the console is overwritten.
+{
+  "groups": {
+    // Who may use Git over SSH.
+    "group:engineers": [],
+    // Who may tag devices tag:k8s-operator (the operator's OAuth client).
+    "group:admins": [],
+  },
+
+  "tagOwners": {
+    // The operator's own node.
+    "tag:k8s-operator": ["group:admins"],
+    // Forgejo's SSH node, made by the operator.
+    "tag:forgejo": ["tag:k8s-operator", "group:admins"],
+  },
+
+  "grants": [
+    // Engineers, and users of tailnets the node is shared into (device
+    // sharing), reach Forgejo's SSH and nothing else.
+    {"src": ["group:engineers"], "dst": ["tag:forgejo"], "ip": ["tcp:22"]},
+    {"src": ["autogroup:shared"], "dst": ["tag:forgejo"], "ip": ["tcp:22"]},
+  ],
+}

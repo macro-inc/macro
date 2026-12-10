@@ -18,5 +18,7 @@
     ./forgejo.nix
     # Forgejo Actions runners: KEDA, the cluster autoscaler and the runners.
     ./forgejo-runners
+    # The Tailscale operator: Forgejo's SSH on a tailnet.
+    ./tailscale.nix
   ];
 }

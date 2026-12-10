@@ -14,6 +14,7 @@ spec:
           cluster-autoscaler.kubernetes.io/safe-to-evict: "false"
         labels:
           app.kubernetes.io/name: forgejo-runner
+          macro.com/runner-backend: cluster
       spec:
         automountServiceAccountToken: false
         containers:
@@ -104,6 +105,37 @@ spec:
             volumeMounts:
               - mountPath: /var/lib/docker
                 name: docker
+              - mountPath: /workspace
+                name: workspace
+          - command:
+              - /bin/sh
+              - -c
+              - |
+                while :; do
+                  for c in $(docker ps -q 2>/dev/null); do
+                    docker inspect -f '{{range .Mounts}}{{if eq .Type "volume"}}{{println .Destination .Source}}{{end}}{{end}}' "$c" 2>/dev/null
+                  done | sort -u | while read -r dst src; do
+                    case "$dst" in /workspace/?*/?*) ;; *) continue ;; esac
+                    grep -qxF "$dst $src" /tmp/linked 2>/dev/null && continue
+                    mkdir -p "$(dirname "$dst")" && { [ -L "$dst" ] || rm -rf "$dst"; } && ln -sfn "$src" "$dst" && echo "$dst $src" >>/tmp/linked && echo "linked $dst"
+                  done
+                  sleep 0.5
+                done
+            env:
+              - name: DOCKER_HOST
+                value: tcp://127.0.0.1:2375
+            image: docker.io/library/docker:29.10.1-dind@sha256:788c403e819858c41171119a6fa32ac79431d3ea5b50596a9712a5a7db5a1679
+            name: workspace-links
+            resources:
+              limits:
+                memory: 128Mi
+              requests:
+                cpu: 10m
+                memory: 32Mi
+            restartPolicy: Always
+            volumeMounts:
+              - mountPath: /workspace
+                name: workspace
         nodeSelector:
           macro.com/pool: ci
         restartPolicy: Never
@@ -117,6 +149,8 @@ spec:
         volumes:
           - emptyDir: {}
             name: docker
+          - emptyDir: {}
+            name: workspace
           - configMap:
               name: forgejo-runner
             name: config
@@ -130,8 +164,10 @@ spec:
             name: data
           - emptyDir: {}
             name: tmp
-  maxReplicaCount: 8
+  maxReplicaCount: 16
   pollingInterval: 15
+  rollout:
+    strategy: gradual
   scalingStrategy:
     strategy: default
   successfulJobsHistoryLimit: 5
