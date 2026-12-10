@@ -97,8 +97,15 @@ export type DatabaseCellPresence = {
 /** Lets the host open a cell's editor or a header's rename; a target not yet mounted opens once it registers. */
 export type DatabaseTableControls = {
   editCell: (rowId: string, columnId: string) => void;
-  /** Focuses a cell, or the grid without one or when the table no longer shows it. */
-  focusCell: (cell?: { rowId: string; columnId: string }) => void;
+  /**
+   * Focuses a cell; without one, or when the table no longer shows it, the cell
+   * that last had focus, the one now in its place, then the first in view.
+   * Never one in `leaving`, a row about to go.
+   */
+  focusCell: (
+    cell?: { rowId: string; columnId: string },
+    leaving?: string
+  ) => void;
   renameColumn: (columnId: string) => void;
 };
 
@@ -208,6 +215,8 @@ export function DatabaseTable(props: DatabaseTableProps) {
   const headerSize = createElementSize(header);
   const [focusedRow, setFocusedRow] = createSignal<string>();
   let pendingFocus: { rowId: string; column: number } | undefined;
+  /** The cell that last had focus and its row's place, for when a requested cell is gone. */
+  let lastCell: { rowId: string; columnId: string; index: number } | undefined;
   const cellElement = (rowId: string, column: number) => {
     const index = selection.rowIndex().get(rowId);
     return gridElement?.querySelector<HTMLElement>(
@@ -608,18 +617,41 @@ export function DatabaseTable(props: DatabaseTableProps) {
       revealRow(rowId);
       editRequestedCell();
     },
-    focusCell: (cell) => {
-      const column = cell && selection.columnIndex().get(cell.columnId);
-      if (
-        !cell ||
-        column === undefined ||
-        !selection.rowIndex().has(cell.rowId)
-      ) {
+    focusCell: (cell, leaving) => {
+      const shown = rows().filter((row) => row.rowId !== leaving);
+      const index =
+        lastCell &&
+        (selection.rowIndex().get(lastCell.rowId) ?? lastCell.index);
+      const inPlace =
+        index === undefined
+          ? undefined
+          : shown[Math.min(index, shown.length - 1)];
+      const inView =
+        shown[Math.min(virtualizer.range?.startIndex ?? 0, shown.length - 1)];
+      const firstColumn = columns()[0]?.id;
+      const at = (rowId?: string, columnId?: string) =>
+        rowId && columnId ? { rowId, columnId } : undefined;
+      // Arrow keys move only from a cell, so fall back to one the table still shows.
+      const target = [
+        cell,
+        lastCell,
+        at(inPlace?.rowId, lastCell?.columnId),
+        at(inPlace?.rowId, firstColumn),
+        at(inView?.rowId, firstColumn),
+      ].find(
+        (candidate) =>
+          candidate &&
+          candidate.rowId !== leaving &&
+          selection.rowIndex().has(candidate.rowId) &&
+          selection.columnIndex().has(candidate.columnId)
+      );
+      const column = target && selection.columnIndex().get(target.columnId);
+      if (!target || column === undefined) {
         gridElement.focus({ preventScroll: true });
         return;
       }
-      pendingFocus = { rowId: cell.rowId, column: column + 1 };
-      revealRow(cell.rowId);
+      pendingFocus = { rowId: target.rowId, column: column + 1 };
+      revealRow(target.rowId);
       focusRequestedCell();
       queueMicrotask(focusRequestedCell);
     },
@@ -851,7 +883,11 @@ export function DatabaseTable(props: DatabaseTableProps) {
               setFocusedRow(rowId);
               props.onRowFocus?.(rowId);
             }
-            if (!selection.range()) announceCell(cellAt(event.target));
+            const cell = cellAt(event.target);
+            const index = cell && selection.rowIndex().get(cell.rowId);
+            if (cell?.columnId && index !== undefined)
+              lastCell = { rowId: cell.rowId, columnId: cell.columnId, index };
+            if (!selection.range()) announceCell(cell);
           }}
           onFocusOut={(event) => {
             const grid = event.currentTarget;

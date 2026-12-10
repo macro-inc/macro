@@ -47,12 +47,14 @@ const refused: DatabaseWriteFailure = {
   error: { code: 'NETWORK_ERROR', message: 'Connection lost', refusal: null },
 };
 
-// A write waits for `releaseWrites()`; while `failWrites` is set it is refused.
+// A write waits for `releaseWrites()`; while `failWrites` is set it is refused,
+// and while `loseCreates` is set a new record's answer is lost.
 const held: (() => void)[] = [];
 Reflect.set(window, 'releaseWrites', () => {
   for (const release of held.splice(0)) release();
 });
 Reflect.set(window, 'failWrites', false);
+Reflect.set(window, 'loseCreates', false);
 
 const source: DatabaseRowsSource = {
   columns: () => columns,
@@ -64,6 +66,8 @@ const source: DatabaseRowsSource = {
   refresh: () => okAsync(undefined),
   write: (mutation) => {
     if (Reflect.get(window, 'failWrites')) return errAsync(refused);
+    if (mutation.kind === 'create' && Reflect.get(window, 'loseCreates'))
+      return errAsync({ kind: 'outcome-unknown' } as const);
     return ResultAsync.fromSafePromise(
       new Promise<void>((resolve) => held.push(resolve))
     ).map(() => {

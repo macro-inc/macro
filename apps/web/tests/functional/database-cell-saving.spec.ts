@@ -68,3 +68,31 @@ for (const action of ['Retry', 'Dismiss save error']) {
       .toBe(true);
   });
 }
+
+test('Discard draft leaves focus on a cell the arrow keys move from', async ({
+  page,
+}) => {
+  await open(page);
+  await page.evaluate(() => Reflect.set(window, 'loseCreates', true));
+  await page.getByRole('button', { name: /^Name: Empty/ }).click();
+  const input = page.getByRole('textbox', { name: 'Edit Name' });
+  await input.fill('Initech trial');
+  await input.press('Enter');
+  await expect(page.getByText('This row may already be saved.')).toBeVisible();
+  const discard = page.getByRole('button', { name: 'Discard draft' });
+  await expect(discard).toBeEnabled();
+  await discard.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByText('This row may already be saved.')).toBeHidden();
+  const focusedCell = () =>
+    page.evaluate(
+      () =>
+        document.activeElement
+          ?.closest('[role="gridcell"]')
+          ?.getAttribute('data-grid-row') ?? null
+    );
+  await expect.poll(focusedCell).not.toBeNull();
+  const before = await focusedCell();
+  await page.keyboard.press('ArrowUp');
+  await expect.poll(focusedCell).toBe(String(Number(before) - 1));
+});

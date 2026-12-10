@@ -212,12 +212,22 @@ export function DatabaseRecordsView(props: DatabaseRecordsViewProps) {
   }
   const editCell = (rowId: string, columnId: string) =>
     withTable((controls) => controls.editCell(rowId, columnId));
-  /** Leaves focus in a failed edit's cell as its notice closes, as an edit does. */
-  function focusEditedCell(rowId?: string, columnId?: string) {
+  /**
+   * Leaves focus in a failed edit's cell as its notice closes, as an edit does.
+   * `leaving` is a row about to go, a discarded draft or a deleted record.
+   */
+  function focusEditedCell(
+    rowId?: string,
+    columnId?: string,
+    leaving?: string
+  ) {
     if (layoutKind() !== 'table') return;
-    table?.focusCell(rowId && columnId ? { rowId, columnId } : undefined);
+    table?.focusCell(
+      rowId && columnId ? { rowId, columnId } : undefined,
+      leaving
+    );
   }
-  function focusFailedEdit() {
+  function focusFailedEdit(retrying: boolean) {
     const failure = controller.failure();
     if (!failure) return;
     match(failure.mutation)
@@ -233,7 +243,14 @@ export function DatabaseRecordsView(props: DatabaseRecordsViewProps) {
       .with({ kind: 'create' }, ({ values }) =>
         focusEditedCell(draftRows.retryTarget(failure), Object.keys(values)[0])
       )
-      .otherwise(() => focusEditedCell());
+      .with({ kind: 'delete' }, ({ rowId }) =>
+        focusEditedCell(
+          undefined,
+          undefined,
+          retrying ? draftRows.gridRowId(rowId) : undefined
+        )
+      )
+      .exhaustive();
   }
   /** Whether a grid row's cell has an edit queued or saving, a new record's first values included. */
   function cellPending(rowId: string, columnId: string) {
@@ -525,19 +542,19 @@ export function DatabaseRecordsView(props: DatabaseRecordsViewProps) {
               actionLabel={outcomeUnknown() ? 'Refresh' : 'Retry'}
               pending={controller.pending()}
               onAction={() => {
-                if (!outcomeUnknown()) focusFailedEdit();
+                if (!outcomeUnknown()) focusFailedEdit(true);
                 fireAndForget(records.retry(), 'database');
               }}
               onDiscard={
                 uncertainDraft()
                   ? () => {
-                      focusEditedCell();
+                      focusEditedCell(undefined, undefined, uncertainDraft());
                       records.dismissSaveFailure();
                     }
                   : undefined
               }
               onDismiss={() => {
-                focusFailedEdit();
+                focusFailedEdit(false);
                 controller.dismissFailure();
               }}
             />
@@ -611,7 +628,7 @@ export function DatabaseRecordsView(props: DatabaseRecordsViewProps) {
               onDiscard={
                 draftRows.isUncertain(failure().id)
                   ? () => {
-                      focusEditedCell();
+                      focusEditedCell(undefined, undefined, failure().id);
                       draftRows.discardUncertain(failure().id);
                     }
                   : undefined

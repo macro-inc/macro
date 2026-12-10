@@ -500,9 +500,10 @@ arrive.
 Edits save automatically, and the last write to a cell wins. A cell whose edit
 is queued or saving shows its value dimmed until the save lands. A failed save
 appears as an actionable error above the grid; **Retry** reapplies the rejected
-change. Retry and dismissing the error return focus to the edited cell (the
-table when it no longer shows it), and Discard draft to the table; Refresh
-leaves focus on the notice. A failed refresh after a successful save
+change. Retry and dismissing the error return focus to the edited cell, and
+Discard draft to the cell that last had focus. When that cell is gone, or goes
+with the discarded draft or a retried delete, focus moves to the cell now in
+its place. Refresh leaves focus on the notice. A failed refresh after a successful save
 offers a refresh action; creating the record again would create a duplicate.
 If a row's create response is lost, its draft remains and the notice says it may
 already be saved. **Refresh** only reads the latest rows. Compare them with the

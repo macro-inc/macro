@@ -743,6 +743,37 @@ describe('spreadsheet interactions', () => {
     expect(document.activeElement).toBe(input);
   });
 
+  it('focuses the cell that last had focus, or the one now in its place, when the requested one is gone', async () => {
+    const { setRecords, setColumns, controls } = setup();
+    const third: DatabaseRow = {
+      rowId: 'three',
+      cells: { name: 'Third', notes: 'Third note' },
+    };
+    setRecords([...rows, third]);
+    const cellOf = () => document.activeElement?.closest('[role="gridcell"]');
+    controls.focusCell();
+    await waitFor(() => expect(cellOf()?.textContent).toContain('First'));
+    expect(cellOf()?.textContent).not.toContain('note');
+    screen.getByRole('button', { name: /^Notes: Second note/ }).focus();
+    (document.activeElement as HTMLElement).blur();
+    controls.focusCell({ rowId: 'gone', columnId: 'name' });
+    await waitFor(() => expect(cellOf()?.textContent).toContain('Second note'));
+    fireEvent.keyDown(document.activeElement as HTMLElement, {
+      key: 'ArrowUp',
+    });
+    await waitFor(() => expect(cellOf()?.textContent).toContain('First note'));
+    screen.getByRole('button', { name: /^Notes: Second note/ }).focus();
+    controls.focusCell(undefined, 'two');
+    await waitFor(() => expect(cellOf()?.textContent).toContain('Third note'));
+    screen.getByRole('button', { name: /^Notes: Second note/ }).focus();
+    setRecords([rows[0], third]);
+    controls.focusCell();
+    await waitFor(() => expect(cellOf()?.textContent).toContain('Third note'));
+    setColumns([name, readonly]);
+    controls.focusCell();
+    await waitFor(() => expect(cellOf()?.textContent).toContain('Third'));
+  });
+
   it('renames a requested column header once it mounts, and one already mounted at once', async () => {
     const { setColumns, controls } = setup();
     controls.renameColumn('status');

@@ -370,6 +370,12 @@ describe('database table view', () => {
     );
     fireEvent.click(screen.getByRole('button', { name: 'Discard draft' }));
     await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+    // Focus lands on a cell, where arrow keys move.
+    await waitFor(() =>
+      expect(
+        document.activeElement?.closest('[role="gridcell"]')
+      ).not.toBeNull()
+    );
     expect(fixture.source.write).toHaveBeenCalledOnce();
     expect(fixture.source.snapshot()?.rows).toEqual([
       { rowId: 'created', cells: { title: 'Saved once' } },
@@ -377,6 +383,155 @@ describe('database table view', () => {
     expect(
       screen.getAllByRole('button', { name: /Name: Saved once/ })
     ).toHaveLength(1);
+  });
+
+  it.each([
+    ['Tab', 'the error', 'Notes'],
+    ['Enter', 'the error', 'Name'],
+    ['Tab', "the draft's notice", 'Name'],
+  ])(
+    "leaves focus in a discarded draft's place after %s, discarding from %s, in the %s column",
+    async (key, from, column) => {
+      const fixture = createFakeRowsSource({
+        columns: [columns[0], { ...columns[0], id: 'notes', name: 'Notes' }],
+        table: {
+          version: 1,
+          rows: [
+            { rowId: 'row', cells: { title: 'Plan launch', notes: 'Q3' } },
+          ],
+        },
+        view: allRecords,
+      });
+      fixture.persistWrites();
+      const commit = vi.mocked(fixture.source.write).getMockImplementation()!;
+      vi.mocked(fixture.source.write).mockImplementationOnce(
+        (mutation, version, createOptions) =>
+          commit(mutation, version, createOptions).andThen(() =>
+            errAsync<DatabaseWriteResult, DatabaseWriteFailure>({
+              kind: 'outcome-unknown',
+            })
+          )
+      );
+      render(() => (
+        <DatabaseRecordsView
+          name="Projects"
+          source={fixture.source}
+          canEdit
+          view={allRecords}
+          stored={false}
+          addColumn={() => null}
+          boardPositions={unplacedCards}
+        />
+      ));
+      fireEvent.click(screen.getByRole('button', { name: /^Name: Empty/ }));
+      const input = screen.getByRole('textbox', { name: 'Edit Name' });
+      fireEvent.input(input, { target: { value: 'Typed' } });
+      fireEvent.keyDown(input, { key });
+      await screen.findByText('This row may already be saved.');
+      const draft = screen
+        .getAllByRole('button', { name: /^Name: Typed/ })
+        .find((button) =>
+          button
+            .closest('[data-grid-row-id]')
+            ?.getAttribute('data-grid-row-id')
+            ?.startsWith('draft:')
+        );
+      // After Tab the draft's Notes editor stays open; after Enter, go back to the draft.
+      if (key === 'Enter') draft?.focus();
+      // The notice's buttons wait while the table refreshes after the lost answer;
+      // a person's press comes after the save has settled.
+      const press = async (name: string) => {
+        const button = () =>
+          screen.getByRole('button', { name }) as HTMLButtonElement;
+        await waitFor(() => expect(button().disabled).toBe(false));
+        await new Promise((resolve) => setTimeout(resolve));
+        fireEvent.click(button());
+      };
+      if (from === "the draft's notice") {
+        // Dismissing the error leaves the draft's own notice, and focus in the draft.
+        await press('Dismiss save error');
+        await screen.findByText(
+          'This row may already be saved. Check the latest rows, then discard this draft.'
+        );
+      } else
+        expect(
+          screen.getByText(/^Check the latest rows against your draft/)
+        ).toBeTruthy();
+      await press('Discard draft');
+      await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+      await waitFor(() =>
+        expect(
+          document.activeElement
+            ?.closest('[data-grid-row-id]')
+            ?.getAttribute('data-grid-row-id')
+        ).toMatch(/^draft:/)
+      );
+      expect(
+        screen.getAllByRole('button', { name: new RegExp(`^${column}: Empty`) })
+      ).toContain(document.activeElement);
+    }
+  );
+
+  it('moves focus off a record whose failed delete is retried', async () => {
+    const fixture = createFakeRowsSource({
+      columns,
+      table: {
+        version: 1,
+        rows: [
+          { rowId: 'row', cells: { title: 'Plan launch', status: 'To do' } },
+          { rowId: 'other', cells: { title: 'Keep this record' } },
+        ],
+      },
+      view: allRecords,
+    });
+    fixture.persistWrites();
+    vi.mocked(fixture.source.write).mockReturnValueOnce(
+      errAsync(lostConnection)
+    );
+    render(() => (
+      <DatabaseRecordsView
+        name="Projects"
+        source={fixture.source}
+        canEdit
+        view={allRecords}
+        stored={false}
+        addColumn={() => null}
+        boardPositions={unplacedCards}
+      />
+    ));
+    const rowOf = () =>
+      document.activeElement
+        ?.closest('[data-grid-row-id]')
+        ?.getAttribute('data-grid-row-id');
+    screen.getByRole('button', { name: /^Name: Plan launch/ }).focus();
+    fireEvent.contextMenu(
+      screen.getByRole('button', { name: 'Open Plan launch' })
+    );
+    const item = await screen.findByRole('menuitem', { name: 'Delete record' });
+    item.focus();
+    fireEvent.keyDown(item, { key: 'Enter' });
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Delete record?',
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
+    await within(dialog).findByRole('alert');
+    const cancel = () =>
+      within(dialog).getByRole('button', {
+        name: 'Cancel',
+      }) as HTMLButtonElement;
+    await waitFor(() => expect(cancel().disabled).toBe(false));
+    fireEvent.click(cancel());
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    const retry = () =>
+      screen.getByRole('button', { name: 'Retry' }) as HTMLButtonElement;
+    await waitFor(() => expect(retry().disabled).toBe(false));
+    fireEvent.click(retry());
+    await waitFor(() =>
+      expect(fixture.source.snapshot()?.rows.map((row) => row.rowId)).toEqual([
+        'other',
+      ])
+    );
+    await waitFor(() => expect(rowOf()).toBe('other'));
   });
 
   it('opens a compact record editor with its title only once and tabs into the next field', async () => {
