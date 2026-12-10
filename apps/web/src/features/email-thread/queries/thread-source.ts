@@ -266,11 +266,30 @@ export function createEmailThreadSource(
         .filter((draft) => draft.status !== 'synced')
         .flatMap((draft) => [draft.draftId, draft.serverDraftId])
     );
+    const known = new Set(
+      local.drafts().flatMap((draft) => [draft.draftId, draft.serverDraftId])
+    );
+    // A copy that never learned its server ID is the newest word on its
+    // message: an unknown draft answering it is its own lost save, or another
+    // device's that waits until the copy learns its ID. A retry shows on the
+    // copy.
+    const claimed = new Set(
+      copies.flatMap((draft) =>
+        draft.status !== 'synced' &&
+        !draft.serverDraftId &&
+        draft.content.replying_to_id
+          ? [draft.content.replying_to_id]
+          : []
+      )
+    );
     const hidden = (message: EmailThread['messages'][number]) =>
       message.is_draft &&
       (ids.has(message.db_id) ||
         tracked.has(message.db_id) ||
-        gone.has(message.db_id));
+        gone.has(message.db_id) ||
+        (!!message.replying_to_id &&
+          claimed.has(message.replying_to_id) &&
+          !known.has(message.db_id)));
     const shown = base.messages.filter((message) => !hidden(message));
     return copies.length || shown.length < base.messages.length
       ? {

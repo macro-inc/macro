@@ -1,10 +1,12 @@
 import 'fake-indexeddb/auto';
 import {
   beginDraftAttempt,
+  emailStorageSession,
   forgetLocalDraft,
   listLocalDrafts,
   localDraftStore,
   markDraftAttemptQueued,
+  resumeLocalDraft,
   saveLocalDraft,
 } from '@queries/email/local-drafts';
 import type { ThreadQueryData, ThreadQueryResult } from '@queries/email/thread';
@@ -169,13 +171,17 @@ async function discardedMidSave(admitted: boolean) {
   if (admitted) await markDraftAttemptQueued(attempt);
 }
 
-const serverDraft = (id: string, replyingTo: string) =>
+const serverDraft = (
+  id: string,
+  replyingTo: string,
+  updatedAt = '2026-09-01T11:00:00Z'
+) =>
   message(id, {
     is_draft: true,
     replying_to_id: replyingTo,
     to: [{ email: 'someone@example.com' }],
     body_html_sanitized: '<p>Not needed</p>',
-    updated_at: '2026-09-01T11:00:00Z',
+    updated_at: updatedAt,
   });
 
 function openThread(drafts: ReturnType<typeof message>[]) {
@@ -268,7 +274,7 @@ it('shows the draft again once an edit withdraws the discard', async () => {
     await vi.waitFor(() => expect(reopened.source.thread()).toBeDefined());
     expect(listed()).not.toContain('server-draft');
     reopened.serve([]);
-    await saveLocalDraft({
+    const edited = await saveLocalDraft({
       clientHandles: { draftId: 'discarded', threadId: 'thread' },
       draft: {
         subject: 'Fwd: Lunch',
@@ -280,7 +286,20 @@ it('shows the draft again once an edit withdraws the discard', async () => {
     });
     await vi.waitFor(() => expect(listed()).toContain('discarded'));
     reopened.serve([serverDraft('server-draft', 'parent')]);
-    expect(listed()).toContain('server-draft');
+    expect(reopened.drafts.getDraftForMessage('parent')?.db_id).toBe(
+      'discarded'
+    );
+    // Its save then learns the server draft, which the discard no longer hides.
+    await localDraftStore.update(
+      await emailStorageSession(),
+      edited.key,
+      (draft) => ({ ...draft, serverDraftId: 'server-draft', status: 'synced' })
+    );
+    await vi.waitFor(() =>
+      expect(reopened.drafts.getDraftForMessage('parent')?.db_id).toBe(
+        'server-draft'
+      )
+    );
   } finally {
     reopened.dispose();
   }
@@ -293,6 +312,77 @@ it('keeps the drafts of other messages while a reply is discarded mid-save', asy
     await vi.waitFor(() => expect(reopened.source.thread()).toBeDefined());
     expect(reopened.drafts.getDraftForMessage('other')?.db_id).toBe(
       'server-draft'
+    );
+  } finally {
+    reopened.dispose();
+  }
+});
+
+/**
+ * A reply whose first save went unanswered, so the copy never learned the
+ * server draft that save made, and whose copy then came to need a retry.
+ */
+async function awaitingRetry(
+  status: 'failed' | 'unconfirmed' | 'delete-failed'
+) {
+  const local = await saveLocalDraft({
+    clientHandles: { draftId: 'stranded', threadId: 'thread' },
+    draft: {
+      subject: 'Re: Lunch',
+      replying_to_id: 'parent',
+      to: [{ email: 'someone@example.com' }],
+      body_html: btoa('<p>Not needed</p>'),
+    },
+    attachments: [],
+  });
+  await localDraftStore.update(
+    await emailStorageSession(),
+    local.key,
+    (draft) => ({ ...draft, status })
+  );
+}
+
+it.each(['delete-failed', 'unconfirmed', 'failed'] as const)(
+  'opens a reply whose copy is %s as that copy, not as the draft its unanswered save made',
+  async (status) => {
+    await awaitingRetry(status);
+    // The save landed after the copy's last edit, so the server's draft is newer.
+    const reopened = openThread([
+      serverDraft('server-draft', 'parent', '2099-01-01T00:00:00Z'),
+      serverDraft('other-draft', 'other'),
+    ]);
+    try {
+      await vi.waitFor(() =>
+        expect(reopened.drafts.getDraftForMessage('parent')).toBeDefined()
+      );
+      expect(reopened.drafts.getDraftForMessage('parent')?.db_id).toBe(
+        'stranded'
+      );
+      expect(reopened.drafts.getDraftForMessage('other')?.db_id).toBe(
+        'other-draft'
+      );
+    } finally {
+      reopened.dispose();
+    }
+  }
+);
+
+it('opens the copy after Retry, before its save learns the server draft', async () => {
+  await awaitingRetry('failed');
+  await resumeLocalDraft('stranded');
+  expect((await listLocalDrafts())[0]).toMatchObject({
+    status: 'dirty',
+    serverDraftId: undefined,
+  });
+  const reopened = openThread([
+    serverDraft('server-draft', 'parent', '2099-01-01T00:00:00Z'),
+  ]);
+  try {
+    await vi.waitFor(() =>
+      expect(reopened.drafts.getDraftForMessage('parent')).toBeDefined()
+    );
+    expect(reopened.drafts.getDraftForMessage('parent')?.db_id).toBe(
+      'stranded'
     );
   } finally {
     reopened.dispose();

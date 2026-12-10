@@ -353,7 +353,10 @@ row, and opens in it, until the delete answers. From the discard request until t
 delete, `thread-source.ts` treats the copy as gone and hides a server draft
 answering the same message that no working copy knows, so Reply and Forward
 don't reopen the discarded draft; a hidden draft that read no longer lists
-stays hidden, so a lagging replica can't bring it back. **Retry discard** follows a server rejection or a delete the
+stays hidden, so a lagging replica can't bring it back. Any copy not yet
+synced that never learned its server ID hides such drafts too, its own lost
+save or another device's draft until the copy learns its ID, so its reply opens
+the copy, with **Retry** or **Retry discard** when it waits on one. **Retry discard** follows a server rejection or a delete the
 queue lost (`delete-failed`); every copy that starts needing a retry logs
 `email_draft.sync_failed` with its status, cause and error code.
 
