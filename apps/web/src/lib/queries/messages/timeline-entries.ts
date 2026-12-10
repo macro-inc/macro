@@ -42,6 +42,74 @@ export function timelineMessages(
   );
 }
 
+/** Whether `rootId` is already present in the loaded timeline pages. */
+export function hasTimelineRoot(
+  pages: readonly Pick<MessageTimelinePage, 'entries'>[] | undefined,
+  rootId: string
+): boolean {
+  return (
+    pages?.some((page) =>
+      timelineMessages(page).some((message) => message.id === rootId)
+    ) ?? false
+  );
+}
+
+/**
+ * Resolve a non-legacy message link directly from already loaded root items
+ * (either as a root message or a reply in a root's preview), falling back to
+ * the root when a preview reply is tombstoned.
+ */
+export function resolveMessageLinkInThreads(
+  threads: readonly MessageListItem[] | undefined,
+  targetId: string | null | undefined
+): { rootId: string; messageId: string } | undefined {
+  if (!targetId || /^\d+$/.test(targetId) || !threads) return undefined;
+  for (const thread of threads) {
+    if (thread.id === targetId) {
+      return { rootId: thread.id, messageId: thread.id };
+    }
+    const reply = thread.thread.preview.find((item) => item.id === targetId);
+    if (reply) {
+      return {
+        rootId: thread.id,
+        messageId: reply.deleted_at ? thread.id : reply.id,
+      };
+    }
+  }
+  return undefined;
+}
+
+/**
+ * Resolve a non-legacy message link directly from already loaded timeline pages
+ * (either as a root message or a reply in a root's preview), falling back to
+ * the root when a preview reply is tombstoned.
+ */
+export function resolveTimelineMessageLink(
+  pages: readonly Pick<MessageTimelinePage, 'entries'>[] | undefined,
+  targetId: string | null | undefined
+): { rootId: string; messageId: string } | undefined {
+  if (!targetId || /^\d+$/.test(targetId) || !pages) return undefined;
+  for (const page of pages) {
+    const resolved = resolveMessageLinkInThreads(
+      timelineMessages(page),
+      targetId
+    );
+    if (resolved) return resolved;
+  }
+  return undefined;
+}
+
+/** Pick `messageId` only once its root is loaded and confirmed unanchored. */
+export function resolveUnanchoredDiscussionTarget(
+  threads: readonly MessageListItem[] | undefined,
+  rootId: string | null,
+  messageId: string | null
+): string | null {
+  if (!threads || !rootId) return null;
+  const root = threads.find((thread) => thread.id === rootId);
+  return root?.state.anchor === null ? messageId : null;
+}
+
 /** Merge entries newest-first, deduplicated by key; incoming entries win. */
 export function reconcileTimelineEntries(
   existing: MessageTimelineEntry[],

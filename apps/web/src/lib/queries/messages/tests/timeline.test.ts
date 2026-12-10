@@ -4,19 +4,26 @@
 
 import { ThrownResultError } from '@core/util/result';
 import type {
+  Message as EntityMessage,
   MessageCursor,
   MessageListItem,
   MessageParent,
   MessageTimelineEntry,
   TimelineActivity,
 } from '@service-storage/messages';
-import { InfiniteQueryObserver, QueryClient } from '@tanstack/solid-query';
-import { createRoot } from 'solid-js';
+import { render } from '@solidjs/testing-library';
+import {
+  InfiniteQueryObserver,
+  QueryClient,
+  QueryClientProvider,
+} from '@tanstack/solid-query';
+import { createComponent, createRoot } from 'solid-js';
 import { createStore, reconcile } from 'solid-js/store';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   timeline: vi.fn(),
+  get: vi.fn(),
   track: vi.fn(),
 }));
 
@@ -29,7 +36,7 @@ vi.mock('../../client', () => ({
 }));
 
 vi.mock('@service-storage/messages', () => ({
-  entityMessagesClient: { timeline: mocks.timeline },
+  entityMessagesClient: { timeline: mocks.timeline, get: mocks.get },
 }));
 
 vi.mock('@app/lib/analytics', () => ({
@@ -42,6 +49,7 @@ vi.mock('../subscription', () => ({
   useMessageSubscription: () => {},
 }));
 
+import { useMessageLink } from '../document-messages';
 import { normalizeChannelMessageSender } from '../message-sender';
 import {
   buildMessageIndex,
@@ -57,7 +65,10 @@ import {
   restoreTopLevelMessageInMessageTimeline,
 } from '../timeline';
 import {
+  hasTimelineRoot,
   reconcileTimelineEntries,
+  resolveTimelineMessageLink,
+  resolveUnanchoredDiscussionTarget,
   timelineEntryKey,
   timelineMessages,
 } from '../timeline-entries';
@@ -163,6 +174,7 @@ function resultError(code: string) {
 beforeEach(() => {
   testQueryClient = new QueryClient();
   mocks.timeline.mockReset();
+  mocks.get.mockReset();
   mocks.track.mockReset();
 });
 
@@ -855,5 +867,186 @@ describe('channel activity entries', () => {
         activity('between', '2026-09-10T14:30:00Z'),
       ])
     ).toEqual(inserted);
+  });
+});
+
+describe('timeline link and discussion target resolution', () => {
+  function createReply(
+    id: string,
+    threadId: string,
+    createdAt: string,
+    overrides: Partial<EntityMessage> = {}
+  ): EntityMessage {
+    return {
+      id,
+      parent: document,
+      thread_id: threadId,
+      sender_id: 'user-2',
+      mentions: [],
+      content: `Reply ${id}`,
+      created_at: createdAt,
+      updated_at: createdAt,
+      attachments: [],
+      reactions: [],
+      ...overrides,
+    };
+  }
+
+  it('resolves roots and preview replies from loaded timeline pages, falling back to root for tombstoned replies and skipping numeric legacy ids', () => {
+    const root = createMessage('root-1', '2026-09-10T12:00:00Z', {
+      parent: document,
+      thread: {
+        reply_count: 2,
+        preview: [
+          createReply('live-reply', 'root-1', '2026-09-10T12:01:00Z'),
+          createReply('deleted-reply', 'root-1', '2026-09-10T12:02:00Z', {
+            deleted_at: '2026-09-10T12:03:00Z',
+          }),
+        ],
+        latest_reply_at: '2026-09-10T12:02:00Z',
+      },
+    });
+    const pages = [fullPage([root])];
+
+    expect(hasTimelineRoot(pages, 'root-1')).toBe(true);
+    expect(hasTimelineRoot(pages, 'missing-root')).toBe(false);
+    expect(resolveTimelineMessageLink(pages, 'root-1')).toEqual({
+      rootId: 'root-1',
+      messageId: 'root-1',
+    });
+    expect(resolveTimelineMessageLink(pages, 'live-reply')).toEqual({
+      rootId: 'root-1',
+      messageId: 'live-reply',
+    });
+    expect(resolveTimelineMessageLink(pages, 'deleted-reply')).toEqual({
+      rootId: 'root-1',
+      messageId: 'root-1',
+    });
+    expect(resolveTimelineMessageLink(pages, '12345')).toBeUndefined();
+    expect(resolveTimelineMessageLink(pages, 'unloaded-reply')).toBeUndefined();
+  });
+
+  it('targets only unanchored discussion roots once roots are loaded', () => {
+    const unanchored = createMessage(
+      'unanchored-root',
+      '2026-09-10T12:00:00Z',
+      {
+        parent: document,
+      }
+    );
+    const anchored = createMessage('anchored-root', '2026-09-10T12:05:00Z', {
+      parent: document,
+      state: {
+        root_id: 'anchored-root',
+        user_id: 'user-1',
+        resolved: false,
+        anchor: { type: 'markdown', mark_id: 'mark-1' },
+        created_at: '2026-09-10T12:05:00Z',
+        updated_at: '2026-09-10T12:05:00Z',
+      },
+    });
+
+    expect(
+      resolveUnanchoredDiscussionTarget(
+        undefined,
+        'unanchored-root',
+        'unanchored-root'
+      )
+    ).toBeNull();
+    expect(
+      resolveUnanchoredDiscussionTarget(
+        [unanchored, anchored],
+        'unanchored-root',
+        'reply-1'
+      )
+    ).toBe('reply-1');
+    expect(
+      resolveUnanchoredDiscussionTarget(
+        [unanchored, anchored],
+        'anchored-root',
+        'anchored-root'
+      )
+    ).toBeNull();
+  });
+
+  it('useMessageLink falls back from loadedThreads to cached latest timeline pages and lets fresh item data override stale preview replies', () => {
+    const cachedRoot = createMessage('cached-root', '2026-09-10T12:00:00Z', {
+      parent: document,
+      thread: {
+        reply_count: 1,
+        preview: [
+          createReply('preview-reply', 'cached-root', '2026-09-10T12:01:00Z'),
+        ],
+        latest_reply_at: '2026-09-10T12:01:00Z',
+      },
+    });
+    const extraThread = createMessage('extra-thread', '2026-09-10T12:05:00Z', {
+      parent: document,
+    });
+    testQueryClient.setQueryData<MessageTimelineData>(
+      getMessageTimelineQueryKey(document, null),
+      {
+        pages: [fullPage([cachedRoot])],
+        pageParams: [null],
+      }
+    );
+    mocks.get.mockReturnValue(new Promise(() => {}));
+
+    let ran = false;
+    const view = render(() =>
+      createComponent(QueryClientProvider, {
+        client: testQueryClient,
+        get children() {
+          // 1. loadedThreads contains extra-thread, while cached-root/preview-reply fall back to queryClient's latest timeline.
+          const fromExtra = useMessageLink(
+            () => document,
+            () => 'extra-thread',
+            () => [extraThread]
+          );
+          expect(fromExtra.resolved()).toBe(true);
+          expect(fromExtra.rootId()).toBe('extra-thread');
+          expect(fromExtra.messageId()).toBe('extra-thread');
+
+          const fallbackToCache = useMessageLink(
+            () => document,
+            () => 'preview-reply',
+            () => [extraThread]
+          );
+          expect(fallbackToCache.resolved()).toBe(true);
+          expect(fallbackToCache.rootId()).toBe('cached-root');
+          expect(fallbackToCache.messageId()).toBe('preview-reply');
+          expect(fallbackToCache.latestPages()).toHaveLength(1);
+
+          // 2. Once historical-comment-link resolves with deleted_at, fresh item data overrides the stale preview reply.
+          testQueryClient.setQueryData<EntityMessage>(
+            [
+              'historical-comment-link',
+              'document',
+              document.id,
+              'preview-reply',
+            ],
+            createReply(
+              'preview-reply',
+              'cached-root',
+              '2026-09-10T12:01:00Z',
+              {
+                deleted_at: '2026-09-10T12:04:00Z',
+              }
+            )
+          );
+          const overriddenByFreshItem = useMessageLink(
+            () => document,
+            () => 'preview-reply'
+          );
+          expect(overriddenByFreshItem.resolved()).toBe(true);
+          expect(overriddenByFreshItem.rootId()).toBe('cached-root');
+          expect(overriddenByFreshItem.messageId()).toBe('cached-root');
+          ran = true;
+          return null;
+        },
+      })
+    );
+    view.unmount();
+    expect(ran).toBe(true);
   });
 });

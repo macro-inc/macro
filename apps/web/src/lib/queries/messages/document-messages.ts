@@ -3,12 +3,14 @@ import { fireAndForget } from '@core/util/fireAndForget';
 import {
   entityMessagesClient,
   type MessageCursor,
+  type MessageListItem,
   type MessageParent,
   type MessageThread,
   type PostMessage,
 } from '@service-storage/messages';
 import { queryOptions, useQuery } from '@tanstack/solid-query';
 import { type Accessor, createEffect } from 'solid-js';
+import { queryClient } from '../client';
 import { queryReadyGate } from '../gate';
 import {
   newMessageId,
@@ -18,8 +20,16 @@ import {
   useSendMessageMutation,
 } from './mutations';
 import { fetchMessageThread } from './thread-replies';
-import { useMessageTimelineQuery } from './timeline';
-import { timelineMessages } from './timeline-entries';
+import {
+  getMessageTimelineQueryKey,
+  type MessageTimelineData,
+  useMessageTimelineQuery,
+} from './timeline';
+import {
+  resolveMessageLinkInThreads,
+  resolveTimelineMessageLink,
+  timelineMessages,
+} from './timeline-entries';
 
 /** Positioning annotations needs every root, but never fetches every root's replies. */
 export function useMessageRootsQuery(parent: Accessor<MessageParent>) {
@@ -127,27 +137,57 @@ function messageLinkQueryOptions(
   });
 }
 
+function readLatestTimelinePages(parent: MessageParent) {
+  return queryClient.getQueryData<MessageTimelineData>(
+    getMessageTimelineQueryKey(parent, null)
+  )?.pages;
+}
+
 /** Resolve copied links, falling back to the root when the linked reply was deleted. */
 export function useMessageLink(
   parent: Accessor<MessageParent>,
-  target: Accessor<string | null | undefined>
+  target: Accessor<string | null | undefined>,
+  loadedThreads?: Accessor<readonly MessageListItem[] | undefined>
 ) {
   const legacy = useQuery(() => messageLinkQueryOptions(parent(), target()));
+  const cached = () => {
+    const id = target();
+    return (
+      resolveMessageLinkInThreads(loadedThreads?.(), id) ??
+      resolveTimelineMessageLink(readLatestTimelinePages(parent()), id)
+    );
+  };
+  const loadedMessage = () =>
+    queryReadyGate(legacy) ? legacy.data : undefined;
   return {
     error: () => legacy.error,
     refetch: legacy.refetch,
+    latestPages: () => readLatestTimelinePages(parent()),
     messageId: () => {
       const id = target();
       if (!id) return null;
-      if (legacy.isSuccess)
-        return legacy.data.deleted_at
-          ? (legacy.data.thread_id ?? legacy.data.id)
-          : legacy.data.id;
+      const message = loadedMessage();
+      if (message) {
+        return message.deleted_at
+          ? (message.thread_id ?? message.id)
+          : message.id;
+      }
+      const fromTimeline = cached();
+      if (fromTimeline) return fromTimeline.messageId;
       return /^\d+$/.test(id) ? null : id;
     },
-    rootId: () =>
-      legacy.isSuccess ? (legacy.data.thread_id ?? legacy.data.id) : null,
+    rootId: () => {
+      const message = loadedMessage();
+      if (message) {
+        return message.thread_id ?? message.id;
+      }
+      return cached()?.rootId ?? null;
+    },
     /** True once the link is known to be a root, a reply, or nothing loadable. */
-    resolved: () => !target() || legacy.isSuccess || legacy.isError,
+    resolved: () =>
+      !target() ||
+      Boolean(loadedMessage()) ||
+      legacy.isError ||
+      Boolean(cached()),
   };
 }

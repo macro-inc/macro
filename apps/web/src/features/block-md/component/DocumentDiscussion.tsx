@@ -8,6 +8,7 @@ import {
   useMessageLink,
   useMessageRootsQuery,
 } from '@queries/messages/document-messages';
+import { resolveUnanchoredDiscussionTarget } from '@queries/messages/timeline-entries';
 import { Match, Switch } from 'solid-js';
 import { useMarkdownDocument } from '../context/markdown-document-context';
 
@@ -41,14 +42,15 @@ function AuthenticatedDocumentDiscussion(props: DocumentDiscussionProps) {
   const blockName = documentKind === 'document' ? 'md' : documentKind;
   const parent = () => ({ type: 'document' as const, id });
   const params = useUrlParams({ commentId: COMMENT_LINK_PARAM });
-  const target = useMessageLink(parent, params.commentId);
   const roots = useMessageRootsQuery(parent);
+  const loadedRoots = () => (roots.hasData ? roots.data : undefined);
+  const target = useMessageLink(parent, params.commentId, loadedRoots);
   const discussionTarget = () =>
-    roots.isSuccess &&
-    roots.data.find((thread) => thread.id === target.rootId())?.state.anchor ===
-      null
-      ? target.messageId()
-      : null;
+    resolveUnanchoredDiscussionTarget(
+      loadedRoots(),
+      target.rootId(),
+      target.messageId()
+    );
   return (
     <EntityDiscussion
       parent={parent()}
