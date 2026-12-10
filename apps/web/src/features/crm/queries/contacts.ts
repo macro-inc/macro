@@ -29,7 +29,8 @@ import { crmKeys } from './keys';
 import { inputCanIncludeCrmContacts } from './list-refresh';
 import { invalidatePipelineRecordQueries } from './pipeline-record-previews';
 import {
-  updateVisibilityDetails,
+  refreshVisibilityDetails,
+  showVisibilityChange,
   visibilityDetailsFilter,
   visibilityQueryFilter,
 } from './visibility-refresh';
@@ -532,9 +533,9 @@ export function useSetContactPhonesMutation(deps: CrmRecordDependencies) {
  * and from any soup surface that filters them. Authorized detail reads still
  * include hidden contacts for restoration.
  *
- * Awaits cache invalidation in the visibility trace so the mutation
- * stays pending until active contact, company and soup queries refetch.
- * Inactive company queries become stale and reload when revisited.
+ * Settles once the person and the normalized cache show the change; active
+ * contact, company and soup queries refetch afterwards in the visibility
+ * trace. Inactive company queries become stale and reload when revisited.
  */
 export function useSetContactHiddenMutation(deps: CrmRecordDependencies) {
   return useMutation(
@@ -556,30 +557,38 @@ export function useSetContactHiddenMutation(deps: CrmRecordDependencies) {
               deps.storage.setContactHidden({ contactId, hidden })
             );
             if (!cacheWrite.isCurrent()) return result;
-            await span.span(
+            const change = {
+              kind: 'contact' as const,
+              id: contactId,
+              hidden,
+            };
+            const patched = await showVisibilityChange(
+              span,
+              deps.client,
+              change,
+              () =>
+                // A restored contact stays hidden while its company is,
+                // which only the re-read knows.
+                cacheWrite.commit({
+                  contactIds: hidden ? [contactId] : [],
+                  hidden,
+                }),
+              cacheWrite.isCurrent
+            );
+            // The person shows the change, so the confirmation can close
+            // while the lists that hold them read again.
+            const refreshing = span.span(
               'crm.visibility_change.refresh',
               async (refresh) => {
                 try {
-                  const change = {
-                    kind: 'contact' as const,
-                    id: contactId,
-                    hidden,
-                  };
-                  await Promise.all([
-                    // A restored contact stays hidden while its company is,
-                    // which only the re-read knows.
-                    cacheWrite.commit({
-                      contactIds: hidden ? [contactId] : [],
-                      hidden,
-                    }),
-                    updateVisibilityDetails(
-                      deps.client,
-                      change,
-                      cacheWrite.isCurrent
-                    ),
-                  ]);
                   if (!cacheWrite.isCurrent()) return;
                   await Promise.all([
+                    refreshVisibilityDetails(
+                      deps.client,
+                      change,
+                      patched,
+                      cacheWrite.isCurrent
+                    ),
                     // Both ways contact lists read again: a hidden contact
                     // can hand its email to another the cache cannot vouch
                     // for, as an email edit can.
@@ -607,6 +616,7 @@ export function useSetContactHiddenMutation(deps: CrmRecordDependencies) {
                 }
               }
             );
+            fireAndForget(refreshing, 'crm.visibility_change.refresh');
             span.setAttr('crm.visibility.outcome', 'success');
             return result;
           } catch (error) {

@@ -53,7 +53,8 @@ import { inputCanIncludeCrm, inputCanIncludeCrmContacts } from './list-refresh';
 import { invalidatePipelineRecordQueries } from './pipeline-record-previews';
 import { hasRecordData } from './record-ready-gate';
 import {
-  updateVisibilityDetails,
+  refreshVisibilityDetails,
+  showVisibilityChange,
   visibilityDetailsFilter,
   visibilityQueryFilter,
 } from './visibility-refresh';
@@ -483,6 +484,13 @@ async function companyRoster(
 }
 
 /**
+ * The newest archive or restore of each company. Its people are committed
+ * after the change settles, so an older change whose company read answers
+ * late leaves them, and the reads that follow, to the newer one.
+ */
+const latestCompanyVisibilityChange = new Map<string, symbol>();
+
+/**
  * Toggles `crm_companies.hidden` via `PUT /crm/companies/{id}/hidden`. Hiding
  * disables email sharing and soft-hides the company's contacts; un-hide
  * restores contacts and uses the server's archive-aware email eligibility.
@@ -503,6 +511,13 @@ export function useSetCompanyHiddenMutation(deps: CrmRecordDependencies) {
           span.setAttr('crm.record_type', 'company');
           span.setAttr('crm.record_id', companyId);
           span.setAttr('crm.hidden', hidden);
+          const attempt = Symbol(companyId);
+          latestCompanyVisibilityChange.set(companyId, attempt);
+          const isLatest = () =>
+            latestCompanyVisibilityChange.get(companyId) === attempt;
+          const release = () => {
+            if (isLatest()) latestCompanyVisibilityChange.delete(companyId);
+          };
           try {
             const cacheWrite = prepareCrmVisibilityWrite();
             // The write returns no affected contact IDs. A stale or empty roster
@@ -514,15 +529,26 @@ export function useSetCompanyHiddenMutation(deps: CrmRecordDependencies) {
                 deps.storage.setCompanyHidden({ companyId, hidden })
               )
             );
-            if (!cacheWrite.isCurrent()) return result;
-            await span.span(
+            if (!cacheWrite.isCurrent()) {
+              release();
+              return result;
+            }
+            const cachedCompany = deps.client.getQueryData<CrmCompanyResponse>(
+              crmKeys.company(companyId).queryKey
+            );
+            const patched = await showVisibilityChange(
+              span,
+              deps.client,
+              { kind: 'company', id: companyId, hidden },
+              () => cacheWrite.commit({ companyId, contactIds: [], hidden }),
+              cacheWrite.isCurrent
+            );
+            // The company shows the change, so the confirmation can close
+            // while its people and the lists that hold it read again.
+            const refreshing = span.span(
               'crm.visibility_change.refresh',
               async (refresh) => {
                 try {
-                  const cachedCompany =
-                    deps.client.getQueryData<CrmCompanyResponse>(
-                      crmKeys.company(companyId).queryKey
-                    );
                   const roster = await companyRoster(
                     deps,
                     companyId,
@@ -533,6 +559,10 @@ export function useSetCompanyHiddenMutation(deps: CrmRecordDependencies) {
                     'crm.visibility.roster',
                     roster.isOk() ? 'read' : 'failed'
                   );
+                  if (!isLatest()) {
+                    refresh.setAttr('crm.visibility.superseded', true);
+                    return;
+                  }
                   const company = roster.isOk() ? roster.value : cachedCompany;
                   const change = {
                     kind: 'company' as const,
@@ -540,19 +570,18 @@ export function useSetCompanyHiddenMutation(deps: CrmRecordDependencies) {
                     hidden,
                     teamId: company?.teamId,
                   };
+                  // Both ways the server sets every contact of the company,
+                  // including ones hidden on their own.
+                  const contactIds =
+                    company?.contacts.map((contact) => contact.id) ?? [];
                   const writes = await refresh.run(() =>
                     Promise.allSettled([
-                      cacheWrite.commit({
-                        companyId,
-                        // Both ways the server sets every contact of the company,
-                        // including ones hidden on their own.
-                        contactIds:
-                          company?.contacts.map((contact) => contact.id) ?? [],
-                        hidden,
-                      }),
-                      updateVisibilityDetails(
+                      contactIds.length > 0 &&
+                        cacheWrite.commit({ contactIds, hidden }),
+                      refreshVisibilityDetails(
                         deps.client,
                         change,
+                        patched,
                         cacheWrite.isCurrent
                       ),
                     ])
@@ -617,12 +646,16 @@ export function useSetCompanyHiddenMutation(deps: CrmRecordDependencies) {
                 } catch (error) {
                   refresh.error('Company visibility refresh failed');
                   Telemetry.error(error);
+                } finally {
+                  release();
                 }
               }
             );
+            fireAndForget(refreshing, 'crm.visibility_change.refresh');
             span.setAttr('crm.visibility.outcome', 'success');
             return result;
           } catch (error) {
+            release();
             span.setAttr('crm.visibility.outcome', 'error');
             span.error('Company visibility update failed');
             throw error;

@@ -106,7 +106,9 @@ it('invalidates an inactive company so returning to Team reloads its contacts', 
   await client.fetchQuery(options);
   const { mutation } = mount();
   await mutation.mutateAsync({ contactId: CONTACT.id, hidden: true });
-  expect(client.getQueryState(options.queryKey)?.isInvalidated).toBe(true);
+  await vi.waitFor(() =>
+    expect(client.getQueryState(options.queryKey)?.isInvalidated).toBe(true)
+  );
   expect((await client.fetchQuery(options)).contacts).toEqual([
     { ...CONTACT, hidden: true },
   ]);
@@ -167,7 +169,7 @@ it('keeps a successful backend write successful when a refresh fails', async () 
   expect(contact.hidden).toBe(true);
 });
 
-it('awaits GraphQL People membership refresh for hide and restore, excluding unrelated lists', async () => {
+it('refreshes GraphQL People membership after a hide and a restore, excluding unrelated lists', async () => {
   let visible = [CONTACT.id];
   let removed: string[] = [];
   const visibleReader = vi.fn(async () => {
@@ -218,11 +220,15 @@ it('awaits GraphQL People membership refresh for hide and restore, excluding unr
   try {
     const { mutation } = mount();
     await mutation.mutateAsync({ contactId: CONTACT.id, hidden: true });
-    expect(visible).toEqual([]);
-    expect(removed).toEqual([CONTACT.id]);
+    await vi.waitFor(() => {
+      expect(visible).toEqual([]);
+      expect(removed).toEqual([CONTACT.id]);
+    });
     await mutation.mutateAsync({ contactId: CONTACT.id, hidden: false });
-    expect(visible).toEqual([CONTACT.id]);
-    expect(removed).toEqual([]);
+    await vi.waitFor(() => {
+      expect(visible).toEqual([CONTACT.id]);
+      expect(removed).toEqual([]);
+    });
     expect(visibleReader).toHaveBeenCalledTimes(2);
     expect(removedReader).toHaveBeenCalledTimes(2);
     expect(unrelated).not.toHaveBeenCalled();
@@ -247,6 +253,7 @@ it('preserves confirmed state after an active GraphQL refresh failure and skips 
     await expect(
       mutation.mutateAsync({ contactId: CONTACT.id, hidden: true })
     ).resolves.toBeUndefined();
+    await vi.waitFor(() => expect(refresh).toHaveBeenCalledOnce());
     expect(
       client.getQueryData<CrmContactResponse>(
         crmKeys.contact(CONTACT.id).queryKey
@@ -335,14 +342,52 @@ it('re-reads cache-maintained People lists after a hide or a restore, whose effe
       hidden: true,
     });
     // Another contact with its email may take its place.
-    expect(maintained).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(maintained).toHaveBeenCalledTimes(1));
     // The company may still hide the restored contact.
     await mutation.mutateAsync({ contactId: CONTACT.id, hidden: false });
     expect(cache.commit).toHaveBeenLastCalledWith({
       contactIds: [],
       hidden: false,
     });
-    expect(maintained).toHaveBeenCalledTimes(2);
+    await vi.waitFor(() => expect(maintained).toHaveBeenCalledTimes(2));
+  } finally {
+    unregister();
+  }
+});
+
+it('settles once the person shows the archive, while their lists still read again', async () => {
+  let finishLists!: () => void;
+  const lists = vi.fn(
+    () =>
+      new Promise<void>((resolve) => {
+        finishLists = resolve;
+      })
+  );
+  const unregister = registerActiveGraphqlSoupQuery({
+    isEnabled: () => true,
+    input: () => ({
+      initial: {
+        filters: { crmContactFilter: { literal: { hidden: false } } },
+      },
+    }),
+    refresh: lists,
+  });
+  try {
+    const { mutation, detail } = mount();
+    await detail.refetch();
+    const archiving = mutation.mutateAsync({
+      contactId: CONTACT.id,
+      hidden: true,
+    });
+    await vi.waitFor(() => expect(mutation.isSuccess).toBe(true));
+    expect(detail.data?.hidden).toBe(true);
+    expect(cache.commit).toHaveBeenCalledExactlyOnceWith({
+      contactIds: [CONTACT.id],
+      hidden: true,
+    });
+    await vi.waitFor(() => expect(lists).toHaveBeenCalledOnce());
+    finishLists();
+    await archiving;
   } finally {
     unregister();
   }

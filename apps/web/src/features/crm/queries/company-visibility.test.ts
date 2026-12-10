@@ -1,9 +1,10 @@
+import { Telemetry } from '@macro-inc/observability';
 import { propertiesKeys } from '@queries/properties/keys';
 import { registerActiveGraphqlSoupQuery } from '@queries/soup/graphql/active-queries';
 import { storageServiceClient } from '@service-storage/client';
-import { QueryClient, QueryObserver } from '@tanstack/solid-query';
+import { QueryClient, QueryObserver, useQuery } from '@tanstack/solid-query';
 import { err, ok } from 'neverthrow';
-import { createRoot } from 'solid-js';
+import { createComputed, createRoot } from 'solid-js';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { useSetCompanyHiddenMutation } from './companies';
 import { crmKeys } from './keys';
@@ -82,25 +83,143 @@ it('sends the archive before the company read answers, so leaving the page canno
   await vi.waitFor(() =>
     expect(storageServiceClient.setCompanyHidden).toHaveBeenCalledOnce()
   );
-  expect(cache.commit).not.toHaveBeenCalled();
   answer(ok({ ...company, contacts: [] }));
   await archiving;
-  expect(cache.commit).toHaveBeenCalledWith({
+  expect(cache.commit).toHaveBeenCalledExactlyOnceWith({
     companyId: company.id,
     contactIds: [],
     hidden: true,
   });
+});
+it('settles once the company shows the archive, while its people and lists still read again', async () => {
+  client.setQueryData(crmKeys.company(company.id).queryKey, {
+    ...company,
+    contacts: [person],
+  });
+  let answer!: (
+    value: Awaited<ReturnType<typeof storageServiceClient.getCompany>>
+  ) => void;
+  vi.mocked(storageServiceClient.getCompany).mockReturnValueOnce(
+    new Promise((resolve) => {
+      answer = resolve;
+    })
+  );
+  let finishLists!: () => void;
+  const lists = vi.fn(
+    () =>
+      new Promise<void>((resolve) => {
+        finishLists = resolve;
+      })
+  );
+  const unregister = registerActiveGraphqlSoupQuery({
+    isEnabled: () => true,
+    input: () => ({
+      initial: {
+        filters: { crmContactFilter: { literal: { hidden: false } } },
+      },
+    }),
+    refresh: lists,
+  });
+  try {
+    const mutation = mount();
+    const archiving = mutation.mutateAsync({
+      companyId: company.id,
+      hidden: true,
+    });
+    await vi.waitFor(() => expect(mutation.isSuccess).toBe(true));
+    expect(cache.commit).toHaveBeenCalledExactlyOnceWith({
+      companyId: company.id,
+      contactIds: [],
+      hidden: true,
+    });
+    expect(client.getQueryData(crmKeys.company(company.id).queryKey)).toEqual({
+      ...company,
+      contacts: [{ ...person, hidden: true }],
+      hidden: true,
+      emailSync: false,
+    });
+    expect(lists).not.toHaveBeenCalled();
+    answer(ok({ ...company, contacts: [person] }));
+    await vi.waitFor(() => expect(lists).toHaveBeenCalledOnce());
+    expect(cache.commit).toHaveBeenLastCalledWith({
+      contactIds: [person.id],
+      hidden: true,
+    });
+    finishLists();
+    await archiving;
+  } finally {
+    unregister();
+  }
+});
+it('shows the archived company to its readers before the change settles', async () => {
+  vi.mocked(storageServiceClient.getCompany).mockResolvedValue(ok(company));
+  client.setQueryData(crmKeys.company(company.id).queryKey, company);
+  const order: string[] = [];
+  createRoot((dispose) => {
+    disposers.push(dispose);
+    const query = useQuery(
+      () => ({
+        queryKey: crmKeys.company(company.id).queryKey,
+        queryFn: async () => company,
+        staleTime: Infinity,
+      }),
+      () => client
+    );
+    createComputed(() => {
+      if (query.data?.hidden) order.push('archived');
+    });
+  });
+  await mount().mutateAsync({ companyId: company.id, hidden: true });
+  order.push('settled');
+  expect(order).toEqual(['archived', 'settled']);
+});
+it("leaves a company's people to a newer restore when the archive's company read answers late", async () => {
+  let answerRetry!: (
+    value: Awaited<ReturnType<typeof storageServiceClient.getCompany>>
+  ) => void;
+  let answerRestore!: (
+    value: Awaited<ReturnType<typeof storageServiceClient.getCompany>>
+  ) => void;
+  vi.mocked(storageServiceClient.getCompany)
+    .mockResolvedValueOnce(err([{ code: 'NETWORK_ERROR', message: 'Offline' }]))
+    .mockReturnValueOnce(
+      new Promise((resolve) => {
+        answerRetry = resolve;
+      })
+    )
+    .mockReturnValueOnce(
+      new Promise((resolve) => {
+        answerRestore = resolve;
+      })
+    );
+  await mount().mutateAsync({ companyId: company.id, hidden: true });
+  await vi.waitFor(() => expect(answerRetry).toBeTypeOf('function'));
+  await mount().mutateAsync({ companyId: company.id, hidden: false });
+  answerRetry(ok({ ...company, contacts: [person] }));
+  answerRestore(ok({ ...company, contacts: [person] }));
+  await vi.waitFor(() =>
+    expect(cache.commit).toHaveBeenLastCalledWith({
+      contactIds: [person.id],
+      hidden: false,
+    })
+  );
+  expect(cache.commit.mock.calls).toEqual([
+    [{ companyId: company.id, contactIds: [], hidden: true }],
+    [{ companyId: company.id, contactIds: [], hidden: false }],
+    [{ contactIds: [person.id], hidden: false }],
+  ]);
 });
 it('reads the company once more when the read beside the archive fails', async () => {
   vi.mocked(storageServiceClient.getCompany)
     .mockResolvedValueOnce(err([{ code: 'NETWORK_ERROR', message: 'Offline' }]))
     .mockResolvedValueOnce(ok({ ...company, contacts: [person] }));
   await mount().mutateAsync({ companyId: company.id, hidden: true });
-  expect(cache.commit).toHaveBeenCalledWith({
-    companyId: company.id,
-    contactIds: [person.id],
-    hidden: true,
-  });
+  await vi.waitFor(() =>
+    expect(cache.commit).toHaveBeenLastCalledWith({
+      contactIds: [person.id],
+      hidden: true,
+    })
+  );
 });
 it('still shows a confirmed archive with the cached people when the company cannot be read', async () => {
   const cached = { ...company, contacts: [person] };
@@ -109,12 +228,13 @@ it('still shows a confirmed archive with the cached people when the company cann
     err([{ code: 'NETWORK_ERROR', message: 'Offline' }])
   );
   await mount().mutateAsync({ companyId: company.id, hidden: true });
+  await vi.waitFor(() =>
+    expect(cache.commit).toHaveBeenLastCalledWith({
+      contactIds: [person.id],
+      hidden: true,
+    })
+  );
   expect(storageServiceClient.getCompany).toHaveBeenCalledTimes(2);
-  expect(cache.commit).toHaveBeenCalledWith({
-    companyId: company.id,
-    contactIds: [person.id],
-    hidden: true,
-  });
   expect(client.getQueryData(crmKeys.company(company.id).queryKey)).toEqual({
     ...cached,
     contacts: [{ ...person, hidden: true }],
@@ -139,11 +259,12 @@ it('includes contacts absent from the cached company when applying a confirmed c
     ok({ ...company, contacts: [contact] })
   );
   await mount().mutateAsync({ companyId: company.id, hidden: true });
-  expect(cache.commit).toHaveBeenCalledWith({
-    companyId: company.id,
-    contactIds: [contact.id],
-    hidden: true,
-  });
+  await vi.waitFor(() =>
+    expect(cache.commit).toHaveBeenLastCalledWith({
+      contactIds: [contact.id],
+      hidden: true,
+    })
+  );
 });
 
 it('re-reads cache-maintained company lists on restore, People lists both ways, and restores every contact, as the server does', async () => {
@@ -194,24 +315,30 @@ it('re-reads cache-maintained company lists on restore, People lists both ways, 
   );
   try {
     await mount().mutateAsync({ companyId: company.id, hidden: true });
-    expect(maintained).not.toHaveBeenCalled();
     // A hidden contact's email may pass to a contact of another company.
-    expect(people).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(people).toHaveBeenCalledTimes(1));
+    expect(maintained).not.toHaveBeenCalled();
     await mount().mutateAsync({ companyId: company.id, hidden: false });
-    expect(cache.commit).toHaveBeenLastCalledWith({
+    expect(cache.commit).toHaveBeenCalledWith({
       companyId: company.id,
+      contactIds: [],
+      hidden: false,
+    });
+    await vi.waitFor(() => expect(people).toHaveBeenCalledTimes(2));
+    expect(cache.commit).toHaveBeenLastCalledWith({
       contactIds: ['contact-1'],
       hidden: false,
     });
     expect(maintained).toHaveBeenCalledTimes(1);
-    expect(people).toHaveBeenCalledTimes(2);
   } finally {
     unregister();
   }
 });
 
-it('settles the committed write and remaining refreshes when restored Properties fail', async () => {
-  vi.mocked(storageServiceClient.getCompany).mockResolvedValue(ok(company));
+it('reports a failed restored Properties read and still refreshes deals after the people commit', async () => {
+  vi.mocked(storageServiceClient.getCompany).mockResolvedValue(
+    ok({ ...company, contacts: [person] })
+  );
   const properties = propertiesKeys.entity({
     entityType: 'COMPANY',
     entityId: company.id,
@@ -232,26 +359,44 @@ it('settles the committed write and remaining refreshes when restored Properties
   const unsubscribe = observer.subscribe(() => {});
   let release!: () => void;
   let committed = false;
-  cache.commit.mockImplementationOnce(async () => {
-    await new Promise<void>((resolve) => {
-      release = resolve;
+  cache.commit
+    .mockImplementationOnce(async () => {})
+    .mockImplementationOnce(async () => {
+      await new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      committed = true;
     });
-    committed = true;
-  });
   let committedWhenRefreshed = false;
   cache.refreshCompanyDeals.mockImplementationOnce(async () => {
     committedWhenRefreshed = committed;
   });
-  const restoring = mount().mutateAsync({
-    companyId: company.id,
-    hidden: false,
-  });
+  const reported = vi.spyOn(Telemetry, 'error').mockImplementation(() => {});
+  await expect(
+    mount().mutateAsync({ companyId: company.id, hidden: false })
+  ).resolves.toBeUndefined();
   await propertyFailed;
+  await vi.waitFor(() => expect(release).toBeTypeOf('function'));
   release();
-  await expect(restoring).resolves.toBeUndefined();
-  expect(cache.refreshCompanyDeals).toHaveBeenCalledOnce();
+  await vi.waitFor(() =>
+    expect(cache.refreshCompanyDeals).toHaveBeenCalledOnce()
+  );
   expect(committedWhenRefreshed).toBe(true);
+  await vi.waitFor(() =>
+    expect(reported).toHaveBeenCalledWith(
+      expect.objectContaining({
+        errors: expect.arrayContaining([
+          expect.objectContaining({
+            errors: [
+              expect.objectContaining({ message: 'Properties unavailable' }),
+            ],
+          }),
+        ]),
+      })
+    )
+  );
   expect(storageServiceClient.setCompanyHidden).toHaveBeenCalledOnce();
+  reported.mockRestore();
   unsubscribe();
 });
 
@@ -297,11 +442,11 @@ it('re-reads the Team tab an archive or restore fills, and only that one', async
   const archived = tab(true);
 
   await mount().mutateAsync({ companyId: company.id, hidden: true });
-  expect(archived.read).toHaveBeenCalledOnce();
+  await vi.waitFor(() => expect(archived.read).toHaveBeenCalledOnce());
   expect(visible.read).not.toHaveBeenCalled();
 
   await mount().mutateAsync({ companyId: company.id, hidden: false });
-  expect(visible.read).toHaveBeenCalledOnce();
+  await vi.waitFor(() => expect(visible.read).toHaveBeenCalledOnce());
   expect(archived.read).toHaveBeenCalledOnce();
   visible.unsubscribe();
   archived.unsubscribe();

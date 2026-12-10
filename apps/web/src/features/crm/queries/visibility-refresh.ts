@@ -1,3 +1,4 @@
+import { type Span, Telemetry } from '@macro-inc/observability';
 import { propertiesKeys } from '@queries/properties/keys';
 import type { CrmCompanyResponse } from '@service-storage/generated/schemas/crmCompanyResponse';
 import type { CrmContactDetailResponse } from '@service-storage/generated/schemas/crmContactDetailResponse';
@@ -90,21 +91,24 @@ export function visibilityDetailsFilter(change: CrmVisibilityChange) {
   };
 }
 
-/** Apply only confirmed facts, before a background read can render an old row. */
-export async function updateVisibilityDetails(
+/**
+ * Apply only confirmed facts, before a background read can render an old row.
+ * Returns the records it changed, for `refreshVisibilityDetails`.
+ */
+export async function patchVisibilityDetails(
   client: QueryClient,
   change: CrmVisibilityChange,
   isCurrent: () => boolean = () => true
-) {
+): Promise<Set<string>> {
+  const affectedRecordIds = new Set<string>([change.id]);
   await Promise.all([
     client.cancelQueries({ predicate: visibilityDetailsFilter(change) }),
     client.cancelQueries({ predicate: visibilityQueryFilter(change) }),
   ]);
-  if (!isCurrent()) return;
+  if (!isCurrent()) return affectedRecordIds;
   client.setQueriesData({ predicate: visibilityQueryFilter(change) }, (data) =>
     patchVisibilitySnapshot(data, change)
   );
-  const affectedRecordIds = new Set<string>([change.id]);
   const patchContact = (contact: CrmContactDetailResponse | undefined) => {
     if (!contact) return contact;
     if (
@@ -156,6 +160,49 @@ export async function updateVisibilityDetails(
         : company;
     }
   );
+  return affectedRecordIds;
+}
+
+/**
+ * Show a confirmed change on the record and in the normalized cache, so its
+ * confirmation can close. The write has committed: a failure here is
+ * reported, not a failed save. Returns the records to read again.
+ */
+export function showVisibilityChange(
+  span: Span,
+  client: QueryClient,
+  change: CrmVisibilityChange,
+  commit: () => Promise<void>,
+  isCurrent: () => boolean
+): Promise<Iterable<string>> {
+  return span.span('crm.visibility_change.cache', async (cache) => {
+    const [committed, patched] = await Promise.allSettled([
+      commit(),
+      patchVisibilityDetails(client, change, isCurrent),
+    ]);
+    const errors = [committed, patched].flatMap((result) =>
+      result.status === 'rejected' ? [result.reason] : []
+    );
+    if (errors.length) {
+      const error = new AggregateError(
+        errors,
+        'CRM visibility cache update failed'
+      );
+      cache.error(error);
+      cache.run(() => Telemetry.error(error));
+    }
+    return patched.status === 'fulfilled' ? patched.value : [change.id];
+  });
+}
+
+/** Read again what a confirmed change leaves stale beyond the patched records. */
+export async function refreshVisibilityDetails(
+  client: QueryClient,
+  change: CrmVisibilityChange,
+  affectedRecordIds: Iterable<string>,
+  isCurrent: () => boolean = () => true
+) {
+  if (!isCurrent()) return;
   await invalidatePipelineRecordQueries(
     client,
     affectedRecordIds,
