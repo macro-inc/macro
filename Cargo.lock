@@ -26508,9 +26508,11 @@ name = "soup_realtime_outbound"
 version = "0.1.0"
 dependencies = [
  "agent_session_core",
+ "async-trait",
  "crm_core",
  "entity_access_core",
  "entity_kind",
+ "futures",
  "macro_event_broker_core",
  "macro_event_broker_outbound",
  "macro_user_id",

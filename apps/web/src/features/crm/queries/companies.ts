@@ -32,7 +32,10 @@ import { type Accessor, createMemo } from 'solid-js';
 import type { CompanyImporter } from '../context/crm-sources';
 import type { CompanyDomainChange } from '../core/company';
 import { contactCompanySummary } from '../core/contact';
-import { isCompanyContactsQuery } from './company-contacts';
+import {
+  companyContactsRows,
+  isCompanyContactsQuery,
+} from './company-contacts';
 import { responseToEntity } from './company-entity';
 import {
   invalidateCrmCreateQueries,
@@ -548,7 +551,11 @@ export function useSetCompanyHiddenMutation(deps: CrmRecordDependencies) {
                         (query.state.data === undefined ||
                           // Restore also changes sync eligibility. Re-read open
                           // record details, but not every loaded contact page.
-                          (!hidden && !isCompanyContactsQuery(query.queryKey))),
+                          (!hidden &&
+                            (!isCompanyContactsQuery(query.queryKey) ||
+                              // Read while archived: it holds no one to restore.
+                              companyContactsRows(query.state.data).length ===
+                                0))),
                     }),
                   ]);
                   const errors = [...writes, ...reads].flatMap((result) =>

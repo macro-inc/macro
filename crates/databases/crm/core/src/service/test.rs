@@ -35,6 +35,58 @@ struct StubRepo {
     logo_access_denied: Arc<std::sync::atomic::AtomicBool>,
     admit_contribution: bool,
     populated_emails: Arc<Mutex<Vec<String>>>,
+    /// The people `list_contacts_for_company` and the visible Team list
+    /// answer with.
+    company_people: Vec<uuid::Uuid>,
+    /// The people the company's Archived Team list answers with.
+    archived_company_people: Vec<uuid::Uuid>,
+    hidden_write_fails: Arc<std::sync::atomic::AtomicBool>,
+    told: Arc<Mutex<Vec<Told>>>,
+}
+
+/// What reached the record-change port, and archive writes, in order.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Told {
+    Changed(crate::record_changes::ChangedRecord),
+    ReadViewers(Vec<crate::record_changes::ChangedRecord>),
+    WroteHidden(bool),
+    VisibilityChanged(
+        Vec<crate::record_changes::ChangedRecord>,
+        Vec<crate::record_changes::RecordViewers>,
+    ),
+}
+
+impl StubRepo {
+    fn write_hidden(&self, hidden: bool) -> Result<(), CrmError> {
+        if self
+            .hidden_write_fails
+            .load(std::sync::atomic::Ordering::SeqCst)
+        {
+            return Err(CrmError::ContactNotFoundForTeam);
+        }
+        self.told.lock().unwrap().push(Told::WroteHidden(hidden));
+        Ok(())
+    }
+}
+
+fn bare_contact(id: uuid::Uuid, company_id: Option<uuid::Uuid>) -> CrmContact {
+    let now = chrono::Utc::now();
+    CrmContact {
+        phones: vec![],
+        id,
+        company_id,
+        email: None,
+        name: None,
+        linkedin_url: None,
+        role: None,
+        hidden: false,
+        first_interaction: now,
+        last_interaction: now,
+        created_at: now,
+        updated_at: now,
+        emails: Vec::new(),
+        company_domain_emails: Vec::new(),
+    }
 }
 
 impl EmailPrivacyRepository for StubRepo {
@@ -425,9 +477,9 @@ impl CompaniesRepository for StubRepo {
         &self,
         _team_id: &uuid::Uuid,
         _company_id: &uuid::Uuid,
-        _hidden: bool,
+        hidden: bool,
     ) -> Result<(), CrmError> {
-        Ok(())
+        self.write_hidden(hidden)
     }
 
     async fn set_company_custom_logo(
@@ -516,9 +568,9 @@ impl CompaniesRepository for StubRepo {
         &self,
         _team_id: &uuid::Uuid,
         _contact_id: &uuid::Uuid,
-        _hidden: bool,
+        hidden: bool,
     ) -> Result<(), CrmError> {
-        Ok(())
+        self.write_hidden(hidden)
     }
 
     async fn crm_scope_precheck_for_viewer(
@@ -554,20 +606,37 @@ impl CompaniesRepository for StubRepo {
     async fn list_contacts_for_company(
         &self,
         _team_id: &uuid::Uuid,
-        _company_id: &uuid::Uuid,
+        company_id: &uuid::Uuid,
         _include_hidden: bool,
     ) -> Result<Vec<CrmContact>, CrmError> {
-        unimplemented!()
+        Ok(self
+            .company_people
+            .iter()
+            .map(|id| bare_contact(*id, Some(*company_id)))
+            .collect())
     }
 
     async fn list_company_contacts_page(
         &self,
         _team_id: &uuid::Uuid,
-        _company_id: &uuid::Uuid,
+        company_id: &uuid::Uuid,
         _include_hidden: bool,
-        _query: &CrmCompanyContactsQuery,
+        query: &CrmCompanyContactsQuery,
     ) -> Result<CrmCompanyContactsPage, CrmError> {
-        unimplemented!()
+        let people = if query.archived {
+            &self.archived_company_people
+        } else {
+            &self.company_people
+        };
+        let contacts = people
+            .iter()
+            .take(usize::try_from(query.limit).unwrap())
+            .map(|id| bare_contact(*id, Some(*company_id)))
+            .collect();
+        Ok(CrmCompanyContactsPage {
+            contacts,
+            next_cursor: None,
+        })
     }
 
     async fn get_contact_for_team(
@@ -576,13 +645,7 @@ impl CompaniesRepository for StubRepo {
         contact_id: &uuid::Uuid,
         _include_hidden: bool,
     ) -> Result<Option<CrmContact>, CrmError> {
-        let now = chrono::Utc::now();
         Ok(Some(CrmContact {
-            phones: vec![],
-            id: *contact_id,
-            company_id: None,
-            email: None,
-            name: None,
             linkedin_url: self
                 .linkedin_writes
                 .lock()
@@ -591,13 +654,7 @@ impl CompaniesRepository for StubRepo {
                 .cloned()
                 .flatten(),
             role: self.role_writes.lock().unwrap().last().cloned().flatten(),
-            hidden: false,
-            first_interaction: now,
-            last_interaction: now,
-            created_at: now,
-            updated_at: now,
-            emails: Vec::new(),
-            company_domain_emails: Vec::new(),
+            ..bare_contact(*contact_id, None)
         }))
     }
 
@@ -1391,20 +1448,56 @@ async fn set_contact_role_refuses_blank_or_overlong_text_without_writing() {
 }
 
 #[derive(Debug, Default)]
-struct RecordedChanges(Mutex<Vec<crate::record_changes::ChangedRecord>>);
+struct RecordedChanges(Arc<Mutex<Vec<Told>>>);
 
+fn record_viewer() -> MacroUserIdStr<'static> {
+    MacroUserIdStr::parse_from_str("macro|member@example.com")
+        .unwrap()
+        .into_owned()
+}
+
+#[async_trait::async_trait]
 impl crate::record_changes::RecordChanges for RecordedChanges {
     fn record_changed(&self, record: crate::record_changes::ChangedRecord) {
-        self.0.lock().unwrap().push(record);
+        self.0.lock().unwrap().push(Told::Changed(record));
+    }
+
+    async fn viewers(
+        &self,
+        records: &[crate::record_changes::ChangedRecord],
+    ) -> Vec<crate::record_changes::RecordViewers> {
+        self.0
+            .lock()
+            .unwrap()
+            .push(Told::ReadViewers(records.to_vec()));
+        records
+            .iter()
+            .map(|record| crate::record_changes::RecordViewers {
+                record: *record,
+                users: vec![record_viewer()],
+            })
+            .collect()
+    }
+
+    fn visibility_changed(
+        &self,
+        records: Vec<crate::record_changes::ChangedRecord>,
+        viewers_before: Vec<crate::record_changes::RecordViewers>,
+    ) {
+        self.0
+            .lock()
+            .unwrap()
+            .push(Told::VisibilityChanged(records, viewers_before));
     }
 }
 
 #[tokio::test]
 async fn stored_field_edits_tell_the_record_viewers_and_refused_ones_do_not() {
     use crate::record_changes::ChangedRecord;
-    let changes = Arc::new(RecordedChanges::default());
-    let svc = CrmServiceImpl::new(StubRepo::default(), NoOpCompanyMetadataResolver)
-        .with_record_changes(changes.clone());
+    let repo = StubRepo::default();
+    let told = repo.told.clone();
+    let svc = CrmServiceImpl::new(repo, NoOpCompanyMetadataResolver)
+        .with_record_changes(Arc::new(RecordedChanges(told.clone())));
     let contact_id = uuid::Uuid::now_v7();
     let company_id = uuid::Uuid::now_v7();
     let team_id = uuid::Uuid::now_v7();
@@ -1424,11 +1517,147 @@ async fn stored_field_edits_tell_the_record_viewers_and_refused_ones_do_not() {
     svc.set_email_sync(&company, false).await.unwrap();
 
     assert_eq!(
-        *changes.0.lock().unwrap(),
+        *told.lock().unwrap(),
         vec![
-            ChangedRecord::Contact(contact_id),
-            ChangedRecord::Contact(contact_id),
-            ChangedRecord::Company(company_id),
+            Told::Changed(ChangedRecord::Contact(contact_id)),
+            Told::Changed(ChangedRecord::Contact(contact_id)),
+            Told::Changed(ChangedRecord::Company(company_id)),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn an_archive_reads_who_sees_the_company_and_its_people_before_it_writes_and_tells_them_after()
+ {
+    use crate::record_changes::{ChangedRecord, RecordViewers};
+    let people = vec![uuid::Uuid::now_v7(), uuid::Uuid::now_v7()];
+    let repo = StubRepo {
+        company_people: people.clone(),
+        ..StubRepo::default()
+    };
+    let told = repo.told.clone();
+    let svc = CrmServiceImpl::new(repo, NoOpCompanyMetadataResolver)
+        .with_record_changes(Arc::new(RecordedChanges(told.clone())));
+    let company = company_edit_receipt_with_role(TeamRole::Admin);
+    let company_id = company.company_id().unwrap();
+    let records = std::iter::once(ChangedRecord::Company(company_id))
+        .chain(people.iter().copied().map(ChangedRecord::Contact))
+        .collect::<Vec<_>>();
+    let viewers_before = records
+        .iter()
+        .map(|record| RecordViewers {
+            record: *record,
+            users: vec![record_viewer()],
+        })
+        .collect::<Vec<_>>();
+
+    svc.set_company_hidden(&company, true).await.unwrap();
+    svc.set_company_hidden(&company, false).await.unwrap();
+
+    assert_eq!(
+        *told.lock().unwrap(),
+        vec![
+            Told::ReadViewers(records.clone()),
+            Told::WroteHidden(true),
+            Told::VisibilityChanged(records.clone(), viewers_before),
+            Told::WroteHidden(false),
+            Told::VisibilityChanged(records, Vec::new()),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn a_company_past_the_people_limit_is_told_as_itself_alone() {
+    use crate::record_changes::{ChangedRecord, MAX_PEOPLE_TOLD};
+    let new_people =
+        |count: usize| -> Vec<uuid::Uuid> { (0..count).map(|_| uuid::Uuid::now_v7()).collect() };
+    // (visible people, archived people, archive or restore, told one by one)
+    let cases = [
+        (MAX_PEOPLE_TOLD, 0, true, true),
+        (MAX_PEOPLE_TOLD + 1, 0, true, false),
+        (MAX_PEOPLE_TOLD - 10, 10, true, true),
+        (MAX_PEOPLE_TOLD - 10, 11, true, false),
+        (0, MAX_PEOPLE_TOLD, false, true),
+        (0, MAX_PEOPLE_TOLD + 1, false, false),
+    ];
+    for (visible, archived, hidden, told_one_by_one) in cases {
+        let company_people = new_people(visible);
+        let archived_company_people = new_people(archived);
+        let repo = StubRepo {
+            company_people: company_people.clone(),
+            archived_company_people: archived_company_people.clone(),
+            ..StubRepo::default()
+        };
+        let told = repo.told.clone();
+        let svc = CrmServiceImpl::new(repo, NoOpCompanyMetadataResolver)
+            .with_record_changes(Arc::new(RecordedChanges(told.clone())));
+        let access = company_edit_receipt_with_role(TeamRole::Admin);
+        let company = ChangedRecord::Company(access.company_id().unwrap());
+
+        svc.set_company_hidden(&access, hidden).await.unwrap();
+
+        let records: Vec<ChangedRecord> = if told_one_by_one {
+            std::iter::once(company)
+                .chain(
+                    company_people
+                        .iter()
+                        .chain(&archived_company_people)
+                        .copied()
+                        .map(ChangedRecord::Contact),
+                )
+                .collect()
+        } else {
+            vec![company]
+        };
+        let case = format!("{visible} visible, {archived} archived, hidden {hidden}");
+        let told = told.lock().unwrap().clone();
+        let read_viewers = hidden.then(|| Told::ReadViewers(records.clone()));
+        assert_eq!(
+            told.iter()
+                .filter(|told| matches!(told, Told::ReadViewers(_)))
+                .collect::<Vec<_>>(),
+            read_viewers.iter().collect::<Vec<_>>(),
+            "{case}"
+        );
+        assert!(
+            matches!(told.last(), Some(Told::VisibilityChanged(changed, _)) if *changed == records),
+            "{case}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_person_archive_tells_their_viewers_and_a_refused_or_failed_one_tells_no_one() {
+    use crate::record_changes::{ChangedRecord, RecordViewers};
+    let repo = StubRepo::default();
+    let told = repo.told.clone();
+    let hidden_write_fails = repo.hidden_write_fails.clone();
+    let svc = CrmServiceImpl::new(repo, NoOpCompanyMetadataResolver)
+        .with_record_changes(Arc::new(RecordedChanges(told.clone())));
+    let person = contact_edit_receipt_with_role(TeamRole::Owner);
+    let record = ChangedRecord::Contact(person.contact_id().unwrap());
+
+    svc.set_contact_hidden(&person, true).await.unwrap();
+    svc.set_contact_hidden(&contact_edit_receipt_with_role(TeamRole::Member), true)
+        .await
+        .unwrap_err();
+    hidden_write_fails.store(true, std::sync::atomic::Ordering::SeqCst);
+    svc.set_contact_hidden(&person, false).await.unwrap_err();
+    svc.set_contact_hidden(&person, true).await.unwrap_err();
+
+    assert_eq!(
+        *told.lock().unwrap(),
+        vec![
+            Told::ReadViewers(vec![record]),
+            Told::WroteHidden(true),
+            Told::VisibilityChanged(
+                vec![record],
+                vec![RecordViewers {
+                    record,
+                    users: vec![record_viewer()],
+                }],
+            ),
+            Told::ReadViewers(vec![record]),
         ]
     );
 }

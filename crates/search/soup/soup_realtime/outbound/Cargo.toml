@@ -5,6 +5,8 @@ publish = false
 version = "0.1.0"
 
 [dependencies]
+async-trait = { workspace = true }
+futures = { workspace = true }
 macro_user_id = { workspace = true }
 entity_kind = { workspace = true }
 rootcause = { workspace = true }

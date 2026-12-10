@@ -34,8 +34,12 @@ entity is `soup_filter_projection`. See [README.md](README.md). Layers: [`core`]
 - Only `agent_session.opened` and `.deleted` patch sessions here; list-field
   changes come from the harness through `SessionListRealtime` and
   `SoupSessionListSignal`.
-- CRM records patch here for custom properties only; built-in field edits come
-  from the CRM service through `RecordChanges` and `SoupCrmRecordChanges`.
+- CRM records patch here for custom properties only; built-in field edits,
+  archive and restore come from the CRM service through `RecordChanges` and
+  `SoupCrmRecordChanges`. An archive reads its records' viewers before it
+  writes, since afterwards plain members are no longer found to send them
+  `Deleted`. A company of more than `MAX_PEOPLE_TOLD` people is told as itself
+  alone; clients read its people again.
 - Every `macro.time_entries` event refreshes its task's document row: the only
   way a Time logged total reaches other viewers live.
 - Call attendance patches go only to the viewer whose attendance changed; call

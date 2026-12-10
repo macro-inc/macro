@@ -1,7 +1,8 @@
+use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
 use crm_core::record_changes::{ChangedRecord, RecordChanges};
-use entity_kind::{Entity, EntityType};
+use entity_kind::Entity;
 use macro_user_id::user_id::MacroUserIdStr;
 use rootcause::Report;
 use soup_realtime_core::models::{Patch, SharedAccess, SoupRealtimeMessage};
@@ -10,37 +11,54 @@ use soup_realtime_core::service::SoupRealtimeServiceImpl;
 use tokio_util::task::TaskTracker;
 use uuid::Uuid;
 
-use super::SoupCrmRecordChanges;
+use super::{SoupCrmRecordChanges, record_entity};
 
-fn viewer() -> MacroUserIdStr<'static> {
-    MacroUserIdStr::try_from("macro|viewer@example.com".to_string()).expect("valid user id")
+fn user(name: &str) -> MacroUserIdStr<'static> {
+    MacroUserIdStr::try_from(format!("macro|{name}@example.com")).expect("valid user id")
 }
 
-/// Only `viewer` can see `record`; nothing else has an audience.
-struct OneViewer {
-    record: Entity<'static>,
+/// Who can see each record; a test changes it as a write would.
+#[derive(Clone, Default)]
+struct Audiences(Arc<Mutex<HashMap<Entity<'static>, Vec<MacroUserIdStr<'static>>>>>);
+
+impl Audiences {
+    fn set(&self, record: ChangedRecord, users: &[&str]) {
+        self.0.lock().expect("audiences lock").insert(
+            record_entity(record),
+            users.iter().map(|name| user(name)).collect(),
+        );
+    }
+
+    fn of(&self, entity: &Entity<'static>) -> Vec<MacroUserIdStr<'static>> {
+        self.0
+            .lock()
+            .expect("audiences lock")
+            .get(entity)
+            .cloned()
+            .unwrap_or_default()
+    }
 }
 
-impl UserAccessExpander for OneViewer {
+impl UserAccessExpander for Audiences {
     async fn expand_user_access(
         &self,
         entities: &[Entity<'static>],
     ) -> Result<Vec<SharedAccess>, Report> {
         Ok(entities
             .iter()
-            .filter(|entity| **entity == self.record)
             .map(|entity| SharedAccess {
                 entities: vec![entity.clone()],
-                users: vec![viewer()],
+                users: self.of(entity),
             })
+            .filter(|access| !access.users.is_empty())
             .collect())
     }
 
     async fn current_accessors(
         &self,
-        _entity: &Entity<'static>,
+        entity: &Entity<'static>,
     ) -> Result<Vec<MacroUserIdStr<'static>>, Report> {
-        Ok(Vec::new())
+        Ok(self.of(entity))
     }
 }
 
@@ -54,46 +72,164 @@ impl SoupRealtimePublisher for Recorded {
     }
 }
 
-async fn published_for(record: ChangedRecord, entity: Entity<'static>) -> Vec<SoupRealtimeMessage> {
-    let published = Recorded::default();
-    let tasks = TaskTracker::new();
-    let changes = SoupCrmRecordChanges::new(
-        Arc::new(SoupRealtimeServiceImpl::new(
-            OneViewer { record: entity },
-            published.clone(),
-        )),
-        tasks.clone(),
-    );
+struct Harness {
+    audiences: Audiences,
+    published: Recorded,
+    tasks: TaskTracker,
+    changes: SoupCrmRecordChanges<SoupRealtimeServiceImpl, Audiences>,
+}
 
-    changes.record_changed(record);
-    tasks.close();
-    tasks.wait().await;
+impl Harness {
+    fn new() -> Self {
+        let audiences = Audiences::default();
+        let published = Recorded::default();
+        let tasks = TaskTracker::new();
+        let changes = SoupCrmRecordChanges::new(
+            Arc::new(SoupRealtimeServiceImpl::new(
+                audiences.clone(),
+                published.clone(),
+            )),
+            Arc::new(audiences.clone()),
+            tasks.clone(),
+        );
+        Self {
+            audiences,
+            published,
+            tasks,
+            changes,
+        }
+    }
 
-    published.0.lock().expect("recorded lock").clone()
+    /// Every message sent, as (recipient, patch), sorted.
+    async fn published(self) -> Vec<(String, Patch<Entity<'static>>)> {
+        self.tasks.close();
+        self.tasks.wait().await;
+        let mut published = self
+            .published
+            .0
+            .lock()
+            .expect("recorded lock")
+            .iter()
+            .map(|message| (message.user_id.as_ref().to_string(), message.patch.clone()))
+            .collect::<Vec<_>>();
+        published.sort_by(|left, right| format!("{left:?}").cmp(&format!("{right:?}")));
+        published
+    }
+}
+
+fn sent(name: &str, patch: Patch<Entity<'static>>) -> (String, Patch<Entity<'static>>) {
+    (user(name).as_ref().to_string(), patch)
+}
+
+fn sorted(
+    mut messages: Vec<(String, Patch<Entity<'static>>)>,
+) -> Vec<(String, Patch<Entity<'static>>)> {
+    messages.sort_by(|left, right| format!("{left:?}").cmp(&format!("{right:?}")));
+    messages
 }
 
 #[tokio::test]
 async fn a_changed_contact_reaches_the_people_who_can_see_it() {
-    let id = Uuid::from_u128(1);
-    let contact = EntityType::CrmContact.with_entity_string(id.to_string());
+    let contact = ChangedRecord::Contact(Uuid::from_u128(1));
+    let harness = Harness::new();
+    harness.audiences.set(contact, &["viewer"]);
 
-    let published = published_for(ChangedRecord::Contact(id), contact.clone()).await;
+    harness.changes.record_changed(contact);
 
     assert_eq!(
-        published,
-        vec![SoupRealtimeMessage::new(viewer(), Patch::Updated(contact))]
+        harness.published().await,
+        vec![sent("viewer", Patch::Updated(record_entity(contact)))]
     );
 }
 
 #[tokio::test]
 async fn a_changed_company_reaches_the_people_who_can_see_it() {
-    let id = Uuid::from_u128(2);
-    let company = EntityType::CrmCompany.with_entity_string(id.to_string());
+    let company = ChangedRecord::Company(Uuid::from_u128(2));
+    let harness = Harness::new();
+    harness.audiences.set(company, &["viewer"]);
 
-    let published = published_for(ChangedRecord::Company(id), company.clone()).await;
+    harness.changes.record_changed(company);
 
     assert_eq!(
-        published,
-        vec![SoupRealtimeMessage::new(viewer(), Patch::Updated(company))]
+        harness.published().await,
+        vec![sent("viewer", Patch::Updated(record_entity(company)))]
     );
+}
+
+#[tokio::test]
+async fn an_archive_tells_who_lost_sight_to_drop_it_and_who_kept_it_to_show_it() {
+    let company = ChangedRecord::Company(Uuid::from_u128(3));
+    let person = ChangedRecord::Contact(Uuid::from_u128(4));
+    let hidden_before = ChangedRecord::Contact(Uuid::from_u128(5));
+    let harness = Harness::new();
+    harness.audiences.set(company, &["admin", "member"]);
+    harness.audiences.set(person, &["admin", "member"]);
+    harness.audiences.set(hidden_before, &["admin"]);
+
+    let records = vec![company, person, hidden_before];
+    let viewers_before = harness.changes.viewers(&records).await;
+    // The archive leaves the records to admins; the member never saw the already archived person.
+    for record in &records {
+        harness.audiences.set(*record, &["admin"]);
+    }
+    harness.changes.visibility_changed(records, viewers_before);
+
+    assert_eq!(
+        harness.published().await,
+        sorted(vec![
+            sent("admin", Patch::Updated(record_entity(company))),
+            sent("admin", Patch::Updated(record_entity(person))),
+            sent("admin", Patch::Updated(record_entity(hidden_before))),
+            sent("member", Patch::Deleted(record_entity(company))),
+            sent("member", Patch::Deleted(record_entity(person))),
+        ])
+    );
+}
+
+#[tokio::test]
+async fn a_restore_shows_the_records_to_everyone_who_can_see_them_again() {
+    let company = ChangedRecord::Company(Uuid::from_u128(6));
+    let person = ChangedRecord::Contact(Uuid::from_u128(7));
+    let harness = Harness::new();
+    harness.audiences.set(company, &["admin", "member"]);
+    harness.audiences.set(person, &["admin", "member"]);
+
+    harness
+        .changes
+        .visibility_changed(vec![company, person], Vec::new());
+
+    assert_eq!(
+        harness.published().await,
+        sorted(vec![
+            sent("admin", Patch::Updated(record_entity(company))),
+            sent("admin", Patch::Updated(record_entity(person))),
+            sent("member", Patch::Updated(record_entity(company))),
+            sent("member", Patch::Updated(record_entity(person))),
+        ])
+    );
+}
+
+#[tokio::test]
+async fn an_archive_of_more_records_than_one_batch_tells_every_one() {
+    let harness = Harness::new();
+    let records = (0..450)
+        .map(|n| ChangedRecord::Contact(Uuid::from_u128(1_000 + n)))
+        .collect::<Vec<_>>();
+    for record in &records {
+        harness.audiences.set(*record, &["admin", "member"]);
+    }
+    let viewers_before = harness.changes.viewers(&records).await;
+    for record in &records {
+        harness.audiences.set(*record, &["admin"]);
+    }
+    harness
+        .changes
+        .visibility_changed(records.clone(), viewers_before);
+
+    let published = harness.published().await;
+    assert_eq!(published.len(), records.len() * 2);
+    for record in &records {
+        assert!(published.contains(&sent("member", Patch::Deleted(record_entity(*record)))));
+        assert!(published.contains(&sent("admin", Patch::Updated(record_entity(*record)))));
+    }
 }

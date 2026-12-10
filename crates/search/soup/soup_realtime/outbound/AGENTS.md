@@ -7,7 +7,8 @@ The adapters behind `soup_realtime_core`'s ports. Family guide: [`soup_realtime`
 - `entity_access`: Current entity-access expansion adapter.
 - `kafka_publisher`: Kafka-backed realtime Soup publisher adapter.
 - `agent_sessions`: Session dependencies for PR updates.
-- `crm_records`: CRM record field edits, carried to the record's viewers.
+- `crm_records`: CRM record field edits, archive and restore, carried to the
+  record's viewers.
 
 ## Start here
 

@@ -330,9 +330,15 @@ pages in place and refresh the lists a contact can move between.
 Another device's edit arrives as a Soup patch, which updates list rows through the
 normalized cache. Open records, address lookups and Team lists are REST reads the
 cache doesn't hold: `queries/remote-edits.ts` reads one again when the patch
-differs from it (a person's `updatedAt`, a company's name, logo, domains or email
-sync), so the editing device's own echo reads nothing. `createAppCrmContext`
-registers it once per query client.
+differs from it (a person's `updatedAt`, a company's name, logo, domains, email
+sync or archive state), so the editing device's own echo reads nothing. An archive
+sends viewers who lose the record a Soup deletion: the normalized cache drops its
+rows, and `remote-edits.ts` reads the open record and Team lists holding it again,
+which fail and show it unavailable. A restore patch reads a refused record again.
+Past `MAX_PEOPLE_TOLD` people a company's archive or restore patches only the
+company: open people of it and its Team list read again when their archive state
+differs or their read failed, and open People lists read again on its archive.
+`createAppCrmContext` registers it once per query client.
 
 Successful REST mutations write confirmed flags through the normalized Soup update
 path and patch paginated suggestions, company search pages and embedded detail

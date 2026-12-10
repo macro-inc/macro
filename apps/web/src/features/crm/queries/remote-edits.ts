@@ -4,9 +4,16 @@ import type {
   CrmRecordPatches,
 } from '@queries/soup/graphql/crm-record-revalidation';
 import type { CrmCompanyResponse } from '@service-storage/generated/schemas/crmCompanyResponse';
+import type { CrmContactDetailResponse } from '@service-storage/generated/schemas/crmContactDetailResponse';
 import type { CrmContactResponse } from '@service-storage/generated/schemas/crmContactResponse';
 import type { Query, QueryClient } from '@tanstack/solid-query';
-import { companyContactsRow, isCompanyContactsQuery } from './company-contacts';
+import { contactCompanyName, contactCompanySummary } from '../core/contact';
+import {
+  companyContactsRow,
+  companyContactsRows,
+  isCompanyContactsQuery,
+} from './company-contacts';
+import { crmKeys } from './keys';
 
 /** Whether two server timestamps name one instant, in whatever format. */
 function sameInstant(a: string, b: string): boolean {
@@ -15,6 +22,26 @@ function sameInstant(a: string, b: string): boolean {
 
 function isRecord<T extends { id: string }>(data: unknown): data is T {
   return !!data && typeof data === 'object' && 'id' in data;
+}
+
+/** A person's or company's own read, by its key or the record it holds. */
+function readsRecord(
+  query: Query,
+  kind: 'contact' | 'company',
+  id: string
+): boolean {
+  const key = query.queryKey;
+  if (key[0] !== 'crm' || key[1] !== kind) return false;
+  const data = query.state.data;
+  return key[2] === id || (isRecord(data) && data.id === id);
+}
+
+/**
+ * A read of the record that failed, as one does once an archive takes it from
+ * the viewer: a patch for it means they can see it again.
+ */
+function refused(query: Query, kind: 'contact' | 'company', id: string) {
+  return query.state.status === 'error' && readsRecord(query, kind, id);
 }
 
 /**
@@ -28,6 +55,7 @@ function heldBefore(patch: CrmContactPatch) {
     const key = query.queryKey;
     if (key[0] !== 'crm') return false;
     const data = query.state.data;
+    if (refused(query, 'contact', patch.id)) return true;
     if (key[1] === 'contact' || key[1] === 'contactByEmail')
       return (
         isRecord<CrmContactResponse>(data) &&
@@ -49,10 +77,12 @@ function companyDiffers(patch: CrmCompanyPatch) {
   return (query: Query): boolean => {
     const key = query.queryKey;
     if (key[0] !== 'crm' || key[1] !== 'company') return false;
+    if (refused(query, 'company', patch.id)) return true;
     const data = query.state.data;
     if (!isRecord<CrmCompanyResponse>(data) || data.id !== patch.id)
       return false;
     return (
+      data.hidden !== patch.hidden ||
       (data.name ?? null) !== patch.crmCompanyName ||
       (data.iconUrl ?? null) !== patch.iconUrl ||
       (data.customLogoFileId ?? null) !== patch.customLogoFileId ||
@@ -63,20 +93,115 @@ function companyDiffers(patch: CrmCompanyPatch) {
   };
 }
 
+/** The reads that hold a person the viewer can no longer see. */
+function holdsRemovedContact(id: string) {
+  return (query: Query): boolean =>
+    readsRecord(query, 'contact', id) ||
+    (query.queryKey[0] === 'crm' &&
+      query.queryKey[1] === 'contactByEmail' &&
+      isRecord(query.state.data) &&
+      query.state.data.id === id) ||
+    (isCompanyContactsQuery(query.queryKey) &&
+      companyContactsRow(query.state.data, id) !== undefined);
+}
+
+/** A person's detail or address lookup holding someone at `companyId`. */
+function readsPersonAt(query: Query, companyId: string): boolean {
+  const key = query.queryKey;
+  if (key[0] !== 'crm') return false;
+  if (key[1] !== 'contact' && key[1] !== 'contactByEmail') return false;
+  const data = query.state.data;
+  return isRecord<CrmContactResponse>(data) && data.companyId === companyId;
+}
+
+/** The reads that hold a company the viewer can no longer see, or its people. */
+function holdsRemovedCompany(id: string) {
+  return (query: Query): boolean =>
+    readsRecord(query, 'company', id) ||
+    isCompanyContactsQuery(query.queryKey, id) ||
+    readsPersonAt(query, id);
+}
+
+/** A person's detail whose read failed before it held anyone. */
+function refusedPerson(query: Query): boolean {
+  const key = query.queryKey;
+  return (
+    key[0] === 'crm' &&
+    key[1] === 'contact' &&
+    query.state.status === 'error' &&
+    query.state.data === undefined
+  );
+}
+
+/**
+ * A company's people shown in an archive state the company no longer has, or
+ * refused as an archive refuses them: an archive or restore of a company sets
+ * every person in it, and past the people the server patches one by one it
+ * patches only the company. A person archived on their own, and the Archived
+ * tab, are left alone when the company's state hasn't changed.
+ */
+function peopleMoved(
+  patch: CrmCompanyPatch,
+  hiddenBefore: boolean | undefined
+) {
+  const moved = hiddenBefore !== undefined && hiddenBefore !== patch.hidden;
+  return (query: Query): boolean => {
+    const data = query.state.data;
+    const refusedHere = query.state.status === 'error' && !patch.hidden;
+    if (refusedPerson(query)) return refusedHere;
+    if (readsPersonAt(query, patch.id)) {
+      if (refusedHere || moved) return true;
+      const person = data as CrmContactDetailResponse;
+      const company = contactCompanySummary(person);
+      if (company) return company.hidden !== patch.hidden;
+      return patch.hidden && !person.hidden;
+    }
+    if (!isCompanyContactsQuery(query.queryKey, patch.id)) return false;
+    return (
+      refusedHere ||
+      moved ||
+      (patch.hidden && companyContactsRows(data).some((row) => !row.hidden))
+    );
+  };
+}
+
+/** An open person showing their company under the name it had before. */
+function personShowsOldName(patch: CrmCompanyPatch) {
+  const name = patch.crmCompanyName ?? patch.domains[0] ?? '';
+  return (query: Query): boolean => {
+    if (!readsPersonAt(query, patch.id)) return false;
+    const company = contactCompanySummary(
+      query.state.data as CrmContactDetailResponse
+    );
+    return !!company && contactCompanyName(company) !== name;
+  };
+}
+
 /**
  * Reads again the open people and companies, and Team lists, that another
- * device's edit changed. The editing device's own reads already hold the
- * edit, so its echo reads nothing.
+ * device's edit, archive or restore changed. The editing device's own reads
+ * already hold the edit, so its echo reads nothing. A record the viewer can
+ * no longer see fails its read and shows as unavailable.
  */
 export function readRemoteCrmEdits(client: QueryClient) {
   return async (patches: CrmRecordPatches) => {
-    await Promise.all([
-      ...patches.contacts.map((patch) =>
-        client.invalidateQueries({ predicate: heldBefore(patch) })
-      ),
+    const companyHidden = (id: string) => {
+      const data = client.getQueryData(crmKeys.company(id).queryKey);
+      return isRecord<CrmCompanyResponse>(data) ? data.hidden : undefined;
+    };
+    const changed = [
+      ...patches.contacts.map((patch) => heldBefore(patch)),
+      ...patches.companies.map((patch) => companyDiffers(patch)),
       ...patches.companies.map((patch) =>
-        client.invalidateQueries({ predicate: companyDiffers(patch) })
+        peopleMoved(patch, companyHidden(patch.id))
       ),
-    ]);
+      ...patches.companies.map((patch) => personShowsOldName(patch)),
+      ...patches.removedContactIds.map((id) => holdsRemovedContact(id)),
+      ...patches.removedCompanyIds.map((id) => holdsRemovedCompany(id)),
+    ];
+    if (changed.length === 0) return;
+    await client.invalidateQueries({
+      predicate: (query) => changed.some((differs) => differs(query)),
+    });
   };
 }

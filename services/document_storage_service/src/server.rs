@@ -579,6 +579,9 @@ async fn run_server() -> anyhow::Result<()> {
                 EntityAccessExpander::new(entity_access_service.as_ref().clone()),
                 KafkaSoupRealtimePublisher::new(macro_event_broker.clone()),
             )),
+            Arc::new(EntityAccessExpander::new(
+                entity_access_service.as_ref().clone(),
+            )),
             event_broker_tracker.clone(),
         ),
     ));

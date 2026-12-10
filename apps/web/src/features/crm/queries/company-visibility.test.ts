@@ -201,3 +201,46 @@ it('settles the committed write and remaining refreshes when restored Properties
   expect(storageServiceClient.setCompanyHidden).toHaveBeenCalledOnce();
   unsubscribe();
 });
+
+it('re-reads a Team list read while the company was archived when it is restored', async () => {
+  vi.mocked(storageServiceClient.getCompany).mockResolvedValue(ok(company));
+  const row = {
+    id: 'contact-1',
+    companyId: company.id,
+    name: 'Example person',
+    email: 'person@example.com',
+    hidden: false,
+    createdAt: '2026-10-15',
+    updatedAt: '2026-10-15',
+    firstInteraction: '2026-10-15',
+    lastInteraction: '2026-10-15',
+  };
+  const team = (search: string, contacts: (typeof row)[]) => {
+    const queryKey = [
+      ...crmKeys.companyContacts(company.id).queryKey,
+      false,
+      search,
+    ];
+    client.setQueryData(queryKey, {
+      pages: [{ contacts, nextCursor: null, search }],
+      pageParams: [null],
+    });
+    const read = vi.fn(async () => ({
+      pages: [{ contacts: [row], nextCursor: null, search }],
+      pageParams: [null],
+    }));
+    const unsubscribe = new QueryObserver(client, {
+      queryKey,
+      staleTime: Infinity,
+      queryFn: read,
+    }).subscribe(() => {});
+    return { read, unsubscribe };
+  };
+  const empty = team('', []);
+  const shown = team('Example', [row]);
+  await mount().mutateAsync({ companyId: company.id, hidden: false });
+  expect(empty.read).toHaveBeenCalledOnce();
+  expect(shown.read).not.toHaveBeenCalled();
+  empty.unsubscribe();
+  shown.unsubscribe();
+});

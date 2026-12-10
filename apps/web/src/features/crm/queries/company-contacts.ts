@@ -172,18 +172,19 @@ export function companyContactsHold(data: unknown, contactId: string): boolean {
   return companyContactsRow(data, contactId) !== undefined;
 }
 
+/** Every row a cached Team list holds. */
+export function companyContactsRows(data: unknown): CrmContactResponse[] {
+  const pages = (data as CompanyContactsData | undefined)?.pages;
+  if (!Array.isArray(pages)) return [];
+  return pages.flatMap((page) => page.contacts);
+}
+
 /** The contact's row in a cached Team list, if it holds them. */
 export function companyContactsRow(
   data: unknown,
   contactId: string
 ): CrmContactResponse | undefined {
-  const pages = (data as CompanyContactsData | undefined)?.pages;
-  if (!Array.isArray(pages)) return undefined;
-  for (const page of pages) {
-    const row = page.contacts.find((contact) => contact.id === contactId);
-    if (row) return row;
-  }
-  return undefined;
+  return companyContactsRows(data).find((contact) => contact.id === contactId);
 }
 
 /**

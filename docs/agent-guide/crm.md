@@ -441,7 +441,13 @@ addresses, phones, LinkedIn or company, or to a company's name, logo, domains or
 email sync, shows there within seconds without a reload, in the list rows, the
 open record and the company's Team list. A teammate who can't see the record (a
 plain member for an archived one, anyone but its owner for a private one) gets
-nothing. Verify with two browser contexts, one at phone width.
+nothing. Archive and restore reach them the same way: on archive, members' open
+lists drop the record (a company with its people) and an open copy shows it
+unavailable, while admins' copies show it archived; on restore, it comes back for
+everyone who can see it. A company of more than 50 people is sent as the company
+alone: its open people and Team list read again, and open People lists drop its
+people on archive but show them again only on their next read after a restore.
+Verify with two browser contexts, one at phone width.
 
 The company is one split pill: its name opens the company, or brings forward the
 split that already shows it. Shift-click opens a separate split on desktop, and

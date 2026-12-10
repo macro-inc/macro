@@ -1415,9 +1415,13 @@ where
         }
         let team_id = access.team_id();
         let company_id = access.company_id()?;
+        let records = self.company_and_its_people(&team_id, company_id).await;
+        let viewers_before = self.viewers_before(&records, hidden).await;
         self.companies_repository
             .set_company_hidden(&team_id, &company_id, hidden)
-            .await
+            .await?;
+        self.visibility_changed(records, viewers_before);
+        Ok(())
     }
 
     #[tracing::instrument(skip(self, access), err)]
@@ -1455,9 +1459,13 @@ where
         }
         let team_id = access.team_id();
         let contact_id = access.contact_id()?;
+        let records = vec![ChangedRecord::Contact(contact_id)];
+        let viewers_before = self.viewers_before(&records, hidden).await;
         self.companies_repository
             .set_contact_hidden(&team_id, &contact_id, hidden)
-            .await
+            .await?;
+        self.visibility_changed(records, viewers_before);
+        Ok(())
     }
 
     #[tracing::instrument(skip(self, access), err)]
