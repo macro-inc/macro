@@ -71,6 +71,19 @@ describe('reply recipient fields', () => {
     document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }));
     expect(state.fields.showExpandedRecipients()).toBe(true);
   });
+
+  it('reports Cc and Bcc as visible whenever those rows already hold recipients', () => {
+    const replyAll = setup({ to: [alice], cc: [alice], bcc: [] });
+    expect(replyAll.fields.showCc()).toBeUndefined();
+    expect(replyAll.fields.isCcVisible()).toBe(true);
+    expect(replyAll.fields.isBccVisible()).toBe(false);
+
+    replyAll.fields.setRecipients('bcc', [alice]);
+    expect(replyAll.fields.isBccVisible()).toBe(true);
+
+    replyAll.fields.setRecipients('cc', []);
+    expect(replyAll.fields.isCcVisible()).toBe(false);
+  });
 });
 
 describe('mention recipients', () => {

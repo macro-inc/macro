@@ -99,13 +99,20 @@ for (const provider of PROVIDERS) {
       await openOffsite(page, mailbox);
       await pressMessageButton(page, 'Reply all');
       did('AL-169');
-      await expect(
-        page.getByRole('button', {
-          name: 'Replying to Xavier + 1',
-          exact: true,
-        })
-      ).toBeVisible();
+      const summary = page.getByRole('button', {
+        name: 'Replying to Xavier + 1',
+        exact: true,
+      });
+      await expect(summary).toBeVisible();
       saw('STC-094', 'F-109');
+      await summary.click();
+      await expect(
+        page.getByRole('button', { name: 'Cc', exact: true })
+      ).toHaveCount(0);
+      await expect(
+        page.getByRole('button', { name: 'Bcc', exact: true })
+      ).toBeVisible();
+      await replyEditor(page).click();
       await replyEditor(page).pressSequentially('Any week in May.');
       did('AC-081');
       await page.getByRole('button', { name: 'Send email' }).click();

@@ -47,10 +47,10 @@ export function ReplyEnvelope(props: ReplyEnvelopeProps) {
     setCcRef,
     bccRef,
     setBccRef,
-    showCc,
     setShowCc,
-    showBcc,
     setShowBcc,
+    isCcVisible,
+    isBccVisible,
     recipientDragState,
     handleChipDragStart,
     handleChipDragEnd,
@@ -183,7 +183,7 @@ export function ReplyEnvelope(props: ReplyEnvelopeProps) {
                     />
                   </div>
                   <div class="flex items-center ml-auto shrink-0">
-                    <Show when={!showCc()}>
+                    <Show when={!isCcVisible()}>
                       <Button
                         variant="ghost"
                         size="sm"
@@ -196,7 +196,7 @@ export function ReplyEnvelope(props: ReplyEnvelopeProps) {
                         Cc
                       </Button>
                     </Show>
-                    <Show when={!showBcc()}>
+                    <Show when={!isBccVisible()}>
                       <Button
                         variant="ghost"
                         size="sm"
@@ -226,7 +226,7 @@ export function ReplyEnvelope(props: ReplyEnvelopeProps) {
                 {/* Under the field, past the w-14 label and its gap. */}
                 <RecipientError class="pl-16" />
                 {/* Expanded CC */}
-                <Show when={showCc() || props.values().cc.length > 0}>
+                <Show when={isCcVisible()}>
                   <RecipientDropRow
                     field="cc"
                     class="w-full gap-2 py-3 border-b border-edge-muted focus-within:border-ink/20 items-center"
@@ -240,7 +240,7 @@ export function ReplyEnvelope(props: ReplyEnvelopeProps) {
                   </RecipientDropRow>
                 </Show>
                 {/* Expanded BCC */}
-                <Show when={showBcc() || props.values().bcc.length > 0}>
+                <Show when={isBccVisible()}>
                   <RecipientDropRow
                     field="bcc"
                     class="w-full gap-2 py-3 border-b border-edge-muted focus-within:border-ink/20 items-center"
@@ -319,7 +319,7 @@ export function ReplyEnvelope(props: ReplyEnvelopeProps) {
         </RecipientDropRow>
         <RecipientError />
 
-        <Show when={showCc() || props.values().cc.length > 0}>
+        <Show when={isCcVisible()}>
           <RecipientDropRow
             field="cc"
             class={cn(
@@ -336,7 +336,7 @@ export function ReplyEnvelope(props: ReplyEnvelopeProps) {
           </RecipientDropRow>
         </Show>
 
-        <Show when={showBcc() || props.values().bcc.length > 0}>
+        <Show when={isBccVisible()}>
           <RecipientDropRow
             field="bcc"
             class={cn(
