@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import type { MacroClient } from '../../utils/client';
 import { UserNamespace } from './namespace';
+import { User } from './user';
 
 type MembersRequest = {
   path: { list: string };
@@ -134,5 +135,51 @@ describe('contacts lists', () => {
       'teammates',
     ]);
     expect(calls.members[0]?.query.limit).toBe(500);
+  });
+});
+
+describe('non-macro user ids', () => {
+  test('User.byId handles bot ids without calling getUserNamesWithEmail', async () => {
+    const { client, calls } = makeClient([[]]);
+    const bot = User.byId(client, 'bot|00000000-0000-0000-0000-00000000a2a2');
+
+    expect(await bot.name()).toBeUndefined();
+    expect(await bot.isAgent()).toBe(true);
+    expect(calls.names).toEqual([]);
+
+    const external = User.byId(client, 'external|123');
+    expect(await external.name()).toBeUndefined();
+    expect(await external.isAgent()).toBe(false);
+    expect(calls.names).toEqual([]);
+  });
+
+  test('User.named skips auth lookup for bot-only ids and filters mixed batches', async () => {
+    const { client, calls } = makeClient([[]]);
+
+    const botOnly = await User.named(client, [
+      'bot|00000000-0000-0000-0000-00000000a2a2',
+    ]);
+    expect(botOnly).toHaveLength(1);
+    expect(await botOnly[0]?.name()).toBeUndefined();
+    expect(await botOnly[0]?.isAgent()).toBe(true);
+    expect(calls.names).toEqual([]);
+
+    const mixed = await User.named(client, [
+      'bot|00000000-0000-0000-0000-00000000a2a2',
+      'macro|alice@example.com',
+      'external|42',
+    ]);
+    expect(mixed.map((user) => user.id)).toEqual([
+      'bot|00000000-0000-0000-0000-00000000a2a2',
+      'macro|alice@example.com',
+      'external|42',
+    ]);
+    expect(await mixed[0]?.name()).toBeUndefined();
+    expect(await mixed[0]?.isAgent()).toBe(true);
+    expect(await mixed[1]?.name()).toBe('A');
+    expect(await mixed[1]?.isAgent()).toBe(false);
+    expect(await mixed[2]?.name()).toBeUndefined();
+    expect(await mixed[2]?.isAgent()).toBe(false);
+    expect(calls.names).toEqual([['macro|alice@example.com']]);
   });
 });

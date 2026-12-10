@@ -71,13 +71,16 @@ can't infer need types.
   errors: a program can't turn its check off.
 - Routine saves share the checker, so under load a save can fail busy too.
 
-A check takes about a second of one core and 250 MB. The harness shares one
-checker between its executors: 4 slots and 48 queued, enough for every program
-the session and public executors admit at once. Each check is a
-`code_execution.check` span (`waited_ms`, `diagnostics`, `outcome`), and the
-run's `code_execution.run` span records `check` (`passed`, `prechecked`,
-`rejected`, `busy`, `failed` or `skipped`); a precheck is a
-`code_execution.precheck` span.
+A check takes about a second of one core and 250 MB once warm. The harness
+shares one checker between its executors: 4 slots and 48 queued, enough for
+every program the session and public executors admit at once. Checks reuse
+fixed per-slot directories (`slot-0`, `slot-1`, ...) wiped before and after
+every check by `SlotDirGuard` so `DENO_DIR` keeps its type-check cache hot
+across runs without leaking files, and `DenoChecker::warm_cache()` pre-warms
+the cache at startup. Each check is a `code_execution.check` span (`waited_ms`,
+`check_ms`, `diagnostics`, `outcome`), and the run's `code_execution.run` span
+records `check` (`passed`, `prechecked`, `rejected`, `busy`, `failed` or
+`skipped`); a precheck is a `code_execution.precheck` span.
 
 Session authorization, execution journaling, and review policy belong to the
 `agent_code_mode` domain; API services independently enforce the authenticated

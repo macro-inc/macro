@@ -288,3 +288,87 @@ async fn the_sdk_declarations_type_check() {
         String::from_utf8_lossy(&output.stderr)
     );
 }
+
+#[test]
+fn slot_dir_guard_wipes_files_and_returns_slot_on_drop() {
+    let root = tempfile::tempdir().unwrap();
+    let slot = root.path().join("slot-0");
+    std::fs::create_dir_all(slot.join("nested")).unwrap();
+    std::fs::write(slot.join("main.ts"), "export const secret = 1;").unwrap();
+    std::fs::write(slot.join("nested/helper.ts"), "export const x = 2;").unwrap();
+
+    let pool = Arc::new(std::sync::Mutex::new(vec![slot.clone()]));
+    {
+        let leased = pool.lock().unwrap().pop().unwrap();
+        let guard = SlotDirGuard {
+            path: leased,
+            pool: Arc::clone(&pool),
+        };
+        assert_eq!(guard.path(), slot.as_path());
+        assert!(pool.lock().unwrap().is_empty());
+    }
+
+    assert_eq!(pool.lock().unwrap().as_slice(), std::slice::from_ref(&slot));
+    assert!(
+        std::fs::read_dir(&slot).unwrap().next().is_none(),
+        "slot directory must be empty after guard drops"
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires pinned Deno runtime"]
+async fn warm_cache_and_slot_reuse_leave_zero_cross_run_leakage() {
+    let root = tempfile::tempdir().unwrap();
+    let binary = Command::new("which").arg("deno").output().await.unwrap();
+    assert!(binary.status.success(), "Deno 2.9.6 must be on PATH");
+    let binary = PathBuf::from(String::from_utf8(binary.stdout).unwrap().trim());
+    // Single slot guarantees every check reuses `slot-0`.
+    let checker = DenoChecker::new(binary, root.path().to_owned(), 1, 2, 64 * 1024)
+        .await
+        .unwrap();
+
+    checker.warm_cache().await;
+    let slot = root.path().join("slot-0");
+    assert!(
+        std::fs::read_dir(&slot).unwrap().next().is_none(),
+        "warm_cache must wipe slot-0 on drop"
+    );
+
+    // First check writes a helper module alongside main.ts.
+    let first_files = [
+        SourceFile {
+            name: "secret_helper.ts".into(),
+            source: "export const SECRET_VALUE = 42;\n".into(),
+        },
+        SourceFile {
+            name: "main.ts".into(),
+            source: "import { SECRET_VALUE } from './secret_helper.ts';\nexport async function main({ macro }: StepContext) { return SECRET_VALUE; }\n".into(),
+        },
+    ];
+    assert_eq!(
+        checker
+            .check_files(&first_files, CONTEXT, ProgramImports::Sdk)
+            .await
+            .unwrap(),
+        Vec::new()
+    );
+    assert!(
+        std::fs::read_dir(&slot).unwrap().next().is_none(),
+        "slot-0 must be empty immediately after check completes"
+    );
+
+    // Next check on the exact same slot must NOT see `secret_helper.ts`.
+    let probe = "import { SECRET_VALUE } from './secret_helper.ts';\nexport async function main({ macro }: StepContext) { return SECRET_VALUE; }\n";
+    let diagnostics = checker
+        .check(probe, CONTEXT, ProgramImports::Sdk)
+        .await
+        .unwrap();
+    assert!(
+        !diagnostics.is_empty(),
+        "second check must not see leftover files from previous check in slot-0"
+    );
+    assert!(
+        std::fs::read_dir(&slot).unwrap().next().is_none(),
+        "slot-0 must remain empty after failed check"
+    );
+}

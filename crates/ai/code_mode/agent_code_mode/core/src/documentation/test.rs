@@ -74,7 +74,7 @@ async fn one_bounded_request_expands_only_selected_entities() {
     assert!(result.contains("\n## documents\n"));
     assert!(!result.contains("\n## email\n"));
     assert!(result.contains("email:"));
-    assert!(result.len() <= 48 * 1024);
+    assert!(result.len() <= ROUTED_DOCUMENTATION_BYTES);
     let requests = classifier.requests.lock().unwrap();
     for request in requests.iter() {
         assert_eq!(request.input["userRequest"].as_str().unwrap().len(), 8000);
@@ -321,7 +321,7 @@ async fn routed_turns_bring_each_selected_entitys_guidance_with_its_index() {
     assert!(result.contains("\n## databases\n"));
     assert!(result.contains(entity_guide("databases").unwrap()));
     assert!(!result.contains(entity_guide("crm").unwrap()));
-    assert!(result.len() <= 48 * 1024);
+    assert!(result.len() <= ROUTED_DOCUMENTATION_BYTES);
 }
 
 #[test]
@@ -510,14 +510,20 @@ fn the_attached_skill_leaves_byte_budgets_to_the_entities() {
         })
         .sum();
     let budget = spent + sections;
-    let (routed, names) =
-        routed_sections(ranked.iter().copied(), Guidance::Selected, spent, budget);
+    let (routed, names) = routed_sections(
+        ranked.iter().copied(),
+        Guidance::Selected,
+        spent,
+        budget,
+        budget,
+    );
     assert_eq!(names, ["routines", "tasks", "channels"]);
     assert!(routed[0].ends_with(&format!("\n{skill}\n")));
     let (_, names) = routed_sections(
         ranked.iter().copied(),
         Guidance::Selected,
         spent,
+        budget - 1,
         budget - 1,
     );
     assert_eq!(names, ["routines", "tasks"], "the budget is exact");
@@ -596,4 +602,165 @@ async fn a_follow_up_keeps_the_previous_requests_entities() {
     .render();
 
     assert!(result.contains("\n## calendar\n"));
+}
+
+#[tokio::test]
+async fn select_documentation_expands_symbol_references_within_budget_deterministically() {
+    let classifier: Arc<dyn Cognition> = Arc::new(Classifier {
+        requests: Mutex::new(vec![]),
+        delay: Duration::ZERO,
+        fail: false,
+        relevant: &["tasks", "calendar"],
+    });
+    let first = select_documentation(
+        &user(),
+        RoutingRequest {
+            latest: "summarize my open tasks and upcoming calendar meetings",
+            previous: None,
+        },
+        Some(&classifier),
+        Guidance::Inline,
+        &CancellationToken::new(),
+    )
+    .await
+    .render();
+    let second = select_documentation(
+        &user(),
+        RoutingRequest {
+            latest: "summarize my open tasks and upcoming calendar meetings",
+            previous: None,
+        },
+        Some(&classifier),
+        Guidance::Inline,
+        &CancellationToken::new(),
+    )
+    .await
+    .render();
+
+    assert_eq!(
+        first, second,
+        "routed documentation must be byte-deterministic for prompt caching"
+    );
+    assert!(
+        first.len() <= ROUTED_DOCUMENTATION_BYTES,
+        "routed documentation exceeded budget: {} > {}",
+        first.len(),
+        ROUTED_DOCUMENTATION_BYTES
+    );
+    assert!(first.contains("\n## tasks\n"));
+    assert!(first.contains("\n## calendar\n"));
+    assert!(
+        first.contains(SYMBOL_REFERENCES_HEADER),
+        "expected dynamically expanded symbol references block"
+    );
+    // Round-robin across both Jev-selected entities loads real parameter/option/return
+    // references from GENERATED.symbols for both `tasks` and `calendar`.
+    assert!(
+        first.contains("#### `TaskNamespace.") || first.contains("#### `TaskTemplateNamespace."),
+        "expected tasks namespace method references in expanded docs"
+    );
+    assert!(
+        first.contains("#### `CalendarNamespace."),
+        "expected calendar namespace method references in expanded docs"
+    );
+    // Unselected entity references stay out.
+    assert!(!first.contains("#### `EmailNamespace."));
+}
+
+#[tokio::test]
+async fn large_entities_never_starve_symbol_references_and_include_qualified_types() {
+    let classifier: Arc<dyn Cognition> = Arc::new(Classifier {
+        requests: Mutex::new(vec![]),
+        delay: Duration::ZERO,
+        fail: false,
+        relevant: &["email", "calendar", "channels"],
+    });
+    for guidance in [Guidance::Inline, Guidance::Selected] {
+        let result = select_documentation(
+            &user(),
+            RoutingRequest {
+                latest: "triage my inbox, calendar meetings and channel messages",
+                previous: None,
+            },
+            Some(&classifier),
+            guidance,
+            &CancellationToken::new(),
+        )
+        .await
+        .render();
+
+        assert!(
+            result.len() <= ROUTED_DOCUMENTATION_BYTES,
+            "{guidance:?} exceeded budget: {} > {}",
+            result.len(),
+            ROUTED_DOCUMENTATION_BYTES
+        );
+        let refs_idx = result
+            .find(SYMBOL_REFERENCES_HEADER)
+            .unwrap_or_else(|| panic!("{guidance:?} starved symbol references"));
+        let refs_block = &result[refs_idx..];
+        assert!(
+            refs_block.len() >= MIN_SYMBOL_REFERENCES_BYTES / 2,
+            "{guidance:?} symbol references unexpectedly tiny: {} bytes",
+            refs_block.len()
+        );
+        assert!(
+            refs_block.contains("#### `CalendarNamespace.occurrences`"),
+            "{guidance:?} missing CalendarNamespace.occurrences"
+        );
+        assert!(
+            refs_block.contains("#### `storage.CalendarOccurrence`"),
+            "{guidance:?} missing storage.CalendarOccurrence"
+        );
+        assert!(
+            refs_block.contains("#### `calendar.CalendarAttendee`"),
+            "{guidance:?} missing calendar.CalendarAttendee"
+        );
+    }
+}
+
+#[tokio::test]
+async fn tasks_calendar_workspace_expands_key_data_types_and_namespace_methods() {
+    let classifier: Arc<dyn Cognition> = Arc::new(Classifier {
+        requests: Mutex::new(vec![]),
+        delay: Duration::ZERO,
+        fail: false,
+        relevant: &["tasks", "calendar", "workspace"],
+    });
+    for guidance in [Guidance::Inline, Guidance::Selected] {
+        let result = select_documentation(
+            &user(),
+            RoutingRequest {
+                latest: "daily brief of open tasks, calendar occurrences and recent workspace items",
+                previous: None,
+            },
+            Some(&classifier),
+            guidance,
+            &CancellationToken::new(),
+        )
+        .await
+        .render();
+
+        assert!(
+            result.len() <= ROUTED_DOCUMENTATION_BYTES,
+            "{guidance:?} exceeded budget: {} > {}",
+            result.len(),
+            ROUTED_DOCUMENTATION_BYTES
+        );
+        for symbol in [
+            "TaskSummary",
+            "WorkspaceType",
+            "WorkspaceItem",
+            "WorkspaceEntry",
+            "CalendarNamespace.occurrences",
+            "storage.CalendarOccurrence",
+            "calendar.CalendarAttendee",
+        ] {
+            let heading = format!("#### `{symbol}`");
+            assert!(
+                result.contains(&heading),
+                "{guidance:?} missing expected symbol reference {heading}"
+            );
+        }
+    }
 }

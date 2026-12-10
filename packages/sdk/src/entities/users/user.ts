@@ -23,6 +23,12 @@ export class User extends PropertiedEntity<UserName> implements Mentionable {
   protected readonly propertyEntityType = 'USER';
 
   protected async fetch(): Promise<UserName> {
+    // The auth-service name endpoint parses `macro|` ids only and rejects a
+    // request whose ids all drop out (such as `bot|...` senders).
+    if (!this.id.startsWith('macro|')) {
+      return nonMacroUserName(this.id);
+    }
+
     const { names } = unwrap(
       await this.client.auth.getUserNamesWithEmail({
         body: { user_ids: [this.id] },
@@ -45,16 +51,29 @@ export class User extends PropertiedEntity<UserName> implements Mentionable {
 
   /**
    * Handles for users by id, seeded with their names and agent flags from one
-   * auth-service request, in the order given. An id the auth service does not
-   * name gets a plain handle that loads on first access.
+   * auth-service request, in the order given. Non-`macro|` ids (such as
+   * `bot|...`) are seeded directly without an auth-service request; a `macro|`
+   * id the auth service does not name gets a plain handle that loads on first
+   * access.
    */
   static async named(client: MacroClient, ids: string[]): Promise<User[]> {
     if (ids.length === 0) return [];
-    const { names } = unwrap(
-      await client.auth.getUserNamesWithEmail({ body: { user_ids: ids } }),
-    );
-    const byId = new Map(names.map((name: UserName) => [name.id, name]));
+
+    const macroIds = ids.filter((id) => id.startsWith('macro|'));
+    const byId = new Map<string, UserName>();
+    if (macroIds.length > 0) {
+      const { names } = unwrap(
+        await client.auth.getUserNamesWithEmail({
+          body: { user_ids: macroIds },
+        }),
+      );
+      for (const name of names) byId.set(name.id, name);
+    }
+
     return ids.map((id) => {
+      if (!id.startsWith('macro|')) {
+        return new User(client, id, nonMacroUserName(id));
+      }
       const name = byId.get(id);
       return name ? new User(client, id, name) : new User(client, id);
     });
@@ -185,6 +204,15 @@ export class User extends PropertiedEntity<UserName> implements Mentionable {
       mention: { entity_type: 'user', entity_id: this.id },
     };
   }
+}
+
+function nonMacroUserName(id: string): UserName {
+  return {
+    id,
+    first_name: null,
+    last_name: null,
+    is_agent: id.startsWith('bot|'),
+  };
 }
 
 function utcDate(value: Date | string): string {

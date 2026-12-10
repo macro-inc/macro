@@ -21,6 +21,43 @@ fn sdk_members_lists_a_namespaces_public_members() {
 }
 
 #[test]
+fn sdk_members_extracts_object_literal_and_generic_type_aliases() {
+    let occurrence = sdk_members("CalendarOccurrence").unwrap();
+    assert!(
+        occurrence.contains(&"eventId")
+            && occurrence.contains(&"occurrenceKey")
+            && occurrence.contains(&"time"),
+        "{occurrence:?}"
+    );
+
+    let attendee = sdk_members("CalendarAttendee").unwrap();
+    assert!(
+        attendee.contains(&"email")
+            && attendee.contains(&"displayName")
+            && attendee.contains(&"responseStatus"),
+        "{attendee:?}"
+    );
+
+    let workspace_entry = sdk_members("WorkspaceEntry").unwrap();
+    assert_eq!(
+        workspace_entry,
+        vec!["type", "id", "entity", "snapshot", "tags"]
+    );
+
+    // Single-line object-literal type alias extracts its own properties without
+    // bleeding into following declarations in the same `.d.ts` file.
+    let workspace_tag = sdk_members("WorkspaceTag").unwrap();
+    assert_eq!(workspace_tag, vec!["label", "scope"]);
+
+    // An SDK class keeps priority over a generated DTO type alias of the same name.
+    let calendar_event = sdk_members("CalendarEvent").unwrap();
+    assert!(calendar_event.contains(&"update"), "{calendar_event:?}");
+
+    // String-literal unions are not object types.
+    assert_eq!(sdk_members("SearchType"), None);
+}
+
+#[test]
 fn sdk_string_literals_lists_a_string_union_aliases_values() {
     // The SDK's own `SearchType`, not the generated harness type of that name.
     assert_eq!(

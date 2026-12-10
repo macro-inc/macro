@@ -25,13 +25,14 @@ its `ReadCodeDocs` reference. Generation fails on a missing routing sentence.
 ```
                          ┌─ owner without `auto-skills` ──────────────────────────┐
 code-mode agent turn ────┤  prompt = cross-cutting rules + inline_guides()        │
-                         │  turn   = select_documentation(Inline): ≤4 indexes      │
+                         │  turn   = select_documentation(Inline): ≤4 indexes +   │
+                         │           expanded symbol references (64 KiB budget)   │
                          └─ owner with `auto-skills` ─────────────────────────────┤
                             prompt = cross-cutting rules (routed_prompt)          │
                             turn   = select_documentation(Selected):              │
                                      Jev over every entity's @routing sentence,   │
                                      parallel calls of 32, 1 s, ≥0.5, top 4 →     │
-                                     index + @agent guide per entity              │
+                                     index + @agent guide + expanded symbol refs  │
 direct-tool hosts (chat, channel bot): prompt + inline guides that do not need the SDK
 database-only host: base prompt + the databases guide
 public MCP: shared rules + databases, CRM and document-content guides;

@@ -84,7 +84,8 @@ export type WorkspaceListOptions = WorkspaceFilters & {
 /** Resume a page with its opaque cursor and the same options. */
 export type WorkspacePageOptions = WorkspaceListOptions & { cursor?: string };
 
-type Entry<
+/** Common fields carried by every {@link WorkspaceItem} branch. */
+export type WorkspaceEntry<
   Tag extends SoupApiItem['tag'],
   Type extends WorkspaceType,
   Entity,
@@ -99,16 +100,20 @@ type Entry<
   tags: WorkspaceTag[];
 };
 
-/** Discriminated listing result. Read snapshot data without additional API calls. */
+/**
+ * Discriminated listing result. Every item has `{ type, id, entity, snapshot, tags }`
+ * (see {@link WorkspaceEntry}) plus branch fields (e.g. `name`, `subject`, `title`);
+ * read snapshot data without additional API calls.
+ */
 export type WorkspaceItem =
-  | (Entry<'document', 'document', Document> & {
+  | (WorkspaceEntry<'document', 'document', Document> & {
       name: string;
       fileType?: string | null;
       subType?: string | null;
     })
-  | (Entry<'chat', 'ai_chat', Chat> & { name: string })
-  | (Entry<'project', 'project', Project> & { name: string })
-  | (Entry<'emailThread', 'email', EmailThread> &
+  | (WorkspaceEntry<'chat', 'ai_chat', Chat> & { name: string })
+  | (WorkspaceEntry<'project', 'project', Project> & { name: string })
+  | (WorkspaceEntry<'emailThread', 'email', EmailThread> &
       Pick<
         Extract<SoupApiItem, { tag: 'emailThread' }>['data'],
         | 'snippet'
@@ -118,10 +123,12 @@ export type WorkspaceItem =
         | 'isRead'
         | 'isDraft'
       > & { subject?: string | null })
-  | (Entry<'channel', 'channel', Channel> & { name?: string | null })
-  | (Entry<'channelThread', 'channel_thread', Thread> & { channelId: string })
-  | (Entry<'call', 'call', CallRecord> & { createdBy: string })
-  | (Entry<'calendarEvent', 'calendar_event', CalendarEvent> &
+  | (WorkspaceEntry<'channel', 'channel', Channel> & { name?: string | null })
+  | (WorkspaceEntry<'channelThread', 'channel_thread', Thread> & {
+      channelId: string;
+    })
+  | (WorkspaceEntry<'call', 'call', CallRecord> & { createdBy: string })
+  | (WorkspaceEntry<'calendarEvent', 'calendar_event', CalendarEvent> &
       Pick<
         Extract<SoupApiItem, { tag: 'calendarEvent' }>['data'],
         | 'title'
@@ -131,12 +138,12 @@ export type WorkspaceItem =
         | 'conferenceProvider'
         | 'time'
       >)
-  | (Entry<'agentSession', 'agent_session', AgentSession> &
+  | (WorkspaceEntry<'agentSession', 'agent_session', AgentSession> &
       Pick<
         Extract<SoupApiItem, { tag: 'agentSession' }>['data'],
         'name' | 'archivedAt' | 'pullRequestUrl' | 'repoUrl'
       >)
-  | (Entry<'foreignEntity', 'foreign_entity', ForeignEntity> &
+  | (WorkspaceEntry<'foreignEntity', 'foreign_entity', ForeignEntity> &
       Pick<
         Extract<SoupApiItem, { tag: 'foreignEntity' }>['data'],
         'foreignEntityId' | 'foreignEntitySource' | 'metadata'

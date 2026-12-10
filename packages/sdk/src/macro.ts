@@ -980,6 +980,7 @@ export {
   type WhatsAppCommunity,
 } from './entities/whatsapp/chat';
 export type {
+  WorkspaceEntry,
   WorkspaceFilters,
   WorkspaceItem,
   WorkspaceListOptions,

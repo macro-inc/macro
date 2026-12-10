@@ -43,7 +43,53 @@ pub struct DenoChecker {
     /// Checks running or waiting for a slot; one more is refused as busy.
     admitted: Arc<Semaphore>,
     slots: Arc<Semaphore>,
+    /// Fixed per-slot check directories (`slot-0`, `slot-1`, ...) reused across
+    /// checks so Deno's `DENO_DIR` type-check cache stays hot across the SDK's
+    /// `.d.ts` files instead of busting on a random tempdir per call. Every
+    /// slot is wiped clean before and after each check so zero user source ever
+    /// persists across runs.
+    slot_dirs: Arc<std::sync::Mutex<Vec<PathBuf>>>,
     max_source_bytes: usize,
+}
+
+/// Exclusive lease on one fixed slot directory; wipes all files on drop and
+/// returns the slot to the pool.
+struct SlotDirGuard {
+    path: PathBuf,
+    pool: Arc<std::sync::Mutex<Vec<PathBuf>>>,
+}
+
+impl SlotDirGuard {
+    fn path(&self) -> &std::path::Path {
+        &self.path
+    }
+}
+
+impl Drop for SlotDirGuard {
+    fn drop(&mut self) {
+        let path = std::mem::take(&mut self.path);
+        if !path.as_os_str().is_empty() {
+            let _ = clean_slot_dir(&path);
+            let mut pool = self
+                .pool
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            pool.push(path);
+        }
+    }
+}
+
+fn clean_slot_dir(dir: &std::path::Path) -> std::io::Result<()> {
+    for entry in std::fs::read_dir(dir)? {
+        let entry = entry?;
+        let path = entry.path();
+        if entry.file_type()?.is_dir() {
+            std::fs::remove_dir_all(&path)?;
+        } else {
+            std::fs::remove_file(&path)?;
+        }
+    }
+    Ok(())
 }
 
 #[derive(Deserialize)]
@@ -104,6 +150,14 @@ impl DenoChecker {
             tokio::fs::write(file, text).await?;
         }
         tokio::fs::create_dir_all(root.join("cache")).await?;
+        let slot_count = concurrency.max(1);
+        let mut slot_dirs = Vec::with_capacity(slot_count);
+        for index in 0..slot_count {
+            let dir = root.join(format!("slot-{index}"));
+            tokio::fs::create_dir_all(&dir).await?;
+            clean_slot_dir(&dir)?;
+            slot_dirs.push(dir);
+        }
         let config = root.join("check.json");
         tokio::fs::write(&config, CONFIG).await?;
         Ok(Self {
@@ -112,23 +166,42 @@ impl DenoChecker {
             types,
             config,
             fingerprint: sdk.fingerprint,
-            admitted: Arc::new(Semaphore::new(concurrency.max(1) + max_queued)),
-            slots: Arc::new(Semaphore::new(concurrency.max(1))),
+            admitted: Arc::new(Semaphore::new(slot_count + max_queued)),
+            slots: Arc::new(Semaphore::new(slot_count)),
+            slot_dirs: Arc::new(std::sync::Mutex::new(slot_dirs)),
             max_source_bytes,
         })
     }
 
+    /// Pre-warm Deno's `DENO_DIR` type-check cache against the SDK declarations
+    /// so the very first `ExecuteCode` call hits the warm cache.
+    pub async fn warm_cache(&self) {
+        let warmup = [SourceFile {
+            name: "main.ts".to_owned(),
+            source: "import { Macro } from '@macro-inc/sdk';\nexport async function main({ macro }: { macro: Macro }) { return { data: Boolean(macro) }; }\n".to_owned(),
+        }];
+        match self.check_files(&warmup, "", ProgramImports::Sdk).await {
+            Ok(diagnostics) if diagnostics.is_empty() => {}
+            Ok(diagnostics) => {
+                tracing::warn!(
+                    diagnostics = diagnostics.len(),
+                    "Deno type-checker cache warmup produced diagnostics"
+                );
+            }
+            Err(error) => {
+                tracing::warn!(?error, "Deno type-checker cache warmup failed");
+            }
+        }
+    }
+
     async fn run(
         &self,
+        check: &std::path::Path,
         files: &[SourceFile],
         declarations: &str,
         imports: ProgramImports,
     ) -> Result<Vec<Diagnostic>, CheckError> {
-        let directory = tempfile::Builder::new()
-            .prefix("check-")
-            .tempdir_in(&self.root)
-            .map_err(internal)?;
-        let check = directory.path();
+        clean_slot_dir(check).map_err(internal)?;
         for file in files {
             tokio::fs::write(check.join(&file.name), &file.source)
                 .await
@@ -213,6 +286,7 @@ impl ProgramChecker for DenoChecker {
             source_bytes = files.iter().map(|file| file.source.len()).sum::<usize>() as i64,
             imports = ?imports,
             waited_ms = tracing::field::Empty,
+            check_ms = tracing::field::Empty,
             diagnostics = tracing::field::Empty,
             outcome = tracing::field::Empty,
         ),
@@ -256,7 +330,23 @@ impl ProgramChecker for DenoChecker {
                 .await
                 .map_err(|_| CheckError::Internal)?;
             span.record("waited_ms", queued.elapsed().as_millis() as i64);
-            self.run(files, declarations, imports).await
+            let slot_path = self
+                .slot_dirs
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .pop()
+                .ok_or(CheckError::Internal)?;
+            // Declared after `_slot` so `guard` drops first, wiping the slot
+            // and returning it to `slot_dirs` before the semaphore permit is
+            // released to the next waiter.
+            let guard = SlotDirGuard {
+                path: slot_path,
+                pool: Arc::clone(&self.slot_dirs),
+            };
+            let check_started = tokio::time::Instant::now();
+            let result = self.run(guard.path(), files, declarations, imports).await;
+            span.record("check_ms", check_started.elapsed().as_millis() as i64);
+            result
         })
         .await;
         let checked = match checked {

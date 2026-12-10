@@ -816,8 +816,9 @@ pub async fn run() -> anyhow::Result<()> {
             .map_err(|error| anyhow::anyhow!("invalid Deno runtime: {error}"))?;
             let runner: Arc<dyn code_execution_core::CodeRunner> = Arc::new(runner);
             // One checker for every executor: each attended program is
-            // type-checked before it runs.
-            let checker: Arc<dyn code_execution_core::ProgramChecker> = Arc::new(
+            // type-checked before it runs. Warm Deno's check cache in the
+            // background so the first ExecuteCode call hits the hot SDK graph.
+            let deno_checker = Arc::new(
                 code_execution_outbound::deno::check::DenoChecker::new(
                     binary.into(),
                     code_scratch.path().join("checks"),
@@ -828,6 +829,13 @@ pub async fn run() -> anyhow::Result<()> {
                 .await
                 .map_err(|error| anyhow::anyhow!("invalid Deno type checker: {error}"))?,
             );
+            {
+                let warmer = Arc::clone(&deno_checker);
+                tokio::spawn(async move {
+                    warmer.warm_cache().await;
+                });
+            }
+            let checker: Arc<dyn code_execution_core::ProgramChecker> = deno_checker;
             // Public MCP runs get their own admission budget so external
             // clients cannot exhaust the slots agent sessions rely on.
             let public = code_execution_core::ExecutionService::new(
@@ -884,8 +892,14 @@ pub async fn run() -> anyhow::Result<()> {
         })
         .transpose()?;
     // Code runs reach the SDK hosts through the host's forwarder where the
-    // egress flag is on for the user they act as.
-    let code_egress = code_mode::EgressRollout::new(feature_flags.clone());
+    // egress flag is on for the user they act as. In Local dev, skip PostHog
+    // lookups so ExecuteCode never stalls on unavailable local flags.
+    let code_egress =
+        code_mode::EgressRollout::new(if matches!(config.environment, Environment::Local) {
+            None
+        } else {
+            feature_flags.clone()
+        });
     // Routine code steps run as their owner on the routines' executor.
     // Owners' zones from their primary calendars: routine code steps' run
     // time and the 9:00 a whole-day task date fires at.

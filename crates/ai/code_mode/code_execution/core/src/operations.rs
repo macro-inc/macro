@@ -85,9 +85,9 @@ pub fn sdk_declaration_files(directory: &str) -> Vec<(&'static str, &'static str
         .collect()
 }
 
-/// The public members of the SDK class or interface `name`, its own in
-/// declaration order and then those it inherits, or `None` when the SDK
-/// declares no class or interface by that name.
+/// The public members of the SDK class, interface or object-literal type alias
+/// `name`, its own in declaration order and then those it inherits, or `None`
+/// when the SDK declares none by that name.
 pub fn sdk_members(name: &str) -> Option<Vec<&'static str>> {
     let mut members = Vec::new();
     let mut next = Some(name.to_owned());
@@ -241,19 +241,35 @@ fn string_union(union: &'static str) -> Option<Vec<&'static str>> {
 }
 
 /// The members `name`'s own declaration lists, and the class or interface
-/// it extends, if any.
+/// it extends, if any. Checks `declare class` / `interface` first (so an SDK
+/// entity class such as `CalendarEvent` wins over a generated DTO type alias of
+/// the same name), then object-literal type aliases (`type Name = {` and
+/// `type Name<...> = {`), preferring `src/` over `generated/`.
 fn declared_members(name: &str) -> Option<(Vec<&'static str>, Option<String>)> {
-    let headers = [
+    let class_headers = [
         format!("declare class {name} "),
         format!("declare class {name}<"),
         format!("interface {name} "),
         format!("interface {name}<"),
     ];
-    SDK.files.values().find_map(|text| {
+    let src_files = || {
+        SDK.files
+            .iter()
+            .filter(|(path, _)| path.starts_with("src/"))
+            .map(|(_, text)| text.as_str())
+    };
+    let generated_files = || {
+        SDK.files
+            .iter()
+            .filter(|(path, _)| !path.starts_with("src/"))
+            .map(|(_, text)| text.as_str())
+    };
+
+    let find_class_or_interface = |text: &'static str| {
         let mut lines = text.lines();
         let header = lines.find(|line| {
             let line = line.trim_start_matches("export ");
-            headers
+            class_headers
                 .iter()
                 .any(|header| line.starts_with(header.as_str()))
         })?;
@@ -263,33 +279,140 @@ fn declared_members(name: &str) -> Option<(Vec<&'static str>, Option<String>)> {
                 .unwrap_or(rest.len());
             (end > 0).then(|| rest[..end].to_owned())
         });
-        let mut members: Vec<&'static str> = Vec::new();
-        for line in lines.take_while(|line| !line.starts_with('}')) {
-            let Some(member) = line.strip_prefix("    ") else {
+        Some((extract_block_members(lines), base))
+    };
+
+    if let Some(found) = src_files()
+        .chain(generated_files())
+        .find_map(find_class_or_interface)
+    {
+        return Some(found);
+    }
+
+    let find_object_type_alias = |text: &'static str| {
+        let mut lines = text.lines();
+        while let Some(line) = lines.next() {
+            let trimmed = line.trim_start_matches("export ");
+            let Some(rest) = trimmed
+                .strip_prefix("type ")
+                .and_then(|rest| rest.strip_prefix(name))
+            else {
                 continue;
             };
-            if member.starts_with(' ')
-                || ["private ", "protected ", "constructor("]
-                    .iter()
-                    .any(|hidden| member.starts_with(hidden))
-            {
+            if rest.trim_end() == " = {" {
+                let members = extract_block_members(lines);
+                return (!members.is_empty()).then_some((members, None));
+            }
+            if let Some(inline) = rest.strip_prefix(" = { ") {
+                if let Some(body) = inline.strip_suffix("};") {
+                    let members = extract_inline_members(body);
+                    return (!members.is_empty()).then_some((members, None));
+                }
                 continue;
             }
-            let member = ["static ", "readonly ", "get ", "set ", "async "]
-                .iter()
-                .fold(member, |member, modifier| {
-                    member.strip_prefix(modifier).unwrap_or(member)
-                });
-            let end = member
-                .find(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '$'))
-                .unwrap_or(member.len());
-            let identifier = &member[..end];
-            if !identifier.is_empty() && !members.contains(&identifier) {
-                members.push(identifier);
+            if rest.starts_with('<') {
+                if rest.trim_end().ends_with("= {") {
+                    let members = extract_block_members(lines);
+                    return (!members.is_empty()).then_some((members, None));
+                }
+                if !rest.contains(';') {
+                    let mut opens_object = false;
+                    for cont in lines.by_ref() {
+                        let cont_trimmed = cont.trim_end();
+                        if cont_trimmed.ends_with("= {") {
+                            opens_object = true;
+                            break;
+                        }
+                        if cont_trimmed.contains(';') {
+                            break;
+                        }
+                    }
+                    if opens_object {
+                        let members = extract_block_members(lines);
+                        return (!members.is_empty()).then_some((members, None));
+                    }
+                }
             }
         }
-        Some((members, base))
-    })
+        None
+    };
+
+    src_files()
+        .chain(generated_files())
+        .find_map(find_object_type_alias)
+}
+
+/// Extract property names from a single-line object type body like
+/// `label: string; scope: 'personal' | 'team';`.
+fn extract_inline_members(body: &str) -> Vec<&str> {
+    let mut members = Vec::new();
+    let mut depth = 0usize;
+    let mut segment_start = 0usize;
+    for (idx, ch) in body.char_indices() {
+        match ch {
+            '{' | '(' | '[' | '<' => depth += 1,
+            '}' | ')' | ']' | '>' => depth = depth.saturating_sub(1),
+            ';' if depth == 0 => {
+                if let Some(ident) = inline_property_name(&body[segment_start..idx])
+                    && !members.contains(&ident)
+                {
+                    members.push(ident);
+                }
+                segment_start = idx + 1;
+            }
+            _ => {}
+        }
+    }
+    if segment_start < body.len()
+        && let Some(ident) = inline_property_name(&body[segment_start..])
+        && !members.contains(&ident)
+    {
+        members.push(ident);
+    }
+    members
+}
+
+fn inline_property_name(segment: &str) -> Option<&str> {
+    let trimmed = segment.trim();
+    let trimmed = trimmed.strip_prefix("readonly ").unwrap_or(trimmed);
+    let end = trimmed
+        .find(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '$'))
+        .unwrap_or(trimmed.len());
+    let ident = &trimmed[..end];
+    let after = trimmed[end..].trim_start();
+    (!ident.is_empty() && (after.starts_with(':') || after.starts_with("?:"))).then_some(ident)
+}
+
+/// Extract top-level (4-space indented) public property and method names from
+/// a `.d.ts` class, interface or object-literal type body, skipping nested
+/// blocks and closing at column-0 `}`.
+fn extract_block_members<'a>(lines: impl Iterator<Item = &'a str>) -> Vec<&'a str> {
+    let mut members: Vec<&'a str> = Vec::new();
+    for line in lines.take_while(|line| !line.starts_with('}')) {
+        let Some(member) = line.strip_prefix("    ") else {
+            continue;
+        };
+        if member.starts_with(' ')
+            || ["private ", "protected ", "constructor("]
+                .iter()
+                .any(|hidden| member.starts_with(hidden))
+        {
+            continue;
+        }
+        let member = ["static ", "readonly ", "get ", "set ", "async "]
+            .iter()
+            .fold(member, |member, modifier| {
+                member.strip_prefix(modifier).unwrap_or(member)
+            });
+        let end = member
+            .find(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '$'))
+            .unwrap_or(member.len());
+        let identifier = &member[..end];
+        if !identifier.is_empty() && !members.contains(&identifier) {
+            members.push(identifier);
+        }
+    }
+    members
 }
 
 #[cfg(test)]

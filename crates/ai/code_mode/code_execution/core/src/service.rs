@@ -499,21 +499,52 @@ const MAX_HINTED_MEMBERS: usize = 80;
 
 /// For a use of a member an SDK type doesn't have (TS2339; one the checker
 /// can suggest a near name for is TS2551 instead), the members it has.
+/// Matches bare `'TypeName'.`, generic `'TypeName<...>'.`, and intersections
+/// `'TypeName<...> & ...'.` / `'TypeName & ...'.`.
 fn missing_member_hint(message: &str) -> Option<String> {
     use nom::Parser as _;
     use nom::bytes::complete::{tag, take_until, take_while1};
     let (rest, _) = take_until::<_, _, ()>("TS2339 [ERROR]: Property '")
         .parse(message)
         .ok()?;
-    let (_, (_, _, _, type_name, _)) = (
+    let (after_name, (_, _, _, type_name)) = (
         tag::<_, _, ()>("TS2339 [ERROR]: Property '"),
         take_until("'"),
         tag("' does not exist on type '"),
         take_while1(|c: char| c.is_ascii_alphanumeric() || c == '_'),
-        tag("'."),
     )
         .parse(rest)
         .ok()?;
+    let line = after_name.lines().next()?;
+    let after_generic = if line.starts_with('<') {
+        let mut depth = 0usize;
+        let mut prev = '\0';
+        let mut end = None;
+        for (idx, ch) in line.char_indices() {
+            match ch {
+                '<' => depth += 1,
+                '>' if prev != '=' => {
+                    depth = depth.saturating_sub(1);
+                    if depth == 0 {
+                        end = Some(idx + ch.len_utf8());
+                        break;
+                    }
+                }
+                _ => {}
+            }
+            prev = ch;
+        }
+        &line[end?..]
+    } else {
+        line
+    };
+    let valid_tail = after_generic.starts_with("'.")
+        || (after_generic.starts_with(" & ")
+            && after_generic.ends_with("'.")
+            && !after_generic.contains(" | "));
+    if !valid_tail {
+        return None;
+    }
     let members = sdk_members(type_name)?;
     if members.is_empty() || members.len() > MAX_HINTED_MEMBERS {
         return None;

@@ -358,20 +358,347 @@ impl SelectedDocumentation {
 }
 
 /// Budget for the SDK documentation in a routed prompt.
-const ROUTED_DOCUMENTATION_BYTES: usize = 48 * 1024;
+const ROUTED_DOCUMENTATION_BYTES: usize = 64 * 1024;
 
-/// The sections of the first four of `ranked` that fit `budget` with
+/// Minimum byte budget reserved for dynamically expanded symbol references so
+/// large entity indexes/guides (e.g. email + calendar + channels) never starve
+/// symbol references to zero.
+const MIN_SYMBOL_REFERENCES_BYTES: usize = 16 * 1024;
+
+/// Header introducing dynamically expanded symbol references from
+/// [`GENERATED.symbols`] for Jev-selected entities.
+const SYMBOL_REFERENCES_HEADER: &str =
+    "\n### Symbol References (already loaded — do not re-read with ReadCodeDocs)\n";
+
+/// Method name prefixes representing write, mutation, or admin/recovery actions
+/// that should sort behind read/query methods when expanding namespace docs.
+const WRITE_OR_ADMIN_PREFIXES: [&str; 16] = [
+    "create", "update", "edit", "send", "post", "add", "delete", "block", "unblock", "remove",
+    "recover", "transfer", "set", "upsert", "cancel", "archive",
+];
+
+/// Whether a [`GENERATED.symbols`] reference documents a data/union/interface
+/// type (whose shape is not in the entity index), as opposed to a class or
+/// method.
+fn is_data_type_reference(reference: &str) -> bool {
+    reference.starts_with("# Type Alias:") || reference.starts_with("# Interface:")
+}
+
+/// Extract TypeScript type/symbol identifiers from `text` in deterministic
+/// order of first appearance, including both unqualified `PascalCase` names
+/// (`TaskSummary`, `WorkspaceItem`, `WorkspaceEntry`) and namespace-qualified
+/// `ns.PascalCase` names (`storage.CalendarOccurrence`, `calendar.CalendarAttendee`).
+fn ts_type_symbols(text: &str) -> Vec<&str> {
+    let mut out = Vec::new();
+    let bytes = text.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        let is_ident_start = |b: u8| b.is_ascii_alphabetic() || b == b'_';
+        let is_ident_char = |b: u8| b.is_ascii_alphanumeric() || b == b'_';
+        if !is_ident_start(bytes[i]) {
+            i += 1;
+            continue;
+        }
+        let start = i;
+        while i < bytes.len() && is_ident_char(bytes[i]) {
+            i += 1;
+        }
+        let first = &text[start..i];
+        // Consume a single `.Member` qualifier when followed by an identifier.
+        if i + 1 < bytes.len() && bytes[i] == b'.' && is_ident_start(bytes[i + 1]) {
+            let dot = i;
+            i += 1;
+            while i < bytes.len() && is_ident_char(bytes[i]) {
+                i += 1;
+            }
+            let second = &text[dot + 1..i];
+            if first == "macro" {
+                continue;
+            }
+            let first_lower_second_upper = first.as_bytes()[0].is_ascii_lowercase()
+                && second.as_bytes()[0].is_ascii_uppercase();
+            let first_upper = first.as_bytes()[0].is_ascii_uppercase();
+            if first_lower_second_upper || first_upper {
+                out.push(&text[start..i]);
+            }
+        } else if first.as_bytes()[0].is_ascii_uppercase() {
+            out.push(first);
+        }
+    }
+    out
+}
+
+/// Sort priority for a namespace method line: read/query methods taking
+/// `options`/`opts` come first (their inline option fields aren't expanded in
+/// the 1-line index), followed by other read/query methods, ahead of write or
+/// admin/recovery methods.
+fn namespace_method_priority(symbol: &str, line: &str) -> (u8, u8) {
+    let method = symbol.split_once('.').map_or(symbol, |(_, method)| method);
+    let signature = line.split('—').next().unwrap_or(line);
+    let has_options = signature.contains("(options") || signature.contains("(opts");
+    let is_write_or_admin = WRITE_OR_ADMIN_PREFIXES
+        .iter()
+        .any(|prefix| method.starts_with(prefix));
+    (u8::from(is_write_or_admin), u8::from(!has_options))
+}
+
+/// Extract tiered candidate symbol names from one entity's generated `index`
+/// (100% driven by TypeDoc output, zero hardcoded entity names):
+/// - `data_types`: compact `# Type Alias:` / `# Interface:` types from
+///   namespace method signatures, primary-class `Fields:` lines, `Types:` lines
+///   (interleaved), then remaining `Fields:` lines
+/// - `namespace_methods`: entry-point methods on `### FooNamespace (\`macro.foo\`)`,
+///   prioritizing read/query methods (especially options-taking ones)
+/// - `other_symbols`: remaining classes & methods declared in the index
+fn index_symbol_tiers(index: &str) -> (Vec<&str>, Vec<&str>, Vec<&str>) {
+    let sections: Vec<&str> = index.split("\n### ").skip(1).collect();
+
+    // Classes referenced directly in `macro.*` namespace method signatures are
+    // the entity's primary classes (e.g. `CalendarEvent` for `calendar`).
+    let mut primary_classes: std::collections::HashSet<&str> = std::collections::HashSet::new();
+    for section in &sections {
+        let mut lines = section.lines();
+        let Some(header) = lines.next() else {
+            continue;
+        };
+        if !header.contains("(`macro.") {
+            continue;
+        }
+        for line in lines {
+            if line.starts_with("- `") {
+                let signature = line.split('—').next().unwrap_or(line);
+                for sym in ts_type_symbols(signature) {
+                    primary_classes.insert(sym);
+                }
+            }
+        }
+    }
+
+    let mut ns_types = Vec::new();
+    let mut primary_field_types = Vec::new();
+    let mut decl_types = Vec::new();
+    let mut other_field_types = Vec::new();
+    let mut ns_methods: Vec<((u8, u8), usize, &str)> = Vec::new();
+    let mut other_symbols = Vec::new();
+
+    for section in &sections {
+        let mut lines = section.lines();
+        let Some(header) = lines.next() else {
+            continue;
+        };
+        let is_namespace = header.contains("(`macro.");
+        let class_name = header.split(' ').next().unwrap_or(header).trim();
+        let is_primary = primary_classes.contains(class_name);
+        if !class_name.is_empty() && !is_namespace {
+            other_symbols.push(class_name);
+        }
+        for line in lines {
+            if let Some(symbol) = line
+                .strip_prefix("- `")
+                .and_then(|rest| rest.split('`').next())
+            {
+                if is_namespace {
+                    let priority = namespace_method_priority(symbol, line);
+                    ns_methods.push((priority, ns_methods.len(), symbol));
+                    let signature = line.split('—').next().unwrap_or(line);
+                    for sym in ts_type_symbols(signature) {
+                        if sym != symbol
+                            && GENERATED
+                                .symbols
+                                .get(sym)
+                                .is_some_and(|reference| is_data_type_reference(reference))
+                        {
+                            ns_types.push(sym);
+                        }
+                    }
+                } else {
+                    other_symbols.push(symbol);
+                }
+            } else if let Some(types_rest) = line.strip_prefix("Types:") {
+                for sym in ts_type_symbols(types_rest) {
+                    if GENERATED
+                        .symbols
+                        .get(sym)
+                        .is_some_and(|reference| is_data_type_reference(reference))
+                    {
+                        decl_types.push(sym);
+                    }
+                }
+            } else if let Some(fields_rest) = line.strip_prefix("Fields:") {
+                let target = if is_primary {
+                    &mut primary_field_types
+                } else {
+                    &mut other_field_types
+                };
+                for sym in ts_type_symbols(fields_rest) {
+                    if GENERATED
+                        .symbols
+                        .get(sym)
+                        .is_some_and(|reference| is_data_type_reference(reference))
+                    {
+                        target.push(sym);
+                    }
+                }
+            }
+        }
+    }
+
+    ns_methods.sort_by_key(|&(priority, order, _)| (priority, order));
+    let namespace_methods = ns_methods.into_iter().map(|(_, _, sym)| sym).collect();
+
+    let mut seen_types: std::collections::HashSet<&str> = std::collections::HashSet::new();
+    let mut data_types = Vec::new();
+    for sym in round_robin(&[ns_types, primary_field_types, decl_types])
+        .into_iter()
+        .chain(other_field_types)
+    {
+        if seen_types.insert(sym) {
+            data_types.push(sym);
+        }
+    }
+
+    (data_types, namespace_methods, other_symbols)
+}
+
+/// Interleave per-entity candidate lists round-robin so every Jev-selected
+/// entity gets fair share of the remaining documentation budget.
+fn round_robin<'a>(per_entity: &[Vec<&'a str>]) -> Vec<&'a str> {
+    let max_len = per_entity.iter().map(Vec::len).max().unwrap_or(0);
+    let mut out = Vec::new();
+    for idx in 0..max_len {
+        for list in per_entity {
+            if let Some(symbol) = list.get(idx) {
+                out.push(*symbol);
+            }
+        }
+    }
+    out
+}
+
+/// Fill up to `budget` bytes with real symbol reference docs from
+/// [`GENERATED.symbols`] for `selected` entities, returning the header and one
+/// entry per symbol so multi-turn `SessionDocs` deduplicates per symbol:
+/// 1. Compact data/union/interface types from `Namespace` signatures, primary
+///    `Fields:` lines, and `Types:` declarations (capped at 45% of `budget` so
+///    entry-point method docs are never starved)
+/// 2. Prioritized namespace entry-point methods (`macro.<entity>.*`, read/query
+///    options-taking methods first; capped at 80% of `budget`)
+/// 3. Parameter/option/return data types newly discovered inside Pass 2 method
+///    references (including qualified `storage.*`/`calendar.*`/`email.*` types)
+///    plus any remaining Pass 1 data types
+/// 4. Remaining namespace methods, classes, and method references
+fn routed_symbol_references(selected: &[&SdkDocumentation], budget: usize) -> Vec<String> {
+    if selected.is_empty() || budget <= SYMBOL_REFERENCES_HEADER.len() {
+        return Vec::new();
+    }
+
+    let mut per_entity_types = Vec::with_capacity(selected.len());
+    let mut per_entity_ns = Vec::with_capacity(selected.len());
+    let mut per_entity_other = Vec::with_capacity(selected.len());
+    for doc in selected {
+        let Some(index) = doc.index.as_deref() else {
+            continue;
+        };
+        let (types, ns, other) = index_symbol_tiers(index);
+        per_entity_types.push(types);
+        per_entity_ns.push(ns);
+        per_entity_other.push(other);
+    }
+
+    let mut seen: std::collections::HashSet<&str> = std::collections::HashSet::new();
+    let mut blocks = vec![String::from(SYMBOL_REFERENCES_HEADER)];
+    let mut used_bytes = SYMBOL_REFERENCES_HEADER.len();
+    let mut referenced_from_ns: Vec<Vec<&str>> = vec![Vec::new(); per_entity_ns.len()];
+
+    let mut try_append = |symbol: &'static str, reference: &'static str, cap: usize| -> bool {
+        if seen.contains(symbol) {
+            return false;
+        }
+        let block = format!("\n#### `{symbol}`\n{reference}\n");
+        if used_bytes.saturating_add(block.len()) > cap {
+            return false;
+        }
+        seen.insert(symbol);
+        used_bytes += block.len();
+        blocks.push(block);
+        true
+    };
+
+    // Pass 1: Compact data/union/interface types round-robin (up to 45% of budget).
+    let pass1_cap = (budget / 20 * 9).max(SYMBOL_REFERENCES_HEADER.len());
+    for symbol in round_robin(&per_entity_types) {
+        if let Some((key, reference)) = GENERATED.symbols.get_key_value(symbol) {
+            try_append(key.as_str(), reference.as_str(), pass1_cap);
+        }
+    }
+
+    // Pass 2: Prioritized namespace entry-point methods round-robin (up to 80% of budget).
+    let pass2_cap = (budget / 5 * 4).max(pass1_cap);
+    let max_ns = per_entity_ns.iter().map(Vec::len).max().unwrap_or(0);
+    for idx in 0..max_ns {
+        for (entity_idx, methods) in per_entity_ns.iter().enumerate() {
+            let Some(&symbol) = methods.get(idx) else {
+                continue;
+            };
+            let Some((key, reference)) = GENERATED.symbols.get_key_value(symbol) else {
+                continue;
+            };
+            if try_append(key.as_str(), reference.as_str(), pass2_cap) {
+                for linked in ts_type_symbols(reference) {
+                    if GENERATED
+                        .symbols
+                        .get(linked)
+                        .is_some_and(|r| is_data_type_reference(r))
+                    {
+                        referenced_from_ns[entity_idx].push(linked);
+                    }
+                }
+            }
+        }
+    }
+
+    // Pass 3: Data types discovered in Pass 2 method docs, then remaining Pass 1 types.
+    for symbol in round_robin(&referenced_from_ns) {
+        if let Some((key, reference)) = GENERATED.symbols.get_key_value(symbol) {
+            try_append(key.as_str(), reference.as_str(), budget);
+        }
+    }
+    for symbol in round_robin(&per_entity_types) {
+        if let Some((key, reference)) = GENERATED.symbols.get_key_value(symbol) {
+            try_append(key.as_str(), reference.as_str(), budget);
+        }
+    }
+
+    // Pass 4: Remaining namespace methods, then remaining class and method references.
+    for symbol in round_robin(&per_entity_ns) {
+        if let Some((key, reference)) = GENERATED.symbols.get_key_value(symbol) {
+            try_append(key.as_str(), reference.as_str(), budget);
+        }
+    }
+    for symbol in round_robin(&per_entity_other) {
+        if let Some((key, reference)) = GENERATED.symbols.get_key_value(symbol) {
+            try_append(key.as_str(), reference.as_str(), budget);
+        }
+    }
+
+    if blocks.len() > 1 { blocks } else { Vec::new() }
+}
+
+/// The sections of the first four of `ranked` that fit `entity_budget` with
 /// `counted` bytes already spent, and their names: each index, with its guide
-/// under [`Guidance::Selected`]. A guide's attached skill follows it without
-/// counting against `budget`.
+/// under [`Guidance::Selected`], followed by dynamically expanded symbol
+/// references from [`GENERATED.symbols`] within `total_budget - counted`. A
+/// guide's attached skill follows it without counting against either budget.
 fn routed_sections<'a>(
     ranked: impl IntoIterator<Item = &'a SdkDocumentation>,
     guidance: Guidance,
     mut counted: usize,
-    budget: usize,
+    entity_budget: usize,
+    total_budget: usize,
 ) -> (Vec<String>, Vec<&'a str>) {
     let mut sections = Vec::new();
     let mut names = Vec::new();
+    let mut selected_docs = Vec::new();
     for doc in ranked.into_iter().take(4) {
         let Some(index) = doc.index.as_ref() else {
             continue;
@@ -384,23 +711,27 @@ fn routed_sections<'a>(
             Some(guide) => format!("\n{index}\n{guide}\n"),
             None => format!("\n{index}"),
         };
-        if counted + section.len() <= budget {
+        if counted + section.len() <= entity_budget {
             counted += section.len();
             if let (Some(_), Some(skill)) = (guide, attached_skill(&doc.name, GuideHost::Code)) {
                 section.push_str(&format!("\n{skill}\n"));
             }
             sections.push(section);
             names.push(doc.name.as_str());
+            selected_docs.push(doc);
         }
     }
+    let remaining = total_budget.saturating_sub(counted);
+    sections.extend(routed_symbol_references(&selected_docs, remaining));
     (sections, names)
 }
 
 /// Load the entities a request needs, ranked by Jev, at most four: their
 /// indexes, and with [`Guidance::Selected`] their guidance too, each guide
-/// followed by its attached skill. Failures retain the compact catalog. The
-/// byte cap bounds prompt growth and leaves out an attached skill; it is not
-/// an exact tokenizer count.
+/// followed by its attached skill, plus key symbol references from
+/// [`GENERATED.symbols`] within the remaining byte budget. Failures retain the
+/// compact catalog. The byte cap bounds prompt growth and leaves out an
+/// attached skill; it is not an exact tokenizer count.
 #[tracing::instrument(skip_all, fields(guidance = ?guidance, batches = tracing::field::Empty, selected = tracing::field::Empty, bytes = tracing::field::Empty, selection_status = tracing::field::Empty, selected_entities = tracing::field::Empty))]
 pub async fn select_documentation(
     user: &MacroUserIdStr<'static>,
@@ -411,7 +742,7 @@ pub async fn select_documentation(
 ) -> SelectedDocumentation {
     let docs = sdk_documentation();
     let mut catalog = String::from(
-        "Use the real Macro SDK in ExecuteCode. Entity indexes below list each class, method and type by symbol, with method signatures. Read the symbols a program needs with ReadCodeDocs for their parameters, options and return types, all together in one call, unless their reference is already in context. Use DescribeCodeTools for the index of an entity not loaded here.\nAvailable entities:\n",
+        "Use the real Macro SDK in ExecuteCode. Entity indexes and key symbol references for this task are ALREADY loaded below — go straight to ONE ExecuteCode call (batching independent reads with Promise.all(...)) whenever the methods and types you need are already shown here. Only call ReadCodeDocs for a specific symbol whose reference is NOT shown below, and only call DescribeCodeTools for an entity NOT loaded below.\nAvailable entities:\n",
     );
     for doc in docs {
         catalog.push_str(&format!("{}: {}\n", doc.name, doc.description));
@@ -429,10 +760,14 @@ pub async fn select_documentation(
     let (entities, selected_entities) = routed_sections(
         ranking.entities,
         guidance,
-        SDK_OPEN.len() + catalog.len(),
+        SDK_OPEN.len() + catalog.len() + SDK_CLOSE.len(),
+        ROUTED_DOCUMENTATION_BYTES - MIN_SYMBOL_REFERENCES_BYTES,
         ROUTED_DOCUMENTATION_BYTES,
     );
-    let bytes = SDK_OPEN.len() + catalog.len() + entities.iter().map(String::len).sum::<usize>();
+    let bytes = SDK_OPEN.len()
+        + catalog.len()
+        + entities.iter().map(String::len).sum::<usize>()
+        + SDK_CLOSE.len();
     let span = tracing::Span::current();
     span.record("batches", ranking.batches);
     span.record("selected", selected_entities.len());

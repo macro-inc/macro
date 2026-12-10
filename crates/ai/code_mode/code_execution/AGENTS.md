@@ -20,9 +20,9 @@ SDK bundles and declarations → `crates/ai/code_mode/code_mode_assets`. Layers:
   routes (email sign-in, the MCP OAuth broker) rely on the header.
 - A POST that only reads must be listed in the generator's `postReads`, or
   dry runs skip it.
-- Attended programs are type-checked before taking a process slot; a busy or
-  failed checker fails the run, never runs it unchecked. Routine programs are
-  checked when saved.
+- Attended programs are type-checked before taking a slot (busy/failed fails
+  closed; routines check on save). `DenoChecker` reuses fixed `slot-*` dirs
+  wiped via `SlotDirGuard` + startup `warm_cache()` to keep `DENO_DIR` hot.
 - `Egress::Proxied` runs reach hosts only via the loopback forwarder
   (`--allow-net` names only it), which sets the mark and trace context itself
   and follows no redirects; gated by the fail-closed

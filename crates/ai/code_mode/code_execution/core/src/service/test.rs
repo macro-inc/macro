@@ -711,6 +711,69 @@ async fn a_program_that_turns_checking_off_is_refused() {
     assert!(checker.checked.lock().unwrap().is_empty());
 }
 
+#[test]
+fn missing_member_hint_covers_type_aliases_generics_and_intersections() {
+    let occurrence_hint = missing_member_hint(
+        "TS2339 [ERROR]: Property 'start' does not exist on type 'CalendarOccurrence'.\n    at main.ts:4:10",
+    )
+    .expect("object-literal type alias should produce a hint");
+    assert!(
+        occurrence_hint.starts_with("  CalendarOccurrence has: ")
+            && occurrence_hint.contains("time")
+            && occurrence_hint.contains("eventId"),
+        "{occurrence_hint}"
+    );
+
+    let attendee_hint = missing_member_hint(
+        "TS2339 [ERROR]: Property 'name' does not exist on type 'CalendarAttendee'.\n    at main.ts:5:10",
+    )
+    .expect("CalendarAttendee type alias should produce a hint");
+    assert!(
+        attendee_hint.starts_with("  CalendarAttendee has: ")
+            && attendee_hint.contains("displayName")
+            && attendee_hint.contains("email"),
+        "{attendee_hint}"
+    );
+
+    let generic_intersection_hint = missing_member_hint(
+        "TS2339 [ERROR]: Property 'handle' does not exist on type 'WorkspaceEntry<\"call\", \"call\", CallRecord> & { createdBy: string; }'.\n    at main.ts:8:12",
+    )
+    .expect("generic intersection type should produce base type hint");
+    assert_eq!(
+        generic_intersection_hint,
+        "  WorkspaceEntry has: type, id, entity, snapshot, tags."
+    );
+
+    let generic_only_hint = missing_member_hint(
+        "TS2339 [ERROR]: Property 'handle' does not exist on type 'WorkspaceEntry<\"document\", \"document\", Document>'.\n    at main.ts:9:12",
+    )
+    .expect("generic type should produce base type hint");
+    assert_eq!(
+        generic_only_hint,
+        "  WorkspaceEntry has: type, id, entity, snapshot, tags."
+    );
+
+    // Array and union types should not misfire.
+    assert_eq!(
+        missing_member_hint(
+            "TS2339 [ERROR]: Property 'time' does not exist on type 'CalendarOccurrence[]'."
+        ),
+        None
+    );
+    assert_eq!(
+        missing_member_hint(
+            "TS2339 [ERROR]: Property 'time' does not exist on type 'CalendarOccurrence | undefined'."
+        ),
+        None
+    );
+    assert_eq!(
+        missing_member_hint(
+            "TS2339 [ERROR]: Property 'time' does not exist on type 'CalendarOccurrence & { extra: string } | undefined'."
+        ),
+        None
+    );
+}
+
 fn with_module(module: &str) -> ExecuteRequest {
     ExecuteRequest {
         module: Some(module.into()),
