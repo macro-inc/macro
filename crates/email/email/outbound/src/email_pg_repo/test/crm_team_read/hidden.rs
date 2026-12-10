@@ -327,3 +327,28 @@ async fn a_member_lists_the_copy_of_a_conversation_they_may_open(
     );
     Ok(())
 }
+
+/// No reader lists Macro's sign-in mail on the macro.com record, from any
+/// sign-in sender in any case, or a reply to it, not even its recipient: it
+/// carries a code that signs them in. Other mail from that domain still lists for everyone.
+/// When this fails a teammate can read a code that signs in as the
+/// recipient.
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(
+        path = "../../../../../fixtures",
+        scripts("email_crm_hidden_contacts", "email_crm_sign_in")
+    )
+)]
+async fn nobody_lists_macro_sign_in_mail(pool: Pool<Postgres>) -> anyhow::Result<()> {
+    let macro_com = company(&["macro.com"]);
+    assert_eq!(
+        [
+            listed(&pool, OLGA_LINK, "macro|olga@kappa.example.com", &macro_com).await?,
+            listed(&pool, ARI_LINK, "macro|ari@kappa.example.com", &macro_com).await?,
+            listed(&pool, MIA_LINK, "macro|mia@kappa.example.com", &macro_com).await?,
+        ],
+        [vec!["macro_news"], vec!["macro_news"], vec!["macro_news"]]
+    );
+    Ok(())
+}

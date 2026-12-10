@@ -11,7 +11,7 @@ mod test;
 /// verification) and the local kickstart's `MAIL_FROM`. The auth service
 /// sends its account-merge codes and verification links from the same
 /// addresses, and nothing but auth mail comes from them.
-const SIGN_IN_SENDERS: [&str; 4] = [
+pub const SIGN_IN_SENDERS: [&str; 4] = [
     "auth@macro.com",
     "authdev@macro.com",
     "auth-local@macro.com",

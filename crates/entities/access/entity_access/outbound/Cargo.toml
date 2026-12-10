@@ -16,6 +16,7 @@ cached = { workspace = true }
 futures = { workspace = true }
 entity_access_core = { workspace = true,  default-features = false }
 macro_user_id = { workspace = true }
+email_types = { workspace = true }
 entity_kind = { workspace = true }
 entity_access_management_types = { workspace = true, default-features = false, features = ["db"] }
 rootcause = { workspace = true }

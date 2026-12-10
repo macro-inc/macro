@@ -12170,6 +12170,7 @@ dependencies = [
  "anyhow",
  "bot_id",
  "cached",
+ "email_types",
  "entity_access_core",
  "entity_access_db_utils",
  "entity_access_management_types",

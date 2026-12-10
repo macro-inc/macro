@@ -85,6 +85,16 @@ fn every_configured_sign_in_sender_is_recognised() {
     }
 }
 
+/// The CRM's SQL compares lowercased addresses against this list as it is
+/// (`thread_access.rs` in `entity_access_outbound`), so a mixed-case entry
+/// would let that sender's mail through to teammates.
+#[test]
+fn every_sign_in_sender_is_lowercase() {
+    for sender in SIGN_IN_SENDERS {
+        assert_eq!(sender, sender.to_ascii_lowercase(), "{sender}");
+    }
+}
+
 /// Every template FusionAuth renders, from any configured sender, is hidden.
 #[test]
 fn every_rendered_sign_in_template_is_hidden() {

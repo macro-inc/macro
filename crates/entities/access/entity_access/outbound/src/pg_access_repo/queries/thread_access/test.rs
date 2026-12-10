@@ -900,6 +900,68 @@ async fn grants_with_mixed_case_participant_address(pool: PgPool) -> anyhow::Res
 }
 
 // ---------------------------------------------------------------------------
+// Macro's sign-in mail
+// ---------------------------------------------------------------------------
+
+/// Macro's sign-in mail to OWNER, from each sign-in sender in any case, and
+/// OWNER's reply to it in a thread of its own open for no teammate in `role`
+/// through the one-thread, batched or explained check; the mail still opens
+/// for OWNER, and other mail from macro.com still opens for the teammate.
+/// When this fails a teammate can read a code that signs in as OWNER.
+async fn sign_in_mail_stays_with_its_recipient(pool: &PgPool, role: &str) -> anyhow::Result<()> {
+    setup_shared_team_as(pool, true, role).await;
+    let requester = user(REQUESTER);
+    let (_, macro_domain) = SIGN_IN_SENDERS[0]
+        .split_once('@')
+        .expect("a sign-in sender is an address");
+    let news_sender = format!("news@{macro_domain}");
+    let news = create_thread(pool, OWNER, &news_sender, &[("owner@corp.test", "TO")]).await;
+    assert_eq!(
+        access_as_requester(pool, &news).await,
+        Some(AccessLevel::Comment)
+    );
+    let owner = user(OWNER);
+    let owner_sources = SourceIds(vec![OWNER.to_string()]);
+    for sender in SIGN_IN_SENDERS
+        .into_iter()
+        .flat_map(|sender| [sender.to_owned(), sender.to_uppercase()])
+    {
+        let thread = create_thread(pool, OWNER, &sender, &[("owner@corp.test", "TO")]).await;
+        let reply = create_thread(pool, OWNER, "owner@corp.test", &[(&sender, "TO")]).await;
+        assert_eq!(access_as_requester(pool, &thread).await, None, "{sender}");
+        assert_eq!(access_as_requester(pool, &reply).await, None, "{sender}");
+        assert_eq!(
+            threads_crm_granted(pool, &[thread, reply, news], &requester).await?,
+            vec![news],
+            "{sender}"
+        );
+        #[cfg(feature = "explain_binary")]
+        for id in [thread, reply] {
+            assert!(
+                explain_thread_crm(pool, &id, &requester).await?.is_empty(),
+                "{sender}"
+            );
+        }
+        assert_eq!(
+            get_thread_access(pool, &thread, &owner_sources, Some(&*owner)).await?,
+            Some(AccessLevel::Owner),
+            "{sender}"
+        );
+    }
+    Ok(())
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_member_never_opens_a_teammates_sign_in_mail(pool: PgPool) -> anyhow::Result<()> {
+    sign_in_mail_stays_with_its_recipient(&pool, "member").await
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn an_admin_never_opens_a_teammates_sign_in_mail(pool: PgPool) -> anyhow::Result<()> {
+    sign_in_mail_stays_with_its_recipient(&pool, "admin").await
+}
+
+// ---------------------------------------------------------------------------
 // Combination with the share-permission / entity_access source
 // ---------------------------------------------------------------------------
 

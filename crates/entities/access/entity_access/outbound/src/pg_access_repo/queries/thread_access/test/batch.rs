@@ -31,6 +31,7 @@ const VIEWERS: [&str; 10] = [
 /// Thread ids by what they hold, for the pinned answers below.
 struct Fixture {
     crm_ok: Uuid,
+    sign_in: Uuid,
     hidden_contact: Uuid,
     hidden_company: Uuid,
     sync_off: Uuid,
@@ -141,6 +142,14 @@ async fn seed(pool: &PgPool) -> Fixture {
     .unwrap();
 
     let crm_ok = create_thread(pool, OWNER, "pat@acme.example.com", &[]).await;
+    // Macro's sign-in mail to OWNER.
+    let sign_in = create_thread(
+        pool,
+        OWNER,
+        SIGN_IN_SENDERS[0],
+        &[("owner@corp.test", "TO")],
+    )
+    .await;
     let mixed_case = create_thread(pool, OWNER, "Pat@ACME.example.com", &[]).await;
     let hidden_contact = create_thread(
         pool,
@@ -330,6 +339,7 @@ async fn seed(pool: &PgPool) -> Fixture {
         hidden_company,
         hidden_contact,
         mixed_case,
+        sign_in,
         crm_ok,
         Uuid::new_v4(),
     ];
@@ -338,6 +348,7 @@ async fn seed(pool: &PgPool) -> Fixture {
 
     Fixture {
         crm_ok,
+        sign_in,
         hidden_contact,
         hidden_company,
         sync_off,
@@ -430,6 +441,7 @@ async fn batch_reaches_every_source(pool: PgPool) -> anyhow::Result<()> {
 
     let member = batched(&pool, &f.requested, REQUESTER).await?;
     assert_eq!(member.get(&f.crm_ok), Some(&AccessLevel::Comment));
+    assert_eq!(member.get(&f.sign_in), None);
     assert_eq!(member.get(&f.hidden_contact), None);
     assert_eq!(member.get(&f.hidden_company), None);
     assert_eq!(member.get(&f.sync_off), None);
@@ -446,6 +458,7 @@ async fn batch_reaches_every_source(pool: PgPool) -> anyhow::Result<()> {
     );
 
     let admin = batched(&pool, &f.requested, ADMIN).await?;
+    assert_eq!(admin.get(&f.sign_in), None);
     assert_eq!(admin.get(&f.hidden_contact), Some(&AccessLevel::Comment));
     assert_eq!(admin.get(&f.hidden_company), Some(&AccessLevel::Comment));
     assert_eq!(admin.get(&f.sync_off), None);
@@ -453,6 +466,7 @@ async fn batch_reaches_every_source(pool: PgPool) -> anyhow::Result<()> {
 
     let delegate = batched(&pool, &f.requested, DELEGATE).await?;
     assert_eq!(delegate.get(&f.hidden_contact), Some(&AccessLevel::Owner));
+    assert_eq!(delegate.get(&f.sign_in), Some(&AccessLevel::Owner));
 
     let other = batched(&pool, &f.requested, OTHER).await?;
     assert_eq!(other.get(&f.team_link), Some(&AccessLevel::Comment));
