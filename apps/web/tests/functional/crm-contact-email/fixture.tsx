@@ -1,4 +1,5 @@
 import '../../../src/index.css';
+import { ThrownResultError } from '@core/util/result';
 import { createSignal, Show } from 'solid-js';
 import { render } from 'solid-js/web';
 import { MobileDrawer } from '../../../src/components/app/mobile/MobileDrawer';
@@ -8,6 +9,22 @@ import { ContactEmailEditor } from '../../../src/features/crm/components/contact
 import { ContactEmailList } from '../../../src/features/crm/components/contact-email-property';
 import { createValueChange } from '../../../src/features/crm/components/value-change';
 import type { ContactEmailChange } from '../../../src/features/crm/core/contact';
+
+/**
+ * `?refuse=<code>` makes every save fail with that error code, as the server would.
+ * With `&hold`, each refusal waits until the test calls `window.releaseSave()`.
+ */
+async function refuse() {
+  const params = new URLSearchParams(location.search);
+  const code = params.get('refuse');
+  if (!code) return;
+  if (params.has('hold')) {
+    await new Promise<void>((resolve) => {
+      (window as Window & { releaseSave?: () => void }).releaseSave = resolve;
+    });
+  }
+  throw new ThrownResultError([{ code, message: code }]);
+}
 
 function CrmContactEmailFixture() {
   const [emails, setEmails] = createSignal([
@@ -23,6 +40,7 @@ function CrmContactEmailFixture() {
   );
 
   const change = async (email: string, kind: ContactEmailChange) => {
+    await refuse();
     if (kind === 'primary') {
       setPrimary(email);
       setEmails((list) => [email, ...list.filter((item) => item !== email)]);

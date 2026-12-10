@@ -1,6 +1,22 @@
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Locator, type Page, test } from '@playwright/test';
 
 const fixture = '/tests/functional/crm-role-linkedin/index.html';
+
+/** Waits two frames so Chromium has rendered the saving state, which is when it drops focus from a disabled control. */
+async function expectFocusedWhileSaving(page: Page, button: Locator) {
+  await expect(button).toHaveAttribute('data-disabled', '');
+  await page.evaluate(
+    () =>
+      new Promise((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(resolve))
+      )
+  );
+  await expect(button).toBeFocused();
+  await expect(button).toHaveAttribute('aria-disabled', 'true');
+  await page.evaluate(() =>
+    (window as Window & { releaseSave?: () => void }).releaseSave?.()
+  );
+}
 const tryAgain = 'Could not save this change. Try again.';
 
 async function stubNetwork(page: Page) {
@@ -49,5 +65,31 @@ for (const field of fields) {
       await expect(input).toHaveAttribute('aria-invalid', invalid);
       await expect(input).toHaveValue(field.value);
     }
+  });
+}
+
+for (const field of [
+  { remove: 'Remove role', query: 'role=Owner' },
+  {
+    remove: 'Remove LinkedIn',
+    query: `linkedin=${encodeURIComponent('linkedin.com/in/example')}`,
+  },
+] as const) {
+  test(`keeps keyboard focus on ${field.remove} while a remove saves and after it is refused`, async ({
+    page,
+  }) => {
+    await stubNetwork(page);
+    await page.goto(`${fixture}?${field.query}&refuse=HTTP_ERROR&hold`);
+    const remove = page.getByRole('button', {
+      name: field.remove,
+      exact: true,
+    });
+
+    await remove.focus();
+    await page.keyboard.press('Enter');
+
+    await expectFocusedWhileSaving(page, remove);
+    await expect(page.getByRole('alert')).toHaveText(tryAgain);
+    await expect(remove).toBeFocused();
   });
 }

@@ -344,7 +344,9 @@ export function ContactPhonesList(props: {
                       size="icon-xs"
                       aria-label={t('crm.removePhone')}
                       tooltip={t('crm.removePhone')}
-                      disabled={saving()}
+                      // Pressable while saving, so focus stays; the save ignores presses.
+                      aria-disabled={saving() || undefined}
+                      data-disabled={saving() ? '' : undefined}
                       onClick={() => fireAndForget(remove(phone.phone), 'crm')}
                     >
                       <TrashIcon class="size-4" />

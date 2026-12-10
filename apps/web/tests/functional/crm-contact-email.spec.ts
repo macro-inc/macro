@@ -2,6 +2,22 @@ import { expect, type Locator, type Page, test } from '@playwright/test';
 
 const fixture = '/tests/functional/crm-contact-email/index.html';
 
+/** Waits two frames so Chromium has rendered the saving state, which is when it drops focus from a disabled control. */
+async function expectFocusedWhileSaving(page: Page, button: Locator) {
+  await expect(button).toHaveAttribute('data-disabled', '');
+  await page.evaluate(
+    () =>
+      new Promise((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(resolve))
+      )
+  );
+  await expect(button).toBeFocused();
+  await expect(button).toHaveAttribute('aria-disabled', 'true');
+  await page.evaluate(() =>
+    (window as Window & { releaseSave?: () => void }).releaseSave?.()
+  );
+}
+
 test.beforeEach(async ({ page }) => {
   await page.routeWebSocket('**', (socket) => socket.close());
   await page.route('https://**', (route) => route.abort());
@@ -328,3 +344,22 @@ for (const [device, viewport] of [
     });
   });
 }
+
+test('keeps keyboard focus on Remove while an address remove saves and after it is refused', async ({
+  page,
+}) => {
+  await page.goto(`${fixture}?refuse=HTTP_ERROR&hold`);
+  const group = page
+    .getByRole('region', { name: 'Contact email list' })
+    .getByRole('group', { name: 'Email' });
+  const remove = group.getByRole('button', {
+    name: 'Remove second@example.com',
+  });
+
+  await remove.focus();
+  await page.keyboard.press('Enter');
+
+  await expectFocusedWhileSaving(page, remove);
+  await expect(group.getByRole('alert')).toHaveText('error');
+  await expect(remove).toBeFocused();
+});

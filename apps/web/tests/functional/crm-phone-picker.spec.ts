@@ -1,8 +1,24 @@
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Locator, type Page, test } from '@playwright/test';
 import { type CountryCode, getExampleNumber } from 'libphonenumber-js/min';
 import examples from 'libphonenumber-js/mobile/examples';
 
 const fixture = '/tests/functional/crm-phone-picker/index.html';
+
+/** Waits two frames so Chromium has rendered the saving state, which is when it drops focus from a disabled control. */
+async function expectFocusedWhileSaving(page: Page, button: Locator) {
+  await expect(button).toHaveAttribute('data-disabled', '');
+  await page.evaluate(
+    () =>
+      new Promise((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(resolve))
+      )
+  );
+  await expect(button).toBeFocused();
+  await expect(button).toHaveAttribute('aria-disabled', 'true');
+  await page.evaluate(() =>
+    (window as Window & { releaseSave?: () => void }).releaseSave?.()
+  );
+}
 
 function exampleFor(country: CountryCode) {
   const example = getExampleNumber(country, examples);
@@ -180,6 +196,29 @@ test.describe('CRM phone country picker (en-US default)', () => {
     await expect(
       page.getByRole('button', { name: 'Add phone', exact: true })
     ).toBeFocused();
+  });
+
+  test('keeps keyboard focus on Remove phone while a remove saves and after it is refused', async ({
+    page,
+  }) => {
+    await stubNetwork(page);
+    await page.goto(
+      `${fixture}?phone=${encodeURIComponent('+12025550143')}&refuse=HTTP_ERROR&hold`
+    );
+    const remove = page.getByRole('button', {
+      name: 'Remove phone',
+      exact: true,
+    });
+
+    await remove.focus();
+    await page.keyboard.press('Enter');
+
+    await expectFocusedWhileSaving(page, remove);
+    await expect(page.getByRole('alert')).toHaveText(
+      'Could not save this change. Try again.'
+    );
+    await expect(remove).toBeFocused();
+    await expect(page.getByTestId('saved-phones')).toHaveText('+12025550143');
   });
 
   test('restores the caret when editing in the middle of a formatted number', async ({

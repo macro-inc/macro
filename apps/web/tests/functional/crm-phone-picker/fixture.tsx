@@ -23,10 +23,20 @@ function initialPhones(): CrmPhone[] {
   return raw.map((phone) => ({ phone, formatted: formatReadable(phone) }));
 }
 
-/** `?refuse=<code>` makes every save fail with that error code, as the server would. */
-function refusal() {
-  const code = new URLSearchParams(location.search).get('refuse');
-  return code ? new ThrownResultError([{ code, message: code }]) : undefined;
+/**
+ * `?refuse=<code>` makes every save fail with that error code, as the server would.
+ * With `&hold`, each refusal waits until the test calls `window.releaseSave()`.
+ */
+async function refuse() {
+  const params = new URLSearchParams(location.search);
+  const code = params.get('refuse');
+  if (!code) return;
+  if (params.has('hold')) {
+    await new Promise<void>((resolve) => {
+      (window as Window & { releaseSave?: () => void }).releaseSave = resolve;
+    });
+  }
+  throw new ThrownResultError([{ code, message: code }]);
 }
 
 function CrmPhonePickerFixture() {
@@ -60,8 +70,7 @@ function CrmPhonePickerFixture() {
               thrownResultErrorHasCode(error, 'BAD_REQUEST')
             }
             save={async (next) => {
-              const refused = refusal();
-              if (refused) throw refused;
+              await refuse();
               setSavedLog((prev) => [...prev, next.join(',')]);
               setPhones(
                 next.map((phone) => ({

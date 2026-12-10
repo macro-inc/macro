@@ -126,7 +126,9 @@ export function RecordValueRow(props: {
                 )}
                 aria-label={action().label}
                 tooltip={action().tooltip}
-                disabled={props.busy}
+                // Pressable while saving, so focus stays; the save ignores presses.
+                aria-disabled={props.busy || undefined}
+                data-disabled={props.busy ? '' : undefined}
                 onClick={() => action().run()}
               >
                 <TrashIcon class="size-4" />
@@ -144,7 +146,9 @@ export function RecordValueRow(props: {
                 )}
                 aria-label={action().label}
                 tooltip={action().tooltip}
-                disabled={props.busy}
+                // Pressable while saving, so focus stays; the save ignores presses.
+                aria-disabled={props.busy || undefined}
+                data-disabled={props.busy ? '' : undefined}
                 onClick={() => action().run()}
               >
                 <PushPinIcon class="size-4" />

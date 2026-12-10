@@ -6,10 +6,20 @@ import { ThrownResultError, thrownResultErrorHasCode } from '@core/util/result';
 import { createSignal } from 'solid-js';
 import { render } from 'solid-js/web';
 
-/** `?refuse=<code>` makes every save fail with that error code, as the server would. */
-function refusal() {
-  const code = new URLSearchParams(location.search).get('refuse');
-  return code ? new ThrownResultError([{ code, message: code }]) : undefined;
+/**
+ * `?refuse=<code>` makes every save fail with that error code, as the server would.
+ * With `&hold`, each refusal waits until the test calls `window.releaseSave()`.
+ */
+async function refuse() {
+  const params = new URLSearchParams(location.search);
+  const code = params.get('refuse');
+  if (!code) return;
+  if (params.has('hold')) {
+    await new Promise<void>((resolve) => {
+      (window as Window & { releaseSave?: () => void }).releaseSave = resolve;
+    });
+  }
+  throw new ThrownResultError([{ code, message: code }]);
 }
 
 const invalidValue = (error: unknown) =>
@@ -23,8 +33,9 @@ function message(invalid: string) {
 function CrmRoleLinkedinFixture() {
   document.documentElement.dataset.touchDevice = String(isTouchDevice());
 
-  const [role, setRole] = createSignal<string | null>(null);
-  const [url, setUrl] = createSignal<string | null>(null);
+  const params = new URLSearchParams(location.search);
+  const [role, setRole] = createSignal<string | null>(params.get('role'));
+  const [url, setUrl] = createSignal<string | null>(params.get('linkedin'));
 
   return (
     <main class="min-h-screen bg-panel p-6 text-ink">
@@ -37,8 +48,7 @@ function CrmRoleLinkedinFixture() {
             errorMessage={message('Enter a role of up to 100 characters.')}
             invalidValue={invalidValue}
             save={async (next) => {
-              const refused = refusal();
-              if (refused) throw refused;
+              await refuse();
               setRole(next);
             }}
           />
@@ -50,8 +60,7 @@ function CrmRoleLinkedinFixture() {
             )}
             invalidValue={invalidValue}
             save={async (next) => {
-              const refused = refusal();
-              if (refused) throw refused;
+              await refuse();
               setUrl(next);
             }}
           />

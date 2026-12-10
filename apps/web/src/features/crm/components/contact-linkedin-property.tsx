@@ -214,7 +214,9 @@ export function ContactLinkedinList(props: {
                     class="keyboard:focus-visible:ring-2 keyboard:focus-visible:ring-accent/20"
                     aria-label={t('crm.removeLinkedin')}
                     tooltip={t('crm.removeLinkedin')}
-                    disabled={removal.saving()}
+                    // Pressable while saving, so focus stays; the save ignores presses.
+                    aria-disabled={removal.saving() || undefined}
+                    data-disabled={removal.saving() ? '' : undefined}
                     onClick={() => fireAndForget(remove(), 'crm')}
                   >
                     <TrashIcon class="size-4" />
