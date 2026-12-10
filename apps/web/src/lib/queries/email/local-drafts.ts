@@ -21,12 +21,12 @@ import type { OperationResult } from '@urql/core';
 import { authKeys } from '../auth/keys';
 import type { UserInfoData } from '../auth/user-info';
 import { queryClient } from '../client';
+import { draftDiscardPending } from './local-draft-entities';
 import {
   createLocalDraftStore,
   type DraftStorageSession,
   type LocalDraftListOptions,
 } from './local-draft-store';
-
 import type { EmailSendIntent } from './send-intent';
 
 export const localDraftStore = createLocalDraftStore(undefined, (event) => {
@@ -544,15 +544,6 @@ export async function recordLocalAttachment(
           : current.status,
     };
   });
-}
-
-/**
- * Whether the copy is being discarded: requested beside it, or admitted by the
- * queue. Only an edit withdraws a request, so until one does no save of this
- * copy may take the discard's place in the queue.
- */
-export function draftDiscardPending(local: LocalDraft): boolean {
-  return local.status === 'deleting' || local.deleteAttemptId !== undefined;
 }
 
 export async function beginDraftAttempt(

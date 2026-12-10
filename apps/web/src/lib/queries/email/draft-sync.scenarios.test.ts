@@ -1,6 +1,7 @@
 import { QUEUE_LEASE_MS } from '@graphql-cache/exchange/mutation-queue-runner';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { emailThreadPageVariables } from './graphql/thread-page-variables';
+import { localDraftEntities } from './local-draft-entities';
 import {
   createDraftSyncWorld,
   type DraftSyncWorld,
@@ -477,6 +478,34 @@ describe('discarding a draft', () => {
 
     await expectDiscarded(draftId);
     expectQuiet();
+  });
+
+  it('gives a draft discarded during its first save no row of its own, before or after a reload', async () => {
+    world.server.state.latencyMs = 5_000;
+    const composer = world.page.compose();
+    composer.type('Still saving');
+    await world.advance(1_000);
+    const draftId = composer.draftId()!;
+    const listed = async () =>
+      localDraftEntities(await world.page.drafts.listLocalDrafts());
+
+    world.abandon(composer.discard());
+    await world.advance(500);
+    expect(await listed()).toEqual([]);
+    world.server.state.latencyMs = 20;
+    world.queue.state.refusedEnqueues = 1;
+    await world.reload();
+    await world.advance(5_000);
+    expect(world.queue.state.refusedEnqueues).toBe(0);
+    expect(await localOf(draftId)).toMatchObject({
+      status: expect.not.stringMatching(/^(synced|deleting)$/),
+      deleteAttemptId: expect.any(String),
+    });
+    expect(await listed()).toEqual([]);
+    await world.reload();
+    await world.advance(QUEUE_LEASE_MS + 60_000);
+
+    await expectDiscarded(draftId);
   });
 
   it.each([1_000, 15_000])(

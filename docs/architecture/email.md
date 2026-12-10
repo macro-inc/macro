@@ -319,9 +319,9 @@ around the composer, so leaving cannot wait on either. A host that fails to
 leave is reported, and the deletion still runs.
 
 The working copy and the mutation queue are separate stores, so a discard is
-first recorded beside its copy (`deleteAttemptId`), which stays listed and
-editable. The copy becomes `deleting`, hidden and closed to edits, only when the
-queue admits the delete, and the queue admits it only for the revision it was
+first recorded beside its copy (`deleteAttemptId`). From then on the copy has
+no Drafts row (`isListedLocalDraft`) but stays editable; it becomes `deleting`,
+closed to edits, only when the queue admits the delete, and the queue admits it only for the revision it was
 requested on: only an edit, which makes a new revision, withdraws the request.
 A save and a discard of one draft share a queue key, so the one queued last
 replaces the other. A save that finds a discard on record for its revision is
@@ -348,7 +348,8 @@ The list's Discard draft queues the deletes of working copies on this device
 while it reads the thread for the server's other drafts. A discard on its way to the server is never
 shown as a failure. A save already on the wire still makes its draft, under an
 ID the working copy never learns; the delete names it by its handle, which the
-server resolves. From the discard request until the thread is read after the
+server resolves. A new email's draft made that way keeps its server thread's
+row, and opens in it, until the delete answers. From the discard request until the thread is read after the
 delete, `thread-source.ts` treats the copy as gone and hides a server draft
 answering the same message that no working copy knows, so Reply and Forward
 don't reopen the discarded draft; a hidden draft that read no longer lists

@@ -109,6 +109,19 @@ describe('thread drafts', () => {
     expect(server._unsafeUnwrap()).toEqual([]);
   });
 
+  it('queues a copy whose discard is only requested, so a failed read still discards it', async () => {
+    mocks.listLocal.mockResolvedValue([local({ deleteAttemptId: 'delete' })]);
+    mocks.fetchThread.mockResolvedValue(
+      err([{ code: 'NETWORK', message: 'offline' }])
+    );
+
+    const copies = await readLocalThreadDrafts('thread-1');
+    const server = await readServerThreadDrafts('thread-1', copies);
+
+    expect(copies.handles.map(({ draftId }) => draftId)).toEqual(['local-1']);
+    expect(server._unsafeUnwrap()).toEqual([]);
+  });
+
   it('reports a thread it cannot read and has no local copy of', async () => {
     mocks.fetchThread.mockResolvedValue(
       err([{ code: 'NOT_FOUND', message: 'Email thread not found' }])

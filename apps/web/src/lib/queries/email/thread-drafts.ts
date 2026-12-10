@@ -1,7 +1,10 @@
 import type { ApiMessage } from '@service-email/generated/schemas';
 import { err, ok, type Result, ResultAsync } from 'neverthrow';
 import { draftQueueActive } from './draft-queue';
-import { isListedLocalDraft, localDraftRowId } from './local-draft-entities';
+import {
+  isDiscardableLocalDraft,
+  localDraftRowId,
+} from './local-draft-entities';
 import { listLocalDrafts } from './local-drafts';
 import { fetchAndCacheThread } from './thread';
 
@@ -40,7 +43,8 @@ export async function readLocalThreadDrafts(
   const drafts = await ResultAsync.fromPromise(listLocalDrafts(), () => null);
   if (drafts.isErr()) return none;
   const listed = drafts.value.filter(
-    (draft) => isListedLocalDraft(draft) && localDraftRowId(draft) === rowId
+    (draft) =>
+      isDiscardableLocalDraft(draft) && localDraftRowId(draft) === rowId
   );
   return {
     handles: listed.map(

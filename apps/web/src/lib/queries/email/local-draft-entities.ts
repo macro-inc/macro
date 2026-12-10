@@ -1,9 +1,26 @@
 import type { LocalDraft } from '@app/features/email-compose/core/local-draft';
 import type { EmailEntity } from '@entity';
 
+/**
+ * Whether the copy is being discarded: requested beside it, or admitted by the
+ * queue. Only an edit withdraws a request, so until one does no save of this
+ * copy may take the discard's place in the queue.
+ */
+export function draftDiscardPending(local: LocalDraft): boolean {
+  return local.status === 'deleting' || local.deleteAttemptId !== undefined;
+}
+
+/**
+ * Whether a discard from the list queues the copy's delete itself. A requested
+ * discard counts: its delete coalesces, and the cache may not have taken it.
+ */
+export function isDiscardableLocalDraft(draft: LocalDraft): boolean {
+  return draft.status !== 'synced' && draft.status !== 'deleting';
+}
+
 /** Whether a local working copy still shows as its own draft row. */
 export function isListedLocalDraft(draft: LocalDraft): boolean {
-  return draft.status !== 'synced' && draft.status !== 'deleting';
+  return isDiscardableLocalDraft(draft) && !draftDiscardPending(draft);
 }
 
 /** The conversation row a local working copy appears under. */

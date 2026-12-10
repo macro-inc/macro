@@ -1630,7 +1630,11 @@ saved or syncing text appears. Offline, once an edit is saved only on this
 device, the composer shows **Saved on this device; waiting to sync** above the
 recipients until the server acknowledges it. A failure shows a banner in the same
 place with **Retry** (or **Retry discard**); a discard still on its way to the
-server shows none, however long the queue takes. A server fault on a draft save
+server shows none, however long the queue takes. A discarded working copy loses
+its **Saved on this device** row in Drafts at once, even while its first save is
+on the wire; a refused discard brings it back with **Retry discard**. If a reload
+interrupts a new email's discard mid-save, its server row stays until the delete
+lands. A server fault on a draft save
 or discard is retried twice before it counts as a failure. While the local cache
 restarts it retries by itself and the composer shows nothing; if unsynced edits
 are still waiting after 15 seconds, the waiting notice appears with **Retry**.

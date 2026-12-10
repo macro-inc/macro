@@ -1,12 +1,12 @@
 import { cacheSessionGeneration } from '@graphql-cache/session-generation';
 import { invalidateInvitationScheduling } from '@queries/calendar/invitations';
 import { isStructuralThreadError } from '@queries/email/graphql/thread';
-import { isListedLocalDraft } from '@queries/email/local-draft-entities';
-import { createLocalDraftSource } from '@queries/email/local-draft-source';
 import {
   draftDiscardPending,
-  localDraftMessage,
-} from '@queries/email/local-drafts';
+  isListedLocalDraft,
+} from '@queries/email/local-draft-entities';
+import { createLocalDraftSource } from '@queries/email/local-draft-source';
+import { localDraftMessage } from '@queries/email/local-drafts';
 import type { ThreadQueryData, ThreadQueryResult } from '@queries/email/thread';
 import type { ApiThread } from '@service-email/generated/schemas';
 import { type Accessor, createEffect, createMemo, on } from 'solid-js';
@@ -246,9 +246,7 @@ export function createEmailThreadSource(
     const { tracked, gone } = discarded();
     // A copy whose discard is pending is gone, though the queue has yet to admit
     // its delete, as after a reload.
-    const edits = copies.filter(
-      (draft) => isListedLocalDraft(draft) && !draftDiscardPending(draft)
-    );
+    const edits = copies.filter(isListedLocalDraft);
     const messages = edits.map(localDraftMessage);
     if (!base) {
       const draft = edits.find((draft) => !draft.content.replying_to_id);

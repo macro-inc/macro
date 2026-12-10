@@ -237,6 +237,23 @@ describe('local draft discovery', () => {
     });
   });
 
+  it('lists a copy whose discard failed, for its retry, but not one whose discard is requested', () => {
+    const rows = localDraftEntities([
+      draft({
+        key: 'requested',
+        threadId: 'requested',
+        status: 'unconfirmed',
+        deleteAttemptId: 'delete',
+      }),
+      draft({ key: 'refused', threadId: 'refused', status: 'delete-failed' }),
+    ]);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      id: 'refused',
+      snippet: 'Saved on this device · Not synced',
+    });
+  });
+
   it('respects selected inboxes, senders, date ranges, and server-only email views', () => {
     const local = draft({
       inboxId: 'personal',
