@@ -4,10 +4,12 @@ Role model for the `pattern-rpc` skill; keep it exemplary, change the skill when
 
 What every typed RPC service shares: one error model (`ErrorCodes` → gRPC
 code + `ErrorInfo`, `RpcError` on the client), deadlines, conversion helpers,
-and a gRPC server (`ServerBuilder` → `RpcServer`) and client with mTLS (pinned
-self-signed certificates for Firecracker hosts, or leaves of a private CA,
-`tls`), health, reflection, limits and tracing. How a service is built on it, and the
-steps to add one: [Typed RPC services](../../../../docs/development/rpc.md).
+SPIFFE caller parsing and per-RPC policies (`policy`, re-exported from
+`server`), `include_proto!` for generated bindings, and a gRPC server
+(`ServerBuilder` → `RpcServer`) and client with mTLS (pinned self-signed
+certificates for Firecracker hosts, or leaves of a private CA, `tls`), health,
+reflection, limits and tracing. How a service is built on it, and the steps to
+add one: [Typed RPC services](../../../../docs/development/rpc.md).
 
 ## Gotchas
 
@@ -34,10 +36,13 @@ steps to add one: [Typed RPC services](../../../../docs/development/rpc.md).
   the URL's host; leaves need server and client use. A handler reads its
   caller with `PeerIdentity::of`: a leaf with no URI SAN, or several, names
   nobody.
+- Enforce caller allowlists via generated `Authorized<Service>` + `SpiffePolicy`
+  (no manual per-method `authorize` calls); rejections stay bare
+  `PERMISSION_DENIED` (no `ErrorInfo`). `AllowAll` is test-only;
+  `PinnedPeerPolicy` is for `pinned_tls` servers only.
 - Keep `report_certificate_expiry`'s value for the service's life: dropping
   it stops the expiry gauge.
-- Load CA-signed credentials only in service entry points under `services/**`
-  with `tls::InternalRpcCredentials::load` (enforced by ast-grep), inject
-  credentials or clients into library crates under `crates/**`, and declare the
-  binary under `internal_rpc` in `.github/services-config.json`. Use the
-  `test-support` feature for a scenario's in-memory CA and leaves.
+- Load CA-signed credentials only in `services/**` entry points via
+  `tls::InternalRpcCredentials::load` (enforced by ast-grep), inject into
+  `crates/**`, and declare the binary under `internal_rpc` in
+  `.github/services-config.json`. Use `test-support` for in-memory test CAs.

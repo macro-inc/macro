@@ -184,7 +184,7 @@ pub enum Idempotency {
 }
 
 /// The name of a call: its service's full name and the method.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Method {
     /// `package.Service`.
     pub service: &'static str,

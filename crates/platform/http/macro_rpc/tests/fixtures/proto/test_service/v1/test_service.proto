@@ -1,0 +1,108 @@
+syntax = "proto3";
+
+package test_service.v1;
+
+import "google/protobuf/empty.proto";
+
+// Token service fixture covering PascalCase, acronyms, nested types, and Rust keywords.
+service ProviderTokens {
+  // Fetch a Google access token.
+  rpc GetGoogleAccessToken(GetGoogleAccessTokenRequest) returns (GetGoogleAccessTokenResponse);
+  // Check HTTP status with an Empty response.
+  rpc HTTPStatus(HttpStatusRequest) returns (google.protobuf.Empty);
+  // Fetch an OAuth token using a nested message request.
+  rpc OAuthToken(Outer.Inner) returns (OAuthTokenResponse);
+  // Echo a kind through a Rust-keyword method name.
+  rpc Type(TypeRequest) returns (TypeResponse);
+}
+
+// Streaming service fixture covering bidi, server-streaming, and client-streaming RPCs.
+service ExecSession {
+  // Bidirectional echo stream.
+  rpc Exec(stream ExecInput) returns (stream ExecOutput);
+  // Server-streaming watch.
+  rpc Watch(WatchRequest) returns (stream WatchEvent);
+  // Client-streaming upload.
+  rpc Upload(stream UploadChunk) returns (UploadResponse);
+}
+
+// Request for GetGoogleAccessToken.
+message GetGoogleAccessTokenRequest {
+  // Account email.
+  string email = 1;
+}
+
+// Response for GetGoogleAccessToken.
+message GetGoogleAccessTokenResponse {
+  // Issued access token.
+  string token = 1;
+}
+
+// Request for HTTPStatus.
+message HttpStatusRequest {
+  // Numeric status code.
+  uint32 code = 1;
+}
+
+// Wrapper message exercising nested message resolution.
+message Outer {
+  // Nested request payload.
+  message Inner {
+    // OAuth provider name.
+    string provider = 1;
+  }
+}
+
+// Response for OAuthToken.
+message OAuthTokenResponse {
+  // Issued OAuth token.
+  string access_token = 1;
+}
+
+// Request for Type.
+message TypeRequest {
+  // Token kind.
+  string kind = 1;
+}
+
+// Response for Type.
+message TypeResponse {
+  // Echoed kind.
+  string echoed = 1;
+}
+
+// Input frame for Exec.
+message ExecInput {
+  // Input line.
+  string line = 1;
+}
+
+// Output frame for Exec.
+message ExecOutput {
+  // Echoed output line.
+  string echoed = 1;
+}
+
+// Request for Watch.
+message WatchRequest {
+  // Topic name.
+  string topic = 1;
+}
+
+// Event frame for Watch.
+message WatchEvent {
+  // Event payload.
+  string payload = 1;
+}
+
+// Chunk frame for Upload.
+message UploadChunk {
+  // Raw bytes chunk.
+  bytes data = 1;
+}
+
+// Response for Upload.
+message UploadResponse {
+  // Total uploaded byte count.
+  uint64 total_bytes = 1;
+}

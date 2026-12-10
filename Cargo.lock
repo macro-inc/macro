@@ -18525,12 +18525,14 @@ dependencies = [
  "hyper 1.9.0",
  "hyper-util",
  "macro_config",
+ "macro_rpc_build",
  "macro_tower_layers",
  "nom 8.0.0",
  "opentelemetry",
  "opentelemetry_sdk",
  "pinned_tls",
  "pretty_assertions",
+ "prost 0.14.3",
  "prost-types 0.14.3",
  "rcgen",
  "rustls",
@@ -18543,6 +18545,7 @@ dependencies = [
  "tokio-util",
  "tonic",
  "tonic-health",
+ "tonic-prost",
  "tonic-reflection",
  "tonic-types",
  "tower 0.5.3",
@@ -18557,8 +18560,10 @@ dependencies = [
 name = "macro_rpc_build"
 version = "0.1.0"
 dependencies = [
+ "heck 0.5.0",
  "pretty_assertions",
  "prost 0.14.3",
+ "prost-types 0.14.3",
  "protox",
  "tempfile",
  "tonic-prost-build",

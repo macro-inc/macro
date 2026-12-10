@@ -6,7 +6,9 @@ version = "0.1.0"
 description = "The build-script half of macro_rpc: compiles a service crate's proto/ with protox, generates tonic + prost code and writes the descriptor set reflection serves."
 
 [dependencies]
+heck = { workspace = true }
 prost = { workspace = true }
+prost-types = { workspace = true }
 protox = { workspace = true }
 tonic-prost-build = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../../workspace_hack" }

@@ -40,6 +40,12 @@ use tonic::service::{Routes, RoutesBuilder};
 use tower::ServiceBuilder;
 
 use crate::deadline::ServerDeadlineLayer;
+#[cfg(any(test, feature = "test-support"))]
+pub use crate::policy::AllowAll;
+pub use crate::policy::{
+    CallerPolicy, InvalidSpiffeIdentity, PinnedPeerPolicy, RpcMethod, SpiffeEnvironment,
+    SpiffeIdentity, SpiffePolicy, UnknownCaller, authorize_spiffe, parse_caller,
+};
 
 #[cfg(test)]
 mod test;
