@@ -4454,7 +4454,8 @@ export type CatalogEntry = {
      */
     name: string;
     /**
-     * Rollout stage: `preview` events need the `public-event-stream` flag.
+     * Rollout stage: `preview` events may still change shape; both stages
+     * reach every subscriber.
      */
     stage: string;
 };
@@ -30550,9 +30551,7 @@ export type Vec = Array<{
     entity_types?: Array<string> | null;
     /**
      * Event names matched by this filter: exact names, a family wildcard
-     * such as `document.*`, or `*` for every event. Live streams honour `*`
-     * for every caller; family wildcards, and any wildcard on a webhook,
-     * require the `public-event-stream` feature.
+     * such as `document.*`, or `*` for every event.
      */
     events: Array<string>;
     /**
@@ -30965,9 +30964,7 @@ export type WebhookFilter = {
     entity_types?: Array<string> | null;
     /**
      * Event names matched by this filter: exact names, a family wildcard
-     * such as `document.*`, or `*` for every event. Live streams honour `*`
-     * for every caller; family wildcards, and any wildcard on a webhook,
-     * require the `public-event-stream` feature.
+     * such as `document.*`, or `*` for every event.
      */
     events: Array<string>;
     /**
@@ -41099,10 +41096,6 @@ export type EventCatalogErrors = {
      * Forbidden
      */
     403: ErrorResponse;
-    /**
-     * The catalog is not enabled for this user
-     */
-    404: ErrorResponse;
 };
 
 export type EventCatalogError = EventCatalogErrors[keyof EventCatalogErrors];

@@ -20,7 +20,6 @@ fn minted(ms: u64) -> PublicStreamEvent {
             ..event("document.updated", "document", DOC)
         },
         audience: entity(EntityType::Document, DOC),
-        stage: Stage::Stable,
     }
 }
 

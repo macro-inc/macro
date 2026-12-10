@@ -10,11 +10,11 @@ use crate::models::{
 };
 use crate::ports::{
     AccessDirectory, AccessLookupError, ContactDirectory, CredentialCheck, GithubClaims, LimitKey,
-    PreviewFlag, StreamLimiter, TeamAgentDirectory, TeamDirectory, TeamRole,
+    StreamLimiter, TeamAgentDirectory, TeamDirectory, TeamRole,
 };
 use crate::registry::Registry;
 use crate::stream::{EventStreamService, OpenStream, StreamService};
-use event_access::{Audience, EntityType, MinAccessLevel, Stage};
+use event_access::{Audience, EntityType, MinAccessLevel};
 use futures::StreamExt as _;
 use futures::stream::BoxStream;
 use macro_user_id::cowlike::CowLike as _;
@@ -278,23 +278,6 @@ impl ContactDirectory for FakeContacts {
 }
 
 #[derive(Clone, Default)]
-pub struct FakePreview {
-    pub users: Arc<Mutex<HashSet<String>>>,
-}
-
-impl FakePreview {
-    pub fn enable(&self, user: &MacroUserIdStr<'static>) {
-        self.users.lock().unwrap().insert(user.as_ref().to_owned());
-    }
-}
-
-impl PreviewFlag for FakePreview {
-    async fn enabled_for(&self, user: &MacroUserIdStr<'static>) -> bool {
-        self.users.lock().unwrap().contains(user.as_ref())
-    }
-}
-
-#[derive(Clone, Default)]
 pub struct FakeLimiter {
     pub holders: Arc<Mutex<HashMap<LimitKey, HashSet<String>>>>,
 }
@@ -417,8 +400,7 @@ impl GithubClaims for FakeGithub {
     }
 }
 
-pub type TestService =
-    StreamService<FakeAccess, FakeTeams, FakeContacts, FakeGithub, FakePreview, FakeLimiter>;
+pub type TestService = StreamService<FakeAccess, FakeTeams, FakeContacts, FakeGithub, FakeLimiter>;
 
 /// A process with its registry, fan-out and stream service over fakes.
 pub struct Harness {
@@ -427,7 +409,6 @@ pub struct Harness {
     pub contacts: FakeContacts,
     pub feed: Arc<StreamFeed>,
     pub registry: Arc<Registry>,
-    pub preview: FakePreview,
     pub github: FakeGithub,
     pub team_agents: FakeTeamAgents,
     pub fan_out: FanOut<FakeAccess, FakeTeams, FakeContacts, FakeGithub>,
@@ -455,7 +436,6 @@ impl Harness {
         let contacts = FakeContacts::default();
         let github = FakeGithub::default();
         let feed = Arc::new(feed);
-        let preview = FakePreview::default();
         let limiter = FakeLimiter::default();
         let team_agents = FakeTeamAgents::default();
         let registry = Arc::new(Registry::default());
@@ -471,7 +451,6 @@ impl Harness {
             registry.clone(),
             resolver.clone(),
             feed.clone(),
-            Arc::new(preview.clone()),
             Arc::new(limiter.clone()),
         )
         .with_team_agents(Arc::new(team_agents.clone()));
@@ -482,7 +461,6 @@ impl Harness {
             github,
             feed,
             registry,
-            preview,
             team_agents,
             fan_out,
             service,
@@ -523,11 +501,7 @@ pub fn event(name: &str, entity_type: &str, entity_id: &str) -> NormalizedEvent 
 
 pub fn public(event: NormalizedEvent, audience: Audience) -> StreamRecord {
     StreamRecord {
-        event: Some(PublicStreamEvent {
-            event,
-            audience,
-            stage: Stage::Stable,
-        }),
+        event: Some(PublicStreamEvent { event, audience }),
         invalidations: Vec::new(),
     }
 }

@@ -661,10 +661,7 @@ Routines run as their owner, so share one as a template instead:
 `routine.template()` reads it (undefined when not shared), and
 `routine.activateTemplate(options)` creates the caller's own routine from it.
 `routine.sourceTemplate()` returns the routine a template came from.
-Publishing, reading, and activating templates require the caller's
-`enable-routine-sharing` PostHog flag. Disabled or unavailable evaluations return
-404 (`template()` returns `undefined`). `stopSharingTemplate()` stays available
-to owners, and previously activated routines continue working.
+`template()` returns `undefined` when the routine isn't shared.
 
 A GitHub trigger takes a filter of its own, with optional exact payload tests in
 `match`. It needs the owner to have connected GitHub:
@@ -1169,11 +1166,7 @@ for await (const event of stream) {
 - `macro.events.catalog()` lists the events your credential can receive, with
   their entity types, who receives them and their stage.
 
-`subscribe()` and `catalog()` are beta. Family wildcards, the catalog and the
-`preview` families need the `public-event-stream` feature flag. Without it
-`'*'` matches every stable event but family wildcards match nothing, preview
-events are not delivered, and `catalog()` answers 404; resuming works either
-way. A bot listens as the user it acts for.
+`subscribe()` and `catalog()` are beta. A bot listens as the user it acts for.
 
 ### Delivery guarantees
 
@@ -1195,8 +1188,8 @@ continue that trace. Other listeners, webhook deliveries and older servers
 leave it undefined, and it is unvalidated.
 
 Stable families: `document.*`, `channel.*`, `call.*` notifications,
-`message.*`, `user.*` and `agent_session.*`. Preview families (behind the
-`public-event-stream` beta, thin payloads you hydrate through the handles):
+`message.*`, `user.*` and `agent_session.*`. Preview families (shapes may still change; thin payloads you hydrate through
+the handles):
 `project.*`, `chat.*`, `database.*`, `form.*`, `initiative.*`,
 `entity_property.*`/`entity_properties.*`, `property.*`/`property_option.*`,
 `call.record_*`, `github_pull_request.*`, `document.content_changed` and

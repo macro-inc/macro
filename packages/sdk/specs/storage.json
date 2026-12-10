@@ -22463,16 +22463,6 @@
                 }
               }
             }
-          },
-          "404": {
-            "description": "The catalog is not enabled for this user",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
           }
         }
       }
@@ -44140,7 +44130,7 @@
           },
           "stage": {
             "type": "string",
-            "description": "Rollout stage: `preview` events need the `public-event-stream` flag."
+            "description": "Rollout stage: `preview` events may still change shape; both stages\nreach every subscriber."
           }
         }
       },
@@ -85000,7 +84990,7 @@
               "items": {
                 "type": "string"
               },
-              "description": "Event names matched by this filter: exact names, a family wildcard\nsuch as `document.*`, or `*` for every event. Live streams honour `*`\nfor every caller; family wildcards, and any wildcard on a webhook,\nrequire the `public-event-stream` feature."
+              "description": "Event names matched by this filter: exact names, a family wildcard\nsuch as `document.*`, or `*` for every event."
             },
             "ids": {
               "type": ["array", "null"],
@@ -85749,7 +85739,7 @@
             "items": {
               "type": "string"
             },
-            "description": "Event names matched by this filter: exact names, a family wildcard\nsuch as `document.*`, or `*` for every event. Live streams honour `*`\nfor every caller; family wildcards, and any wildcard on a webhook,\nrequire the `public-event-stream` feature."
+            "description": "Event names matched by this filter: exact names, a family wildcard\nsuch as `document.*`, or `*` for every event."
           },
           "ids": {
             "type": ["array", "null"],

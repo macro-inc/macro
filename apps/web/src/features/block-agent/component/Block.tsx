@@ -6,7 +6,6 @@ import {
 } from '@app/features/changes/changes';
 import { useBlockEntityCommands } from '@app/features/next-soup/actions';
 import { ConnectorsOutageBanner } from '@app/features/settings/connections/outage-banner';
-import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import {
   usePaneContext,
   useSplitRouter,
@@ -20,7 +19,6 @@ import { useNavigatedFromJK } from '@components/app/useNavigatedFromJK';
 import { useBlockId } from '@core/block';
 import { LoadErrorPanel } from '@core/component/EntityLoadGate';
 import { StaticMarkdownContext } from '@core/component/LexicalMarkdown/component/core/StaticMarkdown';
-import { enableAgentSessionActivity } from '@core/constant/featureFlags';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { nativeNetworkStatus } from '@core/mobile/native-network-status';
 import { createMethodRegistration } from '@core/orchestrator';
@@ -104,7 +102,6 @@ function AgentBlockHeader(props: {
 function AgentPanelClearance(
   props: ParentProps<{
     class: string;
-    enabled: boolean;
     holdsPrompts?: boolean;
   }>
 ) {
@@ -114,7 +111,7 @@ function AgentPanelClearance(
       class={props.class}
       data-holds-prompts={props.holdsPrompts ? '' : undefined}
       style={{
-        '--details-clearance': `${props.enabled && sidePanel?.isOpen() && !isTouchDevice() ? SidePanel.FLOATING_CLEARANCE_PX : 0}px`,
+        '--details-clearance': `${sidePanel?.isOpen() && !isTouchDevice() ? SidePanel.FLOATING_CLEARANCE_PX : 0}px`,
       }}
     >
       {props.children}
@@ -167,8 +164,6 @@ function AgentBlockContent(props: {
   } = useAgentSession();
   const canAutofocusSplitContent = useCanAutofocusSplitContent();
   const { navigatedFromJK } = useNavigatedFromJK();
-  const activityFlag = useFeatureFlag(enableAgentSessionActivity);
-  const persistentFloating = () => activityFlag().enabled;
 
   // Nothing loaded and no way forward: the load failed outright, or the
   // device is offline and the pending load cannot complete until
@@ -234,7 +229,7 @@ function AgentBlockContent(props: {
             defaultOpen={false}
             persistKey="agent"
             floating
-            persistentFloating={persistentFloating()}
+            persistentFloating
           >
             <AgentSidePanelSections />
             <AgentBlockHeader
@@ -246,10 +241,7 @@ function AgentBlockContent(props: {
             {/* The Changes pane opens beside the transcript; closed, the
                 transcript keeps the whole width. */}
             <ChangesSplit>
-              <AgentPanelClearance
-                enabled={persistentFloating()}
-                class="flex min-h-0 flex-1 @min-[900px]/agent-session:pr-(--details-clearance)"
-              >
+              <AgentPanelClearance class="flex min-h-0 flex-1 @min-[900px]/agent-session:pr-(--details-clearance)">
                 <AgentConnections>
                   <Transcript searchTarget={searchTarget()} />
                 </AgentConnections>
@@ -263,7 +255,6 @@ function AgentBlockContent(props: {
                     the same height as the channel input, and like it holds
                     the corner prompt while inline on desktop. */}
                 <AgentPanelClearance
-                  enabled={persistentFloating()}
                   holdsPrompts={!isTouchDevice()}
                   class="flex w-full justify-center shrink-0 px-4 pb-2.5 pointer-events-auto touch:px-(--mobile-chrome-gutter) touch:pb-0 @min-[900px]/agent-session:pr-(--details-clearance)"
                 >

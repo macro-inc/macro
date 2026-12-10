@@ -1,5 +1,5 @@
 use super::*;
-use event_access::{Audience, EntityType, Stage};
+use event_access::{Audience, EntityType};
 use messages_core::events::{MessageReactionAddedMetadata, MessageTopicEvent};
 use messages_core::models::MessageParent;
 use uuid::Uuid;
@@ -36,7 +36,6 @@ fn a_reaction_streams_to_the_audience_of_the_message_parent() {
             entity_id: channel_id.to_string(),
         }
     );
-    assert_eq!(normalized.stage, Stage::Stable);
     assert_eq!(normalized.event.event_name, "message.reaction_added");
     assert_eq!(normalized.event.entity_type, "channel");
     assert_eq!(normalized.event.broker_envelope["metadata"]["emoji"], "1️⃣");

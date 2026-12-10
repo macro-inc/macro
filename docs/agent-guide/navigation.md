@@ -15,7 +15,7 @@ split has no room to divide. Its tooltip is “New split” and displays the
 registered new-split shortcut (`\`). The icon before it, “New split below”
 (`|`), opens the default page stacked below the active split.
 
-## Desktop tabs (macOS and Linux, `enable-desktop-tabs` flag)
+## Desktop tabs (macOS and Linux)
 
 The title bar's center holds browser-style tabs on macOS; on Linux the same
 strip is its own row under the native title bar. Each tab is a whole split
@@ -1538,8 +1538,7 @@ started**) and **Turn off** / **Turn on** (the switch's rules); **Duplicate**
 (the routine page's copy: same steps, triggers, description, run visibility and
 on/off state, named "<name> copy"; it stays in the list with a **Duplicated**
 toast whose **Open** opens the copy) and, on a sub-routine, **Keep as my
-routine**; **Copy Link**, **Copy ID** and, with `enable-routine-sharing`,
-**Share**; then **Delete**, which confirms first and names the sub-routines
+routine**; **Copy Link**, **Copy ID**, **Share**; then **Delete**, which confirms first and names the sub-routines
 deleted with it. A routine someone else owns offers the open entries, **Copy
 Link** and **Copy ID**. On a phone a long press opens the same actions in a
 drawer under the routine's name, without the split and tab entries, in Agents
@@ -1825,21 +1824,10 @@ routine isn't shared.
 Only the owner sees a routine's editor and can edit, enable, run, duplicate,
 delete, or view run history; the server reads a routine only to its owner.
 Anyone else who opens a routine link sees its template when the owner shared
-one and routine sharing is enabled, and otherwise an unavailable message.
+one, and otherwise a message that it isn't shared.
 Run conversations keep their own permissions.
 
 ### Routine templates
-
-Templates require the per-user PostHog flag `enable-routine-sharing`, which is
-off unless explicitly enabled, including in development. Configure it for both
-client and server evaluation. While off, sharing actions, message cards, and
-**Created from template** links are hidden; someone else's routine link shows
-**Routine sharing is unavailable.** after flags finish loading. Template queries
-and template drafts do not mount. The API also rejects publishing, reading,
-and activation with 404 when the flag is off, missing, or cannot be evaluated.
-Owners can still stop sharing through the API; their existing routines and
-already activated copies keep working. `VITE_ENABLE_ROUTINE_SHARING` overrides
-only the web gate; exercising templates needs the backend flag enabled too.
 
 A routine runs as its owner, so it is shared as a template, never directly.
 The three-dot menu's **Share** opens the standard Share dialog, **Share:

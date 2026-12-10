@@ -21,9 +21,8 @@ call`, `Call a channel or contact`, and `Manage call links`. `Start an instant c
 without creating a meeting, the same setup reached from `New Call` beside
 Calendar's `New event` or `Create` → `Call` (`C C`). Scheduled calls are created
 through Calendar and can be shared with people who do not have a Macro account.
-Verify signed-in joins for both instant and scheduled links with
-`enable-programmatic-calls` on and off: the app's empty POST must work even
-with its `Content-Type: application/json` header. Guest joins send a JSON body
+Verify signed-in joins for both instant and scheduled links: the app's empty
+POST must work even with its `Content-Type: application/json` header. Guest joins send a JSON body
 through the separate public endpoint.
 The channel/contact option opens the recipient picker. Starting a channel call
 connects the creator without waiting for recording, transcription, or recipient
@@ -38,8 +37,7 @@ before the scheduled start) resumes as the same entry in a new room; otherwise,
 and for channel and instant calls, use Start call or Call again to start a new
 entry.
 Check a stale incoming notification and a disconnect during permission setup:
-neither may create or join a replacement call. These joins work for signed-in
-human sessions with `enable-programmatic-calls` off as well as on.
+neither may create or join a replacement call.
 
 Channel navigation uses `open_call_tab=<callId>` to show a selected call's
 waiting room without joining, and `open_call_tab=true` to return to its call tab.

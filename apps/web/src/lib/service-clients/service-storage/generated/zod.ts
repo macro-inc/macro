@@ -47559,7 +47559,7 @@ export const eventCatalogResponse = zod
             stage: zod
               .string()
               .describe(
-                'Rollout stage: `preview` events need the `public-event-stream` flag.'
+                'Rollout stage: `preview` events may still change shape; both stages\nreach every subscriber.'
               ),
           })
           .describe('One registered public event.')
@@ -108302,7 +108302,7 @@ export const listWebhooksResponse = zod
                   events: zod
                     .array(zod.string())
                     .describe(
-                      'Event names matched by this filter: exact names, a family wildcard\nsuch as `document.\*`, or `\*` for every event. Live streams honour `\*`\nfor every caller; family wildcards, and any wildcard on a webhook,\nrequire the `public-event-stream` feature.'
+                      'Event names matched by this filter: exact names, a family wildcard\nsuch as `document.\*`, or `\*` for every event.'
                     ),
                   ids: zod
                     .array(zod.string())
@@ -108366,7 +108366,7 @@ export const createWebhookBody = zod
           events: zod
             .array(zod.string())
             .describe(
-              'Event names matched by this filter: exact names, a family wildcard\nsuch as `document.\*`, or `\*` for every event. Live streams honour `\*`\nfor every caller; family wildcards, and any wildcard on a webhook,\nrequire the `public-event-stream` feature.'
+              'Event names matched by this filter: exact names, a family wildcard\nsuch as `document.\*`, or `\*` for every event.'
             ),
           ids: zod
             .array(zod.string())
@@ -108428,7 +108428,7 @@ export const getWebhookResponse = zod
           events: zod
             .array(zod.string())
             .describe(
-              'Event names matched by this filter: exact names, a family wildcard\nsuch as `document.\*`, or `\*` for every event. Live streams honour `\*`\nfor every caller; family wildcards, and any wildcard on a webhook,\nrequire the `public-event-stream` feature.'
+              'Event names matched by this filter: exact names, a family wildcard\nsuch as `document.\*`, or `\*` for every event.'
             ),
           ids: zod
             .array(zod.string())
@@ -108499,7 +108499,7 @@ export const patchWebhookBody = zod
               events: zod
                 .array(zod.string())
                 .describe(
-                  'Event names matched by this filter: exact names, a family wildcard\nsuch as `document.\*`, or `\*` for every event. Live streams honour `\*`\nfor every caller; family wildcards, and any wildcard on a webhook,\nrequire the `public-event-stream` feature.'
+                  'Event names matched by this filter: exact names, a family wildcard\nsuch as `document.\*`, or `\*` for every event.'
                 ),
               ids: zod
                 .array(zod.string())
@@ -108554,7 +108554,7 @@ export const patchWebhookResponse = zod
           events: zod
             .array(zod.string())
             .describe(
-              'Event names matched by this filter: exact names, a family wildcard\nsuch as `document.\*`, or `\*` for every event. Live streams honour `\*`\nfor every caller; family wildcards, and any wildcard on a webhook,\nrequire the `public-event-stream` feature.'
+              'Event names matched by this filter: exact names, a family wildcard\nsuch as `document.\*`, or `\*` for every event.'
             ),
           ids: zod
             .array(zod.string())

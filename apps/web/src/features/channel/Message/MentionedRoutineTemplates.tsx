@@ -1,5 +1,3 @@
-import { ShowFeatureFlag } from '@app/lib/analytics/posthog';
-import { enableRoutineSharing } from '@core/constant/featureFlags';
 import { getDocumentMentions } from '@core/util/documentMentions';
 import { lazyNamed } from '@core/util/lazyNamed';
 import { Skeleton } from '@ui';
@@ -25,19 +23,17 @@ export function MentionedRoutineTemplates(props: { content: string }) {
   );
   return (
     <Show when={routineIds().length > 0}>
-      <ShowFeatureFlag flag={enableRoutineSharing}>
-        <Suspense
-          fallback={
-            <Skeleton.Root label="Loading routine">
-              <Skeleton.Box radius="lg" class="h-16 w-full max-w-md" />
-            </Skeleton.Root>
-          }
-        >
-          <For each={routineIds()}>
-            {(routineId) => <RoutineTemplateCard routineId={routineId} />}
-          </For>
-        </Suspense>
-      </ShowFeatureFlag>
+      <Suspense
+        fallback={
+          <Skeleton.Root label="Loading routine">
+            <Skeleton.Box radius="lg" class="h-16 w-full max-w-md" />
+          </Skeleton.Root>
+        }
+      >
+        <For each={routineIds()}>
+          {(routineId) => <RoutineTemplateCard routineId={routineId} />}
+        </For>
+      </Suspense>
     </Show>
   );
 }

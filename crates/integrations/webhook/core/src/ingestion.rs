@@ -20,14 +20,12 @@ use channels_core::broker_events::ChannelTopicEvent;
 use documents_core::events::DocumentTopicEvent;
 use entity_access_core::models::{AccessError, AccessLevel, EntityType};
 use entity_access_core::ports::{EntityAccessService, EntityTeamAccess};
-use event_stream_core::filters::{self, FilterSubject, WildcardSupport};
+use event_stream_core::filters::{self, FilterSubject};
 use event_stream_core::normalize::NormalizeError;
-use event_stream_core::ports::{
-    GithubClaims, InstallationOwners, PreviewFlag, TeamDirectory, TeamRole,
-};
+use event_stream_core::ports::{GithubClaims, InstallationOwners, TeamDirectory, TeamRole};
 use futures::future::join_all;
 use macro_event_broker_core::access::{
-    AccessError as EventAccessError, Audience, MinAccessLevel, MinTeamRole, Stage,
+    AccessError as EventAccessError, Audience, MinAccessLevel, MinTeamRole,
 };
 use macro_event_broker_core::{Event, TopicEvent};
 use macro_user_id::user_id::MacroUserIdStr;
@@ -187,18 +185,12 @@ pub trait WebhookEventIngestionService: Clone + Send + Sync + 'static {
 
 /// Webhook event ingestion service implementation.
 ///
-/// `P` evaluates the `public-event-stream` flag for a webhook's owner:
-/// preview events, and filters matched only through a wildcard, reach a
-/// webhook only when its owner has the flag. Without one ([`NoPreview`]) no
-/// owner has it, which is how every webhook behaved before the flag.
-///
 /// `T` and `G` resolve team-admin and GitHub-installation audiences. Without
 /// them ([`Unconfigured`]) those audiences are refused as unsupported.
 pub struct WebhookEventIngestionServiceImpl<
     A,
     R,
     Q,
-    P = NoPreview,
     T = Unconfigured,
     G = Unconfigured,
     I = AlwaysInterested,
@@ -206,21 +198,17 @@ pub struct WebhookEventIngestionServiceImpl<
     entity_access_service: Arc<A>,
     repository: R,
     enqueuer: Q,
-    preview: Arc<P>,
     teams: Option<Arc<T>>,
     github: Option<Arc<G>>,
     interest: Arc<I>,
 }
 
-impl<A, R: Clone, Q: Clone, P, T, G, I> Clone
-    for WebhookEventIngestionServiceImpl<A, R, Q, P, T, G, I>
-{
+impl<A, R: Clone, Q: Clone, T, G, I> Clone for WebhookEventIngestionServiceImpl<A, R, Q, T, G, I> {
     fn clone(&self) -> Self {
         Self {
             entity_access_service: self.entity_access_service.clone(),
             repository: self.repository.clone(),
             enqueuer: self.enqueuer.clone(),
-            preview: self.preview.clone(),
             teams: self.teams.clone(),
             github: self.github.clone(),
             interest: self.interest.clone(),
@@ -286,18 +274,14 @@ impl GithubClaims for Unconfigured {
     }
 }
 
-/// A [`PreviewFlag`] no user has, shared with the management service.
-pub use crate::service::NoPreview;
-
 impl<A, R, Q> WebhookEventIngestionServiceImpl<A, R, Q> {
-    /// Create a webhook event ingestion service with no preview access and
-    /// no team or GitHub directories.
+    /// Create a webhook event ingestion service with no team or GitHub
+    /// directories.
     pub fn new(entity_access_service: Arc<A>, repository: R, enqueuer: Q) -> Self {
         Self {
             entity_access_service,
             repository,
             enqueuer,
-            preview: Arc::new(NoPreview),
             teams: None,
             github: None,
             interest: Arc::new(AlwaysInterested),
@@ -305,24 +289,7 @@ impl<A, R, Q> WebhookEventIngestionServiceImpl<A, R, Q> {
     }
 }
 
-impl<A, R, Q, P, T, G, I> WebhookEventIngestionServiceImpl<A, R, Q, P, T, G, I> {
-    /// Evaluate the `public-event-stream` flag for webhook owners with
-    /// `preview`.
-    pub fn with_preview_flag<P2>(
-        self,
-        preview: Arc<P2>,
-    ) -> WebhookEventIngestionServiceImpl<A, R, Q, P2, T, G, I> {
-        WebhookEventIngestionServiceImpl {
-            entity_access_service: self.entity_access_service,
-            repository: self.repository,
-            enqueuer: self.enqueuer,
-            preview,
-            teams: self.teams,
-            github: self.github,
-            interest: self.interest,
-        }
-    }
-
+impl<A, R, Q, T, G, I> WebhookEventIngestionServiceImpl<A, R, Q, T, G, I> {
     /// Resolve team-admin audiences, and whether a team webhook's creator is
     /// still a member, through `teams`, and GitHub-installation audiences
     /// through `github`. Without `teams`, team workspace webhooks match
@@ -331,12 +298,11 @@ impl<A, R, Q, P, T, G, I> WebhookEventIngestionServiceImpl<A, R, Q, P, T, G, I> 
         self,
         teams: Arc<T2>,
         github: Arc<G2>,
-    ) -> WebhookEventIngestionServiceImpl<A, R, Q, P, T2, G2, I> {
+    ) -> WebhookEventIngestionServiceImpl<A, R, Q, T2, G2, I> {
         WebhookEventIngestionServiceImpl {
             entity_access_service: self.entity_access_service,
             repository: self.repository,
             enqueuer: self.enqueuer,
-            preview: self.preview,
             teams: Some(teams),
             github: Some(github),
             interest: self.interest,
@@ -348,12 +314,11 @@ impl<A, R, Q, P, T, G, I> WebhookEventIngestionServiceImpl<A, R, Q, P, T, G, I> 
     pub fn with_interest<I2>(
         self,
         interest: Arc<I2>,
-    ) -> WebhookEventIngestionServiceImpl<A, R, Q, P, T, G, I2> {
+    ) -> WebhookEventIngestionServiceImpl<A, R, Q, T, G, I2> {
         WebhookEventIngestionServiceImpl {
             entity_access_service: self.entity_access_service,
             repository: self.repository,
             enqueuer: self.enqueuer,
-            preview: self.preview,
             teams: self.teams,
             github: self.github,
             interest,
@@ -361,12 +326,11 @@ impl<A, R, Q, P, T, G, I> WebhookEventIngestionServiceImpl<A, R, Q, P, T, G, I> 
     }
 }
 
-impl<A, R, Q, P, T, G, I> WebhookEventIngestionServiceImpl<A, R, Q, P, T, G, I>
+impl<A, R, Q, T, G, I> WebhookEventIngestionServiceImpl<A, R, Q, T, G, I>
 where
     A: EntityAccessService + EntityTeamAccess,
     R: WebhookRepo,
     Q: WebhookEventEnqueuer,
-    P: PreviewFlag,
     T: TeamDirectory,
     G: GithubClaims,
     I: WebhookInterest,
@@ -492,7 +456,6 @@ where
     async fn match_and_enqueue(
         &self,
         event: NormalizedWebhookEvent,
-        stage: Stage,
         workspace_ids: Vec<String>,
         claim_gates: &[ClaimGate],
         crm_gates: &[CrmGate],
@@ -506,7 +469,7 @@ where
             )
             .await
             .map_err(|error| WebhookEventIngestionError::Repository(error.into()))?;
-        let webhooks = self.admitted_webhooks(candidates, &event, stage).await;
+        let webhooks = admitted_webhooks(candidates, &event);
         let webhooks = self.claim_gated(webhooks, claim_gates).await?;
         let webhooks = self.creator_member_gated(webhooks).await?;
         let webhooks = self.crm_gated(webhooks, crm_gates).await?;
@@ -634,50 +597,6 @@ where
         Ok(admitted)
     }
 
-    /// The webhooks whose filters accept the event once the owner's flag is
-    /// known: a preview event, or a filter that matches only through a
-    /// wildcard, needs the owner to have `public-event-stream`. Every other
-    /// match stands as before.
-    async fn admitted_webhooks(
-        &self,
-        candidates: Vec<crate::models::Webhook>,
-        event: &NormalizedWebhookEvent,
-        stage: Stage,
-    ) -> Vec<crate::models::Webhook> {
-        let subject = FilterSubject {
-            event_name: &event.event_name,
-            entity_type: &event.entity_type,
-            entity_id: &event.entity_id,
-        };
-        let mut admitted = Vec::with_capacity(candidates.len());
-        for webhook in candidates {
-            // The repository matched exact names and ids. Only wildcards,
-            // entity types and preview events need deciding here.
-            let decided_by_repository = stage == Stage::Stable
-                && webhook
-                    .filters
-                    .iter()
-                    .all(|filter| !filter.uses_wildcards() && filter.entity_types.is_none());
-            if decided_by_repository
-                || (stage == Stage::Stable
-                    && filters::any_accepts(&webhook.filters, subject, WildcardSupport::None))
-            {
-                admitted.push(webhook);
-                continue;
-            }
-            let owner_flagged = match MacroUserIdStr::try_from(webhook.created_by_user_id.clone()) {
-                Ok(owner) => self.preview.enabled_for(&owner).await,
-                Err(_) => false,
-            };
-            if owner_flagged
-                && filters::any_accepts(&webhook.filters, subject, WildcardSupport::Full)
-            {
-                admitted.push(webhook);
-            }
-        }
-        admitted
-    }
-
     async fn enqueue_all(
         &self,
         webhooks: Vec<crate::models::Webhook>,
@@ -705,22 +624,36 @@ where
     }
 }
 
+/// The webhooks whose filters accept the event. The repository matched
+/// exact names and ids; wildcards and entity types are decided here.
+fn admitted_webhooks(
+    candidates: Vec<crate::models::Webhook>,
+    event: &NormalizedWebhookEvent,
+) -> Vec<crate::models::Webhook> {
+    let subject = FilterSubject {
+        event_name: &event.event_name,
+        entity_type: &event.entity_type,
+        entity_id: &event.entity_id,
+    };
+    candidates
+        .into_iter()
+        .filter(|webhook| {
+            let decided_by_repository = webhook
+                .filters
+                .iter()
+                .all(|filter| !filter.uses_wildcards() && filter.entity_types.is_none());
+            decided_by_repository || filters::any_accepts(&webhook.filters, subject)
+        })
+        .collect()
+}
+
 /// Normalize one broker event for webhook delivery from its declared
 /// access, through the normalization live streams share.
 ///
-/// `None` when the event is internal. Preview events are returned with their
-/// stage; matching admits them only for flagged webhook owners.
-#[cfg(test)]
+/// `None` when the event is internal.
 pub(crate) fn normalize<E: TopicEvent>(
     event: &Event<E>,
 ) -> Result<Option<(NormalizedWebhookEvent, Audience)>, WebhookEventIngestionError> {
-    Ok(normalize_staged(event)?.map(|(event, audience, _)| (event, audience)))
-}
-
-/// [`normalize`], with the event's rollout stage.
-fn normalize_staged<E: TopicEvent>(
-    event: &Event<E>,
-) -> Result<Option<(NormalizedWebhookEvent, Audience, Stage)>, WebhookEventIngestionError> {
     let public = match event_stream_core::normalize::normalize(event) {
         Ok(Some(public)) => public,
         Ok(None) => return Ok(None),
@@ -730,7 +663,7 @@ fn normalize_staged<E: TopicEvent>(
             return Err(WebhookEventIngestionError::Unregistered(name));
         }
     };
-    Ok(Some((public.event, public.audience, public.stage)))
+    Ok(Some((public.event, public.audience)))
 }
 
 /// The team a webhook's workspace is, when it is a team workspace (a team
@@ -859,12 +792,11 @@ struct CrmGate {
     entity_type: EntityType,
 }
 
-impl<A, R, Q, P, T, G, I> WebhookEventIngestionServiceImpl<A, R, Q, P, T, G, I>
+impl<A, R, Q, T, G, I> WebhookEventIngestionServiceImpl<A, R, Q, T, G, I>
 where
     A: EntityAccessService + EntityTeamAccess,
     R: WebhookRepo,
     Q: WebhookEventEnqueuer,
-    P: PreviewFlag,
     T: TeamDirectory,
     G: GithubClaims,
     I: WebhookInterest,
@@ -875,7 +807,7 @@ where
         &self,
         event: &Event<E>,
     ) -> Result<(), WebhookEventIngestionError> {
-        let Some((normalized, audience, stage)) = normalize_staged(event)? else {
+        let Some((normalized, audience)) = normalize(event)? else {
             return Ok(());
         };
         // Resolving an audience costs access lookups; an event no webhook
@@ -888,7 +820,7 @@ where
         if !wanted {
             return Ok(());
         }
-        self.resolve_audience_and_enqueue(normalized, stage, &audience)
+        self.resolve_audience_and_enqueue(normalized, &audience)
             .await
     }
 
@@ -907,7 +839,6 @@ where
     async fn resolve_audience_and_enqueue(
         &self,
         event: NormalizedWebhookEvent,
-        stage: Stage,
         audience: &Audience,
     ) -> Result<(), WebhookEventIngestionError> {
         let mut workspaces = WorkspaceAudience::default();
@@ -994,7 +925,7 @@ where
         let workspace_ids = workspaces.workspace_ids;
         tracing::Span::current().record("workspace_count", workspace_ids.len());
 
-        self.match_and_enqueue(event, stage, workspace_ids, &claim_gates, &crm_gates)
+        self.match_and_enqueue(event, workspace_ids, &claim_gates, &crm_gates)
             .await
     }
 }
@@ -1006,13 +937,12 @@ struct ClaimGate {
     team_workspaces: Vec<String>,
 }
 
-impl<A, R, Q, P, T, G, I> WebhookEventIngestionService
-    for WebhookEventIngestionServiceImpl<A, R, Q, P, T, G, I>
+impl<A, R, Q, T, G, I> WebhookEventIngestionService
+    for WebhookEventIngestionServiceImpl<A, R, Q, T, G, I>
 where
     A: EntityAccessService + EntityTeamAccess,
     R: WebhookRepo,
     Q: WebhookEventEnqueuer,
-    P: PreviewFlag,
     T: TeamDirectory,
     G: GithubClaims,
     I: WebhookInterest,

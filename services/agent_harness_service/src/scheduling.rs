@@ -1292,7 +1292,6 @@ where
         service: Arc::new(RoutineTemplateServiceImpl::new(
             Arc::clone(&service),
             Arc::new(PgRoutineTemplateRepo::new(db.clone())),
-            routine_flags,
         )),
         access_service: Arc::clone(&access),
         authorization_state: authorization_state.clone(),

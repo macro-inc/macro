@@ -16,6 +16,7 @@ export interface CatalogEntry {
   entity_types: string[];
   /** The public event name. */
   name: string;
-  /** Rollout stage: `preview` events need the `public-event-stream` flag. */
+  /** Rollout stage: `preview` events may still change shape; both stages
+reach every subscriber. */
   stage: string;
 }

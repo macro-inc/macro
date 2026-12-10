@@ -7,9 +7,8 @@
 
 use crate::catalog::{self, ACCOUNT_HOLDER_FAMILIES};
 use crate::feed::FeedSeq;
-use crate::filters::{self, ALL_EVENTS, FilterSubject, WebhookFilters, WildcardSupport};
+use crate::filters::{self, ALL_EVENTS, FilterSubject, WebhookFilters};
 use crate::models::{CloseReason, NormalizedEvent, StreamPrincipal, WebhookScope};
-use event_access::Stage;
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 use tokio::sync::{mpsc, oneshot};
@@ -52,13 +51,6 @@ pub struct Registration {
     pub scope: WebhookScope,
     /// Its filters.
     pub filters: Arc<WebhookFilters>,
-    /// Whether the holder has the `public-event-stream` flag: wildcards and
-    /// preview events.
-    pub preview: bool,
-    /// Whether a full buffer closes the stream as lagged, so its client
-    /// resumes and replays what it missed: flagged streams and streams
-    /// opened with `resume=true`. Any other stream skips and carries on.
-    pub close_when_behind: bool,
 }
 
 struct Entry {
@@ -85,8 +77,6 @@ pub struct Match {
     pub principal: Arc<StreamPrincipal>,
     /// Personal or team workspace.
     pub scope: WebhookScope,
-    /// Whether the holder has the `public-event-stream` flag.
-    pub preview: bool,
 }
 
 #[derive(Default)]
@@ -106,22 +96,12 @@ pub struct Registry {
 }
 
 /// Whether a stream held by `principal` may receive an event at all, before
-/// its audience is resolved: preview events need the flag, and on flagged
-/// streams only the account holder (or a bot they own) receives their own
-/// webhook, bot and API key lifecycle; unflagged streams keep the original
-/// rule (their workspace's events, whoever acts for it).
-pub fn eligible(
-    principal: &StreamPrincipal,
-    preview: bool,
-    event: &NormalizedEvent,
-    stage: Stage,
-) -> bool {
-    if stage == Stage::Preview && !preview {
-        return false;
-    }
+/// its audience is resolved: only the account holder (or a bot they own)
+/// receives their own webhook, bot and API key lifecycle.
+pub fn eligible(principal: &StreamPrincipal, event: &NormalizedEvent) -> bool {
     let holder_family = filters::family(&event.event_name)
         .is_some_and(|family| ACCOUNT_HOLDER_FAMILIES.contains(&family));
-    !(preview && holder_family) || principal.kind.is_account_holder()
+    !holder_family || principal.kind.is_account_holder()
 }
 
 impl Registry {
@@ -135,13 +115,9 @@ impl Registry {
 
         for filter in registration.filters.iter() {
             for pattern in &filter.events {
-                // `*` works on every stream (stable events only without the
-                // flag, which `eligible` enforces); families need the flag.
                 if pattern == ALL_EVENTS {
                     index.all_events.insert(id);
-                } else if let Some(family) = filters::wildcard_family(pattern)
-                    && registration.preview
-                {
+                } else if let Some(family) = filters::wildcard_family(pattern) {
                     index
                         .by_family
                         .entry(family.to_owned())
@@ -206,7 +182,7 @@ impl Registry {
     }
 
     /// Streams whose filters accept the event and which may receive it.
-    pub fn matching(&self, event: &NormalizedEvent, stage: Stage) -> Vec<Match> {
+    pub fn matching(&self, event: &NormalizedEvent) -> Vec<Match> {
         let index = self.lock();
         let mut ids: HashSet<StreamId> = HashSet::new();
         if let Some(streams) = index.by_event.get(&event.event_name) {
@@ -229,28 +205,24 @@ impl Registry {
         ids.into_iter()
             .filter_map(|id| {
                 let registration = &index.streams.get(&id)?.registration;
-                if !filters::any_accepts(
-                    &registration.filters,
-                    subject,
-                    WildcardSupport::for_stream(registration.preview),
-                ) {
+                if !filters::any_accepts(&registration.filters, subject) {
                     return None;
                 }
-                if !eligible(&registration.principal, registration.preview, event, stage) {
+                if !eligible(&registration.principal, event) {
                     return None;
                 }
                 Some(Match {
                     id,
                     principal: registration.principal.clone(),
                     scope: registration.scope,
-                    preview: registration.preview,
                 })
             })
             .collect()
     }
 
-    /// Hand an event to a stream. A full buffer closes a stream that can
-    /// resume as lagged; a stream whose task ended is removed.
+    /// Hand an event to a stream. A full buffer closes the stream as lagged,
+    /// so its client resumes from its last event id; a stream whose task
+    /// ended is removed.
     pub fn deliver(&self, id: StreamId, delivery: Delivery) -> bool {
         let mut index = self.lock();
         let Some(entry) = index.streams.get_mut(&id) else {
@@ -258,18 +230,8 @@ impl Registry {
         };
         match entry.sender.try_send(Fed::Event(delivery)) {
             Ok(()) => true,
-            // A flagged or resuming stream closes as lagged and its client
-            // resumes from its last event id. Any other has nothing to resume from:
-            // it skips the event and carries on, as streams did before.
-            Err(mpsc::error::TrySendError::Full(_)) if entry.registration.close_when_behind => {
-                close_entry(entry, CloseReason::Lagged);
-                false
-            }
             Err(mpsc::error::TrySendError::Full(_)) => {
-                tracing::warn!(
-                    stream.id = id,
-                    "a live-only event stream is behind; skipping an event"
-                );
+                close_entry(entry, CloseReason::Lagged);
                 false
             }
             Err(mpsc::error::TrySendError::Closed(_)) => false,
@@ -301,12 +263,9 @@ impl Registry {
             .get(&bot_id)
             .map(|ids| ids.iter().copied().collect())
             .unwrap_or_default();
-        // Closing a deleted bot's streams is new: flagged streams only.
         let mut closed = 0;
         for id in &ids {
-            if let Some(entry) = index.streams.get_mut(id)
-                && entry.registration.preview
-            {
+            if let Some(entry) = index.streams.get_mut(id) {
                 close_entry(entry, reason);
                 closed += 1;
             }

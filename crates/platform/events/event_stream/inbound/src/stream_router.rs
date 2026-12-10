@@ -431,7 +431,6 @@ pub struct EventCatalog {
         (status = 200, description = "The events this credential can receive", body = EventCatalog),
         (status = 401, description = "No acting user", body = ErrorResponse),
         (status = 403, description = "Forbidden", body = ErrorResponse),
-        (status = 404, description = "The catalog is not enabled for this user", body = ErrorResponse),
     ),
     tag = "events"
 )]
@@ -452,11 +451,8 @@ where
         &state.bot_owners,
     )
     .await?;
-    if !state.streams.preview_enabled(&principal).await {
-        return Err(StreamHandlerError(StreamError::NotEnabled));
-    }
     Ok(Json(EventCatalog {
-        events: catalog::visible_to(&principal, true)
+        events: catalog::visible_to(&principal)
             .into_iter()
             .copied()
             .collect(),
@@ -477,7 +473,6 @@ impl IntoResponse for StreamHandlerError {
         let status = match self.0 {
             StreamError::BadRequest(_) => StatusCode::BAD_REQUEST,
             StreamError::Forbidden => StatusCode::FORBIDDEN,
-            StreamError::NotEnabled => StatusCode::NOT_FOUND,
             StreamError::TooManyStreams => StatusCode::TOO_MANY_REQUESTS,
             StreamError::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
         };

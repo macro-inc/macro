@@ -7,20 +7,16 @@
 //! client leaves, when it falls behind (`lagged`), when its credential stops
 //! validating or its bot is deleted (`revoked`), or at shutdown.
 //!
-//! Every SSE id is the event's broker id (a UUIDv7). Any stream, flagged or
-//! not, can ask to `resume=true` with a `Last-Event-ID` (the agent runtimes
-//! and the SDK do): it replays the kept events minted or published from
+//! Every SSE id is the event's broker id (a UUIDv7). Any stream can ask to
+//! `resume=true` with a `Last-Event-ID` (the agent runtimes and the SDK
+//! do): it replays the kept events minted or published from
 //! [`RESUME_LOOKBACK`] before that id on, except that event itself, at most
 //! the last [`FEED_RETENTION`], before going live (on a freshly started
 //! process, once its feed is filled). It is never refused: an id
 //! this service cannot read opens the stream live, and an older one replays
-//! what is kept. Such a stream closes as lagged when it falls behind, so its
+//! what is kept. Every stream closes as lagged when it falls behind, so its
 //! client resumes and replays what it missed. Longer catch-up is what
 //! webhooks are for.
-//!
-//! Family wildcards and preview events need the `public-event-stream` flag.
-//! Without it `*` matches every stable event and `family.*` is a literal
-//! name.
 //!
 //! Every stream passes on the consumer's heartbeats
 //! ([`StreamItem::Heartbeat`]), after the events before them.
@@ -32,16 +28,13 @@ use crate::access::{AudienceResolver, Candidate};
 use crate::feed::{
     FEED_RETENTION, FILL_WAIT, FeedEntry, FeedSeq, RESUME_LOOKBACK, StreamFeed, uuid_v7_ms,
 };
-use crate::filters::{
-    self, FilterSubject, MAX_STREAM_FILTERS, MAX_WEBHOOK_FILTERS, WebhookFilters, WildcardSupport,
-    validate_filters,
-};
+use crate::filters::{self, FilterSubject, MAX_STREAM_FILTERS, WebhookFilters, validate_filters};
 use crate::models::{
     CloseReason, ControlEvent, PrincipalKind, StreamItem, StreamPrincipal, WebhookScope,
 };
 use crate::ports::{
     AccessDirectory, ContactDirectory, CredentialCheck, GithubClaims, LimitKey, NoTeamAgents,
-    PreviewFlag, StreamLimiter, TeamAgentDirectory, TeamDirectory,
+    StreamLimiter, TeamAgentDirectory, TeamDirectory,
 };
 use crate::registry::{Delivery, Fed, Registration, Registry, StreamId, eligible};
 use futures::stream::BoxStream;
@@ -102,9 +95,6 @@ pub enum StreamError {
     /// The credential may not open streams (harness, internal).
     #[error("this credential cannot open event streams")]
     Forbidden,
-    /// The feature is not enabled for this user.
-    #[error("not found")]
-    NotEnabled,
     /// The credential already holds as many streams as it may.
     #[error("too many concurrent event streams for this credential")]
     TooManyStreams,
@@ -114,22 +104,20 @@ pub enum StreamError {
 }
 
 /// What the stream service needs, shared by every stream.
-pub struct StreamService<A, T, C, G, P, Lim> {
+pub struct StreamService<A, T, C, G, Lim> {
     registry: Arc<Registry>,
     resolver: Arc<AudienceResolver<A, T, C, G>>,
     feed: Arc<StreamFeed>,
-    preview: Arc<P>,
     limiter: Arc<Lim>,
     team_agents: Arc<dyn TeamAgentDirectory>,
 }
 
-impl<A, T, C, G, P, Lim> Clone for StreamService<A, T, C, G, P, Lim> {
+impl<A, T, C, G, Lim> Clone for StreamService<A, T, C, G, Lim> {
     fn clone(&self) -> Self {
         Self {
             registry: self.registry.clone(),
             resolver: self.resolver.clone(),
             feed: self.feed.clone(),
-            preview: self.preview.clone(),
             limiter: self.limiter.clone(),
             team_agents: self.team_agents.clone(),
         }
@@ -143,25 +131,20 @@ pub trait EventStreamService: Clone + Send + Sync + 'static {
         &self,
         request: OpenStream,
     ) -> impl Future<Output = Result<BoxStream<'static, StreamItem>, StreamError>> + Send;
-
-    /// Whether the user may read preview surfaces (catalog, preview events).
-    fn preview_enabled(&self, principal: &StreamPrincipal) -> impl Future<Output = bool> + Send;
 }
 
-impl<A, T, C, G, P, Lim> StreamService<A, T, C, G, P, Lim> {
+impl<A, T, C, G, Lim> StreamService<A, T, C, G, Lim> {
     /// Create the stream service.
     pub fn new(
         registry: Arc<Registry>,
         resolver: Arc<AudienceResolver<A, T, C, G>>,
         feed: Arc<StreamFeed>,
-        preview: Arc<P>,
         limiter: Arc<Lim>,
     ) -> Self {
         Self {
             registry,
             resolver,
             feed,
-            preview,
             limiter,
             team_agents: Arc::new(NoTeamAgents),
         }
@@ -217,19 +200,14 @@ fn requested_replay(raw: &str, now_ms: u64) -> Option<ReplayFrom> {
     })
 }
 
-impl<A, T, C, G, P, Lim> EventStreamService for StreamService<A, T, C, G, P, Lim>
+impl<A, T, C, G, Lim> EventStreamService for StreamService<A, T, C, G, Lim>
 where
     A: AccessDirectory,
     T: TeamDirectory,
     C: ContactDirectory,
     G: GithubClaims,
-    P: PreviewFlag,
     Lim: StreamLimiter,
 {
-    async fn preview_enabled(&self, principal: &StreamPrincipal) -> bool {
-        self.preview.enabled_for(principal.kind.user()).await
-    }
-
     #[tracing::instrument(
         name = "events.stream.open",
         skip_all,
@@ -239,7 +217,6 @@ where
             credential.id = %request.principal.credential_id,
             scope = %request.scope,
             filter_count = request.filters.len(),
-            preview = tracing::field::Empty,
             resumed = tracing::field::Empty,
             traced = tracing::field::Empty,
             resume_age_ms = tracing::field::Empty,
@@ -251,18 +228,7 @@ where
         request: OpenStream,
     ) -> Result<BoxStream<'static, StreamItem>, StreamError> {
         let span = tracing::Span::current();
-        let preview = self.preview_enabled(&request.principal).await;
-        span.record("preview", preview);
-
-        // Everything new is behind the flag. An unflagged stream keeps the
-        // original contract: 50 filters, no concurrency limit, no credential
-        // re-check, no coalescing, and a full buffer skips rather than closes.
-        let max_filters = if preview {
-            MAX_STREAM_FILTERS
-        } else {
-            MAX_WEBHOOK_FILTERS
-        };
-        validate_filters(&request.filters, max_filters, preview)
+        validate_filters(&request.filters, MAX_STREAM_FILTERS)
             .map_err(|error| StreamError::BadRequest(error.0))?;
 
         let resume = request
@@ -279,7 +245,6 @@ where
             let candidate = Candidate {
                 principal: &principal,
                 scope: request.scope,
-                preview,
             };
             let workspace = self
                 .resolver
@@ -294,11 +259,7 @@ where
         }
 
         let lease_holder = uuid::Uuid::now_v7().to_string();
-        let limit_keys = if preview {
-            limit_keys(&principal)
-        } else {
-            Vec::new()
-        };
+        let limit_keys = limit_keys(&principal);
         if self
             .limiter
             .acquire(&limit_keys, &lease_holder)
@@ -326,9 +287,6 @@ where
             principal: principal.clone(),
             scope: request.scope,
             filters: filters.clone(),
-            preview,
-            // A stream that asked to resume can replay what it misses.
-            close_when_behind: preview || resume.is_some(),
         });
         span.record("stream.id", subscription.id);
         crate::metrics::metrics().open_streams.add(1, &[]);
@@ -340,7 +298,6 @@ where
             principal,
             scope: request.scope,
             filters,
-            preview,
             traced,
             credential: request.credential,
             lease_holder,
@@ -369,13 +326,12 @@ enum Stop {
     Closed(CloseReason),
 }
 
-struct StreamTask<A, T, C, G, P, Lim> {
-    service: StreamService<A, T, C, G, P, Lim>,
+struct StreamTask<A, T, C, G, Lim> {
+    service: StreamService<A, T, C, G, Lim>,
     id: StreamId,
     principal: Arc<StreamPrincipal>,
     scope: WebhookScope,
     filters: Arc<WebhookFilters>,
-    preview: bool,
     /// Whether the stream is an agent teammate's: its deliveries carry the
     /// publisher's trace.
     traced: bool,
@@ -393,13 +349,12 @@ struct StreamTask<A, T, C, G, P, Lim> {
     opened: Instant,
 }
 
-impl<A, T, C, G, P, Lim> StreamTask<A, T, C, G, P, Lim>
+impl<A, T, C, G, Lim> StreamTask<A, T, C, G, Lim>
 where
     A: AccessDirectory,
     T: TeamDirectory,
     C: ContactDirectory,
     G: GithubClaims,
-    P: PreviewFlag,
     Lim: StreamLimiter,
 {
     async fn run(
@@ -462,7 +417,7 @@ where
                         return stop;
                     }
                 }
-                _ = revalidate.tick(), if self.preview => {
+                _ = revalidate.tick() => {
                     if let Err(stop) = self.revalidate().await {
                         return stop;
                     }
@@ -517,20 +472,15 @@ where
             entity_type: &entry.event.entity_type,
             entity_id: &entry.event.entity_id,
         };
-        if !filters::any_accepts(
-            &self.filters,
-            subject,
-            WildcardSupport::for_stream(self.preview),
-        ) {
+        if !filters::any_accepts(&self.filters, subject) {
             return Ok(None);
         }
-        if !eligible(&self.principal, self.preview, &entry.event, entry.stage) {
+        if !eligible(&self.principal, &entry.event) {
             return Ok(None);
         }
         let candidate = Candidate {
             principal: &self.principal,
             scope: self.scope,
-            preview: self.preview,
         };
         let admitted = match self
             .service
@@ -560,7 +510,7 @@ where
         delivery: Delivery,
         closed: &mut oneshot::Receiver<CloseReason>,
     ) -> Result<(), Stop> {
-        if self.preview && COALESCED_EVENTS.contains(&delivery.event.event_name.as_str()) {
+        if COALESCED_EVENTS.contains(&delivery.event.event_name.as_str()) {
             let key = (
                 delivery.event.event_name.clone(),
                 delivery.event.entity_id.clone(),

@@ -33,7 +33,7 @@ ship `Preview`. Access-changing events return an `Invalidation`
   2 minutes (`core/src/feed.rs`; a fresh process fills them from before
   it started, delivering none live) and is never refused;
   `x-macro-stream-heartbeat` + `event: heartbeat`, an `: open` comment,
-  lag-close for resuming streams, `traceparent` for agent teammates. Change
+  lag-close when a stream falls behind, `traceparent` for agent teammates. Change
   none of it without the client side. Webhooks are the durable path.
 - The email family streams live only once the default-off service flag
   `public-event-stream-email` is on (`core/src/switches.rs`); the feed's

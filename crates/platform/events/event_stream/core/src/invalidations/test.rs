@@ -107,7 +107,6 @@ async fn a_rename_after_a_silent_channel_share_reaches_the_new_member() {
     let harness = Harness::default();
     let alice = user("alice@example.com");
     let bob = user("bob@example.com");
-    harness.preview.enable(&bob);
     harness
         .access
         .grant(EntityType::Project, PROJECT, alice.as_ref());

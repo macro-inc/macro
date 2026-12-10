@@ -132,7 +132,7 @@ where
 
         // Most events reach no stream in this process: they cost one lookup
         // and no span.
-        let matches = self.registry.matching(&entry.event, entry.stage);
+        let matches = self.registry.matching(&entry.event);
         if matches.is_empty() {
             return;
         }
@@ -160,7 +160,6 @@ where
                 .map(|matched| Candidate {
                     principal: &matched.principal,
                     scope: matched.scope,
-                    preview: matched.preview,
                 })
                 .collect();
             let resolved = tokio::time::timeout(

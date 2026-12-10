@@ -5,8 +5,7 @@ Status: phases 1 to 4 are built, except as listed below. Phase 5 (companions) is
 Not built yet:
 
 - Bot joins. Identities, attendance and orphan-room handling are in place, but the routes
-  still refuse bot tokens: the `enable-programmatic-calls` flag is keyed on a user, and a
-  team-scoped bot token has no acting user.
+  still refuse bot tokens: a team-scoped bot token has no acting user.
 - Approved starts. Every program is refused a call token (`is_program_run`);
   approval through `execution.reviews` is not wired.
 

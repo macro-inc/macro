@@ -1067,11 +1067,6 @@ pub trait CallService: Send + Sync + 'static {
         actor: MacroUserIdStr<'a>,
         call_id: Uuid,
     ) -> impl Future<Output = Result<CallRecordingResumed, CallError>> + Send;
-    /// Whether explicit programmatic call routes are enabled for this caller.
-    fn programmatic_calls_enabled<'a>(
-        &self,
-        caller: MacroUserIdStr<'a>,
-    ) -> impl Future<Output = bool> + Send;
     /// Reserve an empty room without creating a call, recording, or inviting anyone.
     fn prepare_meeting<'a>(
         &self,
@@ -1587,13 +1582,6 @@ impl VoiceRepository for NoOpVoiceRepository {
     ) -> Result<Option<Uuid>, Self::Err> {
         Ok(None)
     }
-}
-
-/// Per-caller availability of explicit programmatic call routes.
-#[async_trait::async_trait]
-pub trait ProgrammaticCallGate: Send + Sync + 'static {
-    /// Return false when the flag is disabled or unavailable.
-    async fn enabled_for(&self, caller: MacroUserIdStr<'_>) -> bool;
 }
 
 /// Creates the channel thread a new channel call discusses in.

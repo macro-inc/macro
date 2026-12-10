@@ -31,7 +31,6 @@ import { useBlockEntityCommands } from '@app/features/next-soup/actions';
 import { SessionAgentRuntime } from '@app/features/runtime-sharing/views/SessionAgentRuntime';
 import { LocalRuntimePrompt } from '@app/features/settings/components/local-runtime-prompt';
 import { ConnectorsOutageBanner } from '@app/features/settings/connections/outage-banner';
-import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import { FloatRegion } from '@components/app/mobile/float-regions/FloatRegion';
 import { SplitHeaderScope } from '@components/app/SplitHeaderScope';
 import { SidePanel, useSidePanel } from '@components/app/side-panel';
@@ -50,7 +49,6 @@ import { LoadErrorPanel } from '@core/component/EntityLoadGate';
 import { Permissions } from '@core/component/SharePermissions';
 import { ShareTrigger } from '@core/component/TopBar/ShareButton';
 import { useShareModal } from '@core/component/TopBar/shareModal';
-import { enableAgentSessionActivity } from '@core/constant/featureFlags';
 import { useUserId } from '@core/context/user';
 import { createOpenTracker } from '@core/internal/open-tracker';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
@@ -69,7 +67,6 @@ import { Topbar } from './Topbar';
 function SessionClearance(
   props: ParentProps<{
     class: string;
-    enabled: boolean;
     holdsPrompts?: boolean;
   }>
 ) {
@@ -79,7 +76,7 @@ function SessionClearance(
       class={props.class}
       data-holds-prompts={props.holdsPrompts ? '' : undefined}
       style={{
-        '--details-clearance': `${props.enabled && sidePanel?.isOpen() && !isTouchDevice() ? SidePanel.FLOATING_CLEARANCE_PX : 0}px`,
+        '--details-clearance': `${sidePanel?.isOpen() && !isTouchDevice() ? SidePanel.FLOATING_CLEARANCE_PX : 0}px`,
       }}
     >
       {props.children}
@@ -151,8 +148,6 @@ function SessionContent(props: {
     paneStays() && session() ? sessionId() : undefined
   );
   const userId = useUserId();
-  const activityFlag = useFeatureFlag(enableAgentSessionActivity);
-  const persistentFloating = () => activityFlag().enabled;
 
   const title = () => agentSessionTitle(session(), metadata()?.title);
   const permissions = () =>
@@ -214,7 +209,7 @@ function SessionContent(props: {
       />
       <SidePanel.Root
         floating
-        persistentFloating={persistentFloating()}
+        persistentFloating
         defaultOpen={false}
         persistKey="agent"
       >
@@ -337,11 +332,7 @@ function SessionContent(props: {
             </Show>
           </Show>
           <div class="relative min-h-0 min-w-0 flex-1">
-            <SidePanel.Layout
-              headerToggle={false}
-              floating
-              persistentFloating={persistentFloating()}
-            >
+            <SidePanel.Layout headerToggle={false} floating persistentFloating>
               <AgentSidePanelSections />
               <section
                 class="page pane size-full min-w-0 @container/agent-session"
@@ -394,10 +385,7 @@ function SessionContent(props: {
                     dismissible
                     class="mx-4 mt-3 shrink-0"
                   />
-                  <SessionClearance
-                    enabled={persistentFloating()}
-                    class="transcript-host @min-[900px]/agent-session:pr-(--details-clearance)"
-                  >
+                  <SessionClearance class="transcript-host @min-[900px]/agent-session:pr-(--details-clearance)">
                     <AgentConnections>
                       <Transcript searchTarget={searchTarget()} />
                     </AgentConnections>
@@ -405,7 +393,6 @@ function SessionContent(props: {
                   <AgentComposerRegion>
                     {/* The pane's last row on desktop, where the corner prompt sits. */}
                     <SessionClearance
-                      enabled={persistentFloating()}
                       holdsPrompts={!isTouchDevice()}
                       class="flex w-full justify-center shrink-0 px-4 pb-2.5 pointer-events-auto touch:px-(--mobile-chrome-gutter) touch:pb-0 @min-[900px]/agent-session:pr-[max(16px,var(--details-clearance,0px))]"
                     >

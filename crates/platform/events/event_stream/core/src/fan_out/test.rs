@@ -164,7 +164,6 @@ async fn a_recipient_event_reaches_only_its_recipient_and_never_a_borrowed_bot()
     let harness = Harness::default();
     let callee = user("callee@example.com");
     let other = user("other@example.com");
-    harness.preview.enable(&callee);
     let recipient = Audience::Recipient {
         user_id: callee.clone(),
     };
@@ -517,10 +516,9 @@ async fn a_workspace_event_reaches_only_the_matching_workspace_stream() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_flagged_bot_listens_as_its_acting_user_without_their_personal_events() {
+async fn a_bot_listens_as_its_acting_user_without_their_personal_events() {
     let harness = Harness::default();
     let member = user("member@example.com");
-    harness.preview.enable(&member);
     harness
         .access
         .grant(EntityType::Document, DOC, member.as_ref());
@@ -557,10 +555,9 @@ async fn a_flagged_bot_listens_as_its_acting_user_without_their_personal_events(
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_flagged_account_manager_never_receives_webhook_lifecycle() {
+async fn an_account_manager_never_receives_webhook_lifecycle() {
     let harness = Harness::default();
     let managed = user("managed@example.com");
-    harness.preview.enable(&managed);
     let manager = StreamPrincipal {
         kind: PrincipalKind::AccountManager {
             user: managed.clone(),
@@ -702,15 +699,14 @@ async fn an_event_no_stream_filters_for_costs_no_access_lookup() {
 }
 
 /// A lookup that keeps failing never reads as "nobody": every stream the
-/// event may reach closes as lagged, flagged or not, so a resuming client
+/// event may reach closes as lagged, so a resuming client
 /// replays it with access resolved again. Streams it could not reach stay.
 #[tokio::test(start_paused = true)]
 async fn a_failed_access_lookup_closes_the_streams_it_may_reach() {
     let harness = Harness::default();
     let listener = user("listener@example.com");
-    let flagged = user("flagged@example.com");
+    let second = user("second@example.com");
     let bystander = user("bystander@example.com");
-    harness.preview.enable(&flagged);
     let mut stream = harness
         .open(
             person(&listener),
@@ -720,9 +716,9 @@ async fn a_failed_access_lookup_closes_the_streams_it_may_reach() {
         )
         .await
         .unwrap();
-    let mut flagged_stream = harness
+    let mut second_stream = harness
         .open(
-            person(&flagged),
+            person(&second),
             WebhookScope::User,
             filter(&["message.posted"]),
             None,
@@ -752,7 +748,7 @@ async fn a_failed_access_lookup_closes_the_streams_it_may_reach() {
         Some("control:lagged")
     );
     assert_eq!(
-        flagged_stream.next_event_name().await.as_deref(),
+        second_stream.next_event_name().await.as_deref(),
         Some("control:lagged")
     );
     assert_eq!(other_stream.next_event_name().await, None);
@@ -857,7 +853,6 @@ async fn a_permanent_access_failure_delivers_to_nobody_and_keeps_streams_open() 
 async fn a_deleted_bot_loses_its_streams() {
     let harness = Harness::default();
     let acting = user("acting@example.com");
-    harness.preview.enable(&acting);
     let mut stream = harness
         .open(
             bot(&acting, true),
@@ -975,8 +970,6 @@ async fn a_recipient_nested_in_any_still_excludes_a_borrowed_bot() {
     let harness = Harness::default();
     let first = user("first@example.com");
     let second = user("second@example.com");
-    harness.preview.enable(&first);
-    harness.preview.enable(&second);
     let audience = Audience::Any(vec![
         Audience::Recipient {
             user_id: first.clone(),
@@ -1195,94 +1188,15 @@ async fn a_snapshot_reaches_a_bot_acting_for_a_captured_user() {
     );
 }
 
-/// Without the flag, webhook lifecycle reaches the workspace's stream
-/// whoever acts for it, as before.
-#[tokio::test(start_paused = true)]
-async fn an_unflagged_account_manager_still_receives_webhook_lifecycle() {
-    let harness = Harness::default();
-    let managed = user("managed@example.com");
-    let manager = StreamPrincipal {
-        kind: PrincipalKind::AccountManager {
-            user: managed.clone(),
-        },
-        credential_id: "manager-key".to_owned(),
-    };
-    let mut stream = harness
-        .open(
-            manager,
-            WebhookScope::User,
-            filter(&["webhook.created"]),
-            None,
-        )
-        .await
-        .unwrap();
-
-    harness
-        .publish(public(
-            event("webhook.created", "webhook", "wh_1"),
-            Audience::Workspace {
-                workspace_id: managed.as_ref().to_owned(),
-            },
-        ))
-        .await;
-
-    assert_eq!(
-        stream.next_event_name().await.as_deref(),
-        Some("webhook.created")
-    );
-}
-
-/// Without the flag a bot acting for a user still receives that user's
-/// addressed events, as before.
-#[tokio::test(start_paused = true)]
-async fn an_unflagged_bot_still_receives_its_users_addressed_events() {
-    let harness = Harness::default();
-    let callee = user("callee@example.com");
-    let mut stream = harness
-        .open(
-            bot(&callee, false),
-            WebhookScope::User,
-            filter(&["call.ringing"]),
-            None,
-        )
-        .await
-        .unwrap();
-
-    harness
-        .publish(public(
-            event("call.ringing", "call", DOC),
-            Audience::Recipient {
-                user_id: callee.clone(),
-            },
-        ))
-        .await;
-
-    assert_eq!(
-        stream.next_event_name().await.as_deref(),
-        Some("call.ringing")
-    );
-}
-
-/// `*` on a stream (main's contract, no flag needed).
+/// `*` on a stream.
 mod wildcard_streams {
     use super::*;
     use crate::filters::WebhookFilter;
-    use crate::models::NormalizedEvent;
-    use event_access::Stage;
 
     const OTHER_DOC: &str = "0193b3a0-0000-7000-8000-00000000d0c2";
 
-    fn preview(event: NormalizedEvent, audience: Audience) -> StreamRecord {
-        let mut record = public(event, audience);
-        if let Some(event) = record.event.as_mut() {
-            event.stage = Stage::Preview;
-        }
-        record
-    }
-
-    /// Every stable event the user may see, whatever its type, and nothing
-    /// they may not: entity access is still checked per event. Preview
-    /// events stay behind the flag.
+    /// Every event the user may see, whatever its type, and nothing they
+    /// may not: entity access is still checked per event.
     #[tokio::test(start_paused = true)]
     async fn wildcard_stream_delivers_future_event_types_only_with_current_access() {
         let harness = Harness::default();
@@ -1305,10 +1219,6 @@ mod wildcard_streams {
                 Audience::Workspace {
                     workspace_id: "someone-else".to_owned(),
                 },
-            ),
-            preview(
-                event("document.content_changed", "document", DOC),
-                entity(EntityType::Document, DOC),
             ),
             public(
                 event("document.updated", "document", DOC),
@@ -1333,33 +1243,6 @@ mod wildcard_streams {
             Some("webhook.created")
         );
         assert_eq!(stream.next_event_name().await, None);
-    }
-
-    /// With the flag the same `*` also carries preview events.
-    #[tokio::test(start_paused = true)]
-    async fn a_flagged_wildcard_stream_also_receives_preview_events() {
-        let harness = Harness::default();
-        let reader = user("reader@example.com");
-        harness.preview.enable(&reader);
-        harness
-            .access
-            .grant(EntityType::Document, DOC, reader.as_ref());
-        let mut stream = harness
-            .open(person(&reader), WebhookScope::User, filter(&["*"]), None)
-            .await
-            .unwrap();
-
-        harness
-            .publish(preview(
-                event("document.content_changed", "document", DOC),
-                entity(EntityType::Document, DOC),
-            ))
-            .await;
-
-        assert_eq!(
-            stream.next_event_name().await.as_deref(),
-            Some("document.content_changed")
-        );
     }
 
     /// `*` widens the event names, never the entity ids.
@@ -1401,34 +1284,6 @@ mod wildcard_streams {
             }
             other => panic!("expected the event on {DOC}, got {other:?}"),
         }
-        assert_eq!(stream.next_event_name().await, None);
-    }
-
-    /// A family wildcard stays a literal name without the flag.
-    #[tokio::test(start_paused = true)]
-    async fn an_unflagged_family_wildcard_matches_nothing() {
-        let harness = Harness::default();
-        let reader = user("reader@example.com");
-        harness
-            .access
-            .grant(EntityType::Document, DOC, reader.as_ref());
-        let mut stream = harness
-            .open(
-                person(&reader),
-                WebhookScope::User,
-                filter(&["document.*"]),
-                None,
-            )
-            .await
-            .unwrap();
-
-        harness
-            .publish(public(
-                event("document.updated", "document", DOC),
-                entity(EntityType::Document, DOC),
-            ))
-            .await;
-
         assert_eq!(stream.next_event_name().await, None);
     }
 }

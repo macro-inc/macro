@@ -92,12 +92,6 @@ pub trait ContactDirectory: Send + Sync + 'static {
     ) -> impl Future<Output = Result<bool, Report>> + Send;
 }
 
-/// Per-user evaluation of the `public-event-stream` rollout flag.
-pub trait PreviewFlag: Send + Sync + 'static {
-    /// Whether the user has the flag. A failed evaluation reads `false`.
-    fn enabled_for(&self, user: &MacroUserIdStr<'static>) -> impl Future<Output = bool> + Send;
-}
-
 /// Concurrent-stream leases.
 pub trait StreamLimiter: Send + Sync + 'static {
     /// Acquire or renew `stream`'s lease on each of `keys`. Returns the first

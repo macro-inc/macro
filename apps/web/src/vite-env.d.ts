@@ -31,7 +31,6 @@ interface ImportMetaEnv {
   readonly VITE_ENABLE_ATTIO_IMPORT?: string;
   readonly VITE_ENABLE_ENTITY_APPEARANCE?: string;
   readonly VITE_ENABLE_AGENT_NOTIFICATIONS?: string;
-  readonly VITE_ENABLE_ROUTINE_SHARING?: string;
   readonly VITE_ENABLE_EVENT_ROUTINES?: string;
   readonly VITE_ENABLE_DRIVE_REDESIGN?: string;
   readonly VITE_ENABLE_AGENT_PERMISSIONS?: string;

@@ -21,9 +21,8 @@ webhook lifecycle event types and the live SSE stream live in
 - Retry changes in `core/src/delivery.rs` update README's schedule table.
 - A new or widened webhook can miss events for up to 5 s (`INTEREST_TTL`,
   `core/src/interest.rs`): ingestion caches whether any webhook names an event.
-- Preview events and wildcard matches (`*` included, unlike live streams) need
-  the creator's `public-event-stream` flag (`admitted_webhooks`); wildcard
-  syntax is validated only for a flagged creator.
+- The repository narrows candidates by name, wildcard and id;
+  `admitted_webhooks` rechecks wildcards and applies `entity_types`.
 - Team-workspace webhooks match only when the team itself holds access, and
   only while their creator is a member (and, for CRM records, may see them):
   `teams_with_access`, `creator_member_gated`, `crm_gated`.

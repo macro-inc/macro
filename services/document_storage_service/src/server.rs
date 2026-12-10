@@ -1354,9 +1354,6 @@ async fn run_server() -> anyhow::Result<()> {
                 search_service_outbound::term_matching::FlaggedTermMatching::new(flags.clone()),
             ),
         };
-    let call_service_builder = call_service_builder.with_programmatic_call_gate(
-        call_outbound::programmatic_calls::FlaggedProgrammaticCalls(flags.clone()),
-    );
     let call_public_rate_limiter = RateLimitServiceImpl {
         repo: RedisRateLimitAdapter {
             redis: redis_client.clone(),
@@ -1408,10 +1405,7 @@ async fn run_server() -> anyhow::Result<()> {
             webhook_http_client.clone(),
             webhook_endpoint_scheme_policy,
             macro_event_broker.clone(),
-        )
-        .with_preview_flag(Arc::new(
-            event_stream_outbound::preview_flag::FeatureFlagPreview::new(flags.clone()),
-        ));
+        );
     let webhook_rate_limiter = RateLimitServiceImpl {
         repo: RedisRateLimitAdapter {
             redis: redis_client.clone(),

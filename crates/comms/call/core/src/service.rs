@@ -73,8 +73,8 @@ use super::models::{
 };
 use super::ports::{
     CallRecordQueryService, CallRecordReader, CallRepository, CallRtcClient, CallService,
-    CallStartLimiter, CallSummarizer, NoOpVoiceRepository, ProgrammaticCallGate, RecordingDownload,
-    RecordingStorage, VoiceRepository,
+    CallStartLimiter, CallSummarizer, NoOpVoiceRepository, RecordingDownload, RecordingStorage,
+    VoiceRepository,
 };
 
 /// The concrete call service implementation.
@@ -106,7 +106,6 @@ pub struct CallServiceImpl<
     event_broker: B,
     channel_threads: Option<Arc<dyn crate::ports::ChannelThreads>>,
     start_limiter: Option<Arc<dyn CallStartLimiter>>,
-    programmatic_call_gate: Option<Arc<dyn ProgrammaticCallGate>>,
     recording_changes: RecordingChanges,
 }
 
@@ -147,7 +146,6 @@ impl<
             event_broker: NoopMacroEventBroker,
             channel_threads: None,
             start_limiter: None,
-            programmatic_call_gate: None,
             recording_changes: RecordingChanges::default(),
         }
     }
@@ -178,12 +176,6 @@ impl<
     /// Attach a per-account budget for calls that ring others.
     pub fn with_start_limiter(mut self, limiter: impl CallStartLimiter + 'static) -> Self {
         self.start_limiter = Some(Arc::new(limiter));
-        self
-    }
-
-    /// Attach the per-caller switch for explicit programmatic call routes.
-    pub fn with_programmatic_call_gate(mut self, gate: impl ProgrammaticCallGate) -> Self {
-        self.programmatic_call_gate = Some(Arc::new(gate));
         self
     }
 
@@ -237,7 +229,6 @@ impl<
             event_broker: self.event_broker,
             channel_threads: self.channel_threads,
             start_limiter: self.start_limiter,
-            programmatic_call_gate: self.programmatic_call_gate,
             recording_changes: self.recording_changes,
         }
     }
@@ -264,7 +255,6 @@ impl<
             event_broker: self.event_broker,
             channel_threads: self.channel_threads,
             start_limiter: self.start_limiter,
-            programmatic_call_gate: self.programmatic_call_gate,
             recording_changes: self.recording_changes,
         }
     }
@@ -291,7 +281,6 @@ impl<
             event_broker,
             channel_threads: self.channel_threads,
             start_limiter: self.start_limiter,
-            programmatic_call_gate: self.programmatic_call_gate,
             recording_changes: self.recording_changes,
         }
     }
@@ -857,13 +846,6 @@ impl<
         call_id: Uuid,
     ) -> Result<CallRecordingResumed, CallError> {
         self.resume_recording(actor, call_id).await
-    }
-
-    async fn programmatic_calls_enabled(&self, caller: MacroUserIdStr<'_>) -> bool {
-        match &self.programmatic_call_gate {
-            Some(gate) => gate.enabled_for(caller).await,
-            None => false,
-        }
     }
 
     async fn prepare_meeting(

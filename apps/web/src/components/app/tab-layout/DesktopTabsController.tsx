@@ -1,9 +1,7 @@
-import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import { t } from '@app/lib/i18n';
 import type { SplitRouter } from '@app/lib/split-router';
 import { globalTabManager, setGlobalTabManager } from '@app/signal/tabLayout';
 import type { SplitManager } from '@components/app/split-layout/layoutManager';
-import { enableDesktopTabs } from '@core/constant/featureFlags';
 import { IS_MAC } from '@core/constant/isMac';
 import { useUserId } from '@core/context/user';
 import { registerHotkey } from '@core/hotkey/hotkeys';
@@ -179,9 +177,8 @@ export function DesktopTabsController(props: {
   router: SplitRouter;
   manager: DesktopTabsHost;
 }) {
-  const flag = useFeatureFlag(enableDesktopTabs);
   const userId = useUserId();
-  const enabled = () => desktopTabsSupported() && flag().enabled;
+  const enabled = desktopTabsSupported;
 
   return (
     <Show when={enabled() ? userId() : undefined} keyed>

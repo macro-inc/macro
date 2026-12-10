@@ -10,7 +10,6 @@ fn stream_errors_map_to_their_statuses() {
             StatusCode::BAD_REQUEST,
         ),
         (StreamError::Forbidden, StatusCode::FORBIDDEN),
-        (StreamError::NotEnabled, StatusCode::NOT_FOUND),
         (StreamError::TooManyStreams, StatusCode::TOO_MANY_REQUESTS),
     ] {
         assert_eq!(StreamHandlerError(error).into_response().status(), status);
@@ -323,10 +322,6 @@ mod principals {
         ) -> Result<BoxStream<'static, StreamItem>, StreamError> {
             Ok(Box::pin(futures::stream::pending()))
         }
-
-        async fn preview_enabled(&self, _principal: &StreamPrincipal) -> bool {
-            false
-        }
     }
 
     /// A quiet stream's first bytes are the `: open` comment, written at
@@ -387,10 +382,6 @@ mod principals {
                 event: Arc::new(event),
                 traceparent: None,
             }])))
-        }
-
-        async fn preview_enabled(&self, _principal: &StreamPrincipal) -> bool {
-            false
         }
     }
 

@@ -8,7 +8,7 @@ use macro_env_var::{env_vars, maybe_env_vars};
 env_vars! {
     /// Comma-separated Kafka bootstrap servers.
     pub struct KafkaBrokers;
-    /// PostHog project key for the preview and stream-switch flags.
+    /// PostHog project key for the stream-switch flags.
     pub struct PosthogApiKey;
 }
 

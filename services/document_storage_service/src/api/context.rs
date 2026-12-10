@@ -1097,14 +1097,8 @@ pub(crate) type CalWebhookServiceType = CalWebhookServiceImpl<AnalyticsClientSin
 pub(crate) type DssCalWebhookState = CalWebhookRouterState<CalWebhookServiceType>;
 
 /// Type alias for the product webhook service.
-pub(crate) type DssWebhookService = WebhookServiceImpl<
-    PgWebhookRepo,
-    ReqwestWebhookValidationClient,
-    DssEventBroker,
-    event_stream_outbound::preview_flag::FeatureFlagPreview<
-        feature_flags_outbound::posthog::PostHogFeatureFlags,
-    >,
->;
+pub(crate) type DssWebhookService =
+    WebhookServiceImpl<PgWebhookRepo, ReqwestWebhookValidationClient, DssEventBroker>;
 
 /// Type alias for the product webhook rate limiter.
 pub(crate) type DssWebhookRateLimiter = rate_limit_core::RateLimitServiceImpl<

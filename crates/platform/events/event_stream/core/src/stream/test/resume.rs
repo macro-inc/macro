@@ -27,16 +27,6 @@ fn record(event: NormalizedEvent) -> StreamRecord {
     public(event, entity(EntityType::Document, DOC))
 }
 
-/// A harness whose unflagged `reader` can read `DOC`.
-fn unflagged() -> (Harness, macro_user_id::user_id::MacroUserIdStr<'static>) {
-    let harness = Harness::default();
-    let reader = user("reader@example.com");
-    harness
-        .access
-        .grant(EntityType::Document, DOC, reader.as_ref());
-    (harness, reader)
-}
-
 async fn ids(stream: &mut Opened) -> Vec<String> {
     let mut ids = Vec::new();
     while let Some(item) = stream.next_now().await {
@@ -65,12 +55,12 @@ async fn resume(
         .expect("a resume is never refused")
 }
 
-/// An unflagged stream resumed from an event id replays what was minted from
+/// A stream resumed from an event id replays what was minted from
 /// a few seconds before it on, never the event itself, with broker event ids
 /// as SSE ids; then it goes live without repeating what it replayed.
 #[tokio::test(start_paused = true)]
-async fn an_unflagged_stream_asked_to_resume_replays_around_its_event_id() {
-    let (harness, reader) = unflagged();
+async fn a_stream_asked_to_resume_replays_around_its_event_id() {
+    let (harness, reader) = readable();
     let t0 = now_ms();
     let lookback = u64::try_from(RESUME_LOOKBACK.as_millis()).unwrap();
     let old = minted(t0 - 60_000);
@@ -100,7 +90,7 @@ async fn an_unflagged_stream_asked_to_resume_replays_around_its_event_id() {
 /// seconds before it on is replayed.
 #[tokio::test(start_paused = true)]
 async fn an_id_minted_from_a_timestamp_replays_what_followed_it() {
-    let (harness, reader) = unflagged();
+    let (harness, reader) = readable();
     let t0 = now_ms();
     let before = minted(t0 - 40_000);
     let after = minted(t0 - 20_000);
@@ -116,7 +106,7 @@ async fn an_id_minted_from_a_timestamp_replays_what_followed_it() {
 /// event was minted, not where it sits in the feed.
 #[tokio::test(start_paused = true)]
 async fn replay_goes_by_mint_time_not_feed_order() {
-    let (harness, reader) = unflagged();
+    let (harness, reader) = readable();
     let t0 = now_ms();
     let seen = minted(t0 - 10_000);
     // Consumed after the named event, but minted long before it.
@@ -135,7 +125,7 @@ async fn replay_goes_by_mint_time_not_feed_order() {
 /// Replayed events pass the same filters and access checks as live ones.
 #[tokio::test(start_paused = true)]
 async fn replayed_events_pass_the_same_access_checks() {
-    let (harness, reader) = unflagged();
+    let (harness, reader) = readable();
     let t0 = now_ms();
     let hidden = NormalizedEvent {
         entity_id: "other-doc".to_owned(),
@@ -154,7 +144,7 @@ async fn replayed_events_pass_the_same_access_checks() {
 /// An id this service cannot read opens the stream live, never refused.
 #[tokio::test(start_paused = true)]
 async fn an_unreadable_last_event_id_opens_the_stream_live() {
-    let (harness, reader) = unflagged();
+    let (harness, reader) = readable();
     let t0 = now_ms();
     harness.keep_at(t0 - 1_000, record(minted(t0 - 1_000)));
 
@@ -168,7 +158,7 @@ async fn an_unreadable_last_event_id_opens_the_stream_live() {
 /// reconnects and replays what it missed; it does not skip.
 #[tokio::test(start_paused = true)]
 async fn a_lagging_resumed_stream_ends_so_its_client_replays() {
-    let (harness, reader) = unflagged();
+    let (harness, reader) = readable();
     let t0 = now_ms();
     let mut stream = resume(&harness, &reader, &uuid_at(t0).to_string()).await;
 
@@ -189,7 +179,7 @@ async fn a_lagging_resumed_stream_ends_so_its_client_replays() {
 /// replays no more than that.
 #[tokio::test(start_paused = true)]
 async fn an_old_id_replays_only_the_requested_window() {
-    let (harness, reader) = unflagged();
+    let (harness, reader) = readable();
     let t0 = now_ms();
     let window = u64::try_from(FEED_RETENTION.as_millis()).unwrap();
     let mut in_window = Vec::new();

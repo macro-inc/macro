@@ -118,8 +118,7 @@ export type EventFamily = EventName extends `${infer F}.${string}` ? F : never;
 
 /**
  * What `subscribe({ events })` accepts: an event name, a family wildcard
- * such as `'document.*'`, or `'*'` for every event. Wildcards need the
- * `public-event-stream` beta.
+ * such as `'document.*'`, or `'*'` for every event.
  */
 export type EventPattern = EventName | `${EventFamily}.*` | '*';
 

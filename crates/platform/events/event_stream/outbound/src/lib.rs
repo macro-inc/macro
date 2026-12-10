@@ -5,7 +5,5 @@
 pub mod entity_access;
 /// Team membership from MacroDB.
 pub mod pg_teams;
-/// The `public-event-stream` flag.
-pub mod preview_flag;
 /// Concurrent-stream leases.
 pub mod stream_limiter;

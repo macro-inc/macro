@@ -11,10 +11,7 @@ import { useBlockId } from '@core/block';
 import { defaultModelForPlan } from '@core/component/AI/constant';
 import { chatAttachmentMentionToMarkdown } from '@core/component/AI/util/chatAttachmentMention';
 import { toast } from '@core/component/Toast/Toast';
-import {
-  enableEntityAppearance,
-  enableRoutineSharing,
-} from '@core/constant/featureFlags';
+import { enableEntityAppearance } from '@core/constant/featureFlags';
 import { useUserId } from '@core/context/user';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { writeClipboardData } from '@core/util/dataTransfer';
@@ -74,7 +71,6 @@ export function RoutineDetail(props: {
   const panel = useSplitPanelOrThrow();
   const userId = useUserId();
   const hasPaidAccess = useHasPaidAccess();
-  const sharing = useFeatureFlag(enableRoutineSharing);
   const appearanceFlag = useFeatureFlag(enableEntityAppearance);
   const changeSubRoutineIcon = useChangeSubRoutineIcon();
   const back = () => {
@@ -225,9 +221,9 @@ export function RoutineDetail(props: {
           if (!copied) toast.alert('Could not copy prompt');
           return copied;
         }}
-        onShare={sharing().enabled ? share : undefined}
+        onShare={share}
         onCompose={compose}
-        onOpenTemplate={sharing().enabled ? open : undefined}
+        onOpenTemplate={open}
         onOpenRoutine={open}
         slots={{
           PromptEditor: RoutinePromptEditor,

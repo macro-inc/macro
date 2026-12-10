@@ -10,7 +10,6 @@ The outbound adapters behind the core's ports: storage, queues and external clie
 - `pg_call_repo`: Postgres-backed repository implementing `CallRepository`.
 - `pg_imported_call_repo`: Atomic import persistence and owner-scoped reads.
 - `pg_voice_repo`: Postgres-backed repository implementing `VoiceRepository`.
-- `programmatic_calls`: Per-caller remote flag for explicit programmatic call routes.
 - `s3_recording_storage`: S3-backed recording storage implementing `RecordingStorage`.
 
 ## Boundaries

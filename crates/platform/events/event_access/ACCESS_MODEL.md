@@ -103,7 +103,7 @@ users named in the event.
 | `TeamsOf { user_id }` | the user's teams | No: team membership | team-scoped streams whose holder's workspace (their most privileged team) is one of the user's teams | the user's personal workspace |
 | `ContactsOf { user_id }` | the user and everyone who has the user in their contact directory (one lookup of the user in the subscriber's directory, which follows the subscriber's `contacts-list-reads` flag) | No: contacts | personal streams of the user and of each contact | the user's personal workspace (webhooks cannot enumerate contacts) |
 | `GithubInstallation { installation_id }` | a claim on the installation (`has_claim`, the rule routines use) | No: GitHub claim | a stream whose user holds a claim | claimants' personal workspaces (no team expansion), and owning teams' workspaces when the webhook's creator holds a claim |
-| `Recipient { user_id }` | the one user named in the event | No: explicit user | that user's personal streams; on flagged streams a bot only if the user owns it | that user's personal workspace only |
+| `Recipient { user_id }` | the one user named in the event | No: explicit user | that user's personal streams; a bot only if the user owns it | that user's personal workspace only |
 | `Owner { user_id }` | the owning user named in the event | No: explicit user | as `Recipient` | the owner's personal workspace |
 | `Snapshot { user_ids }` | users the producer captured (grants already gone) | No: explicit users | those users' personal streams, bots acting for them included | each user's personal workspace |
 | `Person { user_id }` | the user named in the event | No: explicit user | that user's own streams, any scope | never (live streams only) |
@@ -115,7 +115,7 @@ Code: streams `AudienceResolver::admits` in
 `resolve_audience_and_enqueue` in `crates/integrations/webhook/core/src/ingestion.rs`
 (`teams_with_access` for team workspaces).
 
-On flagged streams, webhook, bot and API key lifecycle events reach only the
+On streams, webhook, bot and API key lifecycle events reach only the
 account holder (their own credential, a bot they own, or a harness runtime
 acting for them; `is_account_holder` in
 `crates/platform/events/event_stream/core/src/models.rs`; `ACCOUNT_HOLDER_FAMILIES` in
@@ -169,13 +169,10 @@ and is admitted on that user's access.
 
 ## Preview stage
 
-A public event is `Stage::Stable` or `Stage::Preview`. Preview events reach
-only holders of the `public-event-stream` feature flag: on streams, the
-stream's user (`eligible` in `crates/platform/events/event_stream/core/src/registry.rs`);
-on webhooks, the webhook's creator (`admitted_webhooks` in
-`crates/integrations/webhook/core/src/ingestion.rs`). The flag also gates family
-wildcards (`document.*`) on streams, and wildcard matches on webhooks. New families ship `Preview` and flip to `Stable` in a later
-change.
+A public event is `Stage::Stable` or `Stage::Preview`. Both reach everyone in
+the audience, on streams and webhooks alike; the stage only tells subscribers
+(through the catalog) that a preview event's shape may still change. New
+families ship `Preview` and flip to `Stable` in a later change.
 
 ## When someone loses access
 

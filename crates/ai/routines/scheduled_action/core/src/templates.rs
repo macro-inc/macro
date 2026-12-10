@@ -11,7 +11,6 @@ use chrono::{DateTime, Utc};
 use chrono_tz::Tz;
 use entity_access_core::models::{EntityAccessReceipt, OwnerAccessLevel};
 use entity_kind::EntityAppearance;
-use feature_flags_core::FeatureFlags;
 use macro_user_id::user_id::MacroUserIdStr;
 use macro_uuid::Uuid;
 use model_owner::{CreationPrincipal, Owner};
@@ -31,8 +30,6 @@ mod test;
 pub use super::models::MAX_DESCRIPTION_CHARS;
 /// Most variables a template can mark.
 pub const MAX_VARIABLES: usize = 100;
-/// PostHog rollout shared with the web app; missing or failed evaluations stay off.
-pub const ROUTINE_SHARING_FLAG: &str = "enable-routine-sharing";
 
 /// How a variable is filled when someone activates the template.
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, ToSchema)]
@@ -178,48 +175,27 @@ impl ShareRoutineTemplate {
     }
 }
 
-pub struct RoutineTemplateServiceImpl<Actions, Templates, Flags> {
+pub struct RoutineTemplateServiceImpl<Actions, Templates> {
     actions: Arc<Actions>,
     templates: Arc<Templates>,
-    flags: Option<Flags>,
 }
 
-impl<Actions, Templates, Flags: FeatureFlags>
-    RoutineTemplateServiceImpl<Actions, Templates, Flags>
-{
-    pub fn new(actions: Arc<Actions>, templates: Arc<Templates>, flags: Option<Flags>) -> Self {
-        Self {
-            actions,
-            templates,
-            flags,
-        }
-    }
-
-    #[tracing::instrument(name = "routine.sharing_flag", err, skip_all)]
-    async fn require_sharing(&self, user: Option<&MacroUserIdStr<'_>>) -> Result<()> {
-        let (Some(flags), Some(user)) = (&self.flags, user) else {
-            anyhow::bail!(ActionPolicyError::NotFound);
-        };
-        let enabled = flags
-            .load(user)
-            .await
-            .inspect_err(|error| {
-                tracing::warn!(
-                    ?error,
-                    "feature flags unavailable; routine sharing stays off"
-                );
-            })
-            .is_ok_and(|snapshot| snapshot.is_enabled(ROUTINE_SHARING_FLAG));
-        if !enabled {
-            anyhow::bail!(ActionPolicyError::NotFound);
-        }
-        Ok(())
+impl<Actions, Templates> RoutineTemplateServiceImpl<Actions, Templates> {
+    pub fn new(actions: Arc<Actions>, templates: Arc<Templates>) -> Self {
+        Self { actions, templates }
     }
 }
 
-impl<Actions: ScheduledActionService, Templates, Flags>
-    RoutineTemplateServiceImpl<Actions, Templates, Flags>
-{
+/// Templates are shared, read and activated by a person; any other caller
+/// sees none.
+fn require_person(user: Option<&MacroUserIdStr<'_>>) -> Result<()> {
+    if user.is_none() {
+        anyhow::bail!(ActionPolicyError::NotFound);
+    }
+    Ok(())
+}
+
+impl<Actions: ScheduledActionService, Templates> RoutineTemplateServiceImpl<Actions, Templates> {
     /// The routine behind an owner receipt, while the receipt's user still owns it.
     async fn owned_action(
         &self,
@@ -233,12 +209,10 @@ impl<Actions: ScheduledActionService, Templates, Flags>
     }
 }
 
-impl<Actions, Templates, Flags> RoutineTemplateService
-    for RoutineTemplateServiceImpl<Actions, Templates, Flags>
+impl<Actions, Templates> RoutineTemplateService for RoutineTemplateServiceImpl<Actions, Templates>
 where
     Actions: ScheduledActionService,
     Templates: RoutineTemplateRepo,
-    Flags: FeatureFlags + 'static,
 {
     #[tracing::instrument(err, skip_all, fields(action_id = %receipt.entity().entity_id, variables = input.variables.len()))]
     async fn share_template(
@@ -246,7 +220,7 @@ where
         receipt: EntityAccessReceipt<OwnerAccessLevel>,
         input: ShareRoutineTemplate,
     ) -> Result<RoutineTemplate> {
-        self.require_sharing(receipt.acting_user_id()).await?;
+        require_person(receipt.acting_user_id())?;
         let (id, action) = self.owned_action(&receipt).await?;
         action.owner_user()?;
         let snapshot = input.into_snapshot(&action, id)?;
@@ -260,8 +234,7 @@ where
     }
 
     #[tracing::instrument(err, skip_all, fields(template_id = %id))]
-    async fn get_template(&self, user: &MacroUserIdStr<'_>, id: Uuid) -> Result<RoutineTemplate> {
-        self.require_sharing(Some(user)).await?;
+    async fn get_template(&self, _user: &MacroUserIdStr<'_>, id: Uuid) -> Result<RoutineTemplate> {
         self.templates
             .get_template(&id)
             .await?
@@ -276,7 +249,7 @@ where
         input: ActionConfiguration,
         requester: Requester,
     ) -> Result<ScheduledAction> {
-        self.require_sharing(principal.user()).await?;
+        require_person(principal.user())?;
         let template = self
             .templates
             .get_template(&template_id)

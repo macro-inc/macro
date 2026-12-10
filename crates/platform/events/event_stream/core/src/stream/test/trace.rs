@@ -48,7 +48,7 @@ async fn delivered_traceparents(
     sender: opentelemetry::Context,
     publisher_traced: bool,
 ) -> Vec<Option<String>> {
-    let (harness, reader) = flagged();
+    let (harness, reader) = readable();
     if agent {
         harness.team_agents.add(&reader);
     }

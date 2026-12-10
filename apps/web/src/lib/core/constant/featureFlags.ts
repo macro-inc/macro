@@ -224,13 +224,6 @@ export const enableEntityAppearance = defineFlag({
   default: onInDev,
 });
 
-/** Browser-style window tabs in the macOS and Linux desktop apps; each tab holds a split layout. */
-export const enableDesktopTabs = defineFlag({
-  key: 'enable-desktop-tabs',
-  env: 'ENABLE_DESKTOP_TABS',
-  default: onInDev,
-});
-
 /**
  * Agent teammates: team admins invite an AI agent, with its own account and
  * Macro computer, from Settings → Team → Members.
@@ -1008,16 +1001,6 @@ export const enableEntityActivitySection = defineFlag({
   default: onInDev,
 });
 
-// The agent session side panel's live list of what the agent did, read from
-// the activity log. Off means the section never mounts and no activity query
-// is issued. PostHog-gated with a dev-mode default; override with
-// VITE_ENABLE_AGENT_SESSION_ACTIVITY.
-export const enableAgentSessionActivity = defineFlag({
-  key: 'enable-agent-session-activity',
-  env: 'ENABLE_AGENT_SESSION_ACTIVITY',
-  default: onInDev,
-});
-
 // The Activity view: the user's own activity feed from the GraphQL activity
 // log, replacing the retired soup/notification-derived timeline. Gates the
 // view (the /activity route redirects to the inbox when off) and its
@@ -1089,7 +1072,6 @@ export const enableCodexAgents = defineFlag({
 
 // Macro's built-in routine templates (Sort my inbox, Morning brief, ...): the
 // desktop preview, Discover library, and New routine's Templates section.
-// Shared templates follow enable-routine-sharing.
 export const enableRoutineStarterTemplates = defineFlag({
   key: 'enable-routine-starter-templates',
   env: 'ENABLE_ROUTINE_STARTER_TEMPLATES',
@@ -1122,13 +1104,6 @@ export const enableSuggestions = defineFlag({
   key: 'enable-suggestions',
   env: 'ENABLE_SUGGESTIONS',
   default: onInDev,
-});
-
-// Templates are not ready for general use. Follow PostHog even in development
-// so the UI and the server's per-user rollout agree.
-export const enableRoutineSharing = defineFlag({
-  key: 'enable-routine-sharing',
-  env: 'ENABLE_ROUTINE_SHARING',
 });
 
 // Event triggers (Macro and GitHub events). The server checks the same key per

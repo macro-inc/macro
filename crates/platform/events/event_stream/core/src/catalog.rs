@@ -92,7 +92,8 @@ pub struct CatalogEntry {
     pub entity_types: &'static [&'static str],
     /// The rule classes that can admit a subscriber.
     pub audience: &'static [AudienceClass],
-    /// Rollout stage: `preview` events need the `public-event-stream` flag.
+    /// Rollout stage: `preview` events may still change shape; both stages
+    /// reach every subscriber.
     #[schema(value_type = String)]
     pub stage: Stage,
 }
@@ -436,17 +437,12 @@ pub fn is_public_event(name: &str) -> bool {
     entry(name).is_some()
 }
 
-/// The catalog entries a stream held by `principal` can receive: preview
-/// entries only with the flag, account-holder families only for the account
-/// holder, and no purely personal events for a bot its acting user does not
-/// own.
-pub fn visible_to(
-    principal: &crate::models::StreamPrincipal,
-    preview: bool,
-) -> Vec<&'static CatalogEntry> {
+/// The catalog entries a stream held by `principal` can receive:
+/// account-holder families only for the account holder, and no purely
+/// personal events for a bot its acting user does not own.
+pub fn visible_to(principal: &crate::models::StreamPrincipal) -> Vec<&'static CatalogEntry> {
     CATALOG
         .iter()
-        .filter(|entry| preview || entry.stage == Stage::Stable)
         .filter(|entry| {
             principal.kind.is_account_holder()
                 || !crate::filters::family(entry.name)

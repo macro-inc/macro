@@ -17,7 +17,7 @@ Soup: `crates/graphql/graphql_soup`. Content: `crates/documents/collab_surface`,
   resolving optional Macro record IDs within the source; never call GitHub to
   populate a stack during a read.
 - PostHog fails closed: `enable-time-tracking`, `enable-passwords-v1`,
-  `enable-programmatic-calls`, `enable-crm-thread-exclusions`,
+  `enable-crm-thread-exclusions`,
   `enable-crm-phone-numbers` writes. Local stacks enable time tracking and
   Passwords; `disable-soup-sync-stream` fails open.
   Read `enable-soup-source-items` only at startup.

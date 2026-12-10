@@ -1,14 +1,13 @@
-//! Stream lifecycle: replay, the flag, lagging, revocation, coalescing and
+//! Stream lifecycle: replay, wildcards, lagging, revocation, coalescing and
 //! limits.
 
 use crate::models::{
-    ControlEvent, PrincipalKind, PublicStreamEvent, StreamItem, StreamPrincipal, StreamRecord,
-    WebhookScope,
+    ControlEvent, PrincipalKind, StreamItem, StreamPrincipal, StreamRecord, WebhookScope,
 };
 use crate::registry::{Delivery, STREAM_BUFFER};
 use crate::stream::{COALESCE_WINDOW, REVALIDATE_INTERVAL, StreamError};
 use crate::test_support::*;
-use event_access::{EntityType, Stage};
+use event_access::EntityType;
 use futures::StreamExt as _;
 use std::sync::atomic::Ordering;
 
@@ -23,25 +22,13 @@ fn doc_event(name: &str) -> StreamRecord {
     )
 }
 
-fn preview_event(name: &str) -> StreamRecord {
-    StreamRecord {
-        event: Some(PublicStreamEvent {
-            event: event(name, "document", DOC),
-            audience: entity(EntityType::Document, DOC),
-            stage: Stage::Preview,
-        }),
-        invalidations: Vec::new(),
-    }
-}
-
-/// A harness whose `reader` can read `DOC` and has the flag.
-fn flagged() -> (Harness, macro_user_id::user_id::MacroUserIdStr<'static>) {
+/// A harness whose `reader` can read `DOC`.
+fn readable() -> (Harness, macro_user_id::user_id::MacroUserIdStr<'static>) {
     let harness = Harness::default();
     let reader = user("reader@example.com");
     harness
         .access
         .grant(EntityType::Document, DOC, reader.as_ref());
-    harness.preview.enable(&reader);
     (harness, reader)
 }
 
@@ -55,7 +42,7 @@ async fn next_id(stream: &mut Opened) -> Option<String> {
 
 #[tokio::test(start_paused = true)]
 async fn a_resumed_stream_replays_after_its_event_id_then_continues_live_without_duplicates() {
-    let (harness, reader) = flagged();
+    let (harness, reader) = readable();
     let first = harness.publish(doc_event("document.created")).await;
     let second = harness.publish(doc_event("document.updated")).await;
     let third = harness.publish(doc_event("document.deleted")).await;
@@ -79,7 +66,7 @@ async fn a_resumed_stream_replays_after_its_event_id_then_continues_live_without
 
 #[tokio::test(start_paused = true)]
 async fn replay_resolves_access_at_replay_time() {
-    let (harness, reader) = flagged();
+    let (harness, reader) = readable();
     let start = harness.publish(doc_event("document.created")).await;
     harness.publish(doc_event("document.updated")).await;
     harness
@@ -104,7 +91,7 @@ async fn replay_resolves_access_at_replay_time() {
 /// its last event id and gets the event once access answers.
 #[tokio::test(start_paused = true)]
 async fn replay_closes_as_lagged_when_access_cannot_be_resolved() {
-    let (harness, reader) = flagged();
+    let (harness, reader) = readable();
     let start = harness.publish(doc_event("document.created")).await;
     harness.publish(doc_event("document.updated")).await;
     harness.access.state.lock().unwrap().fail = true;
@@ -135,7 +122,7 @@ async fn replay_closes_as_lagged_when_access_cannot_be_resolved() {
 /// closing at it on every resume.
 #[tokio::test(start_paused = true)]
 async fn replay_skips_an_event_whose_access_fails_permanently_and_continues() {
-    let (harness, reader) = flagged();
+    let (harness, reader) = readable();
     harness
         .access
         .grant(EntityType::Channel, CHANNEL, reader.as_ref());
@@ -165,7 +152,7 @@ async fn replay_skips_an_event_whose_access_fails_permanently_and_continues() {
 
 #[tokio::test(start_paused = true)]
 async fn a_stream_that_falls_behind_is_closed_with_its_last_event_id() {
-    let (harness, reader) = flagged();
+    let (harness, reader) = readable();
     let mut stream = harness
         .open(
             person(&reader),
@@ -203,7 +190,7 @@ async fn a_stream_that_falls_behind_is_closed_with_its_last_event_id() {
 
 #[tokio::test(start_paused = true)]
 async fn a_revoked_credential_closes_the_stream_at_the_next_check() {
-    let (harness, reader) = flagged();
+    let (harness, reader) = readable();
     let mut stream = harness
         .open(
             person(&reader),
@@ -225,7 +212,7 @@ async fn a_revoked_credential_closes_the_stream_at_the_next_check() {
 
 #[tokio::test(start_paused = true)]
 async fn high_frequency_events_are_coalesced_per_entity_latest_wins() {
-    let (harness, reader) = flagged();
+    let (harness, reader) = readable();
     let mut stream = harness
         .open(
             person(&reader),
@@ -251,7 +238,6 @@ async fn high_frequency_events_are_coalesced_per_entity_latest_wins() {
 async fn an_api_key_holds_at_most_five_streams() {
     let harness = Harness::default();
     let holder = user("holder@example.com");
-    harness.preview.enable(&holder);
     let key = StreamPrincipal {
         kind: PrincipalKind::User {
             user: holder,
@@ -297,60 +283,32 @@ async fn an_api_key_holds_at_most_five_streams() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn without_the_flag_a_stream_behaves_as_before() {
-    let harness = Harness::default();
-    let reader = user("reader@example.com");
-    harness
-        .access
-        .grant(EntityType::Document, DOC, reader.as_ref());
-    harness.publish(doc_event("document.updated")).await;
-
-    // `document.*` is a literal name, and preview events never arrive.
-    let mut stream = harness
+async fn wildcards_match_every_event_of_their_family() {
+    let (harness, reader) = readable();
+    let mut everything = harness
+        .open(person(&reader), WebhookScope::User, filter(&["*"]), None)
+        .await
+        .unwrap();
+    let mut documents = harness
         .open(
             person(&reader),
             WebhookScope::User,
-            filter(&["document.*", "document.updated", "document.content_changed"]),
+            filter(&["document.*"]),
             None,
         )
         .await
         .unwrap();
-    harness.publish(doc_event("document.deleted")).await;
-    harness
-        .publish(preview_event("document.content_changed"))
-        .await;
-    let stable = event("document.updated", "document", DOC);
-    let event_id = stable.event_id.clone();
-    harness
-        .publish(public(stable, entity(EntityType::Document, DOC)))
-        .await;
 
-    assert_eq!(
-        next_id(&mut stream).await,
-        Some(event_id),
-        "SSE ids are broker event ids"
-    );
-    assert_eq!(next_id(&mut stream).await, None);
+    harness.publish(doc_event("document.updated")).await;
+
+    assert!(next_id(&mut everything).await.is_some());
+    assert!(next_id(&mut documents).await.is_some());
 }
 
 #[tokio::test(start_paused = true)]
-async fn with_the_flag_preview_events_and_wildcards_arrive() {
-    let (harness, reader) = flagged();
-    let mut stream = harness
-        .open(person(&reader), WebhookScope::User, filter(&["*"]), None)
-        .await
-        .unwrap();
-
-    harness.publish(preview_event("document.updated")).await;
-
-    assert!(next_id(&mut stream).await.is_some());
-}
-
-#[tokio::test(start_paused = true)]
-async fn a_flagged_callers_malformed_wildcard_is_refused() {
+async fn a_malformed_wildcard_is_refused() {
     let harness = Harness::default();
     let reader = user("reader@example.com");
-    harness.preview.enable(&reader);
 
     let opened = harness
         .open(
@@ -362,24 +320,6 @@ async fn a_flagged_callers_malformed_wildcard_is_refused() {
         .await;
 
     assert!(matches!(opened, Err(StreamError::BadRequest(_))));
-}
-
-/// Without the flag any `*` string is a literal name, as before wildcards.
-#[tokio::test(start_paused = true)]
-async fn an_unflagged_callers_odd_star_string_is_a_literal() {
-    let harness = Harness::default();
-    let reader = user("reader@example.com");
-
-    let opened = harness
-        .open(
-            person(&reader),
-            WebhookScope::User,
-            filter(&["doc*ument"]),
-            None,
-        )
-        .await;
-
-    assert!(opened.is_ok());
 }
 
 #[tokio::test(start_paused = true)]
@@ -404,7 +344,7 @@ async fn team_scope_needs_a_team() {
 /// not sent twice.
 #[tokio::test(start_paused = true)]
 async fn a_live_delivery_the_replay_considered_is_not_sent_twice() {
-    let (harness, reader) = flagged();
+    let (harness, reader) = readable();
     let seen = harness.publish(doc_event("document.created")).await;
     // Kept, but not yet fanned out when the stream opens.
     let pending = doc_event("document.updated");
@@ -425,7 +365,7 @@ async fn a_live_delivery_the_replay_considered_is_not_sent_twice() {
         next_id(&mut stream).await.as_deref(),
         Some(entry.event.event_id.as_str())
     );
-    for matched in harness.registry.matching(&entry.event, entry.stage) {
+    for matched in harness.registry.matching(&entry.event) {
         harness.registry.deliver(
             matched.id,
             Delivery {
@@ -443,126 +383,17 @@ fn now_ms() -> u64 {
     u64::try_from(chrono::Utc::now().timestamp_millis()).unwrap()
 }
 
-/// Unflagged streams keep the original contract: no concurrency limit, a 50
-/// filter cap, no credential re-check, and a full buffer skips events
-/// instead of closing the stream.
-mod unflagged {
-    use super::*;
+#[tokio::test(start_paused = true)]
+async fn a_stream_holds_at_most_32_filters() {
+    let (harness, reader) = readable();
+    let thirty_three: Vec<_> = (0..33)
+        .flat_map(|_| filter(&["document.updated"]))
+        .collect();
 
-    fn reader_with_access() -> (Harness, macro_user_id::user_id::MacroUserIdStr<'static>) {
-        let harness = Harness::default();
-        let reader = user("reader@example.com");
+    assert!(matches!(
         harness
-            .access
-            .grant(EntityType::Document, DOC, reader.as_ref());
-        (harness, reader)
-    }
-
-    #[tokio::test(start_paused = true)]
-    async fn an_api_key_opens_more_than_five_streams() {
-        let (harness, reader) = reader_with_access();
-        let key = StreamPrincipal {
-            kind: PrincipalKind::User {
-                user: reader,
-                api_key: true,
-            },
-            credential_id: "key-digest".to_owned(),
-        };
-        let mut open = Vec::new();
-        for _ in 0..6 {
-            open.push(
-                harness
-                    .open(
-                        key.clone(),
-                        WebhookScope::User,
-                        filter(&["document.updated"]),
-                        None,
-                    )
-                    .await
-                    .unwrap(),
-            );
-        }
-        assert_eq!(open.len(), 6);
-    }
-
-    #[tokio::test(start_paused = true)]
-    async fn fifty_filters_are_accepted_and_the_flag_caps_at_32() {
-        let (harness, reader) = reader_with_access();
-        let fifty: Vec<_> = (0..50)
-            .flat_map(|_| filter(&["document.updated"]))
-            .collect();
-        let thirty_three: Vec<_> = (0..33)
-            .flat_map(|_| filter(&["document.updated"]))
-            .collect();
-
-        assert!(
-            harness
-                .open(person(&reader), WebhookScope::User, fifty, None)
-                .await
-                .is_ok()
-        );
-        harness.preview.enable(&reader);
-        assert!(matches!(
-            harness
-                .open(person(&reader), WebhookScope::User, thirty_three, None)
-                .await,
-            Err(StreamError::BadRequest(_))
-        ));
-    }
-
-    #[tokio::test(start_paused = true)]
-    async fn an_expired_credential_does_not_close_the_stream() {
-        let (harness, reader) = reader_with_access();
-        let mut stream = harness
-            .open(
-                person(&reader),
-                WebhookScope::User,
-                filter(&["document.updated"]),
-                None,
-            )
-            .await
-            .unwrap();
-
-        stream.valid.store(false, Ordering::SeqCst);
-        tokio::time::sleep(REVALIDATE_INTERVAL * 2).await;
-        harness.publish(doc_event("document.updated")).await;
-
-        assert_eq!(
-            stream.next_event_name().await.as_deref(),
-            Some("document.updated")
-        );
-    }
-
-    #[tokio::test(start_paused = true)]
-    async fn a_stream_that_falls_behind_skips_events_and_carries_on() {
-        let (harness, reader) = reader_with_access();
-        let mut stream = harness
-            .open(
-                person(&reader),
-                WebhookScope::User,
-                filter(&["document.updated"]),
-                None,
-            )
-            .await
-            .unwrap();
-        for _ in 0..(STREAM_BUFFER + 64) {
-            harness.publish(doc_event("document.updated")).await;
-        }
-
-        let mut received = 0;
-        while let Some(item) = stream.next_now().await {
-            match item {
-                StreamItem::Event { .. } => received += 1,
-                StreamItem::Heartbeat => {}
-                StreamItem::Control(control) => panic!("unexpected control event {control:?}"),
-            }
-        }
-        assert!(received < STREAM_BUFFER + 64, "some events were skipped");
-
-        harness.publish(doc_event("document.updated")).await;
-        assert_eq!(
-            stream.next_event_name().await.as_deref(),
-            Some("document.updated")
-        );
-    }
+            .open(person(&reader), WebhookScope::User, thirty_three, None)
+            .await,
+        Err(StreamError::BadRequest(_))
+    ));
 }

@@ -1,7 +1,7 @@
 //! Event stream domain models.
 
 use chrono::{DateTime, Utc};
-use event_access::{Audience, EntityType, Stage};
+use event_access::{Audience, EntityType};
 use macro_user_id::user_id::MacroUserIdStr;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
@@ -56,8 +56,6 @@ pub struct PublicStreamEvent {
     /// Whose current access decides who receives the event. Resolved at
     /// fan-out and again on replay; never delivered.
     pub audience: Audience,
-    /// Rollout stage: `preview` events reach only flagged users.
-    pub stage: Stage,
 }
 
 /// Cached access facts an event changes. Every process evicts them before

@@ -20,7 +20,7 @@
 mod test;
 
 use crate::models::{NormalizedEvent, PublicStreamEvent};
-use event_access::{Audience, Stage};
+use event_access::Audience;
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
@@ -61,8 +61,6 @@ pub struct FeedEntry {
     pub event: Arc<NormalizedEvent>,
     /// Whose current access decides who receives it.
     pub audience: Audience,
-    /// Rollout stage: `preview` events reach only flagged users.
-    pub stage: Stage,
     /// The trace context of the broker record it came from, when the
     /// publisher sent one. Only an agent teammate's delivery continues it.
     pub trace: Option<opentelemetry::Context>,
@@ -187,7 +185,6 @@ impl StreamFeed {
             published_ms,
             event: Arc::new(event.event),
             audience: event.audience,
-            stage: event.stage,
             trace,
         });
         let mut evicted_early = 0;

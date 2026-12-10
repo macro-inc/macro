@@ -584,13 +584,6 @@ pub async fn start_call_handler<
     request: Option<Json<JoinCallRequest>>,
 ) -> Result<Json<CallTokenResponse>, CallHttpError> {
     refuse_program_token(user.authorization.user.attribution(), &headers)?;
-    if !state
-        .service
-        .programmatic_calls_enabled(user.authorization.user.macro_user_id.clone())
-        .await
-    {
-        return Err(CallError::NotFound("call".to_string()).into());
-    }
     let channel_id = Uuid::parse_str(&access.entity_access_receipt.entity().entity_id)
         .map_err(|_| CallError::Internal(anyhow::anyhow!("invalid channel_id")))?;
     Ok(Json(
@@ -623,14 +616,6 @@ pub async fn join_call_handler<
     request: Option<Json<JoinCallRequest>>,
 ) -> Result<Json<CallTokenResponse>, CallHttpError> {
     refuse_program_token(user.authorization.user.attribution(), &headers)?;
-    if !user.authorization.user.is_human_session()
-        && !state
-            .service
-            .programmatic_calls_enabled(user.authorization.user.macro_user_id.clone())
-            .await
-    {
-        return Err(CallError::NotFound("call".to_string()).into());
-    }
     Ok(Json(
         state
             .service
@@ -658,13 +643,6 @@ pub async fn leave_call_handler<
     axum::extract::Path(call_id): axum::extract::Path<Uuid>,
     user: MacroAuthorizationExtractor<Auth, UserOrInternal>,
 ) -> Result<Json<LeaveCallResponse>, CallHttpError> {
-    if !state
-        .service
-        .programmatic_calls_enabled(user.authorization.user.macro_user_id.clone())
-        .await
-    {
-        return Err(CallError::NotFound("call".to_string()).into());
-    }
     Ok(Json(
         state
             .service

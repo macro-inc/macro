@@ -111,8 +111,8 @@ pub struct PublicEvent<'a, P: Clone> {
 pub enum Stage {
     /// Delivered to everyone in the audience.
     Stable,
-    /// Delivered only to users with the `public-event-stream` feature flag
-    /// (streams: the stream's user; webhooks: the webhook's creator).
+    /// Delivered to everyone in the audience, as `Stable`; its shape may
+    /// still change before it is marked stable.
     Preview,
 }
 

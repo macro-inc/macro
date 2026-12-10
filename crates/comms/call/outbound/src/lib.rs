@@ -14,6 +14,5 @@ pub mod pg_imported_call_repo;
 /// Postgres-backed repository implementing [`VoiceRepository`](call_core::ports::VoiceRepository).
 pub mod pg_voice_repo;
 /// Per-caller remote flag for explicit programmatic call routes.
-pub mod programmatic_calls;
 /// S3-backed recording storage implementing [`RecordingStorage`](call_core::ports::RecordingStorage).
 pub mod s3_recording_storage;

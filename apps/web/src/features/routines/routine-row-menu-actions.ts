@@ -3,11 +3,9 @@ import {
   makeCopyEntityIdAction,
   makeCopyLinkAction,
 } from '@app/features/next-soup/actions';
-import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import { t } from '@app/lib/i18n';
 import { globalSplitManager } from '@app/signal/splitLayout';
 import { toast } from '@core/component/Toast/Toast';
-import { enableRoutineSharing } from '@core/constant/featureFlags';
 import { fireAndForget } from '@core/util/fireAndForget';
 import ArrowSquareOutIcon from '@icon/system/regular/arrow-square-out.svg';
 import { copyFromMenu } from '@ui';
@@ -40,7 +38,6 @@ export function useRoutineRowMenuActions(
   host: RoutineListHost
 ): RoutineRowMenuActions {
   const owner = getOwner();
-  const sharing = useFeatureFlag(enableRoutineSharing);
   // The row menu closes on select: no check and no toast.
   const copyLink = makeCopyLinkAction({ silent: true });
   const copyId = makeCopyEntityIdAction({ silent: true });
@@ -127,9 +124,7 @@ export function useRoutineRowMenuActions(
         'routines'
       ),
     // Sharing turns a routine into a template others can start from.
-    get onShare() {
-      return sharing().enabled ? share : undefined;
-    },
+    onShare: share,
     onDelete: remove,
     entity: (row) => operations.entity(row.id),
   };

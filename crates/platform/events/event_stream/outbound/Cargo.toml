@@ -8,7 +8,6 @@ version = "0.1.0"
 entity_access_core = { workspace = true }
 event_access = { workspace = true }
 event_stream_core = { workspace = true }
-feature_flags_core = { workspace = true }
 macro_user_id = { workspace = true }
 rate_limit_core = { workspace = true }
 rootcause = { workspace = true }

@@ -25,7 +25,7 @@ termination path.
 
 ## Agent Activity in an agent session
 
-With agent session activity enabled, the first side panel section, **Agent
+The first side panel section, **Agent
 Activity (N)**, lists items the agent changed in code mode. It appears only
 after the session has activity rows; older sessions without rows keep it
 hidden. Each row shows the item's icon, name, latest step (`Edited (xN)` for
@@ -1981,7 +1981,7 @@ suggestions. There is only ever one Macro entry in the mention menu.
 
 ## Agent sessions
 
-With `enableAgentSessionActivity`, an open floating details panel stays open
+An open floating details panel stays open
 when the transcript is clicked in panes at least 900px wide. The transcript and
 composer clear its width, and the panel's open state is remembered. In narrower
 panes, clicking outside the panel closes it.

@@ -1,6 +1,4 @@
-import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import type { RoutineMentionItem } from '@core/component/LexicalMarkdown/utils/mentionsUtils';
-import { enableRoutineSharing } from '@core/constant/featureFlags';
 import { useUserId } from '@core/context/user';
 import { queryReadyGate } from '@queries/gate';
 import { createLazyMemo } from '@solid-primitives/memo';
@@ -15,12 +13,10 @@ export function useRoutineMentionSource(
   searchTerm: Accessor<string>,
   enabled: Accessor<boolean>
 ): Accessor<RoutineMentionItem[]> {
-  const sharing = useFeatureFlag(enableRoutineSharing);
   const userId = useUserId();
-  const active = () => enabled() && sharing().enabled;
-  const query = useSchedulesQuery(active);
+  const query = useSchedulesQuery(enabled);
   return createLazyMemo(() => {
-    if (!active() || !queryReadyGate(query)) return [];
+    if (!enabled() || !queryReadyGate(query)) return [];
     const term = searchTerm().trim().toLocaleLowerCase();
     return query.data.flatMap((routine) =>
       routine.id &&

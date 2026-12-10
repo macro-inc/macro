@@ -174,8 +174,6 @@ async fn run() -> anyhow::Result<()> {
             PgGithubSyncRepo::new(db.clone()),
         )
     };
-    let preview_flag =
-        || Arc::new(event_stream_outbound::preview_flag::FeatureFlagPreview::new(flags.clone()));
 
     let cancellation = CancellationToken::new();
     let consumers = TaskTracker::new();
@@ -201,7 +199,6 @@ async fn run() -> anyhow::Result<()> {
         registry.clone(),
         audience_resolver.clone(),
         feed.clone(),
-        preview_flag(),
         Arc::new(
             event_stream_outbound::stream_limiter::LeaseStreamLimiter::new(
                 rate_limit_outbound::redis_concurrency::RedisConcurrencyLimitAdapter {
@@ -261,7 +258,6 @@ async fn run() -> anyhow::Result<()> {
     .with_interest(Arc::new(webhook_core::interest::CachedInterest::new(
         webhook_repository,
     )))
-    .with_preview_flag(preview_flag())
     .with_audience_directories(
         Arc::new(event_stream_outbound::pg_teams::PgTeamDirectory::new(
             db.clone(),
