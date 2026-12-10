@@ -222,7 +222,7 @@ async fn get_company_returns_owned_visible_company_with_contacts(
 
     let repo = CompaniesRepositoryImpl::new(pool);
     let record = repo
-        .get_company_for_team(&team_id, &company_id, false, true)
+        .get_company_for_team_for_viewer(&team_id, &company_id, false, true, None)
         .await?
         .expect("company should be returned");
 
@@ -253,7 +253,7 @@ async fn get_company_returns_company_with_no_contacts(pool: PgPool) -> anyhow::R
 
     let repo = CompaniesRepositoryImpl::new(pool);
     let record = repo
-        .get_company_for_team(&team_id, &company_id, false, true)
+        .get_company_for_team_for_viewer(&team_id, &company_id, false, true, None)
         .await?
         .expect("company should be returned");
 
@@ -269,7 +269,7 @@ async fn get_company_returns_none_for_unknown_id(pool: PgPool) -> anyhow::Result
 
     let repo = CompaniesRepositoryImpl::new(pool);
     let result = repo
-        .get_company_for_team(&team_id, &Uuid::now_v7(), false, true)
+        .get_company_for_team_for_viewer(&team_id, &Uuid::now_v7(), false, true, None)
         .await?;
     assert!(result.is_none());
     Ok(())
@@ -286,12 +286,12 @@ async fn get_company_does_not_leak_across_teams(pool: PgPool) -> anyhow::Result<
     // Team B fetching team A's company must get None even as admin.
     let repo = CompaniesRepositoryImpl::new(pool);
     assert!(
-        repo.get_company_for_team(&team_b, &company_a, false, true)
+        repo.get_company_for_team_for_viewer(&team_b, &company_a, false, true, None)
             .await?
             .is_none()
     );
     assert!(
-        repo.get_company_for_team(&team_b, &company_a, true, true)
+        repo.get_company_for_team_for_viewer(&team_b, &company_a, true, true, None)
             .await?
             .is_none()
     );
@@ -310,7 +310,7 @@ async fn get_company_returns_none_for_hidden_company_member(pool: PgPool) -> any
 
     let repo = CompaniesRepositoryImpl::new(pool);
     let result = repo
-        .get_company_for_team(&team_id, &company_id, false, true)
+        .get_company_for_team_for_viewer(&team_id, &company_id, false, true, None)
         .await?;
     assert!(result.is_none());
     Ok(())
@@ -333,7 +333,7 @@ async fn get_company_admin_sees_hidden_company(pool: PgPool) -> anyhow::Result<(
 
     // Member: hidden → None.
     assert!(
-        repo.get_company_for_team(&team_id, &company_id, false, true)
+        repo.get_company_for_team_for_viewer(&team_id, &company_id, false, true, None)
             .await?
             .is_none()
     );
@@ -341,7 +341,7 @@ async fn get_company_admin_sees_hidden_company(pool: PgPool) -> anyhow::Result<(
     // Admin: reachable; response carries hidden = true so the UI can
     // render the right toggle state.
     let admin = repo
-        .get_company_for_team(&team_id, &company_id, true, true)
+        .get_company_for_team_for_viewer(&team_id, &company_id, true, true, None)
         .await?
         .expect("admin should see hidden company");
     assert!(admin.company.hidden);
@@ -368,14 +368,14 @@ async fn get_company_filters_hidden_contacts_for_member(pool: PgPool) -> anyhow:
     let repo = CompaniesRepositoryImpl::new(pool);
 
     let member = repo
-        .get_company_for_team(&team_id, &company_id, false, true)
+        .get_company_for_team_for_viewer(&team_id, &company_id, false, true, None)
         .await?
         .expect("company visible to member");
     let member_contacts: Vec<Uuid> = member.contacts.iter().map(|c| c.id).collect();
     assert_eq!(member_contacts, vec![visible]);
 
     let admin = repo
-        .get_company_for_team(&team_id, &company_id, true, true)
+        .get_company_for_team_for_viewer(&team_id, &company_id, true, true, None)
         .await?
         .expect("company visible to admin");
     let admin_contacts: Vec<Uuid> = admin.contacts.iter().map(|c| c.id).collect();
@@ -406,7 +406,7 @@ async fn get_company_hydrates_name_and_description_from_primary_domain(
 
     let repo = CompaniesRepositoryImpl::new(pool);
     let record = repo
-        .get_company_for_team(&team_id, &company_id, false, true)
+        .get_company_for_team_for_viewer(&team_id, &company_id, false, true, None)
         .await?
         .expect("company should be returned");
 
@@ -441,7 +441,7 @@ async fn get_company_returns_none_for_negative_cache_directory_row(
 
     let repo = CompaniesRepositoryImpl::new(pool);
     let record = repo
-        .get_company_for_team(&team_id, &company_id, false, true)
+        .get_company_for_team_for_viewer(&team_id, &company_id, false, true, None)
         .await?
         .expect("company should be returned");
     assert_eq!(record.name, None);
@@ -460,7 +460,7 @@ async fn get_company_without_contacts_skips_the_list(pool: PgPool) -> anyhow::Re
 
     let repo = CompaniesRepositoryImpl::new(pool);
     let record = repo
-        .get_company_for_team(&team_id, &company_id, false, false)
+        .get_company_for_team_for_viewer(&team_id, &company_id, false, false, None)
         .await?
         .expect("company should be returned");
 
@@ -481,31 +481,212 @@ async fn company_email_status_matches_team_parent_domains_without_lookalikes(
     let repo = CompaniesRepositoryImpl::new(pool.clone());
     repo.block_domain(&team, "example.com").await?;
     assert!(
-        repo.get_company_for_team(&team, &company, true, false)
+        repo.get_company_for_team_for_viewer(&team, &company, true, false, None)
             .await?
             .unwrap()
             .email_blocked
     );
     assert!(
         !repo
-            .get_company_for_team(&team, &lookalike, true, false)
+            .get_company_for_team_for_viewer(&team, &lookalike, true, false, None)
             .await?
             .unwrap()
             .email_blocked
     );
-    repo.unblock_domain(&team, "example.com").await?;
+    repo.unblock_domain_for_viewer(&team, "example.com", None)
+        .await?;
     let legacy = insert_company(&pool, team, false, &["example.com"]).await?;
     assert!(
-        repo.get_company_for_team(&team, &company, true, false)
+        repo.get_company_for_team_for_viewer(&team, &company, true, false, None)
             .await?
             .unwrap()
             .email_blocked
     );
     assert!(
-        repo.get_company_for_team(&team, &legacy, true, false)
+        repo.get_company_for_team_for_viewer(&team, &legacy, true, false, None)
             .await?
             .unwrap()
             .email_blocked
     );
+    Ok(())
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn private_companies_and_private_child_contacts_under_team_companies_are_owner_only(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    use crm_core::contact_phones::{ContactPhonesRepository, PhoneNumber};
+    use crm_core::import_requests::ImportRecordKind;
+
+    let team = Uuid::now_v7();
+    let admin = "macro|admin@example.com";
+    let owner = "macro|priv-owner@example.com";
+    let teammate = "macro|teammate@example.com";
+    seed_team(&pool, team, admin).await?;
+    for (member, email) in [
+        (owner, "priv-owner@example.com"),
+        (teammate, "teammate@example.com"),
+    ] {
+        let uid = Uuid::now_v7();
+        sqlx::query("INSERT INTO macro_user (id, username, email, stripe_customer_id) VALUES ($1, $2, $3, $4)")
+            .bind(uid)
+            .bind(member)
+            .bind(email)
+            .bind(format!("cus_{uid}"))
+            .execute(&pool)
+            .await?;
+        sqlx::query(r#"INSERT INTO "User" (id, email, macro_user_id) VALUES ($1, $2, $3)"#)
+            .bind(member)
+            .bind(email)
+            .bind(uid)
+            .execute(&pool)
+            .await?;
+        sqlx::query("INSERT INTO team_user (team_id, user_id, team_role, crm_access) VALUES ($1, $2, 'member', TRUE)")
+            .bind(team)
+            .bind(member)
+            .execute(&pool)
+            .await?;
+    }
+    sqlx::query("INSERT INTO team_user (team_id, user_id, team_role, crm_access) VALUES ($1, $2, 'owner', TRUE)")
+        .bind(team)
+        .bind(admin)
+        .execute(&pool)
+        .await?;
+
+    let link = insert_email_link(&pool, owner, "priv-owner@example.com").await?;
+    let team_co = insert_company(&pool, team, true, &["team-co.example.com"]).await?;
+    let team_child =
+        insert_contact_with_source(&pool, team_co, "shared@team-co.example.com", link).await?;
+    let private_child =
+        insert_contact_with_source(&pool, team_co, "secret@team-co.example.com", link).await?;
+    sqlx::query("UPDATE crm_contacts SET visibility = 'private', user_id = $2 WHERE id = $1")
+        .bind(private_child)
+        .bind(owner)
+        .execute(&pool)
+        .await?;
+
+    let private_co = insert_company(&pool, team, true, &["priv-co.example.com"]).await?;
+    sqlx::query("UPDATE crm_companies SET visibility = 'private', user_id = $2 WHERE id = $1")
+        .bind(private_co)
+        .bind(owner)
+        .execute(&pool)
+        .await?;
+    let inherited_child =
+        insert_contact_with_source(&pool, private_co, "person@priv-co.example.com", link).await?;
+
+    let repo = CompaniesRepositoryImpl::new(pool);
+
+    // Owner sees both child contacts under the Team company; teammate, admin,
+    // and actorless (team-bot) reads see only the Team child contact.
+    let owner_view = repo
+        .get_company_for_team_for_viewer(&team, &team_co, true, true, Some(owner))
+        .await?
+        .expect("owner sees team company");
+    let owner_child_ids: Vec<Uuid> = owner_view.contacts.iter().map(|c| c.id).collect();
+    assert_eq!(owner_child_ids, vec![private_child, team_child]);
+
+    for viewer in [Some(teammate), Some(admin), None] {
+        let view = repo
+            .get_company_for_team_for_viewer(&team, &team_co, true, true, viewer)
+            .await?
+            .expect("team company is visible");
+        let child_ids: Vec<Uuid> = view.contacts.iter().map(|c| c.id).collect();
+        assert_eq!(child_ids, vec![team_child], "viewer={viewer:?}");
+        assert_eq!(
+            repo.list_contacts_for_company_for_viewer(&team, &team_co, true, viewer)
+                .await?
+                .into_iter()
+                .map(|c| c.id)
+                .collect::<Vec<_>>(),
+            vec![team_child],
+            "viewer={viewer:?}"
+        );
+
+        // Private company and both private/inherited contacts are absent even
+        // with include_hidden = true.
+        assert!(
+            repo.get_company_for_team_for_viewer(&team, &private_co, true, true, viewer)
+                .await?
+                .is_none(),
+            "viewer={viewer:?}"
+        );
+        assert!(matches!(
+            repo.list_contacts_for_company_for_viewer(&team, &private_co, true, viewer)
+                .await,
+            Err(crm_core::model::CrmError::CompanyNotFoundForTeam)
+        ));
+        for cid in [private_child, inherited_child] {
+            assert!(
+                repo.get_contact_for_team_for_viewer(&team, &cid, true, viewer)
+                    .await?
+                    .is_none(),
+                "contact {cid} leaked to {viewer:?}"
+            );
+            assert!(
+                repo.get_contact_detail_for_team_for_viewer(&team, &cid, true, viewer)
+                    .await?
+                    .is_none(),
+                "contact detail {cid} leaked to {viewer:?}"
+            );
+            assert!(
+                repo.import_record_now_for_viewer(&team, ImportRecordKind::Contact, &cid, viewer)
+                    .await?
+                    .is_none(),
+                "import_record_now contact {cid} leaked to {viewer:?}"
+            );
+        }
+        assert!(
+            repo.import_record_now_for_viewer(
+                &team,
+                ImportRecordKind::Company,
+                &private_co,
+                viewer
+            )
+            .await?
+            .is_none(),
+            "import_record_now company leaked to {viewer:?}"
+        );
+    }
+
+    // Defense-in-depth mutations also refuse non-owners while allowing the owner.
+    let phone = PhoneNumber::parse("+14155550101").unwrap();
+    assert!(matches!(
+        repo.set_company_custom_name_for_viewer(&team, &private_co, "Hijack", true, Some(admin))
+            .await,
+        Err(crm_core::model::CrmError::CompanyNotFoundForTeam)
+    ));
+    repo.set_company_custom_name_for_viewer(&team, &private_co, "Owner Private", true, Some(owner))
+        .await?;
+    for cid in [private_child, inherited_child] {
+        assert!(matches!(
+            repo.set_contact_name_for_viewer(&team, &cid, "Hijack", true, Some(admin))
+                .await,
+            Err(crm_core::model::CrmError::ContactNotFoundForTeam)
+        ));
+        assert!(
+            repo.set_contact_phones_for_viewer(
+                &team,
+                &cid,
+                std::slice::from_ref(&phone),
+                true,
+                Some(admin)
+            )
+            .await?
+            .is_none()
+        );
+        repo.set_contact_name_for_viewer(&team, &cid, "Owner Contact", true, Some(owner))
+            .await?;
+        assert!(
+            repo.set_contact_phones_for_viewer(
+                &team,
+                &cid,
+                std::slice::from_ref(&phone),
+                true,
+                Some(owner)
+            )
+            .await?
+            .is_some()
+        );
+    }
     Ok(())
 }

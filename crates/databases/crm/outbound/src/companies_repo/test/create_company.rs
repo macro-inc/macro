@@ -238,7 +238,7 @@ async fn populate_reuses_manually_created_company(pool: PgPool) -> anyhow::Resul
 
     // The manual name override survives the populate.
     let record = repo
-        .get_company_for_team(&team_id, &created.company.id, false, true)
+        .get_company_for_team_for_viewer(&team_id, &created.company.id, false, true, None)
         .await?
         .expect("company should be returned");
     assert_eq!(record.name.as_deref(), Some("Acme"));
@@ -268,9 +268,10 @@ async fn soup_listing_uses_name_override(pool: PgPool) -> anyhow::Result<()> {
         .await?;
 
     let listed = repo
-        .list_companies_for_soup(
+        .list_companies_for_soup_for_viewer(
             &team_id,
             "macro|owner@example.com",
+            None,
             &[],
             crm_core::companies_repo::CrmCompanyHiddenFilter::VisibleOnly,
             None,
@@ -315,7 +316,7 @@ async fn name_only_company_accepts_personal_email_without_inference(
         )
         .await?;
     let loaded = repo
-        .get_company_for_team(&team_id, &company.company.id, false, true)
+        .get_company_for_team_for_viewer(&team_id, &company.company.id, false, true, None)
         .await?
         .unwrap();
     assert_eq!(loaded.contacts[0].id, contact.id);

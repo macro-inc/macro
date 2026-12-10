@@ -223,10 +223,11 @@ where
         kind: ImportRecordKind,
         record_id: uuid::Uuid,
         completed: bool,
+        actor: Option<&str>,
     ) -> Result<ImportedRecord, CrmError> {
         let now = self
             .companies_repository
-            .import_record_now(&request.team_id, kind, &record_id)
+            .import_record_now_for_viewer(&request.team_id, kind, &record_id, actor)
             .await?;
         Ok(match now {
             Some(id) => ImportedRecord::Live {
@@ -247,6 +248,7 @@ where
         &self,
         request: &ImportRequest,
         kind: ImportRecordKind,
+        actor: Option<&str>,
         error: CrmError,
     ) -> Result<ImportedRecord, CrmError> {
         // A membership refusal was already classified, from one read, by the
@@ -261,7 +263,7 @@ where
             .filter(|receipt| receipt.made);
         match made {
             Some(receipt) => {
-                self.made_record(request, kind, receipt.record_id, receipt.completed)
+                self.made_record(request, kind, receipt.record_id, receipt.completed, actor)
                     .await
             }
             None => Err(error),
@@ -315,7 +317,7 @@ where
         self.authorize_import_team(access).await?;
         let now = self
             .companies_repository
-            .import_record_now(&access.team_id(), kind, &record_id)
+            .import_record_now_for_viewer(&access.team_id(), kind, &record_id, access.member_user())
             .await?;
         tracing::Span::current().record("found", now.is_some());
         Ok(now)
@@ -337,7 +339,13 @@ where
                 .await?;
             if receipt.made {
                 return self
-                    .made_record(&request, ImportRecordKind::Company, receipt.record_id, true)
+                    .made_record(
+                        &request,
+                        ImportRecordKind::Company,
+                        receipt.record_id,
+                        true,
+                        access.member_user(),
+                    )
                     .await;
             }
             let made = self
@@ -361,8 +369,13 @@ where
                     completed: true,
                 }),
                 Err(error) => {
-                    self.replay_or(&request, ImportRecordKind::Company, error)
-                        .await
+                    self.replay_or(
+                        &request,
+                        ImportRecordKind::Company,
+                        access.member_user(),
+                        error,
+                    )
+                    .await
                 }
             }
         }
@@ -398,6 +411,7 @@ where
                         ImportRecordKind::Contact,
                         receipt.record_id,
                         receipt.completed,
+                        parent.team().member_user(),
                     )
                     .await;
             }
@@ -430,8 +444,13 @@ where
                     completed,
                 }),
                 Err(error) => {
-                    self.replay_or(&request, ImportRecordKind::Contact, error)
-                        .await
+                    self.replay_or(
+                        &request,
+                        ImportRecordKind::Contact,
+                        parent.team().member_user(),
+                        error,
+                    )
+                    .await
                 }
             }
         }
@@ -457,9 +476,15 @@ where
             else {
                 return Ok(None);
             };
-            self.made_record(&request, kind, receipt.record_id, receipt.completed)
-                .await
-                .map(Some)
+            self.made_record(
+                &request,
+                kind,
+                receipt.record_id,
+                receipt.completed,
+                access.member_user(),
+            )
+            .await
+            .map(Some)
         }
         .await;
         let span = tracing::Span::current();
@@ -488,9 +513,15 @@ where
         else {
             return Ok(None);
         };
-        self.made_record(&request, kind, receipt.record_id, receipt.completed)
-            .await
-            .map(Some)
+        self.made_record(
+            &request,
+            kind,
+            receipt.record_id,
+            receipt.completed,
+            access.member_user(),
+        )
+        .await
+        .map(Some)
     }
 
     #[tracing::instrument(name = "crm.import.complete", skip_all, fields(team_id = %access.team_id(), request_id = %request.id, error.kind = tracing::field::Empty))]

@@ -131,39 +131,32 @@ pub(crate) fn parse_contact_phones_with_limit(
 
 /// Contact phone storage, scoped to the owning team like the contact itself.
 pub trait ContactPhonesRepository: Send + Sync + 'static {
-    /// The contact's numbers, oldest first; `None` when the team cannot see
-    /// the contact (hidden ones need `include_hidden`).
-    fn contact_phones(
+    /// The contact's numbers, oldest first; `None` when the team or `actor`
+    /// cannot see the contact or its optional parent company (hidden ones need
+    /// `include_hidden`; `None` restricts to Team-visible records).
+    fn contact_phones_for_viewer(
         &self,
         team_id: &Uuid,
         contact_id: &Uuid,
         include_hidden: bool,
+        actor: Option<&str>,
     ) -> impl Future<Output = Result<Option<Vec<ContactPhone>>, CrmError>> + Send;
 
-    /// Replace the contact's numbers with `phones`. Numbers it keeps keep
-    /// their source; new ones are [`PhoneSource::Manual`].
-    fn set_contact_phones(
+    /// Replace the contact's numbers with `phones` when the contact (and any
+    /// parent company) is visible to `actor`. Numbers it keeps keep their
+    /// source; new ones are [`PhoneSource::Manual`].
+    fn set_contact_phones_for_viewer(
         &self,
         team_id: &Uuid,
         contact_id: &Uuid,
         phones: &[PhoneNumber],
         include_hidden: bool,
+        actor: Option<&str>,
     ) -> impl Future<Output = Result<Option<Vec<ContactPhone>>, CrmError>> + Send;
 
-    /// Add numbers from `source` to the team's contacts, keeping any already
-    /// there. Contacts outside the team are skipped. Returns how many were new.
-    fn add_contact_phones(
-        &self,
-        team_id: &Uuid,
-        phones: &[(Uuid, PhoneNumber)],
-        source: PhoneSource,
-        include_hidden: bool,
-    ) -> impl Future<Output = Result<u64, CrmError>> + Send {
-        self.add_contact_phones_for_viewer(team_id, phones, source, include_hidden, None)
-    }
-
-    /// [`Self::add_contact_phones`] restricted to contacts (and optional parent
-    /// companies) visible to `actor`.
+    /// Add numbers from `source` to the team's contacts visible to `actor`,
+    /// keeping any already there. Contacts outside the team or invisible to
+    /// `actor` are skipped. Returns how many were new.
     fn add_contact_phones_for_viewer(
         &self,
         team_id: &Uuid,

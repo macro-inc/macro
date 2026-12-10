@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE crm_contacts SET hidden = FALSE\n                   WHERE company_id = $1 AND (visibility = 'team' OR user_id = $2)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "e774409d9d2d4ea491efc95564fd5b1d8ea5ca0dc74555bfc9e02c4e69ba377f"
+}

@@ -106,7 +106,7 @@ async fn create_contact_inserts_contact(pool: PgPool) -> anyhow::Result<()> {
     );
 
     let listed = repo
-        .list_contacts_for_company(&team_id, &company_id, false)
+        .list_contacts_for_company_for_viewer(&team_id, &company_id, false, None)
         .await?;
     assert_eq!(listed.len(), 1);
     assert_eq!(listed[0].id, contact.id);
@@ -298,7 +298,8 @@ async fn create_contact_hidden_company_semantics(pool: PgPool) -> anyhow::Result
     let company_id = insert_company(&pool, team_id, true, &["example.com"]).await?;
 
     let repo = CompaniesRepositoryImpl::new(pool.clone());
-    repo.set_company_hidden(&team_id, &company_id, true).await?;
+    repo.set_company_hidden_for_viewer(&team_id, &company_id, true, None)
+        .await?;
 
     // Members can't reach a hidden company.
     let err = repo
@@ -391,7 +392,7 @@ async fn populate_merges_into_manual_contact(pool: PgPool) -> anyhow::Result<()>
 
     assert_eq!(count_contacts(&pool, company_id).await?, 1);
     let listed = repo
-        .list_contacts_for_company(&team_id, &company_id, false)
+        .list_contacts_for_company_for_viewer(&team_id, &company_id, false, None)
         .await?;
     assert_eq!(listed[0].id, contact.id);
     assert_eq!(listed[0].name.as_deref(), Some("Jane"));
@@ -445,7 +446,7 @@ async fn manual_rows_survive_link_teardown(pool: PgPool) -> anyhow::Result<()> {
     // contact keeps its company alive; the empty manual company also
     // survives.
     let listed = repo
-        .list_contacts_for_company(&team_id, &derived_company, false)
+        .list_contacts_for_company_for_viewer(&team_id, &derived_company, false, None)
         .await?;
     assert_eq!(listed.len(), 1);
     assert_eq!(listed[0].id, manual_contact.id);
@@ -481,7 +482,9 @@ async fn shared_email_preserves_every_company_opt_out(pool: PgPool) -> anyhow::R
         "missing@example.com".to_string(),
         "jane@example.com".to_string(),
     ];
-    let before = repo.crm_scope_precheck(&team, &[], &inputs).await?;
+    let before = repo
+        .crm_scope_precheck_for_viewer(&team, &[], &inputs, None)
+        .await?;
     assert_eq!(before.addresses.len(), inputs.len());
     assert_eq!(
         before
@@ -495,8 +498,11 @@ async fn shared_email_preserves_every_company_opt_out(pool: PgPool) -> anyhow::R
     assert!(!before.addresses[0].email_sync);
     assert!(!before.addresses[1].exists);
     assert!(!before.addresses[2].email_sync);
-    repo.set_company_hidden(&team, &disabled, true).await?;
-    let after = repo.crm_scope_precheck(&team, &[], &inputs).await?;
+    repo.set_company_hidden_for_viewer(&team, &disabled, true, None)
+        .await?;
+    let after = repo
+        .crm_scope_precheck_for_viewer(&team, &[], &inputs, None)
+        .await?;
     assert_eq!(after.addresses.len(), inputs.len());
     assert!(after.addresses[0].contact_hidden);
     assert!(after.addresses[0].company_hidden);
@@ -514,7 +520,9 @@ async fn company_less_address_scope_preserves_visibility_and_duplicate_opt_outs(
     sqlx::query!("INSERT INTO crm_contacts (id, team_id, email, first_interaction, last_interaction) VALUES ($1, $2, 'person@example.com', now(), now())", contact, team).execute(&pool).await?;
     let repo = CompaniesRepositoryImpl::new(pool.clone());
     let addresses = vec!["person@example.com".to_owned()];
-    let before = repo.crm_scope_precheck(&team, &[], &addresses).await?;
+    let before = repo
+        .crm_scope_precheck_for_viewer(&team, &[], &addresses, None)
+        .await?;
     assert!(before.addresses[0].exists);
     assert!(before.addresses[0].email_sync);
     assert!(!before.addresses[0].contact_hidden);
@@ -525,7 +533,9 @@ async fn company_less_address_scope_preserves_visibility_and_duplicate_opt_outs(
     )
     .execute(&pool)
     .await?;
-    let hidden = repo.crm_scope_precheck(&team, &[], &addresses).await?;
+    let hidden = repo
+        .crm_scope_precheck_for_viewer(&team, &[], &addresses, None)
+        .await?;
     assert!(hidden.addresses[0].contact_hidden);
     sqlx::query!(
         "UPDATE crm_contacts SET hidden = FALSE WHERE id = $1",
@@ -545,7 +555,7 @@ async fn company_less_address_scope_preserves_visibility_and_duplicate_opt_outs(
     .await?;
     assert!(
         !repo
-            .crm_scope_precheck(&team, &[], &addresses)
+            .crm_scope_precheck_for_viewer(&team, &[], &addresses, None)
             .await?
             .addresses[0]
             .email_sync
@@ -554,7 +564,7 @@ async fn company_less_address_scope_preserves_visibility_and_duplicate_opt_outs(
     seed_team(&pool, other_team, "macro|other@example.com").await?;
     assert!(
         !repo
-            .crm_scope_precheck(&other_team, &[], &addresses)
+            .crm_scope_precheck_for_viewer(&other_team, &[], &addresses, None)
             .await?
             .addresses[0]
             .exists
@@ -2638,9 +2648,9 @@ async fn cross_company_replay_rechecks_archived_actual_parent_before_conflict(
         "child@archived-actual-parent.example.com",
     )
     .await?;
-    repo.set_company_hidden(&team, &archived_parent, true)
+    repo.set_company_hidden_for_viewer(&team, &archived_parent, true, None)
         .await?;
-    repo.set_contact_hidden(&team, &unhidden_child, false)
+    repo.set_contact_hidden_for_viewer(&team, &unhidden_child, false, None)
         .await?;
 
     let (ct_hidden, co_hidden): (bool, bool) = sqlx::query_as(

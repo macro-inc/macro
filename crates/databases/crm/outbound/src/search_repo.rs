@@ -66,11 +66,11 @@ fn escape_like(term: &str) -> String {
 
 impl CrmSearchRepository for CrmSearchRepositoryImpl {
     #[tracing::instrument(
-        skip(self, term, excluded_terms),
-        fields(term_len = term.len(), excluded_terms = excluded_terms.len()),
+        skip_all,
+        fields(%team_id, term_len = term.len(), excluded_terms = excluded_terms.len(), limit),
         err
     )]
-    async fn search_company_names(
+    async fn search_company_names_for_viewer(
         &self,
         team_id: &Uuid,
         term: &str,
@@ -78,6 +78,7 @@ impl CrmSearchRepository for CrmSearchRepositoryImpl {
         company_ids: &[Uuid],
         hidden: Option<bool>,
         include_hidden: bool,
+        actor: Option<&str>,
         limit: i64,
         cursor: Option<CrmCompanySearchCursor>,
     ) -> Result<Vec<CrmCompanyNameMatch>, CrmError> {
@@ -104,6 +105,15 @@ impl CrmSearchRepository for CrmSearchRepositoryImpl {
         // check once a page is full; the second keeps it a probe of one
         // company's domains, which the planner would otherwise hash over
         // every team's domains.
+        let mut tx = self
+            .pool
+            .begin()
+            .await
+            .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+        sqlx::query!("SET LOCAL statement_timeout = '15s'")
+            .execute(&mut *tx)
+            .await
+            .map_err(|e| CrmError::StorageLayerError(e.into()))?;
         let rows = sqlx::query!(
             r#"
             WITH matched AS (
@@ -112,6 +122,7 @@ impl CrmSearchRepository for CrmSearchRepositoryImpl {
                     SELECT c.id, c.custom_name, c.last_interaction AS updated_at
                     FROM crm_companies c
                     WHERE c.team_id = $1
+                      AND (c.visibility = 'team' OR c.user_id = $11)
                       AND (
                           (c.hidden = FALSE AND ($2::bool IS NULL OR $2 = FALSE))
                           OR (c.hidden = TRUE AND $2 = TRUE AND $9)
@@ -121,11 +132,21 @@ impl CrmSearchRepository for CrmSearchRepositoryImpl {
                           c.custom_name ILIKE $4
                           OR EXISTS (
                               SELECT 1
-                              FROM crm_domains d
-                              LEFT JOIN crm_domain_directory dd
-                                  ON LOWER(dd.domain) = LOWER(d.domain)
-                              WHERE d.company_id = c.id
+                              FROM (
+                                  SELECT d.domain, d.team_id
+                                  FROM crm_domains d
+                                  WHERE d.company_id = c.id
+                                  OFFSET 0
+                              ) d
+                              LEFT JOIN LATERAL (
+                                  SELECT dd.name
+                                  FROM crm_domain_directory dd
+                                  WHERE LOWER(dd.domain) = LOWER(d.domain)
+                                  LIMIT 1
+                              ) dd ON TRUE
+                              WHERE d.team_id = $1
                                 AND (d.domain ILIKE $4 OR dd.name ILIKE $4)
+                              OFFSET 0
                           )
                       )
                       AND ($7::timestamptz IS NULL OR (c.last_interaction, c.id) < ($7, $8))
@@ -137,11 +158,19 @@ impl CrmSearchRepository for CrmSearchRepositoryImpl {
                        COALESCE(candidate.custom_name ILIKE ANY($10::text[]), false)
                        OR EXISTS (
                            SELECT 1
-                           FROM crm_domains d
-                           LEFT JOIN crm_domain_directory dd
-                               ON LOWER(dd.domain) = LOWER(d.domain)
-                           WHERE d.company_id = candidate.id
-                             AND d.team_id = $1
+                           FROM (
+                               SELECT d.domain, d.team_id
+                               FROM crm_domains d
+                               WHERE d.company_id = candidate.id
+                               OFFSET 0
+                           ) d
+                           LEFT JOIN LATERAL (
+                               SELECT dd.name
+                               FROM crm_domain_directory dd
+                               WHERE LOWER(dd.domain) = LOWER(d.domain)
+                               LIMIT 1
+                           ) dd ON TRUE
+                           WHERE d.team_id = $1
                              AND (
                                  d.domain ILIKE ANY($10::text[])
                                  OR dd.name ILIKE ANY($10::text[])
@@ -151,16 +180,6 @@ impl CrmSearchRepository for CrmSearchRepositoryImpl {
                    )
                 ORDER BY candidate.updated_at DESC, candidate.id DESC
                 LIMIT $5
-            ),
-            primary_domain AS (
-                SELECT DISTINCT ON (d.company_id)
-                    d.company_id,
-                    COALESCE(dd.name, d.domain) AS display_name
-                FROM crm_domains d
-                LEFT JOIN crm_domain_directory dd
-                    ON LOWER(dd.domain) = LOWER(d.domain)
-                WHERE d.company_id IN (SELECT id FROM matched)
-                ORDER BY d.company_id, d.created_at ASC NULLS LAST
             )
             SELECT
                 m.id                                  AS "id!",
@@ -171,7 +190,22 @@ impl CrmSearchRepository for CrmSearchRepositoryImpl {
                 )                                     AS "name_highlighted!",
                 m.updated_at                          AS "updated_at!"
             FROM matched m
-            LEFT JOIN primary_domain pd ON pd.company_id = m.id
+            LEFT JOIN LATERAL (
+                SELECT COALESCE(dd.name, d.domain) AS display_name
+                FROM (
+                    SELECT d.domain
+                    FROM crm_domains d
+                    WHERE d.company_id = m.id
+                    ORDER BY d.created_at ASC NULLS LAST
+                    LIMIT 1
+                ) d
+                LEFT JOIN LATERAL (
+                    SELECT dd.name
+                    FROM crm_domain_directory dd
+                    WHERE LOWER(dd.domain) = LOWER(d.domain)
+                    LIMIT 1
+                ) dd ON TRUE
+            ) pd ON TRUE
             ORDER BY m.updated_at DESC, m.id DESC
             "#,
             team_id,
@@ -184,10 +218,14 @@ impl CrmSearchRepository for CrmSearchRepositoryImpl {
             cursor_id,
             include_hidden,
             &excluded_patterns,
+            actor,
         )
-        .fetch_all(&self.pool)
+        .fetch_all(&mut *tx)
         .await
         .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+        tx.commit()
+            .await
+            .map_err(|e| CrmError::StorageLayerError(e.into()))?;
 
         Ok(rows
             .into_iter()
@@ -200,12 +238,13 @@ impl CrmSearchRepository for CrmSearchRepositoryImpl {
             .collect())
     }
 
-    #[tracing::instrument(skip(self), err)]
-    async fn enrich_companies(
+    #[tracing::instrument(skip_all, fields(%team_id, company_count = company_ids.len()), err)]
+    async fn enrich_companies_for_viewer(
         &self,
         team_id: &Uuid,
         company_ids: &[Uuid],
         include_hidden: bool,
+        actor: Option<&str>,
     ) -> Result<Vec<CrmCompanyForSoup>, CrmError> {
         // Batch form of `get_company_for_team`'s hydration (minus
         // contacts): one row per (company, domain), domains ordered
@@ -215,6 +254,15 @@ impl CrmSearchRepository for CrmSearchRepositoryImpl {
         // slots — same convention as the soup listing. The outer
         // `(last_interaction DESC, id DESC)` keeps each company's rows
         // contiguous and gives a deterministic order.
+        let mut tx = self
+            .pool
+            .begin()
+            .await
+            .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+        sqlx::query!("SET LOCAL statement_timeout = '15s'")
+            .execute(&mut *tx)
+            .await
+            .map_err(|e| CrmError::StorageLayerError(e.into()))?;
         let rows = sqlx::query!(
             r#"
             SELECT
@@ -231,22 +279,34 @@ impl CrmSearchRepository for CrmSearchRepositoryImpl {
                 dd.description      AS "dir_description?",
                 dd.icon_url         AS "dir_icon_url?",
                 c.custom_logo_file_id AS "custom_logo_file_id?"
-            FROM crm_companies c
+            FROM (
+                -- Fence by primary key so stale statistics cannot scan the
+                -- entire team to locate a small hydration batch.
+                SELECT id, team_id, email_sync, hidden, visibility, user_id,
+                       custom_name, custom_logo_file_id, first_interaction, last_interaction
+                FROM crm_companies
+                WHERE id = ANY($2)
+                OFFSET 0
+            ) c
             LEFT JOIN crm_domains d ON d.company_id = c.id
             LEFT JOIN crm_domain_directory dd
                 ON LOWER(dd.domain) = LOWER(d.domain)
             WHERE c.team_id = $1
-              AND c.id = ANY($2)
               AND ($3 OR c.hidden = FALSE)
+              AND (c.visibility = 'team' OR c.user_id = $4)
             ORDER BY c.last_interaction DESC, c.id DESC, d.created_at ASC NULLS LAST
             "#,
             team_id,
             company_ids,
             include_hidden,
+            actor,
         )
-        .fetch_all(&self.pool)
+        .fetch_all(&mut *tx)
         .await
         .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+        tx.commit()
+            .await
+            .map_err(|e| CrmError::StorageLayerError(e.into()))?;
 
         // First row per company carries the primary domain's directory
         // metadata; remaining rows only contribute to `domains`.

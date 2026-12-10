@@ -343,7 +343,10 @@ impl CrmService for FakeCrmService {
         Err(crm_core::model::CrmError::CrmDisabledForTeam)
     }
 
-    async fn current_member_access(&self, _: &str) -> Result<Option<(uuid::Uuid, bool)>, CrmError> {
+    async fn current_member_authority(
+        &self,
+        _: &str,
+    ) -> Result<Option<crm_core::companies_repo::CrmMemberAuthority>, CrmError> {
         Ok(None)
     }
 
@@ -1204,7 +1207,7 @@ async fn contact_mutation_http_contract_covers_addresses_and_company_links(
         );
     }
     let persisted = repo
-        .get_contact_for_team(&team, &contact.id, true)
+        .get_contact_for_team_for_viewer(&team, &contact.id, true, None)
         .await?
         .unwrap();
     assert_eq!(persisted.email.as_deref(), Some("contact@example.com"));
@@ -1313,7 +1316,7 @@ async fn contact_detail_http_contract_carries_the_company_summary(
             true,
         )
         .await?;
-    repo.set_company_hidden(&team, &company.company.id, true)
+    repo.set_company_hidden_for_viewer(&team, &company.company.id, true, None)
         .await?;
     // Hiding cascades to the contact; clear its own flag so only the
     // company's keeps it from a member.

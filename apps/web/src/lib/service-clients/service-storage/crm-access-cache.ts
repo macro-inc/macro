@@ -20,6 +20,7 @@ import { retiredByCrmDenial } from '@queries/crm-cache-scope';
 import { focusManager, onlineManager } from '@tanstack/solid-query';
 import { dssFetch } from './client';
 import {
+  type CrmAccessProof,
   type CrmRetirementScope,
   configureCrmAccessAuthority,
   crmAccessAuthority,
@@ -27,18 +28,69 @@ import {
 } from './crm-access-authority';
 import type { CrmMemberAccessResponse } from './generated/schemas/crmMemberAccessResponse';
 
+type CrmSignalHint = {
+  policy: string;
+  visibilityRevision?: number;
+};
+
 let host: CacheHost | undefined;
 let installed = false;
 const HINT_RETRY_MIN_MS = 1_000;
 const HINT_RETRY_MAX_MS = 5 * 60_000;
-let lastMismatchedHint: string | undefined;
+let lastMismatchedHint: CrmSignalHint | undefined;
 let lastHintAttempt = 0;
 let hintFailures = 0;
 let hintRefresh: Promise<void> | undefined;
 let hintRerun = false;
 let hintSession = 0;
 
-async function fetchProof(timeoutMs: number): Promise<string> {
+function parseRevisionHeader(raw: string | null): number | undefined {
+  if (raw === null || !/^\d+$/.test(raw)) return undefined;
+  const parsed = Number(raw);
+  return Number.isSafeInteger(parsed) ? parsed : undefined;
+}
+
+function snapshotSatisfiesHint(
+  snapshot: ReturnType<typeof crmAccessAuthority.snapshot>,
+  hint: CrmSignalHint
+): boolean {
+  if (snapshot?.policy !== hint.policy) return false;
+  if (
+    hint.visibilityRevision === undefined ||
+    !crmAccessAuthority.carriesVisibilityRevision()
+  )
+    return true;
+  return (
+    snapshot.visibilityRevision != null &&
+    snapshot.visibilityRevision >= hint.visibilityRevision
+  );
+}
+
+function sameHint(a: CrmSignalHint | undefined, b: CrmSignalHint): boolean {
+  return (
+    a !== undefined &&
+    a.policy === b.policy &&
+    a.visibilityRevision === b.visibilityRevision
+  );
+}
+
+function mergeHint(
+  previous: CrmSignalHint | undefined,
+  incoming: CrmSignalHint
+): CrmSignalHint {
+  if (!previous || previous.policy !== incoming.policy) return incoming;
+  if (incoming.visibilityRevision === undefined) return previous;
+  if (previous.visibilityRevision === undefined) return incoming;
+  return {
+    policy: incoming.policy,
+    visibilityRevision: Math.max(
+      previous.visibilityRevision,
+      incoming.visibilityRevision
+    ),
+  };
+}
+
+async function fetchProof(timeoutMs: number): Promise<CrmAccessProof> {
   const signal = AbortSignal.timeout(timeoutMs);
   const result = await dssFetch<CrmMemberAccessResponse>('/crm/member-access', {
     cache: 'no-store',
@@ -54,9 +106,25 @@ async function fetchProof(timeoutMs: number): Promise<string> {
   }
   if (result.value == null || typeof result.value.allowed !== 'boolean')
     throw new Error('Invalid CRM access response');
-  return result.value.team_id == null
-    ? 'none'
-    : `${result.value.team_id}:${result.value.allowed ? 'allowed' : 'denied'}`;
+  const rawRevision = result.value.visibility_revision;
+  if (
+    rawRevision != null &&
+    (typeof rawRevision !== 'number' ||
+      !Number.isSafeInteger(rawRevision) ||
+      rawRevision < 0)
+  )
+    throw new Error('Invalid CRM access response');
+  const policy =
+    result.value.team_id == null
+      ? 'none'
+      : `${result.value.team_id}:${result.value.allowed ? 'allowed' : 'denied'}`;
+  return {
+    policy,
+    visibilityRevision:
+      result.value.team_id != null && result.value.allowed
+        ? (rawRevision ?? null)
+        : null,
+  };
 }
 
 function retireVisibleSnapshots(
@@ -107,32 +175,43 @@ function refresh() {
     fireAndForget(crmAccessAuthority.refresh(), 'crm.access.refresh');
 }
 
-function refreshHint(hint: string) {
+function refreshHint(hint: CrmSignalHint) {
   if (hintRefresh) {
-    lastMismatchedHint = hint;
+    lastMismatchedHint = mergeHint(lastMismatchedHint, hint);
     hintRerun = true;
     return;
   }
   // The same hint waits out the current delay. So does any hint while earlier
-  // ones have not converged: a failing endpoint, a denial that cannot commit or
-  // a header that disagrees with the proof must not be polled per response.
-  // The delay doubles with each attempt that does not converge.
+  // policy mismatches have not converged: a failing endpoint, a denial that
+  // cannot commit or a header that disagrees with the proof must not be polled
+  // per response. A real policy change (denied or team change) never waits out
+  // a backoff started by a same-policy visibility-revision check.
+  const currentPolicy = crmAccessAuthority.snapshot()?.policy;
+  const policyChangeDuringRevisionBackoff =
+    hintFailures > 0 &&
+    currentPolicy !== undefined &&
+    lastMismatchedHint?.policy === currentPolicy &&
+    hint.policy !== currentPolicy;
+  if (policyChangeDuringRevisionBackoff) {
+    hintFailures = 0;
+    lastMismatchedHint = undefined;
+  }
   const delay = Math.min(
     HINT_RETRY_MIN_MS * 2 ** Math.max(hintFailures - 1, 0),
     HINT_RETRY_MAX_MS
   );
   if (
-    (hint === lastMismatchedHint || hintFailures > 0) &&
+    (sameHint(lastMismatchedHint, hint) || hintFailures > 0) &&
     Date.now() - lastHintAttempt < delay
   )
     return;
-  lastMismatchedHint = hint;
+  lastMismatchedHint = mergeHint(lastMismatchedHint, hint);
   lastHintAttempt = Date.now();
   hintRerun = false;
   const session = hintSession;
   const converged = () =>
     !lastMismatchedHint ||
-    lastMismatchedHint === crmAccessAuthority.snapshot()?.policy;
+    snapshotSatisfiesHint(crmAccessAuthority.snapshot(), lastMismatchedHint);
   const work = (async () => {
     let failure: unknown;
     try {
@@ -248,17 +327,31 @@ function install() {
       init.method ?? (input instanceof Request ? input.method : 'GET')
     ).toUpperCase();
     return (response) => {
-      const hint = response.headers.get('x-macro-crm-access');
-      const policy = crmAccessAuthority.snapshot()?.policy;
-      if (hint === policy) {
-        // A response without a hint agrees with nothing. While no policy is
-        // recorded it must not end the wait a mismatched hint started.
-        if (hint !== null) {
-          lastMismatchedHint = undefined;
-          hintFailures = 0;
+      const policyHint = response.headers.get('x-macro-crm-access');
+      if (isCrmPolicy(policyHint)) {
+        const hint: CrmSignalHint = {
+          policy: policyHint,
+          visibilityRevision: policyHint.endsWith(':allowed')
+            ? parseRevisionHeader(
+                response.headers.get('x-macro-crm-visibility-revision')
+              )
+            : undefined,
+        };
+        const snapshot = crmAccessAuthority.snapshot();
+        if (snapshotSatisfiesHint(snapshot, hint)) {
+          const laggingRevisionHint =
+            lastMismatchedHint?.policy === hint.policy &&
+            lastMismatchedHint.visibilityRevision !== undefined &&
+            (hint.visibilityRevision === undefined ||
+              hint.visibilityRevision < lastMismatchedHint.visibilityRevision);
+          if (!laggingRevisionHint) {
+            lastMismatchedHint = undefined;
+            hintFailures = 0;
+          }
+        } else {
+          refreshHint(hint);
         }
-      } else if (isCrmPolicy(hint)) refreshHint(hint);
-      else if (
+      } else if (
         isStorage &&
         path.startsWith('/crm/') &&
         response.status === 403 &&

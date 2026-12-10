@@ -347,7 +347,7 @@ impl DepopulateContactOutcome {
     }
 }
 
-/// Result of [`crate::companies_repo::CompaniesRepository::crm_scope_precheck`].
+/// Result of [`crate::companies_repo::CompaniesRepository::crm_scope_precheck_for_viewer`].
 ///
 /// Carries the per-input authorization status the caller (`EmailService`)
 /// needs to either accept or reject a CRM-scoped query before it runs.

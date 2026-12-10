@@ -575,13 +575,19 @@ export function isCacheRequest(value: unknown): value is CacheRequest {
           'identity',
           'expected',
           'policy',
+          'visibilityRevision',
           'traceparent',
         ]) &&
         isPeopleTraceparent(value.traceparent) &&
         isNonEmptyString(value.identity) &&
         isNonEmptyString(value.policy) &&
         typeof value.expected === 'string' &&
-        /^[0-9a-f-]{36}$/.test(value.expected)
+        /^[0-9a-f-]{36}$/.test(value.expected) &&
+        (value.visibilityRevision === undefined ||
+          value.visibilityRevision === null ||
+          (typeof value.visibilityRevision === 'number' &&
+            Number.isSafeInteger(value.visibilityRevision) &&
+            value.visibilityRevision >= 0))
       );
     case 'init':
       return (

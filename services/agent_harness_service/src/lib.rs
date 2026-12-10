@@ -1,4 +1,4 @@
-#![recursion_limit = "256"]
+#![recursion_limit = "512"]
 //! The agent harness service: its HTTP features and its composition root.
 //!
 //!

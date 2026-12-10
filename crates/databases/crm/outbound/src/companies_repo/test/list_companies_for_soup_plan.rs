@@ -143,7 +143,7 @@ async fn history_rows_read_per_plan(
         "SET random_page_cost = 1.1;
          SET work_mem = '16MB';
          SET jit = off;
-         PREPARE listing(uuid, uuid[], bigint, text, bool, timestamptz, text, text, text) AS {LISTING_SQL}"
+         PREPARE listing(uuid, uuid[], bigint, text, bool, timestamptz, text, text, text, text) AS {LISTING_SQL}"
     ))
     .execute(&mut *connection)
     .await?;
@@ -156,7 +156,7 @@ async fn history_rows_read_per_plan(
         for sort in ["updated_at", "created_at", "viewed_at", "viewed_updated"] {
             let plan: Vec<(String,)> = sqlx::query_as(&format!(
                 "EXPLAIN (ANALYZE, TIMING OFF, FORMAT TEXT)
-                 EXECUTE listing('{team}', '{{{ids}}}', 100, '{sort}', NULL, NULL, NULL, '{VIEWER}', NULL)"
+                 EXECUTE listing('{team}', '{{{ids}}}', 100, '{sort}', NULL, NULL, NULL, '{VIEWER}', NULL, '{VIEWER}')"
             ))
             .fetch_all(&mut *connection)
             .await?;
@@ -209,9 +209,10 @@ async fn a_list_reads_its_viewers_history_once_with_fresh_statistics(
 
     let repo = CompaniesRepositoryImpl::new(pool);
     let page = repo
-        .list_companies_for_soup(
+        .list_companies_for_soup_for_viewer(
             &team,
             VIEWER,
+            None,
             &listed(),
             CrmCompanyHiddenFilter::VisibleOnly,
             None,

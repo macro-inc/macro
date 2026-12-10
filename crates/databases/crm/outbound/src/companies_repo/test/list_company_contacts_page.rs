@@ -1,5 +1,8 @@
 use crate::companies_repo::*;
-use crate::company_test_fixtures::{insert_company, insert_named, seed_company, seed_team};
+use crate::company_test_fixtures::{
+    insert_company, insert_contact_with_source, insert_email_link, insert_named, seed_company,
+    seed_team,
+};
 use crm_core::companies_repo::*;
 use crm_core::model::{CrmCompanyContactsQuery, CrmError};
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
@@ -30,7 +33,13 @@ async fn all_pages(
     let mut ids = Vec::new();
     for _ in 0..MAX_PAGES {
         let page = repo
-            .list_company_contacts_page(&team_id, &company_id, include_hidden, &query)
+            .list_company_contacts_page_for_viewer(
+                &team_id,
+                &company_id,
+                include_hidden,
+                None,
+                &query,
+            )
             .await?;
         assert!(page.contacts.len() <= usize::try_from(query.limit)?);
         ids.extend(page.contacts.iter().map(|c| c.id));
@@ -49,7 +58,7 @@ async fn pages_hold_the_full_list_in_its_order(pool: PgPool) -> anyhow::Result<(
 
     for include_hidden in [false, true] {
         let full: Vec<Uuid> = repo
-            .list_contacts_for_company(&team_id, &company_id, include_hidden)
+            .list_contacts_for_company_for_viewer(&team_id, &company_id, include_hidden, None)
             .await?
             .iter()
             .map(|c| c.id)
@@ -102,13 +111,25 @@ async fn last_page_has_no_cursor(pool: PgPool) -> anyhow::Result<()> {
 
     // Eight active contacts: a page of exactly eight is the last one.
     let page = repo
-        .list_company_contacts_page(&team_id, &company_id, false, &query(false, "", 8))
+        .list_company_contacts_page_for_viewer(
+            &team_id,
+            &company_id,
+            false,
+            None,
+            &query(false, "", 8),
+        )
         .await?;
     assert_eq!(page.contacts.len(), 8);
     assert!(page.next_cursor.is_none());
 
     let page = repo
-        .list_company_contacts_page(&team_id, &company_id, false, &query(false, "", 7))
+        .list_company_contacts_page_for_viewer(
+            &team_id,
+            &company_id,
+            false,
+            None,
+            &query(false, "", 7),
+        )
         .await?;
     assert_eq!(page.contacts.len(), 7);
     assert!(page.next_cursor.is_some());
@@ -125,13 +146,25 @@ async fn search_matches_name_or_primary_email_ignoring_case(pool: PgPool) -> any
     };
 
     let page = repo
-        .list_company_contacts_page(&team_id, &company_id, true, &query(false, "ANNA S", 50))
+        .list_company_contacts_page_for_viewer(
+            &team_id,
+            &company_id,
+            true,
+            None,
+            &query(false, "ANNA S", 50),
+        )
         .await?;
     assert_eq!(page.contacts.len(), 3);
     assert!(page.contacts.iter().all(|c| !c.hidden));
 
     let page = repo
-        .list_company_contacts_page(&team_id, &company_id, true, &query(false, "MIKE@", 50))
+        .list_company_contacts_page_for_viewer(
+            &team_id,
+            &company_id,
+            true,
+            None,
+            &query(false, "MIKE@", 50),
+        )
         .await?;
     assert_eq!(
         names(&page.contacts),
@@ -139,7 +172,13 @@ async fn search_matches_name_or_primary_email_ignoring_case(pool: PgPool) -> any
     );
 
     let page = repo
-        .list_company_contacts_page(&team_id, &company_id, true, &query(true, "anna", 50))
+        .list_company_contacts_page_for_viewer(
+            &team_id,
+            &company_id,
+            true,
+            None,
+            &query(true, "anna", 50),
+        )
         .await?;
     assert_eq!(
         names(&page.contacts),
@@ -147,10 +186,11 @@ async fn search_matches_name_or_primary_email_ignoring_case(pool: PgPool) -> any
     );
 
     let page = repo
-        .list_company_contacts_page(
+        .list_company_contacts_page_for_viewer(
             &team_id,
             &company_id,
             true,
+            None,
             &query(false, "nobody here", 50),
         )
         .await?;
@@ -172,7 +212,7 @@ async fn archived_company_lists_every_contact_as_archived(pool: PgPool) -> anyho
 
     // Admin: nothing active; every contact, hidden or not, archived.
     let full: Vec<Uuid> = repo
-        .list_contacts_for_company(&team_id, &company_id, true)
+        .list_contacts_for_company_for_viewer(&team_id, &company_id, true, None)
         .await?
         .iter()
         .map(|c| c.id)
@@ -189,7 +229,13 @@ async fn archived_company_lists_every_contact_as_archived(pool: PgPool) -> anyho
 
     // Member: the archived company is not visible.
     let member = repo
-        .list_company_contacts_page(&team_id, &company_id, false, &query(true, "", 2))
+        .list_company_contacts_page_for_viewer(
+            &team_id,
+            &company_id,
+            false,
+            None,
+            &query(true, "", 2),
+        )
         .await;
     assert!(matches!(member, Err(CrmError::CompanyNotFoundForTeam)));
     Ok(())
@@ -203,7 +249,13 @@ async fn empty_company_returns_empty_page(pool: PgPool) -> anyhow::Result<()> {
     let repo = CompaniesRepositoryImpl::new(pool);
 
     let page = repo
-        .list_company_contacts_page(&team_id, &company_id, false, &query(false, "", 10))
+        .list_company_contacts_page_for_viewer(
+            &team_id,
+            &company_id,
+            false,
+            None,
+            &query(false, "", 10),
+        )
         .await?;
     assert!(page.contacts.is_empty());
     assert!(page.next_cursor.is_none());
@@ -218,12 +270,24 @@ async fn other_team_and_unknown_company_are_not_found(pool: PgPool) -> anyhow::R
     let repo = CompaniesRepositoryImpl::new(pool);
 
     let result = repo
-        .list_company_contacts_page(&team_b, &company_a, true, &query(false, "", 10))
+        .list_company_contacts_page_for_viewer(
+            &team_b,
+            &company_a,
+            true,
+            None,
+            &query(false, "", 10),
+        )
         .await;
     assert!(matches!(result, Err(CrmError::CompanyNotFoundForTeam)));
 
     let result = repo
-        .list_company_contacts_page(&team_a, &Uuid::now_v7(), true, &query(false, "", 10))
+        .list_company_contacts_page_for_viewer(
+            &team_a,
+            &Uuid::now_v7(),
+            true,
+            None,
+            &query(false, "", 10),
+        )
         .await;
     assert!(matches!(result, Err(CrmError::CompanyNotFoundForTeam)));
     Ok(())
@@ -234,7 +298,7 @@ async fn search_pages_follow_their_cursor_to_the_filtered_list(pool: PgPool) -> 
     let (team_id, company_id, hidden) = seed_company(&pool).await?;
     let repo = CompaniesRepositoryImpl::new(pool);
     let full = repo
-        .list_contacts_for_company(&team_id, &company_id, true)
+        .list_contacts_for_company_for_viewer(&team_id, &company_id, true, None)
         .await?;
 
     for search in ["anna", "ACME.TEST", "o"] {
@@ -278,7 +342,7 @@ async fn cursor_names_the_list_it_continues(pool: PgPool) -> anyhow::Result<()> 
 
     let list = query(false, "anna", 1);
     let cursor = repo
-        .list_company_contacts_page(&team_id, &company_id, true, &list)
+        .list_company_contacts_page_for_viewer(&team_id, &company_id, true, None, &list)
         .await?
         .next_cursor
         .expect("three active Annas make several pages");
@@ -346,14 +410,14 @@ async fn page_contacts_equal_the_full_read(pool: PgPool) -> anyhow::Result<()> {
 
     let repo = CompaniesRepositoryImpl::new(pool);
     let full = repo
-        .list_contacts_for_company(&team_id, &company_id, true)
+        .list_contacts_for_company_for_viewer(&team_id, &company_id, true, None)
         .await?;
     let mut paged = Vec::new();
     for archived in [false, true] {
         let mut list = query(archived, "", 2);
         for _ in 0..MAX_PAGES {
             let page = repo
-                .list_company_contacts_page(&team_id, &company_id, true, &list)
+                .list_company_contacts_page_for_viewer(&team_id, &company_id, true, None, &list)
                 .await?;
             paged.extend(page.contacts);
             match page.next_cursor {
@@ -390,6 +454,122 @@ async fn page_contacts_equal_the_full_read(pool: PgPool) -> anyhow::Result<()> {
     assert_eq!(
         pat.company_domain_emails,
         ["b.pat@acme.test", "a.pat@acme.test", "pat@acme.test"]
+    );
+    Ok(())
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn company_contacts_page_filters_private_companies_and_private_child_contacts(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    let team_id = Uuid::now_v7();
+    let owner = "macro|page-owner@example.com";
+    let admin = "macro|page-admin@example.com";
+    seed_team(&pool, team_id, owner).await?;
+    let admin_uid = Uuid::now_v7();
+    sqlx::query("INSERT INTO macro_user (id, username, email, stripe_customer_id) VALUES ($1, $2, 'page-admin@example.com', $3)")
+        .bind(admin_uid)
+        .bind(admin)
+        .bind(format!("cus_{admin_uid}"))
+        .execute(&pool)
+        .await?;
+    sqlx::query(r#"INSERT INTO "User" (id, email, macro_user_id) VALUES ($1, 'page-admin@example.com', $2)"#)
+        .bind(admin)
+        .bind(admin_uid)
+        .execute(&pool)
+        .await?;
+
+    let link = insert_email_link(&pool, owner, "page-owner@example.com").await?;
+    let team_co = insert_company(&pool, team_id, true, &["team-page.example.com"]).await?;
+    let shared =
+        insert_contact_with_source(&pool, team_co, "shared@team-page.example.com", link).await?;
+    let private_child =
+        insert_contact_with_source(&pool, team_co, "secret@team-page.example.com", link).await?;
+    sqlx::query("UPDATE crm_contacts SET visibility = 'private', user_id = $2 WHERE id = $1")
+        .bind(private_child)
+        .bind(owner)
+        .execute(&pool)
+        .await?;
+
+    let private_co = insert_company(&pool, team_id, true, &["priv-page.example.com"]).await?;
+    sqlx::query("UPDATE crm_companies SET visibility = 'private', user_id = $2 WHERE id = $1")
+        .bind(private_co)
+        .bind(owner)
+        .execute(&pool)
+        .await?;
+    let priv_co_child =
+        insert_contact_with_source(&pool, private_co, "member@priv-page.example.com", link).await?;
+
+    let repo = CompaniesRepositoryImpl::new(pool);
+
+    let owner_page = repo
+        .list_company_contacts_page_for_viewer(
+            &team_id,
+            &team_co,
+            true,
+            Some(owner),
+            &query(false, "", 10),
+        )
+        .await?;
+    assert_eq!(
+        owner_page.contacts.iter().map(|c| c.id).collect::<Vec<_>>(),
+        vec![private_child, shared]
+    );
+
+    for viewer in [Some(admin), None] {
+        let team_page = repo
+            .list_company_contacts_page_for_viewer(
+                &team_id,
+                &team_co,
+                true,
+                viewer,
+                &query(false, "", 10),
+            )
+            .await?;
+        assert_eq!(
+            team_page.contacts.iter().map(|c| c.id).collect::<Vec<_>>(),
+            vec![shared],
+            "viewer={viewer:?}"
+        );
+        let searched = repo
+            .list_company_contacts_page_for_viewer(
+                &team_id,
+                &team_co,
+                true,
+                viewer,
+                &query(false, "secret", 10),
+            )
+            .await?;
+        assert!(searched.contacts.is_empty(), "viewer={viewer:?}");
+        assert!(matches!(
+            repo.list_company_contacts_page_for_viewer(
+                &team_id,
+                &private_co,
+                true,
+                viewer,
+                &query(false, "", 10),
+            )
+            .await,
+            Err(crm_core::model::CrmError::CompanyNotFoundForTeam)
+        ));
+    }
+
+    let owner_priv_co_page = repo
+        .list_company_contacts_page_for_viewer(
+            &team_id,
+            &private_co,
+            true,
+            Some(owner),
+            &query(false, "", 10),
+        )
+        .await?;
+    assert_eq!(
+        owner_priv_co_page
+            .contacts
+            .iter()
+            .map(|c| c.id)
+            .collect::<Vec<_>>(),
+        vec![priv_co_child]
     );
     Ok(())
 }

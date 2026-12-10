@@ -98,13 +98,14 @@ impl CompaniesRepositoryImpl {
             ) d ON TRUE
             WHERE NOT co.hidden
               AND co.team_id = ANY(ARRAY(SELECT team_id FROM scope))
+              AND (co.visibility = 'team' OR co.user_id = $1)
             UNION ALL
             -- Contacts under a visible company.
             SELECT NULL, ct.id, NULL, address.email
             FROM crm_companies co
             -- Fence contacts by company before applying team and visibility filters.
             CROSS JOIN LATERAL (
-                SELECT ct.id, ct.team_id, ct.hidden
+                SELECT ct.id, ct.team_id, ct.hidden, ct.visibility, ct.user_id
                 FROM crm_contacts ct
                 WHERE ct.company_id = co.id
                 OFFSET 0
@@ -114,12 +115,14 @@ impl CompaniesRepositoryImpl {
             ) address ON TRUE
             WHERE NOT co.hidden
               AND co.team_id = ANY(ARRAY(SELECT team_id FROM scope))
+              AND (co.visibility = 'team' OR co.user_id = $1)
               AND ct.team_id = co.team_id AND NOT ct.hidden
+              AND (ct.visibility = 'team' OR ct.user_id = $1)
             UNION ALL
             -- Contacts without a company.
             SELECT NULL, ct.id, NULL, address.email
             FROM (
-                SELECT ct.id, ct.company_id, ct.hidden
+                SELECT ct.id, ct.company_id, ct.hidden, ct.visibility, ct.user_id
                 FROM crm_contacts ct
                 WHERE ct.team_id = ANY(ARRAY(SELECT team_id FROM scope))
                 OFFSET 0
@@ -129,6 +132,7 @@ impl CompaniesRepositoryImpl {
             ) address ON TRUE
             WHERE ct.company_id IS NULL
               AND NOT ct.hidden
+              AND (ct.visibility = 'team' OR ct.user_id = $1)
             "#,
             viewer,
             team_id,
@@ -177,16 +181,19 @@ impl CompaniesRepositoryImpl {
         // Authority comes from the primary even when the edge data is read
         // from a replica. Passing only current permitted team ids also fences
         // a stale replica membership after the viewer changes teams.
-        let team_ids = match scope {
-            CrmContactListScope::Viewer(user_id) => sqlx::query_scalar!(
-                r#"SELECT team_id FROM team_user
-                   WHERE user_id = $1 AND (crm_access OR team_role <> 'member')"#,
-                user_id,
-            )
-            .fetch_all(&self.pool)
-            .await
-            .map_err(|error| CrmError::StorageLayerError(error.into()))?,
-            CrmContactListScope::Team { team_id, .. } => vec![team_id],
+        let (viewer, team_ids) = match scope {
+            CrmContactListScope::Viewer(user_id) => (
+                Some(user_id),
+                sqlx::query_scalar!(
+                    r#"SELECT team_id FROM team_user
+                       WHERE user_id = $1 AND (crm_access OR team_role <> 'member')"#,
+                    user_id,
+                )
+                .fetch_all(&self.pool)
+                .await
+                .map_err(|error| CrmError::StorageLayerError(error.into()))?,
+            ),
+            CrmContactListScope::Team { team_id, .. } => (None, vec![team_id]),
         };
         if team_ids.is_empty() {
             return Ok(Vec::new());
@@ -199,6 +206,7 @@ impl CompaniesRepositoryImpl {
             "src/companies_repo/activity_property_edges.sql",
             &team_ids,
             entity_types as &[EntityType],
+            viewer,
         )
         .fetch_all(&mut *transaction)
         .await
@@ -231,7 +239,7 @@ impl CompaniesRepositoryImpl {
                     r#"
                     SELECT co.id AS "company_id!", ct.id AS "contact_id?"
                     FROM (
-                        SELECT id, team_id, hidden
+                        SELECT id, team_id, hidden, visibility, user_id
                         FROM crm_companies
                         WHERE id = COALESCE(
                             (SELECT a.company_id FROM crm_company_aliases a WHERE a.retired_id = $2),
@@ -243,7 +251,9 @@ impl CompaniesRepositoryImpl {
                     LEFT JOIN crm_contacts ct
                         ON ct.company_id = co.id
                        AND (NOT ct.hidden OR tu.team_role <> 'member')
-                    WHERE NOT co.hidden OR tu.team_role <> 'member'
+                       AND (ct.visibility = 'team' OR ct.user_id = $1)
+                    WHERE (NOT co.hidden OR tu.team_role <> 'member')
+                      AND (co.visibility = 'team' OR co.user_id = $1)
                     ORDER BY ct.id
                     "#,
                     user_id,
@@ -261,7 +271,7 @@ impl CompaniesRepositoryImpl {
                     r#"
                     SELECT co.id AS "company_id!", ct.id AS "contact_id?"
                     FROM (
-                        SELECT id, team_id, hidden
+                        SELECT id, team_id, hidden, visibility
                         FROM crm_companies
                         WHERE id = COALESCE(
                             (SELECT a.company_id FROM crm_company_aliases a WHERE a.retired_id = $1),
@@ -270,9 +280,10 @@ impl CompaniesRepositoryImpl {
                         OFFSET 0
                     ) co
                     LEFT JOIN crm_contacts ct
-                        ON ct.company_id = co.id AND (NOT ct.hidden OR $3)
+                        ON ct.company_id = co.id AND (NOT ct.hidden OR $3) AND ct.visibility = 'team'
                     WHERE co.team_id = $2
                       AND (NOT co.hidden OR $3)
+                      AND co.visibility = 'team'
                     ORDER BY ct.id
                     "#,
                     company_id,
@@ -302,7 +313,7 @@ impl CompaniesRepositoryImpl {
                     r#"
                     SELECT ct.id AS "id!"
                     FROM (
-                        SELECT id, team_id, company_id, hidden
+                        SELECT id, team_id, company_id, hidden, visibility, user_id
                         FROM crm_contacts
                         WHERE id = COALESCE(
                               (SELECT a.contact_id FROM crm_contact_aliases a WHERE a.retired_id = $2),
@@ -312,7 +323,9 @@ impl CompaniesRepositoryImpl {
                     ) ct
                     LEFT JOIN crm_companies co ON co.id = ct.company_id
                     JOIN team_user tu ON tu.team_id = ct.team_id AND tu.user_id = $1 AND (tu.crm_access OR tu.team_role <> 'member')
-                    WHERE NOT (ct.hidden OR co.hidden IS TRUE) OR tu.team_role <> 'member'
+                    WHERE (NOT (ct.hidden OR co.hidden IS TRUE) OR tu.team_role <> 'member')
+                      AND (ct.visibility = 'team' OR ct.user_id = $1)
+                      AND (ct.company_id IS NULL OR (co.team_id = ct.team_id AND (co.visibility = 'team' OR co.user_id = $1)))
                     "#,
                     user_id,
                     contact_id,
@@ -328,7 +341,7 @@ impl CompaniesRepositoryImpl {
                     r#"
                     SELECT ct.id AS "id!"
                     FROM (
-                        SELECT id, team_id, company_id, hidden
+                        SELECT id, team_id, company_id, hidden, visibility
                         FROM crm_contacts
                         WHERE id = COALESCE(
                               (SELECT a.contact_id FROM crm_contact_aliases a WHERE a.retired_id = $1),
@@ -339,6 +352,8 @@ impl CompaniesRepositoryImpl {
                     LEFT JOIN crm_companies co ON co.id = ct.company_id
                     WHERE ct.team_id = $2
                       AND (NOT (ct.hidden OR co.hidden IS TRUE) OR $3)
+                      AND ct.visibility = 'team'
+                      AND (ct.company_id IS NULL OR (co.team_id = ct.team_id AND co.visibility = 'team'))
                     "#,
                     contact_id,
                     team_id,

@@ -6,6 +6,7 @@ import { StaleCacheAuthorityError } from '@graphql-cache/authority';
 import { createComputed, createRoot } from 'solid-js';
 import { afterEach, expect, it, vi } from 'vitest';
 import {
+  type CrmAccessProof,
   configureCrmAccessAuthority,
   createCrmAccessAuthority,
   crmAccessAllowed,
@@ -16,12 +17,16 @@ import {
 const team = '00000000-0000-4000-8000-000000000001';
 const otherTeam = '00000000-0000-4000-8000-000000000002';
 afterEach(() => vi.useRealTimers());
-function sharedOwner(policy: string | null = null) {
+function sharedOwner(
+  policy: string | null = null,
+  visibilityRevision: number | null = null
+) {
   let state: CacheAuthority = {
     identity: 'profile',
     account: 'viewer',
     generation: crypto.randomUUID(),
     policy,
+    visibilityRevision,
     ready: policy !== null,
   };
   const listeners = new Set<(state: CacheAuthority) => void>();
@@ -34,20 +39,50 @@ function sharedOwner(policy: string | null = null) {
         listeners.delete(callback);
       };
     },
-    async transition(expected, next) {
+    async transition(expected, next, nextRev = null) {
       if (expected !== state.generation) throw new StaleCacheAuthorityError();
-      const changed = state.policy !== next;
+      const sameTeamAllowed =
+        state.policy === next && next.endsWith(':allowed');
+      if (
+        sameTeamAllowed &&
+        state.visibilityRevision != null &&
+        nextRev != null &&
+        nextRev < state.visibilityRevision
+      )
+        throw new StaleCacheAuthorityError();
+      const effectiveRev = next.endsWith(':allowed')
+        ? (nextRev ??
+          (sameTeamAllowed ? (state.visibilityRevision ?? null) : null))
+        : null;
+      const visibilityLost =
+        sameTeamAllowed &&
+        effectiveRev != null &&
+        (state.visibilityRevision != null
+          ? effectiveRev > state.visibilityRevision
+          : state.ready && effectiveRev > 0);
       const newGeneration =
-        (state.policy !== null && changed) ||
-        (next.endsWith(':denied') && changed);
+        (state.policy !== null && state.policy !== next) ||
+        (next.endsWith(':denied') && state.policy !== next) ||
+        visibilityLost;
+      const stateChanged =
+        newGeneration ||
+        !state.ready ||
+        state.policy !== next ||
+        (state.visibilityRevision ?? null) !== effectiveRev;
       state = {
         ...state,
         generation: newGeneration ? crypto.randomUUID() : state.generation,
         policy: next,
+        visibilityRevision: effectiveRev,
         ready: true,
       };
-      for (const listener of listeners) listener(state);
-      return { authority: state, revision: '0', affectedOps: [], changed };
+      if (stateChanged) for (const listener of listeners) listener(state);
+      return {
+        authority: state,
+        revision: '0',
+        affectedOps: [],
+        changed: newGeneration,
+      };
     },
   };
   return owner;
@@ -960,4 +995,81 @@ it('retains failed session cleanup across the next owner observation', async () 
   expect(retire).toHaveBeenCalledTimes(2);
   expect(retire).toHaveBeenNthCalledWith(1, 'session', expect.any(String));
   expect(retire).toHaveBeenNthCalledWith(2, 'session', expect.any(String));
+});
+
+function revisionClient(
+  owner: CacheAuthorityHost,
+  fetchProof: (timeoutMs: number) => Promise<CrmAccessProof>
+) {
+  const retire = vi.fn(async () => {});
+  const authority = createCrmAccessAuthority({ fetchProof, retire });
+  authority.setHost(owner);
+  authority.setSession('viewer');
+  return { authority, retire };
+}
+
+it('retires permission snapshots across windows and in network-only sessions when visibilityRevision advances', async () => {
+  const host = sharedOwner(`${team}:allowed`, 0);
+  const firstFetch = vi.fn(async () => ({
+    policy: `${team}:allowed`,
+    visibilityRevision: 0,
+  }));
+  const first = revisionClient(host, firstFetch);
+  const second = revisionClient(
+    host,
+    vi.fn(async () => ({
+      policy: `${team}:allowed`,
+      visibilityRevision: 1,
+    }))
+  );
+  await first.authority.initialize();
+  await second.authority.initialize();
+  first.retire.mockClear();
+  second.retire.mockClear();
+
+  await first.authority.refresh();
+  expect(first.retire).not.toHaveBeenCalled();
+  expect(second.retire).not.toHaveBeenCalled();
+
+  firstFetch.mockResolvedValue({
+    policy: `${team}:allowed`,
+    visibilityRevision: 1,
+  });
+  await first.authority.refresh();
+  const genAfterLoss = first.authority.snapshot()?.generation;
+  expect(first.retire).toHaveBeenCalledWith('permission', genAfterLoss);
+  expect(second.retire).toHaveBeenCalledWith('permission', genAfterLoss);
+  expect(second.authority.snapshot()?.visibilityRevision).toBe(1);
+
+  const netFetch = vi.fn(async () => ({
+    policy: `${team}:allowed`,
+    visibilityRevision: 1,
+  }));
+  const netRetire = vi.fn(async () => {});
+  const networkOnly = createCrmAccessAuthority({
+    fetchProof: netFetch,
+    retire: netRetire,
+  });
+  networkOnly.setSession('viewer');
+  await networkOnly.refresh();
+  netRetire.mockClear();
+  const netGen1 = networkOnly.snapshot()?.generation;
+
+  netFetch
+    .mockResolvedValueOnce({
+      policy: `${team}:allowed`,
+      visibilityRevision: 0,
+    })
+    .mockResolvedValueOnce({
+      policy: `${team}:allowed`,
+      visibilityRevision: 2,
+    });
+  await networkOnly.refresh();
+  expect(netFetch).toHaveBeenCalledTimes(3);
+  expect(networkOnly.snapshot()?.visibilityRevision).toBe(2);
+  expect(networkOnly.snapshot()?.generation).not.toBe(netGen1);
+  expect(netRetire).toHaveBeenCalledWith(
+    'permission',
+    networkOnly.snapshot()?.generation
+  );
 });

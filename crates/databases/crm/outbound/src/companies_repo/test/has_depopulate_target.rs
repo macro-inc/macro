@@ -67,7 +67,7 @@ async fn a_target_no_mailbox_sources_is_kept(pool: PgPool) -> anyhow::Result<()>
         .await?;
     assert!(!outcome.removed_anything());
     assert!(
-        repo.get_contact_for_team(&team_id, &orphan, true)
+        repo.get_contact_for_team_for_viewer(&team_id, &orphan, true, None)
             .await?
             .is_some()
     );

@@ -25,7 +25,7 @@ async fn set_company_name_writes_override_that_wins_over_directory(
         .await?;
 
     let repo = CompaniesRepositoryImpl::new(pool.clone());
-    repo.set_company_custom_name(&team_id, &company_id, "Acme (ours)", false)
+    repo.set_company_custom_name_for_viewer(&team_id, &company_id, "Acme (ours)", false, None)
         .await?;
 
     assert_eq!(
@@ -34,13 +34,13 @@ async fn set_company_name_writes_override_that_wins_over_directory(
     );
     // The override wins over the directory name on the read path.
     let record = repo
-        .get_company_for_team(&team_id, &company_id, false, true)
+        .get_company_for_team_for_viewer(&team_id, &company_id, false, true, None)
         .await?
         .expect("company should be readable");
     assert_eq!(record.name.as_deref(), Some("Acme (ours)"));
 
     // Renaming again overwrites the previous override.
-    repo.set_company_custom_name(&team_id, &company_id, "Acme v2", false)
+    repo.set_company_custom_name_for_viewer(&team_id, &company_id, "Acme v2", false, None)
         .await?;
     assert_eq!(
         fetch_company_custom_name(&pool, company_id).await?,
@@ -58,7 +58,7 @@ async fn set_company_name_returns_not_found_for_unknown_company(
 
     let repo = CompaniesRepositoryImpl::new(pool);
     let result = repo
-        .set_company_custom_name(&team_id, &Uuid::now_v7(), "Acme", false)
+        .set_company_custom_name_for_viewer(&team_id, &Uuid::now_v7(), "Acme", false, None)
         .await;
 
     assert!(matches!(result, Err(CrmError::CompanyNotFoundForTeam)));
@@ -75,7 +75,7 @@ async fn set_company_name_isolates_companies_across_teams(pool: PgPool) -> anyho
 
     let repo = CompaniesRepositoryImpl::new(pool.clone());
     let result = repo
-        .set_company_custom_name(&team_b, &company_a, "Hijacked", false)
+        .set_company_custom_name_for_viewer(&team_b, &company_a, "Hijacked", false, None)
         .await;
 
     assert!(matches!(result, Err(CrmError::CompanyNotFoundForTeam)));
@@ -92,11 +92,12 @@ async fn set_company_name_respects_hidden_gate(pool: PgPool) -> anyhow::Result<(
     seed_team(&pool, team_id, "macro|owner@test.com").await?;
     let company_id = insert_company(&pool, team_id, true, &["acme.com"]).await?;
     let repo = CompaniesRepositoryImpl::new(pool.clone());
-    repo.set_company_hidden(&team_id, &company_id, true).await?;
+    repo.set_company_hidden_for_viewer(&team_id, &company_id, true, None)
+        .await?;
 
     // Member callers (include_hidden = false) can't reach the hidden row.
     let result = repo
-        .set_company_custom_name(&team_id, &company_id, "Sneaky", false)
+        .set_company_custom_name_for_viewer(&team_id, &company_id, "Sneaky", false, None)
         .await;
     assert!(matches!(result, Err(CrmError::CompanyNotFoundForTeam)));
     assert_eq!(
@@ -105,7 +106,7 @@ async fn set_company_name_respects_hidden_gate(pool: PgPool) -> anyhow::Result<(
     );
 
     // Admin/owner callers (include_hidden = true) can rename it.
-    repo.set_company_custom_name(&team_id, &company_id, "Admin rename", true)
+    repo.set_company_custom_name_for_viewer(&team_id, &company_id, "Admin rename", true, None)
         .await?;
     assert_eq!(
         fetch_company_custom_name(&pool, company_id).await?,

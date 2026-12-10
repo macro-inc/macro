@@ -94,12 +94,14 @@ fn requested_types<'a>(req: &AttentionCandidateRequest<'a>) -> Vec<&'static str>
         .collect()
 }
 
-/// The `crm_companies` row aliased `alias` is visible to the viewer: its
-/// viewer belongs to its team and the company is not hidden. Mailbox
-/// contribution consent does not control record visibility.
+/// The CRM record row aliased `alias` is visible to the viewer: its viewer
+/// belongs to its team with CRM access, the record is not hidden, and a
+/// private record belongs to the viewer. Mailbox contribution consent does not
+/// control record visibility.
 fn visible_crm_record(alias: &str) -> String {
     format!(
         r#"NOT {alias}.hidden
+            AND ({alias}.visibility = 'team' OR {alias}.user_id = $1)
             AND EXISTS (
                 SELECT 1 FROM team_user tu
                 WHERE tu.team_id = {alias}.team_id
@@ -114,9 +116,14 @@ fn crm_company_gate() -> String {
         ID_SQL,
         format!(
             r#"EXISTS (
-                SELECT 1 FROM crm_companies c
-                WHERE c.id = {ID_SQL}::uuid
-                AND {visible}
+                SELECT 1
+                FROM (
+                    SELECT id, team_id, hidden, visibility, user_id
+                    FROM crm_companies
+                    WHERE id = {ID_SQL}::uuid
+                    OFFSET 0
+                ) c
+                WHERE {visible}
             )"#,
             visible = visible_crm_record("c"),
         ),
@@ -124,16 +131,25 @@ fn crm_company_gate() -> String {
 }
 
 /// A contact belongs to its team directly, and its company is optional; a
-/// hidden company still hides the contacts it has.
+/// hidden or another member's private company still hides the contacts it has.
 fn crm_contact_gate() -> String {
     uuid_guarded(
         ID_SQL,
         format!(
             r#"EXISTS (
-                SELECT 1 FROM crm_contacts ct
+                SELECT 1
+                FROM (
+                    SELECT id, team_id, company_id, hidden, visibility, user_id
+                    FROM crm_contacts
+                    WHERE id = {ID_SQL}::uuid
+                    OFFSET 0
+                ) ct
                 LEFT JOIN crm_companies c ON c.id = ct.company_id
-                WHERE ct.id = {ID_SQL}::uuid
-                AND NOT COALESCE(c.hidden, FALSE)
+                WHERE NOT COALESCE(c.hidden, FALSE)
+                AND (
+                    ct.company_id IS NULL
+                    OR (c.team_id = ct.team_id AND (c.visibility = 'team' OR c.user_id = $1))
+                )
                 AND {visible}
             )"#,
             visible = visible_crm_record("ct"),

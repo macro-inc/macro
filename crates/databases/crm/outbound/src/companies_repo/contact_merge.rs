@@ -112,12 +112,14 @@ impl CompaniesRepositoryImpl {
     pub(crate) async fn lock_contact_merge(
         conn: &mut PgConnection,
         team: Uuid,
+        actor: &str,
         targets: &MergeTargets,
     ) -> Result<ContactMergeState, MergeError> {
         Self::lock_email_privacy(&mut *conn, team, true).await?;
-        // Address and archive writers hold the privacy lock, so these
-        // addresses and flags stay as read until commit.
-        let state = Self::contact_merge_state(&mut *conn, team, targets).await?;
+        Self::lock_private_records(&mut *conn, team, true).await?;
+        // Address, archive, and visibility writers hold the privacy locks, so
+        // these addresses, ownerships, and flags stay as read until commit.
+        let state = Self::contact_merge_state(&mut *conn, team, actor, targets).await?;
         let mut domains: Vec<&str> = std::iter::once(&state.survivor)
             .chain(&state.sources)
             .flat_map(|contact| contact.addresses.iter())
@@ -149,15 +151,18 @@ impl CompaniesRepositoryImpl {
         if locked.len() != ids.len() {
             return Err(MergeError::RecordUnavailable);
         }
-        Self::contact_merge_state(conn, team, targets).await
+        Self::contact_merge_state(conn, team, actor, targets).await
     }
 
     /// The contacts of a merge as they are now. A contact merged away earlier
-    /// is named by its current one; anything else missing, in another team,
-    /// archived, or under an archived company is refused.
+    /// is named by its current one when visible to `actor`; anything else
+    /// missing, in another team, private to another member, archived, or under
+    /// an archived or other-member-private company is refused, as is mixing
+    /// private and team targets.
     pub(crate) async fn contact_merge_state(
         conn: &mut PgConnection,
         team: Uuid,
+        actor: &str,
         targets: &MergeTargets,
     ) -> Result<ContactMergeState, MergeError> {
         let ids = targets.all_sorted();
@@ -167,11 +172,12 @@ impl CompaniesRepositoryImpl {
             r#"SELECT ct.id AS "id!", ct.name, ct.email, ct.company_id, ct.linkedin_url, ct.role,
                       ARRAY(SELECT p.phone FROM crm_contact_phones p WHERE p.contact_id = ct.id ORDER BY p.created_at, p.phone) AS "phones!",
                       ct.hidden OR COALESCE(co.hidden, FALSE) AS "hidden!",
+                      (ct.visibility = 'private' OR COALESCE(co.visibility = 'private', FALSE)) AS "is_private!",
                       COALESCE(co.email_sync, TRUE) AS "syncs!",
                       COALESCE(co.custom_name, primary_domain.name, primary_domain.domain, 'Unnamed company') AS "company_name!"
                FROM UNNEST($1::uuid[]) AS wanted(id)
                CROSS JOIN LATERAL (
-                   SELECT id, team_id, company_id, name, email, linkedin_url, role, hidden FROM crm_contacts
+                   SELECT id, team_id, company_id, name, email, linkedin_url, role, hidden, visibility, user_id FROM crm_contacts
                    WHERE id = wanted.id OFFSET 0
                ) ct
                LEFT JOIN crm_companies co ON co.id = ct.company_id
@@ -183,9 +189,12 @@ impl CompaniesRepositoryImpl {
                    ORDER BY pd.created_at, pd.id
                    LIMIT 1
                ) primary_domain ON TRUE
-               WHERE ct.team_id = $2"#,
+               WHERE ct.team_id = $2
+                 AND (ct.visibility = 'team' OR ct.user_id = $3)
+                 AND (ct.company_id IS NULL OR (co.team_id = $2 AND (co.visibility = 'team' OR co.user_id = $3)))"#,
             &ids,
             team,
+            actor,
         )
         .fetch_all(&mut *conn)
         .await
@@ -198,10 +207,14 @@ impl CompaniesRepositoryImpl {
                 r#"SELECT a.retired_id, a.contact_id
                    FROM crm_contact_aliases a
                    JOIN crm_contacts ct ON ct.id = a.contact_id
+                   LEFT JOIN crm_companies co ON co.id = ct.company_id
                    WHERE a.retired_id = ANY($1) AND ct.team_id = $2
+                     AND (ct.visibility = 'team' OR ct.user_id = $3)
+                     AND (ct.company_id IS NULL OR (co.team_id = $2 AND (co.visibility = 'team' OR co.user_id = $3)))
                    ORDER BY a.retired_id LIMIT 1"#,
                 &missing,
                 team,
+                actor,
             )
             .fetch_optional(&mut *conn)
             .await
@@ -216,6 +229,14 @@ impl CompaniesRepositoryImpl {
         }
         if let Some(hidden) = rows.iter().find(|row| row.hidden) {
             return Err(MergeError::RecordHidden(hidden.id));
+        }
+        let any_private = rows.iter().any(|row| row.is_private);
+        let any_team = rows.iter().any(|row| !row.is_private);
+        if any_private && any_team {
+            return Err(MergeError::Invalid(
+                "private and team contacts can't be merged together; change visibility first"
+                    .into(),
+            ));
         }
 
         let addresses = sqlx::query!(

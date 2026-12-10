@@ -1,0 +1,31 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT p.phone AS \"phone?\", p.source AS \"source?\"\n            FROM (\n                SELECT id, team_id, company_id, hidden, visibility, user_id\n                FROM crm_contacts\n                WHERE id = $1\n                OFFSET 0\n            ) ct\n            LEFT JOIN crm_companies co ON co.id = ct.company_id\n            LEFT JOIN crm_contact_phones p ON p.contact_id = ct.id\n            WHERE ct.team_id = $2\n              AND ($3 OR (ct.hidden = FALSE AND co.hidden IS NOT TRUE))\n              AND (ct.visibility = 'team' OR ct.user_id = $4)\n              AND (ct.company_id IS NULL OR (co.team_id = $2 AND (co.visibility = 'team' OR co.user_id = $4)))\n            ORDER BY p.created_at, p.phone\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "phone?",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "source?",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Bool",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "7b51a8a3e15b48a6425a9bb58f420d6c5e93edd1d747b1a30b8396e856c73a55"
+}

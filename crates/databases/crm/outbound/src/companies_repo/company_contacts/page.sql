@@ -5,17 +5,25 @@
 -- $1 company, $2 team, $3 include_hidden (admin/owner), $4 archived,
 -- $5 search text ('' for none), $6/$7 the previous page's last sort name and
 -- id ($7 NULL on the first page), $8 page size + 1 (the extra row says
--- whether a next page exists).
+-- whether a next page exists), $9 authenticated member (`NULL` restricts to
+-- Team-visible records only).
 --
 -- The company row proves visibility in this statement: no row back means
 -- the company is not visible; one row with a NULL contact means an empty
 -- page. Only the page's rows read their addresses.
 WITH company AS (
-    SELECT id, hidden
-    FROM crm_companies
-    WHERE id = $1
-      AND team_id = $2
-      AND ($3 OR hidden = FALSE)
+    SELECT c.id, c.hidden
+    FROM (
+        -- Fence by primary key so stale statistics never scan the whole team
+        -- to check a single company's visibility.
+        SELECT id, team_id, hidden, visibility, user_id
+        FROM crm_companies
+        WHERE id = $1
+        OFFSET 0
+    ) c
+    WHERE c.team_id = $2
+      AND ($3 OR c.hidden = FALSE)
+      AND (c.visibility = 'team' OR c.user_id = $9)
 ),
 page AS (
     SELECT
@@ -35,6 +43,7 @@ page AS (
     FROM company co
     JOIN crm_contacts ct ON ct.company_id = co.id
     WHERE ($3 OR ct.hidden = FALSE)
+      AND (ct.visibility = 'team' OR ct.user_id = $9)
       -- Under an archived company every contact is archived.
       AND ((NOT co.hidden AND ct.hidden = $4) OR (co.hidden AND $4))
       AND (

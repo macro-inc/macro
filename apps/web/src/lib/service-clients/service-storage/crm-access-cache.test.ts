@@ -39,14 +39,19 @@ import {
   installCrmCacheHost,
   setCrmAccessSession,
 } from './crm-access-cache';
+import type { CrmMemberAccessResponse } from './generated/schemas/crmMemberAccessResponse';
 
 const TEAM = '00000000-0000-4000-8000-000000000001';
-function owner(policy: string | null = null) {
+function owner(
+  policy: string | null = null,
+  visibilityRevision: number | null = null
+) {
   let state: CacheAuthority = {
     identity: 'profile',
     account: 'viewer',
     generation: crypto.randomUUID(),
     policy,
+    visibilityRevision,
     ready: policy !== null,
   };
   const listeners = new Set<(value: CacheAuthority) => void>();
@@ -59,26 +64,62 @@ function owner(policy: string | null = null) {
         listeners.delete(listener);
       };
     },
-    async transition(expected, policy) {
+    async transition(expected, policy, nextRev = null) {
       if (expected !== state.generation) throw new StaleCacheAuthorityError();
-      const changed = state.policy !== policy;
+      const sameTeamAllowed =
+        state.policy === policy && policy.endsWith(':allowed');
+      if (
+        sameTeamAllowed &&
+        state.visibilityRevision != null &&
+        nextRev != null &&
+        nextRev < state.visibilityRevision
+      )
+        throw new StaleCacheAuthorityError();
+      const effectiveRev = policy.endsWith(':allowed')
+        ? (nextRev ??
+          (sameTeamAllowed ? (state.visibilityRevision ?? null) : null))
+        : null;
+      const visibilityLost =
+        sameTeamAllowed &&
+        effectiveRev != null &&
+        (state.visibilityRevision != null
+          ? effectiveRev > state.visibilityRevision
+          : state.ready && effectiveRev > 0);
       const generationChanged =
-        changed && (state.policy !== null || policy.endsWith(':denied'));
+        (state.policy !== policy &&
+          (state.policy !== null || policy.endsWith(':denied'))) ||
+        visibilityLost;
+      const stateChanged =
+        generationChanged ||
+        !state.ready ||
+        state.policy !== policy ||
+        (state.visibilityRevision ?? null) !== effectiveRev;
       state = {
         ...state,
         policy,
+        visibilityRevision: effectiveRev,
         ready: true,
         generation: generationChanged ? crypto.randomUUID() : state.generation,
       };
-      for (const listener of listeners) listener(state);
-      return { authority: state, revision: '0', affectedOps: [], changed };
+      if (stateChanged) for (const listener of listeners) listener(state);
+      return {
+        authority: state,
+        revision: '0',
+        affectedOps: [],
+        changed: generationChanged,
+      };
     },
   };
   const host = { ...createNoopCacheHost(), disabled: false, authority };
   installCrmCacheHost(host);
   return host;
 }
-const allowed = () => ok({ team_id: TEAM, allowed: true });
+const allowed = (visibility_revision: number | null = 0) =>
+  ok<CrmMemberAccessResponse, never>({
+    team_id: TEAM,
+    allowed: true,
+    visibility_revision,
+  });
 beforeEach(() => {
   mocks.auth.mockReset();
   mocks.proof.mockReset();
@@ -615,4 +656,207 @@ it('refreshes after a CRM 403 while keeping the last policy on a failed proof', 
   response.reject(new Error('proof unavailable'));
   await response.promise.catch(() => {});
   expect(crmAccessAuthority.state()).toBe('allowed');
+});
+
+it('coalesces visibility-revision signal bursts past an older in-flight proof and ignores lagging hints', async () => {
+  owner(`${TEAM}:allowed`, 0);
+  mocks.proof.mockResolvedValue(allowed(0));
+  setCrmAccessSession('viewer');
+  await crmAccessAuthority.refresh();
+  mocks.proof.mockClear();
+  mocks.retire.mockClear();
+
+  const firstProofStarted = Promise.withResolvers<void>();
+  const firstProofReply = Promise.withResolvers<ReturnType<typeof allowed>>();
+  const secondProofDone = Promise.withResolvers<void>();
+  mocks.proof
+    .mockImplementationOnce(() => {
+      firstProofStarted.resolve();
+      return firstProofReply.promise;
+    })
+    .mockImplementationOnce(async () => {
+      secondProofDone.resolve();
+      return allowed(2);
+    });
+
+  // Start a regular refresh before the visibility-loss signal arrives.
+  const preSignalRefresh = crmAccessAuthority.refresh();
+  await firstProofStarted.promise;
+
+  // Burst of responses carrying rev 2 and a lagging pod carrying rev 1 coalesce.
+  const respondWithRev = (rev: string) =>
+    prepareResponseObservers('http://localhost/dss/documents')(
+      new Response(null, {
+        headers: {
+          'x-macro-crm-access': `${TEAM}:allowed`,
+          'x-macro-crm-visibility-revision': rev,
+        },
+      })
+    );
+  respondWithRev('2');
+  respondWithRev('1');
+  respondWithRev('2');
+
+  // Pre-signal proof completes with stale revision 0 (< 2), forcing one follow-up proof.
+  firstProofReply.resolve(allowed(0));
+  await preSignalRefresh;
+  await secondProofDone.promise;
+  await vi.waitFor(() =>
+    expect(crmAccessAuthority.snapshot()?.visibilityRevision).toBe(2)
+  );
+  expect(mocks.proof).toHaveBeenCalledTimes(2);
+  expect(mocks.retire).toHaveBeenCalledOnce();
+
+  // A lagging 3s signal header carrying rev 1 does not start a redundant proof.
+  expect(startsProof(() => respondWithRev('1'))).toBe(false);
+});
+
+it('does not loop /crm/member-access on an older native host that strips visibilityRevision and still refreshes denied or team-change hints at once', async () => {
+  const OTHER_TEAM = '00000000-0000-4000-8000-000000000099';
+  let state: CacheAuthority = {
+    identity: 'legacy-native',
+    account: 'viewer',
+    generation: crypto.randomUUID(),
+    policy: `${TEAM}:allowed`,
+    ready: true,
+  };
+  const listeners = new Set<(value: CacheAuthority) => void>();
+  // Older native binaries return 5-field authority objects without visibilityRevision.
+  const strippingAuthority: CacheAuthorityHost = {
+    current: async () => state,
+    snapshot: () => state,
+    onChanged(listener) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    async transition(expected, nextPolicy) {
+      if (expected !== state.generation) throw new StaleCacheAuthorityError();
+      const changed = state.policy !== nextPolicy;
+      state = {
+        identity: state.identity,
+        account: state.account,
+        generation: changed ? crypto.randomUUID() : state.generation,
+        policy: nextPolicy,
+        ready: true,
+      };
+      if (changed) for (const listener of listeners) listener(state);
+      return {
+        authority: state,
+        revision: '0',
+        affectedOps: [],
+        changed,
+      };
+    },
+  };
+  installCrmCacheHost({
+    ...createNoopCacheHost(),
+    disabled: false,
+    authority: strippingAuthority,
+  });
+
+  mocks.proof.mockResolvedValue(allowed(4));
+  setCrmAccessSession('viewer');
+  await crmAccessAuthority.refresh();
+  expect(mocks.proof).toHaveBeenCalledTimes(1);
+  expect(crmAccessAuthority.snapshot()?.visibilityRevision).toBeUndefined();
+  mocks.proof.mockClear();
+
+  const respond = (policy: string, rev?: string) =>
+    prepareResponseObservers('http://localhost/dss/documents')(
+      new Response(null, {
+        headers: {
+          'x-macro-crm-access': policy,
+          ...(rev !== undefined
+            ? { 'x-macro-crm-visibility-revision': rev }
+            : {}),
+        },
+      })
+    );
+
+  // Repeated revision-bearing responses must not poll /crm/member-access.
+  for (const rev of ['0', '4', '5', '6']) {
+    expect(startsProof(() => respond(`${TEAM}:allowed`, rev))).toBe(false);
+  }
+  expect(mocks.proof).not.toHaveBeenCalled();
+
+  // A real denied hint refreshes immediately without waiting on any backoff.
+  mocks.proof.mockResolvedValueOnce(ok({ team_id: TEAM, allowed: false }));
+  expect(startsProof(() => respond(`${TEAM}:denied`))).toBe(true);
+  await vi.waitFor(() => expect(crmAccessAuthority.state()).toBe('denied'));
+  expect(mocks.proof).toHaveBeenCalledTimes(1);
+
+  // A team-change hint also refreshes immediately.
+  mocks.proof.mockClear();
+  mocks.proof.mockResolvedValueOnce(
+    ok({ team_id: OTHER_TEAM, allowed: true, visibility_revision: 1 })
+  );
+  expect(startsProof(() => respond(`${OTHER_TEAM}:allowed`, '1'))).toBe(true);
+  await vi.waitFor(() =>
+    expect(crmAccessAuthority.snapshot()?.policy).toBe(`${OTHER_TEAM}:allowed`)
+  );
+  expect(mocks.proof).toHaveBeenCalledTimes(1);
+});
+
+it('refreshes denied or team-change hints immediately even while a same-policy visibility revision check is backing off', async () => {
+  const OTHER_TEAM = '00000000-0000-4000-8000-000000000099';
+  owner(`${TEAM}:allowed`, 0);
+  mocks.proof.mockResolvedValue(allowed(0));
+  setCrmAccessSession('viewer');
+  await crmAccessAuthority.refresh();
+
+  let now = Date.now();
+  vi.spyOn(Date, 'now').mockImplementation(() => now);
+  const respond = (policy: string, rev?: string) =>
+    prepareResponseObservers('http://localhost/dss/documents')(
+      new Response(null, {
+        headers: {
+          'x-macro-crm-access': policy,
+          ...(rev !== undefined
+            ? { 'x-macro-crm-visibility-revision': rev }
+            : {}),
+        },
+      })
+    );
+
+  try {
+    mocks.proof.mockClear();
+    // Same-policy revision 3 hint fails to converge (proof still returns rev 0), entering backoff.
+    respond(`${TEAM}:allowed`, '3');
+    await vi.waitFor(() => expect(mocks.proof).toHaveBeenCalledTimes(2));
+
+    now += 100;
+    // Same-policy revision 3 hint stays backed off during cooldown.
+    expect(startsProof(() => respond(`${TEAM}:allowed`, '3'))).toBe(false);
+
+    // A denied hint during that cooldown refreshes immediately instead of waiting.
+    mocks.proof.mockClear();
+    mocks.proof.mockResolvedValueOnce(ok({ team_id: TEAM, allowed: false }));
+    expect(startsProof(() => respond(`${TEAM}:denied`))).toBe(true);
+    await vi.waitFor(() => expect(crmAccessAuthority.state()).toBe('denied'));
+    expect(mocks.proof).toHaveBeenCalledTimes(1);
+
+    // Restore allowed on OTHER_TEAM, put a revision check in backoff again, and verify team-change is also immediate.
+    mocks.proof.mockResolvedValue(
+      ok({ team_id: OTHER_TEAM, allowed: true, visibility_revision: 0 })
+    );
+    await crmAccessAuthority.refresh();
+    mocks.proof.mockClear();
+    respond(`${OTHER_TEAM}:allowed`, '2');
+    await vi.waitFor(() => expect(mocks.proof).toHaveBeenCalledTimes(2));
+    now += 100;
+    expect(startsProof(() => respond(`${OTHER_TEAM}:allowed`, '2'))).toBe(
+      false
+    );
+
+    mocks.proof.mockClear();
+    mocks.proof.mockResolvedValueOnce(allowed(0));
+    expect(startsProof(() => respond(`${TEAM}:allowed`, '0'))).toBe(true);
+    await vi.waitFor(() =>
+      expect(crmAccessAuthority.snapshot()?.policy).toBe(`${TEAM}:allowed`)
+    );
+  } finally {
+    vi.mocked(Date.now).mockRestore();
+  }
 });

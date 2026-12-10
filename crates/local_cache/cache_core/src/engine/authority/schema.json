@@ -32,6 +32,15 @@
             "ready": {
               "description": "False until the first proof for this account. Earlier builds also\nwrote it false, with the new policy, while a cleanup ran.",
               "type": "boolean"
+            },
+            "visibilityRevision": {
+              "description": "Monotonic team visibility revision proven with `policy`, when supplied.",
+              "format": "uint64",
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
             }
           },
           "required": [
@@ -106,6 +115,15 @@
         "ready": {
           "description": "False until the first proof for this account. Earlier builds also\nwrote it false, with the new policy, while a cleanup ran.",
           "type": "boolean"
+        },
+        "visibilityRevision": {
+          "description": "Monotonic team visibility revision proven with `policy`, when supplied.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
         }
       },
       "required": [

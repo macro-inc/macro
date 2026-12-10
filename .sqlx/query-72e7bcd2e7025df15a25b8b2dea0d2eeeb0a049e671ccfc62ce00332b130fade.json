@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        INSERT INTO team_crm_settings (team_id, visibility_revision)\n        VALUES ($1, 1)\n        ON CONFLICT (team_id) DO UPDATE\n        SET visibility_revision = team_crm_settings.visibility_revision + 1,\n            updated_at = now()\n        RETURNING visibility_revision\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "visibility_revision",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "72e7bcd2e7025df15a25b8b2dea0d2eeeb0a049e671ccfc62ce00332b130fade"
+}

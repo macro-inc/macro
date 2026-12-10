@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT ct.id\n            FROM (\n                SELECT id, team_id, company_id, hidden, visibility, user_id\n                FROM crm_contacts\n                WHERE id = $1\n                OFFSET 0\n                FOR UPDATE\n            ) ct\n            LEFT JOIN crm_companies co ON co.id = ct.company_id\n            WHERE ct.team_id = $2\n              AND ($3 OR (ct.hidden = FALSE AND co.hidden IS NOT TRUE))\n              AND (ct.visibility = 'team' OR ct.user_id = $4)\n              AND (ct.company_id IS NULL OR (co.team_id = $2 AND (co.visibility = 'team' OR co.user_id = $4)))\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Bool",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "5969a49aeb2e82123cf0c9a12599b1fe81d5a03e611d25a8a5e97280cf741e2f"
+}

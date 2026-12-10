@@ -81,6 +81,7 @@ impl CompaniesRepositoryImpl {
         &self,
         team_id: &Uuid,
         user_id: &str,
+        actor: Option<&str>,
         company_ids: &[Uuid],
         hidden: CrmCompanyHiddenFilter,
         search: Option<&str>,
@@ -116,6 +117,7 @@ impl CompaniesRepositoryImpl {
             cursor_name,
             user_id,
             search,
+            actor,
         )
         .fetch_all(&mut *tx)
         .await

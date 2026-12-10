@@ -232,6 +232,15 @@ async fn member_access_revocation_reaches_http_search_and_soup(pool: PgPool) -> 
             None::<NoNotifications>,
         )),
     };
+    sqlx::query(
+        "INSERT INTO team_crm_settings (team_id, visibility_revision)
+         VALUES ($1, 4)
+         ON CONFLICT (team_id) DO UPDATE
+         SET visibility_revision = EXCLUDED.visibility_revision",
+    )
+    .bind(team)
+    .execute(&pool)
+    .await?;
     for enabled in [true, false, true] {
         sqlx::query!(
             "UPDATE team_user SET crm_access = $3 WHERE team_id = $1 AND user_id = $2",
@@ -255,6 +264,11 @@ async fn member_access_revocation_reaches_http_search_and_soup(pool: PgPool) -> 
             serde_json::from_slice(&axum::body::to_bytes(authority.into_body(), 4096).await?)?;
         assert_eq!(authority["team_id"], team.to_string());
         assert_eq!(authority["allowed"], enabled);
+        if enabled {
+            assert_eq!(authority["visibility_revision"], serde_json::json!(4));
+        } else {
+            assert!(authority["visibility_revision"].is_null());
+        }
         for body in [
             serde_json::json!({"phones": ["+12025550143"]}),
             serde_json::json!({"phones": ["+12025550144"], "append": true}),
@@ -726,6 +740,14 @@ impl properties_core::PermissionService for NoPermissions {
         _: &[uuid::Uuid],
     ) -> Result<Vec<properties_core::model::EditReceipt>, Self::Err> {
         unreachable!("creation does not edit task relationships")
+    }
+    async fn check_crm_reference_visibility<'a>(
+        &self,
+        _: Option<&MacroUserIdStr<'a>>,
+        _: &[uuid::Uuid],
+        _: &[uuid::Uuid],
+    ) -> Result<(), Self::Err> {
+        unreachable!("creation does not edit CRM reference properties")
     }
     async fn grant_permissions_to_task<'a>(
         &self,

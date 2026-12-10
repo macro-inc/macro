@@ -67,7 +67,7 @@ impl CompaniesRepositoryImpl {
             {
                 return Err(CrmError::CrmDisabledForTeam);
             }
-            let before = Self::read_contact(&mut *tx, team_id, contact_id, true)
+            let before = Self::read_contact(&mut *tx, team_id, contact_id, true, true, actor)
                 .await?
                 .ok_or(CrmError::ContactNotFoundForTeam)?;
             #[cfg(test)]
@@ -134,20 +134,20 @@ impl CompaniesRepositoryImpl {
         if locked_contact.visibility == "private" && locked_contact.user_id.as_deref() != actor {
             return Err(CrmError::ContactNotFoundForTeam);
         }
-        let current = Self::read_contact(&mut *tx, team_id, contact_id, true)
+        let current = Self::read_contact(&mut *tx, team_id, contact_id, true, true, actor)
             .await?
             .ok_or(CrmError::ContactNotFoundForTeam)?;
         // Re-check the live parent of the locked contact even when the contact
         // moved since `before` and its new parent was not in `companies`
         // (plain SELECT so no company row lock is taken after the contact lock).
-        let parent_hidden = match current.company_id {
-            None => false,
+        let (parent_hidden, parent_private) = match current.company_id {
+            None => (false, false),
             Some(parent_id) => {
                 if let Some(company) = companies.iter().find(|company| company.id == parent_id) {
                     if company.visibility == "private" && company.user_id.as_deref() != actor {
                         return Err(CrmError::ContactNotFoundForTeam);
                     }
-                    company.hidden
+                    (company.hidden, company.visibility == "private")
                 } else {
                     let parent = sqlx::query!(
                         r#"SELECT hidden, visibility, user_id FROM (
@@ -164,7 +164,7 @@ impl CompaniesRepositoryImpl {
                     if parent.visibility == "private" && parent.user_id.as_deref() != actor {
                         return Err(CrmError::ContactNotFoundForTeam);
                     }
-                    parent.hidden
+                    (parent.hidden, parent.visibility == "private")
                 }
             }
         };
@@ -188,6 +188,7 @@ impl CompaniesRepositoryImpl {
             ));
         }
 
+        let mut destination_private = false;
         if change.company_id != current.company_id {
             if parent_hidden && !current.hidden {
                 return Err(CrmError::CompanyHidden);
@@ -203,6 +204,7 @@ impl CompaniesRepositoryImpl {
                 if company.hidden {
                     return Err(CrmError::CompanyHidden);
                 }
+                destination_private = company.visibility == "private";
             }
         }
 
@@ -312,7 +314,10 @@ impl CompaniesRepositoryImpl {
         {
             Self::record_contact_matching_change(&mut tx, *team_id, *contact_id).await?;
         }
-        let contact = Self::read_contact(&mut *tx, team_id, contact_id, true)
+        if locked_contact.visibility == "team" && !parent_private && destination_private {
+            crate::record_visibility::advance_team_visibility_revision(&mut tx, *team_id).await?;
+        }
+        let contact = Self::read_contact(&mut *tx, team_id, contact_id, true, true, actor)
             .await?
             .ok_or(CrmError::ContactNotFoundForTeam)?;
         tx.commit()

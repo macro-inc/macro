@@ -478,6 +478,7 @@ export function createTauriCacheHost(options: TauriHostOptions): CacheHost {
     const version = authorityObserver.version();
     const value = await request('graphql_cache_current_authority', {
       identity: options.scope,
+      includeVisibilityRevision: true,
     });
     const observed = context.run(() =>
       authorityObserver.observeCurrent(value, version)
@@ -493,13 +494,28 @@ export function createTauriCacheHost(options: TauriHostOptions): CacheHost {
       const parsed = CacheAuthoritySchema.safeParse(event.payload);
       if (!parsed.success || parsed.data.identity !== options.scope) return;
       const previous = authorityObserver.snapshot();
+      // Native broadcast events strip `visibilityRevision` so rolled-back `.strict()`
+      // OTA bundles still parse them. Keep a revision already observed for this
+      // exact generation and policy slot instead of regressing it to `undefined`.
+      const incoming =
+        parsed.data.visibilityRevision == null &&
+        previous?.visibilityRevision != null &&
+        previous.generation === parsed.data.generation &&
+        previous.ready === parsed.data.ready &&
+        previous.account === parsed.data.account &&
+        previous.policy === parsed.data.policy
+          ? {
+              ...parsed.data,
+              visibilityRevision: previous.visibilityRevision,
+            }
+          : parsed.data;
       authorityObserver.reset();
       // Publish the owner-issued generation before any async refresh so retained
       // query callbacks are fenced by the application's retirement epoch too.
-      authorityObserver.observe(parsed.data);
+      authorityObserver.observe(incoming);
       pendingReads.clear();
       liveQueries.clear();
-      if (authorityClearedStorage(previous, parsed.data))
+      if (authorityClearedStorage(previous, incoming))
         for (const cb of [...generationChangeSubscribers])
           cb({ storage: 'reset', queue: 'preserved' });
       fireAndForget(currentAuthority(), 'graphql_cache.authority');
@@ -802,7 +818,7 @@ export function createTauriCacheHost(options: TauriHostOptions): CacheHost {
       },
       snapshot: authorityObserver.snapshot,
       onChanged: authorityObserver.onChanged,
-      transition(expected, policy) {
+      transition(expected, policy, visibilityRevision) {
         return Telemetry.span('crm.access.owner.request', async (span) => {
           await ready;
           const version = authorityObserver.version();
@@ -813,6 +829,8 @@ export function createTauriCacheHost(options: TauriHostOptions): CacheHost {
               identity: options.scope,
               expected,
               policy,
+              visibilityRevision: visibilityRevision ?? null,
+              includeVisibilityRevision: true,
             })
           );
           const previousGeneration = authorityObserver.snapshot()?.generation;

@@ -1,0 +1,48 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT ct.id, ct.company_id AS \"company_id!\", ct.name, ct.hidden,\n                      COALESCE((SELECT array_agg(LOWER(e.email) ORDER BY LOWER(e.email))\n                                FROM crm_contact_emails e WHERE e.contact_id = ct.id), '{}') AS \"addresses!\"\n               FROM (SELECT id, team_id, company_id, name, hidden, visibility, user_id FROM crm_contacts\n                     WHERE company_id = ANY($1) OFFSET 0) ct\n               WHERE ct.team_id = $2\n                 AND (ct.visibility = 'team' OR ct.user_id = $3)\n               ORDER BY ct.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "company_id!",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 2,
+        "name": "name",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "hidden",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 4,
+        "name": "addresses!",
+        "type_info": "TextArray"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      true,
+      false,
+      null
+    ]
+  },
+  "hash": "bb9db669e9102d212c25d8e25a1073f1b8ead7236f6ecdd865d3d48c3a5def34"
+}

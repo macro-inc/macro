@@ -106,7 +106,10 @@ pub async fn crm_team(
                       AND (tu.crm_access OR tu.team_role <> 'member')
                       AND (NOT (ct.hidden OR c.hidden IS TRUE) OR tu.team_role <> 'member')
                       AND (ct.visibility = 'team' OR ct.user_id = tu.user_id)
-                      AND (c.id IS NULL OR c.visibility = 'team' OR c.user_id = tu.user_id)
+                      AND (
+                          ct.company_id IS NULL
+                          OR (c.team_id = ct.team_id AND (c.visibility = 'team' OR c.user_id = tu.user_id))
+                      )
                 )
                 "#,
                 entity_id,
@@ -123,8 +126,9 @@ pub async fn crm_team(
 /// access (`crm_access`, or a role above member), for a hidden company or
 /// contact (or a contact of a hidden company) admins and owners only, and for
 /// a private one (or a contact of a private company) its owner only. A
-/// pipeline has no hidden flag or visibility: CRM access is enough. One read bounded by
-/// the team's members (`team_user` by team), plus the record by primary key.
+/// pipeline has no hidden flag or visibility: CRM access is enough. One read
+/// bounded by the team's members (`team_user` by team), plus the record by
+/// primary key.
 #[tracing::instrument(err, skip(pool, users), fields(user_count = users.len()))]
 pub async fn crm_team_viewers(
     pool: &PgPool,
@@ -137,9 +141,15 @@ pub async fn crm_team_viewers(
         EntityType::CrmCompany => {
             sqlx::query_scalar!(
                 r#"
-                SELECT tu.user_id FROM crm_companies c
+                SELECT tu.user_id
+                FROM (
+                    SELECT id, team_id, hidden, visibility, user_id
+                    FROM crm_companies
+                    WHERE id = $1
+                    OFFSET 0
+                ) c
                 JOIN team_user tu ON tu.team_id = c.team_id
-                WHERE c.id = $1 AND c.team_id = $2 AND tu.user_id = ANY($3)
+                WHERE c.team_id = $2 AND tu.user_id = ANY($3)
                   AND (tu.crm_access OR tu.team_role <> 'member')
                   AND (NOT c.hidden OR tu.team_role <> 'member')
                   AND (c.visibility = 'team' OR c.user_id = tu.user_id)
@@ -154,14 +164,23 @@ pub async fn crm_team_viewers(
         EntityType::CrmContact => {
             sqlx::query_scalar!(
                 r#"
-                SELECT tu.user_id FROM crm_contacts ct
+                SELECT tu.user_id
+                FROM (
+                    SELECT id, team_id, company_id, hidden, visibility, user_id
+                    FROM crm_contacts
+                    WHERE id = $1
+                    OFFSET 0
+                ) ct
                 LEFT JOIN crm_companies c ON c.id = ct.company_id
                 JOIN team_user tu ON tu.team_id = ct.team_id
-                WHERE ct.id = $1 AND ct.team_id = $2 AND tu.user_id = ANY($3)
+                WHERE ct.team_id = $2 AND tu.user_id = ANY($3)
                   AND (tu.crm_access OR tu.team_role <> 'member')
                   AND (NOT (ct.hidden OR c.hidden IS TRUE) OR tu.team_role <> 'member')
                   AND (ct.visibility = 'team' OR ct.user_id = tu.user_id)
-                  AND (c.id IS NULL OR c.visibility = 'team' OR c.user_id = tu.user_id)
+                  AND (
+                      ct.company_id IS NULL
+                      OR (c.team_id = ct.team_id AND (c.visibility = 'team' OR c.user_id = tu.user_id))
+                  )
                 "#,
                 entity_id,
                 team_id,

@@ -29,7 +29,7 @@ async fn list_contacts_returns_visible_ordered_alphabetically(pool: PgPool) -> a
 
     let repo = CompaniesRepositoryImpl::new(pool);
     let contacts = repo
-        .list_contacts_for_company(&team_id, &company_id, false)
+        .list_contacts_for_company_for_viewer(&team_id, &company_id, false, None)
         .await?;
     let ids: Vec<Uuid> = contacts.iter().map(|c| c.id).collect();
     // "anna smith" (carol) < "mike@acme.com" (mike) < "zoe adams" (zoe)
@@ -53,7 +53,7 @@ async fn list_contacts_excludes_hidden(pool: PgPool) -> anyhow::Result<()> {
 
     let repo = CompaniesRepositoryImpl::new(pool);
     let contacts = repo
-        .list_contacts_for_company(&team_id, &company_id, false)
+        .list_contacts_for_company_for_viewer(&team_id, &company_id, false, None)
         .await?;
     let ids: Vec<Uuid> = contacts.iter().map(|c| c.id).collect();
     assert_eq!(ids, vec![visible]);
@@ -70,7 +70,7 @@ async fn list_contacts_owned_company_with_no_contacts_returns_empty(
 
     let repo = CompaniesRepositoryImpl::new(pool);
     let contacts = repo
-        .list_contacts_for_company(&team_id, &company_id, false)
+        .list_contacts_for_company_for_viewer(&team_id, &company_id, false, None)
         .await?;
     assert!(contacts.is_empty());
     Ok(())
@@ -83,7 +83,7 @@ async fn list_contacts_unknown_company_returns_not_found(pool: PgPool) -> anyhow
 
     let repo = CompaniesRepositoryImpl::new(pool);
     let result = repo
-        .list_contacts_for_company(&team_id, &Uuid::now_v7(), false)
+        .list_contacts_for_company_for_viewer(&team_id, &Uuid::now_v7(), false, None)
         .await;
     assert!(matches!(
         result,
@@ -105,7 +105,7 @@ async fn list_contacts_does_not_leak_across_teams(pool: PgPool) -> anyhow::Resul
     // Team B asking for team A's company must 404, not see an empty list.
     let repo = CompaniesRepositoryImpl::new(pool);
     let result = repo
-        .list_contacts_for_company(&team_b, &company_a, false)
+        .list_contacts_for_company_for_viewer(&team_b, &company_a, false, None)
         .await;
     assert!(matches!(
         result,
@@ -132,7 +132,7 @@ async fn list_contacts_admin_sees_hidden_contacts(pool: PgPool) -> anyhow::Resul
 
     // Member: only the visible contact.
     let member = repo
-        .list_contacts_for_company(&team_id, &company_id, false)
+        .list_contacts_for_company_for_viewer(&team_id, &company_id, false, None)
         .await?;
     let member_ids: Vec<Uuid> = member.iter().map(|c| c.id).collect();
     assert_eq!(member_ids, vec![visible]);
@@ -140,7 +140,7 @@ async fn list_contacts_admin_sees_hidden_contacts(pool: PgPool) -> anyhow::Resul
     // Admin: both contacts; the response carries the hidden flag so the
     // admin UI can render the right toggle state.
     let admin = repo
-        .list_contacts_for_company(&team_id, &company_id, true)
+        .list_contacts_for_company_for_viewer(&team_id, &company_id, true, None)
         .await?;
     let admin_ids: Vec<Uuid> = admin.iter().map(|c| c.id).collect();
     assert_eq!(admin_ids.len(), 2);
@@ -168,7 +168,7 @@ async fn list_contacts_admin_reaches_hidden_company(pool: PgPool) -> anyhow::Res
 
     // Member: hidden parent → 404 (CompanyNotFoundForTeam).
     let member = repo
-        .list_contacts_for_company(&team_id, &company_id, false)
+        .list_contacts_for_company_for_viewer(&team_id, &company_id, false, None)
         .await;
     assert!(matches!(
         member,
@@ -177,7 +177,7 @@ async fn list_contacts_admin_reaches_hidden_company(pool: PgPool) -> anyhow::Res
 
     // Admin: the hidden company is reachable.
     let admin = repo
-        .list_contacts_for_company(&team_id, &company_id, true)
+        .list_contacts_for_company_for_viewer(&team_id, &company_id, true, None)
         .await?;
     assert_eq!(admin.len(), 1);
     Ok(())

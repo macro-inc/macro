@@ -1037,6 +1037,7 @@ export * from './crmContactResponseRole';
 export * from './crmDomainResponse';
 export * from './crmMemberAccessResponse';
 export * from './crmMemberAccessResponseTeamId';
+export * from './crmMemberAccessResponseVisibilityRevision';
 export * from './crmPermissionRole';
 export * from './crmPreviews';
 export * from './crmPreviewsRequest';

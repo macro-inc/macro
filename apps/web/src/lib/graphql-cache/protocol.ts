@@ -951,6 +951,7 @@ export type CacheRequest = {
       identity: string;
       expected: string;
       policy: string;
+      visibilityRevision?: number | null;
     }
   | { kind: 'inspect-mutations' }
   | {

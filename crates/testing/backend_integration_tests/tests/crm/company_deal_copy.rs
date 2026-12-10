@@ -1590,7 +1590,7 @@ async fn company_property_reads_hide_retired_deal_definitions_unconditionally(po
     // copies its deal into the team's Company deals pipeline.
     assert!(copy(&pool, archived_company).await.is_none());
     CompaniesRepositoryImpl::new(pool.clone())
-        .set_company_hidden(&team, &archived_company, false)
+        .set_company_hidden_for_viewer(&team, &archived_company, false, None)
         .await
         .unwrap();
     let restored = copy(&pool, archived_company)
@@ -2056,7 +2056,7 @@ async fn restoring_an_archived_company_copies_its_deal_once(pool: PgPool) {
     assert!(copy(&pool, archived).await.is_none());
 
     let repo = CompaniesRepositoryImpl::new(pool.clone());
-    repo.set_company_hidden(&team, &archived, false)
+    repo.set_company_hidden_for_viewer(&team, &archived, false, None)
         .await
         .unwrap();
     let copied = copy(&pool, archived)
@@ -2072,7 +2072,7 @@ async fn restoring_an_archived_company_copies_its_deal_once(pool: PgPool) {
         copied_cells["Owner"],
         serde_json::to_value(user(MEMBER)).unwrap()
     );
-    repo.set_company_hidden(&team, &archived, false)
+    repo.set_company_hidden_for_viewer(&team, &archived, false, None)
         .await
         .unwrap();
     assert_eq!(copy(&pool, archived).await.unwrap().row, copied.row);
@@ -2161,7 +2161,7 @@ async fn a_failed_deal_copy_rolls_back_restore(pool: PgPool) {
     migrate_past_cleanup(&pool).await.unwrap();
     let repo = CompaniesRepositoryImpl::new(pool.clone());
     let error = repo
-        .set_company_hidden(&team, &archived, false)
+        .set_company_hidden_for_viewer(&team, &archived, false, None)
         .await
         .unwrap_err();
     assert!(
@@ -2465,7 +2465,7 @@ async fn cleanup_deletes_only_copied_values_and_preserves_archived_restore(pool:
     assert_eq!(sqlx::query_scalar!("SELECT count(*) FROM entity_properties WHERE entity_type = 'DOCUMENT' AND property_definition_id = $1", definition).fetch_one(&pool).await.unwrap(), Some(1));
 
     CompaniesRepositoryImpl::new(pool.clone())
-        .set_company_hidden(&team, &archived, false)
+        .set_company_hidden_for_viewer(&team, &archived, false, None)
         .await
         .unwrap();
     assert_eq!(
@@ -2533,8 +2533,10 @@ async fn cleanup_preserves_complete_snapshots_for_restore(pool: PgPool) {
     );
     held.rollback().await.unwrap();
     let repo = CompaniesRepositoryImpl::new(pool.clone());
-    repo.set_company_hidden(&team, &locked, true).await.unwrap();
-    repo.set_company_hidden(&team, &locked, false)
+    repo.set_company_hidden_for_viewer(&team, &locked, true, None)
+        .await
+        .unwrap();
+    repo.set_company_hidden_for_viewer(&team, &locked, false, None)
         .await
         .unwrap();
     assert_eq!(copy(&pool, locked).await.unwrap().row, removed.row);
@@ -2759,6 +2761,14 @@ impl properties_core::PermissionService for NoPermissions {
         _: &[Uuid],
     ) -> Result<Vec<properties_core::model::EditReceipt>, Self::Err> {
         unreachable!("reads do not edit task relationships")
+    }
+    async fn check_crm_reference_visibility<'a>(
+        &self,
+        _: Option<&MacroUserIdStr<'a>>,
+        _: &[Uuid],
+        _: &[Uuid],
+    ) -> Result<(), Self::Err> {
+        unreachable!("reads do not edit CRM reference properties")
     }
     async fn grant_permissions_to_task<'a>(
         &self,

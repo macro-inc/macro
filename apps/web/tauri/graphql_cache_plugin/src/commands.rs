@@ -176,7 +176,8 @@ pub async fn graphql_cache_init_with_schema<R: Runtime>(
                 Some(recovery),
             )
             .with_authority_listener(scope.clone(), move |authority| {
-                crate::emit_cache_event(&events, "graphql-cache://authority-changed", authority);
+                let legacy_safe = authority.clone().without_visibility_revision();
+                crate::emit_cache_event(&events, "graphql-cache://authority-changed", &legacy_safe);
             });
             *guard = Some(InitializedCache {
                 scope,
@@ -239,7 +240,7 @@ pub(crate) fn build_physical_reset_recovery<R: Runtime>(
                     crate::emit_cache_event(
                         &reset_events,
                         "graphql-cache://authority-changed",
-                        authority,
+                        authority.without_visibility_revision(),
                     );
                 }
             }
@@ -488,12 +489,18 @@ pub async fn graphql_cache_current_storage_generation(
 pub async fn graphql_cache_current_authority(
     state: State<'_, CacheState>,
     identity: String,
+    include_visibility_revision: Option<bool>,
     traceparent: Option<String>,
     request_id: Option<String>,
 ) -> Result<cache_core::engine::authority::CacheAuthority, String> {
-    reading_handle(&state, request_id)?
+    let authority = reading_handle(&state, request_id)?
         .current_authority(&identity)
-        .await
+        .await?;
+    Ok(if include_visibility_revision == Some(true) {
+        authority
+    } else {
+        authority.without_visibility_revision()
+    })
 }
 
 /// Apply a fresh permission proof under the cache owner's mutation lock.
@@ -503,6 +510,10 @@ pub async fn graphql_cache_current_authority(
     fields(graphql_cache.ipc.command = "transition-authority", upstream.trace_id = traceparent.as_deref().and_then(|parent| parent.split('-').nth(1))),
     err
 )]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "Tauri command fields preserve the existing flat IPC wire contract"
+)]
 #[tauri::command]
 pub async fn graphql_cache_transition_authority<R: Runtime>(
     app: AppHandle<R>,
@@ -510,10 +521,14 @@ pub async fn graphql_cache_transition_authority<R: Runtime>(
     identity: String,
     expected: uuid::Uuid,
     policy: String,
+    visibility_revision: Option<u64>,
+    include_visibility_revision: Option<bool>,
     traceparent: Option<String>,
 ) -> Result<crate::engine::AuthorityTransitionWire, String> {
-    let result = engine_handle(&state)?
-        .transition_authority(&identity, expected, policy)
+    let retain_revision =
+        include_visibility_revision == Some(true) || visibility_revision.is_some();
+    let mut result = engine_handle(&state)?
+        .transition_authority_with_revision(&identity, expected, policy, visibility_revision)
         .await?;
     if result.changed {
         emit_ops_affected(
@@ -528,6 +543,9 @@ pub async fn graphql_cache_transition_authority<R: Runtime>(
             false,
             Some(result.authority.generation.to_string()).as_deref(),
         );
+    }
+    if !retain_revision {
+        result.authority = result.authority.without_visibility_revision();
     }
     Ok(result)
 }

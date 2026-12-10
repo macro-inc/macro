@@ -223,6 +223,7 @@ impl CompanyMetadataResolver for NoOpMetadataResolver {
 #[derive(Clone)]
 pub(super) struct InMemoryCompaniesRepo {
     pub(super) companies: Vec<CrmCompanyForSoup>,
+    pub(super) private_owners: HashMap<Uuid, String>,
     /// When each viewer last opened a company, as their own history records.
     pub(super) viewed: Vec<(&'static str, Uuid, DateTime<Utc>)>,
 }
@@ -271,20 +272,22 @@ impl EmailPrivacyRepository for InMemoryCompaniesRepo {
 }
 
 impl crm_core::contact_phones::ContactPhonesRepository for InMemoryCompaniesRepo {
-    async fn contact_phones(
+    async fn contact_phones_for_viewer(
         &self,
         _: &Uuid,
         _: &Uuid,
         _: bool,
+        _: Option<&str>,
     ) -> Result<Option<Vec<crm_core::contact_phones::ContactPhone>>, CrmError> {
         unimplemented!()
     }
-    async fn set_contact_phones(
+    async fn set_contact_phones_for_viewer(
         &self,
         _: &Uuid,
         _: &Uuid,
         _: &[crm_core::contact_phones::PhoneNumber],
         _: bool,
+        _: Option<&str>,
     ) -> Result<Option<Vec<crm_core::contact_phones::ContactPhone>>, CrmError> {
         unimplemented!()
     }
@@ -309,8 +312,13 @@ impl CompaniesRepository for InMemoryCompaniesRepo {
     ) -> Result<Option<crm_core::email_policy_work::EmailPolicyInteraction>, CrmError> {
         unimplemented!()
     }
-    async fn current_member_access(&self, _: &str) -> Result<Option<(Uuid, bool)>, CrmError> {
-        Ok(Some((TEAM_ID, true)))
+    async fn current_member_authority(
+        &self,
+        _: &str,
+    ) -> Result<Option<crm_core::companies_repo::CrmMemberAuthority>, CrmError> {
+        Ok(Some(crm_core::companies_repo::CrmMemberAuthority::new(
+            TEAM_ID, true, 0,
+        )))
     }
     async fn list_contacts_for_soup(
         &self,
@@ -415,11 +423,12 @@ impl CompaniesRepository for InMemoryCompaniesRepo {
     ) -> Result<(), CrmError> {
         unimplemented!()
     }
-    async fn import_record_now(
+    async fn import_record_now_for_viewer(
         &self,
         _: &Uuid,
         _: crm_core::import_requests::ImportRecordKind,
         _: &Uuid,
+        _: Option<&str>,
     ) -> Result<Option<Uuid>, CrmError> {
         unimplemented!()
     }
@@ -453,16 +462,22 @@ impl CompaniesRepository for InMemoryCompaniesRepo {
     ) -> Result<CrmContact, CrmError> {
         unimplemented!()
     }
-    async fn list_blocked_domains(
+    async fn list_blocked_domains_for_viewer(
         &self,
         _: &Uuid,
+        _: Option<&str>,
     ) -> Result<Vec<crm_core::model::CrmBlockedDomain>, CrmError> {
         unimplemented!()
     }
     async fn block_domain(&self, _: &Uuid, _: &str) -> Result<(), CrmError> {
         unimplemented!()
     }
-    async fn unblock_domain(&self, _: &Uuid, _: &str) -> Result<(), CrmError> {
+    async fn unblock_domain_for_viewer(
+        &self,
+        _: &Uuid,
+        _: &str,
+        _: Option<&str>,
+    ) -> Result<(), CrmError> {
         unimplemented!()
     }
     async fn lookup_domain_metadata(&self, _: &str) -> Result<Option<DomainMetadata>, CrmError> {
@@ -506,10 +521,22 @@ impl CompaniesRepository for InMemoryCompaniesRepo {
     async fn get_team_id_for_user(&self, _: &str) -> Result<Option<Uuid>, CrmError> {
         unimplemented!()
     }
-    async fn set_email_sync(&self, _: &Uuid, _: &Uuid, _: bool) -> Result<(), CrmError> {
+    async fn set_email_sync_for_viewer(
+        &self,
+        _: &Uuid,
+        _: &Uuid,
+        _: bool,
+        _: Option<&str>,
+    ) -> Result<(), CrmError> {
         unimplemented!()
     }
-    async fn set_company_hidden(&self, _: &Uuid, _: &Uuid, _: bool) -> Result<(), CrmError> {
+    async fn set_company_hidden_for_viewer(
+        &self,
+        _: &Uuid,
+        _: &Uuid,
+        _: bool,
+        _: Option<&str>,
+    ) -> Result<(), CrmError> {
         unimplemented!()
     }
     async fn set_company_custom_logo(
@@ -522,34 +549,44 @@ impl CompaniesRepository for InMemoryCompaniesRepo {
     ) -> Result<(), CrmError> {
         unimplemented!()
     }
-    async fn set_company_custom_name(
+    async fn set_company_custom_name_for_viewer(
         &self,
         _: &Uuid,
         _: &Uuid,
         _: &str,
         _: bool,
+        _: Option<&str>,
     ) -> Result<(), CrmError> {
         unimplemented!()
     }
-    async fn set_contact_name(&self, _: &Uuid, _: &Uuid, _: &str, _: bool) -> Result<(), CrmError> {
+    async fn set_contact_name_for_viewer(
+        &self,
+        _: &Uuid,
+        _: &Uuid,
+        _: &str,
+        _: bool,
+        _: Option<&str>,
+    ) -> Result<(), CrmError> {
         unimplemented!()
     }
-    async fn set_contact_linkedin(
+    async fn set_contact_linkedin_for_viewer(
         &self,
         _: &Uuid,
         _: &Uuid,
         _: Option<&str>,
         _: bool,
+        _: Option<&str>,
     ) -> Result<(), CrmError> {
         unimplemented!()
     }
 
-    async fn set_contact_role(
+    async fn set_contact_role_for_viewer(
         &self,
         _: &Uuid,
         _: &Uuid,
         _: Option<&str>,
         _: bool,
+        _: Option<&str>,
     ) -> Result<(), CrmError> {
         unimplemented!()
     }
@@ -573,7 +610,13 @@ impl CompaniesRepository for InMemoryCompaniesRepo {
     ) -> Result<CrmCompanyWithContacts, CrmError> {
         unimplemented!()
     }
-    async fn set_contact_hidden(&self, _: &Uuid, _: &Uuid, _: bool) -> Result<(), CrmError> {
+    async fn set_contact_hidden_for_viewer(
+        &self,
+        _: &Uuid,
+        _: &Uuid,
+        _: bool,
+        _: Option<&str>,
+    ) -> Result<(), CrmError> {
         unimplemented!()
     }
     async fn crm_scope_precheck_for_viewer(
@@ -585,10 +628,11 @@ impl CompaniesRepository for InMemoryCompaniesRepo {
     ) -> Result<CrmScopePrecheck, CrmError> {
         unimplemented!()
     }
-    async fn list_companies_for_soup(
+    async fn list_companies_for_soup_for_viewer(
         &self,
         team_id: &Uuid,
         user_id: &str,
+        actor: Option<&str>,
         company_ids: &[Uuid],
         hidden: CrmCompanyHiddenFilter,
         _search: Option<&str>,
@@ -600,6 +644,11 @@ impl CompaniesRepository for InMemoryCompaniesRepo {
             .companies
             .iter()
             .filter(|c| c.company.team_id == *team_id)
+            .filter(|c| {
+                self.private_owners
+                    .get(&c.company.id)
+                    .is_none_or(|owner| Some(owner.as_str()) == actor)
+            })
             .filter(|c| company_ids.is_empty() || company_ids.contains(&c.company.id))
             .filter(|c| match hidden {
                 CrmCompanyHiddenFilter::VisibleOnly => !c.company.hidden,
@@ -688,45 +737,50 @@ impl CompaniesRepository for InMemoryCompaniesRepo {
         rows.truncate(usize::try_from(limit.max(0)).unwrap_or(0));
         Ok(rows)
     }
-    async fn list_contacts_for_company(
+    async fn list_contacts_for_company_for_viewer(
         &self,
         _: &Uuid,
         _: &Uuid,
         _: bool,
+        _: Option<&str>,
     ) -> Result<Vec<CrmContact>, CrmError> {
         unimplemented!()
     }
-    async fn list_company_contacts_page(
+    async fn list_company_contacts_page_for_viewer(
         &self,
         _: &Uuid,
         _: &Uuid,
         _: bool,
+        _: Option<&str>,
         _: &CrmCompanyContactsQuery,
     ) -> Result<CrmCompanyContactsPage, CrmError> {
         unimplemented!()
     }
-    async fn get_contact_for_team(
+    async fn get_contact_for_team_for_viewer(
         &self,
         _: &Uuid,
         _: &Uuid,
         _: bool,
+        _: Option<&str>,
     ) -> Result<Option<CrmContact>, CrmError> {
         unimplemented!()
     }
-    async fn get_contact_detail_for_team(
+    async fn get_contact_detail_for_team_for_viewer(
         &self,
         _: &Uuid,
         _: &Uuid,
         _: bool,
+        _: Option<&str>,
     ) -> Result<Option<CrmContactDetail>, CrmError> {
         unimplemented!()
     }
-    async fn search_contacts_for_team(
+    async fn search_contacts_for_team_for_viewer(
         &self,
         _: &Uuid,
         _: &str,
         _: i64,
         _: bool,
+        _: Option<&str>,
     ) -> Result<Vec<CrmContact>, CrmError> {
         unimplemented!()
     }
@@ -756,12 +810,13 @@ impl CompaniesRepository for InMemoryCompaniesRepo {
     ) -> Result<std::collections::HashMap<String, Uuid>, CrmError> {
         unimplemented!()
     }
-    async fn get_company_for_team(
+    async fn get_company_for_team_for_viewer(
         &self,
         _: &Uuid,
         _: &Uuid,
         _: bool,
         _: bool,
+        _: Option<&str>,
     ) -> Result<Option<CrmCompanyWithContacts>, CrmError> {
         unimplemented!()
     }

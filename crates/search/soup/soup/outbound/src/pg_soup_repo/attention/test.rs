@@ -587,6 +587,86 @@ async fn discussions_on_visible_projects_and_crm_records_are_candidates(
         vec![(EntityType::Initiative, PROJECT_1.to_string())]
     );
 
+    // Even as a team admin, another member's private company (and its child
+    // contact) or another member's private standalone contact is never a
+    // candidate, whereas the viewer's own private records remain candidates.
+    let company_1 = Uuid::parse_str(COMPANY_1)?;
+    let contact_3 = Uuid::parse_str(CONTACT_3)?;
+    sqlx::query!(
+        "UPDATE team_user SET team_role = 'admin' WHERE user_id = $1",
+        USER_1
+    )
+    .execute(&pool)
+    .await?;
+    sqlx::query!(
+        "UPDATE crm_companies SET visibility = 'private', user_id = 'macro|user-2@example.com' WHERE id = $1",
+        company_1
+    )
+    .execute(&pool)
+    .await?;
+    sqlx::query!(
+        "UPDATE crm_contacts SET visibility = 'private', user_id = 'macro|user-2@example.com' WHERE id = $1",
+        contact_3
+    )
+    .execute(&pool)
+    .await?;
+    let mut request = req(ATTENTION, &link_ids, &sources);
+    request.types = DISCUSSION_TYPES;
+    request.filter = Some(&filter);
+    request.crm = true;
+    assert_eq!(
+        keys(&attention_soup_page(&pool, request).await?),
+        vec![(EntityType::Initiative, PROJECT_1.to_string())]
+    );
+
+    sqlx::query!(
+        "UPDATE crm_companies SET user_id = $2 WHERE id = $1",
+        company_1,
+        USER_1
+    )
+    .execute(&pool)
+    .await?;
+    sqlx::query!(
+        "UPDATE crm_contacts SET user_id = $2 WHERE id = $1",
+        contact_3,
+        USER_1
+    )
+    .execute(&pool)
+    .await?;
+    let mut request = req(ATTENTION, &link_ids, &sources);
+    request.types = DISCUSSION_TYPES;
+    request.filter = Some(&filter);
+    request.crm = true;
+    assert_eq!(
+        keys(&attention_soup_page(&pool, request).await?),
+        keys(&vec![
+            AttentionCandidate {
+                entity: EntityType::CrmContact.with_entity_string(CONTACT_3.to_string()),
+                attention_at: None,
+                touched_at: None,
+                sort_at: chrono::Utc::now(),
+            },
+            AttentionCandidate {
+                entity: EntityType::Initiative.with_entity_string(PROJECT_1.to_string()),
+                attention_at: None,
+                touched_at: None,
+                sort_at: chrono::Utc::now(),
+            },
+            AttentionCandidate {
+                entity: EntityType::CrmContact.with_entity_string(CONTACT_1.to_string()),
+                attention_at: None,
+                touched_at: None,
+                sort_at: chrono::Utc::now(),
+            },
+            AttentionCandidate {
+                entity: EntityType::CrmCompany.with_entity_string(COMPANY_1.to_string()),
+                attention_at: None,
+                touched_at: None,
+                sort_at: chrono::Utc::now(),
+            },
+        ])
+    );
+
     // Membership is still required even if a caller supplies the CRM flag.
     sqlx::query!("DELETE FROM team_user WHERE user_id = $1", USER_1)
         .execute(&pool)

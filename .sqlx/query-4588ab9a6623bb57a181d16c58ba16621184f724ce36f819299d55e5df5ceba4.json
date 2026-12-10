@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT a.retired_id, a.contact_id\n                   FROM crm_contact_aliases a\n                   JOIN crm_contacts ct ON ct.id = a.contact_id\n                   LEFT JOIN crm_companies co ON co.id = ct.company_id\n                   WHERE a.retired_id = ANY($1) AND ct.team_id = $2\n                     AND (ct.visibility = 'team' OR ct.user_id = $3)\n                     AND (ct.company_id IS NULL OR (co.team_id = $2 AND (co.visibility = 'team' OR co.user_id = $3)))\n                   ORDER BY a.retired_id LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "retired_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "contact_id",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "4588ab9a6623bb57a181d16c58ba16621184f724ce36f819299d55e5df5ceba4"
+}

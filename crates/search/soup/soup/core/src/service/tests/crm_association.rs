@@ -132,7 +132,10 @@ impl CrmService for FakeCrm {
         Err(crm_core::model::CrmError::CrmDisabledForTeam)
     }
 
-    async fn current_member_access(&self, _: &str) -> Result<Option<(uuid::Uuid, bool)>, CrmError> {
+    async fn current_member_authority(
+        &self,
+        _: &str,
+    ) -> Result<Option<crm_core::companies_repo::CrmMemberAuthority>, CrmError> {
         Ok(None)
     }
 

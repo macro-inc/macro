@@ -140,7 +140,7 @@ async fn search_matches_by_directory_name(pool: PgPool) -> anyhow::Result<()> {
 
     let repo = CrmSearchRepositoryImpl::new(pool);
     let results = repo
-        .search_company_names(&team, "acme", &[], &[], None, false, 100, None)
+        .search_company_names_for_viewer(&team, "acme", &[], &[], None, false, None, 100, None)
         .await?;
 
     assert_eq!(results.len(), 1);
@@ -157,7 +157,7 @@ async fn search_matches_by_domain_when_no_directory(pool: PgPool) -> anyhow::Res
 
     let repo = CrmSearchRepositoryImpl::new(pool);
     let results = repo
-        .search_company_names(&team, "acme", &[], &[], None, false, 100, None)
+        .search_company_names_for_viewer(&team, "acme", &[], &[], None, false, None, 100, None)
         .await?;
 
     assert_eq!(results.len(), 1);
@@ -175,7 +175,7 @@ async fn search_is_case_insensitive(pool: PgPool) -> anyhow::Result<()> {
 
     let repo = CrmSearchRepositoryImpl::new(pool);
     let results = repo
-        .search_company_names(&team, "ACME", &[], &[], None, false, 100, None)
+        .search_company_names_for_viewer(&team, "ACME", &[], &[], None, false, None, 100, None)
         .await?;
     assert_eq!(results.len(), 1);
     Ok(())
@@ -189,7 +189,7 @@ async fn search_matches_substring(pool: PgPool) -> anyhow::Result<()> {
 
     let repo = CrmSearchRepositoryImpl::new(pool);
     let results = repo
-        .search_company_names(&team, "cme", &[], &[], None, false, 100, None)
+        .search_company_names_for_viewer(&team, "cme", &[], &[], None, false, None, 100, None)
         .await?;
     assert_eq!(results.len(), 1);
     Ok(())
@@ -203,7 +203,7 @@ async fn search_no_match_returns_empty(pool: PgPool) -> anyhow::Result<()> {
 
     let repo = CrmSearchRepositoryImpl::new(pool);
     let results = repo
-        .search_company_names(&team, "zzz", &[], &[], None, false, 100, None)
+        .search_company_names_for_viewer(&team, "zzz", &[], &[], None, false, None, 100, None)
         .await?;
     assert!(results.is_empty());
     Ok(())
@@ -221,7 +221,7 @@ async fn search_matches_secondary_domain_but_names_from_primary(
 
     let repo = CrmSearchRepositoryImpl::new(pool);
     let results = repo
-        .search_company_names(&team, "globex", &[], &[], None, false, 100, None)
+        .search_company_names_for_viewer(&team, "globex", &[], &[], None, false, None, 100, None)
         .await?;
 
     assert_eq!(results.len(), 1);
@@ -241,7 +241,7 @@ async fn search_company_with_no_domains_never_matches(pool: PgPool) -> anyhow::R
 
     let repo = CrmSearchRepositoryImpl::new(pool);
     let results = repo
-        .search_company_names(&team, "anything", &[], &[], None, false, 100, None)
+        .search_company_names_for_viewer(&team, "anything", &[], &[], None, false, None, 100, None)
         .await?;
     assert!(results.is_empty());
     Ok(())
@@ -260,7 +260,7 @@ async fn search_highlights_matched_span(pool: PgPool) -> anyhow::Result<()> {
 
     let repo = CrmSearchRepositoryImpl::new(pool);
     let results = repo
-        .search_company_names(&team, "acme", &[], &[], None, false, 100, None)
+        .search_company_names_for_viewer(&team, "acme", &[], &[], None, false, None, 100, None)
         .await?;
 
     assert_eq!(results.len(), 1);
@@ -281,7 +281,7 @@ async fn search_escapes_regex_metacharacters_in_highlight(pool: PgPool) -> anyho
 
     let repo = CrmSearchRepositoryImpl::new(pool);
     let results = repo
-        .search_company_names(&team, "c++", &[], &[], None, false, 100, None)
+        .search_company_names_for_viewer(&team, "c++", &[], &[], None, false, None, 100, None)
         .await?;
 
     assert_eq!(
@@ -315,7 +315,7 @@ async fn search_excludes_hidden_with_hidden_none(pool: PgPool) -> anyhow::Result
 
     let repo = CrmSearchRepositoryImpl::new(pool);
     let results = repo
-        .search_company_names(&team, "corp", &[], &[], None, false, 100, None)
+        .search_company_names_for_viewer(&team, "corp", &[], &[], None, false, None, 100, None)
         .await?;
     let ids: Vec<Uuid> = results.iter().map(|m| m.id).collect();
     assert_eq!(ids, vec![visible]);
@@ -330,7 +330,17 @@ async fn search_visible_explicit_false_same_as_none(pool: PgPool) -> anyhow::Res
 
     let repo = CrmSearchRepositoryImpl::new(pool);
     let results = repo
-        .search_company_names(&team, "corp", &[], &[], Some(false), false, 100, None)
+        .search_company_names_for_viewer(
+            &team,
+            "corp",
+            &[],
+            &[],
+            Some(false),
+            false,
+            None,
+            100,
+            None,
+        )
         .await?;
     let ids: Vec<Uuid> = results.iter().map(|m| m.id).collect();
     assert_eq!(ids, vec![visible]);
@@ -346,7 +356,7 @@ async fn search_hidden_only_for_admin(pool: PgPool) -> anyhow::Result<()> {
     let repo = CrmSearchRepositoryImpl::new(pool);
     // hidden=Some(true) + include_hidden (admin) → hidden rows only.
     let results = repo
-        .search_company_names(&team, "corp", &[], &[], Some(true), true, 100, None)
+        .search_company_names_for_viewer(&team, "corp", &[], &[], Some(true), true, None, 100, None)
         .await?;
     let ids: Vec<Uuid> = results.iter().map(|m| m.id).collect();
     assert_eq!(ids, vec![hidden]);
@@ -362,7 +372,17 @@ async fn search_hidden_requested_by_member_returns_empty(pool: PgPool) -> anyhow
     let repo = CrmSearchRepositoryImpl::new(pool);
     // hidden=Some(true) but NOT include_hidden (member) → no hidden rows leak.
     let results = repo
-        .search_company_names(&team, "corp", &[], &[], Some(true), false, 100, None)
+        .search_company_names_for_viewer(
+            &team,
+            "corp",
+            &[],
+            &[],
+            Some(true),
+            false,
+            None,
+            100,
+            None,
+        )
         .await?;
     assert!(
         results.is_empty(),
@@ -380,7 +400,7 @@ async fn search_active_tab_ignores_capability(pool: PgPool) -> anyhow::Result<()
     let repo = CrmSearchRepositoryImpl::new(pool);
     // hidden=None even with the capability → still visible only.
     let results = repo
-        .search_company_names(&team, "corp", &[], &[], None, true, 100, None)
+        .search_company_names_for_viewer(&team, "corp", &[], &[], None, true, None, 100, None)
         .await?;
     let ids: Vec<Uuid> = results.iter().map(|m| m.id).collect();
     assert_eq!(ids, vec![visible]);
@@ -402,7 +422,7 @@ async fn search_scopes_to_team(pool: PgPool) -> anyhow::Result<()> {
 
     let repo = CrmSearchRepositoryImpl::new(pool);
     let results = repo
-        .search_company_names(&team_a, "acme", &[], &[], None, false, 100, None)
+        .search_company_names_for_viewer(&team_a, "acme", &[], &[], None, false, None, 100, None)
         .await?;
     let ids: Vec<Uuid> = results.iter().map(|m| m.id).collect();
     assert_eq!(
@@ -422,7 +442,17 @@ async fn search_filters_by_company_ids_when_non_empty(pool: PgPool) -> anyhow::R
 
     let repo = CrmSearchRepositoryImpl::new(pool);
     let results = repo
-        .search_company_names(&team, "acme", &[], &[wanted], None, false, 100, None)
+        .search_company_names_for_viewer(
+            &team,
+            "acme",
+            &[],
+            &[wanted],
+            None,
+            false,
+            None,
+            100,
+            None,
+        )
         .await?;
     let ids: Vec<Uuid> = results.iter().map(|m| m.id).collect();
     assert_eq!(ids, vec![wanted]);
@@ -446,7 +476,7 @@ async fn search_orders_by_interaction_desc(pool: PgPool) -> anyhow::Result<()> {
 
     let repo = CrmSearchRepositoryImpl::new(pool);
     let results = repo
-        .search_company_names(&team, "acme", &[], &[], None, false, 100, None)
+        .search_company_names_for_viewer(&team, "acme", &[], &[], None, false, None, 100, None)
         .await?;
     let ids: Vec<Uuid> = results.iter().map(|m| m.id).collect();
     assert_eq!(ids, vec![newest, newer, older]);
@@ -466,7 +496,7 @@ async fn search_respects_limit(pool: PgPool) -> anyhow::Result<()> {
 
     let repo = CrmSearchRepositoryImpl::new(pool);
     let results = repo
-        .search_company_names(&team, "acme", &[], &[], None, false, 2, None)
+        .search_company_names_for_viewer(&team, "acme", &[], &[], None, false, None, 2, None)
         .await?;
     let ids: Vec<Uuid> = results.iter().map(|m| m.id).collect();
     assert_eq!(ids, vec![c, b], "limit caps to the two newest");
@@ -493,7 +523,7 @@ async fn search_paginates_past_cursor(pool: PgPool) -> anyhow::Result<()> {
     let mut first_page: Vec<Uuid> = Vec::new();
     for page_idx in 0..10 {
         let page = repo
-            .search_company_names(&team, "acme", &[], &[], None, false, 2, cursor)
+            .search_company_names_for_viewer(&team, "acme", &[], &[], None, false, None, 2, cursor)
             .await?;
         if page.is_empty() {
             break;
@@ -551,7 +581,7 @@ async fn search_pagination_breaks_ties_on_id(pool: PgPool) -> anyhow::Result<()>
     let mut cursor: Option<CrmCompanySearchCursor> = None;
     for _ in 0..10 {
         let page = repo
-            .search_company_names(&team, "acme", &[], &[], None, false, 2, cursor)
+            .search_company_names_for_viewer(&team, "acme", &[], &[], None, false, None, 2, cursor)
             .await?;
         if page.is_empty() {
             break;
@@ -589,7 +619,9 @@ async fn enrich_hydrates_name_description_and_domains(pool: PgPool) -> anyhow::R
     sqlx::query!("UPDATE crm_domain_directory SET icon_url = 'https://example.com/logo.png' WHERE domain = 'acme.com'")
         .execute(&pool).await?;
     let repo = CrmSearchRepositoryImpl::new(pool);
-    let results = repo.enrich_companies(&team, &[id], false).await?;
+    let results = repo
+        .enrich_companies_for_viewer(&team, &[id], false, None)
+        .await?;
 
     assert_eq!(results.len(), 1);
     assert_eq!(
@@ -613,7 +645,9 @@ async fn enrich_uses_primary_domain_for_directory(pool: PgPool) -> anyhow::Resul
     insert_directory(&pool, "globex.net", Some("Globex"), Some("nope")).await?;
 
     let repo = CrmSearchRepositoryImpl::new(pool);
-    let results = repo.enrich_companies(&team, &[id], false).await?;
+    let results = repo
+        .enrich_companies_for_viewer(&team, &[id], false, None)
+        .await?;
 
     assert_eq!(results.len(), 1);
     assert_eq!(
@@ -633,7 +667,9 @@ async fn enrich_negative_cache_directory_yields_none(pool: PgPool) -> anyhow::Re
     insert_directory(&pool, "acme.com", None, None).await?;
 
     let repo = CrmSearchRepositoryImpl::new(pool);
-    let results = repo.enrich_companies(&team, &[id], false).await?;
+    let results = repo
+        .enrich_companies_for_viewer(&team, &[id], false, None)
+        .await?;
 
     assert_eq!(results.len(), 1);
     assert_eq!(results[0].name, None);
@@ -648,7 +684,9 @@ async fn enrich_no_directory_yields_none_but_hydrates_domains(pool: PgPool) -> a
     let id = insert_company(&pool, team, &["acme.com"]).await?;
 
     let repo = CrmSearchRepositoryImpl::new(pool);
-    let results = repo.enrich_companies(&team, &[id], false).await?;
+    let results = repo
+        .enrich_companies_for_viewer(&team, &[id], false, None)
+        .await?;
 
     assert_eq!(results.len(), 1);
     assert_eq!(results[0].name, None);
@@ -664,7 +702,9 @@ async fn enrich_company_with_no_domains(pool: PgPool) -> anyhow::Result<()> {
     let id = insert_company(&pool, team, &[]).await?;
 
     let repo = CrmSearchRepositoryImpl::new(pool);
-    let results = repo.enrich_companies(&team, &[id], false).await?;
+    let results = repo
+        .enrich_companies_for_viewer(&team, &[id], false, None)
+        .await?;
 
     assert_eq!(results.len(), 1, "a domainless company is still returned");
     assert!(results[0].company.domains.is_empty());
@@ -679,7 +719,9 @@ async fn enrich_domains_ordered_by_created_at(pool: PgPool) -> anyhow::Result<()
     let id = insert_company(&pool, team, &["a.com", "b.com", "c.com"]).await?;
 
     let repo = CrmSearchRepositoryImpl::new(pool);
-    let results = repo.enrich_companies(&team, &[id], false).await?;
+    let results = repo
+        .enrich_companies_for_viewer(&team, &[id], false, None)
+        .await?;
 
     let domains: Vec<String> = results[0]
         .company
@@ -703,7 +745,9 @@ async fn enrich_filters_by_company_ids(pool: PgPool) -> anyhow::Result<()> {
     let _other = insert_company(&pool, team, &["globex.com"]).await?;
 
     let repo = CrmSearchRepositoryImpl::new(pool);
-    let results = repo.enrich_companies(&team, &[wanted], false).await?;
+    let results = repo
+        .enrich_companies_for_viewer(&team, &[wanted], false, None)
+        .await?;
     let ids: Vec<Uuid> = results.iter().map(|c| c.company.id).collect();
     assert_eq!(ids, vec![wanted]);
     Ok(())
@@ -719,7 +763,9 @@ async fn enrich_scopes_to_team(pool: PgPool) -> anyhow::Result<()> {
 
     let repo = CrmSearchRepositoryImpl::new(pool);
     // Ask team_a to enrich team_b's id → silently dropped.
-    let results = repo.enrich_companies(&team_a, &[b_company], false).await?;
+    let results = repo
+        .enrich_companies_for_viewer(&team_a, &[b_company], false, None)
+        .await?;
     assert!(results.is_empty());
     Ok(())
 }
@@ -742,7 +788,9 @@ async fn enrich_member_cannot_enrich_hidden(pool: PgPool) -> anyhow::Result<()> 
     .await?;
     let repo = CrmSearchRepositoryImpl::new(pool);
     // Member passes the hidden id directly — must still get nothing.
-    let results = repo.enrich_companies(&team, &[hidden], false).await?;
+    let results = repo
+        .enrich_companies_for_viewer(&team, &[hidden], false, None)
+        .await?;
     assert!(
         results.is_empty(),
         "a member must not be able to enrich a hidden company even with its id"
@@ -758,7 +806,9 @@ async fn enrich_admin_can_enrich_hidden(pool: PgPool) -> anyhow::Result<()> {
     set_hidden(&pool, hidden).await?;
 
     let repo = CrmSearchRepositoryImpl::new(pool);
-    let results = repo.enrich_companies(&team, &[hidden], true).await?;
+    let results = repo
+        .enrich_companies_for_viewer(&team, &[hidden], true, None)
+        .await?;
     let ids: Vec<Uuid> = results.iter().map(|c| c.company.id).collect();
     assert_eq!(ids, vec![hidden]);
     assert!(results[0].company.hidden);
@@ -775,7 +825,7 @@ async fn enrich_member_gets_only_visible_from_mixed_ids(pool: PgPool) -> anyhow:
 
     let repo = CrmSearchRepositoryImpl::new(pool);
     let results = repo
-        .enrich_companies(&team, &[visible, hidden], false)
+        .enrich_companies_for_viewer(&team, &[visible, hidden], false, None)
         .await?;
     let ids: Vec<Uuid> = results.iter().map(|c| c.company.id).collect();
     assert_eq!(ids, vec![visible], "hidden id is dropped, visible kept");
@@ -791,7 +841,9 @@ async fn enrich_returns_all_requested_visible_companies(pool: PgPool) -> anyhow:
     let c = insert_company(&pool, team, &["c.com"]).await?;
 
     let repo = CrmSearchRepositoryImpl::new(pool);
-    let results = repo.enrich_companies(&team, &[a, b, c], false).await?;
+    let results = repo
+        .enrich_companies_for_viewer(&team, &[a, b, c], false, None)
+        .await?;
     let mut ids: Vec<Uuid> = results.iter().map(|r| r.company.id).collect();
     ids.sort();
     let mut want = vec![a, b, c];
@@ -821,23 +873,105 @@ async fn a_left_out_word_drops_companies_whose_name_or_a_domain_holds_it(
 
     let repo = CrmSearchRepositoryImpl::new(pool);
     let every_match = repo
-        .search_company_names(&team, "acme", &[], &[], None, false, 100, None)
+        .search_company_names_for_viewer(&team, "acme", &[], &[], None, false, None, 100, None)
         .await?;
     assert_eq!(every_match.len(), 4);
 
     let left_out = repo
-        .search_company_names(
+        .search_company_names_for_viewer(
             &team,
             "acme",
             &["DRAFT".to_string()],
             &[],
             None,
             false,
+            None,
             100,
             None,
         )
         .await?;
     let ids: Vec<Uuid> = left_out.iter().map(|company| company.id).collect();
     assert_eq!(ids, [kept]);
+    Ok(())
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn search_and_enrich_hide_other_members_private_companies_even_from_admins_and_team_bots(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    let team = Uuid::now_v7();
+    let owner = "macro|co-search-owner@example.com";
+    let admin = "macro|co-search-admin@example.com";
+    seed_team(&pool, team, owner).await?;
+    let admin_uid = Uuid::now_v7();
+    sqlx::query("INSERT INTO macro_user (id, username, email, stripe_customer_id) VALUES ($1, $2, 'co-search-admin@example.com', $3)")
+        .bind(admin_uid)
+        .bind(admin)
+        .bind(format!("cus_{admin_uid}"))
+        .execute(&pool)
+        .await?;
+    sqlx::query(r#"INSERT INTO "User" (id, email, macro_user_id) VALUES ($1, 'co-search-admin@example.com', $2)"#)
+        .bind(admin)
+        .bind(admin_uid)
+        .execute(&pool)
+        .await?;
+
+    let team_co = insert_company(&pool, team, &["acme-team.example.com"]).await?;
+    let priv_co = insert_company(&pool, team, &["acme-private.example.com"]).await?;
+    sqlx::query("UPDATE crm_companies SET visibility = 'private', user_id = $2 WHERE id = $1")
+        .bind(priv_co)
+        .bind(owner)
+        .execute(&pool)
+        .await?;
+
+    let repo = CrmSearchRepositoryImpl::new(pool);
+
+    let mut owner_names: Vec<Uuid> = repo
+        .search_company_names_for_viewer(
+            &team,
+            "acme",
+            &[],
+            &[],
+            None,
+            true,
+            Some(owner),
+            100,
+            None,
+        )
+        .await?
+        .into_iter()
+        .map(|m| m.id)
+        .collect();
+    owner_names.sort();
+    let mut owner_want = vec![team_co, priv_co];
+    owner_want.sort();
+    assert_eq!(owner_names, owner_want);
+
+    let mut owner_enriched: Vec<Uuid> = repo
+        .enrich_companies_for_viewer(&team, &[team_co, priv_co], true, Some(owner))
+        .await?
+        .into_iter()
+        .map(|c| c.company.id)
+        .collect();
+    owner_enriched.sort();
+    assert_eq!(owner_enriched, owner_want);
+
+    for viewer in [Some(admin), None] {
+        let names: Vec<Uuid> = repo
+            .search_company_names_for_viewer(&team, "acme", &[], &[], None, true, viewer, 100, None)
+            .await?
+            .into_iter()
+            .map(|m| m.id)
+            .collect();
+        assert_eq!(names, vec![team_co], "viewer={viewer:?}");
+
+        let enriched: Vec<Uuid> = repo
+            .enrich_companies_for_viewer(&team, &[team_co, priv_co], true, viewer)
+            .await?
+            .into_iter()
+            .map(|c| c.company.id)
+            .collect();
+        assert_eq!(enriched, vec![team_co], "viewer={viewer:?}");
+    }
     Ok(())
 }

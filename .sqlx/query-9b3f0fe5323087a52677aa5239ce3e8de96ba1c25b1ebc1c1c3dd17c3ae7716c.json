@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                    SELECT ct.id AS \"id!\"\n                    FROM (\n                        SELECT id, team_id, company_id, hidden, visibility, user_id\n                        FROM crm_contacts\n                        WHERE id = COALESCE(\n                              (SELECT a.contact_id FROM crm_contact_aliases a WHERE a.retired_id = $2),\n                              $2\n                          )\n                        OFFSET 0\n                    ) ct\n                    LEFT JOIN crm_companies co ON co.id = ct.company_id\n                    JOIN team_user tu ON tu.team_id = ct.team_id AND tu.user_id = $1 AND (tu.crm_access OR tu.team_role <> 'member')\n                    WHERE (NOT (ct.hidden OR co.hidden IS TRUE) OR tu.team_role <> 'member')\n                      AND (ct.visibility = 'team' OR ct.user_id = $1)\n                      AND (ct.company_id IS NULL OR (co.team_id = ct.team_id AND (co.visibility = 'team' OR co.user_id = $1)))\n                    ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "9b3f0fe5323087a52677aa5239ce3e8de96ba1c25b1ebc1c1c3dd17c3ae7716c"
+}

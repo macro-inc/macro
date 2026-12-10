@@ -47,7 +47,10 @@ use crate::{
 ///   device that missed the trashing would otherwise list it forever.
 ///
 /// Other kinds omit the miss: their by-id reads can come back empty for
-/// reasons that are not a deletion.
+/// reasons that are not a deletion (for example, an archived or private CRM
+/// record where emitting `GraphqlCacheDeletion` on `Updated` would disclose
+/// the hidden `entityId`; explicit archive/merge removals send `Patch::Deleted`
+/// and visibility losses advance `team_crm_settings.visibility_revision`).
 fn retires_when_missing(entity_type: EntityType) -> bool {
     matches!(entity_type, EntityType::Call | EntityType::Document)
 }

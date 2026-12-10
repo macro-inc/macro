@@ -594,6 +594,19 @@ pub trait PermissionService: Send + Sync + 'static {
         document_ids: &[Uuid],
     ) -> impl Future<Output = Result<Vec<EditReceipt>, Self::Err>> + Send;
 
+    /// Refuse newly added CRM company or contact references only when any
+    /// target is a private record (or contact under a private company) that
+    /// `user_id` cannot view (`None` restricts team/channel bots to
+    /// Team-visible records). Missing and Team-visible records succeed.
+    // Explicit lifetime required by mockall's automock expansion.
+    #[allow(clippy::needless_lifetimes)]
+    fn check_crm_reference_visibility<'a>(
+        &self,
+        user_id: Option<&'a MacroUserIdStr<'a>>,
+        company_ids: &[Uuid],
+        contact_ids: &[Uuid],
+    ) -> impl Future<Output = Result<(), Self::Err>> + Send;
+
     /// Grant edit permissions to users for a task.
     /// This is used when task assignees are updated to ensure they can edit the task.
     fn grant_permissions_to_task<'a>(

@@ -14013,6 +14013,8 @@ export const previewCrmMailboxRemovalResponse = zod
 /**
  * @summary Read fresh authority without requiring CRM access.
  */
+export const getCrmMemberAccessResponseVisibilityRevisionMin = 0;
+
 export const getCrmMemberAccessResponse = zod
   .object({
     allowed: zod
@@ -14022,6 +14024,13 @@ export const getCrmMemberAccessResponse = zod
       .uuid()
       .nullish()
       .describe("The viewer's current team, if any."),
+    visibility_revision: zod
+      .number()
+      .min(getCrmMemberAccessResponseVisibilityRevisionMin)
+      .nullish()
+      .describe(
+        'Monotonic team visibility revision when the viewer currently has CRM\naccess; omitted (`null`) when denied or in no team so denied members\ncannot observe teammates making records private.'
+      ),
   })
   .describe(
     'Current authority for the authenticated viewer; contribution consent is separate.'

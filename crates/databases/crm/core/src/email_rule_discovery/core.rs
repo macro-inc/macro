@@ -154,9 +154,9 @@ async fn discover_inner<R: EmailRuleDiscoveryReader>(
     budget.charge(L::RuleReferences, rules.len() as u64)?;
     let small_input = contributors.len() <= SMALL_CONTRIBUTORS && rules.len() <= SMALL_RULES;
     tracing::Span::current().record("small_input", small_input);
-    let roles: BTreeMap<_, _> = contributors
+    let contributors_by_link: BTreeMap<_, _> = contributors
         .iter()
-        .map(|c| (c.link_id, c.sees_hidden))
+        .map(|c| (c.link_id, (c.user_id.as_str(), c.sees_hidden)))
         .collect();
     let mut addresses = Values::new();
     let mut domains = Values::new();
@@ -201,7 +201,21 @@ async fn discover_inner<R: EmailRuleDiscoveryReader>(
         let members: Members = members
             .iter()
             .copied()
-            .filter(|link| fact.in_team && (!fact.hidden || roles.get(link) == Some(&true)))
+            .filter(|link| {
+                let Some(&(contributor_user, sees_hidden)) = contributors_by_link.get(link) else {
+                    return false;
+                };
+                fact.in_team
+                    && (!fact.hidden || sees_hidden)
+                    && fact
+                        .private_owner
+                        .as_deref()
+                        .is_none_or(|owner| owner == contributor_user)
+                    && fact
+                        .parent_private_owner
+                        .as_deref()
+                        .is_none_or(|owner| owner == contributor_user)
+            })
             .collect();
         if !members.is_empty() {
             visible.insert(fact.source, members);

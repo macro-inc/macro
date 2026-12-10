@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT EXISTS (\n                SELECT 1\n                FROM (\n                    SELECT id, team_id, hidden, visibility, user_id\n                    FROM crm_companies\n                    WHERE id = ANY($2)\n                    OFFSET 0\n                ) c\n                WHERE c.visibility = 'private'\n                  AND NOT (\n                      c.user_id = $1\n                      AND EXISTS (\n                          SELECT 1\n                          FROM team_user tu\n                          WHERE tu.team_id = c.team_id\n                            AND tu.user_id = $1\n                            AND (tu.crm_access OR tu.team_role <> 'member')\n                            AND (NOT c.hidden OR tu.team_role <> 'member')\n                      )\n                  )\n                UNION ALL\n                SELECT 1\n                FROM (\n                    SELECT id, team_id, company_id, hidden, visibility, user_id\n                    FROM crm_contacts\n                    WHERE id = ANY($3)\n                    OFFSET 0\n                ) ct\n                LEFT JOIN crm_companies co ON co.id = ct.company_id\n                WHERE (ct.visibility = 'private' OR co.visibility = 'private')\n                  AND NOT (\n                      (ct.visibility = 'team' OR ct.user_id = $1)\n                      AND (\n                          co.visibility IS DISTINCT FROM 'private'\n                          OR (co.team_id = ct.team_id AND co.user_id = $1)\n                      )\n                      AND EXISTS (\n                          SELECT 1\n                          FROM team_user tu\n                          WHERE tu.team_id = ct.team_id\n                            AND tu.user_id = $1\n                            AND (tu.crm_access OR tu.team_role <> 'member')\n                            AND (\n                                tu.team_role <> 'member'\n                                OR (NOT ct.hidden AND co.hidden IS NOT TRUE)\n                            )\n                      )\n                  )\n            ) AS \"found!\"\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "found!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "UuidArray",
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "3f2ee1371231380f905a0ec819bfd715606bc1014bb6a29255d187e02bb1a468"
+}

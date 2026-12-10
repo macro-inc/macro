@@ -45,7 +45,7 @@ async fn phones_are_normalized_replaced_cleared_and_read_on_every_contact_surfac
     assert!(matches!(refused, Err(CrmError::InvalidRequest(_))));
     let repo = CompaniesRepositoryImpl::new(pool.clone());
     assert_eq!(
-        repo.get_contact_detail_for_team(&team, &contact, false)
+        repo.get_contact_detail_for_team_for_viewer(&team, &contact, false, None)
             .await?
             .unwrap()
             .contact
@@ -60,7 +60,7 @@ async fn phones_are_normalized_replaced_cleared_and_read_on_every_contact_surfac
         saved.phones
     );
     assert_eq!(
-        repo.list_contacts_for_company(&team, &company, false)
+        repo.list_contacts_for_company_for_viewer(&team, &company, false, None)
             .await?[0]
             .phones,
         saved.phones
@@ -76,7 +76,10 @@ async fn phones_are_normalized_replaced_cleared_and_read_on_every_contact_surfac
         .append_contact_phones(&access, &["+12025550145".into(), "+12025550146".into()])
         .await?;
     assert_eq!(appended.phones, ["+12025550145", "+12025550146"]);
-    let sources = repo.contact_phones(&team, &contact, false).await?.unwrap();
+    let sources = repo
+        .contact_phones_for_viewer(&team, &contact, false, None)
+        .await?
+        .unwrap();
     assert_eq!(
         sources[0].source,
         crm_core::contact_phones::PhoneSource::Manual
@@ -99,7 +102,7 @@ async fn phones_are_normalized_replaced_cleared_and_read_on_every_contact_surfac
             .is_empty()
     );
     assert!(
-        repo.contact_phones(&team, &contact, false)
+        repo.contact_phones_for_viewer(&team, &contact, false, None)
             .await?
             .unwrap()
             .is_empty()
@@ -129,43 +132,58 @@ async fn phone_writes_refuse_other_teams_and_hidden_people_and_keep_import_sourc
     let repo = CompaniesRepositoryImpl::new(pool.clone());
     let phone = PhoneNumber::parse("+1 202 555 0143").unwrap();
     assert_eq!(
-        repo.add_contact_phones(&team, &[(contact, phone.clone())], PhoneSource::Csv, false)
-            .await?,
+        repo.add_contact_phones_for_viewer(
+            &team,
+            &[(contact, phone.clone())],
+            PhoneSource::Csv,
+            false,
+            None
+        )
+        .await?,
         1
     );
     let saved = repo
-        .set_contact_phones(&team, &contact, &[phone.clone()], false)
+        .set_contact_phones_for_viewer(&team, &contact, &[phone.clone()], false, None)
         .await?
         .unwrap();
     assert_eq!(saved[0].source, PhoneSource::Csv);
     assert!(
-        repo.set_contact_phones(&other, &contact, &[], true)
+        repo.set_contact_phones_for_viewer(&other, &contact, &[], true, None)
             .await?
             .is_none()
     );
-    repo.set_company_hidden(&team, &company, true).await?;
+    repo.set_company_hidden_for_viewer(&team, &company, true, None)
+        .await?;
     assert!(
-        repo.set_contact_phones(&team, &contact, &[], false)
+        repo.set_contact_phones_for_viewer(&team, &contact, &[], false, None)
             .await?
             .is_none()
     );
-    assert!(repo.contact_phones(&team, &contact, false).await?.is_none());
+    assert!(
+        repo.contact_phones_for_viewer(&team, &contact, false, None)
+            .await?
+            .is_none()
+    );
     assert_eq!(
-        repo.add_contact_phones(
+        repo.add_contact_phones_for_viewer(
             &team,
             &[(contact, PhoneNumber::parse("+12025550144").unwrap())],
             PhoneSource::Csv,
-            false
+            false,
+            None,
         )
         .await?,
         0
     );
     assert_eq!(
-        repo.contact_phones(&team, &contact, true).await?.unwrap()[0].phone,
+        repo.contact_phones_for_viewer(&team, &contact, true, None)
+            .await?
+            .unwrap()[0]
+            .phone,
         phone
     );
     assert!(
-        repo.set_contact_phones(&team, &contact, &[], true)
+        repo.set_contact_phones_for_viewer(&team, &contact, &[], true, None)
             .await?
             .unwrap()
             .is_empty()
@@ -192,22 +210,29 @@ async fn editing_first_phone_keeps_caller_order_and_appends_follow(
     let appended = PhoneNumber::parse("+1 202 555 0101").unwrap();
 
     // Seed an initial manual number followed by a CSV-imported number.
-    repo.set_contact_phones(&team, &contact, &[first_old], false)
+    repo.set_contact_phones_for_viewer(&team, &contact, &[first_old], false, None)
         .await?;
     assert_eq!(
-        repo.add_contact_phones(&team, &[(contact, second.clone())], PhoneSource::Csv, false)
-            .await?,
+        repo.add_contact_phones_for_viewer(
+            &team,
+            &[(contact, second.clone())],
+            PhoneSource::Csv,
+            false,
+            None
+        )
+        .await?,
         1
     );
 
     // Replacing the first number in place must keep it first (even though it
     // sorts after the second lexicographically) and preserve the kept CSV source.
     let edited = repo
-        .set_contact_phones(
+        .set_contact_phones_for_viewer(
             &team,
             &contact,
             &[first_edited.clone(), second.clone()],
             false,
+            None,
         )
         .await?
         .unwrap();
@@ -222,7 +247,7 @@ async fn editing_first_phone_keeps_caller_order_and_appends_follow(
         ]
     );
     assert_eq!(
-        repo.get_contact_detail_for_team(&team, &contact, false)
+        repo.get_contact_detail_for_team_for_viewer(&team, &contact, false, None)
             .await?
             .unwrap()
             .contact
@@ -237,7 +262,7 @@ async fn editing_first_phone_keeps_caller_order_and_appends_follow(
         ["+12025550195", "+12025550192"]
     );
     assert_eq!(
-        repo.list_contacts_for_company(&team, &company, false)
+        repo.list_contacts_for_company_for_viewer(&team, &company, false, None)
             .await?[0]
             .phones,
         ["+12025550195", "+12025550192"]
@@ -246,11 +271,12 @@ async fn editing_first_phone_keeps_caller_order_and_appends_follow(
     // A replace of three numbers keeps the exact client order even when not
     // sorted lexicographically.
     let three = repo
-        .set_contact_phones(
+        .set_contact_phones_for_viewer(
             &team,
             &contact,
             &[second.clone(), third.clone(), first_edited.clone()],
             false,
+            None,
         )
         .await?
         .unwrap();
@@ -262,16 +288,20 @@ async fn editing_first_phone_keeps_caller_order_and_appends_follow(
     // Appending immediately after a replace places the new number last, even
     // when it sorts lexicographically before existing numbers.
     assert_eq!(
-        repo.add_contact_phones(
+        repo.add_contact_phones_for_viewer(
             &team,
             &[(contact, appended.clone())],
             PhoneSource::Csv,
-            false
+            false,
+            None,
         )
         .await?,
         1
     );
-    let after_append = repo.contact_phones(&team, &contact, false).await?.unwrap();
+    let after_append = repo
+        .contact_phones_for_viewer(&team, &contact, false, None)
+        .await?
+        .unwrap();
     assert_eq!(
         after_append
             .iter()
@@ -453,20 +483,32 @@ async fn csv_phone_imports_skip_other_members_private_contacts_and_private_paren
         .await?,
         1
     );
+    for viewer in [Some(teammate), None] {
+        assert!(
+            repo.contact_phones_for_viewer(&team, &private_solo, true, viewer)
+                .await?
+                .is_none()
+        );
+        assert!(
+            repo.contact_phones_for_viewer(&team, &private_child, true, viewer)
+                .await?
+                .is_none()
+        );
+    }
     assert!(
-        repo.contact_phones(&team, &private_solo, true)
+        repo.contact_phones_for_viewer(&team, &private_solo, true, Some(owner))
             .await?
             .unwrap()
             .is_empty()
     );
     assert!(
-        repo.contact_phones(&team, &private_child, true)
+        repo.contact_phones_for_viewer(&team, &private_child, true, Some(owner))
             .await?
             .unwrap()
             .is_empty()
     );
     assert_eq!(
-        repo.contact_phones(&team, &team_contact, true)
+        repo.contact_phones_for_viewer(&team, &team_contact, true, None)
             .await?
             .unwrap()
             .len(),
@@ -484,6 +526,20 @@ async fn csv_phone_imports_skip_other_members_private_contacts_and_private_paren
         )
         .await?,
         2
+    );
+    assert_eq!(
+        repo.contact_phones_for_viewer(&team, &private_solo, false, Some(owner))
+            .await?
+            .unwrap()
+            .len(),
+        1
+    );
+    assert_eq!(
+        repo.contact_phones_for_viewer(&team, &private_child, false, Some(owner))
+            .await?
+            .unwrap()
+            .len(),
+        1
     );
     Ok(())
 }

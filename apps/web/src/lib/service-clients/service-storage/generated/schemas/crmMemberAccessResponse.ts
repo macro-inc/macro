@@ -5,6 +5,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { CrmMemberAccessResponseTeamId } from './crmMemberAccessResponseTeamId';
+import type { CrmMemberAccessResponseVisibilityRevision } from './crmMemberAccessResponseVisibilityRevision';
 
 /**
  * Current authority for the authenticated viewer; contribution consent is separate.
@@ -14,4 +15,11 @@ export interface CrmMemberAccessResponse {
   allowed: boolean;
   /** The viewer's current team, if any. */
   team_id?: CrmMemberAccessResponseTeamId;
+  /**
+   * Monotonic team visibility revision when the viewer currently has CRM
+access; omitted (`null`) when denied or in no team so denied members
+cannot observe teammates making records private.
+   * @minimum 0
+   */
+  visibility_revision?: CrmMemberAccessResponseVisibilityRevision;
 }

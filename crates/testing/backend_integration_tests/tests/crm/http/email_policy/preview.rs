@@ -291,11 +291,12 @@ async fn all_mail_preview_matches_current_eligibility_and_live_target_edits_inva
             .len()
     );
     assert_eq!(complete["counts"]["proposed"], 1);
-    repo.update_contact(
+    repo.update_contact_for_viewer(
         &team,
         &contact,
         &ContactFieldUpdate::AddEmail("second@sample.example.com".into()),
         true,
+        None,
     )
     .await?;
     assert_eq!(
@@ -319,7 +320,8 @@ async fn all_mail_preview_matches_current_eligibility_and_live_target_edits_inva
         request(&app, "owner", "/preview", None).await.1["counts"]["proposed"],
         2
     );
-    repo.set_company_hidden(&team, &company, true).await?;
+    repo.set_company_hidden_for_viewer(&team, &company, true, None)
+        .await?;
     assert_eq!(
         request(&app, "owner", "/preview", None).await.1["status"],
         "stale"

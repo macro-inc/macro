@@ -81,7 +81,8 @@ async fn files_each_contact_by_its_domain_and_counts_what_it_left(
     let archived = repo
         .create_contact_for_team(&team, Some("archived@tracked.example.com"), "Archived", now)
         .await?;
-    repo.set_contact_hidden(&team, &archived.id, true).await?;
+    repo.set_contact_hidden_for_viewer(&team, &archived.id, true, None)
+        .await?;
 
     // Email sync files a personal address without a company. Such a contact
     // is sync's decision, even if its address were a company's.
@@ -226,15 +227,21 @@ async fn a_filed_contact_is_tied_to_its_company_like_a_synced_one(
         .await?;
 
     let filed = repo
-        .get_contact_for_team(&team, &contact.id, true)
+        .get_contact_for_team_for_viewer(&team, &contact.id, true, None)
         .await?
         .expect("contact kept");
     assert_eq!(filed.id, contact.id);
     assert_eq!(filed.company_domain_emails, ["jane@example.com"]);
     assert!(
-        repo.update_contact(&team, &contact.id, &ContactFieldUpdate::NoCompany, true)
-            .await
-            .is_err()
+        repo.update_contact_for_viewer(
+            &team,
+            &contact.id,
+            &ContactFieldUpdate::NoCompany,
+            true,
+            None
+        )
+        .await
+        .is_err()
     );
     Ok(())
 }
@@ -253,7 +260,8 @@ async fn an_archived_contact_stays_without_a_company(pool: PgPool) -> anyhow::Re
             Utc::now(),
         )
         .await?;
-    repo.set_contact_hidden(&team, &archived.id, true).await?;
+    repo.set_contact_hidden_for_viewer(&team, &archived.id, true, None)
+        .await?;
 
     for dry_run in [true, false] {
         let batch = service(&pool)

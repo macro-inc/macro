@@ -113,11 +113,12 @@ async fn add(
     contact: Uuid,
     email: &str,
 ) -> Result<CrmContact, CrmError> {
-    repo.update_contact(
+    repo.update_contact_for_viewer(
         &team,
         &contact,
         &ContactFieldUpdate::AddEmail(email.to_owned()),
         true,
+        None,
     )
     .await
 }
@@ -132,7 +133,10 @@ async fn addresses_are_added_chosen_and_removed_without_touching_the_record(
     let first = personal("first");
     let second = personal("second");
     let id = insert_contact_with_source(&pool, company, &first, link).await?;
-    let before = repo.get_contact_for_team(&team, &id, true).await?.unwrap();
+    let before = repo
+        .get_contact_for_team_for_viewer(&team, &id, true, None)
+        .await?
+        .unwrap();
     assert_eq!(before.emails, std::slice::from_ref(&first));
     let access = crate::test_receipts::contact::<EditAccessLevel>(id, team).await;
 
@@ -207,13 +211,19 @@ async fn an_added_address_must_be_free_across_the_team(pool: PgPool) -> anyhow::
             Err(CrmError::ContactAlreadyExistsForTeam)
         ));
         assert!(matches!(
-            repo.update_contact(&team, &id, &ContactFieldUpdate::Email(taken.into()), true)
-                .await,
+            repo.update_contact_for_viewer(
+                &team,
+                &id,
+                &ContactFieldUpdate::Email(taken.into()),
+                true,
+                None
+            )
+            .await,
             Err(CrmError::ContactAlreadyExistsForTeam)
         ));
     }
     assert_eq!(
-        repo.get_contact_for_team(&team, &id, true)
+        repo.get_contact_for_team_for_viewer(&team, &id, true, None)
             .await?
             .unwrap()
             .emails,
@@ -221,7 +231,8 @@ async fn an_added_address_must_be_free_across_the_team(pool: PgPool) -> anyhow::
     );
 
     // A member is not told that a restricted contact holds the address.
-    repo.set_contact_hidden(&team, &other, true).await?;
+    repo.set_contact_hidden_for_viewer(&team, &other, true, None)
+        .await?;
     let service = CrmServiceImpl::new(repo.clone(), NoOpCompanyMetadataResolver);
     let member =
         crate::test_receipts::contact_with_role::<EditAccessLevel>(id, team, TeamRole::Member)
@@ -350,7 +361,11 @@ async fn a_linked_personal_contact_can_be_unlinked(pool: PgPool) -> anyhow::Resu
     );
     // Teardown of the mailbox keeps an edited contact.
     repo.depopulate_link_in_team(&team, &link).await?;
-    assert!(repo.get_contact_for_team(&team, &id, true).await?.is_some());
+    assert!(
+        repo.get_contact_for_team_for_viewer(&team, &id, true, None)
+            .await?
+            .is_some()
+    );
     Ok(())
 }
 
@@ -369,7 +384,7 @@ async fn unlinking_cannot_reveal_or_duplicate_a_contact(pool: PgPool) -> anyhow:
     // would leave two contacts that sync cannot tell apart.
     let duplicate = insert_contact(&pool, other, &email).await?;
     assert!(matches!(
-        repo.update_contact(&team, &id, &ContactFieldUpdate::NoCompany, true)
+        repo.update_contact_for_viewer(&team, &id, &ContactFieldUpdate::NoCompany, true, None)
             .await,
         Err(CrmError::ContactAlreadyExistsForTeam)
     ));
@@ -378,20 +393,22 @@ async fn unlinking_cannot_reveal_or_duplicate_a_contact(pool: PgPool) -> anyhow:
         .await?;
 
     // Leaving an archived company would restore a visible contact.
-    repo.set_company_hidden(&team, &company, true).await?;
-    repo.set_contact_hidden(&team, &id, false).await?;
+    repo.set_company_hidden_for_viewer(&team, &company, true, None)
+        .await?;
+    repo.set_contact_hidden_for_viewer(&team, &id, false, None)
+        .await?;
     assert!(matches!(
-        repo.update_contact(&team, &id, &ContactFieldUpdate::NoCompany, true)
+        repo.update_contact_for_viewer(&team, &id, &ContactFieldUpdate::NoCompany, true, None)
             .await,
         Err(CrmError::CompanyHidden)
     ));
     assert!(matches!(
-        repo.update_contact(&team, &id, &ContactFieldUpdate::NoCompany, false)
+        repo.update_contact_for_viewer(&team, &id, &ContactFieldUpdate::NoCompany, false, None)
             .await,
         Err(CrmError::ContactNotFoundForTeam)
     ));
     assert_eq!(
-        repo.get_contact_for_team(&team, &id, true)
+        repo.get_contact_for_team_for_viewer(&team, &id, true, None)
             .await?
             .unwrap()
             .company_id,
@@ -414,24 +431,31 @@ async fn company_sync_refreshes_the_contact_that_holds_a_further_address(
         .await?
         .unwrap();
     add(&repo, team, id, "j.doe@acme.example.com").await?;
-    let before = repo.get_contact_for_team(&team, &id, true).await?.unwrap();
+    let before = repo
+        .get_contact_for_team_for_viewer(&team, &id, true, None)
+        .await?
+        .unwrap();
 
     // Mail from the further address, in both directions.
     for sent in [true, false] {
         sync(&pool, &service, team, link, "j.doe@acme.example.com", sent).await?;
         assert_eq!(count_contacts(&pool, company).await?, 1);
     }
-    let after = repo.get_contact_for_team(&team, &id, true).await?.unwrap();
+    let after = repo
+        .get_contact_for_team_for_viewer(&team, &id, true, None)
+        .await?
+        .unwrap();
     assert!(after.last_interaction > before.last_interaction);
     assert_eq!(after.email.as_deref(), Some("jane@acme.example.com"));
 
     // After the primary changes, mail from the previous primary still
     // reaches the same contact.
-    repo.update_contact(
+    repo.update_contact_for_viewer(
         &team,
         &id,
         &ContactFieldUpdate::Email("j.doe@acme.example.com".into()),
         true,
+        None,
     )
     .await?;
     sync(&pool, &service, team, link, "jane@acme.example.com", true).await?;
@@ -464,7 +488,7 @@ async fn company_sync_reaches_a_further_address_held_outside_its_domain(
         assert_eq!(source_count(&pool, contact.id, link).await?, 1);
     }
     let after = repo
-        .get_contact_for_team(&team, &contact.id, true)
+        .get_contact_for_team_for_viewer(&team, &contact.id, true, None)
         .await?
         .unwrap();
     assert!(after.last_interaction > contact.last_interaction);
@@ -499,7 +523,7 @@ async fn company_sync_reuses_the_manual_unfiled_contact(pool: PgPool) -> anyhow:
 
     assert_eq!(team_contact_count(&pool, team).await?, 1);
     let contact = repo
-        .get_contact_for_team(&team, &manual.id, true)
+        .get_contact_for_team_for_viewer(&team, &manual.id, true, None)
         .await?
         .expect("manual contact remains on the team");
     assert_eq!(contact.company_id, None);
@@ -578,12 +602,18 @@ async fn personal_sync_refreshes_a_company_contact_through_an_added_address(
         .unwrap();
     let alias = personal("jane");
     add(&repo, team, id, &alias).await?;
-    let before = repo.get_contact_for_team(&team, &id, true).await?.unwrap();
+    let before = repo
+        .get_contact_for_team_for_viewer(&team, &id, true, None)
+        .await?
+        .unwrap();
 
     sync(&pool, &service, team, link, &alias, false).await?;
 
     assert_eq!(team_contact_count(&pool, team).await?, 1);
-    let after = repo.get_contact_for_team(&team, &id, true).await?.unwrap();
+    let after = repo
+        .get_contact_for_team_for_viewer(&team, &id, true, None)
+        .await?
+        .unwrap();
     assert!(after.last_interaction > before.last_interaction);
     assert_eq!(after.company_id, Some(company));
     Ok(())

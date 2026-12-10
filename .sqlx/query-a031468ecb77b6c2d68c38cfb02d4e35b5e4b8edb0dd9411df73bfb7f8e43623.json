@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT team_id FROM team_user\n                       WHERE user_id = $1 AND (crm_access OR team_role <> 'member')",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "team_id",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "a031468ecb77b6c2d68c38cfb02d4e35b5e4b8edb0dd9411df73bfb7f8e43623"
+}

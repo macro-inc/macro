@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id FROM (\n                       SELECT id, team_id, visibility, user_id FROM crm_companies\n                       WHERE id = $1 OFFSET 0 FOR UPDATE\n                   ) scoped\n                   WHERE team_id = $2 AND (visibility = 'team' OR user_id = $3)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "8638ed57d4f372bda53f4ba70d0209068a9cb32cff51796074a8641917792bf8"
+}

@@ -191,7 +191,8 @@ export interface CacheEngine extends SyncEngine {
   transitionAuthority(
     identity: string,
     expected: string,
-    policy: string
+    policy: string,
+    visibilityRevision?: number
   ): Promise<import('../authority').AuthorityTransition>;
 
   currentRevision(): Promise<CacheRevision>;

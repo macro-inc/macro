@@ -21,6 +21,7 @@ use {
 };
 
 pub(crate) const HEADER: &str = "x-macro-crm-access";
+pub(crate) const REVISION_HEADER: &str = "x-macro-crm-visibility-revision";
 pub(crate) const REQUEST_HEADER: &str = "x-macro-crm-access-signal";
 const TTL: Duration = Duration::from_secs(3);
 const QUERY_TIMEOUT: Duration = Duration::from_millis(200);
@@ -45,6 +46,7 @@ impl Default for SignalCache {
 struct Signal {
     expires_at: Instant,
     value: Option<HeaderValue>,
+    revision: Option<HeaderValue>,
 }
 
 impl SignalCache {
@@ -52,7 +54,7 @@ impl SignalCache {
     async fn get(
         &self,
         user_id: &str,
-        lookup: impl Future<Output = Result<HeaderValue, CrmError>>,
+        lookup: impl Future<Output = Result<(HeaderValue, Option<HeaderValue>), CrmError>>,
     ) -> Signal {
         let entry = {
             let mut entries = self.0.lock().await;
@@ -70,6 +72,7 @@ impl SignalCache {
                     return Signal {
                         expires_at: Instant::now() + TTL,
                         value: None,
+                        revision: None,
                     };
                 }
                 let entry = Arc::new(Mutex::new(None));
@@ -93,19 +96,24 @@ impl SignalCache {
         *entry = Some(Signal {
             expires_at,
             value: None,
+            revision: None,
         });
-        let value = match tokio::time::timeout(QUERY_TIMEOUT, lookup).await {
-            Ok(Ok(value)) => Some(value),
+        let (value, revision) = match tokio::time::timeout(QUERY_TIMEOUT, lookup).await {
+            Ok(Ok((value, revision))) => (Some(value), revision),
             Ok(Err(error)) => {
                 tracing::warn!(error = ?error, "unable to publish CRM authority");
-                None
+                (None, None)
             }
             Err(_) => {
                 tracing::warn!("CRM authority signal lookup timed out");
-                None
+                (None, None)
             }
         };
-        let signal = Signal { expires_at, value };
+        let signal = Signal {
+            expires_at,
+            value,
+            revision,
+        };
         *entry = Some(signal.clone());
         signal
     }
@@ -144,17 +152,31 @@ pub(crate) async fn handler(
                     state
                         .crm_state
                         .service
-                        .current_member_access(user.macro_user_id.as_ref())
+                        .current_member_authority(user.macro_user_id.as_ref())
                         .await
-                        .map(|access| {
-                            match access {
-                                Some((team, allowed)) => {
-                                    format!("{team}:{}", if allowed { "allowed" } else { "denied" })
-                                }
+                        .and_then(|authority| {
+                            let policy = match authority {
+                                Some(authority) => format!(
+                                    "{}:{}",
+                                    authority.team_id,
+                                    if authority.allowed {
+                                        "allowed"
+                                    } else {
+                                        "denied"
+                                    }
+                                ),
                                 None => "none".to_owned(),
                             }
                             .parse()
-                            .expect("CRM authority is a valid header")
+                            .map_err(|error| {
+                                crm_core::model::CrmError::StorageLayerError(anyhow::Error::from(
+                                    error,
+                                ))
+                            })?;
+                            let revision = authority
+                                .and_then(|authority| authority.visibility_revision())
+                                .and_then(|rev| rev.to_string().parse().ok());
+                            Ok((policy, revision))
                         })
                 })
                 .await,
@@ -187,10 +209,14 @@ async fn respond(
     if let Ok(Some(Signal {
         expires_at,
         value: Some(value),
+        revision,
     })) = authority
         && expires_at > Instant::now()
     {
         response.headers_mut().insert(HEADER, value);
+        if let Some(revision) = revision {
+            response.headers_mut().insert(REVISION_HEADER, revision);
+        }
     }
     response
 }

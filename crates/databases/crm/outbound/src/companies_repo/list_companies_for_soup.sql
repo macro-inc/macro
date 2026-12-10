@@ -49,7 +49,7 @@ limited_companies AS (
                 -- inside this fence, stale estimates can scan the entire team
                 -- for a small explicit set. ANY retains duplicate-ID semantics.
                 SELECT id, team_id, custom_name, custom_logo_file_id, email_sync, hidden,
-                       first_interaction, last_interaction
+                       visibility, user_id, first_interaction, last_interaction
                 FROM crm_companies
                 WHERE id = ANY($2::uuid[])
                 OFFSET 0
@@ -57,6 +57,7 @@ limited_companies AS (
             LEFT JOIN listed_views uh ON uh.company_id = c.id
             WHERE cardinality($2::uuid[]) BETWEEN 1 AND 500
               AND c.team_id = $1
+              AND (c.visibility = 'team' OR c.user_id = $10)
               AND ($5::bool IS NULL OR c.hidden = $5::bool)
               AND ($9::text IS NULL
                    OR STRPOS(LOWER(c.custom_name), LOWER($9::text)) > 0
@@ -92,6 +93,7 @@ limited_companies AS (
             WHERE cardinality($2::uuid[]) > 500
               AND c.id = ANY($2::uuid[])
               AND c.team_id = $1
+              AND (c.visibility = 'team' OR c.user_id = $10)
               AND c.hidden = COALESCE($5::bool, FALSE)
               AND ($9::text IS NULL
                    OR STRPOS(LOWER(c.custom_name), LOWER($9::text)) > 0
@@ -128,13 +130,14 @@ limited_companies AS (
                 CROSS JOIN LATERAL (
                     SELECT
                         c.id, c.team_id, c.custom_name, c.custom_logo_file_id, c.email_sync, c.hidden,
-                        c.first_interaction, c.last_interaction
+                        c.visibility, c.user_id, c.first_interaction, c.last_interaction
                     FROM crm_companies c
                     WHERE c.id::text = uh."itemId"
                     LIMIT 1
                 ) c
                 WHERE cardinality($2::uuid[]) = 0
                   AND c.team_id = $1
+                  AND (c.visibility = 'team' OR c.user_id = $10)
                   AND c.hidden = COALESCE($5::bool, FALSE)
                   AND ($9::text IS NULL
                        OR STRPOS(LOWER(c.custom_name), LOWER($9::text)) > 0
@@ -173,6 +176,7 @@ limited_companies AS (
             WHERE cardinality($2::uuid[]) = 0
               AND $4 IN ('updated_at', 'viewed_updated')
               AND c.team_id = $1
+              AND (c.visibility = 'team' OR c.user_id = $10)
               AND c.hidden = COALESCE($5::bool, FALSE)
               AND ($9::text IS NULL
                    OR STRPOS(LOWER(c.custom_name), LOWER($9::text)) > 0
@@ -204,6 +208,7 @@ limited_companies AS (
             WHERE cardinality($2::uuid[]) = 0
               AND $4 = 'created_at'
               AND c.team_id = $1
+              AND (c.visibility = 'team' OR c.user_id = $10)
               AND c.hidden = COALESCE($5::bool, FALSE)
               AND ($9::text IS NULL
                    OR STRPOS(LOWER(c.custom_name), LOWER($9::text)) > 0
@@ -238,6 +243,7 @@ limited_companies AS (
               AND $4 = 'viewed_at'
               AND $6::timestamptz IS NULL
               AND c.team_id = $1
+              AND (c.visibility = 'team' OR c.user_id = $10)
               AND c.hidden = COALESCE($5::bool, FALSE)
               AND ($9::text IS NULL
                    OR STRPOS(LOWER(c.custom_name), LOWER($9::text)) > 0

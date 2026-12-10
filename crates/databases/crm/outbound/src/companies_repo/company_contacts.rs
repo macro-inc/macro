@@ -8,27 +8,31 @@ use crm_core::model::{
     CrmContact, CrmError,
 };
 
-/// Proof that a company is visible to a caller: its team's, and not hidden
-/// unless the caller may see hidden records. Only this module builds one,
-/// and only from a read that checked both, so
-/// [`CompaniesRepositoryImpl::read_company_contacts`] can't run unchecked.
+/// Proof that a company is visible to a caller: its team's, not hidden unless
+/// the caller may see hidden records, and either Team-visible or owned by
+/// `actor`. Only this module builds one, and only from a read that checked
+/// those predicates, so [`CompaniesRepositoryImpl::read_company_contacts`]
+/// can't run unchecked.
 pub(super) struct VisibleCompany {
     id: Uuid,
     include_hidden: bool,
+    actor: Option<String>,
 }
 
 impl VisibleCompany {
-    /// The proof for a company row read for `team_id`, or `None` when the
-    /// row is another team's or hidden from a caller without
+    /// The proof for a company row already verified for `team_id` and `actor`,
+    /// or `None` when the row is another team's or hidden from a caller without
     /// `include_hidden`.
     pub(super) fn from_read(
         company: &CrmCompany,
         team_id: &Uuid,
         include_hidden: bool,
+        actor: Option<&str>,
     ) -> Option<Self> {
-        (company.team_id == *team_id && (include_hidden || !company.hidden)).then_some(Self {
+        (company.team_id == *team_id && (include_hidden || !company.hidden)).then(|| Self {
             id: company.id,
             include_hidden,
+            actor: actor.map(str::to_owned),
         })
     }
 }
@@ -41,33 +45,54 @@ impl CompaniesRepositoryImpl {
         team_id: &Uuid,
         company_id: &Uuid,
         include_hidden: bool,
+        actor: Option<&str>,
     ) -> Result<Option<VisibleCompany>, CrmError> {
+        let mut tx = self
+            .pool
+            .begin()
+            .await
+            .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+        sqlx::query!("SET LOCAL statement_timeout = '15s'")
+            .execute(&mut *tx)
+            .await
+            .map_err(|e| CrmError::StorageLayerError(e.into()))?;
         let visible = sqlx::query_scalar!(
             r#"
             SELECT EXISTS (
-                SELECT 1 FROM crm_companies
-                WHERE id = $1
-                  AND team_id = $2
-                  AND ($3 OR hidden = FALSE)
+                SELECT 1
+                FROM (
+                    SELECT id, team_id, hidden, visibility, user_id
+                    FROM crm_companies
+                    WHERE id = $1
+                    OFFSET 0
+                ) c
+                WHERE c.team_id = $2
+                  AND ($3 OR c.hidden = FALSE)
+                  AND (c.visibility = 'team' OR c.user_id = $4)
             ) AS "exists!"
             "#,
             company_id,
             team_id,
             include_hidden,
+            actor,
         )
-        .fetch_one(&self.pool)
+        .fetch_one(&mut *tx)
         .await
         .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+        tx.commit()
+            .await
+            .map_err(|e| CrmError::StorageLayerError(e.into()))?;
 
-        Ok(visible.then_some(VisibleCompany {
+        Ok(visible.then(|| VisibleCompany {
             id: *company_id,
             include_hidden,
+            actor: actor.map(str::to_owned),
         }))
     }
 
-    /// Every contact of the company, alphabetically by lowercased name (the
-    /// email when unnamed), ties on `id DESC`. Hidden contacts only when the
-    /// proof allows hidden records.
+    /// Every contact of the company visible to the proof's `actor`,
+    /// alphabetically by lowercased name (the email when unnamed), ties on
+    /// `id DESC`. Hidden contacts only when the proof allows hidden records.
     pub(super) async fn read_company_contacts(
         &self,
         company: &VisibleCompany,
@@ -75,6 +100,7 @@ impl CompaniesRepositoryImpl {
         let VisibleCompany {
             id: company_id,
             include_hidden,
+            actor,
         } = company;
         sqlx::query_as!(
             CrmContact,
@@ -111,10 +137,12 @@ impl CompaniesRepositoryImpl {
             FROM crm_contacts ct
             WHERE company_id = $1
               AND ($2 OR hidden = FALSE)
+              AND (ct.visibility = 'team' OR ct.user_id = $3)
             ORDER BY LOWER(COALESCE(name, email)) ASC, id DESC
             "#,
             company_id,
             include_hidden,
+            actor.as_deref(),
         )
         .fetch_all(&self.pool)
         .await
@@ -122,18 +150,29 @@ impl CompaniesRepositoryImpl {
     }
 
     /// One page of the Team list; see
-    /// [`crm_core::companies_repo::CompaniesRepository::list_company_contacts_page`].
+    /// [`crm_core::companies_repo::CompaniesRepository::list_company_contacts_page_for_viewer`].
     pub(super) async fn query_company_contacts_page(
         &self,
         team_id: &Uuid,
         company_id: &Uuid,
         include_hidden: bool,
+        actor: Option<&str>,
         query: &CrmCompanyContactsQuery,
     ) -> Result<CrmCompanyContactsPage, CrmError> {
         let (after_name, after_id) = match &query.cursor {
             Some(cursor) => (cursor.sort_name.as_deref(), Some(cursor.id)),
             None => (None, None),
         };
+
+        let mut tx = self
+            .pool
+            .begin()
+            .await
+            .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+        sqlx::query!("SET LOCAL statement_timeout = '15s'")
+            .execute(&mut *tx)
+            .await
+            .map_err(|e| CrmError::StorageLayerError(e.into()))?;
 
         // One row more than the page holds tells whether another page follows.
         let rows = sqlx::query_file!(
@@ -146,10 +185,14 @@ impl CompaniesRepositoryImpl {
             after_name,
             after_id,
             query.limit + 1,
+            actor,
         )
-        .fetch_all(&self.pool)
+        .fetch_all(&mut *tx)
         .await
         .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+        tx.commit()
+            .await
+            .map_err(|e| CrmError::StorageLayerError(e.into()))?;
 
         // No row: the company is not visible to this caller.
         if rows.is_empty() {

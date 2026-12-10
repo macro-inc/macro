@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT hidden, (visibility = 'private') AS \"is_private!\"\n               FROM (\n                   SELECT team_id, hidden, visibility, user_id\n                   FROM crm_companies WHERE id = $1 OFFSET 0\n               ) scoped\n               WHERE team_id = $2 AND (visibility = 'team' OR user_id = $3)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "hidden",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 1,
+        "name": "is_private!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      null
+    ]
+  },
+  "hash": "6190358014763c8e657ff46d30ee0faba78b63b4e42ee56d15836af24d433b69"
+}

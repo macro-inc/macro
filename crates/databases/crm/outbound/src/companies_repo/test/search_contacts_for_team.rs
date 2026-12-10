@@ -42,7 +42,7 @@ async fn search_contacts_matches_email_or_name_most_recent_first(
 
     let repo = CompaniesRepositoryImpl::new(pool);
     let by_name: Vec<Uuid> = repo
-        .search_contacts_for_team(&team_id, "HOPPER", 20, false)
+        .search_contacts_for_team_for_viewer(&team_id, "HOPPER", 20, false, None)
         .await?
         .into_iter()
         .map(|contact| contact.id)
@@ -50,7 +50,7 @@ async fn search_contacts_matches_email_or_name_most_recent_first(
     assert_eq!(by_name, vec![grace]);
 
     let by_email: Vec<Uuid> = repo
-        .search_contacts_for_team(&team_id, "a@acme", 20, false)
+        .search_contacts_for_team_for_viewer(&team_id, "a@acme", 20, false, None)
         .await?
         .into_iter()
         .map(|contact| contact.id)
@@ -58,7 +58,7 @@ async fn search_contacts_matches_email_or_name_most_recent_first(
     assert_eq!(by_email, vec![ada]);
 
     let recent: Vec<Uuid> = repo
-        .search_contacts_for_team(&team_id, "", 2, false)
+        .search_contacts_for_team_for_viewer(&team_id, "", 2, false, None)
         .await?
         .into_iter()
         .map(|contact| contact.id)
@@ -78,7 +78,7 @@ async fn search_contacts_treats_like_wildcards_literally(pool: PgPool) -> anyhow
 
     let repo = CompaniesRepositoryImpl::new(pool);
     assert!(
-        repo.search_contacts_for_team(&team_id, "%", 20, false)
+        repo.search_contacts_for_team_for_viewer(&team_id, "%", 20, false, None)
             .await?
             .is_empty()
     );
@@ -114,7 +114,7 @@ async fn search_contacts_is_team_scoped_and_hides_hidden_rows_from_members(
 
     let repo = CompaniesRepositoryImpl::new(pool);
     let member: Vec<Uuid> = repo
-        .search_contacts_for_team(&team_a, "", 20, false)
+        .search_contacts_for_team_for_viewer(&team_a, "", 20, false, None)
         .await?
         .into_iter()
         .map(|contact| contact.id)
@@ -122,7 +122,7 @@ async fn search_contacts_is_team_scoped_and_hides_hidden_rows_from_members(
     assert_eq!(member, vec![visible]);
 
     let mut admin: Vec<Uuid> = repo
-        .search_contacts_for_team(&team_a, "", 20, true)
+        .search_contacts_for_team_for_viewer(&team_a, "", 20, true, None)
         .await?
         .into_iter()
         .map(|contact| contact.id)
@@ -133,9 +133,75 @@ async fn search_contacts_is_team_scoped_and_hides_hidden_rows_from_members(
     assert_eq!(admin, expected);
 
     assert!(
-        repo.search_contacts_for_team(&team_b, "", 20, true)
+        repo.search_contacts_for_team_for_viewer(&team_b, "", 20, true, None)
             .await?
             .is_empty()
     );
+    Ok(())
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn search_contacts_hides_other_members_private_contacts_and_private_parents_even_from_admins(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    let team = Uuid::now_v7();
+    let owner = "macro|search-owner@example.com";
+    let admin = "macro|search-admin@example.com";
+    seed_team(&pool, team, owner).await?;
+    let admin_uid = Uuid::now_v7();
+    sqlx::query("INSERT INTO macro_user (id, username, email, stripe_customer_id) VALUES ($1, $2, 'search-admin@example.com', $3)")
+        .bind(admin_uid)
+        .bind(admin)
+        .bind(format!("cus_{admin_uid}"))
+        .execute(&pool)
+        .await?;
+    sqlx::query(r#"INSERT INTO "User" (id, email, macro_user_id) VALUES ($1, 'search-admin@example.com', $2)"#)
+        .bind(admin)
+        .bind(admin_uid)
+        .execute(&pool)
+        .await?;
+
+    let link = insert_email_link(&pool, owner, "search-owner@example.com").await?;
+    let team_co = insert_company(&pool, team, true, &["team-search.example.com"]).await?;
+    let priv_co = insert_company(&pool, team, true, &["priv-search.example.com"]).await?;
+    sqlx::query("UPDATE crm_companies SET visibility = 'private', user_id = $2 WHERE id = $1")
+        .bind(priv_co)
+        .bind(owner)
+        .execute(&pool)
+        .await?;
+
+    let shared =
+        insert_contact_with_source(&pool, team_co, "ada@team-search.example.com", link).await?;
+    let priv_child =
+        insert_contact_with_source(&pool, team_co, "secret@team-search.example.com", link).await?;
+    sqlx::query("UPDATE crm_contacts SET visibility = 'private', user_id = $2 WHERE id = $1")
+        .bind(priv_child)
+        .bind(owner)
+        .execute(&pool)
+        .await?;
+    let inherited =
+        insert_contact_with_source(&pool, priv_co, "grace@priv-search.example.com", link).await?;
+
+    let repo = CompaniesRepositoryImpl::new(pool);
+    let mut owner_hits: Vec<Uuid> = repo
+        .search_contacts_for_team_for_viewer(&team, "", 20, true, Some(owner))
+        .await?
+        .into_iter()
+        .map(|c| c.id)
+        .collect();
+    owner_hits.sort();
+    let mut owner_want = vec![shared, priv_child, inherited];
+    owner_want.sort();
+    assert_eq!(owner_hits, owner_want);
+
+    for viewer in [Some(admin), None] {
+        let hits: Vec<Uuid> = repo
+            .search_contacts_for_team_for_viewer(&team, "", 20, true, viewer)
+            .await?
+            .into_iter()
+            .map(|c| c.id)
+            .collect();
+        assert_eq!(hits, vec![shared], "viewer={viewer:?}");
+    }
     Ok(())
 }

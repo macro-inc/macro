@@ -232,7 +232,7 @@ async fn precheck_is_available_when_legacy_settings_missing(pool: PgPool) -> any
 
     let repo = CompaniesRepositoryImpl::new(pool);
     let result = repo
-        .crm_scope_precheck(&team, &["acme.example.com".to_string()], &[])
+        .crm_scope_precheck_for_viewer(&team, &["acme.example.com".to_string()], &[], None)
         .await?;
     assert!(result.crm_enabled);
     assert_eq!(result.domains.len(), 1);
@@ -250,10 +250,11 @@ async fn precheck_resolves_domain_with_company_state(pool: PgPool) -> anyhow::Re
 
     let repo = CompaniesRepositoryImpl::new(pool);
     let result = repo
-        .crm_scope_precheck(
+        .crm_scope_precheck_for_viewer(
             &team,
             &["acme.example.com".to_string(), "missing.com".to_string()],
             &[],
+            None,
         )
         .await?;
     assert!(result.crm_enabled);
@@ -293,7 +294,7 @@ async fn precheck_reports_hidden_and_email_sync_disabled_companies(
 
     let repo = CompaniesRepositoryImpl::new(pool);
     let result = repo
-        .crm_scope_precheck(&team, &["hidden.com".to_string()], &[])
+        .crm_scope_precheck_for_viewer(&team, &["hidden.com".to_string()], &[], None)
         .await?;
     let d = &result.domains[0];
     assert!(d.exists);
@@ -314,13 +315,14 @@ async fn precheck_address_resolves_contact_within_team(pool: PgPool) -> anyhow::
 
     let repo = CompaniesRepositoryImpl::new(pool);
     let result = repo
-        .crm_scope_precheck(
+        .crm_scope_precheck_for_viewer(
             &team,
             &[],
             &[
                 "alice@acme.example.com".to_string(),
                 "bob@acme.example.com".to_string(),
             ],
+            None,
         )
         .await?;
 
@@ -360,7 +362,7 @@ async fn precheck_address_does_not_leak_other_team_contacts(pool: PgPool) -> any
     // report as non-existent, not leak team_a's contact state.
     let repo = CompaniesRepositoryImpl::new(pool);
     let result = repo
-        .crm_scope_precheck(&team_b, &[], &["alice@acme.example.com".to_string()])
+        .crm_scope_precheck_for_viewer(&team_b, &[], &["alice@acme.example.com".to_string()], None)
         .await?;
     assert!(!result.addresses[0].exists);
     Ok(())
@@ -968,7 +970,8 @@ async fn email_sync_disable_then_re_enable_requires_eligible_backfill(
     assert_eq!(count_contacts(&pool, company_id).await?, 1);
 
     // Phase 2: admin disables sync. Existing data stays put.
-    repo.set_email_sync(&team_id, &company_id, false).await?;
+    repo.set_email_sync_for_viewer(&team_id, &company_id, false, None)
+        .await?;
     assert_eq!(count_contacts(&pool, company_id).await?, 1);
     assert_eq!(count_sources_for_company(&pool, company_id).await?, 1);
 
@@ -992,7 +995,8 @@ async fn email_sync_disable_then_re_enable_requires_eligible_backfill(
     assert_eq!(fetch_email_sync(&pool, company_id).await?, Some(false));
 
     // Phase 4: unblocking schedules backfill without fabricating contact rows.
-    repo.set_email_sync(&team_id, &company_id, true).await?;
+    repo.set_email_sync_for_viewer(&team_id, &company_id, true, None)
+        .await?;
     assert_eq!(fetch_email_sync(&pool, company_id).await?, Some(true));
     assert_eq!(count_contacts(&pool, company_id).await?, 1);
     assert_eq!(count_sources_for_company(&pool, company_id).await?, 1);
@@ -1111,7 +1115,8 @@ async fn populate_contact_upsert_does_not_overwrite_individual_hide(
 
     // Admin hides alice individually.
     let repo = CompaniesRepositoryImpl::new(pool.clone());
-    repo.set_contact_hidden(&team_id, &alice, true).await?;
+    repo.set_contact_hidden_for_viewer(&team_id, &alice, true, None)
+        .await?;
     assert_eq!(fetch_contact_hidden(&pool, alice).await?, Some(true));
 
     // A later populate (new email from alice) must NOT un-hide her.

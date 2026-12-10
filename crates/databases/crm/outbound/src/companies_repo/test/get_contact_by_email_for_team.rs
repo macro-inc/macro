@@ -41,7 +41,8 @@ async fn email_lookup_requires_an_unambiguous_visible_contact(pool: PgPool) -> a
         Err(CrmError::InvalidRequest(message)) if message.contains("Select a contact by ID")
     ));
 
-    repo.set_contact_hidden(&team_id, &second.id, true).await?;
+    repo.set_contact_hidden_for_viewer(&team_id, &second.id, true, None)
+        .await?;
     assert_eq!(
         repo.get_contact_by_email_for_team(&team_id, "jane@example.com", false, None)
             .await?
@@ -54,8 +55,9 @@ async fn email_lookup_requires_an_unambiguous_visible_contact(pool: PgPool) -> a
             .await,
         Err(CrmError::InvalidRequest(_))
     ));
-    repo.set_contact_hidden(&team_id, &second.id, false).await?;
-    repo.set_company_hidden(&team_id, &second_company, true)
+    repo.set_contact_hidden_for_viewer(&team_id, &second.id, false, None)
+        .await?;
+    repo.set_company_hidden_for_viewer(&team_id, &second_company, true, None)
         .await?;
     assert_eq!(
         repo.get_contact_by_email_for_team(&team_id, "jane@example.com", false, None)

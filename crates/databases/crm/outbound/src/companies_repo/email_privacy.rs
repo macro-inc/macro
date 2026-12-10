@@ -639,12 +639,34 @@ impl EmailPrivacyRepository for CompaniesRepositoryImpl {
         // team's whole domain list for each of them.
         let team_domains = sqlx::query_scalar!(
             r#"WITH sync_off AS MATERIALIZED (
-                   SELECT id FROM crm_companies WHERE team_id = $1 AND NOT email_sync
+                   SELECT id FROM crm_companies
+                   WHERE team_id = $1 AND NOT email_sync
+                     AND (visibility = 'team' OR user_id = $2)
                )
-               SELECT domain AS "domain!" FROM crm_blocked_domains WHERE team_id = $1
+               SELECT b.domain AS "domain!" FROM crm_blocked_domains b
+               WHERE b.team_id = $1
+                 AND (
+                     b.archive_company_id IS NULL
+                     OR EXISTS (
+                         SELECT 1
+                         FROM (
+                             SELECT id, team_id, visibility, user_id
+                             FROM crm_companies
+                             WHERE id = b.archive_company_id
+                             OFFSET 0
+                         ) c
+                         WHERE c.team_id = $1
+                           AND (c.visibility = 'team' OR c.user_id = $2)
+                     )
+                 )
                UNION SELECT lower(d.domain) FROM sync_off JOIN crm_domains d ON d.company_id = sync_off.id
-               ORDER BY 1"#, team
-        ).fetch_all(&mut *tx).await.map_err(|e| CrmError::StorageLayerError(e.into()))?;
+               ORDER BY 1"#,
+            team,
+            user,
+        )
+        .fetch_all(&mut *tx)
+        .await
+        .map_err(|e| CrmError::StorageLayerError(e.into()))?;
         // Legacy archives retain their exclusions until restored. New
         // archives preserve email and do not own list entries.
         // Keep `NOT email_sync` and
@@ -653,8 +675,10 @@ impl EmailPrivacyRepository for CompaniesRepositoryImpl {
         let archived_team_domains = sqlx::query!(
             r#"SELECT lower(d.domain) AS "domain!", c.id AS company_id FROM crm_companies c
                JOIN crm_domains d ON d.company_id = c.id
-               WHERE c.team_id = $1 AND c.hidden AND NOT c.archive_preserves_email"#,
-            team
+               WHERE c.team_id = $1 AND c.hidden AND NOT c.archive_preserves_email
+                 AND (c.visibility = 'team' OR c.user_id = $2)"#,
+            team,
+            user,
         )
         .fetch_all(&mut *tx)
         .await
@@ -871,12 +895,13 @@ impl EmailPrivacyRepository for CompaniesRepositoryImpl {
                         let hidden = sqlx::query_scalar!(
                             r#"SELECT EXISTS (
                                SELECT 1 FROM (
-                                   SELECT team_id, hidden, archive_preserves_email FROM crm_companies
+                                   SELECT team_id, hidden, archive_preserves_email, visibility, user_id FROM crm_companies
                                    WHERE id = (SELECT company_id FROM crm_domains
                                                WHERE team_id = $1 AND lower(domain) = $2)
                                    OFFSET 0
                                ) c WHERE c.team_id = $1 AND c.hidden AND NOT c.archive_preserves_email
-                           ) AS "hidden!""#, team, domain
+                                 AND (c.visibility = 'team' OR c.user_id = $3)
+                           ) AS "hidden!""#, team, domain, user
                         ).fetch_one(&mut *tx).await.map_err(|e| CrmError::StorageLayerError(e.into()))?;
                         if hidden {
                             return Err(CrmError::CompanyHidden);
@@ -886,36 +911,54 @@ impl EmailPrivacyRepository for CompaniesRepositoryImpl {
                         sqlx::query!(
                             r#"INSERT INTO crm_blocked_domains (team_id, domain)
                                SELECT $1, lower(d.domain) FROM crm_domains d JOIN crm_companies c ON c.id = d.company_id
-                               WHERE c.team_id = $1 AND NOT c.email_sync AND lower(d.domain) <> $2
+                               WHERE c.team_id = $1 AND NOT c.email_sync AND c.visibility = 'team' AND lower(d.domain) <> $2
                                  AND EXISTS (SELECT 1 FROM crm_domains target WHERE target.company_id = c.id AND lower(target.domain) = $2)
                                ON CONFLICT DO NOTHING"#, team, domain
                         ).execute(&mut *tx).await.map_err(|e| CrmError::StorageLayerError(e.into()))?;
-                        sqlx::query!(
+                        let updated = sqlx::query!(
                             r#"UPDATE crm_companies c SET email_sync = TRUE
                                WHERE c.id = (SELECT target.id FROM (
-                                   SELECT id, team_id, hidden, archive_preserves_email FROM crm_companies
+                                   SELECT id, team_id, hidden, archive_preserves_email, visibility, user_id FROM crm_companies
                                    WHERE id = (SELECT company_id FROM crm_domains
                                                WHERE team_id = $1 AND lower(domain) = $2)
                                    OFFSET 0
                                ) target WHERE target.team_id = $1
-                                 AND (NOT target.hidden OR target.archive_preserves_email))"#, team, domain
+                                 AND (target.visibility = 'team' OR target.user_id = $3)
+                                 AND (NOT target.hidden OR target.archive_preserves_email))"#, team, domain, user
                         ).execute(&mut *tx).await.map_err(|e| CrmError::StorageLayerError(e.into()))?;
-                        sqlx::query!(
-                            "DELETE FROM crm_blocked_domains WHERE team_id = $1 AND domain = $2",
+                        let deleted = sqlx::query!(
+                            r#"DELETE FROM crm_blocked_domains b
+                               WHERE b.team_id = $1 AND b.domain = $2
+                                 AND (
+                                     b.archive_company_id IS NULL
+                                     OR EXISTS (
+                                         SELECT 1
+                                         FROM (
+                                             SELECT id, team_id, visibility, user_id
+                                             FROM crm_companies
+                                             WHERE id = b.archive_company_id
+                                             OFFSET 0
+                                         ) c
+                                         WHERE c.team_id = $1
+                                           AND (c.visibility = 'team' OR c.user_id = $3)
+                                     )
+                                 )"#,
                             team,
-                            domain
+                            domain,
+                            user,
                         )
                         .execute(&mut *tx)
                         .await
                         .map_err(|e| CrmError::StorageLayerError(e.into()))?;
-                        backfill_team = true;
+                        backfill_team = updated.rows_affected() > 0 || deleted.rows_affected() > 0;
+                        backfill_user = backfill_team;
                     }
                     EmailBlockScope::Personal => {
                         sqlx::query!("DELETE FROM crm_personal_email_blocklist WHERE team_id = $1 AND user_id = $2 AND domain = $3", team, user, domain)
                             .execute(&mut *tx).await.map_err(|e| CrmError::StorageLayerError(e.into()))?;
+                        backfill_user = true;
                     }
                 }
-                backfill_user = true;
             }
         }
         Self::invalidate_email_previews(&mut tx, team).await?;

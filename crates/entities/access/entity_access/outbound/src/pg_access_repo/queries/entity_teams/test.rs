@@ -348,6 +348,43 @@ async fn private_crm_records_reach_only_their_owner(pool: PgPool) {
             .unwrap(),
         Some(CRM_TEAM)
     );
+    assert_eq!(
+        crm_team(&pool, &contact_of_private_company, EntityType::CrmContact)
+            .await
+            .unwrap(),
+        Some(CRM_TEAM)
+    );
+    assert_eq!(
+        crm_team(&pool, &private_contact, EntityType::CrmContact)
+            .await
+            .unwrap(),
+        Some(CRM_TEAM)
+    );
+
+    let mismatched_private_child = Uuid::now_v7();
+    sqlx::query!(
+        "INSERT INTO crm_contacts (id, company_id, team_id, email, visibility, user_id, first_interaction, last_interaction)
+        VALUES ($1, $2, $3, 'mismatched@example.com', 'private', $4, now(), now())",
+        mismatched_private_child,
+        private_company,
+        CRM_TEAM,
+        admin,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert!(
+        viewers(mismatched_private_child, EntityType::CrmContact)
+            .await
+            .is_empty(),
+        "a private contact under another member's private company is visible to neither member"
+    );
+    assert_eq!(
+        crm_team(&pool, &mismatched_private_child, EntityType::CrmContact)
+            .await
+            .unwrap(),
+        None
+    );
 
     sqlx::query!(
         "UPDATE team_user SET crm_access = false WHERE user_id = $1",

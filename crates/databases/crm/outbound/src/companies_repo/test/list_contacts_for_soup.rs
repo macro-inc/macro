@@ -323,3 +323,170 @@ async fn name_sort_orders_contacts_by_the_name_the_list_shows(pool: PgPool) -> a
     }
     Ok(())
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn private_contacts_and_private_parents_are_owner_only_and_do_not_shadow_team_duplicates(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    let team = Uuid::now_v7();
+    let owner = "macro|contact-soup-owner@example.com";
+    let other = "macro|contact-soup-other@example.com";
+    let admin = "macro|contact-soup-admin@example.com";
+    super::helpers::seed_team(&pool, team, owner).await?;
+    sqlx::query("INSERT INTO team_user (team_id, user_id, team_role, crm_access) VALUES ($1, $2, 'member', TRUE)")
+        .bind(team)
+        .bind(owner)
+        .execute(&pool)
+        .await?;
+    for (member, email, role) in [
+        (other, "contact-soup-other@example.com", "member"),
+        (admin, "contact-soup-admin@example.com", "owner"),
+    ] {
+        let uid = Uuid::now_v7();
+        sqlx::query("INSERT INTO macro_user (id, username, email, stripe_customer_id) VALUES ($1, $2, $3, $4)")
+            .bind(uid)
+            .bind(member)
+            .bind(email)
+            .bind(format!("cus_{uid}"))
+            .execute(&pool)
+            .await?;
+        sqlx::query(r#"INSERT INTO "User" (id, email, macro_user_id) VALUES ($1, $2, $3)"#)
+            .bind(member)
+            .bind(email)
+            .bind(uid)
+            .execute(&pool)
+            .await?;
+        sqlx::query("INSERT INTO team_user (team_id, user_id, team_role, crm_access) VALUES ($1, $2, $3::team_role, TRUE)")
+            .bind(team)
+            .bind(member)
+            .bind(role)
+            .execute(&pool)
+            .await?;
+    }
+
+    let team_co = super::helpers::insert_company(&pool, team, true, &["team.example.com"]).await?;
+    let owner_priv_co =
+        super::helpers::insert_company(&pool, team, true, &["owner-priv.example.com"]).await?;
+    sqlx::query("UPDATE crm_companies SET visibility = 'private', user_id = $2 WHERE id = $1")
+        .bind(owner_priv_co)
+        .bind(owner)
+        .execute(&pool)
+        .await?;
+    let other_priv_co =
+        super::helpers::insert_company(&pool, team, true, &["other-priv.example.com"]).await?;
+    sqlx::query("UPDATE crm_companies SET visibility = 'private', user_id = $2 WHERE id = $1")
+        .bind(other_priv_co)
+        .bind(other)
+        .execute(&pool)
+        .await?;
+
+    let insert_contact = |company_id: Option<Uuid>,
+                          email: &'static str,
+                          visibility: &'static str,
+                          user_id: Option<&'static str>,
+                          day: i64| {
+        let pool = pool.clone();
+        async move {
+            let id = Uuid::now_v7();
+            let at = chrono::DateTime::<chrono::Utc>::from_timestamp(day * 86_400, 0).unwrap();
+            sqlx::query(
+                "INSERT INTO crm_contacts (id, team_id, company_id, email, name, visibility, user_id, first_interaction, last_interaction)
+                 VALUES ($1, $2, $3, $4, $4, $5, $6, $7, $7)",
+            )
+            .bind(id)
+            .bind(team)
+            .bind(company_id)
+            .bind(email)
+            .bind(visibility)
+            .bind(user_id)
+            .bind(at)
+            .execute(&pool)
+            .await?;
+            Ok::<_, sqlx::Error>(id)
+        }
+    };
+
+    let team_dup_older = insert_contact(Some(team_co), "dup@example.com", "team", None, 1).await?;
+    let other_priv_dup_newer = insert_contact(
+        Some(other_priv_co),
+        "dup@example.com",
+        "private",
+        Some(other),
+        5,
+    )
+    .await?;
+    let owner_priv =
+        insert_contact(None, "owner-only@example.com", "private", Some(owner), 3).await?;
+    let owner_inherited = insert_contact(
+        Some(owner_priv_co),
+        "child@owner-priv.example.com",
+        "team",
+        None,
+        4,
+    )
+    .await?;
+    let other_inherited = insert_contact(
+        Some(other_priv_co),
+        "child@other-priv.example.com",
+        "team",
+        None,
+        2,
+    )
+    .await?;
+
+    let repo = CompaniesRepositoryImpl::new(pool);
+    let browse = request(Expr::val(Contact::Include));
+
+    // Owner sees their own private/inherited contacts AND the older Team duplicate
+    // (never shadowed by another member's newer private contact at dup@example.com).
+    let mut owner_ids = ids(&repo
+        .list_contacts_for_soup(CrmContactListScope::Viewer(owner), owner, &browse)
+        .await?);
+    owner_ids.sort();
+    let mut owner_want = vec![team_dup_older, owner_priv, owner_inherited];
+    owner_want.sort();
+    assert_eq!(owner_ids, owner_want);
+
+    // Other member's newer private duplicate wins dedup for them, without seeing owner's.
+    let mut other_ids = ids(&repo
+        .list_contacts_for_soup(CrmContactListScope::Viewer(other), other, &browse)
+        .await?);
+    other_ids.sort();
+    let mut other_want = vec![other_priv_dup_newer, other_inherited];
+    other_want.sort();
+    assert_eq!(other_ids, other_want);
+
+    // Admin and Team-scoped bot see only Team-visible contacts, even on explicit-ID hydration.
+    let all_explicit = Expr::or(
+        Expr::or(
+            Expr::val(Contact::Id(team_dup_older)),
+            Expr::val(Contact::Id(other_priv_dup_newer)),
+        ),
+        Expr::or(
+            Expr::val(Contact::Id(owner_priv)),
+            Expr::or(
+                Expr::val(Contact::Id(owner_inherited)),
+                Expr::val(Contact::Id(other_inherited)),
+            ),
+        ),
+    );
+    for scope in [
+        CrmContactListScope::Viewer(admin),
+        CrmContactListScope::Team {
+            team_id: team,
+            include_hidden: true,
+        },
+    ] {
+        assert_eq!(
+            ids(&repo.list_contacts_for_soup(scope, admin, &browse).await?),
+            vec![team_dup_older]
+        );
+        assert_eq!(
+            ids(&repo
+                .list_contacts_for_soup(scope, admin, &request(all_explicit.clone()))
+                .await?),
+            vec![team_dup_older]
+        );
+    }
+    Ok(())
+}

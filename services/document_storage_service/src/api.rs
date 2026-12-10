@@ -134,6 +134,9 @@ fn with_service_layers(
                     .expose_headers([
                         axum::http::header::RETRY_AFTER,
                         axum::http::HeaderName::from_static(middleware::crm_access::HEADER),
+                        axum::http::HeaderName::from_static(
+                            middleware::crm_access::REVISION_HEADER,
+                        ),
                     ]),
                 )
                 .layer(CompressionLayer::new().gzip(true)),

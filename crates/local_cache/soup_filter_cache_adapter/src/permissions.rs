@@ -95,31 +95,51 @@ pub async fn resume_crm_retirement<S: Storage>(
         return Ok(None);
     };
     let current = engine.current_authority(&pending.identity).await?;
-    transition_crm_authority(engine, &pending.identity, current.generation, policy)
-        .await
-        .map(Some)
+    transition_crm_authority_with_revision(
+        engine,
+        &pending.identity,
+        current.generation,
+        policy,
+        pending.visibility_revision,
+    )
+    .await
+    .map(Some)
 }
 
 /// Apply one fresh proof against the generation captured before its request.
-#[tracing::instrument(
-    name = "crm.access.owner.transition",
-    skip_all,
-    fields(
-        crm.access.denied = policy.ends_with(":denied"),
-        crm.access.cleared = tracing::field::Empty,
-        crm.access.changed = tracing::field::Empty,
-    ),
-    err
-)]
 pub async fn transition_crm_authority<S: Storage>(
     engine: &mut Engine<S>,
     identity: &str,
     expected: Uuid,
     policy: String,
 ) -> Result<AuthorityTransition, EngineError<S::Error>> {
-    // Account changes already reset the engine transactionally. Denial or loss
-    // of the prior team scope clears copied content the same way; initial
-    // non-denied proofs and same-team regrants preserve it.
+    transition_crm_authority_with_revision(engine, identity, expected, policy, None).await
+}
+
+/// Apply one fresh proof (with optional monotonic team visibility revision)
+/// against the generation captured before its request.
+#[tracing::instrument(
+    name = "crm.access.owner.transition",
+    skip_all,
+    fields(
+        crm.access.denied = policy.ends_with(":denied"),
+        crm.access.visibility_revision = ?visibility_revision,
+        crm.access.cleared = tracing::field::Empty,
+        crm.access.changed = tracing::field::Empty,
+    ),
+    err
+)]
+pub async fn transition_crm_authority_with_revision<S: Storage>(
+    engine: &mut Engine<S>,
+    identity: &str,
+    expected: Uuid,
+    policy: String,
+    visibility_revision: Option<u64>,
+) -> Result<AuthorityTransition, EngineError<S::Error>> {
+    // Account changes already reset the engine transactionally. Denial, loss of
+    // the prior team scope, or a monotonic same-team visibility-loss advance
+    // clears copied content the same way; initial non-denied proofs, zero
+    // baselines on legacy snapshots, and same-team regrants preserve it.
     let previous = engine.current_authority(identity).await?;
     let previous_team = previous
         .policy
@@ -127,12 +147,49 @@ pub async fn transition_crm_authority<S: Storage>(
         .and_then(|value| value.split_once(':'))
         .map(|(team, _)| team);
     let next_team = policy.split_once(':').map(|(team, _)| team);
-    let clear =
-        policy.ends_with(":denied") || previous_team.is_some_and(|team| Some(team) != next_team);
+    let same_team_allowed = previous_team.is_some()
+        && previous_team == next_team
+        && previous
+            .policy
+            .as_deref()
+            .is_some_and(|value| value.ends_with(":allowed"))
+        && policy.ends_with(":allowed");
+    if same_team_allowed
+        && let (Some(prev_rev), Some(next_rev)) =
+            (previous.visibility_revision, visibility_revision)
+        && next_rev < prev_rev
+    {
+        return Err(EngineError::StaleAuthority);
+    }
+    let effective_revision = if policy.ends_with(":allowed") {
+        visibility_revision.or(if same_team_allowed {
+            previous.visibility_revision
+        } else {
+            None
+        })
+    } else {
+        None
+    };
+    let visibility_lost = same_team_allowed
+        && match (previous.visibility_revision, effective_revision) {
+            (Some(prev_rev), Some(next_rev)) => next_rev > prev_rev,
+            (None, Some(next_rev)) => previous.ready && next_rev > 0,
+            _ => false,
+        };
+    let clear = policy.ends_with(":denied")
+        || previous_team.is_some_and(|team| Some(team) != next_team)
+        || visibility_lost;
     // Only a clear advances the revision; a legacy closed marker forces one.
     let revision = engine.current_revision();
     let result = engine
-        .transition_authority(identity, expected, policy, clear, preserve_legacy_draft)
+        .transition_authority_with_revision(
+            identity,
+            expected,
+            policy,
+            effective_revision,
+            clear,
+            preserve_legacy_draft,
+        )
         .await?;
     let span = tracing::Span::current();
     span.record("crm.access.cleared", result.revision != revision);

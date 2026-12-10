@@ -185,7 +185,9 @@ impl CompaniesRepositoryImpl {
         // The lock order of a contact edit: privacy, every domain involved,
         // the team, the company row, then the contact row.
         Self::lock_email_privacy(&mut tx, *team_id, true).await?;
-        let Some(before) = Self::read_contact(&mut *tx, team_id, contact_id, true).await? else {
+        let Some(before) =
+            Self::read_contact(&mut *tx, team_id, contact_id, true, true, None).await?
+        else {
             return Ok(ContactFiling::NotUnfiled);
         };
         let (Some(primary), None) = (before.email.clone(), before.company_id) else {
@@ -244,7 +246,17 @@ impl CompaniesRepositoryImpl {
             };
 
         let manual = sqlx::query_scalar!(
-            "SELECT manually_created FROM crm_contacts WHERE id = $1 AND team_id = $2 FOR UPDATE",
+            r#"
+            SELECT ct.manually_created
+            FROM (
+                SELECT manually_created, team_id, visibility
+                FROM crm_contacts
+                WHERE id = $1
+                OFFSET 0
+                FOR UPDATE
+            ) ct
+            WHERE ct.team_id = $2 AND ct.visibility = 'team'
+            "#,
             contact_id,
             team_id,
         )
@@ -255,7 +267,9 @@ impl CompaniesRepositoryImpl {
         if manual != Some(true) {
             return Ok(ContactFiling::NotUnfiled);
         }
-        let Some(current) = Self::read_contact(&mut *tx, team_id, contact_id, true).await? else {
+        let Some(current) =
+            Self::read_contact(&mut *tx, team_id, contact_id, true, true, None).await?
+        else {
             return Ok(ContactFiling::NotUnfiled);
         };
         // Archived since the first read: returning drops the transaction, so

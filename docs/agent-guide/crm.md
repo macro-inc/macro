@@ -209,8 +209,14 @@ record, including to admins and team owners. CSV imports resolve requested
 domains in batched ownership-filtered lookups; contact imports match existing
 visible contacts by email first, and new company or contact creations that hit
 invalid, private-domain, private-address, or contended conflicts are skipped
-per row without stopping unrelated rows. Private authoring remains unavailable
-during the staged rollout.
+per row without stopping unrelated rows. Company and people lists, single-company
+contact rosters, search, associations, call linking, pipeline entry checks, admin
+company and contact merges, email-privacy and blocked-domain lists, personal and
+team event/webhook audiences, team activity and attention feeds, newly added CRM
+entity-reference properties, GraphQL `soupUpdates` hydrations, and persisted
+local-cache `visibility_revision` retirement enforce private company, private
+contact, and private-parent ownership with no admin or team-owner bypass.
+Private authoring remains unavailable during the staged rollout.
 
 Verify company domain validation by creating a company with an allowed business
 domain, then adding a contact whose email matches it. Personal email provider
@@ -1402,20 +1408,26 @@ while the check is pending or has failed, with **Try again** after a failure;
 only a proven denial removes them. Network failures back off
 once before a second attempt with a shorter timeout; stale generations retry
 once, while terminal proof errors do not retry automatically.
-`GET /crm/member-access` reports current access even
+`GET /crm/member-access` reports current access (and, when allowed, the team's
+monotonic `visibility_revision`; `null` when denied or teamless) even
 when record routes return access denied. Clients holding CRM caches may request
-the storage retirement hint with `x-macro-crm-access-signal: 1`; its three-second
+the storage retirement hint with `x-macro-crm-access-signal: 1` (receiving
+`x-macro-crm-access` and, when allowed, `x-macro-crm-visibility-revision`); its three-second
 server memoization never applies to record checks or this fresh endpoint. The
 next opted-in request after expiry can signal the change, but the server may omit
 the hint when its lookup times out or admission is limited. Idle/offline clients
 have no fixed retirement deadline. The client sends that opt-in for storage requests
-except the fresh authority endpoint. Changed hints, CRM access-denied responses,
+except the fresh authority endpoint. Changed access hints, strictly higher
+`x-macro-crm-visibility-revision` hints, CRM access-denied responses,
 boot, focus and reconnect trigger a background proof. Ordinary requests, response
 frames and cached reads never wait for it. A transient failure retains the last
 proven policy, so offline caches remain available until a proven access change.
 Missing hints alone do not change the policy. The first
-allowed or team-less proof preserves existing offline content. On updated engines,
-a proven denial or change away from a known team clears the device's cached
+allowed or team-less proof (and a legacy ready snapshot upgrading at
+`visibility_revision = 0`) preserves existing offline content. On updated engines,
+a proven denial, a change away from a known team, or an advance in an allowed
+team's `visibility_revision` (such as moving a Team person under a private
+company, or a future Team-to-Private transition) clears the device's cached
 content the way an account change does, in one step: records, lists, mail, calendar and Quick Access come
 back from the server under the access the person holds now, so what the clear
 dropped is not available offline until it has been fetched again. The owner's own

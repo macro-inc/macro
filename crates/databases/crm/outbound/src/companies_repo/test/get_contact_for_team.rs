@@ -21,7 +21,7 @@ async fn get_contact_returns_owned_visible_contact(pool: PgPool) -> anyhow::Resu
 
     let repo = CompaniesRepositoryImpl::new(pool);
     let contact = repo
-        .get_contact_for_team(&team_id, &contact_id, false)
+        .get_contact_for_team_for_viewer(&team_id, &contact_id, false, None)
         .await?
         .expect("contact should be returned");
 
@@ -39,7 +39,7 @@ async fn get_contact_returns_none_for_unknown_id(pool: PgPool) -> anyhow::Result
 
     let repo = CompaniesRepositoryImpl::new(pool);
     let result = repo
-        .get_contact_for_team(&team_id, &Uuid::now_v7(), false)
+        .get_contact_for_team_for_viewer(&team_id, &Uuid::now_v7(), false, None)
         .await?;
     assert!(result.is_none());
     Ok(())
@@ -59,7 +59,7 @@ async fn get_contact_does_not_leak_across_teams(pool: PgPool) -> anyhow::Result<
     // Team B fetching team A's contact must get None, not the row.
     let repo = CompaniesRepositoryImpl::new(pool);
     let result = repo
-        .get_contact_for_team(&team_b, &contact_a, false)
+        .get_contact_for_team_for_viewer(&team_b, &contact_a, false, None)
         .await?;
     assert!(result.is_none());
     Ok(())
@@ -81,7 +81,7 @@ async fn get_contact_returns_none_for_hidden_contact(pool: PgPool) -> anyhow::Re
 
     let repo = CompaniesRepositoryImpl::new(pool);
     let result = repo
-        .get_contact_for_team(&team_id, &contact_id, false)
+        .get_contact_for_team_for_viewer(&team_id, &contact_id, false, None)
         .await?;
     assert!(result.is_none());
     Ok(())
@@ -110,7 +110,7 @@ async fn get_contact_returns_none_when_parent_company_is_hidden(
 
     let repo = CompaniesRepositoryImpl::new(pool);
     let result = repo
-        .get_contact_for_team(&team_id, &contact_id, false)
+        .get_contact_for_team_for_viewer(&team_id, &contact_id, false, None)
         .await?;
     assert!(result.is_none());
     Ok(())
@@ -134,14 +134,14 @@ async fn get_contact_admin_sees_hidden_contact(pool: PgPool) -> anyhow::Result<(
 
     // Member: hidden contact → None (404).
     assert!(
-        repo.get_contact_for_team(&team_id, &contact_id, false)
+        repo.get_contact_for_team_for_viewer(&team_id, &contact_id, false, None)
             .await?
             .is_none()
     );
 
     // Admin: contact is reachable; response carries hidden=true.
     let admin = repo
-        .get_contact_for_team(&team_id, &contact_id, true)
+        .get_contact_for_team_for_viewer(&team_id, &contact_id, true, None)
         .await?
         .expect("admin should see hidden contact");
     assert_eq!(admin.id, contact_id);
@@ -167,12 +167,12 @@ async fn get_contact_admin_reaches_contact_under_hidden_company(
 
     let repo = CompaniesRepositoryImpl::new(pool);
     assert!(
-        repo.get_contact_for_team(&team_id, &contact_id, false)
+        repo.get_contact_for_team_for_viewer(&team_id, &contact_id, false, None)
             .await?
             .is_none()
     );
     let admin = repo
-        .get_contact_for_team(&team_id, &contact_id, true)
+        .get_contact_for_team_for_viewer(&team_id, &contact_id, true, None)
         .await?
         .expect("admin should reach a contact under a hidden company");
     assert_eq!(admin.id, contact_id);

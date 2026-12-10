@@ -246,14 +246,18 @@ impl EmailRuleDiscoveryReader for Reader<'_> {
         let rows=sqlx::query!(r#"
             SELECT 'contact'::text AS "kind!", c.id AS "id!",
                 (c.team_id=$1 AND (c.company_id IS NULL OR co.team_id=$1)) IS TRUE AS "in_team!",
-                (c.hidden OR co.hidden) IS TRUE AS "hidden!"
+                (c.hidden OR co.hidden) IS TRUE AS "hidden!",
+                CASE WHEN c.visibility = 'private' THEN c.user_id END AS "private_owner?",
+                CASE WHEN co.visibility = 'private' THEN co.user_id END AS "parent_private_owner?"
             FROM unnest($2::uuid[]) source(id)
-            CROSS JOIN LATERAL (SELECT id,team_id,hidden,company_id FROM crm_contacts WHERE id=source.id OFFSET 0)c
-            LEFT JOIN LATERAL (SELECT team_id,hidden FROM crm_companies WHERE id=c.company_id OFFSET 0)co ON TRUE
+            CROSS JOIN LATERAL (SELECT id,team_id,hidden,company_id,visibility,user_id FROM crm_contacts WHERE id=source.id OFFSET 0)c
+            LEFT JOIN LATERAL (SELECT team_id,hidden,visibility,user_id FROM crm_companies WHERE id=c.company_id OFFSET 0)co ON TRUE
             UNION ALL
-            SELECT 'company', c.id, c.team_id=$1, c.hidden
+            SELECT 'company', c.id, c.team_id=$1, c.hidden,
+                CASE WHEN c.visibility = 'private' THEN c.user_id END,
+                NULL::text
             FROM unnest($3::uuid[]) source(id)
-            CROSS JOIN LATERAL (SELECT id,team_id,hidden FROM crm_companies WHERE id=source.id OFFSET 0)c
+            CROSS JOIN LATERAL (SELECT id,team_id,hidden,visibility,user_id FROM crm_companies WHERE id=source.id OFFSET 0)c
         "#,team,&contacts,&companies).fetch_all(&mut *self.connection).await.map_err(db_error)?;
         Ok(rows
             .into_iter()
@@ -265,6 +269,8 @@ impl EmailRuleDiscoveryReader for Reader<'_> {
                 },
                 in_team: r.in_team,
                 hidden: r.hidden,
+                private_owner: r.private_owner,
+                parent_private_owner: r.parent_private_owner,
             })
             .collect())
     }

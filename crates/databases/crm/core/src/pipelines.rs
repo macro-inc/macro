@@ -1886,11 +1886,25 @@ where
         if records.is_empty() {
             return Ok(Vec::new());
         }
+        // Filter requested record IDs to those `viewer` may actually read so
+        // callers cannot probe whether another member's private company or
+        // contact has rows in a shared pipeline.
+        let visible_records: Vec<Uuid> = self
+            .repo
+            .record_names(record_type, viewer.as_ref(), records)
+            .await
+            .map_err(storage)?
+            .into_iter()
+            .map(|record| record.id)
+            .collect();
+        if visible_records.is_empty() {
+            return Ok(Vec::new());
+        }
         // Starts from the records, so a record in no pipeline costs one read
         // and the viewer's other pipelines are never read.
         let references = self
             .repo
-            .referencing_rows(record_type, records, None)
+            .referencing_rows(record_type, &visible_records, None)
             .await
             .map_err(storage)?;
         let mut holders: Vec<_> = references.iter().map(|r| r.pipeline_id).collect();

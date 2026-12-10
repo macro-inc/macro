@@ -189,7 +189,11 @@ async fn mailbox_domain_guard_covers_privacy_sdk_and_existing_entries(
             )
         );
     }
-    assert!(repo.list_blocked_domains(&team).await?.is_empty());
+    assert!(
+        repo.list_blocked_domains_for_viewer(&team, None)
+            .await?
+            .is_empty()
+    );
     assert!(
         repo.email_privacy(team, GUARD_OWNER)
             .await?
@@ -247,8 +251,10 @@ async fn mailbox_domain_guard_covers_privacy_sdk_and_existing_entries(
     // Company exclusions use the same veto, including the archive operation.
     let company = insert_company(&pool, team, true, &["example.com"]).await?;
     for result in [
-        repo.set_email_sync(&team, &company, false).await,
-        repo.set_company_hidden(&team, &company, true).await,
+        repo.set_email_sync_for_viewer(&team, &company, false, None)
+            .await,
+        repo.set_company_hidden_for_viewer(&team, &company, true, None)
+            .await,
     ] {
         assert!(matches!(
             result,

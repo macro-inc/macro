@@ -39,6 +39,30 @@ impl PgRecordVisibility {
     }
 }
 
+/// Increment `team_crm_settings.visibility_revision` in the caller's
+/// transaction whenever a record loses team visibility (made private or moved
+/// under a private parent), without touching the retired `crm_enabled` column.
+pub async fn advance_team_visibility_revision(
+    conn: &mut sqlx::PgConnection,
+    team_id: Uuid,
+) -> Result<u64, CrmError> {
+    let revision = sqlx::query_scalar!(
+        r#"
+        INSERT INTO team_crm_settings (team_id, visibility_revision)
+        VALUES ($1, 1)
+        ON CONFLICT (team_id) DO UPDATE
+        SET visibility_revision = team_crm_settings.visibility_revision + 1,
+            updated_at = now()
+        RETURNING visibility_revision
+        "#,
+        team_id,
+    )
+    .fetch_one(conn)
+    .await
+    .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+    Ok(u64::try_from(revision).unwrap_or(0))
+}
+
 impl RecordVisibilityRepository for PgRecordVisibility {
     #[tracing::instrument(name = "crm.company_visibility.facts", skip_all, fields(company_id = %company), err)]
     async fn company_visibility(

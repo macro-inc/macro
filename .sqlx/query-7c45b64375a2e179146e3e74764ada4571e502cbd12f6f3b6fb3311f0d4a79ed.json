@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                    SELECT co.id AS \"company_id!\", ct.id AS \"contact_id?\"\n                    FROM (\n                        SELECT id, team_id, hidden, visibility\n                        FROM crm_companies\n                        WHERE id = COALESCE(\n                            (SELECT a.company_id FROM crm_company_aliases a WHERE a.retired_id = $1),\n                            $1\n                        )\n                        OFFSET 0\n                    ) co\n                    LEFT JOIN crm_contacts ct\n                        ON ct.company_id = co.id AND (NOT ct.hidden OR $3) AND ct.visibility = 'team'\n                    WHERE co.team_id = $2\n                      AND (NOT co.hidden OR $3)\n                      AND co.visibility = 'team'\n                    ORDER BY ct.id\n                    ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "company_id!",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "contact_id?",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Bool"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "7c45b64375a2e179146e3e74764ada4571e502cbd12f6f3b6fb3311f0d4a79ed"
+}

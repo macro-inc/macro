@@ -1,6 +1,8 @@
 -- Items whose Companies or Contacts property names a record of the activity
 -- scope. $1 is the permitted team ids checked on the primary (or a verified
--- bot's team); $2 is the item kinds to return. The replica cannot grant access.
+-- bot's team); $2 is the item kinds to return; $3 is the authenticated viewer
+-- (`NULL` for team-scoped bots, which see Team-visible records only). The
+-- replica cannot grant access.
 --
 -- Reads only the scope's visible company and contact ids, from their team
 -- indexes (companies index-only), without domains or addresses. Each id then
@@ -22,29 +24,43 @@ WITH scope AS MATERIALIZED (
     CROSS JOIN LATERAL (
         SELECT co.id, co.team_id
         FROM crm_companies co
-        WHERE co.team_id = ANY(scope.teams) AND NOT co.hidden
+        WHERE co.team_id = ANY(scope.teams)
+          AND NOT co.hidden
+          AND (co.visibility = 'team' OR co.user_id = $3)
         OFFSET 0
     ) co
 ), contacts AS MATERIALIZED (
     -- Fence the contact lookup inside the scope join so stale statistics cannot
-    -- start it from every team's contacts. Apply visibility after the team lookup
-    -- to avoid bitmap-reading all of `crm_contacts_visible_company_id_idx`.
-    SELECT ct.id
-    FROM scope
-    CROSS JOIN LATERAL (
-        SELECT ct.id, ct.team_id, ct.company_id, ct.hidden
-        FROM crm_contacts ct
-        WHERE ct.team_id = ANY(scope.teams)
+    -- start it from every team's contacts, and apply visibility after the team
+    -- lookup to avoid bitmap-reading all of `crm_contacts_visible_company_id_idx`.
+    -- Join `companies` with an `OFFSET 0`-fenced `FULL JOIN`: PostgreSQL has no
+    -- nested-loop full-join operator, so both fresh and stale statistics (and
+    -- cached generic plans) must use an O(N) hash or merge join over the single
+    -- team scan instead of `main`'s O(N^2) correlated `SubPlan` over `companies`
+    -- or per-company `crm_contacts_company_id_id_idx` index probes.
+    SELECT joined.contact_id AS id
+    FROM (
+        SELECT
+            co.id AS matched_company_id,
+            ct.id AS contact_id,
+            ct.company_id AS contact_company_id
+        FROM companies co
+        FULL JOIN (
+            SELECT ct.id, ct.team_id, ct.company_id
+            FROM scope
+            CROSS JOIN LATERAL (
+                SELECT ct.id, ct.team_id, ct.company_id, ct.hidden, ct.visibility, ct.user_id
+                FROM crm_contacts ct
+                WHERE ct.team_id = ANY(scope.teams)
+                OFFSET 0
+            ) ct
+            WHERE NOT ct.hidden
+              AND (ct.visibility = 'team' OR ct.user_id = $3)
+        ) ct ON ct.company_id = co.id AND ct.team_id = co.team_id
         OFFSET 0
-    ) ct
-    WHERE NOT ct.hidden
-      AND (
-          ct.company_id IS NULL
-          OR EXISTS (
-              SELECT 1 FROM companies co
-              WHERE co.id = ct.company_id AND co.team_id = ct.team_id
-          )
-      )
+    ) joined
+    WHERE joined.contact_id IS NOT NULL
+      AND (joined.contact_company_id IS NULL OR joined.matched_company_id IS NOT NULL)
 )
 -- Each probe is a fenced lateral, so the records always drive: when the kind
 -- filter makes the property rows look few, a plain join reads them first and

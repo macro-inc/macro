@@ -14,7 +14,7 @@ async fn summary_of(
     include_hidden: bool,
 ) -> anyhow::Result<Option<CrmCompanySummary>> {
     let detail = repo
-        .get_contact_detail_for_team(&team_id, &contact_id, include_hidden)
+        .get_contact_detail_for_team_for_viewer(&team_id, &contact_id, include_hidden, None)
         .await?
         .expect("contact should be returned");
     Ok(detail.company)
@@ -40,15 +40,15 @@ async fn detail_is_the_contact_read_with_the_company_named_as_the_company_read_n
         let repo = repo.clone();
         async move {
             let detail = repo
-                .get_contact_detail_for_team(&team_id, &contact_id, false)
+                .get_contact_detail_for_team_for_viewer(&team_id, &contact_id, false, None)
                 .await?
                 .expect("detail should be returned");
             let contact = repo
-                .get_contact_for_team(&team_id, &contact_id, false)
+                .get_contact_for_team_for_viewer(&team_id, &contact_id, false, None)
                 .await?
                 .expect("contact should be returned");
             let company = repo
-                .get_company_for_team(&team_id, &company_id, false, false)
+                .get_company_for_team_for_viewer(&team_id, &company_id, false, false, None)
                 .await?
                 .expect("company should be returned");
             let domain = company.company.domains.first().map(|d| d.domain.clone());
@@ -171,7 +171,7 @@ async fn detail_under_a_hidden_company_is_for_admins_only(pool: PgPool) -> anyho
 
     let repo = CompaniesRepositoryImpl::new(pool);
     assert!(
-        repo.get_contact_detail_for_team(&team_id, &contact_id, false)
+        repo.get_contact_detail_for_team_for_viewer(&team_id, &contact_id, false, None)
             .await?
             .is_none()
     );
@@ -193,7 +193,7 @@ async fn detail_does_not_leak_across_teams(pool: PgPool) -> anyhow::Result<()> {
 
     let repo = CompaniesRepositoryImpl::new(pool);
     assert!(
-        repo.get_contact_detail_for_team(&team_b, &contact_a, true)
+        repo.get_contact_detail_for_team_for_viewer(&team_b, &contact_a, true, None)
             .await?
             .is_none()
     );

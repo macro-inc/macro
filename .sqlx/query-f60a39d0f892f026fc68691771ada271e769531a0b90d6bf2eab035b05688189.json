@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                SELECT c.hidden\n                FROM (\n                    SELECT hidden, team_id, visibility, user_id\n                    FROM crm_companies\n                    WHERE id = $1\n                    OFFSET 0\n                    FOR UPDATE\n                ) c\n                WHERE c.team_id = $2\n                  AND (c.visibility = 'team' OR c.user_id = $3)\n                ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "hidden",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "f60a39d0f892f026fc68691771ada271e769531a0b90d6bf2eab035b05688189"
+}

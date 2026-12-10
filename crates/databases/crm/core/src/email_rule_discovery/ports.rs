@@ -92,7 +92,8 @@ pub enum RuleSource {
     Company(Uuid),
 }
 
-/// Visibility facts; domain code intersects these with each contributor's role.
+/// Visibility facts; domain code intersects these with each contributor's role
+/// and private ownership.
 #[derive(Debug, Clone)]
 pub struct RuleSourceFacts {
     /// Requested target identity.
@@ -101,6 +102,10 @@ pub struct RuleSourceFacts {
     pub in_team: bool,
     /// The target or its parent is hidden.
     pub hidden: bool,
+    /// Owner when the target itself is private; `None` when Team-visible.
+    pub private_owner: Option<String>,
+    /// Owner when a contact's parent company is private; `None` otherwise.
+    pub parent_private_owner: Option<String>,
 }
 
 /// A bounded live row. Oversized text is withheld by storage before decoding.

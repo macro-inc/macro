@@ -69,12 +69,14 @@ where
     }
 
     /// The records an archive or restore of a company changes: the company
-    /// and every person in it, since the write sets them all, or the company
-    /// alone past [`MAX_PEOPLE_TOLD`] people. Empty when no one is told.
+    /// and every person in it visible to `actor`, since the write sets them
+    /// all, or the company alone past [`MAX_PEOPLE_TOLD`] people. Empty when no
+    /// one is told.
     pub(crate) async fn company_and_its_people(
         &self,
         team_id: &uuid::Uuid,
         company_id: uuid::Uuid,
+        actor: Option<&str>,
     ) -> Vec<ChangedRecord> {
         if self.record_changes.is_none() {
             return Vec::new();
@@ -90,7 +92,7 @@ where
             };
             match self
                 .companies_repository
-                .list_company_contacts_page(team_id, &company_id, true, &query)
+                .list_company_contacts_page_for_viewer(team_id, &company_id, true, actor, &query)
                 .await
             {
                 Ok(page) => people.extend(

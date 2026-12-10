@@ -258,6 +258,7 @@ impl PeopleReviews {
 async fn people_reviews(
     conn: &mut PgConnection,
     team: Uuid,
+    actor: &str,
     state: &CompanyMergeState,
     keep_people: &[Uuid],
     lock: bool,
@@ -288,9 +289,11 @@ async fn people_reviews(
                     group.contact_ids().into_iter().filter(|id| *id != keep),
                 )?;
                 let contacts = if lock {
-                    CompaniesRepositoryImpl::lock_contact_merge(&mut *conn, team, &targets).await?
+                    CompaniesRepositoryImpl::lock_contact_merge(&mut *conn, team, actor, &targets)
+                        .await?
                 } else {
-                    CompaniesRepositoryImpl::contact_merge_state(&mut *conn, team, &targets).await?
+                    CompaniesRepositoryImpl::contact_merge_state(&mut *conn, team, actor, &targets)
+                        .await?
                 };
                 let facts = contact_facts(&mut *conn, team, &targets, contacts, lock).await?;
                 let mut review = contact_review(&targets, &facts);
@@ -1587,7 +1590,9 @@ where
     ) -> Result<Folded, MergeError> {
         let team = scope.team_id;
         let targets = &command.targets;
-        let state = CompaniesRepositoryImpl::lock_company_merge(&mut *tx, team, targets).await?;
+        let actor = scope.actor.as_ref();
+        let state =
+            CompaniesRepositoryImpl::lock_company_merge(&mut *tx, team, actor, targets).await?;
         let facts = company_facts(&mut *tx, team, targets, state, true).await?;
         // A commit naming no people still reads them, to find the review it
         // confirmed, but without the locks their merges would take.
@@ -1599,6 +1604,7 @@ where
         let people = people_reviews(
             &mut *tx,
             team,
+            actor,
             &facts.state,
             &keep,
             !command.people.is_empty(),
@@ -1813,8 +1819,10 @@ where
         merge_id: Uuid,
     ) -> Result<Folded, MergeError> {
         let team = scope.team_id;
+        let actor = scope.actor.as_ref();
         let targets = &command.targets;
-        let state = CompaniesRepositoryImpl::lock_contact_merge(&mut *tx, team, targets).await?;
+        let state =
+            CompaniesRepositoryImpl::lock_contact_merge(&mut *tx, team, actor, targets).await?;
         let facts = contact_facts(&mut *tx, team, targets, state, true).await?;
         let review = contact_review(targets, &facts);
         if review.preview.revision != command.revision {
@@ -1932,21 +1940,28 @@ where
             .execute(&mut *tx)
             .await
             .map_err(db)?;
+        sqlx::query!("SET LOCAL statement_timeout = '15s'")
+            .execute(&mut *tx)
+            .await
+            .map_err(db)?;
         // A demotion after the receipt was made still hides the review.
         still_admin(&mut tx, scope, false).await?;
         let team = scope.team_id;
+        let actor = scope.actor.as_ref();
         let review = match targets.record_type() {
             MergeRecordType::Company => {
                 let state =
-                    CompaniesRepositoryImpl::company_merge_state(&mut tx, team, targets).await?;
+                    CompaniesRepositoryImpl::company_merge_state(&mut tx, team, actor, targets)
+                        .await?;
                 let facts = company_facts(&mut tx, team, targets, state, false).await?;
                 let people =
-                    people_reviews(&mut tx, team, &facts.state, keep_people, false).await?;
+                    people_reviews(&mut tx, team, actor, &facts.state, keep_people, false).await?;
                 company_review(targets, &facts, people.as_ref())
             }
             MergeRecordType::Contact => {
                 let state =
-                    CompaniesRepositoryImpl::contact_merge_state(&mut tx, team, targets).await?;
+                    CompaniesRepositoryImpl::contact_merge_state(&mut tx, team, actor, targets)
+                        .await?;
                 contact_review(
                     targets,
                     &contact_facts(&mut tx, team, targets, state, false).await?,

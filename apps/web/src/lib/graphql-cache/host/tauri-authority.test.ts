@@ -555,3 +555,91 @@ it('does not infer an additional clear from a denial without a prior snapshot', 
     queue: 'reset',
   });
 });
+
+it.each(['event-before-reply', 'event-after-reply'] as const)(
+  'completes visibility-revision transitions without clobbering revision under %s',
+  async (order) => {
+    const team = '00000000-0000-4000-8000-000000000001';
+    const policy = `${team}:allowed`;
+    await host.authority!.current();
+
+    const changed = vi.fn();
+    host.onCacheGenerationChanged(changed);
+
+    const runTransition = async (
+      nextRevision: number,
+      rotatesGeneration: boolean
+    ) => {
+      const completed = Promise.withResolvers<AuthorityTransition>();
+      const release = Promise.withResolvers<void>();
+      invoke.mockImplementation(
+        async (command: string, args: Record<string, unknown>) => {
+          if (command === 'graphql_cache_current_authority') return state;
+          if (command === 'graphql_cache_transition_authority') {
+            expect(args.includeVisibilityRevision).toBe(true);
+            state = {
+              ...state,
+              generation: rotatesGeneration
+                ? crypto.randomUUID()
+                : state.generation,
+              policy: String(args.policy),
+              ready: true,
+              visibilityRevision: nextRevision,
+            };
+            const reply: AuthorityTransition = {
+              authority: state,
+              revision: '0',
+              changed: rotatesGeneration,
+              affectedOps: [],
+            };
+            completed.resolve(reply);
+            await release.promise;
+            return reply;
+          }
+          if (command === 'graphql_cache_inspect_mutations') return [];
+          return null;
+        }
+      );
+
+      const pending = host.authority!.transition(
+        state.generation,
+        policy,
+        nextRevision
+      );
+      const result = await completed.promise;
+      const { visibilityRevision: _omitted, ...strippedEventPayload } =
+        result.authority;
+      if (order === 'event-before-reply') {
+        listeners.get('graphql-cache://authority-changed')!({
+          payload: strippedEventPayload,
+        });
+        release.resolve();
+        await expect(pending).resolves.toEqual(result);
+      } else {
+        release.resolve();
+        await expect(pending).resolves.toEqual(result);
+        listeners.get('graphql-cache://authority-changed')!({
+          payload: strippedEventPayload,
+        });
+      }
+      await host.authority!.current();
+      expect(host.authority!.snapshot()).toEqual(result.authority);
+      expect(host.authority!.snapshot()?.visibilityRevision).toBe(nextRevision);
+    };
+
+    // Initial boot adoption (None -> 0) establishes policy and baseline revision without clearing storage.
+    await runTransition(0, true);
+    expect(changed).not.toHaveBeenCalled();
+
+    // Repeating revision 0 keeps the generation and fires no storage clear.
+    await runTransition(0, false);
+    expect(changed).not.toHaveBeenCalled();
+
+    // Advancing revision 0 -> 1 rotates generation and announces storage reset once.
+    await runTransition(1, true);
+    expect(changed).toHaveBeenCalledExactlyOnceWith({
+      storage: 'reset',
+      queue: 'preserved',
+    });
+  }
+);

@@ -783,7 +783,7 @@ fn uncertain_commit_triggers_one_physical_reset_and_resumes_calendar_sync() {
 
     pollster::block_on(async {
         let before =
-            super::graphql_cache_current_authority(app.state(), "profile".into(), None, None)
+            super::graphql_cache_current_authority(app.state(), "profile".into(), None, None, None)
                 .await
                 .unwrap();
 
@@ -899,7 +899,7 @@ fn uncertain_commit_triggers_one_physical_reset_and_resumes_calendar_sync() {
         // A second tab's startup (`install_schema` + `current_authority`) succeeds on the fresh DB.
         inspect.install_schema(&schema).await.unwrap();
         let after =
-            super::graphql_cache_current_authority(app.state(), "profile".into(), None, None)
+            super::graphql_cache_current_authority(app.state(), "profile".into(), None, None, None)
                 .await
                 .unwrap();
         assert_eq!(after.generation, recovered_generation);
@@ -1179,4 +1179,86 @@ fn failed_physical_reset_attempts_once_per_epoch_without_looping() {
     });
 
     handle.shutdown().unwrap();
+}
+
+#[test]
+fn legacy_ota_bundles_receive_five_field_authority_json_while_opted_in_bundles_receive_visibility_revision()
+ {
+    use tauri::Manager;
+
+    let handle = crate::engine::EngineHandle::new(
+        cache_turso::TursoStorage::open_in_memory("profile").unwrap(),
+        None,
+    );
+    let app = tauri::test::mock_builder()
+        .build(tauri::test::mock_context(tauri::test::noop_assets()))
+        .unwrap();
+    app.manage(crate::CacheState::with_cache(crate::InitializedCache {
+        scope: "profile".into(),
+        handle: handle.clone(),
+    }));
+
+    pollster::block_on(async {
+        let initial = super::graphql_cache_current_authority(
+            app.state(),
+            "profile".into(),
+            Some(true),
+            None,
+            None,
+        )
+        .await
+        .unwrap();
+        let committed = super::graphql_cache_transition_authority(
+            app.handle().clone(),
+            app.state(),
+            "profile".into(),
+            initial.generation,
+            "team-a:allowed".into(),
+            Some(3),
+            Some(true),
+            None,
+        )
+        .await
+        .unwrap();
+        assert_eq!(committed.authority.visibility_revision, Some(3));
+
+        // Rolled-back OTA caller omits `include_visibility_revision`: wire JSON
+        // omits `visibilityRevision` while durable storage retains `Some(3)`.
+        let legacy_read =
+            super::graphql_cache_current_authority(app.state(), "profile".into(), None, None, None)
+                .await
+                .unwrap();
+        let legacy_json = serde_json::to_value(&legacy_read).unwrap();
+        assert!(legacy_json.get("visibilityRevision").is_none());
+
+        let legacy_transition = super::graphql_cache_transition_authority(
+            app.handle().clone(),
+            app.state(),
+            "profile".into(),
+            committed.authority.generation,
+            "team-a:allowed".into(),
+            None,
+            None,
+            None,
+        )
+        .await
+        .unwrap();
+        let legacy_transition_json = serde_json::to_value(&legacy_transition.authority).unwrap();
+        assert!(legacy_transition_json.get("visibilityRevision").is_none());
+
+        // Current bundle still reads the preserved `Some(3)` revision.
+        let opted_in = super::graphql_cache_current_authority(
+            app.state(),
+            "profile".into(),
+            Some(true),
+            None,
+            None,
+        )
+        .await
+        .unwrap();
+        assert_eq!(opted_in.visibility_revision, Some(3));
+    });
+
+    drop(handle);
+    app.state::<crate::CacheState>().shutdown().unwrap();
 }

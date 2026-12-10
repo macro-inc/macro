@@ -15,7 +15,7 @@ pub trait CrmSearchService: Clone + Send + Sync + 'static {
     /// `access`. The team is derived from the capability-token receipt
     /// (minted from a verified team membership), so authorization is a
     /// compile-time precondition rather than a default-team lookup. See
-    /// [`CrmSearchRepository::search_company_names`].
+    /// [`CrmSearchRepository::search_company_names_for_viewer`].
     #[expect(
         clippy::too_many_arguments,
         reason = "each argument narrows the search the receipt allows"
@@ -34,7 +34,7 @@ pub trait CrmSearchService: Clone + Send + Sync + 'static {
     /// Hydrate matched company ids into the full listing shape (name +
     /// description + domains), scoped to the team in `access`. The batch
     /// enrich step that follows a name match — see
-    /// [`CrmSearchRepository::enrich_companies`].
+    /// [`CrmSearchRepository::enrich_companies_for_viewer`].
     fn enrich_companies(
         &self,
         access: &CrmTeamReceipt<MemberTeamRole>,
@@ -106,13 +106,14 @@ where
             .entity_permission()
             .allows_team_role(TeamRole::Admin);
         self.search_repository
-            .search_company_names(
+            .search_company_names_for_viewer(
                 &team_id,
                 term,
                 excluded_terms,
                 company_ids,
                 hidden,
                 include_hidden,
+                access.member_user(),
                 limit,
                 cursor,
             )
@@ -136,7 +137,12 @@ where
             .entity_permission()
             .allows_team_role(TeamRole::Admin);
         self.search_repository
-            .enrich_companies(&team_id, company_ids, include_hidden)
+            .enrich_companies_for_viewer(
+                &team_id,
+                company_ids,
+                include_hidden,
+                access.member_user(),
+            )
             .await
     }
 }

@@ -12,6 +12,9 @@ export const AuthorityTransitionSchema = z
         identity: z.string(),
         policy: z.union([z.string(), z.null()]).optional(),
         ready: z.boolean(),
+        visibilityRevision: z
+          .union([z.number().int().gte(0), z.null()])
+          .optional(),
       })
       .strict(),
     changed: z.boolean(),
@@ -28,6 +31,7 @@ export const CacheAuthoritySchema = z
     identity: z.string(),
     policy: z.union([z.string(), z.null()]).optional(),
     ready: z.boolean(),
+    visibilityRevision: z.union([z.number().int().gte(0), z.null()]).optional(),
   })
   .strict();
 

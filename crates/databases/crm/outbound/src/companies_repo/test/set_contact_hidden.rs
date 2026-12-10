@@ -18,10 +18,11 @@ async fn set_contact_hidden_toggles_flag(pool: PgPool) -> anyhow::Result<()> {
     assert_eq!(fetch_contact_hidden(&pool, contact_id).await?, Some(false));
 
     let repo = CompaniesRepositoryImpl::new(pool.clone());
-    repo.set_contact_hidden(&team_id, &contact_id, true).await?;
+    repo.set_contact_hidden_for_viewer(&team_id, &contact_id, true, None)
+        .await?;
     assert_eq!(fetch_contact_hidden(&pool, contact_id).await?, Some(true));
 
-    repo.set_contact_hidden(&team_id, &contact_id, false)
+    repo.set_contact_hidden_for_viewer(&team_id, &contact_id, false, None)
         .await?;
     assert_eq!(fetch_contact_hidden(&pool, contact_id).await?, Some(false));
     Ok(())
@@ -36,7 +37,7 @@ async fn set_contact_hidden_returns_not_found_for_unknown_contact(
 
     let repo = CompaniesRepositoryImpl::new(pool);
     let result = repo
-        .set_contact_hidden(&team_id, &Uuid::now_v7(), true)
+        .set_contact_hidden_for_viewer(&team_id, &Uuid::now_v7(), true, None)
         .await;
 
     assert!(matches!(
@@ -60,7 +61,9 @@ async fn set_contact_hidden_isolates_contacts_across_teams(pool: PgPool) -> anyh
 
     let repo = CompaniesRepositoryImpl::new(pool.clone());
     // team_b mutating team_a's contact must fail without touching the row.
-    let result = repo.set_contact_hidden(&team_b, &contact_a, true).await;
+    let result = repo
+        .set_contact_hidden_for_viewer(&team_b, &contact_a, true, None)
+        .await;
     assert!(matches!(
         result,
         Err(crm_core::model::CrmError::ContactNotFoundForTeam)

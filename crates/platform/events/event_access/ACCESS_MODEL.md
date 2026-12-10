@@ -137,8 +137,11 @@ the audience, never because one of its members is:
     floor, only grants at or above it count;
   - a channel event, when it is the team's own channel; a call, when it
     belongs to such a channel;
-  - a CRM company or contact the team owns, or a CRM pipeline granted to
-    it, while some member may see it;
+  - a CRM company or contact the team owns, or a CRM pipeline granted to it,
+    while some member may see it (team-visible records reach members with CRM
+    access and admins/owners when hidden; private records and contacts under a
+    private company reach only their owner, and `crm_gated` below restricts
+    delivery to webhooks whose creator may see the record);
 - a `Team { member }` event for that team, a `Workspace` event naming it, or
   a GitHub installation it owns (gated on the webhook creator's claim).
 
@@ -153,10 +156,10 @@ two more checks apply to the creator, per event, after matching
   pipeline admits the webhook only when its creator may see that record as
   a member of the team (`crm_gated`, through
   `EntityTeamAccess::get_team_crm_viewers`): CRM access (`crm_access`, or a
-  role above member) and, for a hidden company or contact (or a contact of a
-  hidden company), an admin or owner role, the rule `crm_entity_users` and
-  `crm_company_access` apply. Not every member of a team may see its CRM
-  records.
+  role above member), private-record and private-parent ownership if private,
+  and, for a hidden company or contact (or a contact of a hidden company), an
+  admin or owner role, the rule `crm_entity_users` and `crm_company_access`
+  apply. Not every member of a team may see its CRM records.
 
 So a member's private DM, a document shared with the member alone, or the
 member's own agent sessions reach the member's personal workspace and no team

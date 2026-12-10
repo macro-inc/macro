@@ -89,7 +89,7 @@ scanned AS (
                        WHEN e.entity_type = 'crm_company' THEN EXISTS (
                            SELECT 1
                            FROM (
-                               SELECT c.team_id, c.hidden AS archived
+                               SELECT c.team_id, c.hidden AS archived, c.visibility, c.user_id
                                FROM crm_companies c
                                WHERE c.id = COALESCE(
                                    (SELECT a.company_id FROM crm_company_aliases a
@@ -99,12 +99,20 @@ scanned AS (
                                OFFSET 0
                            ) r
                            JOIN viewer_crm vc ON vc.team_id = r.team_id
-                           WHERE NOT r.archived OR vc.sees_archived
+                           WHERE (NOT r.archived OR vc.sees_archived)
+                             AND (r.visibility = 'team' OR r.user_id = $1)
                        )
                        WHEN e.entity_type = 'crm_contact' THEN EXISTS (
                            SELECT 1
                            FROM (
-                               SELECT ct.team_id, ct.hidden OR c.hidden IS TRUE AS archived
+                               SELECT ct.team_id,
+                                      ct.company_id,
+                                      ct.hidden OR c.hidden IS TRUE AS archived,
+                                      ct.visibility,
+                                      ct.user_id,
+                                      c.team_id AS parent_team_id,
+                                      c.visibility AS parent_visibility,
+                                      c.user_id AS parent_user_id
                                FROM crm_contacts ct
                                LEFT JOIN crm_companies c ON c.id = ct.company_id
                                WHERE ct.id = COALESCE(
@@ -115,7 +123,12 @@ scanned AS (
                                OFFSET 0
                            ) r
                            JOIN viewer_crm vc ON vc.team_id = r.team_id
-                           WHERE NOT r.archived OR vc.sees_archived
+                           WHERE (NOT r.archived OR vc.sees_archived)
+                             AND (r.visibility = 'team' OR r.user_id = $1)
+                             AND (
+                                 r.company_id IS NULL
+                                 OR (r.parent_team_id = r.team_id AND (r.parent_visibility = 'team' OR r.parent_user_id = $1))
+                             )
                        )
                        WHEN e.entity_type IN (
                            'document', 'project', 'chat', 'initiative', 'database',

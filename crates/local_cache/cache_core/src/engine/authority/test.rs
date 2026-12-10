@@ -997,6 +997,7 @@ fn binding_an_account_preserves_unfinished_retirement() {
             account: None,
             generation: Uuid::now_v7(),
             policy: Some("team:denied".into()),
+            visibility_revision: None,
             ready: false,
         };
         let mut storage = InMemoryStorage::new();
@@ -1194,5 +1195,167 @@ fn authority_is_cached_until_the_single_owner_resets() {
                 .generation,
             replacement.generation
         );
+    });
+}
+
+#[test]
+fn legacy_persisted_authority_without_visibility_revision_upgrades_at_zero_and_retires_when_positive()
+ {
+    block_on(async {
+        for (revision, clear, expects_kept_record) in [(0_u64, false, true), (1_u64, true, false)] {
+            let legacy_generation = Uuid::now_v7();
+            let legacy_json = serde_json::to_string(&json!({
+                "identity": "profile",
+                "account": null,
+                "generation": legacy_generation,
+                "policy": "team-a:allowed",
+                "ready": true,
+            }))
+            .unwrap();
+            let mut storage = InMemoryStorage::new();
+            let record_key = EntityKey("GraphqlSoupCrmCompany:company-1".into());
+            storage
+                .put_batch(vec![
+                    (
+                        EntityKey(AUTHORITY_META_KEY.into()),
+                        Record {
+                            fields: [(AUTHORITY_FIELD.into(), CacheValue::Opaque(legacy_json))]
+                                .into(),
+                        },
+                    ),
+                    (
+                        record_key.clone(),
+                        Record {
+                            fields: [("name".into(), CacheValue::String("Example".into()))].into(),
+                        },
+                    ),
+                ])
+                .await
+                .unwrap();
+            let mut engine = Engine::new(storage);
+            let loaded = engine.current_authority("profile").await.unwrap();
+            assert_eq!(loaded.generation, legacy_generation);
+            assert_eq!(loaded.policy.as_deref(), Some("team-a:allowed"));
+            assert!(loaded.ready);
+            assert_eq!(loaded.visibility_revision, None);
+
+            let outcome = engine
+                .transition_authority_with_revision(
+                    "profile",
+                    loaded.generation,
+                    "team-a:allowed".into(),
+                    Some(revision),
+                    clear,
+                    |_, _| {},
+                )
+                .await
+                .unwrap();
+            assert_eq!(outcome.authority.visibility_revision, Some(revision));
+            assert!(outcome.authority.ready);
+            assert_eq!(
+                outcome.authority.generation == legacy_generation,
+                expects_kept_record
+            );
+            assert_eq!(
+                engine.storage().get_batch(&[record_key]).await.unwrap()[0].is_some(),
+                expects_kept_record
+            );
+        }
+    });
+}
+
+#[test]
+fn stored_authority_marker_remains_readable_by_main_strict_five_field_decoder_across_rollback() {
+    #[derive(Debug, PartialEq, Eq, serde::Deserialize)]
+    #[serde(rename_all = "camelCase", deny_unknown_fields)]
+    struct MainCacheAuthority {
+        identity: String,
+        account: Option<String>,
+        generation: Uuid,
+        policy: Option<String>,
+        ready: bool,
+    }
+
+    block_on(async {
+        let mut engine = Engine::new(InMemoryStorage::new());
+        let initial = engine.current_authority("profile").await.unwrap();
+
+        for (revision, clear) in [(0_u64, false), (7_u64, true)] {
+            let expected = engine
+                .current_authority("profile")
+                .await
+                .unwrap()
+                .generation;
+            let transition = engine
+                .transition_authority_with_revision(
+                    "profile",
+                    expected,
+                    "team-a:allowed".into(),
+                    Some(revision),
+                    clear,
+                    |_, _| {},
+                )
+                .await
+                .unwrap();
+            assert_eq!(transition.authority.visibility_revision, Some(revision));
+
+            let stored_record = engine
+                .storage()
+                .get_batch(&[EntityKey(AUTHORITY_META_KEY.into())])
+                .await
+                .unwrap()
+                .into_iter()
+                .next()
+                .flatten()
+                .expect("authority record must be stored");
+            let Some(CacheValue::Opaque(raw_state)) = stored_record.fields.get(AUTHORITY_FIELD)
+            else {
+                panic!("authority state field must be opaque JSON");
+            };
+            let decoded_by_main: MainCacheAuthority = serde_json::from_str(raw_state)
+                .expect("main strict 5-field CacheAuthority must parse stored state");
+            assert_eq!(
+                decoded_by_main,
+                MainCacheAuthority {
+                    identity: "profile".into(),
+                    account: initial.account.clone(),
+                    generation: transition.authority.generation,
+                    policy: Some("team-a:allowed".into()),
+                    ready: true,
+                }
+            );
+        }
+
+        // Reopening on this build restores the sibling visibilityRevision field.
+        let storage = engine.into_storage();
+        let mut reopened = Engine::new(storage);
+        let restored = reopened.current_authority("profile").await.unwrap();
+        assert_eq!(restored.visibility_revision, Some(7));
+
+        // If a rolled-back build transitions and overwrites AUTHORITY_META_KEY
+        // with only `"state"`, rolling forward drops the stale sibling revision.
+        let rolled_back_generation = Uuid::now_v7();
+        let rolled_back_json = serde_json::to_string(&json!({
+            "identity": "profile",
+            "account": null,
+            "generation": rolled_back_generation,
+            "policy": "team-a:allowed",
+            "ready": true,
+        }))
+        .unwrap();
+        let mut rolled_back_storage = reopened.into_storage();
+        rolled_back_storage
+            .put_batch_durable(vec![(
+                EntityKey(AUTHORITY_META_KEY.into()),
+                Record {
+                    fields: [(AUTHORITY_FIELD.into(), CacheValue::Opaque(rolled_back_json))].into(),
+                },
+            )])
+            .await
+            .unwrap();
+        let mut rolled_forward = Engine::new(rolled_back_storage);
+        let after_rollback = rolled_forward.current_authority("profile").await.unwrap();
+        assert_eq!(after_rollback.generation, rolled_back_generation);
+        assert_eq!(after_rollback.visibility_revision, None);
     });
 }

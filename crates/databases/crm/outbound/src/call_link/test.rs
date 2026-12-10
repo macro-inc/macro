@@ -434,3 +434,84 @@ async fn second_addresses_skip_hidden_records_and_team_members(pool: PgPool) {
             .is_empty()
     );
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn call_linker_skips_private_companies_private_contacts_and_private_parents(pool: PgPool) {
+    let team_id = seed_team(&pool, true).await;
+    let priv_co = insert_company(&pool, team_id, "priv-call.example.com", false).await;
+    sqlx::query("UPDATE crm_companies SET visibility = 'private', user_id = $2 WHERE id = $1")
+        .bind(priv_co)
+        .bind(MEMBER)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let inherited_ct = insert_contact(&pool, priv_co, "ceo@priv-call.example.com").await;
+    add_address(&pool, inherited_ct, "ceo.alt@personal.example.com").await;
+
+    let team_co = insert_company(&pool, team_id, "team-call.example.com", false).await;
+    let priv_child = insert_contact(&pool, team_co, "secret@team-call.example.com").await;
+    sqlx::query("UPDATE crm_contacts SET visibility = 'private', user_id = $2 WHERE id = $1")
+        .bind(priv_child)
+        .bind(MEMBER)
+        .execute(&pool)
+        .await
+        .unwrap();
+    add_address(&pool, priv_child, "secret.alt@personal.example.com").await;
+
+    let priv_unfiled =
+        insert_unfiled_contact(&pool, team_id, "priv-solo@personal.example.com", false).await;
+    sqlx::query("UPDATE crm_contacts SET visibility = 'private', user_id = $2 WHERE id = $1")
+        .bind(priv_unfiled)
+        .bind(MEMBER)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    // Private domain, private contacts, and contacts under a private company
+    // must never auto-link onto a shared CallRecord; a call at team_co's domain
+    // links only team_co and never priv_child.
+    let call_a = Uuid::now_v7();
+    linker(&pool)
+        .link_call_record(
+            call_a,
+            &people(
+                &[MEMBER],
+                &[
+                    "ceo@priv-call.example.com",
+                    "ceo.alt@personal.example.com",
+                    "secret.alt@personal.example.com",
+                    "priv-solo@personal.example.com",
+                ],
+            ),
+        )
+        .await
+        .unwrap();
+    assert!(
+        linked_ids(&pool, call_a, SystemPropertyKey::Companies)
+            .await
+            .is_empty()
+    );
+    assert!(
+        linked_ids(&pool, call_a, SystemPropertyKey::Contacts)
+            .await
+            .is_empty()
+    );
+
+    let call_b = Uuid::now_v7();
+    linker(&pool)
+        .link_call_record(
+            call_b,
+            &people(&[MEMBER], &["secret@team-call.example.com"]),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        linked_ids(&pool, call_b, SystemPropertyKey::Companies).await,
+        vec![team_co.to_string()]
+    );
+    assert!(
+        linked_ids(&pool, call_b, SystemPropertyKey::Contacts)
+            .await
+            .is_empty()
+    );
+}

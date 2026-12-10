@@ -391,3 +391,212 @@ async fn activity_returns_every_address_of_visible_contacts(pool: PgPool) {
         assert!(activity.contact_ids.contains(&id(2001)));
     }
 }
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures("fixtures/contact_listing.sql")
+)]
+async fn associations_and_activity_exclude_other_members_private_records_and_private_child_contacts(
+    pool: PgPool,
+) {
+    let repo = CompaniesRepositoryImpl::new(pool.clone());
+    let priv_owner = "macro|assoc-priv-owner@example.com";
+    let uid = Uuid::now_v7();
+    sqlx::query("INSERT INTO macro_user (id, username, email, stripe_customer_id) VALUES ($1, $2, 'assoc-priv-owner@example.com', $3)")
+        .bind(uid)
+        .bind(priv_owner)
+        .bind(format!("cus_{uid}"))
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query(r#"INSERT INTO "User" (id, email, macro_user_id) VALUES ($1, 'assoc-priv-owner@example.com', $2)"#)
+        .bind(priv_owner)
+        .bind(uid)
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query("INSERT INTO team_user (team_id, user_id, team_role, crm_access) VALUES ($1, $2, 'member', TRUE)")
+        .bind(id(11))
+        .bind(priv_owner)
+        .execute(&pool)
+        .await
+        .unwrap();
+    // Promote VIEWER to owner so archive privileges cannot mask a privacy bypass.
+    sqlx::query("UPDATE team_user SET team_role = 'owner', crm_access = TRUE WHERE team_id = $1 AND user_id = $2")
+        .bind(id(11))
+        .bind(VIEWER)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    // Private child contact under Team company 101.
+    let priv_child = Uuid::now_v7();
+    sqlx::query(
+        "INSERT INTO crm_contacts (id, team_id, company_id, email, visibility, user_id, first_interaction, last_interaction)
+         VALUES ($1, $2, $3, 'priv-child@example.com', 'private', $4, now(), now())",
+    )
+    .bind(priv_child)
+    .bind(id(11))
+    .bind(id(101))
+    .bind(priv_owner)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    // Private company + child contact + retired alias.
+    let priv_co = Uuid::now_v7();
+    let retired_priv_co = Uuid::now_v7();
+    sqlx::query(
+        "INSERT INTO crm_companies (id, team_id, email_sync, visibility, user_id, first_interaction, last_interaction)
+         VALUES ($1, $2, TRUE, 'private', $3, now(), now())",
+    )
+    .bind(priv_co)
+    .bind(id(11))
+    .bind(priv_owner)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO crm_domains (id, company_id, team_id, domain) VALUES ($1, $2, $3, 'priv-assoc.example.com')",
+    )
+    .bind(Uuid::now_v7())
+    .bind(priv_co)
+    .bind(id(11))
+    .execute(&pool)
+    .await
+    .unwrap();
+    let merge_id = Uuid::now_v7();
+    sqlx::query(
+        "INSERT INTO crm_merges (id, team_id, user_id, record_type, request_key, request_fingerprint, survivor_id, source_ids, result)
+         VALUES ($1, $2, $3, 'company', $4, 'fp', $5, ARRAY[$6]::uuid[], '{}'::jsonb)",
+    )
+    .bind(merge_id)
+    .bind(id(11))
+    .bind(priv_owner)
+    .bind(Uuid::now_v7())
+    .bind(priv_co)
+    .bind(retired_priv_co)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO crm_company_aliases (retired_id, company_id, merge_id) VALUES ($1, $2, $3)",
+    )
+    .bind(retired_priv_co)
+    .bind(priv_co)
+    .bind(merge_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let inherited_contact = Uuid::now_v7();
+    sqlx::query(
+        "INSERT INTO crm_contacts (id, team_id, company_id, email, first_interaction, last_interaction)
+         VALUES ($1, $2, $3, 'inherited@priv-assoc.example.com', now(), now())",
+    )
+    .bind(inherited_contact)
+    .bind(id(11))
+    .bind(priv_co)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    // Private owner sees private child on Team company, private company (including via alias),
+    // inherited contact, and all of them in resolve_activity.
+    let owner_team_co = repo
+        .resolve_association(
+            CrmContactListScope::Viewer(priv_owner),
+            CrmAssociation::Company(id(101)),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(owner_team_co.contact_ids.contains(&priv_child));
+    assert!(
+        repo.resolve_association(
+            CrmContactListScope::Viewer(priv_owner),
+            CrmAssociation::Company(retired_priv_co),
+        )
+        .await
+        .unwrap()
+        .is_some()
+    );
+    assert!(
+        repo.resolve_association(
+            CrmContactListScope::Viewer(priv_owner),
+            CrmAssociation::Contact(inherited_contact),
+        )
+        .await
+        .unwrap()
+        .is_some()
+    );
+    let owner_activity = repo
+        .resolve_activity(CrmContactListScope::Viewer(priv_owner))
+        .await
+        .unwrap();
+    assert!(owner_activity.company_ids.contains(&priv_co));
+    assert!(owner_activity.contact_ids.contains(&priv_child));
+    assert!(owner_activity.contact_ids.contains(&inherited_contact));
+    assert!(
+        owner_activity
+            .domains
+            .contains(&"priv-assoc.example.com".to_string())
+    );
+    assert!(
+        owner_activity
+            .addresses
+            .contains(&"priv-child@example.com".to_string())
+    );
+
+    // Admin viewer and Team-scoped bot never see private child contacts, private companies, or inherited contacts.
+    for scope in [
+        CrmContactListScope::Viewer(VIEWER),
+        CrmContactListScope::Team {
+            team_id: id(11),
+            include_hidden: true,
+        },
+    ] {
+        let team_co_assoc = repo
+            .resolve_association(scope, CrmAssociation::Company(id(101)))
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(!team_co_assoc.contact_ids.contains(&priv_child));
+
+        for cid in [priv_co, retired_priv_co] {
+            assert!(
+                repo.resolve_association(scope, CrmAssociation::Company(cid))
+                    .await
+                    .unwrap()
+                    .is_none()
+            );
+        }
+        for ctid in [priv_child, inherited_contact] {
+            assert!(
+                repo.resolve_association(scope, CrmAssociation::Contact(ctid))
+                    .await
+                    .unwrap()
+                    .is_none()
+            );
+        }
+        let activity = repo.resolve_activity(scope).await.unwrap();
+        assert!(!activity.company_ids.contains(&priv_co));
+        assert!(!activity.contact_ids.contains(&priv_child));
+        assert!(!activity.contact_ids.contains(&inherited_contact));
+        assert!(
+            !activity
+                .domains
+                .contains(&"priv-assoc.example.com".to_string())
+        );
+        assert!(
+            !activity
+                .addresses
+                .contains(&"priv-child@example.com".to_string())
+        );
+        assert!(
+            !activity
+                .addresses
+                .contains(&"inherited@priv-assoc.example.com".to_string())
+        );
+    }
+}

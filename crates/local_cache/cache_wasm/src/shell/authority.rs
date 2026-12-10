@@ -25,20 +25,39 @@ impl CacheEngine {
         identity: String,
         expected: String,
         policy: String,
+        visibility_revision: Option<f64>,
     ) -> js_sys::Promise {
         let state = self.state.clone();
         let ops = self.ops.clone();
         future_to_promise(async move {
             let expected = expected.parse::<uuid::Uuid>().map_err(err_js)?;
+            let visibility_revision = match visibility_revision {
+                None => None,
+                Some(rev)
+                    if rev.is_finite()
+                        && rev >= 0.0
+                        && rev.fract() == 0.0
+                        && rev <= ((1u64 << 53) - 1) as f64 =>
+                {
+                    Some(rev as u64)
+                }
+                Some(_) => {
+                    return Err(JsValue::from_str(
+                        "invalid cache authority visibilityRevision",
+                    ));
+                }
+            };
             let mut state = state.lock().await;
             state.forget_prepared_projections();
-            let result = soup_filter_cache_adapter::permissions::transition_crm_authority(
-                state.engine_mut()?,
-                &identity,
-                expected,
-                policy,
-            )
-            .await;
+            let result =
+                soup_filter_cache_adapter::permissions::transition_crm_authority_with_revision(
+                    state.engine_mut()?,
+                    &identity,
+                    expected,
+                    policy,
+                    visibility_revision,
+                )
+                .await;
             let result = state.engine_result(result)?;
             to_js(&AuthorityTransitionWire {
                 authority: result.authority,

@@ -71,8 +71,9 @@ const CORS_REQUEST_HEADERS: [&str; 3] = [
     "x-macro-crm-access-signal",
     "x-macro-mail-cache-profile",
 ];
-/// The CRM access hint header the storage service exposes.
+/// The CRM access hint headers the storage service exposes.
 const CRM_ACCESS_HEADER: &str = "x-macro-crm-access";
+const CRM_VISIBILITY_REVISION_HEADER: &str = "x-macro-crm-visibility-revision";
 
 type EntityAccess = entity_access_core::service::EntityAccessServiceImpl<
     entity_access_outbound::PgAccessRepository,
@@ -297,6 +298,7 @@ async fn run() -> anyhow::Result<()> {
                     .expose_headers([
                         axum::http::header::RETRY_AFTER,
                         axum::http::HeaderName::from_static(CRM_ACCESS_HEADER),
+                        axum::http::HeaderName::from_static(CRM_VISIBILITY_REVISION_HEADER),
                     ]),
                 ),
         )

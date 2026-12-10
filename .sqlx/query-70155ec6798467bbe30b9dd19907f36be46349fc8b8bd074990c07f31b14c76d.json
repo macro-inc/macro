@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                SELECT COALESCE(\n                    (SELECT ct.id FROM (\n                         SELECT id, team_id, company_id, visibility, user_id\n                         FROM crm_contacts WHERE id = $1 OFFSET 0\n                     ) ct\n                     LEFT JOIN crm_companies co ON co.id = ct.company_id\n                     WHERE ct.team_id = $2\n                       AND (ct.visibility = 'team' OR ct.user_id = $3)\n                       AND (ct.company_id IS NULL OR (co.team_id = $2 AND (co.visibility = 'team' OR co.user_id = $3)))),\n                    (SELECT alias.contact_id FROM crm_contact_aliases AS alias\n                     JOIN crm_contacts AS survivor ON survivor.id = alias.contact_id\n                     LEFT JOIN crm_companies AS co ON co.id = survivor.company_id\n                     WHERE alias.retired_id = $1 AND survivor.team_id = $2\n                       AND (survivor.visibility = 'team' OR survivor.user_id = $3)\n                       AND (survivor.company_id IS NULL OR (co.team_id = $2 AND (co.visibility = 'team' OR co.user_id = $3))))\n                ) AS \"id\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "70155ec6798467bbe30b9dd19907f36be46349fc8b8bd074990c07f31b14c76d"
+}

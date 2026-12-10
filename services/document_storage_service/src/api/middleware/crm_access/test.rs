@@ -17,6 +17,7 @@ async fn unrelated_requests_without_opt_in_make_no_crm_lookups() {
                     Some(Signal {
                         expires_at: Instant::now() + TTL,
                         value: Some(HeaderValue::from_static("none")),
+                        revision: None,
                     })
                 })
                 .await
@@ -61,6 +62,7 @@ async fn handler_runs_while_signal_is_pending_and_keeps_its_denial() {
                     Some(Signal {
                         expires_at: Instant::now() + TTL,
                         value: Some(HeaderValue::from_static("none")),
+                        revision: None,
                     })
                 })
                 .await
@@ -84,24 +86,40 @@ async fn handler_runs_while_signal_is_pending_and_keeps_its_denial() {
 async fn memoized_signal_expires_without_sliding_on_cache_hits() {
     let cache = SignalCache::default();
     let allowed = cache
-        .get("member", async { Ok(HeaderValue::from_static("allowed")) })
+        .get("member", async {
+            Ok((
+                HeaderValue::from_static("allowed"),
+                Some(HeaderValue::from_static("3")),
+            ))
+        })
         .await;
     assert_eq!(allowed.value.unwrap(), "allowed");
+    assert_eq!(allowed.revision.unwrap(), "3");
     tokio::time::advance(Duration::from_secs(2)).await;
     let cached = cache
         .get("member", async { panic!("cache hit must not read") })
         .await;
     assert_eq!(cached.value.unwrap(), "allowed");
+    assert_eq!(cached.revision.unwrap(), "3");
     tokio::time::advance(Duration::from_secs(1)).await;
     let denied = cache
-        .get("member", async { Ok(HeaderValue::from_static("denied")) })
+        .get("member", async {
+            Ok((HeaderValue::from_static("denied"), None))
+        })
         .await;
     assert_eq!(denied.value.unwrap(), "denied");
+    assert!(denied.revision.is_none());
     tokio::time::advance(TTL).await;
     let restored = cache
-        .get("member", async { Ok(HeaderValue::from_static("allowed")) })
+        .get("member", async {
+            Ok((
+                HeaderValue::from_static("allowed"),
+                Some(HeaderValue::from_static("4")),
+            ))
+        })
         .await;
     assert_eq!(restored.value.unwrap(), "allowed");
+    assert_eq!(restored.revision.unwrap(), "4");
 }
 
 #[tokio::test]
@@ -112,12 +130,17 @@ async fn concurrent_requests_share_one_lookup_without_blocking_other_users() {
     let first = cache.get("first", async {
         lookup_started.notify_one();
         other_user_read.notified().await;
-        Ok(HeaderValue::from_static("allowed"))
+        Ok((
+            HeaderValue::from_static("allowed"),
+            Some(HeaderValue::from_static("7")),
+        ))
     });
     let second = async {
         lookup_started.notified().await;
         let other = cache
-            .get("other", async { Ok(HeaderValue::from_static("denied")) })
+            .get("other", async {
+                Ok((HeaderValue::from_static("denied"), None))
+            })
             .await;
         assert_eq!(other.value.unwrap(), "denied");
         other_user_read.notify_one();
@@ -182,6 +205,7 @@ async fn slow_handler_cannot_publish_a_signal_that_expired_while_it_ran() {
                 Some(Signal {
                     expires_at,
                     value: Some(HeaderValue::from_static("allowed")),
+                    revision: Some(HeaderValue::from_static("1")),
                 })
             })
             .await
@@ -235,7 +259,7 @@ async fn full_cache_does_not_evict_an_in_flight_lookup() {
     let first = cache.get("first", async {
         started.notify_one();
         release.notified().await;
-        Ok(HeaderValue::from_static("allowed"))
+        Ok((HeaderValue::from_static("allowed"), None))
     });
     let second = async {
         started.notified().await;
@@ -257,8 +281,38 @@ async fn full_cache_does_not_evict_an_in_flight_lookup() {
     assert_eq!(first.value.unwrap(), "allowed");
     // A completed entry may be evicted; capacity never grows.
     let other = cache
-        .get("other", async { Ok(HeaderValue::from_static("denied")) })
+        .get("other", async {
+            Ok((HeaderValue::from_static("denied"), None))
+        })
         .await;
     assert_eq!(other.value.unwrap(), "denied");
     assert_eq!(cache.0.lock().await.len(), 1);
+}
+
+#[tokio::test]
+async fn respond_attaches_visibility_revision_header_only_when_present() {
+    let app = Router::new()
+        .route("/document", get(|| async { StatusCode::ACCEPTED }))
+        .layer(middleware::from_fn(|request, next| async move {
+            respond(request, next, async move {
+                Some(Signal {
+                    expires_at: Instant::now() + TTL,
+                    value: Some(HeaderValue::from_static("team:allowed")),
+                    revision: Some(HeaderValue::from_static("12")),
+                })
+            })
+            .await
+        }));
+    let response = app
+        .oneshot(
+            Request::builder()
+                .uri("/document")
+                .header(REQUEST_HEADER, "1")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.headers()[HEADER], "team:allowed");
+    assert_eq!(response.headers()[REVISION_HEADER], "12");
 }

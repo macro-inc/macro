@@ -2,6 +2,7 @@ import { fireAndForget } from '@core/util/fireAndForget';
 import { isTauri } from '@core/util/platform';
 import { sleep } from '@core/util/sleep';
 import {
+  authorityClearedStorage,
   type CacheAuthority,
   type CacheAuthorityHost,
   StaleCacheAuthorityError,
@@ -14,12 +15,16 @@ export type CrmAccessState = 'pending' | 'allowed' | 'denied' | 'error';
 export type CrmRetirementScope = 'permission' | 'session';
 /** What the first owner observation retires; `none` is a decision, not a gap. */
 export type CrmInitialRetirement = CrmRetirementScope | 'none';
+export type CrmAccessProof = {
+  policy: string;
+  visibilityRevision?: number | null;
+};
 type Options = {
   hint?: CacheAuthority;
   earlyProof?: boolean;
   initialize?: (generation: string) => void;
   restore?: (authority: CacheAuthority) => CrmInitialRetirement | undefined;
-  fetchProof: (timeoutMs: number) => Promise<string>;
+  fetchProof: (timeoutMs: number) => Promise<CrmAccessProof | string>;
   retire: (
     scope: CrmRetirementScope | undefined,
     generation: string
@@ -40,6 +45,27 @@ export function isCrmPolicy(value: unknown): value is string {
   );
 }
 
+function normalizeCrmProof(value: CrmAccessProof | string): {
+  policy: string;
+  visibilityRevision: number | null;
+} {
+  if (typeof value === 'string') {
+    if (!isCrmPolicy(value)) throw new Error('Invalid CRM access policy');
+    return { policy: value, visibilityRevision: null };
+  }
+  if (!isCrmPolicy(value?.policy)) throw new Error('Invalid CRM access policy');
+  const rev = value.visibilityRevision ?? null;
+  if (
+    rev !== null &&
+    (typeof rev !== 'number' || !Number.isSafeInteger(rev) || rev < 0)
+  )
+    throw new Error('Invalid CRM access policy');
+  return {
+    policy: value.policy,
+    visibilityRevision: value.policy.endsWith(':allowed') ? rev : null,
+  };
+}
+
 /** Network-only sessions still retire their visible and persisted query results. */
 function memoryAuthority(
   account?: string,
@@ -51,6 +77,7 @@ function memoryAuthority(
     generation: from?.generation ?? crypto.randomUUID(),
     // Still compared: another policy has to end the generation.
     policy: from?.policy ?? null,
+    visibilityRevision: from?.visibilityRevision ?? null,
     ready: false,
   };
   const listeners = new Set<(state: CacheAuthority) => void>();
@@ -63,18 +90,49 @@ function memoryAuthority(
         listeners.delete(callback);
       };
     },
-    async transition(expected, policy) {
+    async transition(expected, policy, visibilityRevision = null) {
       if (expected !== state.generation) throw new StaleCacheAuthorityError();
+      const prevTeam = state.policy?.split(':')[0];
+      const nextTeam = policy.split(':')[0];
+      const sameTeamAllowed =
+        state.policy != null &&
+        state.policy !== 'none' &&
+        prevTeam === nextTeam &&
+        state.policy.endsWith(':allowed') &&
+        policy.endsWith(':allowed');
+      if (
+        sameTeamAllowed &&
+        state.visibilityRevision != null &&
+        visibilityRevision != null &&
+        visibilityRevision < state.visibilityRevision
+      )
+        throw new StaleCacheAuthorityError();
+      const effectiveRevision = policy.endsWith(':allowed')
+        ? (visibilityRevision ??
+          (sameTeamAllowed ? (state.visibilityRevision ?? null) : null))
+        : null;
+      const visibilityLost =
+        sameTeamAllowed &&
+        effectiveRevision != null &&
+        (state.visibilityRevision != null
+          ? effectiveRevision > state.visibilityRevision
+          : state.ready && effectiveRevision > 0);
       const changed =
         (state.policy != null && state.policy !== policy) ||
-        (policy.endsWith(':denied') && state.policy !== policy);
+        (policy.endsWith(':denied') && state.policy !== policy) ||
+        visibilityLost;
+      const stateChanged =
+        changed ||
+        !state.ready ||
+        (state.visibilityRevision ?? null) !== effectiveRevision;
       state = {
         ...state,
         generation: changed ? crypto.randomUUID() : state.generation,
         policy,
+        visibilityRevision: effectiveRevision,
         ready: true,
       };
-      for (const listener of listeners) listener(state);
+      if (stateChanged) for (const listener of listeners) listener(state);
       return { authority: state, revision: '0', affectedOps: [], changed };
     },
   };
@@ -117,6 +175,7 @@ export function createCrmAccessAuthority(options: Options) {
   // committed against it makes a generation of it valid here again.
   let pausedFrom: CacheAuthority | undefined;
   const retiredWhilePaused = new Set<string>();
+  let ownerDropsVisibilityRevision: CacheAuthorityHost | undefined;
 
   function setState(next: CrmAccessState) {
     setAccessState(next);
@@ -175,9 +234,10 @@ export function createCrmAccessAuthority(options: Options) {
       previous?.policy != null &&
       previous.policy !== 'none' &&
       previous.policy.split(':')[0] !== next.policy?.split(':')[0];
+    const visibilityCleared = authorityClearedStorage(previous, next);
     const scope = accountChanged
       ? 'session'
-      : teamChanged || next.policy?.endsWith(':denied')
+      : teamChanged || next.policy?.endsWith(':denied') || visibilityCleared
         ? 'permission'
         : undefined;
     retire(scope, next.generation);
@@ -237,11 +297,9 @@ export function createCrmAccessAuthority(options: Options) {
       // after dispatch. The normal proof below commits under the owner's CAS.
       fireAndForget(
         Telemetry.span('crm.access.startup_hint', async () => {
-          const policy = await options.fetchProof(3_000);
+          const proof = normalizeCrmProof(await options.fetchProof(3_000));
           if (!current() || version !== observationVersion) return;
-          if (!isCrmPolicy(policy))
-            throw new Error('Invalid CRM access policy');
-          earlyAccess = policy.endsWith(':denied') ? 'denied' : 'allowed';
+          earlyAccess = proof.policy.endsWith(':denied') ? 'denied' : 'allowed';
           setState(earlyAccess);
         }),
         'crm.access.startup_hint'
@@ -266,12 +324,11 @@ export function createCrmAccessAuthority(options: Options) {
             if (!current()) return;
             span.run(() => observe(before, true));
           }
-          const policy = await span.span('crm.access.proof', () =>
+          const rawProof = await span.span('crm.access.proof', () =>
             options.fetchProof(attempt === 0 ? 15_000 : 3_000)
           );
           if (!current()) return;
-          if (!isCrmPolicy(policy))
-            throw new Error('Invalid CRM access policy');
+          const { policy, visibilityRevision } = normalizeCrmProof(rawProof);
           if (
             observed &&
             observed.generation !== before.generation &&
@@ -293,7 +350,13 @@ export function createCrmAccessAuthority(options: Options) {
           }
           const result = await span.span('crm.access.transition', async () => {
             try {
-              return await target.transition(before.generation, policy);
+              return visibilityRevision == null
+                ? await target.transition(before.generation, policy)
+                : await target.transition(
+                    before.generation,
+                    policy,
+                    visibilityRevision
+                  );
             } catch (error) {
               // Without the owner's durable marker, retire this page's own
               // copies once for the baseline the denial was proven against.
@@ -309,6 +372,10 @@ export function createCrmAccessAuthority(options: Options) {
             }
           });
           if (!current()) return;
+          if (visibilityRevision != null) {
+            ownerDropsVisibilityRevision =
+              result.authority.visibilityRevision == null ? target : undefined;
+          }
           deniedProof = denied
             ? { owner: target, generation: result.authority.generation }
             : undefined;
@@ -348,6 +415,7 @@ export function createCrmAccessAuthority(options: Options) {
     /** Allowed once proven for this account, through later re-checks, until a proven denial. */
     provenAllowed: () => provenAccount() !== undefined,
     account: () => account,
+    carriesVisibilityRevision: () => owner !== ownerDropsVisibilityRevision,
     snapshot: () => observed ?? owner.snapshot(),
     initialize() {
       initialization ??= (async () => {
@@ -373,6 +441,7 @@ export function createCrmAccessAuthority(options: Options) {
         retiredWhilePaused.add(pausedFrom.generation);
       pausedFrom = next ? undefined : paused;
       shared = next;
+      ownerDropsVisibilityRevision = undefined;
       if (earlyAccess) setState('pending');
       earlyAccess = undefined;
       owner = next ?? memoryAuthority(account, paused);

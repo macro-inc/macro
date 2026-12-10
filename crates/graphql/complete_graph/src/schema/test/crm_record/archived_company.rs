@@ -369,6 +369,14 @@ fn real_crm_soup(
     companies: Vec<CrmCompanyForSoup>,
     viewed: Vec<(&'static str, Uuid, DateTime<Utc>)>,
 ) -> RealCrmSoupService {
+    real_crm_soup_with_private_owners(companies, viewed, HashMap::new())
+}
+
+fn real_crm_soup_with_private_owners(
+    companies: Vec<CrmCompanyForSoup>,
+    viewed: Vec<(&'static str, Uuid, DateTime<Utc>)>,
+    private_owners: HashMap<Uuid, String>,
+) -> RealCrmSoupService {
     Arc::new(SoupImpl::new(
         EmptySoupRepo,
         EmptyFrecency,
@@ -376,7 +384,11 @@ fn real_crm_soup(
         EmptyChannels,
         EmptyCalls,
         CrmServiceImpl::new(
-            InMemoryCompaniesRepo { companies, viewed },
+            InMemoryCompaniesRepo {
+                companies,
+                private_owners,
+                viewed,
+            },
             NoOpMetadataResolver,
         ),
         EmptyGithubPrs,
@@ -395,7 +407,14 @@ struct RealCrmGraphHarness {
 
 impl RealCrmGraphHarness {
     fn new(companies: Vec<CrmCompanyForSoup>) -> Self {
-        let soup_service = real_crm_soup(companies, Vec::new());
+        Self::new_with_private_owners(companies, HashMap::new())
+    }
+
+    fn new_with_private_owners(
+        companies: Vec<CrmCompanyForSoup>,
+        private_owners: HashMap<Uuid, String>,
+    ) -> Self {
+        let soup_service = real_crm_soup_with_private_owners(companies, Vec::new(), private_owners);
         let email_service = CountingEmailService::default();
         let entity_access = Arc::new(RoleTeamAccessService::new());
         let state = RoleTestState {
@@ -729,6 +748,80 @@ async fn graphql_soup_exact_id_lists_preserve_archived_companies_across_pages_an
                 "{user} {sort_clause} browse stays active-only"
             );
             assert!(!ids.contains(&archived_id.to_string()));
+        }
+    }
+}
+
+#[tokio::test]
+async fn graphql_soup_entity_and_soup_lists_enforce_private_company_ownership_even_against_admins()
+{
+    let shared = test_company(1, "Shared Co", false);
+    let shared_id = shared.company.id;
+    let member_private = test_company(2, "Member Private Co", false);
+    let private_id = member_private.company.id;
+
+    let harness = RealCrmGraphHarness::new_with_private_owners(
+        vec![shared, member_private],
+        HashMap::from([(private_id, MEMBER_USER.to_string())]),
+    );
+    let entity_query = format!(
+        r#"{{ user {{ soupEntity(input: {{ entityType: CRM_COMPANY, entityId: "{private_id}" }}) {{
+            __typename
+            ... on GraphqlSoupCrmCompany {{ id displayName }}
+        }} }} }}"#
+    );
+    let browse_filters = company_only_filters(None);
+    let exact_filters = company_only_filters(Some(&graphql_id_or(&[shared_id, private_id])));
+    let browse_query = format!(
+        r#"{{ user {{ soup(input: {{ initial: {{ limit: 50, sortMethod: UPDATED_AT, filters: {browse_filters} }} }}) {{
+            items {{ ... on GraphqlSoupCrmCompany {{ id }} }}
+        }} }} }}"#
+    );
+    let exact_query = format!(
+        r#"{{ user {{ soup(input: {{ initial: {{ limit: 50, sortMethod: UPDATED_AT, filters: {exact_filters} }} }}) {{
+            items {{ ... on GraphqlSoupCrmCompany {{ id }} }}
+        }} }} }}"#
+    );
+
+    // The owning plain member resolves their private company via soupEntity, browse, and exact IDs.
+    let owner_entity = harness.execute_as(MEMBER_USER, &entity_query).await;
+    assert!(owner_entity.errors.is_empty(), "{:?}", owner_entity.errors);
+    assert_eq!(
+        owner_entity.data.into_json().unwrap()["user"]["soupEntity"]["id"],
+        private_id.to_string()
+    );
+    for query in [&browse_query, &exact_query] {
+        let resp = harness.execute_as(MEMBER_USER, query).await;
+        assert!(resp.errors.is_empty(), "{:?}", resp.errors);
+        let ids: Vec<String> = resp.data.into_json().unwrap()["user"]["soup"]["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|i| i["id"].as_str().unwrap().to_owned())
+            .collect();
+        assert_eq!(ids.len(), 2);
+        assert!(ids.contains(&private_id.to_string()));
+        assert!(ids.contains(&shared_id.to_string()));
+    }
+
+    // Team admins and team owners cannot resolve another member's private company.
+    for role_user in [ADMIN_USER, OWNER_USER] {
+        let entity_resp = harness.execute_as(role_user, &entity_query).await;
+        assert!(entity_resp.errors.is_empty(), "{:?}", entity_resp.errors);
+        assert!(
+            entity_resp.data.into_json().unwrap()["user"]["soupEntity"].is_null(),
+            "{role_user} must not resolve another member's private company via soupEntity"
+        );
+        for query in [&browse_query, &exact_query] {
+            let resp = harness.execute_as(role_user, query).await;
+            assert!(resp.errors.is_empty(), "{:?}", resp.errors);
+            let ids: Vec<String> = resp.data.into_json().unwrap()["user"]["soup"]["items"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|i| i["id"].as_str().unwrap().to_owned())
+                .collect();
+            assert_eq!(ids, vec![shared_id.to_string()], "{role_user}");
         }
     }
 }

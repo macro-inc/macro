@@ -15,29 +15,44 @@ fn storage(error: sqlx::Error) -> CrmError {
 
 impl ContactPhonesRepository for CompaniesRepositoryImpl {
     #[tracing::instrument(skip_all, fields(%team_id, %contact_id), err)]
-    async fn contact_phones(
+    async fn contact_phones_for_viewer(
         &self,
         team_id: &Uuid,
         contact_id: &Uuid,
         include_hidden: bool,
+        actor: Option<&str>,
     ) -> Result<Option<Vec<ContactPhone>>, CrmError> {
+        let mut tx = self.pool.begin().await.map_err(storage)?;
+        sqlx::query!("SET LOCAL statement_timeout = '15s'")
+            .execute(tx.as_mut())
+            .await
+            .map_err(storage)?;
         let rows = sqlx::query!(
             r#"
             SELECT p.phone AS "phone?", p.source AS "source?"
-            FROM crm_contacts ct
+            FROM (
+                SELECT id, team_id, company_id, hidden, visibility, user_id
+                FROM crm_contacts
+                WHERE id = $1
+                OFFSET 0
+            ) ct
             LEFT JOIN crm_companies co ON co.id = ct.company_id
             LEFT JOIN crm_contact_phones p ON p.contact_id = ct.id
-            WHERE ct.id = $1 AND ct.team_id = $2
+            WHERE ct.team_id = $2
               AND ($3 OR (ct.hidden = FALSE AND co.hidden IS NOT TRUE))
+              AND (ct.visibility = 'team' OR ct.user_id = $4)
+              AND (ct.company_id IS NULL OR (co.team_id = $2 AND (co.visibility = 'team' OR co.user_id = $4)))
             ORDER BY p.created_at, p.phone
             "#,
             contact_id,
             team_id,
             include_hidden,
+            actor,
         )
-        .fetch_all(&self.pool)
+        .fetch_all(tx.as_mut())
         .await
         .map_err(storage)?;
+        tx.commit().await.map_err(storage)?;
         if rows.is_empty() {
             return Ok(None);
         }
@@ -58,12 +73,13 @@ impl ContactPhonesRepository for CompaniesRepositoryImpl {
     }
 
     #[tracing::instrument(skip_all, fields(%team_id, %contact_id, count = phones.len() as i64), err)]
-    async fn set_contact_phones(
+    async fn set_contact_phones_for_viewer(
         &self,
         team_id: &Uuid,
         contact_id: &Uuid,
         phones: &[PhoneNumber],
         include_hidden: bool,
+        actor: Option<&str>,
     ) -> Result<Option<Vec<ContactPhone>>, CrmError> {
         let mut numbers: Vec<String> = Vec::with_capacity(phones.len());
         for phone in phones {
@@ -81,15 +97,24 @@ impl ContactPhonesRepository for CompaniesRepositoryImpl {
         // Lock the contact so concurrent edits apply one after the other.
         let visible = sqlx::query_scalar!(
             r#"
-            SELECT ct.id FROM crm_contacts ct
+            SELECT ct.id
+            FROM (
+                SELECT id, team_id, company_id, hidden, visibility, user_id
+                FROM crm_contacts
+                WHERE id = $1
+                OFFSET 0
+                FOR UPDATE
+            ) ct
             LEFT JOIN crm_companies co ON co.id = ct.company_id
-            WHERE ct.id = $1 AND ct.team_id = $2
+            WHERE ct.team_id = $2
               AND ($3 OR (ct.hidden = FALSE AND co.hidden IS NOT TRUE))
-            FOR UPDATE OF ct
+              AND (ct.visibility = 'team' OR ct.user_id = $4)
+              AND (ct.company_id IS NULL OR (co.team_id = $2 AND (co.visibility = 'team' OR co.user_id = $4)))
             "#,
             contact_id,
             team_id,
             include_hidden,
+            actor,
         )
         .fetch_optional(tx.as_mut())
         .await
@@ -139,19 +164,7 @@ impl ContactPhonesRepository for CompaniesRepositoryImpl {
         .await
         .map_err(storage)?;
         tx.commit().await.map_err(storage)?;
-        self.contact_phones(team_id, contact_id, include_hidden)
-            .await
-    }
-
-    #[tracing::instrument(skip_all, fields(%team_id, count = phones.len() as i64), err)]
-    async fn add_contact_phones(
-        &self,
-        team_id: &Uuid,
-        phones: &[(Uuid, PhoneNumber)],
-        source: PhoneSource,
-        include_hidden: bool,
-    ) -> Result<u64, CrmError> {
-        self.add_contact_phones_for_viewer(team_id, phones, source, include_hidden, None)
+        self.contact_phones_for_viewer(team_id, contact_id, include_hidden, actor)
             .await
     }
 
@@ -197,10 +210,16 @@ impl ContactPhonesRepository for CompaniesRepositoryImpl {
                     COALESCE(e.max_created_at, '-infinity'::timestamptz)
                 ) + n.ord * INTERVAL '1 microsecond'
             FROM UNNEST($2::uuid[], $3::text[]) WITH ORDINALITY AS n(contact_id, phone, ord)
-            JOIN crm_contacts ct ON ct.id = n.contact_id AND ct.team_id = $1
+            CROSS JOIN LATERAL (
+                SELECT id, team_id, company_id, hidden, visibility, user_id
+                FROM crm_contacts
+                WHERE id = n.contact_id
+                OFFSET 0
+            ) ct
             LEFT JOIN crm_companies co ON co.id = ct.company_id
             LEFT JOIN existing e ON e.contact_id = n.contact_id
-            WHERE ($5 OR (ct.hidden = FALSE AND co.hidden IS NOT TRUE))
+            WHERE ct.team_id = $1
+              AND ($5 OR (ct.hidden = FALSE AND co.hidden IS NOT TRUE))
               AND (ct.visibility = 'team' OR ct.user_id = $6)
               AND (
                   ct.company_id IS NULL

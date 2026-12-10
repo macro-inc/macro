@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT ct.manually_created\n            FROM (\n                SELECT manually_created, team_id, visibility\n                FROM crm_contacts\n                WHERE id = $1\n                OFFSET 0\n                FOR UPDATE\n            ) ct\n            WHERE ct.team_id = $2 AND ct.visibility = 'team'\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "manually_created",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "e3915110f4484997da3abb6ec57daaed44f4db7a76f50569fcf7500ccb1cfd2a"
+}

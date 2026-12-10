@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM crm_blocked_domains b\n                               WHERE b.team_id = $1 AND b.domain = $2\n                                 AND (\n                                     b.archive_company_id IS NULL\n                                     OR EXISTS (\n                                         SELECT 1\n                                         FROM (\n                                             SELECT id, team_id, visibility, user_id\n                                             FROM crm_companies\n                                             WHERE id = b.archive_company_id\n                                             OFFSET 0\n                                         ) c\n                                         WHERE c.team_id = $1\n                                           AND (c.visibility = 'team' OR c.user_id = $3)\n                                     )\n                                 )",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "6dcb9a4b40a0b4670ec9143d5776ab2ecc671d86836e19131f5c938e209e2324"
+}

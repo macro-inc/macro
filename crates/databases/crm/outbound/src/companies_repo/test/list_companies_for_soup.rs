@@ -96,9 +96,10 @@ async fn walk_matching(
     let mut cursor = None;
     for _ in 0..20 {
         let page = repo
-            .list_companies_for_soup(
+            .list_companies_for_soup_for_viewer(
                 team,
                 VIEWER,
+                None,
                 &[],
                 CrmCompanyHiddenFilter::VisibleOnly,
                 search,
@@ -154,9 +155,10 @@ async fn list_for_soup_includes_companies_without_legacy_settings(
 
     let repo = CompaniesRepositoryImpl::new(pool);
     let result = repo
-        .list_companies_for_soup(
+        .list_companies_for_soup_for_viewer(
             &team,
             "macro|owner@test.com",
+            None,
             &[],
             CrmCompanyHiddenFilter::VisibleOnly,
             None,
@@ -185,9 +187,10 @@ async fn list_for_soup_includes_companies_when_legacy_flag_off(pool: PgPool) -> 
     let repo = CompaniesRepositoryImpl::new(pool);
     for sort in ALL_SORTS {
         let result = repo
-            .list_companies_for_soup(
+            .list_companies_for_soup_for_viewer(
                 &team,
                 owner,
+                None,
                 &[],
                 CrmCompanyHiddenFilter::VisibleOnly,
                 None,
@@ -216,9 +219,10 @@ async fn list_for_soup_excludes_hidden_rows(pool: PgPool) -> anyhow::Result<()> 
 
     let repo = CompaniesRepositoryImpl::new(pool);
     let result = repo
-        .list_companies_for_soup(
+        .list_companies_for_soup_for_viewer(
             &team,
             "macro|owner@test.com",
+            None,
             &[],
             CrmCompanyHiddenFilter::VisibleOnly,
             None,
@@ -254,9 +258,10 @@ async fn list_for_soup_returns_hidden_when_hidden_true(pool: PgPool) -> anyhow::
     let repo = CompaniesRepositoryImpl::new(pool);
 
     let hidden_only = repo
-        .list_companies_for_soup(
+        .list_companies_for_soup_for_viewer(
             &team,
             "macro|owner@test.com",
+            None,
             &[],
             CrmCompanyHiddenFilter::HiddenOnly,
             None,
@@ -269,9 +274,10 @@ async fn list_for_soup_returns_hidden_when_hidden_true(pool: PgPool) -> anyhow::
     assert_eq!(ids, vec![hidden], "HiddenOnly must return only hidden rows");
 
     let visible_only_explicit = repo
-        .list_companies_for_soup(
+        .list_companies_for_soup_for_viewer(
             &team,
             "macro|owner@test.com",
+            None,
             &[],
             CrmCompanyHiddenFilter::VisibleOnly,
             None,
@@ -311,9 +317,10 @@ async fn list_for_soup_hydrates_name_and_description_from_directory(
 
     let repo = CompaniesRepositoryImpl::new(pool);
     let result = repo
-        .list_companies_for_soup(
+        .list_companies_for_soup_for_viewer(
             &team,
             "macro|owner@test.com",
+            None,
             &[],
             CrmCompanyHiddenFilter::VisibleOnly,
             None,
@@ -355,9 +362,10 @@ async fn list_for_soup_returns_none_for_negative_cache_directory_row(
 
     let repo = CompaniesRepositoryImpl::new(pool);
     let result = repo
-        .list_companies_for_soup(
+        .list_companies_for_soup_for_viewer(
             &team,
             "macro|owner@test.com",
+            None,
             &[],
             CrmCompanyHiddenFilter::VisibleOnly,
             None,
@@ -383,9 +391,10 @@ async fn list_for_soup_filters_by_company_ids_when_non_empty(pool: PgPool) -> an
 
     let repo = CompaniesRepositoryImpl::new(pool);
     let result = repo
-        .list_companies_for_soup(
+        .list_companies_for_soup_for_viewer(
             &team,
             "macro|owner@test.com",
+            None,
             &[wanted],
             CrmCompanyHiddenFilter::VisibleOnly,
             None,
@@ -412,9 +421,10 @@ async fn list_for_soup_does_not_leak_other_team_rows(pool: PgPool) -> anyhow::Re
 
     let repo = CompaniesRepositoryImpl::new(pool);
     let result = repo
-        .list_companies_for_soup(
+        .list_companies_for_soup_for_viewer(
             &team_b,
             "macro|b@test.com",
+            None,
             &[],
             CrmCompanyHiddenFilter::VisibleOnly,
             None,
@@ -465,9 +475,10 @@ async fn list_for_soup_paginates_past_cursor(pool: PgPool) -> anyhow::Result<()>
     let mut first_page: Vec<Uuid> = Vec::new();
     for page_idx in 0..10 {
         let page = repo
-            .list_companies_for_soup(
+            .list_companies_for_soup_for_viewer(
                 &team,
                 "macro|owner@test.com",
+                None,
                 &[],
                 CrmCompanyHiddenFilter::VisibleOnly,
                 None,
@@ -551,9 +562,10 @@ async fn list_for_soup_pagination_breaks_ties_on_id(pool: PgPool) -> anyhow::Res
     let mut cursor: Option<CrmCompanySoupCursor> = None;
     for _ in 0..10 {
         let page = repo
-            .list_companies_for_soup(
+            .list_companies_for_soup_for_viewer(
                 &team,
                 "macro|owner@test.com",
+                None,
                 &[],
                 CrmCompanyHiddenFilter::VisibleOnly,
                 None,
@@ -688,9 +700,10 @@ async fn list_for_soup_viewed_sorts_use_only_this_users_company_views(
 
     // Views newest first, then never-viewed companies by id.
     let viewed_at = repo
-        .list_companies_for_soup(
+        .list_companies_for_soup_for_viewer(
             &team,
             VIEWER,
+            None,
             &[],
             CrmCompanyHiddenFilter::VisibleOnly,
             None,
@@ -712,9 +725,10 @@ async fn list_for_soup_viewed_sorts_use_only_this_users_company_views(
     assert_eq!(view_times, [Some(ts(3, 0)), Some(ts(2, 0)), None, None]);
 
     let after_newest_view = repo
-        .list_companies_for_soup(
+        .list_companies_for_soup_for_viewer(
             &team,
             VIEWER,
+            None,
             &[],
             CrmCompanyHiddenFilter::VisibleOnly,
             None,
@@ -747,9 +761,10 @@ async fn list_for_soup_viewed_sorts_use_only_this_users_company_views(
     for sort in ALL_SORTS {
         for company_ids in [&[][..], &all[..]] {
             let page = repo
-                .list_companies_for_soup(
+                .list_companies_for_soup_for_viewer(
                     &team,
                     VIEWER,
+                    None,
                     company_ids,
                     CrmCompanyHiddenFilter::VisibleOnly,
                     None,
@@ -821,9 +836,10 @@ async fn list_for_soup_viewed_updated_interleaves_views_and_interactions(
                 .take(request_size)
                 .collect::<Vec<_>>();
             let page = repo
-                .list_companies_for_soup(
+                .list_companies_for_soup_for_viewer(
                     &team,
                     VIEWER,
+                    None,
                     &subset,
                     CrmCompanyHiddenFilter::VisibleOnly,
                     None,
@@ -884,7 +900,17 @@ async fn list_for_soup_hidden_filter_applies_to_every_sort(pool: PgPool) -> anyh
             (CrmCompanyHiddenFilter::IncludeHidden, &visible),
         ] {
             let page = repo
-                .list_companies_for_soup(&team, VIEWER, &[], filter, None, sort, None, 100)
+                .list_companies_for_soup_for_viewer(
+                    &team,
+                    VIEWER,
+                    None,
+                    &[],
+                    filter,
+                    None,
+                    sort,
+                    None,
+                    100,
+                )
                 .await?;
             let mut got = ids(&page);
             got.sort();
@@ -945,9 +971,10 @@ async fn list_for_soup_explicit_ids_preserve_set_semantics_and_visibility(
                 ),
             ] {
                 let page = repo
-                    .list_companies_for_soup(
+                    .list_companies_for_soup_for_viewer(
                         &team,
                         VIEWER,
+                        None,
                         &requested,
                         hidden_filter,
                         None,
@@ -1041,9 +1068,10 @@ async fn name_sort_orders_companies_by_the_name_the_list_shows(pool: PgPool) -> 
 
         // An explicit id list keeps the order.
         let page = repo
-            .list_companies_for_soup(
+            .list_companies_for_soup_for_viewer(
                 &team,
                 VIEWER,
+                None,
                 &[unnamed, beta, alpha],
                 CrmCompanyHiddenFilter::VisibleOnly,
                 None,
@@ -1061,9 +1089,10 @@ async fn name_sort_orders_companies_by_the_name_the_list_shows(pool: PgPool) -> 
 
     // Rows still carry every domain, the primary first.
     let page = repo
-        .list_companies_for_soup(
+        .list_companies_for_soup_for_viewer(
             &team,
             VIEWER,
+            None,
             &[delta],
             CrmCompanyHiddenFilter::VisibleOnly,
             None,
@@ -1157,9 +1186,10 @@ async fn search_keeps_each_sort_and_its_paging(pool: PgPool) -> anyhow::Result<(
     }
     // View times first; unviewed companies only on a first page, newest id first.
     let first_page = |sort| {
-        repo.list_companies_for_soup(
+        repo.list_companies_for_soup_for_viewer(
             &team,
             VIEWER,
+            None,
             &[],
             CrmCompanyHiddenFilter::VisibleOnly,
             search,
@@ -1180,9 +1210,10 @@ async fn search_keeps_each_sort_and_its_paging(pool: PgPool) -> anyhow::Result<(
     // An explicit list and the hidden companies are searched too.
     for sort in ALL_SORTS {
         let page = repo
-            .list_companies_for_soup(
+            .list_companies_for_soup_for_viewer(
                 &team,
                 VIEWER,
+                None,
                 &[labs, bolt],
                 CrmCompanyHiddenFilter::VisibleOnly,
                 search,
@@ -1193,9 +1224,10 @@ async fn search_keeps_each_sort_and_its_paging(pool: PgPool) -> anyhow::Result<(
             .await?;
         assert_eq!(ids(&page), [labs], "{sort:?} explicit ids");
         let page = repo
-            .list_companies_for_soup(
+            .list_companies_for_soup_for_viewer(
                 &team,
                 VIEWER,
+                None,
                 &[],
                 CrmCompanyHiddenFilter::HiddenOnly,
                 search,
@@ -1242,9 +1274,10 @@ async fn company_logos_follow_the_primary_domain_in_every_list_sort(
     let repo = CompaniesRepositoryImpl::new(pool.clone());
     for sort in ALL_SORTS {
         let records = repo
-            .list_companies_for_soup(
+            .list_companies_for_soup_for_viewer(
                 &team,
                 VIEWER,
+                None,
                 &[],
                 CrmCompanyHiddenFilter::VisibleOnly,
                 None,
@@ -1279,9 +1312,10 @@ async fn company_logos_follow_the_primary_domain_in_every_list_sort(
         .await?;
     for sort in ALL_SORTS {
         let records = repo
-            .list_companies_for_soup(
+            .list_companies_for_soup_for_viewer(
                 &team,
                 VIEWER,
+                None,
                 &[logo],
                 CrmCompanyHiddenFilter::IncludeHidden,
                 None,
@@ -1300,7 +1334,7 @@ async fn company_logos_follow_the_primary_domain_in_every_list_sort(
         );
     }
     let detail = repo
-        .get_company_for_team(&team, &logo, false, false)
+        .get_company_for_team_for_viewer(&team, &logo, false, false, None)
         .await?
         .unwrap();
     assert_eq!(detail.custom_logo_file_id, Some(custom));
@@ -1313,7 +1347,7 @@ async fn company_logos_follow_the_primary_domain_in_every_list_sort(
     repo.set_company_custom_logo(&team, &logo, None, VIEWER, false)
         .await?;
     let automatic = repo
-        .get_company_for_team(&team, &logo, false, false)
+        .get_company_for_team_for_viewer(&team, &logo, false, false, None)
         .await?
         .unwrap();
     assert_eq!(
@@ -1330,9 +1364,10 @@ async fn company_logos_follow_the_primary_domain_in_every_list_sort(
     .await?;
     for sort in ALL_SORTS {
         let records = repo
-            .list_companies_for_soup(
+            .list_companies_for_soup_for_viewer(
                 &team,
                 VIEWER,
+                None,
                 &[logo],
                 CrmCompanyHiddenFilter::VisibleOnly,
                 None,
@@ -1374,9 +1409,10 @@ async fn list_for_soup_explicit_ids_name_sort_pages_archived_companies_with_incl
     // Admin exact-ID Name sort: page 1 returns Alpha + Bravo, cursor continuation
     // returns Zulu Archived on page 2.
     let page1 = repo
-        .list_companies_for_soup(
+        .list_companies_for_soup_for_viewer(
             &team,
             VIEWER,
+            None,
             &requested,
             CrmCompanyHiddenFilter::IncludeHidden,
             None,
@@ -1393,9 +1429,10 @@ async fn list_for_soup_explicit_ids_name_sort_pages_archived_companies_with_incl
     };
 
     let page2_admin = repo
-        .list_companies_for_soup(
+        .list_companies_for_soup_for_viewer(
             &team,
             VIEWER,
+            None,
             &requested,
             CrmCompanyHiddenFilter::IncludeHidden,
             None,
@@ -1408,9 +1445,10 @@ async fn list_for_soup_explicit_ids_name_sort_pages_archived_companies_with_incl
 
     // Plain member (VisibleOnly) gets empty page 2 past Bravo.
     let page2_member = repo
-        .list_companies_for_soup(
+        .list_companies_for_soup_for_viewer(
             &team,
             VIEWER,
+            None,
             &requested,
             CrmCompanyHiddenFilter::VisibleOnly,
             None,
@@ -1420,5 +1458,131 @@ async fn list_for_soup_explicit_ids_name_sort_pages_archived_companies_with_incl
         )
         .await?;
     assert!(page2_member.is_empty());
+    Ok(())
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn private_companies_appear_only_for_their_owner_across_every_sort_history_and_explicit_batch(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    let team = Uuid::now_v7();
+    let owner = "macro|soup-owner@example.com";
+    let other = "macro|soup-other@example.com";
+    let admin = "macro|soup-admin@example.com";
+    seed_team(&pool, team, owner).await?;
+    for (member, email) in [
+        (other, "soup-other@example.com"),
+        (admin, "soup-admin@example.com"),
+    ] {
+        let uid = Uuid::now_v7();
+        sqlx::query("INSERT INTO macro_user (id, username, email, stripe_customer_id) VALUES ($1, $2, $3, $4)")
+            .bind(uid)
+            .bind(member)
+            .bind(email)
+            .bind(format!("cus_{uid}"))
+            .execute(&pool)
+            .await?;
+        sqlx::query(r#"INSERT INTO "User" (id, email, macro_user_id) VALUES ($1, $2, $3)"#)
+            .bind(member)
+            .bind(email)
+            .bind(uid)
+            .execute(&pool)
+            .await?;
+    }
+
+    let team_co =
+        insert_company_at(&pool, team, "team-soup.example.com", ts(1, 0), ts(3, 0)).await?;
+    set_custom_name(&pool, team_co, "Alpha Team").await?;
+    let owner_priv =
+        insert_company_at(&pool, team, "owner-priv.example.com", ts(2, 0), ts(4, 0)).await?;
+    set_custom_name(&pool, owner_priv, "Bravo Owner Private").await?;
+    sqlx::query("UPDATE crm_companies SET visibility = 'private', user_id = $2 WHERE id = $1")
+        .bind(owner_priv)
+        .bind(owner)
+        .execute(&pool)
+        .await?;
+    let other_priv =
+        insert_company_at(&pool, team, "other-priv.example.com", ts(3, 0), ts(5, 0)).await?;
+    set_custom_name(&pool, other_priv, "Charlie Other Private").await?;
+    sqlx::query("UPDATE crm_companies SET visibility = 'private', user_id = $2 WHERE id = $1")
+        .bind(other_priv)
+        .bind(other)
+        .execute(&pool)
+        .await?;
+
+    // Seed view history for every viewer across all three companies so the
+    // UserHistory lateral branch is exercised alongside unviewed branches.
+    for viewer in [owner, other, admin] {
+        for (idx, cid) in [team_co, owner_priv, other_priv].into_iter().enumerate() {
+            sqlx::query(
+                r#"INSERT INTO "UserHistory" ("userId", "itemId", "itemType", "createdAt", "updatedAt")
+                   VALUES ($1, $2, 'crm_company', $3, $3)"#,
+            )
+            .bind(viewer)
+            .bind(cid.to_string())
+            .bind(ts(6, idx as u32))
+            .execute(&pool)
+            .await?;
+        }
+    }
+
+    let repo = CompaniesRepositoryImpl::new(pool);
+    let mut large_batch = vec![team_co, owner_priv, other_priv];
+    while large_batch.len() <= 501 {
+        large_batch.push(Uuid::now_v7());
+    }
+
+    for sort in ALL_SORTS {
+        for explicit in [
+            &[][..],
+            &[team_co, owner_priv, other_priv][..],
+            &large_batch[..],
+        ] {
+            let mut owner_seen = ids(&repo
+                .list_companies_for_soup_for_viewer(
+                    &team,
+                    owner,
+                    Some(owner),
+                    explicit,
+                    CrmCompanyHiddenFilter::IncludeHidden,
+                    None,
+                    sort,
+                    None,
+                    100,
+                )
+                .await?);
+            owner_seen.sort();
+            let mut owner_want = vec![team_co, owner_priv];
+            owner_want.sort();
+            assert_eq!(
+                owner_seen,
+                owner_want,
+                "owner {sort:?} len={}",
+                explicit.len()
+            );
+
+            for (history_user, actor) in [(admin, Some(admin)), (owner, None)] {
+                let seen = ids(&repo
+                    .list_companies_for_soup_for_viewer(
+                        &team,
+                        history_user,
+                        actor,
+                        explicit,
+                        CrmCompanyHiddenFilter::IncludeHidden,
+                        None,
+                        sort,
+                        None,
+                        100,
+                    )
+                    .await?);
+                assert_eq!(
+                    seen,
+                    vec![team_co],
+                    "actor={actor:?} {sort:?} len={}",
+                    explicit.len()
+                );
+            }
+        }
+    }
     Ok(())
 }

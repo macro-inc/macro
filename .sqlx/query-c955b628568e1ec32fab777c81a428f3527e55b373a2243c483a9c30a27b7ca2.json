@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS (\n                   WITH scoped_contacts AS MATERIALIZED (\n                       SELECT ct.id,\n                              ct.company_id,\n                              LOWER(BTRIM(ct.email)) AS primary_email,\n                              (ct.visibility = 'private' AND ct.user_id IS DISTINCT FROM $3) AS other_private\n                       FROM (\n                           SELECT id, team_id, company_id, email, visibility, user_id\n                           FROM crm_contacts\n                           WHERE company_id = ANY($1)\n                           OFFSET 0\n                       ) ct\n                       WHERE ct.team_id = $2\n                   ),\n                   held_addresses AS (\n                       SELECT sc.company_id,\n                              sc.other_private,\n                              sc.primary_email AS address\n                       FROM scoped_contacts sc\n                       WHERE sc.primary_email IS NOT NULL AND sc.primary_email <> ''\n                       UNION ALL\n                       SELECT sc.company_id,\n                              sc.other_private,\n                              LOWER(ce.email) AS address\n                       FROM scoped_contacts sc\n                       CROSS JOIN LATERAL (\n                           SELECT email\n                           FROM crm_contact_emails\n                           WHERE contact_id = sc.id\n                           OFFSET 0\n                       ) ce\n                   )\n                   SELECT 1\n                   FROM held_addresses priv\n                   JOIN held_addresses other\n                       ON other.address = priv.address\n                      AND other.company_id <> priv.company_id\n                   WHERE priv.other_private\n               ) AS \"collides!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "collides!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "c955b628568e1ec32fab777c81a428f3527e55b373a2243c483a9c30a27b7ca2"
+}

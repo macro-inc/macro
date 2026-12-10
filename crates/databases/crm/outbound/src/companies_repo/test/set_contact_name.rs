@@ -18,7 +18,7 @@ async fn set_contact_name_writes_and_overwrites_name(pool: PgPool) -> anyhow::Re
     let contact_id = insert_contact(&pool, company_id, "jane@acme.com").await?;
 
     let repo = CompaniesRepositoryImpl::new(pool.clone());
-    repo.set_contact_name(&team_id, &contact_id, "Jane Doe", false)
+    repo.set_contact_name_for_viewer(&team_id, &contact_id, "Jane Doe", false, None)
         .await?;
 
     assert_eq!(
@@ -27,13 +27,13 @@ async fn set_contact_name_writes_and_overwrites_name(pool: PgPool) -> anyhow::Re
     );
     // The rename is visible on the read path.
     let record = repo
-        .get_contact_for_team(&team_id, &contact_id, false)
+        .get_contact_for_team_for_viewer(&team_id, &contact_id, false, None)
         .await?
         .expect("contact should be readable");
     assert_eq!(record.name.as_deref(), Some("Jane Doe"));
 
     // Renaming again overwrites the previous name.
-    repo.set_contact_name(&team_id, &contact_id, "Jane Smith", false)
+    repo.set_contact_name_for_viewer(&team_id, &contact_id, "Jane Smith", false, None)
         .await?;
     assert_eq!(
         fetch_contact_name(&pool, contact_id).await?,
@@ -51,7 +51,7 @@ async fn set_contact_name_returns_not_found_for_unknown_contact(
 
     let repo = CompaniesRepositoryImpl::new(pool);
     let result = repo
-        .set_contact_name(&team_id, &Uuid::now_v7(), "Jane", false)
+        .set_contact_name_for_viewer(&team_id, &Uuid::now_v7(), "Jane", false, None)
         .await;
 
     assert!(matches!(result, Err(CrmError::ContactNotFoundForTeam)));
@@ -69,7 +69,7 @@ async fn set_contact_name_isolates_contacts_across_teams(pool: PgPool) -> anyhow
 
     let repo = CompaniesRepositoryImpl::new(pool.clone());
     let result = repo
-        .set_contact_name(&team_b, &contact_a, "Hijacked", false)
+        .set_contact_name_for_viewer(&team_b, &contact_a, "Hijacked", false, None)
         .await;
 
     assert!(matches!(result, Err(CrmError::ContactNotFoundForTeam)));
@@ -84,17 +84,18 @@ async fn set_contact_name_respects_hidden_contact_gate(pool: PgPool) -> anyhow::
     let company_id = insert_company(&pool, team_id, true, &["acme.com"]).await?;
     let contact_id = insert_contact(&pool, company_id, "jane@acme.com").await?;
     let repo = CompaniesRepositoryImpl::new(pool.clone());
-    repo.set_contact_hidden(&team_id, &contact_id, true).await?;
+    repo.set_contact_hidden_for_viewer(&team_id, &contact_id, true, None)
+        .await?;
 
     // Member callers (include_hidden = false) can't reach the hidden row.
     let result = repo
-        .set_contact_name(&team_id, &contact_id, "Sneaky", false)
+        .set_contact_name_for_viewer(&team_id, &contact_id, "Sneaky", false, None)
         .await;
     assert!(matches!(result, Err(CrmError::ContactNotFoundForTeam)));
     assert_eq!(fetch_contact_name(&pool, contact_id).await?, Some(None));
 
     // Admin/owner callers (include_hidden = true) can rename it.
-    repo.set_contact_name(&team_id, &contact_id, "Admin rename", true)
+    repo.set_contact_name_for_viewer(&team_id, &contact_id, "Admin rename", true, None)
         .await?;
     assert_eq!(
         fetch_contact_name(&pool, contact_id).await?,
@@ -110,16 +111,17 @@ async fn set_contact_name_respects_hidden_company_gate(pool: PgPool) -> anyhow::
     let company_id = insert_company(&pool, team_id, true, &["acme.com"]).await?;
     let contact_id = insert_contact(&pool, company_id, "jane@acme.com").await?;
     let repo = CompaniesRepositoryImpl::new(pool.clone());
-    repo.set_company_hidden(&team_id, &company_id, true).await?;
+    repo.set_company_hidden_for_viewer(&team_id, &company_id, true, None)
+        .await?;
 
     // A visible contact under a hidden company is unreachable for members.
     let result = repo
-        .set_contact_name(&team_id, &contact_id, "Sneaky", false)
+        .set_contact_name_for_viewer(&team_id, &contact_id, "Sneaky", false, None)
         .await;
     assert!(matches!(result, Err(CrmError::ContactNotFoundForTeam)));
 
     // Admin/owner callers can still rename it.
-    repo.set_contact_name(&team_id, &contact_id, "Admin rename", true)
+    repo.set_contact_name_for_viewer(&team_id, &contact_id, "Admin rename", true, None)
         .await?;
     assert_eq!(
         fetch_contact_name(&pool, contact_id).await?,

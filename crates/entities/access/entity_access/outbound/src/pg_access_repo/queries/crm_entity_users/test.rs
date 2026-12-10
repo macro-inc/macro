@@ -93,6 +93,79 @@ async fn hidden_records_exclude_plain_members(pool: PgPool) -> anyhow::Result<()
     );
     Ok(())
 }
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../../../fixtures", scripts("user_team"))
+)]
+async fn private_records_and_private_parent_contacts_reach_only_their_owner(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    let member_owned = format!("macro|member@{}", "team.com");
+    let member = member_owned.as_str();
+    let priv_company = insert_company(&pool, false).await?;
+    sqlx::query!(
+        "UPDATE crm_companies SET visibility = 'private', user_id = $2 WHERE id = $1",
+        priv_company,
+        member,
+    )
+    .execute(&pool)
+    .await?;
+    let inherited_contact = insert_contact(&pool, priv_company, false).await?;
+
+    let team_company = insert_company(&pool, false).await?;
+    let priv_child = insert_contact(&pool, team_company, false).await?;
+    sqlx::query!(
+        "UPDATE crm_contacts SET visibility = 'private', user_id = $2 WHERE id = $1",
+        priv_child,
+        member,
+    )
+    .execute(&pool)
+    .await?;
+
+    let priv_unfiled = Uuid::new_v4();
+    sqlx::query!(
+        "INSERT INTO crm_contacts (id, team_id, email, hidden, visibility, user_id, first_interaction, last_interaction)
+         VALUES ($1, $2, 'priv-unfiled@example.com', false, 'private', $3, now(), now())",
+        priv_unfiled,
+        TEAM_ALPHA,
+        member,
+    )
+    .execute(&pool)
+    .await?;
+
+    let only_owner = vec![member.to_owned()];
+    assert_eq!(
+        users(&pool, priv_company, EntityType::CrmCompany).await,
+        only_owner
+    );
+    for cid in [inherited_contact, priv_child, priv_unfiled] {
+        assert_eq!(
+            users(&pool, cid, EntityType::CrmContact).await,
+            only_owner,
+            "contact {cid}"
+        );
+    }
+
+    // Revoking CRM access from the plain-member owner also drops them from the audience.
+    sqlx::query!(
+        "UPDATE team_user SET crm_access = false WHERE team_id = $1 AND user_id = $2",
+        TEAM_ALPHA,
+        member,
+    )
+    .execute(&pool)
+    .await?;
+    assert!(
+        users(&pool, priv_company, EntityType::CrmCompany)
+            .await
+            .is_empty()
+    );
+    assert!(
+        users(&pool, priv_child, EntityType::CrmContact)
+            .await
+            .is_empty()
+    );
+    Ok(())
+}
 
 async fn make_company_private(pool: &PgPool, id: Uuid, owner: &str) -> anyhow::Result<()> {
     sqlx::query!(

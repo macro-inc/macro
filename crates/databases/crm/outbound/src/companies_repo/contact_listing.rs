@@ -69,14 +69,24 @@ impl CompaniesRepositoryImpl {
                 sql.push(" JOIN team_user tu ON tu.team_id = ct.team_id AND tu.user_id = ")
                     .push_bind(user_id.to_owned())
                     .push(
-                        " WHERE (tu.crm_access OR tu.team_role <> 'member') AND (NOT (ct.hidden OR co.hidden IS TRUE) OR tu.team_role <> 'member')",
-                    );
+                        " WHERE (tu.crm_access OR tu.team_role <> 'member') AND (NOT (ct.hidden OR co.hidden IS TRUE) OR tu.team_role <> 'member') AND (ct.visibility = 'team' OR ct.user_id = ",
+                    )
+                    .push_bind(user_id.to_owned())
+                    .push(
+                        ") AND (ct.company_id IS NULL OR (co.team_id = ct.team_id AND (co.visibility = 'team' OR co.user_id = ",
+                    )
+                    .push_bind(user_id.to_owned())
+                    .push(")))");
             }
             CrmContactListScope::Team {
                 team_id,
                 include_hidden,
             } => {
-                sql.push(" WHERE ct.team_id = ").push_bind(team_id);
+                sql.push(" WHERE ct.team_id = ")
+                    .push_bind(team_id)
+                    .push(
+                        " AND ct.visibility = 'team' AND (ct.company_id IS NULL OR (co.team_id = ct.team_id AND co.visibility = 'team'))",
+                    );
                 if !include_hidden {
                     sql.push(" AND NOT (ct.hidden OR co.hidden IS TRUE)");
                 }

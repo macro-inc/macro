@@ -401,6 +401,40 @@ async fn teammate_feed_shows_teammates_crm_records_the_viewer_can_open(pool: PgP
     let archived_company = insert_crm_company(&pool, team, true).await;
     let person_at_archived_company = insert_crm_contact(&pool, archived_company, false).await;
     let archived_person = insert_crm_contact(&pool, company, true).await;
+    // Alice's private records and contacts under Alice's private company stay
+    // out of both plain members' and admins' teammate feeds, whereas an
+    // activity row on Viewer's own private company reaches Viewer alone.
+    let alice_private_company = insert_crm_company(&pool, team, false).await;
+    sqlx::query!(
+        "UPDATE crm_companies SET visibility = 'private', user_id = $2 WHERE id = $1",
+        alice_private_company,
+        ALICE,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let person_at_alice_private_company =
+        insert_crm_contact(&pool, alice_private_company, false).await;
+    let alice_private_person = insert_crm_contact(&pool, company, false).await;
+    sqlx::query!(
+        "UPDATE crm_contacts SET visibility = 'private', user_id = $2 WHERE id = $1",
+        alice_private_person,
+        ALICE,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let merged_into_alice_private = Uuid::now_v7();
+    merge_crm_company(&pool, merged_into_alice_private, alice_private_company).await;
+    let viewer_private_company = insert_crm_company(&pool, team, false).await;
+    sqlx::query!(
+        "UPDATE crm_companies SET visibility = 'private', user_id = $2 WHERE id = $1",
+        viewer_private_company,
+        VIEWER,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
     // The company's old id, retired by a merge, opens the company it joined.
     let merged_away = Uuid::now_v7();
     merge_crm_company(&pool, merged_away, company).await;
@@ -427,6 +461,17 @@ async fn teammate_feed_shows_teammates_crm_records_the_viewer_can_open(pool: PgP
         edit(7, ALICE, E::CrmCompany, other_teams_company, 7),
         // A malformed id hides its row instead of failing the page.
         edit(8, ALICE, E::CrmContact, "not-a-uuid", 8),
+        edit(9, ALICE, E::CrmCompany, alice_private_company, 9),
+        edit(
+            10,
+            ALICE,
+            E::CrmContact,
+            person_at_alice_private_company,
+            10,
+        ),
+        edit(11, ALICE, E::CrmContact, alice_private_person, 11),
+        edit(12, ALICE, E::CrmCompany, merged_into_alice_private, 12),
+        edit(13, ALICE, E::CrmCompany, viewer_private_company, 13),
     ])
     .await
     .unwrap();
@@ -434,8 +479,8 @@ async fn teammate_feed_shows_teammates_crm_records_the_viewer_can_open(pool: PgP
     let member = repo.teammate_feed(VIEWER, None, nz(50)).await.unwrap();
     assert_eq!(
         entity_ids(&member),
-        [merged_away, person, company].map(|id| id.to_string()),
-        "a member with CRM access sees the team's open records"
+        [viewer_private_company, merged_away, person, company].map(|id| id.to_string()),
+        "a member sees the team's open records and their own private record, never another member's private records"
     );
 
     let admin = repo.teammate_feed(ADMIN, None, nz(50)).await.unwrap();
@@ -450,7 +495,7 @@ async fn teammate_feed_shows_teammates_crm_records_the_viewer_can_open(pool: PgP
             company,
         ]
         .map(|id| id.to_string()),
-        "an admin also sees archived records"
+        "an admin sees archived Team records, never another member's private records"
     );
 
     let shut_out = repo.teammate_feed(NO_CRM, None, nz(50)).await.unwrap();

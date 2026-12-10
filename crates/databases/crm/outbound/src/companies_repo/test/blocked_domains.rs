@@ -51,7 +51,7 @@ async fn blocking_preserves_records_and_stops_consented_sync(pool: PgPool) -> an
     repo.block_domain(&team_id, PERSONAL_DOMAIN).await?;
 
     assert_eq!(
-        repo.list_blocked_domains(&team_id)
+        repo.list_blocked_domains_for_viewer(&team_id, None)
             .await?
             .into_iter()
             .map(|blocked| blocked.domain)
@@ -87,12 +87,15 @@ async fn blocking_preserves_records_and_stops_consented_sync(pool: PgPool) -> an
     .await?;
     assert_eq!(unfiled, 1);
 
-    repo.unblock_domain(&team_id, "example.com").await?;
+    repo.unblock_domain_for_viewer(&team_id, "example.com", None)
+        .await?;
     assert!(fetch_company_hidden(&pool, acme).await? == Some(false));
     assert!(fetch_contact_hidden(&pool, jane).await? == Some(false));
     assert!(fetch_contact_hidden(&pool, solo.id).await? == Some(false));
     assert_eq!(
-        repo.list_blocked_domains(&team_id).await?.len(),
+        repo.list_blocked_domains_for_viewer(&team_id, None)
+            .await?
+            .len(),
         1,
         "the personal domain stays blocked"
     );
@@ -111,7 +114,11 @@ async fn blocklists_are_per_team(pool: PgPool) -> anyhow::Result<()> {
     repo.block_domain(&team_a, "example.com").await?;
 
     assert!(fetch_company_hidden(&pool, acme_b).await? == Some(false));
-    assert!(repo.list_blocked_domains(&team_b).await?.is_empty());
+    assert!(
+        repo.list_blocked_domains_for_viewer(&team_b, None)
+            .await?
+            .is_empty()
+    );
     Ok(())
 }
 
@@ -126,12 +133,14 @@ async fn multiple_domain_blocks_do_not_hide_records(pool: PgPool) -> anyhow::Res
 
     repo.block_domain(&team_id, "example.com").await?;
     repo.block_domain(&team_id, "example.org").await?;
-    repo.unblock_domain(&team_id, "example.com").await?;
+    repo.unblock_domain_for_viewer(&team_id, "example.com", None)
+        .await?;
 
     assert!(fetch_company_hidden(&pool, acme).await? == Some(false));
     assert!(fetch_contact_hidden(&pool, jane).await? == Some(false));
 
-    repo.unblock_domain(&team_id, "example.org").await?;
+    repo.unblock_domain_for_viewer(&team_id, "example.org", None)
+        .await?;
 
     assert!(fetch_company_hidden(&pool, acme).await? == Some(false));
     assert!(fetch_contact_hidden(&pool, jane).await? == Some(false));
@@ -153,7 +162,11 @@ async fn concurrent_domain_changes_keep_company_and_contacts_consistent(
 
     change_domains_while_privacy_locked(&pool, team_id, false).await?;
 
-    assert!(repo.list_blocked_domains(&team_id).await?.is_empty());
+    assert!(
+        repo.list_blocked_domains_for_viewer(&team_id, None)
+            .await?
+            .is_empty()
+    );
     assert_eq!(fetch_company_hidden(&pool, company).await?, Some(false));
     assert_eq!(fetch_contact_hidden(&pool, contact).await?, Some(false));
 
@@ -161,7 +174,7 @@ async fn concurrent_domain_changes_keep_company_and_contacts_consistent(
     change_domains_while_privacy_locked(&pool, team_id, true).await?;
 
     assert_eq!(
-        repo.list_blocked_domains(&team_id)
+        repo.list_blocked_domains_for_viewer(&team_id, None)
             .await?
             .into_iter()
             .map(|entry| entry.domain)
@@ -185,14 +198,19 @@ async fn change_domains_while_privacy_locked(
         .await?;
 
     let first_repo = CompaniesRepositoryImpl::new(pool.clone());
-    let first =
-        tokio::spawn(async move { first_repo.unblock_domain(&team_id, "example.com").await });
+    let first = tokio::spawn(async move {
+        first_repo
+            .unblock_domain_for_viewer(&team_id, "example.com", None)
+            .await
+    });
     let second_repo = CompaniesRepositoryImpl::new(pool.clone());
     let second = tokio::spawn(async move {
         if block_second {
             second_repo.block_domain(&team_id, "example.org").await
         } else {
-            second_repo.unblock_domain(&team_id, "example.org").await
+            second_repo
+                .unblock_domain_for_viewer(&team_id, "example.org", None)
+                .await
         }
     });
 
@@ -232,13 +250,17 @@ async fn unblocking_a_domain_that_was_never_blocked_keeps_hand_hidden_records(
     let repo = CompaniesRepositoryImpl::new(pool.clone());
     let acme = insert_company(&pool, team_id, true, &["example.com"]).await?;
     let jane = insert_contact(&pool, acme, "jane@example.com").await?;
-    repo.set_company_hidden(&team_id, &acme, true).await?;
-    repo.set_contact_hidden(&team_id, &jane, true).await?;
+    repo.set_company_hidden_for_viewer(&team_id, &acme, true, None)
+        .await?;
+    repo.set_contact_hidden_for_viewer(&team_id, &jane, true, None)
+        .await?;
 
-    repo.unblock_domain(&team_id, "example.com").await?;
+    repo.unblock_domain_for_viewer(&team_id, "example.com", None)
+        .await?;
 
     repo.block_domain(&team_id, "example.com").await?;
-    repo.unblock_domain(&team_id, "example.com").await?;
+    repo.unblock_domain_for_viewer(&team_id, "example.com", None)
+        .await?;
     assert!(fetch_company_hidden(&pool, acme).await? == Some(true));
     assert!(fetch_contact_hidden(&pool, jane).await? == Some(true));
     Ok(())
@@ -254,7 +276,8 @@ async fn privacy_names_the_archived_company_behind_a_team_domain(
     let repo = CompaniesRepositoryImpl::new(pool.clone());
     let archived = insert_company(&pool, team_id, true, &["archived.example.com"]).await?;
     insert_company(&pool, team_id, false, &["paused.example.com"]).await?;
-    repo.set_company_hidden(&team_id, &archived, true).await?;
+    repo.set_company_hidden_for_viewer(&team_id, &archived, true, None)
+        .await?;
     repo.block_domain(&team_id, "blocked.example.com").await?;
 
     let privacy = EmailPrivacyRepository::email_privacy(&repo, team_id, OWNER).await?;
@@ -272,7 +295,8 @@ async fn privacy_names_the_archived_company_behind_a_team_domain(
     );
 
     // Restoring removes the archive-induced exclusion. Explicit blocks remain.
-    repo.set_company_hidden(&team_id, &archived, false).await?;
+    repo.set_company_hidden_for_viewer(&team_id, &archived, false, None)
+        .await?;
     let privacy = EmailPrivacyRepository::email_privacy(&repo, team_id, OWNER).await?;
     assert!(privacy.archived_team_domains.is_empty());
     assert!(

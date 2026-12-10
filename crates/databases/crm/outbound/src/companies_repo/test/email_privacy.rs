@@ -1268,3 +1268,148 @@ fn lock_private_records_doc_requires_exclusive_email_privacy_lock_first() {
         "doc block must not permit introducing private records without lock_email_privacy: {doc_block}"
     );
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn email_privacy_and_blocked_domains_do_not_expose_or_mutate_other_members_private_company_domains(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    let team = Uuid::now_v7();
+    let admin = "macro|priv-settings-admin@example.com";
+    let priv_owner = "macro|priv-settings-owner@example.com";
+    seed_team(&pool, team, admin).await?;
+    sqlx::query("INSERT INTO team_user (team_id, user_id, team_role, crm_access) VALUES ($1, $2, 'owner', TRUE)")
+        .bind(team)
+        .bind(admin)
+        .execute(&pool)
+        .await?;
+    let uid = Uuid::now_v7();
+    sqlx::query("INSERT INTO macro_user (id, username, email, stripe_customer_id) VALUES ($1, $2, 'priv-settings-owner@example.com', $3)")
+        .bind(uid)
+        .bind(priv_owner)
+        .bind(format!("cus_{uid}"))
+        .execute(&pool)
+        .await?;
+    sqlx::query(r#"INSERT INTO "User" (id, email, macro_user_id) VALUES ($1, 'priv-settings-owner@example.com', $2)"#)
+        .bind(priv_owner)
+        .bind(uid)
+        .execute(&pool)
+        .await?;
+    sqlx::query("INSERT INTO team_user (team_id, user_id, team_role, crm_access) VALUES ($1, $2, 'member', TRUE)")
+        .bind(team)
+        .bind(priv_owner)
+        .execute(&pool)
+        .await?;
+
+    let priv_active = insert_company(&pool, team, true, &["priv-sync-off.example.com"]).await?;
+    sqlx::query("UPDATE crm_companies SET visibility = 'private', user_id = $2 WHERE id = $1")
+        .bind(priv_active)
+        .bind(priv_owner)
+        .execute(&pool)
+        .await?;
+
+    let priv_archived = insert_company(&pool, team, false, &["priv-archived.example.com"]).await?;
+    sqlx::query(
+        "UPDATE crm_companies SET visibility = 'private', user_id = $2, hidden = TRUE, archive_preserves_email = FALSE WHERE id = $1",
+    )
+    .bind(priv_archived)
+    .bind(priv_owner)
+    .execute(&pool)
+    .await?;
+    sqlx::query(
+        "INSERT INTO crm_blocked_domains (team_id, domain, archive_company_id) VALUES ($1, 'priv-archived.example.com', $2)",
+    )
+    .bind(team)
+    .bind(priv_archived)
+    .execute(&pool)
+    .await?;
+
+    let repo = CompaniesRepositoryImpl::new(pool.clone());
+    // Turning email_sync off on a private company must not mirror its domain into crm_blocked_domains.
+    repo.set_email_sync_for_viewer(&team, &priv_active, false, Some(priv_owner))
+        .await?;
+
+    // Admin reading email_privacy or list_blocked_domains sees neither private domain.
+    let admin_settings = repo.email_privacy(team, admin).await?;
+    assert!(
+        !admin_settings
+            .team_domains
+            .contains(&"priv-sync-off.example.com".to_string())
+    );
+    assert!(
+        !admin_settings
+            .team_domains
+            .contains(&"priv-archived.example.com".to_string())
+    );
+    assert!(admin_settings.archived_team_domains.is_empty());
+    assert!(
+        repo.list_blocked_domains_for_viewer(&team, Some(admin))
+            .await?
+            .is_empty()
+    );
+
+    // Private owner sees their own sync-off and archived private domains.
+    let owner_settings = repo.email_privacy(team, priv_owner).await?;
+    assert!(
+        owner_settings
+            .team_domains
+            .contains(&"priv-sync-off.example.com".to_string())
+    );
+    assert!(
+        owner_settings
+            .team_domains
+            .contains(&"priv-archived.example.com".to_string())
+    );
+    assert_eq!(
+        owner_settings
+            .archived_team_domains
+            .get("priv-archived.example.com"),
+        Some(&priv_archived)
+    );
+
+    // Admin removing either domain cannot probe CompanyHidden or flip email_sync on priv_owner's company.
+    for domain in ["priv-archived.example.com", "priv-sync-off.example.com"] {
+        repo.change_email_privacy(
+            team,
+            admin,
+            &EmailPolicyActor::member(),
+            EmailPrivacyChange::RemoveDomain {
+                scope: EmailBlockScope::Team,
+                domain: domain.into(),
+            },
+        )
+        .await?;
+    }
+    let sync_after: bool = sqlx::query_scalar("SELECT email_sync FROM crm_companies WHERE id = $1")
+        .bind(priv_active)
+        .fetch_one(&pool)
+        .await?;
+    assert!(
+        !sync_after,
+        "other member's private company email_sync must not flip"
+    );
+
+    // Sibling DELETE /crm/blocked-domains/{domain} path also preserves another member's private archive block.
+    repo.unblock_domain_for_viewer(&team, "priv-archived.example.com", Some(admin))
+        .await?;
+    let still_blocked: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM crm_blocked_domains WHERE team_id = $1 AND domain = 'priv-archived.example.com'",
+    )
+    .bind(team)
+    .fetch_one(&pool)
+    .await?;
+    assert_eq!(
+        still_blocked, 1,
+        "admin unblock must not remove another member's private archive exclusion"
+    );
+
+    repo.unblock_domain_for_viewer(&team, "priv-archived.example.com", Some(priv_owner))
+        .await?;
+    let owner_unblocked: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM crm_blocked_domains WHERE team_id = $1 AND domain = 'priv-archived.example.com'",
+    )
+    .bind(team)
+    .fetch_one(&pool)
+    .await?;
+    assert_eq!(owner_unblocked, 0);
+    Ok(())
+}

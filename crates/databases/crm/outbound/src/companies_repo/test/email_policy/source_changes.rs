@@ -31,10 +31,11 @@ async fn matching_edits_record_only_referenced_sources_and_noop_or_failed_edits_
     let contact = insert_contact_with_source(&pool, company, &personal_address, link).await?;
     let unreferenced =
         insert_contact_with_source(&pool, company, "other@sample.example.com", link).await?;
-    repo.set_contact_hidden(&team, &unreferenced, true).await?;
+    repo.set_contact_hidden_for_viewer(&team, &unreferenced, true, None)
+        .await?;
     assert!(events(&pool, team).await?.is_empty());
     reference(&pool, team, link, contact, company).await?;
-    repo.set_company_custom_name(&team, &company, "Updated name", true)
+    repo.set_company_custom_name_for_viewer(&team, &company, "Updated name", true, None)
         .await?;
     assert!(
         events(&pool, team).await?.is_empty(),
@@ -88,19 +89,23 @@ async fn matching_edits_record_only_referenced_sources_and_noop_or_failed_edits_
         Some(OWNER),
     )
     .await?;
-    repo.set_contact_hidden(&team, &contact, true).await?;
+    repo.set_contact_hidden_for_viewer(&team, &contact, true, None)
+        .await?;
     assert_eq!(
         events(&pool, team).await?,
         vec![("contact".into(), contact); 4]
     );
-    repo.set_contact_hidden(&team, &contact, true).await?;
+    repo.set_contact_hidden_for_viewer(&team, &contact, true, None)
+        .await?;
     assert_eq!(
         events(&pool, team).await?.len(),
         4,
         "repeated hide is a no-op"
     );
-    repo.set_contact_hidden(&team, &contact, false).await?;
-    repo.set_contact_hidden(&team, &contact, false).await?;
+    repo.set_contact_hidden_for_viewer(&team, &contact, false, None)
+        .await?;
+    repo.set_contact_hidden_for_viewer(&team, &contact, false, None)
+        .await?;
     assert_eq!(
         events(&pool, team).await?.len(),
         5,
@@ -127,7 +132,8 @@ async fn company_hide_cascade_records_the_parent_and_only_referenced_contacts_at
         .await?;
     }
     reference(&pool, team, link, contact, company).await?;
-    repo.set_company_hidden(&team, &company, true).await?;
+    repo.set_company_hidden_for_viewer(&team, &company, true, None)
+        .await?;
     assert_eq!(
         events(&pool, team).await?,
         vec![("company".into(), company), ("contact".into(), contact)]
@@ -141,30 +147,35 @@ async fn company_hide_cascade_records_the_parent_and_only_referenced_contacts_at
         .await?,
         Some(21)
     );
-    repo.set_company_hidden(&team, &company, true).await?;
+    repo.set_company_hidden_for_viewer(&team, &company, true, None)
+        .await?;
     assert_eq!(
         events(&pool, team).await?.len(),
         2,
         "repeated hide is a no-op"
     );
-    repo.set_company_hidden(&team, &company, false).await?;
+    repo.set_company_hidden_for_viewer(&team, &company, false, None)
+        .await?;
     assert_eq!(events(&pool, team).await?.len(), 4);
-    repo.set_company_hidden(&team, &company, false).await?;
+    repo.set_company_hidden_for_viewer(&team, &company, false, None)
+        .await?;
     assert_eq!(
         events(&pool, team).await?.len(),
         4,
         "repeated unhide is a no-op"
     );
     // An unchanged parent must still restore an individually hidden contact.
-    repo.set_contact_hidden(&team, &contact, true).await?;
-    repo.set_company_hidden(&team, &company, false).await?;
+    repo.set_contact_hidden_for_viewer(&team, &contact, true, None)
+        .await?;
+    repo.set_company_hidden_for_viewer(&team, &company, false, None)
+        .await?;
     assert_eq!(events(&pool, team).await?.len(), 6);
     assert_eq!(fetch_contact_hidden(&pool, contact).await?, Some(false));
     // The event and edit are one transaction even if durable hand-off fails.
     sqlx::query("CREATE FUNCTION reject_source_event() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'synthetic source failure'; END $$").execute(&pool).await?;
     sqlx::query("CREATE TRIGGER reject_source_event BEFORE INSERT ON crm_email_policy_source_events FOR EACH ROW EXECUTE FUNCTION reject_source_event()").execute(&pool).await?;
     assert!(
-        repo.set_company_hidden(&team, &company, true)
+        repo.set_company_hidden_for_viewer(&team, &company, true, None)
             .await
             .is_err()
     );
@@ -263,10 +274,14 @@ async fn legacy_hide_and_link_teardown_preserve_the_callers_statement_timeout(
         )
         .await?;
     let repo = CompaniesRepositoryImpl::new(caller_pool.clone());
-    repo.set_contact_hidden(&team, &contact, true).await?;
-    repo.set_contact_hidden(&team, &contact, false).await?;
-    repo.set_company_hidden(&team, &company, true).await?;
-    repo.set_company_hidden(&team, &company, false).await?;
+    repo.set_contact_hidden_for_viewer(&team, &contact, true, None)
+        .await?;
+    repo.set_contact_hidden_for_viewer(&team, &contact, false, None)
+        .await?;
+    repo.set_company_hidden_for_viewer(&team, &company, true, None)
+        .await?;
+    repo.set_company_hidden_for_viewer(&team, &company, false, None)
+        .await?;
     repo.depopulate_link_in_team(&team, &link).await?;
     // Restore resumes sync, so both companies' mailbox-only records are removed.
     assert!(

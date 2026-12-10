@@ -2,6 +2,7 @@
 
 mod activity_visibility;
 mod agent_assignees;
+mod crm_references;
 mod helpers;
 mod options;
 mod start_and_due;
@@ -1222,6 +1223,14 @@ where
             self.check_agent_assignees(access, entity_type, property_value.as_ref())
                 .await?;
         }
+
+        self.check_crm_references(
+            access,
+            entity_type,
+            property_definition_id,
+            property_value.as_ref(),
+        )
+        .await?;
 
         if property_definition_id == SystemPropertyKey::ASSIGNEES_UUID
             && entity_type == EntityType::Task

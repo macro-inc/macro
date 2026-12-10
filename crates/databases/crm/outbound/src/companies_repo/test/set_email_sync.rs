@@ -21,7 +21,8 @@ async fn set_email_sync_disable_preserves_contacts_and_sources(pool: PgPool) -> 
     let bob = insert_contact_with_source(&pool, company_id, "bob@acme.com", link_id).await?;
 
     let repo = CompaniesRepositoryImpl::new(pool.clone());
-    repo.set_email_sync(&team_id, &company_id, false).await?;
+    repo.set_email_sync_for_viewer(&team_id, &company_id, false, None)
+        .await?;
 
     assert_eq!(fetch_email_sync(&pool, company_id).await?, Some(false));
     // Contacts + sources stay put; their hidden state is untouched.
@@ -43,7 +44,8 @@ async fn set_email_sync_enable_preserves_contacts(pool: PgPool) -> anyhow::Resul
     insert_contact_with_source(&pool, company_id, "alice@acme.com", link_id).await?;
 
     let repo = CompaniesRepositoryImpl::new(pool.clone());
-    repo.set_email_sync(&team_id, &company_id, true).await?;
+    repo.set_email_sync_for_viewer(&team_id, &company_id, true, None)
+        .await?;
 
     assert_eq!(fetch_email_sync(&pool, company_id).await?, Some(true));
     assert_eq!(count_contacts(&pool, company_id).await?, 1);
@@ -57,7 +59,9 @@ async fn set_email_sync_returns_not_found_for_unknown_company(pool: PgPool) -> a
     seed_team(&pool, team_id, "macro|owner@test.com").await?;
 
     let repo = CompaniesRepositoryImpl::new(pool);
-    let result = repo.set_email_sync(&team_id, &Uuid::now_v7(), false).await;
+    let result = repo
+        .set_email_sync_for_viewer(&team_id, &Uuid::now_v7(), false, None)
+        .await;
 
     assert!(matches!(
         result,
@@ -80,7 +84,9 @@ async fn set_email_sync_isolates_companies_across_teams(pool: PgPool) -> anyhow:
 
     let repo = CompaniesRepositoryImpl::new(pool.clone());
     // team_b mutating team_a's company must fail without touching the row.
-    let result = repo.set_email_sync(&team_b, &company_a, false).await;
+    let result = repo
+        .set_email_sync_for_viewer(&team_b, &company_a, false, None)
+        .await;
     assert!(matches!(
         result,
         Err(crm_core::model::CrmError::CompanyNotFoundForTeam)
@@ -106,7 +112,8 @@ async fn set_email_sync_disable_handles_multi_domain_company(pool: PgPool) -> an
     insert_contact_with_source(&pool, company_id, "bob@acme.io", link_id).await?;
 
     let repo = CompaniesRepositoryImpl::new(pool.clone());
-    repo.set_email_sync(&team_id, &company_id, false).await?;
+    repo.set_email_sync_for_viewer(&team_id, &company_id, false, None)
+        .await?;
 
     assert_eq!(fetch_email_sync(&pool, company_id).await?, Some(false));
     assert_eq!(count_contacts(&pool, company_id).await?, 2);
@@ -133,7 +140,9 @@ async fn set_email_sync_enable_refuses_hidden_company(pool: PgPool) -> anyhow::R
         .await?;
 
     let repo = CompaniesRepositoryImpl::new(pool.clone());
-    let result = repo.set_email_sync(&team_id, &company_id, true).await;
+    let result = repo
+        .set_email_sync_for_viewer(&team_id, &company_id, true, None)
+        .await;
 
     assert!(matches!(
         result,
@@ -159,7 +168,8 @@ async fn set_email_sync_disable_allowed_on_hidden_company(pool: PgPool) -> anyho
         .await?;
 
     let repo = CompaniesRepositoryImpl::new(pool.clone());
-    repo.set_email_sync(&team_id, &company_id, false).await?;
+    repo.set_email_sync_for_viewer(&team_id, &company_id, false, None)
+        .await?;
 
     assert_eq!(fetch_email_sync(&pool, company_id).await?, Some(false));
     assert_eq!(fetch_company_hidden(&pool, company_id).await?, Some(true));
@@ -181,8 +191,10 @@ async fn legacy_sync_api_materializes_only_active_domain_blocks(
     .execute(&pool)
     .await?;
     let repo = CompaniesRepositoryImpl::new(pool.clone());
-    repo.set_email_sync(&team, &active, false).await?;
-    repo.set_email_sync(&team, &archived, false).await?;
+    repo.set_email_sync_for_viewer(&team, &active, false, None)
+        .await?;
+    repo.set_email_sync_for_viewer(&team, &archived, false, None)
+        .await?;
     let domains = sqlx::query_scalar!(
         "SELECT domain FROM crm_blocked_domains WHERE team_id = $1 ORDER BY domain",
         team
@@ -190,7 +202,8 @@ async fn legacy_sync_api_materializes_only_active_domain_blocks(
     .fetch_all(&pool)
     .await?;
     assert_eq!(domains, ["one.example.com", "two.example.com"]);
-    repo.set_email_sync(&team, &active, true).await?;
+    repo.set_email_sync_for_viewer(&team, &active, true, None)
+        .await?;
     assert!(
         sqlx::query_scalar!(
             "SELECT domain FROM crm_blocked_domains WHERE team_id = $1",

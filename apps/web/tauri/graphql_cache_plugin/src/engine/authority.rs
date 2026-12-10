@@ -177,20 +177,41 @@ impl EngineHandle {
         expected: Uuid,
         policy: String,
     ) -> Result<AuthorityTransitionWire, String> {
+        self.transition_authority_with_revision(identity, expected, policy, None)
+            .await
+    }
+
+    /// Compare a fresh proof (with optional monotonic visibility revision) and
+    /// retire its old snapshots under one owner lock.
+    #[tracing::instrument(name = "crm.access.owner.execute", skip_all, err)]
+    pub async fn transition_authority_with_revision(
+        &self,
+        identity: &str,
+        expected: Uuid,
+        policy: String,
+        visibility_revision: Option<u64>,
+    ) -> Result<AuthorityTransitionWire, String> {
         let mut state = self.inner.write().await;
-        let result = soup_filter_cache_adapter::permissions::transition_crm_authority(
-            state.engine_mut()?,
-            identity,
-            expected,
-            policy,
-        )
-        .await
-        .map_err(|error| error.to_string())?;
+        let previous_revision = state
+            .engine
+            .as_ref()
+            .and_then(|engine| engine.authority_snapshot())
+            .and_then(|authority| authority.visibility_revision);
+        let result =
+            soup_filter_cache_adapter::permissions::transition_crm_authority_with_revision(
+                state.engine_mut()?,
+                identity,
+                expected,
+                policy,
+                visibility_revision,
+            )
+            .await
+            .map_err(|error| error.to_string())?;
         if result.changed {
             // Retired snapshots: every record counts.
             self.commits.settle(&mut state.commits, || None);
         }
-        if result.changed
+        if (result.changed || result.authority.visibility_revision != previous_revision)
             && let Some((_, listener)) = &self.authority_listener
         {
             listener(&result.authority);

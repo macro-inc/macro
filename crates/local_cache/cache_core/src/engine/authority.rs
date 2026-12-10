@@ -9,6 +9,7 @@ use crate::value::CacheValue;
 /// Stored access policy the cache was filled under.
 pub const AUTHORITY_META_KEY: &str = "__meta:authority";
 const AUTHORITY_FIELD: &str = "state";
+const AUTHORITY_VISIBILITY_REVISION_FIELD: &str = "visibilityRevision";
 
 #[cfg(test)]
 mod test;
@@ -27,12 +28,22 @@ pub struct CacheAuthority {
     pub generation: Uuid,
     /// Server-defined policy value; absent before the first permission proof.
     pub policy: Option<String>,
+    /// Monotonic team visibility revision proven with `policy`, when supplied.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub visibility_revision: Option<u64>,
     /// False until the first proof for this account. Earlier builds also
     /// wrote it false, with the new policy, while a cleanup ran.
     pub ready: bool,
 }
 
 impl CacheAuthority {
+    /// Drop `visibility_revision` from wire payloads sent to legacy OTA bundles
+    /// whose strict schema predates the optional field.
+    pub fn without_visibility_revision(mut self) -> Self {
+        self.visibility_revision = None;
+        self
+    }
+
     pub(super) fn for_account(mut self, account: Option<String>) -> Self {
         if self.account == account {
             return self;
@@ -41,6 +52,7 @@ impl CacheAuthority {
             self.generation = Uuid::now_v7();
             if self.ready {
                 self.policy = None;
+                self.visibility_revision = None;
             }
             self.ready = false;
         }
@@ -49,16 +61,22 @@ impl CacheAuthority {
     }
 
     pub(super) fn record(&self) -> (EntityKey<'static>, Record) {
+        // Keep `"state"` in the exact 5-field shape that strict pre-revision
+        // builds decode (`deny_unknown_fields`), storing `visibilityRevision`
+        // in a sibling record field that older builds ignore on read and drop
+        // automatically whenever they overwrite `AUTHORITY_META_KEY`.
         let value = serde_json::json!({
             "identity": self.identity, "account": self.account,
             "generation": self.generation, "policy": self.policy, "ready": self.ready,
         });
-        (
-            EntityKey(AUTHORITY_META_KEY.into()),
-            Record {
-                fields: [(AUTHORITY_FIELD.into(), CacheValue::opaque(&value))].into(),
-            },
-        )
+        let mut fields = BTreeMap::from([(AUTHORITY_FIELD.into(), CacheValue::opaque(&value))]);
+        if let Some(revision) = self.visibility_revision {
+            fields.insert(
+                AUTHORITY_VISIBILITY_REVISION_FIELD.into(),
+                CacheValue::opaque(&serde_json::json!(revision)),
+            );
+        }
+        (EntityKey(AUTHORITY_META_KEY.into()), Record { fields })
     }
 }
 
@@ -127,12 +145,24 @@ impl<S: Storage> Engine<S> {
             .map_err(EngineError::Storage)?;
         let authority = match rows.into_iter().next().flatten() {
             None => None,
-            Some(record) => match record.fields.get(AUTHORITY_FIELD) {
-                Some(CacheValue::Opaque(value)) => {
-                    Some(serde_json::from_str(value).map_err(|_| EngineError::InvalidAuthority)?)
+            Some(record) => {
+                let mut parsed: CacheAuthority = match record.fields.get(AUTHORITY_FIELD) {
+                    Some(CacheValue::Opaque(value)) => {
+                        serde_json::from_str(value).map_err(|_| EngineError::InvalidAuthority)?
+                    }
+                    _ => return Err(EngineError::InvalidAuthority),
+                };
+                match record.fields.get(AUTHORITY_VISIBILITY_REVISION_FIELD) {
+                    Some(CacheValue::Opaque(raw)) => {
+                        parsed.visibility_revision = Some(
+                            serde_json::from_str(raw).map_err(|_| EngineError::InvalidAuthority)?,
+                        );
+                    }
+                    Some(_) => return Err(EngineError::InvalidAuthority),
+                    None => {}
                 }
-                _ => return Err(EngineError::InvalidAuthority),
-            },
+                Some(parsed)
+            }
         };
         let _ = self.authority.set(authority.clone());
         Ok(authority)
@@ -189,6 +219,7 @@ impl<S: Storage> Engine<S> {
             account,
             generation: Uuid::now_v7(),
             policy: None,
+            visibility_revision: None,
             ready: false,
         };
         self.store_authority(&authority).await?;
@@ -302,11 +333,34 @@ impl<S: Storage> Engine<S> {
         clear: bool,
         keep: crate::queue::KeepAuthored,
     ) -> Result<AuthorityTransition, EngineError<S::Error>> {
+        self.transition_authority_with_revision(identity, expected, policy, None, clear, keep)
+            .await
+    }
+
+    /// [`Self::transition_authority`] carrying an optional monotonic visibility
+    /// revision proven alongside `policy`.
+    pub async fn transition_authority_with_revision(
+        &mut self,
+        identity: &str,
+        expected: Uuid,
+        policy: String,
+        visibility_revision: Option<u64>,
+        clear: bool,
+        keep: crate::queue::KeepAuthored,
+    ) -> Result<AuthorityTransition, EngineError<S::Error>> {
         let current = self.current_authority(identity).await?;
         if current.generation != expected || policy.is_empty() {
             return Err(EngineError::StaleAuthority);
         }
-        if current.ready && current.policy.as_ref() == Some(&policy) {
+        // Earlier builds wrote a closed marker before a selective cleanup;
+        // one an interruption left still owes its clear, whatever proof
+        // follows it.
+        let clear = clear || (current.policy.is_some() && !current.ready);
+        if !clear
+            && current.ready
+            && current.policy.as_ref() == Some(&policy)
+            && current.visibility_revision == visibility_revision
+        {
             return Ok(AuthorityTransition {
                 authority: current,
                 revision: self.revision,
@@ -314,19 +368,19 @@ impl<S: Storage> Engine<S> {
                 changed: false,
             });
         }
-        // Earlier builds wrote a closed marker before a selective cleanup;
-        // one an interruption left still owes its clear, whatever proof
-        // follows it.
-        let clear = clear || (current.policy.is_some() && !current.ready);
+        let keep_generation = !clear
+            && (current.policy.is_none()
+                || (current.ready && current.policy.as_ref() == Some(&policy)));
         let authority = CacheAuthority {
             identity: identity.to_owned(),
             account: current.account,
-            generation: if current.policy.is_none() && !clear {
+            generation: if keep_generation {
                 current.generation
             } else {
                 Uuid::now_v7()
             },
             policy: Some(policy),
+            visibility_revision,
             ready: true,
         };
         if !clear {

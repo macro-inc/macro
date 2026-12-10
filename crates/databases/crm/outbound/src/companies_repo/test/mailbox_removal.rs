@@ -918,7 +918,7 @@ async fn the_trash_deletes_a_removal_for_good_once_its_time_is_over(pool: PgPool
 async fn a_renamed_person_is_kept(pool: PgPool) {
     use crm_core::companies_repo::CompaniesRepository as _;
     let repo = CompaniesRepositoryImpl::new(pool);
-    repo.set_contact_name(&TEAM, &friend(1), "Ada", false)
+    repo.set_contact_name_for_viewer(&TEAM, &friend(1), "Ada", false, None)
         .await
         .unwrap();
     let found = repo.qualify(TEAM, SAM_MAILBOX, true).await.unwrap();
@@ -1142,7 +1142,7 @@ async fn mailbox_teardown_keeps_a_person_renamed_after_it_qualified_them(pool: P
     });
     gate.entered.notified().await;
     // Renaming takes the person's row, never the company locks teardown holds.
-    repo.set_contact_name(&TEAM, &person(2, 1), "Renamed", true)
+    repo.set_contact_name_for_viewer(&TEAM, &person(2, 1), "Renamed", true, None)
         .await
         .unwrap();
     gate.resume.notify_one();
@@ -1394,7 +1394,9 @@ async fn trash_restore_preserves_new_archive_email_semantics(pool: PgPool) {
     repo.restore(&scope(ADMIN, true), removed.removal_id.unwrap(), None)
         .await
         .unwrap();
-    repo.set_company_hidden(&TEAM, &id, false).await.unwrap();
+    repo.set_company_hidden_for_viewer(&TEAM, &id, false, None)
+        .await
+        .unwrap();
     assert!(
         !sqlx::query_scalar!("SELECT email_sync FROM crm_companies WHERE id = $1", id)
             .fetch_one(&pool)

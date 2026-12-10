@@ -831,3 +831,268 @@ fn a_denial_clears_an_already_loaded_team_activity_feed_including_merge_names() 
         assert_eq!(data["user"]["activity"]["items"], json!([]));
     });
 }
+
+#[test]
+fn same_team_visibility_revision_advance_clears_projections_and_keeps_commands_while_deduping_and_rejecting_regressions()
+ {
+    block_on(async {
+        let mut engine = Engine::new(InMemoryStorage::new());
+        let initial = engine.current_authority("profile").await.unwrap();
+        let allowed = transition_crm_authority_with_revision(
+            &mut engine,
+            "profile",
+            initial.generation,
+            "team:allowed".into(),
+            Some(0),
+        )
+        .await
+        .unwrap();
+        assert!(!allowed.changed);
+        assert_eq!(allowed.authority.generation, initial.generation);
+        assert_eq!(allowed.authority.visibility_revision, Some(0));
+
+        // Seed a cached thread query and an authored optimistic draft save.
+        engine
+            .write_query(
+                None,
+                THREAD_QUERY,
+                None,
+                &Default::default(),
+                &thread("shared before privacy"),
+                None,
+            )
+            .await
+            .unwrap();
+        assert!(matches!(
+            engine
+                .read_query(Some(7), THREAD_QUERY, None, &Default::default())
+                .await
+                .unwrap(),
+            ReadResult::Hit { .. }
+        ));
+        queue_draft_save(&mut engine).await;
+
+        // Repeated proof at the same revision is a no-op.
+        let repeated = transition_crm_authority_with_revision(
+            &mut engine,
+            "profile",
+            allowed.authority.generation,
+            "team:allowed".into(),
+            Some(0),
+        )
+        .await
+        .unwrap();
+        assert!(!repeated.changed);
+        assert!(matches!(
+            engine
+                .read_query(Some(7), THREAD_QUERY, None, &Default::default())
+                .await
+                .unwrap(),
+            ReadResult::Hit { .. }
+        ));
+
+        // Advancing visibility_revision on the same team clears projections,
+        // rotates generation, rejects late pre-clear snapshots, and preserves queued mutations.
+        let advanced = transition_crm_authority_with_revision(
+            &mut engine,
+            "profile",
+            allowed.authority.generation,
+            "team:allowed".into(),
+            Some(1),
+        )
+        .await
+        .unwrap();
+        assert!(advanced.changed);
+        assert_ne!(advanced.authority.generation, allowed.authority.generation);
+        assert_eq!(advanced.authority.visibility_revision, Some(1));
+        assert!(advanced.affected_ops.contains(&7));
+        assert!(matches!(
+            engine
+                .read_query(Some(7), THREAD_QUERY, None, &Default::default())
+                .await
+                .unwrap(),
+            ReadResult::Miss
+        ));
+        // Late response stamped with the pre-clear generation fails snapshot_is_current.
+        assert!(
+            !engine
+                .snapshot_is_current(Some(allowed.authority.generation))
+                .await
+                .unwrap()
+        );
+        assert!(
+            engine
+                .snapshot_is_current(Some(advanced.authority.generation))
+                .await
+                .unwrap()
+        );
+        // Authored command queue and draft recovery metadata survive.
+        let queued = inspect_authored_mutations(&engine).await.unwrap();
+        assert_eq!(queued.len(), 1);
+        assert_eq!(
+            queued[0].client_metadata.as_ref().unwrap()["legacyDraftRecovery"]["linkId"],
+            "mailbox"
+        );
+
+        // A delayed regressed proof (0 < 1) is rejected as StaleAuthority.
+        assert!(matches!(
+            transition_crm_authority_with_revision(
+                &mut engine,
+                "profile",
+                advanced.authority.generation,
+                "team:allowed".into(),
+                Some(0),
+            )
+            .await,
+            Err(EngineError::StaleAuthority)
+        ));
+
+        // An older server omitting visibility_revision during rollback keeps the high-water mark.
+        let fallback = transition_crm_authority_with_revision(
+            &mut engine,
+            "profile",
+            advanced.authority.generation,
+            "team:allowed".into(),
+            None,
+        )
+        .await
+        .unwrap();
+        assert!(!fallback.changed);
+        assert_eq!(fallback.authority.visibility_revision, Some(1));
+
+        // Interrupted clear with a visibility_revision marker finishes on reopen.
+        engine
+            .write_query(
+                None,
+                THREAD_QUERY,
+                None,
+                &Default::default(),
+                &thread("written before crash"),
+                None,
+            )
+            .await
+            .unwrap();
+        let marker = json!({
+            "identity": "profile",
+            "account": advanced.authority.account,
+            "generation": Uuid::now_v7(),
+            "policy": "team:allowed",
+            "visibilityRevision": 2,
+            "ready": false,
+        });
+        let mut storage = engine.into_storage();
+        storage
+            .put_batch(vec![(
+                EntityKey("__meta:authority".into()),
+                record(&[("state", CacheValue::opaque(&marker))]),
+            )])
+            .await
+            .unwrap();
+        let mut reopened = Engine::new(storage);
+        let resumed = resume_crm_retirement(&mut reopened).await.unwrap().unwrap();
+        assert!(resumed.changed);
+        assert!(resumed.authority.ready);
+        assert_eq!(resumed.authority.visibility_revision, Some(2));
+        assert!(matches!(
+            reopened
+                .read_query(None, THREAD_QUERY, None, &Default::default())
+                .await
+                .unwrap(),
+            ReadResult::Miss
+        ));
+    });
+}
+
+#[test]
+fn legacy_ready_snapshots_keep_storage_at_revision_zero_and_clear_when_upgraded_into_nonzero_revision()
+ {
+    block_on(async {
+        // 1. Legacy ready snapshot (visibility_revision: None) -> Some(0) preserves storage and generation.
+        let mut engine_zero = Engine::new(InMemoryStorage::new());
+        let g0 = engine_zero.current_authority("profile").await.unwrap();
+        let legacy = transition_crm_authority(
+            &mut engine_zero,
+            "profile",
+            g0.generation,
+            "team:allowed".into(),
+        )
+        .await
+        .unwrap();
+        assert_eq!(legacy.authority.visibility_revision, None);
+        engine_zero
+            .write_query(
+                None,
+                THREAD_QUERY,
+                None,
+                &Default::default(),
+                &thread("offline snapshot"),
+                None,
+            )
+            .await
+            .unwrap();
+        let adopted = transition_crm_authority_with_revision(
+            &mut engine_zero,
+            "profile",
+            legacy.authority.generation,
+            "team:allowed".into(),
+            Some(0),
+        )
+        .await
+        .unwrap();
+        assert!(!adopted.changed);
+        assert_eq!(adopted.authority.generation, legacy.authority.generation);
+        assert_eq!(adopted.authority.visibility_revision, Some(0));
+        assert!(matches!(
+            engine_zero
+                .read_query(None, THREAD_QUERY, None, &Default::default())
+                .await
+                .unwrap(),
+            ReadResult::Hit { .. }
+        ));
+
+        // 2. Legacy ready snapshot (visibility_revision: None) -> Some(3) clears storage.
+        let mut engine_nonzero = Engine::new(InMemoryStorage::new());
+        let g1 = engine_nonzero.current_authority("profile").await.unwrap();
+        let legacy_nonzero = transition_crm_authority(
+            &mut engine_nonzero,
+            "profile",
+            g1.generation,
+            "team:allowed".into(),
+        )
+        .await
+        .unwrap();
+        engine_nonzero
+            .write_query(
+                None,
+                THREAD_QUERY,
+                None,
+                &Default::default(),
+                &thread("pre-privacy snapshot"),
+                None,
+            )
+            .await
+            .unwrap();
+        let retired = transition_crm_authority_with_revision(
+            &mut engine_nonzero,
+            "profile",
+            legacy_nonzero.authority.generation,
+            "team:allowed".into(),
+            Some(3),
+        )
+        .await
+        .unwrap();
+        assert!(retired.changed);
+        assert_ne!(
+            retired.authority.generation,
+            legacy_nonzero.authority.generation
+        );
+        assert_eq!(retired.authority.visibility_revision, Some(3));
+        assert!(matches!(
+            engine_nonzero
+                .read_query(None, THREAD_QUERY, None, &Default::default())
+                .await
+                .unwrap(),
+            ReadResult::Miss
+        ));
+    });
+}

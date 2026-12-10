@@ -47,7 +47,10 @@ pub async fn get_crm_entity_users(
                   AND (tu.crm_access OR tu.team_role <> 'member')
                   AND (NOT (ct.hidden OR c.hidden IS TRUE) OR tu.team_role <> 'member')
                   AND (ct.visibility = 'team' OR ct.user_id = tu.user_id)
-                  AND (c.id IS NULL OR c.visibility = 'team' OR c.user_id = tu.user_id)
+                  AND (
+                      ct.company_id IS NULL
+                      OR (c.team_id = ct.team_id AND (c.visibility = 'team' OR c.user_id = tu.user_id))
+                  )
                 "#,
                 entity_id
             )

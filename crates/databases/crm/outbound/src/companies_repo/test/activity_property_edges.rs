@@ -608,3 +608,134 @@ async fn activity_edges_use_primary_access_even_with_stale_replica_membership(po
     );
     replica.close().await;
 }
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures("fixtures/contact_listing.sql")
+)]
+async fn activity_edges_exclude_items_linked_only_to_other_members_private_records(pool: PgPool) {
+    let viewer = viewer(&pool).await;
+    let priv_owner = "macro|edge-priv-owner@example.com";
+    let uid = Uuid::now_v7();
+    sqlx::query("INSERT INTO macro_user (id, username, email, stripe_customer_id) VALUES ($1, $2, 'edge-priv-owner@example.com', $3)")
+        .bind(uid)
+        .bind(priv_owner)
+        .bind(format!("cus_{uid}"))
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query(r#"INSERT INTO "User" (id, email, macro_user_id) VALUES ($1, 'edge-priv-owner@example.com', $2)"#)
+        .bind(priv_owner)
+        .bind(uid)
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query("INSERT INTO team_user (team_id, user_id, team_role, crm_access) VALUES ($1, $2, 'member', TRUE)")
+        .bind(id(11))
+        .bind(priv_owner)
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE team_user SET team_role = 'owner', crm_access = TRUE WHERE team_id = $1 AND user_id = $2")
+        .bind(id(11))
+        .bind(&viewer)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let priv_co = Uuid::now_v7();
+    sqlx::query(
+        "INSERT INTO crm_companies (id, team_id, email_sync, visibility, user_id, first_interaction, last_interaction)
+         VALUES ($1, $2, TRUE, 'private', $3, now(), now())",
+    )
+    .bind(priv_co)
+    .bind(id(11))
+    .bind(priv_owner)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let priv_ct = Uuid::now_v7();
+    sqlx::query(
+        "INSERT INTO crm_contacts (id, team_id, email, visibility, user_id, first_interaction, last_interaction)
+         VALUES ($1, $2, 'edge-priv@example.com', 'private', $3, now(), now())",
+    )
+    .bind(priv_ct)
+    .bind(id(11))
+    .bind(priv_owner)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let inherited_ct = Uuid::now_v7();
+    sqlx::query(
+        "INSERT INTO crm_contacts (id, team_id, company_id, email, first_interaction, last_interaction)
+         VALUES ($1, $2, $3, 'edge-inherited@example.com', now(), now())",
+    )
+    .bind(inherited_ct)
+    .bind(id(11))
+    .bind(priv_co)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    for (entity_id, def_id, ref_type, ref_id) in [
+        (
+            "doc-priv-co",
+            SystemPropertyKey::COMPANIES_UUID,
+            "COMPANY",
+            priv_co,
+        ),
+        (
+            "doc-priv-ct",
+            SystemPropertyKey::CONTACTS_UUID,
+            "CONTACT",
+            priv_ct,
+        ),
+        (
+            "doc-inherited-ct",
+            SystemPropertyKey::CONTACTS_UUID,
+            "CONTACT",
+            inherited_ct,
+        ),
+    ] {
+        sqlx::query(
+            r#"INSERT INTO entity_properties (id, entity_id, entity_type, property_definition_id, values)
+               VALUES ($1, $2, 'DOCUMENT', $3, jsonb_build_object('type', 'EntityReference', 'value', jsonb_build_array(jsonb_build_object('entity_type', $4, 'entity_id', $5::text))))"#,
+        )
+        .bind(Uuid::now_v7())
+        .bind(entity_id)
+        .bind(def_id)
+        .bind(ref_type)
+        .bind(ref_id.to_string())
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+
+    let repo = CompaniesRepositoryImpl::new(pool);
+    let owner_docs: BTreeSet<_> =
+        new_edges(&repo, CrmContactListScope::Viewer(priv_owner), &ALL_TYPES)
+            .await
+            .into_iter()
+            .map(|(_, id)| id)
+            .collect();
+    for doc in ["doc-priv-co", "doc-priv-ct", "doc-inherited-ct"] {
+        assert!(owner_docs.contains(doc), "owner missing {doc}");
+    }
+
+    for scope in [
+        CrmContactListScope::Viewer(&viewer),
+        CrmContactListScope::Team {
+            team_id: id(11),
+            include_hidden: true,
+        },
+    ] {
+        let docs: BTreeSet<_> = new_edges(&repo, scope, &ALL_TYPES)
+            .await
+            .into_iter()
+            .map(|(_, id)| id)
+            .collect();
+        for doc in ["doc-priv-co", "doc-priv-ct", "doc-inherited-ct"] {
+            assert!(!docs.contains(doc), "leaked {doc}");
+        }
+    }
+}

@@ -86,25 +86,28 @@ impl<S: SystemPropertiesService> PgCallCrmLinker<S> {
             SELECT co.id AS "company_id?", NULL::uuid AS "contact_id?"
             FROM outsiders o
             JOIN crm_domains d ON d.team_id = o.team_id AND LOWER(d.domain) = o.domain
-            JOIN crm_companies co ON co.id = d.company_id AND NOT co.hidden
+            JOIN crm_companies co ON co.id = d.company_id AND NOT co.hidden AND co.visibility = 'team'
             UNION
             SELECT company.id, ct.id
             FROM outsiders o
             CROSS JOIN LATERAL (
-                SELECT ce.contact_id FROM crm_contact_emails ce WHERE ce.email = o.email OFFSET 0
+                SELECT ce.contact_id FROM crm_contact_emails ce
+                WHERE ce.team_id = o.team_id AND ce.email = o.email OFFSET 0
             ) held
             CROSS JOIN LATERAL (
-                SELECT ct.id, ct.team_id, ct.company_id, ct.hidden
+                SELECT ct.id, ct.team_id, ct.company_id, ct.hidden, ct.visibility
                 FROM crm_contacts ct
                 WHERE ct.id = held.contact_id
                 OFFSET 0
             ) ct
             LEFT JOIN LATERAL (
-                SELECT co.id, co.hidden FROM crm_companies co WHERE co.id = ct.company_id OFFSET 0
+                SELECT co.id, co.hidden, co.visibility FROM crm_companies co WHERE co.id = ct.company_id OFFSET 0
             ) company ON TRUE
             WHERE ct.team_id = o.team_id
               AND NOT ct.hidden
+              AND ct.visibility = 'team'
               AND company.hidden IS NOT TRUE
+              AND company.visibility IS DISTINCT FROM 'private'
             "#,
             &user_ids,
             &emails,

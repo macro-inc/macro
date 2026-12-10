@@ -65,7 +65,7 @@ impl CrmCompanyHiddenFilter {
         }
     }
 }
-/// Sort order for [`CompaniesRepository::list_companies_for_soup`]. All
+/// Sort order for [`CompaniesRepository::list_companies_for_soup_for_viewer`]. All
 /// variants tiebreak on `id DESC` for deterministic pagination. The two
 /// `Viewed*` variants require a `user_id` (the `UserHistory` join is
 /// per-user); rows the user has never opened sort to NULL (`ViewedAt`
@@ -95,7 +95,7 @@ pub enum CrmCompanyListSort {
     },
 }
 
-/// Keyset cursor for [`CompaniesRepository::list_companies_for_soup`].
+/// Keyset cursor for [`CompaniesRepository::list_companies_for_soup_for_viewer`].
 /// Carries the sort timestamp + id of the previous soup page's last row
 /// so the next page seeks strictly past it. `None` = first page.
 #[derive(Debug, Clone)]
@@ -140,6 +140,37 @@ pub struct ManualCreateOptions<'a> {
     pub recheck_member_access: bool,
 }
 
+/// Fresh team membership, CRM permission, and monotonic team visibility
+/// revision for retiring client caches without a permission cache.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CrmMemberAuthority {
+    /// Current team of the authenticated viewer.
+    pub team_id: uuid::Uuid,
+    /// Whether the viewer currently has CRM access on that team.
+    pub allowed: bool,
+    /// Monotonic team visibility-loss counter (`team_crm_settings.visibility_revision`),
+    /// present only while `allowed` holds so denied members cannot observe
+    /// visibility-loss activity on the team.
+    visibility_revision: Option<u64>,
+}
+
+impl CrmMemberAuthority {
+    /// Construct a viewer authority snapshot, redacting `visibility_revision`
+    /// whenever CRM access is denied.
+    pub fn new(team_id: uuid::Uuid, allowed: bool, visibility_revision: u64) -> Self {
+        Self {
+            team_id,
+            allowed,
+            visibility_revision: allowed.then_some(visibility_revision),
+        }
+    }
+
+    /// Monotonic team visibility-loss counter, present only when `self.allowed` is `true`.
+    pub fn visibility_revision(&self) -> Option<u64> {
+        self.visibility_revision
+    }
+}
+
 /// The CompaniesRepository defines persistence operations for CRM
 /// companies and their associated domains.
 pub trait CompaniesRepository:
@@ -147,11 +178,25 @@ pub trait CompaniesRepository:
     + super::email_privacy::EmailPrivacyRepository
     + super::auth::CrmMemberAccess
 {
+    /// Current membership, effective CRM access, and team visibility revision,
+    /// without a permission cache.
+    fn current_member_authority(
+        &self,
+        user_id: &str,
+    ) -> impl Future<Output = Result<Option<CrmMemberAuthority>, CrmError>> + Send;
+
     /// Current membership and effective CRM access, without a permission cache.
     fn current_member_access(
         &self,
         user_id: &str,
-    ) -> impl Future<Output = Result<Option<(uuid::Uuid, bool)>, CrmError>> + Send;
+    ) -> impl Future<Output = Result<Option<(uuid::Uuid, bool)>, CrmError>> + Send {
+        async move {
+            Ok(self
+                .current_member_authority(user_id)
+                .await?
+                .map(|authority| (authority.team_id, authority.allowed)))
+        }
+    }
 
     /// List authorized contacts across the viewer's teams. Apply visibility and
     /// predicates before choosing one record per lowercased full email (latest
@@ -183,7 +228,7 @@ pub trait CompaniesRepository:
     ) -> impl Future<Output = Result<super::association::CrmRecordAssociation, CrmError>> + Send;
 
     /// Previews of the companies in `company_ids` that `viewer_id` may open,
-    /// each as [`Self::get_company_for_team`] titles it after the access
+    /// each as [`Self::get_company_for_team_for_viewer`] titles it after the access
     /// check: the viewer has current membership and effective CRM access on
     /// the company's team, and a hidden company
     /// is visible only to that team's admins and owners. Others are left out.
@@ -194,7 +239,7 @@ pub trait CompaniesRepository:
     ) -> impl Future<Output = Result<Vec<super::previews::CrmCompanyPreview>, CrmError>> + Send;
 
     /// Previews of the contacts in `contact_ids` that `viewer_id` may open,
-    /// with [`Self::get_contact_for_team`]'s visibility after the access
+    /// with [`Self::get_contact_for_team_for_viewer`]'s visibility after the access
     /// check: the viewer has current membership and effective CRM access on
     /// the contact's team, and a hidden contact,
     /// or one under a hidden company, is visible only to its admins and
@@ -375,10 +420,12 @@ pub trait CompaniesRepository:
         contact: NewDomainContact<'_>,
     ) -> impl Future<Output = Result<(CrmContact, bool), CrmError>> + Send;
 
-    /// The domains `team_id` keeps out of email sync, alphabetically.
-    fn list_blocked_domains(
+    /// The domains `team_id` keeps out of email sync, alphabetically, omitting
+    /// archive-derived blocks owned by another member's private company.
+    fn list_blocked_domains_for_viewer(
         &self,
         team_id: &uuid::Uuid,
+        actor: Option<&str>,
     ) -> impl Future<Output = Result<Vec<CrmBlockedDomain>, CrmError>> + Send;
 
     /// Adds `domain` (lowercase) to the team's contribution exclusions.
@@ -391,12 +438,15 @@ pub trait CompaniesRepository:
         domain: &str,
     ) -> impl Future<Output = Result<(), CrmError>> + Send;
 
-    /// Removes a team contribution exclusion and schedules consenting members
-    /// for backfill. Does not restore archived records. Idempotent.
-    fn unblock_domain(
+    /// Removes a team contribution exclusion (preserving archive exclusions
+    /// owned by another member's private archived company) and schedules
+    /// consenting members for backfill. Does not restore archived records.
+    /// Idempotent.
+    fn unblock_domain_for_viewer(
         &self,
         team_id: &uuid::Uuid,
         domain: &str,
+        actor: Option<&str>,
     ) -> impl Future<Output = Result<(), CrmError>> + Send;
 
     /// Creates a team-owned company by name, optionally with a domain.
@@ -408,7 +458,7 @@ pub trait CompaniesRepository:
     ///
     /// Stores the team's name override and manual-creation marker, seeding
     /// interaction timestamps from `now`, then hydrates through
-    /// [`Self::get_company_for_team`].
+    /// [`Self::get_company_for_team_for_viewer`].
     fn create_company_for_team(
         &self,
         team_id: &uuid::Uuid,
@@ -528,13 +578,16 @@ pub trait CompaniesRepository:
         member: Option<&str>,
     ) -> impl Future<Output = Result<(), CrmError>> + Send;
 
-    /// The company or contact `record_id` of `team_id` is now: itself while
-    /// it is live, else the survivor it was merged into; `None` once deleted.
-    fn import_record_now(
+    /// The company or contact `record_id` of `team_id` is now, filtered to
+    /// records (and contact parents) visible to `actor`: itself while it is
+    /// live, else the survivor it was merged into; `None` once deleted or
+    /// invisible to `actor`.
+    fn import_record_now_for_viewer(
         &self,
         team_id: &uuid::Uuid,
         kind: ImportRecordKind,
         record_id: &uuid::Uuid,
+        actor: Option<&str>,
     ) -> impl Future<Output = Result<Option<uuid::Uuid>, CrmError>> + Send;
 
     /// Read the cached [`DomainMetadata`] for `domain` from
@@ -701,28 +754,30 @@ pub trait CompaniesRepository:
         macro_id: &str,
     ) -> impl Future<Output = Result<Option<uuid::Uuid>, CrmError>> + Send;
 
-    /// Legacy company exclusion switch. False blocks email ingestion and CRM
-    /// email access for all company domains, preserving company/contact rows.
-    /// True clears exact team exclusions and schedules consenting mailboxes
-    /// for backfill. Personal and broader parent-domain blocks still apply.
-    /// Hidden companies must be unhidden first. Privacy changes and ingestion
-    /// serialize through the same transaction lock. Refuse exclusions covering
-    /// a team member's primary connected mailbox domain.
-    fn set_email_sync(
+    /// Legacy company exclusion switch, restricted to companies visible to
+    /// `actor`. False blocks email ingestion and CRM email access for all
+    /// company domains, preserving company/contact rows. True clears exact team
+    /// exclusions and schedules consenting mailboxes for backfill. Personal and
+    /// broader parent-domain blocks still apply. Hidden companies must be
+    /// unhidden first. Privacy changes and ingestion serialize through the same
+    /// transaction lock. Refuse exclusions covering a team member's primary
+    /// connected mailbox domain.
+    fn set_email_sync_for_viewer(
         &self,
         team_id: &uuid::Uuid,
         company_id: &uuid::Uuid,
         email_sync: bool,
+        actor: Option<&str>,
     ) -> impl Future<Output = Result<(), CrmError>> + Send;
 
-    /// Toggle `crm_companies.hidden` for `(company_id, team_id)`. The
-    /// company's contacts cascade with the flag — hide soft-hides every
-    /// `crm_contacts` row (`hidden = TRUE`) and un-hide restores them
-    /// (`hidden = FALSE`). Contact data and `crm_contact_sources` are
-    /// preserved across the cycle, so un-hide is a true reverse of
-    /// hide. The cascade overwrites individual contact-hide state set
-    /// via [`set_contact_hidden`]; un-hide blanket-resets contacts to
-    /// visible regardless of how each one got hidden.
+    /// Toggle `crm_companies.hidden` for `(company_id, team_id)` when visible
+    /// to `actor`. The company's visible contacts cascade with the flag — hide
+    /// soft-hides visible `crm_contacts` rows (`hidden = TRUE`) and un-hide
+    /// restores them (`hidden = FALSE`). Contact data and `crm_contact_sources`
+    /// are preserved across the cycle, so un-hide is a true reverse of hide.
+    /// The cascade overwrites individual contact-hide state set via
+    /// [`set_contact_hidden_for_viewer`]; un-hide blanket-resets visible
+    /// contacts to visible regardless of how each one got hidden.
     ///
     /// Unmarked archives still disable email until the follow-up activation.
     /// Archive retries and unhide preserve a marked archive's sync state;
@@ -736,36 +791,37 @@ pub trait CompaniesRepository:
     /// a populate could read `hidden = false` then write a visible
     /// contact under a company that's about to commit `hidden = true`.
     ///
-    /// Returns [`CrmError::CompanyNotFoundForTeam`] on a non-matching
-    /// pair.
+    /// Returns [`CrmError::CompanyNotFoundForTeam`] on a non-matching or
+    /// invisible pair.
     ///
-    /// [`set_email_sync`]: CompaniesRepository::set_email_sync
-    /// [`set_contact_hidden`]: CompaniesRepository::set_contact_hidden
+    /// [`populate_contact`]: CompaniesRepository::populate_contact
+    /// [`set_contact_hidden_for_viewer`]: CompaniesRepository::set_contact_hidden_for_viewer
     /// Un-hide also copies uncopied legacy deal values into a shared pipeline
     /// in that same transaction; a failed copy leaves the company archived.
-    fn set_company_hidden(
+    fn set_company_hidden_for_viewer(
         &self,
         team_id: &uuid::Uuid,
         company_id: &uuid::Uuid,
         hidden: bool,
+        actor: Option<&str>,
     ) -> impl Future<Output = Result<(), CrmError>> + Send;
 
     /// Set the team-scoped display-name override
-    /// (`crm_companies.custom_name`) for `(company_id, team_id)`. Read
-    /// paths COALESCE the override over the global
-    /// `crm_domain_directory` name, so the new name takes effect on
-    /// every listing/search immediately; the directory itself is never
-    /// touched (it is global across teams). `include_hidden` mirrors
-    /// the other write paths: `false` (member) callers can't reach
-    /// hidden companies. Returns
-    /// [`CrmError::CompanyNotFoundForTeam`] when the company doesn't
-    /// exist, belongs to another team, or is hidden from the caller.
-    fn set_company_custom_name(
+    /// (`crm_companies.custom_name`) for `(company_id, team_id)` when visible
+    /// to `actor`. Read paths COALESCE the override over the global
+    /// `crm_domain_directory` name, so the new name takes effect on every
+    /// listing/search immediately; the directory itself is never touched (it is
+    /// global across teams). `include_hidden` mirrors the other write paths:
+    /// `false` (member) callers can't reach hidden companies. Returns
+    /// [`CrmError::CompanyNotFoundForTeam`] when the company doesn't exist,
+    /// belongs to another team, or is hidden or private from the caller.
+    fn set_company_custom_name_for_viewer(
         &self,
         team_id: &uuid::Uuid,
         company_id: &uuid::Uuid,
         name: &str,
         include_hidden: bool,
+        actor: Option<&str>,
     ) -> impl Future<Output = Result<(), CrmError>> + Send;
 
     /// Replace the team's logo override only while the actor still has CRM access.
@@ -781,80 +837,73 @@ pub trait CompaniesRepository:
         include_hidden: bool,
     ) -> impl Future<Output = Result<(), CrmError>> + Send;
 
-    /// Toggle `crm_contacts.hidden` for `contact_id`, scoped to
-    /// `team_id` via the contact's company. Returns
-    /// [`CrmError::ContactNotFoundForTeam`] when the contact does not
-    /// exist or belongs to another team.
-    fn set_contact_hidden(
+    /// Toggle `crm_contacts.hidden` for `contact_id`, scoped to `team_id` and
+    /// contacts (and parents) visible to `actor`. Returns
+    /// [`CrmError::ContactNotFoundForTeam`] when the contact does not exist,
+    /// belongs to another team, or is invisible to `actor`.
+    fn set_contact_hidden_for_viewer(
         &self,
         team_id: &uuid::Uuid,
         contact_id: &uuid::Uuid,
         hidden: bool,
+        actor: Option<&str>,
     ) -> impl Future<Output = Result<(), CrmError>> + Send;
 
-    /// Set `crm_contacts.name` for `contact_id`, scoped to `team_id`
-    /// via the contact's company. Unlike company names there is no
-    /// global directory involved — `name` is already a team-scoped
-    /// column — so this is a plain overwrite. `include_hidden` mirrors
-    /// the read paths ([`get_contact_for_team`]): `false` (member)
-    /// callers can't reach a hidden contact or a contact under a
-    /// hidden company. Returns [`CrmError::ContactNotFoundForTeam`]
-    /// when the contact doesn't exist, belongs to another team, or is
-    /// hidden from the caller. A renamed contact is marked
-    /// `manually_created`, as every other edit marks it: someone worked on
-    /// it, so removing a mailbox's records keeps it.
+    /// Set `crm_contacts.name` for `contact_id`, scoped to `team_id` and
+    /// contacts (and parents) visible to `actor`. Unlike company names there is
+    /// no global directory involved — `name` is already a team-scoped column —
+    /// so this is a plain overwrite. `include_hidden` mirrors the read paths
+    /// ([`get_contact_for_team_for_viewer`]): `false` (member) callers can't
+    /// reach a hidden contact or a contact under a hidden company. Returns
+    /// [`CrmError::ContactNotFoundForTeam`] when the contact doesn't exist,
+    /// belongs to another team, or is hidden or private from the caller. A
+    /// renamed contact is marked `manually_created`, as every other edit marks
+    /// it: someone worked on it, so removing a mailbox's records keeps it.
     ///
-    /// [`get_contact_for_team`]: CompaniesRepository::get_contact_for_team
-    fn set_contact_name(
+    /// [`get_contact_for_team_for_viewer`]: CompaniesRepository::get_contact_for_team_for_viewer
+    fn set_contact_name_for_viewer(
         &self,
         team_id: &uuid::Uuid,
         contact_id: &uuid::Uuid,
         name: &str,
         include_hidden: bool,
+        actor: Option<&str>,
     ) -> impl Future<Output = Result<(), CrmError>> + Send;
 
     /// Set (`Some`) or clear (`None`) the contact's LinkedIn profile, already
-    /// normalized, with [`Self::set_contact_name`]'s scope, hidden guard and
-    /// `manually_created` mark. Returns [`CrmError::ContactNotFoundForTeam`]
-    /// when the contact doesn't exist, belongs to another team, or is hidden
-    /// from the caller.
-    fn set_contact_linkedin(
+    /// normalized, with [`Self::set_contact_name_for_viewer`]'s scope, hidden
+    /// and private visibility guard, and `manually_created` mark. Returns
+    /// [`CrmError::ContactNotFoundForTeam`] when the contact doesn't exist,
+    /// belongs to another team, or is hidden or private from the caller.
+    fn set_contact_linkedin_for_viewer(
         &self,
         team_id: &uuid::Uuid,
         contact_id: &uuid::Uuid,
         linkedin_url: Option<&str>,
         include_hidden: bool,
+        actor: Option<&str>,
     ) -> impl Future<Output = Result<(), CrmError>> + Send;
 
-    /// Set (`Some`) or clear (`None`) the contact's role, already
-    /// normalized, with [`Self::set_contact_linkedin`]'s scope, hidden guard
-    /// and `manually_created` mark.
-    fn set_contact_role(
+    /// Set (`Some`) or clear (`None`) the contact's role, already normalized,
+    /// with [`Self::set_contact_linkedin_for_viewer`]'s scope, hidden and
+    /// private visibility guard, and `manually_created` mark.
+    fn set_contact_role_for_viewer(
         &self,
         team_id: &uuid::Uuid,
         contact_id: &uuid::Uuid,
         role: Option<&str>,
         include_hidden: bool,
+        actor: Option<&str>,
     ) -> impl Future<Output = Result<(), CrmError>> + Send;
 
     /// Add, remove or choose the primary of a contact's addresses, link or
-    /// switch a personal-provider contact's company, or unlink a company.
-    /// Validate the domain command against the locked current record.
-    /// Preserve history, sources and visibility; protect manually edited records
-    /// from sync orphan cleanup. Reject same-team email conflicts and inaccessible
-    /// destination companies. Serialize with company visibility and email sync.
-    fn update_contact(
-        &self,
-        team_id: &uuid::Uuid,
-        contact_id: &uuid::Uuid,
-        update: &super::contact_update::ContactFieldUpdate,
-        include_hidden: bool,
-    ) -> impl Future<Output = Result<CrmContact, CrmError>> + Send {
-        self.update_contact_for_viewer(team_id, contact_id, update, include_hidden, None)
-    }
-
-    /// [`Self::update_contact`] enforcing private ownership and private domain
-    /// and address reservations for `actor`.
+    /// switch a personal-provider contact's company, or unlink a company,
+    /// enforcing private ownership and private domain and address reservations
+    /// for `actor`. Validate the domain command against the locked current
+    /// record. Preserve history, sources and visibility; protect manually
+    /// edited records from sync orphan cleanup. Reject same-team email
+    /// conflicts and inaccessible destination companies. Serialize with company
+    /// visibility and email sync.
     fn update_contact_for_viewer(
         &self,
         team_id: &uuid::Uuid,
@@ -875,7 +924,7 @@ pub trait CompaniesRepository:
     /// change for selected contribution rules, and schedules contribution
     /// history when a removal lets the domain's mail sync again. Never deletes
     /// contacts or mail and never writes the domain directory. Returns the
-    /// company as [`Self::get_company_for_team`] reads it, without contacts.
+    /// company as [`Self::get_company_for_team_for_viewer`] reads it, without contacts.
     fn update_company_domains(
         &self,
         team_id: &uuid::Uuid,
@@ -885,29 +934,19 @@ pub trait CompaniesRepository:
         actor: Option<&str>,
     ) -> impl Future<Output = Result<CrmCompanyWithContacts, CrmError>> + Send;
 
-    /// Batched authorization probe for a CRM-scoped email query. Returns
-    /// per-input status the email service maps into typed `EmailErr`
-    /// variants (`CrmDomainNotFound`, `CrmDomainNotPermitted`,
-    /// `CrmAddressNotFound`, `CrmAddressNotPermitted`,
+    /// Batched authorization probe for a CRM-scoped email query, filtered to
+    /// records visible to `actor` so another member's private companies and
+    /// contacts evaluate as absent. Returns per-input status the email service
+    /// maps into typed `EmailErr` variants (`CrmDomainNotFound`,
+    /// `CrmDomainNotPermitted`, `CrmAddressNotFound`, `CrmAddressNotPermitted`,
     /// `CrmDisabledForTeam`).
     ///
-    /// `domains` and `addresses` are expected to be lowercased by the
-    /// caller. Either may be empty; both may be non-empty but the
-    /// service-layer caller enforces mutual exclusivity.
+    /// `domains` and `addresses` are expected to be lowercased by the caller.
+    /// Either may be empty; both may be non-empty but the service-layer caller
+    /// enforces mutual exclusivity.
     ///
     /// Read-only and not transactional. The dynamic email query independently
     /// checks mailbox consent and thread exclusions against current state.
-    fn crm_scope_precheck(
-        &self,
-        team_id: &uuid::Uuid,
-        domains: &[String],
-        addresses: &[String],
-    ) -> impl Future<Output = Result<CrmScopePrecheck, CrmError>> + Send {
-        self.crm_scope_precheck_for_viewer(team_id, domains, addresses, None)
-    }
-
-    /// [`Self::crm_scope_precheck`] filtered to records visible to `actor`, so
-    /// another member's private companies and contacts evaluate as absent.
     fn crm_scope_precheck_for_viewer(
         &self,
         team_id: &uuid::Uuid,
@@ -916,29 +955,33 @@ pub trait CompaniesRepository:
         actor: Option<&str>,
     ) -> impl Future<Output = Result<CrmScopePrecheck, CrmError>> + Send;
 
-    /// Lists a team's CRM companies for the soup feed, hydrated with
-    /// domains and primary-domain directory metadata. Record visibility is
-    /// independent of email consent. `hidden` selects active rows
-    /// (`VisibleOnly`), archived rows (`HiddenOnly`), or both on explicit-ID
-    /// reads (`IncludeHidden`; browse queries with empty `company_ids` still
-    /// return active rows only). The caller is responsible for enforcing
-    /// admin/owner role before reaching this method. Empty `company_ids`
-    /// = all rows matching the `hidden` filter; non-empty = whitelist.
-    /// `search` keeps the companies whose shown name or any domain
-    /// contains it, case-insensitively, in the same sort and paging.
-    /// `cursor` seeks strictly past the previous soup page's last row
+    /// Lists a team's CRM companies visible to `actor` (`None` restricts to
+    /// Team-visible companies only) for the soup feed, hydrated with domains
+    /// and primary-domain directory metadata. Record visibility is independent
+    /// of email consent. `hidden` selects active rows (`VisibleOnly`), archived
+    /// rows (`HiddenOnly`), or both on explicit-ID reads (`IncludeHidden`;
+    /// browse queries with empty `company_ids` still return active rows only).
+    /// The caller is responsible for enforcing admin/owner role before reaching
+    /// this method. Empty `company_ids` = all rows matching the `hidden`
+    /// filter; non-empty = whitelist. `search` keeps the companies whose shown
+    /// name or any domain contains it, case-insensitively, in the same sort and
+    /// paging. `cursor` seeks strictly past the previous soup page's last row
     /// (`None` = first page). All sort orders tiebreak on `id DESC`.
     ///
-    /// `user_id` scopes the per-user `UserHistory` join used by the
-    /// `Viewed*` sort variants. Pass the requesting user's id verbatim
-    /// (as stored in `team_user.user_id` / `UserHistory."userId"`);
-    /// internal callers without a user can pass an empty string —
-    /// `Viewed*` sorts then collapse to NULL (no viewed-at signal).
-    #[allow(clippy::too_many_arguments)]
-    fn list_companies_for_soup(
+    /// `user_id` scopes the per-user `UserHistory` join used by the `Viewed*`
+    /// sort variants. Pass the requesting user's id verbatim (as stored in
+    /// `team_user.user_id` / `UserHistory."userId"`); internal callers without
+    /// a user can pass an empty string — `Viewed*` sorts then collapse to NULL
+    /// (no viewed-at signal).
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "Soup company listing takes viewer history user, visibility actor, exact IDs, archive filter, search, sort, cursor, and page limit"
+    )]
+    fn list_companies_for_soup_for_viewer(
         &self,
         team_id: &uuid::Uuid,
         user_id: &str,
+        actor: Option<&str>,
         company_ids: &[uuid::Uuid],
         hidden: CrmCompanyHiddenFilter,
         search: Option<&str>,
@@ -947,75 +990,80 @@ pub trait CompaniesRepository:
         limit: i64,
     ) -> impl Future<Output = Result<Vec<CrmCompanyForSoup>, CrmError>> + Send;
 
-    /// Lists the contacts of `company_id`, scoped to `team_id` via the
-    /// contact's company. Returns
-    /// [`CrmError::CompanyNotFoundForTeam`] when the company doesn't
-    /// exist, isn't owned by the team, or — for non-admin viewers
-    /// (`include_hidden = false`) — is hidden. With `include_hidden =
-    /// false` hidden contacts are filtered out and hidden parent
-    /// companies 404; with `include_hidden = true` (admin/owner) every
-    /// owned contact is returned and hidden parent companies are
-    /// reachable. Ordered alphabetically (case-insensitive) by display
-    /// name, falling back to email when the contact has no name; ties
-    /// break on `id DESC`.
-    fn list_contacts_for_company(
+    /// Lists the contacts of `company_id` visible to `actor`, scoped to
+    /// `team_id` via the contact's company. Returns
+    /// [`CrmError::CompanyNotFoundForTeam`] when the company doesn't exist,
+    /// isn't owned by the team, is invisible to `actor`, or — for non-admin
+    /// viewers (`include_hidden = false`) — is hidden. With `include_hidden =
+    /// false` hidden contacts are filtered out and hidden parent companies 404;
+    /// with `include_hidden = true` (admin/owner) every visible contact is
+    /// returned and hidden parent companies are reachable. Ordered
+    /// alphabetically (case-insensitive) by display name, falling back to email
+    /// when the contact has no name; ties break on `id DESC`.
+    fn list_contacts_for_company_for_viewer(
         &self,
         team_id: &uuid::Uuid,
         company_id: &uuid::Uuid,
         include_hidden: bool,
+        actor: Option<&str>,
     ) -> impl Future<Output = Result<Vec<CrmContact>, CrmError>> + Send;
 
     /// One page of `company_id`'s Team list, in
-    /// [`Self::list_contacts_for_company`]'s order, holding the contacts
-    /// `query` selects. Company and contact visibility follow
-    /// `include_hidden` as there; under an archived company every contact
-    /// counts as archived. Returns [`CrmError::CompanyNotFoundForTeam`]
-    /// when the company isn't visible.
-    fn list_company_contacts_page(
+    /// [`Self::list_contacts_for_company_for_viewer`]'s order, holding the
+    /// contacts visible to `actor` that `query` selects. Company and contact
+    /// visibility follow `include_hidden` and `actor` as there; under an
+    /// archived company every contact counts as archived. Returns
+    /// [`CrmError::CompanyNotFoundForTeam`] when the company isn't visible.
+    fn list_company_contacts_page_for_viewer(
         &self,
         team_id: &uuid::Uuid,
         company_id: &uuid::Uuid,
         include_hidden: bool,
+        actor: Option<&str>,
         query: &CrmCompanyContactsQuery,
     ) -> impl Future<Output = Result<CrmCompanyContactsPage, CrmError>> + Send;
 
-    /// Fetches a single CRM contact by id, scoped to `team_id` via the
-    /// contact's company. Returns `Ok(None)` when the contact doesn't
-    /// exist, belongs to a different team, or — for non-admin viewers
-    /// (`include_hidden = false`) — the contact or its parent company
-    /// is hidden. With `include_hidden = true` (admin/owner) every
-    /// owned contact is reachable. The handler converts `None` into a
-    /// 404 [`CrmError::ContactNotFoundForTeam`].
-    fn get_contact_for_team(
+    /// Fetches a single CRM contact by id visible to `actor`, scoped to
+    /// `team_id`. Returns `Ok(None)` when the contact doesn't exist, belongs to
+    /// a different team, is invisible to `actor` (including via a private
+    /// parent company), or — for non-admin viewers (`include_hidden = false`) —
+    /// the contact or its parent company is hidden. With `include_hidden =
+    /// true` (admin/owner) archived visible contacts are reachable. The handler
+    /// converts `None` into a 404 [`CrmError::ContactNotFoundForTeam`].
+    fn get_contact_for_team_for_viewer(
         &self,
         team_id: &uuid::Uuid,
         contact_id: &uuid::Uuid,
         include_hidden: bool,
+        actor: Option<&str>,
     ) -> impl Future<Output = Result<Option<CrmContact>, CrmError>> + Send;
 
-    /// [`Self::get_contact_for_team`] with the contact's company summary,
-    /// in one statement. The summary's name and domain resolve as
-    /// [`Self::get_company_for_team`] resolves them; it is `None` when the
-    /// contact has no company. Visibility is the contact read's: a member
-    /// never reaches a contact under a hidden company.
-    fn get_contact_detail_for_team(
+    /// [`Self::get_contact_for_team_for_viewer`] with the contact's company
+    /// summary, in one statement. The summary's name and domain resolve as
+    /// [`Self::get_company_for_team_for_viewer`] resolves them; it is `None`
+    /// when the contact has no company. Visibility is the contact read's: a
+    /// member never reaches a contact under a hidden company, and private
+    /// contacts or private parents require their owner's `actor`.
+    fn get_contact_detail_for_team_for_viewer(
         &self,
         team_id: &uuid::Uuid,
         contact_id: &uuid::Uuid,
         include_hidden: bool,
+        actor: Option<&str>,
     ) -> impl Future<Output = Result<Option<CrmContactDetail>, CrmError>> + Send;
 
-    /// Searches the team's contacts whose email or name contains `query`
-    /// (case-insensitive), most recently interacted first, at most `limit`
-    /// rows. An empty query lists the most recent contacts. Hidden contacts
-    /// and contacts under hidden companies are excluded unless
-    /// `include_hidden` (admin/owner).
-    fn search_contacts_for_team(
+    /// Searches the team's contacts visible to `actor` whose email or name
+    /// contains `query` (case-insensitive), most recently interacted first, at
+    /// most `limit` rows. An empty query lists the most recent visible
+    /// contacts. Hidden contacts and contacts under hidden companies are
+    /// excluded unless `include_hidden` (admin/owner).
+    fn search_contacts_for_team_for_viewer(
         &self,
         team_id: &uuid::Uuid,
         query: &str,
         limit: i64,
         include_hidden: bool,
+        actor: Option<&str>,
     ) -> impl Future<Output = Result<Vec<CrmContact>, CrmError>> + Send;
 
     /// Fetches a single CRM contact by email, scoped to `team_id` via the
@@ -1035,27 +1083,28 @@ pub trait CompaniesRepository:
         actor: Option<&str>,
     ) -> impl Future<Output = Result<Option<CrmContact>, CrmError>> + Send;
 
-    /// Fetches a single CRM company by id, scoped to `team_id`,
-    /// hydrated with all domains (ordered by `created_at ASC` —
-    /// primary first), the primary domain's `crm_domain_directory`
-    /// display metadata (name + description), and, when
-    /// `include_contacts`, the company's full contact list (subject to
-    /// `include_hidden`; empty otherwise). Returns `Ok(None)`
-    /// when the company doesn't exist, belongs to a different team,
-    /// or — for non-admin viewers (`include_hidden = false`) — the
-    /// company is hidden. With `include_hidden = true` (admin/owner)
-    /// every owned company is reachable. The handler converts `None`
-    /// into a 404 [`CrmError::CompanyNotFoundForTeam`].
-    fn get_company_for_team(
+    /// Fetches a single CRM company by id visible to `actor`, scoped to
+    /// `team_id`, hydrated with all domains (ordered by `created_at ASC` —
+    /// primary first), the primary domain's `crm_domain_directory` display
+    /// metadata (name + description), and, when `include_contacts`, the
+    /// company's visible contact list (subject to `include_hidden` and `actor`;
+    /// empty otherwise). Returns `Ok(None)` when the company doesn't exist,
+    /// belongs to a different team, is invisible to `actor`, or — for non-admin
+    /// viewers (`include_hidden = false`) — the company is hidden. With
+    /// `include_hidden = true` (admin/owner) archived visible companies are
+    /// reachable. The handler converts `None` into a 404
+    /// [`CrmError::CompanyNotFoundForTeam`].
+    fn get_company_for_team_for_viewer(
         &self,
         team_id: &uuid::Uuid,
         company_id: &uuid::Uuid,
         include_hidden: bool,
         include_contacts: bool,
+        actor: Option<&str>,
     ) -> impl Future<Output = Result<Option<CrmCompanyWithContacts>, CrmError>> + Send;
 
     /// The team's company for `domain` (lowercase), read like
-    /// [`Self::get_company_for_team`] without its contacts. `Ok(None)` when
+    /// [`Self::get_company_for_team_for_viewer`] without its contacts. `Ok(None)` when
     /// the team tracks no company at the domain, or when that company is
     /// hidden and `include_hidden` is false.
     /// Private companies require their owner's `actor`, including for admins.

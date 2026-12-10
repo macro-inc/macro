@@ -108,3 +108,102 @@ pub async fn get_macro_id_from_thread_id(
 
     Ok(macro_id)
 }
+
+const CRM_REFERENCE_BATCH_SIZE: usize = 500;
+
+/// Returns `true` when any requested company or contact ID names an existing
+/// private CRM record (or a contact under a private company) that `viewer`
+/// cannot view (`None` restricts team/channel bots to Team-visible records).
+/// Team-visible records (including archived ones) and missing IDs return `false`.
+pub async fn has_invisible_private_crm_reference(
+    pool: &Pool<Postgres>,
+    viewer: Option<&str>,
+    company_ids: &[Uuid],
+    contact_ids: &[Uuid],
+) -> anyhow::Result<bool> {
+    let max_chunks = company_ids
+        .chunks(CRM_REFERENCE_BATCH_SIZE)
+        .len()
+        .max(contact_ids.chunks(CRM_REFERENCE_BATCH_SIZE).len());
+    if max_chunks == 0 {
+        return Ok(false);
+    }
+    for idx in 0..max_chunks {
+        let co_start = (idx * CRM_REFERENCE_BATCH_SIZE).min(company_ids.len());
+        let co_end = (co_start + CRM_REFERENCE_BATCH_SIZE).min(company_ids.len());
+        let ct_start = (idx * CRM_REFERENCE_BATCH_SIZE).min(contact_ids.len());
+        let ct_end = (ct_start + CRM_REFERENCE_BATCH_SIZE).min(contact_ids.len());
+        let companies = &company_ids[co_start..co_end];
+        let contacts = &contact_ids[ct_start..ct_end];
+        if companies.is_empty() && contacts.is_empty() {
+            continue;
+        }
+        let mut tx = pool.begin().await?;
+        sqlx::query!("SET LOCAL statement_timeout = '15s'")
+            .execute(&mut *tx)
+            .await?;
+        let found = sqlx::query_scalar!(
+            r#"
+            SELECT EXISTS (
+                SELECT 1
+                FROM (
+                    SELECT id, team_id, hidden, visibility, user_id
+                    FROM crm_companies
+                    WHERE id = ANY($2)
+                    OFFSET 0
+                ) c
+                WHERE c.visibility = 'private'
+                  AND NOT (
+                      c.user_id = $1
+                      AND EXISTS (
+                          SELECT 1
+                          FROM team_user tu
+                          WHERE tu.team_id = c.team_id
+                            AND tu.user_id = $1
+                            AND (tu.crm_access OR tu.team_role <> 'member')
+                            AND (NOT c.hidden OR tu.team_role <> 'member')
+                      )
+                  )
+                UNION ALL
+                SELECT 1
+                FROM (
+                    SELECT id, team_id, company_id, hidden, visibility, user_id
+                    FROM crm_contacts
+                    WHERE id = ANY($3)
+                    OFFSET 0
+                ) ct
+                LEFT JOIN crm_companies co ON co.id = ct.company_id
+                WHERE (ct.visibility = 'private' OR co.visibility = 'private')
+                  AND NOT (
+                      (ct.visibility = 'team' OR ct.user_id = $1)
+                      AND (
+                          co.visibility IS DISTINCT FROM 'private'
+                          OR (co.team_id = ct.team_id AND co.user_id = $1)
+                      )
+                      AND EXISTS (
+                          SELECT 1
+                          FROM team_user tu
+                          WHERE tu.team_id = ct.team_id
+                            AND tu.user_id = $1
+                            AND (tu.crm_access OR tu.team_role <> 'member')
+                            AND (
+                                tu.team_role <> 'member'
+                                OR (NOT ct.hidden AND co.hidden IS NOT TRUE)
+                            )
+                      )
+                  )
+            ) AS "found!"
+            "#,
+            viewer,
+            companies,
+            contacts,
+        )
+        .fetch_one(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        if found {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}

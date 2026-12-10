@@ -69,18 +69,20 @@ async fn linked_personal_parent_consent_and_domain_matrix(pool: PgPool) -> anyho
             .create_contact_for_team(&team, None, "Manual name", Utc::now())
             .await?;
         let email = format!("person-{index}@{}", "gmail.com");
-        repo.update_contact(
+        repo.update_contact_for_viewer(
             &team,
             &initial.id,
             &ContactFieldUpdate::Email(email.clone()),
             true,
+            None,
         )
         .await?;
-        repo.update_contact(
+        repo.update_contact_for_viewer(
             &team,
             &initial.id,
             &ContactFieldUpdate::Company(company),
             true,
+            None,
         )
         .await?;
         assert_eq!(
@@ -171,7 +173,7 @@ async fn linked_personal_parent_consent_and_domain_matrix(pool: PgPool) -> anyho
             .await?;
         let allowed = case == "enabled";
         let contact = repo
-            .get_contact_for_team(&team, &initial.id, true)
+            .get_contact_for_team_for_viewer(&team, &initial.id, true, None)
             .await?
             .unwrap();
         assert_eq!(contact.id, initial.id, "{case}");
@@ -207,7 +209,9 @@ async fn linked_personal_parent_consent_and_domain_matrix(pool: PgPool) -> anyho
             .await?,
             Some(1)
         );
-        let scope = repo.crm_scope_precheck(&team, &[], &[email]).await?;
+        let scope = repo
+            .crm_scope_precheck_for_viewer(&team, &[], &[email], None)
+            .await?;
         assert_eq!(scope.addresses[0].email_sync, parent_enabled, "{case}");
         // These are the list admission inputs and the actual direct-access service,
         // using a distinct member with no independent mailbox grant.
@@ -251,11 +255,12 @@ async fn reassignment_waits_for_population_then_blocks_disabled_parent_writes(
     let contact = repo
         .create_contact_for_team(&team, Some(&email), "Manual name", Utc::now())
         .await?;
-    repo.update_contact(
+    repo.update_contact_for_viewer(
         &team,
         &contact.id,
         &ContactFieldUpdate::Company(first),
         true,
+        None,
     )
     .await?;
     let at = contact.last_interaction + Duration::days(1);
@@ -283,7 +288,13 @@ async fn reassignment_waits_for_population_then_blocks_disabled_parent_writes(
     let id = contact.id;
     let edit = tokio::spawn(async move {
         edit_repo
-            .update_contact(&team, &id, &ContactFieldUpdate::Company(disabled), true)
+            .update_contact_for_viewer(
+                &team,
+                &id,
+                &ContactFieldUpdate::Company(disabled),
+                true,
+                None,
+            )
             .await
     });
     let observed = tokio::time::timeout(std::time::Duration::from_secs(10), async {
@@ -341,7 +352,10 @@ async fn reassignment_waits_for_population_then_blocks_disabled_parent_writes(
             true,
         )
         .await?;
-    let after = repo.get_contact_for_team(&team, &id, true).await?.unwrap();
+    let after = repo
+        .get_contact_for_team_for_viewer(&team, &id, true, None)
+        .await?
+        .unwrap();
     assert_eq!(after.last_interaction, at);
     assert_eq!(after.company_id, Some(disabled));
     assert_eq!(

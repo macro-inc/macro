@@ -1937,7 +1937,7 @@ export function createWorkerCacheHost(options: WorkerHostOptions): CacheHost {
       current: currentAuthority,
       snapshot: authorityObserver.snapshot,
       onChanged: authorityObserver.onChanged,
-      transition(expected, policy) {
+      transition(expected, policy, visibilityRevision) {
         return Telemetry.span('crm.access.owner.request', async (span) => {
           if (outage) throw outage;
           if (state !== 'ready')
@@ -1950,6 +1950,7 @@ export function createWorkerCacheHost(options: WorkerHostOptions): CacheHost {
             identity: options.scope,
             expected,
             policy,
+            visibilityRevision: visibilityRevision ?? null,
             traceparent: span.traceparent(),
           })) as AuthorityTransition;
           span.run(() =>

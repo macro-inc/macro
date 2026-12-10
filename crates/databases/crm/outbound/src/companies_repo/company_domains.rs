@@ -120,9 +120,11 @@ impl CompaniesRepositoryImpl {
         match edit {
             CompanyDomainEdit::Unchanged => {}
             CompanyDomainEdit::Insert => {
-                if !company.email_sync && !company.hidden {
+                if !company.email_sync && !company.hidden && !company.is_private {
                     // Active legacy exclusions now belong to the shared list.
-                    // Archived exclusions remain derived until restore.
+                    // Archived exclusions remain derived until restore; private
+                    // companies withhold mail through the private-record gate
+                    // without publishing their domains to the team blocklist.
                     sqlx::query!("INSERT INTO crm_blocked_domains (team_id, domain) VALUES ($1, $2) ON CONFLICT (team_id, domain) DO UPDATE SET archive_company_id = NULL", team_id, domain)
                         .execute(&mut *tx)
                         .await

@@ -1,0 +1,54 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT 'contact'::text AS \"kind!\", c.id AS \"id!\",\n                (c.team_id=$1 AND (c.company_id IS NULL OR co.team_id=$1)) IS TRUE AS \"in_team!\",\n                (c.hidden OR co.hidden) IS TRUE AS \"hidden!\",\n                CASE WHEN c.visibility = 'private' THEN c.user_id END AS \"private_owner?\",\n                CASE WHEN co.visibility = 'private' THEN co.user_id END AS \"parent_private_owner?\"\n            FROM unnest($2::uuid[]) source(id)\n            CROSS JOIN LATERAL (SELECT id,team_id,hidden,company_id,visibility,user_id FROM crm_contacts WHERE id=source.id OFFSET 0)c\n            LEFT JOIN LATERAL (SELECT team_id,hidden,visibility,user_id FROM crm_companies WHERE id=c.company_id OFFSET 0)co ON TRUE\n            UNION ALL\n            SELECT 'company', c.id, c.team_id=$1, c.hidden,\n                CASE WHEN c.visibility = 'private' THEN c.user_id END,\n                NULL::text\n            FROM unnest($3::uuid[]) source(id)\n            CROSS JOIN LATERAL (SELECT id,team_id,hidden,visibility,user_id FROM crm_companies WHERE id=source.id OFFSET 0)c\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "kind!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "id!",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 2,
+        "name": "in_team!",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 3,
+        "name": "hidden!",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 4,
+        "name": "private_owner?",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
+        "name": "parent_private_owner?",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray",
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "ca6fa722ec621056d4a7c70162f85b9dba55a63c4c232df8521fe7d26a5b127f"
+}

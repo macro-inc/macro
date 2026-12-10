@@ -182,7 +182,10 @@ impl CompaniesRepository for StubRepo {
         unimplemented!()
     }
 
-    async fn current_member_access(&self, _: &str) -> Result<Option<(uuid::Uuid, bool)>, CrmError> {
+    async fn current_member_authority(
+        &self,
+        _: &str,
+    ) -> Result<Option<crate::companies_repo::CrmMemberAuthority>, CrmError> {
         Ok(None)
     }
 
@@ -334,11 +337,12 @@ impl CompaniesRepository for StubRepo {
         unimplemented!()
     }
 
-    async fn import_record_now(
+    async fn import_record_now_for_viewer(
         &self,
         _team_id: &uuid::Uuid,
         _kind: crate::import_requests::ImportRecordKind,
         _record_id: &uuid::Uuid,
+        _actor: Option<&str>,
     ) -> Result<Option<uuid::Uuid>, CrmError> {
         unimplemented!()
     }
@@ -380,9 +384,10 @@ impl CompaniesRepository for StubRepo {
         unimplemented!()
     }
 
-    async fn list_blocked_domains(
+    async fn list_blocked_domains_for_viewer(
         &self,
         _team_id: &uuid::Uuid,
+        _actor: Option<&str>,
     ) -> Result<Vec<crate::model::CrmBlockedDomain>, CrmError> {
         unimplemented!()
     }
@@ -391,7 +396,12 @@ impl CompaniesRepository for StubRepo {
         unimplemented!()
     }
 
-    async fn unblock_domain(&self, _team_id: &uuid::Uuid, _domain: &str) -> Result<(), CrmError> {
+    async fn unblock_domain_for_viewer(
+        &self,
+        _team_id: &uuid::Uuid,
+        _domain: &str,
+        _actor: Option<&str>,
+    ) -> Result<(), CrmError> {
         unimplemented!()
     }
 
@@ -464,20 +474,22 @@ impl CompaniesRepository for StubRepo {
         unimplemented!()
     }
 
-    async fn set_email_sync(
+    async fn set_email_sync_for_viewer(
         &self,
         _team_id: &uuid::Uuid,
         _company_id: &uuid::Uuid,
         _email_sync: bool,
+        _actor: Option<&str>,
     ) -> Result<(), CrmError> {
         Ok(())
     }
 
-    async fn set_company_hidden(
+    async fn set_company_hidden_for_viewer(
         &self,
         _team_id: &uuid::Uuid,
         _company_id: &uuid::Uuid,
         hidden: bool,
+        _actor: Option<&str>,
     ) -> Result<(), CrmError> {
         self.write_hidden(hidden)
     }
@@ -494,32 +506,35 @@ impl CompaniesRepository for StubRepo {
         Ok(())
     }
 
-    async fn set_company_custom_name(
+    async fn set_company_custom_name_for_viewer(
         &self,
         _team_id: &uuid::Uuid,
         _company_id: &uuid::Uuid,
         _name: &str,
         _include_hidden: bool,
+        _actor: Option<&str>,
     ) -> Result<(), CrmError> {
         unimplemented!()
     }
 
-    async fn set_contact_name(
+    async fn set_contact_name_for_viewer(
         &self,
         _team_id: &uuid::Uuid,
         _contact_id: &uuid::Uuid,
         _name: &str,
         _include_hidden: bool,
+        _actor: Option<&str>,
     ) -> Result<(), CrmError> {
         unimplemented!()
     }
 
-    async fn set_contact_linkedin(
+    async fn set_contact_linkedin_for_viewer(
         &self,
         _team_id: &uuid::Uuid,
         _contact_id: &uuid::Uuid,
         linkedin_url: Option<&str>,
         _include_hidden: bool,
+        _actor: Option<&str>,
     ) -> Result<(), CrmError> {
         self.linkedin_writes
             .lock()
@@ -528,12 +543,13 @@ impl CompaniesRepository for StubRepo {
         Ok(())
     }
 
-    async fn set_contact_role(
+    async fn set_contact_role_for_viewer(
         &self,
         _team_id: &uuid::Uuid,
         _contact_id: &uuid::Uuid,
         role: Option<&str>,
         _include_hidden: bool,
+        _actor: Option<&str>,
     ) -> Result<(), CrmError> {
         self.role_writes
             .lock()
@@ -564,11 +580,12 @@ impl CompaniesRepository for StubRepo {
         Err(CrmError::CompanyNotFoundForTeam)
     }
 
-    async fn set_contact_hidden(
+    async fn set_contact_hidden_for_viewer(
         &self,
         _team_id: &uuid::Uuid,
         _contact_id: &uuid::Uuid,
         hidden: bool,
+        _actor: Option<&str>,
     ) -> Result<(), CrmError> {
         self.write_hidden(hidden)
     }
@@ -584,10 +601,11 @@ impl CompaniesRepository for StubRepo {
     }
 
     #[allow(clippy::too_many_arguments)]
-    async fn list_companies_for_soup(
+    async fn list_companies_for_soup_for_viewer(
         &self,
         _team_id: &uuid::Uuid,
         _user_id: &str,
+        _actor: Option<&str>,
         _company_ids: &[uuid::Uuid],
         hidden: CrmCompanyHiddenFilter,
         search: Option<&str>,
@@ -603,11 +621,12 @@ impl CompaniesRepository for StubRepo {
         Ok(vec![])
     }
 
-    async fn list_contacts_for_company(
+    async fn list_contacts_for_company_for_viewer(
         &self,
         _team_id: &uuid::Uuid,
         company_id: &uuid::Uuid,
         _include_hidden: bool,
+        _actor: Option<&str>,
     ) -> Result<Vec<CrmContact>, CrmError> {
         Ok(self
             .company_people
@@ -616,11 +635,12 @@ impl CompaniesRepository for StubRepo {
             .collect())
     }
 
-    async fn list_company_contacts_page(
+    async fn list_company_contacts_page_for_viewer(
         &self,
         _team_id: &uuid::Uuid,
         company_id: &uuid::Uuid,
         _include_hidden: bool,
+        _actor: Option<&str>,
         query: &CrmCompanyContactsQuery,
     ) -> Result<CrmCompanyContactsPage, CrmError> {
         let people = if query.archived {
@@ -639,11 +659,12 @@ impl CompaniesRepository for StubRepo {
         })
     }
 
-    async fn get_contact_for_team(
+    async fn get_contact_for_team_for_viewer(
         &self,
         _team_id: &uuid::Uuid,
         contact_id: &uuid::Uuid,
         _include_hidden: bool,
+        _actor: Option<&str>,
     ) -> Result<Option<CrmContact>, CrmError> {
         Ok(Some(CrmContact {
             linkedin_url: self
@@ -658,11 +679,12 @@ impl CompaniesRepository for StubRepo {
         }))
     }
 
-    async fn get_contact_detail_for_team(
+    async fn get_contact_detail_for_team_for_viewer(
         &self,
         team_id: &uuid::Uuid,
         contact_id: &uuid::Uuid,
         include_hidden: bool,
+        _actor: Option<&str>,
     ) -> Result<Option<crate::model::CrmContactDetail>, CrmError> {
         self.contact_detail_calls
             .lock()
@@ -671,12 +693,13 @@ impl CompaniesRepository for StubRepo {
         Ok(None)
     }
 
-    async fn search_contacts_for_team(
+    async fn search_contacts_for_team_for_viewer(
         &self,
         _team_id: &uuid::Uuid,
         _query: &str,
         _limit: i64,
         _include_hidden: bool,
+        _actor: Option<&str>,
     ) -> Result<Vec<CrmContact>, CrmError> {
         unimplemented!()
     }
@@ -710,12 +733,13 @@ impl CompaniesRepository for StubRepo {
         unimplemented!()
     }
 
-    async fn get_company_for_team(
+    async fn get_company_for_team_for_viewer(
         &self,
         _team_id: &uuid::Uuid,
         _company_id: &uuid::Uuid,
         _include_hidden: bool,
         _include_contacts: bool,
+        _actor: Option<&str>,
     ) -> Result<Option<CrmCompanyWithContacts>, CrmError> {
         unimplemented!()
     }
@@ -2247,21 +2271,23 @@ async fn soup_company_hidden_policy_matches_single_company_role_rules() {
 }
 
 impl crate::contact_phones::ContactPhonesRepository for StubRepo {
-    async fn contact_phones(
+    async fn contact_phones_for_viewer(
         &self,
         _team_id: &uuid::Uuid,
         _contact_id: &uuid::Uuid,
         _include_hidden: bool,
+        _actor: Option<&str>,
     ) -> Result<Option<Vec<crate::contact_phones::ContactPhone>>, CrmError> {
-        unimplemented!("StubRepo.contact_phones")
+        unimplemented!("StubRepo.contact_phones_for_viewer")
     }
 
-    async fn set_contact_phones(
+    async fn set_contact_phones_for_viewer(
         &self,
         _team_id: &uuid::Uuid,
         _contact_id: &uuid::Uuid,
         _phones: &[phone_number::PhoneNumber],
         _include_hidden: bool,
+        _actor: Option<&str>,
     ) -> Result<Option<Vec<crate::contact_phones::ContactPhone>>, CrmError> {
         unimplemented!("StubRepo.set_contact_phones")
     }

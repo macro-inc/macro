@@ -337,6 +337,44 @@ async fn missing_document_updates_retire_the_cached_copies() {
 }
 
 #[tokio::test]
+async fn missing_crm_record_updates_omit_inaccessible_records_while_explicit_deletes_retire_them() {
+    let soup = CountingSoupService {
+        return_empty_raw: true,
+        ..Default::default()
+    };
+    let private_company_id = Uuid::from_u128(71);
+    let private_contact_id = Uuid::from_u128(72);
+    let archived_company_id = Uuid::from_u128(73);
+    let responses = subscription_responses(
+        soup,
+        vec![
+            Patch::Updated(
+                EntityType::CrmCompany.with_entity_string(private_company_id.to_string()),
+            ),
+            Patch::Updated(
+                EntityType::CrmContact.with_entity_string(private_contact_id.to_string()),
+            ),
+            Patch::Deleted(
+                EntityType::CrmCompany.with_entity_string(archived_company_id.to_string()),
+            ),
+        ],
+    )
+    .await;
+    assert_eq!(responses.len(), 1);
+    assert!(responses[0].errors.is_empty());
+    let data = responses[0].data.clone().into_json().unwrap();
+    let patches = data["soupUpdates"].as_array().unwrap();
+    assert_eq!(
+        patches.len(),
+        1,
+        "inaccessible Updated CRM records must not emit GraphqlCacheDeletion frames naming private IDs"
+    );
+    assert_eq!(patches[0]["__typename"], "GraphqlCacheDeletion");
+    assert_eq!(patches[0]["graphqlTypeName"], "GraphqlSoupCrmCompany");
+    assert_eq!(patches[0]["entityId"], archived_company_id.to_string());
+}
+
+#[tokio::test]
 async fn missing_update_does_not_suppress_valid_sibling_or_explicit_delete() {
     let soup = CountingSoupService::default();
     soup.set_raw_response(vec![soup_document(Uuid::from_u128(1))]);

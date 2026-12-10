@@ -35,6 +35,7 @@ pub(crate) struct MergeCompany {
     /// As listings name it: the team's name, else its primary domain's.
     pub(crate) name: String,
     pub(crate) email_sync: bool,
+    pub(crate) is_private: bool,
     /// Primary (oldest) first.
     pub(crate) domains: Vec<MergeDomain>,
 }
@@ -78,34 +79,41 @@ impl CompanyMergeState {
 }
 
 impl CompaniesRepositoryImpl {
-    /// The team's exclusive privacy lock, which every merge takes first.
+    /// The team's exclusive privacy and private-records locks, which every
+    /// merge takes first.
     pub(crate) async fn lock_merge_privacy(
         conn: &mut PgConnection,
         team: Uuid,
     ) -> Result<(), MergeError> {
-        Ok(Self::lock_email_privacy(conn, team, true).await?)
+        Self::lock_email_privacy(&mut *conn, team, true).await?;
+        Self::lock_private_records(conn, team, true).await?;
+        Ok(())
     }
 
-    /// Take the merge's CRM locks: the exclusive privacy lock, the guard for
-    /// domains that newly stop syncing, every domain's lock in order (the
-    /// companies' domains and the domains of every address held by people who
-    /// share one across the companies, whose people merges run in the same
-    /// commit), the team, then the companies and their people, each in id
-    /// order. Returns the companies' state, read under those locks.
+    /// Take the merge's CRM locks: the exclusive privacy and private-records
+    /// locks, the guard for domains that newly stop syncing, every domain's
+    /// lock in order (the companies' domains and the domains of every address
+    /// held by people who share one across the companies, whose people merges
+    /// run in the same commit), the team, then the companies and their people,
+    /// each in id order. Returns the companies' state, read under those locks.
     #[tracing::instrument(name = "crm.merge.lock_companies", skip_all, fields(team_id = %team, companies = targets.all_sorted().len()), err)]
     pub(crate) async fn lock_company_merge(
         conn: &mut PgConnection,
         team: Uuid,
+        actor: &str,
         targets: &MergeTargets,
     ) -> Result<CompanyMergeState, MergeError> {
         Self::lock_email_privacy(&mut *conn, team, true).await?;
-        // Sync and archive writers hold the privacy lock, so these flags and
-        // domains stay as read until commit.
-        let state = Self::company_merge_state(&mut *conn, team, targets).await?;
+        Self::lock_private_records(&mut *conn, team, true).await?;
+        // Sync, archive, and visibility writers hold the privacy locks, so
+        // these flags, ownerships, and domains stay as read until commit.
+        let state = Self::company_merge_state(&mut *conn, team, actor, targets).await?;
         // Kept out by the survivor's setting or by new team blocks, each is a
-        // new exclusion and takes the same guard.
-        for domain in state.kept_out() {
-            Self::guard_team_domain_exclusion(&mut *conn, team, &domain).await?;
+        // new exclusion on a Team merge and takes the same guard.
+        if !state.survivor.is_private {
+            for domain in state.kept_out() {
+                Self::guard_team_domain_exclusion(&mut *conn, team, &domain).await?;
+            }
         }
         let groups = mergeable_groups(&state.people);
         let mut domains: Vec<String> = state
@@ -159,7 +167,7 @@ impl CompaniesRepositoryImpl {
         // holding a shared address on a domain not locked above would make a
         // people merge wait for that domain while holding these rows, so the
         // merge is refused instead: its review changed anyway.
-        let state = Self::company_merge_state(conn, team, targets).await?;
+        let state = Self::company_merge_state(conn, team, actor, targets).await?;
         let unlocked = mergeable_groups(&state.people)
             .iter()
             .flat_map(|group| group.domains().map(str::to_owned).collect::<Vec<_>>())
@@ -171,11 +179,13 @@ impl CompaniesRepositoryImpl {
     }
 
     /// The companies of a merge as they are now. A record merged away earlier
-    /// is named by its current one; anything else missing, in another team,
-    /// or archived is refused.
+    /// is named by its current one when visible to `actor`; anything else
+    /// missing, in another team, private to another member, or archived is
+    /// refused, as is mixing private and team targets.
     pub(crate) async fn company_merge_state(
         conn: &mut PgConnection,
         team: Uuid,
+        actor: &str,
         targets: &MergeTargets,
     ) -> Result<CompanyMergeState, MergeError> {
         let ids = targets.all_sorted();
@@ -183,10 +193,12 @@ impl CompaniesRepositoryImpl {
         // statistics can't turn this into a team scan.
         let rows = sqlx::query!(
             r#"SELECT c.id AS "id!", c.hidden AS "hidden!", c.email_sync AS "email_sync!",
+                      (c.visibility = 'private') AS "is_private!",
                       COALESCE(c.custom_name, primary_domain.name, primary_domain.domain, 'Unnamed company') AS "name!"
                FROM UNNEST($1::uuid[]) AS wanted(id)
                CROSS JOIN LATERAL (
-                   SELECT id, team_id, hidden, email_sync, custom_name FROM crm_companies
+                   SELECT id, team_id, hidden, email_sync, custom_name, visibility, user_id
+                   FROM crm_companies
                    WHERE id = wanted.id OFFSET 0
                ) c
                LEFT JOIN LATERAL (
@@ -197,9 +209,11 @@ impl CompaniesRepositoryImpl {
                    ORDER BY pd.created_at, pd.id
                    LIMIT 1
                ) primary_domain ON TRUE
-               WHERE c.team_id = $2"#,
+               WHERE c.team_id = $2
+                 AND (c.visibility = 'team' OR c.user_id = $3)"#,
             &ids,
             team,
+            actor,
         )
         .fetch_all(&mut *conn)
         .await
@@ -213,9 +227,11 @@ impl CompaniesRepositoryImpl {
                    FROM crm_company_aliases a
                    JOIN crm_companies c ON c.id = a.company_id
                    WHERE a.retired_id = ANY($1) AND c.team_id = $2
+                     AND (c.visibility = 'team' OR c.user_id = $3)
                    ORDER BY a.retired_id LIMIT 1"#,
                 &missing,
                 team,
+                actor,
             )
             .fetch_optional(&mut *conn)
             .await
@@ -230,6 +246,66 @@ impl CompaniesRepositoryImpl {
         }
         if let Some(hidden) = rows.iter().find(|row| row.hidden) {
             return Err(MergeError::RecordHidden(hidden.id));
+        }
+        let any_private = rows.iter().any(|row| row.is_private);
+        let any_team = rows.iter().any(|row| !row.is_private);
+        if any_private && any_team {
+            return Err(MergeError::Invalid(
+                "private and team companies can't be merged together; change visibility first"
+                    .into(),
+            ));
+        }
+        let hidden_private_collision = sqlx::query_scalar!(
+            r#"SELECT EXISTS (
+                   WITH scoped_contacts AS MATERIALIZED (
+                       SELECT ct.id,
+                              ct.company_id,
+                              LOWER(BTRIM(ct.email)) AS primary_email,
+                              (ct.visibility = 'private' AND ct.user_id IS DISTINCT FROM $3) AS other_private
+                       FROM (
+                           SELECT id, team_id, company_id, email, visibility, user_id
+                           FROM crm_contacts
+                           WHERE company_id = ANY($1)
+                           OFFSET 0
+                       ) ct
+                       WHERE ct.team_id = $2
+                   ),
+                   held_addresses AS (
+                       SELECT sc.company_id,
+                              sc.other_private,
+                              sc.primary_email AS address
+                       FROM scoped_contacts sc
+                       WHERE sc.primary_email IS NOT NULL AND sc.primary_email <> ''
+                       UNION ALL
+                       SELECT sc.company_id,
+                              sc.other_private,
+                              LOWER(ce.email) AS address
+                       FROM scoped_contacts sc
+                       CROSS JOIN LATERAL (
+                           SELECT email
+                           FROM crm_contact_emails
+                           WHERE contact_id = sc.id
+                           OFFSET 0
+                       ) ce
+                   )
+                   SELECT 1
+                   FROM held_addresses priv
+                   JOIN held_addresses other
+                       ON other.address = priv.address
+                      AND other.company_id <> priv.company_id
+                   WHERE priv.other_private
+               ) AS "collides!""#,
+            &targets.all_sorted(),
+            team,
+            actor,
+        )
+        .fetch_one(&mut *conn)
+        .await
+        .map_err(db)?;
+        if hidden_private_collision {
+            return Err(MergeError::Invalid(
+                "a teammate keeps a conflicting contact under these companies private".into(),
+            ));
         }
 
         let domains = sqlx::query!(
@@ -260,6 +336,7 @@ impl CompaniesRepositoryImpl {
                 id,
                 name: row.name.clone(),
                 email_sync: row.email_sync,
+                is_private: row.is_private,
                 domains: by_company.get(&id).cloned().unwrap_or_default(),
             }
         };
@@ -268,12 +345,14 @@ impl CompaniesRepositoryImpl {
             r#"SELECT ct.id, ct.company_id AS "company_id!", ct.name, ct.hidden,
                       COALESCE((SELECT array_agg(LOWER(e.email) ORDER BY LOWER(e.email))
                                 FROM crm_contact_emails e WHERE e.contact_id = ct.id), '{}') AS "addresses!"
-               FROM (SELECT id, team_id, company_id, name, hidden FROM crm_contacts
+               FROM (SELECT id, team_id, company_id, name, hidden, visibility, user_id FROM crm_contacts
                      WHERE company_id = ANY($1) OFFSET 0) ct
                WHERE ct.team_id = $2
+                 AND (ct.visibility = 'team' OR ct.user_id = $3)
                ORDER BY ct.id"#,
             &targets.all_sorted(),
             team,
+            actor,
         )
         .fetch_all(&mut *conn)
         .await
@@ -373,10 +452,11 @@ impl CompaniesRepositoryImpl {
             )
         }));
 
-        // The company that stays keeps its setting. A merged company whose
+        // The company that stays keeps its setting. A merged Team company whose
         // sync was off keeps its domains out as team blocks, which match mail
-        // exactly as its setting did.
-        if state.survivor.email_sync {
+        // exactly as its setting did. Private companies withhold mail via the
+        // private-record gate without publishing domains to the team blocklist.
+        if state.survivor.email_sync && !state.survivor.is_private {
             let off: Vec<String> = state
                 .sources
                 .iter()

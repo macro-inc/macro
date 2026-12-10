@@ -31,7 +31,7 @@ async fn a_linkedin_profile_is_set_read_back_and_cleared(pool: PgPool) -> anyhow
     let contact_id = insert_contact(&pool, company_id, "jane@people.example.com").await?;
     let repo = CompaniesRepositoryImpl::new(pool.clone());
 
-    repo.set_contact_linkedin(&team_id, &contact_id, Some(PROFILE), false)
+    repo.set_contact_linkedin_for_viewer(&team_id, &contact_id, Some(PROFILE), false, None)
         .await?;
     assert_eq!(
         stored(&pool, contact_id).await,
@@ -39,12 +39,12 @@ async fn a_linkedin_profile_is_set_read_back_and_cleared(pool: PgPool) -> anyhow
         "an edited person is kept by email cleanup"
     );
     let read = repo
-        .get_contact_for_team(&team_id, &contact_id, false)
+        .get_contact_for_team_for_viewer(&team_id, &contact_id, false, None)
         .await?
         .expect("the contact reads back");
     assert_eq!(read.linkedin_url.as_deref(), Some(PROFILE));
     let detail = repo
-        .get_contact_detail_for_team(&team_id, &contact_id, false)
+        .get_contact_detail_for_team_for_viewer(&team_id, &contact_id, false, None)
         .await?
         .expect("the detail reads back");
     assert_eq!(detail.contact.linkedin_url.as_deref(), Some(PROFILE));
@@ -54,7 +54,7 @@ async fn a_linkedin_profile_is_set_read_back_and_cleared(pool: PgPool) -> anyhow
         .expect("the hover card read finds it");
     assert_eq!(by_email.linkedin_url.as_deref(), Some(PROFILE));
 
-    repo.set_contact_linkedin(&team_id, &contact_id, None, false)
+    repo.set_contact_linkedin_for_viewer(&team_id, &contact_id, None, false, None)
         .await?;
     assert_eq!(stored(&pool, contact_id).await.0, None);
     Ok(())
@@ -72,7 +72,7 @@ async fn another_teams_or_an_unknown_person_is_not_found(pool: PgPool) -> anyhow
 
     for (team, contact) in [(team_b, contact_id), (team_a, Uuid::now_v7())] {
         let result = repo
-            .set_contact_linkedin(&team, &contact, Some(PROFILE), true)
+            .set_contact_linkedin_for_viewer(&team, &contact, Some(PROFILE), true, None)
             .await;
         assert!(matches!(result, Err(CrmError::ContactNotFoundForTeam)));
     }
@@ -89,20 +89,21 @@ async fn only_admins_reach_an_archived_person_or_one_under_an_archived_company(
     let repo = CompaniesRepositoryImpl::new(pool.clone());
     let company_id = insert_company(&pool, team_id, true, &["people.example.com"]).await?;
     let archived = insert_contact(&pool, company_id, "jane@people.example.com").await?;
-    repo.set_contact_hidden(&team_id, &archived, true).await?;
+    repo.set_contact_hidden_for_viewer(&team_id, &archived, true, None)
+        .await?;
     let archived_company = insert_company(&pool, team_id, true, &["gone.example.com"]).await?;
     let under_archived = insert_contact(&pool, archived_company, "sam@gone.example.com").await?;
-    repo.set_company_hidden(&team_id, &archived_company, true)
+    repo.set_company_hidden_for_viewer(&team_id, &archived_company, true, None)
         .await?;
 
     for contact_id in [archived, under_archived] {
         let member = repo
-            .set_contact_linkedin(&team_id, &contact_id, Some(PROFILE), false)
+            .set_contact_linkedin_for_viewer(&team_id, &contact_id, Some(PROFILE), false, None)
             .await;
         assert!(matches!(member, Err(CrmError::ContactNotFoundForTeam)));
         assert_eq!(stored(&pool, contact_id).await.0, None);
 
-        repo.set_contact_linkedin(&team_id, &contact_id, Some(PROFILE), true)
+        repo.set_contact_linkedin_for_viewer(&team_id, &contact_id, Some(PROFILE), true, None)
             .await?;
         assert_eq!(stored(&pool, contact_id).await.0.as_deref(), Some(PROFILE));
     }
@@ -152,14 +153,14 @@ async fn a_role_is_set_listed_searched_and_cleared(pool: PgPool) -> anyhow::Resu
     let sam = insert_contact(&pool, company_id, "sam@people.example.com").await?;
     let repo = CompaniesRepositoryImpl::new(pool.clone());
 
-    repo.set_contact_role(&team_id, &jane, Some("Owner"), false)
+    repo.set_contact_role_for_viewer(&team_id, &jane, Some("Owner"), false, None)
         .await?;
     assert!(
         stored(&pool, jane).await.1,
         "an edited person is kept by email cleanup"
     );
     let read = repo
-        .get_contact_for_team(&team_id, &jane, false)
+        .get_contact_for_team_for_viewer(&team_id, &jane, false, None)
         .await?
         .expect("the contact reads back");
     assert_eq!(read.role.as_deref(), Some("Owner"));
@@ -187,10 +188,11 @@ async fn a_role_is_set_listed_searched_and_cleared(pool: PgPool) -> anyhow::Resu
         "People search matches the role"
     );
     let team_list = repo
-        .list_company_contacts_page(
+        .list_company_contacts_page_for_viewer(
             &team_id,
             &company_id,
             false,
+            None,
             &CrmCompanyContactsQuery {
                 archived: false,
                 search: "owner".into(),
@@ -209,7 +211,8 @@ async fn a_role_is_set_listed_searched_and_cleared(pool: PgPool) -> anyhow::Resu
         "the company's Team search matches the role, and {sam} has none"
     );
 
-    repo.set_contact_role(&team_id, &jane, None, false).await?;
+    repo.set_contact_role_for_viewer(&team_id, &jane, None, false, None)
+        .await?;
     assert_eq!(stored_role(&pool, jane).await, None);
     assert!(
         repo.list_contacts_for_soup(scope(), OWNER, &search("owner"))
@@ -228,20 +231,95 @@ async fn a_role_follows_the_linkedin_scope_and_archive_guard(pool: PgPool) -> an
     let repo = CompaniesRepositoryImpl::new(pool.clone());
     let company_id = insert_company(&pool, team_id, true, &["people.example.com"]).await?;
     let archived = insert_contact(&pool, company_id, "jane@people.example.com").await?;
-    repo.set_contact_hidden(&team_id, &archived, true).await?;
+    repo.set_contact_hidden_for_viewer(&team_id, &archived, true, None)
+        .await?;
 
     let elsewhere = repo
-        .set_contact_role(&other_team, &archived, Some("Owner"), true)
+        .set_contact_role_for_viewer(&other_team, &archived, Some("Owner"), true, None)
         .await;
     assert!(matches!(elsewhere, Err(CrmError::ContactNotFoundForTeam)));
     let member = repo
-        .set_contact_role(&team_id, &archived, Some("Owner"), false)
+        .set_contact_role_for_viewer(&team_id, &archived, Some("Owner"), false, None)
         .await;
     assert!(matches!(member, Err(CrmError::ContactNotFoundForTeam)));
     assert_eq!(stored_role(&pool, archived).await, None);
 
-    repo.set_contact_role(&team_id, &archived, Some("Owner"), true)
+    repo.set_contact_role_for_viewer(&team_id, &archived, Some("Owner"), true, None)
         .await?;
     assert_eq!(stored_role(&pool, archived).await.as_deref(), Some("Owner"));
+    Ok(())
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn private_contacts_and_private_parent_contacts_refuse_role_edits_from_other_members(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    let team_id = Uuid::now_v7();
+    let admin = "macro|admin@example.com";
+    seed_team(&pool, team_id, OWNER).await?;
+    let admin_uid = Uuid::now_v7();
+    sqlx::query(
+        "INSERT INTO macro_user (id, username, email, stripe_customer_id) VALUES ($1, $2, 'admin-role@example.com', $3)",
+    )
+    .bind(admin_uid)
+    .bind(admin)
+    .bind(format!("cus_{admin_uid}"))
+    .execute(&pool)
+    .await?;
+    sqlx::query(r#"INSERT INTO "User" (id, email, macro_user_id) VALUES ($1, 'admin-role@example.com', $2)"#)
+        .bind(admin)
+        .bind(admin_uid)
+        .execute(&pool)
+        .await?;
+    sqlx::query(
+        "INSERT INTO team_user (team_id, user_id, team_role, crm_access) VALUES ($1, $2, 'admin', TRUE)",
+    )
+    .bind(team_id)
+    .bind(admin)
+    .execute(&pool)
+    .await?;
+    let repo = CompaniesRepositoryImpl::new(pool.clone());
+
+    let private_company = insert_company(&pool, team_id, true, &["priv-role.example.com"]).await?;
+    sqlx::query("UPDATE crm_companies SET visibility = 'private', user_id = $2 WHERE id = $1")
+        .bind(private_company)
+        .bind(OWNER)
+        .execute(&pool)
+        .await?;
+    let inherited = insert_contact(&pool, private_company, "jane@priv-role.example.com").await?;
+
+    let team_company = insert_company(&pool, team_id, true, &["team-role.example.com"]).await?;
+    let private_contact = insert_contact(&pool, team_company, "sam@team-role.example.com").await?;
+    sqlx::query("UPDATE crm_contacts SET visibility = 'private', user_id = $2 WHERE id = $1")
+        .bind(private_contact)
+        .bind(OWNER)
+        .execute(&pool)
+        .await?;
+
+    for contact_id in [inherited, private_contact] {
+        for caller in [Some(admin), None] {
+            let err = repo
+                .set_contact_role_for_viewer(&team_id, &contact_id, Some("Founder"), true, caller)
+                .await;
+            assert!(
+                matches!(err, Err(CrmError::ContactNotFoundForTeam)),
+                "caller {caller:?} must not set role on {contact_id}"
+            );
+        }
+        assert_eq!(stored_role(&pool, contact_id).await, None);
+
+        repo.set_contact_role_for_viewer(
+            &team_id,
+            &contact_id,
+            Some("Founder"),
+            false,
+            Some(OWNER),
+        )
+        .await?;
+        assert_eq!(
+            stored_role(&pool, contact_id).await.as_deref(),
+            Some("Founder")
+        );
+    }
     Ok(())
 }

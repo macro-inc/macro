@@ -273,6 +273,8 @@ async fn shared_live_source_is_read_once_without_granting_a_hidden_source_to_oth
         source,
         in_team: true,
         hidden: true,
+        private_owner: None,
+        parent_private_owner: None,
     });
     facts.values.insert(
         source,
@@ -380,6 +382,8 @@ async fn another_mailbox_domain_rule_cannot_exhaust_an_address_only_mailbox() ->
                 source,
                 in_team: true,
                 hidden: false,
+                private_owner: None,
+                parent_private_owner: None,
             });
             facts.values.insert(
                 source,
@@ -450,6 +454,8 @@ async fn an_oversized_exact_cross_product_changes_strategy_without_rejecting_or_
         source,
         in_team: true,
         hidden: false,
+        private_owner: None,
+        parent_private_owner: None,
     });
     facts.values.insert(
         source,
@@ -585,6 +591,8 @@ async fn wide_live_values_do_not_multiply_into_one_large_lookup_argument() -> an
         source,
         in_team: true,
         hidden: false,
+        private_owner: None,
+        parent_private_owner: None,
     });
     let mut values: Vec<_> = (0..400)
         .map(|i| format!("{i:04}{}@example.com", "x".repeat(3_000)))
@@ -638,6 +646,8 @@ async fn many_sources_keep_empty_singleton_and_full_pages_complete() -> anyhow::
             source,
             in_team: true,
             hidden: id == 131,
+            private_owner: None,
+            parent_private_owner: None,
         });
         facts.rules.push(ContributorRule {
             link_id: link,
@@ -693,6 +703,8 @@ async fn prefetched_sources_and_continuations_share_one_sentinel_allowance() {
             source,
             in_team: true,
             hidden: false,
+            private_owner: None,
+            parent_private_owner: None,
         });
         facts.rules.push(ContributorRule {
             link_id: Uuid::from_u128(1),
@@ -728,4 +740,170 @@ async fn prefetched_sources_and_continuations_share_one_sentinel_allowance() {
         facts.source_rows, 50_001,
         "prefetched rows consume the allowance before any continuation"
     );
+}
+
+#[tokio::test]
+async fn private_and_private_parent_sources_expand_only_for_their_owner_even_against_admins()
+-> anyhow::Result<()> {
+    let owner_link = Uuid::now_v7();
+    let admin_link = Uuid::now_v7();
+    let member_link = Uuid::now_v7();
+    let private_company_id = Uuid::now_v7();
+    let private_contact_id = Uuid::now_v7();
+    let inherited_contact_id = Uuid::now_v7();
+    let owner_company_hit = Uuid::now_v7();
+    let owner_contact_hit = Uuid::now_v7();
+    let owner_inherited_hit = Uuid::now_v7();
+
+    let mut facts = Facts::default();
+    facts.contributors = vec![
+        RuleContributor {
+            link_id: owner_link,
+            user_id: "macro|owner@example.com".into(),
+            sees_hidden: false,
+            revision: Some(1),
+        },
+        RuleContributor {
+            link_id: admin_link,
+            user_id: "macro|admin@example.com".into(),
+            sees_hidden: true,
+            revision: Some(1),
+        },
+        RuleContributor {
+            link_id: member_link,
+            user_id: "macro|member@example.com".into(),
+            sees_hidden: false,
+            revision: Some(1),
+        },
+    ];
+    for link_id in [owner_link, admin_link, member_link] {
+        facts.rules.extend([
+            ContributorRule {
+                link_id,
+                rule: EmailInclusionRule::Company {
+                    company_id: private_company_id,
+                },
+            },
+            ContributorRule {
+                link_id,
+                rule: EmailInclusionRule::Contact {
+                    contact_id: private_contact_id,
+                },
+            },
+            ContributorRule {
+                link_id,
+                rule: EmailInclusionRule::Contact {
+                    contact_id: inherited_contact_id,
+                },
+            },
+        ]);
+    }
+    facts.sources = vec![
+        RuleSourceFacts {
+            source: RuleSource::Company(private_company_id),
+            in_team: true,
+            hidden: false,
+            private_owner: Some("macro|owner@example.com".into()),
+            parent_private_owner: None,
+        },
+        RuleSourceFacts {
+            source: RuleSource::Contact(private_contact_id),
+            in_team: true,
+            hidden: false,
+            private_owner: Some("macro|owner@example.com".into()),
+            parent_private_owner: None,
+        },
+        RuleSourceFacts {
+            source: RuleSource::Contact(inherited_contact_id),
+            in_team: true,
+            hidden: false,
+            private_owner: None,
+            parent_private_owner: Some("macro|owner@example.com".into()),
+        },
+    ];
+    facts.values.insert(
+        RuleSource::Company(private_company_id),
+        vec![RuleSourceValue {
+            key: Some("private-co.example.com".into()),
+            value: Some("private-co.example.com".into()),
+            bytes: 22,
+            in_team: true,
+        }],
+    );
+    facts.values.insert(
+        RuleSource::Contact(private_contact_id),
+        vec![RuleSourceValue {
+            key: Some("direct@example.com".into()),
+            value: Some("direct@example.com".into()),
+            bytes: 18,
+            in_team: true,
+        }],
+    );
+    facts.values.insert(
+        RuleSource::Contact(inherited_contact_id),
+        vec![RuleSourceValue {
+            key: Some("child@private-co.example.com".into()),
+            value: Some("child@private-co.example.com".into()),
+            bytes: 28,
+            in_team: true,
+        }],
+    );
+    for (link_id, hits) in [
+        (
+            owner_link,
+            [owner_company_hit, owner_contact_hit, owner_inherited_hit],
+        ),
+        (admin_link, [Uuid::now_v7(), Uuid::now_v7(), Uuid::now_v7()]),
+        (
+            member_link,
+            [Uuid::now_v7(), Uuid::now_v7(), Uuid::now_v7()],
+        ),
+    ] {
+        facts.contacts.insert(
+            link_id,
+            vec![
+                RuleMailboxContact {
+                    id: hits[0],
+                    key: Some("ceo@private-co.example.com".into()),
+                    address: Some("ceo@private-co.example.com".into()),
+                    domain: Some("private-co.example.com".into()),
+                    bytes: 26,
+                },
+                RuleMailboxContact {
+                    id: hits[1],
+                    key: Some("direct@example.com".into()),
+                    address: Some("direct@example.com".into()),
+                    domain: Some("example.com".into()),
+                    bytes: 18,
+                },
+                RuleMailboxContact {
+                    id: hits[2],
+                    key: Some("child@private-co.example.com".into()),
+                    address: Some("child@private-co.example.com".into()),
+                    domain: Some("private-co.example.com".into()),
+                    bytes: 28,
+                },
+            ],
+        );
+    }
+
+    let result = discover(
+        &mut facts,
+        EmailRuleDiscoveryRequest {
+            team_id: Uuid::now_v7(),
+            links: None,
+            proposed: None,
+        },
+        Instant::now() + Duration::from_secs(10),
+    )
+    .await?;
+    assert_eq!(
+        result.contacts.into_iter().collect::<BTreeSet<_>>(),
+        BTreeSet::from([
+            (owner_link, owner_company_hit),
+            (owner_link, owner_contact_hit),
+            (owner_link, owner_inherited_hit),
+        ]),
+    );
+    Ok(())
 }

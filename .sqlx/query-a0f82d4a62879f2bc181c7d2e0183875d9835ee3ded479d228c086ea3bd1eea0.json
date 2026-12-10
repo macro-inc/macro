@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            WITH previous AS MATERIALIZED (\n                SELECT scoped.id, scoped.hidden FROM (\n                    SELECT id, team_id, company_id, hidden, visibility, user_id FROM crm_contacts\n                    WHERE id = $1 OFFSET 0 FOR UPDATE\n                ) scoped\n                LEFT JOIN crm_companies co ON co.id = scoped.company_id\n                WHERE scoped.team_id = $2\n                  AND (scoped.visibility = 'team' OR scoped.user_id = $4)\n                  AND (scoped.company_id IS NULL OR (co.team_id = $2 AND (co.visibility = 'team' OR co.user_id = $4)))\n            )\n            UPDATE crm_contacts ct SET hidden = $3\n            FROM previous WHERE ct.id = previous.id\n            RETURNING previous.hidden IS DISTINCT FROM $3 AS \"matching_changed!\"\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "matching_changed!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Bool",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "a0f82d4a62879f2bc181c7d2e0183875d9835ee3ded479d228c086ea3bd1eea0"
+}

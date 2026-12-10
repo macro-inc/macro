@@ -181,42 +181,71 @@ impl CompaniesRepositoryImpl {
     }
 
     /// The company or contact `record_id` of `team_id` is now: itself while it
-    /// is live, else the survivor it was merged into; `None` once deleted.
+    /// is live, else the survivor it was merged into; `None` once deleted or
+    /// private to another member.
     pub(super) async fn record_now(
         &self,
         team_id: &Uuid,
         kind: ImportRecordKind,
         record_id: &Uuid,
+        actor: Option<&str>,
     ) -> Result<Option<Uuid>, CrmError> {
+        let mut tx = self
+            .pool
+            .begin()
+            .await
+            .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+        sqlx::query!("SET LOCAL statement_timeout = '15s'")
+            .execute(&mut *tx)
+            .await
+            .map_err(|e| CrmError::StorageLayerError(e.into()))?;
         let now = match kind {
             ImportRecordKind::Company => {
                 sqlx::query_scalar!(
                     r#"
                 SELECT COALESCE(
-                    (SELECT id FROM crm_companies WHERE id = $1 AND team_id = $2),
+                    (SELECT c.id FROM (
+                         SELECT id, team_id, visibility, user_id
+                         FROM crm_companies WHERE id = $1 OFFSET 0
+                     ) c
+                     WHERE c.team_id = $2
+                       AND (c.visibility = 'team' OR c.user_id = $3)),
                     (SELECT alias.company_id FROM crm_company_aliases AS alias
                      JOIN crm_companies AS survivor ON survivor.id = alias.company_id
-                     WHERE alias.retired_id = $1 AND survivor.team_id = $2)
+                     WHERE alias.retired_id = $1 AND survivor.team_id = $2
+                       AND (survivor.visibility = 'team' OR survivor.user_id = $3))
                 ) AS "id""#,
                     record_id,
                     team_id,
+                    actor,
                 )
-                .fetch_one(&self.pool)
+                .fetch_one(&mut *tx)
                 .await
             }
             ImportRecordKind::Contact => {
                 sqlx::query_scalar!(
                     r#"
                 SELECT COALESCE(
-                    (SELECT id FROM crm_contacts WHERE id = $1 AND team_id = $2),
+                    (SELECT ct.id FROM (
+                         SELECT id, team_id, company_id, visibility, user_id
+                         FROM crm_contacts WHERE id = $1 OFFSET 0
+                     ) ct
+                     LEFT JOIN crm_companies co ON co.id = ct.company_id
+                     WHERE ct.team_id = $2
+                       AND (ct.visibility = 'team' OR ct.user_id = $3)
+                       AND (ct.company_id IS NULL OR (co.team_id = $2 AND (co.visibility = 'team' OR co.user_id = $3)))),
                     (SELECT alias.contact_id FROM crm_contact_aliases AS alias
                      JOIN crm_contacts AS survivor ON survivor.id = alias.contact_id
-                     WHERE alias.retired_id = $1 AND survivor.team_id = $2)
+                     LEFT JOIN crm_companies AS co ON co.id = survivor.company_id
+                     WHERE alias.retired_id = $1 AND survivor.team_id = $2
+                       AND (survivor.visibility = 'team' OR survivor.user_id = $3)
+                       AND (survivor.company_id IS NULL OR (co.team_id = $2 AND (co.visibility = 'team' OR co.user_id = $3))))
                 ) AS "id""#,
                     record_id,
                     team_id,
+                    actor,
                 )
-                .fetch_one(&self.pool)
+                .fetch_one(&mut *tx)
                 .await
             }
             ImportRecordKind::Pipeline | ImportRecordKind::DealEntry => {
@@ -224,8 +253,12 @@ impl CompaniesRepositoryImpl {
                     "Pipelines and their entries are resolved by the pipeline service.".into(),
                 ));
             }
-        };
-        now.map_err(|e| CrmError::StorageLayerError(e.into()))
+        }
+        .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+        tx.commit()
+            .await
+            .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+        Ok(now)
     }
 }
 

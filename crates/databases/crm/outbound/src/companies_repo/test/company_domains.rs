@@ -133,7 +133,7 @@ async fn mail_from_an_added_domain_is_filed_under_the_company(pool: PgPool) -> a
             .is_some()
     );
     let read = CompaniesRepositoryImpl::new(pool.clone())
-        .get_company_for_team(&team, &company, false, false)
+        .get_company_for_team_for_viewer(&team, &company, false, false, None)
         .await?
         .expect("visible to members");
     assert_eq!(read.name.as_deref(), Some("Example"));
@@ -213,7 +213,7 @@ async fn a_domain_another_company_tracks_is_refused_naming_it(pool: PgPool) -> a
 
     // Archived: a member learns only that an archived company holds it.
     CompaniesRepositoryImpl::new(pool.clone())
-        .set_company_hidden(&team, &other, true)
+        .set_company_hidden_for_viewer(&team, &other, true, None)
         .await?;
     let member = add(TeamRole::Member).await.expect_err("tracked elsewhere");
     assert!(matches!(member, CrmError::CompanyDomainTaken(None)));
@@ -229,7 +229,7 @@ async fn a_domain_another_company_tracks_is_refused_naming_it(pool: PgPool) -> a
         Some(other)
     );
     let read = CompaniesRepositoryImpl::new(pool.clone())
-        .get_company_for_team(&team, &company, false, false)
+        .get_company_for_team_for_viewer(&team, &company, false, false, None)
         .await?
         .expect("visible to members");
     assert_eq!(domains(&read), ["example.com"]);
@@ -367,7 +367,7 @@ async fn the_domain_that_names_the_company_stays_until_it_is_renamed(
     assert!(matches!(err, CrmError::InvalidRequest(_)));
 
     CompaniesRepositoryImpl::new(pool.clone())
-        .set_company_custom_name(&team, &company, "Example", true)
+        .set_company_custom_name_for_viewer(&team, &company, "Example", true, None)
         .await?;
     let updated = service.remove_company_domain(&owner, "example.com").await?;
     assert_eq!(domains(&updated), ["example.org"]);
@@ -455,7 +455,7 @@ async fn members_cannot_change_an_archived_companys_domains(pool: PgPool) -> any
     let (team, _, service) = team_with_mailbox(&pool).await?;
     let company = insert_company(&pool, team, true, &["example.com"]).await?;
     CompaniesRepositoryImpl::new(pool.clone())
-        .set_company_hidden(&team, &company, true)
+        .set_company_hidden_for_viewer(&team, &company, true, None)
         .await?;
 
     let err = service

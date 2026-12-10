@@ -33,22 +33,46 @@ pub async fn visible_entities(
         let companies = ids(EntityType::CrmCompany);
         let contacts = ids(EntityType::CrmContact);
         if !companies.is_empty() || !contacts.is_empty() {
+            let mut tx = Box::pin(pool.begin()).await?;
+            sqlx::query!("SET LOCAL statement_timeout = '15s'")
+                .execute(&mut *tx)
+                .await?;
             let rows = sqlx::query!(
                 r#"SELECT c.id AS "id!", 'crm_company' AS "kind!"
-                   FROM crm_companies c JOIN team_user tu ON tu.team_id = c.team_id AND tu.user_id = $1
-                   WHERE c.id = ANY($2) AND (tu.crm_access OR tu.team_role <> 'member')
+                   FROM (
+                       SELECT id, team_id, hidden, visibility, user_id
+                       FROM crm_companies
+                       WHERE id = ANY($2)
+                       OFFSET 0
+                   ) c
+                   JOIN team_user tu ON tu.team_id = c.team_id AND tu.user_id = $1
+                   WHERE (tu.crm_access OR tu.team_role <> 'member')
                      AND (NOT c.hidden OR tu.team_role <> 'member')
                      AND (c.visibility = 'team' OR c.user_id = $1)
                    UNION ALL
                    SELECT ct.id, 'crm_contact'
-                   FROM crm_contacts ct LEFT JOIN crm_companies c ON c.id = ct.company_id
+                   FROM (
+                       SELECT id, team_id, company_id, hidden, visibility, user_id
+                       FROM crm_contacts
+                       WHERE id = ANY($3)
+                       OFFSET 0
+                   ) ct
+                   LEFT JOIN crm_companies c ON c.id = ct.company_id
                    JOIN team_user tu ON tu.team_id = ct.team_id AND tu.user_id = $1
-                   WHERE ct.id = ANY($3) AND (tu.crm_access OR tu.team_role <> 'member')
+                   WHERE (tu.crm_access OR tu.team_role <> 'member')
                      AND (tu.team_role <> 'member' OR (NOT ct.hidden AND c.hidden IS NOT TRUE))
                      AND (ct.visibility = 'team' OR ct.user_id = $1)
-                     AND (c.id IS NULL OR c.visibility = 'team' OR c.user_id = $1)"#,
-                viewer, &companies, &contacts,
-            ).fetch_all(pool).await?;
+                     AND (
+                         ct.company_id IS NULL
+                         OR (c.team_id = ct.team_id AND (c.visibility = 'team' OR c.user_id = $1))
+                     )"#,
+                viewer,
+                &companies,
+                &contacts,
+            )
+            .fetch_all(&mut *tx)
+            .await?;
+            tx.commit().await?;
             for row in rows {
                 let kind = if row.kind == "crm_company" {
                     EntityType::CrmCompany

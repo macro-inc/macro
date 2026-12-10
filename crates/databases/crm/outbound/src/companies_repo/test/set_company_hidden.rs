@@ -17,10 +17,11 @@ async fn set_company_hidden_toggles_flag(pool: PgPool) -> anyhow::Result<()> {
     assert_eq!(fetch_company_hidden(&pool, company_id).await?, Some(false));
 
     let repo = CompaniesRepositoryImpl::new(pool.clone());
-    repo.set_company_hidden(&team_id, &company_id, true).await?;
+    repo.set_company_hidden_for_viewer(&team_id, &company_id, true, None)
+        .await?;
     assert_eq!(fetch_company_hidden(&pool, company_id).await?, Some(true));
 
-    repo.set_company_hidden(&team_id, &company_id, false)
+    repo.set_company_hidden_for_viewer(&team_id, &company_id, false, None)
         .await?;
     assert_eq!(fetch_company_hidden(&pool, company_id).await?, Some(false));
     Ok(())
@@ -35,7 +36,7 @@ async fn set_company_hidden_returns_not_found_for_unknown_company(
 
     let repo = CompaniesRepositoryImpl::new(pool);
     let result = repo
-        .set_company_hidden(&team_id, &Uuid::now_v7(), true)
+        .set_company_hidden_for_viewer(&team_id, &Uuid::now_v7(), true, None)
         .await;
 
     assert!(matches!(
@@ -54,7 +55,9 @@ async fn set_company_hidden_isolates_companies_across_teams(pool: PgPool) -> any
     let company_a = insert_company(&pool, team_a, true, &["acme.com"]).await?;
 
     let repo = CompaniesRepositoryImpl::new(pool.clone());
-    let result = repo.set_company_hidden(&team_b, &company_a, true).await;
+    let result = repo
+        .set_company_hidden_for_viewer(&team_b, &company_a, true, None)
+        .await;
     assert!(matches!(
         result,
         Err(crm_core::model::CrmError::CompanyNotFoundForTeam)
@@ -110,15 +113,17 @@ async fn set_company_hidden_false_cascades_contacts_visible(pool: PgPool) -> any
 
     let repo = CompaniesRepositoryImpl::new(pool.clone());
     // Individually hide `alice` before any company-level toggling.
-    repo.set_contact_hidden(&team_id, &alice, true).await?;
+    repo.set_contact_hidden_for_viewer(&team_id, &alice, true, None)
+        .await?;
     // Then hide the whole company (cascades `bob` to hidden too).
-    repo.set_company_hidden(&team_id, &company_id, true).await?;
+    repo.set_company_hidden_for_viewer(&team_id, &company_id, true, None)
+        .await?;
     assert_eq!(fetch_contact_hidden(&pool, alice).await?, Some(true));
     assert_eq!(fetch_contact_hidden(&pool, bob).await?, Some(true));
 
     // Un-hide cascades EVERY contact back to visible, blowing away
     // alice's individual hide too.
-    repo.set_company_hidden(&team_id, &company_id, false)
+    repo.set_company_hidden_for_viewer(&team_id, &company_id, false, None)
         .await?;
 
     assert_eq!(fetch_company_hidden(&pool, company_id).await?, Some(false));
@@ -214,7 +219,8 @@ async fn legacy_restore_preserves_team_domain_blocks_without_scheduling_history(
     .execute(&pool)
     .await?;
 
-    repo.set_company_hidden(&team, &company, false).await?;
+    repo.set_company_hidden_for_viewer(&team, &company, false, None)
+        .await?;
 
     assert_eq!(fetch_company_hidden(&pool, company).await?, Some(false));
     assert_eq!(fetch_email_sync(&pool, company).await?, Some(false));
@@ -227,16 +233,20 @@ async fn legacy_restore_preserves_team_domain_blocks_without_scheduling_history(
         .await?,
         Some(0)
     );
-    let blocks = repo.list_blocked_domains(&team).await?;
+    let blocks = repo.list_blocked_domains_for_viewer(&team, None).await?;
     assert_eq!(blocks.len(), 1);
     assert_eq!(blocks[0].domain, "blocked.example.com");
-    repo.unblock_domain(&team, "blocked.example.com").await?;
+    repo.unblock_domain_for_viewer(&team, "blocked.example.com", None)
+        .await?;
     repo.block_domain(&team, "child.blocked.example.com")
         .await?;
-    repo.set_company_hidden(&team, &company, true).await?;
-    repo.set_company_hidden(&team, &company, false).await?;
+    repo.set_company_hidden_for_viewer(&team, &company, true, None)
+        .await?;
+    repo.set_company_hidden_for_viewer(&team, &company, false, None)
+        .await?;
     assert_eq!(fetch_email_sync(&pool, company).await?, Some(false));
-    repo.set_company_hidden(&team, &company, false).await?;
+    repo.set_company_hidden_for_viewer(&team, &company, false, None)
+        .await?;
     assert_eq!(fetch_email_sync(&pool, company).await?, Some(false));
     Ok(())
 }
@@ -255,8 +265,10 @@ async fn restore_does_not_grant_consent_or_use_another_teams_blocks(
     let repo = CompaniesRepositoryImpl::new(pool.clone());
     repo.block_domain(&other_team, "company.example.com")
         .await?;
-    repo.set_company_hidden(&team, &company, true).await?;
-    repo.set_company_hidden(&team, &company, false).await?;
+    repo.set_company_hidden_for_viewer(&team, &company, true, None)
+        .await?;
+    repo.set_company_hidden_for_viewer(&team, &company, false, None)
+        .await?;
     assert_eq!(fetch_email_sync(&pool, company).await?, Some(true));
     assert_eq!(
         sqlx::query_scalar!(
@@ -295,12 +307,15 @@ async fn restore_honors_future_archive_markers_without_domains(pool: PgPool) -> 
             .execute(&pool)
             .await?;
             if repeat_archive {
-                repo.set_company_hidden(&team, &company, true).await?;
+                repo.set_company_hidden_for_viewer(&team, &company, true, None)
+                    .await?;
                 assert_eq!(fetch_email_sync(&pool, company).await?, Some(email_sync));
             }
-            repo.set_company_hidden(&team, &company, false).await?;
+            repo.set_company_hidden_for_viewer(&team, &company, false, None)
+                .await?;
             assert_eq!(fetch_email_sync(&pool, company).await?, Some(email_sync));
-            repo.set_company_hidden(&team, &company, false).await?;
+            repo.set_company_hidden_for_viewer(&team, &company, false, None)
+                .await?;
             assert_eq!(fetch_email_sync(&pool, company).await?, Some(email_sync));
         }
     }
@@ -328,7 +343,8 @@ async fn restoring_migrated_archive_keeps_explicit_overlaps(pool: PgPool) -> any
     let repo = CompaniesRepositoryImpl::new(pool.clone());
     // The compatibility endpoint must promote sourced rows just like settings.
     repo.block_domain(&team, "explicit.example.com").await?;
-    repo.set_company_hidden(&team, &company, false).await?;
+    repo.set_company_hidden_for_viewer(&team, &company, false, None)
+        .await?;
     let domains = sqlx::query_scalar!(
         "SELECT domain FROM crm_blocked_domains WHERE team_id = $1",
         team

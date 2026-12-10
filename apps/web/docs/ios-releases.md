@@ -230,6 +230,27 @@ new web bundles work with installed binaries, which retain selective retirement
 until a store release includes the shared engine change. Web workers receive the
 full clear with the bundle. See [CRM email privacy](../../../docs/CRM_EMAIL_PRIVACY.md#member-access).
 
+### CRM visibility revision compatibility
+
+The optional `visibilityRevision` field on `CacheAuthority` and the opt-in
+`includeVisibilityRevision` argument on `graphql_cache_current_authority` and
+`graphql_cache_transition_authority` preserve OTA compatibility in both
+directions:
+
+- Older web bundles validate `CacheAuthority` with a strict 5-field schema and
+  omit `includeVisibilityRevision`, so newer native hosts strip
+  `visibilityRevision` from those replies and from cross-window
+  `graphql-cache://authority-changed` broadcasts.
+- Newer web bundles pass `includeVisibilityRevision: true` and accept a missing
+  `visibilityRevision`: older installed binaries ignore the extra Tauri command
+  argument and keep downloaded rows until their next full clear or store
+  upgrade, while newer hosts and browser WASM workers retire cached records on
+  strictly higher revisions immediately.
+
+This does not raise `min-native-build.json` or require an App Store or Google
+Play release; use `skip-ios-update` and `skip-android-update` for this
+compatible change.
+
 ### People ranking policy 9 compatibility
 
 People policy 9 adds optional `affinityProfile`, `matchLocalPart` and

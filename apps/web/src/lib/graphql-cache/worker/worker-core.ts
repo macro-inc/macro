@@ -307,12 +307,18 @@ function repeatsSettledAuthority(
   request: Extract<QueuedWork, { kind: 'transition-authority' }>,
   settled: CacheAuthority | undefined
 ): boolean {
+  const requestedRevision =
+    request.visibilityRevision ??
+    (settled?.policy === request.policy && request.policy.endsWith(':allowed')
+      ? (settled.visibilityRevision ?? null)
+      : null);
   return (
     settled !== undefined &&
     settled.ready &&
     settled.identity === request.identity &&
     settled.generation === request.expected &&
-    settled.policy === request.policy
+    settled.policy === request.policy &&
+    (settled.visibilityRevision ?? null) === requestedRevision
   );
 }
 
@@ -1892,7 +1898,8 @@ export class CacheWorkerCore {
             const result = await this.requireEngine().transitionAuthority(
               request.identity,
               request.expected,
-              request.policy
+              request.policy,
+              request.visibilityRevision ?? undefined
             );
             span.setAttr('crm.access.changed', result.changed);
             span.setAttr('crm.access.affected_ops', result.affectedOps.length);

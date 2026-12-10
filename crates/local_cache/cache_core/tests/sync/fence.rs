@@ -122,6 +122,63 @@ fn a_run_begun_before_an_authority_transition_writes_nothing_after_it() {
 }
 
 #[test]
+fn a_run_begun_before_a_visibility_revision_advance_writes_nothing_after_it() {
+    block_on(async {
+        let mut engine = Engine::new(InMemoryStorage::new());
+        screen_load(&mut engine, "viewer").await;
+        let initial = engine.current_authority("session").await.unwrap();
+        let before = engine
+            .transition_authority_with_revision(
+                "session",
+                initial.generation,
+                "team-a:allowed".into(),
+                Some(0),
+                false,
+                |_, _| {},
+            )
+            .await
+            .unwrap()
+            .authority;
+        let mut run = start(&mut engine, &tasks_plan()).await;
+        run_stream(
+            &mut engine,
+            &mut run,
+            &ndjson(&[soup_page("tasks", 0, &[2], Some("c1"))]),
+        )
+        .await
+        .unwrap();
+
+        // A teammate makes a CRM record private while policy remains team-a:allowed.
+        let after = engine
+            .transition_authority_with_revision(
+                "session",
+                before.generation,
+                "team-a:allowed".into(),
+                Some(1),
+                true,
+                |_, _| {},
+            )
+            .await
+            .unwrap();
+        assert_ne!(after.authority.generation, before.generation);
+        assert_eq!(after.authority.visibility_revision, Some(1));
+        superseded(
+            run_stream(
+                &mut engine,
+                &mut run,
+                &ndjson(&[soup_page("tasks", 1, &[3], None), lane_done("tasks", 2, 2)]),
+            )
+            .await,
+        );
+        assert_eq!(
+            present(&engine, &[task_key(2), task_key(3)]).await,
+            [false, false]
+        );
+        assert!(engine.sync_lane_states().await.unwrap().is_empty());
+    });
+}
+
+#[test]
 fn a_run_follows_the_generation_its_own_page_gave_the_authority() {
     block_on(async {
         let mut engine = Engine::new(InMemoryStorage::new());

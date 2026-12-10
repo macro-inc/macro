@@ -257,6 +257,31 @@ impl<Svc: EntityAccessService> PermissionService for PermissionServiceImpl<Svc> 
         document_edit_receipts(&document_ids, receipts)
     }
 
+    #[tracing::instrument(
+        skip_all,
+        fields(company_count = company_ids.len(), contact_count = contact_ids.len()),
+        err
+    )]
+    async fn check_crm_reference_visibility<'a>(
+        &self,
+        user_id: Option<&'a MacroUserIdStr<'a>>,
+        company_ids: &[Uuid],
+        contact_ids: &[Uuid],
+    ) -> Result<(), Self::Err> {
+        if permission_queries::has_invisible_private_crm_reference(
+            &self.db,
+            user_id.map(|id| id.as_ref()),
+            company_ids,
+            contact_ids,
+        )
+        .await?
+        {
+            Err(properties_core::error::PropertiesErr::PermissionDenied.into())
+        } else {
+            Ok(())
+        }
+    }
+
     // User ids are emails: only their count is recorded.
     #[tracing::instrument(skip(self, user_ids), fields(task_id = %task_id, user_count = user_ids.len()), err)]
     async fn grant_permissions_to_task(

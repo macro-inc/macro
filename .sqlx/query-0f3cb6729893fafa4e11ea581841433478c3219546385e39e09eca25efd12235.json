@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE crm_companies\n            SET email_sync = $3\n            WHERE id = (\n                SELECT target.id\n                FROM (\n                    SELECT id, team_id, visibility, user_id\n                    FROM crm_companies\n                    WHERE id = $1\n                    OFFSET 0\n                ) target\n                WHERE target.team_id = $2\n                  AND (target.visibility = 'team' OR target.user_id = $4)\n            )\n            RETURNING id\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Bool",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "0f3cb6729893fafa4e11ea581841433478c3219546385e39e09eca25efd12235"
+}

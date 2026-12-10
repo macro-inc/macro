@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH sync_off AS MATERIALIZED (\n                   SELECT id FROM crm_companies\n                   WHERE team_id = $1 AND NOT email_sync\n                     AND (visibility = 'team' OR user_id = $2)\n               )\n               SELECT b.domain AS \"domain!\" FROM crm_blocked_domains b\n               WHERE b.team_id = $1\n                 AND (\n                     b.archive_company_id IS NULL\n                     OR EXISTS (\n                         SELECT 1\n                         FROM (\n                             SELECT id, team_id, visibility, user_id\n                             FROM crm_companies\n                             WHERE id = b.archive_company_id\n                             OFFSET 0\n                         ) c\n                         WHERE c.team_id = $1\n                           AND (c.visibility = 'team' OR c.user_id = $2)\n                     )\n                 )\n               UNION SELECT lower(d.domain) FROM sync_off JOIN crm_domains d ON d.company_id = sync_off.id\n               ORDER BY 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "domain!",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "99b236e55b7c0b35c21086e1923a426a0d87bf0d1af2a822e954fcc0f6913794"
+}

@@ -1,0 +1,50 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            WITH matched AS (\n                SELECT candidate.id, candidate.custom_name, candidate.updated_at\n                FROM (\n                    SELECT c.id, c.custom_name, c.last_interaction AS updated_at\n                    FROM crm_companies c\n                    WHERE c.team_id = $1\n                      AND (c.visibility = 'team' OR c.user_id = $11)\n                      AND (\n                          (c.hidden = FALSE AND ($2::bool IS NULL OR $2 = FALSE))\n                          OR (c.hidden = TRUE AND $2 = TRUE AND $9)\n                      )\n                      AND (cardinality($3::uuid[]) = 0 OR c.id = ANY($3))\n                      AND (\n                          c.custom_name ILIKE $4\n                          OR EXISTS (\n                              SELECT 1\n                              FROM (\n                                  SELECT d.domain, d.team_id\n                                  FROM crm_domains d\n                                  WHERE d.company_id = c.id\n                                  OFFSET 0\n                              ) d\n                              LEFT JOIN LATERAL (\n                                  SELECT dd.name\n                                  FROM crm_domain_directory dd\n                                  WHERE LOWER(dd.domain) = LOWER(d.domain)\n                                  LIMIT 1\n                              ) dd ON TRUE\n                              WHERE d.team_id = $1\n                                AND (d.domain ILIKE $4 OR dd.name ILIKE $4)\n                              OFFSET 0\n                          )\n                      )\n                      AND ($7::timestamptz IS NULL OR (c.last_interaction, c.id) < ($7, $8))\n                    ORDER BY c.last_interaction DESC, c.id DESC\n                    OFFSET 0\n                ) candidate\n                WHERE cardinality($10::text[]) = 0\n                   OR NOT (\n                       COALESCE(candidate.custom_name ILIKE ANY($10::text[]), false)\n                       OR EXISTS (\n                           SELECT 1\n                           FROM (\n                               SELECT d.domain, d.team_id\n                               FROM crm_domains d\n                               WHERE d.company_id = candidate.id\n                               OFFSET 0\n                           ) d\n                           LEFT JOIN LATERAL (\n                               SELECT dd.name\n                               FROM crm_domain_directory dd\n                               WHERE LOWER(dd.domain) = LOWER(d.domain)\n                               LIMIT 1\n                           ) dd ON TRUE\n                           WHERE d.team_id = $1\n                             AND (\n                                 d.domain ILIKE ANY($10::text[])\n                                 OR dd.name ILIKE ANY($10::text[])\n                             )\n                           OFFSET 0\n                       )\n                   )\n                ORDER BY candidate.updated_at DESC, candidate.id DESC\n                LIMIT $5\n            )\n            SELECT\n                m.id                                  AS \"id!\",\n                COALESCE(m.custom_name, pd.display_name, '') AS \"name!\",\n                regexp_replace(\n                    COALESCE(m.custom_name, pd.display_name, ''),\n                    $6, '<macro_em>\\1</macro_em>', 'gi'\n                )                                     AS \"name_highlighted!\",\n                m.updated_at                          AS \"updated_at!\"\n            FROM matched m\n            LEFT JOIN LATERAL (\n                SELECT COALESCE(dd.name, d.domain) AS display_name\n                FROM (\n                    SELECT d.domain\n                    FROM crm_domains d\n                    WHERE d.company_id = m.id\n                    ORDER BY d.created_at ASC NULLS LAST\n                    LIMIT 1\n                ) d\n                LEFT JOIN LATERAL (\n                    SELECT dd.name\n                    FROM crm_domain_directory dd\n                    WHERE LOWER(dd.domain) = LOWER(d.domain)\n                    LIMIT 1\n                ) dd ON TRUE\n            ) pd ON TRUE\n            ORDER BY m.updated_at DESC, m.id DESC\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "name!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "name_highlighted!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "updated_at!",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bool",
+        "UuidArray",
+        "Text",
+        "Int8",
+        "Text",
+        "Timestamptz",
+        "Uuid",
+        "Bool",
+        "TextArray",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      null,
+      null,
+      false
+    ]
+  },
+  "hash": "d96f57c3a843eff2828cdcea9f5960c60be1105307c1bb462b1fe7fb90e4e3c9"
+}

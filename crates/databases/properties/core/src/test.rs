@@ -5333,3 +5333,253 @@ async fn a_nil_option_id_is_refused() {
         .await;
     assert!(matches!(refused, Err(PropertiesErr::Validation(_))));
 }
+
+#[tokio::test]
+async fn set_entity_property_refuses_only_invisible_private_crm_references() {
+    use entity_access_core::models::{
+        AccessLevel, BotId, BotReceiptScope, Entity, EntityPermission,
+    };
+
+    let task_id = Uuid::now_v7().to_string();
+    let visible_company_uuid = Uuid::now_v7();
+    let visible_company = visible_company_uuid.to_string();
+    let private_company_uuid = Uuid::now_v7();
+    let private_company = private_company_uuid.to_string();
+    let private_contact_uuid = Uuid::now_v7();
+    let private_contact = private_contact_uuid.to_string();
+    let archived_team_company_uuid = Uuid::now_v7();
+    let archived_team_company = archived_team_company_uuid.to_string();
+    let companies_def = PropertyDefinition {
+        id: SystemPropertyKey::COMPANIES_UUID,
+        owner: properties_types::PropertyOwner::System,
+        display_name: "Companies".to_string(),
+        data_type: properties_types::DataType::Entity,
+        is_multi_select: true,
+        specific_entity_type: Some(EntityType::Company),
+        created_at: chrono::Utc::now(),
+        updated_at: chrono::Utc::now(),
+        is_system: true,
+        is_metadata: false,
+    };
+    let contacts_def = PropertyDefinition {
+        id: SystemPropertyKey::CONTACTS_UUID,
+        owner: properties_types::PropertyOwner::System,
+        display_name: "Contacts".to_string(),
+        data_type: properties_types::DataType::Entity,
+        is_multi_select: true,
+        specific_entity_type: Some(EntityType::Contact),
+        created_at: chrono::Utc::now(),
+        updated_at: chrono::Utc::now(),
+        is_system: true,
+        is_metadata: false,
+    };
+
+    let make_repo =
+        |def: PropertyDefinition, existing: Option<PropertyValue>, expect_write: bool| {
+            let mut repo = MockPropertiesRepo::new();
+            repo.expect_get_document_sub_types()
+                .returning(|_| Box::pin(async { Ok(std::collections::HashMap::new()) }));
+            repo.expect_get_property_definition().returning(move |_| {
+                let def = def.clone();
+                Box::pin(async move { Ok(Some(def)) })
+            });
+            repo.expect_get_entity_property_value()
+                .returning(move |_, _, _| {
+                    let existing = existing.clone();
+                    Box::pin(async move { Ok(existing) })
+                });
+            if expect_write {
+                repo.expect_upsert_entity_property().returning(
+                    |entity_id, entity_type, def_id, value| {
+                        let prop = EntityProperty {
+                            id: Uuid::now_v7(),
+                            entity_id: entity_id.to_string(),
+                            entity_type,
+                            property_definition_id: def_id,
+                            created_at: chrono::Utc::now(),
+                            updated_at: chrono::Utc::now(),
+                        };
+                        Box::pin(async move {
+                            Ok(crate::model::EntityPropertyMutationSnapshot {
+                                property: prop,
+                                value,
+                                previous_value: None,
+                            })
+                        })
+                    },
+                );
+            }
+            repo
+        };
+
+    let human_receipt = EditReceipt::dangerously_assert_authenticated_user(
+        caller_user_id(),
+        &task_id,
+        entity_access_core::models::EntityType::Document,
+    );
+    let team_bot_receipt = EditReceipt::try_new_bot(
+        BotId::new_from_uuid(Uuid::now_v7()).into_storage_id(),
+        BotReceiptScope::Team {
+            team_id: Uuid::now_v7(),
+        },
+        Entity {
+            entity_id: task_id.clone(),
+            entity_type: entity_access_core::models::EntityType::Document,
+        },
+        EntityPermission::AccessLevel {
+            access_level: AccessLevel::Edit,
+        },
+    )
+    .unwrap();
+    let channel_bot_receipt = EditReceipt::try_new_bot(
+        BotId::new_from_uuid(Uuid::now_v7()).into_storage_id(),
+        BotReceiptScope::Channel {
+            channel_id: Uuid::now_v7(),
+        },
+        Entity {
+            entity_id: task_id.clone(),
+            entity_type: entity_access_core::models::EntityType::Document,
+        },
+        EntityPermission::AccessLevel {
+            access_level: AccessLevel::Edit,
+        },
+    )
+    .unwrap();
+
+    // 1. Adding an inaccessible private company or contact is refused for human callers and team/channel bots.
+    for receipt in [&human_receipt, &team_bot_receipt, &channel_bot_receipt] {
+        for (def, entity_type, blocked_id) in [
+            (
+                companies_def.clone(),
+                EntityType::Company,
+                private_company.clone(),
+            ),
+            (
+                contacts_def.clone(),
+                EntityType::Contact,
+                private_contact.clone(),
+            ),
+        ] {
+            let def_id = def.id;
+            let repo = make_repo(def, None, false);
+            let mut perm = create_mock_permission_service();
+            perm.expect_check_crm_reference_visibility()
+                .times(1)
+                .returning(|_, _, _| {
+                    Box::pin(async { Err(PropertiesErr::PermissionDenied.into()) })
+                });
+            let service =
+                PropertiesServiceImpl::new(repo, Some(perm), None::<MockNotificationService>);
+            let err = service
+                .set_entity_property(
+                    receipt,
+                    def_id,
+                    Some(
+                        properties_types::api::SetPropertyValue::MultiEntityReference {
+                            references: vec![properties_types::EntityReference::new(
+                                blocked_id,
+                                entity_type,
+                            )],
+                        },
+                    ),
+                )
+                .await
+                .unwrap_err();
+            assert!(matches!(err, PropertiesErr::PermissionDenied));
+        }
+    }
+
+    // 2. Team bots, channel bots, members without CRM access, and plain members adding an archived
+    // Team company succeed (user_id is None for team/channel bots and Some for human members).
+    for (receipt, expects_none_user) in [
+        (&team_bot_receipt, true),
+        (&channel_bot_receipt, true),
+        (&human_receipt, false),
+    ] {
+        let repo = make_repo(companies_def.clone(), None, true);
+        let mut perm = create_mock_permission_service();
+        perm.expect_check_crm_reference_visibility()
+            .times(1)
+            .returning(move |user, companies, contacts| {
+                assert_eq!(user.is_none(), expects_none_user);
+                assert_eq!(
+                    companies,
+                    &[visible_company_uuid, archived_team_company_uuid]
+                );
+                assert!(contacts.is_empty());
+                Box::pin(async { Ok(()) })
+            });
+        let service = PropertiesServiceImpl::new(repo, Some(perm), None::<MockNotificationService>);
+        service
+            .set_entity_property(
+                receipt,
+                SystemPropertyKey::COMPANIES_UUID,
+                Some(
+                    properties_types::api::SetPropertyValue::MultiEntityReference {
+                        references: vec![
+                            properties_types::EntityReference::new(
+                                visible_company.clone(),
+                                EntityType::Company,
+                            ),
+                            properties_types::EntityReference::new(
+                                archived_team_company.clone(),
+                                EntityType::Company,
+                            ),
+                        ],
+                    },
+                ),
+            )
+            .await
+            .expect("Team-visible and archived Team companies succeed for bots and members");
+    }
+
+    // 3. Non-UUID company/contact reference IDs are allowed without failing or querying CRM tables,
+    // and retaining an already-attached private company checks only newly added UUIDs.
+    let second_visible_uuid = Uuid::now_v7();
+    let repo = make_repo(
+        companies_def,
+        Some(PropertyValue::EntityRef(vec![
+            properties_types::EntityReference::new(private_company.clone(), EntityType::Company),
+        ])),
+        true,
+    );
+    let mut perm = create_mock_permission_service();
+    perm.expect_check_crm_reference_visibility()
+        .times(1)
+        .returning(move |user, companies, contacts| {
+            assert!(user.is_some());
+            assert_eq!(companies, &[visible_company_uuid, second_visible_uuid]);
+            assert!(contacts.is_empty());
+            Box::pin(async { Ok(()) })
+        });
+    let service = PropertiesServiceImpl::new(repo, Some(perm), None::<MockNotificationService>);
+    service
+        .set_entity_property(
+            &human_receipt,
+            SystemPropertyKey::COMPANIES_UUID,
+            Some(
+                properties_types::api::SetPropertyValue::MultiEntityReference {
+                    references: vec![
+                        properties_types::EntityReference::new(
+                            private_company,
+                            EntityType::Company,
+                        ),
+                        properties_types::EntityReference::new(
+                            "legacy-non-uuid-company-id".to_string(),
+                            EntityType::Company,
+                        ),
+                        properties_types::EntityReference::new(
+                            visible_company,
+                            EntityType::Company,
+                        ),
+                        properties_types::EntityReference::new(
+                            second_visible_uuid.to_string(),
+                            EntityType::Company,
+                        ),
+                    ],
+                },
+            ),
+        )
+        .await
+        .expect("retaining existing private ref and non-UUID ref while adding Team refs succeeds");
+}

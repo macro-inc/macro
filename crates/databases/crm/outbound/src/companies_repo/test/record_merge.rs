@@ -3832,3 +3832,265 @@ async fn a_people_merge_unions_phone_numbers_and_binds_them_to_the_review(pool: 
         Some(0)
     );
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn merges_and_pipeline_record_entries_enforce_private_record_ownership_and_visibility_boundaries(
+    pool: PgPool,
+) {
+    let world = World::new(pool.clone()).await;
+    world
+        .sharer(&EmailRuleSet {
+            schema_version: 1,
+            include: Vec::new(),
+        })
+        .await;
+    sqlx::query("INSERT INTO team_user (team_id, user_id, team_role, crm_access) VALUES ($1, $2, 'member', TRUE) ON CONFLICT (team_id, user_id) DO UPDATE SET crm_access = TRUE")
+        .bind(world.team)
+        .bind(SHARER)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    // 1. Another member's private company, private contact, inherited contact,
+    //    and retired alias of a private record all refuse with RecordUnavailable (404).
+    let team_a = world.company("Team A", true, &["team-a.example.com"]).await;
+    let sharer_priv_co = world
+        .company("Sharer Secret Co", true, &["sharer-secret.example.com"])
+        .await;
+    sqlx::query("UPDATE crm_companies SET visibility = 'private', user_id = $2 WHERE id = $1")
+        .bind(sharer_priv_co)
+        .bind(SHARER)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let retired_priv_co = Uuid::now_v7();
+    let prior_merge = Uuid::now_v7();
+    sqlx::query(
+        "INSERT INTO crm_merges (id, team_id, user_id, record_type, request_key, request_fingerprint, survivor_id, source_ids, result)
+         VALUES ($1, $2, $3, 'company', $4, 'fp', $5, ARRAY[$6]::uuid[], '{}'::jsonb)",
+    )
+    .bind(prior_merge)
+    .bind(world.team)
+    .bind(SHARER)
+    .bind(Uuid::now_v7())
+    .bind(sharer_priv_co)
+    .bind(retired_priv_co)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO crm_company_aliases (retired_id, company_id, merge_id) VALUES ($1, $2, $3)",
+    )
+    .bind(retired_priv_co)
+    .bind(sharer_priv_co)
+    .bind(prior_merge)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    for candidate in [sharer_priv_co, retired_priv_co] {
+        assert!(matches!(
+            world
+                .merges
+                .preview(&world.scope(), &targets(team_a, &[candidate]), &[])
+                .await,
+            Err(MergeError::RecordUnavailable)
+        ));
+    }
+
+    let team_person = world
+        .person(team_a, "team-person@team-a.example.com", false)
+        .await;
+    let sharer_priv_person = world
+        .person(team_a, "sharer-priv@team-a.example.com", false)
+        .await;
+    sqlx::query("UPDATE crm_contacts SET visibility = 'private', user_id = $2 WHERE id = $1")
+        .bind(sharer_priv_person)
+        .bind(SHARER)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let sharer_inherited_person = world
+        .person(sharer_priv_co, "inherited@sharer-secret.example.com", false)
+        .await;
+    for candidate in [sharer_priv_person, sharer_inherited_person] {
+        assert!(matches!(
+            world
+                .merges
+                .preview(
+                    &world.scope(),
+                    &contact_targets(team_person, &[candidate]),
+                    &[],
+                )
+                .await,
+            Err(MergeError::RecordUnavailable)
+        ));
+    }
+
+    // 2. Admin's OWN private record cannot merge with a Team record in either direction.
+    let admin_priv_co = world
+        .company("Admin Private Co", true, &["admin-priv.example.com"])
+        .await;
+    sqlx::query("UPDATE crm_companies SET visibility = 'private', user_id = $2 WHERE id = $1")
+        .bind(admin_priv_co)
+        .bind(OWNER)
+        .execute(&pool)
+        .await
+        .unwrap();
+    for (stay, drop) in [(team_a, admin_priv_co), (admin_priv_co, team_a)] {
+        assert!(matches!(
+            world
+                .merges
+                .preview(&world.scope(), &targets(stay, &[drop]), &[])
+                .await,
+            Err(MergeError::Invalid(_))
+        ));
+    }
+    let admin_priv_person = world
+        .person(team_a, "admin-priv-person@team-a.example.com", false)
+        .await;
+    sqlx::query("UPDATE crm_contacts SET visibility = 'private', user_id = $2 WHERE id = $1")
+        .bind(admin_priv_person)
+        .bind(OWNER)
+        .execute(&pool)
+        .await
+        .unwrap();
+    for (stay, drop) in [
+        (team_person, admin_priv_person),
+        (admin_priv_person, team_person),
+    ] {
+        assert!(matches!(
+            world
+                .merges
+                .preview(&world.scope(), &contact_targets(stay, &[drop]), &[])
+                .await,
+            Err(MergeError::Invalid(_))
+        ));
+    }
+
+    // 3. Merging two Team companies when SHARER has a non-colliding private child
+    //    contact under the source company hides SHARER's private contact from the
+    //    review count and re-parents it privately without publishing it.
+    let team_b = world.company("Team B", true, &["team-b.example.com"]).await;
+    let sharer_quiet_priv = world
+        .person(team_b, "quiet-private@team-b.example.com", false)
+        .await;
+    sqlx::query("UPDATE crm_contacts SET visibility = 'private', user_id = $2 WHERE id = $1")
+        .bind(sharer_quiet_priv)
+        .bind(SHARER)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    // First verify a colliding private child contact refuses generically without leaking email/id/owner.
+    let collide_on_a = world
+        .person(team_a, "same-address@example.com", false)
+        .await;
+    let collide_priv_on_b = world
+        .person(team_b, "same-address@example.com", false)
+        .await;
+    sqlx::query("UPDATE crm_contacts SET visibility = 'private', user_id = $2 WHERE id = $1")
+        .bind(collide_priv_on_b)
+        .bind(SHARER)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let err = world
+        .merges
+        .preview(&world.scope(), &targets(team_a, &[team_b]), &[])
+        .await
+        .unwrap_err();
+    let msg = err.to_string();
+    assert!(matches!(err, MergeError::Invalid(_)), "{err:?}");
+    assert!(!msg.contains("same-address@example.com"));
+    assert!(!msg.contains(SHARER));
+    assert!(!msg.contains(&collide_priv_on_b.to_string()));
+    sqlx::query("DELETE FROM crm_contacts WHERE id = ANY($1)")
+        .bind(&[collide_on_a, collide_priv_on_b][..])
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let preview = world
+        .merges
+        .preview(&world.scope(), &targets(team_a, &[team_b]), &[])
+        .await
+        .unwrap();
+    assert_eq!(
+        preview.moves.contacts, 0,
+        "another member's private child contact must not be counted in preview"
+    );
+    assert!(preview.people_merges.is_none());
+    world
+        .merge(&targets(team_a, &[team_b]), SharingRulesChoice::Keep)
+        .await
+        .unwrap();
+    let reparented = sqlx::query!(
+        "SELECT company_id, visibility, user_id FROM crm_contacts WHERE id = $1",
+        sharer_quiet_priv
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(reparented.company_id, Some(team_a));
+    assert_eq!(reparented.visibility, "private");
+    assert_eq!(reparented.user_id.as_deref(), Some(SHARER));
+
+    // 4. Shared pipeline entries referencing SHARER's private company are visible
+    //    to SHARER in record_entries, and empty to OWNER (admin).
+    let sharer_viewer = Viewer {
+        user_id: user(SHARER),
+        acting_bot: None,
+    };
+    let owner_viewer = Viewer {
+        user_id: user(OWNER),
+        acting_bot: None,
+    };
+    let pipeline = world
+        .workflows
+        .create(
+            &sharer_viewer,
+            NewPipeline {
+                name: "Team Deals".into(),
+                record_type: Some(PipelineRecordType::Company),
+                sharing: PipelineSharing::Team,
+                stages: Vec::new(),
+                fields: Vec::new(),
+            },
+        )
+        .await
+        .unwrap()
+        .pipeline
+        .pipeline;
+    world
+        .workflows
+        .add(
+            &sharer_viewer,
+            pipeline.id,
+            vec![EntryAddition {
+                record: Some(RecordTarget::Id(sharer_priv_co)),
+                set: Vec::new(),
+            }],
+            false,
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        world
+            .workflows
+            .record_entries(&sharer_viewer, &[sharer_priv_co])
+            .await
+            .unwrap()
+            .len(),
+        1
+    );
+    assert!(
+        world
+            .workflows
+            .record_entries(&owner_viewer, &[sharer_priv_co])
+            .await
+            .unwrap()
+            .is_empty(),
+        "admin must not discover shared pipeline entries by probing another member's private company id"
+    );
+}

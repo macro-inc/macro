@@ -8166,6 +8166,12 @@ export type CrmMemberAccessResponse = {
      * The viewer's current team, if any.
      */
     team_id?: string | null;
+    /**
+     * Monotonic team visibility revision when the viewer currently has CRM
+     * access; omitted (`null`) when denied or in no team so denied members
+     * cannot observe teammates making records private.
+     */
+    visibility_revision?: number | null;
 };
 
 /**
