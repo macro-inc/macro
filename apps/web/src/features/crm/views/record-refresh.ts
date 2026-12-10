@@ -10,10 +10,11 @@ function splitShown() {
 
 /**
  * Reads an open record again when it is shown: when its view opens over a
- * cached copy, and each time its split comes forward. Archiving sends
- * teammates no event, so a record left open in a split would otherwise keep
- * its old copy; the new read gives a member the unavailable state and an
- * admin the archived record.
+ * cached copy, and each time its split comes forward. Archive and restore
+ * reach teammates live; this covers what that push misses, such as a client
+ * offline when it went out, where a record left open in a split would keep its
+ * old copy. The new read gives a member the unavailable state and an admin the
+ * archived record.
  */
 export function refreshRecordWhenShown(
   record: CrmQuery<unknown>,
