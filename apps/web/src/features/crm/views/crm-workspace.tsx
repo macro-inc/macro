@@ -79,6 +79,7 @@ import { CrmExport } from './export-companies';
 import { CrmImport } from './import-companies';
 import { CrmItemDetail } from './item-detail';
 import { PipelineView } from './pipeline';
+import { CrmRecordAccessFallback } from './record-access-fallback';
 import { CrmRecordDetail } from './record-detail';
 import { CompanyViewsMenu } from './saved-views-menu';
 import {
@@ -842,10 +843,20 @@ export function CrmWorkspaceView(props: {
                     {mobileHeader()}
                   </Show>
                 </ViewShell.Header>
-                <CrmAccessFallback
-                  state={accessState()}
-                  onRetry={retryAccess}
-                />
+                <Show
+                  when={isTouchDevice()}
+                  fallback={
+                    <CrmRecordAccessFallback
+                      scopeId={view.host.scopeId}
+                      onBack={view.host.record.close}
+                    />
+                  }
+                >
+                  <CrmAccessFallback
+                    state={accessState()}
+                    onRetry={retryAccess}
+                  />
+                </Show>
               </>
             }
           >

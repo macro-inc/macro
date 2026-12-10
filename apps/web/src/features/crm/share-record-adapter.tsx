@@ -7,8 +7,9 @@ import {
   ShareDialogFrame,
   ShareDialogTitle,
 } from '@core/component/TopBar/ShareDialogFrame';
+import { createControlledOpenSignal } from '@core/util/createControlledOpenSignal';
 import IconShared from '@icon/share.svg';
-import { createSignal, Show } from 'solid-js';
+import { onCleanup, Show } from 'solid-js';
 import type { CrmShareRecord } from './context/crm-context';
 
 /**
@@ -38,7 +39,12 @@ export function ShareAccessNote(props: { kind: CrmShareRecord['type'] }) {
  * direct message, with an optional note, as other entities' Share does.
  */
 export function ShareCrmRecord(props: { record: CrmShareRecord }) {
-  const [open, setOpen] = createSignal(false);
+  const [open, setOpen] = createControlledOpenSignal(false, {
+    id: 'crm-share',
+  });
+  onCleanup(() => {
+    if (open()) setOpen(false, false);
+  });
   const iconType = () =>
     props.record.type === 'company' ? 'crm_company' : 'crm_contact';
   return (

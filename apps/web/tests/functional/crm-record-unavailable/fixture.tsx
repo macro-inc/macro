@@ -18,10 +18,17 @@ import { useContactQuery } from '@app/features/crm/queries/contacts';
 import type { CrmRecordDependencies } from '@app/features/crm/queries/dependencies';
 import { crmKeys } from '@app/features/crm/queries/keys';
 import { withReadyGate } from '@app/features/crm/queries/record-ready-gate';
+import { ShareCrmRecord } from '@app/features/crm/share-record-adapter';
 import { Company } from '@app/features/crm/views/company-detail';
 import { Contact } from '@app/features/crm/views/contact-detail';
+import { CrmRecordAccessFallback } from '@app/features/crm/views/record-access-fallback';
+import {
+  CompanyRecordActions,
+  ContactRecordActions,
+} from '@app/features/crm/views/record-actions';
 import { AnalyticsContextProvider } from '@app/lib/analytics/analytics-context';
 import { PosthogProvider } from '@app/lib/analytics/posthog';
+import { GlobalAppStateProvider } from '@components/app/GlobalAppState';
 import {
   SplitPanelContext,
   type SplitPanelContextType,
@@ -35,6 +42,7 @@ import {
   ParamsProvider,
 } from '@core/component/ParamsProvider';
 import { ChannelDirectoryProvider } from '@core/context/channels';
+import { EmailLinksContextProvider } from '@core/context/emailLinks';
 import { QuickAccessContextProvider } from '@core/context/quickAccess/context';
 import type {
   Bucket,
@@ -51,8 +59,12 @@ import {
   useHotKeyRoot,
   useHotkeyDOMScope,
 } from '@core/hotkey/hotkeys';
+import { createBlockOrchestrator } from '@core/orchestrator';
 import { fireAndForget } from '@core/util/fireAndForget';
 import type { BaseFetchErrorCode } from '@core/util/safeFetch';
+import { createNotificationSource } from '@notifications';
+import { authKeys } from '@queries/auth/keys';
+import type { UserInfoData } from '@queries/auth/user-info';
 import { staticChannelDirectory } from '@queries/channel/directory';
 import type { storageServiceClient } from '@service-storage/client';
 import type { CrmCompanyResponse } from '@service-storage/generated/schemas/crmCompanyResponse';
@@ -66,7 +78,7 @@ import {
 import { DEFAULT_THEMES } from '@theme/constants';
 import { applyTheme } from '@theme/utils/themeUtils';
 import { err, ok } from 'neverthrow';
-import { createSignal, For, type JSX, Show } from 'solid-js';
+import { createSignal, For, type JSX, Show, useContext } from 'solid-js';
 import { render } from 'solid-js/web';
 
 type RecordKind = 'company' | 'contact';
@@ -215,6 +227,38 @@ function RecordSplit(props: { active: () => boolean; children: JSX.Element }) {
   );
 }
 
+/** The record's real top-bar actions, with the app state its Share dialog reads. */
+function RecordActions(props: { record: RecordKind }) {
+  return (
+    <GlobalAppStateProvider
+      notificationSource={createNotificationSource(undefined, () => false)}
+      blockOrchestrator={createBlockOrchestrator()}
+    >
+      <EmailLinksContextProvider>
+        <div class="mt-40 flex gap-2 px-4">
+          <Show
+            when={props.record === 'contact'}
+            fallback={<CompanyRecordActions companyId={SAMPLE_COMPANY.id} />}
+          >
+            <ContactRecordActions contactId={SAMPLE_CONTACT.id} />
+          </Show>
+        </div>
+      </EmailLinksContextProvider>
+    </GlobalAppStateProvider>
+  );
+}
+
+/** A record opened in the desktop workspace by a member without CRM access. */
+function DeniedRecord(props: { onBack: () => void }) {
+  const panel = useContext(SplitPanelContext);
+  return (
+    <CrmRecordAccessFallback
+      scopeId={panel?.splitHotkeyScope ?? 'global'}
+      onBack={props.onBack}
+    />
+  );
+}
+
 const noopMutation = {
   isPending: false,
   mutate: () => undefined,
@@ -237,6 +281,15 @@ function CrmRecordUnavailableFixture() {
   const initialBehavior: FetchBehavior =
     phaseBehaviors[queryParams.get('phase') ?? ''] ?? 'hold';
   const isAdmin = queryParams.get('admin') === '1';
+  const accessDenied = queryParams.get('access') === 'denied';
+  const realShare = queryParams.get('share') === '1';
+  // Share's recipient form shows only to a signed-in viewer.
+  if (realShare)
+    queryClient.setQueryData(authKeys.userInfo.queryKey, {
+      authenticated: true,
+      id: 'macro|viewer@example.com',
+      email: 'viewer@example.com',
+    } as UserInfoData);
   // An archive whose list refresh never finishes, so its mutation stays pending.
   const holdArchiveRefresh = queryParams.get('hold') === 'archive';
   // An archive or restore the server has not answered yet.
@@ -277,7 +330,9 @@ function CrmRecordUnavailableFixture() {
   const [failedList, setFailedList] = createSignal<RecordList>();
   const [recordShown, setRecordShown] = createSignal(true);
   const inSplit = queryParams.get('split') === '1';
-  const [recordSplitActive, setRecordSplitActive] = createSignal(true);
+  const [recordSplitActive, setRecordSplitActive] = createSignal(
+    queryParams.get('split') !== 'background'
+  );
   const failingList = (list: RecordList) => ({
     ...emptyList,
     get isError() {
@@ -426,9 +481,9 @@ function CrmRecordUnavailableFixture() {
   );
 
   const baseContext: Partial<CrmContext> = {
-    canAccess: () => true,
+    canAccess: () => !accessDenied,
     phoneNumbers: () => ({ enabled: false, loading: false }),
-    accessState: () => 'allowed',
+    accessState: () => (accessDenied ? 'denied' : 'allowed'),
     retryAccess: async () => undefined,
     listsEnabled: () => () => false,
     userId: () => undefined,
@@ -504,7 +559,7 @@ function CrmRecordUnavailableFixture() {
         onFailure={props.onFailure}
       />
     ),
-    ShareRecord: () => null,
+    ShareRecord: realShare ? ShareCrmRecord : () => null,
     createContactPhoto: () => () => undefined,
     contactInitials: (name, email) => (name || email || '?').slice(0, 1),
     openBlockedDomains: () => undefined,
@@ -568,6 +623,7 @@ function CrmRecordUnavailableFixture() {
           setHidden('contact', hidden),
       })),
     copyWebsiteLink: async () => true,
+    copyRecordLink: async () => true,
   };
 
   const crmContext = new Proxy(baseContext, {
@@ -696,7 +752,17 @@ function CrmRecordUnavailableFixture() {
                   <output data-testid="back-log" class="sr-only">
                     {backLog().join('|')}
                   </output>
-                  <Show when={recordShown()}>
+                  <Show when={accessDenied}>
+                    <RecordSplit active={recordSplitActive}>
+                      <DeniedRecord
+                        onBack={() => setBackLog((prev) => [...prev, 'close'])}
+                      />
+                    </RecordSplit>
+                  </Show>
+                  <Show when={realShare}>
+                    <RecordActions record={record()} />
+                  </Show>
+                  <Show when={recordShown() && !accessDenied}>
                     {inSplit ? (
                       <RecordSplit active={recordSplitActive}>
                         {recordView()}

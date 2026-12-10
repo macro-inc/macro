@@ -519,7 +519,8 @@ removes that entry in CRM settings. The SDK
 
 Company and contact headers put **Ask Macro**, then **Share** with `Copy link`, each
 in its own island, before the side-panel toggle; a member without CRM access
-never reaches a record, so never sees them.
+never reaches a record, so never sees them. Closing the Share dialog returns
+focus to **Share**, as on documents.
 Desktop section tabs collapse to icons in narrow panes; each icon keeps a tooltip.
 With the keyboard on the record pane (as a record opens, with nothing focused,
 or after a click on its text), Tab, Shift+Tab and the number keys move along
@@ -1341,8 +1342,11 @@ remembered until a list read after the revoke arrives (a refresh settling is not
 since the access change cancels queries and restores their old data), and a remembered
 pipeline that a read list lacks is forgotten. A URL that
 names People, a list, an activity feed or a record keeps the access-denied state,
-and a default saved view waits for the access proof and does not apply while access
-is denied. A linked pipeline the
+and on desktop a record's denied state (opened from a shared pipeline, say) has
+**Back to view**, focused as it opens in the active split, which Escape also
+presses: it returns to the list the record was opened from. A default saved view
+waits for the access proof and does not apply while access is denied. A linked
+pipeline the
 cached list lacks is read again once before it reads as unavailable. Company/contact
 search, Quick Access, user-card actions, and the Customer / Contact picker retire
 immediately when access is revoked.

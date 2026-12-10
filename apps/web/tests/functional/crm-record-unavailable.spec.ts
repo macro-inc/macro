@@ -471,8 +471,69 @@ for (const {
       await page.clock.runFor(1000);
       await expect(page.getByRole('tooltip')).toHaveCount(0);
     });
+
+    test(`desktop ${record} Share returns focus to its button when the dialog is cancelled`, async ({
+      page,
+    }) => {
+      await page.goto(
+        `${fixture}?record=${record}&phase=loaded&history=0&share=1`
+      );
+      await expect(page.getByRole('textbox', { name: titleLabel })).toHaveValue(
+        loadedName
+      );
+
+      const share = page.getByRole('button', { name: 'Share', exact: true });
+      await share.focus();
+      await page.keyboard.press('Enter');
+      const dialog = page.getByRole('dialog');
+      await expect(dialog).toBeVisible();
+
+      await dialog.getByRole('button', { name: 'Cancel' }).click();
+      await expect(dialog).toHaveCount(0);
+      await expect(share).toBeFocused();
+    });
   });
 }
+
+test.describe('desktop record without CRM access', () => {
+  test.use({ viewport: { width: 1280, height: 800 }, hasTouch: false });
+
+  test('desktop record without CRM access opens with focus on Back to view, and Escape goes back', async ({
+    page,
+  }) => {
+    await page.goto(`${fixture}?access=denied`);
+    await expect(
+      page.getByRole('heading', { name: "You don't have access to CRM" })
+    ).toBeVisible();
+
+    const back = page.getByRole('button', { name: 'Back to view' });
+    await expect(back).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('back-log')).toHaveText('close');
+  });
+
+  test('desktop record without CRM access goes back with Enter or a click on Back to view', async ({
+    page,
+  }) => {
+    await page.goto(`${fixture}?access=denied`);
+    const back = page.getByRole('button', { name: 'Back to view' });
+    await expect(back).toBeFocused();
+
+    await page.keyboard.press('Enter');
+    await expect(page.getByTestId('back-log')).toHaveText('close');
+    await back.click();
+    await expect(page.getByTestId('back-log')).toHaveText('close|close');
+  });
+
+  test('desktop record without CRM access in a background split leaves focus where it is', async ({
+    page,
+  }) => {
+    await page.goto(`${fixture}?access=denied&split=background`);
+    const back = page.getByRole('button', { name: 'Back to view' });
+    await expect(back).toBeVisible();
+    await expect(back).not.toBeFocused();
+  });
+});
 
 test('phone company Domains sheet holds focus itself, so its field raises no keyboard', async ({
   page,
