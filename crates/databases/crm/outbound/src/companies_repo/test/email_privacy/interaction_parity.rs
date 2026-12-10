@@ -3,6 +3,9 @@
 use super::*;
 use chrono::DateTime;
 
+mod cap_fallbacks;
+mod witness_cases;
+
 type Scan = (Option<DateTime<Utc>>, Option<DateTime<Utc>>, Option<bool>);
 
 pub(super) async fn scan(

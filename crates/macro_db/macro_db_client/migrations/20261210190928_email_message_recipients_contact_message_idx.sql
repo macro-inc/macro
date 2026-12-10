@@ -1,0 +1,21 @@
+-- no-transaction
+-- The CRM eligible-interactions scan (`interactions.sql`) joins a contact's
+-- recipient rows against a mailbox's sent messages
+-- (`idx_email_messages_link_id_sent_date`). By `contact_id` alone
+-- `idx_email_message_recipients_contact_id` must read the heap for every
+-- recipient row to find `message_id`, which stalls heavy contacts with
+-- hundreds of thousands of non-sent recipient rows. Keying `(contact_id,
+-- message_id)` lets the semi-join run index-only on both sides without heap
+-- fetches on vacuumed pages. The redundant single-column
+-- `idx_email_message_recipients_contact_id` is dropped in a separate
+-- concurrent migration after this index is valid.
+--
+-- Must stay a single statement: sqlx sends no-transaction migrations as one
+-- simple-query batch, and CONCURRENTLY cannot run inside a transaction. No IF
+-- NOT EXISTS: if an interrupted build leaves an INVALID index, the next run
+-- fails on it instead of recording success. Check with
+--   SELECT indexrelid::regclass FROM pg_index WHERE NOT indisvalid;
+-- and drop it with DROP INDEX CONCURRENTLY before running this again.
+-- Rollback: DROP INDEX CONCURRENTLY IF EXISTS idx_email_message_recipients_contact_id_message_id;
+CREATE INDEX CONCURRENTLY idx_email_message_recipients_contact_id_message_id
+    ON email_message_recipients (contact_id, message_id);

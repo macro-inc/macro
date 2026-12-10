@@ -1,0 +1,18 @@
+-- no-transaction
+-- `idx_email_message_recipients_contact_id` on `(contact_id)` is strictly
+-- covered by `idx_email_message_recipients_contact_id_message_id` on
+-- `(contact_id, message_id)`, created in the preceding migration. Every caller
+-- filtering or joining `email_message_recipients` by `contact_id` (plus the
+-- `email_contacts` ON DELETE CASCADE trigger) uses the composite index with no
+-- plan regression; dropping the single-column index avoids maintaining a
+-- redundant index on every recipient write.
+--
+-- Must stay a single statement: sqlx sends no-transaction migrations as one
+-- simple-query batch, and CONCURRENTLY cannot run inside a transaction. IF
+-- EXISTS makes retries idempotent if the drop commits before sqlx records the
+-- migration (or after manual cleanup of an interrupted drop). An interrupted
+-- drop leaves an INVALID index that still exists, so retrying DROP INDEX
+-- CONCURRENTLY IF EXISTS completes the drop. Inspect with
+--   SELECT indexrelid::regclass FROM pg_index WHERE NOT indisvalid;
+-- Rollback: CREATE INDEX CONCURRENTLY idx_email_message_recipients_contact_id ON email_message_recipients (contact_id);
+DROP INDEX CONCURRENTLY IF EXISTS idx_email_message_recipients_contact_id;

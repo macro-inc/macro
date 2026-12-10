@@ -46,7 +46,7 @@ pub(super) fn contacts_sender_branch(contact_ids: &[Uuid], facts: BranchFacts) -
 }
 
 /// One recipient branch covering every requested recipient role — probes
-/// `idx_email_message_recipients_contact_id`.
+/// `idx_email_message_recipients_contact_id_message_id`.
 pub(super) fn contacts_recipient_branch(
     contact_ids: &[Uuid],
     kinds: &AddressKinds,
