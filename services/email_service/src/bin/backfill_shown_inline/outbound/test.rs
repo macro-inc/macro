@@ -2,22 +2,73 @@ use super::*;
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use sha2::{Digest as _, Sha256};
 
+const DEV_HOST: &str = "macro-db-dev.example.us-east-1.rds.amazonaws.com";
 const DEV_DSN: &str = concat!(
     "postgres://operator:placeholder",
     "@macro-db-dev.example.us-east-1.rds.amazonaws.com/macrodb"
 );
 
+fn target(environment: Environment) -> Target {
+    Target::new(environment, None).expect("target without a tunnel")
+}
+
+#[test]
+fn tunnels_keep_the_rds_hostname_and_full_verification_on_another_port() {
+    let port = NonZeroU16::new(18041).expect("non-zero port");
+    let dev = Target::new(Environment::Develop, Some(port)).expect("dev tunnel");
+    let resolved = dev
+        .parse_remote_options("macro-db-dev", DEV_DSN)
+        .expect("valid dev DSN");
+    assert_eq!(resolved.host, DEV_HOST);
+    assert_eq!(resolved.options.get_host(), DEV_HOST);
+    assert_eq!(resolved.options.get_port(), 18041);
+    assert_eq!(resolved.options.get_database(), Some("macrodb"));
+    assert!(matches!(
+        resolved.options.get_ssl_mode(),
+        PgSslMode::VerifyFull
+    ));
+    assert_eq!(resolved.tunnel().as_deref(), Some("127.0.0.1:18041"));
+
+    let prod = Target::new(Environment::Production, Some(port)).expect("prod tunnel");
+    assert!(
+        prod.parse_remote_options("macro-db-prod", DEV_DSN).is_err(),
+        "a tunnel still binds the secret to its deployment"
+    );
+
+    let Err(error) = Target::new(Environment::Local, Some(port)) else {
+        panic!("local run accepted --tunnel-port");
+    };
+    assert!(format!("{error:?}").contains("--tunnel-port"));
+}
+
+#[test]
+fn tunnels_dial_only_a_host_mapped_to_loopback() {
+    let loopback: [IpAddr; 2] = ["127.0.0.1".parse().expect("ip"), "::1".parse().expect("ip")];
+    ensure_tunnel(DEV_HOST, loopback).expect("mapped to loopback");
+
+    for addresses in [
+        vec![],
+        vec!["10.0.3.7".parse().expect("ip")],
+        vec![
+            "127.0.0.1".parse().expect("ip"),
+            "10.0.3.7".parse().expect("ip"),
+        ],
+    ] {
+        let Err(error) = ensure_tunnel(DEV_HOST, addresses.clone()) else {
+            panic!("dialled {addresses:?}");
+        };
+        assert!(format!("{error:?}").contains("runbook"), "{addresses:?}");
+    }
+}
+
 #[test]
 fn binds_remote_secrets_to_their_deployment_and_account() {
+    assert_eq!(target(Environment::Develop).secret(), Some("macro-db-dev"));
     assert_eq!(
-        Target::new(Environment::Develop).secret(),
-        Some("macro-db-dev")
-    );
-    assert_eq!(
-        Target::new(Environment::Production).secret(),
+        target(Environment::Production).secret(),
         Some("macro-db-prod")
     );
-    assert_eq!(Target::new(Environment::Local).secret(), None);
+    assert_eq!(target(Environment::Local).secret(), None);
 
     let dev_arn = format!("{SECRET_ARN_PREFIX}macro-db-dev-Ab12Cd");
     assert!(matches_secret_arn(&dev_arn, "macro-db-dev"));
@@ -34,16 +85,19 @@ fn binds_remote_secrets_to_their_deployment_and_account() {
 
 #[test]
 fn verifies_the_rds_primary_without_echoing_the_secret() {
-    let target = Target::new(Environment::Develop);
-    let options = target
+    let target = target(Environment::Develop);
+    let resolved = target
         .parse_remote_options("macro-db-dev", DEV_DSN)
         .expect("valid dev DSN");
-    assert_eq!(
-        options.get_host(),
-        "macro-db-dev.example.us-east-1.rds.amazonaws.com"
-    );
-    assert_eq!(options.get_database(), Some("macrodb"));
-    assert!(matches!(options.get_ssl_mode(), PgSslMode::VerifyFull));
+    assert_eq!(resolved.host, DEV_HOST);
+    assert_eq!(resolved.options.get_host(), DEV_HOST);
+    assert_eq!(resolved.options.get_port(), 5432);
+    assert_eq!(resolved.options.get_database(), Some("macrodb"));
+    assert!(matches!(
+        resolved.options.get_ssl_mode(),
+        PgSslMode::VerifyFull
+    ));
+    assert_eq!(resolved.tunnel(), None);
 
     for value in [
         DEV_DSN.replace("macro-db-dev", "macro-db-prod"),
@@ -65,11 +119,12 @@ fn verifies_the_rds_primary_without_echoing_the_secret() {
 
 #[test]
 fn local_runs_only_reach_a_loopback_database() {
-    let options = Target::parse_local_options("postgres://user:password@127.0.0.1:56474/macrodb")
+    let resolved = Target::parse_local_options("postgres://user:password@127.0.0.1:56474/macrodb")
         .expect("loopback database");
-    assert_eq!(options.get_host(), "127.0.0.1");
-    assert_eq!(options.get_port(), 56474);
-    assert_eq!(options.get_database(), Some("macrodb"));
+    assert_eq!(resolved.host, "127.0.0.1");
+    assert_eq!(resolved.options.get_port(), 56474);
+    assert_eq!(resolved.options.get_database(), Some("macrodb"));
+    assert_eq!(resolved.tunnel(), None);
     Target::parse_local_options("postgres://user@localhost/macrodb").expect("localhost");
 
     for value in [
@@ -85,8 +140,8 @@ fn local_runs_only_reach_a_loopback_database() {
 
 #[test]
 fn refuses_ambient_overrides_and_allows_database_url_only_locally() {
-    let local = Target::new(Environment::Local);
-    let dev = Target::new(Environment::Develop);
+    let local = target(Environment::Local);
+    let dev = target(Environment::Develop);
     assert!(
         local
             .check_process_overrides(["DATABASE_URL".into(), "RUST_LOG".into()])

@@ -10,7 +10,7 @@ and those `backfill_gmail_attachments` links later, which skip the
 import-time fill: run it after that backfill too.
 
 It has not been run on dev or prod. A production run needs the product
-owner's approval.
+owner's approval. From inside the VPC:
 
 ```sh
 cargo run -p email_service --bin backfill_shown_inline -- --env dev --json
@@ -23,6 +23,48 @@ the bundled CA; unset `DATABASE_URL`, `PG*`, `LOCAL_AWS_URL`,
 `AWS_ENDPOINT_URL*` and `LOG_SENSITIVE_BODIES` first. `local` reads
 `DATABASE_URL` and refuses any host but loopback.
 
+## From outside the VPC
+
+The dev and prod primaries do not accept connections from outside the VPC.
+Forward a local port to the selected primary through Session Manager and pass
+it as `--tunnel-port`. The run still reads the selected deployment's secret,
+logs in with its credentials and verifies the certificate against the RDS
+hostname, so that name must point at the forward for this one process: run
+the CLI under `bwrap` with a hosts file mapping it to `127.0.0.1`. No root is
+needed and nothing outside the process changes; the local Postgres on 5432 is
+not involved. With `--tunnel-port`, the run stops before connecting unless
+the hostname resolves only to loopback. The confirmation names the deployment,
+the primary and the tunnel it goes through.
+
+```sh
+env=dev   # or prod, which waits for its approval
+instance=$(aws ec2 describe-instances --region us-east-1 \
+  --filters Name=tag:Name,Values=gab-opensearch-tunnel Name=instance-state-name,Values=running \
+  --query 'Reservations[0].Instances[0].InstanceId' --output text)
+host=$(aws rds describe-db-instances --region us-east-1 \
+  --db-instance-identifier "macro-db-$env" \
+  --query 'DBInstances[0].Endpoint.Address' --output text)
+port=18474   # any free local port: check `ss -ltn` first
+aws ssm start-session --region us-east-1 --target "$instance" \
+  --document-name AWS-StartPortForwardingSessionToRemoteHost \
+  --parameters "{\"host\":[\"$host\"],\"portNumber\":[\"5432\"],\"localPortNumber\":[\"$port\"]}"
+
+# in another shell, with the same env, host and port:
+cargo build -p email_service --bin backfill_shown_inline
+hosts=$(mktemp)
+{ cat /etc/hosts; printf '127.0.0.1 %s\n' "$host"; } > "$hosts"
+run() {
+  bwrap --dev-bind / / --ro-bind "$hosts" /etc/hosts -- \
+    target/debug/backfill_shown_inline --env "$env" --tunnel-port "$port" "$@"
+}
+run --json
+run --execute
+```
+
+`aws ssm start-session` needs the Session Manager plugin
+(`nix shell nixpkgs#ssm-session-manager-plugin`). Close the session when the
+run ends.
+
 ## What it touches
 
 It walks `document_email` in attachment id order
@@ -30,9 +72,10 @@ It walks `document_email` in attachment id order
 (default 200, at most 1000). A page's pending attachments are those with a
 Content-ID and a NULL value: an attachment without a Content-ID can never be
 shown inline, and NULL already lists it. Each page with pending rows is one
-transaction that locks them `FOR UPDATE SKIP LOCKED`, reads their messages'
-stored bodies, and writes one `UPDATE`. A row another transaction holds or
-filled first is left as it is. The session sets `lock_timeout = 2s` and
+transaction that locks them `FOR NO KEY UPDATE SKIP LOCKED`, which leaves new
+document links free to reference them, reads their messages' stored bodies,
+and writes one `UPDATE`. A row another transaction holds or filled first is
+left as it is. The session sets `lock_timeout = 2s` and
 `statement_timeout = 60s`. No row with a value is ever rewritten, so a rerun
 only fills what is still empty.
 

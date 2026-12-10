@@ -3,7 +3,7 @@ mod test;
 
 use std::{
     io::{BufRead, Write},
-    num::NonZeroU32,
+    num::{NonZeroU16, NonZeroU32},
     process::ExitCode,
 };
 
@@ -48,6 +48,13 @@ pub(crate) struct Cli {
     /// Print the summary as a single JSON document.
     #[arg(long)]
     pub(crate) json: bool,
+
+    /// Reach the dev or prod primary through a port forward to it on this
+    /// loopback port, such as a Session Manager session. The primary's
+    /// hostname must resolve to loopback for the run; its certificate is
+    /// still verified against that name.
+    #[arg(long, value_name = "PORT")]
+    pub(crate) tunnel_port: Option<NonZeroU16>,
 }
 
 impl Cli {
@@ -94,10 +101,14 @@ pub(crate) fn confirm(
     environment: Environment,
     host: &str,
     database: &str,
+    tunnel: Option<&str>,
 ) -> bool {
+    let route = tunnel
+        .map(|address| format!(" through {address}"))
+        .unwrap_or_default();
     if write!(
         diagnostics,
-        "Store shown-inline values for email attachments in {environment} ({host}/{database})? Type 'yes' to proceed: "
+        "Store shown-inline values for email attachments in {environment} ({host}/{database}{route})? Type 'yes' to proceed: "
     )
     .and_then(|()| diagnostics.flush())
     .is_err()

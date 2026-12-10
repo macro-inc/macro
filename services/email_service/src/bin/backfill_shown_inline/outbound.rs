@@ -1,7 +1,7 @@
 #[cfg(test)]
 mod test;
 
-use std::{ffi::OsString, net::IpAddr};
+use std::{ffi::OsString, net::IpAddr, num::NonZeroU16};
 
 use macro_env::Environment;
 use rootcause::{Report, bail, report};
@@ -25,16 +25,42 @@ const RDS_CA: &[u8] = include_bytes!("outbound/rds-us-east-1-bundle.pem");
 const DATABASE: &str = "macrodb";
 const SECRET_ARN_PREFIX: &str = "arn:aws:secretsmanager:us-east-1:569036502058:secret:";
 const APPLICATION_NAME: &str = "backfill_shown_inline";
+const TUNNEL_HOST: &str = "127.0.0.1";
 // A page waits on no relation lock for long and never runs away on bodies.
 const SESSION_LIMITS: [(&str, &str); 2] = [("lock_timeout", "2s"), ("statement_timeout", "60s")];
 
 pub(crate) struct Target {
     environment: Environment,
+    tunnel_port: Option<NonZeroU16>,
+}
+
+/// Where a run connects: the host the deployment names, which the
+/// confirmation shows, and the options that reach it.
+pub(crate) struct DatabaseTarget {
+    pub(crate) host: String,
+    pub(crate) options: PgConnectOptions,
+    tunnel_port: Option<NonZeroU16>,
+}
+
+impl DatabaseTarget {
+    /// The port forward a tunnelled run reaches `host` through.
+    pub(crate) fn tunnel(&self) -> Option<String> {
+        self.tunnel_port.map(|port| format!("{TUNNEL_HOST}:{port}"))
+    }
 }
 
 impl Target {
-    pub(crate) fn new(environment: Environment) -> Self {
-        Self { environment }
+    pub(crate) fn new(
+        environment: Environment,
+        tunnel_port: Option<NonZeroU16>,
+    ) -> Result<Self, Report> {
+        if tunnel_port.is_some() && matches!(environment, Environment::Local) {
+            bail!("--tunnel-port reaches a dev or prod primary; a local run uses DATABASE_URL");
+        }
+        Ok(Self {
+            environment,
+            tunnel_port,
+        })
     }
 
     pub(crate) fn environment(&self) -> Environment {
@@ -75,8 +101,12 @@ impl Target {
         skip_all,
         fields(environment = %self.environment)
     )]
-    pub(crate) async fn database_options(&self, mode: Mode) -> Result<PgConnectOptions, Report> {
-        let options = match self.secret() {
+    pub(crate) async fn database_options(&self, mode: Mode) -> Result<DatabaseTarget, Report> {
+        let DatabaseTarget {
+            host,
+            options,
+            tunnel_port,
+        } = match self.secret() {
             None => {
                 let url = macro_env_var::optional_read_env_var("DATABASE_URL")
                     .ok()
@@ -86,17 +116,29 @@ impl Target {
             }
             Some(secret) => {
                 let value = Self::read_secret(secret).await?;
-                self.parse_remote_options(secret, &value)?
+                let target = self.parse_remote_options(secret, &value)?;
+                if let Some(port) = self.tunnel_port {
+                    let addresses = tokio::net::lookup_host((target.host.as_str(), port.get()))
+                        .await
+                        .map_err(|_| report!("could not resolve {}", target.host))?;
+                    ensure_tunnel(&target.host, addresses.map(|address| address.ip()))?;
+                }
+                target
             }
         };
         let options = options.application_name(APPLICATION_NAME);
-        Ok(match mode {
+        let options = match mode {
             Mode::DryRun => options.options(
                 SESSION_LIMITS
                     .into_iter()
                     .chain([("default_transaction_read_only", "on")]),
             ),
             Mode::Execute => options.options(SESSION_LIMITS),
+        };
+        Ok(DatabaseTarget {
+            host,
+            options,
+            tunnel_port,
         })
     }
 
@@ -139,7 +181,7 @@ impl Target {
             .ok_or_else(|| report!("database secret has no string value"))
     }
 
-    fn parse_remote_options(&self, secret: &str, value: &str) -> Result<PgConnectOptions, Report> {
+    fn parse_remote_options(&self, secret: &str, value: &str) -> Result<DatabaseTarget, Report> {
         let url =
             Url::parse(value).map_err(|_| report!("invalid PostgreSQL URL in database secret"))?;
         let Some(host) = url.host_str().filter(|host| {
@@ -167,14 +209,19 @@ impl Target {
             bail!("database secret has unsupported connection fields");
         }
 
-        Ok(credentials(&url)?
+        let options = credentials(&url)?
             .host(host)
-            .port(5432)
+            .port(self.tunnel_port.map_or(5432, NonZeroU16::get))
             .ssl_mode(PgSslMode::VerifyFull)
-            .ssl_root_cert_from_pem(RDS_CA.to_vec()))
+            .ssl_root_cert_from_pem(RDS_CA.to_vec());
+        Ok(DatabaseTarget {
+            host: host.to_owned(),
+            options,
+            tunnel_port: self.tunnel_port,
+        })
     }
 
-    fn parse_local_options(value: &str) -> Result<PgConnectOptions, Report> {
+    fn parse_local_options(value: &str) -> Result<DatabaseTarget, Report> {
         let url =
             Url::parse(value).map_err(|_| report!("invalid PostgreSQL URL in DATABASE_URL"))?;
         let loopback = match url.host() {
@@ -204,11 +251,17 @@ impl Target {
         let database = urlencoding::decode(url.path().trim_start_matches('/'))
             .map_err(|_| report!("invalid database name encoding in DATABASE_URL"))?;
 
-        Ok(credentials(&url)?
-            .host(url.host_str().unwrap_or("localhost"))
+        let host = url.host_str().unwrap_or("localhost").to_owned();
+        let options = credentials(&url)?
+            .host(&host)
             .port(url.port().unwrap_or(5432))
             .database(&database)
-            .ssl_mode(PgSslMode::Disable))
+            .ssl_mode(PgSslMode::Disable);
+        Ok(DatabaseTarget {
+            host,
+            options,
+            tunnel_port: None,
+        })
     }
 }
 
@@ -226,6 +279,17 @@ fn credentials(url: &Url) -> Result<PgConnectOptions, Report> {
         options = options.password(&password);
     }
     Ok(options)
+}
+
+/// A tunnelled run keeps the RDS hostname so the certificate is verified in
+/// full; the operator maps that name to loopback for the run, so it reaches
+/// the port forward. Any other address is refused rather than dialled.
+fn ensure_tunnel(host: &str, addresses: impl IntoIterator<Item = IpAddr>) -> Result<(), Report> {
+    let mut addresses = addresses.into_iter().peekable();
+    if addresses.peek().is_none() || !addresses.all(|address| address.is_loopback()) {
+        bail!("--tunnel-port needs {host} mapped to {TUNNEL_HOST} for this run (see the runbook)");
+    }
+    Ok(())
 }
 
 fn matches_secret_arn(arn: &str, secret: &str) -> bool {

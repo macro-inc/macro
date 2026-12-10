@@ -176,6 +176,7 @@ redis = { workspace = true, features = [
 regex = { workspace = true }
 reqwest = { workspace = true, features = ["stream"] }
 rootcause = { workspace = true }
+rustls = { workspace = true }
 s3_client = { workspace = true }
 scraper = { workspace = true }
 secretsmanager_client = { workspace = true }
@@ -195,7 +196,7 @@ sqs_worker = { workspace = true }
 static_file_service_client = { workspace = true }
 strum_macros = { workspace = true }
 thiserror = { workspace = true }
-tokio = { workspace = true, features = ["signal"] }
+tokio = { workspace = true, features = ["net", "signal"] }
 tokio-util = { workspace = true, features = ["rt"] }
 tokio-retry.workspace = true
 tower = { workspace = true }

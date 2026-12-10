@@ -32,6 +32,9 @@ use outbound::Target;
 
 #[tokio::main]
 async fn main() -> ExitCode {
+    // Both rustls crypto backends are in this binary's dependency graph, so
+    // rustls can't choose one for a TLS connection on its own.
+    let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
     let cli = Cli::parse();
     outbound::subscriber(
         tracing_subscriber::EnvFilter::builder()
@@ -59,15 +62,23 @@ async fn run(cli: Cli) -> Result<Outcome, Report> {
         return Ok(Outcome::Refused);
     }
 
-    let target = Target::new(cli.env.into());
-    if let Err(error) = target.check_process_overrides(std::env::vars_os().map(|(key, _)| key)) {
-        eprintln!("Backfill refused: {}", error.format_current_context());
-        return Ok(Outcome::Refused);
-    }
+    let target = match Target::new(cli.env.into(), cli.tunnel_port).and_then(|target| {
+        target
+            .check_process_overrides(std::env::vars_os().map(|(key, _)| key))
+            .map(|()| target)
+    }) {
+        Ok(target) => target,
+        Err(error) => {
+            eprintln!("Backfill refused: {}", error.format_current_context());
+            return Ok(Outcome::Refused);
+        }
+    };
 
     let mode = cli.mode();
-    let options = target.database_options(mode).await?;
-    let database = options
+    let database_target = target.database_options(mode).await?;
+    let tunnel = database_target.tunnel();
+    let database = database_target
+        .options
         .get_database()
         .ok_or_else(|| report!("database name not resolved"))?
         .to_owned();
@@ -76,8 +87,9 @@ async fn run(cli: Cli) -> Result<Outcome, Report> {
             stdin.lock(),
             stderr.lock(),
             target.environment(),
-            options.get_host(),
+            &database_target.host,
             &database,
+            tunnel.as_deref(),
         )
     {
         eprintln!("Backfill refused: confirmation was not received");
@@ -86,12 +98,13 @@ async fn run(cli: Cli) -> Result<Outcome, Report> {
 
     tracing::info!(
         environment = %target.environment(),
-        host = options.get_host(),
+        host = database_target.host.as_str(),
+        tunnel = tunnel.as_deref(),
         database,
         ?mode,
         "starting shown-inline backfill"
     );
-    let pool = outbound::connect(options).await?;
+    let pool = outbound::connect(database_target.options).await?;
     let (summary, outcome) = backfill(&pool, &cli).await;
     inbound::write_summary(io::stdout().lock(), cli.json, &summary)
         .map_err(|_| report!("could not write the summary"))?;

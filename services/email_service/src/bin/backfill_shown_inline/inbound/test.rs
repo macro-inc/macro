@@ -38,6 +38,17 @@ fn previews_unless_told_to_execute_and_confirms_unattended_writes_only_with_yes(
     assert!(!approved.needs_confirmation());
     assert_eq!(approved.batch_size, MAX_BATCH_SIZE);
     assert_eq!(approved.max_batches.map(NonZeroU32::get), Some(3));
+    assert_eq!(approved.tunnel_port, None);
+
+    let tunnelled = Cli::try_parse_from([
+        "backfill_shown_inline",
+        "--env",
+        "dev",
+        "--tunnel-port",
+        "18041",
+    ])
+    .expect("valid tunnelled preview");
+    assert_eq!(tunnelled.tunnel_port.map(NonZeroU16::get), Some(18041));
 
     for args in [
         vec!["backfill_shown_inline"],
@@ -65,6 +76,20 @@ fn previews_unless_told_to_execute_and_confirms_unattended_writes_only_with_yes(
             "not-a-uuid",
         ],
         vec!["backfill_shown_inline", "--env", "staging"],
+        vec![
+            "backfill_shown_inline",
+            "--env",
+            "dev",
+            "--tunnel-port",
+            "0",
+        ],
+        vec![
+            "backfill_shown_inline",
+            "--env",
+            "dev",
+            "--tunnel-port",
+            "65536",
+        ],
     ] {
         let error = Cli::try_parse_from(&args).expect_err("invalid arguments");
         assert_ne!(error.kind(), ErrorKind::DisplayHelp, "{args:?}");
@@ -87,7 +112,8 @@ fn confirmation_needs_the_exact_word() {
                 &mut prompt,
                 Environment::Production,
                 "db.example",
-                "macrodb"
+                "macrodb",
+                None
             ),
             confirmed,
             "{answer:?}"
@@ -98,6 +124,27 @@ fn confirmation_needs_the_exact_word() {
                 .contains("db.example/macrodb")
         );
     }
+}
+
+#[test]
+fn confirmation_names_the_deployment_host_and_the_tunnel_it_goes_through() {
+    let mut prompt = Vec::new();
+    assert!(confirm(
+        "yes\n".as_bytes(),
+        &mut prompt,
+        Environment::Develop,
+        "macro-db-dev.example.us-east-1.rds.amazonaws.com",
+        "macrodb",
+        Some("127.0.0.1:18041"),
+    ));
+    let prompt = String::from_utf8(prompt).expect("utf-8");
+    assert!(prompt.contains(" dev "), "{prompt}");
+    assert!(
+        prompt.contains(
+            "(macro-db-dev.example.us-east-1.rds.amazonaws.com/macrodb through 127.0.0.1:18041)"
+        ),
+        "{prompt}"
+    );
 }
 
 #[test]

@@ -11792,6 +11792,7 @@ dependencies = [
  "regex",
  "reqwest 0.13.4",
  "rootcause",
+ "rustls",
  "s3_client",
  "scraper",
  "secretsmanager_client",
