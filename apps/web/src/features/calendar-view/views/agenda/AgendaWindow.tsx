@@ -51,6 +51,7 @@ import {
   CalendarSessions,
   type CalendarSessionsHandle,
 } from '../calendar-sessions';
+import { useCalendarTaskMembership } from '../shared/sidebar-tasks-context';
 import { AgendaOccurrence } from './AgendaOccurrence';
 
 /** One bounded source window; stable day containers keep late data from resetting the list. */
@@ -107,10 +108,12 @@ function AgendaWindowBody(props: {
     'calendar.agenda.overlay',
     () => queryWindow() !== undefined && team.isPending()
   );
+  const taskMembership = useCalendarTaskMembership();
   const tasks = useCalendarTaskFlags({
     range: queryWindow,
     surface: () => 'agenda',
     isActive: () => true,
+    extraTaskIds: taskMembership?.extraTaskIds,
   });
   const failed = () =>
     data.occurrencesQuery.isError || team.isError() || tasks.failed();

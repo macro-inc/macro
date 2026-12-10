@@ -833,9 +833,10 @@ unticks if the save is refused. When a row that holds keyboard focus leaves,
 focus moves to the next row's circle, else the previous row's, else the section
 header (the phone drawer's `Tasks` heading); focus a mouse press left there is not
 moved. The row opens the task in a new split beside
-the calendar, or focuses the split already showing it; on touch it opens in place. Each task with a due date, completed ones
+the calendar, or focuses the split already showing it; on touch it opens in place. Every task in the calendar's Tasks list (assigned to the viewer, explicitly added in `calendar-added-tasks:v1`, or with a planned block in the next-28-days window) with a due date, completed ones
 included and canceled ones not, also shows on its local due day with a flag
-(red once overdue): whole-day due dates render as rounded chips in Day, 3-day
+(red once overdue) without duplicates; tasks assigned to others that are not in
+the list stay off the grid. Whole-day due dates render as rounded chips in Day, 3-day
 and Week's all-day row, while timed due dates pin to their hour on the time grid
 (`TaskDueTimedMarker`, `calendar-task-due-timed`); non-touch views keep the inline checkbox while touch drops it (`showTimedDueCheck: !isTouchDevice()`) so tapping a timed due pin always opens the task (completed pins swap the flag for a decorative check on touch), and container queries hide the pin's time below `5rem` so narrow phone Week columns don't overflow. Month, phone Month's day
 sheet and Agenda show them as well (Agenda prints the due time when timed). Chips sort after a day's events, so they are the first to fold
@@ -845,7 +846,11 @@ overdue), and in a day too narrow for both (phone Week, a narrow Month) it reads
 `+N` beside the flag. Phone Month's own `+N` carries no flag. Due days are read
 through `startDueOf`, as the task's pill reads them. Pages read fixed 91-day
 windows of due dates (`taskDueWindows`), so adjacent pages share a read; a page
-shows no flags until every window covering it answers.
+shows no flags until every primary window covering it answers, while chunked
+by-id reads for hand-added and planned tasks (shared with the sidebar through
+one workspace-level `CalendarTaskMembershipProvider`, so the grid still gets
+them when the desktop sidebar or phone menu is closed) merge in without delaying
+or blanking the viewer's own flags while loading or on failure.
 With the flag off nothing mounts and no task query runs.
 
 With `enable-time-tracking` too (`useCalendarSessionsFlag`, which also gates B on a

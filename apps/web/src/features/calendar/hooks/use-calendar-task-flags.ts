@@ -21,7 +21,7 @@ export interface CalendarTaskRowActions {
 }
 
 export interface CalendarTaskFlags extends CalendarTaskRowActions {
-  /** My tasks due on the page's days, earliest first within a day. */
+  /** Tasks in the calendar's Tasks list due on the page's days, earliest first within a day. */
   tasks: Accessor<CalendarTaskItem[]>;
   /** Whether a window covering the page has yet to answer. */
   pending: Accessor<boolean>;
@@ -39,8 +39,13 @@ export function useCalendarTaskFlags(options: {
   range: Accessor<CalendarTaskRange | undefined>;
   surface: Accessor<CalendarTaskSurface>;
   isActive: Accessor<boolean>;
+  extraTaskIds?: Accessor<readonly string[]>;
 }): CalendarTaskFlags {
-  const dues = useCalendarTaskDues(options.range, untrack(options.surface));
+  const dues = useCalendarTaskDues(
+    options.range,
+    untrack(options.surface),
+    options.extraTaskIds
+  );
   const actions = useCalendarTaskActions();
   const calendar = createDateBucketBoundariesSignal();
   const byId = createMemo(

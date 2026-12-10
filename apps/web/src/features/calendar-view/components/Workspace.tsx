@@ -66,6 +66,7 @@ import { CalendarComposerDock } from '../views/composer/CalendarComposerDock';
 import { CalendarComposerHost } from '../views/composer/CalendarComposerHost';
 import { MobileCalendarGridAxis } from '../views/mobile/calendar-grid-axis';
 import { SelectedCalendarEvent } from '../views/SelectedCalendarEvent';
+import { CalendarTaskMembershipProvider } from '../views/shared/calendar-tasks-list';
 import { CalendarGridColumn } from './CalendarGridColumn';
 import { CalendarSidebar } from './CalendarSidebar';
 import { Header } from './Header';
@@ -443,11 +444,13 @@ export function Workspace(props: {
           onViewChange={calendarView.setPeriodView}
         >
           {(active) => (
-            <WorkspaceContent
-              headerLeading={props.headerLeading}
-              gridPager={active.gridPager}
-              claimPreviewNavigation={claimPreviewNavigation}
-            />
+            <CalendarTaskMembershipProvider>
+              <WorkspaceContent
+                headerLeading={props.headerLeading}
+                gridPager={active.gridPager}
+                claimPreviewNavigation={claimPreviewNavigation}
+              />
+            </CalendarTaskMembershipProvider>
           )}
         </CalendarWorkspaceNavigation>
       </CalendarComposerHost>

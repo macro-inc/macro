@@ -98,6 +98,7 @@ import {
   type CalendarSessionsHandle,
 } from '../views/calendar-sessions';
 import { PhoneMonthBars } from '../views/mobile/month-bars';
+import { useCalendarTaskMembership } from '../views/shared/sidebar-tasks-context';
 import { CalendarTaskDrops } from '../views/task-drops';
 import { CalendarLoadingSkeleton } from './CalendarLoadingSkeleton';
 
@@ -343,6 +344,7 @@ export function Page(props: {
     isSourceVisible: isRenderedSourceVisible,
     refetchOnWindowFocus: isActive,
   });
+  const taskMembership = useCalendarTaskMembership();
   // A slot can change dates during momentum; only its current range owns rows.
   const taskFlags = useCalendarTaskFlags({
     range: () => {
@@ -354,6 +356,7 @@ export function Page(props: {
     },
     surface: () => (isPhoneMonth() ? 'month' : 'grid'),
     isActive,
+    extraTaskIds: taskMembership?.extraTaskIds,
   });
   const sessionsEnabled = useCalendarSessionsFlag();
   const [sessions, setSessions] = createSignal<CalendarSessionsHandle>();
