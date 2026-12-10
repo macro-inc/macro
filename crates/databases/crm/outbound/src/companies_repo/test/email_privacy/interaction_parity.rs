@@ -4,6 +4,7 @@ use super::*;
 use chrono::DateTime;
 
 mod cap_fallbacks;
+mod private_records;
 mod witness_cases;
 
 type Scan = (Option<DateTime<Utc>>, Option<DateTime<Utc>>, Option<bool>);

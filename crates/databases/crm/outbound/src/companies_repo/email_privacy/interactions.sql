@@ -2,15 +2,17 @@
 -- crm_email_thread_allowed($1, thread_id), returning the earliest (sent-first)
 -- and latest eligible interaction messages and their witnesses.
 --
--- Keep these predicates in sync with crm_email_thread_allowed and
--- crm_email_domain_blocked; the privacy parity tests compare this query
--- against both functions. Mail the provider no longer has (`provider_missing`:
--- deleted at Outlook) is no interaction, as a Gmail deletion removes the row.
+-- Keep these predicates in sync with crm_email_thread_allowed,
+-- crm_email_thread_private and crm_email_domain_blocked; the privacy parity
+-- tests compare this query against those functions. Mail the provider no
+-- longer has (`provider_missing`: deleted at Outlook) is no interaction, as a
+-- Gmail deletion removes the row.
 --
 -- Cost structure:
 -- 1. Resolve consent and per-source block state once; short-circuit before
 --    touching message history if consent is absent, the target's own domain
---    is blocked, or a `selected` mailbox has no active rules.
+--    is blocked, the target is private, or a `selected` mailbox has no
+--    active rules.
 -- 2. Sent messages: probe idx_email_message_recipients_contact_id_message_id
 --    up to 201 rows. Small contacts (<= 200 recipient rows) resolve those rows
 --    directly via email_messages_pkey; larger contacts (201..500k+ rows)
@@ -29,7 +31,8 @@
 --    (thread_id) deduplication, and resolving exact timestamp ties
 --    deterministically.
 -- 4. All stages share ONE per-thread eligibility predicate inside
---    `resolved_ends`, including the private-record veto.
+--    `resolved_ends`, including the private-record veto, which matches the
+--    thread's participants against private records resolved once per scan.
 WITH RECURSIVE contributing_mailboxes AS MATERIALIZED (
     -- Resolve the mailbox first; stale statistics must not scan team_user or
     -- crm_email_consent across other teams.
@@ -76,7 +79,7 @@ WITH RECURSIVE contributing_mailboxes AS MATERIALIZED (
 ), mailbox_state AS MATERIALIZED (
     -- Every matching message includes $3 as a non-draft participant, so if $3's
     -- own domain is blocked every matching thread is blocked and no message
-    -- history needs to be read.
+    -- history needs to be read. A private $3 likewise withholds every thread.
     SELECT cb.*,
            (cb.has_personal_blocks OR cb.has_team_blocks OR cb.has_company_blocks) AS has_blocks,
            (
@@ -124,7 +127,8 @@ WITH RECURSIVE contributing_mailboxes AS MATERIALIZED (
                        )
                    )
                )
-           ) AS self_blocked
+           ) AS self_blocked,
+           cb.has_private AND crm_email_address_private($1, $3) AS self_private
     FROM contributing_mailboxes cb
 ), selected_threads AS MATERIALIZED (
     SELECT r.thread_id
@@ -202,7 +206,7 @@ WITH RECURSIVE contributing_mailboxes AS MATERIALIZED (
 ), active_mailbox AS MATERIALIZED (
     SELECT cb.*
     FROM mailbox_state cb
-    WHERE NOT cb.self_blocked
+    WHERE NOT cb.self_blocked AND NOT cb.self_private
       AND (
           cb.mode = 'all'
           OR EXISTS (SELECT 1 FROM selected_threads)
@@ -219,6 +223,23 @@ WITH RECURSIVE contributing_mailboxes AS MATERIALIZED (
         WHERE ec.link_id = $2 AND lower(ec.email_address) = $3
         OFFSET 0
     ) ec ON TRUE
+), private_contacts AS MATERIALIZED (
+    SELECT ct.id FROM crm_contacts ct
+    WHERE ct.team_id = $1 AND ct.visibility = 'private'
+    UNION
+    SELECT ct.id
+    FROM crm_companies co
+    CROSS JOIN LATERAL (
+        SELECT id, team_id FROM crm_contacts WHERE company_id = co.id OFFSET 0
+    ) ct
+    WHERE co.team_id = $1 AND co.visibility = 'private' AND ct.team_id = $1
+), private_domains AS MATERIALIZED (
+    SELECT DISTINCT lower(d.domain) AS domain
+    FROM crm_companies co
+    CROSS JOIN LATERAL (
+        SELECT domain, team_id FROM crm_domains WHERE company_id = co.id OFFSET 0
+    ) d
+    WHERE co.team_id = $1 AND co.visibility = 'private' AND d.team_id = $1
 ), recipient_probe AS MATERIALIZED (
     SELECT r.message_id, r.contact_id
     FROM target_contacts tc
@@ -964,8 +985,55 @@ WITH RECURSIVE contributing_mailboxes AS MATERIALIZED (
                        OFFSET 0
                    ) e WHERE e.link_id = cb.link_id
                )
-               AND NOT CASE WHEN cb.has_private
-                   THEN crm_email_thread_private($1, stage_msg.thread_id) ELSE FALSE END
+               -- crm_email_thread_private, against private contacts and domains
+               -- resolved once per scan: a nested SQL function call per thread is
+               -- planned again on every call. self_private settled the target's
+               -- own contacts.
+               AND NOT (cb.has_private AND EXISTS (
+                   SELECT 1
+                   FROM email_messages pm
+                   CROSS JOIN LATERAL (
+                       SELECT pm.from_contact_id AS contact_id
+                       WHERE pm.from_contact_id IS NOT NULL
+                       UNION ALL
+                       SELECT r.contact_id FROM email_message_recipients r
+                       WHERE r.message_id = pm.id
+                   ) p
+                   CROSS JOIN LATERAL (
+                       SELECT email_address FROM email_contacts WHERE id = p.contact_id OFFSET 0
+                   ) ec
+                   WHERE pm.thread_id = stage_msg.thread_id
+                     AND p.contact_id NOT IN (SELECT id FROM target_contacts)
+                     AND (
+                         EXISTS (
+                             SELECT 1
+                             FROM (
+                                 SELECT contact_id FROM crm_contact_emails
+                                 WHERE team_id = $1
+                                   AND email BETWEEN lower(btrim(ec.email_address))
+                                                 AND lower(btrim(ec.email_address))
+                                 ORDER BY email, contact_id
+                                 OFFSET 0
+                             ) ce
+                             WHERE (ce.contact_id IN (SELECT id FROM private_contacts)) IS TRUE
+                         )
+                         OR (
+                             EXISTS (SELECT 1 FROM private_domains)
+                             AND EXISTS (
+                                 SELECT 1
+                                 FROM (SELECT lower(split_part(btrim(ec.email_address), '@', 2)) AS domain) pd
+                                 CROSS JOIN LATERAL (
+                                     SELECT pd.domain AS suffix
+                                     UNION ALL
+                                     SELECT substr(pd.domain, dot + 1)
+                                     FROM generate_series(1, length(pd.domain)) dot
+                                     WHERE substr(pd.domain, dot, 1) = '.'
+                                 ) suffix
+                                 WHERE suffix.suffix IN (SELECT domain FROM private_domains)
+                             )
+                         )
+                     )
+               ))
                AND (
                    (cb.mode = 'all' AND NOT cb.has_blocks)
                    OR (

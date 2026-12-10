@@ -309,7 +309,7 @@ async fn selected_mode_empty_rules_and_heavy_paths_match_reference(
     Ok(())
 }
 
-async fn seed_blocked_received_thread(
+pub(super) async fn seed_blocked_received_thread(
     pool: &PgPool,
     link: Uuid,
     from_contact: Uuid,

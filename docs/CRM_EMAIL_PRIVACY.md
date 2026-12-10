@@ -406,7 +406,10 @@ rows before deduplicating by `thread_id`). Per-thread participant enumeration
 runs only for the threads needed to find the earliest and latest eligible
 endpoints (and is skipped altogether in `all` mode when the mailbox has no
 active blocks). The same per-thread predicate applies the private-record veto
-(`crm_email_thread_private`) whenever the team holds a private record.
+whenever the team holds a private record: it matches each thread's participants
+against the team's private contacts and private-company domains, resolved once
+per scan, rather than calling `crm_email_thread_private` per thread, and a
+private target address short-circuits before reading message history.
 The Team reader calls `crm_email_thread_excluded` for each candidate and each
 competing copy before choosing the conversation's representative.
 It also applies the reader's part of direct thread access to every thread
