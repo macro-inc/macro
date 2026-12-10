@@ -4,16 +4,26 @@ import { expect, type Page, test } from '@playwright/test';
 const fixture = '/tests/functional/pipeline-assignee-picker/index.html';
 const evidenceDir = process.env.EVIDENCE_DIR;
 
-async function setupRoutes(page: Page) {
+const OWN_NAME = { first_name: 'Morgan', last_name: 'Reyes' };
+
+async function setupRoutes(
+  page: Page,
+  ownName: { first_name: string; last_name: string } = OWN_NAME
+) {
   await page.routeWebSocket('**', (socket) => socket.close());
   await page.route('https://**', (route) => route.abort());
   await page.route('**/__macro_dev/**', (route) => route.abort());
+  await page.route('**/user/name', (route) =>
+    route.fulfill({
+      json: { id: '00000000-0000-4000-8000-000000000001', ...ownName },
+    })
+  );
   await page.route('**/user/legacy_user_permissions', (route) =>
     route.fulfill({
       json: {
         userId: 'macro|morgan@example.com',
         email: 'morgan@example.com',
-        name: 'Morgan Reyes',
+        name: '',
         permissions: [],
         licenseStatus: 'active',
         tutorialComplete: true,
@@ -83,6 +93,23 @@ test('desktop: shows signed-in user first without typing and selects via arrow k
   await expect(page.getByTestId('selected-owner-id')).toHaveText(
     'macro|seamus@example.com'
   );
+});
+
+test('desktop: names the signed-in user by the part of their name they set', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await setupRoutes(page, { first_name: 'N/A', last_name: 'Reyes' });
+  await page.goto(fixture);
+
+  await page.getByRole('button', { name: /Unassigned/ }).click();
+
+  const items = page.locator('[data-mention-item="user"]');
+  await expect(items).toHaveCount(3);
+  await expect(items.nth(0)).toContainText('Reyes');
+  await expect(items.nth(0)).toContainText('morgan@example.com');
+  await expect(items.nth(0)).not.toContainText('N/A');
+  await expect(items.nth(1)).toContainText('Seamus Edson');
 });
 
 test.describe('phone viewport', () => {

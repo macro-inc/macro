@@ -72,7 +72,9 @@ queryClient.setQueryData(authKeys.userInfo.queryKey, {
   id: VIEWER.id,
   userId: VIEWER.id,
   email: VIEWER.email,
-  name: VIEWER.name,
+  // The legacy identity name is often empty; the picker names the viewer from
+  // their own name (/user/name), as the sidebar does.
+  name: '',
   authenticated: true,
   permissions: [],
   licenseStatus: 'active',
