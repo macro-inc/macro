@@ -93,3 +93,93 @@ for (const field of [
     await expect(remove).toBeFocused();
   });
 }
+
+test.describe('LinkedIn field', () => {
+  test.beforeEach(async ({ page }) => {
+    await stubNetwork(page);
+    await page.goto(fixture);
+    await page
+      .getByRole('button', { name: 'Add LinkedIn', exact: true })
+      .click();
+  });
+
+  const input = (page: Page) =>
+    page.getByRole('textbox', { name: 'LinkedIn', exact: true });
+
+  test('checks the link from the first blur and never sends one the server would refuse', async ({
+    page,
+  }) => {
+    const field = input(page);
+    await expect(field).toHaveAttribute('placeholder', 'linkedin.com/in/name');
+    await expect(field).toHaveAttribute('maxlength', '2048');
+
+    await field.pressSequentially('example.com/in/ada');
+    await expect(page.getByRole('alert')).toHaveCount(0);
+    await expect(field).toHaveAttribute('aria-invalid', 'false');
+
+    await page.keyboard.press('Tab');
+    await expect(
+      page.getByRole('button', { name: 'Save', exact: true })
+    ).toBeFocused();
+    await expect(page.getByRole('alert')).toHaveText(
+      'Enter a LinkedIn profile link, such as linkedin.com/in/name.'
+    );
+    await expect(field).toHaveAttribute('aria-invalid', 'true');
+
+    await page.keyboard.press('Enter');
+    await expect(field).toBeFocused();
+    await expect(page.getByTestId('linkedin-saves')).toHaveText('');
+
+    await field.fill('linkedin.com/company/acme');
+    await field.press('Enter');
+    await expect(page.getByRole('alert')).toBeVisible();
+    await expect(page.getByTestId('linkedin-saves')).toHaveText('');
+
+    await field.fill('uk.linkedin.com/in/ada?trk=public');
+    await expect(page.getByRole('alert')).toHaveCount(0);
+    await expect(field).toHaveAttribute('aria-invalid', 'false');
+    await field.press('Enter');
+    await expect(page.getByTestId('linkedin-saves')).toHaveText(
+      'uk.linkedin.com/in/ada?trk=public'
+    );
+  });
+
+  test('refuses an empty link on Save without sending it', async ({ page }) => {
+    await input(page).press('Enter');
+    await expect(page.getByRole('alert')).toHaveText(
+      'Enter a LinkedIn profile link, such as linkedin.com/in/name.'
+    );
+    await expect(input(page)).toHaveAttribute('aria-invalid', 'true');
+    await expect(page.getByTestId('linkedin-saves')).toHaveText('');
+  });
+
+  test('drops spaces as they are typed or pasted, keeping the caret', async ({
+    page,
+  }) => {
+    const field = input(page);
+    await field.pressSequentially('linkedin.com/in/ a');
+    await expect(field).toHaveValue('linkedin.com/in/a');
+    await page.keyboard.insertText('d a ');
+    await expect(field).toHaveValue('linkedin.com/in/ada');
+    await page.keyboard.insertText('\u200B');
+    await expect(field).toHaveValue('linkedin.com/in/ada');
+    await page.keyboard.press('Home');
+    await page.keyboard.insertText(' https:// ');
+    await expect(field).toHaveValue('https://linkedin.com/in/ada');
+    await page.keyboard.type('x');
+    await expect(field).toHaveValue('https://xlinkedin.com/in/ada');
+  });
+
+  test('moves the caret with Home, End and the arrows', async ({ page }) => {
+    const field = input(page);
+    await field.pressSequentially('linkedin.com/in/ad');
+    await page.keyboard.press('Home');
+    await page.keyboard.type('www.');
+    await page.keyboard.press('End');
+    await page.keyboard.type('a');
+    await page.keyboard.press('ArrowLeft');
+    await page.keyboard.press('ArrowLeft');
+    await page.keyboard.type('-');
+    await expect(field).toHaveValue('www.linkedin.com/in/a-da');
+  });
+});

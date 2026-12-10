@@ -233,7 +233,13 @@ Edit (the side panel's remove-then-pin order), or Add LinkedIn without one;
 both open one field with Save, which stays open until the server answers and
 keeps a refused link with the reason under it. The server stores the link as
 `https://www.linkedin.com/in/<slug>` and refuses anything else (400), so the
-page shows its answer, not the text typed. Links open through
+page shows its answer, not the text typed. `LinkedinEditor` applies the same
+rule first (`linkedinProfileUrl` in `core/contact.ts`, a copy of
+`contact_linkedin.rs` with the same test cases) from the first blur or Save on,
+as `PhoneEditor` does: an invalid link is marked under the field and Save sends
+nothing. Spaces and zero-width characters are dropped as typed or pasted,
+`maxLength` is the server's 2048, and Tab and `CARET_KEYS` are kept from the
+hosting menu. Links open through
 `openExternalUrl`, so the desktop and phone apps hand them to the browser. A
 server that predates the field omits `linkedinUrl` and the row stays hidden.
 The user card's Open LinkedIn (`createCrmUserCardActions`) follows Open

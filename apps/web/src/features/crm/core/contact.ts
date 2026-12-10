@@ -123,6 +123,44 @@ export function linkedinLinkLabel(url: string): string {
   return decodeSlug(label).unwrapOr(label);
 }
 
+/** The longest LinkedIn link the server accepts, as typed. */
+export const LINKEDIN_URL_MAX_CHARS = 2048;
+
+const parseUrl = Result.fromThrowable((text: string) => new URL(text));
+
+/**
+ * A LinkedIn profile link as the server stores it
+ * (`https://www.linkedin.com/in/<slug>`), or undefined for one it refuses.
+ * Mirrors `linkedin_profile_url` in `crates/databases/crm/core`: the scheme is
+ * optional, any linkedin.com subdomain works, and what follows the slug is
+ * dropped.
+ */
+export function linkedinProfileUrl(raw: string): string | undefined {
+  const text = raw.trim();
+  if (!text || [...text].length > LINKEDIN_URL_MAX_CHARS) return undefined;
+  const separator = text.indexOf('://');
+  const hasScheme =
+    separator > 0 && /^[A-Za-z][A-Za-z0-9+.-]*$/.test(text.slice(0, separator));
+  const url = parseUrl(hasScheme ? text : `https://${text}`).unwrapOr(
+    undefined
+  );
+  if (
+    !url ||
+    (url.protocol !== 'http:' && url.protocol !== 'https:') ||
+    url.username ||
+    url.password
+  ) {
+    return undefined;
+  }
+  const host = url.hostname;
+  if (host !== 'linkedin.com' && !host.endsWith('.linkedin.com')) {
+    return undefined;
+  }
+  const [kind, slug] = url.pathname.slice(1).split('/');
+  if (kind?.toLowerCase() !== 'in' || !slug) return undefined;
+  return `https://www.linkedin.com/in/${slug}`;
+}
+
 /** The most characters a contact's role holds; the server refuses more. */
 export const CONTACT_ROLE_MAX_CHARS = 100;
 

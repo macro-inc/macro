@@ -36,6 +36,7 @@ function CrmRoleLinkedinFixture() {
   const params = new URLSearchParams(location.search);
   const [role, setRole] = createSignal<string | null>(params.get('role'));
   const [url, setUrl] = createSignal<string | null>(params.get('linkedin'));
+  const [linkedinSaves, setLinkedinSaves] = createSignal<string[]>([]);
 
   return (
     <main class="min-h-screen bg-panel p-6 text-ink">
@@ -60,11 +61,15 @@ function CrmRoleLinkedinFixture() {
             )}
             invalidValue={invalidValue}
             save={async (next) => {
+              setLinkedinSaves((saves) => [...saves, next ?? '']);
               await refuse();
               setUrl(next);
             }}
           />
         </div>
+        <output data-testid="linkedin-saves" class="mt-3 block text-xs">
+          {linkedinSaves().join(' ')}
+        </output>
       </section>
     </main>
   );

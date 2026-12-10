@@ -407,8 +407,11 @@ hover or focus on desktop, always on touch), or **Add LinkedIn** when unset.
 Edit and Add open one field with **Save**. The server stores a profile link in
 one form, `https://www.linkedin.com/in/<name>` (with or without `https://`,
 `www.` or a country subdomain), and refuses anything else, such as a company
-page or another site: the field stays open with *Enter a LinkedIn profile
-link, such as linkedin.com/in/name.* under it. Hovering a person's address
+page or another site. The field applies the same rule from its first blur or
+**Save** on: it shows *Enter a LinkedIn profile link, such as
+linkedin.com/in/name.* under the field and **Save** sends nothing until it is
+fixed. Spaces are dropped as they are typed or pasted, and the field holds at
+most 2,048 characters. Hovering a person's address
 or mention shows **Open LinkedIn** after **Open contact** when a profile is
 set, under the same rule as **Open contact**. A people merge keeps the profile
 of the person kept, else the first merged person's, and the review lists a

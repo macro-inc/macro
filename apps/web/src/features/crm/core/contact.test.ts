@@ -5,6 +5,8 @@ import {
   contactCompanySummary,
   contactEmails,
   contactRoleText,
+  LINKEDIN_URL_MAX_CHARS,
+  linkedinProfileUrl,
   orderPrimaryFirst,
   pasteWithinLimit,
   teamEmailRecipients,
@@ -150,5 +152,66 @@ describe('contact roles', () => {
     expect(
       pasteWithinLimit('', { start: 0, end: 0 }, 'ab\u{1F600}', 3)
     ).toEqual({ value: 'ab', caret: 2, cut: true });
+  });
+});
+
+describe('linkedinProfileUrl', () => {
+  // The same cases as contact_linkedin/test.rs in the CRM core crate.
+  it('reads profile links as the server stores them', () => {
+    for (const [typed, stored] of [
+      ['linkedin.com/in/ada', 'https://www.linkedin.com/in/ada'],
+      ['https://www.linkedin.com/in/ada/', 'https://www.linkedin.com/in/ada'],
+      ['http://LinkedIn.com/in/ada', 'https://www.linkedin.com/in/ada'],
+      [
+        '  www.linkedin.com/in/ada-l-123  ',
+        'https://www.linkedin.com/in/ada-l-123',
+      ],
+      [
+        'https://uk.linkedin.com/in/ada?trk=public#top',
+        'https://www.linkedin.com/in/ada',
+      ],
+      [
+        'linkedin.com/in/ada?next=https://example.net',
+        'https://www.linkedin.com/in/ada',
+      ],
+      [
+        'https://www.linkedin.com/in/ada?next=https://example.net',
+        'https://www.linkedin.com/in/ada',
+      ],
+      [
+        'https://www.linkedin.com/IN/ada/details/experience',
+        'https://www.linkedin.com/in/ada',
+      ],
+      [
+        'https://www.linkedin.com/in/jos%C3%A9',
+        'https://www.linkedin.com/in/jos%C3%A9',
+      ],
+    ]) {
+      expect(linkedinProfileUrl(typed), typed).toBe(stored);
+    }
+  });
+
+  it('refuses links that are not profiles', () => {
+    for (const typed of [
+      '',
+      '   ',
+      'ada',
+      'linkedin.com',
+      'linkedin.com/in/',
+      'linkedin.com/company/acme',
+      'linkedin.com/pub/ada',
+      'example.net/in/ada',
+      'example.net/in/ada?next=https://www.linkedin.com/in/ada',
+      'notlinkedin.com/in/ada',
+      'linkedin.com.example.net/in/ada',
+      'ftp://linkedin.com/in/ada',
+      'javascript:alert(1)',
+      // Userinfo before the host, split as in the Rust test.
+      ['https://user:pass', 'www.linkedin.com/in/ada'].join('@'),
+      ['https://www.linkedin.com', 'example.net/in/ada'].join('@'),
+      `linkedin.com/in/${'a'.repeat(LINKEDIN_URL_MAX_CHARS)}`,
+    ]) {
+      expect(linkedinProfileUrl(typed), typed).toBeUndefined();
+    }
   });
 });

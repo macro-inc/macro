@@ -8,10 +8,21 @@ import TrashIcon from '@icon/system/regular/trash.svg';
 import { propertyPillClasses } from '@property/extractors/property-pill-classes';
 import { useSearchInputFocus } from '@property/utils';
 import { Button, badgeTriggerClasses, cn, Input, Tooltip } from '@ui';
-import { createSignal, createUniqueId, type JSX, Show } from 'solid-js';
-import { linkedinLinkLabel } from '../core/contact';
+import {
+  createMemo,
+  createSignal,
+  createUniqueId,
+  type JSX,
+  Show,
+} from 'solid-js';
+import {
+  LINKEDIN_URL_MAX_CHARS,
+  linkedinLinkLabel,
+  linkedinProfileUrl,
+} from '../core/contact';
 import { ValueEditor } from './contact-email-property';
 import { contactPropertyTouchTarget } from './contact-property-styles';
+import { CARET_KEYS } from './record-value-editor';
 import { openExternalLink } from './record-value-row';
 import { createValueChange, type ValueChange } from './value-change';
 
@@ -53,22 +64,47 @@ export function ContactLinkedinChip(props: { url: string }) {
   );
 }
 
+const NOT_IN_A_LINK = /[\s\u0085\u200B-\u200D\u2060]+/g;
+
 function LinkedinEditor(props: {
   url: string | null;
   request: ValueChange<'set'>;
   onClose(): void;
 }) {
   const [draft, setDraft] = createSignal(props.url ?? '');
+  // Checked from the first blur or Save on, so the first entry types freely.
+  const [checked, setChecked] = createSignal(false);
   const [input, setInput] = createSignal<HTMLInputElement>();
   const errorId = createUniqueId();
+  const problem = createMemo(
+    () => checked() && linkedinProfileUrl(draft()) === undefined
+  );
+  const error = () =>
+    problem() ? t('crm.linkedinInvalid') : props.request.error();
+  const invalid = () => problem() || props.request.invalid();
   useSearchInputFocus(input, () => !isTouchDevice());
   const save = async () => {
+    setChecked(true);
+    if (problem()) {
+      if (!isTouchDevice()) input()?.focus();
+      return;
+    }
     if (await props.request.run(draft().trim(), 'set')) props.onClose();
   };
   return (
     <form
       class="flex w-full min-w-0 flex-col gap-1.5 p-2"
       aria-label={t('crm.linkedin')}
+      noValidate
+      // The hosting menu would otherwise send Tab to its last control.
+      // It also takes Home, End and the vertical arrows as menu navigation,
+      // which keeps them from moving the caret in the link.
+      on:keydown={(event) => {
+        if (event.key === 'Tab') event.stopPropagation();
+        if (event.target === input() && CARET_KEYS.includes(event.key)) {
+          event.stopPropagation();
+        }
+      }}
       onSubmit={(event) => {
         event.preventDefault();
         fireAndForget(save(), 'crm');
@@ -82,9 +118,10 @@ function LinkedinEditor(props: {
           size="sm"
           required
           aria-label={t('crm.linkedin')}
-          aria-invalid={props.request.invalid()}
-          aria-describedby={props.request.error() ? errorId : undefined}
+          aria-invalid={invalid()}
+          aria-describedby={error() ? errorId : undefined}
           placeholder={t('crm.linkedinPlaceholder')}
+          maxLength={LINKEDIN_URL_MAX_CHARS}
           value={draft()}
           readOnly={props.request.saving()}
           autocomplete="off"
@@ -93,8 +130,23 @@ function LinkedinEditor(props: {
           data-1p-ignore
           class="min-w-0 flex-1"
           onInput={(event) => {
-            setDraft(event.currentTarget.value);
+            const target = event.currentTarget;
+            const raw = target.value;
+            // A link has no spaces or invisible characters: drop them as they
+            // are typed or pasted.
+            const next = raw.replace(NOT_IN_A_LINK, '');
+            if (next !== raw) {
+              const caret = raw
+                .slice(0, target.selectionStart ?? raw.length)
+                .replace(NOT_IN_A_LINK, '').length;
+              target.value = next;
+              target.setSelectionRange(caret, caret);
+            }
+            setDraft(next);
             props.request.clearError();
+          }}
+          onBlur={() => {
+            if (draft().trim() && document.hasFocus()) setChecked(true);
           }}
         />
         <Button
@@ -108,7 +160,7 @@ function LinkedinEditor(props: {
             : t('crm.saveLinkedin')}
         </Button>
       </div>
-      <Show when={props.request.error()}>
+      <Show when={error()}>
         {(message) => (
           <p id={errorId} role="alert" class="px-1 text-xs text-failure">
             {message()}
