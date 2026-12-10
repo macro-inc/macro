@@ -231,7 +231,8 @@ mock; prefer not mocking `@ui`.
   `ToastContent` is the shared renderer for isolated gallery regions, not an
   alternative application service.
 - Setup prompts use an accent leading icon for their subject (`calendar` for
-  calendar access, `tray-arrow-down` for history import); setup actions and
+  calendar access, `desktop` for local runtime setup, `tray-arrow-down` for
+  history import); setup actions and
   Not now stay text-only. Recovery prompts use danger titles and subject icons:
   `envelope` for inbox-only reconnect and email access, `calendar` with
   “Reconnect email and calendar” for combined reconnect, `plug` for

@@ -29,6 +29,7 @@ import {
   MachineSection,
 } from './components/connected-runtimes-section';
 import { CursorDefaultModel } from './components/cursor-default-model';
+import { LocalRuntimeCard } from './components/local-runtime-card';
 import { PendingRequestsSection } from './components/pending-requests-section';
 import { SettingsSearchTarget } from './components/settings-search-target';
 import { SettingsActionSkeleton } from './components/settings-skeletons';
@@ -240,6 +241,7 @@ export function Harness(
               buying={buyingComputer()}
               onBuyingChange={setBuyingComputer}
             />
+            <LocalRuntimeCard />
             <div>
               <h2 class="mb-3 px-6 text-sm font-semibold text-ink">
                 Built-in machines

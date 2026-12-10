@@ -29,6 +29,7 @@ import {
 } from '@app/features/changes/changes';
 import { useBlockEntityCommands } from '@app/features/next-soup/actions';
 import { SessionAgentRuntime } from '@app/features/runtime-sharing/views/SessionAgentRuntime';
+import { LocalRuntimePrompt } from '@app/features/settings/components/local-runtime-prompt';
 import { ConnectorsOutageBanner } from '@app/features/settings/connections/outage-banner';
 import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import { FloatRegion } from '@components/app/mobile/float-regions/FloatRegion';
@@ -424,6 +425,7 @@ function SessionContent(props: {
                           <StaleRuntimeCredentialNotice
                             stale={session()?.runtimeCredentialStale ?? false}
                           />
+                          <LocalRuntimePrompt />
                           <Show when={session()?.botId}>
                             {(botId) => (
                               <SessionAgentRuntime

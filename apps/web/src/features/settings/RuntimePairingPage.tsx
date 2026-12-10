@@ -1,3 +1,9 @@
+import {
+  type BundledRuntime,
+  machineSetupRoute,
+} from '@app/features/local-runtime/core/setup';
+import { useBundledRuntime } from '@app/features/local-runtime/queries/bundled-runtime';
+import { t } from '@app/lib/i18n';
 import { toast } from '@core/component/Toast/Toast';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { ThrownResultError } from '@core/util/result';
@@ -9,8 +15,19 @@ import {
 import { useCurrentTeamQuery } from '@queries/team/teams';
 import { Button, Checkbox } from '@ui';
 import { Skeleton } from '@ui/components/Skeleton';
-import { createEffect, createSignal, Match, Show, Switch } from 'solid-js';
-import { RuntimeSetupSteps } from './components/runtime-setup-steps';
+import {
+  type Accessor,
+  createEffect,
+  createSignal,
+  type JSX,
+  Match,
+  Show,
+  Switch,
+} from 'solid-js';
+import {
+  RuntimeSetupSteps,
+  type ThisComputerSetup,
+} from './components/runtime-setup-steps';
 import { ChoiceRow, SettingsPage, SettingsSurface } from './primitives';
 
 const PAIRING_ERROR_FALLBACK =
@@ -36,8 +53,20 @@ function expiresInMinutes(expiresAt: string): number {
  */
 export function RuntimePairingPage(props: {
   initialCode?: string;
-  onClose: () => void;
+  /** Leave the page; with this computer's runtime when it set that up. */
+  onClose: (harnessId?: string) => void;
+  /**
+   * Whether setting up this computer also makes an agent; off from the agent
+   * editor, which binds the agent it is editing to the runtime instead.
+   */
+  createsAgent?: boolean;
+  /** Overrides for tests: the bundled-runtime probe and this computer's setup. */
+  bundled?: Accessor<BundledRuntime>;
+  thisComputer?: (setup: ThisComputerSetup) => JSX.Element;
 }) {
+  // Leaving from this computer's setup hands back the runtime it connected.
+  const close = () =>
+    props.onClose(pairingFormShown() ? undefined : thisComputerHarness());
   const [codeInput, setCodeInput] = createSignal(props.initialCode ?? '');
   const [committedCode, setCommittedCode] = createSignal<string | undefined>(
     props.initialCode || undefined
@@ -48,6 +77,15 @@ export function RuntimePairingPage(props: {
   const [name, setName] = createSignal('');
   const [nameEdited, setNameEdited] = createSignal(false);
   const [share, setShare] = createSignal<HarnessShare>('Private');
+
+  // On the desktop app with its bundled macrod, this computer sets up in
+  // place; the pairing-code form is for another machine.
+  const bundled = props.bundled ?? useBundledRuntime();
+  const [otherMachine, setOtherMachine] = createSignal(false);
+  /** This computer's runtime, once the in-place setup connected it. */
+  const [thisComputerHarness, setThisComputerHarness] = createSignal<string>();
+  const pairingFormShown = () =>
+    machineSetupRoute(bundled(), otherMachine()) === 'install';
 
   const pairingQuery = useHarnessPairingQuery(committedCode);
   const approveMutation = useApproveHarnessPairingMutation();
@@ -120,7 +158,7 @@ export function RuntimePairingPage(props: {
           variant="ghost"
           size="sm"
           disabled={approveMutation.isPending}
-          onClick={props.onClose}
+          onClick={close}
         >
           <ArrowLeftIcon class="size-3 touch:size-6 shrink-0 pointer-events-none" />
           Back
@@ -254,7 +292,14 @@ export function RuntimePairingPage(props: {
             </Match>
 
             <Match when>
-              <RuntimeSetupSteps>
+              <RuntimeSetupSteps
+                bundled={bundled()}
+                otherMachine={otherMachine()}
+                onOtherMachine={setOtherMachine}
+                createsAgent={props.createsAgent}
+                onConnected={setThisComputerHarness}
+                thisComputer={props.thisComputer}
+              >
                 <div class="flex flex-col gap-1.5">
                   <label
                     for="harness-pairing-code"
@@ -297,18 +342,13 @@ export function RuntimePairingPage(props: {
                   type="button"
                   variant="primary"
                   size="sm"
-                  onClick={props.onClose}
+                  onClick={close}
                 >
                   Done
                 </Button>
               </Match>
               <Match when={errorMessage()}>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={props.onClose}
-                >
+                <Button type="button" variant="ghost" size="sm" onClick={close}>
                   Close
                 </Button>
               </Match>
@@ -318,7 +358,7 @@ export function RuntimePairingPage(props: {
                   variant="ghost"
                   size="sm"
                   disabled={approveMutation.isPending}
-                  onClick={props.onClose}
+                  onClick={close}
                 >
                   Cancel
                 </Button>
@@ -333,22 +373,17 @@ export function RuntimePairingPage(props: {
                 </Button>
               </Match>
               <Match when={committedCode()}>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={props.onClose}
-                >
+                <Button type="button" variant="ghost" size="sm" onClick={close}>
                   Cancel
                 </Button>
               </Match>
+              <Match when={!pairingFormShown()}>
+                <Button type="button" variant="ghost" size="sm" onClick={close}>
+                  {t('localRuntime.close')}
+                </Button>
+              </Match>
               <Match when>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={props.onClose}
-                >
+                <Button type="button" variant="ghost" size="sm" onClick={close}>
                   Cancel
                 </Button>
                 <Button

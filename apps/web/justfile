@@ -264,6 +264,12 @@ test-database-browser *ARGS:
 test-devtools-browser *ARGS:
     env -u LD_LIBRARY_PATH bunx playwright test --config tests/ui/devtools/playwright.config.ts {{ARGS}}
 
+# The desktop app's local runtime setup (find an agent, connect, create the
+# agent, retry, another account's computer) over a scripted runtime, in
+# Chromium. Same LD_LIBRARY_PATH caveat as the sign-up browser tests above.
+test-local-runtime-browser *ARGS:
+    env -u LD_LIBRARY_PATH bunx playwright test --config tests/ui/local-runtime/playwright.config.ts {{ARGS}}
+
 # The presentation editor over the real pptx engine wasm and corpus decks, and
 # its collaboration over the sync Worker in Miniflare, in Chromium. Builds the
 # engine and the Worker first when their sources changed. Same LD_LIBRARY_PATH

@@ -118,6 +118,12 @@ jobs:
               - 'apps/web/tests/ui/database/**'
               - 'apps/web/src/features/database/**'
               - 'apps/web/src/components/gantt/**'
+            local_runtime_changed:
+              - 'apps/web/tests/ui/local-runtime/**'
+              - 'apps/web/src/features/local-runtime/**'
+              - 'apps/web/src/features/settings/components/local-runtime-*'
+              - 'apps/web/src/features/settings/components/runtime-setup-steps*'
+              - 'apps/web/src/lib/tauri/macrod.ts'
             pptx_changed:
               - 'apps/web/tests/engines/pptx/**'
               - 'apps/web/scripts/sandboxed-frame-bundle.ts'

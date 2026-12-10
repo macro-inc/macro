@@ -40,6 +40,7 @@ files:
   - apps/web/src/features/access-requests/primitives/**
   - 'apps/web/src/features/{agent-activity/queries,agent-activity/primitives,agent-dms/queries}/**'
   - 'apps/web/src/features/agent-conversations/{queries,primitives}/**'
+  - 'apps/web/src/features/local-runtime/{queries,primitives}/**'
   - 'apps/web/src/features/{agent-interactions/primitives,agent-dms/primitives,agent-interactions/queries,calendar-team/primitives}/**'
   - 'apps/web/src/features/{billing-lab/queries,billing-lab/primitives,calendar-team/queries}/**'
   - apps/web/src/features/tasks-view/queries/task-board*

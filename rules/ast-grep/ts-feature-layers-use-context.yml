@@ -78,6 +78,7 @@ files:
   - 'apps/web/src/features/agent-activity/{components,views}/**'
   - 'apps/web/src/features/agent-dms/{components,primitives,queries,views}/**'
   - 'apps/web/src/features/agent-conversations/{components,views}/**'
+  - 'apps/web/src/features/local-runtime/{components,primitives,queries,views}/**'
   - 'apps/web/src/features/agent-interactions/{primitives,queries}/**'
   - 'apps/web/src/features/agent-interactions/{components,views}/**'
   - 'apps/web/src/features/billing-lab/{queries,context,primitives}/**'

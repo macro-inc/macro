@@ -936,11 +936,23 @@ the shimmer.
   ones first, each with
   **Connected** or **Offline**, **Share**, **Options** and **Remove**),
   **Teammates' machines**, **Built-in machines**, and **New machine**.
+  On the desktop app, **Machines** opens with a **This computer** card that sets
+  up the bundled macrod daemon in one click: **Set up** detects installed agents,
+  then **Set up <agent>** starts, pairs (auto-approved, no code) and creates a
+  private `@<agent>` coding agent on it. Before this computer is paired, a
+  dismissible **Run agents on this computer** invitation appears above the
+  Agents new-conversation and active-session inputs. Clicking it runs the same
+  setup in a dialog; dismissing it affects only this desktop installation and
+  signed-in user.
   Machines is available on desktop even when the newer Agents view is still
   rolling out. Each paired computer keeps its own machine identity and appears
-  separately under Your machines. In the agent form, a machine that is away is labelled
+  separately under Your machines. The manual flow below remains for pairing
+  other machines. In the agent form, a machine that is away is labelled
   **· Offline** but stays selectable: binding an agent to a sleeping computer is
   normal.
+  On the desktop app with its bundled macrod, **New machine** opens on **This
+  computer** (the same one-click setup) with **Connect a different machine** for
+  the steps below; elsewhere it shows them directly.
   **New machine** shows three steps: install macrod with the shown `curl … |
   sh` (macOS, Linux) or `irm … | iex` (Windows) command, run `macrod` and
   configure your agent in Quickstart, then enter your pairing

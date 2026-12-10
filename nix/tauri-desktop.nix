@@ -339,7 +339,7 @@
         );
 
       # The macrod agent daemon, bundled with the desktop app as a Tauri
-      # sidecar, supervised by the app (src-tauri desktop/macrod.rs).
+      # sidecar so "run agents on this computer" needs no separate download.
       # The standalone release tarballs keep their own musl/darwin pipeline in
       # build_agent_daemon_on_tag.yml.
       macrodBinary = workspaceBinary {

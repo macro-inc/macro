@@ -260,7 +260,8 @@ describe('the closure map', () => {
 
     expect(runs.length).toBeGreaterThan(0);
     for (const line of runs) {
-      const name = /^[ \t]+scripts\/cached-wasm-build\.sh (\S+) /.exec(
+      // A recipe may run it through `mj --name <recipe> --` for build telemetry.
+      const name = /^[ \t]+(?:mj .*? -- )?scripts\/cached-wasm-build\.sh (\S+) /.exec(
         line
       )?.[1];
       expect(name, line).toBeDefined();

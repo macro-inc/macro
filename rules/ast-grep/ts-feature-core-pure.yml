@@ -29,7 +29,7 @@ files:
   - apps/web/src/features/saved-views/core/**
   - apps/web/src/features/access-requests/core/**
   - apps/web/src/features/agent-activity/core/**
-  - 'apps/web/src/features/{agent-dms,agent-conversations}/core/**'
+  - 'apps/web/src/features/{agent-dms,agent-conversations,local-runtime}/core/**'
   - 'apps/web/src/features/{billing-lab,agent-interactions}/core/**'
   - apps/web/src/features/calendar-team/core/**
   - apps/web/src/features/tasks-view/core/task-board*

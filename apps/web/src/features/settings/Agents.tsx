@@ -60,7 +60,10 @@ import {
 } from '@queries/agents/models';
 import { useCursorApiKeyStatusQuery } from '@queries/auth/cursor-api-key';
 import { useConnectors } from '@queries/connectors';
-import { useRunnableHarnessesQuery } from '@queries/harnesses/harnesses';
+import {
+  invalidateHarnesses,
+  useRunnableHarnessesQuery,
+} from '@queries/harnesses/harnesses';
 import {
   useCurrentTeamQuery,
   useIsTeamAdmin,
@@ -971,9 +974,16 @@ function AgentEditorPage(props: {
   const computerHarnesses = () =>
     props.connectedHarnesses.filter((harness) => harness.computer);
   // Back from a setup guide, land on what was just set up.
-  const finishSetup = () => {
+  // Desktop setup of this computer hands back the runtime it connected,
+  // which the harness list may not show yet.
+  const finishSetup = (connectedHarnessId?: string) => {
     const finished = setup();
     setSetup(undefined);
+    if (finished === 'pairing' && connectedHarnessId) {
+      fireAndForget(invalidateHarnesses(), 'agent-editor.machine-setup');
+      handleHarnessChange(connectedHarnessId);
+      return;
+    }
     const ready =
       finished === 'cursor' ? cursorHarness() : macrodHarnesses()[0];
     if (ready) handleHarnessChange(ready.id);
@@ -1349,10 +1359,10 @@ function AgentEditorPage(props: {
   return (
     <Switch>
       <Match when={setup() === 'cursor'}>
-        <CursorConnectPage onClose={finishSetup} />
+        <CursorConnectPage onClose={() => finishSetup()} />
       </Match>
       <Match when={setup() === 'pairing'}>
-        <RuntimePairingPage onClose={finishSetup} />
+        <RuntimePairingPage onClose={finishSetup} createsAgent={false} />
       </Match>
       <Match when={!setup()}>
         <SettingsPage

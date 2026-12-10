@@ -21,6 +21,7 @@ jobs:
       should_run: ${{ (inputs.base == '' || steps.filter.outputs.suite_changed == 'true' || steps.filter.outputs.should_run == 'true') && 'true' || 'false' }}
       i18n_changed: ${{ (inputs.base == '' || steps.filter.outputs.suite_changed == 'true' || steps.filter.outputs.i18n_changed == 'true') && 'true' || 'false' }}
       database_grid_changed: ${{ (inputs.base == '' || steps.filter.outputs.suite_changed == 'true' || steps.filter.outputs.database_grid_changed == 'true') && 'true' || 'false' }}
+      local_runtime_changed: ${{ (inputs.base == '' || steps.filter.outputs.suite_changed == 'true' || steps.filter.outputs.local_runtime_changed == 'true') && 'true' || 'false' }}
       pptx_changed: ${{ (inputs.base == '' || steps.filter.outputs.suite_changed == 'true' || steps.filter.outputs.pptx_changed == 'true') && 'true' || 'false' }}
     timeout-minutes: 10
     steps:
@@ -129,6 +130,12 @@ jobs:
               - 'apps/web/tests/ui/database/**'
               - 'apps/web/src/features/database/**'
               - 'apps/web/src/components/gantt/**'
+            local_runtime_changed:
+              - 'apps/web/tests/ui/local-runtime/**'
+              - 'apps/web/src/features/local-runtime/**'
+              - 'apps/web/src/features/settings/components/local-runtime-*'
+              - 'apps/web/src/features/settings/components/runtime-setup-steps*'
+              - 'apps/web/src/lib/tauri/macrod.ts'
             pptx_changed:
               - 'apps/web/tests/engines/pptx/**'
               - 'apps/web/scripts/sandboxed-frame-bundle.ts'
@@ -452,6 +459,12 @@ jobs:
         run: |-
           bunx playwright install-deps chromium
           just test-database-browser
+        working-directory: apps/web
+      - name: Local Runtime Setup Browser Tests
+        if: '!cancelled() && steps.browser_setup.outcome == ''success'' && needs.path-check.outputs.local_runtime_changed == ''true'''
+        run: |-
+          bunx playwright install-deps chromium
+          just test-local-runtime-browser
         working-directory: apps/web
       - name: Teardown Nix
         if: always()
