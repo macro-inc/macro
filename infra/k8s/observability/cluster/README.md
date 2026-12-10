@@ -1303,7 +1303,11 @@ StatefulSet `ts-forgejo-ssh-*` here, node `forgejo-ssh`, tag `tag:forgejo`
   `argocd app sync argocd/forgejo` (the Service annotation): the operator
   makes the proxy, and `forgejo-ssh` joins. `kubectl --context observability
   -n tailscale logs deploy/operator` says why a proxy can't join (usually
-  the policy: `tag:forgejo` must be owned by `tag:k8s-operator`).
+  the policy: `tag:forgejo` must be owned by `tag:k8s-operator`). Once SSH
+  works over the tailnet, set `macro.forgejo.ssh.tailnet.enable = true` in
+  `env/prod.nix` (render, merge; `grafana` auto-syncs) with the change that
+  sets `tailnetAddress` in `../aws/`: it adds the "Forgejo SSH tailnet proxy
+  down" alert, which would fire all the time while the proxy doesn't exist.
 
 ## Why it's built this way
 

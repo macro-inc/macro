@@ -24,11 +24,11 @@
 #   `forgejo-admin` uses the CLI in the pod (README "Forgejo").
 # - Git over SSH (`ssh`): Forgejo's built-in SSH server on `ssh.port`, keys
 #   users add in their settings, host keys generated once on the volume.
-#   Reached over a tailnet: the Tailscale operator (tailscale.nix)
-#   puts the SSH Service on it as the node `ssh.tailnet.hostname`, and
-#   `ssh.hostname` resolves to that node's tailnet address (../aws). Until
-#   the cut-over, also through its own Network Load Balancer, open only to
-#   the agent host.
+#   Today through its own Network Load Balancer, open only to the agent
+#   host. After the tailnet cut-over (`ssh.tailnet.enable`), over a tailnet:
+#   the Tailscale operator (tailscale.nix) puts the SSH Service on it as the
+#   node `ssh.tailnet.hostname`, and `ssh.hostname` resolves to that node's
+#   tailnet address (../aws).
 #
 # Until `macro.forgejo.database` is set (after ../aws/ is applied) Forgejo
 # runs 0 replicas and nothing here needs AWS: no ExternalSecrets, no
@@ -286,16 +286,6 @@ let
         description = "Git repositories, the queue and the indexes live on it; a full volume fails pushes. Grow it: raise the PVC's request (the gp3 class allows expansion) in modules/forgejo.nix and sync; EBS resizes online.";
       })
       (rule {
-        uid = "forgejo-ssh-proxy-down";
-        title = "Forgejo SSH tailnet proxy down";
-        # cAdvisor sees the proxy's container only while it runs.
-        expr = ''count(container_start_time_seconds{job="cadvisor",namespace="${config.macro.tailscale.namespace}",container="tailscale",pod=~"ts-${sshService}-.*"}) or vector(0)'';
-        condition = "$B < 1";
-        for = "5m";
-        summary = "The Tailscale proxy for Forgejo's SSH (${cfg.ssh.tailnet.hostname} in ${config.macro.tailscale.tailnet}) has not run for 5 minutes.";
-        description = "Git over SSH (${cfg.ssh.hostname}) goes only through this proxy: it is down. kubectl -n ${config.macro.tailscale.namespace} get pods,events; kubectl -n ${config.macro.tailscale.namespace} logs deploy/operator; the operator's OAuth client (observability/k8s/tailscale-operator) may be revoked or the tailnet policy may no longer let it own ${cfg.ssh.tailnet.tag}.";
-      })
-      (rule {
         uid = "forgejo-runner-jobs-waiting";
         title = "Forgejo Actions jobs waiting for a runner";
         # Forgejo exports no Actions metrics. KEDA's ScaledJobs (one per
@@ -322,7 +312,19 @@ let
         summary = "KEDA's Forgejo scaler failed ${value} times in 10 minutes.";
         description = "No runners start while KEDA can't read the queue. Usually the API token (forgejo/keda-token, the ClusterTriggerAuthentication `forgejo`) is missing, expired or revoked, or Forgejo is down. kubectl -n keda logs deploy/keda-operator.";
       })
-    ];
+    ]
+    # Only once SSH goes over the tailnet (`ssh.tailnet.enable`, README
+    # "Tailnet"): before that the proxy doesn't exist and this would always fire.
+    ++ lib.optional cfg.ssh.tailnet.enable (rule {
+        uid = "forgejo-ssh-proxy-down";
+        title = "Forgejo SSH tailnet proxy down";
+        # cAdvisor sees the proxy's container only while it runs.
+        expr = ''count(container_start_time_seconds{job="cadvisor",namespace="${config.macro.tailscale.namespace}",container="tailscale",pod=~"ts-${sshService}-.*"}) or vector(0)'';
+        condition = "$B < 1";
+        for = "5m";
+        summary = "The Tailscale proxy for Forgejo's SSH (${cfg.ssh.tailnet.hostname} in ${config.macro.tailscale.tailnet}) has not run for 5 minutes.";
+        description = "Git over SSH (${cfg.ssh.hostname}) resolves to this proxy's tailnet address: it is down. kubectl -n ${config.macro.tailscale.namespace} get pods,events; kubectl -n ${config.macro.tailscale.namespace} logs deploy/operator; the operator's OAuth client (observability/k8s/tailscale-operator) may be revoked or the tailnet policy may no longer let it own ${cfg.ssh.tailnet.tag}.";
+      });
   };
 
   # The node Alloy scrapes Forgejo's /metrics (bearer token) and the KEDA
@@ -442,6 +444,11 @@ in
         description = "Where the SSH load balancer's traffic and health checks come from (`../aws/` output `forgejo_ssh_source_cidrs`).";
       };
       tailnet = {
+        enable = mkEnableOption ''
+          Git over SSH through the tailnet proxy, and its "Forgejo SSH tailnet
+          proxy down" alert. Turn it on in the cut-over that syncs the
+          `tailscale` application and sets `tailnetAddress` in ../aws
+          (README "Tailnet")'';
         hostname = mkOption {
           type = types.str;
           default = "forgejo-ssh";
