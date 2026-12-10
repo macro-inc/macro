@@ -506,6 +506,7 @@ describe('deleted entries in parked tabs', () => {
     ['project', `/tasks/projects/${deleted}/overview`],
     ['document', `/drive/md/${deleted}`],
     ['task', `/tasks/${deleted}`],
+    ['conversation', `/agents/${deleted}`],
   ])(
     'removes a %s from a parked pane before it resumes',
     async (kind, path) => {
@@ -522,6 +523,8 @@ describe('deleted entries in parked tabs', () => {
           pane: active,
           openProjects: openList,
         });
+      } else if (kind === 'conversation') {
+        await leaveDeletedAgentSession(app.router, deleted, active);
       } else {
         await leaveDeletedEntry(
           app.router,
@@ -666,4 +669,103 @@ it('lets a newer parked-pane navigation finish while another deleted page is lea
   await cleanup;
   expect(app.history(parked)).toEqual(['drive', 'view-home']);
   expect(describeEntry(app.router.entry(parked)!)).toBe('view-home');
+});
+
+describe('deleted conversations currently shown in parked tabs', () => {
+  it.each(['/agents', '/coders', '/agent'])(
+    'keeps a sole parked %s pane on Agents even when Agents is active elsewhere',
+    async (prefix) => {
+      const app = openApp(`${prefix}/${deleted}`, '/agents');
+      await app.router.openLayout(app.router.layoutFromHref('/agents'));
+      const active = app.router.panes()[0]!;
+
+      await leaveDeletedAgentSession(app.router, deleted, active);
+
+      expect(app.router.panes()).toEqual([active]);
+      expect(app.router.retainedPanes()).toContain(app.pane);
+      expect(app.history()).toEqual(['view-agents']);
+      await app.router.showLayout([app.pane]);
+      expect(app.shown()).toEqual(['view-agents']);
+      expect(app.router.canGo(app.pane, -1)).toBe(false);
+      expect(app.router.canGo(app.pane, 1)).toBe(false);
+      expect(
+        (await app.traverse('back')).some((entry) => entry.includes(deleted))
+      ).toBe(false);
+      expect(
+        (await app.traverse('forward')).some((entry) => entry.includes(deleted))
+      ).toBe(false);
+    }
+  );
+
+  it('closes an active split beside Agents while keeping a parked pane on Agents', async () => {
+    const app = openApp(`/agents/${deleted}`, '/agents');
+    await app.router.openLayout(app.router.layoutFromHref('/agents'));
+    const listPane = app.router.panes()[0]!;
+    await app.router.open(`/agents/${deleted}`, {
+      newPane: true,
+      source: listPane,
+    });
+    const active = app.router.panes()[1]!;
+
+    await leaveDeletedAgentSession(app.router, deleted, active);
+
+    expect(app.router.panes()).toEqual([listPane]);
+    expect(app.shown()).toEqual(['view-agents']);
+    expect(app.router.retainedPanes()).toContain(app.pane);
+    expect(app.history(app.pane)).toEqual(['view-agents']);
+    await app.router.showLayout([app.pane]);
+    expect(app.shown()).toEqual(['view-agents']);
+  });
+
+  it('leaves multiple parked tabs showing the deleted conversation', async () => {
+    const app = openApp(`/agents/${deleted}`, '/agents');
+    await app.router.openLayout(
+      app.router.layoutFromHref(`/coders/${deleted}`)
+    );
+    const secondParked = app.router.panes()[0]!;
+    await app.router.openLayout(app.router.layoutFromHref('/agents'));
+    const active = app.router.panes()[0]!;
+
+    await leaveDeletedAgentSession(app.router, deleted, active);
+
+    expect(app.router.panes()).toEqual([active]);
+    expect(app.history(app.pane)).toEqual(['view-agents']);
+    expect(app.history(secondParked)).toEqual(['view-agents']);
+    await app.router.showLayout([secondParked]);
+    expect(app.shown()).toEqual(['view-agents']);
+  });
+
+  it('leaves both the active pane and a parked pane showing the deleted conversation', async () => {
+    const app = openApp(`/agents/${deleted}`, '/agents');
+    await app.router.openLayout(
+      app.router.layoutFromHref(`/agents/${deleted}`)
+    );
+    const active = app.router.panes()[0]!;
+
+    await leaveDeletedAgentSession(app.router, deleted, active);
+
+    expect(app.router.panes()).toEqual([active]);
+    expect(app.shown()).toEqual(['view-agents']);
+    expect(app.router.retainedPanes()).toContain(app.pane);
+    expect(app.history(app.pane)).toEqual(['view-agents']);
+    await app.router.showLayout([app.pane]);
+    expect(app.shown()).toEqual(['view-agents']);
+    expect(app.router.canGo(app.pane, -1)).toBe(false);
+    expect(app.router.canGo(app.pane, 1)).toBe(false);
+  });
+
+  it('returns a parked conversation to the surviving conversation before it', async () => {
+    const app = openApp(`/agents/${other}`, '/agents');
+    await app.open(`/agents/${deleted}`);
+    await app.router.openLayout(app.router.layoutFromHref(`/agents/${other}`));
+    const active = app.router.panes()[0]!;
+
+    await leaveDeletedAgentSession(app.router, deleted, active);
+
+    expect(app.router.panes()).toEqual([active]);
+    expect(app.history()).toEqual([`agents:${other}`]);
+    await app.router.showLayout([app.pane]);
+    expect(app.shown()).toEqual([`agents:${other}`]);
+    expect(app.router.canGo(app.pane, 1)).toBe(false);
+  });
 });

@@ -4,7 +4,9 @@
 
 Deleting a conversation from its title menu returns its split to the preceding
 page. With no preceding page, the split closes when another split is open; a
-lone split returns to Agents. The deleted conversation is removed from Back
+lone split returns to Agents. Background tabs showing the deleted conversation
+also return to their preceding page, or to Agents when nothing came before it,
+without closing or switching tabs. The deleted conversation is removed from Back
 and Forward history. The same behavior applies to standalone phone sessions.
 
 ## Add existing items by dragging
