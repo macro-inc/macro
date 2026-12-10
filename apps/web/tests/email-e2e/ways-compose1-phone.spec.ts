@@ -62,10 +62,11 @@ for (const provider of PROVIDERS) {
       await expect(cc).toHaveCount(0);
       await page.getByRole('button', { name: /^Cc\/Bcc, From:/ }).tap();
       did('AC-013', 'F-099');
+      await expect(cc).toBeFocused({ timeout: 5_000 });
       await expect(phoneRecipientInput(page, 'Bcc')).toBeVisible();
       await expect(page.getByText('From:', { exact: true })).toBeVisible();
-      await cc.fill(ida);
-      await cc.press('Enter');
+      await page.keyboard.type(ida);
+      await page.keyboard.press('Enter');
       await expect(page.getByRole('link', { name: ida })).toBeVisible();
 
       const chooser = page.waitForEvent('filechooser');

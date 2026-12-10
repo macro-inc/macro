@@ -291,8 +291,13 @@ export function ComposeRecipients(props: {
   );
 
   const expand = () => {
+    clearTimeout(collapseTimer);
     props.setShowCc(true);
     props.setShowBcc(true);
+    setActiveField('cc');
+    triggerFocusInput(() =>
+      inputEls.cc?.isConnected ? inputEls.cc : undefined
+    );
   };
 
   const fieldLabel = (text: string) => (ctx.isMobile() ? `${text}:` : text);
