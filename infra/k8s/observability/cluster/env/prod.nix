@@ -53,11 +53,10 @@
       "10.88.1.0/24"
     ];
     # ../aws settings `privateIngest`: the internal NLB behind the
-    # PrivateLink endpoint service. Off until the AWS layer has made its
-    # target group: a binding to a missing one holds every new edge pod
-    # unready. Flip `enable` in a change of its own after that apply.
+    # PrivateLink endpoint service. On since the AWS layer made its target
+    # group; a binding to a missing one would hold every new edge pod unready.
     privateIngest = {
-      enable = false;
+      enable = true;
       targetGroup = "obs-k8s-otlp-private";
       sourceCidrs = [
         "10.88.48.0/27"

@@ -376,8 +376,9 @@ Apply this module before the cluster renders the edge's binding
 `otlp-private`: the load balancer controller's readiness gate holds every
 new edge pod unready while its target group is missing. The cluster renders
 it only with `macro.edge.privateIngest.enable` (`../cluster/env/prod.nix`,
-off), so the cluster side can merge first; flip it in a change of its own
-after this apply.
+on in prod since this module's apply), so on a new environment the cluster
+side merges first with it off and flips it in a change of its own after this
+apply.
 
 ## Cluster access
 
