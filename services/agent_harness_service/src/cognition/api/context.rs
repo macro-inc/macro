@@ -15,6 +15,7 @@ use channels_inbound::attachment::ChannelAttachmentService;
 use channels_outbound::pg_channels_repo::PgChannelsRepo;
 use connection_gateway::service::connection::ConnectionRepo;
 use connection_gateway_client::ConnectionGatewayClient;
+use document_storage_rpc::DynSearch;
 use document_storage_service_client::DocumentStorageServiceClient;
 use documents_inbound::attachment::DocumentAttachmentService;
 use email_inbound::attachment::EmailAttachmentService;
@@ -24,7 +25,6 @@ use entity_registry_core::NonUserOwners;
 use macro_auth::InternalApiKey;
 use notification_core::service::SqsNotificationIngress;
 use notification_outbound::queue::SqsQueue;
-use search_service_client::SearchServiceClient;
 use sqlx::PgPool;
 use static_file_inbound::attachment::StaticFileAttachmentService;
 use static_file_outbound::CdnStaticFileRepo;
@@ -128,7 +128,7 @@ pub struct ApiContext {
     pub db: PgPool,
     pub sqs_client: Arc<sqs_client::SQS>,
     pub document_storage_client: Arc<DocumentStorageServiceClient>,
-    pub search_service_client: Arc<SearchServiceClient>,
+    pub search_service_client: Arc<dyn DynSearch>,
     pub email_service_client_external: Arc<email_service_client::EmailServiceClientExternal>,
     pub authorization_state: MacroAuthorizationState<DcsAuthorizationService>,
     pub user_permissions_service: Arc<DcsUserPermissionsService>,

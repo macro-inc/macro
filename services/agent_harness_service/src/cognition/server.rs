@@ -18,6 +18,7 @@ use call_outbound::s3_recording_storage::S3RecordingStorage;
 use channels_core::list_service::ChannelListServiceImpl;
 use channels_outbound::pg_channels_repo::PgChannelsRepo;
 use connection_gateway_client::ConnectionGatewayClient;
+use document_storage_rpc::DynSearch;
 use document_storage_service_client::DocumentStorageServiceClient;
 use email_core::ports::ReadonlyEmailPreviewAdapter;
 use email_core::service::EmailServiceImpl;
@@ -34,7 +35,6 @@ use notification_outbound::queue::SqsQueue;
 use notification_outbound::repository::DbNotificationRepository;
 use readonly_pool::ReadOnlyPool;
 use rootcause::compat::anyhow1::IntoAnyhow as _;
-use search_service_client::SearchServiceClient;
 use service_urls::{
     AppServiceUrl, CalendarServiceUrl, ConnectionGatewayUrl, DocumentStorageServiceUrl,
     EmailServiceUrl, LexicalServiceUrl, StaticFileServiceUrl, SyncServiceUrl,
@@ -121,6 +121,8 @@ pub struct CognitionDeps<'a> {
     pub schedule_tool_context: agent_tools::RoutineToolContext,
     /// Internal mTLS authentication RPC client.
     pub auth_rpc_client: authentication_service_rpc::client::AuthRpcClient,
+    /// Internal mTLS document storage search RPC client.
+    pub search_service_client: Arc<dyn DynSearch>,
 }
 
 /// Compose chat, completions, integrations, and workers in the harness process.
@@ -133,6 +135,7 @@ pub async fn build(config: Config, deps: CognitionDeps<'_>) -> anyhow::Result<Co
         coding_agent_tool_context,
         schedule_tool_context,
         auth_rpc_client,
+        search_service_client,
     } = deps;
     let public_url = service_urls::CognitionPublicUrl::new()?;
     let aws_config = macro_aws_config::get_macro_aws_config().await;
@@ -175,15 +178,6 @@ pub async fn build(config: Config, deps: CognitionDeps<'_>) -> anyhow::Result<Co
         SyncServiceUrl::new()?.to_string(),
     );
     tracing::info!("initialized sync service client");
-
-    let search_service_client = SearchServiceClient::new(
-        config
-            .document_storage_service_auth_key
-            .as_ref()
-            .to_string(),
-        DocumentStorageServiceUrl::new()?.to_string(),
-    );
-    tracing::info!("initialized search service client");
 
     let jwt_args =
         JwtValidationArgs::new_with_secret_manager(config.environment, &secretsmanager_client)
@@ -494,8 +488,6 @@ pub async fn build(config: Config, deps: CognitionDeps<'_>) -> anyhow::Result<Co
     let email_service_client_external = Arc::new(EmailServiceClientExternal::new(
         email_service_client.url().to_owned(),
     ));
-
-    let search_service_client = Arc::new(search_service_client);
 
     let properties_tool_context = agent_tools::build_properties_tool_context(
         properties_service.clone(),

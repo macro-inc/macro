@@ -36,7 +36,6 @@ use notification_outbound::queue::SqsQueue;
 use notification_outbound::repository::DbNotificationRepository;
 use readonly_pool::ReadOnlyPool;
 use rootcause::compat::anyhow1::IntoAnyhow;
-use search_service_client::SearchServiceClient;
 use secretsmanager_client::{SecretManager, SecretsManager};
 use service_urls::{
     AiEditingWorkerUrl, AppServiceUrl, CalendarServiceUrl, ConnectionGatewayUrl,
@@ -66,7 +65,6 @@ use {
 
 env_var! {
     struct ToolContextEnvVars {
-        DocumentStorageServiceAuthKey,
         SyncServiceAuthKey,
         DocumentStorageBucket,
         DocxDocumentUploadBucket,
@@ -155,8 +153,7 @@ pub fn build_cognition_tool_context() -> anyhow::Result<crate::ToolCognitionTool
 /// are treated as AWS Secrets Manager secret names and resolved through the
 /// secrets manager. In `Local`, their values are used directly.
 ///
-/// Required env vars: `SYNC_SERVICE_AUTH_KEY`,
-/// `DOCUMENT_STORAGE_SERVICE_AUTH_KEY`, `DOCUMENT_STORAGE_BUCKET`,
+/// Required env vars: `SYNC_SERVICE_AUTH_KEY`, `DOCUMENT_STORAGE_BUCKET`,
 /// `DOCX_DOCUMENT_UPLOAD_BUCKET`,
 /// `DOCUMENT_STORAGE_SERVICE_CLOUDFRONT_DISTRIBUTION_URL`,
 /// `DOCUMENT_STORAGE_SERVICE_CLOUDFRONT_SIGNER_PUBLIC_KEY_ID`,
@@ -208,6 +205,11 @@ pub fn build_cognition_tool_context() -> anyhow::Result<crate::ToolCognitionTool
 /// `sender_provider` lists an inbox's verified send-as aliases, so the email
 /// tools' `from` can name one; hosts without Gmail access pass
 /// [`email_core::senders::UnavailableEmailSenderProvider`].
+///
+/// `search_client` serves unified and channel-name searches for the search and
+/// skill tools: an mTLS gRPC client in `agent_harness_service`, an in-process
+/// DSS adapter in `document_storage_service`, or an unavailable stub in hosts
+/// without search access.
 #[tracing::instrument(
     skip(
         pool,
@@ -215,7 +217,8 @@ pub fn build_cognition_tool_context() -> anyhow::Result<crate::ToolCognitionTool
         import_jobs,
         recorder,
         connectors,
-        sender_provider
+        sender_provider,
+        search_client
     ),
     err
 )]
@@ -232,6 +235,7 @@ pub async fn build_tool_service_context_from_env(
     recorder: Arc<dyn ai_usage_core::UsageRecorder>,
     connectors: Option<&connectors_outbound::composition::Composed>,
     sender_provider: impl email_core::senders::EmailSenderProvider,
+    search_client: Arc<dyn document_storage_rpc::DynSearch>,
 ) -> anyhow::Result<ToolServiceContext> {
     let env = ToolContextEnvVars::new()?;
     let maybe_env = ToolContextMaybeEnvVars::new();
@@ -305,10 +309,6 @@ pub async fn build_tool_service_context_from_env(
         .as_ref()
         .to_string();
 
-    let search_client = Arc::new(SearchServiceClient::new(
-        env.document_storage_service_auth_key.to_string(),
-        document_storage_service_url.clone(),
-    ));
     let sync_client = Arc::new(SyncServiceClient::new(
         sync_service_auth_key.clone(),
         sync_service_url,

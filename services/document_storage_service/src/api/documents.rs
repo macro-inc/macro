@@ -24,7 +24,6 @@ pub(in crate::api) mod get_full_pdf_modification_data;
 pub(in crate::api) mod get_live_word_blocks;
 pub(in crate::api) mod get_starter_docs;
 pub(in crate::api) mod get_user_documents;
-pub(in crate::api) mod initialize_starter_docs;
 pub(in crate::api) mod initialize_user_documents;
 pub(in crate::api) mod job_processing_result;
 pub(in crate::api) mod list_documents_with_access;

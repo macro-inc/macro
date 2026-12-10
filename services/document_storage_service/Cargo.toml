@@ -97,6 +97,7 @@ doppler-config = { workspace = true }
 dynamodb_client = { workspace = true }
 gmail_client = { workspace = true }
 authentication_service_rpc = { workspace = true }
+document_storage_rpc = { workspace = true }
 embedding = { workspace = true }
 entity_access_outbound = { workspace = true, default-features = true }
 entity_mutation_core = { workspace = true }
@@ -146,6 +147,9 @@ mockall = { workspace = true }
 shared_types = { workspace = true, default-features = true, features = ["axum"] }
 entity_kind = { workspace = true }
 model_notifications = { workspace = true }
+model_user = { workspace = true }
+name_search = { workspace = true }
+search_types = { workspace = true }
 model_owner = { workspace = true }
 email_types = { workspace = true }
 databases_types = { workspace = true }
@@ -387,7 +391,6 @@ task_dedup_outbound = {workspace = true, default-features = false}
 item_filters = { workspace = true, default-features = true }
 macro_db_migrator = { workspace = true }
 search_service_core = { workspace = true, default-features = false, features = ["test-utils"] }
-search_types = { workspace = true }
 tokio = { workspace = true, features = ["test-util"] }
 bebop = { workspace = true }
 sync_service_bebop_schema = { workspace = true }

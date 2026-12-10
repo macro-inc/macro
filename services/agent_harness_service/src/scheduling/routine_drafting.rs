@@ -5,11 +5,11 @@
 use std::{sync::Arc, time::Duration};
 
 use agent_loop::{Message, PredefinedModel};
+use document_storage_rpc::{ChannelNameSearchQuery, DynSearch, UnifiedSearchQuery};
 use document_sub_type::DocumentSubType;
 use futures::StreamExt as _;
 use macro_user_id::user_id::MacroUserIdStr;
 use rootcause::compat::IntoRootcause as _;
-use search_service_client::SearchServiceClient;
 use search_types::channel::ChannelNameSearchRequest;
 use search_types::unified::{
     UnifiedSearchIndex, UnifiedSearchRequest, UnifiedSearchResponseItem,
@@ -45,7 +45,7 @@ const SEARCHED: &[ItemKind] = &[
     ItemKind::Task,
 ];
 /// How many items one search reads for one name.
-const ITEMS_PER_NAME: i64 = 25;
+const ITEMS_PER_NAME: u32 = 25;
 /// How many names are searched at once.
 const NAMES_AT_ONCE: usize = 4;
 /// What a channel name search wraps the matched words in.
@@ -82,16 +82,16 @@ impl DraftModel for RouterDraftModels {
     }
 }
 
-/// The existing name search (`/internal/search` and its channel names), as
-/// the owner, compared with each name exactly here.
+/// Internal DSS search (unified and channel names), as the owner, compared
+/// with each name exactly here.
 pub(super) struct SearchNames {
-    client: SearchServiceClient,
+    client: Arc<dyn DynSearch>,
     /// How long one lookup may take: [`LOOKUP_TIMEOUT`].
     timeout: Duration,
 }
 
 impl SearchNames {
-    pub(super) fn new(client: SearchServiceClient) -> Self {
+    pub(super) fn new(client: Arc<dyn DynSearch>) -> Self {
         Self {
             client,
             timeout: LOOKUP_TIMEOUT,
@@ -99,7 +99,7 @@ impl SearchNames {
     }
 
     /// The items of the kinds `asked` wants whose names hold its words.
-    async fn search(&self, owner: &str, asked: &NameAsked) -> Searched {
+    async fn search(&self, owner: &MacroUserIdStr<'static>, asked: &NameAsked) -> Searched {
         let wants = |kind: ItemKind| asked.kinds.is_empty() || asked.kinds.contains(&kind);
         let query = asked.name.trim();
         let query = query.strip_prefix(['#', '@']).unwrap_or(query).trim();
@@ -120,8 +120,14 @@ impl SearchNames {
             };
             Some(
                 self.client
-                    .search_channel_names(owner, request, None, ITEMS_PER_NAME)
+                    .search_channel_names(ChannelNameSearchQuery {
+                        acting_user: owner.clone(),
+                        request,
+                        cursor: None,
+                        page_size: ITEMS_PER_NAME,
+                    })
                     .await
+                    .map_err(anyhow::Error::from_boxed)
                     .map(|response| {
                         let items = response
                             .results
@@ -156,8 +162,14 @@ impl SearchNames {
             };
             Some(
                 self.client
-                    .search_unified(owner, request, None, ITEMS_PER_NAME)
+                    .search_unified(UnifiedSearchQuery {
+                        acting_user: owner.clone(),
+                        request,
+                        cursor: None,
+                        page_size: ITEMS_PER_NAME,
+                    })
                     .await
+                    .map_err(anyhow::Error::from_boxed)
                     .map(|response| {
                         let items = response
                             .results
@@ -307,7 +319,7 @@ impl NameLookups for SearchNames {
         let searches: Vec<_> = names
             .iter()
             .map(|asked| async move {
-                tokio::time::timeout_at(deadline, self.search(owner.as_ref(), asked))
+                tokio::time::timeout_at(deadline, self.search(owner, asked))
                     .await
                     .unwrap_or_else(|_| Searched::timed_out(asked))
             })

@@ -1962,6 +1962,7 @@ async fn run_server() -> anyhow::Result<()> {
     // This host holds no authentication-service key, so its counted usage is
     // settled by that service's reconciliation sweep rather than requested
     // after each completion.
+    let late_bound_search = crate::rpc::search::LateBoundDssSearch::new();
     let mut macro_agent_tool_context = agent_tools::build_tool_service_context_from_env(
         db.clone(),
         event_broker_tracker.clone(),
@@ -1977,6 +1978,7 @@ async fn run_server() -> anyhow::Result<()> {
             gmail_client::GmailClient::without_watch(),
             email_outbound::GmailTokenProviderImpl::lazy(redis_client.clone(), send_as_auth_client),
         ),
+        Arc::new(late_bound_search.clone()),
     )
     .await
     .context("failed to build Macro agent tool context")?;
@@ -3563,21 +3565,43 @@ async fn run_server() -> anyhow::Result<()> {
         });
     }
 
-    let server_result = api::setup_and_serve(api_context).await;
+    late_bound_search.bind(crate::rpc::search::DssSearch::from_api_context(
+        &api_context,
+    ));
 
-    // Stops and resumes of call recordings answered before the shutdown
-    // finish their media steps on their own tasks.
-    tracing::info!("finishing call recording changes");
-    call_service.finish_recording_changes().await;
+    let rpc_stop = tokio_util::sync::CancellationToken::new();
+    let rpc_drain = crate::rpc::serve(
+        api_context.clone(),
+        &internal_rpc_credentials,
+        rpc_stop.clone(),
+    )
+    .await?;
+    let server_result = api::setup_and_serve(api_context, rpc_stop).await;
 
-    tracing::info!("stopping event consumers");
-    consumer_cancellation_token.cancel();
-    consumer_tracker.close();
-    consumer_tracker.wait().await;
-    tracing::info!("event consumers stopped");
-
-    // Running imports stop at their next checkpoint and hand their runs over.
-    import_jobs.hand_over().await;
+    // `rpc_stop` fired at SIGTERM alongside HTTP and `sync_sessions`, so the
+    // gRPC listener has already been draining in parallel. Finish waiting for
+    // in-flight RPCs concurrently with the post-HTTP drains before flushing
+    // `event_broker_tracker`, keeping total shutdown inside ECS's 40s budget.
+    tokio::join!(
+        rpc_drain,
+        async {
+            // Stops and resumes of call recordings answered before the shutdown
+            // finish their media steps on their own tasks.
+            tracing::info!("finishing call recording changes");
+            call_service.finish_recording_changes().await;
+        },
+        async {
+            tracing::info!("stopping event consumers");
+            consumer_cancellation_token.cancel();
+            consumer_tracker.close();
+            consumer_tracker.wait().await;
+            tracing::info!("event consumers stopped");
+        },
+        async {
+            // Running imports stop at their next checkpoint and hand their runs over.
+            import_jobs.hand_over().await;
+        },
+    );
 
     tracing::info!("waiting for event broker publishes to drain");
     event_broker_tracker.close();
@@ -3595,4 +3619,15 @@ async fn run_server() -> anyhow::Result<()> {
     server_result
 }
 
+/// Matches `INTERNAL_RPC_STOP_TIMEOUT_SECONDS` in
+/// `infra/packages/resources/src/resources/internal_rpc_load_balancer.ts`.
+const ECS_STOP_TIMEOUT: Duration = Duration::from_secs(40);
 const EVENT_BROKER_DRAIN_TIMEOUT: Duration = Duration::from_secs(10);
+
+// Worst-case RPC drain (20s, overlapping HTTP/sync_sessions and post-HTTP
+// drains) plus the final event-broker flush (10s) leaves 10s of headroom
+// inside ECS's 40s stopTimeout.
+const _: () = assert!(
+    crate::rpc::DRAIN_TIMEOUT.as_secs() + EVENT_BROKER_DRAIN_TIMEOUT.as_secs()
+        < ECS_STOP_TIMEOUT.as_secs()
+);

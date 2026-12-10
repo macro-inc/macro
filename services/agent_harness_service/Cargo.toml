@@ -71,6 +71,7 @@ connection_gateway = { workspace = true }
 connection_gateway_client = { workspace = true }
 cursor_api_key = { workspace = true }
 datastore_env_vars = { workspace = true }
+document_storage_rpc = { workspace = true }
 document_storage_service_client = { workspace = true }
 doppler-config = { workspace = true }
 email_service_client = { workspace = true }
@@ -138,7 +139,6 @@ routine_program = { workspace = true }
 properties_types = { workspace = true }
 trigger_context = { workspace = true }
 schemars = { workspace = true }
-search_service_client = { workspace = true }
 secretsmanager_client = { workspace = true }
 semver = { workspace = true }
 serde = { workspace = true }

@@ -40,7 +40,7 @@ Soup: `crates/graphql/graphql_soup`. Content: `crates/documents/collab_surface`,
   `event_broker_tracker` so shutdown drains them.
 - DOCX exports key on part hashes; live exports key on room version and
   `DOCX_EXPORT_REVISION` (bump for new save output). Never reuse id-only
-  archives. `/search` mounts share one `search_lanes`.
+  archives. `/search` & gRPC (`rpc.rs`, :8447) share `search_lanes`.
 - A new REST route registers in `src/api/swagger.rs` (query-only schemas
   too), then `bun run gen-api cloud-storage` in `apps/web`.
 

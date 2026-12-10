@@ -1,6 +1,11 @@
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use chrono::{DateTime, Utc};
+use document_storage_rpc::{
+    ChannelNameSearchQuery, ErrorCode, ErrorResponse, Search, UnifiedSearchQuery,
+};
 use macro_user_id::cowlike::CowLike as _;
 use search_types::SearchHighlight;
 use search_types::channel::{ChannelNameSearchResponse, ChannelNameSearchResponseItem};
@@ -11,24 +16,143 @@ use search_types::project::{
     ProjectMetadata, ProjectSearchResponseItem, ProjectSearchResponseItemWithMetadata,
 };
 use search_types::unified::UnifiedSearchResponse;
-use serde_json::json;
 use uuid::Uuid;
-use wiremock::matchers::{body_partial_json, header, method, path};
-use wiremock::{Mock, MockServer, ResponseTemplate};
 
 use super::*;
 
 const OWNER: &str = "macro|owner@example.com";
-/// The search's internal key and user headers (document storage's).
-const KEY_HEADER: &str = "x-document-storage-service-auth-key";
-const USER_HEADER: &str = "x-document-storage-service-user-id";
 
 fn owner() -> MacroUserIdStr<'static> {
     MacroUserIdStr::parse_from_str(OWNER).unwrap().into_owned()
 }
 
-fn names(server: &MockServer) -> SearchNames {
-    SearchNames::new(SearchServiceClient::new("key".to_owned(), server.uri()))
+struct StubSearch {
+    channels: Mutex<HashMap<String, Result<(ChannelNameSearchResponse, Duration), ErrorResponse>>>,
+    unified: Mutex<HashMap<String, Result<(UnifiedSearchResponse, Duration), ErrorResponse>>>,
+    fail_all_channels: bool,
+    fail_all_unified: bool,
+}
+
+impl StubSearch {
+    fn new() -> Self {
+        Self {
+            channels: Mutex::new(HashMap::new()),
+            unified: Mutex::new(HashMap::new()),
+            fail_all_channels: false,
+            fail_all_unified: false,
+        }
+    }
+
+    fn channels_answer(self, query: &str, results: Vec<ChannelNameSearchResponseItem>) -> Self {
+        self.channels_page(query, results, false)
+    }
+
+    fn channels_page(
+        self,
+        query: &str,
+        results: Vec<ChannelNameSearchResponseItem>,
+        more: bool,
+    ) -> Self {
+        self.channels.lock().unwrap().insert(
+            query.to_owned(),
+            Ok((
+                ChannelNameSearchResponse {
+                    results,
+                    next_cursor: more.then(|| "next".to_owned()),
+                },
+                Duration::ZERO,
+            )),
+        );
+        self
+    }
+
+    fn fail_channels(mut self) -> Self {
+        self.fail_all_channels = true;
+        self
+    }
+
+    fn fail_unified(mut self) -> Self {
+        self.fail_all_unified = true;
+        self
+    }
+
+    fn index_answers(self, query: &str, results: Vec<UnifiedSearchResponseItem>) -> Self {
+        self.index_page(query, results, false, Duration::ZERO)
+    }
+
+    fn index_page(
+        self,
+        query: &str,
+        results: Vec<UnifiedSearchResponseItem>,
+        more: bool,
+        delay: Duration,
+    ) -> Self {
+        self.unified.lock().unwrap().insert(
+            query.to_owned(),
+            Ok((
+                UnifiedSearchResponse {
+                    results,
+                    next_cursor: more.then(|| "next".to_owned()),
+                    query_filters: None,
+                },
+                delay,
+            )),
+        );
+        self
+    }
+}
+
+impl Search for StubSearch {
+    type Error = ErrorResponse;
+
+    async fn search_unified(
+        &self,
+        query: UnifiedSearchQuery,
+    ) -> Result<UnifiedSearchResponse, Self::Error> {
+        assert_eq!(query.acting_user.as_ref(), OWNER);
+        assert!(matches!(query.request.match_type, MatchType::Exact));
+        assert!(matches!(query.request.search_on, SearchOn::Name));
+        if self.fail_all_unified {
+            return Err(ErrorResponse::new(ErrorCode::Internal, "boom"));
+        }
+        let entry = self
+            .unified
+            .lock()
+            .unwrap()
+            .remove(&query.request.query)
+            .unwrap_or_else(|| panic!("unexpected unified query: {:?}", query.request.query));
+        let (response, delay) = entry?;
+        if !delay.is_zero() {
+            tokio::time::sleep(delay).await;
+        }
+        Ok(response)
+    }
+
+    async fn search_channel_names(
+        &self,
+        query: ChannelNameSearchQuery,
+    ) -> Result<ChannelNameSearchResponse, Self::Error> {
+        assert_eq!(query.acting_user.as_ref(), OWNER);
+        assert!(matches!(query.request.match_type, MatchType::Exact));
+        if self.fail_all_channels {
+            return Err(ErrorResponse::new(ErrorCode::Internal, "boom"));
+        }
+        let entry = self
+            .channels
+            .lock()
+            .unwrap()
+            .remove(&query.request.query)
+            .unwrap_or_else(|| panic!("unexpected channel query: {:?}", query.request.query));
+        let (response, delay) = entry?;
+        if !delay.is_zero() {
+            tokio::time::sleep(delay).await;
+        }
+        Ok(response)
+    }
+}
+
+fn names(stub: StubSearch) -> SearchNames {
+    SearchNames::new(Arc::new(stub))
 }
 
 fn asked(name: &str, kinds: &[ItemKind]) -> NameAsked {
@@ -110,74 +234,6 @@ fn folder(n: u128, name: &str) -> UnifiedSearchResponseItem {
     })
 }
 
-async fn channels_answer(
-    server: &MockServer,
-    query: &str,
-    results: Vec<ChannelNameSearchResponseItem>,
-) {
-    channels_page(server, query, results, false).await;
-}
-
-/// A page of channel hits; `more` when the search has another.
-async fn channels_page(
-    server: &MockServer,
-    query: &str,
-    results: Vec<ChannelNameSearchResponseItem>,
-    more: bool,
-) {
-    Mock::given(method("POST"))
-        .and(path("/internal/search/channel/name"))
-        .and(header(KEY_HEADER, "key"))
-        .and(header(USER_HEADER, OWNER))
-        .and(body_partial_json(
-            json!({ "query": query, "match_type": "exact" }),
-        ))
-        .respond_with(
-            ResponseTemplate::new(200).set_body_json(ChannelNameSearchResponse {
-                results,
-                next_cursor: more.then(|| "next".to_owned()),
-            }),
-        )
-        .expect(1)
-        .mount(server)
-        .await;
-}
-
-async fn index_answers(server: &MockServer, query: &str, results: Vec<UnifiedSearchResponseItem>) {
-    index_page(server, query, results, false, Duration::ZERO).await;
-}
-
-/// A page of indexed hits after `delay`; `more` when the search has another.
-async fn index_page(
-    server: &MockServer,
-    query: &str,
-    results: Vec<UnifiedSearchResponseItem>,
-    more: bool,
-    delay: Duration,
-) {
-    Mock::given(method("POST"))
-        .and(path("/internal/search"))
-        .and(header(KEY_HEADER, "key"))
-        .and(header(USER_HEADER, OWNER))
-        .and(body_partial_json(json!({
-            "query": query,
-            "match_type": "exact",
-            "search_on": "name",
-        })))
-        .respond_with(
-            ResponseTemplate::new(200)
-                .set_body_json(UnifiedSearchResponse {
-                    results,
-                    next_cursor: more.then(|| "next".to_owned()),
-                    query_filters: None,
-                })
-                .set_delay(delay),
-        )
-        .expect(1)
-        .mount(server)
-        .await;
-}
-
 fn item(kind: ItemKind, n: u128, name: &str, exact: bool) -> NameMatch {
     NameMatch {
         name: name.to_owned(),
@@ -190,37 +246,33 @@ fn item(kind: ItemKind, n: u128, name: &str, exact: bool) -> NameMatch {
 
 #[tokio::test]
 async fn names_are_searched_as_the_owner_and_compared_exactly() {
-    let server = MockServer::start().await;
-    channels_answer(
-        &server,
-        "design",
-        vec![
-            channel(1, "<macro_em>design</macro_em>-feedback"),
-            channel(2, "<macro_em>Design</macro_em>"),
-        ],
-    )
-    .await;
-    index_answers(
-        &server,
-        "Weekly metrics",
-        vec![
-            document(3, "Weekly metrics Q3", None, false),
-            document(4, "weekly  metrics", Some(DocumentSubType::Task), false),
-            // Gone, or an initiative's description: not items to pick.
-            document(5, "Weekly metrics", None, true),
-            document(
-                6,
-                "Weekly metrics",
-                Some(DocumentSubType::InitiativeDescription),
-                false,
-            ),
-        ],
-    )
-    .await;
-    channels_answer(&server, "Launch", Vec::new()).await;
-    index_answers(&server, "Launch", vec![folder(7, "Launch")]).await;
+    let stub = StubSearch::new()
+        .channels_answer(
+            "design",
+            vec![
+                channel(1, "<macro_em>design</macro_em>-feedback"),
+                channel(2, "<macro_em>Design</macro_em>"),
+            ],
+        )
+        .index_answers(
+            "Weekly metrics",
+            vec![
+                document(3, "Weekly metrics Q3", None, false),
+                document(4, "weekly  metrics", Some(DocumentSubType::Task), false),
+                // Gone, or an initiative's description: not items to pick.
+                document(5, "Weekly metrics", None, true),
+                document(
+                    6,
+                    "Weekly metrics",
+                    Some(DocumentSubType::InitiativeDescription),
+                    false,
+                ),
+            ],
+        )
+        .channels_answer("Launch", Vec::new())
+        .index_answers("Launch", vec![folder(7, "Launch")]);
 
-    let answers = names(&server)
+    let answers = names(stub)
         .look_up(
             &owner(),
             &[
@@ -265,15 +317,11 @@ async fn names_are_searched_as_the_owner_and_compared_exactly() {
 
 #[tokio::test]
 async fn a_kind_whose_search_fails_is_unavailable() {
-    let server = MockServer::start().await;
-    Mock::given(method("POST"))
-        .and(path("/internal/search/channel/name"))
-        .respond_with(ResponseTemplate::new(500))
-        .mount(&server)
-        .await;
-    index_answers(&server, "Launch", vec![folder(7, "Launch")]).await;
+    let stub = StubSearch::new()
+        .fail_channels()
+        .index_answers("Launch", vec![folder(7, "Launch")]);
 
-    let answers = names(&server)
+    let answers = names(stub)
         .look_up(
             &owner(),
             &[asked("Launch", &[ItemKind::Channel, ItemKind::Project])],
@@ -296,13 +344,9 @@ async fn a_kind_whose_search_fails_is_unavailable() {
 
 #[tokio::test]
 async fn a_lookup_whose_every_search_fails_is_an_error() {
-    let server = MockServer::start().await;
-    Mock::given(method("POST"))
-        .respond_with(ResponseTemplate::new(500))
-        .mount(&server)
-        .await;
+    let stub = StubSearch::new().fail_channels().fail_unified();
 
-    let looked_up = names(&server)
+    let looked_up = names(stub)
         .look_up(&owner(), &[asked("Finance", &[])])
         .await;
 
@@ -311,10 +355,7 @@ async fn a_lookup_whose_every_search_fails_is_an_error() {
 
 #[test]
 fn it_looks_up_channels_folders_documents_and_tasks() {
-    let names = SearchNames::new(SearchServiceClient::new(
-        "key".to_owned(),
-        "http://search.invalid".to_owned(),
-    ));
+    let names = names(StubSearch::new());
 
     assert_eq!(
         names.kinds(),
@@ -329,28 +370,24 @@ fn it_looks_up_channels_folders_documents_and_tasks() {
 
 #[tokio::test]
 async fn a_name_with_more_hits_than_a_page_is_unavailable_unless_two_have_it() {
-    let server = MockServer::start().await;
     // Newest first: an older "Standup" folder may be past the page.
-    index_page(
-        &server,
-        "Standup",
-        vec![document(1, "Standup notes 11/12", None, false)],
-        true,
-        Duration::ZERO,
-    )
-    .await;
-    channels_page(
-        &server,
-        "ops",
-        vec![
-            channel(2, "<macro_em>ops</macro_em>"),
-            channel(3, "<macro_em>Ops</macro_em>"),
-        ],
-        true,
-    )
-    .await;
+    let stub = StubSearch::new()
+        .index_page(
+            "Standup",
+            vec![document(1, "Standup notes 11/12", None, false)],
+            true,
+            Duration::ZERO,
+        )
+        .channels_page(
+            "ops",
+            vec![
+                channel(2, "<macro_em>ops</macro_em>"),
+                channel(3, "<macro_em>Ops</macro_em>"),
+            ],
+            true,
+        );
 
-    let answers = names(&server)
+    let answers = names(stub)
         .look_up(
             &owner(),
             &[
@@ -387,19 +424,12 @@ async fn a_name_with_more_hits_than_a_page_is_unavailable_unless_two_have_it() {
 
 #[tokio::test]
 async fn a_name_out_of_time_is_unavailable_and_the_others_are_kept() {
-    let server = MockServer::start().await;
-    index_answers(&server, "Launch", vec![folder(7, "Launch")]).await;
-    index_page(
-        &server,
-        "Roadmap",
-        Vec::new(),
-        false,
-        Duration::from_secs(5),
-    )
-    .await;
+    let stub = StubSearch::new()
+        .index_answers("Launch", vec![folder(7, "Launch")])
+        .index_page("Roadmap", Vec::new(), false, Duration::from_secs(5));
     let names = SearchNames {
         timeout: Duration::from_millis(500),
-        ..names(&server)
+        ..names(stub)
     };
 
     let answers = names

@@ -57,7 +57,7 @@ comms_db_client = { workspace = true }
 connection_gateway_client = { workspace = true }
 cookie = { workspace = true }
 decode_jwt = { workspace = true }
-document_storage_service_client = { workspace = true }
+document_storage_rpc = { workspace = true }
 sfs_types = { workspace = true }
 static_file_service_client = { workspace = true }
 agent_credentials = { workspace = true, features = ["postgres"] }

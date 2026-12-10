@@ -713,9 +713,9 @@ pub(crate) type DssChatMutationService = ai_chat_core::service::ChatServiceImpl<
     DssEventBroker,
 >;
 
-/// State of `DELETE /internal/owned/{entity_type}/{entity_id}`.
+/// State of `Cleanup/PurgeOwnedEntity`.
 pub(crate) type DssOwnedPurgeState =
-    super::internal::OwnedPurgeState<DssDocumentPurger, DssChatMutationService, ProjectService>;
+    crate::rpc::OwnedPurgeState<DssDocumentPurger, DssChatMutationService, ProjectService>;
 
 /// Concrete unified entity mutation service wired into GraphQL.
 pub(crate) type DssEntityMutationService =

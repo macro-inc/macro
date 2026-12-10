@@ -1,7 +1,7 @@
 use crate::tool_context::{ToolEmailService, ToolPropertiesService, ToolServiceContext};
 use ai_usage_core::AiFeature;
 use axum::extract::FromRef;
-use search_service_client::SearchServiceClient;
+use document_storage_rpc::DynSearch;
 use std::sync::Arc;
 use uuid::Uuid;
 
@@ -13,7 +13,7 @@ use uuid::Uuid;
 #[derive(Clone)]
 pub struct SearchToolContext {
     /// Client used to perform the unified search.
-    pub search_client: Arc<SearchServiceClient>,
+    pub search_client: Arc<dyn DynSearch>,
     /// Email service used to resolve an `inbox` selector to a link id when a
     /// search is scoped to a single inbox.
     pub email_service: Arc<ToolEmailService>,

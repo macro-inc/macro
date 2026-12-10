@@ -3,7 +3,8 @@
 use std::{sync::Arc, time::Duration};
 
 use contacts_core::ports::ContactListIngress;
-use document_storage_service_client::DocumentStorageServiceClient;
+use document_storage_rpc::Cleanup as _;
+use document_storage_rpc::client::DocumentStorageRpcClient;
 use macro_authorization_inbound::INTERNAL_API_KEY_HEADER;
 use macro_user_id::user_id::MacroUserIdStr;
 use onboarding_core::ports::OnboardingRepo;
@@ -25,7 +26,7 @@ pub struct UserDeletionAdapter<
     C: ContactListIngress,
 > {
     db: PgPool,
-    documents: Arc<DocumentStorageServiceClient>,
+    documents: Arc<DocumentStorageRpcClient>,
     teams: Arc<T>,
     onboarding: O,
     contacts: Arc<C>,
@@ -52,7 +53,7 @@ impl<T: TeamService<stripe_sdk_types::StripeSdk>, O: OnboardingRepo, C: ContactL
     )]
     pub fn new(
         db: PgPool,
-        documents: Arc<DocumentStorageServiceClient>,
+        documents: Arc<DocumentStorageRpcClient>,
         teams: Arc<T>,
         onboarding: O,
         contacts: Arc<C>,
@@ -143,9 +144,9 @@ impl<T: TeamService<stripe_sdk_types::StripeSdk>, O: OnboardingRepo, C: ContactL
     #[tracing::instrument(skip(self, user), fields(user = %user), err)]
     async fn delete_items(&self, user: &MacroUserIdStr<'static>) -> Result<(), Report> {
         self.documents
-            .delete_all_user_items(user.as_ref())
+            .delete_user_items(user)
             .await
-            .into_rootcause()
+            .map_err(|error| Report::new(error).into_dynamic())
             .context("failed to delete user items")?;
         Ok(())
     }

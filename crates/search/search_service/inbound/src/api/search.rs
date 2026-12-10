@@ -7,7 +7,7 @@ pub(in crate::api) mod agent_session;
 pub(in crate::api) mod calendar_event;
 pub(in crate::api) mod call_record;
 pub(in crate::api::search) mod caller;
-pub(in crate::api) mod channel;
+pub mod channel;
 pub(in crate::api) mod chat;
 pub(in crate::api) mod crm_company;
 pub(in crate::api) mod document;

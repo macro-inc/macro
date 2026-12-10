@@ -420,6 +420,8 @@ impl Stack {
             attempt += 1;
             let reserved = free_port().await?;
             let port = reserved.port();
+            let reserved_rpc = free_port().await?;
+            let rpc_port = reserved_rpc.port();
             let mut env = document_storage_environment::document_storage_env(
                 &document_storage_environment::DocumentStorage {
                     port,
@@ -427,6 +429,10 @@ impl Stack {
                     search_url: self.search_cluster_url(),
                     email_env: &self.worker_env,
                 },
+            );
+            env.insert(
+                "OVERRIDE_DOCUMENT_STORAGE_SERVICE_RPC_URL".to_owned(),
+                format!("https://127.0.0.1:{rpc_port}"),
             );
             // It calls the authentication service as itself, not as the
             // email services whose environment it starts from.
@@ -439,8 +445,9 @@ impl Stack {
             }
             env.extend(options.env.iter().cloned());
 
-            // Held until now, so no listener of the harness took it.
+            // Held until now, so no listener of the harness took them.
             reserved.release();
+            reserved_rpc.release();
             let mut service = ServiceProcess::spawn(DOCUMENT_STORAGE, &env, &self.log_dir)?;
             let url = format!("http://127.0.0.1:{port}");
             match wait_for_health(&self.http, &url, &mut service).await {

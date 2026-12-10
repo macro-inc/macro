@@ -1,26 +1,15 @@
-mod purge_owned_entity;
-
-pub(crate) use purge_owned_entity::OwnedPurgeState;
-
 use super::{
     context::ApiContext,
-    documents::{export_document, get_document_version},
-    history::upsert_history,
-};
-use super::{documents::get_document_access_level, user::delete_user_items};
-use super::{documents::save_document, history::delete_history};
-use super::{
     documents::{
-        get_document, get_document_key, get_document_permissions, get_document_text,
-        get_full_pdf_modification_data, get_live_word_blocks, initialize_starter_docs,
-        list_documents_with_access, location,
+        export_document, get_document, get_document_access_level, get_document_key,
+        get_document_permissions, get_document_text, get_document_version,
+        get_full_pdf_modification_data, get_live_word_blocks, list_documents_with_access, location,
+        save_document,
     },
+    history::{delete_history, upsert_history},
     user::populate_items,
 };
-use crate::api::context::{
-    AuthorizationService, DocumentService, DssChatMutationService, DssDocumentPurger,
-    EntityAccessService, ProjectService,
-};
+use crate::api::context::{AuthorizationService, DocumentService, EntityAccessService};
 use crate::api::items::get_item_ids;
 use crate::api::threads::get_thread_access_level;
 use crate::api::{documents::get_documents_metadata, items::validate_item_ids};
@@ -43,15 +32,9 @@ pub fn router(state: ApiContext) -> Router<ApiContext> {
         axum::middleware::from_fn_with_state(state.clone(), ensure_document_exists::handler);
 
     Router::new()
-        .nest("/passwords", passwords_inbound::router::internal_router(state.passwords_state.clone()))
         .nest(
             "/crm",
             crm_inbound::axum_router::crm_internal_router(state.crm_state.clone()),
-        )
-        // User routes
-        .route(
-            "/users/{user_id}",
-            delete(delete_user_items::delete_user_items_handler),
         )
         // Document routes
         .route(
@@ -145,10 +128,6 @@ pub fn router(state: ApiContext) -> Router<ApiContext> {
             ),
         )
         .route(
-            "/documents/initialize_starter_docs",
-            post(initialize_starter_docs::handler),
-        )
-        .route(
             "/documents/list_with_access",
             get(list_documents_with_access::list_documents_with_access_handler),
         )
@@ -229,16 +208,6 @@ pub fn router(state: ApiContext) -> Router<ApiContext> {
         )
         .route("/item_ids", get(get_item_ids::get_item_ids_handler))
         .route("/validate_item_ids", post(validate_item_ids::handler))
-        .route(
-            purge_owned_entity::ROUTE,
-            delete(
-                purge_owned_entity::handler::<
-                    DssDocumentPurger,
-                    DssChatMutationService,
-                    ProjectService,
-                >,
-            ),
-        )
         .route("/health", get(health_handler))
 }
 

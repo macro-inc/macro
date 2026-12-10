@@ -463,7 +463,7 @@ search (`match_channel_names.sql`, one member probe per channel and address
 word, under a 5 s statement timeout only then), which Search, the SDK's
 `channels.search` and the agent's NameSearch use, with the query's phrase
 quotes left out (`simple_channel::search_names`), so a quoted phrase matches
-as its words; Search and the agent's NameSearch (`/search/channel/name`) drop
+as its words; Search and the agent's NameSearch (`SearchChannelNames` over internal gRPC) drop
 an `OR` between words, as no channel name needs it; `in:#` names match whole
 channel names only (`member_address: None`). The client
 applies the same rule to its local rows with `memberAddressMatch`

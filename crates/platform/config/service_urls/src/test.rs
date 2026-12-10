@@ -51,6 +51,20 @@ fn document_storage_service_url_parses() {
 }
 
 #[test]
+fn document_storage_service_rpc_url_parses() {
+    assert_parses_for_all_environments(DocumentStorageServiceRpcUrl::default_for_environment);
+    assert_eq!(
+        DocumentStorageServiceRpcUrl::local().override_env_var_name(),
+        "OVERRIDE_DOCUMENT_STORAGE_SERVICE_RPC_URL",
+    );
+}
+
+#[test]
+fn document_storage_service_rpc_identity_parses() {
+    assert_parses_for_all_environments(DocumentStorageServiceRpcIdentity::default_for_environment);
+}
+
+#[test]
 fn convert_service_url_parses() {
     assert_parses_for_all_environments(ConvertServiceUrl::default_for_environment);
 }

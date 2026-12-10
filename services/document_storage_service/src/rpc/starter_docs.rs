@@ -1,18 +1,11 @@
-use crate::api::context::{ApiContext, AuthorizationService};
-use axum::{
-    extract::State,
-    response::{IntoResponse, Json, Response},
-};
+//! Starter document seeding invoked by `Cleanup/InitializeStarterDocs`.
+
 use entity_kind::EntityType;
+use macro_user_id::cowlike::CowLike;
 use macro_user_id::user_id::MacroUserIdStr;
 use model_owner::CreationPrincipal;
 use properties_types::api::{AddPropertyOptionRequest, AddStringOptionRequest, SetPropertyValue};
 use properties_types::service::property_option::PropertyOptionValue;
-use reqwest::StatusCode;
-use shared_types::document_storage_service_internal::{
-    InitializeStarterDocsResponse, StarterDocHowToGuide,
-};
-use shared_types::response::GenericResponse;
 use {channels_core::models::CreateEntityMentionOptions, channels_core::ports::ChannelService};
 use {
     documents_core::create::MarkdownSubtype, documents_core::create::NewDocumentMetadata,
@@ -24,98 +17,68 @@ use {
     entity_access_core::ports::EntityAccessService,
 };
 use {favorites_core::ports::FavoriteView, favorites_core::ports::FavoritesService};
-use {
-    macro_authorization_inbound::MacroAuthorizationExtractor,
-    macro_authorization_inbound::UserOrInternal,
-};
 use {properties_core::PropertiesService as _, properties_core::model::TagScope};
 use {
     system_properties_core::model::PriorityOption, system_properties_core::model::StatusOption,
     system_properties_core::model::SystemPropertyKey,
 };
 
+use crate::api::context::ApiContext;
+
 /// Also the name `get_starter_docs` resolves the guide by, so the two stay in
 /// sync from one definition.
-pub(in crate::api) const HOW_TO_GUIDE_NAME: &str = "Macro how to guide";
-const HOW_TO_GUIDE_TEMPLATE: &str = include_str!("./template/macro_how_to_guide.md");
+pub(crate) const HOW_TO_GUIDE_NAME: &str = "Macro how to guide";
+const HOW_TO_GUIDE_TEMPLATE: &str = include_str!("../api/documents/template/macro_how_to_guide.md");
 
-/// A starter task the templates can mention. Mention tags embed the target's
-/// document id and name, which don't exist at authoring time, so templates
-/// carry the placeholder strings instead: `id_placeholder` inside
-/// `documentId` fields and `name_placeholder` inside `documentName` fields
-/// of `<m-document-mention>`/`<m-document-card>` tags. Each user gets
-/// deterministic ids substituted at creation time.
 struct StarterTask {
     name: &'static str,
     template: &'static str,
     id_placeholder: &'static str,
     name_placeholder: &'static str,
-    /// Initial priority, so the reading order (High → Low) shows
-    /// in the default priority-sorted task list.
     priority: PriorityOption,
 }
 
 const STARTER_TASKS: [StarterTask; 3] = [
     StarterTask {
         name: "Intro to tasks",
-        template: include_str!("./template/learn_about_tasks.md"),
+        template: include_str!("../api/documents/template/learn_about_tasks.md"),
         id_placeholder: "LEARN_ABOUT_TASKS_ID",
         name_placeholder: "LEARN_ABOUT_TASKS_NAME",
         priority: PriorityOption::High,
     },
     StarterTask {
         name: "Advanced task features",
-        template: include_str!("./template/advanced_task_features.md"),
+        template: include_str!("../api/documents/template/advanced_task_features.md"),
         id_placeholder: "ADVANCED_TASK_FEATURES_ID",
         name_placeholder: "ADVANCED_TASK_FEATURES_NAME",
         priority: PriorityOption::Medium,
     },
     StarterTask {
         name: "How we use tasks at Macro",
-        template: include_str!("./template/how_we_use_tasks.md"),
+        template: include_str!("../api/documents/template/how_we_use_tasks.md"),
         id_placeholder: "HOW_WE_USE_TASKS_ID",
         name_placeholder: "HOW_WE_USE_TASKS_NAME",
         priority: PriorityOption::Low,
     },
 ];
 
-/// Gateway push sent after each attempt publishes its available starter content,
-/// including the guide favorite when available. Signup seeding is fire-and-forget,
-/// so a fresh account's app is often already open with empty Soup and favorites
-/// lists cached; the
-/// web client invalidates those lists and provisioned properties on this
-/// message.
 const STARTER_DOCS_INITIALIZED_MESSAGE_TYPE: &str = "starter_docs_initialized";
-
-/// Label of the personal tag applied to every starter doc.
 const DOCS_TAG_LABEL: &str = "docs";
-/// Blue from the fixed tag palette (`tagColors.ts` / the properties toolset
-/// `TagColor`) — options with colors outside the palette won't render in the
-/// tag picker.
 const DOCS_TAG_COLOR: &str = "#0091FF";
 
-/// Fixed namespace for deriving deterministic per-user starter-document ids.
 const STARTER_DOC_ID_NAMESPACE: uuid::Uuid =
     uuid::Uuid::from_u128(0x3d1c_5f86_9e4b_45d2_a7c8_6b0e_2f9a_1d47);
 
 /// Deterministic id for one of a user's starter documents (UUIDv5 over the
-/// user id and document name). Every retry — including a concurrent
-/// duplicate webhook delivery — computes the same id, so the primary key
-/// dedupes creation instead of a rerun seeding a document twice.
-pub(in crate::api) fn starter_doc_id(
-    user_id: &MacroUserIdStr<'_>,
-    document_name: &str,
-) -> uuid::Uuid {
+/// user id and document name). Every retry computes the same id, so the
+/// primary key dedupes creation instead of seeding duplicates.
+pub(crate) fn starter_doc_id(user_id: &MacroUserIdStr<'_>, document_name: &str) -> uuid::Uuid {
     uuid::Uuid::new_v5(
         &STARTER_DOC_ID_NAMESPACE,
         format!("{}:{document_name}", user_id.as_ref()).as_bytes(),
     )
 }
 
-/// Find-or-create the user's personal "docs" tag, returning its
-/// `(property_definition_id, option_id)`. Provisions the personal tag set on
-/// first use. Tags are matched by label, so a pre-existing "docs" tag (or a
-/// rerun that got this far before failing) is reused, never duplicated.
 async fn resolve_docs_tag(
     state: &ApiContext,
     user_id: &MacroUserIdStr<'_>,
@@ -157,44 +120,40 @@ async fn resolve_docs_tag(
         .map(|option| (definition_id, option.id))
 }
 
-fn internal_error(message: &str) -> Response {
-    GenericResponse::builder()
-        .message(message)
-        .is_error(true)
-        .send(StatusCode::INTERNAL_SERVER_ERROR)
-}
+#[derive(Debug, thiserror::Error)]
+#[error("starter document initialization incomplete")]
+pub(crate) struct IncompleteStarterDocs;
 
-/// Creates the user's starter content — the "Macro how to guide" markdown
-/// document plus the starter tasks it links to — records the mention
-/// backlinks between them, and pins the guide to the user's sidebar
-/// favorites. Called by the authentication service when a new user signs up.
-/// Safe to retry: deterministic per-user ids dedupe concurrent duplicate
-/// deliveries, and a create conflict means that document was already seeded.
-#[tracing::instrument(skip(state, user_context), fields(user_id=?user_context.authorization.user.macro_user_id))]
-pub async fn handler(
-    State(state): State<ApiContext>,
-    user_context: MacroAuthorizationExtractor<AuthorizationService, UserOrInternal>,
-) -> Result<Response, Response> {
+/// Initialize starter docs for `user_id`, loading their `organization_id` from
+/// MacroDB so bot/favorite access receipts preserve exact organization parity.
+#[tracing::instrument(skip_all)]
+pub(crate) async fn initialize_for_user(
+    state: &ApiContext,
+    user_id: &MacroUserIdStr<'_>,
+) -> Result<uuid::Uuid, IncompleteStarterDocs> {
     tracing::info!("initialize starter docs");
 
-    let user_id = &user_context.authorization.user.macro_user_id;
+    let organization_id = macro_db_client::user::get::get_user_organization::get_user_organization(
+        &state.db,
+        user_id.as_ref(),
+    )
+    .await
+    .inspect_err(|error| tracing::error!(?error, "failed to load starter docs user organization"))
+    .map_err(|_| IncompleteStarterDocs)?
+    .map(i64::from);
+
     let system_for_user = &CreationPrincipal::BotForUser {
         bot: bot_id::MACRO_SYSTEM_BOT_ID,
-        user: user_id.clone(),
+        user: user_id.clone().into_owned(),
     };
 
-    // Resolve every starter document's deterministic id up front so the
-    // templates can cross-link before any document has been created.
     let task_ids: Vec<String> = STARTER_TASKS
         .iter()
         .map(|task| starter_doc_id(user_id, task.name).to_string())
         .collect();
     let guide_id = starter_doc_id(user_id, HOW_TO_GUIDE_NAME).to_string();
 
-    // The guide needs real tag IDs; independent tasks can still be created
-    // if resolution fails. Report incomplete seeding only after publishing
-    // the content that was successfully created, so the caller can retry.
-    let docs_tag = resolve_docs_tag(&state, user_id).await;
+    let docs_tag = resolve_docs_tag(state, user_id).await;
     let mut incomplete = docs_tag.is_none();
     let fill = |template: &str| {
         let mut filled = template.to_string();
@@ -213,15 +172,7 @@ pub async fn handler(
         filled
     };
 
-    let organization_id = user_context
-        .authorization
-        .user
-        .user_context
-        .organization_id
-        .map(i64::from);
-    // Await each tag attempt before the next create, but do not let a tag
-    // failure prevent the remaining documents from becoming available.
-    let state_ref = &state;
+    let state_ref = state;
     let tag_document = |id: uuid::Uuid| async move {
         let state = state_ref;
         let document_id = id.to_string();
@@ -235,7 +186,7 @@ pub async fn handler(
             .generate_bot_entity_access_receipt::<EditAccessLevel>(
                 bot_id::MACRO_SYSTEM_BOT_ID,
                 BotAccessScope::User {
-                    user_id: user_id.clone(),
+                    user_id: user_id.clone().into_owned(),
                     user_org_id: organization_id,
                 },
                 &document_id,
@@ -267,8 +218,6 @@ pub async fn handler(
                     markdown: fill(task.template),
                     subtype: MarkdownSubtype::Task {
                         pinned_property_definition_ids: None,
-                        // Providing properties replaces the task defaults, so include
-                        // the normal assignee and status alongside the initial priority.
                         property_values: Some(vec![
                             PropertyInput {
                                 property_id: SystemPropertyKey::ASSIGNEES_UUID.to_string(),
@@ -334,14 +283,6 @@ pub async fn handler(
         .map(|id| id.to_string())
         .collect();
 
-    // Record mention backlinks (the References panel) for the starter set.
-    // The mention graph is derived from the templates themselves: a source
-    // template containing a task's id placeholder mentions that task. Only
-    // sources created by this call are recorded: `create_entity_mention`
-    // does not dedupe, and the call that created a document is the only one
-    // that records its backlinks. Best-effort — the mentions live in the
-    // document text regardless; a failed row only means a missing
-    // References entry.
     let mut mention_pairs: Vec<(String, String)> = Vec::new();
     for (target, target_id) in STARTER_TASKS.iter().zip(&task_ids) {
         if HOW_TO_GUIDE_TEMPLATE.contains(target.id_placeholder) && created_now.contains(&guide_id)
@@ -365,7 +306,7 @@ pub async fn handler(
                 source_entity_id: source_id.clone(),
                 entity_type: "document".to_string(),
                 entity_id: target_id.to_string(),
-                user_id: Some(user_context.authorization.user.user_context.user_id.clone()),
+                user_id: Some(user_id.as_ref().to_string()),
             })
             .await
             .inspect_err(|e| {
@@ -378,9 +319,6 @@ pub async fn handler(
             });
     }
 
-    // Runs on every call, not just document creation: `add_favorite` is an
-    // upsert, and re-favoriting reconciles a prior attempt that created the
-    // guide but failed before the favorite was written.
     if guide_available {
         let favorite_result = async {
             let how_to_guide_receipt = state
@@ -394,7 +332,7 @@ pub async fn handler(
                 .await
                 .map_err(|e| {
                     tracing::error!(error=?e, "failed to authorize how to guide document favorite");
-                    internal_error("failed to favorite how to guide document")
+                    IncompleteStarterDocs
                 })?;
 
             state
@@ -403,9 +341,9 @@ pub async fn handler(
                 .await
                 .map_err(|e| {
                     tracing::error!(error=?e, "failed to favorite how to guide document");
-                    internal_error("failed to favorite how to guide document")
+                    IncompleteStarterDocs
                 })?;
-            Ok::<(), Response>(())
+            Ok::<(), IncompleteStarterDocs>(())
         }
         .await;
         if favorite_result.is_err() {
@@ -413,13 +351,10 @@ pub async fn handler(
         }
     }
 
-    // Best-effort: a missed push just means the sidebar catches up on the
-    // next favorites refetch instead of live.
     let _ = state
         .conn_gateway_client
         .send_message(
-            EntityType::User
-                .with_entity_str(user_context.authorization.user.macro_user_id.as_ref()),
+            EntityType::User.with_entity_str(user_id.as_ref()),
             STARTER_DOCS_INITIALIZED_MESSAGE_TYPE.to_string(),
             serde_json::json!({}),
         )
@@ -429,19 +364,8 @@ pub async fn handler(
         });
 
     if incomplete {
-        return Err(internal_error(
-            "starter document initialization incomplete; retry required",
-        ));
+        return Err(IncompleteStarterDocs);
     }
 
-    Ok((
-        StatusCode::OK,
-        Json(InitializeStarterDocsResponse {
-            how_to_guide: Some(StarterDocHowToGuide {
-                document_id: guide_id,
-                document_name: HOW_TO_GUIDE_NAME.to_string(),
-            }),
-        }),
-    )
-        .into_response())
+    Ok(guide_uuid)
 }

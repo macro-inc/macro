@@ -833,17 +833,15 @@ pub type ToolSkillService = skills_core::service::SkillServiceImpl<
 /// Type alias for the skill AI tool context.
 pub type ToolSkillToolContext = SkillToolContext<ToolSkillService>;
 
-/// Build the skill AI tool context from a search service client (skill
-/// search), soup service (listing), and document services (reading).
+/// Build the skill AI tool context from a search client (skill search), soup
+/// service (listing), and document services (reading).
 pub fn build_skill_tool_context(
-    search_service_client: Arc<search_service_client::SearchServiceClient>,
+    search_client: Arc<dyn document_storage_rpc::DynSearch>,
     soup_service: Arc<ToolSoupService>,
     documents: &ToolDocumentToolContext,
 ) -> ToolSkillToolContext {
     SkillToolContext::new(skills_core::service::SkillServiceImpl::new(
-        skills_outbound::search_service_searcher::SearchServiceSkillSearcher::new(
-            search_service_client,
-        ),
+        skills_outbound::search_service_searcher::SearchServiceSkillSearcher::new(search_client),
         skills_outbound::soup_skill_lister::SoupSkillLister::new(soup_service),
         skills_outbound::document_skill_reader::DocumentSkillReader::new(
             documents.service.clone(),
@@ -2437,7 +2435,7 @@ pub struct ToolServiceContext {
     pub memory_tool_context: crate::memory::ToolMemoryContext,
     /// Read-only discovery of connectors the caller has not yet authorized.
     pub connector_tool_context: ToolConnectorToolContext,
-    pub search_service_client: Arc<search_service_client::SearchServiceClient>,
+    pub search_service_client: Arc<dyn document_storage_rpc::DynSearch>,
     pub email_service_client: Arc<email_service_client::EmailServiceClientExternal>,
     pub soup_service: Arc<ToolSoupService>,
     pub email_service: Arc<ToolEmailService>,

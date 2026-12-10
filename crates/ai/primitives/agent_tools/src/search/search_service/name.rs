@@ -6,6 +6,7 @@ use super::types::{
 use ai_toolset::{AsyncTool, RequestContext, ServiceContext, ToolCallError, ToolResult};
 use ai_toolset::{ToolAnnotated, ToolAnnotations};
 use async_trait::async_trait;
+use document_storage_rpc::{ChannelNameSearchQuery, UnifiedSearchQuery};
 use email_core::ports::EmailService;
 use item_filters::{EmailFilters, EntityFilters};
 use macro_user_id::user_id::MacroUserIdStr;
@@ -170,7 +171,7 @@ impl AsyncTool<SearchToolContext> for NameSearch {
             query: self.name.to_owned(),
             match_type: self.match_type.into(),
         });
-        let user_id = (*request_context.user_id).as_ref();
+        let acting_user = MacroUserIdStr((*request_context.user_id).clone());
 
         let (response, channel_response) = tokio::try_join!(
             async {
@@ -179,12 +180,17 @@ impl AsyncTool<SearchToolContext> for NameSearch {
                 };
                 search_context
                     .search_client
-                    .search_unified(user_id, search_request, None, PAGE_SIZE)
+                    .search_unified(UnifiedSearchQuery {
+                        acting_user: acting_user.clone(),
+                        request: search_request,
+                        cursor: None,
+                        page_size: PAGE_SIZE,
+                    })
                     .await
                     .map(Some)
                     .map_err(|e| ToolCallError {
                         description: format!("failed to perform name search: {e}"),
-                        internal_error: e,
+                        internal_error: anyhow::Error::from_boxed(e),
                     })
             },
             async {
@@ -193,12 +199,17 @@ impl AsyncTool<SearchToolContext> for NameSearch {
                 };
                 search_context
                     .search_client
-                    .search_channel_names(user_id, channel_request, None, PAGE_SIZE)
+                    .search_channel_names(ChannelNameSearchQuery {
+                        acting_user: acting_user.clone(),
+                        request: channel_request,
+                        cursor: None,
+                        page_size: PAGE_SIZE,
+                    })
                     .await
                     .map(Some)
                     .map_err(|e| ToolCallError {
                         description: format!("failed to search channel names: {e}"),
-                        internal_error: e,
+                        internal_error: anyhow::Error::from_boxed(e),
                     })
             },
         )?;

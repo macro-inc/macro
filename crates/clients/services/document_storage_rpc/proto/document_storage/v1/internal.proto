@@ -1,0 +1,807 @@
+syntax = "proto3";
+
+package document_storage.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// Account and team lifecycle cleanup operations owned by document_storage_service.
+service Cleanup {
+  rpc DeleteUserItems(DeleteUserItemsRequest) returns (Empty);
+  rpc PurgeOwnedEntity(PurgeOwnedEntityRequest) returns (Empty);
+  rpc DeleteTeamPasswords(DeleteTeamPasswordsRequest) returns (Empty);
+  rpc InitializeStarterDocs(InitializeStarterDocsRequest) returns (InitializeStarterDocsResponse);
+}
+
+// Internal search operations served by document_storage_service.
+service Search {
+  rpc SearchUnified(SearchUnifiedRequest) returns (SearchUnifiedResponse);
+  rpc SearchChannelNames(SearchChannelNamesRequest) returns (SearchChannelNamesResponse);
+}
+
+message Empty {}
+
+message MacroUser {
+  string id = 1;
+}
+
+// ---------------------------------------------------------------------------
+// Cleanup messages
+// ---------------------------------------------------------------------------
+
+message DeleteUserItemsRequest {
+  MacroUser user = 1;
+}
+
+enum OwnedEntityKind {
+  OWNED_ENTITY_KIND_UNSPECIFIED = 0;
+  OWNED_ENTITY_KIND_DOCUMENT = 1;
+  OWNED_ENTITY_KIND_CHAT = 2;
+  OWNED_ENTITY_KIND_PROJECT = 3;
+}
+
+message PurgeOwnedEntityRequest {
+  OwnedEntityKind kind = 1;
+  string entity_id = 2;
+  string owner_principal = 3;
+}
+
+message DeleteTeamPasswordsRequest {
+  string team_id = 1;
+}
+
+message InitializeStarterDocsRequest {
+  MacroUser acting_user = 1;
+}
+
+message StarterGuide {
+  string document_id = 1;
+  string document_name = 2;
+}
+
+message InitializeStarterDocsResponse {
+  StarterGuide guide = 1;
+}
+
+// ---------------------------------------------------------------------------
+// Search request & filter messages
+// ---------------------------------------------------------------------------
+
+enum MatchType {
+  MATCH_TYPE_UNSPECIFIED = 0;
+  MATCH_TYPE_EXACT = 1;
+  MATCH_TYPE_PARTIAL = 2;
+  MATCH_TYPE_REGEXP = 3;
+  MATCH_TYPE_QUERY = 4;
+}
+
+enum SearchOn {
+  SEARCH_ON_UNSPECIFIED = 0;
+  SEARCH_ON_NAME = 1;
+  SEARCH_ON_CONTENT = 2;
+  SEARCH_ON_NAME_CONTENT = 3;
+}
+
+enum CalendarEventSearchScope {
+  CALENDAR_EVENT_SEARCH_SCOPE_UNSPECIFIED = 0;
+  CALENDAR_EVENT_SEARCH_SCOPE_OWN = 1;
+  CALENDAR_EVENT_SEARCH_SCOPE_SHARED_WITH_YOU = 2;
+}
+
+enum TermMatching {
+  TERM_MATCHING_UNSPECIFIED = 0;
+  TERM_MATCHING_ALL = 1;
+  TERM_MATCHING_DYNAMIC = 2;
+}
+
+enum NotificationState {
+  NOTIFICATION_STATE_UNSPECIFIED = 0;
+  NOTIFICATION_STATE_UNSEEN = 1;
+  NOTIFICATION_STATE_SEEN = 2;
+  NOTIFICATION_STATE_DONE = 3;
+}
+
+message NotificationFilters {
+  repeated NotificationState states = 1;
+}
+
+message TaskFilters {
+  optional bool include_cbm_atm_nc = 1;
+}
+
+message DocumentFilters {
+  repeated string file_types = 1;
+  repeated string document_ids = 2;
+  repeated string project_ids = 3;
+  repeated string owners = 4;
+  optional bool importance = 5;
+  NotificationFilters notification_filters = 6;
+  TaskFilters task_filters = 7;
+  repeated string sub_types = 8;
+  optional bool is_email_attachment = 9;
+}
+
+message ChatFilters {
+  repeated string role = 1;
+  repeated string chat_ids = 2;
+  repeated string project_ids = 3;
+  repeated string owners = 4;
+  optional bool importance = 5;
+  NotificationFilters notification_filters = 6;
+}
+
+enum SharedEmailFilter {
+  SHARED_EMAIL_FILTER_UNSPECIFIED = 0;
+  SHARED_EMAIL_FILTER_EXCLUDE = 1;
+  SHARED_EMAIL_FILTER_INCLUDE = 2;
+  SHARED_EMAIL_FILTER_ONLY = 3;
+}
+
+enum AttachmentKind {
+  ATTACHMENT_KIND_UNSPECIFIED = 0;
+  ATTACHMENT_KIND_PDF = 1;
+  ATTACHMENT_KIND_IMAGE = 2;
+  ATTACHMENT_KIND_DOCUMENT = 3;
+}
+
+enum EmailSearchView {
+  EMAIL_SEARCH_VIEW_UNSPECIFIED = 0;
+  EMAIL_SEARCH_VIEW_SENT = 1;
+  EMAIL_SEARCH_VIEW_DRAFTS = 2;
+  EMAIL_SEARCH_VIEW_CALENDAR = 3;
+}
+
+enum EmailTextPart {
+  EMAIL_TEXT_PART_UNSPECIFIED = 0;
+  EMAIL_TEXT_PART_ANY = 1;
+  EMAIL_TEXT_PART_SUBJECT = 2;
+  EMAIL_TEXT_PART_FROM = 3;
+  EMAIL_TEXT_PART_TO = 4;
+  EMAIL_TEXT_PART_CC = 5;
+  EMAIL_TEXT_PART_BCC = 6;
+}
+
+message EmailTextMatch {
+  EmailTextPart part = 1;
+  string text = 2;
+  bool exclude = 3;
+}
+
+message EmailLabelMatch {
+  string name = 1;
+  bool exclude = 2;
+}
+
+message EmailFilters {
+  repeated string senders = 1;
+  repeated string cc = 2;
+  repeated string bcc = 3;
+  repeated string recipients = 4;
+  repeated string email_thread_ids = 5;
+  repeated string link_ids = 6;
+  repeated string project_ids = 7;
+  optional bool importance = 8;
+  optional bool is_read = 9;
+  NotificationFilters notification_filters = 10;
+  optional bool done = 11;
+  repeated string include_labels = 12;
+  repeated string exclude_labels = 13;
+  SharedEmailFilter shared = 14;
+  repeated string crm_domains = 15;
+  repeated string crm_addresses = 16;
+  optional bool calendar_only = 17;
+  repeated AttachmentKind attachments = 18;
+  EmailSearchView view = 19;
+  repeated EmailSearchView exclude_views = 20;
+  repeated EmailTextMatch text_matches = 21;
+  repeated EmailLabelMatch label_names = 22;
+  optional bool favorite = 23;
+  optional bool has_attachment = 24;
+  google.protobuf.Timestamp sent_after = 25;
+  google.protobuf.Timestamp sent_before = 26;
+}
+
+enum CallStatus {
+  CALL_STATUS_UNSPECIFIED = 0;
+  CALL_STATUS_ATTENDED = 1;
+  CALL_STATUS_MISSED = 2;
+  CALL_STATUS_UNATTENDED = 3;
+}
+
+message CallFilters {
+  repeated string call_ids = 1;
+  repeated string channel_ids = 2;
+  repeated string speaker_ids = 3;
+  CallStatus status = 4;
+  optional bool attended = 5;
+}
+
+message CalendarEventFilters {
+  repeated string calendar_event_ids = 1;
+  repeated string statuses = 2;
+  google.protobuf.Timestamp starts_before = 3;
+  google.protobuf.Timestamp ends_after = 4;
+  repeated string attendees = 5;
+  repeated string organizers = 6;
+}
+
+message InitiativeFilters {
+  bool include = 1;
+  repeated string initiative_ids = 2;
+  repeated string owners = 3;
+  optional string name = 4;
+  google.protobuf.Timestamp due_before = 5;
+  google.protobuf.Timestamp due_after = 6;
+  NotificationFilters notification_filters = 7;
+}
+
+message AgentSessionFilters {
+  bool include = 1;
+  repeated string ids = 2;
+  repeated string owners = 3;
+}
+
+message ForeignEntityFilters {
+  repeated string ids = 1;
+  repeated string foreign_entity_ids = 2;
+  repeated string foreign_entity_sources = 3;
+  bool includes_me = 4;
+  NotificationFilters notification_filters = 5;
+}
+
+message ChannelFilters {
+  repeated string thread_ids = 1;
+  repeated string mentions = 2;
+  optional int64 org_id = 3;
+  optional string team_id = 4;
+  repeated string channel_ids = 5;
+  repeated string sender_ids = 6;
+  repeated string channel_types = 7;
+  optional bool importance = 8;
+  optional bool is_participant = 9;
+  NotificationFilters notification_filters = 10;
+}
+
+message ChannelThreadFilters {
+  repeated string thread_ids = 1;
+  repeated string channel_ids = 2;
+  repeated string root_sender_ids = 3;
+  repeated string participant_ids = 4;
+}
+
+message PropertyDateFilterRange {
+  google.protobuf.Timestamp start = 1;
+  google.protobuf.Timestamp end = 2;
+  optional string whole_days_in = 3;
+}
+
+message PropertyFilter {
+  string property_definition_id = 1;
+  optional string entity_type = 2;
+  repeated string option_ids = 3;
+  repeated string entity_ids = 4;
+  PropertyDateFilterRange date_range = 5;
+  optional bool has_date = 6;
+}
+
+message CrmCompanyFilters {
+  repeated string company_ids = 1;
+  optional bool hidden = 2;
+}
+
+message ProjectFilters {
+  repeated string project_ids = 1;
+  bool include_root = 2;
+  repeated string owners = 3;
+  optional bool importance = 4;
+  NotificationFilters notification_filters = 5;
+}
+
+enum TagFilterMode {
+  TAG_FILTER_MODE_UNSPECIFIED = 0;
+  TAG_FILTER_MODE_ANY = 1;
+  TAG_FILTER_MODE_ALL = 2;
+}
+
+message EntityFilters {
+  optional bool favorites_only = 1;
+  CalendarEventFilters calendar_event_filters = 2;
+  ProjectFilters project_filters = 3;
+  DocumentFilters document_filters = 4;
+  ChatFilters chat_filters = 5;
+  ChannelFilters channel_filters = 6;
+  ChannelThreadFilters channel_thread_filters = 7;
+  CallFilters call_filters = 8;
+  EmailFilters email_filters = 9;
+  CrmCompanyFilters crm_company_filters = 10;
+  ForeignEntityFilters foreign_entity_filters = 11;
+  InitiativeFilters initiative_filters = 12;
+  AgentSessionFilters agent_session_filters = 13;
+  repeated PropertyFilter property_filters = 14;
+  repeated string tag_option_ids = 15;
+  TagFilterMode tag_filter_mode = 16;
+}
+
+message SearchUnifiedRequest {
+  MacroUser acting_user = 1;
+  string query = 2;
+  MatchType match_type = 3;
+  EntityFilters filters = 4;
+  SearchOn search_on = 5;
+  bool include_crm = 6;
+  CalendarEventSearchScope calendar_event_scope = 7;
+  TermMatching term_matching = 8;
+  optional bool collapse = 9;
+  optional string time_zone = 10;
+  optional string cursor = 11;
+  uint32 page_size = 12;
+}
+
+message SearchChannelNamesRequest {
+  MacroUser acting_user = 1;
+  string query = 2;
+  MatchType match_type = 3;
+  optional string cursor = 4;
+  uint32 page_size = 5;
+}
+
+// ---------------------------------------------------------------------------
+// Search response & property messages
+// ---------------------------------------------------------------------------
+
+message SearchHighlight {
+  optional string name = 1;
+  repeated string content = 2;
+  optional string user_id = 3;
+  optional string sender = 4;
+  repeated string recipients = 5;
+  repeated string cc = 6;
+  repeated string bcc = 7;
+}
+
+enum DocumentSubType {
+  DOCUMENT_SUB_TYPE_UNSPECIFIED = 0;
+  DOCUMENT_SUB_TYPE_TASK = 1;
+  DOCUMENT_SUB_TYPE_SNIPPET = 2;
+  DOCUMENT_SUB_TYPE_SKILL = 3;
+  DOCUMENT_SUB_TYPE_INITIATIVE_DESCRIPTION = 4;
+}
+
+enum PropertyDataType {
+  PROPERTY_DATA_TYPE_UNSPECIFIED = 0;
+  PROPERTY_DATA_TYPE_BOOLEAN = 1;
+  PROPERTY_DATA_TYPE_DATE = 2;
+  PROPERTY_DATA_TYPE_DATE_RANGE = 3;
+  PROPERTY_DATA_TYPE_NUMBER = 4;
+  PROPERTY_DATA_TYPE_STRING = 5;
+  PROPERTY_DATA_TYPE_SELECT_NUMBER = 6;
+  PROPERTY_DATA_TYPE_SELECT_STRING = 7;
+  PROPERTY_DATA_TYPE_TAG = 8;
+  PROPERTY_DATA_TYPE_ENTITY = 9;
+  PROPERTY_DATA_TYPE_LINK = 10;
+}
+
+enum PropertyEntityType {
+  PROPERTY_ENTITY_TYPE_UNSPECIFIED = 0;
+  PROPERTY_ENTITY_TYPE_CALENDAR_EVENT = 1;
+  PROPERTY_ENTITY_TYPE_CALL_RECORD = 2;
+  PROPERTY_ENTITY_TYPE_CHANNEL = 3;
+  PROPERTY_ENTITY_TYPE_CHAT = 4;
+  PROPERTY_ENTITY_TYPE_COMPANY = 5;
+  PROPERTY_ENTITY_TYPE_DATABASE_ROW = 6;
+  PROPERTY_ENTITY_TYPE_CONTACT = 7;
+  PROPERTY_ENTITY_TYPE_DOCUMENT = 8;
+  PROPERTY_ENTITY_TYPE_INITIATIVE = 9;
+  PROPERTY_ENTITY_TYPE_PROJECT = 10;
+  PROPERTY_ENTITY_TYPE_TASK = 11;
+  PROPERTY_ENTITY_TYPE_THREAD = 12;
+  PROPERTY_ENTITY_TYPE_USER = 13;
+}
+
+message PropertyOwner {
+  oneof owner {
+    string user_id = 1;
+    string team_id = 2;
+    string database_id = 3;
+    Empty system = 4;
+  }
+}
+
+message PropertyDefinition {
+  string id = 1;
+  PropertyOwner owner = 2;
+  string display_name = 3;
+  PropertyDataType data_type = 4;
+  bool is_multi_select = 5;
+  PropertyEntityType specific_entity_type = 6;
+  google.protobuf.Timestamp created_at = 7;
+  google.protobuf.Timestamp updated_at = 8;
+  bool is_system = 9;
+  bool is_metadata = 10;
+}
+
+message PropertyDateValue {
+  google.protobuf.Timestamp at = 1;
+  bool has_time = 2;
+}
+
+message PropertyDateRangeValue {
+  google.protobuf.Timestamp start = 1;
+  google.protobuf.Timestamp end = 2;
+}
+
+message PropertyEntityReference {
+  string entity_id = 1;
+  PropertyEntityType entity_type = 2;
+  optional string specific_message_id = 3;
+}
+
+message UuidList {
+  repeated string values = 1;
+}
+
+message PropertyEntityReferenceList {
+  repeated PropertyEntityReference values = 1;
+}
+
+message StringList {
+  repeated string values = 1;
+}
+
+message PropertyValue {
+  oneof value {
+    bool bool_value = 1;
+    double num_value = 2;
+    string str_value = 3;
+    PropertyDateValue date_value = 4;
+    PropertyDateRangeValue date_range_value = 5;
+    UuidList select_option_ids = 6;
+    PropertyEntityReferenceList entity_refs = 7;
+    StringList links = 8;
+  }
+}
+
+message SoupProperty {
+  string id = 1;
+  PropertyDefinition definition = 2;
+  PropertyValue value = 3;
+}
+
+message SoupPropertyList {
+  repeated SoupProperty items = 1;
+}
+
+// 1. Document
+message DocumentSearchResult {
+  optional string node_id = 1;
+  SearchHighlight highlight = 2;
+  optional string raw_content = 3;
+  optional double score = 4;
+}
+
+message DocumentMetadata {
+  google.protobuf.Timestamp created_at = 1;
+  google.protobuf.Timestamp updated_at = 2;
+  google.protobuf.Timestamp viewed_at = 3;
+  optional string project_id = 4;
+  google.protobuf.Timestamp deleted_at = 5;
+}
+
+message DocumentSearchItem {
+  DocumentMetadata metadata = 1;
+  SoupPropertyList properties = 2;
+  string id = 3;
+  string name = 4;
+  string owner_id = 5;
+  string document_id = 6;
+  string document_name = 7;
+  optional string file_type = 8;
+  DocumentSubType sub_type = 9;
+  repeated DocumentSearchResult document_search_results = 10;
+}
+
+// 2. Chat
+message ChatMessageSearchResult {
+  optional string chat_message_id = 1;
+  optional string role = 2;
+  SearchHighlight highlight = 3;
+  optional double score = 4;
+}
+
+message ChatMetadata {
+  google.protobuf.Timestamp created_at = 1;
+  google.protobuf.Timestamp updated_at = 2;
+  google.protobuf.Timestamp viewed_at = 3;
+  optional string project_id = 4;
+  google.protobuf.Timestamp deleted_at = 5;
+}
+
+message ChatSearchItem {
+  ChatMetadata metadata = 1;
+  SoupPropertyList properties = 2;
+  string id = 3;
+  string name = 4;
+  string owner_id = 5;
+  string chat_id = 6;
+  string user_id = 7;
+  repeated ChatMessageSearchResult chat_search_results = 8;
+}
+
+// 3. Email
+message EmailSearchResult {
+  optional string message_id = 1;
+  string sender = 2;
+  string pretty_sender = 3;
+  repeated string recipients = 4;
+  repeated string cc = 5;
+  repeated string bcc = 6;
+  repeated string labels = 7;
+  google.protobuf.Timestamp sent_at = 8;
+  SearchHighlight highlight = 9;
+  optional double score = 10;
+}
+
+message EmailSearchParticipant {
+  string email = 1;
+  optional string name = 2;
+}
+
+message EmailSearchItem {
+  google.protobuf.Timestamp created_at = 1;
+  google.protobuf.Timestamp updated_at = 2;
+  google.protobuf.Timestamp viewed_at = 3;
+  optional string snippet = 4;
+  bool is_read = 5;
+  bool inbox_visible = 6;
+  bool has_received_mail = 7;
+  bool is_draft = 8;
+  bool is_important = 9;
+  SoupPropertyList properties = 10;
+  string id = 11;
+  optional string name = 12;
+  string owner_id = 13;
+  optional string subject = 14;
+  string thread_id = 15;
+  string user_id = 16;
+  string link_id = 17;
+  repeated EmailSearchResult email_message_search_results = 18;
+  repeated EmailSearchParticipant participants = 19;
+}
+
+// 4. ChannelMessage
+message ChannelMessageSearchItem {
+  string id = 1;
+  optional string owner_id = 2;
+  string channel_type = 3;
+  string channel_id = 4;
+  optional string channel_name = 5;
+  string message_id = 6;
+  optional string thread_id = 7;
+  string sender_id = 8;
+  google.protobuf.Timestamp created_at = 9;
+  google.protobuf.Timestamp updated_at = 10;
+  google.protobuf.Timestamp deleted_at = 11;
+  SearchHighlight highlight = 12;
+  optional double score = 13;
+}
+
+// 5. Channel
+message ChannelMetadata {
+  google.protobuf.Timestamp created_at = 1;
+  google.protobuf.Timestamp updated_at = 2;
+  google.protobuf.Timestamp viewed_at = 3;
+  google.protobuf.Timestamp interacted_at = 4;
+}
+
+message ChannelNameSearchItem {
+  ChannelMetadata metadata = 1;
+  string id = 2;
+  optional string owner_id = 3;
+  string channel_type = 4;
+  string channel_id = 5;
+  SearchHighlight highlight = 6;
+  optional double score = 7;
+}
+
+// 6. Project
+message ProjectSearchResult {
+  SearchHighlight highlight = 1;
+  optional double score = 2;
+}
+
+message ProjectMetadata {
+  google.protobuf.Timestamp created_at = 1;
+  google.protobuf.Timestamp updated_at = 2;
+  google.protobuf.Timestamp viewed_at = 3;
+  optional string parent_project_id = 4;
+  google.protobuf.Timestamp deleted_at = 5;
+}
+
+message ProjectSearchItem {
+  ProjectMetadata metadata = 1;
+  SoupPropertyList properties = 2;
+  string id = 3;
+  string name = 4;
+  string owner_id = 5;
+  google.protobuf.Timestamp updated_at = 6;
+  google.protobuf.Timestamp created_at = 7;
+  repeated ProjectSearchResult project_search_results = 8;
+}
+
+// 7. Call
+message CallRecordSearchResult {
+  optional string transcript_id = 1;
+  optional string speaker_id = 2;
+  optional int32 sequence_num = 3;
+  google.protobuf.Timestamp started_at = 4;
+  google.protobuf.Timestamp ended_at = 5;
+  SearchHighlight highlight = 6;
+  optional double score = 7;
+}
+
+message CallRecordMetadata {
+  string created_by = 1;
+  google.protobuf.Timestamp started_at = 2;
+  google.protobuf.Timestamp ended_at = 3;
+  int64 duration_ms = 4;
+  google.protobuf.Timestamp updated_at = 5;
+  optional string channel_name = 6;
+  CallStatus status = 7;
+  bool attended = 8;
+}
+
+message CallRecordSearchItem {
+  CallRecordMetadata metadata = 1;
+  SoupPropertyList properties = 2;
+  string id = 3;
+  optional string name = 4;
+  string owner_id = 5;
+  string call_id = 6;
+  optional string channel_id = 7;
+  repeated string participant_ids = 8;
+  repeated CallRecordSearchResult call_search_results = 9;
+}
+
+// 8. Company (CRM)
+message CrmCompanySearchDomain {
+  string id = 1;
+  string company_id = 2;
+  string domain = 3;
+  google.protobuf.Timestamp created_at = 4;
+}
+
+message CrmCompanySearchItem {
+  string id = 1;
+  string team_id = 2;
+  optional string name = 3;
+  optional string name_highlighted = 4;
+  optional string description = 5;
+  optional string icon_url = 6;
+  optional string custom_logo_file_id = 7;
+  bool hidden = 8;
+  google.protobuf.Timestamp created_at = 9;
+  google.protobuf.Timestamp updated_at = 10;
+  repeated CrmCompanySearchDomain domains = 11;
+}
+
+// 9. CalendarEvent
+message CalendarEventTimedTime {
+  google.protobuf.Timestamp starts_at = 1;
+  google.protobuf.Timestamp ends_at = 2;
+  optional string time_zone = 3;
+}
+
+message CalendarEventAllDayTime {
+  // ISO-8601 calendar date (YYYY-MM-DD).
+  string start_date = 1;
+  string end_date = 2;
+}
+
+message CalendarEventSearchTime {
+  oneof kind {
+    CalendarEventTimedTime timed = 1;
+    CalendarEventAllDayTime all_day = 2;
+  }
+}
+
+message CalendarEventSearchOccurrence {
+  string occurrence_key = 1;
+  CalendarEventSearchTime time = 2;
+}
+
+message CalendarEventOrganizer {
+  optional string name = 1;
+  optional string email = 2;
+}
+
+enum CalendarEventSearchRole {
+  CALENDAR_EVENT_SEARCH_ROLE_UNSPECIFIED = 0;
+  CALENDAR_EVENT_SEARCH_ROLE_ORGANIZER = 1;
+  CALENDAR_EVENT_SEARCH_ROLE_GUEST = 2;
+}
+
+message CalendarEventSearchResult {
+  SearchHighlight highlight = 1;
+  optional double score = 2;
+}
+
+message CalendarEventMetadata {
+  google.protobuf.Timestamp created_at = 1;
+  google.protobuf.Timestamp updated_at = 2;
+  string status = 3;
+  CalendarEventSearchTime time = 4;
+  bool is_recurring = 5;
+  CalendarEventSearchOccurrence occurrence = 6;
+  optional string conference_url = 7;
+  bool is_read_only = 8;
+  CalendarEventOrganizer organizer = 9;
+  optional string calendar_name = 10;
+  optional bool contributes_to_availability = 11;
+  optional string inbox = 12;
+  CalendarEventSearchRole role = 13;
+  optional string description = 14;
+}
+
+message CalendarEventSearchItem {
+  CalendarEventMetadata metadata = 1;
+  SoupPropertyList properties = 2;
+  string id = 3;
+  string name = 4;
+  string owner_id = 5;
+  google.protobuf.Timestamp updated_at = 6;
+  google.protobuf.Timestamp created_at = 7;
+  repeated CalendarEventSearchResult calendar_event_search_results = 8;
+}
+
+// 10. AgentSession
+enum AgentSessionAuthor {
+  AGENT_SESSION_AUTHOR_UNSPECIFIED = 0;
+  AGENT_SESSION_AUTHOR_USER = 1;
+  AGENT_SESSION_AUTHOR_AGENT = 2;
+}
+
+message SearchGotoAgentSession {
+  uint32 message_turn = 1;
+  AgentSessionAuthor author = 2;
+}
+
+message AgentSessionSearchResult {
+  SearchGotoAgentSession goto = 1;
+  SearchHighlight highlight = 2;
+  optional double score = 3;
+}
+
+message AgentSessionSearchItem {
+  string id = 1;
+  string name = 2;
+  string owner_id = 3;
+  string bot_id = 4;
+  google.protobuf.Timestamp created_at = 5;
+  google.protobuf.Timestamp updated_at = 6;
+  repeated AgentSessionSearchResult agent_session_search_results = 7;
+}
+
+message UnifiedSearchResponseItem {
+  oneof item {
+    DocumentSearchItem document = 1;
+    ChatSearchItem chat = 2;
+    EmailSearchItem email = 3;
+    ChannelMessageSearchItem channel_message = 4;
+    ChannelNameSearchItem channel = 5;
+    ProjectSearchItem project = 6;
+    CallRecordSearchItem call = 7;
+    CrmCompanySearchItem company = 8;
+    CalendarEventSearchItem calendar_event = 9;
+    AgentSessionSearchItem agent_session = 10;
+  }
+}
+
+message SearchUnifiedResponse {
+  repeated UnifiedSearchResponseItem results = 1;
+  optional string next_cursor = 2;
+  EmailFilters query_filters = 3;
+}
+
+message SearchChannelNamesResponse {
+  repeated ChannelNameSearchItem results = 1;
+  optional string next_cursor = 2;
+}

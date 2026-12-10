@@ -8,7 +8,8 @@ use std::{sync::Arc, time::Duration};
 
 use bot_id::BotId;
 use bots_core::ports::TeamBotRoster;
-use document_storage_service_client::DocumentStorageServiceClient;
+use document_storage_rpc::client::DocumentStorageRpcClient;
+use document_storage_rpc::{Cleanup, OwnedEntityKind, OwnedEntityPurge};
 use macro_authorization_inbound::INTERNAL_API_KEY_HEADER;
 use rootcause::{Report, compat::ReportAsError, prelude::*};
 use uuid::Uuid;
@@ -32,11 +33,11 @@ pub struct TeamOwnedEntityCleanupConfig {
 
 /// [`OwnedEntityCleanup`] over the bot roster and the entity registry.
 #[derive(Clone)]
-pub struct TeamOwnedEntityCleanupAdapter<B, R> {
+pub struct TeamOwnedEntityCleanupAdapter<B, R, D = DocumentStorageRpcClient> {
     vault_metadata: Arc<dyn passwords_core::ports::Repository>,
     bots: B,
     registry: R,
-    documents: Arc<DocumentStorageServiceClient>,
+    documents: Arc<D>,
     client: reqwest::Client,
     internal_key: String,
     harness_url: String,
@@ -44,7 +45,7 @@ pub struct TeamOwnedEntityCleanupAdapter<B, R> {
     computers: Arc<dyn crate::domain::team_computers::TeamComputers>,
 }
 
-impl<B, R> TeamOwnedEntityCleanupAdapter<B, R> {
+impl<B, R, D> TeamOwnedEntityCleanupAdapter<B, R, D> {
     /// Construct a bounded HTTP client. Redirects must not turn a failed
     /// internal DELETE into an unrelated successful response.
     ///
@@ -54,7 +55,7 @@ impl<B, R> TeamOwnedEntityCleanupAdapter<B, R> {
         vault_metadata: Arc<dyn passwords_core::ports::Repository>,
         bots: B,
         registry: R,
-        documents: Arc<DocumentStorageServiceClient>,
+        documents: Arc<D>,
         config: TeamOwnedEntityCleanupConfig,
         computers: Arc<dyn crate::domain::team_computers::TeamComputers>,
     ) -> Result<Self, Report> {
@@ -112,10 +113,11 @@ impl std::fmt::Debug for PasswordsTeamDeletionGuard {
 }
 impl TeamDeletionGuard for PasswordsTeamDeletionGuard {}
 
-impl<B, R> OwnedEntityCleanup for TeamOwnedEntityCleanupAdapter<B, R>
+impl<B, R, D> OwnedEntityCleanup for TeamOwnedEntityCleanupAdapter<B, R, D>
 where
     B: TeamBotRoster + Clone,
     R: EntityRegistryService,
+    D: Cleanup + Clone,
 {
     type Err = ReportAsError;
 
@@ -151,7 +153,7 @@ where
             drop(lease);
         }
         self.documents
-            .purge_team_vault(team_id)
+            .delete_team_passwords(team_id)
             .await
             .map_err(|error| Report::new(error).into_dynamic())?;
         Ok(None)
@@ -186,13 +188,33 @@ where
             RegisteredEntityType::ExternalChat => {
                 return Err(report!("external chats must be owned by a person").into());
             }
-            RegisteredEntityType::Document
-            | RegisteredEntityType::Chat
-            | RegisteredEntityType::Project => self
+            RegisteredEntityType::Document => self
                 .documents
-                .purge_owned_entity(entity.entity_type, entity.id, &owner)
+                .purge_owned_entity(OwnedEntityPurge {
+                    kind: OwnedEntityKind::Document,
+                    entity_id: entity.id,
+                    owner,
+                })
                 .await
-                .map_err(Report::into_dynamic)?,
+                .map_err(|error| Report::new(error).into_dynamic())?,
+            RegisteredEntityType::Chat => self
+                .documents
+                .purge_owned_entity(OwnedEntityPurge {
+                    kind: OwnedEntityKind::Chat,
+                    entity_id: entity.id,
+                    owner,
+                })
+                .await
+                .map_err(|error| Report::new(error).into_dynamic())?,
+            RegisteredEntityType::Project => self
+                .documents
+                .purge_owned_entity(OwnedEntityPurge {
+                    kind: OwnedEntityKind::Project,
+                    entity_id: entity.id,
+                    owner,
+                })
+                .await
+                .map_err(|error| Report::new(error).into_dynamic())?,
             RegisteredEntityType::AgentSession => self
                 .purge_through_route(&self.harness_url, "agent-sessions", entity.id, &owner)
                 .await

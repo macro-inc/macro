@@ -443,6 +443,14 @@ pub async fn run() -> anyhow::Result<()> {
         &internal_rpc_credentials,
     )
     .context("failed to build the authentication service client")?;
+    let dss_rpc_client: Arc<dyn document_storage_rpc::DynSearch> = Arc::new(
+        document_storage_rpc::client::DocumentStorageRpcClient::connect(
+            &service_urls::DocumentStorageServiceRpcUrl::new()?,
+            &service_urls::DocumentStorageServiceRpcIdentity::new()?,
+            &internal_rpc_credentials,
+        )
+        .context("failed to build the document storage service client")?,
+    );
 
     let admission = ai_billing_outbound::composition::pg_admission_service(
         pool.clone(),
@@ -755,6 +763,7 @@ pub async fn run() -> anyhow::Result<()> {
                 Arc::new(auth_rpc_client.clone()),
             ),
         ),
+        Arc::clone(&dss_rpc_client),
     )
     .await
     .context("failed to build the in-memory agent tool context")?;
@@ -778,6 +787,7 @@ pub async fn run() -> anyhow::Result<()> {
             coding_agent_tool_context: late_bound_coding_agents.tool_context(),
             schedule_tool_context: late_bound_routines.tool_context(),
             auth_rpc_client: auth_rpc_client.clone(),
+            search_service_client: Arc::clone(&dss_rpc_client),
         },
     )
     .await
@@ -2519,10 +2529,7 @@ pub async fn run() -> anyhow::Result<()> {
         routine_code,
         http_ready,
         Arc::clone(&notifications),
-        search_service_client::SearchServiceClient::new(
-            config.document_storage_service_auth_key.clone(),
-            service_urls::DocumentStorageServiceUrl::new()?.to_string(),
-        ),
+        Arc::clone(&dss_rpc_client),
         Arc::clone(&connectors_service),
         owner_zones,
         routine_sessions,

@@ -210,6 +210,28 @@ service_url! {
 }
 
 service_url! {
+    /// The document storage service's internal gRPC API
+    /// (`document_storage_rpc`): mTLS, reached inside the VPC through an
+    /// internal load balancer that passes TLS through.
+    pub struct DocumentStorageServiceRpcUrl {
+        local: "https://localhost:8447",
+        dev: "https://dss-rpc.dev.internal.macro.com:8447",
+        prod: "https://dss-rpc.internal.macro.com:8447",
+    }
+}
+
+service_url! {
+    /// The identity the document storage service's internal gRPC certificate
+    /// names (its URI SAN, issued by the environment's internal CA): what a
+    /// caller checks instead of [`DocumentStorageServiceRpcUrl`]'s host.
+    pub struct DocumentStorageServiceRpcIdentity {
+        local: "spiffe://macro.com/local/document-storage-service",
+        dev: "spiffe://macro.com/dev/document-storage-service",
+        prod: "spiffe://macro.com/prd/document-storage-service",
+    }
+}
+
+service_url! {
     /// Email service API URL.
     pub struct EmailServiceUrl {
         local: "http://localhost:8087",

@@ -743,7 +743,7 @@ fn spawn_human_signup_content(ctx: &ApiContext, user_id: &str, email: &str) {
     // failed seeding (retried, then skipped) nor a failed channel creation
     // may block user creation.
     tokio::spawn({
-        let document_storage_service_client = ctx.document_storage_service_client.clone();
+        let document_storage_rpc_client = ctx.document_storage_rpc_client.clone();
         let channel_service = ctx.channel_service.clone();
         let channel_messages = ctx.channel_messages.clone();
         let entity_access_service = ctx.entity_access_service.clone();
@@ -751,16 +751,15 @@ fn spawn_human_signup_content(ctx: &ApiContext, user_id: &str, email: &str) {
         let user_id = user_id.clone();
         let support_channel_name = support_channel_name.clone();
         async move {
-            initialize_starter_docs_with_retries(&document_storage_service_client, &user_id)
-                .await;
-
             let owner_id = match MacroUserIdStr::try_from(user_id) {
                 Ok(owner_id) => owner_id,
                 Err(e) => {
-                    tracing::error!(error=?e, "unable to parse user id for support channel");
+                    tracing::error!(error=?e, "unable to parse user id for starter docs and support channel");
                     return;
                 }
             };
+
+            initialize_starter_docs_with_retries(&document_storage_rpc_client, &owner_id).await;
 
             let participants = match MACRO_SUPPORT_EMAILS
                 .into_iter()
@@ -848,9 +847,10 @@ pub(in crate::api) async fn mark_sso_signup_as_agent(ctx: &ApiContext, user_id: 
 
 /// Seed the starter documents with retries.
 async fn initialize_starter_docs_with_retries(
-    client: &document_storage_service_client::DocumentStorageServiceClient,
-    user_id: &str,
+    client: &document_storage_rpc::client::DocumentStorageRpcClient,
+    user_id: &MacroUserIdStr<'_>,
 ) {
+    use document_storage_rpc::Cleanup as _;
     const MAX_ATTEMPTS: u32 = 3;
     const RETRY_DELAY_SECS: u64 = 2;
     for attempt in 1..=MAX_ATTEMPTS {

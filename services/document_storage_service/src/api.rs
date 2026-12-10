@@ -54,7 +54,10 @@ mod threads;
 // auth based constants
 pub const MACRO_INTERNAL_USER_ID: &str = "macro|INTERNAL@macro.com";
 
-pub(crate) async fn setup_and_serve(state: ApiContext) -> anyhow::Result<()> {
+pub(crate) async fn setup_and_serve(
+    state: ApiContext,
+    rpc_stop: tokio_util::sync::CancellationToken,
+) -> anyhow::Result<()> {
     let sync_sessions = state.sync_sessions.clone();
     let correlation = agent_correlation_inbound::CorrelationState::new(
         agent_correlation_outbound::PgCorrelationRepository(state.db.clone()),
@@ -110,6 +113,7 @@ pub(crate) async fn setup_and_serve(state: ApiContext) -> anyhow::Result<()> {
         .with_graceful_shutdown(async move {
             macro_entrypoint::shutdown_signal().await;
             shutdown_sessions.cancel();
+            rpc_stop.cancel();
         })
         .await
         .context("error starting service");
@@ -548,17 +552,6 @@ fn api_router(state: ApiContext) -> Router {
                     "/github",
                     github_inbound::pull_request_index_router::pull_request_index_router(
                         state.github_pull_request_index_state.clone(),
-                    ),
-                )
-                .nest(
-                    "/search",
-                    hide_sign_in_emails_from_programs(
-                        search_service_inbound::api::router().with_state(SearchHandlerState::<
-                            DssSearchAdapters,
-                        >::from_ref(
-                            &state
-                        )),
-                        &state,
                     ),
                 )
                 .nest(

@@ -19,6 +19,7 @@ lists what it may depend on. `cargo x deps` reports edges that break it.
 | --- | --- |
 | [`services/authentication_service_rpc`](services/authentication_service_rpc/AGENTS.md) | Part of shared infrastructure: the internal gRPC contract, mTLS client, and authorization policy for `services/authentication_service` (provider tokens, account links, AI billing, and team agent operations). |
 | [`services/connection_gateway_client`](services/connection_gateway_client/) | Part of shared infrastructure: the HTTP client for `services/connection_gateway_service`, pushing best-effort realtime messages (invalidation events, channel messages … |
+| [`services/document_storage_rpc`](services/document_storage_rpc/AGENTS.md) | Part of shared infrastructure: the internal gRPC contract, mTLS client, and SPIFFE caller policy for `services/document_storage_service` (cleanup lifecycle and internal search). |
 | [`services/document_storage_service_client`](services/document_storage_service_client/AGENTS.md) | Shared infrastructure for the Documents feature (and the other entities DSS hosts): a Rust HTTP client for `document_storage_service` (DSS) covering documents, projects … |
 | [`services/email_service_client`](services/email_service_client/AGENTS.md) | Part of the Email feature: a Rust HTTP client for `email_service` — message/thread lookups by id, thread owner lookup, a user's newest inbox messages read live from the … |
 | [`services/firecracker_host_api`](services/firecracker_host_api/AGENTS.md) | The REST contract of the Firecracker host agent (`services/firecracker_host_service`) for Macro computers: the requests `hosted_runtimes`' `FirecrackerFleet` sends over mTLS … |
@@ -26,7 +27,6 @@ lists what it may depend on. `cargo x deps` reports edges that break it.
 | [`services/macro_cache_client`](services/macro_cache_client/AGENTS.md) | Belongs to shared infrastructure (authentication): Redis-backed rate limiters for auth-adjacent flows, one module per limited action, each gated behind its own Cargo … |
 | [`services/macro_sha_count_client`](services/macro_sha_count_client/AGENTS.md) | Part of document/file storage. |
 | [`services/search_processing_rpc`](services/search_processing_rpc/AGENTS.md) | Part of the Search feature: the internal gRPC contract, mTLS client, and SPIFFE caller policy for `services/search_processing_service` (scoped channel backfills and job status). |
-| [`services/search_service_client`](services/search_service_client/) | Part of the Search feature. |
 | [`services/static_file_service_client`](services/static_file_service_client/AGENTS.md) | Shared infrastructure for attachments and uploads — the HTTP client for the static file service (SFS): put, get, and delete a file by key over … |
 | [`services/sync_service_client`](services/sync_service_client/AGENTS.md) | Part of the Documents (collaborative editing/sync) feature — the HTTP client for the deployed sync service (`services/sync_service`, a Cloudflare Durable Object) … |
 | [`vendors/analytics_client`](vendors/analytics_client/AGENTS.md) |  |

@@ -1,11 +1,12 @@
-//! Outbound adapter implementing [`SkillSearcher`] via the search service.
+//! Outbound adapter implementing [`SkillSearcher`] via DSS internal search.
 
 use std::sync::Arc;
 
+use cowlike::CowLike;
+use document_storage_rpc::{DynSearch, UnifiedSearchQuery};
 use document_sub_type::DocumentSubType;
 use item_filters::{DocumentFilters, EntityFilters};
 use macro_user_id::user_id::MacroUserIdStr;
-use search_service_client::SearchServiceClient;
 use search_types::unified::{
     UnifiedSearchIndex, UnifiedSearchRequest, UnifiedSearchResponseItem,
     entity_filters_from_include,
@@ -15,19 +16,19 @@ use skills_core::model::{SkillError, SkillMatchType, SkillSummary};
 use skills_core::ports::SkillSearcher;
 
 /// Maximum number of skills returned from a single search.
-const PAGE_SIZE: i64 = 50;
+const PAGE_SIZE: u32 = 50;
 
-/// [`SkillSearcher`] implementation backed by the search service. The search
+/// [`SkillSearcher`] implementation backed by DSS internal search. The search
 /// service enforces per-user access control, so only skills the user can view
 /// are returned.
 #[derive(Clone)]
 pub struct SearchServiceSkillSearcher {
-    client: Arc<SearchServiceClient>,
+    client: Arc<dyn DynSearch>,
 }
 
 impl SearchServiceSkillSearcher {
-    /// Create a new searcher from a search service client.
-    pub fn new(client: Arc<SearchServiceClient>) -> Self {
+    /// Create a new searcher from a DSS search client or in-process adapter.
+    pub fn new(client: Arc<dyn DynSearch>) -> Self {
         Self { client }
     }
 }
@@ -65,9 +66,14 @@ impl SkillSearcher for SearchServiceSkillSearcher {
 
         let response = self
             .client
-            .search_unified(user_id.as_ref(), request, None, PAGE_SIZE)
+            .search_unified(UnifiedSearchQuery {
+                acting_user: user_id.clone().into_owned(),
+                request,
+                cursor: None,
+                page_size: PAGE_SIZE,
+            })
             .await
-            .map_err(SkillError::SearchFailed)?;
+            .map_err(|error| SkillError::SearchFailed(anyhow::Error::from_boxed(error)))?;
 
         Ok(response
             .results

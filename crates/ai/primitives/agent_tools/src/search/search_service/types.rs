@@ -85,7 +85,7 @@ impl SessionAwareSearchResult {
     }
 }
 
-pub const PAGE_SIZE: i64 = 50;
+pub const PAGE_SIZE: u32 = 50;
 
 /// How search tools match query terms. Restricted to partial/exact — the
 /// backend also supports regexp and an internal query mode, but those are not

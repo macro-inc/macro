@@ -634,7 +634,7 @@ pub async fn build<Ingress, S, Sessions>(
     code: Option<crate::routine_code::SdkRoutineCode>,
     ready: tokio::sync::watch::Receiver<bool>,
     notifications: Arc<Ingress>,
-    search: search_service_client::SearchServiceClient,
+    search: Arc<dyn document_storage_rpc::DynSearch>,
     connectors: Arc<S>,
     owner_zones: Arc<dyn crate::routine_code::OwnerTimeZones>,
     sessions: Arc<Sessions>,

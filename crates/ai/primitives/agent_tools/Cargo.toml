@@ -31,6 +31,7 @@ channels_outbound = { workspace = true, default-features = true }
 chrono.workspace = true
 dateparser.workspace = true
 connection_gateway_client = { workspace = true }
+document_storage_rpc = { workspace = true }
 email_service_client = { workspace = true }
 entity_access_outbound = { workspace = true, default-features = true }
 entity_registry_db_utils = { workspace = true }
@@ -58,7 +59,6 @@ reqwest.workspace = true
 readonly_pool = { workspace = true }
 rootcause = { workspace = true }
 schemars.workspace = true
-search_service_client = { workspace = true }
 serde.workspace = true
 serde_json.workspace = true
 sqs_client = { workspace = true, features = ["email", "gmail"] }

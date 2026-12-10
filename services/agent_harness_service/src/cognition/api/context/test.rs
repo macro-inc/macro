@@ -190,6 +190,9 @@ pub async fn test_api_context(pool: sqlx::Pool<sqlx::Postgres>) -> std::sync::Ar
     use aws_sdk_sqs;
     use channels_core::list_service::ChannelListServiceImpl;
     use channels_outbound::pg_channels_repo::PgChannelsRepo;
+    use document_storage_rpc::{
+        ChannelNameSearchQuery, DynSearch, ErrorCode, ErrorResponse, Search, UnifiedSearchQuery,
+    };
     use document_storage_service_client::DocumentStorageServiceClient;
     use email_core::ports::ReadonlyEmailPreviewAdapter;
     use email_core::service::EmailServiceImpl;
@@ -200,7 +203,8 @@ pub async fn test_api_context(pool: sqlx::Pool<sqlx::Postgres>) -> std::sync::Ar
     use lexical_client::LexicalClient;
     use notification_outbound::queue::SqsQueue;
     use notification_outbound::repository::DbNotificationRepository;
-    use search_service_client::SearchServiceClient;
+    use search_types::channel::ChannelNameSearchResponse;
+    use search_types::unified::UnifiedSearchResponse;
     use soup_core::service::SoupImpl;
     use soup_outbound::pg_soup_repo::PgSoupRepo;
     use sqs_client::SQS;
@@ -225,12 +229,37 @@ pub async fn test_api_context(pool: sqlx::Pool<sqlx::Postgres>) -> std::sync::Ar
     let aws_sqs_client = aws_sdk_sqs::Client::from_conf(sqs_config.clone());
     let sqs_client = SQS::new(aws_sqs_client).email_scheduled_queue("test-email-scheduled-queue");
 
+    struct DummySearch;
+
+    impl Search for DummySearch {
+        type Error = ErrorResponse;
+
+        async fn search_unified(
+            &self,
+            _query: UnifiedSearchQuery,
+        ) -> Result<UnifiedSearchResponse, Self::Error> {
+            Err(ErrorResponse::new(
+                ErrorCode::Internal,
+                "search not wired in test_api_context",
+            ))
+        }
+
+        async fn search_channel_names(
+            &self,
+            _query: ChannelNameSearchQuery,
+        ) -> Result<ChannelNameSearchResponse, Self::Error> {
+            Err(ErrorResponse::new(
+                ErrorCode::Internal,
+                "search not wired in test_api_context",
+            ))
+        }
+    }
+
     let document_storage_client = Arc::new(DocumentStorageServiceClient::new(
         "dummy_auth_key".into(),
         "http://localhost".into(),
     ));
-    let search_service_client =
-        SearchServiceClient::new("dummy_auth_key".into(), "http://localhost".into());
+    let search_service_client: Arc<dyn DynSearch> = Arc::new(DummySearch);
     let sync_service_client = Arc::new(SyncServiceClient::new(
         "dummy_auth_key".into(),
         "http://localhost".into(),
@@ -410,8 +439,6 @@ pub async fn test_api_context(pool: sqlx::Pool<sqlx::Postgres>) -> std::sync::Ar
             sync_service_client.clone(),
         ),
     );
-
-    let search_service_client = Arc::new(search_service_client);
 
     // Build properties tool context
     let properties_tool_context = agent_tools::build_properties_tool_context(

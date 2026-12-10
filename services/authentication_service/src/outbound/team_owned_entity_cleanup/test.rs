@@ -1,8 +1,62 @@
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+
 use chrono::{DateTime, Utc};
+use document_storage_rpc::{ErrorCode, ErrorResponse, StarterGuide};
 use macro_user_id::user_id::MacroUserIdStr;
 use reqwest::StatusCode;
 
 use super::*;
+
+#[derive(Clone)]
+struct FakeDssCleanup {
+    vault_calls: Arc<AtomicUsize>,
+    vault_result: Arc<Mutex<Result<(), ErrorCode>>>,
+}
+
+impl FakeDssCleanup {
+    fn failing(code: ErrorCode) -> Self {
+        Self {
+            vault_calls: Arc::new(AtomicUsize::new(0)),
+            vault_result: Arc::new(Mutex::new(Err(code))),
+        }
+    }
+
+    fn set_vault_result(&self, result: Result<(), ErrorCode>) {
+        *self.vault_result.lock().unwrap() = result;
+    }
+
+    fn vault_calls(&self) -> usize {
+        self.vault_calls.load(Ordering::SeqCst)
+    }
+}
+
+impl Cleanup for FakeDssCleanup {
+    type Error = ErrorResponse;
+
+    async fn delete_user_items(&self, _user: &MacroUserIdStr<'_>) -> Result<(), Self::Error> {
+        Ok(())
+    }
+
+    async fn purge_owned_entity(&self, _request: OwnedEntityPurge) -> Result<(), Self::Error> {
+        Ok(())
+    }
+
+    async fn delete_team_passwords(&self, _team_id: Uuid) -> Result<(), Self::Error> {
+        self.vault_calls.fetch_add(1, Ordering::SeqCst);
+        match *self.vault_result.lock().unwrap() {
+            Ok(()) => Ok(()),
+            Err(code) => Err(ErrorResponse::new(code, "test vault error")),
+        }
+    }
+
+    async fn initialize_starter_docs(
+        &self,
+        _acting_user: &MacroUserIdStr<'_>,
+    ) -> Result<Option<StarterGuide>, Self::Error> {
+        Ok(None)
+    }
+}
 
 /// A team with no computers to release.
 struct NoComputers;
@@ -75,21 +129,11 @@ fn registry_rows_of_teams_and_bots_become_purgeable_and_a_users_row_is_refused()
 async fn empty_team_skips_disabled_vault_rpc_but_existing_state_requires_acknowledged_purge(
     pool: sqlx::PgPool,
 ) {
-    use wiremock::{
-        Mock, MockServer, ResponseTemplate,
-        matchers::{method, path},
-    };
     use {passwords_core::models::TeamId, passwords_core::ports::Repository};
     let repository =
         Arc::new(passwords_outbound::postgres::PgRepository::new(pool.clone()).unwrap());
     let team = Uuid::now_v7();
-    let server = MockServer::start().await;
-    // A disabled/unconfigured DSS must never be consulted for a proven empty team.
-    Mock::given(method("DELETE"))
-        .respond_with(ResponseTemplate::new(503))
-        .expect(0)
-        .mount(&server)
-        .await;
+    let dss = Arc::new(FakeDssCleanup::failing(ErrorCode::VaultUnavailable));
     let adapter = TeamOwnedEntityCleanupAdapter::new(
         repository.clone(),
         bots_outbound::pg_bots_repo::PgBotsRepo::new(pool.clone()),
@@ -98,35 +142,33 @@ async fn empty_team_skips_disabled_vault_rpc_but_existing_state_requires_acknowl
                 pool.clone(),
             ),
         ),
-        Arc::new(DocumentStorageServiceClient::new(
-            "internal-key".into(),
-            server.uri(),
-        )),
+        dss.clone(),
         TeamOwnedEntityCleanupConfig {
             internal_key: "internal-key".into(),
-            harness_url: server.uri(),
-            scheduled_action_url: server.uri(),
+            harness_url: "http://127.0.0.1:1".into(),
+            scheduled_action_url: "http://127.0.0.1:1".into(),
         },
         Arc::new(NoComputers),
     )
     .unwrap();
+    // A disabled/unconfigured DSS must never be consulted for a proven empty team.
     adapter.prepare_team_deletion(team).await.unwrap();
+    assert_eq!(dss.vault_calls(), 0);
     assert!(!repository.has_team_data(TeamId(team)).await.unwrap());
-    server.reset().await;
+
     // Even a retained namespace tombstone is existing state, never "empty".
     repository.close_team(TeamId(team)).await.unwrap();
-    for status in [404, 503, 204] {
-        Mock::given(method("DELETE"))
-            .and(path(format!("/internal/passwords/teams/{team}")))
-            .respond_with(ResponseTemplate::new(status))
-            .expect(1)
-            .mount(&server)
-            .await;
+    for (expected_calls, outcome) in [
+        (1, Err(ErrorCode::Internal)),
+        (2, Err(ErrorCode::VaultUnavailable)),
+        (3, Err(ErrorCode::VaultBusy)),
+        (4, Ok(())),
+    ] {
+        dss.set_vault_result(outcome);
         let result = adapter.prepare_team_deletion(team).await;
-        assert_eq!(result.is_ok(), status == 204);
+        assert_eq!(result.is_ok(), outcome.is_ok());
+        assert_eq!(dss.vault_calls(), expected_calls);
         assert!(repository.has_team_data(TeamId(team)).await.unwrap());
-        server.verify().await;
-        server.reset().await;
     }
 }
 
@@ -135,19 +177,13 @@ async fn empty_deletion_proof_keeps_first_create_lease_admission_closed_until_de
     pool: sqlx::PgPool,
 ) {
     use teams_core::owned_entity_cleanup::clear_team;
-    use wiremock::{Mock, MockServer, ResponseTemplate, matchers::method};
     use {
         passwords_core::models::Error, passwords_core::models::ItemId,
         passwords_core::models::TeamId, passwords_core::ports::Repository,
     };
     let repository =
         Arc::new(passwords_outbound::postgres::PgRepository::new(pool.clone()).unwrap());
-    let server = MockServer::start().await;
-    Mock::given(method("DELETE"))
-        .respond_with(ResponseTemplate::new(503))
-        .expect(0)
-        .mount(&server)
-        .await;
+    let dss = Arc::new(FakeDssCleanup::failing(ErrorCode::VaultUnavailable));
     let adapter = TeamOwnedEntityCleanupAdapter::new(
         repository.clone(),
         bots_outbound::pg_bots_repo::PgBotsRepo::new(pool.clone()),
@@ -156,20 +192,18 @@ async fn empty_deletion_proof_keeps_first_create_lease_admission_closed_until_de
                 pool.clone(),
             ),
         ),
-        Arc::new(DocumentStorageServiceClient::new(
-            "internal-key".into(),
-            server.uri(),
-        )),
+        dss.clone(),
         TeamOwnedEntityCleanupConfig {
             internal_key: "internal-key".into(),
-            harness_url: server.uri(),
-            scheduled_action_url: server.uri(),
+            harness_url: "http://127.0.0.1:1".into(),
+            scheduled_action_url: "http://127.0.0.1:1".into(),
         },
         Arc::new(NoComputers),
     )
     .unwrap();
     let team = TeamId(Uuid::now_v7());
     let cleared = clear_team(&adapter, team.0).await.unwrap();
+    assert_eq!(dss.vault_calls(), 0);
     assert!(
         !repository.has_team_data(team).await.unwrap(),
         "empty deletion creates no fence or journal"

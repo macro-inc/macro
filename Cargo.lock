@@ -1262,6 +1262,7 @@ dependencies = [
  "databases_outbound",
  "datastore_env_vars",
  "dcs_types",
+ "document_storage_rpc",
  "document_storage_service_client",
  "document_sub_type",
  "documents_core",
@@ -1402,7 +1403,6 @@ dependencies = [
  "scheduled_action_inbound",
  "scheduled_action_outbound",
  "schemars 1.2.1",
- "search_service_client",
  "search_types",
  "secretsmanager_client",
  "semver",
@@ -2290,6 +2290,7 @@ dependencies = [
  "databases_outbound",
  "databases_types",
  "dateparser",
+ "document_storage_rpc",
  "documents_core",
  "documents_inbound",
  "documents_outbound",
@@ -2382,7 +2383,6 @@ dependencies = [
  "routines_inbound",
  "routines_outbound",
  "schemars 1.2.1",
- "search_service_client",
  "search_types",
  "secretsmanager_client",
  "serde",
@@ -4016,7 +4016,7 @@ dependencies = [
  "cursor_cloud_agents_outbound",
  "datastore_env_vars",
  "decode_jwt",
- "document_storage_service_client",
+ "document_storage_rpc",
  "doppler-config",
  "email_core",
  "email_db_client",
@@ -9965,6 +9965,38 @@ dependencies = [
 ]
 
 [[package]]
+name = "document_storage_rpc"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "chrono",
+ "document_sub_type",
+ "hyper-util",
+ "item_filters",
+ "macro_rpc",
+ "macro_rpc_build",
+ "macro_user_id",
+ "model_owner",
+ "notification_state",
+ "properties_types",
+ "prost 0.14.3",
+ "prost-types 0.14.3",
+ "search_types",
+ "serde_json",
+ "service_urls",
+ "soup_property",
+ "strum 0.27.2",
+ "thiserror 2.0.18",
+ "tokio",
+ "tokio-util",
+ "tonic",
+ "tonic-prost",
+ "tower 0.5.3",
+ "uuid",
+ "workspace-hack",
+]
+
+[[package]]
 name = "document_storage_service"
 version = "0.1.0"
 dependencies = [
@@ -10073,6 +10105,7 @@ dependencies = [
  "dictation_core",
  "dictation_inbound",
  "dictation_outbound",
+ "document_storage_rpc",
  "document_sub_type",
  "document_sync_core",
  "document_sync_inbound",
@@ -10187,6 +10220,8 @@ dependencies = [
  "mockall",
  "model_notifications",
  "model_owner",
+ "model_user",
+ "name_search",
  "notification_core",
  "notification_inbound",
  "notification_inbox_core",
@@ -10303,17 +10338,14 @@ name = "document_storage_service_client"
 version = "0.1.0"
 dependencies = [
  "anyhow",
- "bot_id",
  "bulk_upload_types",
  "macro_tower_layers",
  "model_error_response",
- "model_owner",
  "permissions_types",
  "reqwest 0.13.4",
  "rootcause",
  "serde",
  "serde_json",
- "shared_entity_registry",
  "shared_types",
  "thiserror 2.0.18",
  "tokio",
@@ -24935,17 +24967,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "search_service_client"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "macro_tower_layers",
- "reqwest 0.13.4",
- "search_types",
- "workspace-hack",
-]
-
-[[package]]
 name = "search_service_core"
 version = "0.1.0"
 dependencies = [
@@ -26053,7 +26074,9 @@ dependencies = [
 name = "skills_outbound"
 version = "0.1.0"
 dependencies = [
+ "anyhow",
  "cowlike",
+ "document_storage_rpc",
  "document_sub_type",
  "documents_core",
  "email_core",
@@ -26063,7 +26086,6 @@ dependencies = [
  "lexical_client",
  "macro_user_id",
  "pagination_types",
- "search_service_client",
  "search_types",
  "skills_core",
  "soup_core",

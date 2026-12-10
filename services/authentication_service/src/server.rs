@@ -15,7 +15,7 @@ use channels_outbound::{
     pg_channels_repo::PgChannelsRepo, pg_side_effect_context::PgChannelSideEffectContext,
 };
 use connection_gateway_client::ConnectionGatewayClient;
-use document_storage_service_client::DocumentStorageServiceClient;
+use document_storage_rpc::client::DocumentStorageRpcClient;
 use entity_access_core::service::EntityAccessServiceImpl;
 use entity_access_outbound::PgAccessRepository;
 use loops_client::LoopsClient;
@@ -25,10 +25,13 @@ use notification_outbound::queue::SqsQueue;
 use notification_outbound::rate_limit::RedisRateLimitAdapter;
 use rate_limit_core::service::RateLimitServiceImpl;
 use secretsmanager_client::SecretManager;
-use service_urls::{AppServiceUrl, AuthServiceRpcUrl};
 use service_urls::{
-    ConnectionGatewayUrl, DocumentStorageServiceUrl, EmailServiceUrl, GoogleOauthAuthorizationUrl,
-    StaticFilePublicUrl, StaticFileServiceUrl,
+    AppServiceUrl, AuthServiceRpcUrl, DocumentStorageServiceRpcIdentity,
+    DocumentStorageServiceRpcUrl,
+};
+use service_urls::{
+    ConnectionGatewayUrl, EmailServiceUrl, GoogleOauthAuthorizationUrl, StaticFilePublicUrl,
+    StaticFileServiceUrl,
 };
 use sqlx::postgres::PgPoolOptions;
 use static_file_service_client::StaticFileServiceClient;
@@ -307,11 +310,13 @@ async fn run_server() -> anyhow::Result<()> {
     let static_file_public_url = StaticFilePublicUrl::new()?.to_string();
     let google_authorization_url = url::Url::parse(GoogleOauthAuthorizationUrl::new()?.as_str())
         .context("Google OAuth authorization URL is not a URL")?;
-    let document_storage_service_client = DocumentStorageServiceClient::new(
-        config.service_internal_auth_key.to_string().clone(),
-        DocumentStorageServiceUrl::new()?.to_string(),
-    );
-    tracing::trace!("initialized document storage service client");
+    let document_storage_rpc_client = DocumentStorageRpcClient::connect(
+        &DocumentStorageServiceRpcUrl::new_for_environment(config.environment)?,
+        &DocumentStorageServiceRpcIdentity::new_for_environment(config.environment)?,
+        &internal_rpc_credentials,
+    )
+    .context("failed to configure document storage RPC client")?;
+    tracing::trace!("initialized document storage RPC client");
 
     let email_service_client =
         email_outbound::EmailServiceHttpClient::new(EmailServiceUrl::new()?.to_string());
@@ -717,7 +722,7 @@ async fn run_server() -> anyhow::Result<()> {
     if settlement_sweep.is_none() {
         tracing::info!("ai billing settlement sweep not started: ENABLE_AI_USAGE_BILLING is off");
     }
-    let document_storage_service_client = Arc::new(document_storage_service_client);
+    let document_storage_rpc_client = Arc::new(document_storage_rpc_client);
     // The harness and scheduled-action services validate the fleet-wide
     // internal key, not this service's own inbound key.
     let internal_key = config.service_internal_auth_key.to_string();
@@ -740,7 +745,7 @@ async fn run_server() -> anyhow::Result<()> {
         ),
         PgBotsRepo::new(db.clone()),
         EntityRegistryServiceImpl::new(PgEntityRegistryRepository::new(db.clone())),
-        document_storage_service_client.clone(),
+        document_storage_rpc_client.clone(),
         TeamOwnedEntityCleanupConfig {
             internal_key: internal_key.clone(),
             harness_url: harness_url.clone(),
@@ -993,7 +998,7 @@ async fn run_server() -> anyhow::Result<()> {
     let user_deletion = Arc::new(
         crate::outbound::user_deletion::UserDeletionAdapter::new(
             db.clone(),
-            document_storage_service_client.clone(),
+            document_storage_rpc_client.clone(),
             teams_service.clone(),
             onboarding_outbound::pg_onboarding_repo::PgOnboardingRepo::new(db.clone()),
             contacts_ingress,
@@ -1096,7 +1101,7 @@ async fn run_server() -> anyhow::Result<()> {
         subscription_checkout,
         subscription_plan,
         subscription_status,
-        document_storage_service_client,
+        document_storage_rpc_client,
         static_file_service_client,
         static_file_public_url,
         user_deletion,
