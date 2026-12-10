@@ -2,9 +2,10 @@ import { t } from '@app/lib/i18n';
 import type { CrmCompanyEntity } from '@entity';
 import CaretDownIcon from '@icon/system/regular/caret-down.svg';
 import CaretRightIcon from '@icon/system/regular/caret-right.svg';
-import { createEffect, createSignal, on, Show } from 'solid-js';
+import { createSignal, Show } from 'solid-js';
 import type { ItemListSource } from '../context/crm-sources';
 import type { CrmContact } from '../core/contact';
+import { whenListFails } from '../primitives/list-failure';
 import { RecordItemList } from './record-item-list';
 import { readableMail, useCompanyMail, useContactMail } from './record-mail';
 import { useCompanyEmailsQuery, useContactEmailsQuery } from './use-crm';
@@ -20,14 +21,9 @@ function RecentEmails(props: {
   onFailure?: () => void;
 }) {
   const [expanded, setExpanded] = createSignal(true);
-  createEffect(
-    on(
-      () => props.source.isEnabled && props.source.isError,
-      (failed, wasFailed) => {
-        if (failed && !wasFailed) props.onFailure?.();
-      },
-      { defer: true }
-    )
+  whenListFails(
+    () => props.source.isEnabled && props.source.isError,
+    () => props.onFailure?.()
   );
   const count = () => props.source.data?.entities.length ?? 0;
   const show = () =>

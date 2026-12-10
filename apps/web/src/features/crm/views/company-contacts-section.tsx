@@ -32,6 +32,7 @@ import { RecordSection } from '../components/record-section';
 import { RecordVisibilityFilter } from '../components/record-visibility-filter';
 import { useCrmContext } from '../context/crm-context';
 import type { CrmContact } from '../core/contact';
+import { whenListFails } from '../primitives/list-failure';
 import { useCompanyContactsQuery, useIsTeamAdmin } from './use-crm';
 
 function ContactRow(props: {
@@ -94,6 +95,7 @@ const CONTACT_SEARCH_DEBOUNCE_MS = 250;
 export function CompanyContactsSection(props: {
   company?: CrmCompanyEntity;
   onOpenContact?: (contact: CrmContact) => void;
+  onFailure?: () => void;
 }) {
   const context = useCrmContext();
   const { openWithSplit } = context.createNavigation();
@@ -128,6 +130,10 @@ export function CompanyContactsSection(props: {
       : undefined
   );
   usePending('crm.company.contacts', () => !props.company || source.isPending);
+  whenListFails(
+    () => source.isError,
+    () => props.onFailure?.()
+  );
   const [listRef, setListRef] = createSignal<HTMLElement>();
   const [sentinelRef, setSentinelRef] = createSignal<HTMLDivElement>();
   useInfiniteScrollSentinel({
@@ -186,7 +192,10 @@ export function CompanyContactsSection(props: {
         <Match when={source.isError}>
           <CrmListError
             title="Couldn't load contacts."
-            onRetry={() => source.refetch()}
+            onRetry={() => {
+              props.onFailure?.();
+              return source.refetch();
+            }}
           />
         </Match>
         <Match when={!filtered().length && source.isSearching}>

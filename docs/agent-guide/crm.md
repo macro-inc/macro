@@ -536,9 +536,11 @@ blocked. A rejected save retains the prior state and an actionable retry. Only t
 admins/owners can archive or restore; other members see a disabled action.
 Archiving sends teammates no live update. A record a teammate has open reads
 itself again when its split comes forward, when it opens over a cached copy, and
-once each time its Recent emails starts failing: a member then gets the
-unavailable state (Try again recovers once access returns) and an admin the
-archived record.
+once each time one of its lists starts failing (Recent emails, any tab's list,
+or References in the details panel): a member then gets the unavailable state
+(Try again recovers once access returns) and an admin the archived record. A
+list that fails while the record still reads keeps its Try again, which reads
+the record again too.
 
 An archived record has a single **Archived** chip and a compact secondary **Restore**
 button beside its name on desktop, grouped beneath it on phones, and the row under

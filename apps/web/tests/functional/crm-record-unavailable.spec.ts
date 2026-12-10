@@ -218,7 +218,7 @@ for (const {
         const before = await reads(page);
 
         await page.getByRole('button', { name: 'Lose access' }).click();
-        await page.getByRole('button', { name: 'Fail recent emails' }).click();
+        await page.getByRole('button', { name: 'Fail emails' }).click();
         const alert = page.getByRole('alert');
         await expect(alert).toContainText(message);
         await expect(title).toHaveCount(0);
@@ -239,13 +239,91 @@ for (const {
         await expect(title).toHaveValue(loadedName);
         const before = await reads(page);
 
-        await page.getByRole('button', { name: 'Fail recent emails' }).click();
+        await page.getByRole('button', { name: 'Fail emails' }).click();
         await expect.poll(() => reads(page)).toBe(before + 1);
         await page.getByRole('button', { name: 'Switch to tasks' }).click();
         await page.getByRole('button', { name: 'Switch to overview' }).click();
         await expect(title).toHaveValue(loadedName);
         await expect(page.getByText(message)).toHaveCount(0);
         expect(await reads(page)).toBe(before + 1);
+      });
+
+      const lists =
+        device === 'desktop'
+          ? (['emails', 'references'] as const)
+          : record === 'company'
+            ? ([
+                'emails',
+                'team',
+                'files',
+                'tasks',
+                'projects',
+                'calls',
+              ] as const)
+            : (['emails', 'files', 'tasks', 'projects', 'calls'] as const);
+      for (const list of lists) {
+        test(`${device} ${record} page turns unavailable once its ${list} list fails after access is lost`, async ({
+          page,
+        }) => {
+          await page.goto(`${fixture}?record=${record}&phase=loaded&history=0`);
+          await expect(
+            page.getByRole('textbox', { name: titleLabel })
+          ).toHaveValue(loadedName);
+          if (list === 'references')
+            await page
+              .getByRole('button', { name: 'References', exact: true })
+              .click();
+          else
+            await page
+              .getByRole('button', { name: `Switch to ${list}` })
+              .click();
+          const before = await reads(page);
+
+          await page.getByRole('button', { name: 'Lose access' }).click();
+          await page.getByRole('button', { name: `Fail ${list}` }).click();
+          await expect(page.getByRole('alert')).toContainText(message);
+          expect(await reads(page)).toBe(before + 1);
+        });
+      }
+
+      test(`${device} ${record} Files tab keeps the record and its Try again when the list fails but the record still reads`, async ({
+        page,
+      }) => {
+        await page.goto(`${fixture}?record=${record}&phase=loaded&history=0`);
+        await expect(
+          page.getByRole('textbox', { name: titleLabel })
+        ).toHaveValue(loadedName);
+        await page.getByRole('button', { name: 'Switch to files' }).click();
+        const before = await reads(page);
+
+        await page.getByRole('button', { name: 'Fail files' }).click();
+        await expect.poll(() => reads(page)).toBe(before + 1);
+        await expect(page.getByText("Couldn't load this list.")).toBeVisible();
+        await expect(
+          page.getByRole('button', { name: 'Try again', exact: true })
+        ).toBeVisible();
+        await expect(page.getByText(message)).toHaveCount(0);
+        expect(await reads(page)).toBe(before + 1);
+      });
+
+      test(`${device} ${record} Files tab that failed while the record still read turns unavailable on Try again after access is lost`, async ({
+        page,
+      }) => {
+        await page.goto(`${fixture}?record=${record}&phase=loaded&history=0`);
+        await expect(
+          page.getByRole('textbox', { name: titleLabel })
+        ).toHaveValue(loadedName);
+        await page.getByRole('button', { name: 'Switch to files' }).click();
+        const before = await reads(page);
+        await page.getByRole('button', { name: 'Fail files' }).click();
+        await expect.poll(() => reads(page)).toBe(before + 1);
+
+        await page.getByRole('button', { name: 'Lose access' }).click();
+        await page
+          .getByRole('button', { name: 'Try again', exact: true })
+          .click();
+        await expect(page.getByRole('alert')).toContainText(message);
+        expect(await reads(page)).toBe(before + 2);
       });
 
       test(`${device} ${record} page reads its record again when reopened over a cached copy`, async ({

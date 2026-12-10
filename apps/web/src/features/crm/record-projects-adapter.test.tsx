@@ -9,7 +9,7 @@ import {
   screen,
   waitFor,
 } from '@solidjs/testing-library';
-import { For, type JSX } from 'solid-js';
+import { createSignal, For, type JSX } from 'solid-js';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { CrmRecordScope } from './core/record';
 import { CrmRecordProjects } from './record-projects-adapter';
@@ -37,6 +37,7 @@ vi.mock('@app/features/projects/queries/project-sources', () => {
       userId: () => 'viewer',
       createCollectionSource: (filters = () => ({})) => ({
         rows: () => {
+          if (!mockRowsLoaded()) return undefined;
           const current = filters();
           readFilters(current);
           return (linkedProjects[current.crmRecord?.id ?? ''] ?? []).map(
@@ -47,7 +48,7 @@ vi.mock('@app/features/projects/queries/project-sources', () => {
           );
         },
         loading: () => false,
-        error: () => undefined,
+        error: () => mockListError(),
         hasMore: () => false,
         loadingMore: () => false,
         loadMore: async () => {},
@@ -149,9 +150,15 @@ vi.mock('@app/features/projects/project-row', () => ({
   ),
 }));
 
+// What the record's projects read answers; read lazily by the sources above.
+const [mockRowsLoaded, setMockRowsLoaded] = createSignal(true);
+const [mockListError, setMockListError] = createSignal<Error>();
+
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+  setMockRowsLoaded(true);
+  setMockListError(undefined);
 });
 
 const company: CrmRecordScope = {
@@ -232,3 +239,19 @@ it.each([
     ).toEqual(linked);
   }
 );
+
+it.each([
+  { failure: 'its first read fails', loaded: false },
+  { failure: 'a refresh fails over its loaded projects', loaded: true },
+])('reports once that the list failed when $failure', async ({ loaded }) => {
+  setMockRowsLoaded(loaded);
+  const onFailure = vi.fn();
+  render(() => <CrmRecordProjects scope={company} onFailure={onFailure} />);
+  if (loaded) await screen.findByText('Acme launch');
+  expect(onFailure).not.toHaveBeenCalled();
+
+  setMockListError(new Error('CRM record not found'));
+  await waitFor(() => expect(onFailure).toHaveBeenCalledOnce());
+  setMockListError(new Error('CRM record not found'));
+  expect(onFailure).toHaveBeenCalledOnce();
+});

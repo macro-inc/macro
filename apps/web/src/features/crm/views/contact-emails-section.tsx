@@ -16,7 +16,10 @@ import { RecordItemList } from './record-item-list';
 import { readableMail, useContactMail } from './record-mail';
 import { useContactEmailsQuery } from './use-crm';
 
-export function ContactEmailsSection(props: { contact?: CrmContactResponse }) {
+export function ContactEmailsSection(props: {
+  contact?: CrmContactResponse;
+  onFailure?: () => void;
+}) {
   const email = () => props.contact?.email ?? undefined;
   // The list covers every address; a new email goes to the primary.
   const mail = useContactMail(() => props.contact);
@@ -75,6 +78,7 @@ export function ContactEmailsSection(props: { contact?: CrmContactResponse }) {
     >
       <RecordItemList
         source={emailsQuery}
+        onFailure={props.onFailure}
         search={mail.block() ? undefined : search()}
         pending={!props.contact || mail.checking()}
         onClearSearch={() => setSearch('')}

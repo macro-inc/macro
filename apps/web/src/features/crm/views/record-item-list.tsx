@@ -34,6 +34,7 @@ import { useCrmContext } from '../context/crm-context';
 import type { ItemListSource } from '../context/crm-sources';
 import { useOptionalCrmWorkspace } from '../context/workspace-context';
 import { recordItemMatchesSearch } from '../core/record-search';
+import { whenListFails } from '../primitives/list-failure';
 
 /**
  * One of a CRM record's soup lists (emails, files, calls or references):
@@ -64,6 +65,11 @@ export function RecordItemList(props: {
   dateField?: 'updated_at' | 'created_at' | 'viewed_at';
   /** Show only the first rows and stop paging. */
   limit?: number;
+  /**
+   * Called once each time the list starts failing and on its Try again, so
+   * the record behind it is read again.
+   */
+  onFailure?: () => void;
 }) {
   const { openEntity } = useCrmContext().createNavigation();
   const workspace = useOptionalCrmWorkspace();
@@ -86,6 +92,14 @@ export function RecordItemList(props: {
     const items = filteredItems();
     return props.limit === undefined ? items : items.slice(0, props.limit);
   });
+  whenListFails(
+    () => props.source.isEnabled && props.source.isError,
+    () => props.onFailure?.()
+  );
+  const retry = () => {
+    props.onFailure?.();
+    return props.source.refetch();
+  };
   const contained = () => props.limit !== undefined;
   const skeletonCount = () => {
     if (props.limit !== undefined) return Math.min(props.limit, 3);
@@ -137,12 +151,12 @@ export function RecordItemList(props: {
             fallback={
               <CrmListRetry
                 message="Couldn't load this list."
-                onRetry={() => props.source.refetch()}
+                onRetry={retry}
                 inline
               />
             }
           >
-            <CrmListError onRetry={() => props.source.refetch()} />
+            <CrmListError onRetry={retry} />
           </Show>
         </Match>
         <Match when={items().length === 0}>

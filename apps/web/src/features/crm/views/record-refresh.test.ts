@@ -1,7 +1,7 @@
 import { createRoot, createSignal } from 'solid-js';
 import { expect, it } from 'vitest';
 import type { CrmQuery } from '../context/crm-sources';
-import { refreshRecordWhenShown } from './record-refresh';
+import { createRecordRead, refreshRecordWhenShown } from './record-refresh';
 
 function record(data: unknown) {
   const state = { reads: 0 };
@@ -53,4 +53,30 @@ it('reads the record again each time its split comes forward, not while it stays
   setShown(true);
   expect(state.reads).toBe(2);
   dispose();
+});
+
+it('reads a record once for lists that fail together, and again after', async () => {
+  let finish: () => void = () => {};
+  let reads = 0;
+  const read = createRecordRead({
+    data: { id: 'company-1' },
+    isPending: false,
+    isSuccess: true,
+    isLoading: false,
+    isError: false,
+    refetch: () => {
+      reads += 1;
+      return new Promise<void>((resolve) => {
+        finish = resolve;
+      });
+    },
+  });
+  read();
+  read();
+  expect(reads).toBe(1);
+  finish();
+  await Promise.resolve();
+  await Promise.resolve();
+  read();
+  expect(reads).toBe(2);
 });

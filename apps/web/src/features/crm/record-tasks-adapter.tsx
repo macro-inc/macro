@@ -19,6 +19,7 @@ import {
 import { RecordSection } from './components/record-section';
 import { useOptionalCrmWorkspace } from './context/workspace-context';
 import type { CrmRecordScope } from './core/record';
+import { whenListFails } from './primitives/list-failure';
 import { crmRecordTaskComposerContext } from './task-composer';
 
 /**
@@ -28,7 +29,10 @@ import { crmRecordTaskComposerContext } from './task-composer';
  * company, also through any of its contacts). It owns its tag sets because a
  * standalone record has no list provider above it.
  */
-export function CrmRecordTasks(props: { scope: CrmRecordScope }) {
+export function CrmRecordTasks(props: {
+  scope: CrmRecordScope;
+  onFailure?: () => void;
+}) {
   const layout = useSplitLayout();
   const workspace = useOptionalCrmWorkspace();
 
@@ -86,7 +90,10 @@ export function CrmRecordTasks(props: { scope: CrmRecordScope }) {
               })
             }
           >
-            <RecordTasksBody onCreateTask={() => composeTask(scope)} />
+            <RecordTasksBody
+              onCreateTask={() => composeTask(scope)}
+              onFailure={() => props.onFailure?.()}
+            />
           </TasksViewProvider>
         </TagSetsQueryProvider>
       )}
@@ -94,8 +101,12 @@ export function CrmRecordTasks(props: { scope: CrmRecordScope }) {
   );
 }
 
-function RecordTasksBody(props: { onCreateTask: () => void }) {
+function RecordTasksBody(props: {
+  onCreateTask: () => void;
+  onFailure: () => void;
+}) {
   const { state, setState, source } = useTasksView();
+  whenListFails(() => !!source.error(), props.onFailure);
   let listElement: HTMLDivElement | undefined;
 
   return (
@@ -113,7 +124,10 @@ function RecordTasksBody(props: { onCreateTask: () => void }) {
         errorContent={
           <CrmListError
             title="Tasks couldn’t be loaded."
-            onRetry={() => source.refresh()}
+            onRetry={() => {
+              props.onFailure();
+              return source.refresh();
+            }}
           />
         }
         emptyContent={

@@ -26,3 +26,22 @@ export function refreshRecordWhenShown(
     })
   );
 }
+
+/**
+ * Reads the record again, sharing a read already under way, so lists that fail
+ * together read it once.
+ */
+export function createRecordRead(record: CrmQuery<unknown>) {
+  let reading: Promise<void> | undefined;
+  const read = async () => {
+    try {
+      await record.refetch();
+    } finally {
+      reading = undefined;
+    }
+  };
+  return () => {
+    reading ??= read();
+    fireAndForget(reading, 'crm');
+  };
+}

@@ -16,7 +16,10 @@ import { RecordItemList } from './record-item-list';
 import { readableMail, useCompanyMail } from './record-mail';
 import { useCompanyEmailsQuery } from './use-crm';
 
-export function CompanyEmailsSection(props: { company?: CrmCompanyEntity }) {
+export function CompanyEmailsSection(props: {
+  company?: CrmCompanyEntity;
+  onFailure?: () => void;
+}) {
   const mail = useCompanyMail(() => props.company);
   const [search, setSearch] = createSignal('');
   const crm = useCrmContext();
@@ -85,6 +88,7 @@ export function CompanyEmailsSection(props: { company?: CrmCompanyEntity }) {
     >
       <RecordItemList
         source={emailsQuery}
+        onFailure={props.onFailure}
         search={mail.block() ? undefined : search()}
         pending={!props.company}
         onClearSearch={() => setSearch('')}

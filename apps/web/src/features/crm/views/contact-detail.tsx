@@ -2,7 +2,6 @@ import { EntityPropertiesSection } from '@app/features/property/side-panel/prope
 import { TraceFlow, usePending } from '@app/observability/flow';
 import { SidePanel } from '@components/app/side-panel';
 import { createOpenTracker } from '@core/internal/open-tracker';
-import { fireAndForget } from '@core/util/fireAndForget';
 import {
   createEffect,
   createMemo,
@@ -37,7 +36,7 @@ import {
   RecordReferencesSection,
 } from './record-associations';
 import { RecordDetailsSection } from './record-details-section';
-import { refreshRecordWhenShown } from './record-refresh';
+import { createRecordRead, refreshRecordWhenShown } from './record-refresh';
 import { useContactQuery, useCrmPermissions } from './use-crm';
 
 /**
@@ -91,6 +90,7 @@ function ContactContent(props: ContactProps) {
   const contactQuery = useContactQuery(() => props.contactId);
   usePending('crm.record', () => contactQuery.isLoading);
   refreshRecordWhenShown(contactQuery);
+  const readRecord = createRecordRead(contactQuery);
   const contact = () => contactQuery.data;
   // Its sections read by the shown id, which a merged contact no longer has.
   createEffect(() => {
@@ -150,9 +150,7 @@ function ContactContent(props: ContactProps) {
     >
       <Show
         when={!(contactQuery.isError && !contact())}
-        fallback={renderError(() =>
-          fireAndForget(contactQuery.refetch(), 'crm')
-        )}
+        fallback={renderError(readRecord)}
       >
         <RecordLayout headerToggle={props.headerToggle}>
           <div class="flex size-full min-h-0 min-w-0 flex-col">
@@ -171,9 +169,7 @@ function ContactContent(props: ContactProps) {
                     <ContactRecentEmails
                       contact={contact()}
                       onViewAll={props.onShowEmails}
-                      onFailure={() =>
-                        fireAndForget(contactQuery.refetch(), 'crm')
-                      }
+                      onFailure={readRecord}
                     />
                     <ContactDiscussionSection
                       contactId={props.contactId}
@@ -182,10 +178,13 @@ function ContactContent(props: ContactProps) {
                   </RecordOverview>
                 </Match>
                 <Match when={section() === 'emails'}>
-                  <ContactEmailsSection contact={contact()} />
+                  <ContactEmailsSection
+                    contact={contact()}
+                    onFailure={readRecord}
+                  />
                 </Match>
                 <Match when={section() === 'files'}>
-                  <RecordFilesSection scope={scope()} />
+                  <RecordFilesSection scope={scope()} onFailure={readRecord} />
                 </Match>
                 <Match when={section() === 'tasks'}>
                   <Suspense
@@ -195,7 +194,12 @@ function ContactContent(props: ContactProps) {
                       when={scope()}
                       fallback={<CrmListSkeleton label="Loading tasks" />}
                     >
-                      {(current) => <context.RecordTasks scope={current()} />}
+                      {(current) => (
+                        <context.RecordTasks
+                          scope={current()}
+                          onFailure={readRecord}
+                        />
+                      )}
                     </Show>
                   </Suspense>
                 </Match>
@@ -208,13 +212,16 @@ function ContactContent(props: ContactProps) {
                       fallback={<CrmListSkeleton label="Loading projects" />}
                     >
                       {(current) => (
-                        <context.RecordProjects scope={current()} />
+                        <context.RecordProjects
+                          scope={current()}
+                          onFailure={readRecord}
+                        />
                       )}
                     </Show>
                   </Suspense>
                 </Match>
                 <Match when={section() === 'calls'}>
-                  <RecordCallsSection scope={scope()} />
+                  <RecordCallsSection scope={scope()} onFailure={readRecord} />
                 </Match>
               </Switch>
             </div>
@@ -249,7 +256,7 @@ function ContactContent(props: ContactProps) {
             title="References"
             order={RECORD_PANEL_ORDER.references}
           >
-            <RecordReferencesSection scope={scope()} />
+            <RecordReferencesSection scope={scope()} onFailure={readRecord} />
           </SidePanel.Section>
         </RecordLayout>
       </Show>

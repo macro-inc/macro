@@ -349,6 +349,11 @@ type CrmRecordProjectsListProps = {
   loadingContent: JSX.Element;
   errorContent: (retry: () => Promise<void>) => JSX.Element;
   emptyContent: JSX.Element;
+  /**
+   * Called once each time the list starts failing, kept rows or not, so the
+   * record can be read again: its projects fail once it is archived.
+   */
+  onFailure?: () => void;
 };
 
 /**
@@ -381,6 +386,21 @@ function CrmRecordProjectsListHost(props: CrmRecordProjectsListProps) {
   usePending(
     'projects.collection',
     () => collection.state().kind === 'loading'
+  );
+  createEffect(
+    on(
+      () => {
+        const state = collection.state();
+        return (
+          state.kind === 'error' ||
+          (state.kind === 'ready' && !!state.backgroundError)
+        );
+      },
+      (failed, wasFailed) => {
+        if (failed && !wasFailed) props.onFailure?.();
+      },
+      { defer: true }
+    )
   );
   const rowMenus = useProjectRowMenuHost();
   return (

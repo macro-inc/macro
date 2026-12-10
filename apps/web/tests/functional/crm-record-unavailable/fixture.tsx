@@ -12,6 +12,7 @@ import {
   createRecordBackAction,
   type RecordBackHandle,
 } from '@app/features/crm/crm-record-block';
+import { whenListFails } from '@app/features/crm/primitives/list-failure';
 import { useCompanyQuery } from '@app/features/crm/queries/companies';
 import { useContactQuery } from '@app/features/crm/queries/contacts';
 import type { CrmRecordDependencies } from '@app/features/crm/queries/dependencies';
@@ -53,11 +54,19 @@ import {
 import { DEFAULT_THEMES } from '@theme/constants';
 import { applyTheme } from '@theme/utils/themeUtils';
 import { err, ok } from 'neverthrow';
-import { createSignal, type JSX, Show } from 'solid-js';
+import { createSignal, For, type JSX, Show } from 'solid-js';
 import { render } from 'solid-js/web';
 
 type RecordKind = 'company' | 'contact';
 type FetchBehavior = 'hold' | 'ok' | BaseFetchErrorCode;
+type RecordList =
+  | 'emails'
+  | 'team'
+  | 'files'
+  | 'tasks'
+  | 'projects'
+  | 'calls'
+  | 'references';
 
 const SAMPLE_COMPANY: CrmCompanyResponse = {
   id: 'company-1',
@@ -102,6 +111,15 @@ const emptyList = {
   fetchNextPage: async () => undefined,
   refetch: async () => undefined,
 };
+
+/** A tab the CRM context renders, failing as its real list would. */
+function FailingTab(props: { failed: boolean; onFailure?: () => void }) {
+  whenListFails(
+    () => props.failed,
+    () => props.onFailure?.()
+  );
+  return null;
+}
 
 function RecordSplit(props: { active: () => boolean; children: JSX.Element }) {
   useHotKeyRoot();
@@ -163,16 +181,18 @@ function CrmRecordUnavailableFixture() {
   const [readCount, setReadCount] = createSignal(0);
   const [refetchSettledCount, setRefetchSettledCount] = createSignal(0);
   const [backLog, setBackLog] = createSignal<string[]>([]);
-  const [recentEmailsFailed, setRecentEmailsFailed] = createSignal(false);
+  const [failedList, setFailedList] = createSignal<RecordList>();
   const [recordShown, setRecordShown] = createSignal(true);
   const inSplit = queryParams.get('split') === '1';
   const [recordSplitActive, setRecordSplitActive] = createSignal(true);
-  const recentEmails = {
+  const failingList = (list: RecordList) => ({
     ...emptyList,
     get isError() {
-      return recentEmailsFailed();
+      return failedList() === list;
     },
-  };
+  });
+  // Overview's Recent emails reads the same list as the Emails tab.
+  const emails = failingList('emails');
 
   let nextBehavior: FetchBehavior = initialBehavior;
   const heldResolvers: Array<(behavior: 'ok' | BaseFetchErrorCode) => void> =
@@ -334,18 +354,20 @@ function CrmRecordUnavailableFixture() {
       loadedSearch: '',
       isPending: false,
       isSearching: false,
-      isError: false,
+      get isError() {
+        return failedList() === 'team';
+      },
       hasNextPage: false,
       isFetchingNextPage: false,
       isFetchNextPageError: false,
       fetchNextPage: async () => undefined,
       refetch: async () => undefined,
     }),
-    createCompanyEmails: () => recentEmails,
-    createContactEmails: () => recentEmails,
-    createRecordFiles: () => emptyList,
-    createRecordCalls: () => emptyList,
-    createRecordReferences: () => emptyList,
+    createCompanyEmails: () => emails,
+    createContactEmails: () => emails,
+    createRecordFiles: () => failingList('files'),
+    createRecordCalls: () => failingList('calls'),
+    createRecordReferences: () => failingList('references'),
     createPipelineEntriesLoading: () => () => false,
     createAddToPipeline: () => ({
       pipelines: () => [],
@@ -370,8 +392,18 @@ function CrmRecordUnavailableFixture() {
     }),
     PipelineEntries: () => null,
     RecordActivity: () => null,
-    RecordTasks: () => null,
-    RecordProjects: () => null,
+    RecordTasks: (props) => (
+      <FailingTab
+        failed={failedList() === 'tasks'}
+        onFailure={props.onFailure}
+      />
+    ),
+    RecordProjects: (props) => (
+      <FailingTab
+        failed={failedList() === 'projects'}
+        onFailure={props.onFailure}
+      />
+    ),
     ShareRecord: () => null,
     createContactPhoto: () => () => undefined,
     contactInitials: (name, email) => (name || email || '?').slice(0, 1),
@@ -476,12 +508,28 @@ function CrmRecordUnavailableFixture() {
                     <button type="button" onClick={loseAccess}>
                       Lose access
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => setRecentEmailsFailed(true)}
+                    <For
+                      each={
+                        [
+                          'emails',
+                          'team',
+                          'files',
+                          'tasks',
+                          'projects',
+                          'calls',
+                          'references',
+                        ] as const
+                      }
                     >
-                      Fail recent emails
-                    </button>
+                      {(list) => (
+                        <button
+                          type="button"
+                          onClick={() => setFailedList(list)}
+                        >
+                          Fail {list}
+                        </button>
+                      )}
+                    </For>
                     <button type="button" onClick={reopenRecord}>
                       Reopen record
                     </button>
@@ -497,9 +545,24 @@ function CrmRecordUnavailableFixture() {
                     >
                       Focus record split
                     </button>
-                    <button type="button" onClick={() => setSection('tasks')}>
-                      Switch to tasks
-                    </button>
+                    <For
+                      each={
+                        [
+                          'team',
+                          'emails',
+                          'files',
+                          'tasks',
+                          'projects',
+                          'calls',
+                        ] as const
+                      }
+                    >
+                      {(tab) => (
+                        <button type="button" onClick={() => setSection(tab)}>
+                          Switch to {tab}
+                        </button>
+                      )}
+                    </For>
                     <button
                       type="button"
                       onClick={() => setSection('overview')}

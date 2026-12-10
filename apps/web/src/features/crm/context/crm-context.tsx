@@ -212,10 +212,16 @@ export type CrmContext = {
   createRecordReferences(
     scope: Accessor<CrmRecordScope | undefined>
   ): ItemListSource;
-  /** The record's Tasks tab, scoped to tasks associated with it. */
-  RecordTasks: Component<{ scope: CrmRecordScope }>;
-  /** The record's Projects tab, scoped to projects linked to it. */
-  RecordProjects: Component<{ scope: CrmRecordScope }>;
+  /**
+   * The record's Tasks tab, scoped to tasks associated with it; `onFailure`
+   * runs once each time its list starts failing and on its Try again.
+   */
+  RecordTasks: Component<{ scope: CrmRecordScope; onFailure?: () => void }>;
+  /** The record's Projects tab, scoped to projects linked to it; as Tasks. */
+  RecordProjects: Component<{
+    scope: CrmRecordScope;
+    onFailure?: () => void;
+  }>;
   /** The record's Activity section in its side panel. */
   RecordActivity: Component<{
     record: { type: 'company' | 'contact'; id: string };
