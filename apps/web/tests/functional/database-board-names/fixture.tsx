@@ -140,7 +140,7 @@ render(
             canEdit
             rowPending={() => false}
             onOpen={() => {}}
-            onMove={() => {}}
+            onMove={async () => true}
             onCreate={async () => true}
             renderMentionValue={renderMentionValue}
             renderCell={cell}

@@ -83,8 +83,11 @@ type DatabaseBoardProps = {
   createPending?: (intentId: string) => boolean;
   createComplete?: (intentId: string) => boolean;
   onOpen: (rowId: string) => void;
-  /** A card dropped into `lane` in front of `next`, or last there without one. */
-  onMove?: (rowId: string, lane: LaneKey, next?: string) => void;
+  /**
+   * A card dropped into `lane` in front of `next`, or last there without one;
+   * resolves whether it moved, once the move is saved, refused or called off.
+   */
+  onMove?: (rowId: string, lane: LaneKey, next?: string) => Promise<boolean>;
   /** The lanes, every one, in their new order. */
   onLaneOrderChange?: (order: LaneKey[]) => void;
   onHideLane?: (lane: LaneKey) => void;
@@ -159,9 +162,11 @@ export function DatabaseBoard(props: DatabaseBoardProps) {
   const laneOf = (key: string): LaneKey =>
     lanes().find((lane) => lane.key === key)?.lane ?? { kind: 'none' };
   const [announcement, setAnnouncement] = createSignal<{
-    row: DatabaseRow;
+    /** The record's name as its card read when it moved, if it had one. */
+    name: string | undefined;
     lane: string;
   }>();
+  const cardNames = new Map<string, HTMLElement>();
   const draftPrefix = createUniqueId();
   let draftSequence = 0;
   const [drafts, setDrafts] = createSignal<CardDraft[]>([]);
@@ -256,8 +261,20 @@ export function DatabaseBoard(props: DatabaseBoardProps) {
   function move(rowId: string, lane: BoardGroup, next?: string) {
     const row = props.rows.find((row) => row.rowId === rowId);
     if (!row || !canMove()) return;
-    props.onMove?.(rowId, lane.lane, next);
-    setAnnouncement({ row, lane: lane.label });
+    // Read the name first: the move can replace the card, and a new card's
+    // company or person name loads again.
+    const shown = cardNames.get(rowId);
+    const name = (shown?.isConnected && spokenText(shown)) || undefined;
+    const label = lane.label;
+    const moved = props.onMove?.(rowId, lane.lane, next);
+    if (moved) fireAndForget(announceOnceMoved(moved, name, label), 'database');
+  }
+  async function announceOnceMoved(
+    moved: Promise<boolean>,
+    name: string | undefined,
+    lane: string
+  ) {
+    if ((await moved) && !disposed) setAnnouncement({ name, lane });
   }
   function reorder(from: string, to: string, edge?: 'before' | 'after') {
     if (from === to || !props.onLaneOrderChange) return;
@@ -283,16 +300,14 @@ export function DatabaseBoard(props: DatabaseBoardProps) {
   return (
     <div class="flex min-h-0 min-w-0 flex-1 flex-col [&_button:focus-visible]:ring-2 [&_button:focus-visible]:ring-ink/50">
       <p class="sr-only" role="status" aria-live="polite">
-        <Show when={announcement()}>
+        {/* A new node per move, so a repeat of the same words is still announced. */}
+        <Show when={announcement()} keyed>
           {(moved) => (
-            <>
-              <RowName
-                row={moved().row}
-                column={titleField()}
-                renderMentionValue={props.renderMentionValue}
-              />{' '}
-              moved to {moved().lane}.
-            </>
+            <span>
+              {moved.name
+                ? `${moved.name} moved to ${moved.lane}.`
+                : `Moved to ${moved.lane}.`}
+            </span>
           )}
         </Show>
       </p>
@@ -370,6 +385,13 @@ export function DatabaseBoard(props: DatabaseBoardProps) {
                     newButtons.set(group().key, element)
                   }
                   onMoveCard={(rowId, lane) => move(rowId, lane)}
+                  cardNameRef={(rowId, element) => {
+                    cardNames.set(rowId, element);
+                    onCleanup(() => {
+                      if (cardNames.get(rowId) === element)
+                        cardNames.delete(rowId);
+                    });
+                  }}
                   onReorder={(direction) => {
                     const index = lanes().findIndex(
                       (item) => item.key === group().key
@@ -407,6 +429,7 @@ function BoardLane(
     newButtonRef: (element: HTMLElement) => void;
     onReorder: (direction: 'left' | 'right') => void;
     onMoveCard: (rowId: string, lane: BoardGroup) => void;
+    cardNameRef: (rowId: string, element: HTMLElement) => void;
   }
 ) {
   const hasOpenDraft = () =>
@@ -551,6 +574,7 @@ function BoardLane(
                 pending={props.rowPending(row().rowId)}
                 onOpen={props.onOpen}
                 onMove={props.onMoveCard}
+                nameRef={(element) => props.cardNameRef(row().rowId, element)}
               />
             )}
           </Show>
@@ -640,6 +664,26 @@ function LanePill(props: {
   );
 }
 
+/**
+ * An element's text without the parts a person does not hear as its name: an
+ * avatar's initials, hidden text, or a placeholder still loading.
+ */
+function spokenText(element: Element): string {
+  const parts: string[] = [];
+  const walk = (node: Node) => {
+    if (node.nodeType === Node.TEXT_NODE) parts.push(node.textContent ?? '');
+    else if (
+      node instanceof Element &&
+      node.getAttribute('aria-hidden') !== 'true' &&
+      node.getAttribute('aria-busy') !== 'true' &&
+      !node.hasAttribute('hidden')
+    )
+      node.childNodes.forEach(walk);
+  };
+  element.childNodes.forEach(walk);
+  return parts.join('').replace(/\s+/g, ' ').trim();
+}
+
 function BoardCard(props: {
   row: DatabaseRow;
   laneId: string;
@@ -658,6 +702,8 @@ function BoardCard(props: {
   pending: boolean;
   onOpen: (rowId: string) => void;
   onMove: (rowId: string, lane: BoardGroup) => void;
+  /** The element holding the record's name as the card shows it. */
+  nameRef: (element: HTMLElement) => void;
 }) {
   const title = () => cellTitle(props.row, props.titleColumn);
   // The card's controls are named by the record's name as the card shows it,
@@ -711,7 +757,12 @@ function BoardCard(props: {
                 aria-label="Open"
                 aria-labelledby={namedBy('title')}
               >
-                <span id={nameId} role="heading" aria-level={3}>
+                <span
+                  id={nameId}
+                  ref={props.nameRef}
+                  role="heading"
+                  aria-level={3}
+                >
                   {renderedTitle()}
                 </span>
               </button>
@@ -744,7 +795,7 @@ function BoardCard(props: {
                   {/* Not `hidden`: a hidden name would also read out its icon, such as an avatar's initials. */}
                   <Show when={props.titleColumn}>
                     {(column) => (
-                      <span id={nameId} class="sr-only">
+                      <span id={nameId} ref={props.nameRef} class="sr-only">
                         <RowName
                           row={props.row}
                           column={column()}

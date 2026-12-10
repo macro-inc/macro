@@ -49,7 +49,7 @@ describe('database board', () => {
       options: [],
       writable: true,
     };
-    const onMove = vi.fn();
+    const onMove = vi.fn(async () => true);
     render(() => (
       <DatabaseBoard
         rows={[
@@ -782,7 +782,7 @@ describe('database board', () => {
       ],
       writable: true,
     };
-    const onMove = vi.fn();
+    const onMove = vi.fn(async () => true);
     render(() => (
       <DatabaseBoard
         rows={[
@@ -901,7 +901,7 @@ describe('database board', () => {
         canEdit
         rowPending={() => false}
         onOpen={vi.fn()}
-        onMove={vi.fn()}
+        onMove={vi.fn(async () => true)}
         onCreate={vi.fn(async () => true)}
         renderMentionValue={() => (
           <span>
@@ -1240,7 +1240,7 @@ describe('database board', () => {
       writable: true,
     };
     const onLaneOrderChange = vi.fn();
-    const onMove = vi.fn();
+    const onMove = vi.fn(async () => true);
     render(() => (
       <DatabaseBoard
         rows={[]}

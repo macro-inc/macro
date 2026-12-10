@@ -9,8 +9,8 @@ import {
   waitFor,
   within,
 } from '@solidjs/testing-library';
-import { ok, okAsync, ResultAsync } from 'neverthrow';
-import { createSignal } from 'solid-js';
+import { err, ok, okAsync, ResultAsync } from 'neverthrow';
+import { createSignal, Show } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type {
   Board,
@@ -88,6 +88,10 @@ const cardsIn = (lane: string) =>
     ),
     (card) => card.getAttribute('data-row-id')
   );
+
+/** What the board's live region last announced. */
+const announced = () =>
+  document.querySelector('p[role="status"]')?.textContent ?? '';
 
 describe('database board view', () => {
   it('sends a drop as a move between its neighbours and shows the card there at once', async () => {
@@ -253,6 +257,187 @@ describe('database board view', () => {
       ])
     );
     expect(cardsIn('Done')).toEqual(['first', 'moving', 'last']);
+  });
+
+  it('announces a card moved from its menu once it is saved, by the name the card shows', async () => {
+    const todo = { kind: 'option', id: 'todo' } as const;
+    const done = { kind: 'option', id: 'done' } as const;
+    const lost = { kind: 'option', id: 'lost' } as const;
+    const view: DatabaseView = {
+      id: 'view',
+      databaseId: 'database',
+      tableId: 'table',
+      name: 'Board',
+      position: 'a0',
+      query: { filter: null, sort: [] },
+      layout: {
+        kind: 'board',
+        title: 'company',
+        groupBy: 'stage',
+        lanes: [],
+        cardFields: [],
+        hideEmptyLanes: false,
+      },
+      createdAt: '2026-09-01T00:00:00Z',
+      updatedAt: '2026-09-01T00:00:00Z',
+    };
+    const outcome: Outcome = {
+      columns: [],
+      rows: [],
+      rowIds: ['acme', 'acme-eu'],
+      readTables: ['table'],
+      truncated: false,
+      insertedRowIds: [],
+      changesApplied: 0,
+    };
+    engine.board.mockReturnValue({
+      lanes: [
+        { key: todo, hidden: false, cards: ['acme', 'acme-eu'] },
+        { key: done, hidden: false, cards: [] },
+        { key: lost, hidden: false, cards: [] },
+      ],
+    });
+    engine.keyBetween.mockReturnValue('a0');
+    const [positions, setPositions] = createSignal<CardPosition[]>([
+      { row: 'acme', lane: todo, position: 'a0' },
+      { row: 'acme-eu', lane: todo, position: 'a1' },
+    ]);
+    // A company's name is looked up each time it mounts, as a pipeline's is.
+    const lookups: Array<() => void> = [];
+    const answers: Array<(saved: boolean) => void> = [];
+    function Company() {
+      const [name, setName] = createSignal<string>();
+      lookups.push(() => setName('Acme'));
+      return (
+        <Show
+          when={name()}
+          fallback={
+            <span role="status" aria-busy="true">
+              <span class="sr-only">Loading record</span>
+            </span>
+          }
+        >
+          {(shown) => <span>{shown()}</span>}
+        </Show>
+      );
+    }
+    render(() => (
+      <DatabaseBoardView
+        view={view}
+        source={{
+          columns: () => [],
+          snapshot: () => undefined,
+          read: () => ({ outcome, catalog: { tables: [] }, view }),
+          loading: () => false,
+          refreshing: () => false,
+          error: () => undefined,
+          refresh: () => okAsync(undefined),
+          write: () => okAsync({ insertedRowIds: [], version: undefined }),
+          addOption: () => okAsync(undefined),
+          retain: () => {},
+        }}
+        rows={[
+          { rowId: 'acme', cells: { company: 'acme', stage: 'To do' } },
+          { rowId: 'acme-eu', cells: { company: 'acme-eu', stage: 'To do' } },
+        ]}
+        columns={[
+          {
+            id: 'company',
+            name: 'Company',
+            dataType: 'ENTITY',
+            specificEntityType: 'COMPANY',
+            isMultiSelect: false,
+            options: [],
+            writable: true,
+          },
+          {
+            id: 'stage',
+            name: 'Stage',
+            dataType: 'SELECT_STRING',
+            isMultiSelect: false,
+            options: [
+              { id: 'done', label: 'Done', color: null },
+              { id: 'todo', label: 'To do', color: null },
+              { id: 'lost', label: 'Lost', color: null },
+            ],
+            writable: true,
+          },
+        ]}
+        positions={{
+          state: () => ({ kind: 'ready', positions: positions() }),
+          setPositions,
+          move: () =>
+            new ResultAsync<CardMoved, DatabaseOpFailure>(
+              new Promise((resolve) =>
+                answers.push((saved) =>
+                  resolve(
+                    saved
+                      ? ok({ positions: [], tableVersion: 1 })
+                      : err({ kind: 'unexpected-result' })
+                  )
+                )
+              )
+            ),
+        }}
+        canEdit
+        onViewChange={vi.fn()}
+        rowPending={() => false}
+        createPending={() => false}
+        createComplete={() => false}
+        onOpen={vi.fn()}
+        onCreate={vi.fn(async () => true)}
+        renderCell={(_, column) => <span>{column().name}</span>}
+        renderMentionValue={() => <Company />}
+      />
+    ));
+    const region = () => document.querySelector('p[role="status"]');
+    async function moveTo(lane: string, index: number) {
+      await screen.findAllByRole('button', { name: /^Move / });
+      for (const resolve of lookups.splice(0)) resolve();
+      const trigger = (
+        await screen.findAllByRole('button', { name: 'Move Acme' })
+      )[index];
+      trigger.focus();
+      fireEvent.keyDown(trigger, { key: 'Enter' });
+      fireEvent.keyDown(await screen.findByRole('menuitem', { name: lane }), {
+        key: 'Enter',
+      });
+    }
+    await screen.findAllByRole('button', { name: /^Move / });
+    const heard: string[] = [];
+    const live = region();
+    if (!live) throw new Error('missing live region');
+    const listener = new MutationObserver(() =>
+      heard.push(live.textContent ?? '')
+    );
+    listener.observe(live, {
+      childList: true,
+      subtree: true,
+      characterData: true,
+    });
+    await moveTo('Done', 0);
+    expect(cardsIn('Done')).toEqual(['acme']);
+    expect(heard).toEqual([]);
+    answers.shift()?.(true);
+    await waitFor(() => expect(heard).toHaveLength(1));
+    await moveTo('Done', 0);
+    expect(cardsIn('Done')).toEqual(['acme', 'acme-eu']);
+    answers.shift()?.(true);
+    await waitFor(() => expect(heard).toHaveLength(2));
+    // Refused, then a saved move: a refusal heard would come before it.
+    await moveTo('Lost', 1);
+    answers.shift()?.(false);
+    await waitFor(() => expect(toastFailure).toHaveBeenCalled());
+    await waitFor(() => expect(cardsIn('Done')).toEqual(['acme', 'acme-eu']));
+    await moveTo('To do', 0);
+    answers.shift()?.(true);
+    await waitFor(() => expect(heard).toHaveLength(3));
+    expect(heard).toEqual([
+      'Acme moved to Done.',
+      'Acme moved to Done.',
+      'Acme moved to To do.',
+    ]);
+    listener.disconnect();
   });
 
   it('keeps a moved card where it was dropped until a read reaches the version its move left', async () => {
@@ -557,6 +742,7 @@ describe('database board view', () => {
     expect(
       within(dialog).getByText('Remove sort to arrange cards manually?')
     ).toBeTruthy();
+    expect(announced()).toBe('');
     expect(move).not.toHaveBeenCalled();
     expect(onViewChange).not.toHaveBeenCalled();
     fireEvent.click(
@@ -576,6 +762,7 @@ describe('database board view', () => {
     );
     await waitFor(() => expect(dialog.hasAttribute('data-closed')).toBe(true));
     expect(cardsIn('Done')).toEqual(['first', 'moving']);
+    await waitFor(() => expect(announced()).toBe('Moving card moved to Done.'));
   });
 
   it('moves nothing when the sort prompt is cancelled', async () => {
@@ -710,6 +897,7 @@ describe('database board view', () => {
     expect(setPositionsSpy).not.toHaveBeenCalled();
     expect(cardsIn('To do')).toEqual(['moving']);
     expect(cardsIn('Done')).toEqual(['first']);
+    expect(announced()).toBe('');
   });
   it('says the board could not load when the engine fails, and loads it on Try again', async () => {
     const view: DatabaseView = {
