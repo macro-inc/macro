@@ -51,7 +51,9 @@ pub const MAX_LIST_KEYS: usize = 64;
 /// Longest list key; longer keys on a contact are ignored.
 pub const MAX_LIST_KEY_BYTES: usize = 128;
 /// Reference evidence is independent of suggestion matching and ordering.
-pub const PEOPLE_REFERENCE_POLICY_VERSION: u32 = 4;
+/// Version 5 adds optional `PeopleReferenceRequest.match_local_part`, omitted
+/// when false so policy-4 native hosts remain compatible.
+pub const PEOPLE_REFERENCE_POLICY_VERSION: u32 = 5;
 /// Two distinct matches suffice to disprove unique reference resolution.
 pub const MAX_REFERENCE_WITNESSES: usize = 2;
 

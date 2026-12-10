@@ -8,7 +8,7 @@ use crate::{
     engine::HydrationScope,
     value::{CacheValue, EntityKey, Record},
 };
-use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
+use macro_user_id::{cowlike::CowLike, email::ReadEmailParts, user_id::MacroUserIdStr};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use subsequence_match::normalize_text;
@@ -41,6 +41,11 @@ pub struct PeopleReferenceRequest {
     pub matching: ReferenceMatchMode,
     /// Recipient/planner pools can omit connected secondary inboxes, using ready local context.
     pub exclude_secondary_inboxes: bool,
+    /// Match single-term `@`-less queries against the address local part (before `@`)
+    /// at the exact-name tier, for email recipient resolution. Omitted when false so
+    /// policy-4 native hosts receive compatible base requests.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub match_local_part: bool,
 }
 
 /// One authorized cached contact used as matching evidence, not a suggestion catalog.
@@ -186,12 +191,22 @@ impl<'a> ReferenceCollector<'a> {
         } else {
             2
         };
-        // A row can match several requested labels; observe at most four labels
+        let local_part = if self.request.match_local_part {
+            let email_part = user.email_part();
+            let local = email_part.local_part();
+            (!local.is_empty() && !local.contains(' '))
+                .then(|| self.by_label.get(local).copied())
+                .flatten()
+        } else {
+            None
+        };
+        // A row can match several requested labels; observe at most five labels
         // and clone only the first two distinct witnesses of the strongest tier.
         let matches = [
             (self.by_label.get(user.as_ref()).copied(), whole_priority),
             (self.by_label.get(user.email_str()).copied(), whole_priority),
             (self.by_label.get(&label).copied(), whole_priority),
+            (local_part, whole_priority),
             (
                 if self.request.matching == ReferenceMatchMode::Exact {
                     None

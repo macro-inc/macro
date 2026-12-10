@@ -38,6 +38,7 @@ export function useInputPeople(
     labels: labels(),
     matching: 'preferFullName',
     excludeSecondaryInboxes: true,
+    ...(intent() === 'email' ? { matchLocalPart: true } : {}),
   }));
   const lookup: RecipientLookup = (term) =>
     source.lookup(term)?.map(

@@ -10,13 +10,23 @@ export const LIST_ORDER_POLICY_VERSION = 7;
  * native builds (policy 5-8) reject unknown fields on strict request structs. */
 export const UNIFIED_PEOPLE_POLICY_VERSION = 9;
 
+/** Oldest reference-resolution policy accepted for base requests (without
+ * `matchLocalPart`). */
+export const MIN_REFERENCE_POLICY_VERSION = 4;
+
+/** First reference-resolution policy that accepts `matchLocalPart: true` on
+ * `PeopleReferenceRequest`. Policy-4 native hosts reject unknown fields. */
+export const LOCAL_PART_REFERENCE_POLICY_VERSION = 5;
+
 type PeopleHostIdentity = Pick<PeopleCache, 'context' | 'update'>;
+type ReferenceHostIdentity = Pick<PeopleCache, 'resolveReferences'>;
 type ProbeablePeopleHost = PeopleHostIdentity &
   Partial<Pick<PeopleCache, 'search'>>;
 
 /** The people policy each cache host last answered a search with. A page's
  * host keeps its policy for the life of the page. */
 const answeredPolicies = new WeakMap<PeopleHostIdentity, number>();
+const answeredReferencePolicies = new WeakMap<ReferenceHostIdentity, number>();
 const policyListeners = new WeakMap<
   PeopleHostIdentity,
   Set<(version: number) => void>
@@ -59,6 +69,19 @@ export function recordPeoplePolicy(
   if (listeners) {
     for (const listener of [...listeners]) listener(version);
   }
+}
+
+export function knownReferencePolicy(
+  people: ReferenceHostIdentity
+): number | undefined {
+  return answeredReferencePolicies.get(people);
+}
+
+export function recordReferencePolicy(
+  people: ReferenceHostIdentity,
+  version: number
+): void {
+  answeredReferencePolicies.set(people, version);
 }
 
 /** Probe an already-ready cache host's policy version with a minimal 1-row

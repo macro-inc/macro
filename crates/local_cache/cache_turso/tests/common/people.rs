@@ -107,6 +107,7 @@ pub async fn assert_policy<S: Storage>(storage: S) -> S {
         ],
         matching: ReferenceMatchMode::PreferFullName,
         exclude_secondary_inboxes: false,
+        match_local_part: false,
     };
     assert!(
         engine.resolve_people_references(&references).await.is_err(),

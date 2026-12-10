@@ -67,20 +67,33 @@ export function recipientTerms(text: string): string[] {
     .filter(Boolean);
 }
 
-/** Only exact names, addresses, IDs or a unique first name can resolve automatically. */
+function matchesEmailLocalPart(person: Recipient, query: string): boolean {
+  if (!person.email || query.includes(' ') || query.includes('@')) return false;
+  const at = person.email.indexOf('@');
+  return at > 0 && person.email.slice(0, at).toLowerCase() === query;
+}
+
+/** Only exact names, addresses, IDs, a unique first name, or (when opted in for email) an exact address local part can resolve automatically. */
 export function resolveRecipients(
   text: string,
   options: RecipientChoices,
-  allowExternal: boolean
+  allowExternal: boolean,
+  matchLocalPart = false
 ): { recipients: Recipient[]; unresolved: string[] } {
-  return resolveRecipientTerms(recipientTerms(text), options, allowExternal);
+  return resolveRecipientTerms(
+    recipientTerms(text),
+    options,
+    allowExternal,
+    matchLocalPart
+  );
 }
 
 /** Model-provided lists already have boundaries; do not split names a second time. */
 export function resolveRecipientTerms(
   terms: readonly string[],
   options: RecipientChoices,
-  allowExternal: boolean
+  allowExternal: boolean,
+  matchLocalPart = false
 ): { recipients: Recipient[]; unresolved: string[] } {
   const recipients: Recipient[] = [];
   const unresolved: string[] = [];
@@ -117,7 +130,9 @@ export function resolveRecipientTerms(
       continue;
     }
     const exact = choices.filter(
-      (person) => normalizeNameText(person.label) === query
+      (person) =>
+        normalizeNameText(person.label) === query ||
+        (matchLocalPart && matchesEmailLocalPart(person, query))
     );
     const matches = exact.length
       ? exact

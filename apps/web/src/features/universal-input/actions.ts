@@ -219,6 +219,7 @@ export function createInputActions(
     resolveRecipients(
       f.recipients,
       message ? people.destinations : person,
+      !message,
       !message
     );
   /** The default's model choice, unless a complete catalog no longer offers it. */
@@ -254,8 +255,8 @@ export function createInputActions(
       return 'Connect or choose an email account';
     const unresolved = [
       ...recipients(input.fields).unresolved,
-      ...resolveRecipients(input.fields.cc, person, true).unresolved,
-      ...resolveRecipients(input.fields.bcc, person, true).unresolved,
+      ...resolveRecipients(input.fields.cc, person, true, true).unresolved,
+      ...resolveRecipients(input.fields.bcc, person, true, true).unresolved,
     ];
     if (unresolved.length)
       return `Choose a specific recipient for ${unresolved.join(', ')}`;
@@ -301,7 +302,8 @@ export function createInputActions(
       if (problem) return problem;
       if (
         ![input.fields.recipients, input.fields.cc, input.fields.bcc].some(
-          (value) => resolveRecipients(value, person, true).recipients.length
+          (value) =>
+            resolveRecipients(value, person, true, true).recipients.length
         )
       )
         return 'Choose a recipient';
@@ -371,12 +373,15 @@ export function createInputActions(
         email: p.email!,
         name: p.label,
       })),
-      cc: resolveRecipients(input.fields.cc, person, true).recipients.map(
+      cc: resolveRecipients(input.fields.cc, person, true, true).recipients.map(
         (p) => ({ email: p.email!, name: p.label })
       ),
-      bcc: resolveRecipients(input.fields.bcc, person, true).recipients.map(
-        (p) => ({ email: p.email!, name: p.label })
-      ),
+      bcc: resolveRecipients(
+        input.fields.bcc,
+        person,
+        true,
+        true
+      ).recipients.map((p) => ({ email: p.email!, name: p.label })),
       body_text: body?.bodyText ?? input.fields.body,
       body_html:
         body?.bodyHtml ??

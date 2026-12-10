@@ -42,4 +42,32 @@ describe('composer recipient adapters', () => {
     });
     expect(recipientAddresses(selected.slice(1))).toBe('external@example.org');
   });
+  it('resolves a unique email local part only when local-part matching is enabled', () => {
+    const byHandle = [
+      {
+        id: 'macro|handle@example.com',
+        label: 'Display Name',
+        email: 'handle@example.com',
+        kind: 'user' as const,
+      },
+    ];
+    expect(composerRecipients('handle', byHandle)).toEqual([
+      {
+        kind: 'custom',
+        id: 'handle',
+        data: { id: 'handle', email: 'handle', invalid: true },
+      },
+    ]);
+    expect(composerRecipients('handle', byHandle, true)).toEqual([
+      {
+        kind: 'user',
+        id: 'macro|handle@example.com',
+        data: {
+          id: 'macro|handle@example.com',
+          name: 'Display Name',
+          email: 'handle@example.com',
+        },
+      },
+    ]);
+  });
 });

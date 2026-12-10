@@ -75,8 +75,17 @@ it('keeps inference evidence per term and replaces only the active reference inp
       ]);
       setIntent('calendar');
       expect(references.request?.().labels).toEqual(['guest person']);
+      expect(references.request?.().matchLocalPart).toBeUndefined();
+      setIntent('email');
+      expect(references.request?.()).toEqual({
+        labels: ['channel-id', 'person one', 'copy person'],
+        matching: 'preferFullName',
+        excludeSecondaryInboxes: true,
+        matchLocalPart: true,
+      });
       setIntent('ai');
       expect(references.request?.().labels).toEqual([]);
+      expect(references.request?.().matchLocalPart).toBeUndefined();
     } finally {
       dispose();
       references.lookup.mockReset();

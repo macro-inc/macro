@@ -8,7 +8,7 @@
   "maxSqlRows": 500,
   "minPolicyVersion": 5,
   "policyVersion": 9,
-  "referencePolicyVersion": 4,
+  "referencePolicyVersion": 5,
   "schemas": {
     "ContactReconcile": {
       "$defs": {
@@ -544,6 +544,10 @@
           },
           "maxItems": 500,
           "type": "array"
+        },
+        "matchLocalPart": {
+          "description": "Match single-term `@`-less queries against the address local part (before `@`)\nat the exact-name tier, for email recipient resolution. Omitted when false so\npolicy-4 native hosts receive compatible base requests.",
+          "type": "boolean"
         },
         "matching": {
           "$ref": "#/$defs/ReferenceMatchMode",

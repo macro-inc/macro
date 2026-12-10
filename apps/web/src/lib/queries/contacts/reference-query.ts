@@ -90,6 +90,7 @@ export function createContactReferenceSource(
       labels: value.labels.slice(0, MAX_PEOPLE_BATCH + 1),
       matching: value.matching,
       excludeSecondaryInboxes: value.excludeSecondaryInboxes,
+      ...(value.matchLocalPart ? { matchLocalPart: true } : {}),
       secondaryInboxIds: value.secondaryInboxIds
         ? [...value.secondaryInboxIds].sort()
         : undefined,

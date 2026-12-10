@@ -161,24 +161,34 @@ vi.mock('@core/context/channels', async () => {
   return { useChannelDirectory: () => ({ channels: () => [channel] }) };
 });
 vi.mock('@queries/contacts/use-references', () => ({
-  useContactReferences: () => ({
-    lookup: (label: string) =>
-      mocks.referencesUnavailable
-        ? undefined
-        : [
-              'john',
-              'john adams',
-              'john@example.com',
-              'macro|john@example.com',
-            ].includes(label)
-          ? [
-              {
-                userId: 'macro|john@example.com',
-                name: 'John Adams',
-                email: 'john@example.com',
-              },
-            ]
-          : [],
+  useContactReferences: (request: () => { matchLocalPart?: boolean }) => ({
+    lookup: (label: string) => {
+      if (mocks.referencesUnavailable) return undefined;
+      if (
+        [
+          'john',
+          'john adams',
+          'john@example.com',
+          'macro|john@example.com',
+        ].includes(label)
+      )
+        return [
+          {
+            userId: 'macro|john@example.com',
+            name: 'John Adams',
+            email: 'john@example.com',
+          },
+        ];
+      if (label === 'handle' && request().matchLocalPart)
+        return [
+          {
+            userId: 'macro|handle@example.com',
+            name: 'Display Name',
+            email: 'handle@example.com',
+          },
+        ];
+      return [];
+    },
     loading: () => mocks.referencesUnavailable,
     error: () => null,
     retry: async () => {},
@@ -1119,4 +1129,18 @@ describe('destination adapters', () => {
       expect(mocks.message).not.toHaveBeenCalled();
     }
   );
+  it('resolves an address local part for email recipients without changing message addressing', async () => {
+    await execute(input('email', { recipients: 'handle', cc: 'handle' }));
+    expect(mocks.sendEmail).toHaveBeenCalledWith(
+      expect.objectContaining({
+        message: expect.objectContaining({
+          to: [{ email: 'handle@example.com', name: 'Display Name' }],
+          cc: [{ email: 'handle@example.com', name: 'Display Name' }],
+        }),
+      })
+    );
+    await expect(
+      execute(input('message', { recipients: 'handle' }))
+    ).rejects.toThrow('specific recipient');
+  });
 });

@@ -26,9 +26,15 @@ export function composerRecipientOptions(
 
 export function composerRecipients(
   text: string,
-  people: RecipientChoices
+  people: RecipientChoices,
+  matchLocalPart = false
 ): EmailRecipient[] {
-  const { recipients, unresolved } = resolveRecipients(text, people, true);
+  const { recipients, unresolved } = resolveRecipients(
+    text,
+    people,
+    true,
+    matchLocalPart
+  );
   return [
     ...recipients.flatMap((recipient): EmailRecipient[] => {
       if (!recipient.external) return composerRecipientOptions([recipient]);

@@ -238,3 +238,62 @@ describe('message channel recipients', () => {
     expect(result).toEqual({ recipients: [], unresolved: ['bug reports'] });
   });
 });
+
+describe('email local-part recipient resolution', () => {
+  const byHandle: Recipient = {
+    id: 'macro|handle@example.com',
+    email: 'handle@example.com',
+    label: 'Display Name',
+    kind: 'user',
+  };
+  const firstName: Recipient = {
+    id: 'macro|other@example.com',
+    email: 'other@example.com',
+    label: 'Handle Person',
+    kind: 'user',
+  };
+
+  it('resolves an exact address local part only when opted in for email', () => {
+    expect(resolveRecipientTerms(['handle'], [byHandle], true)).toEqual({
+      recipients: [],
+      unresolved: ['handle'],
+    });
+    expect(resolveRecipientTerms(['handle'], [byHandle], true, true)).toEqual({
+      recipients: [byHandle],
+      unresolved: [],
+    });
+    expect(
+      resolveRecipientTerms(['@Handle'], [byHandle, firstName], true, true)
+    ).toEqual({
+      recipients: [byHandle],
+      unresolved: [],
+    });
+  });
+
+  it('keeps duplicate local parts and exact-name collisions unresolved', () => {
+    const secondHandle: Recipient = {
+      id: 'macro|handle@example.org',
+      email: 'handle@example.org',
+      label: 'Another Display',
+      kind: 'user',
+    };
+    const exactName: Recipient = {
+      id: 'macro|named@example.com',
+      email: 'named@example.com',
+      label: 'Handle',
+      kind: 'user',
+    };
+    expect(
+      resolveRecipientTerms(['handle'], [byHandle, secondHandle], true, true)
+    ).toEqual({
+      recipients: [],
+      unresolved: ['handle'],
+    });
+    expect(
+      resolveRecipientTerms(['handle'], [byHandle, exactName], true, true)
+    ).toEqual({
+      recipients: [],
+      unresolved: ['handle'],
+    });
+  });
+});

@@ -5,7 +5,6 @@ import {
   MAX_PEOPLE_BATCH,
   MAX_PEOPLE_QUERY_BYTES,
   MAX_REFERENCE_WITNESSES,
-  PEOPLE_REFERENCE_POLICY_VERSION,
   type PeopleReferenceRequest,
   PeopleReferenceRequestSchema,
   type PeopleReferenceResult,
@@ -13,7 +12,10 @@ import {
 import { isStaleHydrationScopeError } from '@graphql-cache/protocol';
 import { Telemetry } from '@macro-inc/observability';
 import type { GraphqlContactMatching } from '@service-storage/graphql/generated/graphql';
-import { fetchContactReferencePage } from '@service-storage/graphql-contacts';
+import {
+  fetchContactDirectoryPage,
+  fetchContactReferencePage,
+} from '@service-storage/graphql-contacts';
 import { CombinedError } from '@urql/core';
 import { validate as validEmail } from 'email-validator';
 import { match } from 'ts-pattern';
@@ -28,6 +30,12 @@ import {
   canonicalContactUserId,
   MAX_CONTACT_ID_BYTES,
 } from './contact-user-id';
+import {
+  knownReferencePolicy,
+  LOCAL_PART_REFERENCE_POLICY_VERSION,
+  MIN_REFERENCE_POLICY_VERSION,
+  recordReferencePolicy,
+} from './host-policy';
 import { type ContactLookupHost, resolveContactDirectory } from './lookup';
 
 export type ContactReferenceMatch = Extract<
@@ -37,7 +45,7 @@ export type ContactReferenceMatch = Extract<
 export type ContactReferencePerson = ContactReferenceMatch['people'][number];
 export type ContactReferenceRequest = Pick<
   PeopleReferenceRequest,
-  'labels' | 'matching' | 'excludeSecondaryInboxes'
+  'labels' | 'matching' | 'excludeSecondaryInboxes' | 'matchLocalPart'
 > & {
   /** Owned inbox facts for HTTP fallback; undefined is not a known empty set. */
   secondaryInboxIds?: readonly string[];
@@ -59,10 +67,12 @@ export type ContactReferenceResolution = {
 };
 type ReferenceReads = {
   page: typeof fetchContactReferencePage;
+  directoryPage?: typeof fetchContactDirectoryPage;
   lookup: typeof resolveContactDirectory;
 };
 const READS: ReferenceReads = {
   page: fetchContactReferencePage,
+  directoryPage: fetchContactDirectoryPage,
   lookup: resolveContactDirectory,
 };
 const UTF8 = new TextEncoder();
@@ -87,7 +97,9 @@ export function assertContactReferenceInput(
     ) ||
     !PeopleReferenceRequestSchema.shape.matching.safeParse(request.matching)
       .success ||
-    typeof request.excludeSecondaryInboxes !== 'boolean'
+    typeof request.excludeSecondaryInboxes !== 'boolean' ||
+    (request.matchLocalPart !== undefined &&
+      typeof request.matchLocalPart !== 'boolean')
   )
     throw new Error('Invalid contact reference request');
 }
@@ -102,6 +114,11 @@ export function contactReferenceIdentity(label: string): string | undefined {
   return validEmail(value)
     ? canonicalContactUserId(`macro|${value}`)
     : undefined;
+}
+
+function emailLocalPart(email: string): string | undefined {
+  const at = email.indexOf('@');
+  return at > 0 ? email.slice(0, at).toLowerCase() : undefined;
 }
 
 function matchesStage(
@@ -124,15 +141,102 @@ function matchesStage(
     });
 }
 
-async function serverReference(
+async function serverLocalPartReference(
   viewer: string,
   label: string,
   matching: ContactReferenceRequest['matching'],
   excluded: ReadonlySet<string>,
   signal: AbortSignal,
-  fetchPage: typeof fetchContactReferencePage,
+  fetchDirectoryPage: typeof fetchContactDirectoryPage,
   takePage: () => boolean
 ): Promise<ContactReferenceMatch> {
+  const wholePriority = matching === 'anyName' ? 1 : 2;
+  let priority = 0;
+  let people: ContactReferencePerson[] = [];
+  let after: string | null = null;
+  for (;;) {
+    if (!takePage()) return { complete: false, people };
+    signal.throwIfAborted();
+    const page = await fetchDirectoryPage(
+      { limit: MAX_PEOPLE_BATCH, after, search: label },
+      signal
+    );
+    signal.throwIfAborted();
+    if (page.user.id !== viewer) throw new ContactDirectoryScopeError();
+    if (page.user.contacts.nodes.length > MAX_PEOPLE_BATCH)
+      throw new Error('Contact reference page exceeds its bound');
+    for (const record of page.user.contacts.nodes) {
+      const id = tryMacroId(record.userId.toLowerCase());
+      if (
+        !id ||
+        UTF8.encode(id).length > MAX_CONTACT_ID_BYTES ||
+        emailToMacroId(record.email.toLowerCase()) !== id ||
+        contactRecordKey(viewer, id) !== `GraphqlContact:${record.id}`
+      )
+        throw new ContactDirectoryScopeError();
+      const person = { userId: id, email: record.email, name: record.name };
+      const full = normalizeNameText(person.name ?? person.email);
+      const exact =
+        full === label ||
+        person.email.toLowerCase() === label ||
+        person.userId.toLowerCase() === label ||
+        emailLocalPart(person.email) === label;
+      const first = matching !== 'exact' && full.split(' ')[0] === label;
+      const matchPriority = exact ? wholePriority : first ? 1 : 0;
+      if (matchPriority === 0 || matchPriority < priority) continue;
+      if (excluded.has(id)) continue;
+      if (matchPriority > priority) {
+        priority = matchPriority;
+        people = [];
+      }
+      if (
+        people.length >= MAX_REFERENCE_WITNESSES ||
+        people.some((item) => item.userId === id)
+      )
+        continue;
+      people.push(person);
+      if (
+        priority === wholePriority &&
+        people.length === MAX_REFERENCE_WITNESSES
+      )
+        return { complete: true, people };
+    }
+    const next = page.user.contacts.nextCursor;
+    if (next === null) break;
+    if (
+      typeof next !== 'string' ||
+      !next ||
+      next === after ||
+      UTF8.encode(next).length > 4096
+    )
+      throw new Error('Contact reference search did not advance');
+    after = next;
+  }
+  return { complete: true, people };
+}
+
+async function serverReference(
+  viewer: string,
+  label: string,
+  matching: ContactReferenceRequest['matching'],
+  matchLocalPart: boolean,
+  excluded: ReadonlySet<string>,
+  signal: AbortSignal,
+  fetchPage: typeof fetchContactReferencePage,
+  fetchDirectoryPage: typeof fetchContactDirectoryPage,
+  takePage: () => boolean
+): Promise<ContactReferenceMatch> {
+  if (matchLocalPart && !label.includes(' ') && !label.includes('@')) {
+    return serverLocalPartReference(
+      viewer,
+      label,
+      matching,
+      excluded,
+      signal,
+      fetchDirectoryPage,
+      takePage
+    );
+  }
   const stages = match(matching)
     .returnType<GraphqlContactMatching[]>()
     .with('preferFullName', () => ['EXACT', 'FIRST_NAME'])
@@ -245,45 +349,82 @@ export async function resolveContactReferences(
     try {
       if (host && !host.disabled)
         generation = await readContactCacheScope(host, viewer, signal);
+      const matchLocalPart = request.matchLocalPart === true;
+      const requiredPolicy = matchLocalPart
+        ? LOCAL_PART_REFERENCE_POLICY_VERSION
+        : MIN_REFERENCE_POLICY_VERSION;
       if (nameIndexes.length && host && !host.disabled && host.people) {
         if (generation) {
           const completedAt = loadContactCheckpoint(
             viewer,
             generation
           ).completedAt;
-          const native = await host.people.resolveReferences({
-            scope: { identity: viewer, storageGeneration: generation },
-            labels: nameIndexes.map((index) => request.labels[index]),
-            matching: request.matching,
-            excludeSecondaryInboxes: request.excludeSecondaryInboxes,
-          });
-          await assertContactCacheScope(host, viewer, generation, signal);
-          nativeState = {
-            generation,
-            completedAt,
-            contextPending: native.kind === 'contextPending',
-            supported: native.kind !== 'unsupported',
-          };
-          if (
-            native.kind === 'resolved' &&
-            native.policyVersion >= PEOPLE_REFERENCE_POLICY_VERSION
-          ) {
-            if (
-              native.matches.length !== nameIndexes.length ||
-              native.matches.some(
-                (entry) => entry.people.length > MAX_REFERENCE_WITNESSES
-              )
-            )
-              throw new Error('Invalid contact reference response');
-            const complete = completedAt !== null;
-            native.matches.forEach((entry, index) => {
-              matches[nameIndexes[index]] = {
-                people: entry.people,
-                complete: complete && entry.complete,
-              };
+          let policy = knownReferencePolicy(host.people);
+          let probeSupported = true;
+          if (matchLocalPart && policy === undefined) {
+            const probe = await host.people.resolveReferences({
+              scope: { identity: viewer, storageGeneration: generation },
+              labels: [],
+              matching: 'exact',
+              excludeSecondaryInboxes: false,
             });
-            sources.add('cache');
-          } else if (native.kind === 'resolved') nativeState.supported = false;
+            await assertContactCacheScope(host, viewer, generation, signal);
+            if (probe.kind === 'resolved') {
+              recordReferencePolicy(host.people, probe.policyVersion);
+              policy = probe.policyVersion;
+            } else {
+              probeSupported = false;
+            }
+          }
+          if (
+            !matchLocalPart ||
+            (probeSupported && (policy ?? 0) >= requiredPolicy)
+          ) {
+            const native = await host.people.resolveReferences({
+              scope: { identity: viewer, storageGeneration: generation },
+              labels: nameIndexes.map((index) => request.labels[index]),
+              matching: request.matching,
+              excludeSecondaryInboxes: request.excludeSecondaryInboxes,
+              ...(matchLocalPart ? { matchLocalPart: true } : {}),
+            });
+            await assertContactCacheScope(host, viewer, generation, signal);
+            if (native.kind === 'resolved')
+              recordReferencePolicy(host.people, native.policyVersion);
+            nativeState = {
+              generation,
+              completedAt,
+              contextPending: native.kind === 'contextPending',
+              supported: native.kind !== 'unsupported',
+            };
+            if (
+              native.kind === 'resolved' &&
+              native.policyVersion >= requiredPolicy
+            ) {
+              if (
+                native.matches.length !== nameIndexes.length ||
+                native.matches.some(
+                  (entry) => entry.people.length > MAX_REFERENCE_WITNESSES
+                )
+              )
+                throw new Error('Invalid contact reference response');
+              const complete = completedAt !== null;
+              native.matches.forEach((entry, index) => {
+                matches[nameIndexes[index]] = {
+                  people: entry.people,
+                  complete: complete && entry.complete,
+                };
+              });
+              sources.add('cache');
+            } else if (native.kind === 'resolved')
+              nativeState.supported = false;
+          } else {
+            nativeState = {
+              generation,
+              completedAt,
+              contextPending: false,
+              supported: false,
+            };
+          }
         }
       }
       if (exclusionsReady) {
@@ -337,9 +478,11 @@ export async function resolveContactReferences(
               viewer,
               label,
               request.matching,
+              matchLocalPart,
               excluded,
               signal,
               reads.page,
+              reads.directoryPage ?? fetchContactDirectoryPage,
               () => {
                 if (pages >= MAX_REFERENCE_SERVER_PAGES) return false;
                 pages++;

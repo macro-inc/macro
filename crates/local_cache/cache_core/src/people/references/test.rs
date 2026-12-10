@@ -11,6 +11,7 @@ fn request(labels: &[&str], matching: ReferenceMatchMode) -> PeopleReferenceRequ
         labels: labels.iter().map(|label| (*label).into()).collect(),
         matching,
         exclude_secondary_inboxes: false,
+        match_local_part: false,
     }
 }
 
@@ -211,4 +212,41 @@ fn raw_input_bounds_apply_before_label_deduplication() {
     assert!(ReferenceCollector::new(&request, None).is_err());
     request.labels = vec![" ".into()];
     assert!(ReferenceCollector::new(&request, None).is_err());
+}
+
+#[test]
+fn match_local_part_resolves_unique_address_handles_and_preserves_ambiguity() {
+    let mut request = request(
+        &["handle", "noname", "shared", "clash", "handle@example.com"],
+        ReferenceMatchMode::PreferFullName,
+    );
+    request.match_local_part = true;
+    let mut collector = ReferenceCollector::new(&request, None).unwrap();
+    push(&mut collector, "handle@example.com", Some("Display Name"));
+    push(&mut collector, "other@example.com", Some("Handle Someone"));
+    push(&mut collector, "noname@example.com", None);
+    push(&mut collector, "shared@example.com", Some("One Person"));
+    push(&mut collector, "shared@example.org", Some("Two Person"));
+    push(&mut collector, "clash@example.com", Some("Clash Local"));
+    push(&mut collector, "different@example.com", Some("Clash"));
+    let result = matches(collector);
+    // Exact local part beats a first-name match.
+    assert_eq!(result[0].people.len(), 1);
+    assert_eq!(result[0].people[0].email, "handle@example.com");
+    // Nameless addresses also match by exact local part when opted in.
+    assert_eq!(result[1].people.len(), 1);
+    assert_eq!(result[1].people[0].email, "noname@example.com");
+    // Two contacts sharing a local part remain ambiguous.
+    assert_eq!(result[2].people.len(), 2);
+    // Exact local part and exact full name on different people remain ambiguous.
+    assert_eq!(result[3].people.len(), 2);
+    // Explicit full addresses still resolve unambiguously.
+    assert_eq!(result[4].people.len(), 1);
+    assert_eq!(result[4].people[0].email, "handle@example.com");
+
+    // Wire compatibility: false is omitted from serialized JSON for policy-4 hosts.
+    let mut base = super::test::request(&["handle"], ReferenceMatchMode::PreferFullName);
+    base.match_local_part = false;
+    let serialized = serde_json::to_value(&base).unwrap();
+    assert!(serialized.get("matchLocalPart").is_none());
 }

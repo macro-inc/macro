@@ -47,7 +47,7 @@ export function EmailDraft(props: {
           const value = createMemo(() => s.fields()[field.key]);
           const selection = createRecipientSelection(
             value,
-            (text) => composerRecipients(text, a.person),
+            (text) => composerRecipients(text, a.person, true),
             recipientAddresses,
             (text) => s.edit(field.key, text)
           );

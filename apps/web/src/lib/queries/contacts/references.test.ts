@@ -1,7 +1,10 @@
 import { createNoopCacheHost } from '@graphql-cache/host/noop-host';
 import type { PeopleCache } from '@graphql-cache/people/host';
 import { unsupportedContactSync } from '@graphql-cache/people/test-support';
-import type { fetchContactReferencePage } from '@service-storage/graphql-contacts';
+import type {
+  fetchContactDirectoryPage,
+  fetchContactReferencePage,
+} from '@service-storage/graphql-contacts';
 import { CombinedError } from '@urql/core';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { ContactDirectoryScopeError } from './cache-scope';
@@ -80,6 +83,9 @@ function host() {
 function reads() {
   return {
     page: vi.fn<typeof fetchContactReferencePage>().mockResolvedValue(page([])),
+    directoryPage: vi
+      .fn<typeof fetchContactDirectoryPage>()
+      .mockResolvedValue(page([])),
     lookup: vi.fn<typeof resolveContactDirectory>().mockResolvedValue({
       users: [],
       unresolved: [],
@@ -480,4 +486,99 @@ it('rejects oversized raw requests and result pages without deduplication shortc
   await expect(
     resolveContactReferences(VIEWER, undefined, REQUEST, signal(), network)
   ).rejects.toThrow('exceeds its bound');
+});
+
+it('probes native reference policy before sending matchLocalPart and falls back on policy-4 hosts', async () => {
+  const policy5 = host();
+  policy5.people.resolveReferences.mockImplementation(async (req) => ({
+    kind: 'resolved',
+    policyVersion: 5,
+    matches: req.labels.map(() => ({
+      complete: true,
+      people: [
+        {
+          userId: 'macro|handle@example.com',
+          email: 'handle@example.com',
+          name: 'Display Name',
+        },
+      ],
+    })),
+  }));
+  const network = reads();
+  const localResult = await resolveContactReferences(
+    VIEWER,
+    policy5,
+    { ...REQUEST, labels: ['handle'], matchLocalPart: true },
+    signal(),
+    network
+  );
+  expect(localResult.source).toBe('cache');
+  expect(localResult.matches[0]).toEqual({
+    complete: true,
+    people: [
+      {
+        userId: 'macro|handle@example.com',
+        email: 'handle@example.com',
+        name: 'Display Name',
+      },
+    ],
+  });
+  expect(policy5.people.resolveReferences).toHaveBeenNthCalledWith(1, {
+    scope: { identity: VIEWER, storageGeneration: GENERATION },
+    labels: [],
+    matching: 'exact',
+    excludeSecondaryInboxes: false,
+  });
+  expect(policy5.people.resolveReferences).toHaveBeenNthCalledWith(2, {
+    scope: { identity: VIEWER, storageGeneration: GENERATION },
+    labels: ['handle'],
+    matching: 'preferFullName',
+    excludeSecondaryInboxes: false,
+    matchLocalPart: true,
+  });
+  expect(network.directoryPage).not.toHaveBeenCalled();
+
+  const policy4 = host();
+  policy4.people.resolveReferences.mockImplementation(async (req) => {
+    if ('matchLocalPart' in req) throw new Error('unknown field');
+    return { kind: 'resolved', policyVersion: 4, matches: [] };
+  });
+  network.directoryPage.mockResolvedValueOnce(
+    page([contact('handle', 'Display Name'), contact('other', 'Handle First')])
+  );
+  const fallback = await resolveContactReferences(
+    VIEWER,
+    policy4,
+    { ...REQUEST, labels: ['handle'], matchLocalPart: true },
+    signal(),
+    network
+  );
+  expect(fallback.source).toBe('server');
+  expect(fallback.matches[0]).toEqual({
+    complete: true,
+    people: [
+      {
+        userId: 'macro|handle@example.com',
+        email: 'handle@example.com',
+        name: 'Display Name',
+      },
+    ],
+  });
+  expect(policy4.people.resolveReferences).toHaveBeenCalledTimes(1);
+});
+
+it('preserves local-part ambiguity in server fallback', async () => {
+  const network = reads();
+  network.directoryPage.mockResolvedValueOnce(
+    page([contact('handle', 'Display Name'), contact('named', 'Handle')])
+  );
+  const result = await resolveContactReferences(
+    VIEWER,
+    undefined,
+    { ...REQUEST, labels: ['handle'], matchLocalPart: true },
+    signal(),
+    network
+  );
+  expect(result.matches[0].complete).toBe(true);
+  expect(result.matches[0].people).toHaveLength(2);
 });

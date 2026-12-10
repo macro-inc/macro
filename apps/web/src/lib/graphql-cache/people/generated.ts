@@ -6,7 +6,7 @@ export const PEOPLE_POLICY_VERSION = 9;
 
 export const PEOPLE_MIN_POLICY_VERSION = 5;
 
-export const PEOPLE_REFERENCE_POLICY_VERSION = 4;
+export const PEOPLE_REFERENCE_POLICY_VERSION = 5;
 
 export const MAX_REFERENCE_WITNESSES = 2;
 
@@ -152,6 +152,7 @@ export const PeopleReferenceRequestSchema = z
   .object({
     excludeSecondaryInboxes: z.boolean(),
     labels: z.array(z.string()).max(500),
+    matchLocalPart: z.boolean().optional(),
     matching: z.union([
       z.literal('exact'),
       z.literal('preferFullName'),
