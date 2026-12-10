@@ -7,8 +7,9 @@ use item_filters::ast::properties::{EntityRefId, PropertiesLiteral, PropertyMatc
 use recursion::CollapsibleExt;
 use uuid::Uuid;
 
-use super::{PropertyProbe, property_literal_predicate, sql_string_literal};
-use crate::pg_soup_repo::candidate_gates::PER_CANDIDATE;
+use super::{
+    PropertyProbe, per_candidate_property_exists, property_literal_predicate, sql_string_literal,
+};
 
 #[cfg(test)]
 mod test;
@@ -212,13 +213,10 @@ fn option_membership_predicate(group: &MembershipGroup<Uuid>, entity_id_sql: &st
     // the Tasks list from the property index's matching rows across every
     // entity (misestimated ~40x), checking sub-type and access on each; cold,
     // that read every matching task in the database.
-    format!(
-        r#"EXISTS (
-            SELECT 1 FROM entity_properties ep_prop
-            WHERE ep_prop.entity_id = {entity_id_sql}
-            {entity_type_clause}
-            AND ep_prop.property_definition_id = '{definition}'
-            AND ep_prop.values->'value' ?| ARRAY[{options}]::text[] {PER_CANDIDATE}
-        )"#
+    per_candidate_property_exists(
+        entity_id_sql,
+        &entity_type_clause,
+        definition,
+        &format!("ep_prop.values->'value' ?| ARRAY[{options}]::text[]"),
     )
 }
