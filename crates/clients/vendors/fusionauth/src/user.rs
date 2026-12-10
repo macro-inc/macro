@@ -12,6 +12,15 @@ mod verify;
 #[cfg(test)]
 mod test;
 
+/// A user's email and whether they may authenticate.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UserStatus {
+    /// The user's email, the address they sign in with.
+    pub email: String,
+    /// False once the user is deactivated.
+    pub active: bool,
+}
+
 impl FusionAuthClient {
     /// Gets a user's FusionAuth ID by their email address.
     #[tracing::instrument(skip(self), fields(application_id=%self.client_id, fusion_auth_base_url=%self.fusion_auth_base_url))]
@@ -83,6 +92,12 @@ impl FusionAuthClient {
     #[tracing::instrument(skip(self), fields(application_id=%self.client_id, fusion_auth_base_url=%self.fusion_auth_base_url))]
     pub async fn get_user_active(&self, user_id: &str) -> Result<bool> {
         get::get_user_active(&self.auth_client, &self.fusion_auth_base_url, user_id).await
+    }
+
+    /// Returns a user's email and whether they are active.
+    #[tracing::instrument(skip(self), fields(application_id=%self.client_id, fusion_auth_base_url=%self.fusion_auth_base_url))]
+    pub async fn get_user_status(&self, user_id: &str) -> Result<UserStatus> {
+        get::get_user_status(&self.auth_client, &self.fusion_auth_base_url, user_id).await
     }
 
     /// Registers a user to the application by looking up their email first.

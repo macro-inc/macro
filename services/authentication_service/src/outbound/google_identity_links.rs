@@ -4,7 +4,8 @@
 use crate::domain::google_identity_links::{DueAttempt, IdentityLinkAttempts, IdentityLinkRemover};
 use fusionauth::FusionAuthClient;
 use fusionauth::error::FusionAuthClientError;
-use fusionauth::identity_provider::Link;
+use fusionauth::identity_provider::{IdentityProviderLink, Link, LinkUserRequest};
+use std::borrow::Cow;
 use std::sync::Arc;
 use uuid::Uuid;
 
@@ -24,6 +25,10 @@ pub enum RemoveIdentityLinkError {
     FetchLinks(#[source] FusionAuthClientError),
     #[error("unable to unlink user")]
     Unlink(#[source] FusionAuthClientError),
+    #[error("unable to read the link's user")]
+    ReadUser(#[source] FusionAuthClientError),
+    #[error("unable to keep the sign-in link")]
+    KeepSignIn(#[source] FusionAuthClientError),
 }
 
 /// Selects the IdP link to remove by matching its display name against the linked email.
@@ -37,14 +42,56 @@ pub(crate) fn find_idp_link(links: Vec<Link>, linked_email: &str) -> Option<Link
         .find(|l| l.display_name.eq_ignore_ascii_case(linked_email))
 }
 
+/// What removing a link did.
+#[derive(Debug, Clone, Copy)]
+enum Removed {
+    /// There was no such link, or no such user.
+    Absent,
+    Unlinked,
+    /// The user's sign-in link stays; its grant is gone.
+    GrantDropped,
+}
+
+impl Removed {
+    fn as_str(self) -> &'static str {
+        match self {
+            Removed::Absent => "absent",
+            Removed::Unlinked => "unlinked",
+            Removed::GrantDropped => "grant_dropped",
+        }
+    }
+}
+
 /// Removes `fusionauth_user_id`'s link to `idp_name` for `linked_email`. A link
 /// or user already gone is a success, so retries don't wedge.
+///
+/// The link of an active user's own address is also how that user signs in, so
+/// it stays and loses only its grant: FusionAuth links an identity by email only
+/// while the user holds no other link to the provider, so once another inbox is
+/// connected a removed sign-in link never comes back.
+#[tracing::instrument(skip_all, fields(fusionauth_user_id = %fusionauth_user_id, idp_name = %idp_name, link.outcome = tracing::field::Empty))]
 pub(crate) async fn remove_identity_link(
     auth_client: &FusionAuthClient,
     fusionauth_user_id: &str,
     linked_email: &str,
     idp_name: &str,
 ) -> Result<(), RemoveIdentityLinkError> {
+    let removed = remove(auth_client, fusionauth_user_id, linked_email, idp_name).await;
+    tracing::Span::current().record(
+        "link.outcome",
+        removed
+            .as_ref()
+            .map_or("failed", |removed| removed.as_str()),
+    );
+    removed.map(|_| ())
+}
+
+async fn remove(
+    auth_client: &FusionAuthClient,
+    fusionauth_user_id: &str,
+    linked_email: &str,
+    idp_name: &str,
+) -> Result<Removed, RemoveIdentityLinkError> {
     let idp_id = auth_client
         .get_identity_provider_id_by_name(idp_name)
         .await
@@ -83,12 +130,25 @@ pub(crate) async fn remove_identity_link(
             idp_name,
             fusionauth_user_id
         );
-        return Ok(());
+        return Ok(Removed::Absent);
     };
+
+    let user = match auth_client.get_user_status(fusionauth_user_id).await {
+        Ok(user) => Some(user),
+        Err(FusionAuthClientError::UserDoesNotExist) => None,
+        Err(e) => {
+            tracing::error!(error=?e, "unable to read the link's user");
+            return Err(RemoveIdentityLinkError::ReadUser(e));
+        }
+    };
+    if user.is_some_and(|user| user.active && user.email.eq_ignore_ascii_case(linked_email)) {
+        return drop_grant(auth_client, &idp_id, fusionauth_user_id, link).await;
+    }
 
     auth_client
         .unlink_user(fusionauth_user_id, &idp_id, &link.identity_provider_user_id)
         .await
+        .map(|()| Removed::Unlinked)
         .map_err(|e| match e {
             FusionAuthClientError::NoIdentityProviderFound => {
                 tracing::warn!(
@@ -102,6 +162,59 @@ pub(crate) async fn remove_identity_link(
                 RemoveIdentityLinkError::Unlink(e)
             }
         })
+}
+
+/// Replaces `link` with the same identity and no token. An unlink that answers
+/// an error may still have happened, so the token-less link is tried either way:
+/// "already linked" then means the unlink never happened. Whatever else fails,
+/// the original is linked again so the user keeps signing in.
+async fn drop_grant(
+    auth_client: &FusionAuthClient,
+    idp_id: &str,
+    fusionauth_user_id: &str,
+    link: Link,
+) -> Result<Removed, RemoveIdentityLinkError> {
+    if link.token.is_empty() {
+        return Ok(Removed::GrantDropped);
+    }
+    let link_with = |token: &str| LinkUserRequest {
+        identity_provider_link: IdentityProviderLink {
+            display_name: Cow::Borrowed(&link.display_name),
+            identity_provider_id: Cow::Borrowed(idp_id),
+            identity_provider_user_id: Cow::Borrowed(&link.identity_provider_user_id),
+            user_id: Cow::Borrowed(fusionauth_user_id),
+            token: Cow::Owned(token.to_owned()),
+        },
+    };
+    let unlinked = auth_client
+        .unlink_user(fusionauth_user_id, idp_id, &link.identity_provider_user_id)
+        .await;
+    if let Err(e) = &unlinked {
+        tracing::warn!(error=?e, "unlinking the sign-in link's grant failed; checking whether it happened");
+    }
+    let relinked = auth_client.link_user(link_with("")).await;
+    let failure = match (unlinked, relinked) {
+        (_, Ok(())) => return Ok(Removed::GrantDropped),
+        (Err(e), Err(FusionAuthClientError::IdentityProviderLinkAlreadyExists)) => {
+            tracing::error!("the sign-in link was never unlinked; it keeps its grant");
+            return Err(RemoveIdentityLinkError::Unlink(e));
+        }
+        // Linked again in between, by a sign-in: it keeps signing the user in.
+        (Ok(()), Err(FusionAuthClientError::IdentityProviderLinkAlreadyExists)) => {
+            return Ok(Removed::GrantDropped);
+        }
+        (_, Err(e)) => e,
+    };
+    tracing::error!(error=?failure, "unable to relink the sign-in link without its grant; restoring it");
+    match auth_client.link_user(link_with(&link.token)).await {
+        Ok(()) | Err(FusionAuthClientError::IdentityProviderLinkAlreadyExists) => {
+            tracing::warn!("restored the sign-in link with its grant");
+        }
+        Err(e) => {
+            tracing::error!(error=?e, "restoring the sign-in link failed; the user has lost it");
+        }
+    }
+    Err(RemoveIdentityLinkError::KeepSignIn(failure))
 }
 
 /// Removes Gmail identity links through FusionAuth.

@@ -92,6 +92,10 @@ async fn google_access_token(
             );
             GoogleTokenError::NoLink
         })?;
+    if link.token.is_empty() {
+        tracing::debug!("the link holds no grant; it only signs the user in");
+        return Err(GoogleTokenError::NoLink);
+    }
 
     let token_response = auth_client
         .refresh_google_token(link.token.as_str())

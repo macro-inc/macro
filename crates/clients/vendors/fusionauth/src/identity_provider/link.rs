@@ -67,7 +67,8 @@ pub struct Link {
     pub last_login_instant: u64,
     /// The tenant ID.
     pub tenant_id: String,
-    /// The token associated with this link.
+    /// The token associated with this link; empty when the link holds none.
+    #[serde(default)]
     pub token: String,
     /// The FusionAuth user ID.
     pub user_id: String,

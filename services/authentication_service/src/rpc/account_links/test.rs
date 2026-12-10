@@ -61,6 +61,201 @@ async fn removing_a_link_of_an_unconfigured_provider_is_not_found() {
     assert_eq!(code(result), ErrorCode::NotFound);
 }
 
+fn gmail_link(display_name: &str, google_identity: &str, token: &str) -> serde_json::Value {
+    json!({
+        "displayName": display_name,
+        "identityProviderId": "gmail-idp", "identityProviderName": "google_gmail",
+        "identityProviderType": "OpenIDConnect",
+        "identityProviderUserId": google_identity,
+        "insertInstant": 0, "lastLoginInstant": 0,
+        "tenantId": "tenant", "userId": "account", "token": token
+    })
+}
+
+fn own_link() -> serde_json::Value {
+    gmail_link("own@example.com", "own-google-identity", "own-grant")
+}
+
+fn other_link() -> serde_json::Value {
+    gmail_link("other@example.com", "other-google-identity", "other-grant")
+}
+
+/// FusionAuth where user `account` (`Own@Example.com`, active or not, or gone
+/// when `None`) holds the Google links `links`.
+async fn fusionauth_with_links(active: Option<bool>, links: Vec<serde_json::Value>) -> MockServer {
+    let server = MockServer::start().await;
+    fusionauth_fixture::with_gmail_provider(&server).await;
+    Mock::given(method("GET"))
+        .and(path("/api/identity-provider/link"))
+        .and(query_param("userId", "account"))
+        .respond_with(
+            ResponseTemplate::new(200).set_body_json(json!({ "identityProviderLinks": links })),
+        )
+        .mount(&server)
+        .await;
+    let user = match active {
+        Some(active) => ResponseTemplate::new(200).set_body_json(json!({
+            "user": { "id": "account", "email": "Own@Example.com", "active": active }
+        })),
+        None => ResponseTemplate::new(404),
+    };
+    Mock::given(method("GET"))
+        .and(path("/api/user/account"))
+        .respond_with(user)
+        .mount(&server)
+        .await;
+    server
+}
+
+async fn expect_unlink(server: &MockServer, google_identity: &str, status: u16, times: u64) {
+    Mock::given(method("DELETE"))
+        .and(path("/api/identity-provider/link"))
+        .and(query_param("userId", "account"))
+        .and(query_param("identityProviderUserId", google_identity))
+        .respond_with(ResponseTemplate::new(status))
+        .expect(times)
+        .mount(server)
+        .await;
+}
+
+fn already_linked() -> ResponseTemplate {
+    ResponseTemplate::new(400).set_body_json(json!({
+        "fieldErrors": { "identityProviderUserId": [{
+            "code": "[alreadyLinked]identityProviderUserId",
+            "message": "This user is already linked."
+        }] }
+    }))
+}
+
+async fn expect_relink(server: &MockServer, token: &str, answer: ResponseTemplate, times: u64) {
+    Mock::given(method("POST"))
+        .and(path("/api/identity-provider/link"))
+        .and(body_partial_json(json!({ "identityProviderLink": {
+            "userId": "account", "identityProviderId": "gmail-idp",
+            "identityProviderUserId": "own-google-identity",
+            "displayName": "own@example.com", "token": token
+        }})))
+        .respond_with(answer)
+        .expect(times)
+        .mount(server)
+        .await;
+}
+
+async fn remove_gmail_link(server: &MockServer, email: &str) -> Result<(), ErrorResponse> {
+    let (rpc, _) = fakes::rpc(fusionauth_fixture::client(server), true);
+    rpc.remove_link(
+        fusionauth_user("account"),
+        LinkedEmail::try_new(email).unwrap(),
+        IdentityProviderName::try_new(fusionauth_fixture::GMAIL_IDP_NAME).unwrap(),
+    )
+    .await
+}
+
+/// The link of the account's own address is its Google sign-in. FusionAuth
+/// links a Google identity by email only while the account holds no other
+/// Google link, so a removed sign-in link never returns once another inbox is
+/// connected.
+#[tokio::test]
+async fn removing_the_accounts_own_inbox_keeps_its_google_sign_in() {
+    let server = fusionauth_with_links(Some(true), vec![own_link(), other_link()]).await;
+    expect_unlink(&server, "own-google-identity", 200, 1).await;
+    expect_unlink(&server, "other-google-identity", 200, 0).await;
+    expect_relink(&server, "", ResponseTemplate::new(200), 1).await;
+
+    remove_gmail_link(&server, "own@example.com").await.unwrap();
+}
+
+#[tokio::test]
+async fn removing_another_inbox_removes_its_link() {
+    let server = fusionauth_with_links(Some(true), vec![own_link(), other_link()]).await;
+    expect_unlink(&server, "other-google-identity", 200, 1).await;
+    expect_unlink(&server, "own-google-identity", 200, 0).await;
+    expect_relink(&server, "", ResponseTemplate::new(200), 0).await;
+
+    remove_gmail_link(&server, "other@example.com")
+        .await
+        .unwrap();
+}
+
+/// A deactivated mailbox user holds its address's grant but never signs in.
+#[tokio::test]
+async fn removing_a_mailbox_users_inbox_removes_its_link() {
+    let server = fusionauth_with_links(Some(false), vec![own_link()]).await;
+    expect_unlink(&server, "own-google-identity", 200, 1).await;
+    expect_relink(&server, "", ResponseTemplate::new(200), 0).await;
+
+    remove_gmail_link(&server, "own@example.com").await.unwrap();
+}
+
+#[tokio::test]
+async fn removing_the_link_of_a_user_deleted_meanwhile_removes_it() {
+    let server = fusionauth_with_links(None, vec![own_link()]).await;
+    expect_unlink(&server, "own-google-identity", 200, 1).await;
+    expect_relink(&server, "", ResponseTemplate::new(200), 0).await;
+
+    remove_gmail_link(&server, "own@example.com").await.unwrap();
+}
+
+#[tokio::test]
+async fn removing_an_own_inbox_again_changes_nothing() {
+    let server = fusionauth_with_links(
+        Some(true),
+        vec![gmail_link("own@example.com", "own-google-identity", "")],
+    )
+    .await;
+    expect_unlink(&server, "own-google-identity", 200, 0).await;
+    expect_relink(&server, "", ResponseTemplate::new(200), 0).await;
+
+    remove_gmail_link(&server, "own@example.com").await.unwrap();
+}
+
+/// An unlink whose answer was lost may still have happened: the token-less
+/// link then takes the sign-in link's place.
+#[tokio::test]
+async fn an_unlink_that_happened_despite_an_error_still_drops_only_the_grant() {
+    let server = fusionauth_with_links(Some(true), vec![own_link()]).await;
+    expect_unlink(&server, "own-google-identity", 500, 1).await;
+    expect_relink(&server, "", ResponseTemplate::new(200), 1).await;
+    expect_relink(&server, "own-grant", ResponseTemplate::new(200), 0).await;
+
+    remove_gmail_link(&server, "own@example.com").await.unwrap();
+}
+
+#[tokio::test]
+async fn an_unlink_that_never_happened_leaves_the_sign_in_link_alone() {
+    let server = fusionauth_with_links(Some(true), vec![own_link()]).await;
+    expect_unlink(&server, "own-google-identity", 500, 1).await;
+    expect_relink(&server, "", already_linked(), 1).await;
+    expect_relink(&server, "own-grant", ResponseTemplate::new(200), 0).await;
+
+    let result = remove_gmail_link(&server, "own@example.com").await;
+
+    assert_eq!(code(result), ErrorCode::Internal);
+}
+
+/// A Google sign-in between the unlink and the relink links the identity again.
+#[tokio::test]
+async fn a_sign_in_that_relinks_meanwhile_keeps_the_sign_in_link() {
+    let server = fusionauth_with_links(Some(true), vec![own_link()]).await;
+    expect_unlink(&server, "own-google-identity", 200, 1).await;
+    expect_relink(&server, "", already_linked(), 1).await;
+    expect_relink(&server, "own-grant", ResponseTemplate::new(200), 0).await;
+
+    remove_gmail_link(&server, "own@example.com").await.unwrap();
+}
+
+#[tokio::test]
+async fn a_failed_relink_restores_the_sign_in_link_with_its_grant() {
+    let server = fusionauth_with_links(Some(true), vec![own_link()]).await;
+    expect_unlink(&server, "own-google-identity", 200, 1).await;
+    expect_relink(&server, "", ResponseTemplate::new(500), 1).await;
+    expect_relink(&server, "own-grant", ResponseTemplate::new(200), 1).await;
+
+    let result = remove_gmail_link(&server, "own@example.com").await;
+
+    assert_eq!(code(result), ErrorCode::Internal);
+}
+
 #[tokio::test]
 async fn deleting_a_github_link_acts_for_the_user_given() {
     let (rpc, fakes) = fakes::rpc(fakes::unreachable_fusionauth(), true);

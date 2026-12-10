@@ -1,6 +1,9 @@
 use std::borrow::Cow;
 
+use super::UserStatus;
 use crate::{AuthedClient, Result, error::FusionAuthClientError};
+
+const USER_REQUEST_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
 
 #[derive(serde::Serialize, serde::Deserialize, Debug)]
 #[serde(rename_all = "camelCase")]
@@ -29,9 +32,22 @@ pub(crate) async fn get_user_active(
     base_url: &str,
     user_id: &str,
 ) -> Result<bool> {
+    get_user_status(client, base_url, user_id)
+        .await
+        .map(|status| status.active)
+}
+
+/// Retrieves a user's email and whether they are active, by id.
+/// https://fusionauth.io/docs/apis/users#retrieve-a-user
+pub(crate) async fn get_user_status(
+    client: &AuthedClient,
+    base_url: &str,
+    user_id: &str,
+) -> Result<UserStatus> {
     let res = client
         .client()
         .get(format!("{base_url}/api/user/{user_id}"))
+        .timeout(USER_REQUEST_TIMEOUT)
         .send()
         .await
         .map_err(FusionAuthClientError::transport)?;
@@ -44,7 +60,10 @@ pub(crate) async fn get_user_active(
                 .await
                 .map_err(FusionAuthClientError::transport)?;
 
-            Ok(body.user.active.unwrap_or(true))
+            Ok(UserStatus {
+                email: body.user.email.into_owned(),
+                active: body.user.active.unwrap_or(true),
+            })
         }
         reqwest::StatusCode::NOT_FOUND => Err(FusionAuthClientError::UserDoesNotExist),
         _ => Err(FusionAuthClientError::unexpected_response(res).await),

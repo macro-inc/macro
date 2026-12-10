@@ -46,7 +46,7 @@ pub(crate) struct AuthRpc<Github, Billing, Payments> {
     pub(crate) billing: Arc<Billing>,
     /// Stripe subscription periods.
     pub(crate) payments: Arc<Payments>,
-    /// Inbox grant relocations, which outlive the calls that start them.
+    /// Inbox grant relocations and link removals, which outlive the calls that start them.
     pub(crate) relocations: account_links::InboxGrantRelocations,
 }
 

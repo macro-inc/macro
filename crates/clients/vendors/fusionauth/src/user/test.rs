@@ -85,3 +85,42 @@ async fn create_user_with_id_posts_user_to_id_endpoint() {
 
     assert_eq!(user_id, "created-user-id");
 }
+
+#[tokio::test]
+async fn user_status_reads_email_and_whether_active() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/api/user/active-user"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "user": { "id": "active-user", "email": "Own@Example.com" }
+        })))
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/api/user/deactivated-user"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "user": { "id": "deactivated-user", "email": "team@example.com", "active": false }
+        })))
+        .mount(&server)
+        .await;
+    let client = client(server.uri());
+
+    assert_eq!(
+        client.get_user_status("active-user").await.unwrap(),
+        UserStatus {
+            email: "Own@Example.com".into(),
+            active: true
+        }
+    );
+    assert!(
+        !client
+            .get_user_status("deactivated-user")
+            .await
+            .unwrap()
+            .active
+    );
+    assert!(matches!(
+        client.get_user_status("missing-user").await,
+        Err(crate::error::FusionAuthClientError::UserDoesNotExist)
+    ));
+}

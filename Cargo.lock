@@ -4217,7 +4217,6 @@ dependencies = [
  "service_urls",
  "ses_client",
  "sfs_types",
- "sha1 0.10.6",
  "sha2 0.10.9",
  "shared_types",
  "sqlx",

@@ -121,7 +121,6 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 serde_utils = { workspace = true, features = ["urlencode"] }
 ses_client = { workspace = true }
-sha1 = { workspace = true }
 sha2 = { workspace = true }
 sqlx = { workspace = true }
 sqs_client = { workspace = true, features = [

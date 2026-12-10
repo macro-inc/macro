@@ -281,7 +281,8 @@ async fn move_grant(
 /// The inbox grant relocations in flight. Each runs on a task tracked here, so shutdown
 /// can wait for one caught between unlinking the owner and linking the shared user; and
 /// relocations of one mailbox run one at a time, so a retry waits for the move in flight
-/// and then finds the grant on the shared user instead of on neither.
+/// and then finds the grant on the shared user instead of on neither. Link removals,
+/// which may unlink and relink a user's sign-in link, run here the same way.
 #[derive(Clone, Default)]
 pub(crate) struct InboxGrantRelocations {
     tasks: TaskTracker,
@@ -380,7 +381,9 @@ impl From<RemoveIdentityLinkError> for ErrorResponse {
             RemoveIdentityLinkError::NoIdentityProvider => ErrorCode::NotFound,
             RemoveIdentityLinkError::LookupProvider(_)
             | RemoveIdentityLinkError::FetchLinks(_)
-            | RemoveIdentityLinkError::Unlink(_) => ErrorCode::Internal,
+            | RemoveIdentityLinkError::Unlink(_)
+            | RemoveIdentityLinkError::ReadUser(_)
+            | RemoveIdentityLinkError::KeepSignIn(_) => ErrorCode::Internal,
         };
         ErrorResponse::new(code, error.to_string())
     }
@@ -406,13 +409,30 @@ where
         provider: IdentityProviderName,
     ) -> Result<(), ErrorResponse> {
         tracing::info!("internal_remove_link");
-        Ok(remove_identity_link(
-            &self.auth_client,
-            fusionauth_user_id.as_str(),
-            linked_email.as_str(),
-            provider.as_str(),
-        )
-        .await?)
+        // Removing an account's own inbox unlinks and relinks its sign-in link,
+        // so like a relocation it runs to completion on its own task, holding
+        // the address's lock.
+        let (answer, answered) = tokio::sync::oneshot::channel();
+        let auth_client = Arc::clone(&self.auth_client);
+        let mailbox = self.relocations.mailbox(linked_email.as_str());
+        self.relocations.tasks.spawn(
+            async move {
+                let _removing = mailbox.lock_owned().await;
+                let removed = remove_identity_link(
+                    &auth_client,
+                    fusionauth_user_id.as_str(),
+                    linked_email.as_str(),
+                    provider.as_str(),
+                )
+                .await;
+                let _ = answer.send(removed);
+            }
+            .in_current_span(),
+        );
+        Ok(answered.await.map_err(|_| {
+            tracing::error!("remove_link: the removal task ended without answering");
+            ErrorResponse::new(ErrorCode::Internal, "the removal ended without answering")
+        })??)
     }
 
     #[tracing::instrument(skip_all)]

@@ -29,6 +29,42 @@ fn code<Value: std::fmt::Debug>(result: Result<Value, ErrorResponse>) -> ErrorCo
     result.unwrap_err().code
 }
 
+/// Removing an account's own inbox keeps its Google sign-in link without a
+/// grant; that link has no inbox token to mint.
+#[tokio::test]
+async fn a_sign_in_link_without_a_grant_is_no_grant() {
+    let server = MockServer::start().await;
+    fusionauth_fixture::with_gmail_provider(&server).await;
+    Mock::given(method("GET"))
+        .and(path("/api/identity-provider/link"))
+        .and(query_param("userId", USER))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "identityProviderLinks": [{
+                "displayName": "own@example.com",
+                "identityProviderId": "gmail-idp", "identityProviderName": GMAIL_IDP_NAME,
+                "identityProviderType": "OpenIDConnect",
+                "identityProviderUserId": "own-google-identity",
+                "insertInstant": 0, "lastLoginInstant": 0,
+                "tenantId": "tenant", "userId": USER, "token": ""
+            }]
+        })))
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/token"))
+        .respond_with(ResponseTemplate::new(400))
+        .expect(0)
+        .mount(&server)
+        .await;
+    let (rpc, _) = fakes::rpc(fusionauth_fixture::client(&server), true);
+
+    let result = rpc
+        .google_access_token(fusionauth_user(USER), email("own@example.com"))
+        .await;
+
+    assert_eq!(code(result), ErrorCode::NotFound);
+}
+
 #[tokio::test]
 async fn token_lookup_ignores_email_case_without_selecting_a_different_inbox() {
     let server = MockServer::start().await;
