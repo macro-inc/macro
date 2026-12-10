@@ -14,6 +14,7 @@ import { SearchOperatorSuggestions } from '@app/features/next-soup/soup-view/fil
 import { createSearchOperatorValues } from '@app/features/next-soup/soup-view/filters-bar/search-operator-values';
 import { t } from '@app/lib/i18n';
 import { PillTabs } from '@components/app/mobile/PillTabs';
+import { arrayEquals, deepEqual } from '@core/util/compareUtils';
 import { cn } from '@ui';
 import {
   type Accessor,
@@ -63,22 +64,35 @@ export function MobileSearchStarters(props: {
   bindings?: Accessor<readonly SearchOperatorBinding[]>;
 }) {
   const bindings = () => props.bindings?.() ?? [];
-  const items = createMemo(() =>
-    // A starter whose operator no kind left can meet is left out (Date and
-    // Unread beside `type:task`), rather than written as a word.
-    SEARCH_STARTERS.filter((starter) =>
-      searchStarterApplies(props.query(), starter, bindings())
-    ).map((starter) => {
-      const set = searchStarterValues(props.query(), starter, bindings());
-      return {
-        value: starter,
-        label: (
-          <span class={set.length > 0 ? 'text-accent-ink' : undefined}>
-            {searchStarterLabel(starter, set)}
-          </span>
-        ),
-      };
-    })
+  // One item per starter for the strip's life, its label reading the query,
+  // so a keystroke updates a pill's text rather than remounting every pill,
+  // and only when what the starter sets changes. Each label is one node, so
+  // the strip must stay `scrollable`, which renders a label in one place.
+  const starterItems = SEARCH_STARTERS.map((starter) => {
+    const set = createMemo(
+      () => searchStarterValues(props.query(), starter, bindings()),
+      undefined,
+      { equals: deepEqual }
+    );
+    return {
+      value: starter,
+      label: (
+        <span class={set().length > 0 ? 'text-accent-ink' : undefined}>
+          {searchStarterLabel(starter, set())}
+        </span>
+      ),
+    };
+  });
+  // A starter whose operator no kind left can meet is left out (Date and
+  // Unread beside `type:task`), rather than written as a word. The list only
+  // changes when that set does, so most keystrokes leave the strip alone.
+  const items = createMemo(
+    () =>
+      starterItems.filter((item) =>
+        searchStarterApplies(props.query(), item.value, bindings())
+      ),
+    undefined,
+    { equals: arrayEquals }
   );
   const start = (starter: SearchStarter) => {
     props.setQuery(startSearchOperator(props.query(), starter, bindings()));

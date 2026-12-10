@@ -156,3 +156,56 @@ it('names both ORed senders on the From pill and keeps them when it is tapped', 
   );
   expect(query()).toBe('budget from:me OR from:pat@example.com OR from:');
 });
+
+it('keeps its pills across keystrokes, changing only what they read', () => {
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    }
+  );
+  const [query, setQuery] = createSignal('bud');
+  render(() => <MobileSearchStarters query={query} setQuery={setQuery} />);
+  const pills = () => screen.getAllByRole('button');
+  // The same nodes, not equal-looking new ones.
+  const expectSamePills = (expected: HTMLElement[]) => {
+    const shown = pills();
+    expect(shown).toHaveLength(expected.length);
+    shown.forEach((pill, index) => expect(pill).toBe(expected[index]));
+  };
+  const before = pills();
+  expect(before.map((pill) => pill.textContent)).toEqual([
+    'From',
+    'Type',
+    'Tag',
+    'Date',
+    'Unread',
+  ]);
+
+  setQuery('budget');
+  expectSamePills(before);
+
+  setQuery('budget from:me');
+  expectSamePills(before);
+  expect(before[0].textContent).toBe('You');
+
+  // From, Date and Unread leave beside `type:task`; Type and Tag stay.
+  setQuery('budget type:task');
+  expectSamePills([before[1], before[2]]);
+  expect(before[1].textContent).toBe('Tasks');
+
+  // The ones that come back read as before, beside the pills that stayed.
+  setQuery('budget');
+  const after = pills();
+  expect(after.map((pill) => pill.textContent)).toEqual([
+    'From',
+    'Type',
+    'Tag',
+    'Date',
+    'Unread',
+  ]);
+  expect(after[1]).toBe(before[1]);
+  expect(after[2]).toBe(before[2]);
+});
