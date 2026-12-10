@@ -79,6 +79,10 @@ export function useCrmContactByEmailQuery(
     () => ({
       ...crmContactByEmailQueryOptions(deps, teamId(), email()),
       enabled: enabled() && !!teamId() && !!email(),
+      // A card reads its answer again each time it opens, as a record view
+      // does: a teammate's archive or restore made while no card or CRM view
+      // was open reached no reader.
+      refetchOnMount: 'always' as const,
     }),
     () => deps.client
   );

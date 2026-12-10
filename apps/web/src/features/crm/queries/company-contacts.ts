@@ -59,10 +59,17 @@ function companyContactsQueryOptions(
     enabled: !!filter.companyId,
     // A new search keeps the previous search's rows, which the list narrows
     // itself, until its own first page arrives; another company or archive
-    // state starts from a skeleton.
+    // state starts from a skeleton. So does a list whose last read failed
+    // short of a continuation: its rows may no longer be current.
     placeholderData: (previous, previousQuery) => {
       const key = previousQuery?.queryKey;
-      return key?.[2] === filter.companyId && key?.[3] === filter.archived
+      const state = previousQuery?.state;
+      const failed =
+        state?.status === 'error' &&
+        state.fetchMeta?.fetchMore?.direction !== 'forward';
+      return key?.[2] === filter.companyId &&
+        key?.[3] === filter.archived &&
+        !failed
         ? previous
         : undefined;
     },
@@ -115,12 +122,14 @@ export function useCompanyContactsQuery(
       : flattenCompanyContactsPages(query.data.pages)
   );
   // A refetch forgets which read failed; the last settled one says whether it
-  // was a continuation, whose loaded rows stay current.
-  const continuationFailed = createMemo<boolean>(
-    (previous) =>
-      query.fetchStatus === 'idle' ? query.isFetchNextPageError : previous,
-    false
-  );
+  // was a continuation, whose loaded rows stay current. It is kept as the time
+  // of that failure, so a list switched to never takes another list's answer.
+  const continuationFailure = createMemo<number | undefined>((previous) => {
+    if (query.fetchStatus !== 'idle') return previous;
+    return query.isFetchNextPageError ? query.errorUpdatedAt : undefined;
+  });
+  const continuationFailed = () =>
+    query.isError && continuationFailure() === query.errorUpdatedAt;
   // A failed list read again, by Try again or another device's restore, shows
   // as loading: its failure no longer answers and its rows may not be current.
   const retrying = () =>
@@ -233,6 +242,11 @@ export function patchCompanyContacts(
       changed = true;
       return { ...page, contacts };
     });
-    if (changed) client.setQueryData(query.queryKey, { ...data, pages });
+    if (!changed) continue;
+    const next = { ...data, pages };
+    // `setQueryData` records a successful read: a list whose read failed would
+    // show its rows as current. It keeps its failure and takes the new rows.
+    if (query.state.status === 'error') query.setState({ data: next });
+    else client.setQueryData(query.queryKey, next);
   }
 }

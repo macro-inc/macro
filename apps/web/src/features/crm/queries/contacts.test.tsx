@@ -96,6 +96,17 @@ it('drops the summary of a company the contact left', async () => {
   await vi.waitFor(() => expect(client.getQueryData(key)).toEqual(moved));
 });
 
+it("reads a reopened card's address lookup again, though its answer is fresh", async () => {
+  // A teammate's archive while no card or CRM view was open reached no reader.
+  const key = crmKeys.contactByEmail('team-1', contact.email).queryKey;
+  client.setQueryData(key, contact);
+  storage.getContactByEmail.mockResolvedValue(ok({ contact: null }));
+
+  mountByEmail();
+
+  await vi.waitFor(() => expect(client.getQueryData(key)).toBeNull());
+});
+
 it('reads a contact detail with an abortable request', async () => {
   storage.getContact.mockResolvedValue(ok({ ...contact, company }));
   const deps = { storage, client } as unknown as CrmRecordDependencies;

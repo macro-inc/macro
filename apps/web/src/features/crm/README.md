@@ -355,8 +355,13 @@ differs or their read failed, and open People lists read again on its archive.
 CRM views (`createAppCrmContext`) and open person cards' address lookups
 (`useCrmContactByEmailQuery` in `record-adapter.ts`) hold it through
 `holdRemoteCrmEdits`, one reader per query client, so a card keeps its lookup
-current with no CRM view open. A Team list whose read
-failed shows loading, not its failure, while it is read again.
+current with no CRM view open. A change made while neither was open reaches no
+reader, so a card reads its lookup again each time it opens, as a record view
+does (`refreshRecordWhenShown`). A Team list whose read
+failed shows loading, not its failure, while it is read again, never lends
+its rows to a new search as placeholder rows, and keeps its failure when an
+edit patches its rows (`patchCompanyContacts` writes them with
+`query.setState`, since `setQueryData` would mark the read as succeeded).
 
 Successful REST mutations write confirmed flags through the normalized Soup update
 path and patch paginated suggestions, company search pages and embedded detail
