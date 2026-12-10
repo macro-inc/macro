@@ -2988,7 +2988,7 @@ where
     }
 
     let candidate_speakers = repo
-        .get_call_participants_with_team_members(call_record_id)
+        .get_call_speaker_candidates(call_record_id)
         .await
         .map_err(Into::into)?;
     if candidate_speakers.is_empty() {

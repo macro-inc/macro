@@ -375,12 +375,14 @@ pub trait CallRepository: Send + Sync + 'static {
         call_id: &Uuid,
     ) -> impl Future<Output = Result<i64, Self::Err>> + Send;
 
-    /// Fetch the archived call participants plus all users on those
-    /// participants' teams.
+    /// Fetch the Macro users who joined the archived call, distinct and in
+    /// id order.
     ///
-    /// The returned user ids are distinct and owned. This is used as the
-    /// candidate speaker set for AI-generated archived transcript attribution.
-    fn get_call_participants_with_team_members(
+    /// This is the candidate speaker set for AI-generated archived transcript
+    /// attribution, so it holds only people who were in the call: never their
+    /// teammates, who would otherwise be named as speakers of a call they
+    /// never joined.
+    fn get_call_speaker_candidates(
         &self,
         call_record_id: &Uuid,
     ) -> impl Future<Output = Result<Vec<MacroUserIdStr<'static>>, Self::Err>> + Send;

@@ -951,33 +951,17 @@ impl CallRepository for PgCallRepo {
     }
 
     #[tracing::instrument(err, skip(self))]
-    async fn get_call_participants_with_team_members(
+    async fn get_call_speaker_candidates(
         &self,
         call_record_id: &Uuid,
     ) -> Result<Vec<MacroUserIdStr<'static>>, Self::Err> {
         let rows = sqlx::query!(
             r#"
-            WITH participant_ids AS (
-                SELECT p.user_id
-                FROM call_record_participants p
-                JOIN "User" u ON u.id = p.user_id
-                WHERE p.call_record_id = $1
-            ),
-            participant_team_ids AS (
-                SELECT DISTINCT tu.team_id
-                FROM team_user tu
-                JOIN participant_ids p ON p.user_id = tu.user_id
-            ),
-            candidate_user_ids AS (
-                SELECT user_id FROM participant_ids
-                UNION
-                SELECT tu.user_id
-                FROM team_user tu
-                JOIN participant_team_ids t ON t.team_id = tu.team_id
-            )
-            SELECT DISTINCT user_id AS "user_id!"
-            FROM candidate_user_ids
-            ORDER BY user_id ASC
+            SELECT DISTINCT p.user_id AS "user_id!"
+            FROM call_record_participants p
+            JOIN "User" u ON u.id = p.user_id
+            WHERE p.call_record_id = $1
+            ORDER BY p.user_id ASC
             "#,
             call_record_id,
         )

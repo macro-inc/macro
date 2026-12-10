@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT DISTINCT p.user_id AS \"user_id!\"\n            FROM call_record_participants p\n            JOIN \"User\" u ON u.id = p.user_id\n            WHERE p.call_record_id = $1\n            ORDER BY p.user_id ASC\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "user_id!",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "62ba05c27331a5c026a5fb705c6fd46e7c4a982035ce824815448e2df8eec1d4"
+}
