@@ -1,7 +1,7 @@
 import DownloadIcon from '@icon/system/regular/download-simple.svg?component-solid';
 import { ToggleSwitch } from '@ui';
 import { cn } from '@ui/utils/classname';
-import { Match, Show, Switch } from 'solid-js';
+import { Show } from 'solid-js';
 
 import { SettingsButton as Button } from '../primitives';
 import { SignatureWorkspace } from './signature-workspace';
@@ -40,17 +40,17 @@ export function SignatureForm(props: {
       <div class="flex items-start justify-between gap-3">
         <div class="min-w-0">
           <h3 class="text-base font-medium break-all">{props.email}</h3>
-          <p class="mt-1 text-sm text-ink-muted">
-            <Switch fallback="Automatically added to new emails from this account.">
-              <Match when={props.alias}>
-                Replaces the inbox signature on emails from this address.
-              </Match>
-              <Match when={props.shared}>
+          <Show when={!props.alias}>
+            <p class="mt-1 text-sm text-ink-muted">
+              <Show
+                when={props.shared}
+                fallback="Automatically added to new emails from this account."
+              >
                 Shared inbox. Automatically added to new emails anyone sends
                 from this account.
-              </Match>
-            </Switch>
-          </p>
+              </Show>
+            </p>
+          </Show>
         </div>
         <Show when={!props.mobile && props.onImport}>
           {(onImport) => (

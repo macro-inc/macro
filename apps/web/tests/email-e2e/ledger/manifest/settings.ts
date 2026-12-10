@@ -978,7 +978,7 @@ export const settings = {
       surface: 'SX-04',
       fn: ['F-148'],
       state:
-        'Each send-as alias of the inbox listed under it with its own signature editor: "Replaces the inbox signature on emails from this address."',
+        'Each send-as alias of the inbox listed under it with its own signature editor, below one line: "Aliases without a signature use the inbox\'s."',
       trigger: 'a Gmail inbox with send-as aliases',
       source: [
         'src/features/settings/email-settings.tsx',

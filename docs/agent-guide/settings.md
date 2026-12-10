@@ -83,9 +83,10 @@ without a Gmail import action. The import action uses the inbox's provider,
 not its email domain. Unsaved drafts
 survive switching settings pages. On phones, the signature preview, replies/forwards
 toggle, and clear action are available; editing and import remain desktop-only.
-A Gmail inbox's send-as aliases are listed under it, indented, each with the
-same editor, **Save signature** and **Clear signature**; **Import from Gmail**
-and **Add to replies & forwards** stay on the inbox row and cover its aliases.
+A Gmail inbox's send-as aliases are listed under it, indented, after one line
+saying an alias without a signature uses the inbox's, each with the same
+editor, **Save signature** and **Clear signature**; **Import from Gmail** and
+**Add to replies & forwards** stay on the inbox row and cover its aliases.
 Import also saves each verified alias's Gmail signature into that alias. An
 alias without its own signature sends the inbox's, and clearing an alias's
 signature returns it to the inbox's. In the composer, the signature preview

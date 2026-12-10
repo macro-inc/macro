@@ -258,9 +258,7 @@ test.describe('the signature of a send-as alias', () => {
       page.getByRole('tablist', { name: `Signature views for ${support}` })
     ).toBeVisible();
     await expect(
-      page
-        .getByText('Replaces the inbox signature on emails from this address.')
-        .first()
+      page.getByText("Aliases without a signature use the inbox's.")
     ).toBeVisible();
     saw('STX-980');
     await views.getByRole('tab', { name: 'HTML' }).click();

@@ -337,6 +337,11 @@ function EmailSignatures() {
                   shared={link.macro_id !== userId()}
                 />
               </Suspense>
+              <Show when={aliases(link).length > 0}>
+                <p class="ml-6 text-sm text-ink-muted touch:ml-4">
+                  Aliases without a signature use the inbox's.
+                </p>
+              </Show>
               <For each={aliases(link)}>
                 {(alias) => (
                   <Suspense fallback={<SignatureSkeleton />}>
