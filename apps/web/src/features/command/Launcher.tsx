@@ -45,7 +45,6 @@ import {
 } from '@core/util/create';
 import { createControlledOpenSignal } from '@core/util/createControlledOpenSignal';
 import { fireAndForget } from '@core/util/fireAndForget';
-import { lazy } from '@core/util/lazy';
 import ChatIcon from '@icon/system/regular/chat.svg';
 import MagnifyingGlassIcon from '@icon/system/regular/magnifying-glass.svg';
 import PlusIcon from '@icon/system/regular/plus.svg';
@@ -65,19 +64,18 @@ import {
   ToggleSwitch,
 } from '@ui';
 import { getNormalizedKeyString } from '@ui/components/Hotkey';
-import { Skeleton } from '@ui/components/Skeleton';
 import {
   type Accessor,
   createMemo,
   createSignal,
-  type JSX,
   onCleanup,
   onMount,
   Show,
-  Suspense,
+  untrack,
 } from 'solid-js';
 import { createStore } from 'solid-js/store';
 import { Dynamic } from 'solid-js/web';
+import CarouselLauncher from './CarouselLauncher';
 import {
   type PaneCreateContext,
   useCreateContext,
@@ -90,8 +88,16 @@ import {
   sortLauncherBlocks,
 } from './core/launcher-history';
 import { createCallCommand } from './create-call-command';
+import DetailsLauncher from './DetailsLauncher';
+import type {
+  LauncherBodyState,
+  LauncherInnerProps,
+  LauncherShellProps,
+} from './launcher-types';
 import { MobileCreateSheet } from './mobile/MobileCreateSheet';
 import type { CreatableBlock, CreatableName, OpenCreatedItem } from './types';
+
+export type { LauncherInnerProps } from './launcher-types';
 
 const LAUNCHER_FRECENCY_STORE = 'launcher-frecency-v1';
 const LAUNCHER_SEARCH_MODE_STORE = 'launcher-search-mode-v1';
@@ -1092,8 +1098,8 @@ export const [createMenuOpen, setCreateMenuOpen] = createControlledOpenSignal(
 const [createMenuLayoutMounts, setCreateMenuLayoutMounts] = createSignal(0);
 
 /**
- * Whether the desktop create menu is open but its lazily loaded layout has not
- * mounted yet, so nothing in it has taken focus or its keys.
+ * Whether the desktop create menu is open and its portal has yet to mount the
+ * layout that takes focus and handles its keys.
  */
 export function createMenuLayoutPending(): boolean {
   return createMenuOpen() && !isMobile() && createMenuLayoutMounts() === 0;
@@ -1141,37 +1147,8 @@ export const LauncherMenuItem = (props: LauncherMenuItemProps) => {
   );
 };
 
-export type LauncherInnerProps = {
-  onClose: (shouldReturnFocus?: boolean) => void;
-  blocks?: CreatableBlock[];
-};
-
-type LauncherBodyState = {
-  sections: Accessor<CreateMenuSection[]>;
-  blocks: Accessor<CreatableBlock[]>;
-  selectedIndex: Accessor<number>;
-  searchMode: Accessor<boolean>;
-  shiftHeld: Accessor<boolean>;
-  itemId: (item: CreatableBlock) => string;
-  select: (index: number) => void;
-  step: (direction: number) => void;
-  choose: (item: CreatableBlock) => void;
-  scrollSelectedIntoView: Accessor<boolean>;
-};
-
 /** Shared launcher behavior and chrome; each layout supplies its own body. */
-export const LauncherShell = (
-  props: LauncherInnerProps & {
-    children: (state: LauncherBodyState) => JSX.Element;
-    footerAction?: (state: LauncherBodyState) => JSX.Element;
-    class?: string;
-    horizontalNavigation?: boolean;
-    groupItems?: (
-      items: CreatableBlock[],
-      recentItems: CreatableBlock[]
-    ) => CreateMenuSection[];
-  }
-) => {
+export const LauncherShell = (props: LauncherShellProps) => {
   const hkGroup = createHotkeyGroup();
   const commands = useCreateCommands();
   const candidates = () => props.blocks ?? commands;
@@ -1569,40 +1546,17 @@ export const LauncherShell = (
   );
 };
 
-/** The create menu's pane, search row, option list, and preview. */
-function LauncherSkeleton() {
-  return (
-    <div class="elevated-surface create-menu-pane w-200 max-w-[calc(100vw-16px)] touch:mobile-sheet">
-      <Skeleton.Root label="Loading create menu" class="flex flex-col">
-        <div class="flex h-12 items-center border-b border-edge-muted px-4">
-          <Skeleton.Line width={160} />
-        </div>
-        <div class="flex h-80 min-h-0">
-          <Skeleton.List count={8} class="w-64 shrink-0 p-2 touch:w-full" />
-          <div class="min-w-0 flex-1 p-4 touch:hidden">
-            <Skeleton.Box radius="lg" class="size-full" />
-          </div>
-        </div>
-      </Skeleton.Root>
-    </div>
-  );
-}
-
-const DetailsLauncher = lazy(() => import('./DetailsLauncher'));
-const CarouselLauncher = lazy(() => import('./CarouselLauncher'));
-
+/** Choose a synchronous layout when the dialog content mounts. */
 export const LauncherInner = (props: LauncherInnerProps) => {
   const carouselFlag = useFeatureFlag(enableCarouselCreateMenu);
-  return (
-    <Suspense fallback={<LauncherSkeleton />}>
-      <Show
-        when={carouselFlag().enabled}
-        fallback={<DetailsLauncher {...props} />}
-      >
-        <CarouselLauncher {...props} />
-      </Show>
-    </Suspense>
-  );
+
+  // A flag refresh applies on the next open so the active pane keeps focus,
+  // search text, and selection while PostHog updates in a transition.
+  if (untrack(() => carouselFlag().enabled)) {
+    return <CarouselLauncher {...props} Shell={LauncherShell} />;
+  }
+
+  return <DetailsLauncher {...props} Shell={LauncherShell} />;
 };
 
 type LauncherProps = {

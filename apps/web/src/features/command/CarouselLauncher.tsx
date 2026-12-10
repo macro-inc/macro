@@ -1,11 +1,15 @@
 import { Show } from 'solid-js';
 import { CarouselCards } from './components/CarouselCards';
-import { type LauncherInnerProps, LauncherShell } from './Launcher';
+import type { LauncherLayoutProps } from './launcher-types';
 
 /** Production carousel, sharing creation, history, and shortcuts with the list. */
-export default function CarouselLauncher(props: LauncherInnerProps) {
+export default function CarouselLauncher(props: LauncherLayoutProps) {
   return (
-    <LauncherShell {...props} horizontalNavigation>
+    <props.Shell
+      blocks={props.blocks}
+      onClose={props.onClose}
+      horizontalNavigation
+    >
       {(state) => (
         <Show
           when={state.blocks().length}
@@ -29,6 +33,6 @@ export default function CarouselLauncher(props: LauncherInnerProps) {
           />
         </Show>
       )}
-    </LauncherShell>
+    </props.Shell>
   );
 }

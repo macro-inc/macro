@@ -1202,10 +1202,11 @@ changes roll back rather than becoming committed local favorites.
 ## Create menu
 
 On desktop, the rail **Create** button, **C**, and the command menu’s **Create**
-entry open the detailed launcher at standard dialog width. Selecting **Create**
-closes the command menu and hands focus to the launcher; individual creation
-commands remain searchable in the command menu. The left side is one continuous
-list without section labels or gaps. Up to three recently used choices appear
+entry open a single launcher pane at standard dialog width, even on the first
+open after a reload. Selecting **Create** closes the command menu and hands
+focus to the launcher. Individual creation commands remain searchable in the
+command menu. The left side is one continuous list without section labels or
+gaps. Up to three recently used choices appear
 first, followed by the remaining choices in this order: **Docs** (Document, Snippet, PowerPoint), **Organization**
 (Folder), **Design** (Canvas, Design, Photoshop file, Illustrator file), **Data**
 (Database, Spreadsheet, Form), **Comms** (Email, Message, Channel, Call), **Tasks**
@@ -1247,7 +1248,8 @@ modes preserves selection and dimensions.
 
 The detailed layout replaces the old desktop launcher, including the onboarding
 Create lesson. The PostHog flag `enable-carousel-create-menu` opts into the
-carousel instead; when off, unknown, or loading, the detailed layout is used.
+carousel instead. If the flag is off, unknown, or loading when the menu opens,
+it uses the detailed layout. Flag updates apply the next time the menu opens.
 For local testing, set `VITE_ENABLE_CAROUSEL_CREATE_MENU=true` (or `false` to force
 the detailed layout). The carousel shares creation actions, recents ordering,
 search mode, and shortcuts; Left/Right also navigates its cards outside search.

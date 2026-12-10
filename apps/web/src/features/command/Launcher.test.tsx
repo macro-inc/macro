@@ -127,7 +127,7 @@ it.each([false, undefined])(
   }
 );
 
-it('switches the launcher with the flag while forwarding sandbox choices and close behavior', async () => {
+it('uses the updated layout flag on the next mount and forwards choices and close behavior', () => {
   const [enabled, setEnabled] = createSignal(false);
   host.carouselFlag = enabled;
   const onClose = vi.fn();
@@ -135,14 +135,18 @@ it('switches the launcher with the flag while forwarding sandbox choices and clo
   const view = render(() => (
     <LauncherInner blocks={blocks} onClose={onClose} />
   ));
-  await view.findByText('Details: Task');
+  const details = view.getByRole('button', { name: 'Details: Task' });
   setEnabled(true);
-  fireEvent.click(await view.findByText('Carousel: Task'));
-  expect(onClose).toHaveBeenCalledExactlyOnceWith(false);
-  expect(view.queryByText('Details: Task')).toBeNull();
-  setEnabled(false);
-  await view.findByText('Details: Task');
+  expect(view.getByRole('button', { name: 'Details: Task' })).toBe(details);
   expect(view.queryByText('Carousel: Task')).toBeNull();
+
+  view.unmount();
+  const reopened = render(() => (
+    <LauncherInner blocks={blocks} onClose={onClose} />
+  ));
+  fireEvent.click(reopened.getByRole('button', { name: 'Carousel: Task' }));
+  expect(onClose).toHaveBeenCalledExactlyOnceWith(false);
+  expect(reopened.queryByText('Details: Task')).toBeNull();
 });
 afterEach(() => {
   cleanup();

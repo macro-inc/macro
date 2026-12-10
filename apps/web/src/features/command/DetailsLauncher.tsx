@@ -2,12 +2,13 @@ import { Show } from 'solid-js';
 import { CreateMenuAction } from './components/CreateMenuAction';
 import { LauncherDetails } from './components/LauncherDetails';
 import { groupRecentCreateMenuItems } from './core/create-menu-details';
-import { type LauncherInnerProps, LauncherShell } from './Launcher';
+import type { LauncherLayoutProps } from './launcher-types';
 
-export default function DetailsLauncher(props: LauncherInnerProps) {
+export default function DetailsLauncher(props: LauncherLayoutProps) {
   return (
-    <LauncherShell
-      {...props}
+    <props.Shell
+      blocks={props.blocks}
+      onClose={props.onClose}
       groupItems={groupRecentCreateMenuItems}
       footerAction={(state) => (
         <Show when={state.blocks()[state.selectedIndex()]}>
@@ -34,6 +35,6 @@ export default function DetailsLauncher(props: LauncherInnerProps) {
           scrollSelectedIntoView={state.scrollSelectedIntoView()}
         />
       )}
-    </LauncherShell>
+    </props.Shell>
   );
 }
