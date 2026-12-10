@@ -10,10 +10,19 @@ import { TraceFlow, usePending } from '@app/observability/flow';
 import { useUserId } from '@core/context/user';
 import { fireAndForget } from '@core/util/fireAndForget';
 import Eye from '@icon/system/regular/eye.svg';
+import { Telemetry } from '@macro-inc/observability';
 import { useNavigate, useSearchParams } from '@solidjs/router';
 import { Button, Layer } from '@ui';
-import { Show } from 'solid-js';
+import { createSignal, onCleanup, Show } from 'solid-js';
 import { FormProvider } from './context/form-context';
+import {
+  DEMO_BOOKING_TARGET,
+  DEMO_FORM_ID,
+  DEMO_WORK_EMAIL_QUESTION_ID,
+  demoAnswerProblem,
+  demoBookingGuest,
+  qualifiesForDemo,
+} from './core/demo-request';
 import { createAppFormContext } from './form-context-production';
 import { SignInToRespond } from './sign-in-to-respond';
 import { FormLoadFailureView, FormSkeleton } from './views/form-page-view';
@@ -40,12 +49,66 @@ function FormRespondContent(props: { formId: string }) {
   const userId = useUserId();
   const [searchParams] = useSearchParams();
   const preview = () => searchParams.preview === 'true';
+  const demo = props.formId === DEMO_FORM_ID;
+  const embedded =
+    demo && Boolean(document.documentElement.dataset.siteColorScheme);
+  const [bookingOffer, setBookingOffer] = createSignal<{
+    target: typeof DEMO_BOOKING_TARGET;
+    guest: NonNullable<ReturnType<typeof demoBookingGuest>>;
+  }>();
   const context = createAppFormContext({
     openRelated: (destination) =>
       navigate(`/database/${destination.databaseId}`),
     openChannel: (channelId) => navigate(`/channel/${channelId}`),
     openCalendarSettings: () => navigate('/scheduling'),
   });
+  if (embedded) {
+    const openReceipt = context.booking.openReceipt;
+    context.booking.openReceipt = (receipt) => {
+      window.parent.postMessage(
+        { type: 'macro:booking-made' },
+        window.location.origin
+      );
+      openReceipt(receipt);
+    };
+  }
+  if (demo) {
+    let submission = 0;
+    onCleanup(() => {
+      submission++;
+    });
+    const submit = context.responses.submit;
+    context.responses.submit = (id, answers) => {
+      if (id !== DEMO_FORM_ID) return submit(id, answers);
+      const current = ++submission;
+      setBookingOffer(undefined);
+      const trace = Telemetry.captureContext();
+      return submit(id, answers).map(async (outcome) => {
+        if (
+          current !== submission ||
+          preview() ||
+          outcome.kind !== 'submitted' ||
+          outcome.booking
+        ) {
+          return outcome;
+        }
+        const details = demoBookingGuest(answers);
+        if (!details) return outcome;
+
+        // Save every request first so a visitor can still get follow-up if they cannot book.
+        const eligible = await trace.run(() =>
+          Telemetry.span('form.demo.eligibility', async (span) => {
+            span.setAttr('form.id', id);
+            return qualifiesForDemo(answers);
+          })
+        );
+        if (eligible && current === submission && !preview()) {
+          setBookingOffer({ target: DEMO_BOOKING_TARGET, guest: details });
+        }
+        return outcome;
+      });
+    };
+  }
   const source = context.createFormSource(() => props.formId);
   usePending('form.detail', () => !source.detail() && !source.failure());
   return (
@@ -97,6 +160,11 @@ function FormRespondContent(props: { formId: string }) {
                       detail={detail()}
                       refetch={source.refetch}
                       compact={false}
+                      bookingOffer={bookingOffer()}
+                      validateAnswer={demo ? demoAnswerProblem : undefined}
+                      emailQuestionId={
+                        demo ? DEMO_WORK_EMAIL_QUESTION_ID : undefined
+                      }
                     />
                   }
                 >
@@ -125,8 +193,14 @@ function FormRespondContent(props: { formId: string }) {
                     }
                   />
                 </Show>
-                <Show when={!preview() && detail().form.audience === 'public'}>
-                  <Show when={!userId()}>
+                <Show
+                  when={
+                    !bookingOffer() &&
+                    !preview() &&
+                    detail().form.audience === 'public'
+                  }
+                >
+                  <Show when={!userId() && !embedded}>
                     <p class="mx-auto mb-6 max-w-3xl px-6 text-center text-xs text-ink-muted">
                       You’re responding anonymously.{' '}
                       <SignInToRespond>Sign in</SignInToRespond> to edit your
@@ -160,7 +234,9 @@ export function FormRespondPage(props: { formId: string }) {
         'form.preview': searchParams.preview === 'true',
       }}
     >
-      <FormRespondContent formId={props.formId} />
+      <Show when={props.formId} keyed>
+        {(formId) => <FormRespondContent formId={formId} />}
+      </Show>
     </TraceFlow>
   );
 }

@@ -311,6 +311,7 @@ export function QuestionField(props: {
   question: FormQuestion;
   column: FormColumn;
   widget: QuestionWidget | null;
+  email?: boolean;
   number: number;
   value: FormCellValue | undefined;
   problem: string | undefined;
@@ -392,7 +393,13 @@ export function QuestionField(props: {
         </Show>
       </div>
       <Switch>
-        <Match when={kind().type === 'text' && props.widget === 'paragraph'}>
+        <Match
+          when={
+            kind().type === 'text' &&
+            props.widget === 'paragraph' &&
+            !props.email
+          }
+        >
           <textarea
             id={id()}
             rows={props.compact ? 2 : 4}
@@ -420,7 +427,9 @@ export function QuestionField(props: {
         <Match when={kind().type === 'text'}>
           <input
             id={id()}
-            type="text"
+            type={props.email ? 'email' : 'text'}
+            autocomplete={props.email ? 'email' : undefined}
+            required={props.email && props.question.required}
             value={textOf(props.value)}
             maxlength={1000}
             placeholder="Your answer"

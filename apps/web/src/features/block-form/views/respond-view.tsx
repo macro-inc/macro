@@ -1,4 +1,5 @@
-import { usePending } from '@app/observability/flow';
+import type { BookingGuestDetails } from '@app/features/scheduling/components/booking-picker';
+import { TraceFlow, usePending } from '@app/observability/flow';
 import {
   startUiOperation,
   type UiOperation,
@@ -33,10 +34,17 @@ import {
 import { useFormContext } from '../context/form-context';
 import { brandingStyle } from '../core/branding';
 import { questionNumbers } from '../core/form-layout';
-import type { FormCellValue, FormDetail } from '../core/form-model';
+import type {
+  FormBookingTarget,
+  FormCellValue,
+  FormDetail,
+} from '../core/form-model';
 import { formAvailability, shortDate } from '../core/form-status';
 import { resolvedWidget } from '../core/question-types';
-import { createRespond } from '../primitives/create-respond';
+import {
+  createRespond,
+  type RespondOptions,
+} from '../primitives/create-respond';
 import { BookingStepView } from './booking-step-view';
 import '../components/respond/branding.css';
 
@@ -58,6 +66,10 @@ export function RespondView(props: {
   refetch: () => Promise<boolean>;
   /** Open the Responses table, offered when the form shares its responses. */
   onOpenResponses?: () => void;
+  /** A public booking link offered by the host after a successful response. */
+  bookingOffer?: { target: FormBookingTarget; guest: BookingGuestDetails };
+  emailQuestionId?: string;
+  validateAnswer?: RespondOptions['validateAnswer'];
 }) {
   const context = useFormContext();
   // One per mount: a form can show as a page and a card at once.
@@ -76,6 +88,7 @@ export function RespondView(props: {
       await props.refetch();
     },
     signedIn,
+    validateAnswer: props.validateAnswer,
     submit: (answers) =>
       context.responses.submit(props.detail.form.id, answers),
     editMine: (answers) =>
@@ -83,6 +96,18 @@ export function RespondView(props: {
     now: () => new Date(),
   });
   usePending('form.response', () => respond.view().kind === 'loading');
+  const bookingStep = createMemo(() => {
+    const view = respond.view();
+    if (view.kind === 'booking') return { ...view, guest: undefined };
+    const offer = props.bookingOffer;
+    if (view.kind !== 'confirmation' || !offer) return undefined;
+    return {
+      booking: { title: 'Book a time', description: '', target: offer.target },
+      guest: offer.guest,
+      preview: false,
+    };
+  });
+
   let root: HTMLDivElement | undefined;
   let submission: UiOperation | undefined;
   let disposed = false;
@@ -220,7 +245,8 @@ export function RespondView(props: {
         ref={root}
         class={cn(
           'mx-auto flex w-full flex-col',
-          props.compact ? 'gap-3' : 'max-w-3xl gap-6 pt-12 pb-24',
+          props.compact ? 'gap-3' : 'gap-6 pt-12 pb-24',
+          !props.compact && (bookingStep()?.guest ? 'max-w-5xl' : 'max-w-3xl'),
           branding()?.accentColor && 'form-branded'
         )}
         style={brandingStyle(branding()?.accentColor ?? null)}
@@ -236,7 +262,7 @@ export function RespondView(props: {
             />
           )}
         </Show>
-        <Show when={!props.compact}>
+        <Show when={!props.compact && !bookingStep()?.guest}>
           <RespondTitleCard
             name={form().name}
             description={form().description}
@@ -279,18 +305,19 @@ export function RespondView(props: {
               />
             )}
           </Match>
-          <Match
-            when={(() => {
-              const view = respond.view();
-              return view.kind === 'booking' ? view : undefined;
-            })()}
-          >
+          <Match when={bookingStep()}>
             {(step) => (
               <>
-                <BookingStepView
-                  booking={step().booking}
-                  preview={step().preview}
-                />
+                <TraceFlow
+                  name="form.booking"
+                  attributes={{ 'form.id': form().id }}
+                >
+                  <BookingStepView
+                    booking={step().booking}
+                    guest={step().guest}
+                    preview={step().preview}
+                  />
+                </TraceFlow>
                 <Show when={step().preview}>
                   <Button
                     variant="secondary"
@@ -603,6 +630,7 @@ export function RespondView(props: {
                                   question={question}
                                   column={columnFacts()}
                                   widget={widget()}
+                                  email={props.emailQuestionId === question.id}
                                   number={numbers().get(question.id) ?? 0}
                                   value={respond.answers()[question.id]}
                                   problem={respond.problems()[question.id]}

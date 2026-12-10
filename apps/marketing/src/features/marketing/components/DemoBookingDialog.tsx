@@ -2,7 +2,8 @@ import X from '@icon/system/regular/x.svg';
 import { Dialog } from '@kobalte/core/dialog';
 import { createSignal, onCleanup, onMount, Show } from 'solid-js';
 import { handleDemoBooked } from '../../../app/utils/utilCta';
-import { DEMO_BOOKING_URL } from '../core/navigation';
+import { sitePalette } from '../../setup/sitePalette';
+import { DEMO_BOOKING_URL, DEMO_REQUEST_PATH } from '../core/navigation';
 import { createFrameEscape } from '../primitives/createFrameEscape';
 import './demo-booking-dialog.css';
 
@@ -10,15 +11,6 @@ import './demo-booking-dialog.css';
 export const BOOKING_PATH = new URL(DEMO_BOOKING_URL).pathname;
 // The framed booking page posts this to the page around it once a guest books.
 export const BOOKING_MADE = 'macro:booking-made';
-
-/**
- * A refused frame (booking paths that do not allow framing yet, or an app copy
- * cached before they did) holds a browser error page. Hand the visitor to the
- * booking page itself rather than leave them in front of it.
- */
-const leaveIfRefused = (frame: HTMLIFrameElement) => {
-  if (wasRefused(frame)) window.open(DEMO_BOOKING_URL, '_self');
-};
 
 /** Whether a booking frame holds a browser error page instead of the app. */
 export const wasRefused = (frame: HTMLIFrameElement) => {
@@ -31,9 +23,8 @@ export const wasRefused = (frame: HTMLIFrameElement) => {
 };
 
 /**
- * Books a demo without leaving the page. Demo links stay ordinary links to the
- * booking page: a plain click on any of them opens this dialog, and everything
- * else (a new-tab click, no script) follows the link.
+ * Opens the demo form or calendar without leaving the site. The links still
+ * open their own pages on modified clicks or before the dialog is ready.
  *
  * The site router claims a plain click on a target-less same-origin link in
  * the bubble phase, before this dialog is mounted, and client-navigates to
@@ -42,9 +33,13 @@ export const wasRefused = (frame: HTMLIFrameElement) => {
  * dialog still opens on the way back up, so a click handler can cancel the
  * click first (the tour page scrolls to its inline booker).
  */
-export function DemoBookingDialog() {
+export function DemoBookingDialog(props: { requestDemo?: boolean } = {}) {
   const [open, setOpen] = createSignal(false);
   const [loaded, setLoaded] = createSignal(false);
+  const [requesting, setRequesting] = createSignal(false);
+  const colorScheme = () => {
+    if (requesting()) return sitePalette() === 'cream' ? 'light' : 'dark';
+  };
   let opener: HTMLAnchorElement | undefined;
   let closeButton: HTMLButtonElement | undefined;
   let frame: HTMLIFrameElement | undefined;
@@ -61,8 +56,13 @@ export function DemoBookingDialog() {
       const link = event.target.closest('a');
       // Compared without the query: analytics scripts append tracking
       // parameters to a link as it is pressed.
-      if (!link || link.origin + link.pathname !== DEMO_BOOKING_URL) return;
-      return link;
+      if (!link) return;
+      const isRequest =
+        props.requestDemo &&
+        link.origin === window.location.origin &&
+        link.pathname === DEMO_REQUEST_PATH;
+      if (isRequest || link.origin + link.pathname === DEMO_BOOKING_URL)
+        return link;
     };
     // Capture runs before the site router, which is registered on bubble.
     const keepDocumentNavigation = (event: MouseEvent) => {
@@ -77,6 +77,7 @@ export function DemoBookingDialog() {
       const link = bookingLink(event);
       if (!link || link.hasAttribute('data-booking-direct')) return;
       event.preventDefault();
+      setRequesting(link.pathname === DEMO_REQUEST_PATH);
       opener = link;
       changeOpen(true);
     };
@@ -113,7 +114,9 @@ export function DemoBookingDialog() {
           }}
         >
           <header class="demo-booking-titlebar">
-            <Dialog.Title>Talk to us</Dialog.Title>
+            <Dialog.Title>
+              {requesting() ? 'Request demo' : 'Talk to us'}
+            </Dialog.Title>
             <Dialog.CloseButton
               ref={closeButton}
               class="demo-booking-close"
@@ -131,13 +134,20 @@ export function DemoBookingDialog() {
             <Show when={open()}>
               <iframe
                 ref={frame}
-                src={BOOKING_PATH}
-                title="Book a demo"
+                src={requesting() ? DEMO_REQUEST_PATH : BOOKING_PATH}
+                title={requesting() ? 'Request a demo' : 'Book a demo'}
                 class="demo-booking-frame"
+                data-site-color-scheme={colorScheme()}
+                style={{ 'color-scheme': colorScheme() }}
                 onLoad={(event) => {
                   frameEscape.watch(event.currentTarget);
                   setLoaded(true);
-                  leaveIfRefused(event.currentTarget);
+                  if (wasRefused(event.currentTarget)) {
+                    window.open(
+                      requesting() ? DEMO_REQUEST_PATH : DEMO_BOOKING_URL,
+                      '_self'
+                    );
+                  }
                 }}
               />
             </Show>

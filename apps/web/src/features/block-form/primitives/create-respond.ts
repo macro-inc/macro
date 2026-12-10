@@ -84,6 +84,10 @@ export type RespondOptions = {
   /** Read the form again, after a refusal that says it changed. */
   refetch: () => Promise<void>;
   signedIn: Accessor<boolean>;
+  validateAnswer?: (
+    id: string,
+    value: FormCellValue | undefined
+  ) => string | undefined;
   submit: (
     answers: SubmittedAnswer[]
   ) => ResultAsync<SubmitOutcome, FormWriteFailure>;
@@ -273,6 +277,14 @@ export function createRespond(options: RespondOptions) {
       answers(),
       options.preview ? 'preview' : 'response'
     );
+    const validate = options.validateAnswer;
+    if (validate && !options.preview) {
+      const values = answers();
+      for (const question of section.questions) {
+        const message = validate(question.id, values[question.id]);
+        if (message) found.push({ questionId: question.id, message });
+      }
+    }
     setProblems(
       Object.fromEntries(
         found.map((problem) => [problem.questionId, problem.message])
