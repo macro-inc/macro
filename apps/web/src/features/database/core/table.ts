@@ -7,7 +7,10 @@ import {
 } from '@property/utils/formatting';
 import { fromCellDate } from './cell-date';
 import { cellTimeRange } from './cell-date-range';
-import type { DatabaseColumnType } from './column-inference';
+import type {
+  DatabaseColumnType,
+  DatabaseEntityType,
+} from './column-inference';
 import { relatedRowIds } from './database-relations';
 import {
   type DatabaseCellValue,
@@ -62,6 +65,23 @@ export function cellTitle(
   if (value === null || value === '') return 'Unnamed';
   if (column.dataType === 'ENTITY' && !column.relation) return 'Linked record';
   return formatCellValue(column, value, row.cells) || 'Unnamed';
+}
+
+/** The one entity `column` names the row by, which only its host can name. */
+export function cellMention(
+  row: DatabaseRow,
+  column: DatabaseViewColumn | undefined
+): { id: string; entityType: DatabaseEntityType } | undefined {
+  if (
+    !column?.specificEntityType ||
+    column.dataType !== 'ENTITY' ||
+    column.isMultiSelect
+  )
+    return undefined;
+
+  const value = rowValue(row, column.id);
+  if (value === null || value === '') return undefined;
+  return { id: String(value), entityType: column.specificEntityType };
 }
 
 export function rowTitle(

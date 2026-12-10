@@ -116,6 +116,35 @@ test.describe('phone', () => {
       .tap();
   }
 
+  test('every view and New view sit below the floating header and take a tap', async ({
+    page,
+  }) => {
+    await openFixture(page);
+    const header = await page
+      .locator('[data-mobile-list-header]')
+      .boundingBox();
+    const views = await page
+      .getByRole('group', { name: 'Views' })
+      .boundingBox();
+    if (!header || !views) throw new Error('The header or views are not shown');
+    expect(views.y).toBeGreaterThanOrEqual(header.y + header.height);
+
+    const board = page.getByRole('button', { name: 'Board view', exact: true });
+    await board.tap();
+    await expect(board).toHaveAttribute('aria-pressed', 'true');
+    const allRecords = page.getByRole('button', {
+      name: 'All records',
+      exact: true,
+    });
+    await allRecords.tap();
+    await expect(allRecords).toHaveAttribute('aria-pressed', 'true');
+    await page.getByRole('button', { name: 'View actions' }).tap();
+    await page.getByRole('menuitem', { name: 'Board' }).tap();
+    await expect(
+      page.getByRole('button', { name: 'Board view 2', exact: true })
+    ).toHaveAttribute('aria-pressed', 'true');
+  });
+
   test('closing a dialog opened from the actions sheet returns focus to Pipeline actions', async ({
     page,
   }) => {

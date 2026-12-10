@@ -623,7 +623,9 @@ describe('database board', () => {
         onCreate={vi.fn(async () => true)}
       />
     ));
-    const owned = screen.getByRole('button', { name: 'Open Linked record' });
+    const owned = screen.getByRole('button', {
+      name: 'Open USER macro|ada@example.com',
+    });
     expect(within(owned).getByRole('heading', { level: 3 }).textContent).toBe(
       'USER macro|ada@example.com'
     );

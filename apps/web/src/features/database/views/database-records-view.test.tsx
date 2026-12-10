@@ -1894,6 +1894,54 @@ describe('database table view', () => {
     );
   });
 
+  it("names a company's card controls and record by the company's name, as the card shows it", async () => {
+    const company: DatabaseViewColumn = {
+      id: 'company',
+      name: 'Company',
+      dataType: 'ENTITY',
+      specificEntityType: 'COMPANY',
+      isMultiSelect: false,
+      options: [],
+      writable: true,
+      primary: true,
+    };
+    const { source } = createFakeRowsSource({
+      columns: [company, columns[1]],
+      table: {
+        version: 1,
+        rows: [{ rowId: 'row', cells: { company: 'acme', status: 'To do' } }],
+      },
+      view: allRecords,
+    });
+    render(() => (
+      <DatabaseRecordsView
+        name="Sales"
+        source={source}
+        canEdit
+        view={{
+          ...allRecords,
+          layout: {
+            kind: 'board',
+            title: 'company',
+            groupBy: 'status',
+            lanes: [{ key: { kind: 'option', id: 'todo' }, hidden: false }],
+            cardFields: [],
+            hideEmptyLanes: false,
+          },
+        }}
+        stored
+        boardPositions={unplacedCards}
+        addColumn={() => null}
+        renderMentionValue={(id) => <span>{id === 'acme' ? 'Acme' : id}</span>}
+      />
+    ));
+    const open = await screen.findByRole('button', { name: 'Open Acme' });
+    expect(screen.getByRole('button', { name: 'Move Acme' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Drag Acme' })).toBeTruthy();
+    fireEvent.click(open);
+    expect(await screen.findByRole('dialog', { name: 'Acme' })).toBeTruthy();
+  });
+
   it.each([
     {
       dataType: 'SELECT_STRING' as const,

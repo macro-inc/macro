@@ -559,7 +559,8 @@ export function KanbanCard(props: {
 /** Use within a lane or card. Handles never add a second visual wrapper. */
 export function KanbanHandle(props: {
   children: JSX.Element;
-  label: string;
+  /** Names the handle when it is a control itself, with `onKeyDown`; otherwise the control inside it carries the name. */
+  label?: string;
   class?: string;
   onKeyDown?: JSX.EventHandlerUnion<HTMLDivElement, KeyboardEvent>;
 }) {

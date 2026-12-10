@@ -37,6 +37,7 @@ import {
   isOptionColumn,
 } from '../core/database-view';
 import {
+  cellMention,
   cellTitle,
   type DatabaseRow,
   formatCellValue,
@@ -49,6 +50,7 @@ import type { DatabaseTableProps } from './database-table';
 import { isOnLink } from './grid-cell';
 import { NewBoardGroup } from './new-board-group';
 import { PropertyIcon } from './property-icon';
+import { RowName } from './row-name';
 import { SelectPill } from './select-pill';
 
 /** A new board group's option, added or refused. */
@@ -644,17 +646,18 @@ function BoardCard(props: {
   onMove: (rowId: string, lane: BoardGroup) => void;
 }) {
   const title = () => cellTitle(props.row, props.titleColumn);
+  // The card's controls are named by the record's name as the card shows it,
+  // which for a company or person only its rendered mention holds.
+  const ids = createUniqueId();
+  const nameId = `${ids}-name`;
+  const namedBy = (control: string) => `${ids}-${control} ${nameId}`;
   const renderedTitle = (): JSX.Element => {
     const column = props.titleColumn;
     const value = column ? rowValue(props.row, column.id) : null;
     if (!column || value === null || value === '') return 'Unnamed';
-    if (
-      column.dataType === 'ENTITY' &&
-      !column.isMultiSelect &&
-      column.specificEntityType &&
-      props.renderMentionValue
-    )
-      return props.renderMentionValue(String(value), column.specificEntityType);
+    const mention = cellMention(props.row, column);
+    if (mention && props.renderMentionValue)
+      return props.renderMentionValue(mention.id, mention.entityType);
     if (isWritableText(column) && props.renderTextValue)
       return props.renderTextValue(String(value));
     if (column.dataType === 'LINK' && props.renderLinkValue)
@@ -686,13 +689,15 @@ function BoardCard(props: {
             fallback={
               <button
                 type="button"
+                id={`${ids}-title`}
                 class="min-w-0 break-words text-left text-sm font-medium leading-6 text-ink hover:underline"
                 onClick={(event) => {
                   if (!isOnLink(event)) props.onOpen(props.row.rowId);
                 }}
-                aria-label={`Open ${title()}`}
+                aria-label="Open"
+                aria-labelledby={namedBy('title')}
               >
-                <span role="heading" aria-level={3}>
+                <span id={nameId} role="heading" aria-level={3}>
                   {renderedTitle()}
                 </span>
               </button>
@@ -713,13 +718,27 @@ function BoardCard(props: {
                 <Button
                   size="icon-xs"
                   variant="ghost"
-                  aria-label={`Open ${title()}`}
+                  id={`${ids}-open`}
+                  aria-label="Open"
+                  aria-labelledby={namedBy('open')}
                   tooltip={{ content: `Open ${title()}`, disabled: true }}
                   class="touch:size-11"
                   title="Open record details"
                   onClick={() => props.onOpen(props.row.rowId)}
                 >
                   <OpenIcon class="size-3.5" />
+                  {/* Not `hidden`: a hidden name would also read out its icon, such as an avatar's initials. */}
+                  <Show when={props.titleColumn}>
+                    {(column) => (
+                      <span id={nameId} class="sr-only">
+                        <RowName
+                          row={props.row}
+                          column={column()}
+                          renderMentionValue={props.renderMentionValue}
+                        />
+                      </span>
+                    )}
+                  </Show>
                 </Button>
               </Show>
               <Show when={props.canEdit}>
@@ -727,7 +746,9 @@ function BoardCard(props: {
                   <Dropdown.Trigger
                     variant="ghost"
                     size="icon-xs"
-                    aria-label={`Move ${title()}`}
+                    id={`${ids}-move`}
+                    aria-label="Move"
+                    aria-labelledby={namedBy('move')}
                     class="touch:size-11"
                     title="Move to another group"
                   >
@@ -763,11 +784,13 @@ function BoardCard(props: {
               </Show>
             </KanbanBoard.CardActions>
             <Show when={props.canEdit}>
-              <KanbanHandle label={`Drag ${title()}`}>
+              <KanbanHandle>
                 <Button
                   size="icon-xs"
                   variant="ghost"
-                  aria-label={`Drag ${title()}`}
+                  id={`${ids}-drag`}
+                  aria-label="Drag"
+                  aria-labelledby={namedBy('drag')}
                   tooltip={{ content: `Drag ${title()}`, disabled: true }}
                   class="size-6 touch:size-11 touch-none text-ink-muted"
                   title="Drag to another group, or use the Move menu"

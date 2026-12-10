@@ -69,6 +69,15 @@ export function DatabasePageToolbar(
   );
 }
 
+/** The view toolbar of a host with one table, such as a CRM pipeline: the desktop bar, or the touch view's two rows. */
+export function SingleTableToolbar(props: DatabaseToolbarProps) {
+  return (
+    <Show when={isTouchDevice()} fallback={<DatabaseToolbar {...props} />}>
+      <MobileDatabaseToolbar {...props} />
+    </Show>
+  );
+}
+
 /**
  * The database page's records. On touch its column menus are sheets, where
  * Change type opens in place: a phone has no room for a submenu beside a menu.

@@ -323,9 +323,12 @@ enabled lists. Swipe the
 strip horizontally to reach every destination; the selected tab stays visible.
 The tabs remain available inside pipelines, with no hamburger button. Company
 filters lead the strip when available. On mobile, pipelines omit their title
-and sharing row and use an edge-to-edge table, below the top safe area and above
-the bottom dock. The compact **Pipeline actions** button in the table toolbar
-opens rename, **Export CSV**, **Import CSV** (editors) and sharing controls;
+and sharing row and use an edge-to-edge table, below the floating tab strip and
+above the bottom dock. Their toolbar is the database page's touch toolbar: the
+pipeline's actions on the first row, then the view tabs and the view's controls,
+with **View actions** (rename or delete the selected view, or create one) for
+those who can change views. The compact
+**Pipeline actions** button opens rename, **Export CSV**, **Import CSV** (editors) and sharing controls;
 only owners see **Trash pipeline**, which requires confirmation. Sharing opens the existing share dialog. On touch, the floating action above the dock follows the active CRM view instead of staying **+ Company** everywhere: **+ Company** on Companies, lists, and company pipelines; **+ Contact** on People and contact pipelines; **+ Entry** on editable generic pipelines (omitting the duplicate toolbar **Add entry**, and hiding the floating pill when read-only); and **+ Task**, **+ Email**, **+ Note**, or **+ Call** on Sales activity tabs (each omitting the duplicate inline header button). CRM Settings suppresses the floating pill, and members without CRM access on a shared pipeline keep the app-wide **+ New** pill and toolbar **Add entry**. People keeps its search and visibility menu below the tab strip. The embedded detail stack stays out of the mobile flow, so selecting a
 row navigates in place.
 

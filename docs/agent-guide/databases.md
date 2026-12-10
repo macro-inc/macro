@@ -581,7 +581,9 @@ Title editing keeps the displayed title's typography, wrapping, and spacing.
 Cards have a six-dot drag handle; their custom fields share a CSS grid with the title
 and align below its left edge. **Open record details** (the expand
 icon) and **Move** controls appear on hover or keyboard focus and stay visible on touch
-screens. Lane fills contrast with the surrounding panel in light and dark themes,
+screens. Open, Move and Drag are named by the card's title as it shows it (a
+company's or person's name, not its kind), and record details by its record's
+name. Lane fills contrast with the surrounding panel in light and dark themes,
 with a subtle outline.
 The Group by, Filter, Sort, Search, and Board menu controls use the same rounded
 medium-size icon buttons as Drive. View tabs and New use the shared Button styling.

@@ -784,6 +784,7 @@ export function DatabaseRecordsView(props: DatabaseRecordsViewProps) {
                 position={records.selectedPosition()}
                 total={rows().length}
                 renderCell={renderCell}
+                renderMentionValue={props.renderMentionValue}
                 onClose={records.closeRecord}
                 onNavigate={records.navigate}
                 returnFocus={records.returnFocus()}

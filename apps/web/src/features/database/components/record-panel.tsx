@@ -10,6 +10,7 @@ import { Key } from '@solid-primitives/keyed';
 import { Button, buttonClasses } from '@ui/components/Button';
 import { Dialog } from '@ui/components/Dialog';
 import { type Accessor, createSignal, type JSX, Show } from 'solid-js';
+import type { DatabaseEntityType } from '../core/column-inference';
 import type { DatabaseViewColumn } from '../core/database-view';
 import type {
   GridCellControl,
@@ -22,6 +23,7 @@ import {
   titleColumn,
 } from '../core/table';
 import { PropertyIcon } from './property-icon';
+import { RowName } from './row-name';
 
 type RecordPanelProps = {
   row: DatabaseRow;
@@ -39,6 +41,8 @@ type RecordPanelProps = {
     column: Accessor<DatabaseViewColumn>,
     options?: GridCellEditorOptions
   ) => JSX.Element;
+  /** Names a record titled by a company, person or other entity. */
+  renderMentionValue?: (id: string, type: DatabaseEntityType) => JSX.Element;
   onClose: () => void;
   onNavigate: (delta: number) => void;
   onRequestDelete: () => void;
@@ -155,7 +159,11 @@ export function RecordPanel(props: RecordPanelProps) {
       </div>
       <div class="min-h-0 overflow-auto px-5 py-4">
         <Dialog.Title class="sr-only">
-          {rowTitle(props.row, props.columns)}
+          <RowName
+            row={props.row}
+            column={titleColumn(props.columns)}
+            renderMentionValue={props.renderMentionValue}
+          />
         </Dialog.Title>
         <Dialog.Description class="sr-only">Record details</Dialog.Description>
         <Key each={[props.row]} by="rowId">

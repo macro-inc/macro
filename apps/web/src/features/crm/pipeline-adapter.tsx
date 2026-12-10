@@ -36,12 +36,14 @@ import {
   DatabaseTextEditor,
   DatabaseTextValue,
 } from '../block-database/database-mentions';
-import { DatabasePageRecords } from '../block-database/database-page-controls';
+import {
+  DatabasePageRecords,
+  SingleTableToolbar,
+} from '../block-database/database-page-controls';
 import {
   createDatabaseProjectNavigation,
   refreshReferencedProjects,
 } from '../block-database/navigation-adapter';
-import { DatabaseToolbar } from '../database/components/database-toolbar';
 import { DatabaseProvider, useDatabase } from '../database/context/database';
 import type { CardMove } from '../database/core/board-moves';
 import type { DatabaseEntityType } from '../database/core/column-inference';
@@ -347,7 +349,7 @@ function PipelineToolbar(props: {
     database.data.rows.refresh('refresh');
   };
   return (
-    <DatabaseToolbar
+    <SingleTableToolbar
       columns={columns()}
       views={props.storedViews}
       view={props.view}
