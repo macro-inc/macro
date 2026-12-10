@@ -18,7 +18,6 @@ import { rowEntity } from '../primitives/row-entity';
 export function CondensedNotificationRow(props: {
   row: NotificationInboxRow;
   highlighted: boolean;
-  onHover: () => void;
   onClick: (event: MouseEvent) => void;
   onDone: () => void;
 }) {
@@ -44,7 +43,6 @@ export function CondensedNotificationRow(props: {
       role="row"
       aria-selected={props.highlighted}
       data-notification-row=""
-      onMouseEnter={() => props.onHover()}
     >
       <HomeListEntity
         entity={entity()}

@@ -35,7 +35,6 @@ export type NotificationRowProps = {
   /** Buttons that act on the notification, below its text. */
   actions?: JSX.Element;
   onClick: (event: MouseEvent) => void;
-  onHover: () => void;
   onDone: () => void;
   onToggleStack: () => void;
 };
@@ -89,7 +88,6 @@ export function NotificationRow(props: NotificationRowProps) {
         // tint twice over the panel, as one opaque color.
         '[&.touch-highlight]:[--inbox-row-surface:color-mix(in_srgb,color-mix(in_srgb,var(--color-panel),var(--color-content-0)_3%),var(--color-content-0)_3%)]'
       )}
-      onMouseMove={() => props.onHover()}
       onClick={(event) => props.onClick(event)}
     >
       <div

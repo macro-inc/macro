@@ -96,7 +96,7 @@ its own (a CRM email sharing notice, a vault request, a runtime's access
 notice) opens in place instead, and is marked seen as it opens. With a preview open, `j`/`k` move it along the
 list and through unfolded notifications; `l` or the right arrow unfolds the focused
 stack and the left arrow folds it from anywhere inside it. Opening a notification
-marks its whole row seen. Each unfolded notification has its own **Mark done** on hover, or `e` while it is focused, or a left swipe on touch: it completes that notification and the ones about the same message, the stack counts one less, and the stack's last one completes the row; a preview of it, and the list's focus, move to the stack's next notification (to the row when one is left). Undo works as for a row. Choosing what's
+marks its whole row seen. Each unfolded notification has its own **Mark done** on hover, or `e` while it is focused, or a left swipe on touch: it completes that notification and the ones about the same message, the stack counts one less, and the stack's last one completes the row; a preview of it, and the list's focus when it was on it, move to the stack's next notification (to the row when one is left). Undo works as for a row. Choosing what's
 shown again with a click or Enter re-aims it; Home on the first row or End on the last
 leaves an item's preview as it is, so a key pressed in it next, such as `n` from a
 thread's Reply, stays in it (a calendar event is re-aimed either way, as on Home). A calendar event or join request opens the Calendar
@@ -115,9 +115,13 @@ preview says **Content already open**.
 Shift-click or the
 alternate key opens a new split, a project's at that message, or moves a split
 already showing the project there. Hover a row and choose **Mark done**, or press `e`, to complete that row
-only: the channel thread stays when the channel's top-level row is done, and an
-open preview and the list's focus move to the next row, so `e` again completes
-that one and the arrows go on from it. A previewed email's checkmark, and `e` inside
+only: the channel thread stays when the channel's top-level row is done. An
+open preview moves to the next row, and so does the list's focus when it was on
+the row, so `e` again completes that one and the arrows go on from it. One row
+at a time looks focused, and `e` acts on it: the list's focused row, or the
+shown row while nothing in the list is focused (a row opened from the address).
+The keyboard, a click on a row, its menu and a done move the focus; hovering a
+row only tints it, lighter than the focused row, and never moves it. A previewed email's checkmark, and `e` inside
 the thread, are the row's Mark done: they archive the thread and move on the
 same way. A toast offers **Undo**, as does
 `⌘Z`/`Ctrl+Z`. A new notification in a done row brings it back. An empty inbox
