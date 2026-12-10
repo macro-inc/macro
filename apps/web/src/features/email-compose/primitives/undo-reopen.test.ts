@@ -17,6 +17,7 @@ import { createComposeContext } from '../tests/capabilities';
 import { mountEmailComposer } from '../tests/composer';
 import { createEmailEditor, setEmailEditorText } from '../tests/editor';
 import { mountReplyComposer } from '../tests/reply';
+import { resetScheduledNoticesForTests } from './email-send-schedule';
 import {
   $selectEndOfNote,
   registerToggleAppendedThread,
@@ -26,6 +27,7 @@ import {
 afterEach(() => {
   vi.useRealTimers();
   document.body.replaceChildren();
+  resetScheduledNoticesForTests();
 });
 
 function undoAfterSend(durable: boolean) {
@@ -729,6 +731,32 @@ it('puts the cursor back when the draft reloads after a slow Undo', async () => 
     expect(browserCaretIn(undone.root)).toBe(true);
   } finally {
     undone.dispose();
+  }
+});
+
+// When this fails, a saved reply scheduled without an edit reloads when the
+// thread reads the schedule back: the notice's Undo then unlocks a box that
+// is no longer on screen, and the thread's next read reloads the box under the
+// user, closing what they opened in it.
+it('keeps a saved reply scheduled without an edit as the box on screen', async () => {
+  const context = createComposeContext();
+  const onEngaged = vi.fn();
+  const box = mountReplyComposer(context, undefined, {
+    draft: message('draft', { is_draft: true }),
+    onEngaged,
+  });
+  try {
+    box.handleSendTimeChange(new Date(Date.now() + 86_400_000));
+    expect(onEngaged).not.toHaveBeenCalled();
+    await box.sendEmail();
+    expect(context.delivery.schedule).toHaveBeenCalledOnce();
+    expect(onEngaged).toHaveBeenCalledOnce();
+    // Scheduling has the thread read the draft again before it returns.
+    expect(onEngaged.mock.invocationCallOrder[0]).toBeLessThan(
+      vi.mocked(context.delivery.schedule).mock.invocationCallOrder[0]!
+    );
+  } finally {
+    box.dispose();
   }
 });
 

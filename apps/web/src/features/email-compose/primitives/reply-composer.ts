@@ -1347,6 +1347,11 @@ export function createReplyComposer(
       return;
     }
     if (scheduleAction === 'schedule' || scheduleAction === 'update') {
+      // A schedule makes this box the draft's, as an edit does: the thread's
+      // next reads only echo it or its Undo. Reloading on one would leave the
+      // notice's Undo unlocking a box no longer on screen, or close what the
+      // user opened in the box after Undo.
+      props.onEngaged?.();
       const result = await schedule.submit();
       // Another composer may have cancelled the schedule while it committed.
       if (result === 'scheduled' && schedule.state().type === 'scheduled') {
