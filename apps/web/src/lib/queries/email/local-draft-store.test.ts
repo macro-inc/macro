@@ -1,6 +1,9 @@
 import { Blob as NodeBlob } from 'node:buffer';
 import 'fake-indexeddb/auto';
-import type { LocalDraft } from '@app/features/email-compose/core/local-draft';
+import {
+  type LocalDraft,
+  LocalDraftRemoved,
+} from '@app/features/email-compose/core/local-draft';
 import { createDraftAutosave } from '@app/features/email-compose/primitives/draft-autosave';
 import { forceCloseDatabase } from 'fake-indexeddb';
 import { createRoot } from 'solid-js';
@@ -568,8 +571,8 @@ describe('durable email working copies', () => {
     const owner = await store.activate('owner');
     await store.save(owner, snapshot());
     await store.update(owner, 'local', () => undefined);
-    await expect(store.save(owner, snapshot('late edit'))).rejects.toThrow(
-      'no longer active'
+    await expect(store.save(owner, snapshot('late edit'))).rejects.toEqual(
+      new LocalDraftRemoved(false)
     );
     await expect(store.activate('another-owner')).rejects.toThrow();
     await store.clear();
@@ -578,6 +581,22 @@ describe('durable email working copies', () => {
       'no longer active'
     );
     expect(await store.list(owner)).toEqual([]);
+  });
+  it('refuses an edit to a copy whose discard the queue admitted', async () => {
+    const store = open();
+    const owner = await store.activate('owner');
+    await store.save(owner, snapshot());
+    await store.update(owner, 'local', (draft) => ({
+      ...draft,
+      status: 'deleting',
+    }));
+    await expect(store.save(owner, snapshot('late edit', 1))).rejects.toEqual(
+      new LocalDraftRemoved(true)
+    );
+    expect(await store.read(owner, 'local')).toMatchObject({
+      revision: 1,
+      status: 'deleting',
+    });
   });
   it('does not notify subscribers from reads or session activation', async () => {
     const store = open();
@@ -797,7 +816,7 @@ describe('working-copy concurrency fences', () => {
           draftId: 'server',
           generation,
         })
-      ).rejects.toThrow('no longer active');
+      ).rejects.toEqual(new LocalDraftRemoved(false));
     }
     expect(await second.list(owner)).toEqual([]);
   });

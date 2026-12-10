@@ -59,6 +59,7 @@ import { focusOnceEditable } from './draft-load-retry';
 import {
   createAlreadySentSettlement,
   createDraftPersistence,
+  createRemovedCopySettlement,
   deleteDraftForDiscard,
   type KeptAsNewDraftReason,
   recordKeptAsNewDraft,
@@ -922,6 +923,26 @@ export function createReplyComposer(
     }
   }
 
+  const autosavePaused = () =>
+    restoring() ||
+    operationBlocked() ||
+    submitting() ||
+    pendingDeletion() ||
+    movingInbox() ||
+    !!draftTransfer?.pending() ||
+    schedule?.pending() ||
+    schedule?.state().type === 'scheduled' ||
+    terminalState() !== undefined ||
+    sendLocked() ||
+    // Until the composer settles a draft the server says was sent.
+    session.alreadySent();
+  const settleRemovedCopy = createRemovedCopySettlement({
+    session,
+    read: lifecycle.refreshIdentity,
+    identity: () => identityVersion,
+    superseded: () => !mounted || autosavePaused() || persistence.removing(),
+    settle: settleTerminal,
+  });
   const autosave = createDraftAutosave<
     Parameters<typeof persistDraft>[0],
     string | undefined
@@ -931,36 +952,30 @@ export function createReplyComposer(
     persist: persistDraft,
     saveLocalSnapshot: async (snapshot) => {
       if (snapshot.generation !== identityVersion) return;
-      await persistence.saveLocally({
-        draft: snapshot.draft
-          ? {
-              ...snapshot.draft,
-              thread_db_id: session.threadId() ?? snapshot.thread?.db_id,
-              provider_thread_id:
-                session.threadId() &&
-                session.threadId() !== snapshot.thread?.db_id
-                  ? undefined
-                  : snapshot.thread?.provider_id,
-            }
-          : null,
-        inboxId: snapshot.inboxId,
-        attachments: snapshot.attachments,
-        edit: snapshot.revision,
-      });
+      await persistence
+        .saveLocally({
+          draft: snapshot.draft
+            ? {
+                ...snapshot.draft,
+                thread_db_id: session.threadId() ?? snapshot.thread?.db_id,
+                provider_thread_id:
+                  session.threadId() &&
+                  session.threadId() !== snapshot.thread?.db_id
+                    ? undefined
+                    : snapshot.thread?.provider_id,
+              }
+            : null,
+          inboxId: snapshot.inboxId,
+          attachments: snapshot.attachments,
+          edit: snapshot.revision,
+        })
+        .catch(async (error: unknown) => {
+          // Another tab discarded or removed this draft's copy.
+          if (!(await settleRemovedCopy(error, snapshot.generation)))
+            throw error;
+        });
     },
-    paused: () =>
-      restoring() ||
-      operationBlocked() ||
-      submitting() ||
-      pendingDeletion() ||
-      movingInbox() ||
-      !!draftTransfer?.pending() ||
-      schedule?.pending() ||
-      schedule?.state().type === 'scheduled' ||
-      terminalState() !== undefined ||
-      sendLocked() ||
-      // Until the composer settles a draft the server says was sent.
-      session.alreadySent(),
+    paused: autosavePaused,
   });
   observeDraftRestoration({
     storage: props.drafts,

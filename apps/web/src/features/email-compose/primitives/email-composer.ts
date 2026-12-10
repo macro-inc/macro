@@ -72,6 +72,7 @@ import { observeDraftIdentity } from './draft-identity';
 import {
   createAlreadySentSettlement,
   createDraftPersistence,
+  createRemovedCopySettlement,
   deleteDraftForDiscard,
   type KeptAsNewDraftReason,
   recordKeptAsNewDraft,
@@ -574,12 +575,18 @@ export function createEmailComposer(props: EmailComposerOptions) {
     persist: persistDraft,
     saveLocalSnapshot: async (snapshot) => {
       if (snapshot.generation !== identityVersion) return;
-      await persistence.saveLocally({
-        draft: snapshot.draft,
-        inboxId: snapshot.inboxId,
-        attachments: snapshot.attachments,
-        edit: snapshot.revision,
-      });
+      await persistence
+        .saveLocally({
+          draft: snapshot.draft,
+          inboxId: snapshot.inboxId,
+          attachments: snapshot.attachments,
+          edit: snapshot.revision,
+        })
+        .catch(async (error: unknown) => {
+          // Another tab discarded or removed this draft's copy.
+          if (!(await settleRemovedCopy(error, snapshot.generation)))
+            throw error;
+        });
     },
     paused: persistencePaused,
   });
@@ -1444,6 +1451,14 @@ export function createEmailComposer(props: EmailComposerOptions) {
     read: lifecycle.refreshIdentity,
     notices: props.notices,
     superseded: () => disposed || discarding(),
+    settle: settleTerminal,
+  });
+  const settleRemovedCopy = createRemovedCopySettlement({
+    session,
+    read: lifecycle.refreshIdentity,
+    identity: () => identityVersion,
+    superseded: () =>
+      disposed || discarding() || persistencePaused() || persistence.removing(),
     settle: settleTerminal,
   });
 

@@ -73,6 +73,22 @@ export type LocalDraft = {
   updatedAt: number;
 };
 
+/**
+ * A write the store refused because the copy it would replace is going away:
+ * a discard the queue admitted (`discarding`), or a delete or send that has
+ * already removed it.
+ */
+export class LocalDraftRemoved extends Error {
+  constructor(readonly discarding: boolean) {
+    super(
+      discarding
+        ? 'This draft is being discarded'
+        : 'This draft was removed from this device'
+    );
+    this.name = 'LocalDraftRemoved';
+  }
+}
+
 /** Opaque to the normalized cache; only the email adapter interprets it. */
 export type DraftAttempt = {
   kind: 'email-draft';

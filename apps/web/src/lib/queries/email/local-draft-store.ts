@@ -1,6 +1,7 @@
-import type {
-  DraftAttempt,
-  LocalDraft,
+import {
+  type DraftAttempt,
+  type LocalDraft,
+  LocalDraftRemoved,
 } from '@app/features/email-compose/core/local-draft';
 import { RecoverableIDB } from '../../persistence/recoverable-idb';
 import {
@@ -354,7 +355,7 @@ export function createLocalDraftStore(
                   .get(['retired', input.key, input.generation]);
                 retired.onsuccess = () => {
                   if (retired.result) {
-                    finish(undefined);
+                    finish(new LocalDraftRemoved(false));
                     return;
                   }
                   const request = drafts.get(input.key);
@@ -373,7 +374,7 @@ export function createLocalDraftStore(
                       previous?.status === 'unconfirmed' ||
                       previous?.status === 'delete-failed';
                     if (previous?.status === 'deleting') {
-                      finish(undefined);
+                      finish(new LocalDraftRemoved(true));
                       return;
                     }
                     if ((previous?.revision ?? 0) !== input.expectedRevision) {
