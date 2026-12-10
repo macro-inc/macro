@@ -99,8 +99,16 @@ export function StartDueTimes(props: StartDueTimesProps) {
     );
   };
 
+  const currentTime = () => {
+    const at = value();
+    if (!at || props.dates.wholeDay === props.field) return undefined;
+    return format(at, 'HH:mm');
+  };
+
   const typedMatch = () =>
-    query().trim() ? matchTypedTime(options(), query()) : undefined;
+    query().trim()
+      ? matchTypedTime(options(), query(), currentTime())
+      : undefined;
   const highlighted = () => moved() ?? typedMatch()?.id ?? currentOption()?.id;
   const activeOptionId = () => {
     const id = highlighted();
@@ -170,7 +178,7 @@ export function StartDueTimes(props: StartDueTimesProps) {
       const option =
         chosen ??
         (typed
-          ? typedTimeOption(options(), typed, props.hour12)
+          ? typedTimeOption(options(), typed, props.hour12, currentTime())
           : options().find((candidate) => candidate.id === highlighted()));
       if (option) pick(option);
     }

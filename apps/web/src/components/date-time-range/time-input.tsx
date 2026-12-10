@@ -130,6 +130,15 @@ export function TimeInput(props: TimeInputProps) {
       // Ctrl/Cmd+Enter commits the typed time and goes on to the form, whose
       // shortcut it is.
       if (!(event.metaKey || event.ctrlKey)) event.stopPropagation();
+    } else if (
+      event.key === 'Tab' &&
+      !event.altKey &&
+      !event.ctrlKey &&
+      !event.metaKey &&
+      !event.isComposing &&
+      model.isOpen()
+    ) {
+      model.commit();
     } else if (event.key === 'Escape') {
       if (!model.isOpen() && model.state.typed === undefined) return;
       event.preventDefault();

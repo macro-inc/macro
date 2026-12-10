@@ -16,6 +16,12 @@ interface TimeInputState {
   navigated: boolean;
 }
 
+function selectedTimeValue(selectedId: string): string | undefined {
+  const separator = selectedId.indexOf('|');
+  const value = separator === -1 ? selectedId : selectedId.slice(separator + 1);
+  return value || undefined;
+}
+
 /** Shared clock selection and typing; each presentation owns focus and scrolling. */
 export function createTimeInput(options: {
   options: Accessor<TimeOption[]>;
@@ -55,11 +61,17 @@ export function createTimeInput(options: {
       options.onChange(option);
     reset();
   };
+  const reference = () => selectedTimeValue(options.selectedId());
   const resolved = () => {
     if (state.typed !== undefined) {
       return (
         highlighted() ??
-        typedTimeOption(options.options(), state.typed, options.timeFormat?.())
+        typedTimeOption(
+          options.options(),
+          state.typed,
+          options.timeFormat?.(),
+          reference()
+        )
       );
     }
     return state.navigated ? highlighted() : undefined;
@@ -67,7 +79,7 @@ export function createTimeInput(options: {
   const commit = () => choose(resolved());
   const input = (text: string, complete: boolean) => {
     if (options.disabled()) return;
-    const match = matchTypedTime(options.options(), text);
+    const match = matchTypedTime(options.options(), text, reference());
     const filled = complete ? completedTypedTime(text, match) : undefined;
     setState({
       mode: 'typing',

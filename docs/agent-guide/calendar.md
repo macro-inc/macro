@@ -284,8 +284,13 @@ New drafts default to the next half hour for thirty minutes. Supplied ranges sta
 intact. Start changes preserve duration, measured in the composer's zone, so a
 daylight-saving change only the device has never stretches or shrinks a moved
 event; end changes change duration and an end before
-the start shows the range error. Type clock values, use arrows to step, and
-Enter/Tab to commit. Invalid blur or Escape restores the prior value. Field menus
+the start shows the range error, while typed end times before the start within a
+day roll onto the next day (on and off the quarter-hour grid). Type clock values,
+use arrows to step, and Enter/Tab to commit (Tab commits before focus moves so
+hiding the end-date pill keeps focus in the form). Bare hours pick the meridiem
+that fits: the first match after the start for end times, the current start's
+half of the day for start times, and noon for `12` from 6:00 am onward (midnight
+in early-morning hours). Invalid blur or Escape restores the prior value. Field menus
 consume Escape before the composer closes.
 A single grid click creates a fifteen-minute timed selection; a drag keeps its chosen
 length. Desktop and phone clock fields accept typing or quarter-hour list selection.
@@ -354,9 +359,12 @@ The call field keeps its summary visible while neutral choices expand below it
 inside the same grouped card, without a chevron or hairline dividers. Provider logos
 replace the camera. Leading icons align with the first line; actions stay centered.
 
-Time fields accept typed values such as `3p`, `15:30`, and `3:15pm`, with quarter-hour
-suggestions; Enter or blur commits and invalid text reverts. Start changes preserve
-duration, and end changes require a positive range. The shared All day switch hides
+Time fields accept typed values such as `3p`, `15:30`, `3:15pm`, and bare hours
+(inferring the current half of the day for starts, noon for `12` in daytime, and
+the first match after start for ends), with quarter-hour suggestions; Enter or
+blur commits and invalid text reverts. Start changes preserve duration, and
+typed end times earlier than the start within a day roll onto the next day (on
+and off the quarter-hour grid). The shared All day switch hides
 clocks/Time zone and restores times when switched off. Only one picker remains open.
 Recurring phone edits use the same Save-button scope menu; eligible forwarding sits
 to its left in the fixed footer.

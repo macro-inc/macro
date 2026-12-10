@@ -1,7 +1,7 @@
 import { installTimeInputResizeObserver } from '@app/components/date-time-range/test-support';
 import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
 import userEvent from '@testing-library/user-event';
-import { createSignal } from 'solid-js';
+import { createSignal, Show } from 'solid-js';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { DesktopCalendarTime } from './DesktopCalendarTime';
 import { PhoneClockWheels } from './PhoneClockControls';
@@ -204,11 +204,13 @@ describe('shared calendar time controls', () => {
       ['12pm', '12:00', '12:00'],
       ['12am', '00:00', '12:00'],
       ['15:00', '15:00', '3:00'],
-      ['3', '03:00', '3:00'],
     ];
 
     for (const initial of ['12:30', '09:00'] as const) {
-      for (const [typed, expected, shown] of cases) {
+      const initialCases: Array<
+        [typed: string, expected: string, shown: string]
+      > = [...cases, ['3', initial === '12:30' ? '15:00' : '03:00', '3:00']];
+      for (const [typed, expected, shown] of initialCases) {
         for (const commitKey of ['Enter', 'Tab'] as const) {
           const onChange = vi.fn<(option: TimeOption) => void>();
           render(() => {
@@ -350,6 +352,162 @@ describe('shared calendar time controls', () => {
       })
     );
     expect(endField.value).toBe('4:30');
+  });
+
+  it('infers bare-hour meridiem from the current start half of day and uses noon in daytime', async () => {
+    const cases: Array<{
+      initial: string;
+      typed: string;
+      hint: string;
+      expected: string;
+    }> = [
+      { initial: '14:00', typed: '3', hint: 'pm', expected: '15:00' },
+      { initial: '14:00', typed: '9', hint: 'pm', expected: '21:00' },
+      { initial: '14:00', typed: '12', hint: 'pm', expected: '12:00' },
+      { initial: '14:00', typed: '3:10', hint: 'pm', expected: '15:10' },
+      { initial: '09:00', typed: '3', hint: 'am', expected: '03:00' },
+      { initial: '09:00', typed: '12', hint: 'pm', expected: '12:00' },
+      { initial: '00:30', typed: '12', hint: 'am', expected: '00:00' },
+      { initial: '05:30', typed: '12', hint: 'am', expected: '00:00' },
+      { initial: '06:00', typed: '12', hint: 'pm', expected: '12:00' },
+    ];
+
+    for (const entry of cases) {
+      const onChange = vi.fn<(option: TimeOption) => void>();
+      const { container } = render(() => {
+        const [value, setValue] = createSignal(entry.initial);
+        const [open, setOpen] = createSignal(false);
+        return (
+          <DesktopCalendarTime
+            label="Start time"
+            value={value()}
+            format="12-hour"
+            options={dayTimeOptions('12-hour')}
+            open={open()}
+            onOpen={() => setOpen(true)}
+            onClose={() => setOpen(false)}
+            onChange={(option) => {
+              onChange(option);
+              setValue(option.value);
+            }}
+          />
+        );
+      });
+
+      const field = screen.getByRole<HTMLInputElement>('combobox', {
+        name: 'Start time',
+      });
+      await userEvent.click(field);
+      await userEvent.keyboard(entry.typed);
+      expect(field.value).toBe(entry.typed);
+      expect(container.textContent).toContain(entry.hint);
+      await userEvent.keyboard('{Enter}');
+      expect(onChange).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ value: entry.expected, dayOffset: 0 })
+      );
+      cleanup();
+    }
+  });
+
+  it('keeps Tab focus on the end time when committing a start time hides the end date control', async () => {
+    render(() => {
+      const [range, setRange] = createSignal({
+        start: '2026-12-09T23:00',
+        end: '2026-12-10T01:30',
+        allDay: false,
+      });
+      const [active, setActive] = createSignal<'start' | 'end' | undefined>();
+      let resetActive: (() => void) | undefined;
+      const openPicker = (picker: 'start' | 'end', reset: () => void) => {
+        if (active() !== picker) resetActive?.();
+        resetActive = reset;
+        setActive(picker);
+      };
+      const differentDay = () =>
+        range().start.slice(0, 10) !== range().end.slice(0, 10);
+      const startTime = () => range().start.slice(11, 16);
+      const endTime = () => range().end.slice(11, 16);
+      return (
+        <>
+          <DesktopCalendarTime
+            label="Start time"
+            value={startTime()}
+            format="12-hour"
+            options={dayTimeOptions('12-hour')}
+            open={active() === 'start'}
+            onOpen={(reset) => openPicker('start', reset)}
+            onClose={() => {
+              if (active() === 'start') {
+                resetActive = undefined;
+                setActive(undefined);
+              }
+            }}
+            onChange={(option) => {
+              setRange((current) =>
+                moveTimedRange(
+                  current,
+                  `${current.start.slice(0, 10)}T${option.value}`
+                )
+              );
+            }}
+          />
+          <Show when={differentDay()}>
+            <button type="button">End date</button>
+          </Show>
+          <DesktopCalendarTime
+            label="End time"
+            value={endTime()}
+            format="12-hour"
+            options={endTimeOptions(startTime(), '12-hour')}
+            open={active() === 'end'}
+            onOpen={(reset) => openPicker('end', reset)}
+            onClose={() => {
+              if (active() === 'end') {
+                resetActive = undefined;
+                setActive(undefined);
+              }
+            }}
+            onChange={(option) => {
+              setRange((current) => ({
+                ...current,
+                end: `${current.start.slice(0, 10)}T${option.value}`,
+              }));
+            }}
+          />
+        </>
+      );
+    });
+
+    const startField = screen.getByRole<HTMLInputElement>('combobox', {
+      name: 'Start time',
+    });
+    const endField = screen.getByRole<HTMLInputElement>('combobox', {
+      name: 'End time',
+    });
+    expect(screen.getByRole('button', { name: 'End date' })).toBeDefined();
+
+    await userEvent.click(startField);
+    await userEvent.keyboard('9am');
+    await userEvent.tab();
+
+    expect(startField.value).toBe('9:00');
+    expect(endField.value).toBe('11:30');
+    expect(screen.queryByRole('button', { name: 'End date' })).toBeNull();
+    expect(document.activeElement).toBe(endField);
+
+    // Move back across midnight, then Shift+Tab from End time after bringing
+    // the end back onto the same day.
+    await userEvent.click(startField);
+    await userEvent.keyboard('11pm{Enter}');
+    expect(screen.getByRole('button', { name: 'End date' })).toBeDefined();
+
+    await userEvent.click(endField);
+    await userEvent.keyboard('11:30pm');
+    await userEvent.tab({ shift: true });
+
+    expect(endField.value).toBe('11:30');
+    expect(screen.queryByRole('button', { name: 'End date' })).toBeNull();
+    expect(document.activeElement).toBe(startField);
   });
 
   it('commits naturally typed end times from AM and PM starts with expected day offset and duration', async () => {

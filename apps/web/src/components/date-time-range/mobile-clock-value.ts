@@ -48,7 +48,7 @@ export function editableClockValue(
   const hasLetters = /\p{L}/u.test(trimmed);
   const is24HourEntry =
     typedTimeCandidates(trimmed).length === 1 ||
-    /^(?:00?|1[3-9]|2\d):/.test(trimmed);
+    /^(?:0\d?|1[3-9]|2\d):/.test(trimmed);
   const meridiem =
     matchedValue && !hasLetters && !is24HourEntry
       ? mobileClockValue(matchedValue, format, locale).meridiem

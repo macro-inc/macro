@@ -125,6 +125,18 @@ export function DesktopCalendarTime(props: {
       event.preventDefault();
       event.stopPropagation();
       commit();
+    } else if (
+      event.key === 'Tab' &&
+      !event.altKey &&
+      !event.ctrlKey &&
+      !event.metaKey &&
+      !event.isComposing &&
+      open()
+    ) {
+      // Commit before native Tab chooses its next focusable element: if
+      // committing hides a sibling control (such as the end date button),
+      // waiting until blur would unmount the element Tab just targeted.
+      commit();
     }
   };
   createEffect(

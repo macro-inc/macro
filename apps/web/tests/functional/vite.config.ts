@@ -44,6 +44,10 @@ export default defineConfig(async (environment) => {
       rolldownOptions: {
         input: {
           buttonGroupFocus: resolve(directory, 'button-group-focus/index.html'),
+          calendarComposerTimes: resolve(
+            directory,
+            'calendar-composer-times/index.html'
+          ),
           crmListSort: resolve(directory, 'crm-list-sort/index.html'),
           crmPhonePicker: resolve(directory, 'crm-phone-picker/index.html'),
           crmRoleLinkedin: resolve(directory, 'crm-role-linkedin/index.html'),

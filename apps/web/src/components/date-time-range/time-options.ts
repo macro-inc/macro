@@ -7,6 +7,15 @@ import { type ClockDisplayFormat, formatClockTime } from './clock-format';
 /** Granularity of every time picker. */
 const SLOT_MINUTES = 15;
 
+/** Noon, in minutes past midnight. */
+const NOON_MINUTES = 12 * minutesInHour;
+
+/**
+ * Earliest current time (6:00 am) where a bare `12` in a day list reads as
+ * noon rather than midnight — the midpoint between the two 12 o'clocks.
+ */
+const DAYTIME_NOON_START_MINUTES = 6 * minutesInHour;
+
 /**
  * Longest range the end picker offers, matching Google Calendar: one slot
  * short of a full day, so a same-start end time is never listed twice.
@@ -187,50 +196,163 @@ export function typedTimeCandidates(text: string): number[] {
     return [((hour % 12) + afternoon) * minutesInHour + minute];
   }
   if (hour > 23) return [];
-  if (hour === 0 || hour > 12) return [hour * minutesInHour + minute];
+  const leadingZero = match[1].length === 2 && match[1].startsWith('0');
+  if (hour === 0 || hour > 12 || leadingZero) {
+    return [hour * minutesInHour + minute];
+  }
   return [
     (hour % 12) * minutesInHour + minute,
     ((hour % 12) + 12) * minutesInHour + minute,
   ];
 }
 
-/**
- * The option to highlight while a time is typed: the first listed time the
- * entry names (the list's order settles AM or PM, so an end lands soonest
- * after its start), else the first whose label or 24-hour value it begins.
- * A complete time that no option lists matches nothing.
- */
-export function matchTypedTime(
-  options: TimeOption[],
-  text: string
-): TimeOption | undefined {
-  const candidates = typedTimeCandidates(text).map(timeValue);
-  const named = options.find((option) => candidates.includes(option.value));
-  if (named) return named;
-  const typed = normalizeTyped(text);
-  if (!typed || candidates.length > 0) return undefined;
-  return options.find(
-    (option) =>
-      normalizeTyped(option.label).startsWith(typed) ||
-      option.value.startsWith(typed)
+function isFullDayClockOrder(options: TimeOption[]): boolean {
+  const first = options[0];
+  const last = options.at(-1);
+  return (
+    first?.value === '00:00' &&
+    last?.value === '23:45' &&
+    first.dayOffset === last.dayOffset
   );
 }
 
 /**
+ * Start clock time (in minutes past midnight) of an `endTimeOptions`-ordered
+ * list, or `undefined` for full-day or bounded lists.
+ */
+function endListStartMinutes(options: TimeOption[]): number | undefined {
+  if (options.length < 2 || isFullDayClockOrder(options)) return undefined;
+  const first = parseTimeValue(options[0]?.value ?? '');
+  const last = parseTimeValue(options.at(-1)?.value ?? '');
+  if (first === undefined || last === undefined) return undefined;
+  const wraps = options[0]?.dayOffset !== options.at(-1)?.dayOffset;
+  const gap = (first - last + minutesInDay) % minutesInDay;
+  if (!wraps && gap !== 2 * SLOT_MINUTES) return undefined;
+  return (first - SLOT_MINUTES + minutesInDay) % minutesInDay;
+}
+
+/**
+ * Whether a bare 12-hour entry in a full-day list should resolve to PM:
+ * `12` means noon in the daytime (from 6:00 am onward, or without a reference)
+ * and midnight only in the early-morning hours; other hours keep the current
+ * time's half of the day.
+ */
+function prefersAfternoon(
+  hour: number,
+  referenceMinutes: number | undefined
+): boolean {
+  if (hour === 12) {
+    return (
+      referenceMinutes === undefined ||
+      referenceMinutes >= DAYTIME_NOON_START_MINUTES
+    );
+  }
+  return referenceMinutes !== undefined && referenceMinutes >= NOON_MINUTES;
+}
+
+function orderedDayCandidates(
+  candidates: number[],
+  referenceMinutes: number | undefined
+): number[] {
+  if (candidates.length !== 2) return candidates;
+  const [morning, afternoon] = candidates;
+  if (morning === undefined || afternoon === undefined) return candidates;
+  const hour = Math.floor(morning / minutesInHour) || 12;
+  return prefersAfternoon(hour, referenceMinutes)
+    ? [afternoon, morning]
+    : [morning, afternoon];
+}
+
+/**
+ * The option to highlight while a time is typed: the first listed time the
+ * entry names (an end list's order picks the first match after the start,
+ * while a full-day list uses `reference` so bare hours keep the current half
+ * of the day and `12` reads as noon in the daytime), else the first whose
+ * label or 24-hour value it begins. A complete time no option lists matches
+ * nothing.
+ */
+export function matchTypedTime(
+  options: TimeOption[],
+  text: string,
+  reference?: string
+): TimeOption | undefined {
+  const rawCandidates = typedTimeCandidates(text);
+  const fullDay = isFullDayClockOrder(options);
+  const referenceMinutes =
+    fullDay && reference !== undefined ? parseTimeValue(reference) : undefined;
+  if (rawCandidates.length > 0) {
+    if (fullDay && rawCandidates.length === 2) {
+      for (const minutes of orderedDayCandidates(
+        rawCandidates,
+        referenceMinutes
+      )) {
+        const value = timeValue(minutes);
+        const found = options.find((option) => option.value === value);
+        if (found) return found;
+      }
+      return undefined;
+    }
+    const candidates = rawCandidates.map(timeValue);
+    return options.find((option) => candidates.includes(option.value));
+  }
+  const typed = normalizeTyped(text);
+  if (!typed) return undefined;
+  const matches = (option: TimeOption) =>
+    normalizeTyped(option.label).startsWith(typed) ||
+    option.value.startsWith(typed);
+  if (fullDay) {
+    const partialHour = /^([1-9]|1[0-2])[:h]/.exec(typed);
+    if (
+      partialHour &&
+      prefersAfternoon(Number(partialHour[1]), referenceMinutes)
+    ) {
+      const afternoon = options.find(
+        (option) =>
+          (parseTimeValue(option.value) ?? 0) >= NOON_MINUTES && matches(option)
+      );
+      if (afternoon) return afternoon;
+    }
+  }
+  return options.find(matches);
+}
+
+/**
  * The option a typed entry commits to: its match, else the exact time typed
- * (the reading soonest after the list's first option), on the anchor day.
+ * (using the same meridiem and day-offset rules as the list it belongs to).
  */
 export function typedTimeOption(
   options: TimeOption[],
   text: string,
-  format?: ClockDisplayFormat
+  format?: ClockDisplayFormat,
+  reference?: string
 ): TimeOption | undefined {
-  const matched = matchTypedTime(options, text);
+  const matched = matchTypedTime(options, text, reference);
   if (matched) return matched;
+  const rawCandidates = typedTimeCandidates(text);
+  if (rawCandidates.length === 0) return undefined;
+  if (isFullDayClockOrder(options)) {
+    const referenceMinutes =
+      reference !== undefined ? parseTimeValue(reference) : undefined;
+    const [chosen] = orderedDayCandidates(rawCandidates, referenceMinutes);
+    return chosen === undefined
+      ? undefined
+      : timeOption(chosen, options[0]?.dayOffset ?? 0, undefined, format);
+  }
+  const endStart = endListStartMinutes(options);
+  if (endStart !== undefined) {
+    const afterStart = (minutes: number) =>
+      ((minutes - endStart - 1 + minutesInDay) % minutesInDay) + 1;
+    const [soonest] = [...rawCandidates].sort(
+      (left, right) => afterStart(left) - afterStart(right)
+    );
+    if (soonest === undefined) return undefined;
+    const dayOffset = soonest <= endStart ? 1 : 0;
+    return timeOption(soonest, dayOffset, undefined, format);
+  }
   const first = parseTimeValue(options[0]?.value ?? '') ?? 0;
   const after = (minutes: number) =>
     (minutes - first + minutesInDay) % minutesInDay;
-  const [soonest] = typedTimeCandidates(text).sort(
+  const [soonest] = [...rawCandidates].sort(
     (left, right) => after(left) - after(right)
   );
   return soonest === undefined

@@ -1,3 +1,4 @@
+import { typedTimeOption } from '@app/components/date-time-range/time-options';
 import { createRoot } from 'solid-js';
 import { describe, expect, it, onTestFinished } from 'vitest';
 import { createComposerWhen } from '../../primitives/create-composer-when';
@@ -200,6 +201,93 @@ describe('composer end selection', () => {
       start: '2026-08-25T10:00',
       end: '2026-08-25T11:30',
     });
+  });
+
+  it('rolls an off-grid end time typed before the start onto the next day', () => {
+    const { controller, when } = createRoot((dispose) => {
+      onTestFinished(dispose);
+      const controller = createCalendarEventFormController({
+        initialValue: {
+          ...defaultEditorInitialValues(NOW),
+          title: 'Evening event',
+          calendarId: 'calendar-1',
+          start: '2026-08-25T21:00',
+          end: '2026-08-25T21:30',
+        },
+        calendarOptions: () => [
+          { id: 'calendar-1', label: 'Calendar', color: '#000000' },
+        ],
+        guestOptions: () => [],
+      });
+      const when = createComposerWhen({
+        range: {
+          subject: 'event',
+          get start() {
+            return controller.state().start;
+          },
+          get end() {
+            return controller.state().end;
+          },
+          get allDay() {
+            return controller.state().allDay;
+          },
+          timeFormat: '12-hour',
+          onStartChange: controller.setStart,
+          onEndChange: controller.setEnd,
+        },
+        setRange: controller.setRange,
+        setAllDay: controller.setAllDay,
+      });
+      return { controller, when };
+    });
+
+    const offGridBeforeStart = typedTimeOption(
+      when.timeOptions('end'),
+      '810p',
+      '12-hour'
+    );
+    expect(offGridBeforeStart).toBeDefined();
+    if (!offGridBeforeStart) throw new Error('expected parsed end time');
+    when.chooseTime('end', offGridBeforeStart);
+    expect(controller.state().end).toBe('2026-08-26T20:10');
+    expect(controller.dateRangeError()).toBeUndefined();
+    expect(controller.canSave()).toBe(true);
+
+    // Even a raw same-day option before the start rolls to the next day.
+    when.chooseTime('end', {
+      id: '0|20:05',
+      value: '20:05',
+      label: '8:05pm',
+      dayOffset: 0,
+    });
+    expect(controller.state().end).toBe('2026-08-26T20:05');
+    expect(controller.dateRangeError()).toBeUndefined();
+    expect(controller.canSave()).toBe(true);
+
+    // An off-grid end time after the start stays on the start's day.
+    const offGridAfterStart = typedTimeOption(
+      when.timeOptions('end'),
+      '910p',
+      '12-hour'
+    );
+    expect(offGridAfterStart).toBeDefined();
+    if (!offGridAfterStart) throw new Error('expected parsed end time');
+    when.chooseTime('end', offGridAfterStart);
+    expect(controller.state().end).toBe('2026-08-25T21:10');
+    expect(controller.dateRangeError()).toBeUndefined();
+    expect(controller.canSave()).toBe(true);
+
+    // A multi-day span keeps its own end date when an off-grid end time is typed.
+    when.range('2026-08-25T21:00', '2026-08-28T15:00');
+    when.chooseTime('end', {
+      id: '0|16:10',
+      value: '16:10',
+      label: '4:10pm',
+      dayOffset: 0,
+    });
+    expect(controller.state().end).toBe('2026-08-28T16:10');
+    expect(controller.dateRangeError()).toBeUndefined();
+    expect(controller.canSave()).toBe(true);
   });
 });
 

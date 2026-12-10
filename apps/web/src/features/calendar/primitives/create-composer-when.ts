@@ -2,6 +2,7 @@ import type { DateTimeRangeProps } from '@app/components/date-time-range/date-ti
 import {
   dayTimeOptions,
   endTimeOptions,
+  endValueFor,
   formatDuration,
   splitLocalDateTime,
   type TimeOption,
@@ -120,12 +121,12 @@ export function createComposerWhen(options: {
     const interaction = beginInteraction('calendar.composer.time.select');
     try {
       const range = options.range;
-      if (endpoint === 'start') start(withLocalTime(range.start, option.value));
-      else {
-        const date = parseLocalDate(range.start.slice(0, 10));
-        if (!date) return;
-        date.setDate(date.getDate() + option.dayOffset);
-        end(withLocalTime(formatLocalDate(date), option.value));
+      if (endpoint === 'start') {
+        start(withLocalTime(range.start, option.value));
+      } else if (withinEndTimeWindow(range.start, range.end)) {
+        end(endValueFor(range.start, option));
+      } else {
+        end(withLocalTime(range.end, option.value));
       }
     } finally {
       interaction.end();

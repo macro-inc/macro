@@ -202,6 +202,9 @@ describe('typedTimeCandidates', () => {
     expect(typedTimeCandidates('1530')).toEqual([930]);
     expect(typedTimeCandidates('15:30')).toEqual([930]);
     expect(typedTimeCandidates('0:05')).toEqual([5]);
+    expect(typedTimeCandidates('03')).toEqual([180]);
+    expect(typedTimeCandidates('09:00')).toEqual([540]);
+    expect(typedTimeCandidates('03pm')).toEqual([900]);
   });
 
   it('reads noon and midnight', () => {
@@ -224,19 +227,78 @@ describe('matchTypedTime', () => {
   it('takes the morning first in a day list', () => {
     expect(matchTypedTime(DAY_TIME_OPTIONS, '3')?.value).toBe('03:00');
     expect(matchTypedTime(DAY_TIME_OPTIONS, '3p')?.value).toBe('15:00');
+    expect(matchTypedTime(DAY_TIME_OPTIONS, '12')?.value).toBe('12:00');
+  });
+
+  it('uses the reference time half of day and daytime noon in a day list', () => {
+    expect(matchTypedTime(DAY_TIME_OPTIONS, '3', '14:00')?.value).toBe('15:00');
+    expect(matchTypedTime(DAY_TIME_OPTIONS, '9', '14:00')?.value).toBe('21:00');
+    expect(matchTypedTime(DAY_TIME_OPTIONS, '12', '14:00')?.value).toBe(
+      '12:00'
+    );
+    expect(matchTypedTime(DAY_TIME_OPTIONS, '3:', '14:00')?.value).toBe(
+      '15:00'
+    );
+    expect(matchTypedTime(DAY_TIME_OPTIONS, '3:3', '14:00')?.value).toBe(
+      '15:30'
+    );
+    expect(matchTypedTime(DAY_TIME_OPTIONS, '09:00', '14:00')?.value).toBe(
+      '09:00'
+    );
+    expect(matchTypedTime(DAY_TIME_OPTIONS, '9am', '14:00')?.value).toBe(
+      '09:00'
+    );
+
+    expect(matchTypedTime(DAY_TIME_OPTIONS, '3', '09:00')?.value).toBe('03:00');
+    expect(matchTypedTime(DAY_TIME_OPTIONS, '10', '09:00')?.value).toBe(
+      '10:00'
+    );
+    expect(matchTypedTime(DAY_TIME_OPTIONS, '12', '09:00')?.value).toBe(
+      '12:00'
+    );
+    expect(matchTypedTime(DAY_TIME_OPTIONS, '12:', '09:00')?.value).toBe(
+      '12:00'
+    );
+    expect(matchTypedTime(DAY_TIME_OPTIONS, '12am', '09:00')?.value).toBe(
+      '00:00'
+    );
+
+    expect(matchTypedTime(DAY_TIME_OPTIONS, '12', '00:30')?.value).toBe(
+      '00:00'
+    );
+    expect(matchTypedTime(DAY_TIME_OPTIONS, '12', '05:59')?.value).toBe(
+      '00:00'
+    );
+    expect(matchTypedTime(DAY_TIME_OPTIONS, '12', '06:00')?.value).toBe(
+      '12:00'
+    );
   });
 
   it('takes the reading soonest after the start in an end list', () => {
     const options = endTimeOptions('20:00');
 
-    expect(matchTypedTime(options, '9')).toMatchObject({
+    expect(matchTypedTime(options, '9', '21:00')).toMatchObject({
       value: '21:00',
       dayOffset: 0,
       detail: '1h',
     });
-    expect(matchTypedTime(options, '7')).toMatchObject({
+    expect(matchTypedTime(options, '7', '21:00')).toMatchObject({
       value: '07:00',
       dayOffset: 1,
+    });
+    expect(matchTypedTime(endTimeOptions('09:00'), '3', '09:30')).toMatchObject(
+      {
+        value: '15:00',
+        dayOffset: 0,
+        detail: '6h',
+      }
+    );
+    expect(
+      matchTypedTime(endTimeOptions('14:00'), '12', '15:00')
+    ).toMatchObject({
+      value: '00:00',
+      dayOffset: 1,
+      detail: '10h',
     });
   });
 
@@ -268,11 +330,45 @@ describe('typedTimeOption', () => {
     expect(option?.detail).toBeUndefined();
   });
 
-  it('reads an unlisted bare time as the one soonest after the list starts', () => {
+  it('reads an unlisted bare time using the reference half of day or soonest after start', () => {
     expect(typedTimeOption(DAY_TIME_OPTIONS, '3:07')?.value).toBe('03:07');
-    expect(typedTimeOption(endTimeOptions('20:00'), '9:10')?.value).toBe(
-      '21:10'
-    );
+    expect(
+      typedTimeOption(DAY_TIME_OPTIONS, '3:07', undefined, '14:00')?.value
+    ).toBe('15:07');
+    expect(
+      typedTimeOption(DAY_TIME_OPTIONS, '12:10', undefined, '09:00')?.value
+    ).toBe('12:10');
+    expect(
+      typedTimeOption(DAY_TIME_OPTIONS, '12:10', undefined, '00:30')?.value
+    ).toBe('00:10');
+    expect(typedTimeOption(endTimeOptions('20:00'), '9:10')).toMatchObject({
+      value: '21:10',
+      dayOffset: 0,
+    });
+    expect(typedTimeOption(endTimeOptions('20:00'), '8:10')).toMatchObject({
+      value: '20:10',
+      dayOffset: 0,
+    });
+    expect(typedTimeOption(endTimeOptions('12:00'), '12:10')).toMatchObject({
+      value: '12:10',
+      dayOffset: 0,
+    });
+    expect(typedTimeOption(endTimeOptions('21:00'), '810p')).toMatchObject({
+      value: '20:10',
+      dayOffset: 1,
+    });
+
+    const multiDayEnd = dayTimeOptions('12-hour').map((option) => ({
+      ...option,
+      dayOffset: 2,
+      id: `2|${option.value}`,
+    }));
+    expect(
+      typedTimeOption(multiDayEnd, '4:10', '12-hour', '15:00')
+    ).toMatchObject({
+      value: '16:10',
+      dayOffset: 2,
+    });
   });
 
   it('commits nothing for an entry that is no time', () => {
@@ -461,6 +557,12 @@ describe('editableClockValue', () => {
     expect(
       editableClockValue('12:30', '15:', '15:00', '12-hour', 'en-US')
     ).toEqual({ time: '15:', meridiem: '' });
+    expect(
+      editableClockValue('12:30', '09:00', '09:00', '12-hour', 'en-US')
+    ).toEqual({ time: '09:00', meridiem: '' });
+    expect(
+      editableClockValue('12:30', '09:', '09:00', '12-hour', 'en-US')
+    ).toEqual({ time: '09:', meridiem: '' });
     expect(
       editableClockValue('12:30', 'soon', undefined, '12-hour', 'en-US')
     ).toEqual({ time: 'soon', meridiem: '' });
