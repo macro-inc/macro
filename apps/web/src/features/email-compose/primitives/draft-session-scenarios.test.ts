@@ -1,5 +1,5 @@
 import { $getRoot, type LexicalEditor } from 'lexical';
-import type { Accessor } from 'solid-js';
+import { type Accessor, createSignal } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { message } from '../../email-message/tests/messages';
 import {
@@ -445,6 +445,241 @@ describe('draft session: reply composer', () => {
       expect(state.form.attachments.list()).toEqual([]);
     } finally {
       state.dispose();
+    }
+  });
+});
+
+describe('draft session: a reply another tab edits', () => {
+  /**
+   * One working copy that boxes in several tabs write. Like the store, it
+   * refuses a write that expects an older revision and tells every mounted
+   * composer about each write.
+   */
+  function sharedWorkingCopy(context: ReturnType<typeof createComposeContext>) {
+    let local: LocalDraft | undefined;
+    const listeners = new Set<() => void>();
+    const notify = () => {
+      for (const listener of listeners) listener();
+    };
+    let held: Promise<void> | undefined;
+    vi.mocked(context.drafts.saveDraft).mockImplementation(async (input) =>
+      queued(input)
+    );
+    context.drafts.saveLocalDraft = vi.fn(async (input) => {
+      await held;
+      if ((local?.revision ?? 0) !== input.expectedRevision)
+        throw new Error('This draft changed while saving');
+      const key =
+        local?.key ?? input.clientHandles?.draftId ?? input.draft.db_id!;
+      local = {
+        key,
+        draftId: key,
+        threadId: 'thread',
+        accountId: 'owner',
+        generation: 'local-generation',
+        revision: (local?.revision ?? 0) + 1,
+        acknowledgedRevision: 0,
+        status: 'dirty',
+        updatedAt: Date.now(),
+        content: input.draft,
+        attachments: [],
+      };
+      notify();
+      return local;
+    });
+    context.drafts.readDraft = vi.fn(
+      async () =>
+        local && {
+          draft: message(local.draftId, { is_draft: true }),
+          persistence: 'queued' as const,
+          local,
+        }
+    );
+    context.drafts.watchDrafts = (changed) => {
+      const listener = () => changed();
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    };
+    return {
+      /** Another tab saves an edit to the copy. */
+      editElsewhere() {
+        if (!local) throw new Error('No working copy to edit');
+        local = {
+          ...local,
+          revision: local.revision + 1,
+          updatedAt: Date.now(),
+        };
+        notify();
+      },
+      /** A box that opens the copy as it is now. */
+      open(onNewerCopy: () => void) {
+        if (!local) throw new Error('No working copy to open');
+        return mountReplyComposer(context, undefined, {
+          draft: message(local.draftId, {
+            is_draft: true,
+            replying_to_id: 'parent',
+          }),
+          localDraft: local,
+          onNewerCopy,
+        });
+      },
+      /** Holds this composer's next local writes until the returned release. */
+      holdWrites() {
+        let release!: () => void;
+        held = new Promise((resolve) => {
+          release = resolve;
+        });
+        return () => {
+          held = undefined;
+          release();
+        };
+      },
+    };
+  }
+
+  it('asks to show a newer copy another tab saved once every edit here is written', async () => {
+    const context = createComposeContext();
+    const copy = sharedWorkingCopy(context);
+    const onNewerCopy = vi.fn();
+    const root = mountReplyComposer(context, undefined, { onNewerCopy });
+    try {
+      root.edit('Typed in this tab');
+      await vi.advanceTimersByTimeAsync(600);
+      expect(onNewerCopy).not.toHaveBeenCalled();
+
+      copy.editElsewhere();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(onNewerCopy).toHaveBeenCalledOnce();
+    } finally {
+      root.dispose();
+    }
+  });
+
+  it('keeps text this tab has not written when another tab saves', async () => {
+    const context = createComposeContext();
+    const copy = sharedWorkingCopy(context);
+    const onNewerCopy = vi.fn();
+    const root = mountReplyComposer(context, undefined, { onNewerCopy });
+    try {
+      root.edit('Typed in this tab');
+      await vi.advanceTimersByTimeAsync(600);
+      const release = copy.holdWrites();
+      root.edit('Typed in this tab, and more');
+      await vi.advanceTimersByTimeAsync(0);
+
+      copy.editElsewhere();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(onNewerCopy).not.toHaveBeenCalled();
+
+      // The held write is refused: the copy changed under it.
+      release();
+      await vi.advanceTimersByTimeAsync(600);
+      copy.editElsewhere();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(onNewerCopy).not.toHaveBeenCalled();
+    } finally {
+      root.dispose();
+    }
+  });
+
+  it.each([
+    [
+      'a picked send time',
+      (root: ReturnType<typeof mountReplyComposer>) =>
+        root.handleSendTimeChange(new Date(Date.now() + 86_400_000)),
+    ],
+    [
+      'a dismissed signature',
+      (root: ReturnType<typeof mountReplyComposer>) =>
+        root.setIncludeSignature(false),
+    ],
+  ])('keeps %s when another tab saves', async (_name, hold) => {
+    const context = createComposeContext();
+    const copy = sharedWorkingCopy(context);
+    const onNewerCopy = vi.fn();
+    const root = mountReplyComposer(context, undefined, { onNewerCopy });
+    try {
+      root.edit('Typed in this tab');
+      await vi.advanceTimersByTimeAsync(600);
+      hold(root);
+      await vi.advanceTimersByTimeAsync(600);
+
+      copy.editElsewhere();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(onNewerCopy).not.toHaveBeenCalled();
+    } finally {
+      root.dispose();
+    }
+  });
+
+  it.each([
+    ['Rewrite', 'rewrite'],
+    ['the send-time menu', 'menu'],
+  ] as const)(
+    'shows a copy another tab saved while %s was open once it closes',
+    async (_name, hold) => {
+      const context = createComposeContext();
+      const copy = sharedWorkingCopy(context);
+      const onNewerCopy = vi.fn();
+      const [rewriting, setRewriting] = createSignal(false);
+      const root = mountReplyComposer(context, undefined, {
+        onNewerCopy,
+        suppressAutofocus: rewriting,
+      });
+      const setOpen = (open: boolean) =>
+        hold === 'rewrite' ? setRewriting(open) : root.setTimeMenuOpen(open);
+      try {
+        root.edit('Typed in this tab');
+        await vi.advanceTimersByTimeAsync(600);
+        setOpen(true);
+
+        copy.editElsewhere();
+        await vi.advanceTimersByTimeAsync(0);
+        expect(onNewerCopy).not.toHaveBeenCalled();
+
+        setOpen(false);
+        await vi.advanceTimersByTimeAsync(0);
+        expect(onNewerCopy).toHaveBeenCalledOnce();
+      } finally {
+        root.dispose();
+      }
+    }
+  );
+
+  it('remounts the other box without either box writing for it', async () => {
+    const context = createComposeContext();
+    const copy = sharedWorkingCopy(context);
+    const typing = vi.fn();
+    const root = mountReplyComposer(context, undefined, {
+      onNewerCopy: typing,
+    });
+    const other = vi.fn();
+    let box = undefined as ReturnType<typeof mountReplyComposer> | undefined;
+    try {
+      root.edit('Typed in this tab');
+      await vi.advanceTimersByTimeAsync(600);
+      box = copy.open(other);
+      await vi.advanceTimersByTimeAsync(600);
+      const writes = () =>
+        vi.mocked(context.drafts.saveLocalDraft!).mock.calls.length;
+      const before = writes();
+
+      root.edit('Typed in this tab, then more');
+      await vi.advanceTimersByTimeAsync(0);
+      expect(other).toHaveBeenCalledOnce();
+      // The parent remounts the box from the newest copy.
+      box.dispose();
+      box = copy.open(vi.fn());
+      await vi.advanceTimersByTimeAsync(2000);
+
+      // This tab's immediate write and its debounced one; nothing else.
+      expect(writes()).toBe(before + 2);
+      expect(typing).not.toHaveBeenCalled();
+    } finally {
+      box?.dispose();
+      root.dispose();
     }
   });
 });

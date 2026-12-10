@@ -1752,7 +1752,9 @@ a new draft, as is unsaved text when another device sends; each such move logs
 `email_draft.kept_as_new` with its reason and `email_draft.unsaved_edits`. Open
 a saved draft in two tabs before either edits: the second tab's first edit must
 fail with "This draft changed while saving" instead of replacing the first
-tab's text.
+tab's text. Open one reply inline in two desktop tabs and type in each in turn:
+each tab shows the other's saved text without a reload, unless it holds text
+of its own that is not saved yet or has Rewrite open.
 
 In separate browser contexts, hold a reply's save with newer text, then discard
 its old draft elsewhere. Release the save before the composer reads the

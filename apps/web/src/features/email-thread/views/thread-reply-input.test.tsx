@@ -20,6 +20,7 @@ import { createEmailThreadSource } from '../queries/thread-source';
 import { createThreadContext, message, thread } from '../tests/fixtures';
 import { ThreadReplyInput } from './thread-reply-input';
 
+const newerCopySavedAt = '2026-12-04T04:36:00Z';
 const lifecycle = vi.hoisted(() => ({
   mounted: [] as string[],
   disposed: [] as string[],
@@ -56,6 +57,7 @@ vi.mock('../../email-compose/views/reply-input', () => ({
   ReplyInputView: (props: {
     replyingTo: () => { db_id: string };
     onEngaged: () => void;
+    onNewerCopy?: (copy: { updatedAt: number }) => void;
     session: EmailReplySession;
     preloadedHtml: string;
     sideEffectOnSend?: (id: string) => Promise<void>;
@@ -72,6 +74,13 @@ vi.mock('../../email-compose/views/reply-input', () => ({
         </button>
         <button onClick={() => props.session.exitToThread('last')}>
           Exit reply
+        </button>
+        <button
+          onClick={() =>
+            props.onNewerCopy?.({ updatedAt: Date.parse(newerCopySavedAt) })
+          }
+        >
+          Newer copy elsewhere
         </button>
         <button
           onClick={() => {
@@ -350,6 +359,55 @@ it.each([
     }
   }
 );
+
+const editedElsewhere = {
+  ...original,
+  body_html_sanitized: btoa('<p>Edited in another tab</p>'),
+  updated_at: newerCopySavedAt,
+};
+
+it.each([
+  ['before', ['report', 'show']],
+  ['after', ['show', 'report']],
+] as const)(
+  'remounts a reply typed in here on a newer copy another tab saved, %s the thread shows it',
+  (_order, [first, second]) => {
+    const [messages, setMessages] = createSignal([replyParent, original]);
+    const view = render(() => (
+      <DraftedThread messages={messages} refresh={async () => {}} />
+    ));
+    const steps = {
+      report: () => view.getByText('Newer copy elsewhere').click(),
+      show: () => setMessages([replyParent, editedElsewhere]),
+    };
+    try {
+      view.getByText('parent').click();
+      steps[first]();
+      // The form seeds from the thread's draft: it waits for the newer copy.
+      expect(lifecycle.mounted).toEqual(['parent']);
+      steps[second]();
+      expect(lifecycle.mounted).toEqual(['parent', 'parent']);
+    } finally {
+      view.unmount();
+    }
+  }
+);
+
+it('keeps a reply used again before the thread shows the newer copy', () => {
+  const [messages, setMessages] = createSignal([replyParent, original]);
+  const view = render(() => (
+    <DraftedThread messages={messages} refresh={async () => {}} />
+  ));
+  try {
+    view.getByText('parent').click();
+    view.getByText('Newer copy elsewhere').click();
+    view.getByText('parent').click();
+    setMessages([replyParent, editedElsewhere]);
+    expect(lifecycle.mounted).toEqual(['parent']);
+  } finally {
+    view.unmount();
+  }
+});
 
 function apiMessage(id: string, overrides: Partial<ApiMessage>): ApiMessage {
   return {
