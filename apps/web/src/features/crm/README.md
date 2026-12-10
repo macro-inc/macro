@@ -295,7 +295,9 @@ Add email shows as busy and opens nothing.
 While either saves, and after a refusal, focus stays on the button, as on the
 phone, role and LinkedIn rows' Remove and on the editors' Save, Add and company
 Retry: they take `aria-disabled` and `data-disabled` while saving, never
-`disabled`, which would drop focus to the page.
+`disabled`, which would drop focus to the page. For the same reason the
+company picker is dimmed but not `inert` while a chosen company saves: focus
+stays in its search and a second choice is ignored.
 Property popovers are menus, which send Tab to their last control; the email
 editor stops that so Tab reaches each action. Only committed responses update contact details (the address list
 and company eligibility included), both company lists, address lookups and

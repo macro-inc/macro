@@ -81,7 +81,7 @@ export function ContactCompanyProperty(props: {
       await props.save(companyId);
       if (active) {
         setOpen(false);
-        if (!isTouchDevice()) triggerElement?.focus();
+        if (!isTouchDevice()) focusValue();
       }
     } catch (cause) {
       if (active) setError(props.errorMessage(cause));
@@ -120,14 +120,19 @@ export function ContactCompanyProperty(props: {
   };
   const editor = () => (
     <>
-      <Show when={!props.editable}>
+      {/* A first company can make the field read-only as soon as the server
+          commits, before the save ends; the picker stays until then so focus
+          does not fall to the page. */}
+      <Show when={!props.editable && !saving()}>
         <p class="ph-no-capture truncate px-3 pt-3 text-sm">
           {props.companyName ?? t('crm.company')}
         </p>
       </Show>
-      <Show when={props.editable}>
+      <Show when={props.editable || saving()}>
+        {/* Not inert while saving, which would drop focus to the page: a
+            choice made during the save is ignored. */}
         <div
-          inert={saving()}
+          aria-busy={saving() || undefined}
           class="flex min-h-0 flex-1 flex-col"
           classList={{ 'opacity-50': saving() }}
         >
