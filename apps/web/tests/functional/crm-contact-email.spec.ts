@@ -363,3 +363,25 @@ test('keeps keyboard focus on Remove while an address remove saves and after it 
   await expect(group.getByRole('alert')).toHaveText('error');
   await expect(remove).toBeFocused();
 });
+
+test('keeps keyboard focus on Add while an address saves and after it is refused', async ({
+  page,
+}) => {
+  await page.goto(`${fixture}?refuse=HTTP_ERROR&hold`);
+  const editor = page.getByRole('region', { name: 'Contact email editor' });
+  const form = editor.getByRole('form', { name: 'Add email', exact: true });
+  const input = form.getByRole('textbox');
+  // The editor focuses the field once it opens; wait so that focus is not
+  // taken back from Add.
+  await expect(input).toBeFocused();
+  await input.fill('new@example.com');
+  // Located by its form: the button reads Saving… while the save runs.
+  const add = form.locator('button[type="submit"]');
+
+  await add.focus();
+  await page.keyboard.press('Enter');
+
+  await expectFocusedWhileSaving(page, add);
+  await expect(editor.getByRole('alert')).toHaveText('error');
+  await expect(add).toBeFocused();
+});

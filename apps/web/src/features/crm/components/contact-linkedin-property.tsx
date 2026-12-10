@@ -153,7 +153,9 @@ function LinkedinEditor(props: {
           variant="secondary"
           size="sm"
           type="submit"
-          disabled={props.request.saving()}
+          // Pressable while saving, so focus stays; the save ignores presses.
+          aria-disabled={props.request.saving() || undefined}
+          data-disabled={props.request.saving() ? '' : undefined}
         >
           {props.request.saving()
             ? t('crm.savingContact')

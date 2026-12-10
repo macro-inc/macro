@@ -183,3 +183,60 @@ test.describe('LinkedIn field', () => {
     await expect(field).toHaveValue('www.linkedin.com/in/a-da');
   });
 });
+
+for (const field of fields) {
+  test(`keeps keyboard focus on Save while a ${field.label} value saves and after it is refused`, async ({
+    page,
+  }) => {
+    await stubNetwork(page);
+    await page.goto(`${fixture}?refuse=HTTP_ERROR&hold`);
+    await page.getByRole('button', { name: field.add, exact: true }).click();
+    const input = page.getByRole('textbox', {
+      name: field.label,
+      exact: true,
+    });
+    // The editor focuses the field once it opens; wait so that focus is not
+    // taken back from Save.
+    await expect(input).toBeFocused();
+    await input.pressSequentially(field.value);
+    // Located by its form: the button reads Saving… while the save runs.
+    const save = page
+      .getByRole('form', { name: field.label, exact: true })
+      .locator('button[type="submit"]');
+
+    await save.focus();
+    await page.keyboard.press('Enter');
+
+    await expectFocusedWhileSaving(page, save);
+    await expect(page.getByRole('alert')).toHaveText(tryAgain);
+    await expect(save).toBeFocused();
+  });
+}
+
+test('sends one LinkedIn save when Save or Enter is pressed again while it saves', async ({
+  page,
+}) => {
+  await stubNetwork(page);
+  await page.goto(`${fixture}?refuse=HTTP_ERROR&hold`);
+  await page.getByRole('button', { name: 'Add LinkedIn', exact: true }).click();
+  const input = page.getByRole('textbox', { name: 'LinkedIn', exact: true });
+  await expect(input).toBeFocused();
+  await input.pressSequentially('linkedin.com/in/example');
+  const save = page
+    .getByRole('form', { name: 'LinkedIn', exact: true })
+    .locator('button[type="submit"]');
+
+  await save.focus();
+  await page.keyboard.press('Enter');
+  await expect(save).toHaveAttribute('data-disabled', '');
+  await page.keyboard.press('Enter');
+  await input.press('Enter');
+  await page.evaluate(() =>
+    (window as Window & { releaseSave?: () => void }).releaseSave?.()
+  );
+
+  await expect(page.getByRole('alert')).toHaveText(tryAgain);
+  await expect(page.getByTestId('linkedin-saves')).toHaveText(
+    'linkedin.com/in/example'
+  );
+});

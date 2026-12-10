@@ -142,6 +142,7 @@ function PhoneEditor(props: {
       }}
       onSubmit={(event) => {
         event.preventDefault();
+        if (props.saving) return;
         setChecked(true);
         if (unchangedExisting()) {
           fireAndForget(props.save(props.value), 'crm');
@@ -231,7 +232,9 @@ function PhoneEditor(props: {
           variant="secondary"
           size="md"
           type="submit"
-          disabled={props.saving}
+          // Pressable while saving, so focus stays; the save ignores presses.
+          aria-disabled={props.saving || undefined}
+          data-disabled={props.saving ? '' : undefined}
         >
           {props.saving ? t('crm.savingContact') : t('crm.savePhone')}
         </Button>

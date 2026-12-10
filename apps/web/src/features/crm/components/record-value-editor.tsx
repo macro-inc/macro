@@ -116,7 +116,9 @@ export function RecordValueEditor(props: {
               variant="secondary"
               size="sm"
               type="submit"
-              disabled={props.saving}
+              // Pressable while saving, so focus stays; the save ignores presses.
+              aria-disabled={props.saving || undefined}
+              data-disabled={props.saving ? '' : undefined}
               // On touch the field keeps focus, so the keyboard stays up for
               // the next value.
               onPointerDown={keepTouchFocus}

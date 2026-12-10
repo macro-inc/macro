@@ -35,7 +35,7 @@ function CrmContactEmailFixture() {
   const [primary, setPrimary] = createSignal<string>('first@example.com');
   const [copiedLinks, setCopiedLinks] = createSignal<string[]>([]);
   const editorRequest = createValueChange<ContactEmailChange>(
-    async () => {},
+    refuse,
     () => 'error'
   );
 

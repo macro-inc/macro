@@ -49,6 +49,8 @@ export function ContactCompanyProperty(props: {
   const [removalError, setRemovalError] = createSignal<string>();
   const [saving, setSaving] = createSignal(false);
   const [error, setError] = createSignal<string>();
+  // Keeps Retry in place while its own save runs, so focus stays on it.
+  const [retrying, setRetrying] = createSignal(false);
   let triggerElement: HTMLButtonElement | undefined;
   let valueElement: HTMLElement | undefined;
   let active = true;
@@ -181,14 +183,21 @@ export function ContactCompanyProperty(props: {
             {t('crm.savingContact')}
           </span>
         </Show>
-        <Show when={error() && !isTouchDevice()}>
+        <Show when={(error() || retrying()) && !isTouchDevice()}>
           <Button
             variant="primary"
             size="sm"
-            disabled={saving()}
+            // Pressable while saving, so focus stays; the save ignores presses.
+            aria-disabled={saving() || undefined}
+            data-disabled={saving() ? '' : undefined}
             onClick={() => {
               const id = draft();
-              if (id) fireAndForget(save(id), 'crm');
+              if (!id || saving()) return;
+              setRetrying(true);
+              fireAndForget(
+                save(id).finally(() => setRetrying(false)),
+                'crm'
+              );
             }}
           >
             {t('crm.retryContact')}

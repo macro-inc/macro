@@ -221,6 +221,60 @@ test.describe('CRM phone country picker (en-US default)', () => {
     await expect(page.getByTestId('saved-phones')).toHaveText('+12025550143');
   });
 
+  test('keeps keyboard focus on Save while a number saves and after it is refused', async ({
+    page,
+  }) => {
+    await stubNetwork(page);
+    await page.goto(`${fixture}?refuse=HTTP_ERROR&hold`);
+    await page.getByRole('button', { name: 'Add phone', exact: true }).click();
+    const input = page.getByRole('textbox', { name: 'Phone' });
+    // The editor focuses the field once it opens; wait so that focus is not
+    // taken back from Save.
+    await expect(input).toBeFocused();
+    await input.pressSequentially('4155550199');
+    // Located by its form: the button reads Saving… while the save runs.
+    const save = page
+      .getByRole('form', { name: 'Phone', exact: true })
+      .locator('button[type="submit"]');
+
+    await save.focus();
+    await page.keyboard.press('Enter');
+
+    await expectFocusedWhileSaving(page, save);
+    await expect(page.getByRole('alert')).toHaveText(
+      'Could not save this change. Try again.'
+    );
+    await expect(save).toBeFocused();
+  });
+
+  test('sends one save when Save or Enter is pressed again while a number saves', async ({
+    page,
+  }) => {
+    await stubNetwork(page);
+    await page.goto(`${fixture}?refuse=HTTP_ERROR&hold`);
+    await page.getByRole('button', { name: 'Add phone', exact: true }).click();
+    const input = page.getByRole('textbox', { name: 'Phone' });
+    await expect(input).toBeFocused();
+    await input.pressSequentially('4155550199');
+    const save = page
+      .getByRole('form', { name: 'Phone', exact: true })
+      .locator('button[type="submit"]');
+
+    await save.focus();
+    await page.keyboard.press('Enter');
+    await expect(save).toHaveAttribute('data-disabled', '');
+    await page.keyboard.press('Enter');
+    await input.press('Enter');
+    await page.evaluate(() =>
+      (window as Window & { releaseSave?: () => void }).releaseSave?.()
+    );
+
+    await expect(page.getByRole('alert')).toHaveText(
+      'Could not save this change. Try again.'
+    );
+    await expect(page.getByTestId('saved-log')).toHaveText('+14155550199');
+  });
+
   test('restores the caret when editing in the middle of a formatted number', async ({
     page,
   }) => {

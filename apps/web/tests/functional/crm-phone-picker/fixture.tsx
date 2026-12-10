@@ -70,8 +70,8 @@ function CrmPhonePickerFixture() {
               thrownResultErrorHasCode(error, 'BAD_REQUEST')
             }
             save={async (next) => {
-              await refuse();
               setSavedLog((prev) => [...prev, next.join(',')]);
+              await refuse();
               setPhones(
                 next.map((phone) => ({
                   phone,
