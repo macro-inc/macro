@@ -21,11 +21,14 @@ export function ProjectTitleLabel(props: { project: ProjectDetail }) {
   return (
     <>
       <EntityIcon
+        class="shrink-0"
         targetType="initiative"
         appearance={props.project.appearance}
         size="xs"
       />
-      <span class="truncate text-sm font-semibold">{props.project.name}</span>
+      <span class="min-w-0 truncate text-sm font-semibold">
+        {props.project.name}
+      </span>
       <div class="flex shrink-0 items-center" ref={titleFileMenuMount(panel)} />
     </>
   );

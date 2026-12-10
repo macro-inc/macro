@@ -57,29 +57,31 @@ export function ProjectDetailHeader(props: ProjectDetailHeaderProps) {
           onChange={props.onSectionChange}
         />
       )}
-    >
-      <Show when={props.source.project()}>
-        {(project) => (
-          <>
-            <HeaderActionGroup label={t('entityActions.askMacro')}>
-              <AskMacroButton
-                grouped
-                entity={{
-                  type: 'initiative',
-                  id: project().id,
-                  name: project().name,
-                }}
+      actions={({ copyLinkHidden }) => (
+        <Show when={props.source.project()}>
+          {(project) => (
+            <>
+              <HeaderActionGroup label={t('entityActions.askMacro')}>
+                <AskMacroButton
+                  grouped
+                  entity={{
+                    type: 'initiative',
+                    id: project().id,
+                    name: project().name,
+                  }}
+                />
+              </HeaderActionGroup>
+              <ShareTrigger
+                onClick={props.onShare}
+                id={project().id}
+                blockType="initiative"
+                hotkeyScope={props.hotkeyScope}
+                showCopyLink={!copyLinkHidden()}
               />
-            </HeaderActionGroup>
-            <ShareTrigger
-              onClick={props.onShare}
-              id={project().id}
-              blockType="initiative"
-              hotkeyScope={props.hotkeyScope}
-            />
-          </>
-        )}
-      </Show>
-    </EntityDetailTopBar>
+            </>
+          )}
+        </Show>
+      )}
+    />
   );
 }
