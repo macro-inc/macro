@@ -122,7 +122,7 @@ const EVENT_ORDER = `-${TASK_DUE_RANK},start,-duration,allDay,title`;
 
 function setCalendarEventColor(el: HTMLElement, event: CalendarEvent) {
   for (const [name, value] of Object.entries(
-    calendarEventColorStyle(event.calendar)
+    calendarEventColorStyle(event.calendar, event.color)
   )) {
     if (value === undefined) el.style.removeProperty(name);
     else el.style.setProperty(name, value);

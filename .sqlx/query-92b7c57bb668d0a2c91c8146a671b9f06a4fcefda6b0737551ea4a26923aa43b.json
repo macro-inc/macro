@@ -1,0 +1,31 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO calendar_event_overrides (\n                event_id, recurrence_id, original_starts_at, original_start_date,\n                starts_at, ends_at, start_date, end_date,\n                title, description, location, color_id, status, attendees_overridden, sequence, source_updated_at, reminders, automatic_decline\n            )\n            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $18, $12, $13, $14, $15, $16, $17)\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Timestamptz",
+        "Date",
+        "Timestamptz",
+        "Timestamptz",
+        "Date",
+        "Date",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Bool",
+        "Int4",
+        "Timestamptz",
+        "Jsonb",
+        "Jsonb",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "92b7c57bb668d0a2c91c8146a671b9f06a4fcefda6b0737551ea4a26923aa43b"
+}

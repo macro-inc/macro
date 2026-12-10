@@ -160,6 +160,7 @@ fn timed_upsert(
             organizer_name: Some("Organizer".to_string()),
             creator_email: Some("creator@example.com".to_string()),
             creator_name: Some("Creator".to_string()),
+            color_id: None,
             conference_url: None,
             conference_provider: None,
             sequence,
@@ -2179,6 +2180,7 @@ async fn listing_keeps_the_series_event_beside_the_exception_and_its_link(pool: 
         title: Some("Edited title".to_string()),
         description: None,
         location: None,
+        color_id: None,
         status: Some(EventStatus::Tentative),
         attendees: Some(vec![CalendarAttendee {
             response_status: AttendeeResponseStatus::Declined,
@@ -2283,6 +2285,7 @@ async fn occurrence_attendee_override_shadows_the_series_response(pool: PgPool) 
         title: None,
         description: None,
         location: None,
+        color_id: None,
         status: Some(EventStatus::Confirmed),
         attendees: Some(vec![CalendarAttendee {
             response_status: AttendeeResponseStatus::Declined,
@@ -2351,6 +2354,7 @@ async fn occurrence_content_override_shadows_the_series_content(pool: PgPool) {
     );
     upsert.event.description = Some("Series description".to_string());
     upsert.event.location = Some("Series room".to_string());
+    upsert.event.color_id = Some("1".to_string());
 
     let edited_start = Utc.with_ymd_and_hms(2026, 7, 25, 14, 0, 0).unwrap();
     let recurrence_id = edited_start.to_rfc3339();
@@ -2372,6 +2376,7 @@ async fn occurrence_content_override_shadows_the_series_content(pool: PgPool) {
         title: Some("Edited title".to_string()),
         description: Some("Only this occurrence changed".to_string()),
         location: None,
+        color_id: Some("11".to_string()),
         status: Some(EventStatus::Tentative),
         attendees: None,
     }];
@@ -2411,10 +2416,12 @@ async fn occurrence_content_override_shadows_the_series_content(pool: PgPool) {
             event.title.as_str(),
             event.description.as_deref(),
             event.location.as_deref(),
+            event.color_id.as_deref(),
             event.status,
             copy.title.as_str(),
             copy.description.as_deref(),
             copy.location.as_deref(),
+            copy.color_id.as_deref(),
         )
     };
     assert_eq!(
@@ -2423,10 +2430,12 @@ async fn occurrence_content_override_shadows_the_series_content(pool: PgPool) {
             "Edited title",
             Some("Only this occurrence changed"),
             Some("Series room"),
+            Some("11"),
             EventStatus::Tentative,
             "Edited title",
             Some("Only this occurrence changed"),
             Some("Series room"),
+            Some("11"),
         ),
         "the exception's content replaces the series content on the entity and its copy, \
          and a field the exception leaves unset inherits the series value"
@@ -2438,10 +2447,12 @@ async fn occurrence_content_override_shadows_the_series_content(pool: PgPool) {
             "Series title",
             Some("Series description"),
             Some("Series room"),
+            Some("1"),
             EventStatus::Confirmed,
             "Series title",
             Some("Series description"),
             Some("Series room"),
+            Some("1"),
         ),
         "a sibling occurrence keeps the series content"
     );
@@ -2484,6 +2495,7 @@ async fn mention_preview_shows_the_previewed_occurrences_content(pool: PgPool) {
         title: Some("Edited title".to_string()),
         description: Some("Only this occurrence changed".to_string()),
         location: None,
+        color_id: None,
         status: None,
         attendees: None,
     }];
@@ -2573,6 +2585,7 @@ async fn explicitly_empty_override_attendees_do_not_inherit_the_series_list(pool
         title: None,
         description: None,
         location: None,
+        color_id: None,
         status: Some(EventStatus::Confirmed),
         attendees: Some(Vec::new()),
     }];
@@ -4447,6 +4460,7 @@ fn reminder_upsert(
             organizer_name: None,
             creator_email: None,
             creator_name: None,
+            color_id: None,
             conference_url: None,
             conference_provider: None,
             sequence: 0,

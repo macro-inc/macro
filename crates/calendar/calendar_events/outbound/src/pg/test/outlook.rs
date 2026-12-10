@@ -1969,6 +1969,7 @@ async fn occurrence_reminders_override_series_and_survive_calendar_default_chang
                 title: None,
                 description: None,
                 location: None,
+                color_id: None,
                 status: None,
                 attendees: None,
             });
@@ -2152,6 +2153,7 @@ async fn automatic_decline_candidates_are_fair_bounded_and_respect_disabled_occu
                 title: None,
                 description: None,
                 location: None,
+                color_id: None,
                 status: None,
                 attendees: None,
             });
@@ -2230,6 +2232,7 @@ async fn the_organizer_repair_stores_outlook_organizers_as_holding_their_meeting
         title: Some("Moved".into()),
         description: None,
         location: None,
+        color_id: None,
         status: None,
         visibility: None,
         transparency: None,

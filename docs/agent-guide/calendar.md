@@ -32,7 +32,11 @@ calendar account metadata and other conferencing providers keep their original U
 - Phone header islands open navigation, month selection, Today, and Search.
   The drawer lists views, account calendars, booking links, and Settings.
 - Account/calendar checkboxes control visibility, not availability. A
-  calendar's swatch sets its color for the person's account. Settings and Busy
+  calendar's swatch sets its color for the person's account. Google calendars
+  map classic `calendarList.backgroundColor` values to Google Calendar's modern
+  palette while keeping custom hexes, and an event's own Google `colorId`
+  (including single-occurrence overrides) colors the event ahead of both its
+  calendar color and the viewer's picked calendar color. Settings and Busy
   calendars use separate pages.
 - Desktop trackpads and phone swipes use the same native horizontal scroll track.
   Seven stable, fully laid-out frames recycle during movement, and the month/year

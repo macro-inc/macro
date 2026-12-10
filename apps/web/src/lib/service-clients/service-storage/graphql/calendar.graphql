@@ -55,6 +55,7 @@ fragment CalendarEventFields on GraphqlCalendarEvent {
 		}
 		creatorEmail
 		creatorName
+		colorId
 	}
 	title
 	description
@@ -71,6 +72,7 @@ fragment CalendarEventFields on GraphqlCalendarEvent {
 	organizerName
 	creatorEmail
 	creatorName
+	colorId
 	conferenceUrl
 	conferenceProvider
 	sequence
@@ -113,6 +115,7 @@ fragment CalendarOccurrenceItemFields on GraphqlCalendarOccurrence {
 	overrideTitle
 	overrideDescription
 	overrideLocation
+	overrideColorId
 	overrideStatus
 	overrideAttendees {
 		...CalendarAttendeeFields

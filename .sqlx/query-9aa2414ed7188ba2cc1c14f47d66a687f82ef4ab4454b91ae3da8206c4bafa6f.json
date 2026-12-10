@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE calendars SET snapshot_normalization_version=$3 WHERE id=$1 AND account_id=$2 AND NOT is_deleted",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "9aa2414ed7188ba2cc1c14f47d66a687f82ef4ab4454b91ae3da8206c4bafa6f"
+}

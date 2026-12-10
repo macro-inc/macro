@@ -197,6 +197,97 @@ fn event_type_is_mapped_with_an_unknown_fallback() {
 }
 
 #[test]
+fn color_id_is_mapped_on_events_and_recurring_exceptions() {
+    let range = OccurrenceRange {
+        starts_at: DateTime::parse_from_rfc3339("2026-08-01T00:00:00Z")
+            .unwrap()
+            .with_timezone(&Utc),
+        ends_at: DateTime::parse_from_rfc3339("2026-09-01T00:00:00Z")
+            .unwrap()
+            .with_timezone(&Utc),
+        start_date: NaiveDate::from_ymd_opt(2026, 8, 1).unwrap(),
+        end_date: NaiveDate::from_ymd_opt(2026, 9, 1).unwrap(),
+    };
+    let target = ProviderCalendarTarget {
+        binding: None,
+        provider: calendar_events_core::models::CalendarProvider::Google,
+        observed_access_role: Some("owner".to_owned()),
+        owner_id: "macro|colors@example.com".to_string(),
+        email_link_id: Uuid::now_v7(),
+        account_id: Uuid::now_v7(),
+        calendar_id: Uuid::now_v7(),
+        provider_calendar_id: "primary".to_string(),
+        is_read_only: false,
+        range,
+    };
+    let master: GoogleEvent = serde_json::from_value(serde_json::json!({
+        "id": "series-master",
+        "iCalUID": "routine@example.com",
+        "summary": "Routine",
+        "colorId": "1",
+        "recurrence": ["RRULE:FREQ=DAILY;COUNT=3"],
+        "start": {"dateTime": "2026-08-10T13:00:00Z"},
+        "end": {"dateTime": "2026-08-10T14:00:00Z"}
+    }))
+    .unwrap();
+    let moved_same_color: GoogleEvent = serde_json::from_value(serde_json::json!({
+        "id": "series-master_20260810T130000Z",
+        "recurringEventId": "series-master",
+        "iCalUID": "routine@example.com",
+        "summary": "Routine",
+        "colorId": "1",
+        "originalStartTime": {"dateTime": "2026-08-10T13:00:00Z"},
+        "start": {"dateTime": "2026-08-10T13:30:00Z"},
+        "end": {"dateTime": "2026-08-10T14:30:00Z"}
+    }))
+    .unwrap();
+    let recolored: GoogleEvent = serde_json::from_value(serde_json::json!({
+        "id": "series-master_20260811T130000Z",
+        "recurringEventId": "series-master",
+        "iCalUID": "routine@example.com",
+        "summary": "Follow-up",
+        "colorId": "11",
+        "originalStartTime": {"dateTime": "2026-08-11T13:00:00Z"},
+        "start": {"dateTime": "2026-08-11T13:00:00Z"},
+        "end": {"dateTime": "2026-08-11T14:00:00Z"}
+    }))
+    .unwrap();
+    let cleared_to_calendar: GoogleEvent = serde_json::from_value(serde_json::json!({
+        "id": "series-master_20260812T130000Z",
+        "recurringEventId": "series-master",
+        "iCalUID": "routine@example.com",
+        "summary": "Routine",
+        "originalStartTime": {"dateTime": "2026-08-12T13:00:00Z"},
+        "start": {"dateTime": "2026-08-12T13:00:00Z"},
+        "end": {"dateTime": "2026-08-12T14:00:00Z"}
+    }))
+    .unwrap();
+
+    let upsert = map_upsert(
+        &target,
+        master,
+        vec![
+            moved_same_color.clone(),
+            recolored.clone(),
+            cleared_to_calendar.clone(),
+        ],
+        vec![moved_same_color, recolored, cleared_to_calendar],
+    )
+    .unwrap();
+
+    assert_eq!(upsert.event.color_id.as_deref(), Some("1"));
+    assert_eq!(upsert.source.details().raw_payload["colorId"], "1");
+    assert_eq!(
+        upsert
+            .overrides
+            .iter()
+            .map(|item| item.color_id.as_deref())
+            .collect::<Vec<_>>(),
+        vec![None, Some("11"), Some("")]
+    );
+}
+
+#[test]
 fn creator_is_mapped_separately_from_the_organizer() {
     let master: GoogleEvent = serde_json::from_value(serde_json::json!({
         "id": "provider-event",

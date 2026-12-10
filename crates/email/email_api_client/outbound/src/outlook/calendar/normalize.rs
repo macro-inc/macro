@@ -247,6 +247,7 @@ pub(super) fn projection(
             .map(str::to_owned),
         creator_email: None,
         creator_name: None,
+        color_id: None,
         conference_provider: conference_url.as_ref().map(|_| {
             if master["onlineMeetingProvider"].as_str() == Some("teamsForBusiness") {
                 ConferenceProvider::MicrosoftTeams
@@ -319,6 +320,7 @@ pub(super) fn projection(
                 location: instance["location"]["displayName"]
                     .as_str()
                     .map(str::to_owned),
+                color_id: None,
                 status: Some(EventStatus::Confirmed),
                 visibility: instance["sensitivity"].as_str().map(visibility),
                 transparency: instance["showAs"].as_str().map(transparency),

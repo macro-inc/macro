@@ -4,6 +4,7 @@
  * email_service
  * OpenAPI spec version: 0.1.0
  */
+import type { CalendarEventSourceContentColorId } from './calendarEventSourceContentColorId';
 import type { CalendarEventSourceContentCreatorEmail } from './calendarEventSourceContentCreatorEmail';
 import type { CalendarEventSourceContentCreatorName } from './calendarEventSourceContentCreatorName';
 import type { CalendarEventSourceContentDescription } from './calendarEventSourceContentDescription';
@@ -25,6 +26,8 @@ calendar being viewed.
 export interface CalendarEventSourceContent {
   /** Calendar this copy lives on. */
   calendarId: string;
+  /** Provider event color identifier on this copy (`"1"`–`"11"` on Google). */
+  colorId?: CalendarEventSourceContentColorId;
   /** Provider-reported creator email. */
   creatorEmail?: CalendarEventSourceContentCreatorEmail;
   /** Provider-reported creator display name. */

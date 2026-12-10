@@ -171,6 +171,7 @@ fn a_private_exception_cannot_expose_its_replacement_title() {
         title: Some("Private exception appointment".into()),
         description: None,
         location: None,
+        color_id: None,
         status: None,
         visibility: Some(EventVisibility::Private),
         transparency: None,

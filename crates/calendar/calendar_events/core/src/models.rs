@@ -594,6 +594,9 @@ pub struct CalendarEventSourceContent {
     pub creator_email: Option<String>,
     /// Provider-reported creator display name.
     pub creator_name: Option<String>,
+    /// Provider event color identifier on this copy (`"1"`–`"11"` on Google).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color_id: Option<String>,
 }
 
 /// A stable, first-class Macro calendar event entity.
@@ -654,6 +657,11 @@ pub struct CalendarEvent {
     /// Provider-reported creator display name.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub creator_name: Option<String>,
+    /// Provider event color identifier of the canonical copy (`"1"`–`"11"` on
+    /// Google). Omitted from stored projections when absent so events synced
+    /// without an event color still compare equal.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color_id: Option<String>,
     /// Direct join URL when known.
     pub conference_url: Option<String>,
     /// Which conferencing system backs `conference_url`. `None` whenever no
@@ -720,6 +728,11 @@ pub struct CalendarEventOverride {
     pub description: Option<String>,
     /// Optional replacement location.
     pub location: Option<String>,
+    /// Replacement provider event color identifier for this occurrence alone
+    /// (`""` clears a series color back to the calendar's color). Omitted when
+    /// the occurrence inherits the series color.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color_id: Option<String>,
     /// Optional replacement status.
     pub status: Option<EventStatus>,
     /// Instance visibility, when explicitly supplied by the provider. Kept
@@ -744,6 +757,7 @@ impl CalendarEventOverride {
             title: self.title.as_deref(),
             description: self.description.as_deref(),
             location: self.location.as_deref(),
+            color_id: self.color_id.as_deref(),
             status: self.status,
         }
     }
@@ -782,6 +796,8 @@ pub struct OccurrenceContent<'a> {
     pub description: Option<&'a str>,
     /// Replacement location.
     pub location: Option<&'a str>,
+    /// Replacement provider event color identifier (`""` clears a series color).
+    pub color_id: Option<&'a str>,
     /// Replacement status.
     pub status: Option<EventStatus>,
 }
@@ -807,6 +823,13 @@ impl CalendarEvent {
             self.location = Some(location.to_string());
             for source in &mut self.sources {
                 source.location = Some(location.to_string());
+            }
+        }
+        if let Some(color_id) = content.color_id {
+            let next = (!color_id.is_empty()).then(|| color_id.to_string());
+            self.color_id.clone_from(&next);
+            for source in &mut self.sources {
+                source.color_id.clone_from(&next);
             }
         }
         if let Some(status) = content.status {
@@ -892,6 +915,8 @@ pub struct OccurrenceException {
     pub description: Option<String>,
     /// Replacement location.
     pub location: Option<String>,
+    /// Replacement provider event color identifier (`""` clears a series color).
+    pub color_id: Option<String>,
     /// Replacement status.
     pub status: Option<EventStatus>,
     /// Instance-scoped attendee list replacing the series list for this
@@ -906,6 +931,7 @@ impl OccurrenceException {
             title: self.title.as_deref(),
             description: self.description.as_deref(),
             location: self.location.as_deref(),
+            color_id: self.color_id.as_deref(),
             status: self.status,
         }
     }

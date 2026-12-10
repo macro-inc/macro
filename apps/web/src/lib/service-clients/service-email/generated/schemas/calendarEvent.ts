@@ -6,6 +6,7 @@
  */
 import type { CalendarAttendee } from './calendarAttendee';
 import type { CalendarEventCalendarId } from './calendarEventCalendarId';
+import type { CalendarEventColorId } from './calendarEventColorId';
 import type { CalendarEventConferenceProvider } from './calendarEventConferenceProvider';
 import type { CalendarEventConferenceUrl } from './calendarEventConferenceUrl';
 import type { CalendarEventCreatorEmail } from './calendarEventCreatorEmail';
@@ -36,6 +37,10 @@ export interface CalendarEvent {
   /** Calendar the canonical source belongs to, when known. Absent only in
 projections stored before calendars were attributed. */
   calendarId?: CalendarEventCalendarId;
+  /** Provider event color identifier of the canonical copy (`"1"`–`"11"` on
+Google). Omitted from stored projections when absent so events synced
+without an event color still compare equal. */
+  colorId?: CalendarEventColorId;
   conferenceProvider?: CalendarEventConferenceProvider;
   /** Direct join URL when known. */
   conferenceUrl?: CalendarEventConferenceUrl;

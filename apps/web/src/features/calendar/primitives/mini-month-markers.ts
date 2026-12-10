@@ -3,10 +3,10 @@ import type { CalendarEvent } from '../types';
 
 /** Projects visible occurrences onto the local days in a six-week mini-month grid. */
 export function miniMonthMarkers(
-  events: readonly Pick<
+  events: readonly (Pick<
     CalendarEvent,
     'allDay' | 'start' | 'end' | 'calendar' | 'isCancelled'
-  >[],
+  > & { color?: string })[],
   gridStart: Date,
   gridEnd: Date
 ): ReadonlyMap<string, readonly string[]> {
@@ -44,7 +44,7 @@ export function miniMonthMarkers(
     while (day < gridEnd && day <= finalDay) {
       const key = formatLocalDate(day);
       const colors = colorsByDay.get(key) ?? [];
-      colors.push(event.calendar.color);
+      colors.push(event.color ?? event.calendar.color);
       colorsByDay.set(key, colors);
       day.setDate(day.getDate() + 1);
     }

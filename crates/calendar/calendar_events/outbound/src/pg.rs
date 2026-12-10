@@ -388,6 +388,7 @@ struct OccurrenceJoinRow {
     override_title: Option<String>,
     override_description: Option<String>,
     override_location: Option<String>,
+    override_color_id: Option<String>,
     override_status: Option<String>,
     override_reminders: Option<serde_json::Value>,
     owner_id: String,
@@ -409,6 +410,7 @@ struct OccurrenceJoinRow {
     organizer_name: Option<String>,
     creator_email: Option<String>,
     creator_name: Option<String>,
+    color_id: Option<String>,
     conference_url: Option<String>,
     conference_provider: Option<String>,
     sequence: i32,
@@ -980,7 +982,7 @@ impl CalendarRepository for PgCalendarRepository {
                 status, visibility, transparency, event_type,
                 starts_at, ends_at, start_date, end_date, time_zone,
                 recurrence_lines, organizer_email, organizer_name,
-                creator_email, creator_name,
+                creator_email, creator_name, color_id,
                 conference_url, conference_provider, sequence, is_read_only,
                 canonical_source_kind,
                 reminders_use_default, reminder_overrides,
@@ -993,7 +995,7 @@ impl CalendarRepository for PgCalendarRepository {
                 $8, $9, $10, $30,
                 $11, $12, $13, $14, $15,
                 $16, $17, $18,
-                $28, $29,
+                $28, $29, $35,
                 $19, $27, $20, $21, $22,
                 $25, $26,
                 $31, $32, $33,
@@ -1040,6 +1042,7 @@ impl CalendarRepository for PgCalendarRepository {
             upsert.event.guest_policy.can_invite_others,
             upsert.event.guest_policy.can_see_other_guests,
             upsert.event.is_snapshot,
+            upsert.event.color_id.as_deref(),
         )
         .fetch_optional(&mut *tx)
         .await
@@ -1276,6 +1279,7 @@ impl CalendarRepository for PgCalendarRepository {
                 override.title AS override_title,
                 override.description AS override_description,
                 override.location AS override_location,
+                override.color_id AS override_color_id,
                 override.status AS override_status,
                 override.reminders AS override_reminders,
                 event.owner_id,
@@ -1297,6 +1301,7 @@ impl CalendarRepository for PgCalendarRepository {
                 event.organizer_name,
                 event.creator_email,
                 event.creator_name,
+                event.color_id,
                 event.conference_url,
                 event.conference_provider,
                 event.sequence,
@@ -1884,8 +1889,13 @@ impl CalendarRepository for PgCalendarRepository {
         let mut log = ChangeLogBatch::default();
         let mut tx = self.pool.begin().await.map_err(report)?;
         fence_google_mutation_tx(&mut tx, key, lease_token, Some(account_id)).await?;
-        let previously_verified =
-            source_access::snapshot_is_verified(&mut tx, account_id, sync.calendar_id).await?;
+        let previously_verified = source_access::snapshot_is_verified(
+            &mut tx,
+            account_id,
+            sync.calendar_id,
+            source_access::GOOGLE_SNAPSHOT_NORMALIZATION_VERSION,
+        )
+        .await?;
 
         if events_upserted > 0 {
             sqlx::query!(
@@ -2042,7 +2052,13 @@ impl CalendarRepository for PgCalendarRepository {
         if previously_verified
             || (has_materialized_range && sync.observed_provider_event_ids.is_some())
         {
-            source_access::verify_calendar_snapshot(&mut tx, account_id, sync.calendar_id).await?;
+            source_access::verify_calendar_snapshot(
+                &mut tx,
+                account_id,
+                sync.calendar_id,
+                source_access::GOOGLE_SNAPSHOT_NORMALIZATION_VERSION,
+            )
+            .await?;
         }
         if badged.is_some() {
             log.record(
@@ -3322,11 +3338,16 @@ async fn upsert_calendar_tx(
     // committed sync. A full snapshot keeps a stored copy newer than Google's
     // and its old role, and reading the calendar again keeps it again, so
     // counting older sources would rebuild such a calendar on every poll.
+    let required_snapshot_version = if provider_sync == Some(CalendarProvider::Google) {
+        source_access::GOOGLE_SNAPSHOT_NORMALIZATION_VERSION
+    } else {
+        source_access::OUTLOOK_SNAPSHOT_NORMALIZATION_VERSION
+    };
     let previous = sqlx::query!(
         r#"
         SELECT
             time_zone, default_reminders, name, color, access_role, is_primary, is_deleted,
-            (snapshot_normalization_version < 1 OR EXISTS (
+            (snapshot_normalization_version < $3 OR EXISTS (
                 SELECT 1 FROM calendar_event_sources source
                 WHERE source.calendar_id = calendars.id
                   AND source.provider_access_role IS DISTINCT FROM calendars.access_role
@@ -3337,6 +3358,7 @@ async fn upsert_calendar_tx(
         "#,
         account_id,
         &calendar.provider_calendar_id,
+        required_snapshot_version,
     )
     .fetch_optional(&mut **tx)
     .await
@@ -4206,7 +4228,7 @@ async fn persist_source(
                     source_updated_at, normalized_payload, provider_access_role,
                     title, description, location, event_type, visibility, transparency,
                     is_read_only, reminders_use_default, reminder_overrides,
-                    creator_email, creator_name, automatic_decline
+                    creator_email, creator_name, color_id, automatic_decline
                 )
                 VALUES (
                     $1, $2, $3, $24, $4, $5, $6, $7, $8, $9,
@@ -4214,7 +4236,7 @@ async fn persist_source(
                     $26,
                     $13, $14, $15, $16, $17, $18,
                     $19, $20, $21,
-                    $22, $23, $25
+                    $22, $23, $27, $25
                 )
                 ON CONFLICT (account_id, calendar_id, provider_event_id)
                 DO UPDATE SET
@@ -4238,6 +4260,7 @@ async fn persist_source(
                     reminder_overrides = EXCLUDED.reminder_overrides,
                     creator_email = EXCLUDED.creator_email,
                     creator_name = EXCLUDED.creator_name,
+                    color_id = EXCLUDED.color_id,
                     last_seen_at = now()
                 WHERE
                     EXCLUDED.source_sequence > calendar_event_sources.source_sequence
@@ -4278,6 +4301,7 @@ async fn persist_source(
             .transpose()
             .map_err(report)?,
         source.observed_access_role.as_deref(),
+        event.color_id.as_deref(),
     )
     .fetch_optional(&mut **tx)
     .await
@@ -4450,6 +4474,7 @@ async fn apply_content_projection(
             event_type = $7,
             creator_email = $8,
             creator_name = $9,
+            color_id = $23,
             sequence = $10,
             is_read_only = $11,
             canonical_source_kind = $12,
@@ -4485,6 +4510,7 @@ async fn apply_content_projection(
         projection.event.guest_policy.can_see_other_guests,
         projection.event.is_snapshot,
         meeting,
+        projection.event.color_id.as_deref(),
     )
     .execute(&mut **tx)
     .await
@@ -4907,9 +4933,9 @@ async fn replace_overrides(
             INSERT INTO calendar_event_overrides (
                 event_id, recurrence_id, original_starts_at, original_start_date,
                 starts_at, ends_at, start_date, end_date,
-                title, description, location, status, attendees_overridden, sequence, source_updated_at, reminders, automatic_decline
+                title, description, location, color_id, status, attendees_overridden, sequence, source_updated_at, reminders, automatic_decline
             )
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $18, $12, $13, $14, $15, $16, $17)
             "#,
             event_id,
             &event_override.recurrence_id,
@@ -4928,6 +4954,7 @@ async fn replace_overrides(
             event_override.source_updated_at,
             event_override.reminders.as_ref().map(serde_json::to_value).transpose().map_err(report)?,
             event_override.automatic_decline.as_ref().map(serde_json::to_value).transpose().map_err(report)?,
+            event_override.color_id.as_deref(),
         )
         .execute(&mut **tx)
         .await
@@ -5290,7 +5317,8 @@ async fn fetch_source_contents(
             source.reminders_use_default,
             source.reminder_overrides,
             source.creator_email,
-            source.creator_name
+            source.creator_name,
+            source.color_id
         FROM calendar_event_sources source
         JOIN calendars calendar ON calendar.id = source.calendar_id
         JOIN calendar_accounts account ON account.id = source.account_id
@@ -5337,6 +5365,7 @@ async fn fetch_source_contents(
                 },
                 creator_email: row.creator_email,
                 creator_name: row.creator_name,
+                color_id: row.color_id,
             });
     }
     Ok(grouped)
@@ -5583,6 +5612,7 @@ fn take_exception(row: &mut OccurrenceJoinRow) -> OccurrenceException {
         title: row.override_title.take(),
         description: row.override_description.take(),
         location: row.override_location.take(),
+        color_id: row.override_color_id.take(),
         status: row.override_status.take().as_deref().map(event_status),
         attendees: None,
     }
@@ -5626,6 +5656,7 @@ fn series_event_from_join(
         organizer_name: row.organizer_name,
         creator_email: row.creator_email,
         creator_name: row.creator_name,
+        color_id: row.color_id,
         conference_url: row.conference_url,
         conference_provider: row.conference_provider.as_deref().map(conference_provider),
         sequence: u32::try_from(row.sequence).unwrap_or_default(),

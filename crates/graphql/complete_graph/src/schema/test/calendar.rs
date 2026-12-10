@@ -63,6 +63,7 @@ fn listing() -> OccurrenceListing {
             organizer_name: None,
             creator_email: None,
             creator_name: None,
+            color_id: None,
             conference_url: None,
             conference_provider: None,
             sequence: 0,

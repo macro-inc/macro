@@ -21,6 +21,7 @@ fn moved_override(
         title: Some("Edited title".to_string()),
         description: None,
         location: None,
+        color_id: None,
         status: None,
         attendees: None,
     }

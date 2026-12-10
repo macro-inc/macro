@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT snapshot_normalization_version >= 1 AS \"verified!\" FROM calendars WHERE id=$1 AND account_id=$2 AND NOT is_deleted FOR UPDATE",
+  "query": "SELECT snapshot_normalization_version >= $3 AS \"verified!\" FROM calendars WHERE id=$1 AND account_id=$2 AND NOT is_deleted FOR UPDATE",
   "describe": {
     "columns": [
       {
@@ -12,12 +12,13 @@
     "parameters": {
       "Left": [
         "Uuid",
-        "Uuid"
+        "Uuid",
+        "Int4"
       ]
     },
     "nullable": [
       null
     ]
   },
-  "hash": "8b1aaa5843030fdc4f14ef08ee1e253c42326a6353aacba9408fb22931c13b5e"
+  "hash": "1900a7eec816d665605fdbe6449a37e9bd84224af4cd66485300ca8755b8d8b8"
 }

@@ -1,4 +1,5 @@
 use super::*;
+use crate::pg::source_access::GOOGLE_SNAPSHOT_NORMALIZATION_VERSION;
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn empty_calendars_require_strict_full_verification_and_old_writes_revoke_it(pool: PgPool) {
@@ -81,7 +82,7 @@ async fn empty_calendars_require_strict_full_verification_and_old_writes_revoke_
     repo.commit_google_calendar_sync(key, lease_token, account, full.clone(), 0)
         .await
         .unwrap();
-    assert_eq!(version().await, 1);
+    assert_eq!(version().await, GOOGLE_SNAPSHOT_NORMALIZATION_VERSION);
 
     let incremental = GoogleCalendarSyncSnapshot {
         next_sync_token: "strict-incremental".to_owned(),
@@ -94,7 +95,7 @@ async fn empty_calendars_require_strict_full_verification_and_old_writes_revoke_
         .unwrap();
     assert_eq!(
         version().await,
-        1,
+        GOOGLE_SNAPSHOT_NORMALIZATION_VERSION,
         "ordinary strict polling preserves certification"
     );
     let stored = repo
@@ -103,6 +104,26 @@ async fn empty_calendars_require_strict_full_verification_and_old_writes_revoke_
         .unwrap();
     assert_eq!(stored.sync_token.as_deref(), Some("strict-incremental"));
     assert!(stored.materialized_range.is_some());
+
+    // A pre-colorId v1 snapshot also invalidates its token once so existing
+    // colored events and exceptions are populated without a reconnect.
+    sqlx::query!(
+        "UPDATE calendars SET snapshot_normalization_version=1 WHERE id=$1",
+        calendar_id
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let stored = repo
+        .upsert_google_calendar(key, lease_token, account, calendar.clone())
+        .await
+        .unwrap();
+    assert!(stored.sync_token.is_none());
+    assert!(stored.materialized_range.is_none());
+    repo.commit_google_calendar_sync(key, lease_token, account, full.clone(), 0)
+        .await
+        .unwrap();
+    assert_eq!(version().await, GOOGLE_SNAPSHOT_NORMALIZATION_VERSION);
 
     // An old worker omits the new certification column. The database must
     // revoke the certificate even if this follows a newer worker's success.
@@ -131,5 +152,5 @@ async fn empty_calendars_require_strict_full_verification_and_old_writes_revoke_
     repo.commit_google_calendar_sync(key, lease_token, account, full, 0)
         .await
         .unwrap();
-    assert_eq!(version().await, 1);
+    assert_eq!(version().await, GOOGLE_SNAPSHOT_NORMALIZATION_VERSION);
 }

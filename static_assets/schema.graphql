@@ -3878,6 +3878,10 @@ type GraphqlCalendarEvent {
 	"""
 	creatorName: String
 	"""
+	Provider event color identifier of the canonical copy (`"1"`–`"11"` on Google).
+	"""
+	colorId: String
+	"""
 	Direct join URL when known.
 	"""
 	conferenceUrl: String
@@ -4113,6 +4117,10 @@ type GraphqlCalendarEventSource {
 	Provider-reported creator display name.
 	"""
 	creatorName: String
+	"""
+	Provider event color identifier on this copy (`"1"`–`"11"` on Google).
+	"""
+	colorId: String
 }
 
 """
@@ -4305,6 +4313,11 @@ type GraphqlCalendarOccurrence {
 	Location replacing the series location on this instance alone.
 	"""
 	overrideLocation: String
+	"""
+	Provider event color identifier replacing the series color on this
+	instance alone (`""` clears a series color back to the calendar's color).
+	"""
+	overrideColorId: String
 	"""
 	Status replacing the series status on this instance alone.
 	"""

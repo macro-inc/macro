@@ -242,6 +242,7 @@ function canonicalContent(copy: SourceRecord): Partial<EventRecord> {
     visibility: copy.visibility,
     creatorName: copy.creatorName,
     creatorEmail: copy.creatorEmail,
+    colorId: copy.colorId,
   };
 }
 

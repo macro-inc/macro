@@ -31,6 +31,7 @@ fn exception_stays_on_the_occurrence_and_the_event_keeps_series_content() {
         title: Some("Moved standup".to_owned()),
         description: Some("Room B".to_owned()),
         location: None,
+        color_id: Some("11".to_owned()),
         status: Some(EventStatus::Tentative),
         attendees: Some(vec![attendee(
             "owner@example.com",
@@ -48,6 +49,7 @@ fn exception_stays_on_the_occurrence_and_the_event_keeps_series_content() {
     assert_eq!(occurrence.override_title.as_deref(), Some("Moved standup"));
     assert_eq!(occurrence.override_description.as_deref(), Some("Room B"));
     assert_eq!(occurrence.override_location, None);
+    assert_eq!(occurrence.override_color_id.as_deref(), Some("11"));
     assert_eq!(
         occurrence.override_status,
         Some(GraphqlCalendarEventStatus::Tentative)
@@ -64,6 +66,7 @@ fn occurrence_without_exception_inherits_everything() {
     let occurrence = occurrence_nodes(vec![timed_listing(8)]).remove(0);
 
     assert_eq!(occurrence.override_title, None);
+    assert_eq!(occurrence.override_color_id, None);
     assert_eq!(occurrence.override_status, None);
     assert_eq!(occurrence.override_attendees, None);
 }
@@ -145,6 +148,7 @@ fn event_mapping_preserves_teams_and_per_calendar_source_content() {
         },
         creator_email: Some("creator@example.com".to_owned()),
         creator_name: Some("Creator".to_owned()),
+        color_id: Some("7".to_owned()),
     };
     event.sources.push(source.clone());
 
@@ -180,6 +184,7 @@ fn event_mapping_preserves_teams_and_per_calendar_source_content() {
             },
             creator_email: source.creator_email,
             creator_name: source.creator_name,
+            color_id: source.color_id,
         }]
     );
 }

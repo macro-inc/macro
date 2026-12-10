@@ -229,7 +229,30 @@ describe('calendar colors', () => {
       ['work', '#5c8aee', true, true],
       ['pending', '#ed6a86', true, true],
       ['primary', '#b39583', false, true],
-      ['other', '#9fe1e7', false, false],
+      ['other', '#039be5', false, false],
+    ]);
+  });
+
+  it('maps classic Google calendar colors to modern colors while leaving custom and non-Google colors alone', () => {
+    setCalendars([
+      calendar('peacock', null),
+      { ...calendar('custom', null), color: '#1a237e' },
+      { ...calendar('outlook', null), provider: 'outlook', color: '#9fe1e7' },
+    ]);
+    let sources!: ReturnType<typeof useCalendarSources>;
+    render(() => {
+      sources = useCalendarSources();
+      return null;
+    });
+
+    expect(
+      sources
+        .sources()
+        .map(({ id, color, hasPickedColor }) => [id, color, hasPickedColor])
+    ).toEqual([
+      ['peacock', '#039be5', false],
+      ['custom', '#1a237e', false],
+      ['outlook', '#9fe1e7', false],
     ]);
   });
 
@@ -245,7 +268,7 @@ describe('calendar colors', () => {
 
     expect(sources.sources().map(({ id, color }) => [id, color])).toEqual([
       ['work', '#5c8aee'],
-      ['primary', '#9fe1e7'],
+      ['primary', '#039be5'],
     ]);
   });
 

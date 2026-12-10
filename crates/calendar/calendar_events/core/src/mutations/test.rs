@@ -123,6 +123,7 @@ fn echo_upsert(target_owner: &str) -> CalendarEventUpsert {
             organizer_name: None,
             creator_email: None,
             creator_name: None,
+            color_id: None,
             conference_url: None,
             conference_provider: None,
             sequence: 0,
@@ -2296,6 +2297,7 @@ fn echo_override(
         title: Some("Renamed occurrence".to_string()),
         description: Some("Only this occurrence changed".to_string()),
         location: None,
+        color_id: None,
         status: Some(EventStatus::Tentative),
         attendees,
     }

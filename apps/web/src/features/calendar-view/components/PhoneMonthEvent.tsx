@@ -34,7 +34,9 @@ export function PhoneMonthEvent(props: {
       <span class="flex h-5 shrink-0 items-center" aria-hidden="true">
         <span
           class="size-2 rounded-full"
-          style={{ 'background-color': props.event.calendar.color }}
+          style={{
+            'background-color': props.event.color ?? props.event.calendar.color,
+          }}
         />
       </span>
       <span class="min-w-0 flex-1">

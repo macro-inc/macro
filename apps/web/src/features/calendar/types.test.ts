@@ -137,6 +137,27 @@ describe('mapCalendarOccurrence', () => {
     expect(mapCalendarOccurrence(item([])).visibility).toBe('private');
   });
 
+  it("maps the displayed copy's Google colorId to its modern hex color", () => {
+    const occurrence = item([
+      copy('primary', { colorId: '8' }),
+      copy('shared', { colorId: '11' }),
+    ]);
+    expect(mapCalendarOccurrence(occurrence, { sourceById }).color).toBe(
+      '#616161'
+    );
+    expect(
+      mapCalendarOccurrence(occurrence, {
+        sourceById,
+        isSourceVisible: hidden('primary'),
+      }).color
+    ).toBe('#d50000');
+    expect(
+      mapCalendarOccurrence(item([copy('primary', { colorId: 'unknown' })]), {
+        sourceById,
+      }).color
+    ).toBeUndefined();
+  });
+
   it('folds every copy into one chip showing the primary copy', () => {
     const event = mapCalendarOccurrence(twoCopies(), {
       sourceById,

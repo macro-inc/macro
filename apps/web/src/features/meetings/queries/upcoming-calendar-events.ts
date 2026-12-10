@@ -105,7 +105,7 @@ export function useUpcomingCalendarEventsSource(options: SourceOptions) {
           return {
             id: event.id,
             title: event.title,
-            color: event.calendar.color,
+            color: event.color ?? event.calendar.color,
             url: url
               ? conferenceJoinUrl(url, event.calendar.emailAddress)
               : undefined,

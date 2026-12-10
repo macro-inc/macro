@@ -79,6 +79,7 @@ async fn point_storage_and_own_and_team_queries_preserve_half_open_membership(po
         title: Some("Point exception".to_owned()),
         description: None,
         location: None,
+        color_id: None,
         status: None,
         attendees: None,
         visibility: None,

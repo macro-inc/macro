@@ -362,7 +362,7 @@ describe('calendar occurrence presentation readiness', () => {
     await refresh;
     await waitFor(() =>
       expect(screen.getByText('Planning').getAttribute('data-color')).toBe(
-        '#16a765'
+        '#0b8043'
       )
     );
   });

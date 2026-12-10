@@ -741,6 +741,12 @@ export type CalendarEvent = {
      * projections stored before calendars were attributed.
      */
     calendarId?: string | null;
+    /**
+     * Provider event color identifier of the canonical copy (`"1"`–`"11"` on
+     * Google). Omitted from stored projections when absent so events synced
+     * without an event color still compare equal.
+     */
+    colorId?: string | null;
     conferenceProvider?: null | ConferenceProvider;
     /**
      * Direct join URL when known.
@@ -887,6 +893,10 @@ export type CalendarEventSourceContent = {
      * Calendar this copy lives on.
      */
     calendarId: string;
+    /**
+     * Provider event color identifier on this copy (`"1"`–`"11"` on Google).
+     */
+    colorId?: string | null;
     /**
      * Provider-reported creator email.
      */

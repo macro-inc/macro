@@ -2786,6 +2786,7 @@ fn map_upsert(
             .creator
             .as_ref()
             .and_then(|value| value.display_name.clone()),
+        color_id: master.color_id.clone(),
         conference_provider: conference_provider(
             master.conference_data.as_ref(),
             join_url.is_some(),
@@ -2837,6 +2838,8 @@ fn map_upsert(
             title: exception.summary,
             description: exception.description,
             location: exception.location,
+            color_id: (exception.color_id != event.color_id)
+                .then(|| exception.color_id.unwrap_or_default()),
             status: Some(google_status(exception.status.as_deref())),
             visibility: exception
                 .visibility
@@ -3185,6 +3188,8 @@ struct GoogleEvent {
     location: Option<String>,
     visibility: Option<String>,
     transparency: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    color_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     event_type: Option<String>,
     start: Option<GoogleEventDateTime>,

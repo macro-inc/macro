@@ -134,6 +134,7 @@ fn copy_on(calendar_id: Uuid) -> CalendarEventSourceContent {
         reminders: EventReminders::default(),
         creator_email: None,
         creator_name: None,
+        color_id: None,
     }
 }
 
@@ -165,6 +166,7 @@ fn listing(calendar_id: Uuid) -> OccurrenceListing {
             organizer_name: None,
             creator_email: None,
             creator_name: None,
+            color_id: None,
             conference_url: None,
             conference_provider: None,
             sequence: 0,

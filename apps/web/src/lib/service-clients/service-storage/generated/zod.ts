@@ -2755,6 +2755,12 @@ export const listOccurrencesResponse = zod
                 .describe(
                   'Calendar the canonical source belongs to, when known. Absent only in\nprojections stored before calendars were attributed.'
                 ),
+              colorId: zod
+                .string()
+                .nullish()
+                .describe(
+                  'Provider event color identifier of the canonical copy (`\"1\"`–`\"11\"` on\nGoogle). Omitted from stored projections when absent so events synced\nwithout an event color still compare equal.'
+                ),
               conferenceProvider: zod
                 .union([
                   zod.null(),
@@ -2897,6 +2903,12 @@ export const listOccurrencesResponse = zod
                       calendarId: zod
                         .uuid()
                         .describe('Calendar this copy lives on.'),
+                      colorId: zod
+                        .string()
+                        .nullish()
+                        .describe(
+                          'Provider event color identifier on this copy (`\"1\"`–`\"11\"` on Google).'
+                        ),
                       creatorEmail: zod
                         .string()
                         .nullish()

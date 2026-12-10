@@ -60,6 +60,7 @@ async fn an_event_with_nul_characters_is_written_without_them(pool: PgPool) {
         title: Some("Moved\0 review".to_string()),
         description: None,
         location: None,
+        color_id: None,
         status: None,
         attendees: None,
     }];

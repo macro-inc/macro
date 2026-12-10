@@ -273,6 +273,7 @@ fn default_reminders_stay_out_of_serialized_projections() {
         organizer_name: None,
         creator_email: None,
         creator_name: None,
+        color_id: None,
         conference_url: None,
         conference_provider: None,
         sequence: 0,
@@ -294,6 +295,7 @@ fn default_reminders_stay_out_of_serialized_projections() {
     assert!(serialized.get("reminders").is_none());
     assert!(serialized.get("creatorEmail").is_none());
     assert!(serialized.get("creatorName").is_none());
+    assert!(serialized.get("colorId").is_none());
     assert!(serialized.get("eventType").is_none());
     assert!(serialized.get("sources").is_none());
     // Every event response carries the guest policy and the viewer's
@@ -448,4 +450,79 @@ fn google_lists_its_system_calendars_and_calendars_added_by_url_as_subscriptions
     ] {
         assert!(!is_google_subscription(&maintained), "{maintained}");
     }
+}
+
+#[test]
+fn occurrence_color_id_replaces_or_clears_series_color_across_copies() {
+    let starts_at = Utc.with_ymd_and_hms(2026, 8, 10, 14, 0, 0).unwrap();
+    let calendar_id = Uuid::now_v7();
+    let mut event = CalendarEvent {
+        id: Uuid::now_v7(),
+        owner_id: "macro|user@example.com".to_string(),
+        ical_uid: "series@example.com".to_string(),
+        calendar_id: Some(calendar_id),
+        sources: vec![CalendarEventSourceContent {
+            calendar_id,
+            title: "Routine".to_string(),
+            description: None,
+            location: None,
+            event_type: EventType::Default,
+            visibility: EventVisibility::Default,
+            transparency: EventTransparency::Opaque,
+            is_read_only: false,
+            reminders: EventReminders::default(),
+            creator_email: None,
+            creator_name: None,
+            color_id: Some("1".to_string()),
+        }],
+        title: "Routine".to_string(),
+        description: None,
+        location: None,
+        status: EventStatus::Confirmed,
+        visibility: EventVisibility::Default,
+        transparency: EventTransparency::Opaque,
+        event_type: EventType::Default,
+        time: EventTime::Timed {
+            starts_at,
+            ends_at: starts_at + chrono::Duration::hours(1),
+            time_zone: None,
+        },
+        recurrence_lines: vec!["RRULE:FREQ=DAILY".to_string()],
+        organizer_email: None,
+        organizer_name: None,
+        creator_email: None,
+        creator_name: None,
+        color_id: Some("1".to_string()),
+        conference_url: None,
+        conference_provider: None,
+        sequence: 0,
+        is_read_only: false,
+        attendees: Vec::new(),
+        reminders: EventReminders::default(),
+        guest_policy: GuestPolicy::default(),
+        is_snapshot: false,
+        viewer_can: ViewerCapabilities::NONE,
+        created_at: starts_at,
+        updated_at: starts_at,
+    };
+
+    let mut inherited = event.clone();
+    inherited.apply_occurrence_content(OccurrenceContent::default());
+    assert_eq!(inherited.color_id.as_deref(), Some("1"));
+    assert_eq!(inherited.sources[0].color_id.as_deref(), Some("1"));
+
+    let mut recolored = event.clone();
+    recolored.apply_occurrence_content(OccurrenceContent {
+        color_id: Some("11"),
+        ..OccurrenceContent::default()
+    });
+    assert_eq!(recolored.color_id.as_deref(), Some("11"));
+    assert_eq!(recolored.sources[0].color_id.as_deref(), Some("11"));
+
+    event.apply_occurrence_content(OccurrenceContent {
+        color_id: Some(""),
+        ..OccurrenceContent::default()
+    });
+    assert_eq!(event.color_id, None);
+    assert_eq!(event.sources[0].color_id, None);
 }

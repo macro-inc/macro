@@ -91,6 +91,7 @@ describe('mapCalendarOccurrence', () => {
         overrideTitle: 'Moved standup',
         overrideDescription: 'Only today',
         overrideLocation: 'Room 2',
+        overrideColorId: '11',
         overrideStatus: 'TENTATIVE',
         overrideAttendees: [attendee('me@example.com', 'ACCEPTED')],
       })
@@ -99,18 +100,48 @@ describe('mapCalendarOccurrence', () => {
       title: 'Moved standup',
       description: 'Only today',
       location: 'Room 2',
+      colorId: '11',
       status: 'tentative',
       attendees: [{ email: 'me@example.com', responseStatus: 'accepted' }],
     });
     expect(
-      item.event.sources?.map(({ title, description, location }) => ({
+      item.event.sources?.map(({ title, description, location, colorId }) => ({
         title,
         description,
         location,
+        colorId,
       }))
     ).toEqual([
-      { title: 'Moved standup', description: 'Only today', location: 'Room 2' },
-      { title: 'Moved standup', description: 'Only today', location: 'Room 2' },
+      {
+        title: 'Moved standup',
+        description: 'Only today',
+        location: 'Room 2',
+        colorId: '11',
+      },
+      {
+        title: 'Moved standup',
+        description: 'Only today',
+        location: 'Room 2',
+        colorId: '11',
+      },
+    ]);
+  });
+
+  it('clears a series colorId on an occurrence whose overrideColorId is empty', () => {
+    const series = graphqlEvent({
+      colorId: '1',
+      sources: graphqlEvent().sources.map((source) => ({
+        ...source,
+        colorId: '1',
+      })),
+    });
+    const cleared = mapCalendarOccurrence(
+      graphqlOccurrence({ event: series, overrideColorId: '' })
+    );
+    expect(cleared.event.colorId).toBeNull();
+    expect(cleared.event.sources?.map((source) => source.colorId)).toEqual([
+      null,
+      null,
     ]);
   });
 

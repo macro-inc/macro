@@ -1,5 +1,5 @@
 use super::*;
-use crate::pg::source_access::verify_calendar_snapshot;
+use crate::pg::source_access::{OUTLOOK_SNAPSHOT_NORMALIZATION_VERSION, verify_calendar_snapshot};
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn calendar_metadata_changes_never_certify_unchanged_ooo(pool: PgPool) {
@@ -20,9 +20,14 @@ async fn calendar_metadata_changes_never_certify_unchanged_ooo(pool: PgPool) {
         is_selected: true,
         default_reminders: Vec::new(),
     };
-    verify_calendar_snapshot(&mut tx, account, calendar_id)
-        .await
-        .unwrap();
+    verify_calendar_snapshot(
+        &mut tx,
+        account,
+        calendar_id,
+        OUTLOOK_SNAPSHOT_NORMALIZATION_VERSION,
+    )
+    .await
+    .unwrap();
     let changed = upsert_calendar_tx(&mut tx, &mut log, link, account, calendar.clone(), None)
         .await
         .unwrap()
@@ -39,9 +44,14 @@ async fn calendar_metadata_changes_never_certify_unchanged_ooo(pool: PgPool) {
         .team_ooo_changed;
     assert!(changed, "OOO reads only primary calendars");
 
-    verify_calendar_snapshot(&mut tx, account, calendar_id)
-        .await
-        .unwrap();
+    verify_calendar_snapshot(
+        &mut tx,
+        account,
+        calendar_id,
+        OUTLOOK_SNAPSHOT_NORMALIZATION_VERSION,
+    )
+    .await
+    .unwrap();
     calendar.access_role = Some("reader".to_string());
     let changed = upsert_calendar_tx(&mut tx, &mut log, link, account, calendar, None)
         .await

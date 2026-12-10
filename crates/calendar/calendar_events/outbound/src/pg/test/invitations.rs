@@ -362,6 +362,7 @@ async fn invitation_moved_instance_uses_original_key_and_instance_revision(pool:
         title: None,
         description: None,
         location: None,
+        color_id: None,
         status: None,
         attendees: None,
     });
@@ -424,6 +425,7 @@ async fn master_invitation_does_not_compare_revisions_with_first_exception(pool:
         title: None,
         description: None,
         location: None,
+        color_id: None,
         status: None,
         attendees: None,
     });

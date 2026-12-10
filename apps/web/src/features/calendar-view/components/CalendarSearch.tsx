@@ -335,26 +335,33 @@ function CalendarSearchControl(props: {
   // and full instance content while the batched preview request resolves.
   const activeEventDetails = createMemo(() => {
     const byId = new Map<string, { color: string; location?: string }>();
+    const colorByOccurrence = new Map<string, string>();
     const byOccurrence = new Map<string, CalendarSearchEventDetails>();
     if (!open() || !visibleOccurrences.occurrencesQuery.isSuccess) {
-      return { byId, byOccurrence };
+      return { byId, colorByOccurrence, byOccurrence };
     }
     for (const event of visibleOccurrences.events()) {
+      const color = event.color ?? event.calendar.color;
+      const key = searchEventKey(event.eventId, event.occurrenceKey);
       byId.set(event.eventId, {
-        color: event.calendar.color,
+        color,
         location: event.location,
       });
-      byOccurrence.set(searchEventKey(event.eventId, event.occurrenceKey), {
+      colorByOccurrence.set(key, color);
+      byOccurrence.set(key, {
         conferenceUrl: event.conferenceUrl,
         accountEmail: event.calendar.emailAddress,
         description: event.description,
         location: event.location,
       });
     }
-    return { byId, byOccurrence };
+    return { byId, colorByOccurrence, byOccurrence };
   });
-  const colorForEvent = (eventId: string) =>
-    activeEventDetails().byId.get(eventId)?.color ??
+  const colorForEvent = (event: CalendarSearchResult) =>
+    activeEventDetails().colorByOccurrence.get(
+      searchEventKey(event.id, event.occurrenceKey)
+    ) ??
+    activeEventDetails().byId.get(event.id)?.color ??
     DEFAULT_CALENDAR_SOURCE.color;
   const detailsForEvent = (event: CalendarSearchResult) => {
     const key = searchEventKey(event.id, event.occurrenceKey);
@@ -676,7 +683,7 @@ function CalendarSearchControl(props: {
                                   aria-hidden="true"
                                   class="size-2.5 shrink-0 rounded-sm"
                                   style={{
-                                    'background-color': colorForEvent(event.id),
+                                    'background-color': colorForEvent(event),
                                   }}
                                 />
                                 <span class="min-w-0 truncate text-sm text-ink">
@@ -742,7 +749,7 @@ function CalendarSearchControl(props: {
         {(event) => (
           <CalendarEventPreviewContent
             event={event()}
-            color={colorForEvent(event().id)}
+            color={colorForEvent(event())}
             location={locationForEvent(event())}
             timeFormat={calendarView.displaySettings.timeFormat}
             onBack={closePreview}

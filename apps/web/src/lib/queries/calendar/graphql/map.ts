@@ -91,6 +91,7 @@ export function mapCalendarEvent(
       reminders: mapReminders(source.reminders),
       creatorEmail: source.creatorEmail,
       creatorName: source.creatorName,
+      colorId: source.colorId,
     })),
     title: event.title,
     description: event.description,
@@ -105,6 +106,7 @@ export function mapCalendarEvent(
     organizerName: event.organizerName,
     creatorEmail: event.creatorEmail,
     creatorName: event.creatorName,
+    colorId: event.colorId,
     conferenceUrl: event.conferenceUrl,
     conferenceProvider:
       event.conferenceProvider === null
@@ -174,10 +176,18 @@ export function mapCalendarOccurrence(
   occurrence: CalendarOccurrenceItemFieldsFragment
 ): CalendarOccurrenceItem {
   const event = mapCalendarEvent(occurrence.event);
-  const { overrideTitle, overrideDescription, overrideLocation } = occurrence;
+  const {
+    overrideTitle,
+    overrideDescription,
+    overrideLocation,
+    overrideColorId,
+  } = occurrence;
+  const nextColorId =
+    overrideColorId !== null ? overrideColorId || null : undefined;
   if (overrideTitle !== null) event.title = overrideTitle;
   if (overrideDescription !== null) event.description = overrideDescription;
   if (overrideLocation !== null) event.location = overrideLocation;
+  if (nextColorId !== undefined) event.colorId = nextColorId;
   event.sources = event.sources?.map((source) => ({
     ...source,
     ...(overrideTitle !== null ? { title: overrideTitle } : {}),
@@ -185,6 +195,7 @@ export function mapCalendarOccurrence(
       ? { description: overrideDescription }
       : {}),
     ...(overrideLocation !== null ? { location: overrideLocation } : {}),
+    ...(nextColorId !== undefined ? { colorId: nextColorId } : {}),
   }));
   if (occurrence.overrideStatus !== null) {
     event.status = restEnum<EventStatus>(occurrence.overrideStatus);

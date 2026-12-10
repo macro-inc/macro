@@ -314,6 +314,168 @@ fn visible_company_preview_batch_cost_stays_constant_as_cache_grows() {
 }
 
 #[test]
+fn calendar_occurrence_selection_batch_cost_stays_constant_as_cache_grows() {
+    use cache_core::{engine::Engine, record_selection::RecordSelection, value::CacheValue};
+
+    block_on(async {
+        let selection = RecordSelection::parse(
+            cache_core::meta::bundled_schema_ref(),
+            "fragment CalendarOccurrenceCostFields on GraphqlCalendarOccurrence { \
+                __typename id eventId linkId occurrenceKey recurrenceId isCancelled \
+                overrideTitle overrideDescription overrideLocation overrideColorId overrideStatus \
+                event { __typename id ownerId linkId icalUid calendarId title colorId \
+                    sources { calendarId title colorId } } \
+            }",
+            "CalendarOccurrenceCostFields",
+        )
+        .unwrap();
+        let mut previous_steps = None;
+        for population in [200_usize, 400_usize] {
+            let mut storage = TursoStorage::open_in_memory("calendar-occurrence-cost").unwrap();
+            let mut entries = Vec::with_capacity(population * 2);
+            for n in 0..population {
+                let event_id = format!("event-{n:04}");
+                let occ_id = format!("{event_id}:2026-10-05T09:00:00Z");
+                let event_key = key(&format!("GraphqlCalendarEvent:{event_id}"));
+                let mut source = std::collections::BTreeMap::new();
+                source.insert("calendarId".into(), CacheValue::String("primary".into()));
+                source.insert("title".into(), CacheValue::String("Focus".into()));
+                source.insert("colorId".into(), CacheValue::String("6".into()));
+                entries.push((
+                    event_key.clone(),
+                    Record {
+                        fields: [
+                            (
+                                "__typename".into(),
+                                CacheValue::String("GraphqlCalendarEvent".into()),
+                            ),
+                            ("id".into(), CacheValue::String(event_id.clone())),
+                            ("ownerId".into(), CacheValue::String("user-1".into())),
+                            ("linkId".into(), CacheValue::String("link-1".into())),
+                            ("icalUid".into(), CacheValue::String(event_id.clone())),
+                            ("calendarId".into(), CacheValue::String("primary".into())),
+                            ("title".into(), CacheValue::String("Focus".into())),
+                            ("colorId".into(), CacheValue::String("6".into())),
+                            (
+                                "sources".into(),
+                                CacheValue::List(vec![CacheValue::Object(source)]),
+                            ),
+                        ]
+                        .into(),
+                    },
+                ));
+                entries.push((
+                    key(&format!("GraphqlCalendarOccurrence:{occ_id}")),
+                    Record {
+                        fields: [
+                            (
+                                "__typename".into(),
+                                CacheValue::String("GraphqlCalendarOccurrence".into()),
+                            ),
+                            ("id".into(), CacheValue::String(occ_id)),
+                            ("eventId".into(), CacheValue::String(event_id)),
+                            ("linkId".into(), CacheValue::String("link-1".into())),
+                            (
+                                "occurrenceKey".into(),
+                                CacheValue::String("2026-10-05T09:00:00Z".into()),
+                            ),
+                            ("recurrenceId".into(), CacheValue::Null),
+                            ("isCancelled".into(), CacheValue::Bool(false)),
+                            ("overrideTitle".into(), CacheValue::Null),
+                            ("overrideDescription".into(), CacheValue::Null),
+                            ("overrideLocation".into(), CacheValue::Null),
+                            ("overrideColorId".into(), CacheValue::String("8".into())),
+                            ("overrideStatus".into(), CacheValue::Null),
+                            ("event".into(), CacheValue::Ref(event_key)),
+                        ]
+                        .into(),
+                    },
+                ));
+            }
+            storage.put_batch(entries).await.unwrap();
+
+            let week_occ_ids = (0..20)
+                .map(|n| format!("event-{n:04}:2026-10-05T09:00:00Z"))
+                .collect::<Vec<_>>();
+            let week_event_ids = (0..20).map(|n| format!("event-{n:04}")).collect::<Vec<_>>();
+            let connection = storage.connection();
+            let mut total_steps = 0;
+            for (typename, ids) in [
+                ("GraphqlCalendarOccurrence", &week_occ_ids),
+                ("GraphqlCalendarEvent", &week_event_ids),
+            ] {
+                let slots = padded(ids.len());
+                let query = sql(slots);
+                let plan = driver::query(
+                    &connection,
+                    &format!("EXPLAIN QUERY PLAN {}", query.as_str()),
+                    (0..slots)
+                        .flat_map(|i| {
+                            [
+                                text(typename),
+                                text(ids.get(i).map_or("absent", String::as_str)),
+                            ]
+                        })
+                        .collect(),
+                )
+                .unwrap();
+                assert!(
+                    plan.iter().any(|row| {
+                        let detail = required_text(row, 3).unwrap();
+                        detail.contains("SEARCH r ")
+                            && detail.contains("sqlite_autoindex_records_1")
+                    }),
+                    "{plan:?}"
+                );
+                let mut statement = driver::prepare(&connection, &query).unwrap();
+                let rows = driver::query_prepared(
+                    &mut statement,
+                    (0..slots)
+                        .flat_map(|i| {
+                            [
+                                text(typename),
+                                text(ids.get(i).map_or("absent", String::as_str)),
+                            ]
+                        })
+                        .collect(),
+                )
+                .unwrap();
+                assert_eq!(
+                    rows.iter()
+                        .filter(|row| matches!(&row[1], Value::Blob(_)))
+                        .count(),
+                    20
+                );
+                total_steps += statement.metrics().vm_steps;
+            }
+            assert!(total_steps < 6_400, "{total_steps} VM steps");
+            if let Some(previous) = previous_steps {
+                assert_eq!(total_steps, previous);
+            }
+            previous_steps = Some(total_steps);
+
+            let mut engine = Engine::new(storage);
+            let keys = week_occ_ids
+                .iter()
+                .map(|id| key(&format!("GraphqlCalendarOccurrence:{id}")))
+                .collect::<Vec<_>>();
+            let started = std::time::Instant::now();
+            let selected = engine
+                .read_records_by_keys(&selection, &keys)
+                .await
+                .unwrap();
+            let elapsed = started.elapsed();
+            assert_eq!(selected.value.len(), 20);
+            assert_eq!(selected.value[0].record["overrideColorId"], "8");
+            assert_eq!(selected.value[0].record["event"]["colorId"], "6");
+            println!(
+                "calendar occurrences: population={population} returned=20 two_batch_vm_steps={total_steps} elapsed={elapsed:?}"
+            );
+        }
+    });
+}
+
+#[test]
 fn corrupt_batch_payload_latches_storage_health() {
     block_on(async {
         let storage = TursoStorage::open_in_memory("record-batch-corruption").unwrap();

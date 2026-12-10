@@ -278,6 +278,7 @@ impl OutlookCalendarRepository for PgCalendarRepository {
                         &mut tx,
                         lease.account_id,
                         target.calendar_id,
+                        source_access::OUTLOOK_SNAPSHOT_NORMALIZATION_VERSION,
                     )
                     .await?;
                     let stale_role = holds_stale_role(&mut tx, target.calendar_id).await?;
@@ -303,6 +304,7 @@ impl OutlookCalendarRepository for PgCalendarRepository {
                             &mut tx,
                             lease.account_id,
                             target.calendar_id,
+                            source_access::OUTLOOK_SNAPSHOT_NORMALIZATION_VERSION,
                         )
                         .await?;
                     }

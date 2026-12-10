@@ -387,6 +387,8 @@ pub struct GraphqlCalendarEventSource {
     creator_email: Option<String>,
     /// Provider-reported creator display name.
     creator_name: Option<String>,
+    /// Provider event color identifier on this copy (`"1"`–`"11"` on Google).
+    color_id: Option<String>,
 }
 
 impl From<CalendarEventSourceContent> for GraphqlCalendarEventSource {
@@ -403,6 +405,7 @@ impl From<CalendarEventSourceContent> for GraphqlCalendarEventSource {
             reminders: source.reminders.into(),
             creator_email: source.creator_email,
             creator_name: source.creator_name,
+            color_id: source.color_id,
         }
     }
 }
@@ -448,6 +451,8 @@ pub struct GraphqlCalendarEvent {
     creator_email: Option<String>,
     /// Provider-reported creator display name.
     creator_name: Option<String>,
+    /// Provider event color identifier of the canonical copy (`"1"`–`"11"` on Google).
+    color_id: Option<String>,
     /// Direct join URL when known.
     conference_url: Option<String>,
     /// Which conferencing system backs `conferenceUrl`.
@@ -496,6 +501,7 @@ impl GraphqlCalendarEvent {
             organizer_name: event.organizer_name,
             creator_email: event.creator_email,
             creator_name: event.creator_name,
+            color_id: event.color_id,
             conference_url: event.conference_url,
             conference_provider: event.conference_provider.map(Into::into),
             sequence: i32::try_from(event.sequence).unwrap_or(i32::MAX),
@@ -539,6 +545,9 @@ pub struct GraphqlCalendarOccurrence {
     override_description: Option<String>,
     /// Location replacing the series location on this instance alone.
     override_location: Option<String>,
+    /// Provider event color identifier replacing the series color on this
+    /// instance alone (`""` clears a series color back to the calendar's color).
+    override_color_id: Option<String>,
     /// Status replacing the series status on this instance alone.
     override_status: Option<GraphqlCalendarEventStatus>,
     /// Attendee list replacing the series list on this instance alone, where
@@ -572,6 +581,7 @@ impl GraphqlCalendarOccurrence {
             override_title: exception.title,
             override_description: exception.description,
             override_location: exception.location,
+            override_color_id: exception.color_id,
             override_status: exception.status.map(Into::into),
             override_attendees: exception
                 .attendees

@@ -187,7 +187,7 @@ export function MonthGrid(props: {
                         }
                         style={{
                           ...place(),
-                          ...calendarEventColorStyle(item.calendar),
+                          ...calendarEventColorStyle(item.calendar, item.color),
                         }}
                       >
                         <Show

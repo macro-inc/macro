@@ -46,7 +46,7 @@ export function AgendaEventRow(props: AgendaEventRowProps) {
         class="calendar-agenda-event min-w-0 flex-1 overflow-hidden"
         data-response-status={response()}
         data-selected={props.selected || undefined}
-        style={calendarEventColorStyle(props.event.calendar)}
+        style={calendarEventColorStyle(props.event.calendar, props.event.color)}
       >
         <Button
           variant="ghost"

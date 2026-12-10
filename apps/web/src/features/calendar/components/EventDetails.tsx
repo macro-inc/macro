@@ -546,10 +546,15 @@ export function EventDetails(props: {
       >
         <span class="flex size-4 gap-px overflow-hidden rounded-sm sm:size-3">
           <For each={props.event.visibleCalendars}>
-            {(calendar) => (
+            {(calendar, index) => (
               <span
                 class="min-w-0 flex-1"
-                style={{ 'background-color': calendar.color }}
+                style={{
+                  'background-color':
+                    index() === 0 && props.event.color
+                      ? props.event.color
+                      : calendar.color,
+                }}
               />
             )}
           </For>

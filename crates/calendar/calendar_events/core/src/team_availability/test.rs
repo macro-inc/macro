@@ -81,6 +81,7 @@ fn source(user_id: &str, uid: &str, time: EventTime) -> TeamSourceOccurrence {
         organizer_name: None,
         creator_email: None,
         creator_name: None,
+        color_id: None,
         conference_url: None,
         conference_provider: None,
         sequence: 0,
@@ -391,6 +392,7 @@ fn occurrence_response_overrides_master_response() {
         title: None,
         description: None,
         location: None,
+        color_id: None,
         status: None,
         attendees: Some(vec![attendee(
             "a@example.com",
@@ -422,6 +424,7 @@ fn instance_transparency_controls_busy_time_and_private_series_stays_private() {
         title: None,
         description: None,
         location: None,
+        color_id: None,
         status: None,
         visibility: Some(EventVisibility::Public),
         transparency: Some(EventTransparency::Transparent),

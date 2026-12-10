@@ -1,6 +1,7 @@
 import { useVisibleCalendarsQuery } from '@queries/calendar/calendars';
 import { queryReadyGate } from '@queries/gate';
 import { createMemo } from 'solid-js';
+import { providerCalendarColor } from '../core/calendar-color';
 import type { CalendarSource } from '../types';
 import { DEFAULT_CALENDAR_SOURCE } from '../types';
 import { useCalendarPreferences } from '../utils/preferences';
@@ -28,12 +29,16 @@ export function useCalendarSources() {
         preferences.accountColors[
           calendar.emailLinkId ?? calendar.emailAddress ?? calendar.id
         ];
+      const providerColor = providerCalendarColor(
+        calendar.provider,
+        calendar.color
+      );
       return {
         id: calendar.id,
         provider: calendar.provider,
         capabilities: calendar.capabilities,
         name: calendar.name,
-        color: pickedColor ?? calendar.color ?? DEFAULT_CALENDAR_SOURCE.color,
+        color: pickedColor ?? providerColor ?? DEFAULT_CALENDAR_SOURCE.color,
         hasCustomColor: ownColor !== undefined && ownColor !== null,
         hasPickedColor: pickedColor !== undefined && pickedColor !== null,
         emailAddress: calendar.emailAddress,

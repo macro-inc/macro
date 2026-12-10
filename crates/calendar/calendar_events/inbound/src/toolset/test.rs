@@ -112,6 +112,7 @@ fn sample_event(recurrence_lines: Vec<String>) -> calendar_events_core::models::
         organizer_name: None,
         creator_email: None,
         creator_name: None,
+        color_id: None,
         conference_url: Some("https://meet.google.com/abc".to_string()),
         conference_provider: Some(calendar_events_core::models::ConferenceProvider::GoogleMeet),
         sequence: 0,
@@ -1766,6 +1767,7 @@ fn source_copy(
         reminders: EventReminders::default(),
         creator_email: None,
         creator_name: None,
+        color_id: None,
     }
 }
 

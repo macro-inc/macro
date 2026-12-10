@@ -753,6 +753,7 @@ async fn replaying_the_log_reproduces_what_the_viewer_reads(pool: PgPool) {
         title: Some("Moved".to_string()),
         description: None,
         location: None,
+        color_id: None,
         status: None,
         attendees: Some(vec![CalendarAttendee {
             response_status: AttendeeResponseStatus::Declined,

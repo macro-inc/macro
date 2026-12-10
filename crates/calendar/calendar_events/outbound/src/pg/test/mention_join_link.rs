@@ -153,6 +153,7 @@ async fn a_channel_share_previews_an_occurrence_without_its_macro_call(pool: PgP
         title: None,
         description: Some(description.clone()),
         location: Some(location.clone()),
+        color_id: None,
         status: None,
         attendees: None,
     }];

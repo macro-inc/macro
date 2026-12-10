@@ -1180,6 +1180,7 @@ function localCreateRecords(
             reminders,
             creatorEmail: calendar?.emailAddress ?? null,
             creatorName: null,
+            colorId: null,
           },
         ]
       : [],
@@ -1196,6 +1197,7 @@ function localCreateRecords(
     organizerName: null,
     creatorEmail: calendar?.emailAddress ?? null,
     creatorName: null,
+    colorId: null,
     conferenceUrl: null,
     conferenceProvider: null,
     sequence: 0,
@@ -1242,6 +1244,7 @@ function localCreateRecords(
     overrideTitle: null,
     overrideDescription: null,
     overrideLocation: null,
+    overrideColorId: null,
     overrideStatus: null,
     overrideAttendees: null,
     event,
