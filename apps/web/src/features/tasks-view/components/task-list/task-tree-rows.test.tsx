@@ -198,7 +198,10 @@ async function mountTaskList(
   tasks: TaskEntityWithProperties[],
   layout: TasksViewState['layout'],
   /** What a page that embeds the list, such as a project, passes the view. */
-  host: Pick<TasksViewProviderProps, 'scopeKey' | 'onCreateTask'> = {},
+  host: Pick<
+    TasksViewProviderProps,
+    'scopeKey' | 'onCreateTask' | 'hideTaskProject' | 'hideTaskAssignees'
+  > = {},
   collapsedGroupTasks: TaskEntityWithProperties[] = []
 ) {
   const { router, dispose } = createRoot((dispose) => ({
@@ -387,6 +390,16 @@ async function mountTaskList(
       await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
     },
     popovers: () => popovers,
+    /** The column each cell names, in the header and in a task's row. */
+    columns: (taskId: string) => ({
+      header: view.getAllByRole('columnheader').map(columnOf),
+      row: Array.from(
+        rows()
+          .find((row) => row.id === rowOf(taskId))!
+          .querySelectorAll('[data-column]'),
+        columnOf
+      ),
+    }),
     /**
      * Drags a task's row onto another task's row with the mouse and lets go
      * there, as the app's drag sensor sees it.
@@ -415,6 +428,8 @@ async function mountTaskList(
     },
   };
 }
+
+const columnOf = (cell: Element) => cell.getAttribute('data-column');
 
 const FAMILY = [
   task('parent'),
@@ -694,4 +709,29 @@ it('takes no dropped task in the list layout, and takes one after a switch to th
 
   await waitFor(() => expect(parentTaskSaves).not.toEqual([]));
   expect(parentTaskSaves).toEqual([{ taskId: 'other', parentId: 'parent' }]);
+});
+
+it('draws the same columns in the header and in a row: the checkbox, the title, then the built-in columns', async () => {
+  const list = await mountTaskList([task('only')], 'list');
+
+  const columns = [
+    'indicator',
+    'content',
+    'dueDate',
+    'initiative',
+    'assignees',
+    'timestamp',
+    'createdBy',
+  ];
+  expect(list.columns('only')).toEqual({ header: columns, row: columns });
+});
+
+it('leaves out the Project and Assignees columns a host hides, in the header and the rows', async () => {
+  const list = await mountTaskList([task('only')], 'list', {
+    hideTaskProject: true,
+    hideTaskAssignees: true,
+  });
+
+  const columns = ['indicator', 'content', 'dueDate', 'timestamp', 'createdBy'];
+  expect(list.columns('only')).toEqual({ header: columns, row: columns });
 });

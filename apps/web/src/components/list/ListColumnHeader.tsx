@@ -6,6 +6,8 @@ import { type JSX, Match, Show, Switch } from 'solid-js';
 export type ListColumnHeaderProps = {
   label: string;
   area: string;
+  /** The column's id, for a list that names its cells in `data-column`. */
+  column?: string;
   align?: 'start' | 'end';
   class?: string;
   narrowIcon?: JSX.Element;
@@ -55,6 +57,7 @@ export function ListColumnHeader(props: ListColumnHeaderProps) {
     <div
       role="columnheader"
       aria-label={props.label}
+      data-column={props.column}
       class={cn(
         'ms-2 flex min-w-0 items-center',
         alignment(),

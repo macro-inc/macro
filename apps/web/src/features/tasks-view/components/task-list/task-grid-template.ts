@@ -1,6 +1,7 @@
 import { SYSTEM_PROPERTY_IDS } from '@property/constants';
 import { DataType } from '@service-storage/generated/schemas/dataType';
 import { EntityType } from '@service-storage/generated/schemas/entityType';
+import type { TaskBuiltinColumnId } from '../../core/task-columns';
 
 export type TaskGridColumnId =
   | 'indicator'
@@ -34,6 +35,15 @@ export const TASK_DUE_DATE_COLUMN = {
   specificEntityType: null,
   width: COLUMN_WIDTHS.dueDate,
 } as const;
+export const TASK_ASSIGNEES_COLUMN = {
+  id: 'assignees',
+  label: 'Assignees',
+  defId: SYSTEM_PROPERTY_IDS.ASSIGNEES,
+  dataType: DataType.ENTITY,
+  isMultiSelect: true,
+  specificEntityType: EntityType.USER,
+  width: COLUMN_WIDTHS.assignees,
+} as const;
 export const TASK_GRID_COLUMNS = [
   {
     id: 'status',
@@ -56,15 +66,7 @@ export const TASK_GRID_COLUMNS = [
     width: COLUMN_WIDTHS.priority,
   },
   TASK_DUE_DATE_COLUMN,
-  {
-    id: 'assignees',
-    label: 'Assignees',
-    defId: SYSTEM_PROPERTY_IDS.ASSIGNEES,
-    dataType: DataType.ENTITY,
-    isMultiSelect: true,
-    specificEntityType: EntityType.USER,
-    width: COLUMN_WIDTHS.assignees,
-  },
+  TASK_ASSIGNEES_COLUMN,
 ] as const;
 
 /** The task's project, shown only while Projects is enabled. */
@@ -95,17 +97,6 @@ export const DEFAULT_TASK_GRID_COLUMNS = [
   'timestamp',
 ] as const satisfies readonly TaskGridColumnId[];
 
-/** Task rows edit Status and Priority beside the title and show the creator last. */
-export const TASK_LIST_COLUMNS = [
-  'indicator',
-  'content',
-  'dueDate',
-  'initiative',
-  'assignees',
-  'timestamp',
-  'createdBy',
-] as const satisfies readonly TaskGridColumnId[];
-
 export function taskGridTemplate(
   columns: readonly TaskGridColumnId[] = DEFAULT_TASK_GRID_COLUMNS
 ) {
@@ -113,4 +104,19 @@ export function taskGridTemplate(
     'grid-template-columns': columns.map((id) => COLUMN_WIDTHS[id]).join(' '),
     'grid-template-areas': `"${columns.join(' ')}"`,
   };
+}
+
+/**
+ * A task list's grid: the checkbox unless the row hides it, the title, then
+ * the list's columns. Status and Priority are edited beside the title.
+ */
+export function taskListGridTemplate(
+  columns: readonly { id: TaskBuiltinColumnId }[],
+  checkbox = true
+) {
+  return taskGridTemplate([
+    ...(checkbox ? (['indicator'] as const) : []),
+    'content',
+    ...columns.map((column) => column.id),
+  ]);
 }

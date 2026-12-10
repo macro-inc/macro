@@ -54,6 +54,10 @@ import {
 } from 'solid-js';
 import type { VirtualizerHandle } from 'virtua/solid';
 import {
+  TASK_BUILTIN_COLUMNS,
+  type TaskColumnHostHides,
+} from '../../core/task-columns';
+import {
   createTasksListEntryStorage,
   DEFAULT_TASKS_LIST_STATE,
   type TasksListStateSnapshot,
@@ -67,7 +71,6 @@ import { TaskGroupHeader } from './TaskGroupHeader';
 import { TaskListContinuationRow } from './TaskListContinuationRow';
 import { TaskListEntity } from './TaskListEntity';
 import { TaskListHeader } from './TaskListHeader';
-import { TASK_LIST_COLUMNS } from './task-grid-template';
 import './task-list.css';
 import { ProjectAssignmentDialog } from '@app/features/projects/projects';
 import { treeRowRails } from '@app/util/tree';
@@ -261,13 +264,21 @@ export function TaskList(props: TaskListProps) {
   );
 
   const visibleRows = source.items;
-  const columns = () =>
-    TASK_LIST_COLUMNS.filter(
-      (column) =>
-        (column !== 'initiative' || showTaskProject()) &&
-        (column !== 'assignees' || showTaskAssignees())
+  // The built-in columns less the ones the host hides: one list for the
+  // header and every row.
+  const columns = createMemo(() => {
+    // Every hide, so a new one in the registry fails type-check here.
+    const hides: Required<TaskColumnHostHides> = {
+      hideTaskProject: !showTaskProject(),
+      hideTaskAssignees: !showTaskAssignees(),
+    };
+    return TASK_BUILTIN_COLUMNS.filter(
+      (column) => !('hiddenBy' in column && hides[column.hiddenBy])
     );
-  const columnCount = () => columns().length;
+  });
+  // The checkbox and the title come before the columns.
+  const columnCount = () => columns().length + 2;
+  const headerWidthChange = { timestamp: setTimestampHeaderWidth };
   const [assigningProjectTasks, setAssigningProjectTasks] =
     createSignal<string[]>();
   const tasksById = createMemo(() => {
@@ -563,7 +574,7 @@ export function TaskList(props: TaskListProps) {
             <Show when={!isMobile() && !isTouchDevice()}>
               <TaskListHeader
                 columns={columns()}
-                onTimestampWidthChange={setTimestampHeaderWidth}
+                onColumnWidthChange={headerWidthChange}
               />
             </Show>
             <SwipableRowProvider
@@ -668,7 +679,7 @@ export function TaskList(props: TaskListProps) {
                         <Show when={isTouchDevice() && !isMobile()}>
                           <TaskListHeader
                             columns={columns()}
-                            onTimestampWidthChange={setTimestampHeaderWidth}
+                            onColumnWidthChange={headerWidthChange}
                           />
                         </Show>
                         {props.listStart}
@@ -748,8 +759,8 @@ export function TaskList(props: TaskListProps) {
                                     !isTaskExpanded(entityRow().entity.id)
                                   );
                                 }}
+                                columns={columns()}
                                 showProject={showTaskProject()}
-                                showAssignees={showTaskAssignees()}
                                 calendar={calendar}
                                 rowId={entityRow().id}
                                 entity={entityRow().entity}

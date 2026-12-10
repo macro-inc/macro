@@ -10,7 +10,6 @@ import {
   Entity,
   isProjectContainedEntity,
   MultiSelectCheckbox,
-  OwnerLabel,
   ProjectBreadCrumb,
   type TaskEntityWithProperties,
   UnreadIndicator,
@@ -18,31 +17,21 @@ import {
 import { SharedBadgeSmall } from '@entity/components/Badges';
 import { NarrowLayout } from '@entity/composed/list-entity/narrow-layout';
 import type { LayoutProps } from '@entity/composed/list-entity/shared';
-import {
-  buildStartDateDefaultProperty,
-  soupPropertyToProperty,
-} from '@entity/extractors-property';
+import { soupPropertyToProperty } from '@entity/extractors-property';
 import { EntityReferenceProperties } from '@entity/extractors-property/entity-reference-properties';
 import { TaskPropertyControl } from '@entity/extractors-property/task-property-control';
-import { getTaskDueDate, isTaskClosed } from '@entity/utils/task-properties';
 import CaretRightIcon from '@icon/system/regular/caret-right.svg';
-import { ListPropertyValue } from '@property/component/ListPropertyValue';
 import { Modals } from '@property/component/modal';
 import {
   PropertiesProvider,
   type PropertySaveHandler,
 } from '@property/context/PropertiesContext';
 import type { TaskDependencyLoad } from '@property/context/task-dependency-load';
-import { startDueEditorFor } from '@property/editors/popover/start-due-editor-for';
 import { useStartDateEnabled } from '@property/hooks/useStartDateEnabled';
-import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
 import { EntityRowTags } from '@property/tags';
 import type { Property, PropertyApiValues } from '@property/types';
-import { isDateProperty } from '@property/utils';
-import { formatStartDueCompact, startDueOf } from '@property/utils/start-due';
 import { useBulkSaveEntityPropertiesMutation } from '@queries/properties/entity';
 import { EntityType } from '@service-properties/generated/schemas/entityType';
-import type { SoupProperty } from '@service-storage/generated/schemas/soupProperty';
 import { Button, type TreeRailGeometry, TreeRails } from '@ui';
 import { cn } from '@ui/utils/classname';
 import {
@@ -54,43 +43,14 @@ import {
   Suspense,
   Switch,
 } from 'solid-js';
+import type { DateBucketBoundaries } from '../../core/task-due-date';
 import {
-  type DateBucketBoundaries,
-  taskDueDateUrgency,
-} from '../../core/task-due-date';
-import {
-  TASK_DUE_DATE_COLUMN,
-  TASK_GRID_COLUMNS,
-  TASK_LIST_COLUMNS,
-  TASK_PROJECT_COLUMN,
-  type TaskGridColumn,
-  taskGridTemplate,
-} from './task-grid-template';
-
-const EPOCH = new Date(0).toISOString();
-
-/**
- * Build a placeholder Property for a column when the entity doesn't yet have
- * the property attached. Lets the editor open and create the property on save.
- */
-function buildStubProperty(col: TaskGridColumn): Property {
-  const stubSoup: SoupProperty = {
-    id: `pending:${col.defId}`,
-    definition: {
-      id: col.defId,
-      display_name: col.label,
-      data_type: col.dataType,
-      is_metadata: false,
-      is_multi_select: col.isMultiSelect,
-      is_system: true,
-      owner: { scope: 'system' },
-      specific_entity_type: col.specificEntityType,
-      created_at: EPOCH,
-      updated_at: EPOCH,
-    },
-  };
-  return soupPropertyToProperty(stubSoup);
-}
+  TASK_COLUMN_RENDERERS,
+  type TaskCellRow,
+  TaskDueDateValue,
+  type TaskListColumn,
+} from './task-column-cells';
+import { taskListGridTemplate } from './task-grid-template';
 
 type TaskGridLayoutProps = Omit<LayoutProps, 'entity'> & {
   entity: TaskEntityWithProperties;
@@ -101,7 +61,8 @@ type TaskGridLayoutProps = Omit<LayoutProps, 'entity'> & {
   calendar: Accessor<DateBucketBoundaries>;
   referencePropertyIds?: readonly string[];
   dependencyLoad?: TaskDependencyLoad;
-  showAssignees?: boolean;
+  /** The list's columns after the title, in order. */
+  columns: readonly TaskListColumn[];
   /** The row's depth in the tree layout, 0 at the top; none in other layouts. */
   treeDepth?: number;
   /** Whether the row's subtasks show; none for a row without subtasks. */
@@ -232,25 +193,6 @@ export function TaskGridLayout(props: TaskGridLayoutProps) {
 
   const properties = createMemo(() => Array.from(propertyMap().values()));
   const collapseController = createPriorityCollapseController();
-  const columns = () =>
-    TASK_LIST_COLUMNS.filter(
-      (column) =>
-        (column !== 'indicator' || !props.hideCheckbox) &&
-        (column !== 'initiative' || props.showProject === true) &&
-        (column !== 'assignees' || props.showAssignees !== false)
-    );
-  const propertyColumns = () =>
-    columns().flatMap((id) =>
-      [TASK_PROJECT_COLUMN, ...TASK_GRID_COLUMNS].filter(
-        (column) => column.id === id
-      )
-    );
-
-  const propertyFilter = (id: TaskGridColumn['id']) => {
-    if (id === 'assignees') return props.onFilterByAssignee;
-    if (id === 'initiative') return props.onFilterByProject;
-  };
-
   const saveMutation = useBulkSaveEntityPropertiesMutation();
 
   const saveOne = (property: Property, apiValues: PropertyApiValues) =>
@@ -271,44 +213,30 @@ export function TaskGridLayout(props: TaskGridLayoutProps) {
       saveOne(property, { valueType: 'DATE', value: date }),
   };
 
-  // With start dates the due date cell reads as the range and opens the Due
-  // date's own picker.
   const startDateEnabled = useStartDateEnabled();
-  const startProperty = () => {
-    const property =
-      propertyMap().get(SYSTEM_PROPERTY_IDS.START_DATE) ??
-      buildStartDateDefaultProperty();
-    return isDateProperty(property) ? property : undefined;
-  };
-  const dueDatesText = () => {
-    if (!startDateEnabled()) return undefined;
-    return formatStartDueCompact(
-      startDueOf(startProperty(), propertyMap().get(TASK_DUE_DATE_COLUMN.defId))
-    );
-  };
-  const dueDatesEditor = startDueEditorFor({
-    field: 'due',
-    enabled: startDateEnabled,
-    other: startProperty,
-    saveOther: (property, value) => saveOne(property, value),
-  });
-
-  const dueDateClass = () => {
-    const due = propertyMap().get(TASK_DUE_DATE_COLUMN.defId);
-    const urgency = taskDueDateUrgency(
-      getTaskDueDate(props.entity),
-      isTaskClosed(props.entity),
-      props.calendar(),
-      startDateEnabled() && due && isDateProperty(due) && due.hasTime
-        ? { now: Date.now() }
-        : undefined
-    );
-    return cn({
-      'text-failure': urgency === 'danger',
-      'text-warning light-mode:text-[color-mix(in_srgb,var(--color-warning)_60%,var(--color-ink))]':
-        urgency === 'warning',
-      'text-ink-muted': !urgency,
-    });
+  // Getters, so a cell reads the row's current values.
+  const row: TaskCellRow = {
+    get entity() {
+      return props.entity;
+    },
+    get properties() {
+      return propertyMap();
+    },
+    get calendar() {
+      return props.calendar();
+    },
+    get startDateEnabled() {
+      return startDateEnabled();
+    },
+    get hasNotifications() {
+      return props.hasNotifications;
+    },
+    get onFilterByAssignee() {
+      return props.onFilterByAssignee;
+    },
+    get onFilterByProject() {
+      return props.onFilterByProject;
+    },
   };
 
   return (
@@ -327,16 +255,7 @@ export function TaskGridLayout(props: TaskGridLayoutProps) {
           <NarrowLayout {...props}>
             <TaskTimerCount taskId={props.entity.id} compact />
             <div class="w-8 min-w-0">
-              <ListPropertyValue
-                entityId={props.entity.id}
-                property={
-                  propertyMap().get(TASK_DUE_DATE_COLUMN.defId) ??
-                  buildStubProperty(TASK_DUE_DATE_COLUMN)
-                }
-                class={dueDateClass()}
-                valueText={dueDatesText()}
-                editor={dueDatesEditor}
-              />
+              <TaskDueDateValue row={row} />
             </div>
           </NarrowLayout>
         </Match>
@@ -347,11 +266,12 @@ export function TaskGridLayout(props: TaskGridLayoutProps) {
               startDateEnabled() && 'task-grid-dates',
               'gap-2 grid grid-rows-[1fr]'
             )}
-            style={taskGridTemplate(columns())}
+            style={taskListGridTemplate(props.columns, !props.hideCheckbox)}
           >
             <Show when={!props.hideCheckbox}>
               <Entity.Slot
                 placement="indicator"
+                data-column="indicator"
                 class="relative size-full group"
               >
                 <div class="absolute inset-0 grid place-items-center group-hover:opacity-0">
@@ -375,6 +295,7 @@ export function TaskGridLayout(props: TaskGridLayoutProps) {
 
             <Entity.Slot
               placement="content"
+              data-column="content"
               ref={collapseController.setRow}
               class={cn(
                 'ph-no-capture min-w-0 font-medium',
@@ -467,48 +388,12 @@ export function TaskGridLayout(props: TaskGridLayoutProps) {
               </PriorityCollapseOverflowSensor>
             </Entity.Slot>
 
-            <For each={propertyColumns()}>
-              {(col) => (
-                <Entity.Slot
-                  placement={col.id}
-                  class="ms-2 flex items-center min-w-0 text-xs ph-no-capture @container/slot @max-[840px]/u-list:justify-center"
-                >
-                  <ListPropertyValue
-                    entityId={props.entity.id}
-                    class={col.id === 'dueDate' ? dueDateClass() : undefined}
-                    valueText={
-                      col.id === 'dueDate' ? dueDatesText() : undefined
-                    }
-                    editor={col.id === 'dueDate' ? dueDatesEditor : undefined}
-                    property={
-                      propertyMap().get(col.defId) ?? buildStubProperty(col)
-                    }
-                    onFilterByEntity={propertyFilter(col.id)}
-                  />
-                </Entity.Slot>
-              )}
+            <For each={props.columns}>
+              {(column) => {
+                const Cell = TASK_COLUMN_RENDERERS[column.id].Cell;
+                return <Cell row={row} />;
+              }}
             </For>
-
-            <Entity.Slot
-              placement="timestamp"
-              class="task-updated-cell ms-2 whitespace-nowrap text-xs text-right text-ink-extra-muted font-light"
-            >
-              <Show when={!props.hasNotifications}>
-                <Entity.Timestamp entity={props.entity} />
-              </Show>
-            </Entity.Slot>
-
-            <Entity.Slot
-              placement="createdBy"
-              class="task-creator-cell ms-2 flex items-center justify-end min-w-0 text-xs text-ink-muted ph-no-capture"
-            >
-              <OwnerLabel
-                ownerId={props.entity.ownerId}
-                viewerLabel="Me"
-                iconOnly
-                iconClass="@max-[840px]/u-list:size-5"
-              />
-            </Entity.Slot>
           </Entity.Layout>
         </Match>
       </Switch>

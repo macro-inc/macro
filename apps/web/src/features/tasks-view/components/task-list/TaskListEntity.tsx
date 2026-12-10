@@ -44,6 +44,7 @@ import {
 } from 'solid-js';
 import type { DateBucketBoundaries } from '../../core/task-due-date';
 import { hasTaskTreeLead, TaskGridLayout } from './TaskGridLayout';
+import type { TaskListColumn } from './task-column-cells';
 import { createTaskParentDropTarget } from './task-parent-drop';
 
 type TaskListEntityProps = Omit<BaseListEntityProps, 'entity'> & {
@@ -51,10 +52,10 @@ type TaskListEntityProps = Omit<BaseListEntityProps, 'entity'> & {
   calendar: Accessor<DateBucketBoundaries>;
   rowId?: string;
   showUnrollNotifications?: boolean;
-  /** Show the Project column (Projects enabled). */
+  /** The list's columns after the title, in order. */
+  columns: readonly TaskListColumn[];
+  /** Show a phone row's Project with its other properties. */
   showProject?: boolean;
-  /** Show the Assignees column; on unless the host says every task has its assignee. */
-  showAssignees?: boolean;
   referencePropertyIds?: readonly string[];
   dependencyLoad?: TaskDependencyLoad;
   /** The row's depth in the tree layout, 0 at the top; none in other layouts. */
@@ -142,8 +143,8 @@ export function TaskListEntity(props: TaskListEntityProps) {
     setSnippetContainerRef,
     chars: chars(),
     onProjectClick: props.onProjectClick,
+    columns: props.columns,
     showProject: props.showProject,
-    showAssignees: props.showAssignees,
     referencePropertyIds: props.referencePropertyIds,
     dependencyLoad: props.dependencyLoad,
     onFilterByTag: props.onFilterByTag,
