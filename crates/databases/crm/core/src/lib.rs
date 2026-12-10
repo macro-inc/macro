@@ -108,3 +108,5 @@ pub mod company_search;
 pub(crate) mod contact_linkedin;
 /// Contact telephone values and storage port.
 pub mod contact_phones;
+/// A person's role at their company, as it is stored.
+pub(crate) mod contact_role;

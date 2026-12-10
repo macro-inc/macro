@@ -494,6 +494,8 @@ export type CrmContactEntity = EntityBase & {
   companyId?: string | null;
   /** The contact's email address; absent for a contact added by name. */
   email?: string | null;
+  /** The person's role at their company, such as Owner; null when unset. */
+  role?: string | null;
   /** Whether the contact has been hidden from the CRM listings. Only
    * admin/owner team members can see `hidden: true` rows. */
   hidden: boolean;

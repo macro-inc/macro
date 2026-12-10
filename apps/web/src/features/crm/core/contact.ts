@@ -17,6 +17,11 @@ export type CrmContact = {
    * unset. Older servers omit it, and the link can't be set there.
    */
   linkedinUrl?: string | null;
+  /**
+   * The person's role at their company, such as Owner; null when unset.
+   * Older servers omit it, and the role can't be set there.
+   */
+  role?: string | null;
   /** Every address, primary first; absent until the contact detail is loaded. */
   emails?: string[];
   /** Server classification; absent until the contact detail is loaded. */
@@ -116,6 +121,36 @@ const decodeSlug = Result.fromThrowable(decodeURIComponent);
 export function linkedinLinkLabel(url: string): string {
   const label = url.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '');
   return decodeSlug(label).unwrapOr(label);
+}
+
+/** The most characters a contact's role holds; the server refuses more. */
+export const CONTACT_ROLE_MAX_CHARS = 100;
+
+/** A role as the server stores it: trimmed, each run of whitespace one space. */
+export function contactRoleText(raw: string): string {
+  return raw.split(/\s+/).filter(Boolean).join(' ');
+}
+
+/**
+ * Pastes `pasted` over `value`'s selection without passing `max` UTF-16 units,
+ * the length a field's `maxLength` counts. `cut` says whether text was left out.
+ */
+export function pasteWithinLimit(
+  value: string,
+  selection: { start: number; end: number },
+  pasted: string,
+  max: number
+): { value: string; caret: number; cut: boolean } {
+  const before = value.slice(0, selection.start);
+  const after = value.slice(selection.end);
+  const text = pasted.replace(/[\r\n]+/g, ' ');
+  let inserted = text.slice(0, Math.max(0, max - before.length - after.length));
+  if (/[\uD800-\uDBFF]$/.test(inserted)) inserted = inserted.slice(0, -1);
+  return {
+    value: before + inserted + after,
+    caret: before.length + inserted.length,
+    cut: inserted.length < text.length,
+  };
 }
 
 export type ContactCardDestination =

@@ -191,6 +191,9 @@ pub struct CrmContact {
     /// The person's LinkedIn profile, stored as
     /// `https://www.linkedin.com/in/<slug>`; `None` when nobody set one
     pub linkedin_url: Option<String>,
+    /// The person's role at their company, such as Owner; `None` when
+    /// nobody set one
+    pub role: Option<String>,
     /// Whether the contact is hidden from CRM listings for the owning
     /// team. Set via [`crate::service::CrmService::set_contact_hidden`]
     /// (individual hide) or cascaded from a company-level hide.
@@ -220,7 +223,7 @@ pub struct CrmCompanyContactsQuery {
     /// The archived contacts instead of the visible ones. Under an archived
     /// company every contact is archived.
     pub archived: bool,
-    /// Text the contact's name or primary email must contain,
+    /// Text the contact's name, primary email or role must contain,
     /// case-insensitively. Empty matches every contact.
     pub search: String,
     /// Where the previous page stopped; `None` for the first page.

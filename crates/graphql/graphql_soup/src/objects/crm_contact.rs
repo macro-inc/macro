@@ -91,6 +91,10 @@ impl<E: SoupEntityEdges> GraphqlSoupCrmContact<E> {
     pub(super) async fn name(&self) -> Option<&str> {
         self.0.name.as_deref()
     }
+    /// The person's role at their company, such as Owner; null when unset.
+    pub(super) async fn role(&self) -> Option<&str> {
+        self.0.role.as_deref()
+    }
     /// Effective hidden state of the contact and its company.
     pub(super) async fn hidden(&self) -> bool {
         self.0.hidden

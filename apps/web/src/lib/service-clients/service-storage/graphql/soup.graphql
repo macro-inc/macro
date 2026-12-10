@@ -420,6 +420,7 @@ fragment SoupItemPreviewFields on GraphqlSoupEntity {
 	}
 	...GraphqlCrmContactFields
 	... on GraphqlSoupCrmContact {
+		contactRole: role
 		properties {
 			...SoupPropertyFields
 		}

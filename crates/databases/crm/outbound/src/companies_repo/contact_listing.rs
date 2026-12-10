@@ -25,6 +25,7 @@ struct ContactRow {
     email: Option<String>,
     name: Option<String>,
     linkedin_url: Option<String>,
+    role: Option<String>,
     phones: Vec<String>,
     hidden: bool,
     first_interaction: DateTime<Utc>,
@@ -152,6 +153,7 @@ impl CompaniesRepositoryImpl {
                     email: row.email,
                     name: row.name,
                     linkedin_url: row.linkedin_url,
+                    role: row.role,
                     phones: row.phones,
                     hidden: row.hidden,
                     first_interaction: row.first_interaction,
@@ -270,6 +272,8 @@ fn push_filter(sql: &mut QueryBuilder<'_, Postgres>, filter: &Expr<CrmContactLit
                 sql.push("STRPOS(LOWER(ct.email), ")
                     .push_bind(query.clone())
                     .push(") > 0 OR STRPOS(LOWER(COALESCE(ct.name, '')), ")
+                    .push_bind(query.clone())
+                    .push(") > 0 OR STRPOS(LOWER(COALESCE(ct.role, '')), ")
                     .push_bind(query)
                     .push(") > 0");
             }

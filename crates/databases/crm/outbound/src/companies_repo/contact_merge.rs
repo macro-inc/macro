@@ -41,6 +41,8 @@ pub(crate) struct MergeContact {
     pub(crate) added: Vec<(DateTime<Utc>, String)>,
     /// Its LinkedIn profile, when it has one.
     pub(crate) linkedin_url: Option<String>,
+    /// Its role, when it has one.
+    pub(crate) role: Option<String>,
     pub(crate) phones: Vec<String>,
 }
 
@@ -92,6 +94,7 @@ impl ContactMergeState {
             company: contact.company.clone(),
             addresses: contact.addresses.clone(),
             linkedin_url: contact.linkedin_url.clone(),
+            role: contact.role.clone(),
         };
         (
             merging(&self.survivor),
@@ -161,14 +164,14 @@ impl CompaniesRepositoryImpl {
         // Probe each id by its key before the team filter, so stale
         // statistics can't turn this into a team scan.
         let rows = sqlx::query!(
-            r#"SELECT ct.id AS "id!", ct.name, ct.email, ct.company_id, ct.linkedin_url,
+            r#"SELECT ct.id AS "id!", ct.name, ct.email, ct.company_id, ct.linkedin_url, ct.role,
                       ARRAY(SELECT p.phone FROM crm_contact_phones p WHERE p.contact_id = ct.id ORDER BY p.created_at, p.phone) AS "phones!",
                       ct.hidden OR COALESCE(co.hidden, FALSE) AS "hidden!",
                       COALESCE(co.email_sync, TRUE) AS "syncs!",
                       COALESCE(co.custom_name, primary_domain.name, primary_domain.domain, 'Unnamed company') AS "company_name!"
                FROM UNNEST($1::uuid[]) AS wanted(id)
                CROSS JOIN LATERAL (
-                   SELECT id, team_id, company_id, name, email, linkedin_url, hidden FROM crm_contacts
+                   SELECT id, team_id, company_id, name, email, linkedin_url, role, hidden FROM crm_contacts
                    WHERE id = wanted.id OFFSET 0
                ) ct
                LEFT JOIN crm_companies co ON co.id = ct.company_id
@@ -259,6 +262,7 @@ impl CompaniesRepositoryImpl {
                 addresses: held,
                 added,
                 linkedin_url: row.linkedin_url.clone(),
+                role: row.role.clone(),
                 phones: row.phones.clone(),
             })
         };
@@ -441,12 +445,13 @@ impl CompaniesRepositoryImpl {
 
         // Its interaction dates span all of them, email cleanup must not
         // delete the person the team chose to keep together, and it takes a
-        // merged person's LinkedIn profile when it has none.
+        // merged person's LinkedIn profile and role when it has none.
         let (merging_survivor, merging_sources) = state.merging();
         let linkedin = plan::plan_linkedin(&merging_survivor, &merging_sources);
+        let role = plan::plan_role(&merging_survivor, &merging_sources);
         let previous = sqlx::query!(
             r#"WITH previous AS MATERIALIZED (
-                   SELECT manually_created, first_interaction, last_interaction, linkedin_url
+                   SELECT manually_created, first_interaction, last_interaction, linkedin_url, role
                    FROM crm_contacts WHERE id = $1
                ), span AS (
                    SELECT MIN(first_interaction) AS first_at, MAX(last_interaction) AS last_at
@@ -456,14 +461,16 @@ impl CompaniesRepositoryImpl {
                        first_interaction = (SELECT first_at FROM span),
                        last_interaction = (SELECT last_at FROM span),
                        linkedin_url = $3,
+                       role = $4,
                        updated_at = NOW()
                    WHERE id = $1
                )
-               SELECT manually_created, first_interaction, last_interaction, linkedin_url
+               SELECT manually_created, first_interaction, last_interaction, linkedin_url, role
                FROM previous"#,
             survivor,
             &sources,
             linkedin.kept,
+            role.kept,
         )
         .fetch_one(&mut *conn)
         .await
@@ -477,6 +484,7 @@ impl CompaniesRepositoryImpl {
                 "first_interaction": previous.first_interaction,
                 "last_interaction": previous.last_interaction,
                 "linkedin_url": previous.linkedin_url,
+                "role": previous.role,
             }),
         ));
 

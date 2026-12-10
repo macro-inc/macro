@@ -16,8 +16,10 @@ import {
   ContactPhoneChip,
   ContactPhonesList,
 } from '../components/contact-phones-property';
+import { ContactRoleList } from '../components/contact-role-property';
 import { useCrmContext } from '../context/crm-context';
 import {
+  CONTACT_ROLE_MAX_CHARS,
   type CrmContact,
   contactCompanyName,
   contactCompanySummary,
@@ -118,6 +120,31 @@ export function ContactLinkedinField(props: {
             }}
           />
         </Show>
+      )}
+    </Show>
+  );
+}
+
+/**
+ * The person's role in Record details. Servers that predate the field omit it
+ * (`undefined`), and the row then shows nowhere.
+ */
+export function ContactRoleField(props: { contact: CrmContact }) {
+  const mutation = useCrmContext().editContactRole();
+  return (
+    <Show when={props.contact.id} keyed>
+      {(contactId) => (
+        <ContactRoleList
+          role={props.contact.role ?? null}
+          errorMessage={(error) =>
+            thrownResultErrorHasCode(error, 'BAD_REQUEST')
+              ? t('crm.roleInvalid', { count: CONTACT_ROLE_MAX_CHARS })
+              : editError(error)
+          }
+          save={async (role) => {
+            await mutation.mutateAsync({ contactId, role });
+          }}
+        />
       )}
     </Show>
   );

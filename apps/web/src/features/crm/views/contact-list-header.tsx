@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import { useListLayout } from '@entity/composed/list-entity/shared';
 import { cn } from '@ui/utils/classname';
 import { Show } from 'solid-js';
@@ -26,6 +27,9 @@ export function ResponsiveContactListHeader(props: { class?: string }) {
           class="flex items-center min-w-0"
         >
           <CrmSortHeader sortId="name" label="Person" align="start" />
+        </div>
+        <div style={{ 'grid-area': 'role' }} class="truncate">
+          {t('crm.role')}
         </div>
         <div style={{ 'grid-area': 'company' }} class="truncate">
           Company

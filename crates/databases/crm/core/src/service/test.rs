@@ -30,6 +30,7 @@ struct StubRepo {
     created_contact_emails: Arc<Mutex<Vec<String>>>,
     contact_detail_calls: Arc<Mutex<Vec<(uuid::Uuid, uuid::Uuid, bool)>>>,
     linkedin_writes: Arc<Mutex<Vec<Option<String>>>>,
+    role_writes: Arc<Mutex<Vec<Option<String>>>>,
     logo_writes: Arc<Mutex<Vec<Option<uuid::Uuid>>>>,
     logo_access_denied: Arc<std::sync::atomic::AtomicBool>,
 }
@@ -455,6 +456,20 @@ impl CompaniesRepository for StubRepo {
         Ok(())
     }
 
+    async fn set_contact_role(
+        &self,
+        _team_id: &uuid::Uuid,
+        _contact_id: &uuid::Uuid,
+        role: Option<&str>,
+        _include_hidden: bool,
+    ) -> Result<(), CrmError> {
+        self.role_writes
+            .lock()
+            .unwrap()
+            .push(role.map(str::to_owned));
+        Ok(())
+    }
+
     async fn update_contact_for_viewer(
         &self,
         _team_id: &uuid::Uuid,
@@ -555,6 +570,7 @@ impl CompaniesRepository for StubRepo {
                 .last()
                 .cloned()
                 .flatten(),
+            role: self.role_writes.lock().unwrap().last().cloned().flatten(),
             hidden: false,
             first_interaction: now,
             last_interaction: now,
@@ -1313,6 +1329,38 @@ async fn set_contact_linkedin_refuses_other_links_without_writing() {
         assert!(matches!(err, CrmError::InvalidRequest(_)), "url {url:?}");
     }
     assert!(repo.linkedin_writes.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn set_contact_role_stores_the_role_trimmed_and_clears_it() {
+    let repo = StubRepo::default();
+    let svc = CrmServiceImpl::new(repo.clone(), NoOpCompanyMetadataResolver);
+    let access = contact_receipt();
+
+    let contact = svc
+        .set_contact_role(&access, Some("  Owner\n & CEO "))
+        .await
+        .unwrap();
+    assert_eq!(contact.role.as_deref(), Some("Owner & CEO"));
+    let cleared = svc.set_contact_role(&access, None).await.unwrap();
+    assert_eq!(cleared.role, None);
+    assert_eq!(
+        *repo.role_writes.lock().unwrap(),
+        vec![Some("Owner & CEO".to_owned()), None]
+    );
+}
+
+#[tokio::test]
+async fn set_contact_role_refuses_blank_or_overlong_text_without_writing() {
+    let repo = StubRepo::default();
+    let svc = CrmServiceImpl::new(repo.clone(), NoOpCompanyMetadataResolver);
+    let access = contact_receipt();
+    let overlong = "x".repeat(101);
+    for role in ["", "  \t", overlong.as_str()] {
+        let err = svc.set_contact_role(&access, Some(role)).await.unwrap_err();
+        assert!(matches!(err, CrmError::InvalidRequest(_)), "role {role:?}");
+    }
+    assert!(repo.role_writes.lock().unwrap().is_empty());
 }
 
 #[tokio::test]

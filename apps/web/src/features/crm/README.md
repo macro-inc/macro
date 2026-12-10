@@ -240,6 +240,16 @@ The user card's Open LinkedIn (`createCrmUserCardActions`) follows Open
 contact, under the same rule: a contact the viewer can open, nothing without
 CRM access.
 
+A person's role is free text and their own field: `ContactRoleField` draws a
+Role row after Company in Record details (and the mobile details sheet) with
+the LinkedIn row's Remove and Edit, or Add role. The editor's field stops at
+`CONTACT_ROLE_MAX_CHARS` (`maxLength` and a paste that keeps what fits and
+says so), trims on save, and marks blank text inline without sending it; the
+server repeats both rules (400). The mutation publishes the role to detail and
+address caches and writes it into the GraphQL cache's contact record
+(`CrmContactRoleCacheWrite`), which the People Role column reads. A server that
+predates the field omits `role` and the row stays hidden.
+
 The company is one split pill, like a task's Project: its name opens the
 company as an entity link does. It goes to the split already showing that
 company, opens a new split with Shift (without selecting), and otherwise opens

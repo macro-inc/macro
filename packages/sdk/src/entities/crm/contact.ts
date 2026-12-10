@@ -62,8 +62,9 @@ export class Contact extends PropertiedEntity<ContactDetail> {
   /**
    * The properties service identifies CRM contacts as `CONTACT`. A contact
    * takes the team's custom properties; a deal's
-   * Stage, Owner and Revenue live on pipeline entries, and the LinkedIn profile
-   * and phone numbers are the contact's own fields ({@link linkedinUrl}, {@link phones}).
+   * Stage, Owner and Revenue live on pipeline entries, and the LinkedIn profile,
+   * role and phone numbers are the contact's own fields ({@link linkedinUrl},
+   * {@link role}, {@link phones}).
    */
   protected readonly propertyEntityType = 'CONTACT';
 
@@ -99,6 +100,12 @@ export class Contact extends PropertiedEntity<ContactDetail> {
     'linkedinUrl',
     (url) => url ?? undefined,
   );
+
+  /**
+   * The person's role at their company, such as `Owner`; absent when nobody
+   * set one.
+   */
+  readonly role = this.mappedField('role', (role) => role ?? undefined);
 
   /** Normalized phone numbers and readable labels. */
   readonly phones = this.mappedField('phones', (phones) => phones ?? []);
@@ -189,7 +196,7 @@ export class Contact extends PropertiedEntity<ContactDetail> {
   }
 
   /**
-   * Set the contact's LinkedIn profile link; anything but a profile is refused.
+   * Set the contact's LinkedIn profile link.
    *
    * Accepts the link as pasted (`linkedin.com/in/name`, with or without
    * `https://` or `www.`) and stores it as `https://www.linkedin.com/in/<slug>`.
@@ -216,6 +223,39 @@ export class Contact extends PropertiedEntity<ContactDetail> {
   async clearLinkedinUrl(): Promise<void> {
     await this.mutate((c) =>
       c.storage.removeCrmContactLinkedin({
+        path: { contact_id: this.id },
+      }),
+    );
+  }
+
+  /**
+   * Set the person's role, such as `Owner`.
+   *
+   * Free text of up to 100 characters, such as `Head of Sales`, stored trimmed
+   * with each run of spaces or line breaks made one space. Blank or longer text
+   * is refused with a 400.
+   *
+   * @write
+   * @idempotent
+   */
+  async setRole(role: string): Promise<void> {
+    await this.mutate((c) =>
+      c.storage.setCrmContactRole({
+        path: { contact_id: this.id },
+        body: { role },
+      }),
+    );
+  }
+
+  /**
+   * Remove the person's role.
+   *
+   * @destructive
+   * @idempotent
+   */
+  async clearRole(): Promise<void> {
+    await this.mutate((c) =>
+      c.storage.removeCrmContactRole({
         path: { contact_id: this.id },
       }),
     );
@@ -255,8 +295,8 @@ export class Contact extends PropertiedEntity<ContactDetail> {
   }
 
   /**
-   * Make an address the contact's primary, adding it when the contact does not
-   * hold it yet. The previous primary stays on the contact.
+   * Make an address the contact's primary. It is added when the contact does
+   * not hold it yet, and the previous primary stays on the contact.
    *
    * @write
    * @idempotent
@@ -306,9 +346,9 @@ export class Contact extends PropertiedEntity<ContactDetail> {
   }
 
   /**
-   * Link a contact without a company, or switch the company of a contact
-   * whose primary address is on a personal provider. Rejected for a contact
-   * on its company's domain.
+   * Link or switch the contact's company. A contact without a company takes
+   * one, and one whose primary address is on a personal provider can switch;
+   * a contact on its company's domain is rejected.
    *
    * @write
    * @idempotent
@@ -323,8 +363,8 @@ export class Contact extends PropertiedEntity<ContactDetail> {
   }
 
   /**
-   * Remove the contact's company link, leaving a contact without a company.
-   * Rejected for a contact on its company's domain.
+   * Remove the contact's company link. The contact is left without a company;
+   * one on its company's domain is rejected.
    *
    * @write
    * @idempotent

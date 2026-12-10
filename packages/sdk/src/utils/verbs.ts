@@ -314,7 +314,7 @@ const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
       resetCrmTeamStages updateAgent editAnchor patchBot meetingUpdate editCallRecord
       editCallTranscript patchChannel setChannelPicture setEmailSync setCompanyHidden
       setCrmCompanyName setCrmCompanyLogo setContactHidden setCrmContactName setCrmContactLinkedin
-      removeCrmContactLinkedin setCrmContactPhones applyCrmPipelineOps
+      removeCrmContactLinkedin setCrmContactRole removeCrmContactRole setCrmContactPhones applyCrmPipelineOps
       updateCrmPipelinePermissions setCrmPipelineStageRequirement putCrmTeamSettings
       putCrmTeamStages applyDatabaseOps updateDatabasePermissions convertDatabaseColumn
       presaveDocumentHandler editDocument saveDocumentHandler editDocumentWithAi simpleSave

@@ -15,7 +15,7 @@ import { contactGridTemplate } from '../components/contact-grid-template';
 import { ArchivedRecordBadge } from '../components/record-archived-status';
 import { CrmListRow } from './record-row';
 
-/** People row: name and email, company, and last interaction. */
+/** People row: name and email, role, company, and last interaction. */
 function ContactGridLayout(props: LayoutProps) {
   const contact = () =>
     isCrmContactEntity(props.entity) ? props.entity : undefined;
@@ -62,6 +62,15 @@ function ContactGridLayout(props: LayoutProps) {
               {email()}
             </span>
           )}
+        </Show>
+      </Entity.Slot>
+
+      <Entity.Slot
+        placement="role"
+        class="ph-no-capture flex items-center min-w-0 text-xs text-ink-muted"
+      >
+        <Show when={contact()?.role}>
+          {(role) => <span class="truncate">{role()}</span>}
         </Show>
       </Entity.Slot>
 

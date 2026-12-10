@@ -7873,6 +7873,11 @@ export type CrmContactResponse = {
      */
     phones?: Array<ContactPhoneResponse>;
     /**
+     * The person's role at their company, such as Owner, null when unset.
+     * Older servers omit it; clients then can't set one.
+     */
+    role?: string | null;
+    /**
      * When the contact record was last updated.
      */
     updatedAt: string;
@@ -9302,6 +9307,20 @@ export type DroppedLinkedin = {
      * The profile.
      */
     url: string;
+};
+
+/**
+ * One role a merge drops.
+ */
+export type DroppedRole = {
+    /**
+     * The person merged away who had it.
+     */
+    recordId: string;
+    /**
+     * The role.
+     */
+    role: string;
 };
 
 /**
@@ -17412,6 +17431,7 @@ export type MergePreview = {
      * Changes whenever anything shown here changes; the commit must name it.
      */
     revision: string;
+    roleConflict?: null | RoleConflict;
     /**
      * Pipelines where the record that stays will have several entries.
      */
@@ -20872,6 +20892,7 @@ export type PeopleMergeReview = {
      * What moves to the person kept.
      */
     moves: MergeMoves;
+    roleConflict?: null | RoleConflict;
     /**
      * Pipelines where the person kept will have several entries.
      */
@@ -23628,6 +23649,23 @@ export type RingStatusResponse = {
 };
 
 /**
+ * People merged together whose roles differ. As with a
+ * [`LinkedinConflict`], the role of the person who stays is kept (else the
+ * first merged person's, by id); the others are dropped and kept in the
+ * merge log.
+ */
+export type RoleConflict = {
+    /**
+     * The roles dropped, with the person each came from.
+     */
+    dropped: Array<DroppedRole>;
+    /**
+     * The role kept.
+     */
+    kept: string;
+};
+
+/**
  * One row's cells in a [`RowChanges::PerRow`] update.
  */
 export type RowChange = {
@@ -24366,6 +24404,18 @@ export type SetContactPhonesRequest = {
      * Numbers with country codes. An empty list clears numbers only when append is false or omitted.
      */
     phones: Array<string>;
+};
+
+/**
+ * Set a contact's role.
+ */
+export type SetContactRoleRequest = {
+    /**
+     * The person's role at their company, such as `Owner`, up to 100
+     * characters. Stored trimmed, with line breaks and repeated spaces
+     * made one space; blank text is refused (400).
+     */
+    role: string;
 };
 
 /**
@@ -25601,6 +25651,10 @@ export type SoupCrmContactSoupPropertiesField = {
      * Team-local display name, if known.
      */
     name?: string | null;
+    /**
+     * The person's role at their company, such as Owner; `None` when unset.
+     */
+    role?: string | null;
     /**
      * Team owning this record.
      */
@@ -36002,6 +36056,59 @@ export type SetCrmContactPhonesResponses = {
 };
 
 export type SetCrmContactPhonesResponse = SetCrmContactPhonesResponses[keyof SetCrmContactPhonesResponses];
+
+export type RemoveCrmContactRoleData = {
+    body?: never;
+    path: {
+        /**
+         * The contact to update
+         */
+        contact_id: string;
+    };
+    query?: never;
+    url: '/crm/contacts/{contact_id}/role';
+};
+
+export type RemoveCrmContactRoleErrors = {
+    401: ErrorResponse;
+    404: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type RemoveCrmContactRoleError = RemoveCrmContactRoleErrors[keyof RemoveCrmContactRoleErrors];
+
+export type RemoveCrmContactRoleResponses = {
+    200: CrmContactResponse;
+};
+
+export type RemoveCrmContactRoleResponse = RemoveCrmContactRoleResponses[keyof RemoveCrmContactRoleResponses];
+
+export type SetCrmContactRoleData = {
+    body: SetContactRoleRequest;
+    path: {
+        /**
+         * The contact to update
+         */
+        contact_id: string;
+    };
+    query?: never;
+    url: '/crm/contacts/{contact_id}/role';
+};
+
+export type SetCrmContactRoleErrors = {
+    400: ErrorResponse;
+    401: ErrorResponse;
+    404: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type SetCrmContactRoleError = SetCrmContactRoleErrors[keyof SetCrmContactRoleErrors];
+
+export type SetCrmContactRoleResponses = {
+    200: CrmContactResponse;
+};
+
+export type SetCrmContactRoleResponse = SetCrmContactRoleResponses[keyof SetCrmContactRoleResponses];
 
 export type GetCrmEmailPrivacyData = {
     body?: never;

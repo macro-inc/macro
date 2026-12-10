@@ -12,6 +12,7 @@ import type { MergeMoves } from './mergeMoves';
 import type { MergePreviewBlocked } from './mergePreviewBlocked';
 import type { MergePreviewLinkedinConflict } from './mergePreviewLinkedinConflict';
 import type { MergePreviewPeopleMerges } from './mergePreviewPeopleMerges';
+import type { MergePreviewRoleConflict } from './mergePreviewRoleConflict';
 import type { MergePreviewSharingRules } from './mergePreviewSharingRules';
 import type { MergeRecordType } from './mergeRecordType';
 import type { SharedPipeline } from './sharedPipeline';
@@ -36,6 +37,7 @@ its own first. */
   recordType: MergeRecordType;
   /** Changes whenever anything shown here changes; the commit must name it. */
   revision: string;
+  roleConflict?: MergePreviewRoleConflict;
   /** Pipelines where the record that stays will have several entries. */
   sharedPipelines: SharedPipeline[];
   sharingRules?: MergePreviewSharingRules;

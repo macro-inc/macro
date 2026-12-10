@@ -1317,7 +1317,9 @@ function ReviewSections(props: {
       </Show>
       <Show
         when={
-          props.review.conflicts.length > 0 || props.review.linkedinConflict
+          props.review.conflicts.length > 0 ||
+          props.review.linkedinConflict ||
+          props.review.roleConflict
         }
       >
         <Section title={t('crm.mergeConflicts')}>
@@ -1368,6 +1370,30 @@ function ReviewSections(props: {
                       {(dropped) => (
                         <span class="block wrap-break-word">
                           <s>{linkedinLinkLabel(dropped.url)}</s>{' '}
+                          <span class="text-xs text-ink-extra-muted touch:block">
+                            {sourceName(dropped.recordId)}
+                          </span>
+                        </span>
+                      )}
+                    </For>
+                  </span>
+                </div>
+              )}
+            </Show>
+            <Show when={props.review.roleConflict}>
+              {(conflict) => (
+                <div class="grid grid-cols-[6rem_1fr_1fr] gap-3 px-3 py-2">
+                  <span class="min-w-0 truncate text-ink-muted">
+                    {t('crm.role')}
+                  </span>
+                  <span class="min-w-0 wrap-break-word text-ink">
+                    {conflict().kept}
+                  </span>
+                  <span class="min-w-0 text-ink-muted">
+                    <For each={conflict().dropped}>
+                      {(dropped) => (
+                        <span class="block wrap-break-word">
+                          <s>{dropped.role}</s>{' '}
                           <span class="text-xs text-ink-extra-muted touch:block">
                             {sourceName(dropped.recordId)}
                           </span>

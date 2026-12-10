@@ -9,6 +9,8 @@ import type { CrmContactResponse } from './generated/schemas/crmContactResponse'
 import {
   CrmContactCacheWriteDocument,
   type CrmContactCacheWriteSubscription,
+  CrmContactRoleCacheWriteDocument,
+  type CrmContactRoleCacheWriteSubscription,
 } from './graphql/generated/graphql';
 import { getGraphqlSoupCacheHost, getGraphqlSoupClient } from './graphql-soup';
 
@@ -25,6 +27,35 @@ export function prepareCrmContactEdit() {
     session.isCurrent() &&
     client === getGraphqlSoupClient() &&
     host === getGraphqlSoupCacheHost();
+  const write = (
+    contactId: string,
+    write: { query: string; operationName: string; data: unknown }
+  ) =>
+    session.run(async () => {
+      if (!host || host.disabled || !isCurrent()) return;
+      recordExternalWrite(host, ['GraphqlSoupCrmContact']);
+      try {
+        // A rejected bootstrap cannot have written this record. Prove storage
+        // readiness before creating a cleanup obligation for the mutation.
+        await host.currentRevision();
+        if (host.disabled || !isCurrent()) return;
+        recordSessionCacheWrite(host, `GraphqlSoupCrmContact:${contactId}`);
+        await host.writeQuery({ generation, ...write });
+      } catch (error) {
+        Telemetry.error(error);
+        // The server committed; cache repair must never turn that into a failed save.
+        if (isCurrent()) {
+          try {
+            await host.deleteRecords(
+              [`GraphqlSoupCrmContact:${contactId}`],
+              generation
+            );
+          } catch (error) {
+            Telemetry.error(error);
+          }
+        }
+      }
+    });
   return {
     isCurrent,
     async invalidate(contactId: string) {
@@ -42,49 +73,43 @@ export function prepareCrmContactEdit() {
       });
     },
     async commit(contact: CrmContactResponse, companyName: string | null) {
-      await session.run(async () => {
-        if (!host || host.disabled || !isCurrent()) return;
-        recordExternalWrite(host, ['GraphqlSoupCrmContact']);
-        try {
-          // A rejected bootstrap cannot have written this record. Prove storage
-          // readiness before creating a cleanup obligation for the mutation.
-          await host.currentRevision();
-          if (host.disabled || !isCurrent()) return;
-          recordSessionCacheWrite(host, `GraphqlSoupCrmContact:${contact.id}`);
-          await host.writeQuery({
-            generation,
-            query: stringifyDocument(CrmContactCacheWriteDocument),
-            operationName: 'CrmContactCacheWrite',
-            data: {
-              soupUpdates: [
-                {
-                  __typename: 'SoupUpdated',
-                  item: {
-                    __typename: 'GraphqlSoupCrmContact',
-                    id: contact.id,
-                    parentCompanyId: contact.companyId ?? null,
-                    parentCompanyName: companyName,
-                    emailAddress: contact.email ?? null,
-                    updatedAt: contact.updatedAt,
-                  },
-                },
-              ],
-            } satisfies CrmContactCacheWriteSubscription,
-          });
-        } catch (error) {
-          Telemetry.error(error);
-          // The server committed; cache repair must never turn that into a failed save.
-          if (isCurrent()) {
-            try {
-              await host.deleteRecords(
-                [`GraphqlSoupCrmContact:${contact.id}`],
-                generation
-              );
-            } catch (error) {
-              Telemetry.error(error);
-            }
-          }
-        }
+      await write(contact.id, {
+        query: stringifyDocument(CrmContactCacheWriteDocument),
+        operationName: 'CrmContactCacheWrite',
+        data: {
+          soupUpdates: [
+            {
+              __typename: 'SoupUpdated',
+              item: {
+                __typename: 'GraphqlSoupCrmContact',
+                id: contact.id,
+                parentCompanyId: contact.companyId ?? null,
+                parentCompanyName: companyName,
+                emailAddress: contact.email ?? null,
+                updatedAt: contact.updatedAt,
+              },
+            },
+          ],
+        } satisfies CrmContactCacheWriteSubscription,
+      });
+    },
+    async commitRole(contact: CrmContactResponse) {
+      await write(contact.id, {
+        query: stringifyDocument(CrmContactRoleCacheWriteDocument),
+        operationName: 'CrmContactRoleCacheWrite',
+        data: {
+          soupUpdates: [
+            {
+              __typename: 'SoupUpdated',
+              item: {
+                __typename: 'GraphqlSoupCrmContact',
+                id: contact.id,
+                role: contact.role ?? null,
+                updatedAt: contact.updatedAt,
+              },
+            },
+          ],
+        } satisfies CrmContactRoleCacheWriteSubscription,
       });
     },
   };

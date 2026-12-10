@@ -1257,6 +1257,29 @@ it('reviews a merge of people: their addresses, what moves, and who stays', asyn
   );
 });
 
+it('shows the role a merge of people keeps beside the one it drops', async () => {
+  fixture.commands = {
+    review: vi.fn(async () => ({
+      ok: true as const,
+      value: peopleReview({
+        roleConflict: {
+          kept: 'Owner',
+          dropped: [{ recordId: 'pat-l', role: 'Head of Sales' }],
+        },
+      }),
+    })),
+    commit: vi.fn(),
+  };
+  open([PAT, PAT_L], 'contact');
+  await reviewKeeping('Pat Lee');
+
+  const table = document.querySelector('[data-merge-conflicts]');
+  expect(table?.textContent).toContain('Role');
+  expect(table?.textContent).toContain('Owner');
+  expect(table?.querySelector('s')?.textContent).toBe('Head of Sales');
+  expect(table?.textContent).toContain('Pat L.');
+});
+
 it('lists people under another company, and offers no merge', async () => {
   fixture.commands = {
     review: vi.fn(async () => ({

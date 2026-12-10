@@ -527,6 +527,7 @@ export function graphqlSoupEntity(
         companyId: record.contactCompanyId,
         companyName: record.contactCompanyName,
         email: record.contactEmail,
+        role: record.contactRole,
         hidden: record.hidden,
         firstInteraction: record.firstInteraction,
         lastInteraction: record.lastInteraction,

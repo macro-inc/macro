@@ -4,10 +4,10 @@ use properties_types::service::property_value::PropertyValue;
 use uuid::Uuid;
 
 use super::plan::{
-    FiledPerson, LinkedinPlan, MergedName, MergingContact, RecordValue, SameAddressGroup,
+    FiledPerson, LinkedinPlan, MergedName, MergingContact, RecordValue, RolePlan, SameAddressGroup,
     ValueVisibility, different_companies_block, group_block, group_keep, kept_record_name,
-    merged_record_names, people_merges_match, plan_linkedin, plan_values, request_fingerprint,
-    rewrite_sharing_rules, same_address_block, same_address_groups,
+    merged_record_names, people_merges_match, plan_linkedin, plan_role, plan_values,
+    request_fingerprint, rewrite_sharing_rules, same_address_block, same_address_groups,
 };
 use super::*;
 use crate::email_rules::{
@@ -249,6 +249,7 @@ fn people_under_another_company_with_a_work_address_block_a_contact_merge() {
             .map(|address| address.to_string())
             .collect(),
         linkedin_url: None,
+        role: None,
     };
     let survivor = contact(1, Some(10), &["pat@a.example.com"]);
     let personal = format!("pat@{PERSONAL_DOMAIN}");
@@ -990,6 +991,7 @@ mod service {
             shared_pipelines: vec![shared(open, "Deals"), shared(hidden, "Private deals")],
             conflicts: Vec::new(),
             linkedin_conflict: None,
+            role_conflict: None,
             email_sync: MergeEmailSync {
                 survivor_syncs: true,
                 kept_out: Vec::new(),
@@ -1267,6 +1269,7 @@ fn linkedin_person(n: u128, url: Option<&str>) -> MergingContact {
         company: None,
         addresses: Vec::new(),
         linkedin_url: url.map(str::to_owned),
+        role: None,
     }
 }
 
@@ -1334,4 +1337,61 @@ fn people_without_linkedin_or_with_the_same_one_have_no_conflict() {
         Some("https://www.linkedin.com/in/ada")
     );
     assert_eq!(same.conflict, None);
+}
+
+fn person_with_role(n: u128, role: Option<&str>) -> MergingContact {
+    MergingContact {
+        contact_id: id(n),
+        name: None,
+        company: None,
+        addresses: Vec::new(),
+        linkedin_url: None,
+        role: role.map(str::to_owned),
+    }
+}
+
+#[test]
+fn the_kept_persons_role_wins_and_differing_ones_are_shown() {
+    let plan = plan_role(
+        &person_with_role(5, Some("Owner")),
+        &[
+            person_with_role(3, Some("Owner")),
+            person_with_role(2, Some("Head of Sales")),
+            person_with_role(4, None),
+        ],
+    );
+    assert_eq!(plan.kept.as_deref(), Some("Owner"));
+    assert_eq!(
+        plan.conflict,
+        Some(RoleConflict {
+            kept: "Owner".into(),
+            dropped: vec![DroppedRole {
+                record_id: id(2),
+                role: "Head of Sales".into(),
+            }],
+        })
+    );
+}
+
+#[test]
+fn a_kept_person_without_a_role_takes_the_first_merged_persons_by_id() {
+    let plan = plan_role(
+        &person_with_role(1, None),
+        &[
+            person_with_role(9, Some("CTO")),
+            person_with_role(4, Some("Founder")),
+        ],
+    );
+    assert_eq!(plan.kept.as_deref(), Some("Founder"));
+    assert_eq!(
+        plan.conflict.map(|conflict| conflict.dropped),
+        Some(vec![DroppedRole {
+            record_id: id(9),
+            role: "CTO".into(),
+        }])
+    );
+    assert_eq!(
+        plan_role(&person_with_role(1, None), &[person_with_role(2, None)]),
+        RolePlan::default()
+    );
 }

@@ -44,9 +44,9 @@ use crm_core::model::TeamStage;
 use crm_core::pipeline_workflows::*;
 use crm_core::pipelines::{PipelineRecordType, PipelineServiceImpl, PipelineSharing};
 use crm_core::record_merge::{
-    DroppedLinkedin, LinkedinConflict, MAX_PEOPLE_MERGES, MergeBlock, MergeCommand, MergeError,
-    MergePreview, MergeRecordType, MergeScope, MergeTargets, PeopleGroupBlock, PeopleMergeChoice,
-    SharingRulesChoice,
+    DroppedLinkedin, DroppedRole, LinkedinConflict, MAX_PEOPLE_MERGES, MergeBlock, MergeCommand,
+    MergeError, MergePreview, MergeRecordType, MergeScope, MergeTargets, PeopleGroupBlock,
+    PeopleMergeChoice, RoleConflict, SharingRulesChoice,
     service::{RecordMergeRepository, SharingOwner},
 };
 use crm_core::service::CrmServiceImpl;
@@ -2341,6 +2341,72 @@ async fn a_person_kept_without_linkedin_takes_a_merged_persons_and_the_review_sh
         .scalar("SELECT linkedin_url FROM crm_contacts WHERE id = $1", stays)
         .await;
     assert_eq!(kept.as_deref(), Some("https://www.linkedin.com/in/pat"));
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_person_kept_without_a_role_takes_a_merged_persons_and_the_review_shows_the_other(
+    pool: PgPool,
+) {
+    let world = World::new(pool.clone()).await;
+    let stays = world
+        .contact(None, Some("Pat"), &["pat@home.example.com"], 1)
+        .await;
+    let first = world
+        .contact(None, Some("Pat"), &["pat2@home.example.com"], 1)
+        .await;
+    let second = world
+        .contact(None, Some("Pat"), &["pat3@home.example.com"], 1)
+        .await;
+    for (contact, role) in [(first, "Owner"), (second, "Head of Sales")] {
+        sqlx::query("UPDATE crm_contacts SET role = $2 WHERE id = $1")
+            .bind(contact)
+            .bind(role)
+            .execute(&pool)
+            .await
+            .unwrap();
+    }
+    let merge = contact_targets(stays, &[second, first]);
+
+    let preview = world
+        .merges
+        .preview(&world.scope(), &merge, &[])
+        .await
+        .unwrap();
+    assert_eq!(
+        preview.role_conflict,
+        Some(RoleConflict {
+            kept: "Owner".into(),
+            dropped: vec![DroppedRole {
+                record_id: second,
+                role: "Head of Sales".into(),
+            }],
+        })
+    );
+
+    let command = reviewed_command(&world, &merge).await;
+    sqlx::query("UPDATE crm_contacts SET role = 'Founder' WHERE id = $1")
+        .bind(first)
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert!(
+        matches!(
+            world.merges.commit(&world.scope(), &command).await,
+            Err(MergeError::PreviewStale)
+        ),
+        "a role changed after the review is not merged as it was shown"
+    );
+
+    sqlx::query("UPDATE crm_contacts SET role = 'Owner' WHERE id = $1")
+        .bind(first)
+        .execute(&pool)
+        .await
+        .unwrap();
+    world.merge(&merge, SharingRulesChoice::Keep).await.unwrap();
+    let kept: Option<String> = world
+        .scalar("SELECT role FROM crm_contacts WHERE id = $1", stays)
+        .await;
+    assert_eq!(kept.as_deref(), Some("Owner"));
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]

@@ -16,3 +16,19 @@ subscription CrmContactCacheWrite {
     }
   }
 }
+
+subscription CrmContactRoleCacheWrite {
+  soupUpdates {
+    __typename
+    ... on SoupUpdated {
+      item {
+        __typename
+        ... on GraphqlSoupCrmContact {
+          id
+          role
+          updatedAt
+        }
+      }
+    }
+  }
+}

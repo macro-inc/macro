@@ -104,6 +104,42 @@ it('publishes explicit clears through the normalized document and fences older r
     })
   );
 });
+it('writes only the confirmed role into the contact record People rows read', async () => {
+  const host = mocks.host as unknown as CacheHost;
+  const before = externalWriteVersion(host);
+  await prepareCrmContactEdit().commitRole({ ...contact, role: 'Owner' });
+  expect(externalWriteVersion(host)).toBeGreaterThan(before);
+  expect(mocks.host.writeQuery).toHaveBeenCalledWith(
+    expect.objectContaining({
+      operationName: 'CrmContactRoleCacheWrite',
+      data: {
+        soupUpdates: [
+          {
+            __typename: 'SoupUpdated',
+            item: {
+              __typename: 'GraphqlSoupCrmContact',
+              id: contact.id,
+              role: 'Owner',
+              updatedAt: contact.updatedAt,
+            },
+          },
+        ],
+      },
+    })
+  );
+  await prepareCrmContactEdit().commitRole(contact);
+  expect(mocks.host.writeQuery).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      data: {
+        soupUpdates: [
+          expect.objectContaining({
+            item: expect.objectContaining({ role: null }),
+          }),
+        ],
+      },
+    })
+  );
+});
 it('rejects writes after the session changed', async () => {
   const writer = prepareCrmContactEdit();
   mocks.client = {};

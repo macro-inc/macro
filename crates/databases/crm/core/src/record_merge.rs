@@ -247,6 +247,29 @@ pub struct DroppedLinkedin {
     pub url: String,
 }
 
+/// People merged together whose roles differ. As with a
+/// [`LinkedinConflict`], the role of the person who stays is kept (else the
+/// first merged person's, by id); the others are dropped and kept in the
+/// merge log.
+#[derive(Debug, Clone, PartialEq, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct RoleConflict {
+    /// The role kept.
+    pub kept: String,
+    /// The roles dropped, with the person each came from.
+    pub dropped: Vec<DroppedRole>,
+}
+
+/// One role a merge drops.
+#[derive(Debug, Clone, PartialEq, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct DroppedRole {
+    /// The person merged away who had it.
+    pub record_id: Uuid,
+    /// The role.
+    pub role: String,
+}
+
 /// What moves to the record that stays.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
@@ -390,6 +413,9 @@ pub struct PeopleMergeReview {
     /// The LinkedIn profiles that differ. Older servers omit it.
     #[schema(required = false)]
     pub linkedin_conflict: Option<LinkedinConflict>,
+    /// The roles that differ. Older servers omit it.
+    #[schema(required = false)]
+    pub role_conflict: Option<RoleConflict>,
     /// Teammates' sharing rules naming a person merged away.
     pub sharing_rules: Option<SharingRulesPreview>,
     /// As `MergePreview::pipeline_moves`.
@@ -410,6 +436,7 @@ impl From<MergePreview> for PeopleMergeReview {
             shared_pipelines: preview.shared_pipelines,
             conflicts: preview.conflicts,
             linkedin_conflict: preview.linkedin_conflict,
+            role_conflict: preview.role_conflict,
             sharing_rules: preview.sharing_rules,
             pipeline_moves: preview.pipeline_moves,
             reference_holders: preview.reference_holders,
@@ -477,6 +504,9 @@ pub struct MergePreview {
     /// omit it.
     #[schema(required = false)]
     pub linkedin_conflict: Option<LinkedinConflict>,
+    /// For a people merge, the roles that differ. Older servers omit it.
+    #[schema(required = false)]
+    pub role_conflict: Option<RoleConflict>,
     /// What email sync does.
     pub email_sync: MergeEmailSync,
     /// Teammates' sharing rules naming a record merged away.

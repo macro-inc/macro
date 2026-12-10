@@ -177,11 +177,11 @@ the same Soup query with only CRM contacts opted in (`crmf`). The server collaps
 duplicate full email addresses (case-insensitive) to one contact; contacts
 without an email never collapse. Hidden contacts
 and contacts under hidden companies are excluded by default. Columns are Person (name and
-email), Company and Last contacted. Person sorts by name (the contact's name,
+email), Role, Company and Last contacted. Person sorts by name (the contact's name,
 else its email; neither comes last) and Last contacted by date, both from the
 header like Companies; on touch the filter button opens a drawer with only its
-**Sort** section (Last contacted, A to Z, Z to A). `Search people` matches name or
-email on the server after a short typing pause, so results include contacts not
+**Sort** section (Last contacted, A to Z, Z to A). `Search people` matches name,
+email or role on the server after a short typing pause, so results include contacts not
 yet scrolled into view. The desktop header has the title, shared **New** menu,
 and expandable Search; choose **Contact** from New. On touch, the floating
 action above the dock reads **+ Contact** (opening the same New contact dialog
@@ -312,7 +312,7 @@ the field. Escape leaves the field with the query kept, and Escape in the list
 keeps it too; Close clears the query and returns to the icon.
 Both searches narrow the list on the server after a short typing pause and keep
 its sort and paging: Companies match a company's name (its own, else a domain's
-directory name) or any of its domains, People a contact's name or email. A
+directory name) or any of its domains, People a contact's name, email or role. A
 website address typed or pasted into Companies
 (`https://www.example.com/pricing`) matches by its host. Neither uses the search
 service, so a new company is found at once.
@@ -409,6 +409,23 @@ of the person kept, else the first merged person's, and the review lists a
 differing one under **Different values**. The SDK (`contact.linkedinUrl`,
 `contact.setLinkedinUrl`, `contact.clearLinkedinUrl`) and `PUT`/`DELETE
 /crm/contacts/{id}/linkedin` do the same; `GetCompany` lists each person's link.
+
+A person's role at their company (Owner, Head of Sales) is free text and a
+field of its own, not a property. **Record details** has a **Role** row after
+**Company**, showing the role with **Remove role** and **Edit role** (on hover
+or focus on desktop, always on touch), or **Add role** when unset; the phone
+**Show details** sheet has the same row. Edit and Add open one field with
+**Save**. The field takes at most 100 characters: typing stops there and
+*Up to 100 characters.* shows under it, and a longer paste keeps what fits
+with *Pasted text cut to 100 characters.* Saving trims the role and makes each
+run of spaces or line breaks one space; blank text is never sent, and the
+field is marked with *Enter a role.* until text is typed. People shows the
+role in its **Role** column, and `Search people` and a company's Team search
+match it. A people merge keeps the role of the person kept, else the first
+merged person's, and the review lists a differing one under **Different
+values**. The SDK (`contact.role`, `contact.setRole`, `contact.clearRole`) and
+`PUT`/`DELETE /crm/contacts/{id}/role` do the same; `GetCompany` lists each
+person's role.
 
 Phone numbers are built-in person fields, available when `enable-crm-phone-numbers` is on. **Record details** offers **Add phone**, **Edit phone**, and **Remove phone**, including the phone **Show details** sheet. Include an international country code; national-only numbers and extensions are refused, and so is a number outside its country's ranges (the field's rule, which API, SDK and agent writes apply too through `PhoneNumber::is_valid`), unless the contact already has it. Saves wait for the server, and a refused value stays in the editor with its reason. Each number has a **Call** link in the header and the user hover card (or its phone sheet); these actions require CRM access. Links use `tel:` with the normalized number, while labels use readable formatting. Verify add, change, remove, refusal, and access revocation at desktop and phone widths. Older servers omit `phones`, hiding the editor. The SDK exposes `contact.phones`, `readPhones()`, `setPhones([...])`, and `clearPhones()`; GET/PUT `/crm/contacts/{id}/phones` and `GetCompany` expose the same numbers. PUT replaces by default; CSV uses `append: true` to retain existing numbers. Manual entry and each CSV row accept up to ten distinct numbers; a larger set retained by merges or repeated imports can be replaced without increasing its count. Merges keep the union of distinct numbers, preserving the survivor's source for duplicates. Calls never supply numbers automatically.
 

@@ -11272,6 +11272,10 @@ type GraphqlSoupCrmContact implements GraphqlSoupEntity {
 	"""
 	name: String
 	"""
+	The person's role at their company, such as Owner; null when unset.
+	"""
+	role: String
+	"""
 	Effective hidden state of the contact and its company.
 	"""
 	hidden: Boolean!

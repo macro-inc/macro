@@ -4,7 +4,9 @@ import {
   contactCompanyName,
   contactCompanySummary,
   contactEmails,
+  contactRoleText,
   orderPrimaryFirst,
+  pasteWithinLimit,
   teamEmailRecipients,
 } from './contact';
 
@@ -123,5 +125,30 @@ describe('contactEmails', () => {
         emails: ['other@example.com', 'primary@example.com'],
       })
     ).toEqual(['primary@example.com', 'other@example.com']);
+  });
+});
+
+describe('contact roles', () => {
+  it('stores a role trimmed, with line breaks and repeated spaces made one space', () => {
+    expect(contactRoleText('  Owner\n &   CEO \t')).toBe('Owner & CEO');
+    expect(contactRoleText(' \n\t ')).toBe('');
+  });
+
+  it('pastes over the selection and keeps only what fits under the limit', () => {
+    expect(
+      pasteWithinLimit('Head of ', { start: 8, end: 8 }, 'Sales', 20)
+    ).toEqual({ value: 'Head of Sales', caret: 13, cut: false });
+    expect(
+      pasteWithinLimit('Head of X', { start: 8, end: 9 }, 'Sales\nOps', 20)
+    ).toEqual({ value: 'Head of Sales Ops', caret: 17, cut: false });
+    expect(
+      pasteWithinLimit('Owner', { start: 0, end: 0 }, 'Founder and ', 10)
+    ).toEqual({ value: 'FoundOwner', caret: 5, cut: true });
+  });
+
+  it('never splits an emoji at the limit', () => {
+    expect(
+      pasteWithinLimit('', { start: 0, end: 0 }, 'ab\u{1F600}', 3)
+    ).toEqual({ value: 'ab', caret: 2, cut: true });
   });
 });

@@ -106,6 +106,7 @@ import {
   useSetContactLinkedinMutation,
   useSetContactNameMutation,
   useSetContactPhonesMutation,
+  useSetContactRoleMutation,
 } from './queries/contacts';
 import { createEmailPolicySource } from './queries/email-policy';
 import { createEmailPrivacySource } from './queries/email-privacy';
@@ -502,6 +503,7 @@ export function createAppCrmContext(): CrmContext {
     editContactEmail: () => useSetContactEmailMutation(deps),
     editContactCompany: () => useSetContactCompanyMutation(deps),
     editContactLinkedin: () => useSetContactLinkedinMutation(deps),
+    editContactRole: () => useSetContactRoleMutation(deps),
     editContactPhones: () => useSetContactPhonesMutation(deps),
     editCompanyDomain: () => useEditCompanyDomainMutation(deps),
     hideCompany: (...args) => useSetCompanyHiddenMutation(deps, ...args),

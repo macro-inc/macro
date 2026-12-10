@@ -12060,6 +12060,146 @@
         }
       }
     },
+    "/crm/contacts/{contact_id}/role": {
+      "put": {
+        "tags": ["crm::inbound::axum_router::contact_role"],
+        "summary": "Set a contact's role, for anyone who may rename the contact. Replaces the\nrole it had. Idempotent.",
+        "operationId": "set_crm_contact_role",
+        "parameters": [
+          {
+            "name": "contact_id",
+            "in": "path",
+            "description": "The contact to update",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetContactRoleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CrmContactResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": ["crm::inbound::axum_router::contact_role"],
+        "summary": "Remove a contact's role. Idempotent.",
+        "operationId": "remove_crm_contact_role",
+        "parameters": [
+          {
+            "name": "contact_id",
+            "in": "path",
+            "description": "The contact to update",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CrmContactResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/crm/email-privacy": {
       "get": {
         "tags": ["crm::inbound::axum_router::email_privacy"],
@@ -48713,6 +48853,10 @@
             },
             "description": "Phone numbers; omitted by servers that predate phone editing."
           },
+          "role": {
+            "type": ["string", "null"],
+            "description": "The person's role at their company, such as Owner, null when unset.\nOlder servers omit it; clients then can't set one."
+          },
           "updatedAt": {
             "type": "string",
             "format": "date-time",
@@ -50967,6 +51111,22 @@
           "url": {
             "type": "string",
             "description": "The profile."
+          }
+        }
+      },
+      "DroppedRole": {
+        "type": "object",
+        "description": "One role a merge drops.",
+        "required": ["recordId", "role"],
+        "properties": {
+          "recordId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The person merged away who had it."
+          },
+          "role": {
+            "type": "string",
+            "description": "The role."
           }
         }
       },
@@ -64307,6 +64467,17 @@
             "type": "string",
             "description": "Changes whenever anything shown here changes; the commit must name it."
           },
+          "roleConflict": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RoleConflict",
+                "description": "For a people merge, the roles that differ. Older servers omit it."
+              }
+            ]
+          },
           "sharedPipelines": {
             "type": "array",
             "items": {
@@ -69912,6 +70083,17 @@
             "$ref": "#/components/schemas/MergeMoves",
             "description": "What moves to the person kept."
           },
+          "roleConflict": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RoleConflict",
+                "description": "The roles that differ. Older servers omit it."
+              }
+            ]
+          },
           "sharedPipelines": {
             "type": "array",
             "items": {
@@ -74044,6 +74226,24 @@
           }
         }
       },
+      "RoleConflict": {
+        "type": "object",
+        "description": "People merged together whose roles differ. As with a\n[`LinkedinConflict`], the role of the person who stays is kept (else the\nfirst merged person's, by id); the others are dropped and kept in the\nmerge log.",
+        "required": ["kept", "dropped"],
+        "properties": {
+          "dropped": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DroppedRole"
+            },
+            "description": "The roles dropped, with the person each came from."
+          },
+          "kept": {
+            "type": "string",
+            "description": "The role kept."
+          }
+        }
+      },
       "RowChange": {
         "type": "object",
         "description": "One row's cells in a [`RowChanges::PerRow`] update.",
@@ -75135,6 +75335,17 @@
               "type": "string"
             },
             "description": "Numbers with country codes. An empty list clears numbers only when append is false or omitted."
+          }
+        }
+      },
+      "SetContactRoleRequest": {
+        "type": "object",
+        "description": "Set a contact's role.",
+        "required": ["role"],
+        "properties": {
+          "role": {
+            "type": "string",
+            "description": "The person's role at their company, such as `Owner`, up to 100\ncharacters. Stored trimmed, with line breaks and repeated spaces\nmade one space; blank text is refused (400)."
           }
         }
       },
@@ -76950,6 +77161,10 @@
               "name": {
                 "type": ["string", "null"],
                 "description": "Team-local display name, if known."
+              },
+              "role": {
+                "type": ["string", "null"],
+                "description": "The person's role at their company, such as Owner; `None` when unset."
               },
               "teamId": {
                 "type": "string",

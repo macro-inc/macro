@@ -814,6 +814,7 @@ impl CompaniesRepositoryImpl {
                 ct.email,
                 ct.name,
                 ct.linkedin_url,
+                ct.role,
                 ct.hidden,
                 ct.first_interaction,
                 ct.last_interaction,
@@ -1259,6 +1260,7 @@ impl CompaniesRepositoryImpl {
                 ct.email,
                 ct.name,
                 ct.linkedin_url,
+                ct.role,
                 ct.hidden,
                 ct.first_interaction,
                 ct.last_interaction,
@@ -1313,6 +1315,7 @@ impl CompaniesRepositoryImpl {
                 email: row.email,
                 name: row.name,
                 linkedin_url: row.linkedin_url,
+                role: row.role,
                 phones: row.phones,
                 hidden: row.hidden,
                 first_interaction: row.first_interaction,
@@ -3559,6 +3562,43 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
     }
 
     #[tracing::instrument(skip_all, fields(%team_id, %contact_id), err)]
+    async fn set_contact_role(
+        &self,
+        team_id: &uuid::Uuid,
+        contact_id: &uuid::Uuid,
+        role: Option<&str>,
+        include_hidden: bool,
+    ) -> Result<(), CrmError> {
+        // The scope and hidden guard are set_contact_name's.
+        let updated = sqlx::query_scalar!(
+            r#"
+            UPDATE crm_contacts ct
+            SET role = $3, manually_created = TRUE
+            WHERE ct.id = $1
+              AND ct.team_id = $2
+              AND ($4 OR (ct.hidden = FALSE AND NOT EXISTS (
+                  SELECT 1 FROM crm_companies co
+                  WHERE co.id = ct.company_id AND co.hidden
+              )))
+            RETURNING ct.id
+            "#,
+            contact_id,
+            team_id,
+            role,
+            include_hidden,
+        )
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+
+        if updated.is_none() {
+            return Err(CrmError::ContactNotFoundForTeam);
+        }
+
+        Ok(())
+    }
+
+    #[tracing::instrument(skip_all, fields(%team_id, %contact_id), err)]
     async fn set_contact_linkedin(
         &self,
         team_id: &uuid::Uuid,
@@ -3991,6 +4031,7 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
                 ct.email,
                 ct.name,
                 ct.linkedin_url,
+                ct.role,
                 ct.hidden,
                 ct.first_interaction,
                 ct.last_interaction,
@@ -4058,6 +4099,7 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
                 email: row.email,
                 name: row.name,
                 linkedin_url: row.linkedin_url,
+                role: row.role,
                 phones: row.phones,
                 hidden: row.hidden,
                 first_interaction: row.first_interaction,
@@ -4089,6 +4131,7 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
                 ct.email,
                 ct.name,
                 ct.linkedin_url,
+                ct.role,
                 ct.hidden,
                 ct.first_interaction,
                 ct.last_interaction,
@@ -4139,6 +4182,7 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
                 email: row.email,
                 name: row.name,
                 linkedin_url: row.linkedin_url,
+                role: row.role,
                 phones: row.phones,
                 hidden: row.hidden,
                 first_interaction: row.first_interaction,
@@ -4179,6 +4223,7 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
                 ct.email,
                 ct.name,
                 ct.linkedin_url,
+                ct.role,
                 ct.hidden,
                 ct.first_interaction,
                 ct.last_interaction,
@@ -4245,6 +4290,7 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
             email: row.email,
             name: row.name,
             linkedin_url: row.linkedin_url,
+            role: row.role,
             phones: row.phones,
             hidden: row.hidden,
             first_interaction: row.first_interaction,

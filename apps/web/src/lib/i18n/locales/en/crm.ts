@@ -247,6 +247,25 @@ export default {
   linkedinPlaceholder: 'linkedin.com/in/name',
   linkedinInvalid:
     'Enter a LinkedIn profile link, such as linkedin.com/in/name.',
+  role: 'Role',
+  addRole: 'Add role',
+  editRole: 'Edit role',
+  removeRole: 'Remove role',
+  saveRole: 'Save',
+  rolePlaceholder: 'Owner',
+  roleRequired: 'Enter a role.',
+  roleAtLimit: {
+    one: 'Up to {{count}} character.',
+    other: 'Up to {{count}} characters.',
+  },
+  roleCut: {
+    one: 'Pasted text cut to {{count}} character.',
+    other: 'Pasted text cut to {{count}} characters.',
+  },
+  roleInvalid: {
+    one: 'Enter a role of up to {{count}} character.',
+    other: 'Enter a role of up to {{count}} characters.',
+  },
   domain: 'Domain',
   domains: 'Domains',
   addDomain: 'Add domain',

@@ -8,6 +8,7 @@ import type { FieldConflict } from './fieldConflict';
 import type { MergedRecord } from './mergedRecord';
 import type { MergeMoves } from './mergeMoves';
 import type { PeopleMergeReviewLinkedinConflict } from './peopleMergeReviewLinkedinConflict';
+import type { PeopleMergeReviewRoleConflict } from './peopleMergeReviewRoleConflict';
 import type { PeopleMergeReviewSharingRules } from './peopleMergeReviewSharingRules';
 import type { SharedPipeline } from './sharedPipeline';
 
@@ -23,6 +24,7 @@ export interface PeopleMergeReview {
   linkedinConflict?: PeopleMergeReviewLinkedinConflict;
   /** What moves to the person kept. */
   moves: MergeMoves;
+  roleConflict?: PeopleMergeReviewRoleConflict;
   /** Pipelines where the person kept will have several entries. */
   sharedPipelines: SharedPipeline[];
   sharingRules?: PeopleMergeReviewSharingRules;

@@ -1,10 +1,13 @@
 use super::helpers::*;
 use crate::companies_repo::CompaniesRepositoryImpl;
 use crate::no_op_resolver::NoOpCompanyMetadataResolver;
-use crm_core::companies_repo::CompaniesRepository;
-use crm_core::model::CrmError;
+use crm_core::companies_repo::{CompaniesRepository, CrmCompanyListSort};
+use crm_core::contact_listing::{CrmContactListQuery, CrmContactListScope};
+use crm_core::model::{CrmCompanyContactsQuery, CrmError};
 use crm_core::service::{CrmService, CrmServiceImpl};
 use entity_access_core::models::ViewAccessLevel;
+use filter_ast::Expr;
+use item_filters::ast::crm_contact::CrmContactLiteral;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use sqlx::PgPool;
 use uuid::Uuid;
@@ -129,5 +132,116 @@ async fn the_service_stores_a_pasted_link_in_one_form(pool: PgPool) -> anyhow::R
         .await;
     assert!(matches!(refused, Err(CrmError::InvalidRequest(_))));
     assert_eq!(stored(&pool, contact_id).await.0.as_deref(), Some(PROFILE));
+    Ok(())
+}
+
+async fn stored_role(pool: &PgPool, contact_id: Uuid) -> Option<String> {
+    sqlx::query_scalar("SELECT role FROM crm_contacts WHERE id = $1")
+        .bind(contact_id)
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_role_is_set_listed_searched_and_cleared(pool: PgPool) -> anyhow::Result<()> {
+    let team_id = Uuid::now_v7();
+    seed_team(&pool, team_id, OWNER).await?;
+    let company_id = insert_company(&pool, team_id, true, &["people.example.com"]).await?;
+    let jane = insert_contact(&pool, company_id, "jane@people.example.com").await?;
+    let sam = insert_contact(&pool, company_id, "sam@people.example.com").await?;
+    let repo = CompaniesRepositoryImpl::new(pool.clone());
+
+    repo.set_contact_role(&team_id, &jane, Some("Owner"), false)
+        .await?;
+    assert!(
+        stored(&pool, jane).await.1,
+        "an edited person is kept by email cleanup"
+    );
+    let read = repo
+        .get_contact_for_team(&team_id, &jane, false)
+        .await?
+        .expect("the contact reads back");
+    assert_eq!(read.role.as_deref(), Some("Owner"));
+
+    let search = |text: &str| CrmContactListQuery {
+        filter: Expr::val(CrmContactLiteral::Search(text.to_owned())),
+        sort: CrmCompanyListSort::UpdatedAt,
+        cursor: None,
+        ascending: false,
+        limit: 100,
+    };
+    let scope = || CrmContactListScope::Team {
+        team_id,
+        include_hidden: false,
+    };
+    let people = repo
+        .list_contacts_for_soup(scope(), OWNER, &search("OWN"))
+        .await?;
+    assert_eq!(
+        people
+            .iter()
+            .map(|person| (person.contact.id, person.contact.role.as_deref()))
+            .collect::<Vec<_>>(),
+        [(jane, Some("Owner"))],
+        "People search matches the role"
+    );
+    let team_list = repo
+        .list_company_contacts_page(
+            &team_id,
+            &company_id,
+            false,
+            &CrmCompanyContactsQuery {
+                archived: false,
+                search: "owner".into(),
+                cursor: None,
+                limit: 10,
+            },
+        )
+        .await?;
+    assert_eq!(
+        team_list
+            .contacts
+            .iter()
+            .map(|contact| contact.id)
+            .collect::<Vec<_>>(),
+        [jane],
+        "the company's Team search matches the role, and {sam} has none"
+    );
+
+    repo.set_contact_role(&team_id, &jane, None, false).await?;
+    assert_eq!(stored_role(&pool, jane).await, None);
+    assert!(
+        repo.list_contacts_for_soup(scope(), OWNER, &search("owner"))
+            .await?
+            .is_empty()
+    );
+    Ok(())
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_role_follows_the_linkedin_scope_and_archive_guard(pool: PgPool) -> anyhow::Result<()> {
+    let team_id = Uuid::now_v7();
+    let other_team = Uuid::now_v7();
+    seed_team(&pool, team_id, OWNER).await?;
+    seed_team(&pool, other_team, "macro|other@example.com").await?;
+    let repo = CompaniesRepositoryImpl::new(pool.clone());
+    let company_id = insert_company(&pool, team_id, true, &["people.example.com"]).await?;
+    let archived = insert_contact(&pool, company_id, "jane@people.example.com").await?;
+    repo.set_contact_hidden(&team_id, &archived, true).await?;
+
+    let elsewhere = repo
+        .set_contact_role(&other_team, &archived, Some("Owner"), true)
+        .await;
+    assert!(matches!(elsewhere, Err(CrmError::ContactNotFoundForTeam)));
+    let member = repo
+        .set_contact_role(&team_id, &archived, Some("Owner"), false)
+        .await;
+    assert!(matches!(member, Err(CrmError::ContactNotFoundForTeam)));
+    assert_eq!(stored_role(&pool, archived).await, None);
+
+    repo.set_contact_role(&team_id, &archived, Some("Owner"), true)
+        .await?;
+    assert_eq!(stored_role(&pool, archived).await.as_deref(), Some("Owner"));
     Ok(())
 }

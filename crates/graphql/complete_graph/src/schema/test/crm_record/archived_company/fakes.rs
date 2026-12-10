@@ -541,6 +541,16 @@ impl CompaniesRepository for InMemoryCompaniesRepo {
     ) -> Result<(), CrmError> {
         unimplemented!()
     }
+
+    async fn set_contact_role(
+        &self,
+        _: &Uuid,
+        _: &Uuid,
+        _: Option<&str>,
+        _: bool,
+    ) -> Result<(), CrmError> {
+        unimplemented!()
+    }
     async fn update_contact_for_viewer(
         &self,
         _: &Uuid,

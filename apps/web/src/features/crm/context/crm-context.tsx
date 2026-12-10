@@ -357,6 +357,11 @@ export type CrmContext = {
     { contactId: string; url: string | null },
     CrmContact
   >;
+  /** Null removes the role. */
+  editContactRole(): CrmMutation<
+    { contactId: string; role: string | null },
+    CrmContact
+  >;
   editCompanyDomain(): CrmMutation<{
     companyId: string;
     domain: string;

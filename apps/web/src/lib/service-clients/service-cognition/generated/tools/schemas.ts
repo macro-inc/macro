@@ -11316,6 +11316,7 @@ export const GetCompanyResponse = z.object({
       email: z.union([z.string(), z.null()]).optional(),
       name: z.union([z.string(), z.null()]).optional(),
       linkedinUrl: z.union([z.string(), z.null()]).optional(),
+      role: z.union([z.string(), z.null()]).optional(),
       phones: z.array(z.string()).optional(),
       lastInteraction: z.string().datetime({ offset: true }),
     })

@@ -15,6 +15,7 @@ fn contact(
         email: emails.first().map(|email| (*email).to_owned()),
         name: None,
         linkedin_url: None,
+        role: None,
         hidden: false,
         first_interaction: DateTime::UNIX_EPOCH,
         last_interaction: DateTime::UNIX_EPOCH,

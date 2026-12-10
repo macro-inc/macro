@@ -21,7 +21,7 @@ pub enum CrmContactLiteral {
     /// Match a full email address, case-insensitively.
     #[serde(rename = "email")]
     Email(String),
-    /// Match literal text within the contact's name or email.
+    /// Match literal text within the contact's name, email or role.
     #[serde(rename = "search")]
     Search(String),
     /// Match effective visibility (the contact or its company is hidden).

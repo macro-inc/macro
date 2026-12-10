@@ -11,6 +11,7 @@ import {
   ContactEmailField,
   ContactLinkedinField,
   ContactPhonesField,
+  ContactRoleField,
 } from './contact-properties';
 
 /** Factual details, laid out like the Properties rows below them. */
@@ -70,6 +71,11 @@ export function RecordDetailsSection(props: {
                   onOpenCompany={props.onOpenCompany}
                 />
               </SidePanel.Row>
+              <Show when={contact().role !== undefined}>
+                <SidePanel.Row label={t('crm.role')}>
+                  <ContactRoleField contact={contact()} />
+                </SidePanel.Row>
+              </Show>
               <Show
                 when={phoneNumbers().enabled && contact().phones !== undefined}
               >

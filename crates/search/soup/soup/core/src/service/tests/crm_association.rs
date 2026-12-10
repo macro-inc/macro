@@ -392,6 +392,14 @@ impl CrmService for FakeCrm {
         unimplemented!("FakeCrm.set_contact_linkedin")
     }
 
+    async fn set_contact_role(
+        &self,
+        _access: &CrmContactReceipt<ViewAccessLevel>,
+        _role: Option<&str>,
+    ) -> Result<CrmContact, CrmError> {
+        unimplemented!("FakeCrm.set_contact_role")
+    }
+
     async fn crm_scope_precheck(
         &self,
         _access: &CrmTeamReceipt<MemberTeamRole>,

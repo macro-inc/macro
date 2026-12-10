@@ -549,6 +549,14 @@ impl CrmService for FakeCrmService {
         panic!("unexpected set_contact_linkedin call")
     }
 
+    async fn set_contact_role(
+        &self,
+        _access: &CrmContactReceipt<ViewAccessLevel>,
+        _role: Option<&str>,
+    ) -> Result<CrmContact, CrmError> {
+        panic!("unexpected set_contact_role call")
+    }
+
     async fn set_contact_hidden(
         &self,
         _access: &CrmContactReceipt<EditAccessLevel>,

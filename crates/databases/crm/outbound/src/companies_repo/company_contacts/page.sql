@@ -25,6 +25,7 @@ page AS (
         ct.email,
         ct.name,
         ct.linkedin_url,
+        ct.role,
         ct.hidden,
         ct.first_interaction,
         ct.last_interaction,
@@ -40,6 +41,7 @@ page AS (
           $5 = ''
           OR STRPOS(LOWER(ct.name), LOWER($5)) > 0
           OR STRPOS(LOWER(ct.email), LOWER($5)) > 0
+          OR STRPOS(LOWER(ct.role), LOWER($5)) > 0
       )
       AND (
           $7::uuid IS NULL
@@ -66,6 +68,7 @@ SELECT
     ct.email,
     ct.name,
     ct.linkedin_url,
+    ct.role,
     ct.hidden AS "hidden?",
     ct.first_interaction AS "first_interaction?",
     ct.last_interaction AS "last_interaction?",

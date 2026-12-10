@@ -10,6 +10,7 @@ import type { CrmContactResponseCompanyId } from './crmContactResponseCompanyId'
 import type { CrmContactResponseEmail } from './crmContactResponseEmail';
 import type { CrmContactResponseLinkedinUrl } from './crmContactResponseLinkedinUrl';
 import type { CrmContactResponseName } from './crmContactResponseName';
+import type { CrmContactResponseRole } from './crmContactResponseRole';
 
 /**
  * A CRM contact as returned by `GET /crm/companies/{company_id}/contacts`.
@@ -55,6 +56,9 @@ Older servers omit this classification; clients must then keep it read-only. */
   personalEmail?: boolean;
   /** Phone numbers; omitted by servers that predate phone editing. */
   phones?: ContactPhoneResponse[];
+  /** The person's role at their company, such as Owner, null when unset.
+Older servers omit it; clients then can't set one. */
+  role?: CrmContactResponseRole;
   /** When the contact record was last updated. */
   updatedAt: string;
 }

@@ -50,6 +50,7 @@ pub(super) fn crm_contact(value: CrmContactForSoup) -> SoupCrmContact<()> {
         company_name: value.company_name,
         email: contact.email,
         name: contact.name,
+        role: contact.role,
         hidden: contact.hidden,
         first_interaction: contact.first_interaction,
         last_interaction: contact.last_interaction,

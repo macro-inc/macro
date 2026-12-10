@@ -8,6 +8,7 @@ import type { SoupCrmContactSoupPropertiesFieldAllOfTwoCompanyId } from './soupC
 import type { SoupCrmContactSoupPropertiesFieldAllOfTwoCompanyName } from './soupCrmContactSoupPropertiesFieldAllOfTwoCompanyName';
 import type { SoupCrmContactSoupPropertiesFieldAllOfTwoEmail } from './soupCrmContactSoupPropertiesFieldAllOfTwoEmail';
 import type { SoupCrmContactSoupPropertiesFieldAllOfTwoName } from './soupCrmContactSoupPropertiesFieldAllOfTwoName';
+import type { SoupCrmContactSoupPropertiesFieldAllOfTwoRole } from './soupCrmContactSoupPropertiesFieldAllOfTwoRole';
 import type { SoupCrmContactSoupPropertiesFieldAllOfTwoViewedAt } from './soupCrmContactSoupPropertiesFieldAllOfTwoViewedAt';
 
 export type SoupCrmContactSoupPropertiesFieldAllOfTwo = {
@@ -29,6 +30,8 @@ export type SoupCrmContactSoupPropertiesFieldAllOfTwo = {
   lastInteraction: string;
   /** Team-local display name, if known. */
   name?: SoupCrmContactSoupPropertiesFieldAllOfTwoName;
+  /** The person's role at their company, such as Owner; `None` when unset. */
+  role?: SoupCrmContactSoupPropertiesFieldAllOfTwoRole;
   /** Team owning this record. */
   teamId: string;
   /** Record update time. */

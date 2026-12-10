@@ -9,9 +9,9 @@ use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
 use super::{
-    DroppedLinkedin, DroppedValue, FieldConflict, LinkedinConflict, MAX_MERGE_SOURCES, MergeBlock,
-    MergeError, MergePreview, MergeRecordType, MergeTargets, OtherCompanyPerson, PeopleGroupBlock,
-    PeopleMergeChoice, SameAddressPerson, SharingRulesChoice,
+    DroppedLinkedin, DroppedRole, DroppedValue, FieldConflict, LinkedinConflict, MAX_MERGE_SOURCES,
+    MergeBlock, MergeError, MergePreview, MergeRecordType, MergeTargets, OtherCompanyPerson,
+    PeopleGroupBlock, PeopleMergeChoice, RoleConflict, SameAddressPerson, SharingRulesChoice,
 };
 use crate::email_rules::{EmailInclusionRule, EmailRuleDefinitionError, EmailRuleSet};
 use crate::generic_email_domains::is_personal_email_domain;
@@ -407,6 +407,8 @@ pub struct MergingContact {
     pub addresses: Vec<String>,
     /// Its LinkedIn profile, when it has one.
     pub linkedin_url: Option<String>,
+    /// Its role, when it has one.
+    pub role: Option<String>,
 }
 
 /// The LinkedIn profile the person who stays has after a merge.
@@ -420,36 +422,97 @@ pub struct LinkedinPlan {
     pub conflict: Option<LinkedinConflict>,
 }
 
-/// [`plan_values`]' rule for a person's LinkedIn profile: the profile of the
-/// person who stays wins; without one, the first merged person (by id) who
-/// has one gives it. Equal profiles collapse, and every other profile is
-/// dropped and shown in the review.
-pub fn plan_linkedin(survivor: &MergingContact, sources: &[MergingContact]) -> LinkedinPlan {
+/// The role the person who stays has after a merge.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct RolePlan {
+    /// The role kept, if anyone had one.
+    pub kept: Option<String>,
+    /// The other roles, for the review.
+    pub conflict: Option<RoleConflict>,
+}
+
+/// One of a person's own fields after a merge: the value kept, the merged
+/// person it comes from when the person who stays had none, and the other
+/// values with the person each came from.
+struct PersonFieldPlan<'a> {
+    kept: &'a str,
+    moved_from: Option<Uuid>,
+    dropped: Vec<(Uuid, &'a str)>,
+}
+
+/// [`plan_values`]' rule for a person's own field: the value of the person
+/// who stays wins; without one, the first merged person (by id) who has one
+/// gives it. Equal values collapse, and every other value is dropped and
+/// shown in the review.
+fn plan_person_field<'a>(
+    survivor: &'a MergingContact,
+    sources: &'a [MergingContact],
+    field: impl Fn(&'a MergingContact) -> Option<&'a str>,
+) -> Option<PersonFieldPlan<'a>> {
     let mut held: Vec<(Uuid, &str)> = sources
         .iter()
-        .filter_map(|source| Some((source.contact_id, source.linkedin_url.as_deref()?)))
+        .filter_map(|source| Some((source.contact_id, field(source)?)))
         .collect();
     held.sort_by_key(|(contact_id, _)| *contact_id);
-    if let Some(own) = survivor.linkedin_url.as_deref() {
+    if let Some(own) = field(survivor) {
         held.insert(0, (survivor.contact_id, own));
     }
-    let Some(&(kept_by, kept)) = held.first() else {
+    let &(kept_by, kept) = held.first()?;
+
+    Some(PersonFieldPlan {
+        kept,
+        moved_from: (kept_by != survivor.contact_id).then_some(kept_by),
+        dropped: held[1..]
+            .iter()
+            .filter(|(_, value)| *value != kept)
+            .copied()
+            .collect(),
+    })
+}
+
+/// [`plan_person_field`] for a person's LinkedIn profile.
+pub fn plan_linkedin(survivor: &MergingContact, sources: &[MergingContact]) -> LinkedinPlan {
+    let Some(plan) = plan_person_field(survivor, sources, |person| person.linkedin_url.as_deref())
+    else {
         return LinkedinPlan::default();
     };
 
-    let dropped: Vec<DroppedLinkedin> = held[1..]
-        .iter()
-        .filter(|(_, url)| *url != kept)
+    let dropped: Vec<DroppedLinkedin> = plan
+        .dropped
+        .into_iter()
         .map(|(record_id, url)| DroppedLinkedin {
-            record_id: *record_id,
-            url: (*url).to_owned(),
+            record_id,
+            url: url.to_owned(),
         })
         .collect();
     LinkedinPlan {
-        kept: Some(kept.to_owned()),
-        moved_from: (kept_by != survivor.contact_id).then_some(kept_by),
+        kept: Some(plan.kept.to_owned()),
+        moved_from: plan.moved_from,
         conflict: (!dropped.is_empty()).then(|| LinkedinConflict {
-            kept: kept.to_owned(),
+            kept: plan.kept.to_owned(),
+            dropped,
+        }),
+    }
+}
+
+/// [`plan_person_field`] for a person's role.
+pub fn plan_role(survivor: &MergingContact, sources: &[MergingContact]) -> RolePlan {
+    let Some(plan) = plan_person_field(survivor, sources, |person| person.role.as_deref()) else {
+        return RolePlan::default();
+    };
+
+    let dropped: Vec<DroppedRole> = plan
+        .dropped
+        .into_iter()
+        .map(|(record_id, role)| DroppedRole {
+            record_id,
+            role: role.to_owned(),
+        })
+        .collect();
+    RolePlan {
+        kept: Some(plan.kept.to_owned()),
+        conflict: (!dropped.is_empty()).then(|| RoleConflict {
+            kept: plan.kept.to_owned(),
             dropped,
         }),
     }

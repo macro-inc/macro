@@ -358,6 +358,17 @@ pub trait CrmService: super::email_privacy::EmailPrivacyService {
         url: Option<&str>,
     ) -> impl Future<Output = Result<CrmContact, CrmError>> + Send;
 
+    /// Set (`Some`) or remove (`None`) the role of the contact addressed by
+    /// `access`, such as Owner, with [`CrmService::set_contact_linkedin`]'s
+    /// access. The role is stored trimmed on one line; blank or overlong
+    /// text is [`CrmError::InvalidRequest`]. Returns the contact as it reads
+    /// now. Safe to repeat.
+    fn set_contact_role(
+        &self,
+        access: &CrmContactReceipt<ViewAccessLevel>,
+        role: Option<&str>,
+    ) -> impl Future<Output = Result<CrmContact, CrmError>> + Send;
+
     /// Make an address the contact's primary, adding it when the contact does
     /// not hold it yet. Never merges identities; an identical retry is safe.
     fn set_contact_email(
@@ -1539,6 +1550,25 @@ where
             .ok_or(CrmError::ContactNotFoundForTeam)
     }
 
+    #[tracing::instrument(skip_all, fields(team_id = %access.team_id(), cleared = role.is_none()), err)]
+    async fn set_contact_role(
+        &self,
+        access: &CrmContactReceipt<ViewAccessLevel>,
+        role: Option<&str>,
+    ) -> Result<CrmContact, CrmError> {
+        let role = role.map(super::contact_role::contact_role).transpose()?;
+        let team_id = access.team_id();
+        let contact_id = access.contact_id()?;
+        let include_hidden = access.include_hidden();
+        self.companies_repository
+            .set_contact_role(&team_id, &contact_id, role.as_deref(), include_hidden)
+            .await?;
+        self.companies_repository
+            .get_contact_for_team(&team_id, &contact_id, include_hidden)
+            .await?
+            .ok_or(CrmError::ContactNotFoundForTeam)
+    }
+
     #[tracing::instrument(skip_all, fields(team_id = %access.team_id()), err)]
     async fn set_contact_email(
         &self,
@@ -2392,6 +2422,14 @@ impl CrmService for NoOpCrmService {
         &self,
         _access: &CrmContactReceipt<ViewAccessLevel>,
         _url: Option<&str>,
+    ) -> Result<CrmContact, CrmError> {
+        Err(CrmError::CrmDisabledForTeam)
+    }
+
+    async fn set_contact_role(
+        &self,
+        _access: &CrmContactReceipt<ViewAccessLevel>,
+        _role: Option<&str>,
     ) -> Result<CrmContact, CrmError> {
         Err(CrmError::CrmDisabledForTeam)
     }

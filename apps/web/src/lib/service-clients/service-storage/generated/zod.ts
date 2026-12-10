@@ -8967,6 +8967,12 @@ export const createCrmCompanyResponse = zod
               .describe(
                 'Phone numbers; omitted by servers that predate phone editing.'
               ),
+            role: zod
+              .string()
+              .nullish()
+              .describe(
+                "The person's role at their company, such as Owner, null when unset.\nOlder servers omit it; clients then can't set one."
+              ),
             updatedAt: zod.iso
               .datetime({})
               .describe('When the contact record was last updated.'),
@@ -9154,6 +9160,12 @@ export const getCompanyByDomainResponse = zod
                       .optional()
                       .describe(
                         'Phone numbers; omitted by servers that predate phone editing.'
+                      ),
+                    role: zod
+                      .string()
+                      .nullish()
+                      .describe(
+                        "The person's role at their company, such as Owner, null when unset.\nOlder servers omit it; clients then can't set one."
                       ),
                     updatedAt: zod.iso
                       .datetime({})
@@ -9500,6 +9512,12 @@ export const getCompanyResponse = zod
               .describe(
                 'Phone numbers; omitted by servers that predate phone editing.'
               ),
+            role: zod
+              .string()
+              .nullish()
+              .describe(
+                "The person's role at their company, such as Owner, null when unset.\nOlder servers omit it; clients then can't set one."
+              ),
             updatedAt: zod.iso
               .datetime({})
               .describe('When the contact record was last updated.'),
@@ -9662,6 +9680,12 @@ export const listCompanyContactsResponseItem = zod
       .describe(
         'Phone numbers; omitted by servers that predate phone editing.'
       ),
+    role: zod
+      .string()
+      .nullish()
+      .describe(
+        "The person's role at their company, such as Owner, null when unset.\nOlder servers omit it; clients then can't set one."
+      ),
     updatedAt: zod.iso
       .datetime({})
       .describe('When the contact record was last updated.'),
@@ -9774,6 +9798,12 @@ export const createCrmContactResponse = zod
       .optional()
       .describe(
         'Phone numbers; omitted by servers that predate phone editing.'
+      ),
+    role: zod
+      .string()
+      .nullish()
+      .describe(
+        "The person's role at their company, such as Owner, null when unset.\nOlder servers omit it; clients then can't set one."
       ),
     updatedAt: zod.iso
       .datetime({})
@@ -9909,6 +9939,12 @@ export const listCompanyContactsPageResponse = zod
               .describe(
                 'Phone numbers; omitted by servers that predate phone editing.'
               ),
+            role: zod
+              .string()
+              .nullish()
+              .describe(
+                "The person's role at their company, such as Owner, null when unset.\nOlder servers omit it; clients then can't set one."
+              ),
             updatedAt: zod.iso
               .datetime({})
               .describe('When the contact record was last updated.'),
@@ -10037,6 +10073,12 @@ export const addCrmCompanyDomainResponse = zod
               .optional()
               .describe(
                 'Phone numbers; omitted by servers that predate phone editing.'
+              ),
+            role: zod
+              .string()
+              .nullish()
+              .describe(
+                "The person's role at their company, such as Owner, null when unset.\nOlder servers omit it; clients then can't set one."
               ),
             updatedAt: zod.iso
               .datetime({})
@@ -10222,6 +10264,12 @@ export const removeCrmCompanyDomainResponse = zod
               .optional()
               .describe(
                 'Phone numbers; omitted by servers that predate phone editing.'
+              ),
+            role: zod
+              .string()
+              .nullish()
+              .describe(
+                "The person's role at their company, such as Owner, null when unset.\nOlder servers omit it; clients then can't set one."
               ),
             updatedAt: zod.iso
               .datetime({})
@@ -10492,6 +10540,12 @@ export const searchContactsResponse = zod
               .describe(
                 'Phone numbers; omitted by servers that predate phone editing.'
               ),
+            role: zod
+              .string()
+              .nullish()
+              .describe(
+                "The person's role at their company, such as Owner, null when unset.\nOlder servers omit it; clients then can't set one."
+              ),
             updatedAt: zod.iso
               .datetime({})
               .describe('When the contact record was last updated.'),
@@ -10607,6 +10661,12 @@ export const createCrmTeamContactResponse = zod
       .describe(
         'Phone numbers; omitted by servers that predate phone editing.'
       ),
+    role: zod
+      .string()
+      .nullish()
+      .describe(
+        "The person's role at their company, such as Owner, null when unset.\nOlder servers omit it; clients then can't set one."
+      ),
     updatedAt: zod.iso
       .datetime({})
       .describe('When the contact record was last updated.'),
@@ -10717,6 +10777,12 @@ export const getContactByEmailResponse = zod
               .describe(
                 'Phone numbers; omitted by servers that predate phone editing.'
               ),
+            role: zod
+              .string()
+              .nullish()
+              .describe(
+                "The person's role at their company, such as Owner, null when unset.\nOlder servers omit it; clients then can't set one."
+              ),
             updatedAt: zod.iso
               .datetime({})
               .describe('When the contact record was last updated.'),
@@ -10815,6 +10881,12 @@ export const getContactResponse = zod
       .optional()
       .describe(
         'Phone numbers; omitted by servers that predate phone editing.'
+      ),
+    role: zod
+      .string()
+      .nullish()
+      .describe(
+        "The person's role at their company, such as Owner, null when unset.\nOlder servers omit it; clients then can't set one."
       ),
     updatedAt: zod.iso
       .datetime({})
@@ -10951,6 +11023,12 @@ export const setCrmContactCompanyResponse = zod
       .describe(
         'Phone numbers; omitted by servers that predate phone editing.'
       ),
+    role: zod
+      .string()
+      .nullish()
+      .describe(
+        "The person's role at their company, such as Owner, null when unset.\nOlder servers omit it; clients then can't set one."
+      ),
     updatedAt: zod.iso
       .datetime({})
       .describe('When the contact record was last updated.'),
@@ -11042,6 +11120,12 @@ export const unlinkCrmContactCompanyResponse = zod
       .optional()
       .describe(
         'Phone numbers; omitted by servers that predate phone editing.'
+      ),
+    role: zod
+      .string()
+      .nullish()
+      .describe(
+        "The person's role at their company, such as Owner, null when unset.\nOlder servers omit it; clients then can't set one."
       ),
     updatedAt: zod.iso
       .datetime({})
@@ -11143,6 +11227,12 @@ export const setCrmContactEmailResponse = zod
       .optional()
       .describe(
         'Phone numbers; omitted by servers that predate phone editing.'
+      ),
+    role: zod
+      .string()
+      .nullish()
+      .describe(
+        "The person's role at their company, such as Owner, null when unset.\nOlder servers omit it; clients then can't set one."
       ),
     updatedAt: zod.iso
       .datetime({})
@@ -11247,6 +11337,12 @@ export const addCrmContactEmailResponse = zod
       .optional()
       .describe(
         'Phone numbers; omitted by servers that predate phone editing.'
+      ),
+    role: zod
+      .string()
+      .nullish()
+      .describe(
+        "The person's role at their company, such as Owner, null when unset.\nOlder servers omit it; clients then can't set one."
       ),
     updatedAt: zod.iso
       .datetime({})
@@ -11353,6 +11449,12 @@ export const removeCrmContactEmailResponse = zod
       .optional()
       .describe(
         'Phone numbers; omitted by servers that predate phone editing.'
+      ),
+    role: zod
+      .string()
+      .nullish()
+      .describe(
+        "The person's role at their company, such as Owner, null when unset.\nOlder servers omit it; clients then can't set one."
       ),
     updatedAt: zod.iso
       .datetime({})
@@ -11474,6 +11576,12 @@ export const setCrmContactLinkedinResponse = zod
       .describe(
         'Phone numbers; omitted by servers that predate phone editing.'
       ),
+    role: zod
+      .string()
+      .nullish()
+      .describe(
+        "The person's role at their company, such as Owner, null when unset.\nOlder servers omit it; clients then can't set one."
+      ),
     updatedAt: zod.iso
       .datetime({})
       .describe('When the contact record was last updated.'),
@@ -11564,6 +11672,12 @@ export const removeCrmContactLinkedinResponse = zod
       .optional()
       .describe(
         'Phone numbers; omitted by servers that predate phone editing.'
+      ),
+    role: zod
+      .string()
+      .nullish()
+      .describe(
+        "The person's role at their company, such as Owner, null when unset.\nOlder servers omit it; clients then can't set one."
       ),
     updatedAt: zod.iso
       .datetime({})
@@ -11677,6 +11791,12 @@ export const getCrmContactPhonesResponse = zod
       .describe(
         'Phone numbers; omitted by servers that predate phone editing.'
       ),
+    role: zod
+      .string()
+      .nullish()
+      .describe(
+        "The person's role at their company, such as Owner, null when unset.\nOlder servers omit it; clients then can't set one."
+      ),
     updatedAt: zod.iso
       .datetime({})
       .describe('When the contact record was last updated.'),
@@ -11784,6 +11904,217 @@ export const setCrmContactPhonesResponse = zod
       .optional()
       .describe(
         'Phone numbers; omitted by servers that predate phone editing.'
+      ),
+    role: zod
+      .string()
+      .nullish()
+      .describe(
+        "The person's role at their company, such as Owner, null when unset.\nOlder servers omit it; clients then can't set one."
+      ),
+    updatedAt: zod.iso
+      .datetime({})
+      .describe('When the contact record was last updated.'),
+  })
+  .describe(
+    'A CRM contact as returned by `GET \/crm\/companies\/{company_id}\/contacts`.'
+  );
+
+/**
+ * @summary Set a contact's role, for anyone who may rename the contact. Replaces the
+role it had. Idempotent.
+ */
+export const setCrmContactRoleParams = zod.object({
+  contact_id: zod.uuid().describe('The contact to update'),
+});
+
+export const setCrmContactRoleBody = zod
+  .object({
+    role: zod
+      .string()
+      .describe(
+        "The person's role at their company, such as `Owner`, up to 100\ncharacters. Stored trimmed, with line breaks and repeated spaces\nmade one space; blank text is refused (400)."
+      ),
+  })
+  .describe("Set a contact's role.");
+
+export const setCrmContactRoleResponse = zod
+  .object({
+    companyDomain: zod
+      .boolean()
+      .optional()
+      .describe(
+        "Whether the contact has an address on one of its company's domains.\nSuch a contact cannot be unlinked from the company or moved to another.\nOlder servers omit this classification; clients must then keep it read-only."
+      ),
+    companyDomainEmails: zod
+      .array(zod.string())
+      .optional()
+      .describe(
+        "The addresses on one of the company's domains. The last one cannot be\nremoved while the contact is linked to the company."
+      ),
+    companyId: zod
+      .uuid()
+      .nullish()
+      .describe(
+        'The id of the company the contact belongs to; absent for a\ncontact without a company.'
+      ),
+    createdAt: zod.iso
+      .datetime({})
+      .describe('When the contact record was created.'),
+    email: zod
+      .string()
+      .nullish()
+      .describe(
+        "The contact's primary email address; absent for contacts added by\nname alone."
+      ),
+    emails: zod
+      .array(zod.string())
+      .optional()
+      .describe(
+        'Every address the contact is known by: the primary first, then the\nrest oldest first. Older servers omit it; clients then show `email`.'
+      ),
+    firstInteraction: zod.iso
+      .datetime({})
+      .describe('Earliest known interaction with this contact.'),
+    hidden: zod
+      .boolean()
+      .describe(
+        'Whether the contact is hidden from CRM listings for the\nrequesting team. Non-admin viewers never see `hidden = true`\nrows (the endpoint filters them out); admin\/owner callers see\nhidden contacts so they can render the right toggle state.'
+      ),
+    id: zod.uuid().describe('The id of the contact record.'),
+    lastInteraction: zod.iso
+      .datetime({})
+      .describe('Most recent known interaction with this contact.'),
+    linkedinUrl: zod
+      .string()
+      .nullish()
+      .describe(
+        "The person's LinkedIn profile (`https:\/\/www.linkedin.com\/in\/<slug>`),\nnull when unset. Older servers omit it; clients then can't set one."
+      ),
+    name: zod
+      .string()
+      .nullish()
+      .describe('Display name observed for the contact, if any.'),
+    personalEmail: zod
+      .boolean()
+      .optional()
+      .describe(
+        'Whether the primary address uses a known personal provider. Linking\nor switching the company needs this and `companyDomain = false`.\nOlder servers omit this classification; clients must then keep it read-only.'
+      ),
+    phones: zod
+      .array(
+        zod
+          .object({
+            formatted: zod.string().describe('Number formatted for reading.'),
+            phone: zod.string().describe('E.164 number used in a tel: link.'),
+          })
+          .describe('A canonical dial target with its human-readable label.')
+      )
+      .optional()
+      .describe(
+        'Phone numbers; omitted by servers that predate phone editing.'
+      ),
+    role: zod
+      .string()
+      .nullish()
+      .describe(
+        "The person's role at their company, such as Owner, null when unset.\nOlder servers omit it; clients then can't set one."
+      ),
+    updatedAt: zod.iso
+      .datetime({})
+      .describe('When the contact record was last updated.'),
+  })
+  .describe(
+    'A CRM contact as returned by `GET \/crm\/companies\/{company_id}\/contacts`.'
+  );
+
+/**
+ * @summary Remove a contact's role. Idempotent.
+ */
+export const removeCrmContactRoleParams = zod.object({
+  contact_id: zod.uuid().describe('The contact to update'),
+});
+
+export const removeCrmContactRoleResponse = zod
+  .object({
+    companyDomain: zod
+      .boolean()
+      .optional()
+      .describe(
+        "Whether the contact has an address on one of its company's domains.\nSuch a contact cannot be unlinked from the company or moved to another.\nOlder servers omit this classification; clients must then keep it read-only."
+      ),
+    companyDomainEmails: zod
+      .array(zod.string())
+      .optional()
+      .describe(
+        "The addresses on one of the company's domains. The last one cannot be\nremoved while the contact is linked to the company."
+      ),
+    companyId: zod
+      .uuid()
+      .nullish()
+      .describe(
+        'The id of the company the contact belongs to; absent for a\ncontact without a company.'
+      ),
+    createdAt: zod.iso
+      .datetime({})
+      .describe('When the contact record was created.'),
+    email: zod
+      .string()
+      .nullish()
+      .describe(
+        "The contact's primary email address; absent for contacts added by\nname alone."
+      ),
+    emails: zod
+      .array(zod.string())
+      .optional()
+      .describe(
+        'Every address the contact is known by: the primary first, then the\nrest oldest first. Older servers omit it; clients then show `email`.'
+      ),
+    firstInteraction: zod.iso
+      .datetime({})
+      .describe('Earliest known interaction with this contact.'),
+    hidden: zod
+      .boolean()
+      .describe(
+        'Whether the contact is hidden from CRM listings for the\nrequesting team. Non-admin viewers never see `hidden = true`\nrows (the endpoint filters them out); admin\/owner callers see\nhidden contacts so they can render the right toggle state.'
+      ),
+    id: zod.uuid().describe('The id of the contact record.'),
+    lastInteraction: zod.iso
+      .datetime({})
+      .describe('Most recent known interaction with this contact.'),
+    linkedinUrl: zod
+      .string()
+      .nullish()
+      .describe(
+        "The person's LinkedIn profile (`https:\/\/www.linkedin.com\/in\/<slug>`),\nnull when unset. Older servers omit it; clients then can't set one."
+      ),
+    name: zod
+      .string()
+      .nullish()
+      .describe('Display name observed for the contact, if any.'),
+    personalEmail: zod
+      .boolean()
+      .optional()
+      .describe(
+        'Whether the primary address uses a known personal provider. Linking\nor switching the company needs this and `companyDomain = false`.\nOlder servers omit this classification; clients must then keep it read-only.'
+      ),
+    phones: zod
+      .array(
+        zod
+          .object({
+            formatted: zod.string().describe('Number formatted for reading.'),
+            phone: zod.string().describe('E.164 number used in a tel: link.'),
+          })
+          .describe('A canonical dial target with its human-readable label.')
+      )
+      .optional()
+      .describe(
+        'Phone numbers; omitted by servers that predate phone editing.'
+      ),
+    role: zod
+      .string()
+      .nullish()
+      .describe(
+        "The person's role at their company, such as Owner, null when unset.\nOlder servers omit it; clients then can't set one."
       ),
     updatedAt: zod.iso
       .datetime({})
@@ -13825,6 +14156,38 @@ export const previewCrmMergeResponse = zod
                                   ),
                               })
                               .describe('What moves to the record that stays.'),
+                            roleConflict: zod
+                              .union([
+                                zod.null(),
+                                zod
+                                  .object({
+                                    dropped: zod
+                                      .array(
+                                        zod
+                                          .object({
+                                            recordId: zod
+                                              .uuid()
+                                              .describe(
+                                                'The person merged away who had it.'
+                                              ),
+                                            role: zod
+                                              .string()
+                                              .describe('The role.'),
+                                          })
+                                          .describe('One role a merge drops.')
+                                      )
+                                      .describe(
+                                        'The roles dropped, with the person each came from.'
+                                      ),
+                                    kept: zod
+                                      .string()
+                                      .describe('The role kept.'),
+                                  })
+                                  .describe(
+                                    "People merged together whose roles differ. As with a\n[`LinkedinConflict`], the role of the person who stays is kept (else the\nfirst merged person's, by id); the others are dropped and kept in the\nmerge log."
+                                  ),
+                              ])
+                              .optional(),
                             sharedPipelines: zod
                               .array(
                                 zod
@@ -13950,6 +14313,30 @@ export const previewCrmMergeResponse = zod
       .describe(
         'Changes whenever anything shown here changes; the commit must name it.'
       ),
+    roleConflict: zod
+      .union([
+        zod.null(),
+        zod
+          .object({
+            dropped: zod
+              .array(
+                zod
+                  .object({
+                    recordId: zod
+                      .uuid()
+                      .describe('The person merged away who had it.'),
+                    role: zod.string().describe('The role.'),
+                  })
+                  .describe('One role a merge drops.')
+              )
+              .describe('The roles dropped, with the person each came from.'),
+            kept: zod.string().describe('The role kept.'),
+          })
+          .describe(
+            "People merged together whose roles differ. As with a\n[`LinkedinConflict`], the role of the person who stays is kept (else the\nfirst merged person's, by id); the others are dropped and kept in the\nmerge log."
+          ),
+      ])
+      .optional(),
     sharedPipelines: zod
       .array(
         zod
@@ -60505,6 +60892,12 @@ export const getItemsSoupResponse = zod
                       .string()
                       .nullish()
                       .describe('Team-local display name, if known.'),
+                    role: zod
+                      .string()
+                      .nullish()
+                      .describe(
+                        "The person's role at their company, such as Owner; `None` when unset."
+                      ),
                     teamId: zod.uuid().describe('Team owning this record.'),
                     updatedAt: zod.iso
                       .datetime({})
@@ -66845,6 +67238,12 @@ export const postItemsSoupResponse = zod
                       .string()
                       .nullish()
                       .describe('Team-local display name, if known.'),
+                    role: zod
+                      .string()
+                      .nullish()
+                      .describe(
+                        "The person's role at their company, such as Owner; `None` when unset."
+                      ),
                     teamId: zod.uuid().describe('Team owning this record.'),
                     updatedAt: zod.iso
                       .datetime({})
@@ -72513,6 +72912,12 @@ export const postItemsSoupAstResponse = zod
                       .string()
                       .nullish()
                       .describe('Team-local display name, if known.'),
+                    role: zod
+                      .string()
+                      .nullish()
+                      .describe(
+                        "The person's role at their company, such as Owner; `None` when unset."
+                      ),
                     teamId: zod.uuid().describe('Team owning this record.'),
                     updatedAt: zod.iso
                       .datetime({})
@@ -78753,6 +79158,12 @@ export const postItemsSoupAstGroupedResponse = zod
                             .string()
                             .nullish()
                             .describe('Team-local display name, if known.'),
+                          role: zod
+                            .string()
+                            .nullish()
+                            .describe(
+                              "The person's role at their company, such as Owner; `None` when unset."
+                            ),
                           teamId: zod
                             .uuid()
                             .describe('Team owning this record.'),
@@ -84407,6 +84818,12 @@ export const postItemsSoupAstGroupedResponse = zod
                             .string()
                             .nullish()
                             .describe('Team-local display name, if known.'),
+                          role: zod
+                            .string()
+                            .nullish()
+                            .describe(
+                              "The person's role at their company, such as Owner; `None` when unset."
+                            ),
                           teamId: zod
                             .uuid()
                             .describe('Team owning this record.'),

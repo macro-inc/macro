@@ -826,6 +826,17 @@ pub trait CompaniesRepository:
         include_hidden: bool,
     ) -> impl Future<Output = Result<(), CrmError>> + Send;
 
+    /// Set (`Some`) or clear (`None`) the contact's role, already
+    /// normalized, with [`Self::set_contact_linkedin`]'s scope, hidden guard
+    /// and `manually_created` mark.
+    fn set_contact_role(
+        &self,
+        team_id: &uuid::Uuid,
+        contact_id: &uuid::Uuid,
+        role: Option<&str>,
+        include_hidden: bool,
+    ) -> impl Future<Output = Result<(), CrmError>> + Send;
+
     /// Add, remove or choose the primary of a contact's addresses, link or
     /// switch a personal-provider contact's company, or unlink a company.
     /// Validate the domain command against the locked current record.

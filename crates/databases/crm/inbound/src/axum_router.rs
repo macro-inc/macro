@@ -23,6 +23,8 @@ pub mod contact_emails;
 pub mod contact_linkedin;
 /// Read and replace contact phone numbers.
 pub mod contact_phones;
+/// Set or remove a contact's role.
+pub mod contact_role;
 pub mod set_contact_company;
 pub mod set_contact_email;
 /// Set the display name (`name`) on a `crm_contacts` row.
@@ -295,6 +297,11 @@ where
             "/contacts/{contact_id}/linkedin",
             put(contact_linkedin::set_handler::<C, St, Eas, Auth>)
                 .delete(contact_linkedin::remove_handler::<C, St, Eas, Auth>),
+        )
+        .route(
+            "/contacts/{contact_id}/role",
+            put(contact_role::set_handler::<C, St, Eas, Auth>)
+                .delete(contact_role::remove_handler::<C, St, Eas, Auth>),
         )
         .route(
             "/settings",

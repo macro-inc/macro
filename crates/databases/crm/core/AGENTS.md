@@ -21,7 +21,7 @@ Models, ports and services; no I/O. Family guide: [`crm`](../AGENTS.md).
   personal contacts keep exclusion-first admission.
 - `stages`: Team default stages for new pipelines (`edit_stages_role` for writes).
 - `contact_filing`: Operator-run filing of manual contacts by email domain.
-- also: `auth`, `call_links`, `company_logo`, `search_repo`, `search_service`, `association`, `contact_listing`, `crm_csv`, `crm_transfer`, `import_requests`, `mailbox_removal`, `pipeline_workflows`, `pipelines`, `previews`, `record_import`, `record_merge`, `pipeline_commercial`, `contact_update`, `company_domains`, `company_search`, `contact_linkedin`, `contact_phones`
+- also: `auth`, `call_links`, `company_logo`, `search_repo`, `search_service`, `association`, `contact_listing`, `crm_csv`, `crm_transfer`, `import_requests`, `mailbox_removal`, `pipeline_workflows`, `pipelines`, `previews`, `record_import`, `record_merge`, `pipeline_commercial`, `contact_update`, `company_domains`, `company_search`, `contact_linkedin`, `contact_role`, `contact_phones`
 
 ## Boundaries
 
@@ -37,11 +37,11 @@ Models, ports and services; no I/O. Family guide: [`crm`](../AGENTS.md).
   sort, or dependent formula); project returned rows otherwise. Its metadata id
   survives deletion; legacy upgrades hold the write guard through column and
   marker commit, leaving reads usable on failure. Deduplicate records per request
-  with one 15-second deadline, reporting counts and budget exhaustion without partials.
+  with one 15 s deadline, reporting counts and budget exhaustion without partials.
 
 - Keep import replay checks and update field comparisons on `read_stored_rows`;
   activity projection belongs only on reads that expose computed values. Imported
-  field names take precedence over the computed field, which gets an unused suffix.
+  field names win over the computed field, which gets an unused suffix.
 
 - Pipeline workflow sort edits target saved views with the read table version
   (All records is browser-local); apply sort before schema cleanup and refuse
