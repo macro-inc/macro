@@ -225,10 +225,8 @@ pub struct Config {
     pub capsolver_api_key: CapsolverApiKey,
     /// The teammates control plane's operator key.
     pub teammates_operator_key: TeammatesOperatorKey,
-    /// Opt-in for the Gemini 4 catalog, pending replay and billing readiness.
-    #[macro_config_default(false)]
-    pub enable_gemini_4_models: bool,
-    /// Key for the catalog's dedicated Google Gemini client.
+    /// Key for the Gemini 4 catalog's dedicated Google Gemini client; the
+    /// catalog is on wherever it is set, outside local.
     pub google_gemini_frontier_api_key: GoogleGeminiFrontierApiKey,
     /// Run sandboxes on the local Docker daemon instead of Daytona.
     ///
@@ -329,9 +327,9 @@ pub struct Config {
 }
 
 impl Config {
-    /// Require an explicit opt-in and key in each deployed environment.
+    /// The Gemini 4 catalog's key: set and non-blank in a deployed environment.
     pub(crate) fn gemini_4_api_key(&self) -> Option<&str> {
-        if matches!(self.environment, Environment::Local) || !self.enable_gemini_4_models {
+        if matches!(self.environment, Environment::Local) {
             return None;
         }
         self.google_gemini_frontier_api_key

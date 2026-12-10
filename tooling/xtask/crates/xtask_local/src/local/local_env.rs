@@ -791,7 +791,6 @@ impl BootStubEnv {
         env.insert("SLACK_IMPORT_ENABLED".into(), "false".into());
         env.insert("SLACK_IMPORT_CONCURRENCY".into(), "1".into());
         env.insert("EXPERIMENT_SUBAGENT_SIBLING_WAKES".into(), "false".into());
-        env.insert("ENABLE_GEMINI_4_MODELS".into(), "false".into());
         env.insert("GOOGLE_GEMINI_FRONTIER_API_KEY".into(), String::new());
         // connection_gateway config reads `REDIS_HOST` (a Redis URL, not a
         // hostname — see `redis::Client::open`).
