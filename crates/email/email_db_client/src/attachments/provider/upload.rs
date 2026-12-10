@@ -19,7 +19,8 @@ use sqlx::{Pool, Postgres, Row};
 /// sent a message to in the past. but those attachments are fetched once backfill is complete, in
 /// a different call.
 ///
-/// drafts' attachments are left out, as in [`new_email_document_atts`].
+/// drafts' attachments are left out, as in [`new_email_document_atts`], and so are
+/// attachments whose imported document was deleted.
 #[tracing::instrument(skip(db), err)]
 #[allow(clippy::disallowed_methods, reason = "legacy code. fix later")]
 pub async fn thread_document_atts_for_backfill(
@@ -56,6 +57,7 @@ pub async fn thread_document_atts_for_backfill(
         WHERE m.thread_id = $1
             AND NOT m.is_draft
             AND a.filename IS NOT NULL
+            AND a.import_deleted_at IS NULL
             -- attachment mime type filters injected below
             {}
             AND (
@@ -154,7 +156,8 @@ pub async fn thread_media_atts_for_backfill(
 /// Attachments that already have a live document are left out, using the same check the
 /// BackfillAttachment job runs before importing. Imports from
 /// fetch_attachment_threads_for_backfill that are still in flight can still overlap; the job's
-/// check skips those. Drafts' attachments are left out, as in [`new_email_document_atts`].
+/// check skips those. Drafts' attachments are left out, as in [`new_email_document_atts`], and
+/// so are attachments whose imported document was deleted.
 ///
 /// This reads the whole mailbox once per backfill, so it starts from the mailbox's document
 /// attachments and only reads the threads that hold them, instead of every message in every
@@ -189,6 +192,7 @@ pub async fn fetch_job_attachments_for_backfill(
                 AND m.has_attachments = true
                 AND NOT m.is_draft
                 AND a.filename IS NOT NULL
+                AND a.import_deleted_at IS NULL
                 AND NOT EXISTS (
                     SELECT 1
                     FROM public.document_email de
@@ -303,6 +307,7 @@ async fn message_has_unclaimed_document_attachment(
                 AND a.reference_url IS NULL
                 AND de.email_attachment_id IS NULL
                 AND a.upload_claimed_at IS NULL
+                AND a.import_deleted_at IS NULL
                 AND a.filename IS NOT NULL
                 AND (
                     a.mime_type = ANY($3::text[])
@@ -345,6 +350,9 @@ async fn message_has_unclaimed_document_attachment(
 /// deletes its message row, which would leave the imported document without its link and
 /// listed in Drive as an ordinary file. The sent message's own attachments are imported when
 /// it arrives, and opening a draft attachment still creates its document on demand.
+///
+/// An attachment whose imported document was deleted is never claimed again, so the deletion
+/// sticks; opening the attachment from its email still creates a document on demand.
 #[tracing::instrument(skip(db), err)]
 #[allow(clippy::disallowed_methods, reason = "legacy code. fix later")]
 pub async fn new_email_document_atts(
@@ -387,6 +395,7 @@ pub async fn new_email_document_atts(
                     {}
                     AND de.email_attachment_id IS NULL
                     AND a.upload_claimed_at IS NULL
+                    AND a.import_deleted_at IS NULL
                     AND (
                         -- condition 1: the thread contains a sent message
                         EXISTS (
@@ -498,6 +507,7 @@ pub async fn new_email_document_atts(
                     AND NOT m.is_draft
                     AND de.email_attachment_id IS NULL
                     AND a.upload_claimed_at IS NULL
+                    AND a.import_deleted_at IS NULL
                     AND a.filename IS NOT NULL
                     {}
                     AND EXISTS (
@@ -647,7 +657,8 @@ pub struct PendingUploadClaim {
 }
 
 /// The message's oldest upload claim that hasn't stored its attachment yet.
-/// An abandoned attachment keeps its claim but is never stored, so it is left out.
+/// An abandoned attachment keeps its claim but is never stored, so it is left out, and so is
+/// one whose imported document was deleted: it keeps the claim of its finished import.
 #[tracing::instrument(skip(db), err)]
 pub async fn oldest_pending_upload_claim(
     db: &Pool<Postgres>,
@@ -663,6 +674,7 @@ pub async fn oldest_pending_upload_claim(
         WHERE a.message_id = $1
             AND a.upload_claimed_at IS NOT NULL
             AND a.upload_abandoned_at IS NULL
+            AND a.import_deleted_at IS NULL
             AND NOT EXISTS(SELECT 1 FROM document_email d WHERE d.email_attachment_id = a.id)
             AND NOT EXISTS(SELECT 1 FROM email_attachments_sfs s WHERE s.attachment_id = a.id)
         ORDER BY a.upload_claimed_at, a.id

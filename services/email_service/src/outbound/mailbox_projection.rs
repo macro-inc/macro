@@ -283,12 +283,15 @@ where
         };
         // Claims left by a terminated worker become eligible again. Completed
         // DSS/SFS mappings are excluded by the owning attachment repository.
+        // A finished import whose document was deleted keeps its claim: its
+        // link went with the document, and releasing it imported it again.
         sqlx::query!(
             r#"
             UPDATE email_attachments a SET upload_claimed_at = NULL FROM email_messages m
             WHERE a.message_id = m.id AND m.link_id = $1 AND m.id = $2
                 AND a.upload_claimed_at < now() - interval '3 minutes'
                 AND a.upload_abandoned_at IS NULL
+                AND a.import_deleted_at IS NULL
                 AND NOT EXISTS(SELECT 1 FROM document_email d WHERE d.email_attachment_id = a.id)
                 AND NOT EXISTS(SELECT 1 FROM email_attachments_sfs s WHERE s.attachment_id = a.id)
         "#,

@@ -82,6 +82,7 @@ const COMBINED_CONDITIONS_QUERY_PREFIX: &str = r#"
         JOIN email_threads t ON m.thread_id = t.id
         WHERE t.link_id = $1
         AND a.filename IS NOT NULL
+        AND a.import_deleted_at IS NULL
     "#;
 
 const COMBINED_CONDITIONS_QUERY_SUFFIX: &str = r#"
@@ -185,6 +186,7 @@ WHERE
             previously_contacted_emails pce ON tp.email_address = pce.email_address
     )
     AND a.filename IS NOT NULL
+    AND a.import_deleted_at IS NULL
     "#;
 
 const PREVIOUSLY_CONTACTED_CONDITION_SUFFIX: &str = r#"

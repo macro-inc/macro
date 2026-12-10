@@ -1467,3 +1467,82 @@ async fn mailbox_backfill_skips_draft_attachments(pool: Pool<Postgres>) -> Resul
 
     Ok(())
 }
+
+const CLAIM_TEST_LINK: &str = "00000000-0000-0000-0000-000000000c01";
+const CLAIMABLE_DOC: &str = "00000000-0000-0000-0000-00000c1a0101";
+const CLAIMABLE_DOC_2: &str = "00000000-0000-0000-0000-00000c1a0102";
+
+async fn mark_import_deleted(pool: &Pool<Postgres>, attachment_id: Uuid) -> Result<()> {
+    sqlx::query!(
+        "UPDATE email_attachments SET import_deleted_at = now() WHERE id = $1",
+        attachment_id
+    )
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+/// A person deleted the document imported from the attachment: no automatic
+/// import takes the attachment again, even with its claim released.
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../../fixtures", scripts("upload_claim_tests"))
+)]
+async fn an_attachment_whose_import_was_deleted_is_never_claimed_again(
+    pool: Pool<Postgres>,
+) -> Result<()> {
+    let deleted = Uuid::parse_str(CLAIMABLE_DOC)?;
+    mark_import_deleted(&pool, deleted).await?;
+
+    let claimed = new_email_document_atts(
+        &pool,
+        Uuid::parse_str(CLAIM_TEST_LINK)?,
+        "claim-test-doc-msg",
+    )
+    .await?;
+
+    assert_eq!(
+        claimed
+            .iter()
+            .map(|c| c.metadata.attachment_db_id)
+            .collect::<Vec<_>>(),
+        [Uuid::parse_str(CLAIMABLE_DOC_2)?]
+    );
+    assert!(!attachment_is_claimed(&pool, deleted).await?);
+
+    let thread = Uuid::parse_str("00000000-0000-0000-0000-00000000c101")?;
+    let backfill = thread_document_atts_for_backfill(&pool, thread).await?;
+    assert_eq!(
+        backfill
+            .iter()
+            .map(|a| a.attachment_db_id)
+            .collect::<Vec<_>>(),
+        [Uuid::parse_str(CLAIMABLE_DOC_2)?]
+    );
+
+    Ok(())
+}
+
+/// A deleted import keeps the claim of its finished import and has no file,
+/// which must not read as an upload still in progress.
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../../fixtures", scripts("upload_claim_tests"))
+)]
+async fn a_deleted_import_is_not_a_pending_upload(pool: Pool<Postgres>) -> Result<()> {
+    let message_id = Uuid::parse_str("00000000-0000-0000-0000-0000000ec101")?;
+    sqlx::query!(
+        "UPDATE email_attachments SET upload_claimed_at = now() - interval '1 hour'
+         WHERE message_id = $1",
+        message_id
+    )
+    .execute(&pool)
+    .await?;
+    for attachment in [CLAIMABLE_DOC, CLAIMABLE_DOC_2] {
+        mark_import_deleted(&pool, Uuid::parse_str(attachment)?).await?;
+    }
+
+    assert_eq!(oldest_pending_upload_claim(&pool, message_id).await?, None);
+
+    Ok(())
+}
