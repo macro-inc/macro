@@ -23,7 +23,7 @@ import {
 import { EmailThreadTitle } from '../components/email-thread-title';
 import { useEmailThreadState } from '../context/email-thread-state-context';
 import { useEmailThreadViewContext } from '../context/email-thread-view-context';
-import { isUnreadMessage } from '../core/thread-window';
+import { isUnreadMessage, shownMessageOrder } from '../core/thread-window';
 import {
   createArrivalReads,
   useArrivalSeen,
@@ -67,6 +67,20 @@ export function MessageList(props: MessageListProps) {
   const hiddenCount = createMemo(() =>
     truncatedMiddleCount(context.messages.openedLength())
   );
+  const order = () => viewContext.thread.order?.() ?? 'oldest';
+  const newestFirst = () => order() === 'newest';
+  const shownMessages = createMemo(() =>
+    shownMessageOrder(context.messages.list(), order())
+  );
+  // Older pages join the end the list shows them at: the top oldest first,
+  // where the list keeps the reader's place, and the bottom newest first.
+  const loadOlder = (list: HTMLElement) =>
+    fireAndForget(
+      fetchOlderMessages(list, context.query.fetchNextPage, {
+        keepPlace: !newestFirst(),
+      }),
+      'email-thread'
+    );
   const splitPanel = useSplitPanel();
   // On touch the split header floats over the top of the list, and the reply
   // buttons over its bottom when nothing is in flow below it, as in a channel:
@@ -124,10 +138,7 @@ export function MessageList(props: MessageListProps) {
       ) {
         return;
       }
-      fireAndForget(
-        fetchOlderMessages(list, context.query.fetchNextPage),
-        'email-thread'
-      );
+      loadOlder(list);
     };
 
     applyHeight();
@@ -157,21 +168,19 @@ export function MessageList(props: MessageListProps) {
       ref={context.registerMessagesList}
       onscroll={(e) => {
         const list = e.currentTarget;
-        const scrollFromTop = list.scrollTop;
 
         if (getIsScrollingToMessage() || !props.initialLoadComplete) return;
 
-        const isNearBeginning = scrollFromTop <= 300;
+        const distanceToOldest = newestFirst()
+          ? list.scrollHeight - list.clientHeight - list.scrollTop
+          : list.scrollTop;
 
         if (
-          isNearBeginning &&
+          distanceToOldest <= 300 &&
           !context.query.isFetching() &&
           context.query.hasMore()
         ) {
-          fireAndForget(
-            fetchOlderMessages(list, context.query.fetchNextPage),
-            'email-thread'
-          );
+          loadOlder(list);
         }
       }}
     >
@@ -200,7 +209,7 @@ export function MessageList(props: MessageListProps) {
             {/* Key by the card's identity so prepends, refetches and the
               server's copy of a sent reply keep per-row state. */}
             <Key
-              each={context.messages.list()}
+              each={shownMessages()}
               by={(message) => context.messages.cardKey(message)}
             >
               {(message) => {
@@ -277,8 +286,74 @@ export function MessageList(props: MessageListProps) {
                   cameUnread: untrack(() => message().is_read === false),
                 });
 
+                // Below the oldest card oldest first, above it newest first:
+                // either way between it and the messages that follow in time.
+                const hiddenChip = () => (
+                  <Show
+                    when={
+                      chronologicalIndex() === 0 &&
+                      !props.showMiddleMessages &&
+                      hiddenCount() > 0
+                    }
+                  >
+                    <div class="shrink-0 w-full flex justify-center">
+                      <div class="macro-message-width macro-message-padding w-full">
+                        <div
+                          class={cn(
+                            'grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 rounded-[28px]',
+                            props.hiddenChipFocused &&
+                              'overlay-[color-mix(in_oklab,var(--color-ink)_2%,transparent)]'
+                          )}
+                        >
+                          <span
+                            aria-hidden="true"
+                            class="border-t border-edge-muted"
+                          />
+                          {/* Plain text, no chip: the same color as the
+                            collapsed previews around it, faded until
+                            hovered or focused. */}
+                          <button
+                            type="button"
+                            class={cn(
+                              'shrink-0 px-2 py-1 text-sm text-ink-extra-muted/60 outline-none transition-colors not-touch:hover:text-ink-extra-muted focus-visible:text-ink-muted',
+                              props.hiddenChipFocused && 'text-ink-muted'
+                            )}
+                            data-hidden-messages
+                            data-selected={
+                              props.hiddenChipFocused ? '' : undefined
+                            }
+                            onPointerEnter={() =>
+                              context.messages.setHovered({
+                                kind: 'hidden-chip',
+                              })
+                            }
+                            onPointerLeave={() => {
+                              if (
+                                context.messages.hovered()?.kind ===
+                                'hidden-chip'
+                              ) {
+                                context.messages.setHovered(undefined);
+                              }
+                            }}
+                            onFocus={() => props.onHiddenChipFocus()}
+                            onClick={() => props.onOpenMiddle()}
+                          >
+                            Show {hiddenCount()} hidden{' '}
+                            {hiddenCount() === 1 ? 'message' : 'messages'}
+                          </button>
+                          <span
+                            aria-hidden="true"
+                            class="border-t border-edge-muted"
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  </Show>
+                );
+
                 return (
                   <>
+                    <Show when={newestFirst()}>{hiddenChip()}</Show>
                     <CollapseTransition open={!hideMiddle()}>
                       <div ref={setCard} class="w-full shrink-0">
                         <MessageContainer
@@ -296,66 +371,7 @@ export function MessageList(props: MessageListProps) {
                         />
                       </div>
                     </CollapseTransition>
-                    <Show
-                      when={
-                        chronologicalIndex() === 0 &&
-                        !props.showMiddleMessages &&
-                        hiddenCount() > 0
-                      }
-                    >
-                      <div class="shrink-0 w-full flex justify-center">
-                        <div class="macro-message-width macro-message-padding w-full">
-                          <div
-                            class={cn(
-                              'grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 rounded-[28px]',
-                              props.hiddenChipFocused &&
-                                'overlay-[color-mix(in_oklab,var(--color-ink)_2%,transparent)]'
-                            )}
-                          >
-                            <span
-                              aria-hidden="true"
-                              class="border-t border-edge-muted"
-                            />
-                            {/* Plain text, no chip: the same color as the
-                              collapsed previews around it, faded until
-                              hovered or focused. */}
-                            <button
-                              type="button"
-                              class={cn(
-                                'shrink-0 px-2 py-1 text-sm text-ink-extra-muted/60 outline-none transition-colors not-touch:hover:text-ink-extra-muted focus-visible:text-ink-muted',
-                                props.hiddenChipFocused && 'text-ink-muted'
-                              )}
-                              data-hidden-messages
-                              data-selected={
-                                props.hiddenChipFocused ? '' : undefined
-                              }
-                              onPointerEnter={() =>
-                                context.messages.setHovered({
-                                  kind: 'hidden-chip',
-                                })
-                              }
-                              onPointerLeave={() => {
-                                if (
-                                  context.messages.hovered()?.kind ===
-                                  'hidden-chip'
-                                ) {
-                                  context.messages.setHovered(undefined);
-                                }
-                              }}
-                              onFocus={() => props.onHiddenChipFocus()}
-                              onClick={() => props.onOpenMiddle()}
-                            >
-                              Show {hiddenCount()} hidden{' '}
-                              {hiddenCount() === 1 ? 'message' : 'messages'}
-                            </button>
-                            <span
-                              aria-hidden="true"
-                              class="border-t border-edge-muted"
-                            />
-                          </div>
-                        </div>
-                      </div>
-                    </Show>
+                    <Show when={!newestFirst()}>{hiddenChip()}</Show>
                   </>
                 );
               }}

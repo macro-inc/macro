@@ -99,6 +99,13 @@ const SETTINGS: Setting[] = [
   },
   {
     tab: 'Email',
+    title: 'Email thread order',
+    target: 'Display options',
+    keywords:
+      'display options sort order messages oldest newest recent latest first reverse conversation',
+  },
+  {
+    tab: 'Email',
     title: 'Mark email as read when opened',
     target: 'Behavior',
     keywords: 'read unread open click automatically manually mark seen',

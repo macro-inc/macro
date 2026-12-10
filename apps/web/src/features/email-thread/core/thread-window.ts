@@ -1,5 +1,25 @@
 export type NavDirection = 'prev' | 'next';
 
+/**
+ * The order an open thread lists its messages in, chosen in Settings → Email:
+ * oldest first (the default) or newest first. Everything else about the
+ * thread, such as which messages hide, stays in time order.
+ */
+export type EmailThreadOrder = 'oldest' | 'newest';
+
+/** A saved value this build doesn't know reads as the default, oldest first. */
+export function parseEmailThreadOrder(value: unknown): EmailThreadOrder {
+  return value === 'newest' ? 'newest' : 'oldest';
+}
+
+/** `messages`, oldest first, in the order the thread shows them. */
+export function shownMessageOrder<T>(
+  messages: readonly T[],
+  order: EmailThreadOrder
+): T[] {
+  return order === 'newest' ? [...messages].reverse() : [...messages];
+}
+
 export type OpenTargetMessage = {
   db_id?: string | null;
   is_read: boolean;

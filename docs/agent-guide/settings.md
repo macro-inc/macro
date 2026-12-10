@@ -152,8 +152,15 @@ subject and date, and the selection checkbox always shown instead of the dot).
 Below the tabs, an inert sample of two made-up rows (one unread, one read)
 shows the chosen style, drawn by the real Mail row; screen readers get a short
 description instead. The choice saves immediately and applies to every open
-Mail list. Phones always show Minimalist rows, so the section and its search
-entry are absent there.
+Mail list. Phones always show Minimalist rows, so the Row style row and its
+search entry are absent there.
+
+### Email thread order
+
+**Settings → Email → Display options → Thread order** picks the order an open
+thread lists its messages in on this device, on desktop and phone: **Oldest
+first** (the default) or **Recent first**. It saves immediately and applies to
+every open thread; see [thread order](email.md#thread-order).
 
 ### Mark email as read when opened
 

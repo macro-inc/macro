@@ -17,6 +17,7 @@ import type {
 } from '../context/email-thread-context';
 import {
   adjacentStop,
+  bottomCardIndex,
   nextThreadStop,
   shownStops,
   stepOverComposer,
@@ -63,6 +64,7 @@ export function createThreadNavigation(
   host: EmailThreadHost = {}
 ) {
   const isTouchDevice = threadContext.isTouch;
+  const threadOrder = () => threadContext.order?.() ?? 'oldest';
   const setIsScrollingToMessage = context.setIsScrollingToMessage;
   const finishScrolling = debounce(
     () => setIsScrollingToMessage(false),
@@ -291,7 +293,7 @@ export function createThreadNavigation(
     return false;
   });
 
-  let markdownDomRef!: HTMLDivElement;
+  let markdownDomRef: HTMLDivElement | undefined;
   // The newest open bottom reply: an older card keeps its reply after new mail
   // arrives. Without one, the last card's composer.
   const composerIndex = (messages: EmailMessage[]) => {
@@ -299,7 +301,8 @@ export function createThreadNavigation(
       const id = messages[index]?.db_id;
       if (id && context.messages.bottomReplyOpenOn(id)) return index;
     }
-    return markdownDomRef ? messages.length - 1 : undefined;
+    // The ref outlives a reply box that closed; only a mounted one counts.
+    return markdownDomRef?.isConnected ? messages.length - 1 : undefined;
   };
   const composerEditor = () => {
     const messages = context.messages.list();
@@ -309,7 +312,7 @@ export function createThreadNavigation(
     const card = id && list ? messageElement(list, messages, id) : undefined;
     return (
       card?.querySelector<HTMLElement>('[contenteditable="true"]') ??
-      markdownDomRef
+      (markdownDomRef?.isConnected ? markdownDomRef : undefined)
     );
   };
   const tryKeyboardListScroll = leadingThrottle(KEYBOARD_SCROLL_MS);
@@ -400,6 +403,7 @@ export function createThreadNavigation(
       openedLength: context.messages.openedLength(),
       showMiddle: showMiddleMessages(),
       composerAfter: composerIndex(messages),
+      order: threadOrder(),
     });
 
     const keyboard = (() => {
@@ -437,7 +441,7 @@ export function createThreadNavigation(
 
       if (
         dir === 'next' &&
-        keyboard.index === messages.length - 1 &&
+        keyboard.index === bottomCardIndex(stops) &&
         keyboardSelecting()
       ) {
         const nextStop = adjacentStop(stops, keyboard, 'next');
@@ -567,9 +571,14 @@ export function createThreadNavigation(
   const activate = () => {
     if (context.messages.hiddenChipFocused()) {
       const messages = untrack(context.messages.list);
+      const order = untrack(threadOrder);
+      // The first revealed card below where the row was: after the oldest
+      // card oldest first, after the one before the newest newest first.
+      const aboveChip =
+        order === 'newest' ? untrack(context.messages.openedLength) - 2 : 0;
       const next = adjacentStop(
-        shownStops({ length: messages.length, showMiddle: true }),
-        { kind: 'message', index: 0 },
+        shownStops({ length: messages.length, showMiddle: true, order }),
+        { kind: 'message', index: aboveChip },
         'next'
       );
       const nextId =

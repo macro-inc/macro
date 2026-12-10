@@ -3,6 +3,7 @@ import type { EmailRecipient } from '../../email-compose/core/email-recipient';
 import type { LocalDraft } from '../../email-compose/core/local-draft';
 import type { EmailThread } from '../core/email-thread';
 import type { EmailThreadKeyboardHandlers } from '../core/thread-keyboard';
+import type { EmailThreadOrder } from '../core/thread-window';
 
 /** A reversible thread action, independent of the app's undo stack. */
 export interface ThreadUndoHandle {
@@ -77,6 +78,8 @@ export interface EmailThreadContext {
   viewerEmail: Accessor<string | undefined>;
   viewerLoading: Accessor<boolean>;
   isTouch: Accessor<boolean>;
+  /** The order the thread lists its messages in; oldest first by default. */
+  order?: Accessor<EmailThreadOrder>;
   /** The person is looking at the thread: its tab is visible and, in a split layout, its split is active. */
   present?: Accessor<boolean>;
   createCommands(

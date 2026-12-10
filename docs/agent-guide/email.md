@@ -50,6 +50,17 @@ undone Trash returns to; its Trash, Mark unread and a send queued offline return
 to the Mail list. Any other thread, such as one opened from Search, has none of
 these, as a task opened from Search has none, and those exits step back instead.
 
+## Thread order
+
+With **Recent first** (Settings → Email → Display options → Thread order) a
+thread lists its newest message at the top, under the subject, and the oldest
+at the bottom, with the hidden-messages row just above the oldest. The thread
+opens at the top and never scrolls itself to a message. Everything else keeps
+time order: which messages hide, expand, or count as the last (the desktop
+reply box stays in the newest card, now at the top). Arrow keys follow the
+shown order, and older pages load as the list nears its bottom instead of its
+top. New mail joins at the top.
+
 ## Thread motion
 
 Message cards animate their height when expanding or collapsing a message or

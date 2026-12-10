@@ -140,6 +140,14 @@ describe('individual settings search', () => {
     expect(rowStyle()).toBe(true);
     expect(rowStyle({ emailRowStyle: false })).toBe(false);
   });
+  it('finds the email thread order on phones too', () => {
+    const threadOrder = (options?: { emailRowStyle: boolean }) =>
+      searchSettings(SETTINGS_TAB_GROUPS, 'newest first', options).some(
+        (result) => result.title === 'Email thread order'
+      );
+    expect(threadOrder()).toBe(true);
+    expect(threadOrder({ emailRowStyle: false })).toBe(true);
+  });
   it('finds the desktop download only where Downloads offers it', () => {
     const desktopDownload = (options?: { desktopDownload: boolean }) =>
       searchSettings(SETTINGS_TAB_GROUPS, 'download mac', options).some(

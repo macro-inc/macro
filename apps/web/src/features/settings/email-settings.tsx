@@ -1,3 +1,8 @@
+import { parseEmailThreadOrder } from '@app/features/email-thread/core/thread-window';
+import {
+  emailThreadOrder,
+  setEmailThreadOrder,
+} from '@app/features/email-thread/primitives/thread-order';
 import { EmailRowStylePreview } from '@app/features/email-view/components/EmailRowStylePreview';
 import {
   chosenEmailRowStyle,
@@ -54,7 +59,8 @@ import { SignatureSection } from './SignatureSection';
 
 /**
  * `displayOptions` shows the Mail row style; the phone settings sheet leaves
- * it out because phones always show Minimalist rows.
+ * it out because phones always show Minimalist rows. Thread order shows on
+ * every device.
  */
 export function EmailSettings(props: { displayOptions: boolean }) {
   const { openSettings } = useSettingsState();
@@ -80,15 +86,13 @@ export function EmailSettings(props: { displayOptions: boolean }) {
           <EmailCard />
         </Suspense>
       </SettingsSection>
-      <Show when={props.displayOptions}>
-        <SettingsSection
-          title={t('settingsEmail.displayOptions')}
-          target="Display options"
-          description={t('settingsEmail.displayOptionsDescription')}
-        >
-          <EmailDisplayOptions />
-        </SettingsSection>
-      </Show>
+      <SettingsSection
+        title={t('settingsEmail.displayOptions')}
+        target="Display options"
+        description={t('settingsEmail.displayOptionsDescription')}
+      >
+        <EmailDisplayOptions rowStyle={props.displayOptions} />
+      </SettingsSection>
       <SettingsSection title={t('settingsEmail.behavior')} target="Behavior">
         <EmailBehaviorOptions />
       </SettingsSection>
@@ -156,10 +160,36 @@ export function EmailSettings(props: { displayOptions: boolean }) {
   );
 }
 
-/** The Row style control and its live sample, as Display options shows them. */
-export function EmailDisplayOptions() {
+/**
+ * Display options: the Row style control and its live sample, where rows
+ * can change style, and the order threads list their messages in.
+ */
+function EmailDisplayOptions(props: { rowStyle: boolean }) {
   return (
     <SettingsCard>
+      <Show when={props.rowStyle}>
+        <EmailRowStyleOption />
+      </Show>
+      <SettingsRow stackOnNarrow label={t('settingsEmail.threadOrder')}>
+        <SettingsSelect
+          label={t('settingsEmail.threadOrder')}
+          class="w-full @[460px]:w-auto @[460px]:min-w-48"
+          options={[
+            { id: 'oldest', name: t('settingsEmail.oldestFirst') },
+            { id: 'newest', name: t('settingsEmail.recentFirst') },
+          ]}
+          value={emailThreadOrder()}
+          onChange={(id) => setEmailThreadOrder(parseEmailThreadOrder(id))}
+        />
+      </SettingsRow>
+    </SettingsCard>
+  );
+}
+
+/** The Row style control and its live sample, as one card row. */
+function EmailRowStyleOption() {
+  return (
+    <>
       {/* One card child, so the card draws no divider above the sample. */}
       <div>
         <SettingsRow stackOnNarrow label={t('settingsEmail.rowStyle')}>
@@ -181,7 +211,7 @@ export function EmailDisplayOptions() {
         />
         <p class="sr-only">{t('settingsEmail.rowStyleDescription')}</p>
       </div>
-    </SettingsCard>
+    </>
   );
 }
 

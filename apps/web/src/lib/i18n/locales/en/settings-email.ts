@@ -1,6 +1,6 @@
 export default {
   displayOptions: 'Display options',
-  displayOptionsDescription: 'Choose how your email list looks.',
+  displayOptionsDescription: 'Choose how your email list and threads look.',
   behavior: 'Behavior',
   markReadOnOpen: 'Mark as read when opened',
   // Draft reply's settings: which model writes a draft on a click, whether
@@ -13,6 +13,10 @@ export default {
   rowStyle: 'Row style',
   minimalist: 'Minimalist',
   classic: 'Classic',
+  // The order an open thread lists its messages in.
+  threadOrder: 'Thread order',
+  oldestFirst: 'Oldest first',
+  recentFirst: 'Recent first',
   // Read to screen readers in place of the sample, which they skip.
   rowStyleDescription:
     'Classic separates rows with lines, raises unread email with bolder text, and always shows the selection checkbox.',

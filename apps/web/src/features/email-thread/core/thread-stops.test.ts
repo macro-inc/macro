@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   adjacentStop,
+  bottomCardIndex,
   nextThreadStop,
   shownStops,
   stepOverComposer,
@@ -23,6 +24,38 @@ describe('shownStops', () => {
       message(5),
       { kind: 'composer' },
     ]);
+  });
+
+  it('lists newest first from the top, the chip above the oldest card', () => {
+    expect(
+      shownStops({
+        length: 6,
+        showMiddle: false,
+        composerAfter: 5,
+        order: 'newest',
+      })
+    ).toEqual([
+      { kind: 'title' },
+      message(5),
+      { kind: 'composer' },
+      message(4),
+      { kind: 'hidden-chip' },
+      message(0),
+    ]);
+  });
+
+  it('lands the first arrow down on the newest card when newest is first', () => {
+    const stops = shownStops({ length: 3, showMiddle: true, order: 'newest' });
+    expect(bottomCardIndex(stops)).toBe(0);
+    expect(
+      nextThreadStop({
+        stops,
+        keyboard: undefined,
+        hover: undefined,
+        dir: 'next',
+      })
+    ).toEqual(message(2));
+    expect(adjacentStop(stops, message(2), 'next')).toEqual(message(1));
   });
 
   it('puts the composer after the card its reply sits in', () => {

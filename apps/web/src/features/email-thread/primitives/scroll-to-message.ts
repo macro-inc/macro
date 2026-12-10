@@ -313,13 +313,20 @@ export function listNeedsOlderPage(args: {
   return args.scrollHeight <= args.clientHeight;
 }
 
+/**
+ * Loads the next older page. `keepPlace` (the default) holds the reader's
+ * card on screen as the page inserts above it; a newest-first list adds older
+ * pages below, where nothing moves.
+ */
 export async function fetchOlderMessages(
   list: HTMLElement,
-  fetchNextPage: () => Promise<void>
+  fetchNextPage: () => Promise<void>,
+  { keepPlace = true }: { keepPlace?: boolean } = {}
 ): Promise<void> {
   const previousScrollHeight = list.scrollHeight;
   try {
     await fetchNextPage();
+    if (!keepPlace) return;
     requestAnimationFrame(() => {
       adjustScrollAfterPrepend(list, previousScrollHeight, list.scrollTop);
     });
