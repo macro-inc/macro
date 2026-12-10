@@ -8,8 +8,10 @@ import {
   type Accessor,
   batch,
   createEffect,
+  createMemo,
   createRenderEffect,
   on,
+  onCleanup,
   untrack,
 } from 'solid-js';
 import type { SavedSortEntry } from '../next-soup/create-sort-state';
@@ -291,6 +293,18 @@ export function createCrmWorkspaceWithDeps<
     ].join(' ')
   );
   bindPeopleVisibility(peopleVisibility, soupView);
+  // Every tab shares one selection, but a selection belongs to the list it was made in.
+  // The selection lives on the split and outlasts this view, so it is cleared
+  // when the view mounts and when it goes away, too.
+  const selectionList = createMemo(
+    () =>
+      `${soupView.activeTab() ?? VIEW_TAB_PRESETS.companies.default}:${peopleVisibility.showRemoved()}`
+  );
+  soup.selection.clear();
+  onCleanup(() => soup.selection.clear());
+  createEffect(
+    on(selectionList, () => soup.selection.clear(), { defer: true })
+  );
   const context: CrmWorkspace = {
     ...soupView,
     // Companies search through the CRM listing, never the search service.

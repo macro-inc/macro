@@ -47,7 +47,9 @@ omits the key. A pipeline has its own path, `/app/companies/pipeline/<uuid>`;
 older `sN.crm.tab=pipeline:<uuid>` URLs and shared `crmView` links that show a
 pipeline redirect there. Choosing Companies, People, an activity tab, a pipeline,
 or a list updates the URL, and browser Back and Forward restore it. The tabs share
-one list selection, so moving to another tab clears it and its selection toolbar.
+one list selection, so moving to another tab or between Visible and Archived
+clears it and its selection toolbar. The selection lives on the split and outlasts
+Customers, so Customers also clears it when it mounts and when it closes.
 Ordinary sidebar and Go To navigation also resumes Customers' last location and
 captured entry state within the current account session, including an open
 pipeline or record. Direct links and new-split actions keep their requested

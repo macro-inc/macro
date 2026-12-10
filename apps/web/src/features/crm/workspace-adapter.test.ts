@@ -1,7 +1,11 @@
+import type { EntityData } from '@entity';
 import { createRoot, createSignal } from 'solid-js';
 import { describe, expect, it } from 'vitest';
 import type { SavedSortEntry } from '../next-soup/create-sort-state';
-import { createSoupState } from '../next-soup/create-soup-state';
+import {
+  createSoupState,
+  type SoupState,
+} from '../next-soup/create-soup-state';
 import { createQueryStore } from '../next-soup/filters/filter-store/query-store';
 import { getViewPreset } from '../next-soup/sidebar/soup-filter-presets';
 import type { CrmRoute } from './context/workspace-context';
@@ -19,6 +23,8 @@ function createWorkspaceHarness(
   options: {
     initialSortPref?: SavedSortEntry[];
     sharedView?: CrmViewConfig;
+    soup?: SoupState;
+    isAdmin?: boolean;
   } = {}
 ) {
   const [tab, setTabSignal] = createSignal(initialTab);
@@ -51,7 +57,7 @@ function createWorkspaceHarness(
   let readSortPref!: () => SavedSortEntry[];
   const result = createRoot((d) => {
     dispose = d;
-    const soup = createSoupState();
+    const soup = options.soup ?? createSoupState();
     const [sortPref, setSortPref] = createSignal<SavedSortEntry[]>(
       options.initialSortPref ?? []
     );
@@ -59,7 +65,7 @@ function createWorkspaceHarness(
     const workspace = createCrmWorkspaceWithDeps(
       {
         userId: () => 'user-1',
-        isTeamAdmin: () => () => false,
+        isTeamAdmin: () => () => options.isAdmin ?? false,
         createTeamSource: () => ({
           isPending: false,
           isLoading: false,
@@ -263,6 +269,49 @@ describe('createCrmWorkspace tab switching', () => {
     } finally {
       dispose();
     }
+  });
+});
+
+const company = (id: string): EntityData => ({
+  id,
+  type: 'document',
+  name: `Company ${id}`,
+  ownerId: 'user-1',
+  updatedAt: new Date(),
+});
+
+describe('createCrmWorkspace selection', () => {
+  it('clears the selection when Customers is left and when it mounts again', () => {
+    const soup = createRoot(() => createSoupState());
+    const first = createWorkspaceHarness('people', { soup, isAdmin: true });
+    first.workspace.context.peopleVisibility.setShowRemoved(true);
+    soup.selection.set([company('archived-person')]);
+    first.dispose();
+    expect(soup.selection.count()).toBe(0);
+
+    soup.selection.set([company('from-another-view')]);
+    const second = createWorkspaceHarness('people', { soup, isAdmin: true });
+    expect(soup.selection.count()).toBe(0);
+    second.dispose();
+  });
+
+  it('keeps the selection while its list stays and clears it when the tab or Visible/Archived changes', () => {
+    const soup = createRoot(() => createSoupState());
+    const harness = createWorkspaceHarness('active', { soup, isAdmin: true });
+    const { context } = harness.workspace;
+    soup.selection.set([company('a'), company('b')]);
+
+    harness.route.open([{ type: 'company', id: 'a', name: 'Company a' }]);
+    harness.route.close();
+    expect(soup.selection.count()).toBe(2);
+
+    context.peopleVisibility.setShowRemoved(true);
+    expect(soup.selection.count()).toBe(0);
+
+    soup.selection.set([company('c')]);
+    context.setActiveTab('people');
+    expect(soup.selection.count()).toBe(0);
+    harness.dispose();
   });
 });
 
