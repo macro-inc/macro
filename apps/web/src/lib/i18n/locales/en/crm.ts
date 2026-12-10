@@ -60,6 +60,7 @@ export default {
   policySaved: 'Rules saved. Matching email is now shared.',
   policyInvalidJson:
     'Check the JSON. Use schema_version: 1 and an include list of rules with a kind field.',
+  policyRuleNeedsKind: 'Rule {{index}} needs a kind field.',
   policyCanonicalized:
     'Rules were normalized, sorted and deduplicated. The saved definition is shown in the editor.',
   policyBroadWarning:

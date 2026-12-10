@@ -292,6 +292,37 @@ test('stopping shows Stopping sharing until confirmed and recovers when stopping
   ).toBeEnabled();
 });
 
+test('stopping hides the last save’s status until the stop settles', async ({
+  page,
+}) => {
+  await page.goto(`${fixture}?mode=rules&stop=deferred-fail`);
+  await page.getByRole('button', { name: 'Edit JSON', exact: true }).click();
+  await page
+    .getByRole('button', { name: 'Save and share', exact: true })
+    .click();
+  const saved = page.getByText('Rules saved. Matching email is now shared.', {
+    exact: true,
+  });
+  await expect(saved).toBeVisible();
+  await page.getByRole('button', { name: 'CRM', exact: true }).click();
+
+  await page
+    .getByRole('button', { name: 'Stop sharing my emails', exact: true })
+    .click();
+  await expect(
+    page.getByText('Primary mailbox · Stopping sharing…', { exact: true })
+  ).toBeVisible();
+  await expect(saved).toHaveCount(0);
+
+  await page
+    .getByRole('button', { name: 'Reject stop', exact: true })
+    .dispatchEvent('click');
+  await expect(
+    page.getByText('Primary mailbox · Selected by rules', { exact: true })
+  ).toBeVisible();
+  await expect(saved).toBeVisible();
+});
+
 test.describe('phone sheet', () => {
   test.use({
     hasTouch: true,

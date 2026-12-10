@@ -54,8 +54,9 @@ export function EmailPolicyNotices(props: {
   onInspect(): void;
 }) {
   const state = props.settings.state;
+  // Hidden rather than cleared while stopping: a failed stop restores them.
   return (
-    <>
+    <Show when={!state.stopping}>
       <Show when={state.error}>
         <p class="text-sm text-failure whitespace-pre-wrap" role="alert">
           {state.error}
@@ -100,7 +101,7 @@ export function EmailPolicyNotices(props: {
           </p>
         )}
       </For>
-    </>
+    </Show>
   );
 }
 

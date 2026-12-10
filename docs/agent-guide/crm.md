@@ -1099,12 +1099,14 @@ the phone settings sheet. Opening these pages never initializes consent.
 limit refusals and warnings inline (including malformed or unrecognized rule
 shapes, which `POST /crm/email-privacy/policy/validate` rejects with a JSON
 validation message rather than a raw HTTP status); valid canonical rules replace
-the active policy. **Rule format** shows the five JSON selector shapes with
-their required `kind` tag (`thread`, `address`, `contact`, `domain`, `company`).
-There is no separate Validate button or visual rule builder. Contact and
-company rules follow current records; company rules include current company
-domains only, so add people with contact rules. A matching rule shares the whole
-thread, including past and future messages, subject to exclusions.
+the active policy. A rule without a `kind` is refused before any request, on
+Save and on Preview alike, with **Rule N needs a kind field.** **Rule format**
+shows the five JSON selector shapes with their required `kind` tag (`thread`,
+`address`, `contact`, `domain`, `company`). There is no separate Validate
+button or visual rule builder. Contact and company rules follow current records;
+company rules include current company domains only, so add people with contact
+rules. A matching rule shares the whole thread, including past and future
+messages, subject to exclusions.
 
 After a conflict, the draft stays visible and saving is disabled. **View current
 rules** loads the current policy for comparison; explicitly acknowledge that
@@ -1132,12 +1134,13 @@ Blocking hides previously shared matching threads on subsequent CRM reads.
 Another teammate's permitted copy may still appear when only a personal block
 applies. While **Stop sharing my emails** is in flight, the contribution row
 reads **Stopping sharing…** (with **Primary mailbox · Stopping sharing…** in
-selective mode) and the button reads **Stopping…**, keeping the row out of
-**Sharing off** until the server confirms and restoring the active sharing state
-if the request fails. Once confirmed, **Stop sharing my emails** opens **Email
-sharing stopped** and then offers to remove what only it added (below); with
-**Keep**, company/contact records, references, pipelines and archive state
-remain intact.
+selective mode), the editor's notices (**Rules saved…**, rule warnings,
+errors) are hidden until the stop settles, and the button reads **Stopping…**,
+keeping the row out of **Sharing off** until the server confirms and restoring
+the active sharing state if the request fails. Once confirmed, **Stop sharing
+my emails** opens **Email sharing stopped** and then offers to remove what only
+it added (below); with **Keep**, company/contact records, references, pipelines
+and archive state remain intact.
 Both **Team** and **Me** email tabs honor consent and exclusions; normal inbox
 access remains available.
 

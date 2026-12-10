@@ -42,6 +42,22 @@ export function emailSharingMode(
   return policy.mode === 'selected' ? 'selected' : 'all';
 }
 
+/** The position, from 1, of the first included rule without a kind. */
+export function firstRuleWithoutKind(definition: unknown): number | undefined {
+  if (typeof definition !== 'object' || definition === null) return undefined;
+  if (!('include' in definition) || !Array.isArray(definition.include))
+    return undefined;
+
+  const index = definition.include.findIndex(
+    (rule: unknown) =>
+      typeof rule !== 'object' ||
+      rule === null ||
+      !('kind' in rule) ||
+      typeof rule.kind !== 'string'
+  );
+  return index === -1 ? undefined : index + 1;
+}
+
 export type EmailPolicyCommand = {
   change:
     | { action: 'replace_rules'; rules: EmailRuleSet }

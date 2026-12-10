@@ -18,7 +18,11 @@ import type {
   EmailPreviewView,
   EmailRuleValidation,
 } from '../context/email-policy';
-import { type EmailSharingMode, emailSharingMode } from '../core/email-policy';
+import {
+  type EmailSharingMode,
+  emailSharingMode,
+  firstRuleWithoutKind,
+} from '../core/email-policy';
 
 type SettingsState = {
   draft: string;
@@ -187,6 +191,14 @@ export function createEmailPolicySettings(
       setState('error', t('crm.policyInvalidJson'));
       return false;
     }
+    const ruleWithoutKind = firstRuleWithoutKind(parsed.value);
+    if (ruleWithoutKind) {
+      setState(
+        'error',
+        t('crm.policyRuleNeedsKind', { index: ruleWithoutKind })
+      );
+      return false;
+    }
     setState({ busy: true, error: undefined, validation: undefined });
     const validated = await parent.span('crm.email_policy.validate', () =>
       source.validate(draft)
@@ -316,6 +328,7 @@ export function createEmailPolicySettings(
       conflict: false,
       saved: false,
       error: undefined,
+      validation: undefined,
       reviewed: undefined,
       previewDraft: undefined,
     });
@@ -388,8 +401,17 @@ export function createEmailPolicySettings(
     const token = state.token;
     const draft = state.draft;
     const observedId = preview()?.preview_id ?? null;
-    if (parseJson(draft).isErr()) {
+    const parsed = parseJson(draft);
+    if (parsed.isErr()) {
       setState('previewError', t('crm.policyInvalidJson'));
+      return;
+    }
+    const ruleWithoutKind = firstRuleWithoutKind(parsed.value);
+    if (ruleWithoutKind) {
+      setState(
+        'previewError',
+        t('crm.policyRuleNeedsKind', { index: ruleWithoutKind })
+      );
       return;
     }
     setState({ busy: true, previewError: undefined });

@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import { cacheSessionGeneration } from '@graphql-cache/session-generation';
 import { err, ok } from 'neverthrow';
 import { createComputed, createRoot, createSignal } from 'solid-js';
@@ -365,6 +366,52 @@ describe('email sharing decisions', () => {
     expect(settings.state.error).toBeTruthy();
     expect(validate).not.toHaveBeenCalled();
     expect(change).not.toHaveBeenCalled();
+  });
+
+  it('names the rule without a kind and never validates it, for save and preview alike', async () => {
+    const { settings, source, validate, change } = mount();
+    settings.beginEdit();
+    settings.edit(
+      '{"schema_version":1,"include":[{"kind":"domain","domain":"example.com"},{"domain":"example.org"}]}'
+    );
+    expect(await settings.save()).toBe(false);
+    expect(settings.state.error).toBe(
+      t('crm.policyRuleNeedsKind', { index: 2 })
+    );
+
+    await settings.inspectPreview();
+    await settings.startPreview();
+    expect(settings.state.previewError).toBe(
+      t('crm.policyRuleNeedsKind', { index: 2 })
+    );
+    expect(validate).not.toHaveBeenCalled();
+    expect(change).not.toHaveBeenCalled();
+    expect(source.startPreview).not.toHaveBeenCalled();
+  });
+
+  it('keeps the last save through a failed stop and clears it once a stop succeeds', async () => {
+    const { settings, validate } = mount();
+    validate.mockResolvedValue(
+      ok({
+        rules: RULES,
+        effect: '',
+        inactive_rule_indices: [0],
+        broad_rule_indices: [0],
+      })
+    );
+    settings.beginEdit();
+    expect(await settings.save()).toBe(true);
+
+    expect(settings.beginStop()).toBe(true);
+    settings.endStop(false);
+    expect(settings.state.saved).toBe(true);
+    expect(settings.canSave()).toBe(false);
+    expect(settings.state.validation?.broad_rule_indices).toEqual([0]);
+
+    expect(settings.beginStop()).toBe(true);
+    settings.endStop(true);
+    expect(settings.state.saved).toBe(false);
+    expect(settings.state.validation).toBeUndefined();
   });
 
   it('shows the exact limit refusal and preserves the draft', async () => {
