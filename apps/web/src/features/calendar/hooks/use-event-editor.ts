@@ -680,12 +680,13 @@ export function useEventEditor(props: UseEventEditorProps) {
       const invites = invitedEmails.length > 0;
       // Keep edits mounted until every write succeeds so a refusal retains the draft.
       if (updates || addsCall) {
+        // The call's write detaches the saved provider conference itself and
+        // refuses a patch that also names one.
+        const { conference: _conference, ...callPatch } = updateArgs.patch;
         await operation.run(() =>
           update.mutateAsync({
             ...updateArgs,
-            ...(addsCall
-              ? { patch: { ...updateArgs.patch, macroCall: true } }
-              : {}),
+            ...(addsCall ? { patch: { ...callPatch, macroCall: true } } : {}),
           })
         );
       }

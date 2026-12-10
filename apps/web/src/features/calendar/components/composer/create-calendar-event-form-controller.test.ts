@@ -59,6 +59,8 @@ function controllerFor(
       | 'recurrenceTimeZone'
       | 'clockInRecurrenceTimeZone'
       | 'clockTimeZone'
+      | 'conferenceIsDefault'
+      | 'conferencePreference'
     >
   >
 ) {
@@ -576,6 +578,64 @@ describe('conferencing selection', () => {
     });
     expect(controller.submitValues()?.conference).toBe('google_meet');
   });
+
+  // A failed create reopens with the call it was saved with.
+  it.each(['google_meet', 'microsoft_teams'] as const)(
+    'sends no provider conferencing when a new event opened with %s switches to Macro or no call',
+    (provider) => {
+      const controller = controllerFor({
+        title: 'Planning',
+        conference: provider,
+      });
+      controller.setField('conference', 'macro');
+      expect(controller.submitValues()?.conferenceChoice).toBe('macro');
+      expect(controller.submitValues()).not.toHaveProperty('conference');
+      controller.setField('conference', 'none');
+      expect(controller.submitValues()).not.toHaveProperty('conference');
+    }
+  );
+
+  // The grid, search, phone month view and an email's event open this way.
+  it.each([
+    ['google_meet', 'google'],
+    ['microsoft_teams', 'outlook'],
+  ] as const)(
+    'sends no provider conferencing when a new event leaves its remembered %s for Macro',
+    (provider, accountId) => {
+      const controller = controllerFor(
+        { title: 'Planning', calendarId: 'work' },
+        {
+          conferenceIsDefault: true,
+          calendarOptions: () => [
+            {
+              id: 'work',
+              accountId,
+              label: 'Work',
+              color: '#000000',
+              capabilities: {
+                conferenceProvider: provider,
+                autoDecline: true,
+                customRecurrence: true,
+                emailReminders: true,
+                guestPolicy: true,
+                removeConference: true,
+                resetRsvp: true,
+              },
+            },
+          ],
+          conferencePreference: {
+            value: (account) => (account === accountId ? provider : undefined),
+            remember: () => {},
+          },
+        }
+      );
+      expect(controller.initialConferenceChoice()).toBe(provider);
+      expect(controller.submitValues()?.conference).toBe(provider);
+      controller.setField('conference', 'macro');
+      expect(controller.submitValues()?.conferenceChoice).toBe('macro');
+      expect(controller.submitValues()).not.toHaveProperty('conference');
+    }
+  );
 });
 
 const MIXED_CALENDARS = () => [

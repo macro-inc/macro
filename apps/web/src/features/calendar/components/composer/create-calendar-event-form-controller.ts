@@ -681,11 +681,13 @@ export function createCalendarEventFormController(
       initialValue().conference === 'macro'
         ? 'none'
         : initialValue().conference;
+    // A new event has no conferencing to detach, even when it opened with a
+    // remembered provider: it sends a provider only when one is chosen.
     const conference =
       isOutOfOffice() ||
-      (providerConference === 'none' && initialProviderConference === 'none') ||
-      (options.isEdit === true &&
-        providerConference === initialProviderConference)
+      (options.isEdit === true
+        ? providerConference === initialProviderConference
+        : providerConference === 'none')
         ? undefined
         : providerConference;
     return {
