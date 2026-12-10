@@ -64,12 +64,6 @@ import { buildDriveSearchRequest } from './drive-search';
 // Cached query meta outlives the view, so these filters are built at module
 // scope over plain snapshots and cannot retain the data source's scope.
 
-// Inserted rows carry no attachment status. Let a scoped server refetch admit
-// them rather than inserting an unverifiable document.
-function driveInsertFilter(current: DriveSelection): SoupEntityFilter {
-  return (entity) => current.scope === 'all' || entity.type !== 'document';
-}
-
 const isCatalogEntity: SoupEntityFilter = (entity) =>
   entity.type === 'database' || entity.type === 'form';
 
@@ -458,7 +452,6 @@ export function createDriveDataSource(options: {
             ? 'without-email'
             : undefined,
         meta: {
-          insertFilter: driveInsertFilter(current),
           itemFilter: driveItemFilter(
             current,
             viewer,
@@ -491,7 +484,6 @@ export function createDriveDataSource(options: {
         return {
           enabled: Boolean(viewer) && facetsReady() && sharedSections(),
           meta: {
-            insertFilter: driveInsertFilter(current),
             itemFilter: driveItemFilter(
               current,
               viewer,

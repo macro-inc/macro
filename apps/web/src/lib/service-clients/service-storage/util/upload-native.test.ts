@@ -22,6 +22,8 @@ const mocks = vi.hoisted(() => ({
   hashFile: vi.fn(),
   fetch: vi.fn(),
   userInfo: vi.fn(),
+  refetchSoupEntity: vi.fn(),
+  refreshActiveGraphqlFoldersQueries: vi.fn(),
 }));
 vi.mock('@tauri-apps/api/core', () => ({
   invoke: mocks.invoke,
@@ -57,6 +59,12 @@ vi.mock('@queries/client', () => ({
 vi.mock('@queries/storage/document-location', () => ({
   waitForDocumentContentReady: mocks.ready,
 }));
+vi.mock('@queries/soup/cache', () => ({
+  refetchSoupEntity: mocks.refetchSoupEntity,
+}));
+vi.mock('@queries/storage/graphql-folders', () => ({
+  refreshActiveGraphqlFoldersQueries: mocks.refreshActiveGraphqlFoldersQueries,
+}));
 vi.mock('./folderUploadStatus', () => ({
   waitForFolderUpload: mocks.waitForFolderUpload,
 }));
@@ -76,6 +84,7 @@ vi.mock('./uploadDocx', () => ({ uploadDocx: vi.fn() }));
 
 import { createNativeStagedUploadFile } from '@core/mobile/nativeStagedUpload';
 import { ThrownResultError } from '@core/util/result';
+import { cacheSessionGeneration } from '@graphql-cache/session-generation';
 import {
   readPendingFolderUploads,
   rememberPendingFolderUpload,
@@ -131,6 +140,7 @@ beforeEach(() => {
     })
   );
   mocks.ready.mockResolvedValue({ content: { state: 'ready' } });
+  mocks.refreshActiveGraphqlFoldersQueries.mockResolvedValue(undefined);
 });
 afterEach(() => vi.unstubAllGlobals());
 describe('native shared document upload', () => {
@@ -524,5 +534,159 @@ describe('folder uploads', () => {
 
     expect(mocks.createUploadZipRequest).not.toHaveBeenCalled();
     expect(mocks.uploadDone).toHaveBeenCalledOnce();
+  });
+});
+
+describe('Soup list refresh after upload', () => {
+  it('refreshes Soup lists after a document upload finishes', async () => {
+    const file = new File(['sheet'], 'report.xlsx', {
+      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    });
+
+    await upload(file);
+
+    expect(mocks.refetchSoupEntity).toHaveBeenCalledWith('doc', 'document', {
+      ownTouch: true,
+      refreshGraphql: true,
+    });
+  });
+
+  it('does not refresh Soup lists when a document upload fails', async () => {
+    mocks.browserPut.mockRejectedValue(new TypeError('Failed to fetch'));
+    const file = new File(['sheet'], 'report.xlsx', {
+      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    });
+
+    await expect(upload(file)).rejects.toThrow('Failed to fetch');
+
+    expect(mocks.refetchSoupEntity).not.toHaveBeenCalled();
+  });
+
+  it('skips Soup refresh when the cache session changes during a document upload', async () => {
+    let resolveReady!: (value: { content: { state: string } }) => void;
+    mocks.ready.mockReturnValue(
+      new Promise((resolve) => {
+        resolveReady = resolve;
+      })
+    );
+    const file = new File(['sheet'], 'report.xlsx', {
+      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    });
+
+    const pending = upload(file);
+    await vi.waitFor(() => expect(mocks.ready).toHaveBeenCalledOnce());
+    await cacheSessionGeneration.transition(async () => {});
+    resolveReady({ content: { state: 'ready' } });
+    await pending;
+
+    expect(mocks.refetchSoupEntity).not.toHaveBeenCalled();
+  });
+
+  it('refreshes Soup and folder lists when a folder upload completes or partially completes', async () => {
+    mocks.folderZipSha256.mockReturnValue('ef'.repeat(32));
+    mocks.createUploadZipRequest.mockResolvedValueOnce(
+      ok({ presignedUrl: 'https://example.com/zip', requestId: 'zip-complete' })
+    );
+    mocks.waitForFolderUpload.mockResolvedValueOnce({
+      status: 'completed',
+      projectId: 'project-1',
+    });
+
+    const completed = await upload(
+      new File(['zip'], 'Archive.zip', { type: 'application/zip' }),
+      { unzipFolder: true }
+    );
+    if (completed.type !== 'folder') throw new Error('expected a folder');
+    await completed.projectId;
+
+    expect(mocks.refetchSoupEntity).toHaveBeenCalledWith(
+      'project-1',
+      'project',
+      { ownTouch: true, refreshGraphql: true }
+    );
+    expect(mocks.refreshActiveGraphqlFoldersQueries).toHaveBeenCalledTimes(1);
+
+    mocks.createUploadZipRequest.mockResolvedValueOnce(
+      ok({ presignedUrl: 'https://example.com/zip', requestId: 'zip-partial' })
+    );
+    mocks.waitForFolderUpload.mockResolvedValueOnce({
+      status: 'partially_completed',
+      projectId: 'project-partial',
+      progress: { filesTotal: 5, filesStored: 4, filesFailed: 1 },
+    });
+
+    const partial = await upload(
+      new File(['zip'], 'Partial.zip', { type: 'application/zip' }),
+      { unzipFolder: true }
+    );
+    if (partial.type !== 'folder') throw new Error('expected a folder');
+    await partial.projectId;
+
+    expect(mocks.refetchSoupEntity).toHaveBeenCalledWith(
+      'project-partial',
+      'project',
+      { ownTouch: true, refreshGraphql: true }
+    );
+    expect(mocks.refreshActiveGraphqlFoldersQueries).toHaveBeenCalledTimes(2);
+  });
+
+  it('skips Soup and folder refreshes when a folder upload fails, is unknown, or the session changes', async () => {
+    mocks.folderZipSha256.mockReturnValue('ef'.repeat(32));
+    mocks.createUploadZipRequest.mockResolvedValueOnce(
+      ok({ presignedUrl: 'https://example.com/zip', requestId: 'zip-failed' })
+    );
+    mocks.waitForFolderUpload.mockResolvedValueOnce({ status: 'failed' });
+
+    const failed = await upload(
+      new File(['zip'], 'Failed.zip', { type: 'application/zip' }),
+      { unzipFolder: true }
+    );
+    if (failed.type !== 'folder') throw new Error('expected a folder');
+    await failed.projectId;
+
+    mocks.createUploadZipRequest.mockResolvedValueOnce(
+      ok({ presignedUrl: 'https://example.com/zip', requestId: 'zip-unknown' })
+    );
+    mocks.waitForFolderUpload.mockResolvedValueOnce({ status: 'unknown' });
+
+    const unknown = await upload(
+      new File(['zip'], 'Unknown.zip', { type: 'application/zip' }),
+      { unzipFolder: true }
+    );
+    if (unknown.type !== 'folder') throw new Error('expected a folder');
+    await unknown.projectId;
+    expect(mocks.refetchSoupEntity).not.toHaveBeenCalled();
+    expect(mocks.refreshActiveGraphqlFoldersQueries).not.toHaveBeenCalled();
+
+    let finishPut!: (value: ReturnType<typeof ok<undefined>>) => void;
+    mocks.createUploadZipRequest.mockResolvedValueOnce(
+      ok({
+        presignedUrl: 'https://example.com/zip',
+        requestId: 'zip-retired-put',
+      })
+    );
+    mocks.browserPut.mockReturnValueOnce(
+      new Promise((resolve) => {
+        finishPut = resolve;
+      })
+    );
+    mocks.waitForFolderUpload.mockResolvedValueOnce({
+      status: 'completed',
+      projectId: 'project-retired-put',
+    });
+
+    const retiredDuringPut = upload(
+      new File(['zip'], 'RetiredPut.zip', { type: 'application/zip' }),
+      { unzipFolder: true }
+    );
+    await vi.waitFor(() => expect(mocks.browserPut).toHaveBeenCalledTimes(3));
+    await cacheSessionGeneration.transition(async () => {});
+    finishPut(ok(undefined));
+    const retiredResult = await retiredDuringPut;
+    if (retiredResult.type !== 'folder') throw new Error('expected a folder');
+    await retiredResult.projectId;
+
+    expect(mocks.refetchSoupEntity).not.toHaveBeenCalled();
+    expect(mocks.refreshActiveGraphqlFoldersQueries).not.toHaveBeenCalled();
   });
 });

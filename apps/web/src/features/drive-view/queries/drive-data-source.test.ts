@@ -217,12 +217,12 @@ describe('Drive databases and forms from Soup', () => {
 });
 
 describe('Drive cache membership', () => {
-  it('admits mapped rows in the open location and leaves scoped documents to the server', () => {
+  it('admits mapped rows in the open location without blocking cache-verified document inserts', () => {
     setup();
     const options = mocks.soupOptions;
     if (!options) throw new Error('the Drive source queries Soup');
     const { meta } = options() as {
-      meta: { insertFilter: SoupEntityFilter; itemFilter: SoupEntityFilter };
+      meta: { insertFilter?: SoupEntityFilter; itemFilter: SoupEntityFilter };
     };
     const mine = {
       type: 'document',
@@ -232,17 +232,11 @@ describe('Drive cache membership', () => {
       fileType: 'md',
     } as EntityData;
     const theirs = { ...mine, id: 'theirs', ownerId: 'other' } as EntityData;
-    const chat = {
-      type: 'chat',
-      id: 'chat',
-      name: 'Chat',
-      ownerId: 'me',
-    } as EntityData;
     expect(meta.itemFilter(mine)).toBe(true);
     expect(meta.itemFilter(theirs)).toBe(false);
-    // Inserts carry no attachment status, so a scoped list waits for its page.
-    expect(meta.insertFilter(mine)).toBe(false);
-    expect(meta.insertFilter(chat)).toBe(true);
+    // Feed inserts are already evaluated by the local cache against Drive's
+    // documentFilter (including isEmailAttachment), so no insertFilter blocks them.
+    expect(meta.insertFilter).toBeUndefined();
   });
 });
 

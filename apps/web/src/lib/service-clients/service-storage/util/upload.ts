@@ -18,9 +18,12 @@ import {
 import { fireAndForget } from '@core/util/fireAndForget';
 import { holdAutomaticReload } from '@core/util/reloadForNewerBuild';
 import { type ResultError, ThrownResultError } from '@core/util/result';
+import { cacheSessionGeneration } from '@graphql-cache/session-generation';
 import { Telemetry } from '@macro-inc/observability';
 import { cachedUserId } from '@queries/auth/cached-user-id';
+import { refetchSoupEntity } from '@queries/soup/cache';
 import { waitForDocumentContentReady } from '@queries/storage/document-location';
+import { refreshActiveGraphqlFoldersQueries } from '@queries/storage/graphql-folders';
 import {
   DOCUMENT_NAME_TOO_LONG_CODE,
   storageServiceClient,
@@ -242,6 +245,7 @@ async function uploadWithProgress(
   }
 
   // Create document
+  const generation = cacheSessionGeneration.capture();
   const newfile = await storageServiceClient.createDocument({
     sha,
     documentName: file.name,
@@ -315,6 +319,13 @@ async function uploadWithProgress(
     await docxProcessingPromise;
   }
 
+  if (cacheSessionGeneration.isCurrent(generation)) {
+    refetchSoupEntity(documentId, 'document', {
+      ownTouch: true,
+      refreshGraphql: true,
+    });
+  }
+
   return {
     type: 'document',
     name,
@@ -338,6 +349,7 @@ async function uploadFolderZip(
   const sha = getFolderZipSha256(file);
   if (!sha) return handleUploadError('Folder was not prepared for upload');
 
+  const generation = cacheSessionGeneration.capture();
   const requestId = await Telemetry.span('folder_upload.send', async (span) => {
     span.setAttr('folder_upload.zip_bytes', file.size);
     const res = await storageServiceClient.projects.createUploadZipRequest({
@@ -382,6 +394,7 @@ async function uploadFolderZip(
       userId,
       sentAt,
       resumed: false,
+      generation,
     }),
   };
 }
@@ -414,6 +427,7 @@ async function followResumedFolderUpload(
       userId,
       sentAt: upload.sentAt,
       resumed: true,
+      generation: cacheSessionGeneration.capture(),
     });
   } finally {
     progress.done();
@@ -430,6 +444,18 @@ function partialUploadMessage(
   return `Uploaded ${name}, but ${progress.filesFailed} of ${progress.filesTotal} files could not be uploaded`;
 }
 
+function refreshUploadedFolder(
+  projectId: string | undefined,
+  generation: string
+) {
+  if (!projectId || !cacheSessionGeneration.isCurrent(generation)) return;
+  refetchSoupEntity(projectId, 'project', {
+    ownTouch: true,
+    refreshGraphql: true,
+  });
+  fireAndForget(refreshActiveGraphqlFoldersQueries(), 'folder-upload');
+}
+
 /**
  * Waits for the server to finish the folder and tells the user how it ended.
  * Resolves to the created folder's id, or undefined when there is none.
@@ -438,9 +464,15 @@ async function settleFolderUpload(
   requestId: string,
   name: string,
   progress: UploadProgressHandle | undefined,
-  follow: { userId: string | undefined; sentAt: number; resumed: boolean }
+  follow: {
+    userId: string | undefined;
+    sentAt: number;
+    resumed: boolean;
+    generation: string;
+  }
 ): Promise<string | undefined> {
   followedFolderUploads.add(requestId);
+  const { generation } = follow;
   // A reload resumes the folder, but an automatic one would still interrupt it.
   const releaseReloadHold = holdAutomaticReload();
   try {
@@ -464,10 +496,12 @@ async function settleFolderUpload(
     if (follow.userId) forgetPendingFolderUpload(follow.userId, requestId);
     return match(outcome)
       .with({ status: 'completed' }, ({ projectId }) => {
+        refreshUploadedFolder(projectId, generation);
         toast.success(`Uploaded ${name}`);
         return projectId;
       })
       .with({ status: 'partially_completed' }, ({ projectId, progress }) => {
+        refreshUploadedFolder(projectId, generation);
         toast.alert(partialUploadMessage(name, progress));
         return projectId;
       })
