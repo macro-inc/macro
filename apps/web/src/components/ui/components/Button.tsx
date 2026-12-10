@@ -52,7 +52,7 @@ const buttonPressedStyles =
 
 /** Shared recipe for Button and headless controls that own their rendering. */
 const buttonStyles = createVariants(
-  'relative inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-full border font-medium select-none transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-45 data-disabled:cursor-not-allowed data-disabled:opacity-45 outline-none keyboard:focus-visible:outline-2 keyboard:focus-visible:outline-solid keyboard:focus-visible:-outline-offset-2 keyboard:focus-visible:outline-edge-focus motion-reduce:transition-none forced-colors:keyboard:focus-visible:outline-current touch:min-h-9 touch:min-w-9',
+  'relative inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-full border font-medium select-none transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-45 data-disabled:cursor-not-allowed data-disabled:opacity-45 outline-none keyboard-focus:focus-visible:outline-2 keyboard-focus:focus-visible:outline-solid keyboard-focus:focus-visible:-outline-offset-2 keyboard-focus:focus-visible:outline-edge-focus motion-reduce:transition-none forced-colors:keyboard-focus:focus-visible:outline-current touch:min-h-9 touch:min-w-9',
   {
     variant: {
       primary: cn(
@@ -62,7 +62,7 @@ const buttonStyles = createVariants(
       ),
       value: cn(
         buttonFrames.value,
-        'px-2.5 not-touch:not-data-disabled:hover:bg-button-secondary-hover not-data-disabled:active:bg-button-secondary-hover keyboard:focus-visible:ring-2 keyboard:focus-visible:ring-edge-muted keyboard:popup-open:ring-[1.5px] keyboard:popup-open:ring-accent',
+        'px-2.5 not-touch:not-data-disabled:hover:bg-button-secondary-hover not-data-disabled:active:bg-button-secondary-hover keyboard-focus:focus-visible:ring-2 keyboard-focus:focus-visible:ring-edge-muted keyboard:popup-open:ring-[1.5px] keyboard:popup-open:ring-accent',
         buttonPressedStyles
       ),
       accent: cn(

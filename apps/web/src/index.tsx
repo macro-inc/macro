@@ -10,6 +10,7 @@ import '@fontsource-variable/playfair-display';
 // SolidDevtools retains disposed memos, causes memory leak
 // import 'solid-devtools';
 import { initializeLexical } from '@core/component/LexicalMarkdown/init';
+import { trackInputModality } from '@core/mobile/inputModality';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { markHighlightInheritance } from '@core/util/highlightInheritance';
@@ -51,32 +52,7 @@ const renderApp = () => {
     : 'false';
   markHighlightInheritance();
 
-  // Track current input modality (keyboard / mouse / touch) on the document element.
-  // Used by hotkeys and other modality-aware behaviors.
-  // Use capture phase to ensure we catch events even if they're stopped by handlers
-  document.addEventListener(
-    'keydown',
-    () => {
-      document.documentElement.dataset.modality = 'keyboard';
-    },
-    { capture: true }
-  );
-
-  document.addEventListener(
-    'mousedown',
-    () => {
-      document.documentElement.dataset.modality = 'mouse';
-    },
-    { capture: true }
-  );
-
-  document.addEventListener(
-    'touchstart',
-    () => {
-      document.documentElement.dataset.modality = 'touch';
-    },
-    { capture: true, passive: true }
-  );
+  trackInputModality();
 
   if (import.meta.env.MODE === 'development') {
     return render(

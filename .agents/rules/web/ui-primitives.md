@@ -25,9 +25,9 @@ materials, and porting steps are in the
 - Keep `Input` a thin native control; icons, clear actions, and inline Buttons
   go in `InputGroup` `Addon` slots, with `align` for placement so DOM order
   stays accessible. Addon clicks on native controls don't refocus the input.
-- Gate text-entry and value-field rings with `keyboard:focus-visible`,
-  `keyboard:has-focus-visible`, or `keyboard:popup-open`; native
-  `:focus-visible` also matches after pointer and touch focus.
+- Gate text-entry and value-field rings with `keyboard:focus-visible`, `keyboard:has-focus-visible`,
+  or `keyboard:popup-open`, and Button/badge-trigger rings with `keyboard-focus:focus-visible`, which
+  also skips a key pressed after a click; native `:focus-visible` matches after pointer focus.
 
 ## Button and ButtonGroup
 

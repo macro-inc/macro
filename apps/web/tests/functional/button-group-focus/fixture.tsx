@@ -1,6 +1,7 @@
 import '../../../src/index.css';
 import { DEFAULT_DARK_THEME } from '@app/features/theme/constants';
 import { applyTheme } from '@app/features/theme/utils/themeUtils';
+import { trackInputModality } from '@core/mobile/inputModality';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import {
   Button,
@@ -175,6 +176,7 @@ function Fixture() {
 const root = document.getElementById('root');
 if (root) {
   document.documentElement.dataset.touchDevice = String(isTouchDevice());
+  trackInputModality();
   applyTheme(
     new URLSearchParams(location.search).get('theme') ?? DEFAULT_DARK_THEME
   );

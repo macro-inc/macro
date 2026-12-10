@@ -336,3 +336,62 @@ test('standalone Button and badge triggers gate focus outlines on keyboard modal
     baselineVioletShadow
   );
 });
+
+test('a key pressed after clicking a Button or badge trigger draws no focus ring', async ({
+  page,
+}) => {
+  await page.routeWebSocket('**', (socket) => socket.close());
+  await page.route('https://**', (route) => route.abort());
+  await page.goto(fixture);
+
+  const focusVisuals = (name: string) =>
+    page.getByRole('button', { name }).evaluate((el) => {
+      const cs = getComputedStyle(el);
+      return {
+        focusVisible: el.matches(':focus-visible'),
+        outlineStyle: cs.outlineStyle,
+        boxShadow: cs.boxShadow,
+      };
+    });
+
+  for (const name of [
+    'Standalone secondary',
+    'Standalone value',
+    'Property pill trigger',
+  ]) {
+    const button = page.getByRole('button', { name });
+    const restingShadow = (await focusVisuals(name)).boxShadow;
+
+    await button.click();
+    await page.mouse.move(0, 0);
+    // Any key, such as a hotkey's modifier, makes the clicked control
+    // :focus-visible in Chromium.
+    await page.keyboard.press('Shift');
+    await expect(button).toBeFocused();
+    const afterKey = await focusVisuals(name);
+    expect(afterKey.focusVisible).toBe(true);
+    expect(afterKey.outlineStyle).toBe('none');
+    expect(afterKey.boxShadow).toBe(restingShadow);
+  }
+
+  // A key, then switching windows away and back: the return refocuses the
+  // clicked control, which is not focus arriving by keyboard.
+  const secondary = page.getByRole('button', { name: 'Standalone secondary' });
+  await secondary.click();
+  await page.keyboard.press('Shift');
+  await secondary.evaluate((el) => {
+    window.dispatchEvent(new FocusEvent('blur'));
+    el.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+  });
+  expect((await focusVisuals('Standalone secondary')).outlineStyle).toBe(
+    'none'
+  );
+
+  // Moving focus with the keyboard still marks the newly focused control.
+  await secondary.click();
+  await page.keyboard.press('Tab');
+  await expect(
+    page.getByRole('button', { name: 'Standalone ghost' })
+  ).toBeFocused();
+  expect((await focusVisuals('Standalone ghost')).outlineStyle).toBe('solid');
+});

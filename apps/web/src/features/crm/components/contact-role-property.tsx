@@ -230,7 +230,7 @@ export function ContactRoleList(props: {
                   <Button
                     variant="danger-ghost"
                     size="icon-xs"
-                    class="keyboard:focus-visible:ring-2 keyboard:focus-visible:ring-accent/20"
+                    class="keyboard-focus:focus-visible:ring-2 keyboard-focus:focus-visible:ring-accent/20"
                     aria-label={t('crm.removeRole')}
                     tooltip={t('crm.removeRole')}
                     // Pressable while saving, so focus stays; the save ignores presses.
@@ -244,7 +244,7 @@ export function ContactRoleList(props: {
                     ref={editControl}
                     variant="ghost"
                     size="icon-xs"
-                    class="text-ink-extra-muted keyboard:not-data-disabled:focus-visible:text-ink keyboard:focus-visible:ring-2 keyboard:focus-visible:ring-accent/20"
+                    class="text-ink-extra-muted keyboard:not-data-disabled:focus-visible:text-ink keyboard-focus:focus-visible:ring-2 keyboard-focus:focus-visible:ring-accent/20"
                     aria-label={t('crm.editRole')}
                     tooltip={t('crm.editRole')}
                     aria-haspopup="dialog"

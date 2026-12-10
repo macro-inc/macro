@@ -265,7 +265,7 @@ export function ContactLinkedinList(props: {
                   <Button
                     variant="danger-ghost"
                     size="icon-xs"
-                    class="keyboard:focus-visible:ring-2 keyboard:focus-visible:ring-accent/20"
+                    class="keyboard-focus:focus-visible:ring-2 keyboard-focus:focus-visible:ring-accent/20"
                     aria-label={t('crm.removeLinkedin')}
                     tooltip={t('crm.removeLinkedin')}
                     // Pressable while saving, so focus stays; the save ignores presses.
@@ -279,7 +279,7 @@ export function ContactLinkedinList(props: {
                     ref={editControl}
                     variant="ghost"
                     size="icon-xs"
-                    class="text-ink-extra-muted keyboard:not-data-disabled:focus-visible:text-ink keyboard:focus-visible:ring-2 keyboard:focus-visible:ring-accent/20"
+                    class="text-ink-extra-muted keyboard:not-data-disabled:focus-visible:text-ink keyboard-focus:focus-visible:ring-2 keyboard-focus:focus-visible:ring-accent/20"
                     aria-label={t('crm.editLinkedin')}
                     tooltip={t('crm.editLinkedin')}
                     aria-haspopup="dialog"

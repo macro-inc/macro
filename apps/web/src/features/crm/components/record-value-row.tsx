@@ -122,7 +122,7 @@ export function RecordValueRow(props: {
                 size="icon-xs"
                 class={cn(
                   capture(),
-                  'keyboard:focus-visible:ring-2 keyboard:focus-visible:ring-accent/20'
+                  'keyboard-focus:focus-visible:ring-2 keyboard-focus:focus-visible:ring-accent/20'
                 )}
                 aria-label={action().label}
                 tooltip={action().tooltip}
@@ -142,7 +142,7 @@ export function RecordValueRow(props: {
                 size="icon-xs"
                 class={cn(
                   capture(),
-                  'text-ink-extra-muted keyboard:not-data-disabled:focus-visible:text-ink keyboard:focus-visible:ring-2 keyboard:focus-visible:ring-accent/20'
+                  'text-ink-extra-muted keyboard:not-data-disabled:focus-visible:text-ink keyboard-focus:focus-visible:ring-2 keyboard-focus:focus-visible:ring-accent/20'
                 )}
                 aria-label={action().label}
                 tooltip={action().tooltip}
@@ -168,7 +168,7 @@ export function RecordValueRow(props: {
                       variant: 'ghost',
                       size: 'icon-xs',
                       class:
-                        'text-ink-extra-muted keyboard:not-data-disabled:focus-visible:text-ink keyboard:focus-visible:ring-2 keyboard:focus-visible:ring-accent/20',
+                        'text-ink-extra-muted keyboard:not-data-disabled:focus-visible:text-ink keyboard-focus:focus-visible:ring-2 keyboard-focus:focus-visible:ring-accent/20',
                     })}
                     aria-label={website().open.label}
                     onClick={(event: MouseEvent) =>
@@ -184,7 +184,7 @@ export function RecordValueRow(props: {
                 <CopyButton
                   variant="ghost"
                   size="icon-xs"
-                  class="text-ink-extra-muted keyboard:not-data-disabled:focus-visible:text-ink keyboard:focus-visible:ring-2 keyboard:focus-visible:ring-accent/20"
+                  class="text-ink-extra-muted keyboard:not-data-disabled:focus-visible:text-ink keyboard-focus:focus-visible:ring-2 keyboard-focus:focus-visible:ring-accent/20"
                   aria-label={website().copy.label}
                   tooltip={website().copy.tooltip}
                   onClick={() => website().copy.run()}
