@@ -198,7 +198,14 @@ describe('onboarding flow', () => {
     expect(fake.calls()).toContain('applyAccent:#7abde5');
 
     await heading('Which features do you want to try first?');
+    click('Docs');
+    click('CRM');
+    click('Docs');
     click('Continue');
+    expect(fake.events()).toContainEqual({
+      event: 'onboarding_v4_features_selected',
+      data: { features: ['CRM'], feature_count: 1, source: 'public_onboarding' },
+    });
     await heading('A workspace built to earn your trust.');
     click('Continue');
 
