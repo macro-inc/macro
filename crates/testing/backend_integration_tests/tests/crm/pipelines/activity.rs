@@ -580,6 +580,18 @@ impl<R: PipelineRepo> PipelineRepo for UpgradeBeforeLockRepo<R> {
     ) -> Result<Option<databases_core::models::TableVersion>, Self::Error> {
         self.inner.table_version(table).await
     }
+    async fn table_versions(
+        &self,
+        tables: &[databases_core::models::TableId],
+    ) -> Result<
+        std::collections::HashMap<
+            databases_core::models::TableId,
+            databases_core::models::TableVersion,
+        >,
+        Self::Error,
+    > {
+        self.inner.table_versions(tables).await
+    }
     async fn lock_live_for_import(
         &self,
         id: Uuid,

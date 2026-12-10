@@ -245,6 +245,20 @@ fn write_error_maps_archived_company_to_conflict_and_keeps_private_domain_distin
     );
 }
 
+#[test]
+fn a_read_a_pipeline_keeps_moving_answers_a_conflict() {
+    use crate::graphql_error;
+    use async_graphql::Value;
+    use crm_core::pipelines::PipelineError;
+    use databases_core::models::DatabaseError;
+
+    let conflict = graphql_error(PipelineError::Database(DatabaseError::VersionConflict));
+    assert_eq!(
+        conflict.extensions.as_ref().and_then(|ext| ext.get("code")),
+        Some(&Value::from("CONFLICT"))
+    );
+}
+
 #[tokio::test]
 async fn system_default_reflects_pipeline_team_default_currency() {
     use crm_core::pipeline_commercial::{CommercialFields, MoneyColumn};

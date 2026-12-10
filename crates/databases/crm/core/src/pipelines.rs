@@ -31,7 +31,7 @@ use databases_core::{
     provisioning::{ProvisionedColumn, StorageBlueprint},
     storage::{
         DatabaseStorageService, DatabaseStorageTransactions, StorageRow, StorageRows,
-        StorageRowsQuery, StorageRowsRead,
+        StorageRowsQuery, StorageRowsRead, StorageTableRows,
     },
 };
 use entity_access_core::{
@@ -454,6 +454,11 @@ pub trait PipelineRepo: Send + Sync + 'static + super::auth::CrmMemberAccess {
         &self,
         table: TableId,
     ) -> impl Future<Output = Result<Option<TableVersion>, Self::Error>> + Send;
+    /// The versions now of those of `tables` not gone.
+    fn table_versions(
+        &self,
+        tables: &[TableId],
+    ) -> impl Future<Output = Result<HashMap<TableId, TableVersion>, Self::Error>> + Send;
     /// Serialize policy changes and row writes for one live pipeline.
     fn lock_write(
         &self,
@@ -1354,6 +1359,13 @@ where
 /// Reads of a pipeline a moving table gets before the read fails.
 const PIPELINE_READS: usize = 3;
 
+/// The pipelines a read across several answers from, as last read, and the
+/// rows read from each one's table.
+struct ReadTables {
+    pipelines: HashMap<Uuid, Pipeline>,
+    tables: HashMap<TableId, StorageTableRows>,
+}
+
 /// Reads take the pipeline's lifecycle lock only to wait out a write in
 /// progress, never through the read: an edit would wait for every read
 /// holding it. A read keeps one version by reading again when a write moved
@@ -1433,6 +1445,97 @@ where
             .await
             .map_err(storage)?
             .ok_or(PipelineError::NotFound)
+    }
+
+    /// The pipelines of `ids` still live, once a write in progress on any of
+    /// them has finished.
+    async fn wait_live_many(&self, ids: &[Uuid]) -> Result<Vec<Pipeline>, PipelineError> {
+        let (_guard, pipelines) = self.repo.lock_live_many(ids).await.map_err(storage)?;
+        Ok(pipelines)
+    }
+
+    /// Reads `rows` of each pipeline, as [`Self::at_one_version`] reads one:
+    /// a pipeline whose table a write moved during the read is read again,
+    /// and has no rows once its table is gone. Returns the pipelines as last
+    /// read, and the rows read by table.
+    #[tracing::instrument(name = "crm.pipeline.rows_at_one_version", skip_all, fields(pipelines = span_count(pipelines.len()), reads = tracing::field::Empty, reread = tracing::field::Empty), err)]
+    async fn rows_at_one_version(
+        &self,
+        pipelines: Vec<Pipeline>,
+        rows: &HashMap<Uuid, Vec<RowId>>,
+    ) -> Result<ReadTables, PipelineError> {
+        let mut pending: Vec<Uuid> = pipelines.iter().map(|pipeline| pipeline.id).collect();
+        let mut pipelines: HashMap<Uuid, Pipeline> = pipelines
+            .into_iter()
+            .map(|pipeline| (pipeline.id, pipeline))
+            .collect();
+        let mut tables = HashMap::with_capacity(pending.len());
+        let (mut reads, mut reread) = (0, 0);
+        let answer = loop {
+            reads += 1;
+            let ids: Vec<TableId> = pending.iter().map(|id| pipelines[id].table_id).collect();
+            let before = self.repo.table_versions(&ids).await.map_err(storage)?;
+            // A concurrent first reader's upgrade can commit after ours read
+            // the pipeline; it moves the table, so reading after `before`
+            // sees it.
+            let legacy: Vec<Uuid> = pending
+                .iter()
+                .copied()
+                .filter(|id| {
+                    let pipeline = &pipelines[id];
+                    pipeline.record_type == Some(PipelineRecordType::Company)
+                        && pipeline.last_activity_column_id.is_none()
+                })
+                .collect();
+            if !legacy.is_empty() {
+                for pipeline in self.repo.get_many(&legacy).await.map_err(storage)? {
+                    pipelines.insert(pipeline.id, pipeline);
+                }
+            }
+            let read: Vec<_> = pending
+                .iter()
+                .map(|id| {
+                    let pipeline = &pipelines[id];
+                    StorageRowsRead {
+                        database: pipeline.database_id,
+                        table: pipeline.table_id,
+                        rows: rows.get(id).cloned().unwrap_or_default(),
+                    }
+                })
+                .collect();
+            let mut answered: HashMap<_, _> = self
+                .databases
+                .storage_tables_rows(&read)
+                .await?
+                .into_iter()
+                .map(|table| (table.table, table))
+                .collect();
+            let after = self.repo.table_versions(&ids).await.map_err(storage)?;
+            pending.retain(|id| {
+                let table = pipelines[id].table_id;
+                let Some(version) = after.get(&table) else {
+                    return false;
+                };
+                if before.get(&table) != Some(version) {
+                    return true;
+                }
+                if let Some(read) = answered.remove(&table) {
+                    tables.insert(table, read);
+                }
+                false
+            });
+            if pending.is_empty() {
+                break Ok(ReadTables { pipelines, tables });
+            }
+            if reads == PIPELINE_READS {
+                break Err(DatabaseError::VersionConflict.into());
+            }
+            reread += pending.len();
+        };
+        let span = tracing::Span::current();
+        span.record("reads", reads);
+        span.record("reread", span_count(reread));
+        answer
     }
 }
 
@@ -1802,13 +1905,23 @@ where
         if holders.is_empty() {
             return Ok(Vec::new());
         }
-        // One guard over every pipeline read, held until their cells are
-        // read: a pipeline trashed since the lookup has no entries, and none
-        // is written while its schema and cells are read.
+        // A pipeline trashed since the lookup has no entries. The pipelines
+        // are not held through the read, which an edit to any of them would
+        // wait for: each keeps its schema and cells at one version instead.
         // `referencing_rows` already kept pipelines of `record_type`, which is
         // set when a pipeline is created and never changes.
-        let (_guard, pipelines) = self.repo.lock_live_many(&holders).await.map_err(storage)?;
-        let pipelines: HashMap<_, _> = pipelines.into_iter().map(|p| (p.id, p)).collect();
+        let live = self.wait_live_many(&holders).await?;
+        let rows: HashMap<Uuid, Vec<RowId>> = references
+            .chunk_by(|a, b| a.pipeline_id == b.pipeline_id)
+            .filter_map(|group| {
+                let rows = group.iter().map(|r| r.row_id).collect();
+                Some((group.first()?.pipeline_id, rows))
+            })
+            .collect();
+        let ReadTables {
+            pipelines,
+            mut tables,
+        } = self.rows_at_one_version(live, &rows).await?;
         let groups: Vec<_> = references
             .chunk_by(|a, b| a.pipeline_id == b.pipeline_id)
             .filter_map(|group| {
@@ -1816,21 +1929,6 @@ where
                 let grant = *grants.get(&pipeline.id)?;
                 Some((pipeline, grant, group))
             })
-            .collect();
-        let reads: Vec<_> = groups
-            .iter()
-            .map(|(pipeline, _, group)| StorageRowsRead {
-                database: pipeline.database_id,
-                table: pipeline.table_id,
-                rows: group.iter().map(|r| r.row_id).collect(),
-            })
-            .collect();
-        let mut tables: HashMap<_, _> = self
-            .databases
-            .storage_tables_rows(&reads)
-            .await?
-            .into_iter()
-            .map(|table| (table.table, table))
             .collect();
         let mut entries = Vec::with_capacity(references.len());
         let activity_request = Arc::new(activity::CompanyActivityRequest::new(
@@ -1857,7 +1955,7 @@ where
             });
             let columns: Arc<[ColumnDetail]> = table.columns.into();
             entries.extend(group.iter().filter_map(|reference| {
-                // The reference was found before the guard. A row whose record
+                // The reference was found before the read. A row whose record
                 // changed since then no longer tracks this one, and naming
                 // the record through it would name one the pipeline dropped.
                 let row_cells = cells.get(&reference.row_id)?;

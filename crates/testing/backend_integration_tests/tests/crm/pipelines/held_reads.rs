@@ -25,6 +25,7 @@ struct HeldReads {
     at_stop: Option<AtStop>,
     refuse_writes: bool,
     rows_reads: AtomicUsize,
+    tables_read: AtomicUsize,
 }
 
 impl HeldReads {
@@ -126,6 +127,7 @@ impl DatabaseStorageService for HeldReads {
         &self,
         reads: &[StorageRowsRead],
     ) -> Result<Vec<StorageTableRows>, DatabaseError> {
+        self.tables_read.fetch_add(reads.len(), Ordering::SeqCst);
         let rows = self.inner.storage_tables_rows(reads).await;
         self.hold().await;
         rows
@@ -199,6 +201,7 @@ fn held_with(
         at_stop,
         refuse_writes,
         rows_reads: AtomicUsize::new(0),
+        tables_read: AtomicUsize::new(0),
     });
     let service = PipelineServiceImpl::new(
         PgPipelineRepo::new(
@@ -267,15 +270,58 @@ async fn deal(
     OptionId,
 ) {
     let (s, db, a, team, company) = fixture(pool).await;
-    let p = create(&s, team, PipelineRecordType::Company).await;
-    let row = inserted(&write(&s, &a, &p, vec![insert(&p, company)]).await.unwrap());
+    let (p, row, stage, won) = deal_of(&s, &a, team, company).await;
+    (s, db, a, p, row, stage, won)
+}
+
+/// A new company pipeline in `team` with one deal for `company`, its Stage
+/// column and its "Won" option.
+async fn deal_of(
+    s: &Service,
+    a: &Access,
+    team: Uuid,
+    company: Uuid,
+) -> (Pipeline, RowId, ColumnId, OptionId) {
+    let p = create(s, team, PipelineRecordType::Company).await;
+    let row = inserted(&write(s, a, &p, vec![insert(&p, company)]).await.unwrap());
     let detail = s
-        .table(access(&a, p.id, EntityType::CrmPipeline, OWNER).await)
+        .table(access(a, p.id, EntityType::CrmPipeline, OWNER).await)
         .await
         .unwrap();
     let stage = detail.columns[1].column.id;
     let won = OptionId::from_uuid(detail.columns[1].definition.property_options[1].id);
-    (s, db, a, p, row, stage, won)
+    (p, row, stage, won)
+}
+
+/// A [`Teammate`] switching the deal between "Won" and "Lead", and the stop
+/// that has them save an edit each time a read stops.
+async fn keeps_moving(
+    s: Service,
+    a: &Arc<Access>,
+    p: &Pipeline,
+    (row, stage, won): (RowId, ColumnId, OptionId),
+) -> (Arc<Teammate>, AtStop) {
+    let detail = s
+        .table(access(a, p.id, EntityType::CrmPipeline, OWNER).await)
+        .await
+        .unwrap();
+    let lead = OptionId::from_uuid(detail.columns[1].definition.property_options[0].id);
+    let teammate = Arc::new(Teammate {
+        service: Arc::new(s),
+        access: a.clone(),
+        pipeline: p.clone(),
+        row,
+        stage,
+        options: [won, lead],
+        tries: AtomicUsize::new(0),
+        saved: AtomicUsize::new(0),
+    });
+    let edits = teammate.clone();
+    let at_stop: AtStop = Box::new(move || {
+        let teammate = edits.clone();
+        Box::pin(async move { teammate.edit().await })
+    });
+    (teammate, at_stop)
 }
 
 /// Saves `won` as the deal's Stage once `reads` reads have stopped, then
@@ -412,26 +458,7 @@ async fn an_edit_saves_while_a_read_of_its_deal_is_out(pool: PgPool) {
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn a_read_a_teammate_keeps_moving_fails_as_a_conflict_after_three_reads(pool: PgPool) {
     let (s, db, a, p, row, stage, won) = deal(&pool).await;
-    let detail = s
-        .table(access(&a, p.id, EntityType::CrmPipeline, OWNER).await)
-        .await
-        .unwrap();
-    let lead = OptionId::from_uuid(detail.columns[1].definition.property_options[0].id);
-    let teammate = Arc::new(Teammate {
-        service: Arc::new(s),
-        access: a.clone(),
-        pipeline: p.clone(),
-        row,
-        stage,
-        options: [won, lead],
-        tries: AtomicUsize::new(0),
-        saved: AtomicUsize::new(0),
-    });
-    let edits = teammate.clone();
-    let at_stop: AtStop = Box::new(move || {
-        let teammate = edits.clone();
-        Box::pin(async move { teammate.edit().await })
-    });
+    let (teammate, at_stop) = keeps_moving(s, &a, &p, (row, stage, won)).await;
     let (h, storage, _stopped, _release) = held_with(&pool, db, &a, Some(at_stop), false);
     let conflict = |error| {
         matches!(
@@ -524,4 +551,100 @@ async fn a_page_after_a_row_gone_from_the_result_is_read_once(pool: PgPool) {
     ));
     // No write moved the table, so reading the page again could not help.
     assert_eq!(storage.rows_reads.load(Ordering::SeqCst), 1);
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn an_edit_saves_while_a_read_of_its_records_entries_is_out(pool: PgPool) {
+    let (s, db, a, team, company) = fixture(&pool).await;
+    let (other, ..) = deal_of(&s, &a, team, company).await;
+    let (p, row, stage, won) = deal_of(&s, &a, team, company).await;
+    let (h, storage, mut stopped, release) = held_with(&pool, db, &a, None, false);
+    let (viewer, records) = (user(OWNER), [company]);
+    let (read, saved) = tokio::join!(
+        h.entries(&viewer, PipelineRecordType::Company, &records),
+        edit_while_held(&s, &a, &p, (row, stage, won), 1, &mut stopped, &release)
+    );
+    saved.expect("an edit saves while a read of its record's entries is out");
+    let entries = read.unwrap();
+    assert_eq!(entries.len(), 2);
+    // The read stopped before the edit, so the edited pipeline is read again
+    // and shows it; the other pipeline is read once.
+    let edited = entries
+        .iter()
+        .find(|entry| entry.pipeline.pipeline.id == p.id)
+        .unwrap();
+    assert_eq!(
+        edited.cells[&stage],
+        PropertyValue::SelectOption(vec![won.into_uuid()])
+    );
+    assert!(
+        entries
+            .iter()
+            .any(|entry| entry.pipeline.pipeline.id == other.id)
+    );
+    assert_eq!(storage.tables_read.load(Ordering::SeqCst), 3);
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn entries_a_teammate_keeps_moving_fail_as_a_conflict_after_three_reads(pool: PgPool) {
+    let (s, db, a, team, company) = fixture(&pool).await;
+    let (p, row, stage, won) = deal_of(&s, &a, team, company).await;
+    let (teammate, at_stop) = keeps_moving(s, &a, &p, (row, stage, won)).await;
+    let (h, storage, _stopped, _release) = held_with(&pool, db, &a, Some(at_stop), false);
+    let read = h
+        .entries(&user(OWNER), PipelineRecordType::Company, &[company])
+        .await;
+    assert!(matches!(
+        read,
+        Err(PipelineError::Database(DatabaseError::VersionConflict))
+    ));
+    // Every edit saved while the reads were out.
+    assert_eq!(storage.tables_read.load(Ordering::SeqCst), 3);
+    assert_eq!(teammate.saved.load(Ordering::SeqCst), 3);
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn entries_show_an_activity_column_a_read_adds_during_them(pool: PgPool) {
+    let (s, db, a, team, company) = fixture(&pool).await;
+    let (p, ..) = deal_of(&s, &a, team, company).await;
+    super::activity::legacy(&pool, &s, &a, &p).await;
+    let s = Arc::new(s);
+    let (reader, a2, id) = (s.clone(), a.clone(), p.id);
+    let stops = Arc::new(AtomicUsize::new(0));
+    // A read of the pipeline adds its activity column while the entries are
+    // read the first time.
+    let at_stop: AtStop = Box::new(move || {
+        let (reader, a, stops) = (reader.clone(), a2.clone(), stops.clone());
+        Box::pin(async move {
+            if stops.fetch_add(1, Ordering::SeqCst) > 0 {
+                return;
+            }
+            reader
+                .table(access(&a, id, EntityType::CrmPipeline, OWNER).await)
+                .await
+                .unwrap();
+        })
+    });
+    let (h, _storage, _stopped, _release) = held_with(&pool, db, &a, Some(at_stop), false);
+    let entries = h
+        .entries(&user(OWNER), PipelineRecordType::Company, &[company])
+        .await
+        .unwrap();
+    let upgraded = PgPipelineRepo::new(
+        pool.clone(),
+        PgCellStore::new(pool.clone(), PropertiesPgRepo::new(pool.clone())),
+    )
+    .get_many(&[p.id])
+    .await
+    .unwrap()
+    .pop()
+    .unwrap()
+    .last_activity_column_id
+    .expect("the other read added the activity column");
+    let activity = entries[0]
+        .columns
+        .iter()
+        .find(|column| column.column.id == upgraded)
+        .expect("the entries show the activity column");
+    assert!(!activity.writable);
 }

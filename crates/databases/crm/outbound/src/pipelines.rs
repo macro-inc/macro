@@ -723,6 +723,22 @@ where
         .map(TableVersion))
     }
 
+    async fn table_versions(
+        &self,
+        tables: &[TableId],
+    ) -> Result<std::collections::HashMap<TableId, TableVersion>, Self::Error> {
+        let ids: Vec<Uuid> = tables.iter().map(|table| table.into_uuid()).collect();
+        Ok(sqlx::query!(
+            "SELECT id, version FROM database_tables WHERE id = ANY($1)",
+            &ids
+        )
+        .fetch_all(&self.pool)
+        .await?
+        .into_iter()
+        .map(|row| (TableId::from_uuid(row.id), TableVersion(row.version)))
+        .collect())
+    }
+
     async fn lock_live(&self, id: Uuid) -> Result<Option<Self::Guard>, Self::Error> {
         let mut tx = self.pool.begin().await?;
         // Readers queued behind a writer also need to release pool connections.

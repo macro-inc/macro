@@ -1,5 +1,6 @@
 //! The Pipelines card: entries for records, read from the references to them,
-//! the viewer's grants on the pipelines holding them, and one live guard.
+//! the viewer's grants on the pipelines holding them, and those pipelines'
+//! live tables, each at one version.
 
 use super::*;
 use std::collections::BTreeMap;
