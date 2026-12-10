@@ -1273,35 +1273,48 @@ account. Then, under **Settings**:
 ### Mirroring a repository to GitHub
 
 A Forgejo push mirror keeps a read-only GitHub copy of a repository whose
-source of truth is here (`macro/connect` -> `macro-inc/connect`). It lives in
-Forgejo's database, not in this repository; set it up by hand:
+source of truth is here (`macro/connect` -> `macro-inc/connect`, all
+branches and tags, on every push and hourly). It lives in Forgejo's
+database and GitHub's settings, not in this repository; set it up by hand:
 
-1. On GitHub: disable Actions (Settings > Actions, or `gh api -X PUT
-   repos/<org>/<repo>/actions/permissions -F enabled=false`) so mirrored
-   pushes run no old workflows, and say in the description that it is a
-   mirror and where to push. Branch protection would refuse the mirror's
-   own pushes, so don't use it for that.
+1. On GitHub, lock the repository:
+   - Disable Actions (`gh api -X PUT repos/<org>/<repo>/actions/permissions
+     -F enabled=false`) so mirrored pushes run no workflows, and turn off
+     Issues, Wiki and Projects (`gh api -X PATCH repos/<org>/<repo> -F
+     has_issues=false -F has_wiki=false -F has_projects=false`). Say in the
+     description that it is a mirror and where to push.
+   - Two rulesets, one for branches and one for tags, on `~ALL` refs:
+     restrict creation, update and non-fast-forward, with the deploy key
+     (`actor_type: DeployKey`) as the only bypass actor. Restricting
+     deletion doesn't work: GitHub doesn't let a deploy key bypass it, so
+     the mirror couldn't prune deleted branches. A branch someone deletes
+     on GitHub comes back with the next sync.
+   - No classic branch protection: a deploy key can't be on its push
+     allowances, so it refuses the mirror's force-pushes and deletions.
+   - Turn off secret scanning push protection (secret scanning alerts
+     stay on). Its bypass belongs to the user who pushed, and a deploy key
+     has none, so a test value that looks like a token (the connector's
+     recorded canaries) would block the mirror for good.
 2. On Forgejo, as a repository admin: `POST
    /api/v1/repos/<owner>/<repo>/push_mirrors` with `{"remote_address":
-   "ssh://ssh.github.com:443/<org>/<repo>.git", "remote_username": "git",
-   "use_ssh": true, "sync_on_commit": true, "interval": "1h0m0s"}` (the
-   SSH user is GitHub's `git`). Forgejo makes the key
-   pair, keeps the private key, and returns `public_key`. Use
+   "ssh://ssh.github.com:443/<org>/<repo>.git", "use_ssh": true,
+   "sync_on_commit": true, "interval": "1h0m0s"}`. Forgejo makes the key
+   pair, keeps the private key, and returns `public_key`. No user in the
+   address: SSH uses the Forgejo process's user, `git`, which is GitHub's
+   (`remote_username` is refused together with `use_ssh`). Use
    `ssh.github.com:443`: Forgejo's NetworkPolicy lets it out only on 443,
    so `github.com:22` times out.
 3. On GitHub: add that public key as the repository's deploy key with
    write access (`gh api -X POST repos/<org>/<repo>/keys -f title=... -f
    key=... -F read_only=false`). It reaches only that repository.
-4. Push anything to the Forgejo repository: `sync_on_commit` queues a sync
-   in the background. Don't use `POST .../push_mirrors-sync` for the first
-   one: it runs inside the request and the ALB cuts it off at 60 s.
-   Forgejo's log (`mirror_push.go`) shows the result.
-
-GitHub checks every pushed ref: a repository ruleset that blocks tags
-(`no-tag-pushes` on `macro-inc/connect`) refuses the mirror's tags unless
-it lists the deploy key as a bypass actor, and push protection refuses
-any ref whose history holds a token it recognizes. The `macro/connect`
-mirror is off until recorded fixtures with live tokens are cleaned up.
+4. Push anything to the Forgejo repository (or delete a branch):
+   `sync_on_commit` queues a sync in the background. Don't use `POST
+   .../push_mirrors-sync` for the first one: it runs inside the request
+   and the ALB cuts it off at 60 s. `GET .../push_mirrors` shows
+   `last_update` and `last_error`; Forgejo's log (`mirror_push.go`) has
+   the rest.
+5. Check: `git ls-remote` of both sides lists the same branches and tags,
+   and a push to GitHub from a person's account is refused (GH013).
 
 ## Tailscale
 
