@@ -592,12 +592,16 @@ returns it to the control that opened the confirmation, and a refused save keeps
 it on the button that was pressed, so Enter tries again. On phones the section picker is a radio group with one Tab stop: the arrow
 keys, Home and End move between sections, and Enter or Space opens one.
 A record's Emails, Recent emails, Files and Calls lists (and Sales activity's
-lists) are each one Tab stop that highlights the row used last, or the first
-(links and reference pills inside a row keep their own Tab stops and Enter):
+lists) are each one Tab stop that highlights the row used last, or the first:
 the arrow keys, j/k, Home and End move the highlight as in a Soup list, pointing
 at a row moves it too, and Enter or Space opens the row where a click would (a
-split already showing it comes forward); Shift+Enter opens it in a new split. A company's empty Emails tab says threads with its domains, or linked to
-it or its people, show up there; a person's says the same for their addresses.
+split already showing it comes forward); Shift+Enter opens it in a new split.
+On a record, Tab and Shift+Tab from one of these lists move to the next or
+previous section, as from the record pane, so links and reference pills inside
+a row are reached with the pointer; in Sales activity's lists Tab goes on to the
+links and reference pills inside the rows. A company's empty Emails tab says
+threads with its domains, or linked to it or its people, show up there; a
+person's says the same for their addresses.
 An archived record's email lists don't read its mail, which the server refuses:
 Overview's **Recent emails** says "Hidden while this person is archived." (or
 company), and **Emails** says the emails are hidden. Restoring a person loads them

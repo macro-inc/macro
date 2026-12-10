@@ -251,7 +251,7 @@ for (const provider of PROVIDERS) {
       ).toBeVisible();
       const emails = await openEmails(page, mailbox, contact.id);
       await expect(
-        emails.getByText('No emails with this contact yet.')
+        emails.getByText('No emails with this person yet.')
       ).toBeVisible();
       saw('STX-315');
 
@@ -524,7 +524,7 @@ for (const provider of PROVIDERS) {
         );
       const none = async () =>
         (await openEmails(page, mailbox, contact.id)).getByText(
-          'No emails with this contact yet.'
+          'No emails with this person yet.'
         );
       const teamList = () =>
         mailbox.stack.sql(

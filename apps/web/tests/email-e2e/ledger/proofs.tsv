@@ -1107,7 +1107,7 @@ STX-311	not shown as the row says (Empty Home "Welcome home": "… Connect email
 STX-312	The same break as STX-971: the unread dot of a Home row in HomeListEntity.tsx loses its "Unread" label; the returned reminder shows as a notification on its Home row only through that dot, the one line that renders it for every row.
 STX-313	The kind badge on the sender avatar of a Notifications row (inbox-sender-avatar.tsx) loses its "Email" label for email notifications.
 STX-314	not shown as the row says (Email entries in the mention menu / quick access: cached threads by subject and sender, unsynced local drafts, "No Subject" fallback): its rendering is switched off or changed in src/features/command/queries/entity-search.ts, src/lib/core/context/quickAccess/QuickAccessSource.tsx
-STX-315	The title of the empty Emails section of a contact record in contact-emails-section.tsx is emptied, so "No emails with this contact yet." no longer shows.
+STX-315	The title of the empty Emails section of a contact record in contact-emails-section.tsx is emptied, so "No emails with this person yet." no longer shows.
 STX-316	not shown as the row says (Setup status "Connect your calendar" / "Enable calendar" / "Calendar is off" / "Reconnect calendar": overlay on an empty grid, pill when events show): its rendering is switched off or changed in src/features/calendar-view/components/SetupStatus.tsx
 STX-317	The "Email" section of Settings > Keyboard shortcuts (Shortcuts.tsx) is retitled "Mail", so the page no longer shows an "Email" shortcuts section.
 STX-318	The deep-link target loader in thread-navigation.ts no longer expands the linked message, so a link to a message opens the thread with that message still folded.

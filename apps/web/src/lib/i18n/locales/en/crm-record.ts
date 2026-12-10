@@ -117,11 +117,11 @@ export default {
   companyEmailsArchived: 'Emails are hidden while this company is archived.',
   companyEmailsSource:
     'Emails with its domains, or linked to it or its people, show up here.',
-  noContactEmails: 'No emails with this contact yet.',
-  noContactSignalEmails: 'No signal emails with this contact yet.',
-  noContactEmailsInInbox: 'No emails with this contact in your inbox.',
+  noContactEmails: 'No emails with this person yet.',
+  noContactSignalEmails: 'No signal emails with this person yet.',
+  noContactEmailsInInbox: 'No emails with this person in your inbox.',
   noContactSignalEmailsInInbox:
-    'No signal emails with this contact in your inbox.',
+    'No signal emails with this person in your inbox.',
   contactEmailSyncOff: 'Email sync is disabled for this person’s company.',
   contactEmailsArchived: 'Emails are hidden while this person is archived.',
   contactEmailsSource:
