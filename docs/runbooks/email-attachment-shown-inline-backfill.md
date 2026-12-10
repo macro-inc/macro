@@ -9,8 +9,8 @@ This backfill fills the attachments already linked to a document before then,
 and those `backfill_gmail_attachments` links later, which skip the
 import-time fill: run it after that backfill too.
 
-It has not been run on dev or prod. A production run needs the product
-owner's approval. From inside the VPC:
+It ran on dev on 2026-12-10 and has not run on prod. A production run needs
+the product owner's approval. From inside the VPC:
 
 ```sh
 cargo run -p email_service --bin backfill_shown_inline -- --env dev --json
@@ -62,8 +62,10 @@ run --execute
 ```
 
 `aws ssm start-session` needs the Session Manager plugin
-(`nix shell nixpkgs#ssm-session-manager-plugin`). Close the session when the
-run ends.
+(`nix shell nixpkgs#ssm-session-manager-plugin`). Session Manager ends a port
+forward that carries no traffic for about 20 minutes, so open it just before
+the run, and open it again if a run fails with "connection refused". Close the
+session when the run ends.
 
 ## What it touches
 
@@ -79,7 +81,9 @@ left as it is. The session sets `lock_timeout = 2s` and
 `statement_timeout = 60s`. No row with a value is ever rewritten, so a rerun
 only fills what is still empty.
 
-On dev, 3,867 of 16,581 linked attachments are pending (2026-12-10).
+On dev (2026-12-10), the preview scanned 16,586 linked attachments in 83
+pages and found 3,870 pending. The run filled all of them, 4 as inline, and
+skipped none; a second preview found none pending.
 
 ## Running it
 
