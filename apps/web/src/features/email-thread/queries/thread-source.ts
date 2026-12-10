@@ -1,5 +1,6 @@
 import { cacheSessionGeneration } from '@graphql-cache/session-generation';
 import { invalidateInvitationScheduling } from '@queries/calendar/invitations';
+import { subscribeToDraftLifecycleChanges } from '@queries/email/draft-lifecycle-events';
 import { isStructuralThreadError } from '@queries/email/graphql/thread';
 import {
   draftDiscardPending,
@@ -9,7 +10,14 @@ import { createLocalDraftSource } from '@queries/email/local-draft-source';
 import { localDraftMessage } from '@queries/email/local-drafts';
 import type { ThreadQueryData, ThreadQueryResult } from '@queries/email/thread';
 import type { ApiThread } from '@service-email/generated/schemas';
-import { type Accessor, createEffect, createMemo, on } from 'solid-js';
+import {
+  type Accessor,
+  createEffect,
+  createMemo,
+  createSignal,
+  on,
+  onCleanup,
+} from 'solid-js';
 import type { EmailThreadSource } from '../context/email-thread-context';
 import type { EmailThread } from '../core/email-thread';
 
@@ -123,7 +131,10 @@ type DiscardedDraft = {
 export function createEmailThreadSource(
   threadId: Accessor<string>,
   query: ThreadQueryResult<ThreadQueryData>
-): EmailThreadSource & { isLocalDraft: Accessor<boolean> } {
+): EmailThreadSource & {
+  isLocalDraft: Accessor<boolean>;
+  discardedDrafts: Accessor<ReadonlySet<string>>;
+} {
   // Status guards prevent a pending Solid resource from suspending its owner.
   const snapshot = createMemo<{
     requested: string;
@@ -231,6 +242,34 @@ export function createEmailThreadSource(
     }
     return { base, tracked, gone };
   });
+  // Drafts another tab deleted that no copy here follows. A copy's own
+  // discard is in `discarded`, which also lets a refused one show again.
+  const [heard, setHeard] = createSignal<readonly string[]>([]);
+  onCleanup(
+    subscribeToDraftLifecycleChanges((change) => {
+      if (change.deleted)
+        setHeard((ids) =>
+          ids.includes(change.draftId) ? ids : [...ids, change.draftId]
+        );
+    })
+  );
+  const discardedDrafts = createMemo<ReadonlySet<string>>(
+    () => {
+      const { tracked, gone } = discarded();
+      const known = new Set(
+        local.drafts().flatMap((draft) => [draft.draftId, draft.serverDraftId])
+      );
+      return new Set([
+        ...tracked.keys(),
+        ...gone,
+        ...heard().filter((id) => !known.has(id)),
+      ]);
+    },
+    new Set(),
+    {
+      equals: (a, b) => a.size === b.size && [...a].every((id) => b.has(id)),
+    }
+  );
   const thread = () => {
     const base = snapshot().thread;
     // Establish the recovered draft before a reply editor can latch its seed.
@@ -337,6 +376,7 @@ export function createEmailThreadSource(
   return {
     id: () => thread()?.db_id ?? query.resolvedThreadId ?? threadId(),
     thread,
+    discardedDrafts,
     // A first-use working copy may not have reached the mutation queue, so
     // its temporary thread ID can still return NOT_FOUND from the server.
     isLocalDraft: () =>

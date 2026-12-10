@@ -150,3 +150,52 @@ test.describe('the header of a thread on a phone', () => {
     await expect(details.getByText('Created', { exact: true })).toBeVisible();
   });
 });
+
+// A saved reply open in two tabs: its draft row follows a delete made in
+// the other one. Gmail only: the row follows this device's own delete, the
+// same for either provider.
+test.describe('a saved reply open in two tabs on a phone', () => {
+  test.use({ ...phone, provider: 'GMAIL' });
+  test.beforeEach(({ page }) => loadAppSteadily(page));
+
+  // When this fails, a reply deleted in one tab stays as a "Draft" row
+  // under its message in another tab showing the thread, and opens the
+  // deleted text there.
+  test('a reply deleted in one tab leaves the Draft row in the other', async ({
+    page,
+    context,
+    mailbox,
+  }) => {
+    const ids = await deliverEach(mailbox, ['Offsite']);
+    await mailbox.open(`/app/email/${ids.Offsite}`);
+    await expect(page.getByText('About Offsite.').first()).toBeVisible();
+    const dock = page.locator('[data-mobile-dock-island]');
+    await dock.getByRole('button', { name: 'Reply', exact: true }).tap();
+    const composer = page.getByRole('dialog', { name: 'Reply composer' });
+    const editor = composer.getByRole('textbox', { name: /reference files/ });
+    await editor.tap();
+    await editor.pressSequentially('Not after all');
+    await composer.getByRole('button', { name: 'Go Back' }).tap();
+    await expect(composer).toHaveCount(0);
+    await expect.poll(() => hasDraft(mailbox, ids.Offsite)).toBe(true);
+    const draftRow = (tab: typeof page) =>
+      tab.getByRole('button', { name: /^Draft(?! reply)/ });
+    await expect(draftRow(page)).toContainText('Not after all');
+
+    // The other tab hears nothing from the service, only from this device.
+    const other = await context.newPage();
+    await other.routeWebSocket(/\/connection-gateway(\/|\?|$)/, () => {});
+    await other.routeWebSocket(/\/websocket(\/|\?|$)/, () => {});
+    await loadAppSteadily(other);
+    await other.goto(page.url());
+    await expect(draftRow(other)).toContainText('Not after all');
+
+    await page.getByRole('button', { name: 'Delete draft' }).tap();
+    did('AL-915', 'F-119');
+    await expect(draftRow(page)).toHaveCount(0);
+    await expect(draftRow(other)).toHaveCount(0, { timeout: 5_000 });
+    await expect.poll(() => hasDraft(mailbox, ids.Offsite)).toBe(false);
+    await expect(draftRow(other)).toHaveCount(0);
+    await other.close();
+  });
+});

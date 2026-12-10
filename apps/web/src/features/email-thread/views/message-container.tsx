@@ -75,10 +75,15 @@ export function MessageContainer(props: MessageContainerProps) {
   // Touch replies open full screen, so a saved one shows as a card at the end
   // of the message it answers, where desktop has its inline composer; opening
   // the thread never opens it.
-  const touchDraft = () =>
-    isTouchDevice() && context.permissions().canReply
-      ? draftChild()
+  // The thread keeps a draft a later read drops, so a draft discarded in
+  // another tab or split leaves its card by its own id.
+  const touchDraft = () => {
+    if (!isTouchDevice() || !context.permissions().canReply) return undefined;
+    const draft = draftChild();
+    return draft && !threadContext.source.discardedDrafts?.().has(draft.db_id)
+      ? draft
       : undefined;
+  };
 
   const [deletingDraft, setDeletingDraft] = createSignal(false);
   const deleteTouchDraft = async () => {

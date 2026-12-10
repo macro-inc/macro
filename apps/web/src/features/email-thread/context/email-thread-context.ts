@@ -39,6 +39,9 @@ export interface EmailThreadSource {
   /** Every send in this device's outbox while the view was mounted, each as
    *  all the ids its message has had: the draft's handles, then the server's. */
   sends?: Accessor<readonly (readonly string[])[]>;
+  /** Drafts this device discarded or is discarding, from any tab, by every
+   *  id they have; a discard the server refused releases its draft. */
+  discardedDrafts?: Accessor<ReadonlySet<string>>;
 }
 
 export interface EmailThreadCommands {
