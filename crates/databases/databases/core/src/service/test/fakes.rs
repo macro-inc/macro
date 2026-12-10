@@ -61,6 +61,10 @@ pub(super) struct World {
     pub(super) journal: Vec<JournaledChange>,
     /// Shared definitions nobody may bind into a database.
     pub(super) unbindable: Vec<PropertyDefinitionId>,
+    /// CRM companies and people private to someone other than the writer.
+    pub(super) hidden_crm_records: Vec<Uuid>,
+    /// The `(companies, contacts)` each CRM reference check was asked about.
+    pub(super) crm_reference_checks: Vec<(Vec<Uuid>, Vec<Uuid>)>,
     /// What the reference index answers, in its order, before access.
     pub(super) references: Vec<ReferencingRow>,
     /// Hits the fake row-search repository returns when filtered to authorized databases.
@@ -737,6 +741,21 @@ impl ColumnDefinitionStore for FakeDefinitions {
             .copied()
             .filter(|id| editable.contains(id))
             .collect())
+    }
+    async fn hides_crm_records(
+        &self,
+        _viewer: &Viewer,
+        companies: &[Uuid],
+        contacts: &[Uuid],
+    ) -> Result<bool, FakeError> {
+        let mut world = self.0.lock().unwrap();
+        world
+            .crm_reference_checks
+            .push((companies.to_vec(), contacts.to_vec()));
+        Ok(companies
+            .iter()
+            .chain(contacts)
+            .any(|id| world.hidden_crm_records.contains(id)))
     }
 }
 

@@ -4005,6 +4005,8 @@ async fn merges_and_pipeline_record_entries_enforce_private_record_ownership_and
     assert!(!msg.contains("same-address@example.com"));
     assert!(!msg.contains(SHARER));
     assert!(!msg.contains(&collide_priv_on_b.to_string()));
+    assert!(!msg.contains("private"), "{msg}");
+    assert!(!msg.contains("teammate"), "{msg}");
     sqlx::query("DELETE FROM crm_contacts WHERE id = ANY($1)")
         .bind(&[collide_on_a, collide_priv_on_b][..])
         .execute(&pool)

@@ -493,7 +493,8 @@ property-edge lookups, automatic call linking, pipeline `record_entries` probes,
 admin company and contact merges, email-privacy and blocked-domain reads and
 removals, live email-rule discovery, personal and team event/webhook audiences,
 team activity feeds, attention candidate gating, newly added CRM entity-reference
-properties, GraphQL `soupUpdates` hydration (which omits inaccessible CRM
+properties and database and pipeline cells (an undo may put back what a cell
+held), GraphQL `soupUpdates` hydration (which omits inaccessible CRM
 `Updated` records without disclosing private IDs), and persisted local cache
 `visibility_revision` retirement all enforce private-record and private-parent
 ownership.

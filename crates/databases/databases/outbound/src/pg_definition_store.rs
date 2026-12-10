@@ -120,6 +120,27 @@ where
             .map_err(PgDefinitionStoreError::Properties)
     }
 
+    #[tracing::instrument(
+        skip_all,
+        fields(companies = companies.len(), contacts = contacts.len()),
+        err
+    )]
+    async fn hides_crm_records(
+        &self,
+        viewer: &Viewer,
+        companies: &[uuid::Uuid],
+        contacts: &[uuid::Uuid],
+    ) -> Result<bool, Self::Error> {
+        properties_outbound::permission_queries::has_invisible_private_crm_reference(
+            &self.pool,
+            Some(viewer.user_id.as_ref()),
+            companies,
+            contacts,
+        )
+        .await
+        .map_err(PgDefinitionStoreError::Properties)
+    }
+
     #[tracing::instrument(skip(self), err)]
     async fn definitions(
         &self,

@@ -303,8 +303,10 @@ impl CompaniesRepositoryImpl {
         .await
         .map_err(db)?;
         if hidden_private_collision {
+            // Like adding an address a teammate's private contact holds, the
+            // refusal names neither the teammate nor that the contact is private.
             return Err(MergeError::Invalid(
-                "a teammate keeps a conflicting contact under these companies private".into(),
+                "contacts under these companies share an address".into(),
             ));
         }
 

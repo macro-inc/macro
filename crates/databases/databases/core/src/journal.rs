@@ -110,6 +110,9 @@ pub struct Restoration {
     pub rows: BTreeMap<usize, Vec<RestoredRow>>,
     /// The definition each type change binds back.
     pub rebinds: BTreeMap<usize, PropertyDefinitionId>,
+    /// Whether the batch undoes a change: its cells go back to what the table
+    /// held, so they add no CRM reference anew.
+    pub undo: bool,
 }
 
 impl ChangeInverse {
@@ -121,6 +124,7 @@ impl ChangeInverse {
             unused_options: BTreeSet::new(),
             rows: self.restored_rows.clone(),
             rebinds: self.rebinds.clone(),
+            undo: true,
         }
     }
 }

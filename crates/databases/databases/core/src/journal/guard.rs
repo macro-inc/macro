@@ -132,6 +132,7 @@ pub fn guard(
     let mut ops = Vec::new();
     let mut restoration = Restoration {
         columns: inverse.restored_columns.clone(),
+        undo: true,
         ..Restoration::default()
     };
     let mut skipped = Vec::new();

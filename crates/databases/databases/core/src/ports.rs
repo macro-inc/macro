@@ -374,6 +374,16 @@ pub trait ColumnDefinitionStore: Send + Sync + 'static {
         viewer: &Viewer,
         ids: &[PropertyDefinitionId],
     ) -> impl Future<Output = Result<Vec<PropertyDefinitionId>, Self::Error>> + Send;
+
+    /// Whether any of these CRM companies or people is a private record the
+    /// viewer can't see, or a person under one: a reference the properties
+    /// system refuses to add.
+    fn hides_crm_records(
+        &self,
+        viewer: &Viewer,
+        companies: &[uuid::Uuid],
+        contacts: &[uuid::Uuid],
+    ) -> impl Future<Output = Result<bool, Self::Error>> + Send;
 }
 
 /// Liveness: tell open clients a database or table changed.

@@ -35,6 +35,7 @@ mod awareness;
 mod casts;
 mod column_options;
 mod columns;
+mod crm_references;
 mod databases;
 mod date_ranges;
 mod delete_table;

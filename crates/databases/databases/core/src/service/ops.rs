@@ -4,6 +4,7 @@
 
 mod cells;
 mod columns;
+mod crm_references;
 mod rows;
 mod tables;
 mod views;
@@ -196,6 +197,9 @@ where
             .enumerate()
             .map(|(index, op)| planner.write(index, op))
             .collect::<Result<Vec<_>, _>>()?;
+        if !restoration.undo {
+            self.refuse_hidden_crm_references(viewer, &writes).await?;
+        }
         let writes = Writes {
             database_id,
             created_by: viewer.user_id.clone(),
