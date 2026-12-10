@@ -2,10 +2,12 @@
 // message Macro already holds: Undo and View message on the corner notice,
 // and the bar's Cancel change for a proposed new time.
 
+import type { Request } from '@playwright/test';
 import { composeNew, draftThreads, loadAppSteadily } from './harness/drafts';
 import { expect, test } from './harness/fixtures';
 import { notice, sentMessages } from './harness/send';
 import type { Provider } from './harness/stack';
+import { archiveRequest } from './harness/states-send1';
 import {
   barButton,
   clock,
@@ -53,7 +55,15 @@ for (const provider of PROVIDERS) {
       };
       const tomorrow = morningIn(1).toString();
 
-      // Undo: Macro no longer holds it to send; it is a draft again.
+      // Undo: Macro no longer holds it to send; it is a draft again. A new
+      // message's thread was never in the inbox, so neither step marks it
+      // done or returns it there, which the service would refuse.
+      const doneChanges: boolean[] = [];
+      const recordDoneChange = (request: Request) => {
+        if (archiveRequest(true)(request)) doneChanges.push(true);
+        if (archiveRequest(false)(request)) doneChanges.push(false);
+      };
+      page.on('request', recordDoneChange);
       await schedule('Taken back');
       await expect.poll(() => scheduledTimes(mailbox)).toEqual([tomorrow]);
       await scheduledNotice(page).getByRole('button', { name: 'Undo' }).click();
@@ -69,6 +79,8 @@ for (const provider of PROVIDERS) {
           (await draftThreads(mailbox)).map((thread) => thread.name)
         )
         .toEqual(['Taken back']);
+      page.off('request', recordDoneChange);
+      expect(doneChanges).toEqual([]);
       confirmed('F-144');
 
       // View message, from somewhere else: the scheduled message opens.

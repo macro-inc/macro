@@ -508,10 +508,7 @@ export function createEmailSendSchedule(options: {
       scheduledNotices.set(draftId, notice);
       const threadId = options.threadId();
       let markedDone = false;
-      const inInbox = options.threadInInbox
-        ? options.threadInInbox() === true
-        : true;
-      if (threadId && inInbox) {
+      if (threadId && options.threadInInbox?.() === true) {
         try {
           await delivery.archive({ threadId, value: true }, inboxId);
           markedDone = true;

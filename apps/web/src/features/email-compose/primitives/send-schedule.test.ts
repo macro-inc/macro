@@ -455,7 +455,10 @@ describe('send and schedule ordering', () => {
       const context = createComposeContext();
       const state = composer(kind, context, { inboxVisible: true });
       const pending = Promise.withResolvers<void>();
-      vi.mocked(context.delivery.archive).mockReturnValueOnce(pending.promise);
+      // Only a reply marks its thread done; a new message's last request is the schedule.
+      vi.mocked(
+        kind === 'reply' ? context.delivery.archive : context.delivery.schedule
+      ).mockReturnValueOnce(pending.promise);
       const lifecycle = vi.mocked(context.draftLifecycle.observe).mock
         .results[0].value;
       const scheduled = {
@@ -785,6 +788,63 @@ describe('send and schedule ordering', () => {
       await vi.advanceTimersByTimeAsync(0);
       expect(composeContext.delivery.unschedule).toHaveBeenCalledOnce();
       expect(composeContext.delivery.archive).not.toHaveBeenCalled();
+    } finally {
+      state.dispose();
+    }
+  });
+
+  // A new message's thread holds only its draft, so it is not in the inbox,
+  // and the service refuses to return a thread with no received mail there.
+  it('undoes a scheduled new message without returning its thread to the inbox', async () => {
+    const composeContext = createComposeContext();
+    vi.mocked(composeContext.delivery.archive).mockImplementation(
+      async ({ value }) => {
+        if (!value) throw new Error('thread has no received messages');
+      }
+    );
+    const root = mountEmailComposer(composeContext);
+    try {
+      root.edit('Schedule a new message');
+      root.state.context.schedule.onSelect(new Date('2026-12-01T12:00:00Z'));
+      root.state.context.onSend();
+      await vi.advanceTimersByTimeAsync(0);
+      const scheduledNotice = vi
+        .mocked(composeContext.notices.feedback.success)
+        .mock.calls.find(([text]) => text === 'Email scheduled');
+      expect(scheduledNotice).toBeDefined();
+      scheduledNotice?.[1]?.actions
+        ?.find(({ kind }) => kind === 'undo')
+        ?.onClick();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(composeContext.delivery.unschedule).toHaveBeenCalledOnce();
+      expect(root.state.context.schedule.state().type).toBe('editing');
+      expect(composeContext.delivery.archive).not.toHaveBeenCalled();
+      expect(composeContext.notices.feedback.failure).not.toHaveBeenCalled();
+    } finally {
+      root.dispose();
+    }
+  });
+
+  it('says when a scheduled reply could not mark its thread done', async () => {
+    const composeContext = createComposeContext();
+    vi.mocked(composeContext.delivery.archive).mockRejectedValueOnce(
+      new Error('archive offline')
+    );
+    const state = mountReplyComposer(
+      composeContext,
+      undefined,
+      {},
+      { inboxVisible: true }
+    );
+    try {
+      state.edit('Schedule a reply from the inbox');
+      const sendTime = new Date('2026-12-01T12:00:00Z');
+      state.handleSendTimeChange(sendTime);
+      await state.sendEmail();
+      expect(state.confirmedSendTime()).toEqual(sendTime);
+      expect(composeContext.notices.feedback.failure).toHaveBeenCalledWith(
+        'Email scheduled, but unable to mark thread done'
+      );
     } finally {
       state.dispose();
     }

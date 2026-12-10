@@ -563,15 +563,9 @@ describe('standalone compose controller', () => {
       expect(context.notices.feedback.failure).toHaveBeenCalledWith(
         'Failed to schedule email'
       );
-      vi.mocked(context.delivery.archive).mockRejectedValueOnce(
-        new Error('archive offline')
-      );
       root.state.context.onSend();
       await vi.advanceTimersByTimeAsync(0);
       expect(root.state.context.schedule.confirmedTime()).toEqual(requested);
-      expect(context.notices.feedback.failure).toHaveBeenCalledWith(
-        'Email scheduled, but unable to mark thread done'
-      );
     } finally {
       root.dispose();
     }
