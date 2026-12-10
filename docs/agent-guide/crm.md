@@ -538,8 +538,11 @@ and header fit at phone and tablet widths.
 
 To archive a person or company, choose **Archive** after **Add to pipeline** in
 the row under its name on Overview (its icon alone on phones). Confirming archives the record for the team while retaining its
-history; Cancel changes nothing. While saving, duplicate actions and dismissal are
-blocked. A rejected save retains the prior state and an actionable retry. Only team
+history; Cancel changes nothing. While saving, the confirmation and the Archive or
+Restore button show a spinner, duplicate actions and dismissal are blocked, and the
+record turns Archived or active once the server confirms. The save is sent at once,
+and in a browser reloading or closing the page no longer cancels it. A rejected save retains
+the prior state and an actionable retry. Only team
 admins/owners can archive or restore; other members see a disabled action.
 Archive and restore reach teammates live (above); for what that push misses,
 such as a client offline when it went out, a record a teammate has open reads

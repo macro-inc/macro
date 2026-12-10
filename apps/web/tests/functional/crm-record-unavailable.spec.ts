@@ -201,6 +201,76 @@ for (const {
     await expect(restore).toHaveCount(0);
   });
 
+  for (const device of ['phone', 'desktop'] as const) {
+    test.describe(`${device} ${record} archive before the server answers`, () => {
+      if (device === 'desktop')
+        test.use({ viewport: { width: 1280, height: 800 }, hasTouch: false });
+
+      test(`${device} ${record} Archive shows it is in progress until the server confirms it`, async ({
+        page,
+      }) => {
+        await page.goto(
+          `${fixture}?record=${record}&phase=loaded&history=0&admin=1&hold=write`
+        );
+        await expect(
+          page.getByRole('textbox', { name: titleLabel })
+        ).toHaveValue(loadedName);
+        const control = page.locator('[data-crm-visibility-record]');
+        const noun = record === 'company' ? 'company' : 'person';
+        await page
+          .getByLabel(detailsLabel, { exact: true })
+          .getByRole('button', { name: 'Archive', exact: true })
+          .focus();
+        await page.keyboard.press('Enter');
+        const dialog = page
+          .getByRole('dialog')
+          .filter({ has: page.getByText(`Archive ${noun}?`, { exact: true }) });
+        const confirm = dialog.getByRole('button', {
+          name: 'Archive',
+          exact: true,
+        });
+        if (device === 'phone') await confirm.tap();
+        else await confirm.click();
+
+        await expect(control).toHaveAttribute('aria-busy', 'true');
+        await expect(confirm).toBeDisabled();
+        if (device === 'desktop')
+          await expect(confirm).toHaveAttribute('aria-busy', 'true');
+        await page.keyboard.press('Escape');
+        await expect(dialog).toBeVisible();
+
+        const answer = () =>
+          page
+            .locator('button', { hasText: 'Answer write' })
+            .dispatchEvent('click');
+        await answer();
+        await expect(dialog).toHaveCount(0);
+        const restore = page.getByRole('button', {
+          name: 'Restore',
+          exact: true,
+        });
+        await expect(restore).toBeFocused();
+
+        await page.keyboard.press('Enter');
+        if (record === 'company')
+          await page
+            .getByRole('dialog')
+            .filter({
+              has: page.getByText('Restore company?', { exact: true }),
+            })
+            .getByRole('button', { name: 'Restore', exact: true })
+            .click();
+        await expect(control).toHaveAttribute('aria-busy', 'true');
+        await answer();
+        await expect(
+          page
+            .getByLabel(detailsLabel, { exact: true })
+            .getByRole('button', { name: 'Archive', exact: true })
+        ).toBeEnabled();
+      });
+    });
+  }
+
   const reads = async (page: Page) =>
     Number(await page.getByTestId('read-count').textContent());
 

@@ -30,6 +30,17 @@ const company = {
   updatedAt: '2026-10-15',
   contacts: [],
 };
+const person = {
+  id: 'contact-2',
+  companyId: company.id,
+  name: 'Example person',
+  email: 'person@example.com',
+  hidden: false,
+  createdAt: '2026-10-15',
+  updatedAt: '2026-10-15',
+  firstInteraction: '2026-10-15',
+  lastInteraction: '2026-10-15',
+};
 let client: QueryClient;
 const disposers: (() => void)[] = [];
 beforeEach(() => {
@@ -55,19 +66,61 @@ function mount() {
     });
   });
 }
-it('does not archive with an incomplete cached roster when the fresh roster fails', async () => {
-  client.setQueryData(crmKeys.company(company.id).queryKey, company);
+it('sends the archive before the company read answers, so leaving the page cannot hold it back', async () => {
+  let answer!: (
+    value: Awaited<ReturnType<typeof storageServiceClient.getCompany>>
+  ) => void;
+  vi.mocked(storageServiceClient.getCompany).mockReturnValueOnce(
+    new Promise((resolve) => {
+      answer = resolve;
+    })
+  );
+  const archiving = mount().mutateAsync({
+    companyId: company.id,
+    hidden: true,
+  });
+  await vi.waitFor(() =>
+    expect(storageServiceClient.setCompanyHidden).toHaveBeenCalledOnce()
+  );
+  expect(cache.commit).not.toHaveBeenCalled();
+  answer(ok({ ...company, contacts: [] }));
+  await archiving;
+  expect(cache.commit).toHaveBeenCalledWith({
+    companyId: company.id,
+    contactIds: [],
+    hidden: true,
+  });
+});
+it('reads the company once more when the read beside the archive fails', async () => {
+  vi.mocked(storageServiceClient.getCompany)
+    .mockResolvedValueOnce(err([{ code: 'NETWORK_ERROR', message: 'Offline' }]))
+    .mockResolvedValueOnce(ok({ ...company, contacts: [person] }));
+  await mount().mutateAsync({ companyId: company.id, hidden: true });
+  expect(cache.commit).toHaveBeenCalledWith({
+    companyId: company.id,
+    contactIds: [person.id],
+    hidden: true,
+  });
+});
+it('still shows a confirmed archive with the cached people when the company cannot be read', async () => {
+  const cached = { ...company, contacts: [person] };
+  client.setQueryData(crmKeys.company(company.id).queryKey, cached);
   vi.mocked(storageServiceClient.getCompany).mockResolvedValue(
     err([{ code: 'NETWORK_ERROR', message: 'Offline' }])
   );
-  await expect(
-    mount().mutateAsync({ companyId: company.id, hidden: true })
-  ).rejects.toThrow();
-  expect(storageServiceClient.setCompanyHidden).not.toHaveBeenCalled();
-  expect(cache.commit).not.toHaveBeenCalled();
-  expect(client.getQueryData(crmKeys.company(company.id).queryKey)).toEqual(
-    company
-  );
+  await mount().mutateAsync({ companyId: company.id, hidden: true });
+  expect(storageServiceClient.getCompany).toHaveBeenCalledTimes(2);
+  expect(cache.commit).toHaveBeenCalledWith({
+    companyId: company.id,
+    contactIds: [person.id],
+    hidden: true,
+  });
+  expect(client.getQueryData(crmKeys.company(company.id).queryKey)).toEqual({
+    ...cached,
+    contacts: [{ ...person, hidden: true }],
+    hidden: true,
+    emailSync: false,
+  });
 });
 it('includes contacts absent from the cached company when applying a confirmed cascade', async () => {
   client.setQueryData(crmKeys.company(company.id).queryKey, company);

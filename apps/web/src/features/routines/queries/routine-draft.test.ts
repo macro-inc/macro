@@ -1034,7 +1034,7 @@ describe('routines opened from a template', () => {
       ...draft,
       triggers: draft.triggers?.map((trigger) =>
         trigger.kind === 'schedule'
-          ? { ...trigger, onceAt: '2026-12-10T09:00:00.000Z' }
+          ? { ...trigger, onceAt: '2030-12-10T09:00:00.000Z' }
           : trigger
       ),
     }),

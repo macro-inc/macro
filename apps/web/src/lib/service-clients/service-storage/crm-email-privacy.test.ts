@@ -53,6 +53,30 @@ it.each([
 });
 
 it.each([
+  () =>
+    storageServiceClient.setCompanyHidden({
+      companyId: 'company',
+      hidden: true,
+    }),
+  () =>
+    storageServiceClient.setContactHidden({
+      contactId: 'contact',
+      hidden: true,
+    }),
+])(
+  'sends an archive that outlives a page reloading or closing',
+  async (archive) => {
+    transport.mockResolvedValueOnce(new Response(null, { status: 204 }));
+
+    expect((await archive()).isOk()).toBe(true);
+    expect(transport).toHaveBeenCalledExactlyOnceWith(
+      expect.stringMatching(/\/hidden$/),
+      expect.objectContaining({ method: 'PUT', keepalive: true })
+    );
+  }
+);
+
+it.each([
   [400, { message: 23 }],
   [400, { message: '' }],
   [403, { message: 'PRIVATE_SERVER_DETAIL' }],

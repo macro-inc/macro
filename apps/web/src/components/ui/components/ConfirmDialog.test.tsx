@@ -87,6 +87,32 @@ describe('controlled confirmation', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
     expect(onConfirm).toHaveBeenCalledTimes(2);
   });
+
+  it.each([
+    ['confirm', 'Confirm', 'Cancel'],
+    ['cancel', 'Cancel', 'Confirm'],
+  ] as const)(
+    'shows the pending %s choice as busy on desktop',
+    (pendingAction, busy, idle) => {
+      mobile.value = false;
+      const [pending, setPending] = createSignal(true);
+      render(() => (
+        <ConfirmDialog
+          title="Archive company?"
+          open
+          onOpenChange={() => {}}
+          pending={pending()}
+          pendingAction={pendingAction}
+          onConfirm={() => {}}
+        />
+      ));
+      const button = (name: string) => screen.getByRole('button', { name });
+      expect(button(busy).getAttribute('aria-busy')).toBe('true');
+      expect(button(idle).hasAttribute('aria-busy')).toBe(false);
+      setPending(false);
+      expect(button(busy).hasAttribute('aria-busy')).toBe(false);
+    }
+  );
 });
 
 describe('imperative confirmation', () => {

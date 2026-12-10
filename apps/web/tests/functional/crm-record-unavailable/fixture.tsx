@@ -171,6 +171,12 @@ function CrmRecordUnavailableFixture() {
   const isAdmin = queryParams.get('admin') === '1';
   // An archive whose list refresh never finishes, so its mutation stays pending.
   const holdArchiveRefresh = queryParams.get('hold') === 'archive';
+  // An archive or restore the server has not answered yet.
+  const holdVisibilityWrite = queryParams.get('hold') === 'write';
+  const heldWrites: Array<() => void> = [];
+  const answerWrites = () => {
+    while (heldWrites.length > 0) heldWrites.shift()?.();
+  };
   // A contact with a role and a LinkedIn link, whose every change to them is
   // refused.
   const refuseEdits = queryParams.get('edits') === 'refused';
@@ -279,6 +285,8 @@ function CrmRecordUnavailableFixture() {
   };
 
   const setHidden = async (kind: RecordKind, hidden: boolean) => {
+    if (holdVisibilityWrite)
+      await new Promise<void>((resolve) => heldWrites.push(resolve));
     hiddenRecords[kind] = hidden;
     await queryClient.refetchQueries({
       queryKey:
@@ -528,6 +536,9 @@ function CrmRecordUnavailableFixture() {
                     </button>
                     <button type="button" onClick={loseAccess}>
                       Lose access
+                    </button>
+                    <button type="button" onClick={answerWrites}>
+                      Answer write
                     </button>
                     <For
                       each={

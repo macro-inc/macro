@@ -49,7 +49,7 @@ export type ConfirmDialogProps = ManagedDialogProps &
   ConfirmDialogDisplayProps & {
     onConfirm: () => void;
     pending?: boolean;
-    /** Which choice is pending, shown with a spinner on phones: confirm by default. */
+    /** Which choice is pending, shown with a spinner: confirm by default. */
     pendingAction?: 'confirm' | 'cancel';
   };
 
@@ -60,6 +60,9 @@ export function ConfirmDialog(props: ConfirmDialogProps) {
     if (props.tone === 'success') return 'success';
     return 'primary';
   };
+  const cancelPending = () =>
+    !!props.pending && props.pendingAction === 'cancel';
+  const confirmPending = () => !!props.pending && !cancelPending();
   return (
     <Show
       when={isMobile()}
@@ -90,6 +93,7 @@ export function ConfirmDialog(props: ConfirmDialogProps) {
                 type="button"
                 variant="ghost"
                 disabled={props.pending}
+                loading={cancelPending()}
                 onClick={() =>
                   props.onCancel ? props.onCancel() : props.onOpenChange(false)
                 }
@@ -100,6 +104,7 @@ export function ConfirmDialog(props: ConfirmDialogProps) {
                 type="button"
                 variant={confirmVariant()}
                 disabled={props.pending}
+                loading={confirmPending()}
                 onClick={props.onConfirm}
               >
                 {props.confirmLabel ?? 'Confirm'}

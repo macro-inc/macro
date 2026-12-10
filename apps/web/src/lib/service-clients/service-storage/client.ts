@@ -3002,6 +3002,7 @@ export const storageServiceClient = {
     return await dssFetch(`/crm/contacts/${contactId}/hidden`, {
       method: 'PUT',
       body: JSON.stringify({ hidden }),
+      keepalive: true,
     });
   },
   async setCompanyHidden({
@@ -3011,10 +3012,12 @@ export const storageServiceClient = {
     companyId: string;
     hidden: boolean;
   }) {
+    // Archive and restore finish even when the page reloads or closes.
     return await dssFetch(`/crm/companies/${companyId}/hidden`, {
       method: 'PUT',
       body: JSON.stringify({ hidden }),
       errorResponseHandler: crmValidationError,
+      keepalive: true,
     });
   },
   async setEmailSync({

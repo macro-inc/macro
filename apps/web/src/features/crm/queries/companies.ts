@@ -2,9 +2,14 @@ import { NIL_UUID } from '@app/features/next-soup/filters/filter-store';
 import { analytics } from '@app/lib/analytics';
 import { captureQueryAuthorization } from '@app/lib/urql-solid/authorization';
 import { fireAndForget } from '@core/util/fireAndForget';
-import { thrownResultErrorHasCode, throwOnErr } from '@core/util/result';
+import {
+  catchToResult,
+  ThrownResultError,
+  thrownResultErrorHasCode,
+  throwOnErr,
+} from '@core/util/result';
 import type { CrmCompanyEntity } from '@entity';
-import { Telemetry } from '@macro-inc/observability';
+import { Telemetry, type TraceContext } from '@macro-inc/observability';
 import { refreshActiveGraphqlSoupQueries } from '@queries/soup/graphql/active-queries';
 import { soupKeys } from '@queries/soup/keys';
 import { invalidateCachedCrmContacts } from '@service-storage/crm-contacts';
@@ -456,6 +461,27 @@ function contactOfCompany(data: unknown, companyId: string): boolean {
   );
 }
 
+function readCompanyRoster(deps: CrmRecordDependencies, companyId: string) {
+  return catchToResult(() =>
+    throwOnErr(() => deps.storage.getCompany({ companyId }))
+  );
+}
+
+/**
+ * The company read alongside its archive or restore, so a page closed before it
+ * answers can't hold the write back; a failed read is tried once more after.
+ */
+async function companyRoster(
+  deps: CrmRecordDependencies,
+  companyId: string,
+  read: ReturnType<typeof readCompanyRoster>,
+  trace: TraceContext
+) {
+  const first = await read;
+  if (first.isOk()) return first;
+  return trace.run(() => readCompanyRoster(deps, companyId));
+}
+
 /**
  * Toggles `crm_companies.hidden` via `PUT /crm/companies/{id}/hidden`. Hiding
  * disables email sharing and soft-hides the company's contacts; un-hide
@@ -480,11 +506,9 @@ export function useSetCompanyHiddenMutation(deps: CrmRecordDependencies) {
           try {
             const cacheWrite = prepareCrmVisibilityWrite();
             // The write returns no affected contact IDs. A stale or empty roster
-            // would leave cascaded contacts eligible in normalized search.
-            const company = await throwOnErr(() =>
-              deps.storage.getCompany({ companyId })
-            );
-            if (!cacheWrite.isCurrent()) throw new Error('Session changed');
+            // would leave cascaded contacts eligible in normalized search, so
+            // the cached one stands in only when the fresh one can't be read.
+            const rosterRead = readCompanyRoster(deps, companyId);
             const result = await span.run(() =>
               throwOnErr(() =>
                 deps.storage.setCompanyHidden({ companyId, hidden })
@@ -495,73 +519,96 @@ export function useSetCompanyHiddenMutation(deps: CrmRecordDependencies) {
               'crm.visibility_change.refresh',
               async (refresh) => {
                 try {
+                  const cachedCompany =
+                    deps.client.getQueryData<CrmCompanyResponse>(
+                      crmKeys.company(companyId).queryKey
+                    );
+                  const roster = await companyRoster(
+                    deps,
+                    companyId,
+                    rosterRead,
+                    refresh
+                  );
+                  refresh.setAttr(
+                    'crm.visibility.roster',
+                    roster.isOk() ? 'read' : 'failed'
+                  );
+                  const company = roster.isOk() ? roster.value : cachedCompany;
                   const change = {
                     kind: 'company' as const,
                     id: companyId,
                     hidden,
-                    teamId: company.teamId,
+                    teamId: company?.teamId,
                   };
-                  const writes = await Promise.allSettled([
-                    cacheWrite.commit({
-                      companyId,
-                      // Both ways the server sets every contact of the company,
-                      // including ones hidden on their own.
-                      contactIds: company.contacts.map((contact) => contact.id),
-                      hidden,
-                    }),
-                    updateVisibilityDetails(
-                      deps.client,
-                      change,
-                      cacheWrite.isCurrent
-                    ),
-                  ]);
+                  const writes = await refresh.run(() =>
+                    Promise.allSettled([
+                      cacheWrite.commit({
+                        companyId,
+                        // Both ways the server sets every contact of the company,
+                        // including ones hidden on their own.
+                        contactIds:
+                          company?.contacts.map((contact) => contact.id) ?? [],
+                        hidden,
+                      }),
+                      updateVisibilityDetails(
+                        deps.client,
+                        change,
+                        cacheWrite.isCurrent
+                      ),
+                    ])
+                  );
                   if (!cacheWrite.isCurrent()) return;
-                  const reads = await Promise.allSettled([
-                    !hidden &&
-                      cacheWrite.refreshCompanyDeals(companyId, refresh),
-                    // A restore re-reads maintained lists too: restored
-                    // records may be missing from the cache.
-                    refreshActiveGraphqlSoupQueries({
-                      where: (input) =>
-                        inputCanIncludeCrm(input) &&
-                        !inputCanIncludeCrmContacts(input),
-                      unmaintainedOnly: hidden,
-                    }),
-                    // Both ways contact lists read again: a hidden contact
-                    // can hand its email to another the cache cannot vouch
-                    // for, as an email edit can.
-                    refreshActiveGraphqlSoupQueries({
-                      where: inputCanIncludeCrmContacts,
-                    }),
-                    deps.client.invalidateQueries({
-                      predicate: visibilityQueryFilter(change),
-                    }),
-                    deps.client.invalidateQueries({
-                      predicate: visibilityDetailsFilter(change),
-                      // Confirmed visibility is already patched.
-                      refetchType: 'none',
-                    }),
-                    deps.client.refetchQueries({
-                      type: 'active',
-                      predicate: (query) =>
-                        visibilityDetailsFilter(change)(query) &&
-                        (query.state.data === undefined ||
-                          // The tab the change fills holds none of the people
-                          // it brings: Archived on an archive, and on a restore
-                          // Visible, which also gets people archived on their own.
-                          isCompanyContactsQuery(
-                            query.queryKey,
-                            companyId,
-                            hidden
-                          ) ||
-                          // Restore also changes sync eligibility. Re-read open
-                          // record details, but not every loaded contact page.
-                          (!hidden && !isCompanyContactsQuery(query.queryKey))),
-                    }),
-                  ]);
+                  const reads = await refresh.run(() =>
+                    Promise.allSettled([
+                      !hidden &&
+                        cacheWrite.refreshCompanyDeals(companyId, refresh),
+                      // A restore re-reads maintained lists too: restored
+                      // records may be missing from the cache.
+                      refreshActiveGraphqlSoupQueries({
+                        where: (input) =>
+                          inputCanIncludeCrm(input) &&
+                          !inputCanIncludeCrmContacts(input),
+                        unmaintainedOnly: hidden,
+                      }),
+                      // Both ways contact lists read again: a hidden contact
+                      // can hand its email to another the cache cannot vouch
+                      // for, as an email edit can.
+                      refreshActiveGraphqlSoupQueries({
+                        where: inputCanIncludeCrmContacts,
+                      }),
+                      deps.client.invalidateQueries({
+                        predicate: visibilityQueryFilter(change),
+                      }),
+                      deps.client.invalidateQueries({
+                        predicate: visibilityDetailsFilter(change),
+                        // Confirmed visibility is already patched.
+                        refetchType: 'none',
+                      }),
+                      deps.client.refetchQueries({
+                        type: 'active',
+                        predicate: (query) =>
+                          visibilityDetailsFilter(change)(query) &&
+                          (query.state.data === undefined ||
+                            // The tab the change fills holds none of the people
+                            // it brings: Archived on an archive, and on a restore
+                            // Visible, which also gets people archived on their own.
+                            isCompanyContactsQuery(
+                              query.queryKey,
+                              companyId,
+                              hidden
+                            ) ||
+                            // Restore also changes sync eligibility. Re-read open
+                            // record details, but not every loaded contact page.
+                            (!hidden &&
+                              !isCompanyContactsQuery(query.queryKey))),
+                      }),
+                    ])
+                  );
                   const errors = [...writes, ...reads].flatMap((result) =>
                     result.status === 'rejected' ? [result.reason] : []
                   );
+                  if (roster.isErr())
+                    errors.push(new ThrownResultError(roster.error));
                   if (errors.length)
                     throw new AggregateError(
                       errors,

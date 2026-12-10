@@ -174,6 +174,7 @@ function VisibilityControl(props: RecordVisibilityActionProps) {
         aria-describedby={!props.canManage ? permissionHintId : undefined}
         tooltip={props.canManage ? undefined : permissionHint()}
         disabled={!props.canManage || pending() || props.parentPending}
+        loading={pending()}
         onClick={activate}
       >
         <Show
