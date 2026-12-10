@@ -36,7 +36,7 @@ use agent_loop::current_model;
 use agent_loop::types::{AssistantMessagePart, ChatMessage};
 use agent_loop::{McpInfo, StreamAccumulator, StreamPart, ToolResponse};
 use agent_loop::{ModelSpeed, ReasoningEffort};
-use agent_runtime_protocol_core::action::{MODEL_CONFIG_ID, withholds_content};
+use agent_runtime_protocol_core::action::{AgentActionId, MODEL_CONFIG_ID, withholds_content};
 use agent_runtime_protocol_core::turn::{FailureNotice, FailureNoticeKind};
 use agent_session_core::model::AgentSessionId;
 use agent_tools::user_tool_review::{
@@ -901,6 +901,8 @@ pub async fn serve(state: Arc<AgentState>, acp: AcpChannel) -> Result<(), AcpErr
                         agent.turn.code_failures = tracing::field::Empty,
                         agent.turn.compaction_wait_ms = tracing::field::Empty,
                         agent.turn.code_mode_kind = tracing::field::Empty,
+                        agent.turn.first_delegate_sdk_guidance.result = tracing::field::Empty,
+                        agent.turn.first_delegate_sdk_guidance.bytes = tracing::field::Empty,
                     );
                     genai_telemetry::propagation::set_parent(&span, request.meta.as_ref());
                     // A prompt may ask that its turn record no content on traces.
@@ -1249,6 +1251,7 @@ async fn run_turn(
         gemini,
         rounds,
         history_generation,
+        action_id: AgentActionId::from_request_id(&request_id),
         purpose,
         delivery: state.delivery,
         session_id: state.session_id,

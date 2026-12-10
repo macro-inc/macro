@@ -246,6 +246,7 @@ impl SelectionStatus {
 struct Ranking<'a> {
     entities: Vec<&'a SdkDocumentation>,
     status: SelectionStatus,
+    complete: bool,
     /// Parallel Jev calls made, 32 entities per call.
     batches: usize,
 }
@@ -255,6 +256,7 @@ impl Ranking<'_> {
         Self {
             entities: Vec::new(),
             status,
+            complete: false,
             batches: 0,
         }
     }
@@ -302,6 +304,10 @@ async fn rank_entities<'a>(
         };
     }
 
+    let complete = decision
+        .answers
+        .iter()
+        .all(|answer| matches!(answer, Answer::Probability(score) if (0.0..=1.0).contains(score)));
     let mut ranked: Vec<_> = docs
         .iter()
         .zip(decision.answers)
@@ -314,6 +320,7 @@ async fn rank_entities<'a>(
     Ranking {
         entities: ranked.into_iter().map(|(_, doc)| doc).collect(),
         status: SelectionStatus::Selected,
+        complete,
         batches: decision.batches,
     }
 }
@@ -726,13 +733,82 @@ fn routed_sections<'a>(
     (sections, names)
 }
 
+const ROUTED_CATALOG: &str = "Use the real Macro SDK in ExecuteCode. Entity indexes and key symbol references for this task are ALREADY loaded below — go straight to ONE ExecuteCode call (batching independent reads with Promise.all(...)) whenever the methods and types you need are already shown here. Only call ReadCodeDocs for a specific symbol whose reference is NOT shown below, and only call DescribeCodeTools for an entity NOT loaded below.\nAvailable entities:\n";
+const GUIDE_FIRST_CATALOG: &str = "Use the real Macro SDK in ExecuteCode. Go straight to one ExecuteCode call (batch independent reads with Promise.all(...)) whenever the methods and types you need are shown below. Use DescribeCodeTools for an entity whose index is missing, even if its area guide is present. Use ReadCodeDocs for a specific symbol whose reference is missing.\nAvailable entities:\n";
+
+const AREA_GUIDANCE_HEADER: &str = "\n## SDK area guidance\n";
+
+struct GuideFirstSections<'a> {
+    sections: Vec<String>,
+    indexed_entities: Vec<&'a str>,
+    guide_count: usize,
+    guide_bytes: usize,
+}
+
+enum GuideFirstFallback {
+    IncompleteRanking,
+    NoRelevantAreas,
+    MandatoryGuidesOverBudget {
+        guide_count: usize,
+        guide_bytes: usize,
+    },
+}
+
+fn guide_first_sections<'a>(
+    ranking: &Ranking<'a>,
+    catalog_bytes: usize,
+) -> Result<GuideFirstSections<'a>, GuideFirstFallback> {
+    if !ranking.complete {
+        return Err(GuideFirstFallback::IncompleteRanking);
+    }
+    if ranking.entities.is_empty() {
+        return Err(GuideFirstFallback::NoRelevantAreas);
+    }
+
+    // The area's rules (including attached skills) cover the full selection.
+    // Large indexes or references can drop out without withholding those rules.
+    let mut sections: Vec<_> = ranking
+        .entities
+        .iter()
+        .filter_map(|doc| {
+            guide_with_skill(doc, GuideHost::Code)
+                .map(|guide| format!("\n# Macro {}\n{guide}\n", doc.name))
+        })
+        .collect();
+    let guide_count = sections.len();
+    if guide_count > 0 {
+        sections.insert(0, AREA_GUIDANCE_HEADER.to_owned());
+    }
+    let guide_bytes = sections.iter().map(String::len).sum::<usize>();
+    if catalog_bytes + guide_bytes > ROUTED_DOCUMENTATION_BYTES {
+        return Err(GuideFirstFallback::MandatoryGuidesOverBudget {
+            guide_count,
+            guide_bytes,
+        });
+    }
+
+    let (indexes_and_refs, indexed_entities) = routed_sections(
+        ranking.entities.iter().copied(),
+        Guidance::Inline,
+        catalog_bytes + guide_bytes,
+        ROUTED_DOCUMENTATION_BYTES - MIN_SYMBOL_REFERENCES_BYTES,
+        ROUTED_DOCUMENTATION_BYTES,
+    );
+    sections.extend(indexes_and_refs);
+    Ok(GuideFirstSections {
+        sections,
+        indexed_entities,
+        guide_count,
+        guide_bytes,
+    })
+}
+
 /// Load the entities a request needs, ranked by Jev, at most four: their
 /// indexes, and with [`Guidance::Selected`] their guidance too, each guide
 /// followed by its attached skill, plus key symbol references from
 /// [`GENERATED.symbols`] within the remaining byte budget. Failures retain the
 /// compact catalog. The byte cap bounds prompt growth and leaves out an
 /// attached skill; it is not an exact tokenizer count.
-#[tracing::instrument(skip_all, fields(guidance = ?guidance, batches = tracing::field::Empty, selected = tracing::field::Empty, bytes = tracing::field::Empty, selection_status = tracing::field::Empty, selected_entities = tracing::field::Empty))]
 pub async fn select_documentation(
     user: &MacroUserIdStr<'static>,
     request: RoutingRequest<'_>,
@@ -740,10 +816,35 @@ pub async fn select_documentation(
     guidance: Guidance,
     cancel: &CancellationToken,
 ) -> SelectedDocumentation {
+    select_documentation_with_policy(user, request, cognition, guidance, false, cancel)
+        .await
+        .0
+}
+
+/// Try routing area guidance for a fresh delegated turn that otherwise inlines
+/// it. The caller must verify that the turn comes from the initial Delegate
+/// action. Return the ordinary inline selection for replay and, if every
+/// entity was scored and all required guides fit, an override for this turn.
+pub async fn select_initial_delegate_documentation(
+    user: &MacroUserIdStr<'static>,
+    request: RoutingRequest<'_>,
+    cognition: Option<&Arc<dyn Cognition>>,
+    cancel: &CancellationToken,
+) -> (SelectedDocumentation, Option<SelectedDocumentation>) {
+    select_documentation_with_policy(user, request, cognition, Guidance::Inline, true, cancel).await
+}
+
+#[tracing::instrument(name = "select_documentation", skip_all, fields(guidance = tracing::field::Empty, batches = tracing::field::Empty, selected = tracing::field::Empty, bytes = tracing::field::Empty, selection_status = tracing::field::Empty, selection_complete = tracing::field::Empty, selected_entities = tracing::field::Empty, guidance_override = tracing::field::Empty, positive_areas = tracing::field::Empty, required_guides = tracing::field::Empty, required_guide_bytes = tracing::field::Empty))]
+async fn select_documentation_with_policy(
+    user: &MacroUserIdStr<'static>,
+    request: RoutingRequest<'_>,
+    cognition: Option<&Arc<dyn Cognition>>,
+    guidance: Guidance,
+    prefer_selected: bool,
+    cancel: &CancellationToken,
+) -> (SelectedDocumentation, Option<SelectedDocumentation>) {
     let docs = sdk_documentation();
-    let mut catalog = String::from(
-        "Use the real Macro SDK in ExecuteCode. Entity indexes and key symbol references for this task are ALREADY loaded below — go straight to ONE ExecuteCode call (batching independent reads with Promise.all(...)) whenever the methods and types you need are already shown here. Only call ReadCodeDocs for a specific symbol whose reference is NOT shown below, and only call DescribeCodeTools for an entity NOT loaded below.\nAvailable entities:\n",
-    );
+    let mut catalog = String::new();
     for doc in docs {
         catalog.push_str(&format!("{}: {}\n", doc.name, doc.description));
     }
@@ -757,33 +858,79 @@ pub async fn select_documentation(
         cancel,
     )
     .await;
+    let catalog_bytes = SDK_OPEN.len() + ROUTED_CATALOG.len() + catalog.len() + SDK_CLOSE.len();
+    let override_catalog_bytes =
+        SDK_OPEN.len() + GUIDE_FIRST_CATALOG.len() + catalog.len() + SDK_CLOSE.len();
+    let span = tracing::Span::current();
+    let mut selected = None;
+    if prefer_selected {
+        span.record("positive_areas", ranking.entities.len());
+        match guide_first_sections(&ranking, override_catalog_bytes) {
+            Ok(plan) => {
+                span.record("guidance_override", "selected");
+                span.record("required_guides", plan.guide_count);
+                span.record("required_guide_bytes", plan.guide_bytes);
+                selected = Some(plan);
+            }
+            Err(GuideFirstFallback::IncompleteRanking) => {
+                span.record("guidance_override", "incomplete_ranking");
+            }
+            Err(GuideFirstFallback::NoRelevantAreas) => {
+                span.record("guidance_override", "no_relevant_areas");
+            }
+            Err(GuideFirstFallback::MandatoryGuidesOverBudget {
+                guide_count,
+                guide_bytes,
+            }) => {
+                span.record("guidance_override", "mandatory_guides_over_budget");
+                span.record("required_guides", guide_count);
+                span.record("required_guide_bytes", guide_bytes);
+            }
+        }
+    }
     let (entities, selected_entities) = routed_sections(
-        ranking.entities,
+        ranking.entities.iter().copied(),
         guidance,
-        SDK_OPEN.len() + catalog.len() + SDK_CLOSE.len(),
+        catalog_bytes,
         ROUTED_DOCUMENTATION_BYTES - MIN_SYMBOL_REFERENCES_BYTES,
         ROUTED_DOCUMENTATION_BYTES,
     );
-    let bytes = SDK_OPEN.len()
-        + catalog.len()
-        + entities.iter().map(String::len).sum::<usize>()
-        + SDK_CLOSE.len();
-    let span = tracing::Span::current();
+    let (sent_entities, sent_names, sent_guidance, sent_catalog_bytes) = match &selected {
+        Some(plan) => (
+            &plan.sections,
+            &plan.indexed_entities,
+            Guidance::Selected,
+            override_catalog_bytes,
+        ),
+        None => (&entities, &selected_entities, guidance, catalog_bytes),
+    };
+    let bytes = sent_catalog_bytes + sent_entities.iter().map(String::len).sum::<usize>();
+    span.record("guidance", tracing::field::debug(sent_guidance));
     span.record("batches", ranking.batches);
-    span.record("selected", selected_entities.len());
-    span.record("selected_entities", selected_entities.join(","));
+    span.record("selected", sent_names.len());
+    span.record("selected_entities", sent_names.join(","));
     span.record("bytes", bytes);
     span.record("selection_status", ranking.status.as_str());
+    if prefer_selected {
+        span.record("selection_complete", ranking.complete);
+    }
     tracing::debug!(
         elapsed_ms = started.elapsed().as_millis() as u64,
-        selected = selected_entities.len(),
+        selected = sent_names.len(),
         bytes,
         "selected SDK documentation"
     );
-    SelectedDocumentation {
-        catalog: Some(catalog),
-        entities,
-    }
+    let selected = selected.map(|plan| SelectedDocumentation {
+        catalog: Some(format!("{GUIDE_FIRST_CATALOG}{catalog}")),
+        entities: plan.sections,
+    });
+    (
+        SelectedDocumentation {
+            catalog: Some(format!("{ROUTED_CATALOG}{catalog}")),
+            entities,
+        },
+        selected,
+    )
 }
 
 /// Budget for one documentation tool result. Claude Code moved an 87K

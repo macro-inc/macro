@@ -152,6 +152,7 @@ struct AgentHarnessInner<
     conversation_turns: Option<Arc<dyn crate::conversation_turns::ConversationTurnStore>>,
     external_replies: Option<Arc<dyn crate::external_replies::ExternalReplyStore>>,
     notification_store: Option<Arc<dyn agent_session_core::notifications::NotificationStore>>,
+    sibling_wakes: Option<Arc<agent_session_core::subagent_runs::SubagentTurnWatch>>,
     /// Where reviews came from, so a wake the owner's review decision caused
     /// can act for them; without it such wakes act for nobody.
     review_origins: Option<Arc<dyn crate::owner_wakes::ReviewOrigins>>,
@@ -393,6 +394,7 @@ where
                 conversation_turns: None,
                 external_replies: None,
                 notification_store: None,
+                sibling_wakes: None,
                 review_origins: None,
                 notification_cursor: tokio::sync::Mutex::new(None),
                 notification_drains: Default::default(),
@@ -465,6 +467,17 @@ where
         Arc::get_mut(&mut self.inner)
             .expect("configure outbox before cloning harness")
             .notification_store = Some(store);
+        self
+    }
+
+    /// Enable sibling completion coalescing using the host's live turn watch.
+    pub fn with_sibling_wakes(
+        mut self,
+        watch: Option<Arc<agent_session_core::subagent_runs::SubagentTurnWatch>>,
+    ) -> Self {
+        Arc::get_mut(&mut self.inner)
+            .expect("configure sibling wake coalescing before cloning harness")
+            .sibling_wakes = watch;
         self
     }
 

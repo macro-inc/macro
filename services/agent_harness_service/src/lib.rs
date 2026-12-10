@@ -306,7 +306,10 @@ const DEFAULT_POSTHOG_HOST: &str = "https://us.i.posthog.com";
 fn build_experiment_resolver(
     environment: Environment,
     feature_flags: Option<feature_flags_outbound::posthog::PostHogFeatureFlags>,
-) -> Arc<dyn agent_inmem_core::experiments::ExperimentResolver> {
+) -> (
+    Arc<dyn agent_inmem_core::experiments::ExperimentResolver>,
+    agent_inmem_core::experiments::AgentExperiments,
+) {
     use agent_inmem_core::experiments::{
         ExperimentDefaults, ExperimentOverrides, FlaggedExperimentResolver, StaticExperiments,
     };
@@ -318,17 +321,23 @@ fn build_experiment_resolver(
                 subagent_orchestrator: local_bool_env("ENABLE_SUBAGENT_ORCHESTRATOR"),
                 auto_skills: local_bool_env("ENABLE_AUTO_SKILLS"),
                 entity_routing: local_bool_env("ENABLE_ENTITY_ROUTING"),
+                subagent_sibling_wakes: local_bool_env("EXPERIMENT_SUBAGENT_SIBLING_WAKES"),
+                first_delegate_sdk_guidance: local_bool_env(
+                    "EXPERIMENT_SUBAGENT_FIRST_DELEGATE_GUIDANCE",
+                ),
             },
         )
     } else {
         (ExperimentDefaults::prod(), ExperimentOverrides::default())
     };
-    match feature_flags {
+    let deployment_experiments = defaults.apply(overrides);
+    let resolver: Arc<dyn agent_inmem_core::experiments::ExperimentResolver> = match feature_flags {
         Some(flags) => {
             Arc::new(FlaggedExperimentResolver::new(flags, defaults).with_overrides(overrides))
         }
-        None => Arc::new(StaticExperiments(defaults.apply(overrides))),
-    }
+        None => Arc::new(StaticExperiments(deployment_experiments)),
+    };
+    (resolver, deployment_experiments)
 }
 
 fn local_bool_env(name: &'static str) -> Option<bool> {
@@ -1308,10 +1317,14 @@ pub async fn run() -> anyhow::Result<()> {
         agent_tools::memory::build_memory_service(pool.clone(), tool_context.clone());
     // A delegating session's runs open through the harness, which is built
     // from this engine, so the engine gets them late-bound.
-    let experiment_resolver = build_experiment_resolver(config.environment, feature_flags.clone());
+    let (experiment_resolver, deployment_experiments) =
+        build_experiment_resolver(config.environment, feature_flags.clone());
     let subagent_runs =
         Arc::new(agent_session_core::subagent_runs::LateBoundSubagentRuns::default());
     let subagent_turns = Arc::new(agent_session_core::subagent_runs::SubagentTurnWatch::default());
+    let sibling_wakes = deployment_experiments
+        .subagent_sibling_wakes
+        .then(|| Arc::clone(&subagent_turns));
     let mut inmem_engine = RigTurnEngine::new(memory_service, tool_context.clone())
         .with_gate(owner_tool_gate)
         .with_experiments(Arc::clone(&experiment_resolver))
@@ -1319,6 +1332,9 @@ pub async fn run() -> anyhow::Result<()> {
             &session_scopes,
         ))))
         .with_subagents(subagent_runs.clone());
+    if deployment_experiments.first_delegate_sdk_guidance {
+        inmem_engine = inmem_engine.with_subagent_turn_watch(Arc::clone(&subagent_turns));
+    }
     let gemini_4_key = config.gemini_4_api_key();
     if let Some(key) = gemini_4_key {
         let carbon_enabled =
@@ -2254,6 +2270,7 @@ pub async fn run() -> anyhow::Result<()> {
         .with_notifications(Arc::new(
             agent_session_outbound::notifications::PgNotificationStore(pool.clone()),
         ))
+        .with_sibling_wakes(sibling_wakes.clone())
         .with_review_origins(Arc::new(code_mode::review_origins::StoredReviewOrigins(
             Arc::new(agent_code_mode_outbound::reviews::PgReviewStore(
                 pool.clone(),
@@ -2694,7 +2711,8 @@ pub async fn run() -> anyhow::Result<()> {
             },
             bot_id::MACRO_NEW_BOT_ID,
         )
-        .with_notifications(Arc::clone(&notification_service)),
+        .with_notifications(Arc::clone(&notification_service))
+        .with_durable_wakes(sibling_wakes.is_some()),
     ));
     let subagents_router = agent_session_inbound::axum_router::subagents::router(
         agent_session_inbound::axum_router::subagents::SubagentRunsRouterState::new(

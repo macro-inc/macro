@@ -59,6 +59,7 @@ fn request(mcp_tools: Option<RemoteMcpToolSet>) -> TurnRequest {
     TurnRequest {
         rounds: Vec::new(),
         history_generation: 0,
+        action_id: None,
         gemini: None,
         feature: ai_usage_core::AiFeature::AgentSession,
         delivery: agent_inmem_core::engine::ReplyDelivery::Streamed,
@@ -101,6 +102,19 @@ async fn conversation_turns_need_every_code_tool_and_never_fall_back() {
     let (server, tools) = remote(&["ExecuteCode", "DescribeCodeTools", "ReadCodeDocs"]).await;
     assert!(code_tools_listed(&request(Some(tools)), off).is_ok());
     server.cancel().await.unwrap();
+}
+
+#[test]
+fn unseen_conversations_require_code_tools_even_when_delegation_is_enabled() {
+    let mut turn = request(None);
+    let experiments = AgentExperiments {
+        subagent_orchestrator: true,
+        ..Default::default()
+    };
+    assert!(code_tools_listed(&turn, experiments).is_ok());
+
+    turn.delivery = agent_inmem_core::engine::ReplyDelivery::Unseen;
+    assert!(code_tools_listed(&turn, experiments).is_err());
 }
 
 #[tokio::test]

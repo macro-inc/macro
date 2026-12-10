@@ -650,6 +650,7 @@ async fn complete(
         gemini: None,
         rounds: Vec::new(),
         history_generation: 0,
+        action_id: None,
         purpose: TurnPurpose::Summary,
         delivery: state.delivery,
         session_id: state.session_id,

@@ -4,7 +4,7 @@ use macro_uuid::Uuid;
 use sqlx::{PgConnection, PgPool, types::Json};
 use {
     agent_runtime_protocol_core::action::AgentActionId,
-    agent_runtime_protocol_core::notification::Notification,
+    agent_runtime_protocol_core::notification::{Notification, NotificationEvent},
 };
 
 /// Shared pool-backed outbox; clones share no delivery state.
@@ -31,7 +31,16 @@ impl NotificationWriter<PgConnection> for PgNotificationStore {
                 pending.notification.id, pending.session_id.as_uuid(), pending.notification.event.kind(),
                 subject_id, event["payload"].clone(), pending.dedupe_key,
                 pending.wake, at, Json(&pending.producer_context) as _,
-            ).execute(transaction).await.map_err(storage)?;
+            ).execute(transaction).await.map_err(|error| {
+                if matches!(&pending.notification.event, NotificationEvent::SubagentFinished { .. })
+                    && matches!(&error, sqlx::Error::Database(db)
+                        if db.constraint() == Some("agent_session_notification_session_id_fkey"))
+                {
+                    AgentSessionError::NotFound(pending.session_id)
+                } else {
+                    storage(error)
+                }
+            })?;
             Ok(())
         })
     }
@@ -61,6 +70,67 @@ impl NotificationStore for PgNotificationStore {
         &self,
         session: AgentSessionId,
         real_prompt: bool,
+    ) -> NotificationFuture<'_, Option<NotificationBatch>> {
+        self.claim_batch(session, real_prompt, None)
+    }
+
+    fn claim_for_wake(
+        &self,
+        session: AgentSessionId,
+        hold: Option<SiblingWakeHold>,
+    ) -> NotificationFuture<'_, Option<NotificationBatch>> {
+        self.claim_batch(session, false, hold)
+    }
+    fn bind_action(&self, lease: Uuid, action: AgentActionId) -> NotificationFuture<'_, ()> {
+        Box::pin(async move {
+            let updated = sqlx::query!("UPDATE agent_session_notification SET action_id = $2 WHERE lease_id = $1 AND delivered_at IS NULL", lease, action.as_uuid())
+                .execute(&self.0).await.map_err(storage)?;
+            if updated.rows_affected() == 0 {
+                return Err(rootcause::report!("notification delivery lease was lost").into());
+            }
+            Ok(())
+        })
+    }
+    fn defer_until_prompt(&self, lease: Uuid) -> NotificationFuture<'_, ()> {
+        Box::pin(async move {
+            sqlx::query!("UPDATE agent_session_notification SET lease_id = NULL, lease_until = NULL, action_id = NULL WHERE lease_id = $1 AND delivered_at IS NULL", lease)
+                .execute(&self.0).await.map_err(storage)?;
+            Ok(())
+        })
+    }
+    fn renew(&self, lease: Uuid) -> NotificationFuture<'_, ()> {
+        Box::pin(async move {
+            sqlx::query!("UPDATE agent_session_notification SET lease_until = now() + interval '2 minutes' WHERE lease_id = $1 AND delivered_at IS NULL", lease)
+                .execute(&self.0).await.map_err(storage)?;
+            Ok(())
+        })
+    }
+    fn complete(&self, lease: Uuid, outcome: NotificationOutcome) -> NotificationFuture<'_, ()> {
+        Box::pin(async move {
+            let outcome = match outcome {
+                NotificationOutcome::Delivered => "delivered",
+                NotificationOutcome::Noop => "noop",
+            };
+            sqlx::query!("UPDATE agent_session_notification SET delivered_at = now(), outcome = $2, lease_until = NULL WHERE lease_id = $1 AND delivered_at IS NULL", lease, outcome)
+                .execute(&self.0).await.map_err(storage)?;
+            Ok(())
+        })
+    }
+    fn release(&self, lease: Uuid) -> NotificationFuture<'_, ()> {
+        Box::pin(async move {
+            sqlx::query!("UPDATE agent_session_notification SET lease_until = NULL, lease_id = NULL WHERE lease_id = $1 AND delivered_at IS NULL", lease)
+                .execute(&self.0).await.map_err(storage)?;
+            Ok(())
+        })
+    }
+}
+
+impl PgNotificationStore {
+    fn claim_batch(
+        &self,
+        session: AgentSessionId,
+        real_prompt: bool,
+        hold: Option<SiblingWakeHold>,
     ) -> NotificationFuture<'_, Option<NotificationBatch>> {
         Box::pin(async move {
             let mut transaction = self.0.begin().await.map_err(storage)?;
@@ -145,6 +215,25 @@ impl NotificationStore for PgNotificationStore {
                     }))
                 })
                 .collect::<Vec<std::result::Result<Notification, _>>>();
+            // A full claim may have an unrelated wake just past its limit.
+            // Let it proceed so a held page never gates later wake types.
+            if retry_action.is_none()
+                && rows.len() < 100
+                && hold.is_some_and(|hold| {
+                    hold.should_defer(
+                        rows[0].created_at,
+                        chrono::Utc::now(),
+                        decoded.iter().map(|event| event.as_ref().ok()),
+                    )
+                })
+            {
+                // Keep the original timestamps and let the next claim collect
+                // additional results. Do not leave behind an action or lease
+                // that could exclude siblings or make a real prompt wait.
+                tracing::debug!(%session, children = rows.len(), "holding sibling completion wake");
+                transaction.rollback().await.map_err(storage)?;
+                return Ok(None);
+            }
             // An older replica must not deliver only part of an already-bound
             // action: its eventual Finished record would consume unseen siblings.
             let quarantine_batch = retry_action.is_some() && decoded.iter().any(Result::is_err);
@@ -190,48 +279,6 @@ impl NotificationStore for PgNotificationStore {
                 notifications,
                 producer_contexts,
             }))
-        })
-    }
-    fn bind_action(&self, lease: Uuid, action: AgentActionId) -> NotificationFuture<'_, ()> {
-        Box::pin(async move {
-            let updated = sqlx::query!("UPDATE agent_session_notification SET action_id = $2 WHERE lease_id = $1 AND delivered_at IS NULL", lease, action.as_uuid())
-                .execute(&self.0).await.map_err(storage)?;
-            if updated.rows_affected() == 0 {
-                return Err(rootcause::report!("notification delivery lease was lost").into());
-            }
-            Ok(())
-        })
-    }
-    fn defer_until_prompt(&self, lease: Uuid) -> NotificationFuture<'_, ()> {
-        Box::pin(async move {
-            sqlx::query!("UPDATE agent_session_notification SET lease_id = NULL, lease_until = NULL, action_id = NULL WHERE lease_id = $1 AND delivered_at IS NULL", lease)
-                .execute(&self.0).await.map_err(storage)?;
-            Ok(())
-        })
-    }
-    fn renew(&self, lease: Uuid) -> NotificationFuture<'_, ()> {
-        Box::pin(async move {
-            sqlx::query!("UPDATE agent_session_notification SET lease_until = now() + interval '2 minutes' WHERE lease_id = $1 AND delivered_at IS NULL", lease)
-                .execute(&self.0).await.map_err(storage)?;
-            Ok(())
-        })
-    }
-    fn complete(&self, lease: Uuid, outcome: NotificationOutcome) -> NotificationFuture<'_, ()> {
-        Box::pin(async move {
-            let outcome = match outcome {
-                NotificationOutcome::Delivered => "delivered",
-                NotificationOutcome::Noop => "noop",
-            };
-            sqlx::query!("UPDATE agent_session_notification SET delivered_at = now(), outcome = $2, lease_until = NULL WHERE lease_id = $1 AND delivered_at IS NULL", lease, outcome)
-                .execute(&self.0).await.map_err(storage)?;
-            Ok(())
-        })
-    }
-    fn release(&self, lease: Uuid) -> NotificationFuture<'_, ()> {
-        Box::pin(async move {
-            sqlx::query!("UPDATE agent_session_notification SET lease_until = NULL, lease_id = NULL WHERE lease_id = $1 AND delivered_at IS NULL", lease)
-                .execute(&self.0).await.map_err(storage)?;
-            Ok(())
         })
     }
 }

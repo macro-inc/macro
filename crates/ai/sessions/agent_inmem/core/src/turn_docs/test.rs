@@ -5,6 +5,48 @@ use agent_session_core::model::AgentSessionId;
 use super::{SessionDocs, inject};
 
 #[test]
+fn turn_overrides_replay_the_ordinary_documentation_on_the_next_request() {
+    let baseline = SessionDocs::default();
+    let experiment = SessionDocs::default();
+    let session = AgentSessionId::new();
+    let task = "List my meetings".to_owned();
+    let inline = SelectedDocumentation {
+        catalog: Some("Catalog".to_owned()),
+        entities: vec!["\n## Calendar index".to_owned()],
+    };
+    let routed = SelectedDocumentation {
+        catalog: Some("Catalog".to_owned()),
+        entities: vec!["\n## Calendar index\n## Calendar guide".to_owned()],
+    };
+    let first = baseline.add(session, std::slice::from_ref(&task), inline.clone());
+    assert_eq!(
+        SessionDocs::default().add_with_turn_override(
+            session,
+            std::slice::from_ref(&task),
+            inline.clone(),
+            None,
+        ),
+        first
+    );
+    assert_eq!(
+        experiment.add_with_turn_override(
+            session,
+            std::slice::from_ref(&task),
+            inline,
+            Some(routed.clone()),
+        ),
+        vec![(0, routed.render())]
+    );
+
+    let requests = [task, "Include cancellations".to_owned()];
+    let follow_up = SelectedDocumentation::default();
+    assert_eq!(
+        experiment.add_with_turn_override(session, &requests, follow_up.clone(), None),
+        baseline.add(session, &requests, follow_up)
+    );
+}
+
+#[test]
 fn each_request_keeps_the_documentation_it_received_in_place() {
     let docs = SessionDocs::default();
     let session = AgentSessionId::new();

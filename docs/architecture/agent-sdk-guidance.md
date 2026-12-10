@@ -54,6 +54,15 @@ Its span records the Jev calls (`batches`), selected entities, bytes and
 status. A call that fails or misses the deadline loses only its own entities;
 the turn keeps what the other calls ranked.
 
+Local harnesses can set `EXPERIMENT_SUBAGENT_FIRST_DELEGATE_GUIDANCE=true` to
+try guide-first routing when normal entity routing is off. Only the original
+`Delegate` action tracked by the receiving replica can use the override. A
+complete ranking reserves space for relevant guides and their attached skills
+before optional indexes. An incomplete ranking, no relevant areas, guidance
+over budget, or missing action provenance after a restart uses ordinary
+guidance. The override lasts through the active turn's tool rounds. Later
+requests replay ordinary documentation.
+
 ## Where to change things
 
 - An area's rules: its namespace's `@agent` block in `packages/sdk/src/entities/`.

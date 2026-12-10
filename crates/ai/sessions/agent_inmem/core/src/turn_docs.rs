@@ -50,6 +50,24 @@ struct Entry {
 }
 
 impl SessionDocs {
+    /// Record the ordinary documentation for replay, with an optional
+    /// replacement used only for the current request and its tool rounds.
+    pub fn add_with_turn_override(
+        &self,
+        session: AgentSessionId,
+        requests: &[String],
+        ordinary: SelectedDocumentation,
+        turn_override: Option<SelectedDocumentation>,
+    ) -> Vec<(usize, String)> {
+        let mut received = self.add(session, requests, ordinary);
+        if let (Some(override_docs), Some(request)) = (turn_override, requests.len().checked_sub(1))
+        {
+            received.retain(|(at, _)| *at != request);
+            received.push((request, override_docs.render()));
+        }
+        received
+    }
+
     /// Record that the last of `requests` (the session's user messages, in
     /// order) received the parts of `selected` no earlier request holds, and
     /// return each request's documentation, by request, oldest first.

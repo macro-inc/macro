@@ -47,6 +47,88 @@ impl Cognition for Classifier {
 fn user() -> MacroUserIdStr<'static> {
     MacroUserIdStr::parse_from_str("macro|fixture@example.com").unwrap()
 }
+
+#[tokio::test]
+async fn initial_delegate_keeps_ordinary_replay_and_ranks_once() {
+    let classifier = Arc::new(Classifier {
+        requests: Mutex::new(vec![]),
+        delay: Duration::ZERO,
+        fail: false,
+        relevant: &["documents", "workspace", "activity", "email"],
+    });
+    let service: Arc<dyn Cognition> = classifier.clone();
+    let request = RoutingRequest {
+        latest: "Check recent documents and workspace activity",
+        previous: None,
+    };
+    let cancel = CancellationToken::new();
+    let ordinary =
+        select_documentation(&user(), request, Some(&service), Guidance::Inline, &cancel).await;
+    let ordinary_calls = classifier.requests.lock().unwrap().len();
+    assert!(ordinary_calls > 0);
+
+    let (replay, override_docs) =
+        select_initial_delegate_documentation(&user(), request, Some(&service), &cancel).await;
+    assert_eq!(replay.catalog, ordinary.catalog);
+    assert_eq!(replay.entities, ordinary.entities);
+    assert_eq!(
+        classifier.requests.lock().unwrap().len(),
+        2 * ordinary_calls
+    );
+
+    let rendered = override_docs.expect("complete ranking").render();
+    assert!(rendered.contains("whose index is missing, even if its area guide is present"));
+    assert!(rendered.contains(entity_guide("email").unwrap()));
+    assert!(rendered.len() <= ROUTED_DOCUMENTATION_BYTES);
+
+    let (replay, override_docs) =
+        select_initial_delegate_documentation(&user(), request, None, &cancel).await;
+    assert!(override_docs.is_none());
+    assert_eq!(
+        replay.render(),
+        select_documentation(&user(), request, None, Guidance::Inline, &cancel)
+            .await
+            .render(),
+    );
+}
+
+#[test]
+fn initial_delegate_keeps_guide_when_a_large_index_drops_out() {
+    let email = SdkDocumentation {
+        name: "email".to_owned(),
+        description: "Email".to_owned(),
+        guide: Some("Search with a nonblank query.".to_owned()),
+        index: Some("x".repeat(ROUTED_DOCUMENTATION_BYTES - MIN_SYMBOL_REFERENCES_BYTES)),
+    };
+    let mut ranking = Ranking {
+        entities: vec![&email],
+        status: SelectionStatus::Selected,
+        complete: true,
+        batches: 1,
+    };
+
+    let catalog_bytes = ROUTED_DOCUMENTATION_BYTES - MIN_SYMBOL_REFERENCES_BYTES;
+    let Ok(plan) = guide_first_sections(&ranking, catalog_bytes) else {
+        panic!("the guide fits even when indexes have no remaining budget");
+    };
+    assert!(plan.indexed_entities.is_empty());
+    assert!(
+        plan.sections
+            .concat()
+            .contains("Search with a nonblank query.")
+    );
+    assert!(matches!(
+        guide_first_sections(&ranking, ROUTED_DOCUMENTATION_BYTES),
+        Err(GuideFirstFallback::MandatoryGuidesOverBudget { .. })
+    ));
+
+    ranking.complete = false;
+    assert!(matches!(
+        guide_first_sections(&ranking, catalog_bytes),
+        Err(GuideFirstFallback::IncompleteRanking)
+    ));
+}
+
 #[tokio::test]
 async fn one_bounded_request_expands_only_selected_entities() {
     let classifier = Arc::new(Classifier {

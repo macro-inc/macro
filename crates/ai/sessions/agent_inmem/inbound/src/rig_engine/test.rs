@@ -46,6 +46,54 @@ async fn a_failure_after_partial_output_is_still_forwarded_to_the_consumer() {
 /// A stand-in for the toolset prompt, short enough to assert on positionally.
 const TOOLS: &str = "TOOLS";
 
+#[test]
+fn routed_sdk_guidance_needs_the_original_delegate_turn() {
+    use agent_loop::types::{ChatMessage, ChatMessageContent, Role};
+    let task = ChatMessage {
+        role: Role::User,
+        content: ChatMessageContent::Text("Find upcoming meetings".to_owned()),
+        attachments: None,
+    };
+    let fresh = std::slice::from_ref(&task);
+    assert!(is_first_delegate_turn(
+        true,
+        TurnRole::Subagent,
+        ReplyDelivery::Whole,
+        fresh,
+    ));
+    assert!(!is_first_delegate_turn(
+        false,
+        TurnRole::Subagent,
+        ReplyDelivery::Whole,
+        fresh,
+    ));
+    assert!(!is_first_delegate_turn(
+        true,
+        TurnRole::Subagent,
+        ReplyDelivery::Streamed,
+        fresh,
+    ));
+    assert!(!is_first_delegate_turn(
+        true,
+        TurnRole::Agent,
+        ReplyDelivery::Whole,
+        fresh,
+    ));
+    assert!(!is_first_delegate_turn(
+        true,
+        TurnRole::Subagent,
+        ReplyDelivery::Whole,
+        &[
+            task,
+            ChatMessage {
+                role: Role::User,
+                content: ChatMessageContent::Text("Include cancelled meetings".to_owned()),
+                attachments: None,
+            },
+        ],
+    ));
+}
+
 #[path = "test/code_tools.rs"]
 mod code_tools;
 
@@ -1875,6 +1923,7 @@ async fn turn_experiment_resolution_skips_scope_query_when_flag_off_and_fails_cl
     let make_req = |purpose: TurnPurpose, delivery: ReplyDelivery, owner: Owner| TurnRequest {
         rounds: Vec::new(),
         history_generation: 0,
+        action_id: None,
         gemini: None,
         feature: ai_usage_core::AiFeature::AgentSession,
         delivery,
@@ -1902,6 +1951,7 @@ async fn turn_experiment_resolution_skips_scope_query_when_flag_off_and_fails_cl
         subagent_orchestrator: false,
         auto_skills: true,
         entity_routing: true,
+        ..Default::default()
     });
     let scope_guard = CountingScopeGuard {
         scoped: AtomicBool::new(true),
@@ -1933,11 +1983,14 @@ async fn turn_experiment_resolution_skips_scope_query_when_flag_off_and_fails_cl
                 subagent_orchestrator: true,
                 auto_skills: true,
                 entity_routing: true,
+                first_delegate_sdk_guidance: true,
+                ..Default::default()
             },
             AgentExperiments {
                 subagent_orchestrator: true,
                 auto_skills: true,
                 entity_routing: true,
+                ..Default::default()
             },
         ])),
         calls: AtomicUsize::new(0),
@@ -1974,6 +2027,7 @@ async fn turn_experiment_resolution_skips_scope_query_when_flag_off_and_fails_cl
     .await;
     assert!(!subagent.subagent_orchestrator);
     assert!(subagent.auto_skills);
+    assert!(subagent.first_delegate_sdk_guidance);
     let unseen = resolve_turn_experiments(
         &on_resolver,
         Some(&scope_guard),
@@ -1997,6 +2051,7 @@ async fn turn_experiment_resolution_skips_scope_query_when_flag_off_and_fails_cl
         subagent_orchestrator: true,
         auto_skills: true,
         entity_routing: true,
+        ..Default::default()
     });
     scope_guard.scoped.store(true, Ordering::SeqCst);
     let scoped = resolve_turn_experiments(
@@ -2038,11 +2093,13 @@ async fn turn_experiment_resolution_skips_scope_query_when_flag_off_and_fails_cl
                 subagent_orchestrator: false,
                 auto_skills: true,
                 entity_routing: true,
+                ..Default::default()
             },
             AgentExperiments {
                 subagent_orchestrator: false,
                 auto_skills: false,
                 entity_routing: false,
+                ..Default::default()
             },
         ])),
         calls: AtomicUsize::new(0),

@@ -526,3 +526,52 @@ async fn stored_settlements_read_back_as_the_kind_they_were_written(pool: PgPool
         ]
     );
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn sibling_wake_hold_keeps_fresh_events_unbound_until_eligible(pool: PgPool) {
+    use agent_runtime_protocol_core::notification::SubagentFinished;
+    use chrono::{TimeDelta, Utc};
+
+    sqlx::raw_sql("INSERT INTO agent_session (id, owner_id, bot_id, model, harness, workspace) VALUES ('00000000-0000-0000-0000-000000000001','macro|owner@example.com','00000000-0000-0000-0000-00000000a9e7','test','macrod','/workspace')").execute(&pool).await.unwrap();
+    let session = AgentSessionId::new_from_uuid(Uuid::from_u128(1));
+    let store = PgNotificationStore(pool.clone());
+    let hold = Some(SiblingWakeHold::new(Utc::now() - TimeDelta::seconds(1)));
+
+    for run in [Uuid::from_u128(2), Uuid::from_u128(3)] {
+        let result = PendingNotification::new(ProduceNotification {
+            session_id: session,
+            event: NotificationEvent::SubagentFinished {
+                run_id: run,
+                finished: SubagentFinished {
+                    title: "Summarize".into(),
+                    status: "completed".into(),
+                    summary: "Summary".into(),
+                    model: "example".into(),
+                },
+            },
+            dedupe_key: None,
+            wake: true,
+        })
+        .unwrap();
+        store.enqueue(result.clone()).await.unwrap();
+        store.enqueue(result).await.unwrap();
+        assert!(store.claim_for_wake(session, hold).await.unwrap().is_none());
+    }
+
+    // A real user prompt may collect both rows, with no hold lease or action
+    // splitting the results across separate attempts.
+    let prompt = store.claim(session, true).await.unwrap().unwrap();
+    assert_eq!(prompt.notifications.len(), 2);
+    store.release(prompt.lease_id).await.unwrap();
+
+    // A replacement worker still sees those rows as one action. Retrying an
+    // already-bound batch proceeds even while a sibling is pending.
+    let replacement = PgNotificationStore(pool);
+    let retry = replacement
+        .claim_for_wake(session, hold)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(retry.action_id, prompt.action_id);
+    assert_eq!(retry.notifications, prompt.notifications);
+}

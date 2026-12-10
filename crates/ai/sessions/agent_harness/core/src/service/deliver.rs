@@ -419,7 +419,13 @@ where
             return Ok(());
         };
         for _ in 0..100 {
-            let Some(batch) = store.claim(session_id, false).await? else {
+            // Snapshot the live state before the database claim so a final
+            // sibling committing concurrently cannot open an incomplete batch.
+            let hold = self
+                .sibling_wakes
+                .as_ref()
+                .and_then(|watch| watch.sibling_wake_hold(session_id));
+            let Some(batch) = store.claim_for_wake(session_id, hold).await? else {
                 return Ok(());
             };
             match self.recover_batch(session_id, &batch).await? {

@@ -7,6 +7,7 @@ use agent_api_keys_core::TurnFunding;
 use agent_loop::ReasoningEffort;
 use agent_loop::types::ChatMessage;
 use agent_loop::{AgentError, StreamPart};
+use agent_runtime_protocol_core::action::AgentActionId;
 use agent_tools::user_tool_review::UserToolReviewer;
 use bot_id::BotId;
 use mcp_toolset::RemoteMcpToolSet;
@@ -47,6 +48,8 @@ pub struct TurnRequest {
     /// compaction), so frozen prompt state resets across prefix resets even
     /// when a restarted conversation opens with identical text.
     pub history_generation: u64,
+    /// Action identifier from the ACP request envelope, when available.
+    pub action_id: Option<AgentActionId>,
     /// Whether the turn answers the user, runs as a subagent, or condenses the conversation.
     pub purpose: TurnPurpose,
     /// How the session's reader receives the reply.

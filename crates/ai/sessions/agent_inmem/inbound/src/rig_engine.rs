@@ -51,7 +51,7 @@ use agent_inmem_core::session_prompt::SessionPrompts;
 use agent_inmem_core::skill_routing::SessionSkills;
 use agent_inmem_core::tool_gate::{NativeToolGate, NativeToolVerdict, UngatedNativeTools};
 use agent_inmem_core::turn_docs::SessionDocs;
-use agent_session_core::subagent_runs::{LateBoundSubagentRuns, SubagentRuns};
+use agent_session_core::subagent_runs::{LateBoundSubagentRuns, SubagentRuns, SubagentTurnWatch};
 use agent_session_inbound::toolset::SubagentToolContext;
 
 #[path = "rig_engine/opener.rs"]
@@ -119,6 +119,7 @@ pub struct RigTurnEngine<Memory> {
     gemini_4_client: Option<Gemini4Client>,
     supported_models: Vec<&'static str>,
     subagents: Arc<dyn SubagentRuns>,
+    subagent_turn_watch: Option<Arc<SubagentTurnWatch>>,
 }
 
 impl<Memory: MemoryService> RigTurnEngine<Memory> {
@@ -146,6 +147,7 @@ impl<Memory: MemoryService> RigTurnEngine<Memory> {
             // Unbound until the host says how runs are opened: a delegating
             // turn's Delegate then fails instead of running anywhere else.
             subagents: Arc::new(LateBoundSubagentRuns::default()),
+            subagent_turn_watch: None,
         }
     }
 
@@ -170,6 +172,13 @@ impl<Memory: MemoryService> RigTurnEngine<Memory> {
     #[must_use]
     pub fn with_subagents(mut self, runs: Arc<dyn SubagentRuns>) -> Self {
         self.subagents = runs;
+        self
+    }
+
+    /// Observe the original Delegate action before applying first-turn guidance.
+    #[must_use]
+    pub fn with_subagent_turn_watch(mut self, watch: Arc<SubagentTurnWatch>) -> Self {
+        self.subagent_turn_watch = Some(watch);
         self
     }
 
@@ -551,6 +560,7 @@ impl<Memory: MemoryService> TurnEngine for RigTurnEngine<Memory> {
         let scope_guard = self.scope_guard.clone();
         let gemini_4_client = self.gemini_4_client.clone();
         let subagents = Arc::clone(&self.subagents);
+        let subagent_turn_watch = self.subagent_turn_watch.clone();
         let metering = agent_loop::MeteringContext::current();
         // A turn whose content is withheld keeps it withheld in its task.
         let withheld = genai_telemetry::content_withheld();
@@ -593,6 +603,13 @@ impl<Memory: MemoryService> TurnEngine for RigTurnEngine<Memory> {
                     request.purpose.is_conversation() && matches!(request.owner, Owner::User(_));
                 let routes = is_user_conversation && experiments.auto_skills;
                 let entities_routed = is_user_conversation && experiments.entity_routing;
+                let initial_delegate_action = experiments.first_delegate_sdk_guidance
+                    && subagent_turn_watch
+                        .as_ref()
+                        .zip(request.action_id)
+                        .is_some_and(|(watch, action)| {
+                            watch.is_initial_delegate_action(request.session_id, action)
+                        });
                 if let Err(error) = code_tools_listed(&request, experiments) {
                     let _ = parts.send(Err(error)).await;
                     return;
@@ -606,6 +623,7 @@ impl<Memory: MemoryService> TurnEngine for RigTurnEngine<Memory> {
                     docs: &session_docs,
                     prompts: &session_prompts,
                     entities: entities_routed,
+                    initial_delegate_action,
                     gemini_4_client: gemini_4_client.as_ref(),
                     subagents,
                 };
@@ -685,6 +703,7 @@ struct TurnRouting<'a> {
     docs: &'a SessionDocs,
     prompts: &'a SessionPrompts,
     entities: bool,
+    initial_delegate_action: bool,
     /// Where a delegating turn's runs are opened.
     subagents: Arc<dyn SubagentRuns>,
 }
@@ -783,6 +802,7 @@ async fn drive_turn(
         gemini,
         rounds,
         history_generation,
+        action_id: _,
         purpose,
         delivery,
         session_id,
@@ -963,24 +983,39 @@ async fn drive_turn(
             // request needs bring theirs, with their indexes, on the request.
             // An unseen turn is routed the same way, unless its opener gave the
             // documentation (see `routes_documentation`).
-            let routed = routing.entities;
             let picks = routes_documentation(delivery, instructions.as_deref());
+            let guide_first = picks
+                && !routing.entities
+                && is_first_delegate_turn(
+                    routing.initial_delegate_action,
+                    role,
+                    delivery,
+                    &messages,
+                );
             let docs = async {
                 if !picks {
-                    return agent_code_mode_core::SelectedDocumentation::default();
+                    return (agent_code_mode_core::SelectedDocumentation::default(), None);
                 }
-                agent_code_mode_core::select_documentation(
+                let cognition = base_context.cognition_tool_context.service.as_ref();
+                if guide_first {
+                    return agent_code_mode_core::select_initial_delegate_documentation(
+                        &owner, request, cognition, &cancel,
+                    )
+                    .await;
+                }
+                let docs = agent_code_mode_core::select_documentation(
                     &owner,
                     request,
-                    base_context.cognition_tool_context.service.as_ref(),
-                    if routed || unseen {
+                    cognition,
+                    if routing.entities || unseen {
                         agent_code_mode_core::Guidance::Selected
                     } else {
                         agent_code_mode_core::Guidance::Inline
                     },
                     &cancel,
                 )
-                .await
+                .await;
+                (docs, None)
             };
             let loaded_skills = async {
                 if !routing.routes || unseen {
@@ -1000,14 +1035,18 @@ async fn drive_turn(
                     selection.loaded,
                 )
             };
-            let (user_memory, mut sdk_docs, loaded_skills) =
+            let (user_memory, (mut sdk_docs, mut turn_override), loaded_skills) =
                 tokio::join!(fetch_user_memory(memory, &owner), docs, loaded_skills);
             // A permissions turn reads the routed guidance in the SDK language.
             if code_mode_kind == agent_code_mode_core::CodeModeKind::Permissions {
                 sdk_docs = permissions_docs(sdk_docs);
+                turn_override = turn_override.map(permissions_docs);
             }
+            let selected = turn_override.is_some();
+            let tools_prompt =
+                native_tools.tools_prompt(code_mode_kind, routing.entities || selected);
             let mut prompt = system_prompt(
-                &native_tools.tools_prompt(code_mode_kind, routed),
+                &tools_prompt,
                 session_id,
                 delivery,
                 identity.as_ref(),
@@ -1016,7 +1055,12 @@ async fn drive_turn(
                 None,
             );
             let latest_request = user_messages.len().checked_sub(1);
-            let received_docs = routing.docs.add(session_id, &user_messages, sdk_docs);
+            let received_docs = routing.docs.add_with_turn_override(
+                session_id,
+                &user_messages,
+                sdk_docs,
+                turn_override,
+            );
             // What this request carries: the parts of its selection no earlier
             // request holds.
             let sent = received_docs
@@ -1024,6 +1068,17 @@ async fn drive_turn(
                 .find(|(request, _)| Some(*request) == latest_request)
                 .map_or("", |(_, docs)| docs.as_str());
             prompt.record(PromptSection::SdkDocs, sent);
+            if guide_first {
+                let span = tracing::Span::current();
+                span.record(
+                    "agent.turn.first_delegate_sdk_guidance.result",
+                    if selected { "selected" } else { "fallback" },
+                );
+                span.record(
+                    "agent.turn.first_delegate_sdk_guidance.bytes",
+                    tools_prompt.len() + sent.len(),
+                );
+            }
             let conversation = Some((user_messages, user_memory));
             if unseen {
                 (
@@ -1449,6 +1504,18 @@ fn unseen_effort(
     } else {
         effort
     }
+}
+
+fn is_first_delegate_turn(
+    trusted_initial_action: bool,
+    role: TurnRole,
+    delivery: ReplyDelivery,
+    messages: &[agent_loop::types::ChatMessage],
+) -> bool {
+    trusted_initial_action
+        && role == TurnRole::Subagent
+        && delivery == ReplyDelivery::Whole
+        && matches!(messages, [message] if message.role == agent_loop::types::Role::User)
 }
 
 /// Whether a turn's request picks the SDK documentation its prompt carries.

@@ -5,10 +5,9 @@
 //! resolved in one [`FeatureFlags::load`] snapshot per conversation turn through
 //! [`ExperimentResolver`]. Keeping resolution at the turn boundary preserves
 //! zero-network session attach, warm-up, and lossless idle release while keeping
-//! live kill-switch and transient-error recovery semantics intact. Adding a
-//! future experiment requires one field here and one line in
-//! [`AgentExperiments::from_snapshot`], [`ExperimentDefaults`], and
-//! [`ExperimentOverrides`] — no new policy traits or builder setters.
+//! live kill-switch and transient-error recovery semantics intact. Define each
+//! experiment in [`AgentExperiments`] and [`ExperimentOverrides`]. Experiments
+//! with remote flags also have [`ExperimentDefaults`].
 
 use std::{future::Future, pin::Pin};
 
@@ -38,6 +37,10 @@ pub struct AgentExperiments {
     pub auto_skills: bool,
     /// Code-mode turns route SDK entity areas instead of carrying all guidance.
     pub entity_routing: bool,
+    /// The local harness batches wakes for sibling child completions.
+    pub subagent_sibling_wakes: bool,
+    /// Use guide-first SDK routing for a trusted initial Delegate action. Local only.
+    pub first_delegate_sdk_guidance: bool,
 }
 
 impl AgentExperiments {
@@ -72,6 +75,9 @@ impl AgentExperiments {
                 defaults.entity_routing,
                 overrides.entity_routing,
             ),
+            // Both sides of the outbox use one deployment-wide local override.
+            subagent_sibling_wakes: matches!(overrides.subagent_sibling_wakes, Some(true)),
+            first_delegate_sdk_guidance: overrides.first_delegate_sdk_guidance.unwrap_or(false),
         }
     }
 
@@ -155,6 +161,11 @@ impl ExperimentDefaults {
                 Some(value) => value,
                 None => self.entity_routing,
             },
+            subagent_sibling_wakes: matches!(overrides.subagent_sibling_wakes, Some(true)),
+            first_delegate_sdk_guidance: matches!(
+                overrides.first_delegate_sdk_guidance,
+                Some(true)
+            ),
         }
     }
 }
@@ -168,6 +179,10 @@ pub struct ExperimentOverrides {
     pub auto_skills: Option<bool>,
     /// Override for [`AgentExperiments::entity_routing`].
     pub entity_routing: Option<bool>,
+    /// Local composition override for batching sibling completion wakes.
+    pub subagent_sibling_wakes: Option<bool>,
+    /// Local override for [`AgentExperiments::first_delegate_sdk_guidance`].
+    pub first_delegate_sdk_guidance: Option<bool>,
 }
 
 /// Single composition-root boundary that resolves all [`AgentExperiments`] for
