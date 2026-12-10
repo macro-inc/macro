@@ -8,6 +8,8 @@ mod activity;
 mod commercial;
 #[path = "pipelines/entries.rs"]
 mod entries;
+#[path = "pipelines/held_reads.rs"]
+mod held_reads;
 #[path = "pipelines/references.rs"]
 mod references;
 

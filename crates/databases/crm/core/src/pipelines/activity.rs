@@ -179,7 +179,6 @@ pub(super) struct CompanyActivityRequest<'a, R: PipelineRepo> {
     repo: &'a R,
     viewer: &'a str,
     budget: ProjectionBudget,
-    guard: Option<Mutex<R::Guard>>,
     // Cache denied and missing records too; repeated deals never repeat lookups.
     values: Mutex<HashMap<Uuid, Option<DateTime<Utc>>>>,
 }
@@ -190,17 +189,6 @@ impl<'a, R: PipelineRepo> CompanyActivityRequest<'a, R> {
             repo,
             viewer,
             budget: ProjectionBudget::new(pipeline, Duration::from_secs(15)),
-            guard: None,
-            values: Mutex::new(HashMap::new()),
-        }
-    }
-
-    fn with_guard(repo: &'a R, guard: R::Guard, viewer: &'a str, pipeline: Uuid) -> Self {
-        Self {
-            repo,
-            viewer,
-            budget: ProjectionBudget::new(Some(pipeline), Duration::from_secs(15)),
-            guard: Some(Mutex::new(guard)),
             values: Mutex::new(HashMap::new()),
         }
     }
@@ -215,23 +203,6 @@ impl<'a, R: PipelineRepo> CompanyActivity<'a, R> {
     pub fn new(repo: &'a R, pipeline: &'a Pipeline, viewer: &'a str) -> Self {
         Self::for_pipeline(
             Arc::new(CompanyActivityRequest::new(repo, viewer, Some(pipeline.id))),
-            pipeline,
-        )
-    }
-
-    pub fn with_guard(
-        repo: &'a R,
-        guard: R::Guard,
-        pipeline: &'a Pipeline,
-        viewer: &'a str,
-    ) -> Self {
-        Self::for_pipeline(
-            Arc::new(CompanyActivityRequest::with_guard(
-                repo,
-                guard,
-                viewer,
-                pipeline.id,
-            )),
             pipeline,
         )
     }
@@ -299,29 +270,13 @@ impl<R: PipelineRepo> StorageRowProjection for CompanyActivity<'_, R> {
             .request
             .budget
             .run(distinct.len(), async {
-                let result = match &self.request.guard {
-                    Some(guard) => {
-                        let mut guard = guard.lock().await;
-                        self.request
-                            .repo
-                            .record_sort_ranks_in(
-                                &mut *guard,
-                                record_type,
-                                self.request.viewer,
-                                &distinct,
-                            )
-                            .await
-                    }
-                    None => {
-                        self.request
-                            .repo
-                            .record_sort_ranks(record_type, self.request.viewer, &distinct)
-                            .await
-                    }
-                };
-                result.map_err(|error| {
-                    DatabaseError::Repo(rootcause::Report::new(error).into_dynamic())
-                })
+                self.request
+                    .repo
+                    .record_sort_ranks(record_type, self.request.viewer, &distinct)
+                    .await
+                    .map_err(|error| {
+                        DatabaseError::Repo(rootcause::Report::new(error).into_dynamic())
+                    })
             })
             .await?;
         self.request.budget.check()?;
@@ -400,34 +355,6 @@ impl<R: PipelineRepo> StorageRowProjection for CompanyActivity<'_, R> {
             }
         }
         Ok(())
-    }
-}
-
-impl<R, D, A, S> PipelineServiceImpl<R, D, A, S>
-where
-    R: PipelineRepo,
-    D: DatabaseStorageService,
-{
-    pub(super) async fn read_projected_rows(
-        &self,
-        pipeline: &Pipeline,
-        viewer: &str,
-        rows: &[RowId],
-    ) -> Result<Vec<StorageRow>, PipelineError> {
-        let mut table = self
-            .databases
-            .storage_tables_rows(&[databases_core::storage::StorageRowsRead {
-                database: pipeline.database_id,
-                table: pipeline.table_id,
-                rows: rows.to_vec(),
-            }])
-            .await?
-            .pop()
-            .ok_or(PipelineError::NotFound)?;
-        table
-            .project(&CompanyActivity::new(&self.repo, pipeline, viewer))
-            .await?;
-        Ok(table.rows)
     }
 }
 

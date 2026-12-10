@@ -12,7 +12,7 @@ use crm_core::pipelines::{
 };
 use databases_core::provisioning::DatabaseStorageProvisioner;
 use databases_types::OptionId;
-use databases_types::{ColumnId, DatabaseId, RowId, TableId};
+use databases_types::{ColumnId, DatabaseId, RowId, TableId, TableVersion};
 use entity_access_core::telemetry::span_count;
 use entity_access_db_utils::{AccessLevel, EntityAccessSourceType, EntityType};
 use permissions_types::share_permission::channel_share_permission::{
@@ -242,6 +242,41 @@ impl<Database> PgPipelineRepo<Database> {
             .collect(),
         };
         Ok(named)
+    }
+
+    #[tracing::instrument(name = "crm.pipeline.record_sort_ranks_in", skip_all, err, fields(record_type = record_type.as_str(), records = span_count(records.len())))]
+    async fn record_sort_ranks_in(
+        &self,
+        guard: &mut Transaction<'static, Postgres>,
+        record_type: PipelineRecordType,
+        viewer: &str,
+        records: &[Uuid],
+    ) -> Result<std::collections::HashMap<Uuid, u64>, PipelineRepoError> {
+        if records.is_empty() {
+            return Ok(std::collections::HashMap::new());
+        }
+        sqlx::query!("SET LOCAL statement_timeout = '5s'")
+            .execute(&mut **guard)
+            .await?;
+        let ranks = match record_type {
+            PipelineRecordType::Company => {
+                sqlx::query_file!("src/pipelines/company_sort_ranks.sql", viewer, records)
+                    .fetch_all(&mut **guard)
+                    .await?
+                    .into_iter()
+                    .map(|row| (row.id, u64::try_from(row.rank).unwrap_or(1)))
+                    .collect()
+            }
+            PipelineRecordType::Contact => {
+                sqlx::query_file!("src/pipelines/contact_sort_ranks.sql", viewer, records)
+                    .fetch_all(&mut **guard)
+                    .await?
+                    .into_iter()
+                    .map(|row| (row.id, u64::try_from(row.rank).unwrap_or(1)))
+                    .collect()
+            }
+        };
+        Ok(ranks)
     }
 }
 
@@ -642,41 +677,6 @@ where
         Ok(ranks)
     }
 
-    #[tracing::instrument(name = "crm.pipeline.record_sort_ranks_in", skip_all, err, fields(record_type = record_type.as_str(), records = span_count(records.len())))]
-    async fn record_sort_ranks_in(
-        &self,
-        guard: &mut Self::Guard,
-        record_type: PipelineRecordType,
-        viewer: &str,
-        records: &[Uuid],
-    ) -> Result<std::collections::HashMap<Uuid, u64>, Self::Error> {
-        if records.is_empty() {
-            return Ok(std::collections::HashMap::new());
-        }
-        sqlx::query!("SET LOCAL statement_timeout = '5s'")
-            .execute(&mut **guard)
-            .await?;
-        let ranks = match record_type {
-            PipelineRecordType::Company => {
-                sqlx::query_file!("src/pipelines/company_sort_ranks.sql", viewer, records)
-                    .fetch_all(&mut **guard)
-                    .await?
-                    .into_iter()
-                    .map(|row| (row.id, u64::try_from(row.rank).unwrap_or(1)))
-                    .collect()
-            }
-            PipelineRecordType::Contact => {
-                sqlx::query_file!("src/pipelines/contact_sort_ranks.sql", viewer, records)
-                    .fetch_all(&mut **guard)
-                    .await?
-                    .into_iter()
-                    .map(|row| (row.id, u64::try_from(row.rank).unwrap_or(1)))
-                    .collect()
-            }
-        };
-        Ok(ranks)
-    }
-
     type Guard = Transaction<'static, Postgres>;
 
     #[tracing::instrument(skip_all, err, fields(pipelines = span_count(ids.len())))]
@@ -711,6 +711,16 @@ where
         .map(Pipeline::try_from)
         .collect::<Result<_, _>>()?;
         Ok((tx, pipelines))
+    }
+
+    async fn table_version(&self, table: TableId) -> Result<Option<TableVersion>, Self::Error> {
+        Ok(sqlx::query_scalar!(
+            "SELECT version FROM database_tables WHERE id = $1",
+            table.into_uuid()
+        )
+        .fetch_optional(&self.pool)
+        .await?
+        .map(TableVersion))
     }
 
     async fn lock_live(&self, id: Uuid) -> Result<Option<Self::Guard>, Self::Error> {

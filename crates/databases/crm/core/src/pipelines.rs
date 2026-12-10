@@ -25,8 +25,8 @@ use bot_id::BotId;
 use chrono::{DateTime, Utc};
 use databases_core::{
     models::{
-        AppliedOps, CardPosition, ColumnDetail, ColumnId, DatabaseId, OpBatch, RowId, TableDetail,
-        TableId, ViewId, Viewer,
+        AppliedOps, CardPosition, ColumnDetail, ColumnId, DatabaseError, DatabaseId, OpBatch,
+        RowId, TableDetail, TableId, TableVersion, ViewId, Viewer,
     },
     provisioning::{ProvisionedColumn, StorageBlueprint},
     storage::{
@@ -449,6 +449,11 @@ pub trait PipelineRepo: Send + Sync + 'static + super::auth::CrmMemberAccess {
         id: Uuid,
         team: Uuid,
     ) -> impl Future<Output = Result<ImportWriteLock<Self::Guard>, Self::Error>> + Send;
+    /// The table's version now, or `None` once the table is gone.
+    fn table_version(
+        &self,
+        table: TableId,
+    ) -> impl Future<Output = Result<Option<TableVersion>, Self::Error>> + Send;
     /// Serialize policy changes and row writes for one live pipeline.
     fn lock_write(
         &self,
@@ -537,18 +542,6 @@ pub trait PipelineRepo: Send + Sync + 'static + super::auth::CrmMemberAccess {
         viewer: &str,
         records: &[Uuid],
     ) -> impl Future<Output = Result<HashMap<Uuid, u64>, Self::Error>> + Send;
-    /// [`Self::record_sort_ranks`] executed inside `guard`'s live-pipeline
-    /// transaction so `query_rows` never checks out a second pool connection
-    /// while holding `guard`.
-    fn record_sort_ranks_in(
-        &self,
-        _guard: &mut Self::Guard,
-        record_type: PipelineRecordType,
-        viewer: &str,
-        records: &[Uuid],
-    ) -> impl Future<Output = Result<HashMap<Uuid, u64>, Self::Error>> + Send {
-        self.record_sort_ranks(record_type, viewer, records)
-    }
     /// [`Self::record_names`] paired with [`Self::record_sort_ranks`] from one
     /// consistent read snapshot so callers sorting returned payloads never
     /// rank a concurrent rename against stale names.
@@ -1358,6 +1351,91 @@ where
     }
 }
 
+/// Reads of a pipeline a moving table gets before the read fails.
+const PIPELINE_READS: usize = 3;
+
+/// Reads take the pipeline's lifecycle lock only to wait out a write in
+/// progress, never through the read: an edit would wait for every read
+/// holding it. A read keeps one version by reading again when a write moved
+/// the table under it, and fails as a conflict when writes keep moving it, as
+/// a read of any database does.
+impl<R, D, A, S> PipelineServiceImpl<R, D, A, S>
+where
+    R: PipelineRepo,
+    D: DatabaseStorageTransactions<Transaction = R::Guard>,
+{
+    /// Fail when the pipeline is gone or trashed, once a write in progress on
+    /// it has finished.
+    async fn wait_live(&self, pipeline: Uuid) -> Result<(), PipelineError> {
+        self.repo
+            .lock_live(pipeline)
+            .await
+            .map_err(storage)?
+            .ok_or(PipelineError::NotFound)?;
+        Ok(())
+    }
+
+    /// The live pipeline a read answers from, with its activity column.
+    async fn readable(
+        &self,
+        receipt: &EntityAccessReceipt<ViewAccessLevel>,
+    ) -> Result<Pipeline, PipelineError> {
+        let pipeline = self
+            .with_activity_column(self.pipeline(receipt).await?)
+            .await;
+        self.wait_live(pipeline.id).await?;
+        Ok(pipeline)
+    }
+
+    /// Runs `read` until no write moves the pipeline's table during it.
+    #[tracing::instrument(name = "crm.pipeline.read_at_one_version", skip_all, fields(pipeline_id = %pipeline.id, reads = tracing::field::Empty), err)]
+    async fn at_one_version<T, F>(
+        &self,
+        receipt: &EntityAccessReceipt<ViewAccessLevel>,
+        mut pipeline: Pipeline,
+        read: impl Fn(Pipeline) -> F,
+    ) -> Result<T, PipelineError>
+    where
+        F: Future<Output = Result<T, PipelineError>>,
+    {
+        let mut reads = 0;
+        let answer = loop {
+            reads += 1;
+            let before = self.table_version(&pipeline).await?;
+            // A concurrent first reader's upgrade can commit after ours
+            // failed; it moves the table, so reading after `before` sees it.
+            if pipeline.record_type == Some(PipelineRecordType::Company)
+                && pipeline.last_activity_column_id.is_none()
+            {
+                pipeline = self.pipeline(receipt).await?;
+            }
+            let answer = read(pipeline.clone()).await;
+            // A page whose `after` row has left the result fails as a conflict
+            // with no write behind it, and reading it again cannot help.
+            let moved = matches!(
+                answer,
+                Ok(_) | Err(PipelineError::Database(DatabaseError::VersionConflict))
+            ) && self.table_version(&pipeline).await? != before;
+            if !moved {
+                break answer;
+            }
+            if reads == PIPELINE_READS {
+                break Err(DatabaseError::VersionConflict.into());
+            }
+        };
+        tracing::Span::current().record("reads", reads);
+        answer
+    }
+
+    async fn table_version(&self, pipeline: &Pipeline) -> Result<TableVersion, PipelineError> {
+        self.repo
+            .table_version(pipeline.table_id)
+            .await
+            .map_err(storage)?
+            .ok_or(PipelineError::NotFound)
+    }
+}
+
 impl<R, D, A, S> PipelineService for PipelineServiceImpl<R, D, A, S>
 where
     R: PipelineRepo,
@@ -1899,12 +1977,7 @@ where
         receipt: EntityAccessReceipt<ViewAccessLevel>,
     ) -> Result<Vec<StageRequirement>, PipelineError> {
         let pipeline = self.pipeline(&receipt).await?;
-        let _guard = self
-            .repo
-            .lock_live(pipeline.id)
-            .await
-            .map_err(storage)?
-            .ok_or(PipelineError::NotFound)?;
+        self.wait_live(pipeline.id).await?;
         self.repo
             .stage_requirements(pipeline.id)
             .await
@@ -2019,12 +2092,7 @@ where
         view: ViewId,
     ) -> Result<Vec<CardPosition>, PipelineError> {
         let pipeline = self.pipeline(&receipt).await?;
-        let _guard = self
-            .repo
-            .lock_live(pipeline.id)
-            .await
-            .map_err(storage)?
-            .ok_or(PipelineError::NotFound)?;
+        self.wait_live(pipeline.id).await?;
         Ok(self
             .databases
             .storage_view_positions(pipeline.database_id, pipeline.table_id, view)
@@ -2035,30 +2103,19 @@ where
         &self,
         receipt: EntityAccessReceipt<ViewAccessLevel>,
     ) -> Result<TableDetail, PipelineError> {
-        let pipeline = self
-            .with_activity_column(self.pipeline(&receipt).await?)
-            .await;
-        let _guard = self
-            .repo
-            .lock_live(pipeline.id)
-            .await
-            .map_err(storage)?
-            .ok_or(PipelineError::NotFound)?;
-        // A concurrent first reader can commit while our failed upgrade waits for this guard.
-        let pipeline = if pipeline.record_type == Some(PipelineRecordType::Company)
-            && pipeline.last_activity_column_id.is_none()
-        {
-            self.pipeline(&receipt).await?
-        } else {
-            pipeline
-        };
-        let mut table = self
-            .databases
-            .storage_tables(pipeline.database_id)
-            .await?
-            .into_iter()
-            .find(|table| table.table.id == pipeline.table_id)
-            .ok_or(PipelineError::NotFound)?;
+        let pipeline = self.readable(&receipt).await?;
+        let (pipeline, mut table) = self
+            .at_one_version(&receipt, pipeline, |pipeline| async move {
+                let table = self
+                    .databases
+                    .storage_tables(pipeline.database_id)
+                    .await?
+                    .into_iter()
+                    .find(|table| table.table.id == pipeline.table_id)
+                    .ok_or(PipelineError::NotFound)?;
+                Ok((pipeline, table))
+            })
+            .await?;
         let editable = matches!(
             receipt.entity_permission(),
             entity_access_core::models::EntityPermission::AccessLevel {
@@ -2092,30 +2149,29 @@ where
         receipt: EntityAccessReceipt<ViewAccessLevel>,
         query: StorageRowsQuery,
     ) -> Result<StorageRows, PipelineError> {
-        let pipeline = self
-            .with_activity_column(self.pipeline(&receipt).await?)
-            .await;
-        let guard = self
-            .repo
-            .lock_live(pipeline.id)
-            .await
-            .map_err(storage)?
-            .ok_or(PipelineError::NotFound)?;
-        // A concurrent first reader can commit while our failed upgrade waits for this guard.
-        let pipeline = if pipeline.record_type == Some(PipelineRecordType::Company)
-            && pipeline.last_activity_column_id.is_none()
-        {
-            self.pipeline(&receipt).await?
-        } else {
-            pipeline
-        };
+        let pipeline = self.readable(&receipt).await?;
         let viewer = actor(&receipt)?;
-        let projection =
-            activity::CompanyActivity::with_guard(&self.repo, guard, &pipeline, viewer.as_ref());
-        Ok(self
-            .databases
-            .storage_rows_projected(pipeline.database_id, pipeline.table_id, query, &projection)
-            .await?)
+        // One activity request, with its one deadline, serves every read of
+        // the request; each projects for the pipeline it reads.
+        let request = Arc::new(activity::CompanyActivityRequest::new(
+            &self.repo,
+            viewer.as_ref(),
+            Some(pipeline.id),
+        ));
+        let (request, query) = (&request, &query);
+        self.at_one_version(&receipt, pipeline, |pipeline| async move {
+            let projection = activity::CompanyActivity::for_pipeline(request.clone(), &pipeline);
+            Ok(self
+                .databases
+                .storage_rows_projected(
+                    pipeline.database_id,
+                    pipeline.table_id,
+                    query.clone(),
+                    &projection,
+                )
+                .await?)
+        })
+        .await
     }
 
     async fn read_stored_rows(
@@ -2141,26 +2197,32 @@ where
         receipt: EntityAccessReceipt<ViewAccessLevel>,
         rows: &[RowId],
     ) -> Result<Vec<StorageRow>, PipelineError> {
-        let pipeline = self
-            .with_activity_column(self.pipeline(&receipt).await?)
-            .await;
-        let _guard = self
-            .repo
-            .lock_live(pipeline.id)
-            .await
-            .map_err(storage)?
-            .ok_or(PipelineError::NotFound)?;
-        // A concurrent first reader can commit while our failed upgrade waits for this guard.
-        let pipeline = if pipeline.record_type == Some(PipelineRecordType::Company)
-            && pipeline.last_activity_column_id.is_none()
-        {
-            self.pipeline(&receipt).await?
-        } else {
-            pipeline
-        };
+        let pipeline = self.readable(&receipt).await?;
         let viewer = actor(&receipt)?;
-        self.read_projected_rows(&pipeline, viewer.as_ref(), rows)
-            .await
+        let (pipeline, mut table) = self
+            .at_one_version(&receipt, pipeline, |pipeline| async move {
+                let table = self
+                    .databases
+                    .storage_tables_rows(&[StorageRowsRead {
+                        database: pipeline.database_id,
+                        table: pipeline.table_id,
+                        rows: rows.to_vec(),
+                    }])
+                    .await?
+                    .pop()
+                    .ok_or(PipelineError::NotFound)?;
+                Ok((pipeline, table))
+            })
+            .await?;
+        // Activity is not versioned with the table, so it is projected once.
+        table
+            .project(&activity::CompanyActivity::new(
+                &self.repo,
+                &pipeline,
+                viewer.as_ref(),
+            ))
+            .await?;
+        Ok(table.rows)
     }
 
     async fn record_rows(

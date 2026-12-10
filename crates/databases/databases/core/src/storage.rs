@@ -68,7 +68,7 @@ impl StorageTableRows {
 }
 
 /// A query over one authorized storage table.
-#[derive(Debug, Default, Deserialize, utoipa::ToSchema)]
+#[derive(Debug, Clone, Default, Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct StorageRowsQuery {
     /// Continue after this row in the filtered, sorted result.

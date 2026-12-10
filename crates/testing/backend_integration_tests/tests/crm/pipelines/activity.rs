@@ -13,7 +13,7 @@ async fn query(s: &Service, a: &Access, p: &Pipeline, query: serde_json::Value) 
     .unwrap()
 }
 
-async fn legacy(pool: &PgPool, s: &Service, a: &Access, p: &Pipeline) {
+pub(super) async fn legacy(pool: &PgPool, s: &Service, a: &Access, p: &Pipeline) {
     write(
         s,
         a,
@@ -572,6 +572,13 @@ impl<R: PipelineRepo> PipelineRepo for UpgradeBeforeLockRepo<R> {
 
     async fn lock_live(&self, id: Uuid) -> Result<Option<Self::Guard>, Self::Error> {
         self.inner.lock_live(id).await
+    }
+
+    async fn table_version(
+        &self,
+        table: databases_core::models::TableId,
+    ) -> Result<Option<databases_core::models::TableVersion>, Self::Error> {
+        self.inner.table_version(table).await
     }
     async fn lock_live_for_import(
         &self,
