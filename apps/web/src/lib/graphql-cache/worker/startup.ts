@@ -42,3 +42,23 @@ export const COORDINATOR_CONNECT_RETRY_DELAYS_MS: readonly number[] = [
 ];
 export const COORDINATOR_CONNECT_ATTEMPTS =
   COORDINATOR_CONNECT_RETRY_DELAYS_MS.length + 1;
+/** How long a coordinator connection must last before its restarts count
+ * afresh, as a restarted cache must stay up in the page's own recovery. */
+export const COORDINATOR_HEALTHY_MS = 60_000;
+/** The longest a page waits to reconnect to a coordinator that keeps
+ * restarting: the page's own cache recovery backs off as far. */
+export const COORDINATOR_RESTART_MAX_DELAY_MS = 30_000;
+
+/**
+ * How long a page waits to reconnect after the `restarts`th coordinator
+ * restart since a connection last lasted `COORDINATOR_HEALTHY_MS`. The first
+ * reconnects at once; each repeat waits twice as long, from a second up to
+ * `COORDINATOR_RESTART_MAX_DELAY_MS`.
+ */
+export function coordinatorRestartDelayMs(restarts: number): number {
+  if (restarts <= 1) return 0;
+  return Math.min(
+    COORDINATOR_RESTART_MAX_DELAY_MS,
+    1_000 * 2 ** (restarts - 2)
+  );
+}

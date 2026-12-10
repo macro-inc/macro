@@ -143,8 +143,8 @@ export function whenCacheHostStarted(
  * Keeps the cached calendar current while calendar reads use the cache:
  * pokes (`refresh_calendar`), reconnects, coming online, becoming visible
  * after a long hidden spell, and cache generation changes run a delta, with a slow poll while the
- * server is still syncing. Starting, and each of those except pokes, also
- * reads the server's sync status, so a reload whose viewports are all cached
+ * server is still syncing. Starting, and each of those except pokes and
+ * generation changes, also reads the server's sync status, so a reload whose viewports are all cached
  * still learns that a first import is running. While calendar events are on
  * screen, a delta also runs about 30 s after the last one in any tab of the
  * browser, so a change whose poke was lost shows within that. The cross-tab
@@ -175,7 +175,8 @@ export function useCalendarCache(active: Accessor<boolean>): void {
     const resync = (reason: CalendarStaleReason) => {
       if (!started) return;
       controller.markStale(reason);
-      startSyncStatusRefresh(controller);
+      // A cache restart changes nothing the server knows of its import.
+      if (reason !== 'generation') startSyncStatusRefresh(controller);
     };
     const cancelStart = whenCacheHostStarted(cacheHost, () => {
       started = true;

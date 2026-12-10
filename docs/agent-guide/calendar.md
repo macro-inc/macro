@@ -480,7 +480,7 @@ A routine sync of an already imported account never shows it.
 With the GraphQL calendar cache, months already in the cache fetch nothing, so
 the client reads the status itself: when the cache starts, whenever it catches
 up with the server (a Soup or gateway reconnect, coming online, becoming
-visible after five minutes hidden, a cache reset),
+visible after five minutes hidden),
 and every minute while the server says syncing. That read asks for one
 occurrence through the network-only client, so it writes nothing to the cache,
 and neither it nor delta sync and backfill start before the cache engine has
@@ -631,7 +631,10 @@ for one (`calendar.read.catch_up` `held`, or `retried` when it retries a failed
 one whose backoff has passed; `waiting` when the direct read answered at the deadline
 first). A failed delta also retries on its own, after 2, 4 and 8 seconds, then
 waits for the next pass, a poke's or the 30 s fallback's; one can fail while another tab hands over the
-database. A cache that cannot be brought forward (`behind`) reads the server
+database. Until a failed delta's backoff ends (doubling up to 30 s; coming
+online or a successful pass ends it), a pass that a scheduled signal asks for
+(start, a reconnect, a cache restart, becoming visible, a poll) waits for it; a
+`refresh_calendar` poke or a write settling still runs one at once. A cache that cannot be brought forward (`behind`) reads the server
 (fallback `behind`, also logged) without fetching the week's gaps, and answers
 from its older copy of a covered week only if the server read fails too
 (`calendar.read.older_cache`); a viewport that stops waiting selects no

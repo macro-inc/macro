@@ -24,6 +24,7 @@ const mocks = vi.hoisted(() => ({
   untrackCreates: vi.fn(),
   activeController: undefined as unknown,
   gatewayReconnect: undefined as (() => void) | undefined,
+  generationChanged: undefined as (() => void) | undefined,
 }));
 
 // The status read stays out of the cache: it goes to the fetch-only client.
@@ -77,9 +78,15 @@ vi.mock('@service-storage/graphql-soup', () => ({
 }));
 
 const POLL_MS = 60_000;
-const cacheHost = (): CacheHost =>
-  ({ onCacheGenerationChanged: () => () => {} }) as unknown as CacheHost;
-const [host, setHost] = createSignal<CacheHost | undefined>(cacheHost());
+type FakeHost = Pick<CacheHost, 'onCacheGenerationChanged'>;
+const cacheHost = (): FakeHost => ({
+  onCacheGenerationChanged: (listener) => {
+    mocks.generationChanged = () =>
+      listener({ storage: 'reset', queue: 'reset' });
+    return () => {};
+  },
+});
+const [host, setHost] = createSignal<FakeHost | undefined>(cacheHost());
 
 const page = (
   syncStatus: CalendarOccurrencePage['syncStatus']
@@ -173,6 +180,22 @@ describe('useCalendarCache sync status', () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(latestCalendarSyncStatus()).toBe(CalendarSyncStatus.ready);
     expect(mocks.invalidateQueries).not.toHaveBeenCalled();
+  });
+
+  it('reads it once however often the cache restarts', async () => {
+    mocks.fetchPage.mockResolvedValue(page('READY'));
+    mount();
+    await vi.advanceTimersByTimeAsync(0);
+
+    // A cache that restarts twice a second for a minute.
+    for (let restart = 0; restart < 120; restart += 1) {
+      mocks.generationChanged?.();
+      await vi.advanceTimersByTimeAsync(500);
+    }
+
+    expect(mocks.fetchPage).toHaveBeenCalledOnce();
+    expect(mocks.markStale).toHaveBeenCalledTimes(121);
+    expect(mocks.markStale).toHaveBeenLastCalledWith('generation');
   });
 
   it('reads it again on coming back online', async () => {

@@ -188,6 +188,21 @@ export function createOtelCacheTelemetrySink(): CacheTelemetrySink {
         ] as const) {
           if (value !== undefined) span.setAttr(attribute, value);
         }
+        if (event.restartReason !== undefined) {
+          span.setAttr('cache.restart_reason', event.restartReason);
+        }
+        if (event.restartCount !== undefined) {
+          span.setAttr('cache.restart_count', event.restartCount);
+        }
+        if (event.backoffMs !== undefined) {
+          span.setAttr('cache.backoff_ms', event.backoffMs);
+        }
+        if (event.uptimeMs !== undefined) {
+          span.setAttr('cache.uptime_ms', event.uptimeMs);
+        }
+        if (event.pageHidden !== undefined) {
+          span.setAttr('cache.page_hidden', event.pageHidden);
+        }
         try {
           if (event.name === 'graphql_cache.slow_query') {
             const attributes = {

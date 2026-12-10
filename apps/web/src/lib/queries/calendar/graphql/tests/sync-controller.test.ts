@@ -18,6 +18,7 @@ import {
   CalendarSyncController,
   type CalendarSyncControllerOptions,
   DELTA_RETRY_BASE_MS,
+  DELTA_RETRY_MAX_MS,
   FALLBACK_DELTA_MS,
   MAX_DELTA_RETRIES,
   refetchCalendarList,
@@ -677,6 +678,83 @@ describe('CalendarSyncController fallback pass', () => {
     fetchChanges.mockRejectedValueOnce(new Error('offline'));
     await expect(controller.runDelta()).rejects.toThrow('offline');
     expect(onPassCompleted).toHaveBeenCalledTimes(2);
+    controller.dispose();
+  });
+});
+
+describe('CalendarSyncController while its passes fail', () => {
+  const restarted = new Error('cache coordinator transport restarted');
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it('holds the signals of a cache that keeps restarting until each backoff ends', async () => {
+    const { host, controller } = setup([]);
+    host.calendarRange.mockRejectedValue(restarted);
+
+    // A generation change every second, as a reconnect loop sends them.
+    for (let second = 0; second < 60; second += 1) {
+      controller.markStale('generation');
+      await vi.advanceTimersByTimeAsync(1_000);
+    }
+
+    // Passes at 0, 2, 6 and 14 s (the retries), then 30 s: the backoff
+    // doubles past the retries, up to its cap.
+    expect(host.calendarRange).toHaveBeenCalledTimes(5);
+    await vi.advanceTimersByTimeAsync(DELTA_RETRY_MAX_MS);
+    expect(host.calendarRange).toHaveBeenCalledTimes(6);
+    controller.dispose();
+  });
+
+  it('holds a signal that arrived during a pass that then failed', async () => {
+    const { host, controller } = setup([changes()]);
+    const failing = Promise.withResolvers<never>();
+    host.calendarRange.mockImplementationOnce(() => failing.promise);
+
+    const pass = controller.runDelta().catch((error: unknown) => error);
+    controller.markStale('reconnect');
+    await vi.advanceTimersByTimeAsync(20);
+    failing.reject(restarted);
+    await expect(pass).resolves.toBe(restarted);
+
+    await vi.advanceTimersByTimeAsync(DELTA_RETRY_BASE_MS - 100);
+    expect(host.calendarRange).toHaveBeenCalledOnce();
+    await vi.advanceTimersByTimeAsync(200);
+    expect(host.calendarRange).toHaveBeenCalledTimes(2);
+    controller.dispose();
+  });
+
+  it('runs a signal the backoff held soon after a pass succeeds', async () => {
+    const { host, controller } = setup([changes(), changes()]);
+    host.calendarRange.mockRejectedValueOnce(restarted);
+    await expect(controller.runDelta()).rejects.toBe(restarted);
+
+    // A poke runs a pass at once; a reconnect during it waits on the backoff
+    // only until the pass ends it.
+    const pass = controller.runDelta();
+    controller.markStale('reconnect');
+    await pass;
+    await vi.advanceTimersByTimeAsync(300);
+
+    expect(host.calendarRange).toHaveBeenCalledTimes(3);
+    controller.dispose();
+  });
+
+  it('runs a pass soon after coming online, whatever the backoff', async () => {
+    const { host, fetchChanges, controller } = setup([changes()]);
+    host.calendarRange.mockRejectedValueOnce(new Error('offline'));
+    await expect(controller.runDelta()).rejects.toThrow('offline');
+
+    controller.markStale('online');
+    await vi.advanceTimersByTimeAsync(50);
+
+    expect(fetchChanges).toHaveBeenCalledOnce();
     controller.dispose();
   });
 });

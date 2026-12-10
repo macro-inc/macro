@@ -19,6 +19,7 @@ import {
 import { WorkerRestartedError } from '../worker/effect-worker-transport';
 import {
   COORDINATOR_CONNECT_TIMEOUT_MS,
+  COORDINATOR_HEALTHY_MS,
   COORDINATOR_RECONNECT_TIMEOUT_MS,
 } from '../worker/startup';
 import { CacheHostFailedError } from './errors';
@@ -67,6 +68,7 @@ let available: boolean;
 let adapters: RegistrationAdapter[];
 let observations: CacheTelemetryObservation[];
 const onInitializationError = vi.fn<(error: Error) => void>();
+const onAvailable = vi.fn<() => void>();
 let host: ReturnType<typeof createWorkerCacheHost>;
 
 beforeEach(() => {
@@ -89,6 +91,7 @@ beforeEach(() => {
   adapters = [];
   observations = [];
   onInitializationError.mockReset();
+  onAvailable.mockReset();
   adapterFactory.mockReset();
   adapterFactory.mockImplementation(
     (options: CacheCoordinatorPageAdapterOptions) => {
@@ -105,6 +108,7 @@ beforeEach(() => {
   host = createWorkerCacheHost({
     scope,
     onInitializationError,
+    onAvailable,
     telemetry: {
       record: (observation) => observations.push(observation),
       flush: vi.fn(),
@@ -438,6 +442,190 @@ describe('a coordinator that does not answer', () => {
     host.dispose();
     await vi.advanceTimersByTimeAsync(0);
     expect(turns).toBe(0);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
+describe('a coordinator that keeps restarting', () => {
+  beforeEach(() => {
+    available = true;
+  });
+
+  /** Its liveness lock is freed, as Safari's was every few seconds for hours. */
+  const restart = () =>
+    adapters
+      .at(-1)
+      ?.options.onTerminalError?.(
+        new WorkerRestartedError('cache coordinator ended', 'ended')
+      );
+  const restarts = () =>
+    observations.filter(
+      ({ ownerEvent }) => ownerEvent === 'coordinator-restarted'
+    );
+
+  it('reconnects at once after a restart, and waits ever longer after each that follows soon', async () => {
+    await host.currentRevision();
+    const resets = vi.fn();
+    host.onCacheGenerationChanged(resets);
+
+    const waits = [0, 1_000, 2_000, 4_000, 8_000, 16_000, 30_000, 30_000];
+    for (const wait of waits) {
+      await vi.advanceTimersByTimeAsync(5_000);
+      const connected = adapters.length;
+      restart();
+      if (wait > 0) {
+        await vi.advanceTimersByTimeAsync(wait - 1);
+        expect(adapters).toHaveLength(connected);
+        await expect(host.currentRevision()).rejects.toBeInstanceOf(
+          CacheNavigationError
+        );
+        await vi.advanceTimersByTimeAsync(1);
+      } else {
+        await vi.advanceTimersByTimeAsync(0);
+      }
+      expect(adapters).toHaveLength(connected + 1);
+      expect(await host.currentRevision()).toBe(INITIAL_CACHE_REVISION);
+    }
+
+    expect(resets).toHaveBeenCalledTimes(waits.length);
+    expect(onInitializationError).not.toHaveBeenCalled();
+    expect(restarts()).toEqual(
+      waits.map((wait, index) =>
+        expect.objectContaining({
+          restartReason: 'ended',
+          restartCount: index + 1,
+          backoffMs: wait,
+          uptimeMs: 5_000,
+          pageHidden: false,
+        })
+      )
+    );
+  });
+
+  it('rereads every view a few times in two minutes of a coordinator that dies a quarter second into each connection', async () => {
+    await host.currentRevision();
+    const resets = vi.fn();
+    host.onCacheGenerationChanged(resets);
+
+    const ended = new Set<RegistrationAdapter>();
+    for (let tick = 0; tick < 480; tick += 1) {
+      await vi.advanceTimersByTimeAsync(250);
+      const connected = adapters.at(-1);
+      if (connected && !ended.has(connected)) {
+        ended.add(connected);
+        restart();
+      }
+    }
+
+    // Reconnecting at once, each of the 480 quarter seconds would reread them.
+    expect(resets).toHaveBeenCalledTimes(8);
+    expect(adapters).toHaveLength(9);
+  });
+
+  it('reconnects at once again after a connection lasted a minute', async () => {
+    await host.currentRevision();
+    restart();
+    await vi.advanceTimersByTimeAsync(5_000);
+    restart();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(adapters).toHaveLength(3);
+
+    await vi.advanceTimersByTimeAsync(COORDINATOR_HEALTHY_MS);
+    restart();
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(adapters).toHaveLength(4);
+    expect(restarts().at(-1)).toMatchObject({
+      restartCount: 1,
+      backoffMs: 0,
+      uptimeMs: COORDINATOR_HEALTHY_MS,
+    });
+  });
+
+  it('recovers the updates it refused while waiting, as after an outage', async () => {
+    await host.currentRevision();
+    restart();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(onAvailable).not.toHaveBeenCalled();
+
+    restart();
+    await expect(host.invalidate(['Thread:1'])).rejects.toBeInstanceOf(
+      CacheNavigationError
+    );
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(adapters).toHaveLength(3);
+    expect(onAvailable).toHaveBeenCalledOnce();
+  });
+
+  it('reconnects without a refetch when it refused nothing while waiting', async () => {
+    await host.currentRevision();
+    restart();
+    await vi.advanceTimersByTimeAsync(0);
+    restart();
+    await expect(host.currentRevision()).rejects.toBeInstanceOf(
+      CacheNavigationError
+    );
+    await vi.advanceTimersByTimeAsync(1_000);
+
+    expect(adapters).toHaveLength(3);
+    expect(await host.currentRevision()).toBe(INITIAL_CACHE_REVISION);
+    expect(onAvailable).not.toHaveBeenCalled();
+  });
+
+  it('reconnects a page hidden through its wait once it is shown', async () => {
+    let visibility: DocumentVisibilityState = 'visible';
+    Object.defineProperty(document, 'visibilityState', {
+      configurable: true,
+      get: () => visibility,
+    });
+    try {
+      await host.currentRevision();
+      restart();
+      await vi.advanceTimersByTimeAsync(0);
+      restart();
+      visibility = 'hidden';
+      document.dispatchEvent(new Event('visibilitychange'));
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(adapters).toHaveLength(2);
+
+      visibility = 'visible';
+      document.dispatchEvent(new Event('visibilitychange'));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(adapters).toHaveLength(3);
+    } finally {
+      Reflect.deleteProperty(document, 'visibilityState');
+    }
+  });
+
+  it('forgives earlier restarts after a connection that lasted a minute before the page was cached', async () => {
+    await host.currentRevision();
+    restart();
+    await vi.advanceTimersByTimeAsync(0);
+    restart();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(adapters).toHaveLength(3);
+
+    await vi.advanceTimersByTimeAsync(COORDINATOR_HEALTHY_MS);
+    dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }));
+    dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(adapters).toHaveLength(4);
+
+    restart();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(adapters).toHaveLength(5);
+    expect(restarts().at(-1)).toMatchObject({ restartCount: 1, backoffMs: 0 });
+  });
+
+  it('stops waiting to reconnect when the host is disposed', async () => {
+    await host.currentRevision();
+    restart();
+    await vi.advanceTimersByTimeAsync(0);
+    restart();
+    host.dispose();
+    await vi.advanceTimersByTimeAsync(60_000);
+
+    expect(adapters).toHaveLength(2);
     expect(vi.getTimerCount()).toBe(0);
   });
 });

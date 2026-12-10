@@ -792,7 +792,7 @@ export class CacheCoordinatorPageAdapter {
         this.options.onPong?.();
         break;
       case 'connection-closed':
-        this.failTerminal(new WorkerRestartedError(message.reason));
+        this.failTerminal(new WorkerRestartedError(message.reason, 'closed'));
         break;
       case 'cache-unavailable':
         this.options.onCacheUnavailable?.(
@@ -1177,7 +1177,9 @@ export class CacheCoordinatorPageAdapter {
       throw error;
     }
     if (signal.aborted) return;
-    this.failTerminal(new WorkerRestartedError('cache coordinator ended'));
+    this.failTerminal(
+      new WorkerRestartedError('cache coordinator ended', 'ended')
+    );
   }
 
   private closeCoordinatorPort(): void {

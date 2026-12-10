@@ -6,6 +6,7 @@ import * as Fiber from 'effect/Fiber';
 import * as Queue from 'effect/Queue';
 import * as WorkerApi from 'effect/unstable/workers/Worker';
 import type { WorkerError } from 'effect/unstable/workers/WorkerError';
+import type { CacheRestartReason } from '../telemetry';
 
 export type BrowserWorkerEndpoint = Worker | SharedWorker | MessagePort;
 
@@ -21,7 +22,10 @@ export const EFFECT_WORKER_CLOSE_FRAME = [EFFECT_WORKER_RESPONSE_TAG] as const;
 /** The runner is gone: the browser replaced its global without replacing the
  * page's port, or ended it. */
 export class WorkerRestartedError extends Error {
-  constructor(message = 'Effect worker transport restarted') {
+  constructor(
+    message = 'Effect worker transport restarted',
+    readonly reason: CacheRestartReason = 'ready-again'
+  ) {
     super(message);
     this.name = 'WorkerRestartedError';
   }

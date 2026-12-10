@@ -71,5 +71,5 @@ export function visibleStopwatch(): VisibleStopwatch {
   };
 }
 
-const isPageHidden = (): boolean =>
+export const isPageHidden = (): boolean =>
   typeof document !== 'undefined' && document.visibilityState === 'hidden';

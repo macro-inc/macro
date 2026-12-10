@@ -526,6 +526,23 @@ and scope and which page recovery retries, without the "Local cache unavailable"
 toast. The `graphql_cache.owner` event records
 `ownerEvent: coordinator-restarted`.
 
+A restart reconnects at once. A coordinator that restarts again before a
+connection has lasted a minute (`COORDINATOR_HEALTHY_MS`) would have the page
+reopen its engine and reread every view each time, and Safari has kept that up
+for many minutes, up to four times a second. So each repeat waits before reconnecting: 1 s,
+then twice as long each time up to 30 s, as page recovery backs off, and a
+hidden page waits until it is shown. The host waits suspended, as in the
+back/forward cache: requests are refused at once, so the page uses the network.
+Writes refused meanwhile, live updates among them, never reach the cache, so
+when the wait refused one the handshake after it calls `onAvailable`, and the
+page recovers as after an outage: Soup subscriptions restart and active queries
+refetch. The event also records
+`restartReason` (`ended`: the coordinator's lock was freed; `closed`: it sent
+`connection-closed`; `ready-again`: a second ready frame; `unanswered`: no
+`pong`), `restartCount` (restarts since a connection lasted a minute),
+`backoffMs`, `uptimeMs` (how long the ended connection had lasted) and
+`pageHidden`.
+
 A coordinator can also end without a word: Chromium ends it with the process of
 the page that started it. No port closes. The coordinator holds a Web Lock of its
 own for its life and names it in `registered` (`coordinatorLockName`); each page

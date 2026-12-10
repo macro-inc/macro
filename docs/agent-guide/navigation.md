@@ -159,7 +159,12 @@ first, and verify that cached reads and live updates continue in the second.
 Repeat through another handoff and while requests are pending. Interrupted
 optimistic enqueues must not be sent twice. A `graphql_cache.owner` event with
 `ownerEvent: coordinator-restarted` distinguishes this from engine replacement
-or a BFCache restore.
+or a BFCache restore. A coordinator that restarts again within a minute of
+reconnecting is reconnected after 1 s, then twice as long each time up to 30 s
+(a hidden page once it is shown), while the page reads from the network; if
+the wait refused a cache write, its views then refetch as after an outage. `cache.restart_count`,
+`cache.backoff_ms`, `cache.restart_reason` and `cache.uptime_ms` on the event
+show such a loop.
 
 Firefox can stop starting the SharedWorker under its name after the process of the
 page that started it crashes. Open three tabs and crash the first

@@ -66,6 +66,8 @@ const MAX_DELTA_PAGES = 50;
 export const DELTA_RETRY_BASE_MS = 2_000;
 /** Retries after a failed run; later failures wait for the next pass. */
 export const MAX_DELTA_RETRIES = 3;
+/** The longest a failed run's backoff holds the next pass. */
+export const DELTA_RETRY_MAX_MS = 30_000;
 /**
  * How long after the last pass another runs while calendar events are on
  * screen, so a change whose notice never arrived shows within it: the
@@ -167,6 +169,7 @@ export class CalendarSyncController {
   private rerun = false;
   private rerunTrigger: CalendarDeltaTrigger | undefined;
   private timer: ReturnType<typeof setTimeout> | undefined;
+  private timerTrigger: CalendarDeltaTrigger | undefined;
   private disposed = false;
   // Change notices this tab received; with the page's direct answers, the
   // reasons the cache may be older than the server.
@@ -211,16 +214,14 @@ export class CalendarSyncController {
     return calendarCacheAnswered(this.host);
   }
 
-  /** Schedules one debounced delta run, recorded as started by the last reason. */
+  /**
+   * Schedules one debounced delta run, recorded as started by the last reason,
+   * no sooner than a failed run's backoff ends: a cache that keeps restarting
+   * signals on every restart. Coming online ends the backoff.
+   */
   markStale(reason: CalendarStaleReason): void {
-    if (this.disposed) return;
-    if (this.timer !== undefined) clearTimeout(this.timer);
-    this.timer = setTimeout(() => {
-      this.timer = undefined;
-      this.run(reason).catch((error) => {
-        console.warn('Calendar delta sync failed', error);
-      });
-    }, this.debounceMs);
+    if (reason === 'online') this.retryAt = 0;
+    this.schedule(reason);
   }
 
   /**
@@ -317,8 +318,7 @@ export class CalendarSyncController {
 
   dispose(): void {
     this.disposed = true;
-    if (this.timer !== undefined) clearTimeout(this.timer);
-    this.timer = undefined;
+    this.clearScheduled();
     this.clearRetry();
     if (this.fallbackTimer !== undefined) clearTimeout(this.fallbackTimer);
     this.fallbackTimer = undefined;
@@ -332,8 +332,7 @@ export class CalendarSyncController {
     }
     this.clearRetry();
     // A stale signal waiting on its debounce is covered by this run.
-    if (this.timer !== undefined) clearTimeout(this.timer);
-    this.timer = undefined;
+    this.clearScheduled();
     const run = (async () => {
       let passTrigger = trigger;
       try {
@@ -345,6 +344,13 @@ export class CalendarSyncController {
           try {
             const vouched = await this.applyChanges(passTrigger);
             this.failures = 0;
+            const held = this.retryAt > Date.now();
+            this.retryAt = 0;
+            // A queued rerun covers a held signal.
+            if (held && this.timerTrigger) {
+              if (this.rerun) this.clearScheduled();
+              else this.schedule(this.timerTrigger);
+            }
             if (vouched !== undefined) {
               this.appliedNotices = Math.max(this.appliedNotices, vouched);
               this.onPassCompleted();
@@ -367,6 +373,26 @@ export class CalendarSyncController {
     })();
     this.running = run;
     return run;
+  }
+
+  private schedule(trigger: CalendarDeltaTrigger): void {
+    if (this.disposed) return;
+    this.clearScheduled();
+    this.timerTrigger = trigger;
+    const wait = Math.max(this.debounceMs, this.retryAt - Date.now());
+    this.timer = setTimeout(() => {
+      this.timer = undefined;
+      this.timerTrigger = undefined;
+      this.run(trigger).catch((error) => {
+        console.warn('Calendar delta sync failed', error);
+      });
+    }, wait);
+  }
+
+  private clearScheduled(): void {
+    if (this.timer !== undefined) clearTimeout(this.timer);
+    this.timer = undefined;
+    this.timerTrigger = undefined;
   }
 
   private requestRerun(trigger: CalendarDeltaTrigger): void {
@@ -398,13 +424,20 @@ export class CalendarSyncController {
   }
 
   // A run can fail while the cache changes owner, which nothing else would
-  // follow up on: retry it with backoff, a bounded number of times.
+  // follow up on: retry it with backoff, a bounded number of times. The
+  // backoff keeps growing past them, for the passes other signals ask for.
   private recordFailure(): void {
     this.failures += 1;
     this.clearRetry();
-    if (this.disposed || this.failures > MAX_DELTA_RETRIES) return;
-    const delay = DELTA_RETRY_BASE_MS * 2 ** (this.failures - 1);
+    if (this.disposed) return;
+    const delay = Math.min(
+      DELTA_RETRY_MAX_MS,
+      DELTA_RETRY_BASE_MS * 2 ** (this.failures - 1)
+    );
     this.retryAt = Date.now() + delay;
+    // A signal that arrived during the failed pass waits for the backoff too.
+    if (this.timerTrigger) this.schedule(this.timerTrigger);
+    if (this.failures > MAX_DELTA_RETRIES) return;
     this.retryTimer = setTimeout(() => {
       this.retryTimer = undefined;
       fireAndForget(this.retry(), 'calendar-delta-retry');
