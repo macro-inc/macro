@@ -706,7 +706,12 @@ function CommandSearchMenu(
       }
       CommandState.close({ returnFocus: !destinationTakesKeyboard(item) });
       CommandState.setQuery('');
-      runCommand(command);
+      runCommand(
+        command,
+        openInNewSplit && command.hotkeyToken?.startsWith('sidebar.goTo.')
+          ? new KeyboardEvent('keydown', { shiftKey: true })
+          : undefined
+      );
       return;
     }
 

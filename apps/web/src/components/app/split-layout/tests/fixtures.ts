@@ -20,6 +20,7 @@ import {
   homeSplitRoute,
   legacyContentRoute,
   notFoundRoute,
+  tasksSplitRoute,
 } from '@app/routes/routes';
 import type { BlockOrchestrator } from '@core/orchestrator';
 import { createSplitLayout, type SplitManager } from '../layoutManager';
@@ -43,6 +44,7 @@ const routes: SplitRoutes = {
         { ...channelsSplitRoute, children: [channelDetailRoute] },
         driveSplitRoute,
         { ...emailSplitRoute, children: [emailThreadRoute] },
+        tasksSplitRoute,
         legacyContentRoute,
         notFoundRoute,
       ],

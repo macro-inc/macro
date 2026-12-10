@@ -13,6 +13,7 @@ import { DEFAULT_EMAIL_TAB } from '@app/features/email-view/constants';
 import { emailTabSearchUpdate } from '@app/features/email-view/email-route';
 import { requestSearchFocus } from '@app/features/next-soup/soup-view/search-controllers';
 import { useRecentViewFlag } from '@app/features/next-soup/use-recent-view-flag';
+import { tasksTabSearchUpdate } from '@app/features/tasks-view/tasks-tab-search';
 import {
   InviteModal,
   setInviteModalOpen,
@@ -176,6 +177,17 @@ const SIDEBAR_LINKS = [
     icon: getIconConfig('task').icon,
     hotkey: 't',
     hotkeyToken: TOKENS.sidebar.goTo.tasks,
+  },
+  {
+    id: 'tasks',
+    get label() {
+      return t('viewMenus.projects');
+    },
+    href: LIST_VIEW_PATHS.tasks,
+    search: tasksTabSearchUpdate('my-projects'),
+    icon: getIconConfig('initiative').icon,
+    hotkey: 'p',
+    hotkeyToken: TOKENS.sidebar.goTo.projects,
   },
   {
     id: 'calendar',

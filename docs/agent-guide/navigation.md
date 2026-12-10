@@ -2218,7 +2218,7 @@ restart rules still apply.
 - `g` then a letter goes to a view, the same from every view (no view takes
   over an app-wide letter) and never while an editor or input has focus:
   `h` Home, `i` Notifications, `a` Agents, `e` Email on Signal, `s` Email on
-  Sent, `f` Files, `d` Documents, `t` Tasks, `r` Calendar, `c` Channels, `o`
+  Sent, `f` Files, `d` Documents, `t` Tasks, `p` Projects (My projects), `r` Calendar, `c` Channels, `o`
   Customers, and with their flags `n` Recent, `y` Activity, `l` Calls, `v`
   Reviews, `x` External. A view may add letters the app doesn't use (`g g` jumps to the top
   of a list).

@@ -94,6 +94,15 @@ export const tasksTabSearch = {
 
 export const tasksTabSearchCodec = createSearchParamsCodec(tasksTabSearch);
 
+/** The route search that opens Tasks on `tab`, clearing any saved project view. */
+export const tasksTabSearchUpdate = (tab: TasksTab) => ({
+  [tasksTabSearch.namespace]: tasksTabSearchCodec.serialize({
+    ...tasksTabSearch.defaults,
+    tab,
+  }),
+  projects: {},
+});
+
 export type TasksTabSearchParams = z.infer<typeof tasksTabSearch.schema>;
 
 /** The URL keys for the due-date and start-date filters. */
