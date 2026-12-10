@@ -212,6 +212,37 @@ export function DatabaseRecordsView(props: DatabaseRecordsViewProps) {
   }
   const editCell = (rowId: string, columnId: string) =>
     withTable((controls) => controls.editCell(rowId, columnId));
+  /** Leaves focus in a failed edit's cell as its notice closes, as an edit does. */
+  function focusEditedCell(rowId?: string, columnId?: string) {
+    if (layoutKind() !== 'table') return;
+    table?.focusCell(rowId && columnId ? { rowId, columnId } : undefined);
+  }
+  function focusFailedEdit() {
+    const failure = controller.failure();
+    if (!failure) return;
+    match(failure.mutation)
+      .with({ kind: 'cell' }, ({ rowId, columnId }) =>
+        focusEditedCell(draftRows.gridRowId(rowId), columnId)
+      )
+      .with({ kind: 'clear' }, ({ rowIds, columnIds }) =>
+        focusEditedCell(
+          rowIds[0] && draftRows.gridRowId(rowIds[0]),
+          columnIds[0]
+        )
+      )
+      .with({ kind: 'create' }, ({ values }) =>
+        focusEditedCell(draftRows.retryTarget(failure), Object.keys(values)[0])
+      )
+      .otherwise(() => focusEditedCell());
+  }
+  /** Whether a grid row's cell has an edit queued or saving, a new record's first values included. */
+  function cellPending(rowId: string, columnId: string) {
+    if (draftRows.cellPending(rowId, columnId)) return true;
+    const savedRowId = draftRows.savedRowId(rowId);
+    return (
+      savedRowId !== undefined && controller.cellPending(savedRowId, columnId)
+    );
+  }
   function focusColumn(columnId: string) {
     if (!props.canEdit || layoutKind() !== 'table') return false;
     withTable((controls) => controls.renameColumn(columnId));
@@ -493,11 +524,22 @@ export function DatabaseRecordsView(props: DatabaseRecordsViewProps) {
               }
               actionLabel={outcomeUnknown() ? 'Refresh' : 'Retry'}
               pending={controller.pending()}
-              onAction={() => fireAndForget(records.retry(), 'database')}
+              onAction={() => {
+                if (!outcomeUnknown()) focusFailedEdit();
+                fireAndForget(records.retry(), 'database');
+              }}
               onDiscard={
-                uncertainDraft() ? records.dismissSaveFailure : undefined
+                uncertainDraft()
+                  ? () => {
+                      focusEditedCell();
+                      records.dismissSaveFailure();
+                    }
+                  : undefined
               }
-              onDismiss={controller.dismissFailure}
+              onDismiss={() => {
+                focusFailedEdit();
+                controller.dismissFailure();
+              }}
             />
           )}
         </Show>
@@ -558,17 +600,20 @@ export function DatabaseRecordsView(props: DatabaseRecordsViewProps) {
                 draftRows.isUncertain(failure().id) ? 'Refresh' : 'Retry'
               }
               pending={controller.pending()}
-              onAction={() =>
-                fireAndForget(
-                  draftRows.isUncertain(failure().id)
-                    ? controller.refresh()
-                    : records.retry(),
-                  'database'
-                )
-              }
+              onAction={() => {
+                if (draftRows.isUncertain(failure().id)) {
+                  fireAndForget(controller.refresh(), 'database');
+                  return;
+                }
+                focusEditedCell(failure().id, Object.keys(failure().cells)[0]);
+                fireAndForget(records.retry(), 'database');
+              }}
               onDiscard={
                 draftRows.isUncertain(failure().id)
-                  ? () => draftRows.discardUncertain(failure().id)
+                  ? () => {
+                      focusEditedCell();
+                      draftRows.discardUncertain(failure().id);
+                    }
                   : undefined
               }
             />
@@ -638,6 +683,7 @@ export function DatabaseRecordsView(props: DatabaseRecordsViewProps) {
           </Match>
           <Match when={layoutKind() === 'table'}>
             <DatabaseTableView
+              cellPending={cellPending}
               hasMoreRows={props.source.pagination?.hasMore()}
               onLoadMore={() => {
                 if (props.source.pagination?.hasMore())

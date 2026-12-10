@@ -2371,6 +2371,269 @@ describe('database table view', () => {
     );
   });
 
+  it('marks a table cell as saving until its edit is saved', async () => {
+    const fixture = createFakeRowsSource({
+      columns,
+      table: {
+        version: 1,
+        rows: [
+          { rowId: 'row', cells: { title: 'Plan launch', status: 'To do' } },
+        ],
+      },
+      view: allRecords,
+    });
+    fixture.persistWrites();
+    const commit = vi.mocked(fixture.source.write).getMockImplementation()!;
+    let complete!: () => void;
+    const saving = new Promise<void>((resolve) => {
+      complete = resolve;
+    });
+    vi.mocked(fixture.source.write).mockImplementationOnce(
+      (mutation, version, createOptions) =>
+        ResultAsync.fromSafePromise(saving).andThen(() =>
+          commit(mutation, version, createOptions)
+        )
+    );
+    render(() => (
+      <DatabaseRecordsView
+        name="Projects"
+        source={fixture.source}
+        canEdit
+        view={allRecords}
+        stored={false}
+        addColumn={() => null}
+        boardPositions={unplacedCards}
+      />
+    ));
+    fireEvent.click(screen.getByRole('button', { name: /Name: Plan launch/ }));
+    const input = screen.getByRole('textbox', { name: 'Edit Name' });
+    fireEvent.input(input, { target: { value: 'Plan the launch' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    const cell = (name: RegExp) =>
+      screen.getByRole('button', { name }).closest('[role="gridcell"]');
+    await waitFor(() =>
+      expect(cell(/Name: Plan the launch/)?.getAttribute('aria-busy')).toBe(
+        'true'
+      )
+    );
+    expect(cell(/Status: To do/)?.hasAttribute('aria-busy')).toBe(false);
+    complete();
+    await waitFor(() =>
+      expect(cell(/Name: Plan the launch/)?.hasAttribute('aria-busy')).toBe(
+        false
+      )
+    );
+  });
+
+  it.each(['Retry', 'Dismiss save error'])(
+    'returns focus to the failed cell after %s',
+    async (action) => {
+      const fixture = createFakeRowsSource({
+        columns,
+        table: {
+          version: 1,
+          rows: [
+            { rowId: 'row', cells: { title: 'Plan launch', status: 'To do' } },
+          ],
+        },
+        view: allRecords,
+      });
+      fixture.persistWrites();
+      vi.mocked(fixture.source.write).mockReturnValueOnce(
+        errAsync(lostConnection)
+      );
+      render(() => (
+        <DatabaseRecordsView
+          name="Projects"
+          source={fixture.source}
+          canEdit
+          view={allRecords}
+          stored={false}
+          addColumn={() => null}
+          boardPositions={unplacedCards}
+        />
+      ));
+      fireEvent.click(
+        screen.getByRole('button', { name: /Name: Plan launch/ })
+      );
+      const input = screen.getByRole('textbox', { name: 'Edit Name' });
+      fireEvent.input(input, { target: { value: 'Plan the launch' } });
+      fireEvent.keyDown(input, { key: 'Enter' });
+      await screen.findByText('Could not save Name.');
+      const button = screen.getByRole<HTMLButtonElement>('button', {
+        name: action,
+      });
+      await waitFor(() => expect(button.disabled).toBe(false));
+      button.focus();
+      fireEvent.click(button);
+      const cell = screen
+        .getByRole('button', { name: /^Name: Plan/ })
+        .closest('[role="gridcell"]');
+      expect(cell?.contains(document.activeElement)).toBe(true);
+    }
+  );
+
+  it("marks a new record's cells as saving until they are saved", async () => {
+    const fixture = createFakeRowsSource({
+      columns,
+      table: { version: 1, rows: [] },
+      view: allRecords,
+    });
+    fixture.persistWrites();
+    const commit = vi.mocked(fixture.source.write).getMockImplementation()!;
+    const holdNextWrite = () => {
+      let complete!: () => void;
+      const saving = new Promise<void>((resolve) => {
+        complete = resolve;
+      });
+      vi.mocked(fixture.source.write).mockImplementationOnce(
+        (mutation, version, createOptions) =>
+          ResultAsync.fromSafePromise(saving).andThen(() =>
+            commit(mutation, version, createOptions)
+          )
+      );
+      return complete;
+    };
+    render(() => (
+      <DatabaseRecordsView
+        name="Projects"
+        source={fixture.source}
+        canEdit
+        view={allRecords}
+        stored={false}
+        addColumn={() => null}
+        boardPositions={unplacedCards}
+      />
+    ));
+    const cell = (name: RegExp) =>
+      screen.getByRole('button', { name }).closest('[role="gridcell"]');
+    const rename = (from: RegExp, to: string) => {
+      fireEvent.click(screen.getByRole('button', { name: from }));
+      const input = screen.getByRole('textbox', { name: 'Edit Name' });
+      fireEvent.input(input, { target: { value: to } });
+      fireEvent.keyDown(input, { key: 'Enter' });
+    };
+
+    const create = holdNextWrite();
+    rename(/Name: Empty/, 'Plan review');
+    await waitFor(() =>
+      expect(cell(/Name: Plan review/)?.getAttribute('aria-busy')).toBe('true')
+    );
+    create();
+    await waitFor(() =>
+      expect(cell(/Name: Plan review/)?.hasAttribute('aria-busy')).toBe(false)
+    );
+
+    const edit = holdNextWrite();
+    rename(/Name: Plan review/, 'Plan the review');
+    await waitFor(() =>
+      expect(cell(/Name: Plan the review/)?.getAttribute('aria-busy')).toBe(
+        'true'
+      )
+    );
+    edit();
+    await waitFor(() =>
+      expect(cell(/Name: Plan the review/)?.hasAttribute('aria-busy')).toBe(
+        false
+      )
+    );
+  });
+
+  it("returns focus to a new record's cell after Retry", async () => {
+    const fixture = createFakeRowsSource({
+      columns,
+      table: { version: 1, rows: [] },
+      view: allRecords,
+    });
+    fixture.persistWrites();
+    render(() => (
+      <DatabaseRecordsView
+        name="Projects"
+        source={fixture.source}
+        canEdit
+        view={allRecords}
+        stored={false}
+        addColumn={() => null}
+        boardPositions={unplacedCards}
+      />
+    ));
+    const rename = (from: RegExp, to: string) => {
+      fireEvent.click(screen.getByRole('button', { name: from }));
+      const input = screen.getByRole('textbox', { name: 'Edit Name' });
+      fireEvent.input(input, { target: { value: to } });
+      fireEvent.keyDown(input, { key: 'Enter' });
+    };
+    rename(/Name: Empty/, 'Plan review');
+    await waitFor(() =>
+      expect(
+        screen
+          .getByRole('button', { name: /Name: Plan review/ })
+          .closest('[role="gridcell"]')
+          ?.hasAttribute('aria-busy')
+      ).toBe(false)
+    );
+    vi.mocked(fixture.source.write).mockReturnValueOnce(
+      errAsync(lostConnection)
+    );
+    rename(/Name: Plan review/, 'Plan the review');
+    await screen.findByText(/^Could not save/);
+    const retry = screen.getByRole<HTMLButtonElement>('button', {
+      name: 'Retry',
+    });
+    await waitFor(() => expect(retry.disabled).toBe(false));
+    retry.focus();
+    fireEvent.click(retry);
+    const cell = screen
+      .getByRole('button', { name: /^Name: Plan/ })
+      .closest('[role="gridcell"]');
+    expect(cell?.contains(document.activeElement)).toBe(true);
+  });
+
+  it('leaves focus on Refresh, which keeps its notice open', async () => {
+    const fixture = createFakeRowsSource({
+      columns,
+      table: { version: 1, rows: [] },
+      view: allRecords,
+    });
+    fixture.setColumns([columns[0]]);
+    fixture.persistWrites();
+    const commit = vi.mocked(fixture.source.write).getMockImplementation()!;
+    vi.mocked(fixture.source.write).mockImplementationOnce(
+      (mutation, version, createOptions) =>
+        commit(mutation, version, createOptions).andThen(() =>
+          errAsync<DatabaseWriteResult, DatabaseWriteFailure>({
+            kind: 'outcome-unknown',
+          })
+        )
+    );
+    render(() => (
+      <DatabaseRecordsView
+        name="Projects"
+        source={fixture.source}
+        canEdit
+        view={allRecords}
+        stored={false}
+        addColumn={() => null}
+        boardPositions={unplacedCards}
+      />
+    ));
+    fireEvent.click(screen.getByRole('button', { name: /Name: Empty/ }));
+    const input = screen.getByRole('textbox', { name: 'Edit Name' });
+    fireEvent.input(input, { target: { value: 'Saved once' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    await screen.findByText('This row may already be saved.');
+    const refresh = screen.getByRole<HTMLButtonElement>('button', {
+      name: /^Refresh$/,
+    });
+    await waitFor(() => expect(refresh.disabled).toBe(false));
+    refresh.focus();
+    fireEvent.click(refresh);
+    await waitFor(() =>
+      expect(fixture.source.refresh).toHaveBeenCalledTimes(2)
+    );
+    expect(document.activeElement).toBe(refresh);
+  });
+
   it('uses an explicit first-property action when the table has no schema', () => {
     const { source, setTable } = createFakeRowsSource({
       columns,

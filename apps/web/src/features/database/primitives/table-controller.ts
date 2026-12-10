@@ -409,6 +409,16 @@ export function createTableController(
           ? write.mutation.rowIds.includes(rowId)
           : write.mutation.kind !== 'create' && write.mutation.rowId === rowId
       ),
+    /** Whether an edit to the cell is queued or saving. */
+    cellPending: (rowId: string, columnId: string) =>
+      pending().some(({ mutation }) =>
+        mutation.kind === 'clear'
+          ? mutation.rowIds.includes(rowId) &&
+            mutation.columnIds.includes(columnId)
+          : mutation.kind === 'cell' &&
+            mutation.rowId === rowId &&
+            mutation.columnId === columnId
+      ),
     failure: () => failures()[0],
     refreshWarning,
     save: (...request: Parameters<typeof save>): Promise<DatabaseSave> =>

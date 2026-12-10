@@ -208,6 +208,14 @@ export function createDraftRows(writer: Writer) {
      */
     savedRowId: (id: string): string | undefined =>
       entry(id) ? serverId(id) : id,
+    /** The grid row showing a server row: the draft saved as it, or the row itself. */
+    gridRowId: (rowId: string) =>
+      entries().find((row) => serverId(row.id) === rowId)?.id ?? rowId,
+    /** A value typed into a draft that has not been saved, and whose save has not failed. */
+    cellPending: (id: string, columnId: string) => {
+      const row = entry(id);
+      return !!row && !row.failure && columnId in row.cells;
+    },
     /** Saved drafts stay on screen while being typed into, even outside the view. */
     serverIds: () =>
       entries().flatMap((row) => {

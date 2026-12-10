@@ -50,6 +50,10 @@ export default defineConfig(async (environment) => {
           ),
           crmListArchive: resolve(directory, 'crm-list-archive/index.html'),
           crmListSort: resolve(directory, 'crm-list-sort/index.html'),
+          databaseCellSaving: resolve(
+            directory,
+            'database-cell-saving/index.html'
+          ),
           databaseBoardNames: resolve(
             directory,
             'database-board-names/index.html'

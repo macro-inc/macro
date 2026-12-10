@@ -1,0 +1,70 @@
+import { expect, type Page, test } from '@playwright/test';
+
+async function open(page: Page) {
+  await page.routeWebSocket('**', (socket) => socket.close());
+  await page.route('https://**', (route) => route.abort());
+  await page.route('**/__macro_dev/**', (route) => route.abort());
+  await page.goto('/tests/functional/database-cell-saving/index.html');
+}
+
+async function rename(page: Page, from: string, to: string) {
+  await page.getByRole('button', { name: `Name: ${from}` }).click();
+  const input = page.getByRole('textbox', { name: 'Edit Name' });
+  await input.fill(to);
+  await input.press('Enter');
+}
+
+const cell = (page: Page, name: RegExp) =>
+  page
+    .getByRole('gridcell')
+    .filter({ has: page.getByRole('button', { name }) });
+
+test('a table cell shows it is saving until the write is saved', async ({
+  page,
+}) => {
+  await open(page);
+  await rename(page, 'Acme renewal', 'Acme renewal 2026');
+  const edited = cell(page, /^Name: Acme renewal 2026/);
+  await expect(edited).toHaveAttribute('aria-busy', 'true');
+  const [row, column] = await edited.evaluate((element) => [
+    element.getAttribute('data-grid-row'),
+    element.getAttribute('data-grid-column'),
+  ]);
+  // The editor replaces the cell's button, so find the cell by its place.
+  const saving = page.locator(
+    `[role="gridcell"][data-grid-row="${row}"][data-grid-column="${column}"]`
+  );
+  await expect(saving.locator('> :first-child')).toHaveCSS('opacity', '0.6');
+  await expect(cell(page, /^Stage: Lead/).first()).not.toHaveAttribute(
+    'aria-busy'
+  );
+  await saving.getByRole('button').click();
+  await expect(page.getByRole('textbox', { name: 'Edit Name' })).toBeVisible();
+  await expect(saving.locator('> :first-child')).toHaveCSS('opacity', '1');
+  await page.keyboard.press('Escape');
+  await expect(saving.locator('> :first-child')).toHaveCSS('opacity', '0.6');
+  await page.evaluate(() => Reflect.get(window, 'releaseWrites')());
+  await expect(saving).not.toHaveAttribute('aria-busy');
+  await expect(saving.locator('> :first-child')).toHaveCSS('opacity', '1');
+});
+
+for (const action of ['Retry', 'Dismiss save error']) {
+  test(`${action} on a refused edit returns focus to its cell`, async ({
+    page,
+  }) => {
+    await open(page);
+    await page.evaluate(() => Reflect.set(window, 'failWrites', true));
+    await rename(page, 'Globex pilot', 'Globex rollout');
+    await expect(page.getByText('Could not save Name.')).toBeVisible();
+    const button = page.getByRole('button', { name: action });
+    await expect(button).toBeEnabled();
+    await button.focus();
+    await page.keyboard.press('Enter');
+    const edited = cell(page, /^Name: Globex/);
+    await expect
+      .poll(() =>
+        edited.evaluate((element) => element.contains(document.activeElement))
+      )
+      .toBe(true);
+  });
+}

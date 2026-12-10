@@ -97,6 +97,8 @@ export type DatabaseCellPresence = {
 /** Lets the host open a cell's editor or a header's rename; a target not yet mounted opens once it registers. */
 export type DatabaseTableControls = {
   editCell: (rowId: string, columnId: string) => void;
+  /** Focuses a cell, or the grid without one or when the table no longer shows it. */
+  focusCell: (cell?: { rowId: string; columnId: string }) => void;
   renameColumn: (columnId: string) => void;
 };
 
@@ -155,6 +157,8 @@ export type DatabaseTableProps = {
   ) => JSX.Element;
   /** A row's name, as its title cell shows it, for its Open button. */
   renderRowName: (row: Accessor<DatabaseRow>) => JSX.Element;
+  /** Whether an edit to the cell is queued or saving. */
+  cellPending?: (rowId: string, columnId: string) => boolean;
   onOpen: (rowId: string) => void;
   onDuplicate?: (rowId: string) => Promise<boolean>;
   onRequestDelete?: (rowId: string) => void;
@@ -603,6 +607,21 @@ export function DatabaseTable(props: DatabaseTableProps) {
       pendingEdit = { rowId, columnId };
       revealRow(rowId);
       editRequestedCell();
+    },
+    focusCell: (cell) => {
+      const column = cell && selection.columnIndex().get(cell.columnId);
+      if (
+        !cell ||
+        column === undefined ||
+        !selection.rowIndex().has(cell.rowId)
+      ) {
+        gridElement.focus({ preventScroll: true });
+        return;
+      }
+      pendingFocus = { rowId: cell.rowId, column: column + 1 };
+      revealRow(cell.rowId);
+      focusRequestedCell();
+      queueMicrotask(focusRequestedCell);
     },
     renameColumn: (columnId) => {
       requestedHeader = columnId;
@@ -1167,6 +1186,9 @@ export function DatabaseTable(props: DatabaseTableProps) {
                                       bounds.right === columnIndex()
                                   )
                                   .map(({ user }) => user);
+                              const saving = createMemo(
+                                () => !!props.cellPending?.(rowId, columnId)
+                              );
                               return (
                                 <div
                                   role="gridcell"
@@ -1174,6 +1196,7 @@ export function DatabaseTable(props: DatabaseTableProps) {
                                     index(),
                                     columnIndex()
                                   )}
+                                  aria-busy={saving() || undefined}
                                   aria-colindex={columnIndex() + 2}
                                   tabindex={-1}
                                   class="relative grid min-w-0 border-r border-edge-muted/40 px-0.5 py-0.5 outline-none focus-within:ring-1 focus-within:ring-inset focus-within:ring-ink/30 focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ink/30"
@@ -1183,6 +1206,8 @@ export function DatabaseTable(props: DatabaseTableProps) {
                                         index(),
                                         columnIndex()
                                       ),
+                                    '[&>:first-child:not([data-editing])]:opacity-60':
+                                      saving(),
                                   }}
                                   data-grid-cell
                                   data-grid-row={index()}

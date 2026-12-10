@@ -418,7 +418,12 @@ export function GridCell(props: GridCellProps) {
   );
 
   return (
-    <div ref={cell} class="relative grid min-w-0" style={editorStyle()}>
+    <div
+      ref={cell}
+      class="relative grid min-w-0"
+      style={editorStyle()}
+      data-editing={editing() || undefined}
+    >
       <Switch>
         <Match when={cellKind() === 'editing'}>{renderEditor()}</Match>
         <Match when={cellKind() === 'boolean'}>
