@@ -16,6 +16,12 @@ an entity is an entity-access receipt in the calling domain, not this crate. Lay
   `is_program_run`; sign-in routes answer `PROGRAM_SIGN_IN_REFUSAL`. Routes
   that only ask a program to confirm use `is_agent_run`, which leaves owner
   routine steps alone. The program header alone never holds.
+- An account manager's credential is `CredentialAttribution::AccountManager`
+  whatever else it carries: never `Person`, so both `is_program_run` and
+  `is_agent_run` count it. `request_is_program` resolves a user API key to
+  tell (a person's own key and a manager's are both `mak_`) and keeps the
+  answer on the request, so the route's own authorization doesn't look it up
+  again.
 - A routine step running as its owner signs only `routine_id`: never test
   `agent_id` alone for "is this a person". An artifact's page signs
   `artifact_id`, which `attribution()` reads first as `Artifact`; both

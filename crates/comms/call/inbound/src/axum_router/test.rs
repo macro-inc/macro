@@ -78,7 +78,11 @@ fn maps_domain_errors_to_status_codes() {
 fn token_routes_refuse_a_program_by_its_signed_claims() {
     use macro_authorization_core::models::CredentialAttribution;
     let browser = axum::http::HeaderMap::new();
-    for program in [CredentialAttribution::Agent, CredentialAttribution::Routine] {
+    for program in [
+        CredentialAttribution::Agent,
+        CredentialAttribution::Routine,
+        CredentialAttribution::AccountManager,
+    ] {
         assert!(
             matches!(
                 super::refuse_program_token(program, &browser),
@@ -88,6 +92,22 @@ fn token_routes_refuse_a_program_by_its_signed_claims() {
         );
     }
     assert!(super::refuse_program_token(CredentialAttribution::Person, &browser).is_ok());
+}
+
+/// A manager's credential joins a meeting as a program, never as the person.
+#[test]
+fn an_account_manager_credential_is_a_program_credential() {
+    use macro_authorization_core::models::{AccountManagerCredential, CredentialOrigin};
+    assert!(super::credential_is_program(
+        &CredentialOrigin::AccountManager(AccountManagerCredential {
+            grant_id: uuid::Uuid::nil(),
+            manager_user_id: macro_user_id::user_id::MacroUserIdStr::try_from(
+                "macro|agent@example.com".to_owned()
+            )
+            .unwrap(),
+        })
+    ));
+    assert!(!super::credential_is_program(&CredentialOrigin::Session));
 }
 
 #[test]

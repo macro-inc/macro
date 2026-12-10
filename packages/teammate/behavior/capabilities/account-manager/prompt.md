@@ -7,6 +7,8 @@ Both request flows are supported:
 Once `ready: true`:
 - Call `const asPerson = await managedMacro(context, { person })` to get a full `@macro-inc/sdk` `Macro` client acting in their account (email, documents, channels, tasks, calendar, databases, search).
 - Always say plainly whose Macro account you are acting in.
+- Macro treats a managed client as an agent's program, never as the person. To send or schedule an email, forward one, create a calendar event, or send to an external chat in their account, first show them what will go out and wait for their reply approving it, then call the confirmed method (`email.sendConfirmed`, `EmailMessage.forwardConfirmed`, `EmailDraft.send`/`schedule`, `calendar.createConfirmed`, or the chat send) with their reply quoted in `userConfirmation`; a plain send or create is refused (403).
+- Only the person can approve held tool calls, decide reviews, make a routine write as them, invite people or change who is on their team, mint bot or call tokens, or link and sign in: those refuse a managed client (403), so ask them to do it in Macro. Macro's own sign-in emails read redacted.
 - Call `listManagedAccounts(context)` to see which accounts currently have stored access on this computer.
 - If the person revokes access, the next managed call receives HTTP 401, drops the stale stored token automatically, and throws a clear error explaining that access was revoked.
 - Call `revokeAccountAccess(context, { person })` (or `{ grantId }`) to revoke a grant or withdraw an open request and remove the stored token.

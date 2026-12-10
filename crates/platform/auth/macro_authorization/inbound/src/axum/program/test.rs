@@ -69,3 +69,21 @@ fn a_signed_owner_routine_step_is_not_an_agent_run_even_with_the_header() {
     // Still a program run: only a person may decide reviews and approvals.
     assert!(is_program_run(CredentialAttribution::Routine, &program));
 }
+
+/// An account manager's credential is another account's agent acting as the
+/// person: it may not decide what only the person decides, and it confirms
+/// sends and creates the way an agent does. The program header changes
+/// neither.
+#[test]
+fn an_account_manager_is_a_program_and_an_agent_run() {
+    let mut program = HeaderMap::new();
+    program.insert(CODE_EXECUTION_HEADER, "1".parse().unwrap());
+    let browser = HeaderMap::new();
+    for headers in [&browser, &program] {
+        assert!(is_program_run(
+            CredentialAttribution::AccountManager,
+            headers
+        ));
+        assert!(is_agent_run(CredentialAttribution::AccountManager, headers));
+    }
+}

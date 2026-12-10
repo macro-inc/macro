@@ -4,6 +4,7 @@ use ::axum::{
 };
 use rootcause::Report;
 
+use macro_authorization_core::models::AuthorizedUserApiKey;
 use macro_authorization_core::models::CredentialOrigin;
 use macro_authorization_core::models::MacroAuthorizationError;
 use macro_authorization_core::models::MacroUserAuthentication;
@@ -26,12 +27,14 @@ where
     Svc: MacroAuthorizationService,
 {
     let api_key = user_api_key(&parts.headers)?;
-    let authorization = MacroAuthorizationState::<Svc>::from_ref(state);
-    let authorized = authorization
-        .service
-        .authorize_user_api_key(&api_key)
-        .await
-        .map_err(user_api_key_authorization_rejection)?;
+    let authorized = match ResolvedUserApiKey::cached(parts, &api_key) {
+        Some(authorized) => authorized,
+        None => MacroAuthorizationState::<Svc>::from_ref(state)
+            .service
+            .authorize_user_api_key(&api_key)
+            .await
+            .map_err(user_api_key_authorization_rejection)?,
+    };
 
     let origin = match authorized.account_manager {
         Some(credential) => CredentialOrigin::AccountManager(credential),
@@ -39,6 +42,48 @@ where
     };
 
     authenticated_user(authorized.user_context, origin)
+}
+
+/// A user API key a middleware already resolved for this request
+/// (`request_is_program`), so the route's own authorization reuses it rather
+/// than looking the key up again. Only server code writes request
+/// extensions, and the entry holds the key it resolved, so it never answers
+/// for another key.
+#[derive(Clone)]
+pub(super) struct ResolvedUserApiKey {
+    api_key: String,
+    authorized: AuthorizedUserApiKey,
+}
+
+impl ResolvedUserApiKey {
+    /// Resolve the request's user API key through the authorization service
+    /// and keep the answer for the route. `None` when the request carries no
+    /// key; the lookup's own error otherwise.
+    pub(super) async fn resolve<Svc: MacroAuthorizationService>(
+        parts: &mut Parts,
+        service: &Svc,
+    ) -> Option<Result<AuthorizedUserApiKey, Report<MacroAuthorizationError>>> {
+        let api_key = user_api_key(&parts.headers).ok()?;
+        if let Some(authorized) = Self::cached(parts, &api_key) {
+            return Some(Ok(authorized));
+        }
+        let resolved = service.authorize_user_api_key(&api_key).await;
+        if let Ok(authorized) = &resolved {
+            parts.extensions.insert(Self {
+                api_key,
+                authorized: authorized.clone(),
+            });
+        }
+        Some(resolved)
+    }
+
+    fn cached(parts: &Parts, api_key: &str) -> Option<AuthorizedUserApiKey> {
+        parts
+            .extensions
+            .get::<Self>()
+            .filter(|resolved| resolved.api_key == api_key)
+            .map(|resolved| resolved.authorized.clone())
+    }
 }
 
 fn user_api_key(headers: &HeaderMap) -> Result<String, MacroAuthorizationRejection> {

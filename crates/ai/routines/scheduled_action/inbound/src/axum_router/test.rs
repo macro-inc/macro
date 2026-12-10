@@ -143,6 +143,7 @@ fn manual_execution_documents_quota_app_and_retryable_validation_failures() {
 const OTHER: &str = "macro|other@macro.com";
 const VIEWER: &str = "macro|viewer@macro.com";
 const BOT_TOKEN: &str = "team-bot-token";
+const MANAGER_KEY: &str = "mak_manager";
 const TEAM_ID: macro_uuid::Uuid = macro_uuid::Uuid::from_u128(0x7EA4);
 
 #[derive(Clone)]
@@ -195,6 +196,30 @@ impl MacroAuthorizationService for FakeAuth {
             _ => {}
         }
         Ok(credential)
+    }
+
+    /// `MANAGER_KEY` is an account manager's credential for the owner.
+    async fn authorize_user_api_key(
+        &self,
+        api_key: &str,
+    ) -> Result<
+        macro_authorization_core::models::AuthorizedUserApiKey,
+        Report<MacroAuthorizationError>,
+    > {
+        if api_key != MANAGER_KEY {
+            return Err(Report::new(MacroAuthorizationError::InvalidCredentials));
+        }
+        Ok(macro_authorization_core::models::AuthorizedUserApiKey {
+            user_context: UserContext {
+                user_id: USER.into(),
+                ..Default::default()
+            },
+            account_manager: Some(macro_authorization_core::models::AccountManagerCredential {
+                grant_id: macro_uuid::Uuid::from_u128(0xA11),
+                manager_user_id: MacroUserIdStr::try_from("macro|agent@example.com".to_owned())
+                    .expect("manager id"),
+            }),
+        })
     }
 
     async fn authorize_bot(
@@ -1323,4 +1348,73 @@ async fn a_program_cannot_create_a_routine_that_writes_as_its_owner() {
     // The person gets past it, to the checks a code step needs.
     let (status, body) = request(&app, "POST", "/scheduled-actions", "owner", owner_identity).await;
     assert_ne!(body, json!(refusal), "{status}");
+}
+
+/// An account manager's credential authenticates as the owner but is another
+/// account's agent: it can neither create a routine that writes as the owner
+/// nor turn one of the owner's routines into one.
+#[tokio::test]
+async fn an_account_manager_cannot_make_a_routine_write_as_the_owner() {
+    let app = router_with(service(false), FakeEntityAccessService::owner_only());
+    let owner_identity = json!({
+        "name": "as me",
+        "kind": "Agent",
+        "trigger": {"type": "cron", "schedule": "0 0 9 * * *", "timezone": "UTC"},
+        "task": {
+            "dangerously_operate_as_user": true,
+            "steps": [{"type": "code", "title": "Create a task", "source": "export async function main() {}"}],
+        },
+        "enabled": true,
+    });
+    let refusal = "only you can make a routine write as you: an agent or a routine can't create or change one to";
+    let as_manager = |method: &str, uri: &str, body: &Value| {
+        Request::builder()
+            .method(method)
+            .uri(uri)
+            .header(
+                macro_authorization_inbound::USER_API_KEY_HEADER,
+                MANAGER_KEY,
+            )
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(body.to_string()))
+            .unwrap()
+    };
+    let read = |response: axum::response::Response| async move {
+        let status = response.status();
+        let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        let value = serde_json::from_slice::<Value>(&bytes)
+            .unwrap_or_else(|_| json!(String::from_utf8_lossy(&bytes)));
+        (status, value)
+    };
+
+    let (status, body) = read(
+        app.clone()
+            .oneshot(as_manager("POST", "/scheduled-actions", &owner_identity))
+            .await
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+    assert_eq!(body, json!(refusal));
+
+    // The manager may still keep an ordinary routine, but not rewrite it to
+    // write as the owner.
+    let (status, created) = read(
+        app.clone()
+            .oneshot(as_manager("POST", "/scheduled-actions", &cron_action()))
+            .await
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let url = format!("/scheduled-actions/{}", created["id"].as_str().unwrap());
+    let (status, body) = read(
+        app.clone()
+            .oneshot(as_manager("PUT", &url, &owner_identity))
+            .await
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+    assert_eq!(body, json!(refusal));
 }

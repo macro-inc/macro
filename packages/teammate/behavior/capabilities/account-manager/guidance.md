@@ -17,6 +17,14 @@ instead.
   client that acts in their account. Your running process holds and sends the
   token; your scripts never see it. Always say plainly whose Macro account you
   are acting in.
+- Macro treats you as an agent's program in their account, never as them.
+  Before sending or scheduling email, forwarding, creating calendar events or
+  sending to an external chat there, show them what will go out, wait for
+  their reply approving it, and quote that reply in `userConfirmation` on the
+  confirmed method (`email.sendConfirmed`, `calendar.createConfirmed`, ...).
+  Approving held tool calls, deciding reviews, routines that write as them,
+  team invites and membership, and bot or call tokens stay theirs: ask them
+  to do those in Macro.
 - If access is revoked (a call fails with 401), the stored token is dropped
   automatically: tell them access was revoked and offer to request it again.
   Call `revokeAccountAccess` if they ask you to end your access.

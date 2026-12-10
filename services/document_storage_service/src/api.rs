@@ -7,6 +7,7 @@ use axum::http::Method;
 use axum::middleware::Next;
 use axum::response::IntoResponse as _;
 use github_inbound::github_sync_router::GithubSyncRouterState;
+use macro_authorization_inbound::MacroAuthorizationState;
 use macro_axum_utils::compose_layers;
 use macro_tower_layers::MacroRequestIdAndTracingLayer;
 use search_service_inbound::api::context::SearchHandlerState;
@@ -21,6 +22,8 @@ use utoipa_swagger_ui::SwaggerUi;
 pub(crate) mod context;
 #[cfg(test)]
 mod delegated_search_test;
+#[cfg(test)]
+mod program_layers_test;
 mod project_templates;
 mod saved_views;
 #[cfg(test)]
@@ -221,9 +224,12 @@ pub(crate) const ITEMS_PATH: &str = "/items";
 fn items_router(state: ApiContext) -> Router<ApiContext> {
     hide_sign_in_emails_from_programs(
         soup_inbound::axum_router::soup_router(state.soup_router_state.clone()),
-        &state,
+        &state.authorization_state,
     )
-    .merge(refuse_programs(graphql_soup::router(), &state))
+    .merge(refuse_programs(
+        graphql_soup::router(),
+        &state.authorization_state,
+    ))
 }
 
 /// GraphQL lets a client pick its fields and aliases, so no response
@@ -231,9 +237,9 @@ fn items_router(state: ApiContext) -> Router<ApiContext> {
 /// routes instead, which nothing program-side ever stops doing.
 fn refuse_programs<S: Clone + Send + Sync + 'static>(
     router: Router<S>,
-    state: &ApiContext,
+    authorization: &MacroAuthorizationState<context::AuthorizationService>,
 ) -> Router<S> {
-    let authorization = state.authorization_state.clone();
+    let authorization = authorization.clone();
     router.layer(axum::middleware::from_fn(
         move |request: axum::extract::Request, next: axum::middleware::Next| {
             let authorization = authorization.clone();
@@ -260,9 +266,9 @@ fn refuse_programs<S: Clone + Send + Sync + 'static>(
 /// results only redacted: one that read the code could sign in as the user.
 fn hide_sign_in_emails_from_programs<S: Clone + Send + Sync + 'static>(
     router: Router<S>,
-    state: &ApiContext,
+    authorization: &MacroAuthorizationState<context::AuthorizationService>,
 ) -> Router<S> {
-    let authorization = state.authorization_state.clone();
+    let authorization = authorization.clone();
     router.layer(axum::middleware::from_fn(move |request, next| {
         macro_authorization_inbound::rewrite_program_json(
             authorization.clone(),
@@ -425,7 +431,7 @@ fn api_router(
                 >::from_ref(
                     &state
                 )),
-                &state,
+                &state.authorization_state,
             ),
         )
         .nest(

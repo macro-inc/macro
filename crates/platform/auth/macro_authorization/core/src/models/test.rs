@@ -177,3 +177,33 @@ fn authorization_errors_remain_clone_and_copy() {
 
     assert_eq!(errors, copied_errors);
 }
+
+/// A manager's credential authenticates as the person but is held by another
+/// account's agent, so it never counts as the person, and no signed claim
+/// changes that.
+#[test]
+fn an_account_manager_credential_is_never_the_person() {
+    let mut user = user_authentication();
+    assert_eq!(
+        user.attribution(),
+        crate::models::CredentialAttribution::Person
+    );
+
+    user.origin =
+        crate::models::CredentialOrigin::AccountManager(crate::models::AccountManagerCredential {
+            grant_id: Uuid::from_u128(9),
+            manager_user_id: MacroUserIdStr::try_from("macro|agent@example.com".to_string())
+                .expect("valid Macro user id"),
+        });
+    assert_eq!(
+        user.attribution(),
+        crate::models::CredentialAttribution::AccountManager
+    );
+
+    user.artifact_id = Some(Uuid::from_u128(10));
+    user.routine_id = Some(Uuid::from_u128(11));
+    assert_eq!(
+        user.attribution(),
+        crate::models::CredentialAttribution::AccountManager
+    );
+}

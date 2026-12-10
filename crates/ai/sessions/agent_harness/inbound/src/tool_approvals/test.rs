@@ -125,3 +125,41 @@ fn a_routine_owner_token_cannot_approve_a_held_call_without_the_marker() {
         assert_eq!(response.status(), StatusCode::FORBIDDEN);
     }
 }
+
+/// An account manager's credential authenticates as the person, but another
+/// account's agent holds it: it may deny or cancel a held call, never approve
+/// one.
+#[test]
+fn an_account_manager_cannot_approve_a_held_call() {
+    let manager = macro_authorization_core::models::MacroUserAuthentication {
+        origin: macro_authorization_core::models::CredentialOrigin::AccountManager(
+            macro_authorization_core::models::AccountManagerCredential {
+                grant_id: Uuid::from_u128(0xA11),
+                manager_user_id: macro_user_id::user_id::MacroUserIdStr::try_from_email(
+                    "agent@example.com",
+                )
+                .unwrap(),
+            },
+        ),
+        agent_id: None,
+        agent_via: None,
+        routine_id: None,
+        artifact_id: None,
+        macro_user_id: macro_user_id::user_id::MacroUserIdStr::try_from_email("owner@example.com")
+            .unwrap(),
+        user_context: Default::default(),
+    };
+
+    for answer in [
+        ToolApprovalAnswerDto::Approve,
+        ToolApprovalAnswerDto::ApproveAndRemember,
+    ] {
+        let response = refuse_program_approval(answer, manager.attribution(), &HeaderMap::new())
+            .unwrap_err()
+            .into_response();
+        assert_eq!(response.status(), StatusCode::FORBIDDEN);
+    }
+    for answer in [ToolApprovalAnswerDto::Deny, ToolApprovalAnswerDto::Cancel] {
+        assert!(refuse_program_approval(answer, manager.attribution(), &HeaderMap::new()).is_ok());
+    }
+}

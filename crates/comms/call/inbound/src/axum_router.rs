@@ -520,12 +520,15 @@ pub(super) fn refuse_code_execution_token(headers: &HeaderMap) -> Result<(), Cal
     Ok(())
 }
 
+/// Whether the credential is an API credential a program holds rather than
+/// a person's own session: an API key or token, or an account manager's.
 fn credential_is_program(origin: &CredentialOrigin) -> bool {
     matches!(
         origin,
         CredentialOrigin::UserApiKey
             | CredentialOrigin::MacroApiJwt
             | CredentialOrigin::ScopedMacroApiJwt
+            | CredentialOrigin::AccountManager(_)
     )
 }
 

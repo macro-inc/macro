@@ -37,7 +37,7 @@ use {
     macro_authorization_core::models::MacroUserAuthentication,
     macro_authorization_core::models::ValidatedIdentity,
     macro_authorization_core::ports::BotAuthorizer, macro_authorization_core::ports::JwtValidator,
-    macro_authorization_core::ports::NoUserApiKeyAuthorizer,
+    macro_authorization_core::ports::UserApiKeyAuthorizer,
     macro_authorization_core::service::MacroAuthorizationServiceImpl,
     macro_authorization_inbound::BOT_FOR_FUSIONAUTH_USER_ID_HEADER,
     macro_authorization_inbound::BOT_FOR_MACRO_USER_ID_HEADER,
@@ -773,6 +773,36 @@ impl JwtValidator for FakeJwtValidator {
 
 type TestAuthorizationService = MacroAuthorizationServiceImpl<FakeJwtValidator>;
 
+const MANAGER_KEY: &str = "mak_manager";
+
+/// Knows one user API key, `MANAGER_KEY`: an account manager's credential
+/// for the channel admin.
+#[derive(Clone)]
+struct TestUserApiKeyAuthorizer;
+
+impl UserApiKeyAuthorizer for TestUserApiKeyAuthorizer {
+    async fn authorize_user_api_key(
+        &self,
+        api_key: &str,
+    ) -> Result<
+        macro_authorization_core::models::AuthorizedUserApiKey,
+        Report<MacroAuthorizationError>,
+    > {
+        if api_key != MANAGER_KEY {
+            return Err(Report::new(MacroAuthorizationError::InvalidCredentials));
+        }
+        let mut authorized = macro_authorization_core::models::AuthorizedUserApiKey {
+            user_context: Default::default(),
+            account_manager: Some(macro_authorization_core::models::AccountManagerCredential {
+                grant_id: Uuid::from_u128(0xA11),
+                manager_user_id: MacroUserIdStr::parse_from_str("macro|agent@example.com").unwrap(),
+            }),
+        };
+        authorized.user_context.user_id = DEFAULT_BEARER_TOKEN.to_string();
+        Ok(authorized)
+    }
+}
+
 fn authorization_state(
     bot_authorizer: TestBotAuthorizer,
 ) -> MacroAuthorizationState<TestAuthorizationService> {
@@ -783,7 +813,7 @@ fn authorization_state(
             default_user_id: None,
         },
         bot_authorizer,
-        NoUserApiKeyAuthorizer,
+        TestUserApiKeyAuthorizer,
     );
     MacroAuthorizationState::new(Arc::new(service))
 }
@@ -967,6 +997,42 @@ async fn an_agents_program_cannot_create_a_scoped_bot_with_its_token() {
         TestChannelPoster::new(),
         EntityParticipantRole::Admin,
     )
+    .oneshot(request)
+    .await
+    .unwrap();
+
+    assert_eq!(response.status(), StatusCode::FORBIDDEN);
+    assert_eq!(service.create_calls.load(Ordering::SeqCst), 0);
+}
+
+/// An account manager's credential authenticates as the channel admin, but
+/// another account's agent holds it: the minted token's secret would reach
+/// it, so the mint is refused, as `/bots/{id}/tokens` refuses it.
+#[tokio::test]
+async fn an_account_manager_cannot_create_a_scoped_bot() {
+    let bot_id = BotId::new_from_uuid(Uuid::new_v4());
+    let service = TestBotService::for_create(scoped_bot_response(bot_id));
+    let channel_id = Uuid::new_v4();
+    let request = Request::builder()
+        .method("POST")
+        .uri(format!("/channels/{channel_id}/bots/scoped"))
+        .header("content-type", "application/json")
+        .header(
+            macro_authorization_inbound::USER_API_KEY_HEADER,
+            MANAGER_KEY,
+        )
+        .body(scoped_bot_request_body())
+        .unwrap();
+
+    // No default bearer: the manager's key is the request's only credential.
+    let response = channel_scoped_bot_router(ChannelBotWebhookRouterState::new(
+        service.clone(),
+        Arc::new(TestChannelPoster::new()),
+        TestAccessService::new(EntityParticipantRole::Admin),
+        authorization_state(TestBotAuthorizer::rejecting(
+            MacroAuthorizationError::InvalidCredentials,
+        )),
+    ))
     .oneshot(request)
     .await
     .unwrap();

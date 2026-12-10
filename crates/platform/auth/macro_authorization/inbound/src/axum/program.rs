@@ -13,7 +13,8 @@ mod test;
 pub const CODE_EXECUTION_HEADER: &str = "x-macro-code-execution";
 
 /// Whether a request comes from an agent's program rather than a person in
-/// the app: a credential signed for an agent or an artifact's page, or a
+/// the app: a credential signed for an agent or an artifact's page, an
+/// account manager's credential (another account's agent acting here), or a
 /// code-mode request whose credential signs no program at all. A routine step
 /// running as its owner
 /// (`dangerously_operate_as_user`, signed `routine_id` with no agent) is not
@@ -23,18 +24,27 @@ pub const CODE_EXECUTION_HEADER: &str = "x-macro-code-execution";
 /// serving owner routines.
 pub fn is_agent_run(attribution: CredentialAttribution, headers: &HeaderMap) -> bool {
     match attribution {
-        CredentialAttribution::Agent | CredentialAttribution::Artifact => true,
+        CredentialAttribution::Agent
+        | CredentialAttribution::Artifact
+        | CredentialAttribution::AccountManager => true,
         CredentialAttribution::Routine => false,
         CredentialAttribution::Person => headers.contains_key(CODE_EXECUTION_HEADER),
     }
 }
 
-/// Whether any program sent the request: everything [`is_agent_run`] counts,
-/// and a credential signed for a routine's run. Routes where only a person may
+/// Whether any program sent the request: everything [`is_agent_run`] counts
+/// (an account manager's credential included), and a credential signed for a
+/// routine's run. Routes where only a person may
 /// decide, answer or approve (review decisions, elicitation and permission
 /// answers, held tool-call approvals) refuse it.
 pub fn is_program_run(attribution: CredentialAttribution, headers: &HeaderMap) -> bool {
-    attribution != CredentialAttribution::Person || headers.contains_key(CODE_EXECUTION_HEADER)
+    match attribution {
+        CredentialAttribution::Person => headers.contains_key(CODE_EXECUTION_HEADER),
+        CredentialAttribution::Agent
+        | CredentialAttribution::Routine
+        | CredentialAttribution::Artifact
+        | CredentialAttribution::AccountManager => true,
+    }
 }
 
 /// The refusal a sign-in route gives a program: one that reads the code from

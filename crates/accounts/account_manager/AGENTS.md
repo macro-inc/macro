@@ -19,6 +19,10 @@ Not here: authenticating with a manager credential → `macro_authorization`
   (`macro_authorization::is_program_run`, 403): approval hands another
   account a lasting credential. An agent asks and claims with its own API key,
   which signs no agent; declining, revoking and reads stay open to programs.
+- A manager's credential counts as an agent's program, never the person
+  (`CredentialAttribution::AccountManager`): every person-only guard refuses
+  it, sends and creates need a quoted `userConfirmation`, and responses hide
+  Macro sign-in emails from it.
 - The manager is always an agent and the managed account always a person:
   no chains, and no message can talk an agent into giving up its own account.
   Whichever side didn't ask responds; a manager may accept with its API key.

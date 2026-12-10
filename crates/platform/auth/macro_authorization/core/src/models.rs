@@ -38,10 +38,14 @@ impl MacroUserAuthentication {
         self.origin == CredentialOrigin::Session && self.agent_id.is_none()
     }
 
-    /// Who the signed claims say this credential acts for: the person, or a
-    /// program running with their access.
+    /// Who this credential acts for: the person, or a program running with
+    /// their access. An account manager's credential is never the person,
+    /// whatever it signs: another account's agent holds it.
     #[must_use]
     pub fn attribution(&self) -> CredentialAttribution {
+        if matches!(self.origin, CredentialOrigin::AccountManager(_)) {
+            return CredentialAttribution::AccountManager;
+        }
         if self.artifact_id.is_some() {
             return CredentialAttribution::Artifact;
         }
@@ -53,10 +57,10 @@ impl MacroUserAuthentication {
     }
 }
 
-/// Whose program, if any, a user credential was signed for. Routes where only
-/// a person may decide refuse every variant but `Person` (`is_program_run`);
-/// routes that ask a program to confirm refuse `Agent` and `Artifact`
-/// (`is_agent_run`), never a signed `Routine`.
+/// Whose program, if any, a user credential acts for. Routes where only a
+/// person may decide refuse every variant but `Person` (`is_program_run`);
+/// routes that ask a program to confirm refuse `Agent`, `Artifact` and
+/// `AccountManager` (`is_agent_run`), never a signed `Routine`.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum CredentialAttribution {
     /// No signed program attribution.
@@ -69,6 +73,9 @@ pub enum CredentialAttribution {
     /// Signed for an artifact's page (`artifact_id`): code its editor wrote,
     /// running as the person viewing it.
     Artifact,
+    /// An account manager's credential (`CredentialOrigin::AccountManager`):
+    /// another account's agent acting in this one.
+    AccountManager,
 }
 
 /// The kind of credential that authenticated a user, set where the credential

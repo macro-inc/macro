@@ -882,6 +882,29 @@ impl MacroAuthorizationService for FakeAuthorizationService {
         })
     }
 
+    /// `MANAGER_KEY` is an account manager's credential for `USER_ID`.
+    async fn authorize_user_api_key(
+        &self,
+        api_key: &str,
+    ) -> Result<
+        macro_authorization_core::models::AuthorizedUserApiKey,
+        Report<MacroAuthorizationError>,
+    > {
+        if api_key != MANAGER_KEY {
+            return Err(Report::new(MacroAuthorizationError::InvalidCredentials));
+        }
+        Ok(macro_authorization_core::models::AuthorizedUserApiKey {
+            user_context: user_context(USER_ID),
+            account_manager: Some(macro_authorization_core::models::AccountManagerCredential {
+                grant_id: uuid::Uuid::from_u128(0xA11),
+                manager_user_id: macro_user_id::user_id::MacroUserIdStr::try_from(
+                    "macro|agent@example.com".to_owned(),
+                )
+                .expect("manager id"),
+            }),
+        })
+    }
+
     async fn authorize_internal(
         &self,
         provided_key: &str,
@@ -893,6 +916,8 @@ impl MacroAuthorizationService for FakeAuthorizationService {
         Ok(claims.user_id.as_deref().map(user_context))
     }
 }
+
+const MANAGER_KEY: &str = "mak_manager";
 
 fn user_context(user_id: &str) -> UserContext {
     UserContext {
@@ -1205,6 +1230,53 @@ async fn a_program_cannot_invite_or_change_who_is_on_the_team() {
                 "{program} {method} {uri}"
             );
         }
+    }
+}
+
+/// An account manager's credential authenticates as the person, but another
+/// account's agent holds it: it can't decide who reaches the person's team.
+#[tokio::test]
+async fn an_account_manager_cannot_invite_or_change_who_is_on_the_team() {
+    let routes: [(&str, &str, &str); 8] = [
+        ("GET", "/join/00000000-0000-0000-0000-000000000001", ""),
+        (
+            "POST",
+            "/invite-link/join",
+            r#"{"token": "join-link-token"}"#,
+        ),
+        (
+            "POST",
+            "/invite",
+            r#"{"invites": [{"email": "new@example.com"}]}"#,
+        ),
+        ("POST", "/invite-link", ""),
+        ("PATCH", "/", r#"{"name": "Renamed"}"#),
+        (
+            "PATCH",
+            "/members/macro%7Cother%40example.com/plan",
+            r#"{"plan": "max"}"#,
+        ),
+        ("POST", "/auto-join-domain/toggle", ""),
+        ("POST", "/non-admin-invites/toggle", ""),
+    ];
+    for (method, uri, body) in routes {
+        let request = Request::builder()
+            .method(method)
+            .uri(uri)
+            .header(
+                macro_authorization_inbound::USER_API_KEY_HEADER,
+                MANAGER_KEY,
+            )
+            .header(header::CONTENT_TYPE, "application/json");
+        let response = router(
+            FakeTeamService::default(),
+            FakeEntityAccessService::with_membership(USER_ID, TeamRole::Owner),
+        )
+        .oneshot(request.body(Body::from(body)).unwrap())
+        .await
+        .expect("router should respond");
+
+        assert_eq!(response.status(), StatusCode::FORBIDDEN, "{method} {uri}");
     }
 }
 

@@ -27,10 +27,16 @@ const PUBLIC: &str = include_str!(
 
 /// A message route answering with one of Macro's sign-in emails.
 fn router() -> Router {
-    let db = sqlx::postgres::PgPoolOptions::new()
-        .acquire_timeout(std::time::Duration::from_millis(200))
-        .connect_lazy("postgres://nobody@127.0.0.1:1/none")
-        .unwrap();
+    router_with(
+        sqlx::postgres::PgPoolOptions::new()
+            .acquire_timeout(std::time::Duration::from_millis(200))
+            .connect_lazy("postgres://nobody@127.0.0.1:1/none")
+            .unwrap(),
+    )
+}
+
+/// [`router`], resolving user API keys in `db`.
+fn router_with(db: sqlx::PgPool) -> Router {
     let authorization = MacroAuthorizationState::new(Arc::new(AuthorizationService::new(
         MacroAuthJwtValidator::new(JwtValidationArgs::testing_macro_token("fixture", PUBLIC)),
         InternalAuthConfig {
@@ -114,5 +120,64 @@ async fn a_program_never_reads_a_sign_in_code() {
 #[tokio::test]
 async fn a_person_reads_their_sign_in_email() {
     let body = read(&token(None, None), false).await;
+    assert!(body.contains("482913"), "{body}");
+}
+
+const MANAGER_KEY: &str = "mak_sign_in_email_manager";
+const OWN_KEY: &str = "mak_sign_in_email_own";
+
+/// The owner, an agent account holding an active manager grant for them
+/// under `MANAGER_KEY`, and the owner's own API key `OWN_KEY`.
+async fn insert_manager_grant(db: &sqlx::PgPool) {
+    sqlx::raw_sql(&format!(
+        r#"
+        INSERT INTO macro_user (id, username, email, stripe_customer_id) VALUES
+            ('00000000-0000-0000-0000-0000000000a1', 'owner@example.com', 'owner@example.com', 'stripe_owner'),
+            ('00000000-0000-0000-0000-0000000000a2', 'agent@example.com', 'agent@example.com', 'stripe_agent');
+        INSERT INTO "User" (id, email, macro_user_id) VALUES
+            ('macro|owner@example.com', 'owner@example.com', '00000000-0000-0000-0000-0000000000a1'),
+            ('macro|agent@example.com', 'agent@example.com', '00000000-0000-0000-0000-0000000000a2');
+        INSERT INTO "UserApiKey" (id, name, user_id, hash) VALUES
+            (gen_random_uuid(), 'own key', 'macro|owner@example.com', sha256('{OWN_KEY}'::bytea));
+        INSERT INTO account_manager_grants
+            (id, managed_user_id, manager_user_id, requested_by, status, key_hash)
+        VALUES
+            (gen_random_uuid(), 'macro|owner@example.com', 'macro|agent@example.com',
+             'manager', 'active', sha256('{MANAGER_KEY}'::bytea));
+        "#
+    ))
+    .execute(db)
+    .await
+    .unwrap();
+}
+
+async fn read_with_api_key(db: sqlx::PgPool, key: &str) -> String {
+    let response = router_with(db)
+        .oneshot(
+            Request::get("/email/messages/m1")
+                .header(macro_authorization_inbound::USER_API_KEY_HEADER, key)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    String::from_utf8_lossy(&body).into_owned()
+}
+
+/// An account manager's key authenticates as the owner, but another
+/// account's agent holds it: it reads the sign-in email redacted, while the
+/// owner's own API key reads it whole.
+#[sqlx::test(migrator = "macro_db_migrator::MACRO_DB_MIGRATIONS")]
+async fn an_account_manager_never_reads_a_sign_in_code(db: sqlx::PgPool) {
+    insert_manager_grant(&db).await;
+
+    let body = read_with_api_key(db.clone(), MANAGER_KEY).await;
+    assert!(!body.contains("482913"), "{body}");
+    assert!(body.contains("\"db_id\":\"m1\""), "{body}");
+
+    let body = read_with_api_key(db, OWN_KEY).await;
     assert!(body.contains("482913"), "{body}");
 }
