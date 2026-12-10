@@ -627,7 +627,10 @@ Deletion opens a confirmation dialog explaining that cells using the option will
 be cleared, but records will not be deleted; **Delete group** uses danger styling.
 **Hide empty lanes** remains only in the board's **Board menu**, with a right-side
 checkmark when enabled. The card's **Move …** menu offers the same moves without
-dragging. Click a card’s title or field to edit it in place using the same editors
+dragging. Focus follows the card: after a Move-menu move, a refused move, or the
+sort prompt that move opened, it lands on the card's Move button in its lane. A
+desktop board scrolls to it; a phone stays on the lane it shows. A focused card
+scrolled out of view in its own lane does not pull the board back. Click a card’s title or field to edit it in place using the same editors
 as the table. Card-field inline editors fill the value area below their label and
 keep its width, height, and typography; longer drafts scroll inside rather than
 pushing neighboring fields.

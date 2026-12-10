@@ -1,3 +1,4 @@
+import { isMobile } from '@core/mobile/isMobile';
 import { swallowRestOfTap } from '@core/mobile/swallowRestOfTap';
 import { fireAndForget } from '@core/util/fireAndForget';
 import OpenIcon from '@icon/system/regular/arrows-out-simple.svg';
@@ -24,7 +25,10 @@ import {
 } from 'solid-js';
 import { KanbanHandle } from '../../../components/kanban/kanban';
 import { KanbanBoard } from '../../../components/kanban/kanban-board';
-import type { KanbanBoardColumn } from '../../../components/kanban/kanban-board-types';
+import type {
+  KanbanBoardColumn,
+  KanbanBoardControls,
+} from '../../../components/kanban/kanban-board-types';
 import type {
   Board,
   LaneKey,
@@ -109,7 +113,16 @@ type DatabaseBoardProps = {
 export type DatabaseBoardControls = {
   /** Starts an inline card in the first lane that takes records, unless unmounted. */
   addCard: () => boolean;
+  /** Focuses a card's Move button, bringing the card into view first, when nothing else has focus. */
+  focusCard: (rowId: string) => void;
 };
+
+/** How long a card being scrolled to may take to mount and still take focus. */
+const FOCUS_MOVE_WAIT_MS = 1000;
+
+/** Whether focus has nowhere to be, as when its element left the page. */
+const focusLost = () =>
+  !document.activeElement || document.activeElement === document.body;
 
 /** A card being typed into a lane, or saving there, before its record exists. */
 type CardDraft = {
@@ -123,10 +136,11 @@ type CardDraft = {
 type DraftSubmission = 'next' | 'open' | 'stay';
 
 export function DatabaseBoard(props: DatabaseBoardProps) {
-  let boardControls:
-    | { revealColumn: (id: string) => void; revealFooter: (id: string) => void }
-    | undefined;
+  let boardControls: KanbanBoardControls | undefined;
   let focusDraft: string | undefined;
+  /** The card whose Move button takes focus once it is on the page, until when. */
+  let focusMove: { rowId: string; until: number } | undefined;
+  const moveButtons = new Map<string, HTMLElement>();
   const lanes = createMemo((): BoardGroup[] => {
     const rows = new Map(props.rows.map((row) => [row.rowId, row]));
     return props.board.lanes
@@ -245,7 +259,35 @@ export function DatabaseBoard(props: DatabaseBoardProps) {
   onCleanup(() => {
     disposed = true;
   });
+  function focusMoveButton(button: HTMLElement) {
+    button.focus({ preventScroll: true });
+    // A phone stays on the lane it shows.
+    if (!isMobile())
+      button.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+  }
+  const laneHolding = (rowId: string) =>
+    lanes().find((lane) => lane.rows.some((row) => row.rowId === rowId));
+  function focusCard(rowId: string) {
+    if (disposed || !focusLost()) return;
+    const button = moveButtons.get(rowId);
+    if (button?.isConnected) {
+      focusMove = undefined;
+      focusMoveButton(button);
+      return;
+    }
+    const lane = laneHolding(rowId);
+    if (!lane || isMobile()) return;
+    focusMove = { rowId, until: performance.now() + FOCUS_MOVE_WAIT_MS };
+    boardControls?.revealCard(lane.key, rowId);
+  }
+  /** Follows a card whose focused Move button unmounted, if it left `lane` for another. */
+  function followCard(rowId: string, lane: string) {
+    if (disposed) return;
+    const now = laneHolding(rowId);
+    if (now && now.key !== lane) focusCard(rowId);
+  }
   props.controlsRef?.({
+    focusCard,
     addCard: () => {
       const lane =
         disposed ||
@@ -393,6 +435,31 @@ export function DatabaseBoard(props: DatabaseBoardProps) {
                         cardNames.delete(rowId);
                     });
                   }}
+                  moveButtonRef={(rowId, element) => {
+                    const lane = group().key;
+                    moveButtons.set(rowId, element);
+                    if (focusMove?.rowId === rowId)
+                      queueMicrotask(() => {
+                        const pending = focusMove;
+                        if (pending?.rowId !== rowId || !element.isConnected)
+                          return;
+                        focusMove = undefined;
+                        if (performance.now() <= pending.until && focusLost())
+                          focusMoveButton(element);
+                      });
+                    onCleanup(() => {
+                      if (moveButtons.get(rowId) === element)
+                        moveButtons.delete(rowId);
+                      // A moved card leaves its lane for another: focus on its
+                      // Move button, or in the menu open from it, follows it.
+                      // A card scrolled out of view stays in its lane.
+                      if (
+                        element === document.activeElement ||
+                        element.getAttribute('aria-expanded') === 'true'
+                      )
+                        queueMicrotask(() => followCard(rowId, lane));
+                    });
+                  }}
                   onReorder={(direction) => {
                     const index = lanes().findIndex(
                       (item) => item.key === group().key
@@ -431,6 +498,7 @@ function BoardLane(
     onReorder: (direction: 'left' | 'right') => void;
     onMoveCard: (rowId: string, lane: BoardGroup) => void;
     cardNameRef: (rowId: string, element: HTMLElement) => void;
+    moveButtonRef: (rowId: string, element: HTMLElement) => void;
   }
 ) {
   const hasOpenDraft = () =>
@@ -576,6 +644,7 @@ function BoardLane(
                 onOpen={props.onOpen}
                 onMove={props.onMoveCard}
                 nameRef={(element) => props.cardNameRef(row().rowId, element)}
+                moveRef={(element) => props.moveButtonRef(row().rowId, element)}
               />
             )}
           </Show>
@@ -705,6 +774,7 @@ function BoardCard(props: {
   onMove: (rowId: string, lane: BoardGroup) => void;
   /** The element holding the record's name as the card shows it. */
   nameRef: (element: HTMLElement) => void;
+  moveRef: (element: HTMLElement) => void;
 }) {
   const title = () => cellTitle(props.row, props.titleColumn);
   // The card's controls are named by the record's name as the card shows it,
@@ -810,6 +880,7 @@ function BoardCard(props: {
               <Show when={props.canEdit}>
                 <Dropdown>
                   <Dropdown.Trigger
+                    ref={props.moveRef}
                     variant="ghost"
                     size="icon-xs"
                     id={`${ids}-move`}

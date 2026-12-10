@@ -101,13 +101,14 @@ function Root(props: {
   const [reveal, setReveal] = createSignal<Reveal>();
   let disposed = false;
   props.controlsRef?.({
-    revealColumn: (id) => requestReveal(id, 'column'),
-    revealFooter: (id) => requestReveal(id, 'footer'),
+    revealColumn: (id) => requestReveal({ kind: 'column', toLane: id }),
+    revealFooter: (id) => requestReveal({ kind: 'footer', toLane: id }),
+    revealCard: (lane, id) => requestReveal({ kind: 'card', id, toLane: lane }),
   });
-  function requestReveal(toLane: string, kind: 'column' | 'footer') {
+  function requestReveal(request: Reveal) {
     if (disposed) return;
     revealGeneration += 1;
-    setReveal({ kind, toLane, scope: props.animationScope });
+    setReveal({ ...request, scope: props.animationScope });
   }
   const motion = createLayoutAnimation({
     viewport: () => viewport,

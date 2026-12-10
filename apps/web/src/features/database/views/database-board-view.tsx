@@ -196,6 +196,9 @@ function GroupedBoard(
   const [moves, setMoves] = createSignal<
     { move: CardMove; tableVersion?: number }[]
   >([]);
+  let boardControls: DatabaseBoardControls | undefined;
+  /** The last held drop's card, and whether a card's Move menu made it rather than a drag. */
+  let held: { row: string; fromMenu: boolean } | undefined;
   /** A drop on a sorted board, held until the sort goes: where in its lane it landed. */
   const [sortedDrop, setSortedDrop] = createSignal<{
     row: string;
@@ -273,6 +276,10 @@ function GroupedBoard(
     const index = next === undefined ? others.length : others.indexOf(next);
     if (index < 0) return Promise.resolve(false);
     sortedDrop()?.settle(false);
+    held = {
+      row,
+      fromMenu: !!document.activeElement?.closest('[role="menu"]'),
+    };
     return new Promise((settle) => setSortedDrop({ row, lane, index, settle }));
   }
   onCleanup(() => sortedDrop()?.settle(false));
@@ -391,7 +398,10 @@ function GroupedBoard(
                   : undefined
               }
               onAddGroup={addGroup()}
-              controlsRef={props.controlsRef}
+              controlsRef={(controls) => {
+                boardControls = controls;
+                props.controlsRef?.(controls);
+              }}
             />
           )}
         </Match>
@@ -411,6 +421,15 @@ function GroupedBoard(
           if (open) return;
           sortedDrop()?.settle(false);
           setSortedDrop(undefined);
+        }}
+        onCloseAutoFocus={(event) => {
+          // A prompt opened from a card's Move menu hands focus back to the
+          // menu's item, which closed before it: the card takes it instead.
+          // After a drag, the prompt's own return stays.
+          const drop = held;
+          if (!drop?.fromMenu || !boardControls) return;
+          event.preventDefault();
+          queueMicrotask(() => boardControls?.focusCard(drop.row));
         }}
         title="Remove sort to arrange cards manually?"
         confirmLabel="Remove sort"
