@@ -194,6 +194,16 @@ chip on Overview; the row leaves Archived and returns to ordinary lists and Cmd-
 an archived company require that company to be restored first. There is no permanent
 explanatory banner or recovery UI inside Cmd-K.
 
+Admins and owners archive or restore several companies, or several people, from the
+list selection: the selection toolbar shows **Archive** for its visible records and
+**Restore** for its archived ones (both for a mixed selection, none when it mixes
+companies and people), and a selected row's menu offers the same. On a phone, a
+row's long-press sheet has **Select**; taps then add or remove rows. One
+confirmation names the record or gives the count, the writes go a few at a time
+over the per-record endpoints, and a failure keeps the confirmation open on the
+records still to save. A person archived with their company is skipped on Restore
+and a notice says how many.
+
 Manual company and person creation records the authenticated creator. Across
 both team-level and company-scoped person creation, an email at another
 member's private company domain is refused without revealing the company's

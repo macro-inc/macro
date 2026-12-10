@@ -33,7 +33,11 @@ import {
 import { createContactDiscovery } from './primitives/contact-discovery';
 import { useSetCompanyHiddenMutation as createHiddenMutation } from './queries/companies';
 import { useCrmContactsQuery } from './queries/contact-suggestions';
-import { useCrmContactByEmailQuery as createContactByEmailQuery } from './queries/contacts';
+import {
+  contactArchivedWithCompany,
+  useCrmContactByEmailQuery as createContactByEmailQuery,
+  useSetContactHiddenMutation as createContactHiddenMutation,
+} from './queries/contacts';
 import { toCrmContactEntity } from './queries/graphql';
 import {
   companyMentionQueryOptions,
@@ -47,6 +51,16 @@ export function useSetCompanyHiddenMutation() {
     storage: storageServiceClient,
     client: useQueryClient(),
   });
+}
+export function useSetContactHiddenMutation() {
+  return createContactHiddenMutation({
+    storage: storageServiceClient,
+    client: useQueryClient(),
+  });
+}
+export function useContactArchivedWithCompany() {
+  const deps = { storage: storageServiceClient, client: useQueryClient() };
+  return (contactId: string) => contactArchivedWithCompany(deps, contactId);
 }
 export function useCrmContactByEmailQuery(
   teamId: Accessor<string>,

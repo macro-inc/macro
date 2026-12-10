@@ -43,6 +43,22 @@ export default {
   archiveContactTitle: 'Archive person?',
   restoreCompanyTitle: 'Restore company?',
   restoreContactTitle: 'Restore person?',
+  archiveCompaniesTitle: {
+    one: 'Archive {{count}} company?',
+    other: 'Archive {{count}} companies?',
+  },
+  archivePeopleTitle: {
+    one: 'Archive {{count}} person?',
+    other: 'Archive {{count}} people?',
+  },
+  restoreCompaniesTitle: {
+    one: 'Restore {{count}} company?',
+    other: 'Restore {{count}} companies?',
+  },
+  restorePeopleTitle: {
+    one: 'Restore {{count}} person?',
+    other: 'Restore {{count}} people?',
+  },
   restoreCompanyFirst: 'Restore the company first',
   openCompany: 'Open company',
   archiveCompanyBody:
@@ -52,9 +68,26 @@ export default {
   restoreCompanyBody:
     'Restore {{name}} to your team’s visible CRM lists. All of its people will also be restored, including people archived individually. Email syncing resumes unless a company domain is blocked for the team.',
   restoreContactBody: 'Restore {{name}} to your team’s visible CRM lists.',
+  archiveCompaniesBody:
+    'Archive them for your team. The records and their history are kept, and you can restore them later. All of their people will also be archived, and team email syncing will be turned off.',
+  archivePeopleBody:
+    'Archive them for your team. The records and their history are kept, and you can restore them later.',
+  restoreCompaniesBody:
+    'Restore them to your team’s visible CRM lists. All of their people will also be restored, including people archived individually. Email syncing resumes unless a company domain is blocked for the team.',
+  restorePeopleBody:
+    'Restore them to your team’s visible CRM lists. People archived with their company stay archived until it is restored.',
+  restoreWithCompanyCount: {
+    one: '{{count}} person is archived with their company. Restore the company first.',
+    other:
+      '{{count}} people are archived with their companies. Restore the companies first.',
+  },
   restoreWithCompany:
     'This person is archived with their company. Open the company to review and confirm restoring it and all its people. Email syncing resumes unless a company domain is blocked for the team.',
   visibilitySaveFailed: 'Could not save the change. Try again or cancel.',
+  visibilityRecordsFailed: {
+    one: 'Could not save {{count}} record. Try again or cancel.',
+    other: 'Could not save {{count}} records. Try again or cancel.',
+  },
   restoreFailed: 'Could not restore. Try again.',
   updateCompanyFailed: 'Could not update company',
   updateContactFailed: 'Could not update person',

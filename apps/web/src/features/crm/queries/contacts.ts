@@ -23,7 +23,7 @@ import {
   createKeyedSerializer,
   type KeyedSerializer,
 } from '../../database/core/keyed-serializer';
-import { contactEmails } from '../core/contact';
+import { contactCompanySummary, contactEmails } from '../core/contact';
 import type { CrmRecordDependencies } from './dependencies';
 import { crmKeys } from './keys';
 import { inputCanIncludeCrmContacts } from './list-refresh';
@@ -120,6 +120,21 @@ function contactQueryOptions(deps: CrmRecordDependencies, contactId: string) {
     staleTime: CONTACT_STALE_TIME,
     enabled: !!contactId,
   });
+}
+
+/**
+ * Whether the person is archived with their company, from a fresh read of
+ * the person: restoring them alone would leave them archived.
+ */
+export async function contactArchivedWithCompany(
+  deps: CrmRecordDependencies,
+  contactId: string
+): Promise<boolean> {
+  const contact = await deps.client.fetchQuery({
+    ...contactQueryOptions(deps, contactId),
+    staleTime: 0,
+  });
+  return !!contactCompanySummary(contact)?.hidden;
 }
 
 /**

@@ -44,7 +44,9 @@ export type EntityActionListState = {
   focus: Pick<SoupState['focus'], 'id' | 'index' | 'set'>;
   navigate: Pick<SoupState['navigate'], 'peekOffset'>;
   items: Pick<SoupState['items'], 'count' | 'get' | 'at'>;
-  selection: Pick<SoupState['selection'], 'clear'>;
+  /** `select` is there in a list a phone can start a selection in. */
+  selection: Pick<SoupState['selection'], 'clear'> &
+    Partial<Pick<SoupState['selection'], 'select'>>;
   collapseEntity: Pick<
     SoupState['collapseEntity'],
     'callback' | 'shouldCollapse'

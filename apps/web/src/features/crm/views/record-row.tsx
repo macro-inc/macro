@@ -26,6 +26,7 @@ import {
   useContext,
 } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
+import { useMaybeSoup } from '../../next-soup/soup-context';
 import { useCrmContext } from '../context/crm-context';
 
 function MaybeEntityRow(props: {
@@ -87,6 +88,7 @@ export function CrmListRow(
   });
 
   const isWide = useListLayout()?.isWide ?? (() => true);
+  const soup = useMaybeSoup();
 
   return (
     <Entity.Root
@@ -95,7 +97,9 @@ export function CrmListRow(
       onKeyDown={props.onKeyDown}
       entity={props.entity}
       onClick={(e) => {
-        if (e.metaKey && props.onChecked) {
+        // On touch, a tap adds or removes the row once a selection has begun.
+        const selecting = isTouchDevice() && (soup?.selection.count() ?? 0) > 0;
+        if ((e.metaKey || e.ctrlKey || selecting) && props.onChecked) {
           props.onChecked(!props.checked, e.shiftKey);
           return;
         }

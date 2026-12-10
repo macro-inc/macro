@@ -1,4 +1,5 @@
 import { CommandState } from '@app/features/command/state';
+import { CrmVisibilitySelectionButtons } from '@app/features/crm/crm-action-items';
 import { CrmMergeSelectionButton } from '@app/features/crm/crm-merge';
 import { EntitySelectionToolbarModal } from '@app/features/entity/EntitySelectionToolbarModal';
 import { useAnalytics } from '@app/lib/analytics/analytics-context';
@@ -38,6 +39,7 @@ export const SoupEntitySelectionToolbar = (
         CommandState.openForEntityAction(selected);
       }}
     >
+      <CrmVisibilitySelectionButtons selected={props.selected} />
       <CrmMergeSelectionButton
         selected={props.selected}
         onMerged={props.onClear}

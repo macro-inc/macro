@@ -594,6 +594,7 @@ export default {
   mergeWith: 'Merge with…',
   mergeCompanies: 'Merge companies',
   mergeButton: 'Merge',
+  select: 'Select',
   mergePickTitle: 'Merge with another company',
   mergePickDescription: 'Choose the companies that are the same as {{name}}.',
   mergeSearchLabel: 'Search companies',
