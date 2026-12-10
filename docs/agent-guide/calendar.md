@@ -2511,7 +2511,10 @@ Outlook cannot remove Teams from an existing event. In the editor of a writable
 Outlook event you organize, the conferencing choice offers only the event's
 meeting and `No meeting link`. Turning Teams off disables Save (Enter and the
 recurring Save menu too) and shows a notice with `Undo`, which turns Teams back
-on. `Replace without meeting`, after the notice at the end of the fields,
+on. An older event that carries both a Macro call and Teams opens on the Macro
+call and offers the calendar's choices: a save that keeps the call leaves Teams in place,
+choosing Teams drops the Macro call, and turning the call off shows the same
+notice. `Replace without meeting`, after the notice at the end of the fields,
 previews a replacement that carries the editor's unsaved changes (title, time, description, location, guests,
 reminders, repeat rule) without Teams; nothing is saved to the old event. For
 recurring events, it asks for Apply to this event or Apply to all events before its preview.

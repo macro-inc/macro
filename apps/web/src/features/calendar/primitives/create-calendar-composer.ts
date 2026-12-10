@@ -68,11 +68,15 @@ export function createCalendarComposer(options: CalendarComposerOptions) {
   const macroCallsEnabled = () => options.macroCallsEnabled ?? true;
   const calendarColor = () =>
     controller.selectedCalendarOption()?.color ?? DEFAULT_CALENDAR_SOURCE.color;
-  const conferenceLocked = () => {
-    if (!isEdit() || capabilities()?.removeConference !== false) return false;
-    const original = controller.initialConferenceChoice();
-    return original === 'microsoft_teams';
-  };
+  // Outlook keeps the saved Teams meeting, also on an older event that
+  // carries a Macro call.
+  const keepsTeams = () =>
+    isEdit() &&
+    capabilities()?.removeConference === false &&
+    (controller.initialConferenceChoice() === 'microsoft_teams' ||
+      options.existingConference?.provider === 'microsoft_teams');
+  const conferenceLocked = () =>
+    keepsTeams() && controller.initialConferenceChoice() === 'microsoft_teams';
   /** The person can add, change or remove the event's call here. */
   const conferenceEditable = () =>
     !fieldIsReadOnly('conference') &&
@@ -87,8 +91,9 @@ export function createCalendarComposer(options: CalendarComposerOptions) {
   // Outlook refuses to remove the meeting from an existing event, so once the
   // person turns it off only a replacement saves the draft.
   const conferenceRemovalPending = () =>
-    conferenceLocked() &&
-    state().conference !== controller.initialConferenceChoice();
+    keepsTeams() &&
+    controller.initialConferenceChoice() !== 'none' &&
+    state().conference === 'none';
   const undoConferenceRemoval = () =>
     controller.setField('conference', controller.initialConferenceChoice());
   const isOutOfOffice = controller.isOutOfOffice;

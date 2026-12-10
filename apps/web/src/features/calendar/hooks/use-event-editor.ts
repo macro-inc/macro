@@ -32,6 +32,7 @@ import {
   type EventEditorSubmitValues,
 } from '../components/composer/event-form-model';
 import { eventGuestOptions } from '../components/composer/guest-options';
+import { getCalendarCall } from '../core/calendar-call';
 import type { CreatedCalendarEvent } from '../core/composer';
 import type { ComposerMetadataChanges } from '../core/composer-metadata';
 import type { EventReplacementRequest } from '../core/event-replacement';
@@ -137,7 +138,9 @@ function callPlan(
   const canManageCall =
     !event || (editsPrimaryCopy(event) && viewerReplacesGuests(event));
   // Older events can carry both a generated Macro link and provider
-  // conferencing. Use the saved provider state when clearing either choice.
+  // conferencing. Use the saved provider state when the choice moves off the
+  // event's call; a save that keeps the event's call leaves its conferencing alone,
+  // since Outlook refuses to remove a Teams meeting from an existing event.
   const conference =
     values.conference ??
     (canManageCall &&
@@ -146,7 +149,9 @@ function callPlan(
     event?.conferenceUrl &&
     (event.conferenceProvider === 'google_meet' ||
       event.conferenceProvider === 'microsoft_teams') &&
-    (values.conferenceChoice === 'macro' || values.conferenceChoice === 'none')
+    (values.conferenceChoice === 'macro' ||
+      values.conferenceChoice === 'none') &&
+    values.conferenceChoice !== (getCalendarCall(event)?.kind ?? 'none')
       ? 'none'
       : undefined);
   return {

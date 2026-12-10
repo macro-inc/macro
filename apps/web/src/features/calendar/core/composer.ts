@@ -5,7 +5,7 @@ import type {
   EventEditorDisabledFields,
   EventEditorSubmitValues,
 } from '../components/composer/event-form-model';
-import type { CalendarTimeFormat } from '../types';
+import type { CalendarEvent, CalendarTimeFormat } from '../types';
 import type {
   ComposerInitialMetadata,
   ComposerMetadataChanges,
@@ -30,6 +30,8 @@ export interface CalendarComposerOptions {
     end?: string;
     /** The calendar's account, which Join signs in as. */
     accountEmail?: string;
+    /** The saved provider meeting, also on an event with a Macro call. */
+    provider?: CalendarEvent['conferenceProvider'];
   };
   disabled?: boolean;
   isEdit?: boolean;

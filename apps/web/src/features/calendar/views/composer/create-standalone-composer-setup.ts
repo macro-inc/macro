@@ -108,6 +108,7 @@ export function createStandaloneComposerSetup(props: StandaloneComposerProps) {
           start: event.start,
           end: event.end,
           accountEmail: event.calendar.emailAddress,
+          provider: event.conferenceUrl ? event.conferenceProvider : undefined,
         };
       },
       get isEdit() {

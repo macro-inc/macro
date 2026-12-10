@@ -14,7 +14,7 @@ export function ComposerNotices() {
       <Show when={model.options.detailsReadOnlyReason}>
         {(reason) => <p class="text-xs text-ink-muted">{reason()}</p>}
       </Show>
-      <Show when={model.conferenceLocked()}>
+      <Show when={model.conferenceLocked() || model.conferenceRemovalPending()}>
         <Show
           when={model.conferenceRemovalPending()}
           fallback={

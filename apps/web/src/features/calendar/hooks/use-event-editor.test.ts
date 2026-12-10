@@ -674,14 +674,41 @@ describe('scheduling a Macro call', () => {
     }
   });
 
-  it.each(['none', 'macro'] as const)(
-    'clears legacy provider conferencing when %s is selected on an event carrying both links',
-    async (conferenceChoice) => {
-      const event = {
-        ...savedEvent,
-        conferenceUrl: 'https://meet.google.com/abc-defg-hij',
-        conferenceProvider: 'google_meet' as const,
-      };
+  it('clears legacy provider conferencing when no call is chosen on an event carrying both links', async () => {
+    const event = {
+      ...savedEvent,
+      conferenceUrl: 'https://meet.google.com/abc-defg-hij',
+      conferenceProvider: 'google_meet' as const,
+    };
+    const [editor, dispose] = createRoot(
+      (dispose) =>
+        [
+          useEventEditor({
+            macroCallsEnabled: () =>
+              mocks.quickCalls && !mocks.quickCallsLoading,
+            event: () => event,
+            onSaved: vi.fn(),
+          }),
+          dispose,
+        ] as const
+    );
+    try {
+      await editor.save({ ...values, conferenceChoice: 'none' });
+      expect(mocks.updateEvent.mock.calls[0][0].patch.conference).toBe('none');
+      expect(mocks.createMeeting).not.toHaveBeenCalled();
+      expect(mocks.updateMeeting).not.toHaveBeenCalled();
+    } finally {
+      dispose();
+    }
+  });
+
+  it.each([
+    ['google_meet', 'https://meet.google.com/abc-defg-hij'],
+    ['microsoft_teams', 'https://teams.microsoft.com/l/meetup-join/abc'],
+  ] as const)(
+    'keeps the %s meeting of an event carrying both links when a save keeps its Macro call',
+    async (conferenceProvider, conferenceUrl) => {
+      const event = { ...savedEvent, conferenceUrl, conferenceProvider };
       const [editor, dispose] = createRoot(
         (dispose) =>
           [
@@ -695,14 +722,12 @@ describe('scheduling a Macro call', () => {
           ] as const
       );
       try {
-        await editor.save({ ...values, conferenceChoice });
-        expect(mocks.updateEvent.mock.calls[0][0].patch.conference).toBe(
-          'none'
+        await editor.save({ ...values, conferenceChoice: 'macro' });
+        expect(mocks.updateEvent.mock.calls[0][0].patch).not.toHaveProperty(
+          'conference'
         );
         expect(mocks.createMeeting).not.toHaveBeenCalled();
-        expect(mocks.updateMeeting).toHaveBeenCalledTimes(
-          conferenceChoice === 'macro' ? 1 : 0
-        );
+        expect(mocks.updateMeeting).toHaveBeenCalledTimes(1);
       } finally {
         dispose();
       }
