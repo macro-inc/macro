@@ -357,8 +357,11 @@ async fn failed_fetch_stays_retryable_instead_of_resolving_an_empty_company() {
 }
 
 #[cfg(feature = "logo_images")]
+const PROXY_KEY: &str = "test-proxy-key";
+
+#[cfg(feature = "logo_images")]
 #[tokio::test]
-async fn company_logo_import_uses_the_proxy_and_copies_bytes_under_the_callers_ownership() {
+async fn company_logo_import_uses_the_image_proxy_and_copies_bytes_under_the_callers_ownership() {
     use crate::company_logo_images::StaticCompanyLogoImages;
     use crm_core::company_logo::CompanyLogoImages;
     use static_file_service_client::StaticFileServiceClient;
@@ -377,6 +380,8 @@ async fn company_logo_import_uses_the_proxy_and_copies_bytes_under_the_callers_o
     Mock::given(method("GET"))
         .and(path("/proxy"))
         .and(query_param("url", "https://example.com/logo.png"))
+        .and(header("x-internal-auth-key", PROXY_KEY))
+        .and(header("x-internal-macro-user-id", "macro|user@example.com"))
         .respond_with(
             ResponseTemplate::new(200)
                 .set_body_bytes(png.clone())
@@ -407,6 +412,7 @@ async fn company_logo_import_uses_the_proxy_and_copies_bytes_under_the_callers_o
     let images = StaticCompanyLogoImages::new(
         StaticFileServiceClient::new("test-key".into(), storage.uri()),
         &proxy.uri(),
+        PROXY_KEY,
     )
     .unwrap();
     assert_eq!(
@@ -457,6 +463,7 @@ async fn company_logo_import_rejects_failed_empty_active_or_oversized_images_bef
         let images = StaticCompanyLogoImages::new(
             StaticFileServiceClient::new("test-key".into(), storage.uri()),
             &proxy.uri(),
+            PROXY_KEY,
         )
         .unwrap();
         assert!(matches!(
@@ -481,6 +488,7 @@ async fn company_logo_import_rejects_failed_empty_active_or_oversized_images_bef
         let images = StaticCompanyLogoImages::new(
             StaticFileServiceClient::new("test-key".into(), storage.uri()),
             &proxy.uri(),
+            PROXY_KEY,
         )
         .unwrap();
         let error = images
@@ -515,6 +523,7 @@ async fn company_logo_import_rejects_failed_empty_active_or_oversized_images_bef
     let unreachable = StaticCompanyLogoImages::new(
         StaticFileServiceClient::new("test-key".into(), storage.uri()),
         &format!("http://127.0.0.1:{closed_port}"),
+        PROXY_KEY,
     )
     .unwrap();
     assert!(matches!(
@@ -527,6 +536,40 @@ async fn company_logo_import_rejects_failed_empty_active_or_oversized_images_bef
                 ..
             }
         ))
+    ));
+    assert!(storage.received_requests().await.unwrap().is_empty());
+}
+
+#[cfg(feature = "logo_images")]
+#[tokio::test]
+async fn company_logo_import_reports_a_refused_proxy_credential_as_a_server_fault() {
+    use crate::company_logo_images::StaticCompanyLogoImages;
+    use crm_core::company_logo::CompanyLogoImages;
+    use static_file_service_client::StaticFileServiceClient;
+    use wiremock::{
+        Mock, MockServer, ResponseTemplate,
+        matchers::{method, path},
+    };
+
+    let proxy = MockServer::start().await;
+    let storage = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/proxy"))
+        .respond_with(ResponseTemplate::new(401))
+        .expect(1)
+        .mount(&proxy)
+        .await;
+    let images = StaticCompanyLogoImages::new(
+        StaticFileServiceClient::new("test-key".into(), storage.uri()),
+        &proxy.uri(),
+        PROXY_KEY,
+    )
+    .unwrap();
+    assert!(matches!(
+        images
+            .copy_public_image("macro|user@example.com", "https://example.com/logo.png")
+            .await,
+        Err(crm_core::model::CrmError::StorageLayerError(_))
     ));
     assert!(storage.received_requests().await.unwrap().is_empty());
 }
@@ -580,6 +623,7 @@ async fn uploaded_company_logo_validation_checks_stored_raster_bytes() {
     let images = StaticCompanyLogoImages::new(
         StaticFileServiceClient::new("test-key".into(), storage.uri()),
         "http://127.0.0.1:9",
+        PROXY_KEY,
     )
     .unwrap();
     let stored_id = images
@@ -606,6 +650,7 @@ async fn uploaded_company_logo_validation_checks_stored_raster_bytes() {
         let images = StaticCompanyLogoImages::new(
             StaticFileServiceClient::new("test-key".into(), storage.uri()),
             "http://127.0.0.1:9",
+            PROXY_KEY,
         )
         .unwrap();
         assert!(matches!(
@@ -635,6 +680,7 @@ async fn uploaded_company_logo_validation_checks_stored_raster_bytes() {
     let missing_images = StaticCompanyLogoImages::new(
         StaticFileServiceClient::new("test-key".into(), missing_storage.uri()),
         "http://127.0.0.1:9",
+        PROXY_KEY,
     )
     .unwrap();
     assert!(matches!(
@@ -684,6 +730,7 @@ async fn logo_file_lookup_retries_transient_404_and_accepts_unconfirmed_metadata
     let images = StaticCompanyLogoImages::new(
         StaticFileServiceClient::new("test-key".into(), storage.uri()),
         "http://127.0.0.1:9",
+        PROXY_KEY,
     )
     .unwrap();
     let file = images

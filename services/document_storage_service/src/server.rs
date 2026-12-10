@@ -555,7 +555,7 @@ async fn run_server() -> anyhow::Result<()> {
             entity_access_outbound::PgAccessRepository::new(db.clone()),
         ));
     // Email workers own automatic domain enrichment; explicit logo imports
-    // use the unfurl proxy and static image client below.
+    // use the image proxy and static image client below.
     let crm_service = crm_core::service::CrmServiceImpl::new(
         crm_outbound::companies_repo::CompaniesRepositoryImpl::new(db.clone()),
         crm_outbound::no_op_resolver::NoOpCompanyMetadataResolver,
@@ -567,7 +567,8 @@ async fn run_server() -> anyhow::Result<()> {
                 service_urls::StaticFileServiceUrl::new()?.to_string(),
                 std::time::Duration::from_secs(15),
             ),
-            service_urls::UnfurlServiceUrl::new()?.as_ref(),
+            service_urls::ImageProxyServiceUrl::new()?.as_ref(),
+            config.internal_api_key.as_ref(),
         )?,
     ))
     .with_phone_rollout(Arc::new(crm_outbound::phone_rollout::FlaggedContactPhones(

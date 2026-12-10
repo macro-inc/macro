@@ -13,7 +13,7 @@ use crate::{
 pub enum CompanyLogoUpdate {
     /// Use an image already uploaded by the caller.
     File(Uuid),
-    /// Copy a public image through the safe unfurl fetch path into static storage.
+    /// Copy a public image through the image proxy's safe fetch path into static storage.
     PublicUrl(String),
     /// Remove the custom image and use the primary domain's resolved logo.
     Automatic,
@@ -28,7 +28,7 @@ pub struct CompanyLogoFile {
     pub content_type: String,
 }
 
-/// Static image capabilities. Public URL reads must use the existing safe unfurl
+/// Static image capabilities. Public URL reads must use the image proxy's safe
 /// fetcher, with its redirect, DNS and response-size restrictions.
 #[async_trait::async_trait]
 pub trait CompanyLogoImages: std::fmt::Debug + Send + Sync {

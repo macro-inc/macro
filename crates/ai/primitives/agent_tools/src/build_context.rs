@@ -157,8 +157,9 @@ pub fn build_cognition_tool_context() -> anyhow::Result<crate::ToolCognitionTool
 /// `DOCUMENT_STORAGE_SERVICE_CLOUDFRONT_DISTRIBUTION_URL`,
 /// `DOCUMENT_STORAGE_SERVICE_CLOUDFRONT_SIGNER_PUBLIC_KEY_ID`,
 /// `DOCUMENT_STORAGE_SERVICE_CLOUDFRONT_SIGNER_PRIVATE_KEY_SECRET_NAME`,
-/// `INTERNAL_API_KEY` (presented to the lexical service and to the
-/// connection gateway for realtime channel side effects), `KAFKA_BROKERS`.
+/// `INTERNAL_API_KEY` (presented to the lexical service, to the image proxy
+/// for company logo imports and to the connection gateway for realtime
+/// channel side effects), `KAFKA_BROKERS`.
 ///
 /// Import and connector tools run on `connectors`; a host without them
 /// leaves those tools unwired.
@@ -322,7 +323,8 @@ pub async fn build_tool_service_context_from_env(
                 service_urls::StaticFileServiceUrl::new()?.to_string(),
                 std::time::Duration::from_secs(15),
             ),
-            service_urls::UnfurlServiceUrl::new()?.as_ref(),
+            service_urls::ImageProxyServiceUrl::new()?.as_ref(),
+            env.internal_api_key.as_ref(),
         )?,
     );
     let crm_service = crm_core::service::CrmServiceImpl::new(

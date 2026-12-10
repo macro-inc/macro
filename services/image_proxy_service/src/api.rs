@@ -26,7 +26,6 @@ fn mount_at_root_and_prefix(inner: Router) -> Router {
 
 pub async fn setup_and_serve(state: ApiContext, port: usize) -> anyhow::Result<()> {
     let env = state.environment;
-    let app = app(state);
 
     let listener = tokio::net::TcpListener::bind(format!("0.0.0.0:{}", port))
         .await
@@ -38,9 +37,18 @@ pub async fn setup_and_serve(state: ApiContext, port: usize) -> anyhow::Result<(
         &port
     );
 
-    axum::serve(listener, app.into_make_service())
-        .await
-        .context("error starting service")
+    serve(listener, state).await
+}
+
+/// In-network callers send no `X-Forwarded-For`, so `ClientIp` falls back to
+/// the peer address.
+async fn serve(listener: tokio::net::TcpListener, state: ApiContext) -> anyhow::Result<()> {
+    axum::serve(
+        listener,
+        app(state).into_make_service_with_connect_info::<std::net::SocketAddr>(),
+    )
+    .await
+    .context("error starting service")
 }
 
 fn app(state: ApiContext) -> Router {

@@ -750,7 +750,8 @@ pub async fn build(config: Config, deps: CognitionDeps<'_>) -> anyhow::Result<Co
         Arc::new(
             crm_outbound::company_logo_images::StaticCompanyLogoImages::new(
                 side_effect_clients.static_files.clone(),
-                service_urls::UnfurlServiceUrl::new()?.as_ref(),
+                service_urls::ImageProxyServiceUrl::new()?.as_ref(),
+                &internal_api_key,
             )?,
         ),
     );

@@ -234,6 +234,24 @@ async fn proxy_rejects_internal_credentials_without_an_acting_user() {
 }
 
 #[tokio::test]
+async fn proxy_serves_in_network_callers_without_a_forwarded_address() {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    tokio::spawn(serve(listener, test_context()));
+
+    let response = reqwest::Client::new()
+        .get(format!("http://{address}/proxy"))
+        .query(&[("url", "http://127.0.0.1/image.png")])
+        .header(INTERNAL_API_KEY_HEADER, TEST_INTERNAL_API_KEY)
+        .header("x-internal-macro-user-id", TEST_USER_ID)
+        .send()
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), reqwest::StatusCode::FORBIDDEN);
+}
+
+#[tokio::test]
 async fn health_remains_public() {
     for path in ["/health", "/image-proxy/health"] {
         let request = Request::get(path).body(Body::empty()).unwrap();

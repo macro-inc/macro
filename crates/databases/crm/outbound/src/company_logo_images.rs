@@ -1,4 +1,4 @@
-//! Company logo imports reuse the unfurl proxy's SSRF-safe fetch path.
+//! Company logo imports reuse the image proxy's SSRF-safe fetch path.
 
 use crm_core::{
     company_logo::{CompanyLogoFile, CompanyLogoImages, company_logo_content_type},
@@ -10,6 +10,8 @@ use uuid::Uuid;
 
 const MAX_LOGO_BYTES: usize = 2 * 1024 * 1024;
 const LOGO_IMAGE_HOST: &str = "The logo image host";
+const INTERNAL_API_KEY_HEADER: &str = "x-internal-auth-key";
+const INTERNAL_MACRO_USER_ID_HEADER: &str = "x-internal-macro-user-id";
 /// Short server-side retries for an eventually-consistent DynamoDB metadata miss
 /// right after a caller reserves and uploads a static image.
 const METADATA_RETRY_DELAYS: [std::time::Duration; 2] = [
@@ -58,10 +60,11 @@ async fn validate_logo_image_bytes(
     .map_err(|error| CrmError::StorageLayerError(error.into()))?
 }
 
-/// Static image storage, with public images fetched only through the unfurl service.
+/// Static image storage, with public images fetched only through the image proxy.
 pub struct StaticCompanyLogoImages {
     files: StaticFileServiceClient,
     proxy_url: String,
+    internal_api_key: reqwest::header::HeaderValue,
     client: reqwest::Client,
 }
 
@@ -73,11 +76,19 @@ impl std::fmt::Debug for StaticCompanyLogoImages {
 }
 
 impl StaticCompanyLogoImages {
-    /// Compose an existing static-file client and the configured unfurl endpoint.
-    pub fn new(files: StaticFileServiceClient, unfurl_url: &str) -> anyhow::Result<Self> {
+    /// Compose an existing static-file client and the configured image proxy,
+    /// which takes the internal API key on behalf of the importing user.
+    pub fn new(
+        files: StaticFileServiceClient,
+        image_proxy_url: &str,
+        internal_api_key: &str,
+    ) -> anyhow::Result<Self> {
+        let mut internal_api_key = reqwest::header::HeaderValue::from_str(internal_api_key)?;
+        internal_api_key.set_sensitive(true);
         Ok(Self {
             files,
-            proxy_url: format!("{}/proxy", unfurl_url.trim_end_matches('/')),
+            proxy_url: format!("{}/proxy", image_proxy_url.trim_end_matches('/')),
+            internal_api_key,
             client: reqwest::Client::builder()
                 .redirect(reqwest::redirect::Policy::none())
                 .timeout(std::time::Duration::from_secs(15))
@@ -151,9 +162,15 @@ impl CompanyLogoImages for StaticCompanyLogoImages {
 
     #[tracing::instrument(name = "crm.logo.import", skip_all, err)]
     async fn copy_public_image(&self, owner: &str, url: &str) -> Result<Uuid, CrmError> {
-        // The unfurl service guards DNS, redirects, private addresses and size.
+        // The image proxy guards DNS, redirects, private addresses and size.
         // Never send the source URL to the static client's unrestricted fetch method.
         let mut headers = reqwest::header::HeaderMap::new();
+        headers.insert(INTERNAL_API_KEY_HEADER, self.internal_api_key.clone());
+        headers.insert(
+            INTERNAL_MACRO_USER_ID_HEADER,
+            reqwest::header::HeaderValue::from_str(owner)
+                .map_err(|error| CrmError::StorageLayerError(error.into()))?,
+        );
         macro_tower_layers::inject_trace_headers(&mut headers);
         let mut response = self
             .client
@@ -173,6 +190,11 @@ impl CompanyLogoImages for StaticCompanyLogoImages {
                 service: LOGO_IMAGE_HOST,
                 failure,
             }));
+        }
+        if response.status() == reqwest::StatusCode::UNAUTHORIZED {
+            return Err(CrmError::StorageLayerError(anyhow::anyhow!(
+                "the image proxy refused the internal credential"
+            )));
         }
         if !response.status().is_success() {
             return Err(CrmError::InvalidRequest(

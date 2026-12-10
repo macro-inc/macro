@@ -3,6 +3,7 @@ import {
   appearanceColor,
   type EntityAppearance,
 } from '@app/features/entity-appearance/core/appearance';
+import { companyLogoSrc } from './company-logo-src';
 import { ICON_SIZE_CLASSES } from './entity-icon-sizes';
 
 export { ICON_SIZE_CLASSES } from './entity-icon-sizes';
@@ -15,7 +16,8 @@ import {
   isBlockAlias,
   itemToBlockName,
 } from '@core/constant/allBlocks';
-import { staticFileIdEndpoint } from '@core/constant/servers';
+import { isImageProxyUrl } from '@core/util/imageProxy';
+import { createNativeImageSrc } from '@core/util/nativeImageSrc';
 import type {
   ChannelEntity,
   DocumentEntity,
@@ -120,7 +122,6 @@ import type { ChannelType } from '@service-cognition/generated/schemas/channelTy
 import { FileTypeMap } from '@service-storage/fileTypeMap';
 import type { ExternalChatProvider } from '@service-storage/generated/schemas/externalChatProvider';
 import type { FileType } from '@service-storage/generated/schemas/fileType';
-import { proxyResource } from '@service-unfurl/client';
 import { cn } from '@ui';
 import { type Component, createSignal, type JSX, Show } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
@@ -651,13 +652,8 @@ export function EntityIcon(props: EntityIconProps) {
   const sizeClass = () => ICON_SIZE_CLASSES[props.size ?? 'xs'];
   const isMonochrome = () => props.theme === 'monochrome';
   const companyLogo = () => {
-    if (props.targetType === 'crm_company' && props.customLogoFileId) {
-      return staticFileIdEndpoint(props.customLogoFileId);
-    }
-    const url = props.iconUrl;
-    if (props.targetType !== 'crm_company' || !url) return;
-    if (!url.startsWith('https://') && !url.startsWith('http://')) return;
-    return proxyResource(url);
+    if (props.targetType !== 'crm_company') return;
+    return companyLogoSrc(props);
   };
 
   return (
@@ -689,21 +685,28 @@ export function EntityIcon(props: EntityIconProps) {
           const [state, setState] = createSignal<
             'loading' | 'loaded' | 'failed'
           >('loading');
+          const shownSrc = createNativeImageSrc(() => src, {
+            onError: () => setState('failed'),
+          });
           return (
             <>
               <Show when={state() !== 'loaded'}>
                 <Dynamic component={config().icon} class="size-full" />
               </Show>
-              <Show when={state() !== 'failed'}>
-                <img
-                  src={src}
-                  crossorigin="anonymous"
-                  alt=""
-                  class="absolute inset-0 size-full object-contain"
-                  classList={{ 'opacity-0': state() !== 'loaded' }}
-                  onLoad={() => setState('loaded')}
-                  onError={() => setState('failed')}
-                />
+              <Show when={state() !== 'failed' && shownSrc()}>
+                {(shown) => (
+                  <img
+                    src={shown()}
+                    crossorigin={
+                      isImageProxyUrl(shown()) ? 'use-credentials' : 'anonymous'
+                    }
+                    alt=""
+                    class="absolute inset-0 size-full object-contain"
+                    classList={{ 'opacity-0': state() !== 'loaded' }}
+                    onLoad={() => setState('loaded')}
+                    onError={() => setState('failed')}
+                  />
+                )}
               </Show>
             </>
           );

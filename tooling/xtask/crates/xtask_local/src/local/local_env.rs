@@ -366,6 +366,10 @@ impl InfraEnv {
             "OVERRIDE_UNFURL_SERVICE_URL".into(),
             "http://unfurl-service:8080".into(),
         );
+        env.insert(
+            "OVERRIDE_IMAGE_PROXY_SERVICE_URL".into(),
+            "http://image-proxy-service:8080".into(),
+        );
         // Account deletion awaits both owning services from the auth container.
         env.insert(
             "OVERRIDE_AGENT_HARNESS_SERVICE_URL".into(),

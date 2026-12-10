@@ -548,6 +548,7 @@ pub async fn test_api_context(pool: sqlx::Pool<sqlx::Postgres>) -> std::sync::Ar
                     "http://localhost:0".into(),
                 ),
                 "http://localhost:0",
+                "test-internal-api-key",
             )
             .unwrap(),
         ),
