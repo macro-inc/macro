@@ -34,6 +34,17 @@ import {
   createParamsState,
   ParamsProvider,
 } from '@core/component/ParamsProvider';
+import { ChannelDirectoryProvider } from '@core/context/channels';
+import { QuickAccessContextProvider } from '@core/context/quickAccess/context';
+import type {
+  Bucket,
+  EntityItem,
+  ItemForBucket,
+  ItemsForBuckets,
+  QuickAccessContextValue,
+  QuickAccessList,
+  QuickAccessListOptions,
+} from '@core/context/quickAccess/types';
 import { UserContextProvider } from '@core/context/user';
 import {
   attachGlobalDOMScope,
@@ -42,6 +53,7 @@ import {
 } from '@core/hotkey/hotkeys';
 import { fireAndForget } from '@core/util/fireAndForget';
 import type { BaseFetchErrorCode } from '@core/util/safeFetch';
+import { staticChannelDirectory } from '@queries/channel/directory';
 import type { storageServiceClient } from '@service-storage/client';
 import type { CrmCompanyResponse } from '@service-storage/generated/schemas/crmCompanyResponse';
 import type { CrmContactDetailResponse } from '@service-storage/generated/schemas/crmContactDetailResponse';
@@ -97,6 +109,62 @@ const SAMPLE_CONTACT: CrmContactDetailResponse = {
   updatedAt: '2026-12-08T12:00:00Z',
   firstInteraction: '2026-12-08T12:00:00Z',
   lastInteraction: '2026-12-08T12:00:00Z',
+};
+
+const companyItem: EntityItem = {
+  kind: 'entity',
+  bucket: 'crm_company',
+  id: SAMPLE_COMPANY.id,
+  searchText: 'Example Co',
+  sortTimestamp: 0,
+  timestamps: {},
+  data: {
+    type: 'crm_company',
+    id: SAMPLE_COMPANY.id,
+    name: 'Example Co',
+    ownerId: SAMPLE_COMPANY.teamId,
+    teamId: SAMPLE_COMPANY.teamId,
+    hidden: false,
+    domains: [],
+  },
+};
+
+/** The company picker's list: the sample company, and nothing else. */
+function useList(): QuickAccessList;
+function useList<B extends Bucket>(
+  ...buckets: [B]
+): QuickAccessList<ItemForBucket<B>>;
+function useList<B extends Bucket[]>(
+  ...buckets: B
+): QuickAccessList<ItemsForBuckets<B>>;
+function useList<const B extends readonly Bucket[]>(
+  options: QuickAccessListOptions<B>
+): QuickAccessList<ItemForBucket<B[number]>>;
+function useList(
+  ...args: Bucket[] | [QuickAccessListOptions]
+): QuickAccessList {
+  const options = args[0];
+  const companies =
+    typeof options === 'object' && options.buckets.includes('crm_company');
+  return {
+    items: () => (companies ? [companyItem] : []),
+    totalCount: () => (companies ? 1 : 0),
+    hasMore: () => false,
+    isLoading: () => false,
+    isLoadingMore: () => false,
+    error: () => undefined,
+    loadMore: async () => {},
+  };
+}
+
+const quickAccess: QuickAccessContextValue = {
+  useList,
+  usesRecordSelection: () => false,
+  usesSearchProjection: () => false,
+  isLoading: () => false,
+  refresh: () => {},
+  getById: () => undefined,
+  interactionForUser: () => undefined,
 };
 
 const emptyList = {
@@ -190,6 +258,12 @@ function CrmRecordUnavailableFixture() {
       throw new Error('refused');
     },
   };
+  // A contact with no company, whose every company choice is refused and
+  // counted.
+  const refuseCompany = queryParams.get('company') === 'refused';
+  const companyFields = refuseCompany
+    ? { companyId: undefined, companyDomain: false }
+    : {};
   const hiddenRecords = { company: false, contact: false };
 
   const [record] = createSignal<RecordKind>(initialRecord);
@@ -267,6 +341,7 @@ function CrmRecordUnavailableFixture() {
         readRecord({
           ...SAMPLE_CONTACT,
           ...editedFields,
+          ...companyFields,
           hidden: hiddenRecords.contact,
         }),
     },
@@ -452,11 +527,21 @@ function CrmRecordUnavailableFixture() {
       mutate: () => undefined,
       mutateAsync: async () => SAMPLE_CONTACT as CrmContact,
     }),
-    editContactCompany: () => ({
-      isPending: false,
-      mutate: () => undefined,
-      mutateAsync: async () => SAMPLE_CONTACT as CrmContact,
-    }),
+    editContactCompany: () =>
+      refuseCompany
+        ? {
+            ...refusedMutation,
+            mutateAsync: async (): Promise<CrmContact> => {
+              const counted = window as Window & { companySaves?: number };
+              counted.companySaves = (counted.companySaves ?? 0) + 1;
+              throw new Error('refused');
+            },
+          }
+        : {
+            isPending: false,
+            mutate: () => undefined,
+            mutateAsync: async () => SAMPLE_CONTACT as CrmContact,
+          },
     editContactPhones: () => ({
       isPending: false,
       mutate: () => undefined,
@@ -640,9 +725,13 @@ if (root) {
   applyTheme(darkTheme.id);
   render(
     () => (
-      <MemoryRouter>
-        <Route path="*" component={CrmRecordUnavailableFixture} />
-      </MemoryRouter>
+      <ChannelDirectoryProvider directory={staticChannelDirectory(() => [])}>
+        <QuickAccessContextProvider value={quickAccess}>
+          <MemoryRouter>
+            <Route path="*" component={CrmRecordUnavailableFixture} />
+          </MemoryRouter>
+        </QuickAccessContextProvider>
+      </ChannelDirectoryProvider>
     ),
     root
   );

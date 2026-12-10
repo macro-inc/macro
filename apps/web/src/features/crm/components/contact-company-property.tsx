@@ -111,7 +111,10 @@ export function ContactCompanyProperty(props: {
     }
   };
   const select = (ids: Set<string>) => {
-    const selected = ids.values().next().value;
+    // Choosing the selected row again reports an empty selection; after a
+    // refused save that is a retry, as Retry is. Touch retries with Done.
+    const retry = !!error() && !isTouchDevice();
+    const selected = ids.values().next().value ?? (retry ? draft() : undefined);
     // Choosing the current company is not an implicit unlink.
     if (!selected || saving()) return;
     setDraft(selected);

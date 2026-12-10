@@ -297,7 +297,10 @@ phone, role and LinkedIn rows' Remove and on the editors' Save, Add and company
 Retry: they take `aria-disabled` and `data-disabled` while saving, never
 `disabled`, which would drop focus to the page. For the same reason the
 company picker is dimmed but not `inert` while a chosen company saves: focus
-stays in its search and a second choice is ignored.
+stays in its search and a second choice is ignored. After a refusal, choosing
+the same company again saves it again, as Retry does; the picker reports that
+choice as an empty selection, which otherwise changes nothing. On touch, Done
+saves the chosen company again.
 Property popovers are menus, which send Tab to their last control; the email
 editor stops that so Tab reaches each action. Only committed responses update contact details (the address list
 and company eligibility included), both company lists, address lookups and
