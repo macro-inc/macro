@@ -355,6 +355,57 @@ it('reads the table afresh for the editor while an older read is in flight', asy
   expect((await page)._unsafeUnwrap().tableVersion).toBe(2);
 });
 
+it("reads a page again when a teammate's write lands between the page and its table read", async () => {
+  const host = setup();
+  await waitFor(() =>
+    expect(host.data().rows.snapshot()?.rows).toHaveLength(2)
+  );
+  host.storage.getCrmPipelineTable.mockImplementation(async () =>
+    okAsync({ ...table, table: { ...table.table, version: 3 } })
+  );
+  const pageReads = host.storage.queryCrmPipelineRows.mock.calls.length;
+  host.storage.queryCrmPipelineRows
+    .mockImplementationOnce(async () => rowsPage(['1'], null, 2))
+    .mockImplementationOnce(async () => rowsPage(['1', '3'], null, 3));
+  const page = await host.api.readRows({
+    tableId: pipeline.tableId,
+    query: { filter: null },
+  });
+  expect(page._unsafeUnwrap().tableVersion).toBe(3);
+  expect(page._unsafeUnwrap().rows.map((row) => row.rowId)).toEqual([
+    'row1',
+    'row3',
+  ]);
+  expect(host.storage.queryCrmPipelineRows).toHaveBeenCalledTimes(
+    pageReads + 2
+  );
+});
+
+it('fails a page read after three reads behind a table that keeps moving', async () => {
+  const host = setup();
+  await waitFor(() =>
+    expect(host.data().rows.snapshot()?.rows).toHaveLength(2)
+  );
+  host.storage.getCrmPipelineTable.mockImplementation(async () =>
+    okAsync({ ...table, table: { ...table.table, version: 2 } })
+  );
+  expect((await host.api.readTable(pipeline.tableId)).isOk()).toBe(true);
+  const pageReads = host.storage.queryCrmPipelineRows.mock.calls.length;
+  const tableReads = host.storage.getCrmPipelineTable.mock.calls.length;
+  host.storage.queryCrmPipelineRows.mockImplementation(async () =>
+    rowsPage(['1'], null, 1)
+  );
+  const page = await host.api.readRows({
+    tableId: pipeline.tableId,
+    query: { filter: null },
+  });
+  expect(page.isErr()).toBe(true);
+  expect(host.storage.queryCrmPipelineRows).toHaveBeenCalledTimes(
+    pageReads + 3
+  );
+  expect(host.storage.getCrmPipelineTable).toHaveBeenCalledTimes(tableReads);
+});
+
 it('writes references through the pipeline operation endpoint and returns the inserted row identity', async () => {
   const host = setup();
   await waitFor(() => expect(host.data().rows.snapshot()).toBeDefined());

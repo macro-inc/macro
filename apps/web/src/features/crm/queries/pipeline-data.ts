@@ -1,6 +1,7 @@
 import { analytics } from '@app/lib/analytics';
 import type { DatabaseOp } from '@core/database-sql/generated/types';
 import { catchToResult, throwOnErr } from '@core/util/result';
+import { Telemetry } from '@macro-inc/observability';
 import { countRowWrites } from '@queries/storage/databases';
 import type { ColumnDetail } from '@service-storage/generated/schemas/columnDetail';
 import type { PropertyValue } from '@service-storage/generated/schemas/propertyValue';
@@ -20,6 +21,9 @@ import { toViewColumn } from '../../database/queries/column-detail';
 import type { Pipeline } from '../core/pipeline';
 import type { CrmRecordDependencies } from './dependencies';
 import { crmKeys } from './keys';
+
+/** Reads of one page before a table that keeps moving fails the read. */
+const PAGE_READS = 3;
 
 /** Adapt stored properties to the shared editor's values. */
 export function pipelineCell(
@@ -159,16 +163,22 @@ export function createPipelineApi(
   // when the version moved.
   const tableAt = (
     version: number
-  ): ResultAsync<TableDetail, DatabaseReadFailure> => {
+  ): ResultAsync<TableDetail, DatabaseReadFailure | { kind: 'moved' }> => {
     const cached = client.getQueryData(schema.queryKey);
     if (cached?.table.version === version) return okAsync(cached);
+    if (cached && cached.table.version > version) {
+      return errAsync({ kind: 'moved' as const });
+    }
     return shared()
       .andThen((detail) =>
         detail.table.version < version ? fresh() : ok(detail)
       )
-      .andThen((detail) =>
-        detail.table.version === version ? ok(detail) : err(failure())
-      );
+      .andThen((detail) => {
+        if (detail.table.version === version) return ok(detail);
+        return detail.table.version > version
+          ? err({ kind: 'moved' as const })
+          : err(failure());
+      });
   };
   return {
     key: ['crm', 'pipeline', initial.id],
@@ -189,34 +199,46 @@ export function createPipelineApi(
     },
     readRows: (request) => {
       const pipeline = currentPipeline();
-      return request.tableId !== pipeline.tableId
-        ? errAsync(failure())
-        : new ResultAsync(
-            storage.queryCrmPipelineRows(pipeline.id, {
-              after: request.cursor,
-              query: {
-                ...request.query,
-                filter: request.query.filter ?? null,
-              },
-              rowIds: request.rowIds,
-            })
+      if (request.tableId !== pipeline.tableId) return errAsync(failure());
+      // A write between the page and its table read leaves the page behind
+      // the table, so the page is read again at the newer version.
+      const read = (reads: number): ReturnType<DatabaseApi['readRows']> =>
+        new ResultAsync(
+          storage.queryCrmPipelineRows(pipeline.id, {
+            after: request.cursor,
+            query: {
+              ...request.query,
+              filter: request.query.filter ?? null,
+            },
+            rowIds: request.rowIds,
+          })
+        )
+          .mapErr(failure)
+          .andThen((page) =>
+            tableAt(page.version).map((schema) => ({
+              tableVersion: page.version,
+              nextCursor: page.next ?? undefined,
+              rows: page.rows.map((row) => ({
+                rowId: row.rowId,
+                cells: Object.fromEntries(
+                  schema.columns.map((column) => [
+                    column.column.id,
+                    pipelineCell(row.cells[column.column.id], column),
+                  ])
+                ),
+              })),
+            }))
           )
-            .mapErr(failure)
-            .andThen((page) =>
-              tableAt(page.version).map((schema) => ({
-                tableVersion: page.version,
-                nextCursor: page.next ?? undefined,
-                rows: page.rows.map((row) => ({
-                  rowId: row.rowId,
-                  cells: Object.fromEntries(
-                    schema.columns.map((column) => [
-                      column.column.id,
-                      pipelineCell(row.cells[column.column.id], column),
-                    ])
-                  ),
-                })),
-              }))
-            );
+          .orElse((error) => {
+            if (error.kind !== 'moved') return err(error);
+            if (reads < PAGE_READS) return read(reads + 1);
+            Telemetry.warn('crm pipeline rows kept moving', {
+              pipelineId: pipeline.id,
+              reads,
+            });
+            return err(failure());
+          });
+      return read(1);
     },
     applyOps: (batch) => {
       const pipeline = currentPipeline();
