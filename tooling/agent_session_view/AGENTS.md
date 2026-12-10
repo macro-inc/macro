@@ -7,17 +7,21 @@ out why a session was slow or wrong. Analysis workflow: the
 
 ## Recipes
 
-- Render: `tooling/agent-session-view/agent-session-view <session-id>` (prod;
-  `--env dev` for dev). Re-render offline: `--save-json` once, then `--from-json`.
+- Render: `tooling/agent_session_view/agent-session-view <session-id>` (prod;
+  `--env dev` for dev; `--dsn <postgres-url>` for a local Postgres stack without
+  Doppler/SSM). Child subagent sessions (`parent_session_id = <id>`), `ai_usage`,
+  and `agent_session_notification` rows load automatically. Re-render offline:
+  `--save-json` once, then `--from-json`.
 - `--datadog` (needs `DD_API_KEY`, `DD_APP_KEY`) adds tool durations and model
-  calls; spans are kept 15 days. `--reconstruct` on a `--datadog` render
-  rebuilds each turn's prompt parts; it needs `gh`, AWS read access and a Rust
-  build per commit (set `ASV_BUILD_WRAPPER` to queue or `nice` it).
+  calls (for root and child sessions); spans are kept 15 days. `--reconstruct`
+  on a `--datadog` render rebuilds each turn's prompt parts; it needs `gh`, AWS
+  read access and a Rust build per commit (set `ASV_BUILD_WRAPPER` to queue or
+  `nice` it).
 - `--serve PORT` has no auth: session logs are user content.
 
 ## Checks
 
-- `python3 -m unittest discover tooling/agent-session-view`.
+- `python3 -m unittest discover tooling/agent_session_view`.
 - After changing `asv_reconstruct.rs`, `--reconstruct` a recent prod session
   and see every rebuilt part "verified".
 - Render one export with `--from-json` and again with `--markdown`.

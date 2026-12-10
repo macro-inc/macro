@@ -265,3 +265,9 @@ def fetch(session_id, since, until):
     for rows in (calls, selections, offers):
         rows.sort(key=lambda row: row["start_ms"])
     return {"tools": tools, "model_calls": calls, "documentation": selections, "tool_offers": offers}
+
+
+def fetch_many(windows):
+    """Fetch spans for multiple `(session_id, since, until)` tuples, validating credentials once."""
+    credentials()
+    return {session_id: fetch(session_id, since, until) for session_id, since, until in windows}

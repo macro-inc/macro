@@ -265,14 +265,200 @@ class Totals:
         self.wall = sum(turn.bound - turn.started for turn in turns)
 
 
+def _fmt_cost(usd):
+    if usd is None:
+        return "–"
+    if usd == 0:
+        return "$0.00"
+    if usd < 0.01:
+        return f"${usd:.4f}"
+    return f"${usd:.2f}"
+
+
+def _fmt_pct(value):
+    return "–" if value is None else f"{value:.1f}%"
+
+
+def _fmt_dur(ms):
+    if ms is None:
+        return "–"
+    sec = ms / 1000
+    if sec < 60:
+        return f"{sec:.1f}s"
+    mins, rem = divmod(round(sec), 60)
+    return f"{mins}m{rem}s" if rem else f"{mins}m"
+
+
+def _subagent_rollup_lines(summary):
+    """Markdown section summarizing Parent vs. Subagents vs. Combined usage and child runs."""
+    par = summary["parent"]
+    sub = summary["subagents"]
+    comb = summary["combined"]
+
+    def row(label, usage, turns_n, tools_n, failed_n, time_text, bold=False):
+        wrap = (lambda s: f"**{s}**") if bold else (lambda s: s)
+        inp = f"{usage['input_tokens']:,}"
+        cr = f"{usage['cache_read_tokens']:,}"
+        cw = f"{usage['cache_write_tokens']:,}"
+        out_tok = f"{usage['output_tokens']:,}"
+        return (
+            f"| {wrap(label)} | {wrap(_fmt_cost(usage['cost_usd']))} "
+            f"| {wrap(inp)} | {wrap(cr)} | {wrap(cw)} | {wrap(out_tok)} "
+            f"| {wrap(_fmt_pct(usage['cache_hit_pct']))} | {wrap(str(turns_n))} "
+            f"| {wrap(str(tools_n))} | {wrap(str(failed_n))} | {wrap(time_text)} |"
+        )
+
+    wall_label = f"{_fmt_dur(summary['wall_clock_ms'])} wall"
+    if summary["parallelism"] > 1.05:
+        wall_label += f" ({summary['parallelism']:.1f}x)"
+
+    lines = [
+        "",
+        "## Subagents rollup",
+        "",
+        "| scope | cost | input | cache read | cache write | output | cache hit | turns | tools | failed | time |",
+        "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+        row(f"Parent ({par['model_label']})", par["usage"], par["turns"], par["tool_calls"], par["failed_tools"],
+            f"{_fmt_dur(par['active_ms'])} active"),
+        row(f"Subagents ({sub['count']})", sub["usage"], sub["turns"], sub["tool_calls"], sub["failed_tools"],
+            f"{_fmt_dur(sub['active_ms'])} active"),
+        row("Combined", comb["usage"], comb["turns"], comb["tool_calls"], comb["failed_tools"],
+            wall_label, bold=True),
+        "",
+        "| # | title | model | status | offset | duration | turns | tools | failed | cost | cache hit |",
+        "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+    ]
+    for child in summary["children"]:
+        title = (child["title"] or "").replace("\r", " ").replace("\n", " ").replace("|", "/")
+        model = child["model_label"]
+        if child["model"] == "auto" and child["resolved_model"] and child["resolved_model"] != "auto":
+            model = f"{model} (auto)"
+        u = child["usage"]
+        lines.append(
+            f"| {child['index']} | {title} | {model} | {child['status']} "
+            f"| +{_fmt_dur(child['offset_ms'])} | {_fmt_dur(child['duration_ms'])} "
+            f"| {child['turns']} | {child['tool_calls']} | {child['failed_tools']} "
+            f"| {_fmt_cost(u['cost_usd'])} | {_fmt_pct(u['cache_hit_pct'])} |"
+        )
+    return lines
+
+
+def _subagent_trace_sections(export, summary, full):
+    """Concise nested child trace sections appended to `<id>.md` (and uncut details to `<id>.full.md`)."""
+    raw_by_id = {c["session"]["id"]: c for c in (export.get("subagents") or []) if c.get("session")}
+    lines = ["", "## Subagent traces"]
+    for child in summary["children"]:
+        cid = child["id"]
+        raw = raw_by_id.get(cid)
+        u = child["usage"]
+        model_desc = f"`{child['resolved_model']}`"
+        if child["model"] == "auto" and child["resolved_model"] != "auto":
+            model_desc = f"`{child['resolved_model']}` (configured `auto`)"
+        links = []
+        if child.get("delegate_call"):
+            dc = child["delegate_call"]
+            links.append(f"delegated at parent Turn {dc['turn']} #{dc['tool_number']}")
+        if child.get("message_calls"):
+            m_turns = ", ".join(f"Turn {m['turn']}" for m in child["message_calls"])
+            links.append(f"follow-up via MessageRun ({m_turns})")
+        if child.get("wakeup_turns"):
+            w_turns = ", ".join(f"Turn {t}" for t in child["wakeup_turns"])
+            links.append(f"woke parent at {w_turns}")
+
+        lines += [
+            "",
+            f"### Subagent {child['index']}: {child['title']} ({child['status']}, {_fmt_dur(child['duration_ms'])})",
+            "",
+            f"- session `{cid}`, model {model_desc}, offset +{_fmt_dur(child['offset_ms'])}, "
+            f"active {_fmt_dur(child['active_ms'])}, cost {_fmt_cost(u['cost_usd'])}",
+            f"- tokens: in {u['input_tokens']:,}, cache read {u['cache_read_tokens']:,} "
+            f"({_fmt_pct(u['cache_hit_pct'])}), cache write {u['cache_write_tokens']:,}, out {u['output_tokens']:,}",
+            *(["- linkage: " + "; ".join(links)] if links else []),
+        ]
+
+        if child.get("rounds"):
+            lines += [
+                "",
+                "LLM rounds:",
+                "",
+                "| # | at | took | model | input | cache read | cache write | output | cache hit | cost |",
+                "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+            ]
+            for r in child["rounds"]:
+                at = f"+{_fmt_dur(max(r['start_ms'] - child['start_ms'], 0))}" if r["start_ms"] is not None else "–"
+                lines.append(
+                    f"| {r['n']} | {at} | {_fmt_dur(r['duration_ms'])} | {r.get('model') or ''} "
+                    f"| {r['input_tokens']:,} | {r['cache_read_tokens']:,} | {r['cache_write_tokens']:,} "
+                    f"| {r['output_tokens']:,} | {_fmt_pct(r['cache_hit_pct'])} | {_fmt_cost(r['cost_usd'])} |"
+                )
+
+        if not raw:
+            continue
+        cturns = parse(raw.get("frames") or [], (raw.get("spans") or {}).get("tools"))
+        for cturn in cturns:
+            took = f"{cturn.ended - cturn.started:.1f}s" if cturn.ended else "unfinished"
+            lines += [
+                "",
+                f"#### Child {child['index']} Turn {cturn.number} ({took}, {cturn.stop or 'no stop'})",
+                "",
+                "| # | at | gap | kind | tool | size | took | status | error |",
+                "| --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+            ]
+            for step in cturn.steps:
+                size = len(step.result or "") if step.kind == "tool" else step.chars
+                step_took = f"{step.duration:.1f}s" if step.kind == "tool" else ""
+                error = (step.error or "").replace("|", "\\|")
+                lines.append(
+                    f"| {step.number} | +{step.started - cturn.started:.1f}s | {step.gap:.1f}s | {step.kind} "
+                    f"| {step.name} | {size} | {step_took} | {step.status} | {error} |"
+                )
+            for step in cturn.steps:
+                if step.kind != "tool":
+                    continue
+                full.append(f"## Subagent {child['index']} ({cid}) {cturn.number}.{step.number} {step.name}\n")
+                if step.arguments:
+                    full.append("Args:\n" + fence(json.dumps(step.arguments, ensure_ascii=False), "json") + "\n")
+                if step.code:
+                    full.append(fence(step.code.rstrip(), "js") + "\n")
+                if step.result is not None:
+                    full.append("Result:\n" + fence(step.result) + "\n")
+            answer = "".join(cturn.answer).strip()
+            if answer:
+                lines += ["", "Final reply:", "", cut(answer, TEXT_BUDGET)]
+    return lines
+
+
 def render(export, contexts=()):
     """The main markdown and the side file of uncut code and results.
     `contexts` is `turn_context.for_session(export, ...)`, one per turn."""
+    import subagents
+
     session = export["session"]
     spans = export.get("spans")
     turns = parse(export["frames"], (spans or {}).get("tools"))
     totals = Totals(turns)
+    summary = subagents.analyze(export)
     sid = session.get("id")
+
+    usage_bullets = []
+    comb_usage = summary["combined"]["usage"]
+    if summary["has_subagents"]:
+        sub = summary["subagents"]
+        usage_bullets.append(
+            f"- subagents: {sub['count']} runs ({sub['completed']} done, {sub['stopped']} stopped, "
+            f"{sub['failed']} failed, {sub['running']} running), combined wall {_fmt_dur(summary['wall_clock_ms'])}, "
+            f"combined cost {_fmt_cost(comb_usage['cost_usd'])} "
+            f"(parent {_fmt_cost(summary['parent']['usage']['cost_usd'])} + "
+            f"subagents {_fmt_cost(sub['usage']['cost_usd'])}), "
+            f"cache hit {_fmt_pct(comb_usage['cache_hit_pct'])}"
+        )
+    elif comb_usage["has_cost"] or comb_usage["total_tokens"] > 0:
+        usage_bullets.append(
+            f"- usage: cost {_fmt_cost(comb_usage['cost_usd'])}, "
+            f"tokens in {comb_usage['input_tokens']:,} / cache read {comb_usage['cache_read_tokens']:,} "
+            f"({_fmt_pct(comb_usage['cache_hit_pct'])}) / cache write {comb_usage['cache_write_tokens']:,} "
+            f"/ out {comb_usage['output_tokens']:,}"
+        )
 
     out = [
         f"# {session.get('name') or 'Untitled session'}",
@@ -283,9 +469,14 @@ def render(export, contexts=()):
         f"- turn wall time {totals.wall:.0f}s: model gaps {totals.model_time:.0f}s, "
         f"tool time {totals.tool_time:.0f}s, "
         f"other {max(totals.wall - totals.model_time - totals.tool_time, 0):.0f}s",
+        *usage_bullets,
         "- times are when each frame was appended (its log id); tool times come from "
         + ("their execute_tool spans" if spans else "their frames, so streamed output between "
            "them counts as tool time; pass --datadog for span timings"),
+    ]
+    if summary["has_subagents"]:
+        out += _subagent_rollup_lines(summary)
+    out += [
         "",
         "## Slowest gaps",
         "",
@@ -310,11 +501,18 @@ def render(export, contexts=()):
 
     full = [f"# Full code and results: {sid}", ""]
     written = {}
+    wakeups_by_turn = summary["parent"]["wakeups"]
     for turn in turns:
         took = f"{turn.ended - turn.started:.0f}s" if turn.ended else "unfinished"
+        turn_wakeups = wakeups_by_turn.get(str(turn.number)) or []
+        wakeup_tag = ""
+        if turn_wakeups:
+            names = ", ".join(wk.get("title") or wk.get("run_id") or "subagent" for wk in turn_wakeups)
+            label = "reactive wakeup" if any(wk.get("system_turn", True) for wk in turn_wakeups) else "subagent update"
+            wakeup_tag = f" [{label}: {names}]"
         out += [
             "",
-            f"## Turn {turn.number} ({took}, {turn.stop or 'no stop'})",
+            f"## Turn {turn.number}{wakeup_tag} ({took}, {turn.stop or 'no stop'})",
             "",
             "Prompt:",
             "",
@@ -380,6 +578,8 @@ def render(export, contexts=()):
                 continue
             written[part["hash"]] = turn.number
             full.append(fence(part["text"]) + "\n")
+    if summary["has_subagents"]:
+        out += _subagent_trace_sections(export, summary, full)
     return "\n".join(out) + "\n", "\n".join(full) + "\n"
 
 

@@ -6,7 +6,7 @@ read replica over an SSM port-forward (opened and closed by this script); for
 dev it connects to the dev database directly.
 
 usage:
-  agent-session-view <session-id> [--env prod|dev] [--out PATH] [--save-json PATH] [--serve PORT [--bind HOST]]
+  agent-session-view <session-id> [--env prod|dev | --dsn URL] [--out PATH] [--save-json PATH] [--serve PORT [--bind HOST]]
   agent-session-view --from-json EXPORT.json [--out PATH] [--serve PORT [--bind HOST]]
 
 --markdown writes <id>.md (a dense summary for agents) and <id>.full.md (the
@@ -37,10 +37,13 @@ import urllib.parse
 import datadog_spans
 import markdown_export
 import reconstruct
+import subagents
 import turn_context
 
 HERE = pathlib.Path(__file__).resolve().parent
 TEMPLATE = HERE / "template.html"
+SUBAGENT_CSS = HERE / "subagent_view.css"
+SUBAGENT_JS = HERE / "subagent_view.js"
 DEFAULT_OUT_DIR = pathlib.Path.home() / ".cache" / "agent-session-view"
 UUID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 
@@ -55,18 +58,114 @@ NIX_PACKAGES = {
     "aws": "nixpkgs#awscli2",
 }
 
-QUERY = """
+SCHEMA_CAPS_QUERY = """
+select json_build_object(
+  'parent_session_id', exists(
+    select 1 from information_schema.columns
+    where table_schema = 'public' and table_name = 'agent_session' and column_name = 'parent_session_id'
+  ),
+  'turn_state', exists(
+    select 1 from information_schema.columns
+    where table_schema = 'public' and table_name = 'agent_session' and column_name = 'turn_state'
+  ),
+  'ai_usage', exists(
+    select 1 from information_schema.columns
+    where table_schema = 'public' and table_name = 'ai_usage' and column_name = 'agent_session_id'
+  ),
+  'notifications', exists(
+    select 1 from information_schema.tables
+    where table_schema = 'public' and table_name = 'agent_session_notification'
+  )
+)
+"""
+
+
+def build_session_query(caps):
+    """Build the read-only root session SQL query adapted to schema capabilities."""
+    session_cols = [
+        "id", "name", "model", "owner_id", "bot_id", "harness", "status",
+        *(["turn_state"] if caps.get("turn_state") else []),
+        *(["parent_session_id"] if caps.get("parent_session_id") else []),
+        "created_at", "modified_at",
+    ]
+    usage_sql = (
+        """coalesce((
+      select json_agg(json_build_object(
+          'id', id, 'feature', feature, 'model', model,
+          'input_tokens', input_tokens, 'output_tokens', output_tokens,
+          'cache_read_input_tokens', cache_read_input_tokens,
+          'cache_write_input_tokens', cache_write_input_tokens,
+          'total', total, 'created_at', created_at)
+        order by created_at, id)
+      from ai_usage where agent_session_id = :'id'), '[]'::json)"""
+        if caps.get("ai_usage")
+        else "'[]'::json"
+    )
+    notif_sql = (
+        """coalesce((
+      select json_agg(json_build_object(
+          'id', id, 'kind', kind, 'subject_id', subject_id,
+          'wake', wake, 'outcome', outcome, 'created_at', created_at,
+          'delivered_at', delivered_at, 'payload', payload)
+        order by created_at, id)
+      from agent_session_notification where session_id = :'id'), '[]'::json)"""
+        if caps.get("notifications")
+        else "'[]'::json"
+    )
+    return f"""
 select json_build_object(
   'session', (select row_to_json(s) from (
-      select id, name, model, owner_id, bot_id, harness, status, created_at, modified_at
+      select {', '.join(session_cols)}
       from agent_session where id = :'id') s),
   'frames', coalesce((
       select json_agg(json_build_object(
           'id', id, 'stored_at', created_at, 'direction', direction, 'user_id', user_id,
           'content', content)
         order by created_at, id)
-      from agent_session_log where agent_session_id = :'id'), '[]'::json))
+      from agent_session_log where agent_session_id = :'id'), '[]'::json),
+  'usage', {usage_sql},
+  'notifications', {notif_sql})
 """
+
+
+def build_children_query(caps):
+    """Build the read-only child subagent sessions query (when `parent_session_id` exists)."""
+    child_cols = [
+        "c.id", "c.name", "c.model", "c.owner_id", "c.bot_id", "c.harness", "c.status",
+        *(["c.turn_state"] if caps.get("turn_state") else []),
+        "c.parent_session_id", "c.created_at", "c.modified_at",
+    ]
+    usage_sql = (
+        """coalesce((
+        select json_agg(json_build_object(
+            'id', u.id, 'feature', u.feature, 'model', u.model,
+            'input_tokens', u.input_tokens, 'output_tokens', u.output_tokens,
+            'cache_read_input_tokens', u.cache_read_input_tokens,
+            'cache_write_input_tokens', u.cache_write_input_tokens,
+            'total', u.total, 'created_at', u.created_at)
+          order by u.created_at, u.id)
+        from ai_usage u where u.agent_session_id = c.id), '[]'::json)"""
+        if caps.get("ai_usage")
+        else "'[]'::json"
+    )
+    return f"""
+select coalesce((
+  select json_agg(json_build_object(
+    'session', (select row_to_json(s) from (select {', '.join(child_cols)}) s),
+    'frames', coalesce((
+        select json_agg(json_build_object(
+            'id', l.id, 'stored_at', l.created_at, 'direction', l.direction, 'user_id', l.user_id,
+            'content', l.content)
+          order by l.created_at, l.id)
+        from agent_session_log l where l.agent_session_id = c.id), '[]'::json),
+    'usage', {usage_sql})
+    order by c.created_at, c.id)
+  from agent_session c
+  where c.parent_session_id = :'id'), '[]'::json)
+"""
+
+
+QUERY = build_session_query({})
 
 
 # Prompted sessions in a time range, filtered on their own columns first so
@@ -96,8 +195,11 @@ from (
 """
 
 
-def ensure_tools(env):
-    needed = ["psql", "doppler"] + (["session-manager-plugin", "aws"] if env == "prod" else [])
+def ensure_tools(env, dsn=None):
+    if dsn:
+        needed = ["psql"]
+    else:
+        needed = ["psql", "doppler"] + (["session-manager-plugin", "aws"] if env == "prod" else [])
     missing = [tool for tool in needed if shutil.which(tool) is None]
     if not missing:
         return
@@ -199,14 +301,34 @@ def appended_at(log_id):
     return datetime.datetime.fromtimestamp(millis / 1000, datetime.timezone.utc).isoformat()
 
 
+def schema_capabilities(url):
+    """Detect optional columns/tables so older database schemas keep working."""
+    return psql_json(url, SCHEMA_CAPS_QUERY)
+
+
 def query_session(url, session_id, env, with_spans=False):
-    export = psql_json(url, QUERY, id=session_id)
+    caps = schema_capabilities(url)
+    export = psql_json(url, build_session_query(caps), id=session_id)
     if not export["session"]:
         sys.exit(f"no agent session {session_id}")
     for frame in export["frames"]:
         frame["t"] = appended_at(frame["id"])
+    children = []
+    if caps.get("parent_session_id"):
+        children = psql_json(url, build_children_query(caps), id=session_id) or []
+        for child in children:
+            for frame in child.get("frames") or []:
+                frame["t"] = appended_at(frame["id"])
+    export["subagents"] = children
     if with_spans:
-        export["spans"] = session_spans(export)
+        windows = [session_span_window(export)] + [session_span_window(child) for child in children]
+        try:
+            spans_by_id = datadog_spans.fetch_many(windows)
+        except datadog_spans.MissingCredentials as error:
+            sys.exit(str(error))
+        export["spans"] = spans_by_id.get(export["session"]["id"])
+        for child in children:
+            child["spans"] = spans_by_id.get(child["session"]["id"])
     export["env"] = env
     return export
 
@@ -219,23 +341,32 @@ def postgres_time(value):
     return datetime.datetime.fromisoformat(re.sub(r"([+-]\d\d)$", r"\1:00", value.replace("Z", "+00:00")))
 
 
-def session_spans(export):
-    """The session's spans, over its log's time range with a margin each side."""
+def session_span_window(export):
+    """`(session_id, since_iso, until_iso)` over the session's log with a 5-minute margin."""
     margin = datetime.timedelta(minutes=5)
-    times = [datetime.datetime.fromisoformat(frame["t"]) for frame in export["frames"]]
+    times = [datetime.datetime.fromisoformat(frame["t"]) for frame in export.get("frames") or []]
     created = postgres_time(export["session"]["created_at"])
     since = min([created, *times]) - margin
     until = max([created, *times]) + margin
+    return (export["session"]["id"], since.isoformat(), until.isoformat())
+
+
+def session_spans(export):
+    """The session's spans, over its log's time range with a margin each side."""
+    session_id, since, until = session_span_window(export)
     try:
-        return datadog_spans.fetch(export["session"]["id"], since.isoformat(), until.isoformat())
+        return datadog_spans.fetch(session_id, since, until)
     except datadog_spans.MissingCredentials as error:
         sys.exit(str(error))
 
 
 @contextlib.contextmanager
-def database(env):
+def database(env, dsn=None):
     """A read-only connection URL, with the prod tunnel open while it is in use."""
-    ensure_tools(env)
+    ensure_tools(env, dsn=dsn)
+    if dsn:
+        yield dsn
+        return
     if env == "dev":
         yield doppler_secret("agent-harness-service", "dev", "DATABASE_URL")
         return
@@ -321,17 +452,22 @@ def contexts_for(export, eager_source, args):
 
 
 def render(export, contexts=None):
-    # The turns' context goes in beside the export, computed at render time
-    # so an older export renders with it too.
+    # The turns' context and subagent summary go in beside the export, computed
+    # at render time so an older export renders with them too.
     if contexts is None:
         contexts = turn_context.for_session(export, turn_context.eager_names_from_source())
+    summary = subagents.analyze(export)
     # Every `<` as \u003c, so no `</script>` or `<!--` in the session ends or
     # changes the script element it is inlined in.
     literal = reconstruct.texts(contexts)
     payload = json.dumps(
-        {**export, "turn_context": contexts, "literal_texts": literal}, ensure_ascii=False,
+        {**export, "turn_context": contexts, "literal_texts": literal, "subagent_summary": summary},
+        ensure_ascii=False,
     ).replace("<", "\\u003c")
-    return TEMPLATE.read_text().replace("__SESSION_JSON__", payload)
+    page = TEMPLATE.read_text()
+    page = page.replace("/* __SUBAGENT_CSS__ */", SUBAGENT_CSS.read_text())
+    page = page.replace("/* __SUBAGENT_JS__ */", SUBAGENT_JS.read_text())
+    return page.replace("__SESSION_JSON__", payload)
 
 
 class OneFile(http.server.BaseHTTPRequestHandler):
@@ -374,6 +510,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("session_id", nargs="?")
     parser.add_argument("--env", choices=["prod", "dev"], default="prod")
+    parser.add_argument(
+        "--dsn", "--db-url", dest="dsn", metavar="URL",
+        help="direct read-only Postgres URL (e.g. local run_local stack); bypasses Doppler/SSM",
+    )
     parser.add_argument("--from-json", type=pathlib.Path)
     parser.add_argument("--save-json", type=pathlib.Path)
     parser.add_argument("--out", type=pathlib.Path)
@@ -403,19 +543,22 @@ def main():
     batch.add_argument("--limit", type=int, default=20)
     args = parser.parse_args()
 
+    effective_env = "local" if args.dsn else args.env
     if args.query:
-        with database(args.env) as url:
+        with database(args.env, dsn=args.dsn) as url:
+            args.env = effective_env
             print(export_batch(url, args))
         return
     if args.from_json:
         export = normalize(json.loads(args.from_json.read_text()))
     elif args.session_id and UUID.match(args.session_id):
-        with database(args.env) as url:
-            export = query_session(url, args.session_id, args.env, args.datadog)
+        with database(args.env, dsn=args.dsn) as url:
+            export = query_session(url, args.session_id, effective_env, args.datadog)
     else:
         parser.error("pass an agent session id (uuid), --from-json, or --query")
 
     if args.save_json:
+        args.save_json.parent.mkdir(parents=True, exist_ok=True)
         args.save_json.write_text(json.dumps(export, ensure_ascii=False))
     suffix = ".md" if args.markdown else ".html"
     out = args.out or DEFAULT_OUT_DIR / f"{export['session']['id']}{suffix}"

@@ -181,6 +181,7 @@ mark { background: var(--warn-soft); color: inherit; }
   .turn-bar { top: 0; }
   main { padding: 12px 16px 60px; }
 }
+/* __SUBAGENT_CSS__ */
 </style>
 </head>
 <body>
@@ -230,7 +231,7 @@ function takeInput(item, raw) {
   Object.assign(item.input, input);
 }
 
-function buildTurns(frames) {
+function buildTurns(frames, spans = DATA.spans, contexts = DATA.turn_context, idPrefix = '') {
   // A provider can reuse a tool call id: updates go to its latest call, and
   // the n-th call with an id takes the n-th span carrying it.
   const turns = [], tools = {}, occurrences = {};
@@ -282,9 +283,9 @@ function buildTurns(frames) {
     for (const item of turn.items) {
       if (item.kind !== 'tool') continue;
       item.n = ++n;
-      item.dom = `tool-${turn.n}-${item.n}`;
+      item.dom = `${idPrefix}tool-${turn.n}-${item.n}`;
       if (item.end == null) item.end = item.start;
-      const span = nthSpan(item.id, item.occurrence);
+      const span = nthSpan(item.id, item.occurrence, spans);
       if (span) {
         item.start = span.start_ms; item.end = span.end_ms;
         item.resultBytes = span.result_bytes; item.resultCut = span.result_cut;
@@ -297,8 +298,8 @@ function buildTurns(frames) {
     turn.failures = turn.tools.filter(i => i.status === 'failed' || i.softFail).length;
     turn.toolMs = unionMs(turn.tools.map(i => [i.start, i.end]));
     turn.totalMs = turn.end - turn.start;
-    turn.calls = (DATA.spans?.model_calls || []).filter(call => call.start_ms >= turn.start && call.start_ms <= turn.end);
-    turn.context = DATA.turn_context?.[turn.n - 1] || null;
+    turn.calls = (spans?.model_calls || []).filter(call => call.start_ms >= turn.start && call.start_ms <= turn.end);
+    turn.context = contexts?.[turn.n - 1] || null;
     turn.flags = turn.context?.flags || [];
   }
   return turns;
@@ -311,8 +312,8 @@ function reportsFailure(out) {
   return !!out && typeof out === 'object' && (FAILED_PROGRAM.includes(out.status) || !!out.error);
 }
 
-function nthSpan(id, n) {
-  const spans = DATA.spans?.tools?.[id];
+function nthSpan(id, n, spansObj = DATA.spans) {
+  const spans = spansObj?.tools?.[id];
   if (!spans) return null;
   return Array.isArray(spans) ? spans[n] ?? null : n === 0 ? spans : null;
 }
@@ -442,10 +443,13 @@ function renderTool(item) {
   node.dataset.tool = item.name;
   node.dataset.code = item.source ? '1' : '';
   node.dataset.failed = status === 'failed' || status === 'soft' ? '1' : '';
-  node.append(el('summary', {}, `<span class="dot"></span><span class="num">#${item.n}</span><span class="name">${esc(item.name)}</span>` +
+  const summary = el('summary', {}, `<span class="dot"></span><span class="num">#${item.n}</span><span class="name">${esc(item.name)}</span>` +
     `<span class="args-inline">${esc(item.source ? item.source.replace(/\s+/g, ' ').slice(0, 160) : oneLine(item.input))}</span>` +
     (item.resultBytes != null ? `<span class="args-inline" title="result size${item.resultCut ? '; the model read only its beginning' : ''}">${(item.resultBytes / 1000).toFixed(1)} KB${item.resultCut ? ' cut' : ''}</span>` : '') +
-    `<span class="dur ${ms > SLOW_TOOL_MS ? 'slow' : ''}">${secs(ms)}</span>`));
+    `<span class="dur ${ms > SLOW_TOOL_MS ? 'slow' : ''}">${secs(ms)}</span>`);
+  const subBtn = typeof subagentToolAction === 'function' ? subagentToolAction(item) : null;
+  if (subBtn) summary.insertBefore(subBtn, summary.lastElementChild);
+  node.append(summary);
   if (item.errorText) node.append(el('div', { class: 'err' }, esc(item.errorText)));
   let rendered = false;
   node.addEventListener('toggle', () => { if (node.open && !rendered) { node.append(toolBody(item)); rendered = true; } });
@@ -685,7 +689,7 @@ function renderTurnBar(turn) {
 // screen, in `turnNumber` only when given.
 function jumpFailure(direction, turnNumber) {
   const selector = turnNumber ? `#turn-${turnNumber} details.tool[data-failed="1"]` : 'details.tool[data-failed="1"]';
-  const failed = [...document.querySelectorAll(selector)].filter(node => !node.closest('.step')?.classList.contains('hidden'));
+  const failed = [...document.querySelectorAll(selector)].filter(node => !node.closest('.hidden'));
   const middle = window.innerHeight / 2 + 1;
   const ordered = direction > 0 ? failed : failed.reverse();
   const target = ordered.find(node => direction > 0 ? node.getBoundingClientRect().top > middle : node.getBoundingClientRect().top < middle - 2) || ordered[0];
@@ -701,14 +705,24 @@ function jumpTurn(direction) {
 }
 
 function renderTurn(turn) {
-  const section = el('section', { class: 'turn', id: `turn-${turn.n}` });
+  const wakeups = typeof getTurnWakeups === 'function' ? getTurnWakeups(turn.n) : [];
+  const isWakeup = wakeups.length > 0;
+  const isSystemWakeup = wakeups.some(wk => wk.system_turn !== false);
+  const section = el('section', { class: `turn${isSystemWakeup ? ' is-wakeup' : ''}`, id: `turn-${turn.n}` });
   const { body, contexts } = splitContext(promptText(turn.prompt));
   const modelMs = Math.max(turn.totalMs - turn.toolMs, 0);
   const head = el('div', { class: 'turn-head' });
-  head.append(el('h2', {}, `Turn ${turn.n} <span class="when">${new Date(turn.start).toISOString().replace('T', ' ').slice(0, 19)}Z${turn.user ? ' · ' + esc(turn.user) : ''}</span>`));
-  const prompt = el('div', { class: 'prompt' });
-  prompt.innerHTML = escapedWithChips(body);
-  head.append(prompt);
+  const wakeupBadge = isSystemWakeup
+    ? `<span class="wakeup-badge" title="Triggered automatically when a background subagent finished">⚡ Reactive Wakeup</span>`
+    : (isWakeup ? `<span class="wakeup-badge" title="Delivered alongside this prompt">⚡ Subagent Update</span>` : '');
+  head.append(el('h2', {}, `Turn ${turn.n} ${wakeupBadge}<span class="when">${new Date(turn.start).toISOString().replace('T', ' ').slice(0, 19)}Z${turn.user ? ' · ' + esc(turn.user) : ''}</span>`));
+  if (isWakeup && typeof renderWakeupPrompt === 'function') {
+    head.append(renderWakeupPrompt(turn, body, wakeups));
+  } else {
+    const prompt = el('div', { class: 'prompt' });
+    prompt.innerHTML = escapedWithChips(body);
+    head.append(prompt);
+  }
   for (const context of contexts) {
     const details = el('details', { class: 'ctx' }, `<summary>agent context</summary>`);
     const pre = el('pre'); pre.textContent = context; details.append(pre); head.append(details);
@@ -786,6 +800,7 @@ function render() {
     [`${Math.round((active - toolMs) / Math.max(active, 1) * 100)}%`, 'outside recorded tool time'], [(DATA.frames || []).length, 'log frames'],
     ...(DATA.turn_context?.length ? [[turns.reduce((a, t) => a + t.flags.filter(f => f.level === 'warn').length, 0), 'warning flags']] : []),
   ].map(([v, l]) => `<div class="stat"><b>${v}</b> ${l}</div>`).join('');
+  if (typeof renderSubagentHeaderStats === 'function') renderSubagentHeaderStats(turns);
 
   const counts = {};
   for (const item of allTools) { const c = counts[item.name] ||= { n: 0, bad: 0 }; c.n++; if (item.status === 'failed' || item.softFail) c.bad++; }
@@ -798,19 +813,29 @@ function render() {
   }
 
   const nav = document.getElementById('nav'), main = document.getElementById('main');
+  if (typeof renderSubagentSidebar === 'function') renderSubagentSidebar(nav, turns);
   for (const turn of turns) {
     const { body } = splitContext(promptText(turn.prompt));
-    nav.append(el('a', { href: `#turn-${turn.n}` }, `<span class="n">Turn ${turn.n}</span><span class="d">${secs(turn.totalMs)}</span>` +
-      `<span class="p">${esc(body.replace(/<m-[a-z-]+>[\s\S]*?<\/m-[a-z-]+>/g, '[…]').slice(0, 90)) || '(empty)'}</span>` +
+    const wakeups = typeof getTurnWakeups === 'function' ? getTurnWakeups(turn.n) : [];
+    const isSystemWakeup = wakeups.some(wk => wk.system_turn !== false);
+    const navPreview = isSystemWakeup
+      ? `Wakeup: ${wakeups.map(wk => wk.title || wk.run_id?.slice(0, 8)).filter(Boolean).join(', ')}`
+      : (body.replace(/<m-[a-z-]+>[\s\S]*?<\/m-[a-z-]+>/g, '[…]').slice(0, 90) || '(empty)');
+    nav.append(el('a', { href: `#turn-${turn.n}` },
+      `<span class="n">${wakeups.length ? '<span class="wk-mark" title="Reactive wakeup">⚡</span>' : ''}Turn ${turn.n}</span><span class="d">${secs(turn.totalMs)}</span>` +
+      `<span class="p">${esc(navPreview)}</span>` +
       `<span class="p">${turn.tools.length} tools${turn.failures ? ` · <span class="f">${turn.failures} failed</span>` : ''}` +
       `${turn.flags.some(f => f.level === 'warn') ? ` · <span class="badge" title="${esc(turn.flags.filter(f => f.level === 'warn').map(f => f.id).join(', '))}">⚑ ${turn.flags.filter(f => f.level === 'warn').length}</span>` : ''}</span>`));
     main.append(renderTurn(turn));
   }
+  if (typeof renderSubagentDashboard === 'function') renderSubagentDashboard(main, turns);
   if (!turns.length) main.append(el('p', {}, 'No prompts in this session log.'));
   const header = document.getElementById('top');
   const setHeader = () => document.documentElement.style.setProperty('--header-h', `${header.offsetHeight}px`);
   setHeader(); window.addEventListener('resize', setHeader);
 }
+
+/* __SUBAGENT_JS__ */
 
 function applyFilters() {
   const query = document.getElementById('search').value.trim().toLowerCase();
