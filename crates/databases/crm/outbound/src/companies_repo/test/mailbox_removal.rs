@@ -1589,3 +1589,107 @@ async fn private_restore_locks_private_records_before_planning_and_maps_contenti
     .unwrap();
     assert_eq!(holders, vec![(kim_contact_id, "team".to_owned())]);
 }
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures("fixtures/mailbox_removal.sql")
+)]
+async fn a_person_whose_private_company_is_gone_stays_in_the_trash(pool: PgPool) {
+    let repo = CompaniesRepositoryImpl::new(pool.clone());
+    let removal_id = repo
+        .remove(
+            &scope(SAM, false),
+            &sams_mailbox(),
+            &command(&repo, SAM_MAILBOX, false).await,
+        )
+        .await
+        .unwrap()
+        .removal_id
+        .unwrap();
+    let parents: Vec<(Uuid, Option<String>)> = sqlx::query_as(
+        "SELECT record_id, snapshot->>'parent_visibility' FROM crm_removed_records
+         WHERE removal_id = $1 AND record_id = ANY($2) ORDER BY record_id",
+    )
+    .bind(removal_id)
+    .bind([person(4, 1), person(5, 2)])
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        parents,
+        [
+            (person(4, 1), Some("team".to_owned())),
+            (person(5, 2), Some("team".to_owned())),
+        ]
+    );
+
+    // Delta and epsilon were private to Sam when their people were removed.
+    // Delta is gone since; epsilon is still in CRM.
+    sqlx::query(
+        "UPDATE crm_removed_records
+         SET snapshot = snapshot || jsonb_build_object('parent_visibility', 'private')
+         WHERE removal_id = $1 AND record_id = ANY($2)",
+    )
+    .bind(removal_id)
+    .bind([person(4, 1), person(5, 2)])
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query("UPDATE crm_companies SET visibility = 'private', user_id = $2 WHERE id = $1")
+        .bind(company(5))
+        .bind(SAM)
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query("DELETE FROM crm_companies WHERE id = $1")
+        .bind(company(4))
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let restored = repo
+        .restore(&scope(SAM, false), removal_id, None)
+        .await
+        .unwrap();
+    assert_eq!(restored.restored_companies, [company(2)]);
+    assert_eq!(
+        restored.restored_contacts,
+        sorted(vec![
+            person(2, 1),
+            person(2, 2),
+            person(5, 2),
+            friend(1),
+            friend(10)
+        ])
+    );
+    assert_eq!(
+        (
+            restored.skipped_companies,
+            restored.skipped_contacts,
+            restored.remaining_companies,
+            restored.remaining_contacts
+        ),
+        (0, 0, 0, 1)
+    );
+    assert_eq!(existing(&pool, &[person(4, 1)]).await, 0);
+    let epsilon = sqlx::query_scalar!(
+        "SELECT company_id FROM crm_contacts WHERE id = $1",
+        person(5, 2)
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(epsilon, Some(company(5)));
+
+    let again = repo
+        .restore(
+            &scope(SAM, false),
+            removal_id,
+            Some(&[RemovedRecord::Contact { id: person(4, 1) }]),
+        )
+        .await
+        .unwrap();
+    assert!(again.restored_contacts.is_empty());
+    assert_eq!((again.skipped_contacts, again.remaining_contacts), (0, 1));
+    assert_eq!(existing(&pool, &[person(4, 1)]).await, 0);
+}

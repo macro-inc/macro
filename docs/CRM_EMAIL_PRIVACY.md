@@ -542,7 +542,10 @@ direct, and project grants resolved in parallel still stand. Mailbox cleanup ret
 private records and the people of private companies. Trash restore preserves
 stored visibility and ownership; older snapshots default to Team. Deleted creator
 attribution restores as unknown, while a missing private owner fails the restore
-transaction rather than publishing the records.
+transaction rather than publishing the records. A person's snapshot also keeps
+their company's visibility: a person removed from a private company that is no
+longer in CRM, by its id or a merge, stays in the Trash instead of returning as
+a Team-visible person without a company.
 
 Alias storage is prepared separately: `crm_contact_emails.team_id` is derived
 from its contact on every insert/update, backfilled in committed 1,000-row pages,

@@ -241,6 +241,8 @@ impl CompaniesRepositoryImpl {
     /// first so each person's copy can tell, by a key lookup that holds under
     /// any plan, whether their company goes with them; people are deleted
     /// before companies, whose delete would otherwise cascade to them uncopied.
+    /// A person's copy keeps their company's visibility, which a restore needs
+    /// once that company is gone.
     async fn snapshot_and_delete(
         conn: &mut PgConnection,
         removal_id: Uuid,
@@ -269,6 +271,7 @@ impl CompaniesRepositoryImpl {
                                THEN ct.company_id END,
                           jsonb_build_object(
                               'contact', to_jsonb(ct.*),
+                              'parent_visibility', (SELECT x.visibility FROM crm_companies x WHERE x.id = ct.company_id),
                               'emails', COALESCE((SELECT jsonb_agg(to_jsonb(e.*) ORDER BY e.created_at, e.email)
                                                   FROM crm_contact_emails e WHERE e.contact_id = ct.id), '[]'::jsonb),
                               'sources', COALESCE((SELECT jsonb_agg(to_jsonb(s.*) ORDER BY s.created_at, s.id)
@@ -332,6 +335,9 @@ struct RestorePlan {
     contacts: Vec<Uuid>,
     skipped_companies: Vec<Uuid>,
     skipped_contacts: Vec<Uuid>,
+    /// People left in the Trash because the private company they were removed
+    /// from is no longer in CRM.
+    held_contacts: usize,
     /// Domains of archived or sync-off companies coming back, which exclude
     /// their mail again.
     excluded_domains: Vec<String>,
@@ -392,8 +398,21 @@ impl CompaniesRepositoryImpl {
             .filter(|c| !c.taken && c.excludes)
             .flat_map(|c| c.domains.iter().cloned())
             .collect();
+        // A person removed from a private company stays in the Trash while
+        // `restore_records` would find no company to put them under: back
+        // without it, they would be visible to the whole team instead of only
+        // its owner. Scalar key lookups, as there, so neither is hashed into a
+        // read of every company in the team.
         let people = sqlx::query!(
             r#"SELECT r.record_id AS "id!", r.company_id,
+                      (r.company_id IS NULL
+                       AND COALESCE(r.snapshot->>'parent_visibility', 'team') = 'private'
+                       AND COALESCE((SELECT x.id FROM crm_companies x
+                                     WHERE x.id = (r.snapshot->'contact'->>'company_id')::uuid
+                                       AND x.team_id = $4),
+                                    (SELECT x.id FROM crm_company_aliases a
+                                     JOIN crm_companies x ON x.id = a.company_id AND x.team_id = $4
+                                     WHERE a.retired_id = (r.snapshot->'contact'->>'company_id')::uuid)) IS NULL) AS "held!",
                       (COALESCE(r.snapshot->'contact'->>'visibility', 'team') = 'private'
                        OR EXISTS (
                            SELECT 1 FROM crm_companies x
@@ -432,6 +451,7 @@ impl CompaniesRepositoryImpl {
             contacts: Vec::new(),
             skipped_companies,
             skipped_contacts: Vec::new(),
+            held_contacts: 0,
             excluded_domains,
             restores_private_records: companies.iter().any(|c| !c.taken && c.is_private),
         };
@@ -442,6 +462,8 @@ impl CompaniesRepositoryImpl {
                 .is_some_and(|company| skipped.contains(&company));
             if person.taken || company_skipped {
                 plan.skipped_contacts.push(person.id);
+            } else if person.held {
+                plan.held_contacts += 1;
             } else {
                 plan.restores_private_records |= person.is_private;
                 plan.contacts.push(person.id);
@@ -1059,7 +1081,15 @@ impl MailboxRemovalRepository for CompaniesRepositoryImpl {
         }))
     }
 
-    #[tracing::instrument(skip_all, fields(team_id = %scope.team_id, removal_id = %removal_id), err)]
+    #[tracing::instrument(
+        skip_all,
+        fields(
+            team_id = %scope.team_id,
+            removal_id = %removal_id,
+            held_contacts = tracing::field::Empty,
+        ),
+        err
+    )]
     async fn restore(
         &self,
         scope: &RemovalScope,
@@ -1115,6 +1145,7 @@ impl MailboxRemovalRepository for CompaniesRepositoryImpl {
             gate.resume.notified().await;
         }
         let plan = Self::plan_restore(&mut tx, scope.team_id, removal_id, records).await?;
+        tracing::Span::current().record("held_contacts", plan.held_contacts);
         if plan.restores_private_records {
             // Defensive assertion: `removal_involves_private_records` already
             // acquired the exclusive private-records lock before planning.
