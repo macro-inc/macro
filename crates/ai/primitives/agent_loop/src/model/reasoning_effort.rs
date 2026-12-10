@@ -44,6 +44,12 @@ impl ReasoningEffort {
             "openai/gpt-5.5" => &[Default, None, Low, Medium, High, XHigh],
             "openai/gpt-5-mini" => &[Default, Minimal, Low, Medium, High],
             "openai/gpt-5.4-mini" => &[Default, None, Low, Medium, High, XHigh],
+            // Gemini 3.8 Flash and Gemini 4 models accept `thinkingConfig.thinkingLevel`
+            // (`low`, `medium`, `high`).
+            "google/gemini-3.8-flash"
+            | "google/gemini-4-neon"
+            | "google/gemini-4-hydrogen"
+            | "google/gemini-4-carbon" => &[Default, Low, Medium, High],
             _ => &[],
         }
     }

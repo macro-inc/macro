@@ -1,10 +1,13 @@
 use super::*;
 use crate::model::types::Model;
-use rig_core::providers::gemini::completion::gemini_api_types::AdditionalParameters;
+use rig_core::providers::gemini::completion::gemini_api_types::{
+    AdditionalParameters, ThinkingLevel,
+};
 
 #[test]
 fn thinking_params_ask_for_thought_summaries() {
     for (model, include_thoughts) in [
+        ("google/gemini-3.8-flash", true),
         ("google/gemini-4-hydrogen", true),
         (GEMINI_4_NEON, false),
         (GEMINI_4_CARBON, false),
@@ -15,7 +18,7 @@ fn thinking_params_ask_for_thought_summaries() {
             .build()
             .expect("gemini client");
         let gemini = GeminiModel::new(model, Arc::new(client));
-        let params = gemini.thinking_params().expect("thinking params");
+        let params = gemini.thinking_params(None).expect("thinking params");
 
         // Rig parses this JSON into AdditionalParameters before it builds the
         // GenerateContent body. Snake_case keys do not land in generationConfig,
@@ -29,6 +32,7 @@ fn thinking_params_ask_for_thought_summaries() {
             .thinking_config
             .expect("thinkingConfig is recognized");
         assert_eq!(thinking.include_thoughts, Some(include_thoughts));
+        assert_eq!(thinking.thinking_level, None);
         let leftover = parsed.additional_params.unwrap_or(serde_json::json!({}));
         assert_eq!(
             leftover,
@@ -36,6 +40,94 @@ fn thinking_params_ask_for_thought_summaries() {
             "unparsed keys would be sent as unknown Gemini fields"
         );
     }
+}
+
+#[test]
+fn thinking_params_forward_explicit_reasoning_effort_as_thinking_level() {
+    use crate::ReasoningEffort;
+
+    for (model_id, include_thoughts) in [
+        ("google/gemini-3.8-flash", true),
+        ("google/gemini-4-hydrogen", true),
+        (GEMINI_4_NEON, false),
+        (GEMINI_4_CARBON, false),
+    ] {
+        let model = Model::try_from(model_id).expect("routable id");
+        let client = gemini::Client::builder()
+            .api_key("test-google-key")
+            .build()
+            .expect("gemini client");
+        let gemini = GeminiModel::new(model, Arc::new(client));
+
+        for (effort, expected_str, expected_level) in [
+            (ReasoningEffort::Low, "low", ThinkingLevel::Low),
+            (ReasoningEffort::Medium, "medium", ThinkingLevel::Medium),
+            (ReasoningEffort::High, "high", ThinkingLevel::High),
+        ] {
+            let params = gemini
+                .thinking_params(Some(effort))
+                .expect("thinking params");
+            assert_eq!(
+                params["generationConfig"]["thinkingConfig"]["includeThoughts"], include_thoughts,
+                "{model_id} {effort}"
+            );
+            assert_eq!(
+                params["generationConfig"]["thinkingConfig"]["thinkingLevel"], expected_str,
+                "{model_id} {effort}"
+            );
+
+            let parsed: AdditionalParameters = serde_json::from_value(params)
+                .expect("thinking params parse into AdditionalParameters");
+            let thinking = parsed
+                .generation_config
+                .expect("generationConfig parsed")
+                .thinking_config
+                .expect("thinkingConfig parsed");
+            assert_eq!(thinking.include_thoughts, Some(include_thoughts));
+            assert_eq!(thinking.thinking_level, Some(expected_level));
+            assert_eq!(
+                parsed.additional_params.unwrap_or(serde_json::json!({})),
+                serde_json::json!({})
+            );
+        }
+
+        for omitted in [
+            None,
+            Some(ReasoningEffort::Default),
+            Some(ReasoningEffort::None),
+            Some(ReasoningEffort::Minimal),
+            Some(ReasoningEffort::XHigh),
+            Some(ReasoningEffort::Max),
+        ] {
+            let params = gemini.thinking_params(omitted).expect("thinking params");
+            assert_eq!(
+                params["generationConfig"]["thinkingConfig"]["includeThoughts"], include_thoughts,
+                "{model_id} {omitted:?}"
+            );
+            assert!(
+                params["generationConfig"]["thinkingConfig"]
+                    .get("thinkingLevel")
+                    .is_none(),
+                "{model_id} {omitted:?} should omit thinkingLevel"
+            );
+        }
+    }
+
+    let unknown_model = Model::try_from("google/gemini-unknown").expect("routable id");
+    let client = gemini::Client::builder()
+        .api_key("test-google-key")
+        .build()
+        .expect("gemini client");
+    let unknown = GeminiModel::new(unknown_model, Arc::new(client));
+    let params = unknown
+        .thinking_params(Some(ReasoningEffort::High))
+        .expect("thinking params");
+    assert!(
+        params["generationConfig"]["thinkingConfig"]
+            .get("thinkingLevel")
+            .is_none(),
+        "unknown Gemini models must not send thinkingLevel"
+    );
 }
 
 use bytes::Bytes;

@@ -243,6 +243,21 @@ fn native_effort_profiles_preserve_defaults_and_provider_boundaries() {
     assert!(ReasoningEffort::supported("anthropic/claude-sonnet-5").is_empty());
     assert!(ReasoningEffort::supported("anthropic/claude-opus-5").is_empty());
     assert!(ReasoningEffort::supported("openai/unknown").is_empty());
+    let gemini_shared = gemini::Client::builder()
+        .api_key("test-gemini-key")
+        .build()
+        .unwrap();
+    let gemini_frontier = gemini::Client::builder()
+        .api_key("test-gemini-4-key")
+        .build()
+        .unwrap();
+    let router = router
+        .with_gemini_client(gemini_shared)
+        .with_gemini_4_client(
+            gemini_frontier,
+            &[crate::GEMINI_4_NEON, crate::GEMINI_4_CARBON],
+        );
+    assert!(ReasoningEffort::supported("google/unknown").is_empty());
     for model in [
         "anthropic/claude-sonnet-5-5",
         "anthropic/claude-opus-5-5",
@@ -252,11 +267,16 @@ fn native_effort_profiles_preserve_defaults_and_provider_boundaries() {
         "openai/gpt-6-luna",
         "anthropic/claude-haiku-5-5",
         "openai/gpt-6-astra",
+        "google/gemini-3.8-flash",
+        "google/gemini-4-hydrogen",
+        crate::GEMINI_4_NEON,
+        crate::GEMINI_4_CARBON,
     ] {
         assert!(!ReasoningEffort::supported(model).is_empty(), "{model}");
         for effort in ReasoningEffort::supported(model) {
             let params = match router.route(model).unwrap() {
                 RoutedModel::Anthropic(model) => model.thinking_params(Some(*effort)).unwrap(),
+                RoutedModel::Gemini(model) => model.thinking_params(Some(*effort)).unwrap(),
                 RoutedModel::OpenAiResponses(model) => {
                     model.thinking_params(Some(*effort)).unwrap()
                 }
@@ -265,12 +285,20 @@ fn native_effort_profiles_preserve_defaults_and_provider_boundaries() {
             if *effort != ReasoningEffort::Default {
                 let actual = if model.starts_with("anthropic/") {
                     &params["output_config"]["effort"]
+                } else if model.starts_with("google/") {
+                    &params["generationConfig"]["thinkingConfig"]["thinkingLevel"]
                 } else {
                     &params["reasoning"]["effort"]
                 };
                 assert_eq!(actual, effort.as_str(), "{model}");
             } else if model.starts_with("anthropic/") {
                 assert!(params.get("output_config").is_none());
+            } else if model.starts_with("google/") {
+                assert!(
+                    params["generationConfig"]["thinkingConfig"]
+                        .get("thinkingLevel")
+                        .is_none()
+                );
             }
         }
     }

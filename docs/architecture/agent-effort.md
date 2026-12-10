@@ -29,6 +29,7 @@ provider serialization tests when adding support.
 | openai/gpt-6-luna | none, low, medium, high, xhigh, max |
 | openai/gpt-5.5 (retired, kept for old sessions) | none, low, medium, high, xhigh |
 | openai/gpt-5-mini (retired, kept for old sessions) | minimal, low, medium, high |
+| google/gemini-3.8-flash, google/gemini-4-neon, google/gemini-4-hydrogen, google/gemini-4-carbon | low, medium, high |
 | Haiku 4.5, retired Claude ids (Sonnet 5, Opus 5), and unknown models | No effort control |
 
 Every supported profile also offers **Default**, meaning no session override.
@@ -36,7 +37,8 @@ It preserves Macro's existing adapter defaults (including low for GPT-6 Luna
 and the GPT minis).
 It is distinct from OpenAI's explicit `none` and is never sent as a provider
 value. Anthropic receives `output_config.effort`; OpenAI Responses receives
-`reasoning.effort`. A compatible Chat Completions endpoint does not inherit
+`reasoning.effort`; Gemini receives `generationConfig.thinkingConfig.thinkingLevel`.
+A compatible Chat Completions endpoint does not inherit
 native OpenAI capabilities merely because its model name resembles GPT.
 Thinking token budgets are not exposed as effort levels.
 

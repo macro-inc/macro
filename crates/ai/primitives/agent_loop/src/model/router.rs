@@ -182,7 +182,7 @@ impl<'a, H: HttpClientExt + Clone + Default + std::fmt::Debug + 'static> RoutedM
                 })
             }
             RoutedModel::Gemini(m) => {
-                let thinking = m.thinking_params();
+                let thinking = m.thinking_params(reasoning_effort);
                 ProviderAgent::Gemini(build_agent(
                     FixedToolsModel::new(m.completion(), tool_search),
                     thinking,

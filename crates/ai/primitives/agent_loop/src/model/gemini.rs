@@ -173,8 +173,9 @@ impl<'a, H: HttpClientExt + Clone + 'static> GeminiModel<'a, H> {
 
     /// Ask Gemini to include thought summaries so reasoning deltas reach the
     /// stream for models on the shared client. The dedicated Gemini 4 route skips thought summaries
-    /// because those can carry private signed content. Thinking itself still
-    /// uses the provider default.
+    /// because those can carry private signed content. When `reasoning_effort`
+    /// is an explicit level supported by the model, it is sent as
+    /// `thinkingLevel`; otherwise thinking uses the provider default.
     ///
     /// Keys are the camelCase names rig deserializes into
     /// `AdditionalParameters`. A snake_case `generation_config` is not that
@@ -183,12 +184,20 @@ impl<'a, H: HttpClientExt + Clone + 'static> GeminiModel<'a, H> {
     /// `generationConfig` parsed. The request goes out with thinking on, no
     /// output cap, and no streamed thoughts, so the turn sits silent until
     /// the idle timeout.
-    pub fn thinking_params(&self) -> Option<serde_json::Value> {
+    pub fn thinking_params(
+        &self,
+        reasoning_effort: Option<crate::ReasoningEffort>,
+    ) -> Option<serde_json::Value> {
+        let model_id = self.model.to_string();
+        let mut thinking_config = serde_json::json!({
+            "includeThoughts": !requires_gemini_4_client(&model_id)
+        });
+        if let Some(effort) = reasoning_effort.and_then(|effort| effort.explicit_for(&model_id)) {
+            thinking_config["thinkingLevel"] = serde_json::json!(effort.as_str());
+        }
         Some(serde_json::json!({
             "generationConfig": {
-                "thinkingConfig": {
-                    "includeThoughts": !requires_gemini_4_client(&self.model.to_string())
-                }
+                "thinkingConfig": thinking_config
             }
         }))
     }
