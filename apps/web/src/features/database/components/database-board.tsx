@@ -262,8 +262,11 @@ export function DatabaseBoard(props: DatabaseBoardProps) {
   function focusMoveButton(button: HTMLElement) {
     button.focus({ preventScroll: true });
     // A phone stays on the lane it shows.
-    if (!isMobile())
-      button.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+    if (isMobile()) return;
+    const nearest = { block: 'nearest', inline: 'nearest' } as const;
+    // The whole card, then its Move button should the card be taller than its lane.
+    button.closest('[data-kanban-card]')?.scrollIntoView?.(nearest);
+    button.scrollIntoView?.(nearest);
   }
   const laneHolding = (rowId: string) =>
     lanes().find((lane) => lane.rows.some((row) => row.rowId === rowId));

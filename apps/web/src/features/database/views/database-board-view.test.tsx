@@ -11,7 +11,15 @@ import {
 } from '@solidjs/testing-library';
 import { err, ok, okAsync, ResultAsync } from 'neverthrow';
 import { createSignal, Show } from 'solid-js';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  onTestFinished,
+  vi,
+} from 'vitest';
 import type {
   Board,
   Catalog,
@@ -1076,6 +1084,12 @@ describe('database board view', () => {
       />
     ));
     animateClosing = true;
+    const scrollIntoView = vi.fn();
+    const original = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = scrollIntoView;
+    onTestFinished(() => {
+      Element.prototype.scrollIntoView = original;
+    });
     const trigger = await screen.findByRole('button', { name: 'Move Acme' });
     trigger.focus();
     fireEvent.keyDown(trigger, { key: 'Enter' });
@@ -1086,10 +1100,17 @@ describe('database board view', () => {
     await waitFor(() =>
       expect(document.activeElement).toBe(moveButtonIn('Done', 'acme'))
     );
+    expect(scrollIntoView.mock.contexts).toContain(
+      moveButtonIn('Done', 'acme')!.closest('[data-kanban-card]')
+    );
+    scrollIntoView.mockClear();
     answers.shift()?.(false);
     await waitFor(() => expect(cardsIn('To do')).toEqual(['acme']));
     await waitFor(() =>
       expect(document.activeElement).toBe(moveButtonIn('To do', 'acme'))
+    );
+    expect(scrollIntoView.mock.contexts).toContain(
+      moveButtonIn('To do', 'acme')!.closest('[data-kanban-card]')
     );
   });
 

@@ -629,7 +629,7 @@ be cleared, but records will not be deleted; **Delete group** uses danger stylin
 checkmark when enabled. The card's **Move …** menu offers the same moves without
 dragging. Focus follows the card: after a Move-menu move, a refused move, or the
 sort prompt that move opened, it lands on the card's Move button in its lane. A
-desktop board scrolls to it; a phone stays on the lane it shows. A focused card
+desktop board scrolls the whole card into view; a phone stays on the lane it shows. A focused card
 scrolled out of view in its own lane does not pull the board back. Click a card’s title or field to edit it in place using the same editors
 as the table. Card-field inline editors fill the value area below their label and
 keep its width, height, and typography; longer drafts scroll inside rather than
