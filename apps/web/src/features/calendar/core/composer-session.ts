@@ -14,6 +14,8 @@ export interface ComposerRecovery {
 
 import type { DayDraftRangeBinding } from './day-draft';
 
+export type ComposerReturnFocus = HTMLElement | (() => HTMLElement | undefined);
+
 export interface ComposerOpenRequest {
   event?: CalendarEvent;
   initialValues?: EventEditorInitialValues;
@@ -27,7 +29,7 @@ export interface ComposerOpenRequest {
   /** Only a phone Day-slot creation uses a resizable unsaved grid draft. */
   dayDraftRange?: DayDraftRangeBinding;
   anchorRect?: Accessor<DOMRectReadOnly | undefined>;
-  returnFocus?: HTMLElement;
+  returnFocus?: ComposerReturnFocus;
   onCalendarChange?: (calendarId: string, color: string) => void;
   onCreated?: (created: CreatedCalendarEvent) => void;
   onClose?: () => void;

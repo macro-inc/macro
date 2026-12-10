@@ -3,6 +3,7 @@ import { Button, cn } from '@ui';
 import type { ParentProps } from 'solid-js';
 import { calendarEventColorStyle } from '../../core/calendar-color';
 import type { CalendarEvent, CalendarTimeFormat } from '../../types';
+import { isKeyboardActivation } from '../../utils/composer-focus';
 import { formatEventSchedule } from '../../utils/event-schedule';
 import {
   formatCompactCalendarTime,
@@ -14,7 +15,7 @@ export type AgendaEventRowProps = ParentProps<{
   event: CalendarEvent;
   timeFormat: CalendarTimeFormat;
   selected?: boolean;
-  onSelect: (element: HTMLElement) => void;
+  onSelect: (element: HTMLElement, keyboard?: boolean) => void;
 }>;
 
 /** Shares the grid's event surface while keeping the list's time column and reply area. */
@@ -54,7 +55,9 @@ export function AgendaEventRow(props: AgendaEventRowProps) {
           size="lg"
           fullWidth
           class="text-inherit"
-          onClick={(event) => props.onSelect(event.currentTarget)}
+          onClick={(event) =>
+            props.onSelect(event.currentTarget, isKeyboardActivation(event))
+          }
         >
           <span class="flex min-w-0 flex-1 flex-col items-start py-1 text-left">
             <span

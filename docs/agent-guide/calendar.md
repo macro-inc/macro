@@ -193,6 +193,13 @@ including meetings in progress, rather than a separate unanswered-invitation lis
 - Pointer and touch focus do not add calendar, composer, or sheet focus rings.
   Keyboard focus remains visible through the component's standard `focus-visible`
   treatment; selected events and dates keep their selection state.
+- Opening event details from the keyboard (Enter or Space on an event chip or
+  agenda row, floating or docked) moves focus to the labelled details card so
+  Tab reaches its controls immediately; mouse clicks and programmatic aims leave
+  focus where it is. Escape and Close return focus to the event chip or agenda row.
+- Closing the event composer with Escape, Cancel, or Close returns focus to the
+  control that opened it (the New button, the calendar grid, or the edited event
+  chip).
 
 ## Create, edit, and pin
 
@@ -1581,7 +1588,8 @@ a refusal), the `enable-calendar-invitation-forward` flag (on in dev, with no Po
 yet, so off in production) puts `Forward invitation` (a paper-plane icon) where `Add guests`
 would be, whether or not guest invites are on, and the explanation goes on: `You can forward the invitation instead. The people
 you send it to get the event by email but won't be on the guest list.` It opens
-the same add-only editor (current guests under `Invited`, the picker adds people listed as
+the same add-only editor (current guests under `Invited`, the picker placeholder
+reads `Forward to…` and adds people listed as
 `Forward to`), says `They'll get the event by email but won't appear in the guest list.`,
 and `Forward` (or Cmd/Ctrl+Enter) sends; there is no Optional box or occurrence
 choice, since the forward always carries the whole series. It posts

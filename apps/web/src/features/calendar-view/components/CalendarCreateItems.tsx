@@ -11,12 +11,14 @@ import CalendarIcon from '@icon/system/regular/calendar-blank.svg';
 import LinkIcon from '@icon/system/regular/link.svg';
 import PhoneIcon from '@icon/system/regular/phone.svg';
 import { useNavigate } from '@solidjs/router';
+import { useCalendarCreateMenuTrigger } from './CalendarCreateMenu';
 import { useOpenEventComposer } from './use-open-event-composer';
 
 type CreateItemProps = { onSelect?: () => void };
 
 export function CalendarCreateEventItem(props: CreateItemProps) {
   const openEventComposer = useOpenEventComposer();
+  const trigger = useCalendarCreateMenuTrigger();
 
   return (
     <CreateMenuItem
@@ -26,7 +28,10 @@ export function CalendarCreateEventItem(props: CreateItemProps) {
       closeOnSelect
       onSelect={() => {
         props.onSelect?.();
-        fireAndForget(openEventComposer(), 'calendar');
+        fireAndForget(
+          openEventComposer(trigger ? { returnFocus: trigger } : undefined),
+          'calendar'
+        );
       }}
     />
   );

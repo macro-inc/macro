@@ -40,7 +40,14 @@ export function AgendaOccurrence(props: { event: CalendarEvent }) {
         event={props.event}
         timeFormat={view.displaySettings.timeFormat}
         selected={view.selectedEvent()?.id === props.event.id}
-        onSelect={(row) => view.selectEvent(props.event, row, 'agenda')}
+        onSelect={(row, keyboard) =>
+          view.selectEvent(
+            props.event,
+            row,
+            'agenda',
+            keyboard ? { focus: true } : undefined
+          )
+        }
       />
     </div>
   );

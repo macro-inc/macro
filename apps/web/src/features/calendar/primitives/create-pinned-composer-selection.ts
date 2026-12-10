@@ -2,12 +2,14 @@ import { fireAndForget } from '@core/util/fireAndForget';
 import { type Accessor, createEffect, on } from 'solid-js';
 import type { ComposerOpenRequest } from '../core/composer-session';
 import type { CalendarEvent } from '../types';
+import { findCalendarEventChip } from '../utils/composer-focus';
 import { canEditCalendarEvent } from '../utils/event-interaction';
 
 /** Selected occurrences drive one imperative replacement; cache refreshes never reset a draft. */
 export function createPinnedComposerSelection(options: {
   event: Accessor<CalendarEvent | undefined>;
   anchor: Accessor<HTMLElement | undefined>;
+  boundary?: Accessor<HTMLElement | undefined>;
   pinnedSession: Accessor<{ key: number } | undefined>;
   enabled: Accessor<boolean>;
   open: (request: ComposerOpenRequest) => Promise<number | undefined>;
@@ -22,7 +24,10 @@ export function createPinnedComposerSelection(options: {
     const anchor = options.anchor();
     return {
       event,
-      returnFocus: anchor,
+      returnFocus: () =>
+        anchor?.isConnected
+          ? anchor
+          : findCalendarEventChip(options.boundary?.(), event.id),
       anchorRect: () =>
         anchor?.isConnected ? anchor.getBoundingClientRect() : undefined,
     };

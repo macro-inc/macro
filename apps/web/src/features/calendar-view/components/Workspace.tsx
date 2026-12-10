@@ -232,6 +232,7 @@ function CalendarPages() {
               anchor={calendarView.selectedEventAnchor}
               event={calendarView.selectedEvent}
               selection={calendarView.selectedEventKey}
+              focusRequest={calendarView.selectedEventFocusRequest}
               timeFormat={() => calendarView.displaySettings.timeFormat}
               onClose={calendarView.closeEventDetails}
             />

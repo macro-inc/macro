@@ -47,7 +47,11 @@ export function PhoneMonthBars(props: {
   loading: boolean;
   focusTarget?: CalendarFocusTarget;
   onFocusHandled: (requestId: number) => void;
-  onSelect: (event: CalendarEvent, element: HTMLElement) => void;
+  onSelect: (
+    event: CalendarEvent,
+    element: HTMLElement,
+    keyboard?: boolean
+  ) => void;
 }) {
   const navigation = useCalendarNavigation();
   const [card, setCard] = createSignal<HTMLDivElement>();
@@ -115,11 +119,19 @@ export function PhoneMonthBars(props: {
     if (!open) cancelPendingFocus();
     setOpen(open);
   };
-  const selectEvent = (event: CalendarEvent, element: HTMLElement) => {
+  let dayTrigger: HTMLElement | undefined;
+  const selectEvent = (
+    event: CalendarEvent,
+    element: HTMLElement,
+    keyboard?: boolean
+  ) => {
+    // Closing the day sheet unmounts the tapped row; keep the connected day
+    // button as anchor so closing the event drawer can return keyboard focus.
+    const anchor = dayTrigger?.isConnected ? dayTrigger : element;
     batch(() => {
       cancelPendingFocus();
       setOpen(false);
-      props.onSelect(event, element);
+      props.onSelect(event, anchor, keyboard);
     });
   };
   const openTask = (task: CalendarTaskItem) => {
@@ -133,7 +145,8 @@ export function PhoneMonthBars(props: {
     month.pick(date);
     setOpen(true);
   };
-  const pick = (date: Date) => {
+  const pick = (date: Date, element?: HTMLButtonElement) => {
+    dayTrigger = element;
     const interaction = beginInteraction('calendar.month.day.open');
     try {
       batch(() => {

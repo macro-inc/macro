@@ -211,6 +211,7 @@ function ForwardInvitationForm(props: {
         onAddedChange={setAdded}
         onClose={props.onClose}
         addedLabel={t('calendar.forwardTo')}
+        placeholder={t('calendar.forwardSearchPlaceholder')}
       />
       <div class="flex shrink-0 items-center gap-2 border-t border-edge-muted p-2">
         {/* Google says the same of its own forward. The server decides

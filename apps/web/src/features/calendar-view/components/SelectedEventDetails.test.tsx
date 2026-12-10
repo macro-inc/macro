@@ -128,18 +128,20 @@ function event(overrides: Partial<CalendarEvent> = {}): CalendarEvent {
   };
 }
 
-function showDetails(selected: CalendarEvent) {
+function showDetails(selected: CalendarEvent, initialFocusRequest = 0) {
   const boundary = document.createElement('div');
   const anchor = document.createElement('button');
   const [selection, setSelection] = createSignal<CalendarEvent | undefined>(
     selected
   );
   const [choice, setChoice] = createSignal<number | undefined>(1);
+  const [focusRequest, setFocusRequest] = createSignal(initialFocusRequest);
   anchor.textContent = 'Open event details';
   anchor.onclick = () =>
     batch(() => {
       setSelection(selected);
       setChoice((previous) => (previous ?? 0) + 1);
+      setFocusRequest(0);
     });
   document.body.append(boundary, anchor);
   render(() => (
@@ -149,18 +151,22 @@ function showDetails(selected: CalendarEvent) {
         anchor={() => anchor}
         event={selection}
         selection={choice}
+        focusRequest={focusRequest}
         timeFormat={() => '12-hour'}
         onClose={() =>
           batch(() => {
             setSelection(undefined);
             setChoice(undefined);
+            setFocusRequest(0);
           })
         }
       />
       <ImperativeDialogHost />
     </>
   ));
-  return anchor;
+  return Object.assign(anchor, {
+    requestFocus: () => setFocusRequest((previous) => previous + 1),
+  });
 }
 
 /**
@@ -241,6 +247,70 @@ describe('desktop focus handoff', () => {
     mocks.mobile = false;
   });
 
+  it('moves focus into the labelled details card when opened from the keyboard and returns it on Escape', async () => {
+    const user = userEvent.setup();
+    const anchor = showDetails(event(), 1);
+    const card = await screen.findByRole('dialog', {
+      name: 'Projects discussion',
+    });
+
+    expect(document.activeElement).toBe(card);
+
+    await user.tab();
+    expect(card.contains(document.activeElement)).toBe(true);
+    expect(document.activeElement?.tagName).toBe('BUTTON');
+
+    // Re-activating the already-open event from the keyboard moves focus back
+    // into the card without remounting it or triggering onCloseAutoFocus.
+    anchor.focus();
+    expect(document.activeElement).toBe(anchor);
+    anchor.requestFocus();
+    expect(document.activeElement).toBe(card);
+    await user.tab();
+    expect(card.contains(document.activeElement)).toBe(true);
+
+    await user.keyboard('{Escape}');
+    await vi.waitFor(() => expect(document.activeElement).toBe(anchor));
+  });
+
+  it('does not steal focus when opened without keyboard intent', async () => {
+    const outside = document.createElement('button');
+    outside.textContent = 'Inbox row';
+    document.body.append(outside);
+    outside.focus();
+
+    showDetails(event(), 0);
+    await screen.findByRole('dialog', { name: 'Projects discussion' });
+
+    expect(document.activeElement).toBe(outside);
+  });
+
+  it('passes a returnFocus resolver when opening Edit that follows a redrawn chip', async () => {
+    const user = userEvent.setup();
+    const selected = event({
+      viewerCan: { ...NO_CAPABILITIES, organize: true },
+    });
+    const anchor = showDetails(selected, 1);
+
+    await user.click(await screen.findByRole('button', { name: 'Edit event' }));
+
+    expect(mocks.openComposer).toHaveBeenCalledTimes(1);
+    const request = mocks.openComposer.mock.calls[0][0] as {
+      returnFocus?: HTMLElement | (() => HTMLElement | undefined);
+    };
+    expect(typeof request.returnFocus).toBe('function');
+    const resolve = request.returnFocus as () => HTMLElement | undefined;
+    expect(resolve()).toBe(anchor);
+
+    const redrawn = document.createElement('a');
+    redrawn.dataset.calendarEventId = selected.id;
+    const boundary = document.body.firstElementChild as HTMLElement;
+    boundary.append(redrawn);
+    anchor.remove();
+
+    expect(resolve()).toBe(redrawn);
+  });
+
   it('returns focus to the event on ordinary dismissal and reopening', async () => {
     const user = userEvent.setup();
     const anchor = showDetails(event());
@@ -275,6 +345,23 @@ describe('desktop focus handoff', () => {
       screen.getByRole('button', { name: 'Close event details' })
     );
     expect(document.activeElement).toBe(chip);
+  });
+});
+
+describe('phone drawer focus handoff', () => {
+  beforeEach(() => {
+    mocks.mobile = true;
+  });
+
+  it('returns focus to the event chip when a keyboard-opened drawer closes', async () => {
+    const user = userEvent.setup();
+    const anchor = showDetails(event(), 1);
+
+    await user.click(
+      await screen.findByRole('button', { name: 'Close event details' })
+    );
+
+    await vi.waitFor(() => expect(document.activeElement).toBe(anchor));
   });
 });
 

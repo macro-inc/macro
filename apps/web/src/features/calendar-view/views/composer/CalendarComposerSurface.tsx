@@ -4,6 +4,7 @@ import { useCalendarComposerHost } from '@app/features/calendar/context/calendar
 import { useCalendarSessionsFlag } from '@app/features/calendar/hooks/use-calendar-ui-flag';
 import type { CalendarComposerSession } from '@app/features/calendar/primitives/create-calendar-composer-session';
 import { createCalendarPanelPlacement } from '@app/features/calendar/primitives/create-calendar-panel-placement';
+import { resolveComposerReturnFocus } from '@app/features/calendar/utils/composer-focus';
 import {
   classifyOpenEventOutsidePress,
   handleOpenEventOutsidePress,
@@ -211,10 +212,14 @@ export function CalendarComposerSurface(props: { session: ComposerSession }) {
               close();
             }}
             onCloseAutoFocus={(event) => {
+              const shouldRestoreFocus = !event.defaultPrevented;
               event.preventDefault();
-              const target = session.request.returnFocus;
-              if (target?.isConnected) target.focus({ preventScroll: true });
-              else host.boundary()?.focus({ preventScroll: true });
+              if (!shouldRestoreFocus) return;
+              const target = resolveComposerReturnFocus(
+                session.request.returnFocus,
+                host.boundary()
+              );
+              target?.focus({ preventScroll: true });
             }}
             onInteractOutside={(event) => {
               if (pinned()) {

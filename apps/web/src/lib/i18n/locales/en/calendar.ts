@@ -868,6 +868,7 @@ export default {
   inviteTo: 'Invite to',
   sendInvitations: 'Send invitations',
   forwardTo: 'Forward to',
+  forwardSearchPlaceholder: 'Forward to…',
   forwardNote:
     "They'll get the event by email but won't appear in the guest list.",
   forward: 'Forward',

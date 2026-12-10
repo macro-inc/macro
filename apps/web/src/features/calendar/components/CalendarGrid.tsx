@@ -72,6 +72,7 @@ import {
   mapCalendarEventToFullCalendar,
 } from '../types';
 import { isSameLocalDate } from '../utils/calendar-date';
+import { isKeyboardActivation } from '../utils/composer-focus';
 import {
   type CalendarEventTimeChange,
   type CalendarEventTimeLock,
@@ -399,7 +400,11 @@ export interface CalendarGridSelection {
   eventId?: string;
   onDateSelect?: (selection: DateSelectArg) => void;
   onDateClick?: (selection: DateClickArg) => void;
-  onEventSelect?: (event: CalendarEvent, element: HTMLElement) => void;
+  onEventSelect?: (
+    event: CalendarEvent,
+    element: HTMLElement,
+    keyboard?: boolean
+  ) => void;
   /** The selected event's chip mounted, replacing the element it had. */
   onSelectedEventMount?: (event: CalendarEvent, element: HTMLElement) => void;
 }
@@ -768,7 +773,13 @@ export function CalendarGrid(props: CalendarGridProps) {
       return;
     }
     const selectedEvent = eventByRenderId(calendarEventRenderId(event));
-    if (selectedEvent) props.selection.onEventSelect?.(selectedEvent, el);
+    if (selectedEvent) {
+      props.selection.onEventSelect?.(
+        selectedEvent,
+        el,
+        isKeyboardActivation(jsEvent)
+      );
+    }
   };
   // A copy (Option-drag) leaves the block where it was and plans another.
   const handleSessionChange = (
@@ -923,6 +934,7 @@ export function CalendarGrid(props: CalendarGridProps) {
           return;
 
         chipEventIds.set(el, eventId);
+        el.dataset.calendarEventId = eventId;
         const occurrenceIds = calendarEventRenderIds(event);
         for (const id of occurrenceIds) eventElements.set(id, el);
         const selectedId = props.selection.eventId;
@@ -945,6 +957,7 @@ export function CalendarGrid(props: CalendarGridProps) {
           return;
 
         chipEventIds.delete(el);
+        delete el.dataset.calendarEventId;
         for (const id of calendarEventRenderIds(event)) {
           if (eventElements.get(id) === el) {
             eventElements.delete(id);

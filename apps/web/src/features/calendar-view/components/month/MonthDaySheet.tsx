@@ -29,7 +29,11 @@ export function MonthDaySheet(props: {
   tasks: CalendarTaskRowActions;
   onOpenChange: (open: boolean) => void;
   onCreate: () => void;
-  onSelect: (event: CalendarEvent, element: HTMLElement) => void;
+  onSelect: (
+    event: CalendarEvent,
+    element: HTMLElement,
+    keyboard?: boolean
+  ) => void;
   onOpenTask: (task: CalendarTaskItem) => void;
   ref: (element: HTMLDivElement) => void;
 }) {

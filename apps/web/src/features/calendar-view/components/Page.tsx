@@ -594,14 +594,23 @@ export function Page(props: {
       get onDateClick() {
         return isMobile() ? handleDateClick : undefined;
       },
-      onEventSelect: (event: CalendarEvent, element: HTMLElement) => {
+      onEventSelect: (
+        event: CalendarEvent,
+        element: HTMLElement,
+        keyboard?: boolean
+      ) => {
         if (!isInteractive()) return;
         if (dayDraft()) {
           requestDayDraftClose?.();
           return;
         }
         sessions()?.closeDetails();
-        calendarView.selectEvent(event, element);
+        calendarView.selectEvent(
+          event,
+          element,
+          'grid',
+          keyboard ? { focus: true } : undefined
+        );
       },
       onSelectedEventMount: (event: CalendarEvent, element: HTMLElement) => {
         if (
@@ -648,14 +657,21 @@ export function Page(props: {
             weekStartsOn={calendarView.displaySettings.weekStartsOn}
             focusTarget={isActive() ? calendarFocus.pendingTarget() : undefined}
             onFocusHandled={(requestId) => calendarFocus.consume(requestId)}
-            onSelect={(event, element) => {
+            onSelect={(event, element, keyboard) => {
               if (
                 composerHost?.preview() &&
                 event.id ===
                   (composerHost.previewEvent()?.id ?? COMPOSER_PREVIEW_ID)
               )
                 return;
-              if (isActive()) calendarView.selectEvent(event, element);
+              if (isActive()) {
+                calendarView.selectEvent(
+                  event,
+                  element,
+                  'grid',
+                  keyboard ? { focus: true } : undefined
+                );
+              }
             }}
           />
         }

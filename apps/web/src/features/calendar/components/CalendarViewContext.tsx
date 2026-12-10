@@ -86,12 +86,17 @@ export function createCalendarEventSelection(
   // the open occurrence again, keeps it, so the details stay mounted with
   // whatever they have open.
   const [key, setKey] = createSignal<number>();
+  // Increments only when the viewer opens details from the keyboard; aims,
+  // mouse clicks, and background refreshes leave it unset or unchanged.
+  const [focusRequest, setFocusRequest] = createSignal(0);
   let choices = 0;
+  let focusRequests = 0;
 
   const close = (notify = true) => {
     const hadSelection = event() !== undefined || anchor() !== undefined;
     batch(() => {
       setKey(undefined);
+      setFocusRequest(0);
       setEvent(undefined);
       setAnchor(undefined);
       setFollowing(undefined);
@@ -125,12 +130,18 @@ export function createCalendarEventSelection(
     batch(() => place(nextEvent, nextAnchor, nextOrigin));
     announce(nextEvent);
   };
-  const select: typeof show = (nextEvent, nextAnchor, nextOrigin = 'grid') => {
+  const select = (
+    nextEvent: CalendarEvent,
+    nextAnchor: HTMLElement,
+    nextOrigin: 'grid' | 'agenda' = 'grid',
+    options?: { focus?: boolean }
+  ) => {
     batch(() => {
       setFollowing(undefined);
       setFollowedElsewhere(undefined);
       if (key() === undefined || event()?.id !== nextEvent.id)
         setKey(++choices);
+      setFocusRequest(options?.focus ? ++focusRequests : 0);
       place(nextEvent, nextAnchor, nextOrigin);
     });
     announce(nextEvent);
@@ -197,6 +208,7 @@ export function createCalendarEventSelection(
     anchor,
     close,
     event,
+    focusRequest,
     follow,
     following,
     key,
@@ -591,6 +603,7 @@ export const [CalendarViewContextProvider, useCalendarView] =
         setSourcesVisibility,
         selectedEvent: selection.event,
         selectedEventKey: selection.key,
+        selectedEventFocusRequest: selection.focusRequest,
         invalidatedOccurrence,
         selectedEventAnchor: selection.anchor,
         setPeriodView: (periodView: CalendarPeriodView) => {

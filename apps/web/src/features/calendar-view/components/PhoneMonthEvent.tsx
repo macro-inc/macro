@@ -2,6 +2,7 @@ import type {
   CalendarEvent,
   CalendarTimeFormat,
 } from '@app/features/calendar/types';
+import { isKeyboardActivation } from '@app/features/calendar/utils/composer-focus';
 import { formatEventSchedule } from '@app/features/calendar/utils/event-schedule';
 import { calendarEventLocation } from '@app/features/calendar/utils/macro-call-link';
 import { formatCompactCalendarTimeRange } from '@app/features/calendar/utils/time-format';
@@ -13,7 +14,11 @@ import { For, Show } from 'solid-js';
 export function PhoneMonthEvent(props: {
   event: CalendarEvent;
   timeFormat: CalendarTimeFormat;
-  onSelect: (event: CalendarEvent, element: HTMLElement) => void;
+  onSelect: (
+    event: CalendarEvent,
+    element: HTMLElement,
+    keyboard?: boolean
+  ) => void;
 }) {
   const time = () =>
     props.event.allDay
@@ -29,7 +34,13 @@ export function PhoneMonthEvent(props: {
       data-calendar-month-event={props.event.id}
       type="button"
       class="flex min-h-11 w-full items-start gap-2 rounded-xl px-2.5 py-1 text-left text-sm text-ink hover:bg-hover"
-      onClick={(event) => props.onSelect(props.event, event.currentTarget)}
+      onClick={(event) =>
+        props.onSelect(
+          props.event,
+          event.currentTarget,
+          isKeyboardActivation(event)
+        )
+      }
     >
       <span class="flex h-5 shrink-0 items-center" aria-hidden="true">
         <span

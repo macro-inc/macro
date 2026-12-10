@@ -101,6 +101,7 @@ export function CalendarComposerHost(
   const selection = createPinnedComposerSelection({
     event: calendarView.selectedEvent,
     anchor: calendarView.selectedEventAnchor,
+    boundary,
     enabled: () => !isTouchDevice(),
     pinnedSession: () =>
       pinning.pinned() ? sessions.state.session : undefined,

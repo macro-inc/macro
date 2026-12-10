@@ -463,7 +463,10 @@ describe('phone Month presentation', () => {
       'background-color: var(--color-accent)'
     );
     fireEvent.click(eventRow);
-    expect(select).toHaveBeenCalledWith(event, eventRow);
+    expect(select).toHaveBeenCalledWith(event, eventRow, true);
+    select.mockClear();
+    fireEvent.click(eventRow, { detail: 1 });
+    expect(select).toHaveBeenCalledWith(event, eventRow, false);
     fireEvent.click(
       screen.getByRole('button', { name: 'Create event on selected day' })
     );

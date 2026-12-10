@@ -294,6 +294,41 @@ describe('CalendarViewContext with a row waiting for its chip', () => {
 
     expect(focus().pendingTarget()).toMatchObject(OCCURRENCE);
   });
+
+  it('tracks keyboard focus requests separately from mouse opens, refreshes, and reanchors', () => {
+    const { view } = renderContexts();
+    const chip = document.createElement('a');
+    const nextChip = document.createElement('a');
+
+    expect(view().selectedEventFocusRequest()).toBe(0);
+
+    view().selectEvent(EVENT, chip);
+    expect(view().selectedEventFocusRequest()).toBe(0);
+
+    view().selectEvent(EVENT, chip, 'grid', { focus: true });
+    const firstRequest = view().selectedEventFocusRequest();
+    expect(firstRequest).toBeGreaterThan(0);
+
+    // Re-activating the already-open event by keyboard increments the request
+    // while keeping the selection key stable.
+    const keyBefore = view().selectedEventKey();
+    view().selectEvent(EVENT, chip, 'grid', { focus: true });
+    expect(view().selectedEventKey()).toBe(keyBefore);
+    expect(view().selectedEventFocusRequest()).toBeGreaterThan(firstRequest);
+
+    const requestBeforeRedraw = view().selectedEventFocusRequest();
+    view().reanchorSelectedEvent(EVENT, nextChip);
+    view().refreshSelectedEvent({ ...EVENT, title: 'Renamed' });
+    expect(view().selectedEventFocusRequest()).toBe(requestBeforeRedraw);
+
+    view().selectEvent(EVENT, nextChip, 'grid');
+    expect(view().selectedEventFocusRequest()).toBe(0);
+
+    view().selectEvent(EVENT, nextChip, 'grid', { focus: true });
+    expect(view().selectedEventFocusRequest()).toBeGreaterThan(0);
+    view().closeEventDetails();
+    expect(view().selectedEventFocusRequest()).toBe(0);
+  });
 });
 
 describe('details opened on an event whose create has not landed', () => {

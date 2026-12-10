@@ -64,6 +64,7 @@ export function AgendaWindowList(props: { date: Date }) {
             anchor={view.selectedEventAnchor}
             event={view.selectedEvent}
             selection={view.selectedEventKey}
+            focusRequest={view.selectedEventFocusRequest}
             timeFormat={() => view.displaySettings.timeFormat}
             onClose={view.closeEventDetails}
           />
