@@ -9,8 +9,10 @@ use crate::{contacts, labels, messages, parse, threads};
 use email_types::email::db::address::UpsertedRecipients;
 use email_types::email::service::label::system_labels;
 use email_types::email::service::message;
+use email_utils::inline_images;
 use sqlx::PgPool;
 use sqlx::types::Uuid;
+use std::collections::HashSet;
 
 /// What a re-sync of a stored message read before fetching it from Gmail.
 #[derive(Debug, Clone, Default)]
@@ -46,7 +48,7 @@ pub async fn insert_message_with_tx(
         // Before the row upsert, in the same order as label writes take it.
         labels::pending_writes::lock_thread_label_writes(tx, &[thread_db_id]).await?;
     }
-    let message_db_id = insert_db_message(
+    let (message_db_id, inline_content_ids) = insert_db_message(
         tx,
         message,
         thread_db_id,
@@ -110,7 +112,13 @@ pub async fn insert_message_with_tx(
         messages::update::set_flags_from_labels(tx, message_db_id, kept_read, kept_starred).await?;
     }
 
-    provider::insert_attachments(tx, message_db_id, &mut message.attachments).await?;
+    provider::insert_attachments(
+        tx,
+        message_db_id,
+        &inline_content_ids,
+        &mut message.attachments,
+    )
+    .await?;
 
     if update_thread_metadata {
         threads::update::update_thread_metadata(tx, thread_db_id, link_id).await?;
@@ -127,7 +135,9 @@ pub async fn insert_message_with_tx(
     Ok(message_db_id)
 }
 
-/// inserts message object into the database
+/// inserts message object into the database, returning its id and the
+/// Content-IDs its stored body shows inline (left empty when none of its
+/// attachments has a Content-ID, as none can then be shown inline).
 ///
 /// On conflict the update is skipped entirely when the stored row already
 /// holds the incoming values, so a re-sync writes no new row version. When
@@ -142,9 +152,25 @@ async fn insert_db_message(
     thread_id: Uuid,
     from_contact_id: Option<Uuid>,
     update_thread_metadata: bool,
-) -> anyhow::Result<Uuid> {
+) -> anyhow::Result<(Uuid, HashSet<String>)> {
     let db_message =
         parse::service_to_db::map_service_message_to_db(message, thread_id, from_contact_id);
+    let has_content_ids = message.attachments.iter().any(|attachment| {
+        attachment
+            .content_id
+            .as_deref()
+            .is_some_and(|id| !id.is_empty())
+    });
+    let inline_content_ids = if has_content_ids {
+        inline_images::inline_content_ids(
+            db_message
+                .body_html_sanitized
+                .as_deref()
+                .unwrap_or_default(),
+        )
+    } else {
+        HashSet::new()
+    };
 
     let result = sqlx::query_scalar!(
         r#"
@@ -231,7 +257,7 @@ async fn insert_db_message(
         .await?;
 
     if let Some(id) = result {
-        return Ok(id);
+        return Ok((id, inline_content_ids));
     }
 
     // The conflicting row already holds this data; fetch its id.
@@ -246,7 +272,7 @@ async fn insert_db_message(
     .fetch_one(&mut *tx)
     .await?;
 
-    Ok(existing_id)
+    Ok((existing_id, inline_content_ids))
 }
 
 /// A message a backfill write left out because its own data can never be

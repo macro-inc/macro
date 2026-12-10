@@ -10,7 +10,12 @@ ego-tree = { workspace = true }
 html2text = "0.16.5"
 html5ever = { workspace = true }
 lazy_static = { workspace = true }
+lazy-regex = { workspace = true }
 regex = { workspace = true }
 scraper = { workspace = true, features = ["deterministic"] }
 tracing = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../workspace_hack" }
+
+[dev-dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }

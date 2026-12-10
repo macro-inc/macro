@@ -7103,6 +7103,33 @@ async fn crm_document_literals_match_attachments_and_associations(
     .await;
     assert!(!not_acme.contains(DOC_A));
     assert!(not_acme.contains(DOC_B) && not_acme.contains(DOC_D));
+
+    // An attachment its message shows inline, such as a signature image, is
+    // not a file exchanged with the record's people.
+    let acme = || participant(Email::Domain("acme.com".to_string()));
+    sqlx::query!(
+        "UPDATE email_attachments SET shown_inline = true WHERE id = 'ea000001-0000-0000-0000-000000000001'"
+    )
+    .execute(&db)
+    .await?;
+    assert_eq!(matching_document_ids(&db, acme()).await, ids(&[]));
+    // The same document also attached normally still lists.
+    let attached = Uuid::now_v7();
+    sqlx::query!(
+        r#"INSERT INTO email_attachments (id, message_id, filename, mime_type, shown_inline)
+           VALUES ($1, 'ea000001-0000-0000-0000-000000000099', 'attachment1.pdf', 'application/pdf', false)"#,
+        attached,
+    )
+    .execute(&db)
+    .await?;
+    sqlx::query!(
+        "INSERT INTO document_email (document_id, email_attachment_id) VALUES ($1, $2)",
+        DOC_A,
+        attached,
+    )
+    .execute(&db)
+    .await?;
+    assert_eq!(matching_document_ids(&db, acme()).await, ids(&[DOC_A]));
     Ok(())
 }
 

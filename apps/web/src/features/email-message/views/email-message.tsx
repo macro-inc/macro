@@ -23,7 +23,7 @@ import {
   groupCalendarInvitations,
 } from '../core/calendar-invitation';
 import { type EmailAttachment, isCalendarFile } from '../core/email-message';
-import { inlineContentIds, normalizeContentId } from '../core/inline-images';
+import { inlineContentIds, isShownInline } from '../core/inline-images';
 import type { ReadReceipt } from '../core/read-receipt';
 
 export interface InvitationRenderOptions {
@@ -201,9 +201,7 @@ export function EmailMessageView(props: EmailMessageViewProps) {
   const visibleAttachments = createMemo(() => {
     return props.message.attachments.filter((a) => {
       if (!a.db_id) return false;
-      const contentId = a.content_id?.toString();
-      if (!contentId) return true;
-      return !shownInline().has(normalizeContentId(contentId));
+      return !isShownInline(a.content_id, shownInline());
     });
   });
 

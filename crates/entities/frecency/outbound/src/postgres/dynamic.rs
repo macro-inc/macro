@@ -325,7 +325,10 @@ fn property_literal_predicate(literal: &PropertiesLiteral) -> String {
 }
 
 /// Matches documents uploaded from an email attachment whose message was sent
-/// by, or addressed to, an address matching `email`.
+/// by, or addressed to, an address matching `email`, through an attachment the
+/// message does not show inline (an inline signature image is not a file the
+/// people exchanged). An attachment whose fact is not computed yet counts as
+/// not inline.
 fn email_attachment_participant_predicate(email: &Email) -> String {
     let address_predicate = match email {
         Email::Complete(address) => format!(
@@ -346,6 +349,7 @@ fn email_attachment_participant_predicate(email: &Email) -> String {
             SELECT 1
             FROM document_email de
             JOIN email_attachments ea ON ea.id = de.email_attachment_id
+                AND ea.shown_inline IS NOT TRUE
             JOIN email_messages m ON m.id = ea.message_id
             JOIN LATERAL (
                 SELECT m.from_contact_id AS contact_id

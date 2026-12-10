@@ -65,7 +65,8 @@ pub enum DocumentLiteral {
     #[serde(rename = "prop")]
     Property(PropertiesLiteral),
     /// the document was uploaded from an email attachment whose message was
-    /// sent by, or addressed to, a matching email address or domain
+    /// sent by, or addressed to, a matching email address or domain, and does
+    /// not show that attachment inline
     #[serde(rename = "eap")]
     EmailAttachmentParticipant(Email),
     /// the document or task is associated with a CRM record through its

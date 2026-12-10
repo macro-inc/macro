@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE email_attachments ea\n            SET shown_inline = input.shown_inline\n            FROM unnest($1::uuid[], $2::bool[]) AS input(id, shown_inline)\n            WHERE ea.id = input.id\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "BoolArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "88f9435b3d305200928ec88146444052068773acd33fabe5b9a5c1221b2f820b"
+}

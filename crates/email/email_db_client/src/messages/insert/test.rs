@@ -433,7 +433,7 @@ async fn resyncing_an_unchanged_message_writes_nothing(pool: Pool<Postgres>) -> 
     let mut tx = pool.begin().await?;
     let baseline = message_writes(&mut tx).await?;
     let mut resync = reply.build(link_id, thread_db_id);
-    let returned_id =
+    let (returned_id, _) =
         insert_db_message(&mut tx, &mut resync, thread_db_id, from_contact_id, true).await?;
     assert_eq!(returned_id, reply_id);
     assert_eq!(
@@ -476,7 +476,7 @@ async fn changed_flag_updates_the_row_without_rewriting_body_toast(
     let baseline = message_writes(&mut tx).await?;
     let mut read = synced.build(link_id, thread_db_id);
     read.is_read = true;
-    let returned_id =
+    let (returned_id, _) =
         insert_db_message(&mut tx, &mut read, thread_db_id, from_contact_id, false).await?;
     assert_eq!(returned_id, message_id);
     assert_eq!(

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT ea.id, ea.message_id, ea.provider_attachment_id, ea.filename, ea.mime_type, ea.size_bytes, ea.content_id, eas.sfs_id as \"sfs_id?\", ea.created_at, ea.reference_url\n        FROM email_attachments ea LEFT JOIN email_attachments_sfs eas on ea.id = eas.attachment_id\n        WHERE message_id = $1\n        ",
+  "query": "\n        SELECT ea.id, ea.message_id, ea.provider_attachment_id, ea.filename, ea.mime_type, ea.size_bytes, ea.content_id, eas.sfs_id as \"sfs_id?\", ea.created_at, ea.reference_url, ea.shown_inline\n        FROM email_attachments ea LEFT JOIN email_attachments_sfs eas on ea.id = eas.attachment_id\n        WHERE message_id = $1\n        ",
   "describe": {
     "columns": [
       {
@@ -52,6 +52,11 @@
         "ordinal": 9,
         "name": "reference_url",
         "type_info": "Text"
+      },
+      {
+        "ordinal": 10,
+        "name": "shown_inline",
+        "type_info": "Bool"
       }
     ],
     "parameters": {
@@ -69,8 +74,9 @@
       true,
       false,
       false,
+      true,
       true
     ]
   },
-  "hash": "4954c427e1e60067483d49f24a75542ce68ac576150f324f3ce0283f9b6294c3"
+  "hash": "edf626cfa85bbeca4579769db8a19f946e89727ef14970ae157423aac07deac6"
 }

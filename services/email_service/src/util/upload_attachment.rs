@@ -220,6 +220,10 @@ async fn store_document_attachment(
     // 2. Determine file metadata from the payload.
     let (file_name, file_type) = determine_file_metadata(&args.attachment_metadata)?;
 
+    // The Files list leaves out attachments their message shows inline, so
+    // the attachment gets that fact before its document can be listed.
+    fill_shown_inline(ctx.db, args.attachment_metadata.attachment_db_id).await;
+
     // 3. Create the document record in DSS and get a presigned URL for the upload.
     let dss_response = create_dss_document_record(
         ctx.dss_client,
@@ -254,6 +258,32 @@ async fn store_document_attachment(
     set_email_attachment_properties(ctx.system_properties_service, &document_id, args).await?;
 
     Ok(document_id)
+}
+
+/// Stores whether the attachment's message shows it inline, unless it already
+/// has a value. A failure is logged rather than failing the import: the
+/// attachment then lists in Files as it did before, until the backfill or a
+/// re-sync of its message stores the value.
+async fn fill_shown_inline(db: &sqlx::PgPool, attachment_id: Uuid) {
+    let filled = async {
+        let mut transaction = db.begin().await?;
+        email_db_client::attachments::provider::fill_missing_shown_inline(
+            &mut transaction,
+            &[attachment_id],
+        )
+        .await?;
+        transaction.commit().await?;
+        anyhow::Ok(())
+    }
+    .await;
+
+    if let Err(error) = filled {
+        tracing::error!(
+            error = ?error,
+            %attachment_id,
+            "failed to store whether the attachment is shown inline"
+        );
+    }
 }
 
 /// Fetches the raw attachment data from the Gmail API.

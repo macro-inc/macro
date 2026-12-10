@@ -17,6 +17,21 @@ export function inlineContentIds(html: string): Set<string> {
   return ids;
 }
 
+/**
+ * Whether a body showing `shownInline` shows the attachment with this
+ * Content-ID inline, so the thread leaves it out of its attachment list. The
+ * email service stores the same answer on each attachment
+ * (`email_utils::inline_images`); `inline-images-cases.json` holds the cases
+ * both must agree on.
+ */
+export function isShownInline(
+  contentId: string | null | undefined,
+  shownInline: ReadonlySet<string>
+): boolean {
+  if (!contentId) return false;
+  return shownInline.has(normalizeContentId(contentId));
+}
+
 /** Static-file ids of the attachments that have a copy there, by Content-ID. */
 export function staticFileIdsByContentId(
   attachments: readonly EmailAttachment[] | null | undefined

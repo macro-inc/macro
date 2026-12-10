@@ -31,6 +31,9 @@ before treating a helper as a statement-only port.
   alias it `"name?"`, never `"name!"`.
 - A query that claims rows (`upload_claimed_at`) returns every row it claims;
   abandoned attachments keep their claim and every claim query skips them.
+- `email_attachments.shown_inline` comes from the stored body
+  (`insert_attachments`, or `fill_missing_shown_inline` at import and in the
+  `backfill_shown_inline` CLI); NULL means not computed and counts as not inline.
 - Document auto-import (`attachments/provider/upload.rs`) skips drafts;
   `document_email` cascades when a draft row is replaced.
 - Route every new provider string column through `parse::service_to_db`

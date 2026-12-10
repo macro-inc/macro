@@ -1,0 +1,146 @@
+[
+  {
+    "case": "a cid image the body shows",
+    "html": "<p>Thanks,</p><img src=\"cid:image001.png@01DA1234.5678ABCD\" alt=\"\">",
+    "contentId": "<image001.png@01DA1234.5678ABCD>",
+    "shownInline": true
+  },
+  {
+    "case": "a Content-ID the body never shows",
+    "html": "<p>See the attached report.</p>",
+    "contentId": "<report@example.com>",
+    "shownInline": false
+  },
+  {
+    "case": "another attachment's cid image",
+    "html": "<img src=\"cid:logo@example.com\">",
+    "contentId": "<photo@example.com>",
+    "shownInline": false
+  },
+  {
+    "case": "no Content-ID",
+    "html": "<img src=\"cid:logo@example.com\">",
+    "contentId": null,
+    "shownInline": false
+  },
+  {
+    "case": "an empty Content-ID",
+    "html": "<img src=\"cid:logo@example.com\">",
+    "contentId": "",
+    "shownInline": false
+  },
+  {
+    "case": "a Content-ID of only angle brackets",
+    "html": "<img src=\"cid:<>\">",
+    "contentId": "<>",
+    "shownInline": false
+  },
+  {
+    "case": "no HTML body",
+    "html": null,
+    "contentId": "<logo@example.com>",
+    "shownInline": false
+  },
+  {
+    "case": "whitespace around the Content-ID",
+    "html": "<img src=\"cid:logo@example.com\">",
+    "contentId": " <logo@example.com>\n",
+    "shownInline": true
+  },
+  {
+    "case": "angle brackets inside the src",
+    "html": "<img src=\"cid:<logo@example.com>\">",
+    "contentId": "logo@example.com",
+    "shownInline": true
+  },
+  {
+    "case": "upper-case tag, attribute and scheme",
+    "html": "<IMG ALT=\"\" SRC=\"CID:logo@example.com\">",
+    "contentId": "<logo@example.com>",
+    "shownInline": true
+  },
+  {
+    "case": "a Content-ID in another case",
+    "html": "<img src=\"cid:Logo@Example.com\">",
+    "contentId": "<logo@example.com>",
+    "shownInline": false
+  },
+  {
+    "case": "single-quoted src after other attributes",
+    "html": "<img width='120' alt='Acme' src='cid:logo@example.com'>",
+    "contentId": "<logo@example.com>",
+    "shownInline": true
+  },
+  {
+    "case": "src on the next line",
+    "html": "<img\nalt=\"Acme\"\nsrc=\"cid:logo@example.com\">",
+    "contentId": "<logo@example.com>",
+    "shownInline": true
+  },
+  {
+    "case": "a no-break space before src",
+    "html": "<img src=\"cid:logo@example.com\">",
+    "contentId": "<logo@example.com>",
+    "shownInline": true
+  },
+  {
+    "case": "a byte order mark before src",
+    "html": "<img﻿src=\"cid:logo@example.com\">",
+    "contentId": "<logo@example.com>",
+    "shownInline": true
+  },
+  {
+    "case": "a next-line character before src",
+    "html": "<img\u0085src=\"cid:logo@example.com\">",
+    "contentId": "<logo@example.com>",
+    "shownInline": false
+  },
+  {
+    "case": "a no-break space around the Content-ID",
+    "html": "<img src=\"cid:logo@example.com\">",
+    "contentId": " <logo@example.com>﻿",
+    "shownInline": true
+  },
+  {
+    "case": "spaces around the equals sign",
+    "html": "<img src = \"cid:logo@example.com\">",
+    "contentId": "<logo@example.com>",
+    "shownInline": false
+  },
+  {
+    "case": "a data-src attribute",
+    "html": "<img data-src=\"cid:logo@example.com\" src=\"https://example.com/logo.png\">",
+    "contentId": "<logo@example.com>",
+    "shownInline": false
+  },
+  {
+    "case": "a cid link instead of an image",
+    "html": "<a href=\"cid:logo@example.com\">logo</a>",
+    "contentId": "<logo@example.com>",
+    "shownInline": false
+  },
+  {
+    "case": "a tag that only starts with img",
+    "html": "<imgx src=\"cid:logo@example.com\">",
+    "contentId": "<logo@example.com>",
+    "shownInline": false
+  },
+  {
+    "case": "a tag name followed by a non-ASCII letter",
+    "html": "<imgé src=\"cid:logo@example.com\">",
+    "contentId": "<logo@example.com>",
+    "shownInline": true
+  },
+  {
+    "case": "a long s in src",
+    "html": "<img ſrc=\"cid:logo@example.com\">",
+    "contentId": "<logo@example.com>",
+    "shownInline": false
+  },
+  {
+    "case": "the second of two images",
+    "html": "<img src=\"cid:logo@example.com\"><p>and</p><img src=\"cid:badge@example.com\">",
+    "contentId": "<badge@example.com>",
+    "shownInline": true
+  }
+]

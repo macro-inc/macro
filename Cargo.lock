@@ -11943,9 +11943,12 @@ dependencies = [
  "ego-tree",
  "html2text",
  "html5ever 0.26.0",
+ "lazy-regex",
  "lazy_static",
  "regex",
  "scraper",
+ "serde",
+ "serde_json",
  "tracing",
  "workspace-hack",
 ]

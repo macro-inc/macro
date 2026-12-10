@@ -1391,8 +1391,9 @@ async fn test_dynamic_filter_document_crm_literals(pool: PgPool) {
     let associated = Uuid::new_v4();
     let attachment = Uuid::new_v4();
     let unrelated = Uuid::new_v4();
+    let signature = Uuid::new_v4();
     let company = Uuid::new_v4();
-    for id in [associated, attachment, unrelated] {
+    for id in [associated, attachment, unrelated, signature] {
         storage
             .set_aggregate(AggregateFrecency::from_stored(
                 AggregateId {
@@ -1449,6 +1450,22 @@ async fn test_dynamic_filter_document_crm_literals(pool: PgPool) {
     sqlx::query("INSERT INTO document_email (document_id, email_attachment_id) VALUES ($1, $2)")
         .bind(attachment.to_string())
         .bind(attachment_row)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    // An image the message shows inline, such as a signature, does not match.
+    let inline_row = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO email_attachments (id, message_id, shown_inline) VALUES ($1, $2, true)",
+    )
+    .bind(inline_row)
+    .bind(message)
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    sqlx::query("INSERT INTO document_email (document_id, email_attachment_id) VALUES ($1, $2)")
+        .bind(signature.to_string())
+        .bind(inline_row)
         .execute(&mut *tx)
         .await
         .unwrap();

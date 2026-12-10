@@ -7,16 +7,26 @@ use crate::parse::db_to_service::map_db_attachment_to_service;
 use crate::parse::service_to_db::map_service_attachments_to_db;
 use email_types::db::attachment;
 use email_types::{db, service};
+use email_utils::inline_images;
 use sqlx::types::Uuid;
 use sqlx::{Executor, PgPool, Pool, Postgres};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 /// inserts the metadata for attachments of an email into the database in a batch
-#[tracing::instrument(skip(tx, attachments, message_id), err)]
+///
+/// `inline_content_ids` are the Content-IDs the message's stored body shows
+/// inline ([`email_utils::inline_images::inline_content_ids`]); each
+/// attachment stores whether it is one of them.
+#[tracing::instrument(
+    skip(tx, attachments, message_id, inline_content_ids),
+    fields(attachments = attachments.len(), shown_inline = tracing::field::Empty),
+    err
+)]
 #[allow(clippy::disallowed_methods, reason = "legacy code. fix later")]
 pub async fn insert_attachments(
     tx: &mut sqlx::PgConnection,
     message_id: Uuid,
+    inline_content_ids: &HashSet<String>,
     attachments: &mut [service::attachment::Attachment],
 ) -> anyhow::Result<()> {
     let stable_ids = sqlx::query_scalar!(
@@ -45,16 +55,44 @@ pub async fn insert_attachments(
     }
 
     let db_attachments = map_service_attachments_to_db(attachments, message_id);
+    let shown_inline = |content_id: &Option<String>| {
+        inline_images::is_shown_inline(content_id.as_deref(), inline_content_ids)
+    };
+    tracing::Span::current().record(
+        "shown_inline",
+        db_attachments
+            .iter()
+            .filter(|attachment| shown_inline(&attachment.content_id))
+            .count(),
+    );
 
-    let existing_attachments = sqlx::query_as!(
-        db::attachment::Attachment,
+    let existing_rows = sqlx::query!(
         r#"
-        SELECT ea.id, ea.message_id, ea.provider_attachment_id, ea.filename, ea.mime_type, ea.size_bytes, ea.content_id, eas.sfs_id as "sfs_id?", ea.created_at, ea.reference_url
+        SELECT ea.id, ea.message_id, ea.provider_attachment_id, ea.filename, ea.mime_type, ea.size_bytes, ea.content_id, eas.sfs_id as "sfs_id?", ea.created_at, ea.reference_url, ea.shown_inline
         FROM email_attachments ea LEFT JOIN email_attachments_sfs eas on ea.id = eas.attachment_id
         WHERE message_id = $1
         "#,
         message_id
     ).fetch_all(&mut *tx).await?;
+    let stored_shown_inline: HashMap<Uuid, Option<bool>> = existing_rows
+        .iter()
+        .map(|row| (row.id, row.shown_inline))
+        .collect();
+    let existing_attachments: Vec<db::attachment::Attachment> = existing_rows
+        .into_iter()
+        .map(|row| db::attachment::Attachment {
+            reference_url: row.reference_url,
+            id: row.id,
+            message_id: row.message_id,
+            provider_attachment_id: row.provider_attachment_id,
+            filename: row.filename,
+            mime_type: row.mime_type,
+            size_bytes: row.size_bytes,
+            content_id: row.content_id,
+            sfs_id: row.sfs_id,
+            created_at: row.created_at,
+        })
+        .collect();
 
     // Outlook attachment IDs remain stable until replacement. Gmail retains its
     // metadata fallback because its attachment fetch IDs may rotate.
@@ -109,6 +147,36 @@ pub async fn insert_attachments(
         .await?;
     }
 
+    // Gmail rows matched by their metadata are kept as stored, so whether the
+    // body shows them inline is refreshed here; rows stored before the column
+    // existed get their first value.
+    if !stable_ids {
+        let (kept_ids, kept_shown_inline): (Vec<Uuid>, Vec<bool>) = existing_attachments
+            .iter()
+            .filter(|existing| {
+                !orphaned_attachments
+                    .iter()
+                    .any(|orphan| orphan.id == existing.id)
+            })
+            .map(|existing| (existing.id, shown_inline(&existing.content_id)))
+            .filter(|(id, value)| stored_shown_inline.get(id) != Some(&Some(*value)))
+            .unzip();
+        if !kept_ids.is_empty() {
+            sqlx::query!(
+                r#"
+                UPDATE email_attachments ea
+                SET shown_inline = kept.shown_inline
+                FROM unnest($1::uuid[], $2::bool[]) AS kept(id, shown_inline)
+                WHERE ea.id = kept.id
+                "#,
+                &kept_ids,
+                &kept_shown_inline,
+            )
+            .execute(&mut *tx)
+            .await?;
+        }
+    }
+
     // The thread-level attachment flags only move when an attachment enters
     // or leaves this message's attachment set.
     if new_attachments.is_empty() {
@@ -126,9 +194,11 @@ pub async fn insert_attachments(
     let mut mime_types: Vec<Option<String>> = Vec::with_capacity(n);
     let mut size_bytes_vec: Vec<Option<i64>> = Vec::with_capacity(n);
     let mut content_ids: Vec<Option<String>> = Vec::with_capacity(n);
+    let mut shown_inline_values: Vec<bool> = Vec::with_capacity(n);
 
     let mut reference_urls: Vec<Option<String>> = Vec::with_capacity(n);
     for attachment in new_attachments.into_iter() {
+        shown_inline_values.push(shown_inline(&attachment.content_id));
         reference_urls.push(attachment.reference_url);
         attachment_ids_repeated.push(attachment.id);
         message_ids_repeated.push(attachment.message_id);
@@ -143,20 +213,21 @@ pub async fn insert_attachments(
     sqlx::query(
         r#"
         WITH input_rows (
-            id, message_id, provider_attachment_id, filename, mime_type, size_bytes, content_id, reference_url
+            id, message_id, provider_attachment_id, filename, mime_type, size_bytes, content_id, reference_url, shown_inline
         ) AS (
            SELECT * FROM unnest(
-               $1::uuid[], $2::uuid[], $3::text[], $4::varchar[], $5::varchar[], $6::bigint[], $7::varchar[], $8::text[]
+               $1::uuid[], $2::uuid[], $3::text[], $4::varchar[], $5::varchar[], $6::bigint[], $7::varchar[], $8::text[], $9::bool[]
            )
         )
         INSERT INTO email_attachments (
-            id, message_id, provider_attachment_id, filename, mime_type, size_bytes, content_id, reference_url
+            id, message_id, provider_attachment_id, filename, mime_type, size_bytes, content_id, reference_url, shown_inline
         )
-        SELECT id, message_id, provider_attachment_id, filename, mime_type, size_bytes, content_id, reference_url
+        SELECT id, message_id, provider_attachment_id, filename, mime_type, size_bytes, content_id, reference_url, shown_inline
         FROM input_rows
         ON CONFLICT (message_id, provider_attachment_id)
         DO UPDATE SET filename=EXCLUDED.filename,mime_type=EXCLUDED.mime_type,
-            size_bytes=EXCLUDED.size_bytes,content_id=EXCLUDED.content_id,reference_url=EXCLUDED.reference_url
+            size_bytes=EXCLUDED.size_bytes,content_id=EXCLUDED.content_id,reference_url=EXCLUDED.reference_url,
+            shown_inline=EXCLUDED.shown_inline
         "#,
     )
         .bind(&attachment_ids_repeated)
@@ -167,12 +238,133 @@ pub async fn insert_attachments(
         .bind(&size_bytes_vec)
         .bind(&content_ids)
         .bind(&reference_urls)
+        .bind(&shown_inline_values)
         .execute(&mut *tx)
         .await?;
 
     sync_thread_attachment_flags(&mut *tx, message_id).await?;
 
     Ok(())
+}
+
+/// Stores whether each of `attachment_ids` is shown inline in its message's
+/// body, on those that have no value yet, and returns how many it filled.
+///
+/// Rows another transaction holds are skipped: a message being stored writes
+/// the value for its own attachments. Run it in a transaction, which keeps the
+/// filled rows locked from their read to their update.
+#[tracing::instrument(
+    skip(tx, attachment_ids),
+    fields(requested = attachment_ids.len(), filled = tracing::field::Empty),
+    err
+)]
+pub async fn fill_missing_shown_inline(
+    tx: &mut sqlx::PgConnection,
+    attachment_ids: &[Uuid],
+) -> anyhow::Result<u64> {
+    // Only an attachment with a Content-ID can be shown inline, so the body
+    // is read for those alone.
+    let rows = sqlx::query!(
+        r#"
+        SELECT
+            ea.id,
+            ea.content_id,
+            CASE WHEN ea.content_id <> '' THEN m.body_html_sanitized END AS body_html_sanitized
+        FROM email_attachments ea
+        JOIN email_messages m ON m.id = ea.message_id
+        WHERE ea.id = ANY($1) AND ea.shown_inline IS NULL
+        FOR NO KEY UPDATE OF ea SKIP LOCKED
+        "#,
+        attachment_ids,
+    )
+    .fetch_all(&mut *tx)
+    .await?;
+
+    let (ids, shown_inline): (Vec<Uuid>, Vec<bool>) = rows
+        .into_iter()
+        .map(|row| {
+            let inline = inline_images::inline_content_ids(
+                row.body_html_sanitized.as_deref().unwrap_or_default(),
+            );
+            (
+                row.id,
+                inline_images::is_shown_inline(row.content_id.as_deref(), &inline),
+            )
+        })
+        .unzip();
+
+    let filled = if ids.is_empty() {
+        0
+    } else {
+        sqlx::query!(
+            r#"
+            UPDATE email_attachments ea
+            SET shown_inline = input.shown_inline
+            FROM unnest($1::uuid[], $2::bool[]) AS input(id, shown_inline)
+            WHERE ea.id = input.id
+            "#,
+            &ids,
+            &shown_inline,
+        )
+        .execute(&mut *tx)
+        .await?
+        .rows_affected()
+    };
+    tracing::Span::current().record("filled", filled);
+
+    Ok(filled)
+}
+
+/// One attachment in a page of [`shown_inline_backfill_page`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ShownInlineBackfillRow {
+    /// The attachment's id, the page cursor.
+    pub id: Uuid,
+    /// It has a Content-ID and no shown-inline value yet, so the backfill
+    /// fills it. Without a Content-ID it can never be shown inline, and an
+    /// empty value already counts as not inline.
+    pub pending: bool,
+}
+
+/// The next `limit` attachments linked to a document after `after`, in id
+/// order: the attachments the Files list can show.
+#[tracing::instrument(skip(executor), err)]
+pub async fn shown_inline_backfill_page<'e, E>(
+    executor: E,
+    after: Uuid,
+    limit: i64,
+) -> anyhow::Result<Vec<ShownInlineBackfillRow>>
+where
+    E: Executor<'e, Database = Postgres>,
+{
+    let rows = sqlx::query!(
+        r#"
+        SELECT
+            page.id AS "id!",
+            (COALESCE(ea.content_id <> '', false) AND ea.shown_inline IS NULL) AS "pending!"
+        FROM (
+            SELECT DISTINCT de.email_attachment_id AS id
+            FROM document_email de
+            WHERE de.email_attachment_id > $1
+            ORDER BY de.email_attachment_id
+            LIMIT $2
+        ) page
+        JOIN email_attachments ea ON ea.id = page.id
+        ORDER BY page.id
+        "#,
+        after,
+        limit,
+    )
+    .fetch_all(executor)
+    .await?;
+
+    Ok(rows
+        .into_iter()
+        .map(|row| ShownInlineBackfillRow {
+            id: row.id,
+            pending: row.pending,
+        })
+        .collect())
 }
 
 /// Resolves the message's thread and recomputes its denormalized

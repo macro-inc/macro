@@ -30,6 +30,10 @@ name = "backfill_outlook_snippets"
 path = "src/bin/backfill_outlook_snippets/main.rs"
 
 [[bin]]
+name = "backfill_shown_inline"
+path = "src/bin/backfill_shown_inline/main.rs"
+
+[[bin]]
 name = "reimport_outlook_folders"
 path = "src/bin/reimport_outlook_folders/main.rs"
 

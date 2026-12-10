@@ -712,7 +712,8 @@ contacts; Files and Calls do not read custom properties.
 Contacts beyond the Team
 tab's first page count, hidden contacts count only for team admins and owners,
 and an item matching several ways appears once. Files lists non-task documents
-plus attachments of emails with the company's domains. Tasks is the Tasks list
+plus attachments of emails with the company's domains, leaving out images the
+email shows inline (signatures). Tasks is the Tasks list
 with that scope, grouping, and Load more; `Search tasks` matches task names
 within the scope (not content). Its `New task` composer pre-fills the company.
 Projects lists the projects whose `Companies` or `Contacts` property names the
