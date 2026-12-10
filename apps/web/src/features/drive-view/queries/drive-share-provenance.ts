@@ -1,6 +1,12 @@
 import { NIL_UUID } from '@app/features/soup/filters';
+import {
+  readRecordsByKeys,
+  selectRecords,
+} from '@app/lib/graphql-cache/exchange/record-selection';
+import type { CacheHost } from '@app/lib/graphql-cache/host/types';
 import { useFlowTrace } from '@app/observability/flow';
 import { fireAndForget } from '@core/util/fireAndForget';
+import { catchToResult } from '@core/util/result';
 import type { EntityData } from '@entity';
 import { Telemetry, type TraceContext } from '@macro-inc/observability';
 import {
@@ -10,6 +16,8 @@ import {
   literalTree,
 } from '@queries/soup/graphql/filter-ast';
 import {
+  type DriveShareProvenanceFieldsFragment,
+  DriveShareProvenanceFieldsFragmentDoc,
   DriveSoupShareProvenanceDocument,
   type DriveSoupShareProvenanceQuery,
   type GraphqlShareProvenanceKind,
@@ -34,6 +42,8 @@ import {
 
 /** Rows per request; Soup caps a client page at 500. */
 const BATCH = 200;
+/** Keys per cache read: the engine's record-selection cap. */
+const CACHED_BATCH = 500;
 
 type ProvenanceType = 'document' | 'database' | 'form' | 'project';
 
@@ -67,6 +77,13 @@ function provenanceType(
     : undefined;
 }
 
+const TYPENAME_OF: Record<ProvenanceType, string> = {
+  document: 'GraphqlSoupDocument',
+  database: 'GraphqlSoupDatabase',
+  form: 'GraphqlSoupForm',
+  project: 'GraphqlSoupProject',
+};
+
 function provenanceKind(
   kind: GraphqlShareProvenanceKind
 ): DriveShareProvenanceKind {
@@ -80,6 +97,29 @@ function provenanceKind(
     case 'TEAM':
       return 'team';
   }
+}
+
+/** A row's provenance, or null when the viewer was not shared it. */
+function rowProvenance(
+  item: DriveShareProvenanceFieldsFragment
+): { key: string; provenance: DriveShareProvenance | null } | undefined {
+  const type = TYPENAMES[item.__typename];
+  if (!type) return;
+  const key = driveShareProvenanceKey(type, item.id);
+  const provenance = item.shareProvenance;
+  if (!provenance) return { key, provenance: null };
+  return {
+    key,
+    provenance: {
+      entityType: type,
+      entityId: item.id,
+      kind: provenanceKind(provenance.kind),
+      channelId: provenance.channelId ?? null,
+      channelName: provenance.channelName ?? null,
+      teamId: provenance.teamId ?? null,
+      teamName: provenance.teamName ?? null,
+    },
+  };
 }
 
 /** A Soup page of exactly the named rows, every other kind pinned to nothing. */
@@ -137,15 +177,25 @@ export function driveShareProvenanceInput(
   };
 }
 
-/** One provenance read from the server, bypassing any cache. */
+/** One provenance read from the server. */
 export type ReadDriveShareProvenance = (
   initial: SoupInitialInput
 ) => Promise<{ data?: DriveSoupShareProvenanceQuery; error?: unknown }>;
 
 /**
- * The provenance read over Soup's GraphQL client, which the feature root
- * supplies. Every read goes to the network: the labels must follow shares
- * made since the page loaded.
+ * The provenance the cache holds for the named rows, keyed as
+ * `driveShareProvenanceKey`: null for a row the server answered was not
+ * shared, absent for a row it never answered.
+ */
+export type ReadCachedDriveShareProvenance = (
+  entries: readonly Pick<Entry, 'type' | 'id'>[]
+) => Promise<ReadonlyMap<string, DriveShareProvenance | null>>;
+
+/**
+ * The provenance read over Soup's cached GraphQL client, which the feature
+ * root supplies. Every read goes to the network, so the labels follow shares
+ * made since the page loaded, and its answer lands in the normalized cache
+ * for the next visit's cached read.
  */
 export function graphqlDriveShareProvenanceRead(
   client: () => Pick<Client, 'query'>
@@ -160,11 +210,46 @@ export function graphqlDriveShareProvenanceRead(
       .toPromise();
 }
 
+const PROVENANCE_SELECTION = selectRecords(
+  DriveShareProvenanceFieldsFragmentDoc
+);
+
+/**
+ * The provenance an earlier server read left in the normalized cache. The
+ * engine omits a record it never stored the edge on, so a row with no
+ * answer yet stays absent. No cache, or a failed read, answers nothing.
+ */
+export function graphqlDriveShareProvenanceCacheRead(
+  host: () => Pick<CacheHost, 'readRecordsByKeys'> | undefined
+): ReadCachedDriveShareProvenance {
+  return async (entries) => {
+    const cache = host();
+    const found = new Map<string, DriveShareProvenance | null>();
+    if (!cache || entries.length === 0) return found;
+    const keys = entries.map(
+      (entry) => `${TYPENAME_OF[entry.type]}:${entry.id}`
+    );
+    for (let start = 0; start < keys.length; start += CACHED_BATCH) {
+      const { records } = await readRecordsByKeys(
+        cache,
+        PROVENANCE_SELECTION,
+        keys.slice(start, start + CACHED_BATCH)
+      );
+      for (const { record } of records) {
+        const row = rowProvenance(record);
+        if (row) found.set(row.key, row.provenance);
+      }
+    }
+    return found;
+  };
+}
+
 export type DriveShareProvenanceSource = {
   byKey: Accessor<ReadonlyMap<string, DriveShareProvenance>>;
   get: (
     entity: Pick<EntityData, 'type' | 'id'>
   ) => DriveShareProvenance | undefined;
+  /** A row on screen has no answer yet, from the cache or the server. */
   isLoading: Accessor<boolean>;
   /** A row on screen has no answer because its last read failed. */
   hasError: Accessor<boolean>;
@@ -174,22 +259,34 @@ export type DriveShareProvenanceSource = {
 
 /**
  * How each Shared with me row reached the viewer, read from Soup's
- * `shareProvenance` edge for the rows on screen. It asks only for rows it has
- * not read since the list was last refreshed, one batch at a time, so loading
- * another page reads only that page's rows. A row the viewer was not shared
- * (one they own) settles with no entry. Leaving the tab stops the reads.
+ * `shareProvenance` edge for the rows on screen. A row shows the answer the
+ * cache holds at once, and the server's when it lands: the server is read for
+ * every row once per refresh, so labels follow shares made since. It asks only
+ * for rows it has not read since the list was last refreshed, one batch at a
+ * time, so loading another page reads only that page's rows. A row the viewer
+ * was not shared (one they own) settles with no entry. Leaving the tab stops
+ * the reads.
  */
 export function createDriveShareProvenanceSource(options: {
   enabled: Accessor<boolean>;
   entities: Accessor<readonly Pick<EntityData, 'type' | 'id'>[]>;
   read: ReadDriveShareProvenance;
+  /** What an earlier read left in the cache; none reads the server only. */
+  readCached?: ReadCachedDriveShareProvenance;
   /** Also read folders' provenance; the redesign lists shared folders. */
   folders?: Accessor<boolean>;
 }): DriveShareProvenanceSource {
-  const [byKey, setByKey] = createSignal<
-    ReadonlyMap<string, DriveShareProvenance>
+  // Every row's latest answer, null for one not shared with the viewer. It
+  // outlives a refresh, so labels stay on screen while rows are read again.
+  const [answers, setAnswers] = createSignal<
+    ReadonlyMap<string, DriveShareProvenance | null>
   >(new Map());
-  // Each row's read since the last refresh: the one record of what is
+  const byKey = createMemo(() => {
+    const shared = new Map<string, DriveShareProvenance>();
+    for (const [key, entry] of answers()) if (entry) shared.set(key, entry);
+    return shared as ReadonlyMap<string, DriveShareProvenance>;
+  });
+  // Each row's server read since the last refresh: the one record of what is
   // queued, in flight, answered or failed.
   const rows = new ReactiveMap<string, RowRead>();
   // Bumped to read every row on screen again.
@@ -210,10 +307,13 @@ export function createDriveShareProvenanceSource(options: {
       for (const entry of entries) rows.set(entry.key, read(entry));
     });
 
-  // Scans the rows once per batch change and shares the answer.
+  // Scans the rows once per batch change and shares the answer: a row waits
+  // only while it has no answer at all.
   const isLoading = createMemo(() => {
-    for (const read of rows.values()) {
-      if (read === 'queued' || read === 'reading') return true;
+    const known = answers();
+    for (const [key, read] of rows) {
+      if ((read === 'queued' || read === 'reading') && !known.has(key))
+        return true;
     }
     return false;
   });
@@ -247,6 +347,30 @@ export function createDriveShareProvenanceSource(options: {
       return result;
     });
 
+  // The cache's answers for rows the server has not answered since the last
+  // refresh; a server answer that lands first wins.
+  const readCached = (
+    readRows: ReadCachedDriveShareProvenance,
+    batch: readonly Entry[]
+  ) =>
+    Telemetry.span('drive.share_provenance.cached', async (span) => {
+      const current = generation;
+      span.setAttr('drive.share_provenance.rows', batch.length);
+      const result = await catchToResult(() => readRows(batch));
+      if (result.isErr()) {
+        span.error('Cached share provenance read failed');
+        return;
+      }
+      span.setAttr('drive.share_provenance.cached', result.value.size);
+      if (current !== generation || result.value.size === 0) return;
+      setAnswers((previous) => {
+        const next = new Map(previous);
+        for (const [key, entry] of result.value)
+          if (rows.get(key) !== 'answered') next.set(key, entry);
+        return next;
+      });
+    });
+
   const read = async (batch: readonly Entry[]) => {
     const current = generation;
     let settled = new Set<string>();
@@ -254,40 +378,20 @@ export function createDriveShareProvenanceSource(options: {
     try {
       const result = await fetchBatch(batch);
       if (current !== generation) return;
-      const found = (result.data?.user.soup.items ?? []).flatMap((item) => {
-        const type = TYPENAMES[item.__typename];
-        const provenance = item.shareProvenance;
-        if (!type || !provenance) return [];
-        return [
-          {
-            entityType: type,
-            entityId: item.id,
-            kind: provenanceKind(provenance.kind),
-            channelId: provenance.channelId ?? null,
-            channelName: provenance.channelName ?? null,
-            teamId: provenance.teamId ?? null,
-            teamName: provenance.teamName ?? null,
-          } satisfies DriveShareProvenance,
-        ];
-      });
+      const answered = new Map(
+        (result.data?.user.soup.items ?? []).flatMap((item) => {
+          const row = rowProvenance(item);
+          return row ? [[row.key, row.provenance] as const] : [];
+        })
+      );
       // A missing edge settles the row only in a whole answer, and clears
       // its label: an error can null the edge of a row that was shared.
-      const answered = new Map(
-        found.map((entry) => [
-          driveShareProvenanceKey(entry.entityType, entry.entityId),
-          entry,
-        ])
-      );
       settled = result.error
-        ? new Set(answered.keys())
+        ? new Set([...answered].flatMap(([key, entry]) => (entry ? [key] : [])))
         : new Set(batch.map((entry) => entry.key));
-      setByKey((previous) => {
+      setAnswers((previous) => {
         const next = new Map(previous);
-        for (const key of settled) {
-          const entry = answered.get(key);
-          if (entry) next.set(key, entry);
-          else next.delete(key);
-        }
+        for (const key of settled) next.set(key, answered.get(key) ?? null);
         return next;
       });
     } finally {
@@ -334,14 +438,21 @@ export function createDriveShareProvenanceSource(options: {
     epoch();
     if (!options.enabled()) {
       reset();
-      setByKey(new Map());
+      setAnswers(new Map());
       return;
     }
 
     // Each row's read is checked untracked: a failed read waits for the rows
     // on screen to change instead of retrying at once.
     const shown = wanted();
-    const missing = untrack(() => shown.filter((entry) => !isAsked(entry.key)));
+    const { missing, uncached } = untrack(() => {
+      const known = answers();
+      const asked = shown.filter((entry) => !isAsked(entry.key));
+      return {
+        missing: asked,
+        uncached: asked.filter((entry) => !known.has(entry.key)),
+      };
+    });
     if (missing.length === 0) return;
     // Under the Drive load while it loads; after, under whatever is active.
     const context = flow
@@ -351,6 +462,13 @@ export function createDriveShareProvenanceSource(options: {
       const entries = missing.slice(start, start + BATCH);
       setRows(entries, () => 'queued');
       queue.push({ entries, context });
+    }
+    if (options.readCached && uncached.length > 0) {
+      const cached = options.readCached;
+      fireAndForget(
+        context.run(() => readCached(cached, uncached)),
+        'drive-share-provenance-cache'
+      );
     }
     fireAndForget(drain(), 'drive-share-provenance');
   });
@@ -362,7 +480,12 @@ export function createDriveShareProvenanceSource(options: {
     get: (entity) =>
       byKey().get(driveShareProvenanceKey(entity.type, entity.id)),
     isLoading,
-    hasError: () => wanted().some((entry) => rows.get(entry.key) === 'failed'),
+    hasError: () => {
+      const known = answers();
+      return wanted().some(
+        (entry) => rows.get(entry.key) === 'failed' && !known.has(entry.key)
+      );
+    },
     refresh: () => {
       // Keep the labels on screen until their rows are read again.
       reset();

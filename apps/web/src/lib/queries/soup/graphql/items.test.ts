@@ -2260,7 +2260,7 @@ describe('createGraphqlSoupItemsQuery', () => {
 
   it.each([
     { localReconciliation: undefined, maintained: true },
-    { localReconciliation: 'without-email' as const, maintained: false },
+    { localReconciliation: 'indexed-only' as const, maintained: false },
   ])(
     'reports a live list cache-maintained only once its query is ready ($localReconciliation)',
     async ({ localReconciliation, maintained }) => {
@@ -2710,17 +2710,29 @@ describe('createGraphqlSoupItemsQuery', () => {
       updatedAt: '2026-01-02T00:00:00Z',
     });
 
-    function fixture(localItems = [item('cached-document')]) {
+    function fixture(
+      localItems = [item('cached-document')],
+      { catalog = false } = {}
+    ) {
       const fake = makeFakeClient();
       getGraphqlSoupClientMock.mockReturnValue(fake.client);
       let revision = REVISION_0;
       let notify: (revision: string) => void = () => {};
       const [folder, setFolder] = createSignal('folder-a');
-      const filters = () => ({
+      const indexed = () => ({
         documentFilter: { literal: { projectId: folder() } },
         chatFilter: { literal: { projectId: folder() } },
         projectFilter: { literal: { projectId: folder() } },
+      });
+      const filters = () => ({
+        ...indexed(),
         emailFilter: { tree: { literal: { projectId: folder() } } },
+        ...(catalog
+          ? {
+              databaseFilter: { literal: { projectId: folder() } },
+              formFilter: { literal: { projectId: folder() } },
+            }
+          : {}),
       });
       listInputMock.mockImplementation(({ cursor }) =>
         cursor
@@ -2761,7 +2773,7 @@ describe('createGraphqlSoupItemsQuery', () => {
         dispose,
         query: createListQuery(
           () => ({ params: {}, body: {} }),
-          () => ({ enabled: true, localReconciliation: 'without-email' })
+          () => ({ enabled: true, localReconciliation: 'indexed-only' })
         ),
       }));
       return {
@@ -2769,6 +2781,7 @@ describe('createGraphqlSoupItemsQuery', () => {
         query,
         dispose,
         filters,
+        indexed,
         setFolder,
         ids: () => query.data()?.entities.map((entity) => entity.id),
         push: () => {
@@ -2855,6 +2868,43 @@ describe('createGraphqlSoupItemsQuery', () => {
         );
         await refresh;
         expect(f.ids()).toEqual(['email']);
+      } finally {
+        f.dispose();
+      }
+    });
+
+    it('reads databases and forms from server pages beside cached rows', async () => {
+      const f = fixture([item('cached-document')], { catalog: true });
+      try {
+        await vi.waitFor(() => expect(f.ids()).toEqual(['cached-document']));
+        expect(entityFilterMock.mock.calls[0]?.[0].filters).toEqual({
+          ...f.indexed(),
+          emailFilter: { tree: { literal: { threadId: excludedId } } },
+        });
+        expect(f.fake.executions[0].variables).toMatchObject({
+          input: { initial: { filters: f.filters() } },
+        });
+        f.fake.executions[0].next(
+          graphqlSoupPage({
+            items: [
+              item('server-document'),
+              item('database', 'GraphqlSoupDatabase'),
+              item('form', 'GraphqlSoupForm'),
+            ],
+            next_cursor: null,
+          }),
+          { source: 'normalized-cache-hit' }
+        );
+        f.push();
+        await vi.waitFor(() =>
+          expect(f.ids()).toEqual(['cached-document', 'database', 'form'])
+        );
+        expect(entityFilterMock.mock.lastCall?.[0].baseline).toEqual([
+          {
+            key: 'GraphqlSoupDocument:server-document',
+            sortTimestamp: '2026-01-02T00:00:00Z',
+          },
+        ]);
       } finally {
         f.dispose();
       }

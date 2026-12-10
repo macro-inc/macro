@@ -36,7 +36,7 @@ import { useDropDeletedTags } from '@property/tags/drop-deleted-tags';
 import { useTagSets, useTagSetsReady } from '@property/tags/tag-sets-context';
 import {
   getGraphqlSoupCacheHost,
-  getGraphqlSoupNetworkClient,
+  getGraphqlSoupClient,
 } from '@service-storage/graphql-soup';
 import { graphqlSoupProjectionSupported } from '@service-storage/graphql-soup-transport';
 import { startOfDay } from 'date-fns';
@@ -88,6 +88,7 @@ import { createDriveDataSource } from './queries/drive-data-source';
 import { createDriveFolderContentsSource } from './queries/drive-folder-contents';
 import {
   createDriveShareProvenanceSource,
+  graphqlDriveShareProvenanceCacheRead,
   graphqlDriveShareProvenanceRead,
 } from './queries/drive-share-provenance';
 import { createDriveSidebarSource } from './queries/drive-sidebar-source';
@@ -267,7 +268,8 @@ function DriveComposition(props: { route: DriveRouteState }) {
       return [...folders, ...rows];
     },
     folders: isRedesignEnabled,
-    read: graphqlDriveShareProvenanceRead(getGraphqlSoupNetworkClient),
+    read: graphqlDriveShareProvenanceRead(getGraphqlSoupClient),
+    readCached: graphqlDriveShareProvenanceCacheRead(getGraphqlSoupCacheHost),
   });
   const actions = createDriveHostActions({
     projectId: () => state.projectId(),
