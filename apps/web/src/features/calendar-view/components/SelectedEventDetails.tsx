@@ -497,14 +497,14 @@ function DeleteEventDialog(
 function EventDetailsPopover(props: EventDetailsPopoverProps) {
   const openEventComposer = useOpenEventComposer();
   const host = useCalendarComposerHost();
-  let content: HTMLDivElement | undefined;
+  const [content, setContent] = createSignal<HTMLDivElement>();
   const pinned = () => host?.cardPinned() ?? false;
   const { drag, docked, dockRect, anchorRect, maxHeight } =
     createCalendarPanelPlacement({
       kind: 'event-card',
       boundary: () => host?.boundary() ?? props.boundary,
       dock: () => host?.dock(),
-      surface: () => content,
+      surface: content,
       anchor: () =>
         props.anchor.isConnected
           ? props.anchor.getBoundingClientRect()
@@ -588,7 +588,7 @@ function EventDetailsPopover(props: EventDetailsPopoverProps) {
         </Show>
         <Layer depth={3}>
           <Popover.Content
-            ref={content}
+            ref={setContent}
             class="portal-scope menu-surface z-modal flex w-96 max-w-[var(--kb-popper-content-available-width)] flex-col outline-none"
             classList={{
               'rounded-none border-r border-edge shadow-none': docked(),

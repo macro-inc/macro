@@ -17,6 +17,10 @@ import {
 } from 'solid-js';
 import { Portal } from 'solid-js/web';
 import { createMobileToastSwipe } from './create-mobile-toast-swipe';
+import {
+  EMPTY_DESKTOP_PROMPT_REACH,
+  setDesktopPromptReach,
+} from './desktop-prompt-reach';
 import { setMobilePromptReach } from './mobile-prompt-reach';
 import { forgetClosedToasts } from './Toast';
 
@@ -60,6 +64,14 @@ export function ToastRegion() {
   const [mobilePromptStack, setMobilePromptStack] =
     createSignal<HTMLDivElement>();
   const mobilePromptSize = createElementSize(mobilePromptStack);
+  const [desktopStack, setDesktopStack] = createSignal<HTMLDivElement>();
+  const desktopStackSize = createElementSize(desktopStack);
+  const [desktopReminderRegion, setDesktopReminderRegion] =
+    createSignal<HTMLElement>();
+  const desktopReminderSize = createElementSize(desktopReminderRegion);
+  const [desktopPromptRegion, setDesktopPromptRegion] =
+    createSignal<HTMLElement>();
+  const desktopPromptSize = createElementSize(desktopPromptRegion);
   // The stacks resize on every frame of a card's entrance and exit, so the
   // reach is taken once they have stopped. It is the prompt stack's top above
   // the dock: 12px, lifted over the transient stack and 1.25rem (`lift`).
@@ -83,6 +95,60 @@ export function ToastRegion() {
   });
   onCleanup(() => setMobilePromptReach(0));
 
+  // Mirror the mobile reach rule on desktop and tablets: publish the prompt
+  // stack's settled viewport-edge footprint once animations finish, never per
+  // frame, and keep it zero while only transient toasts or trays show.
+  const settledDesktopStacks = debouncedDependent(
+    () => ({
+      prompt: desktopPromptSize.height ?? 0,
+      promptWidth: desktopPromptSize.width ?? 0,
+      reminder: desktopReminderSize.height ?? 0,
+      reminderWidth: desktopReminderSize.width ?? 0,
+      stackHeight: desktopStackSize.height ?? 0,
+      stackWidth: desktopStackSize.width ?? 0,
+    }),
+    150
+  );
+  createEffect(() => {
+    if (isMobile()) {
+      setDesktopPromptReach(EMPTY_DESKTOP_PROMPT_REACH);
+      return;
+    }
+    const {
+      prompt,
+      promptWidth,
+      reminder,
+      reminderWidth,
+      stackHeight,
+      stackWidth,
+    } = settledDesktopStacks();
+    if (prompt === 0 && reminder === 0) {
+      setDesktopPromptReach(EMPTY_DESKTOP_PROMPT_REACH);
+      return;
+    }
+    const stack = desktopStack();
+    const rem =
+      Number.parseFloat(getComputedStyle(document.documentElement).fontSize) ||
+      16;
+    const style = stack ? getComputedStyle(stack) : undefined;
+    const bottomOffset = style ? Number.parseFloat(style.bottom) : Number.NaN;
+    const rightOffset = style ? Number.parseFloat(style.right) : Number.NaN;
+    const resolvedBottom = Number.isFinite(bottomOffset)
+      ? bottomOffset
+      : 1.25 * rem;
+    const resolvedRight = Number.isFinite(rightOffset)
+      ? rightOffset
+      : 1.25 * rem;
+    const effectiveHeight = Math.max(stackHeight, prompt + reminder);
+    const effectiveWidth =
+      stackWidth > 0 ? stackWidth : Math.max(promptWidth, reminderWidth);
+    setDesktopPromptReach({
+      bottom: Math.ceil(resolvedBottom + effectiveHeight),
+      right: Math.ceil(resolvedRight + effectiveWidth),
+    });
+  });
+  onCleanup(() => setDesktopPromptReach(EMPTY_DESKTOP_PROMPT_REACH));
+
   return (
     <Portal>
       {/*
@@ -91,8 +157,12 @@ export function ToastRegion() {
         Tablets get this stack too; it stays above their floating bottom
         chrome (a thread's reply and navigation bar), as the phone stack does.
       */}
-      <div class="fixed bottom-5 touch:bottom-[max(1.25rem,calc(var(--mobile-content-inset-bottom,0px)+12px))] right-5 m-0 w-[380px] max-w-[calc(100vw-32px)] list-none outline-none pointer-events-none z-toast-region flex flex-col items-stretch gap-4">
+      <div
+        ref={setDesktopStack}
+        class="fixed bottom-5 touch:bottom-[max(1.25rem,calc(var(--mobile-content-inset-bottom,0px)+12px))] right-5 m-0 w-[380px] max-w-[calc(100vw-32px)] list-none outline-none pointer-events-none z-toast-region flex flex-col items-stretch gap-4"
+      >
         <Toast.Region
+          ref={setDesktopReminderRegion}
           class="macro-toast-region"
           regionId="reminder-region"
           duration={Infinity}
@@ -103,6 +173,7 @@ export function ToastRegion() {
           <Toast.List class="macro-toast-list" />
         </Toast.Region>
         <Toast.Region
+          ref={setDesktopPromptRegion}
           class="macro-toast-region"
           regionId="prompt-region"
           duration={Infinity}

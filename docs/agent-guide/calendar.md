@@ -207,6 +207,12 @@ keep their native glass and inline phone drafts keep their Card frame.
 The floating composer flips and shifts within the visible calendar pane with
 16px collision padding. Narrow splits cap its width and height to that pane;
 content scrolls inside the editor rather than clipping beyond either edge.
+While a desktop persistent prompt (such as **Enable notifications** or **Update
+your time zone?**) shows in the bottom-right corner and overlaps the calendar
+pane, the calendar grid and agenda end 12px above the prompt so no cells or drop
+targets sit under it, and floating composers and event details cap their bottom
+clearance 16px above it; answering or dismissing the prompt restores the full
+height.
 The desktop header sizes to its controls. The body uses the F3 476px layout with
 spacing between rows and no dividers. Only the rounded value column fills on hover;
 icons and surrounding whitespace do not light up. Placeholders have no fill, border,

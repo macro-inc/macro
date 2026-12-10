@@ -2,6 +2,11 @@ import { toaster } from '@kobalte/core/toast';
 import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import {
+  desktopPromptReach,
+  EMPTY_DESKTOP_PROMPT_REACH,
+  setDesktopPromptReach,
+} from './desktop-prompt-reach';
 import { toast } from './Toast';
 import { ToastRegion } from './ToastRegion';
 
@@ -29,6 +34,7 @@ beforeEach(() => {
 afterEach(() => {
   toaster.clear();
   cleanup();
+  setDesktopPromptReach(EMPTY_DESKTOP_PROMPT_REACH);
   vi.clearAllTimers();
   vi.useRealTimers();
   vi.unstubAllGlobals();
@@ -511,4 +517,55 @@ it('reports closing a toast that was dismissed before it showed', () => {
   toast.dismiss(queued!);
   toast.dismiss(queued!);
   expect(onDismiss).toHaveBeenCalledOnce();
+});
+
+it('publishes settled desktopPromptReach for persistent prompts and ignores transient notices alone', () => {
+  const observers = new Map<Element, ResizeObserverCallback>();
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      private callback: ResizeObserverCallback;
+      constructor(callback: ResizeObserverCallback) {
+        this.callback = callback;
+      }
+      observe(target: Element) {
+        observers.set(target, this.callback);
+      }
+      unobserve(target: Element) {
+        observers.delete(target);
+      }
+      disconnect() {}
+    }
+  );
+
+  const notifySize = (element: Element, width: number, height: number) => {
+    element.getBoundingClientRect = () => new DOMRect(0, 0, width, height);
+    const cb = observers.get(element);
+    cb?.([{ target: element } as ResizeObserverEntry], {} as ResizeObserver);
+  };
+
+  render(() => <ToastRegion />);
+  const promptId = toast.custom(
+    { title: 'Enable notifications' },
+    { persistent: true, region: 'prompt-region' }
+  );
+  const promptRegion = screen
+    .getByText('Enable notifications')
+    .closest('.macro-toast-region')!;
+  const desktopStack = promptRegion.parentElement!;
+
+  notifySize(promptRegion, 380, 128);
+  notifySize(desktopStack, 380, 128);
+  // Not published until the 150ms settle debounce completes.
+  expect(desktopPromptReach()).toEqual(EMPTY_DESKTOP_PROMPT_REACH);
+
+  vi.advanceTimersByTime(150);
+  expect(desktopPromptReach()).toEqual({ bottom: 148, right: 400 });
+
+  // Closing the prompt resets the reach back to zero even if a transient toast stays visible.
+  toast.dismiss(promptId);
+  notifySize(promptRegion, 0, 0);
+  notifySize(desktopStack, 380, 56);
+  vi.advanceTimersByTime(150);
+  expect(desktopPromptReach()).toEqual(EMPTY_DESKTOP_PROMPT_REACH);
 });

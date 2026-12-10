@@ -2,6 +2,11 @@ import {
   startUiOperation,
   type UiOperation,
 } from '@app/observability/ui-operation';
+import {
+  desktopPromptBottomInset,
+  desktopPromptReach,
+} from '@core/component/Toast/desktop-prompt-reach';
+import { isMobile } from '@core/mobile/isMobile';
 import { createEventListener } from '@solid-primitives/event-listener';
 import { createResizeObserver } from '@solid-primitives/resize-observer';
 import {
@@ -121,11 +126,25 @@ export function createCalendarPanelPlacement(options: {
       options.kind === 'composer'
         ? options.boundary()?.getBoundingClientRect()
         : undefined;
+    const left = Math.max(0, pane?.left ?? 0);
+    const top = Math.max(0, pane?.top ?? 0);
+    const right = Math.min(window.innerWidth, pane?.right ?? window.innerWidth);
+    const rawBottom = Math.min(
+      window.innerHeight,
+      pane?.bottom ?? window.innerHeight
+    );
+    const promptInset = isMobile()
+      ? 0
+      : desktopPromptBottomInset({
+          container: { left, right, bottom: rawBottom },
+          viewport: { width: window.innerWidth, height: window.innerHeight },
+          prompt: desktopPromptReach(),
+        });
     return {
-      left: Math.max(0, pane?.left ?? 0),
-      top: Math.max(0, pane?.top ?? 0),
-      right: Math.min(window.innerWidth, pane?.right ?? window.innerWidth),
-      bottom: Math.min(window.innerHeight, pane?.bottom ?? window.innerHeight),
+      left,
+      top,
+      right,
+      bottom: Math.max(top, rawBottom - promptInset),
     };
   };
   const maxWidth = () => {

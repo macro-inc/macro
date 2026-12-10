@@ -14,7 +14,11 @@ open sheets and the pickers and menus on them cover prompts and reminders, which
 sit above the transient notice; the notice itself stays on top of sheets.
 
 Keep per-frame stack geometry off `<html>`. A custom property there restyles
-every element.
+every element. Once a persistent prompt or reminder settles in the desktop
+stack, `ToastRegion` publishes its bottom-right viewport footprint through
+`desktopPromptReach` (`@core/component/Toast/desktop-prompt-reach`), matching
+`mobilePromptReach` on phones, so views such as the calendar can leave room for
+it without restyling during animations.
 
 All toasts place actions to the right of the message, centered vertically. The
 close button floats halfway over the top-right corner; stacked cards leave room

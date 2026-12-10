@@ -40,7 +40,7 @@ export function CalendarComposerSurface(props: { session: ComposerSession }) {
   const session = props.session;
   const previewOwner = Symbol('composer-preview');
   const pinned = host.composerPinned;
-  let content: HTMLDivElement | undefined;
+  const [content, setContent] = createSignal<HTMLDivElement>();
   let lastPreviewAnchor: DOMRectReadOnly | undefined;
   const [positioner, setPositioner] = createSignal<HTMLElement>();
   const [readyToMove, setReadyToMove] = createSignal(false);
@@ -71,7 +71,7 @@ export function CalendarComposerSurface(props: { session: ComposerSession }) {
       kind: 'composer',
       boundary: host.boundary,
       dock: host.dock,
-      surface: () => content,
+      surface: content,
       anchorVersion: () => [previewRange(), anchorRevision()],
       anchor: () => {
         if (!host.preview()) return session.request.anchorRect?.();
@@ -146,7 +146,8 @@ export function CalendarComposerSurface(props: { session: ComposerSession }) {
     });
     // Let the creation menu finish its focus handoff before focusing the editor.
     const openingFrame = requestAnimationFrame(() => {
-      const target = content?.querySelector<HTMLElement>('textarea') ?? content;
+      const surface = content();
+      const target = surface?.querySelector<HTMLElement>('textarea') ?? surface;
       target?.focus({ preventScroll: true });
     });
     onCleanup(() => cancelAnimationFrame(openingFrame));
@@ -182,7 +183,7 @@ export function CalendarComposerSurface(props: { session: ComposerSession }) {
           <Popover.Content
             data-calendar-composer-surface
             ref={(element) => {
-              content = element;
+              setContent(element);
               onElementConnect(element, () => {
                 const wrapper = element.parentElement;
                 if (wrapper) {

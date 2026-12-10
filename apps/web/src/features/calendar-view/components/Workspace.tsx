@@ -24,10 +24,15 @@ import {
   useSplitPanelOrThrow,
 } from '@components/app/split-layout/layoutUtils';
 import { SplitPanel } from '@components/app/split-panel';
+import {
+  desktopPromptBottomInset,
+  desktopPromptReach,
+} from '@core/component/Toast/desktop-prompt-reach';
 import { isMobile } from '@core/mobile/isMobile';
 import { isNativeMobilePlatform } from '@core/mobile/isNativeMobilePlatform';
 import { useGraphqlCalendarHost } from '@queries/calendar/graphql/flag';
 import { calendarCacheServed } from '@queries/calendar/graphql/readiness';
+import { createEventListener } from '@solid-primitives/event-listener';
 import { createElementSize } from '@solid-primitives/resize-observer';
 import { Layer } from '@ui';
 import { SnapPager } from '@ui/components/SnapPager/SnapPager';
@@ -241,6 +246,38 @@ function CalendarPageContent(props: {
   gridPager: Accessor<CalendarPagerContextValue | undefined>;
 }) {
   const calendar = useCalendarView();
+  const composerHost = useCalendarComposerHost();
+  const boundarySize = createElementSize(() => composerHost?.boundary());
+  const [windowVersion, setWindowVersion] = createSignal(0);
+  createEventListener(
+    () => window,
+    'resize',
+    () => setWindowVersion((value) => value + 1)
+  );
+  // Keep the desktop grid and agenda ending cleanly above any bottom-right
+  // persistent prompt (e.g. Enable notifications) so no cell or drop target
+  // sits under it. Measure the outer host rather than this node to avoid a
+  // resize loop.
+  const promptBottomMargin = () => {
+    if (isMobile()) return undefined;
+    const prompt = desktopPromptReach();
+    if (prompt.bottom <= 0) return undefined;
+    void boundarySize.width;
+    void boundarySize.height;
+    void windowVersion();
+    const boundary = composerHost?.boundary()?.getBoundingClientRect();
+    const inset = desktopPromptBottomInset({
+      container: boundary ?? {
+        left: 0,
+        right: window.innerWidth,
+        bottom: window.innerHeight,
+      },
+      viewport: { width: window.innerWidth, height: window.innerHeight },
+      prompt,
+      gap: 12,
+    });
+    return inset > 0 ? `${inset}px` : undefined;
+  };
   return (
     <Layer offset={1}>
       <div
@@ -252,6 +289,7 @@ function CalendarPageContent(props: {
             props.gridPager() !== undefined &&
             calendar.displaySettings.periodView === 'dayGridMonth',
         }}
+        style={{ 'margin-bottom': promptBottomMargin() }}
       >
         <Show
           when={props.gridPager()}
