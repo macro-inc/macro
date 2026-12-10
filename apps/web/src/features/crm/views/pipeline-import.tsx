@@ -13,6 +13,7 @@ export function PipelineImport(props: {
   pipeline: TrackedPipeline;
   transfer: PipelineTransfer;
   onClose: () => void;
+  onCloseAutoFocus?: (event: Event) => void;
 }) {
   const { plan, error, reading, pending, resolved, result, read, run } =
     createPipelineImport(
@@ -25,6 +26,7 @@ export function PipelineImport(props: {
     <Dialog
       open
       onOpenChange={(open) => !open && !pending() && props.onClose()}
+      onCloseAutoFocus={props.onCloseAutoFocus}
       class="w-112 max-w-[calc(100vw-2rem)]"
     >
       <Panel>

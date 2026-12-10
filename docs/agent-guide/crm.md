@@ -993,7 +993,9 @@ reload, and confirm its group and order; also check click-to-open and field
 editing in light and dark themes.
 **Trash pipeline** asks for confirmation (**Trash**), then removes its table from
 navigation without deleting the linked companies or contacts and returns to
-Companies.
+Companies, with keyboard focus on that split on desktop. Closing the
+confirmation or the import dialog any other way returns focus to **Pipeline
+actions**, on desktop and touch.
 
 **Export CSV** downloads every row: `Company` and `Domain` (or `Contact` and
 `Email`), then each pipeline column by name, with people as emails. **Import
@@ -1015,7 +1017,7 @@ Use **Add deal** or **Add contact** to correct and add a refused entry, includin
 second deal for a company whose valid entry was imported. Reimporting skips records
 already present in the pipeline.
 
-Contact CSV imports reserve Phone, Phone number, Mobile, Mobile phone, Work phone, and Telephone (case-insensitive) for the person's numbers. Commas or semicolons separate multiple values; include country codes. Invalid numbers, by the phone field's rule, are left out while the person and valid numbers are kept; each affected phone cell increments the invalid-cell count. These columns do not create pipeline fields. Both browser and agent CSV imports append numbers to existing people. The external CRM record import currently receives no phone values.
+Contact CSV imports reserve Phone, Phone number, Mobile, Mobile phone, Work phone, and Telephone (case-insensitive) for the person's numbers. Commas or semicolons separate multiple values; include country codes. Invalid numbers, by the phone field's rule, are left out while the person and valid numbers are kept, and the preview counts them as invalid phone numbers. These columns do not create pipeline fields. Both browser and agent CSV imports append numbers to existing people. The external CRM record import currently receives no phone values.
 
 Agent CSV imports report ambiguous contact emails as unresolved records with an
 actionable reason and continue the valid rows. They never create another contact

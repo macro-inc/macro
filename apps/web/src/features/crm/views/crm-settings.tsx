@@ -42,6 +42,7 @@ import {
 import { createStageEditor } from '../primitives/stage-editor';
 import { CrmEmailPrivacySettings } from './email-privacy';
 import { EmailSyncSection } from './email-sync-settings';
+import { returnFocusTo } from './return-focus';
 import {
   useCrmPermissions,
   useCurrentTeamQuery,
@@ -285,25 +286,6 @@ function StageEditorRow(props: {
       </div>
     </div>
   );
-}
-
-/**
- * Once a confirmation has closed, focuses the first of `targets` still on the
- * page and enabled: the button that opened it, then what took its place.
- */
-function returnFocusTo(...targets: (() => HTMLElement | undefined)[]) {
-  return (event: Event) => {
-    event.preventDefault();
-    // After the dialog's own focus restore, which runs once this returns.
-    queueMicrotask(() => {
-      targets
-        .map((target) => target())
-        .find(
-          (element) => element?.isConnected && !element.matches(':disabled')
-        )
-        ?.focus({ preventScroll: true });
-    });
-  };
 }
 
 export function StagesSection() {

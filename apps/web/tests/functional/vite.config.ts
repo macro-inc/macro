@@ -55,6 +55,10 @@ export default defineConfig(async (environment) => {
             'crm-record-unavailable/index.html'
           ),
           mailCache: resolve(directory, 'mail-cache/index.html'),
+          pipelineActionsFocus: resolve(
+            directory,
+            'pipeline-actions-focus/index.html'
+          ),
           pipelineViewSettings: resolve(
             directory,
             'pipeline-view-settings/index.html'

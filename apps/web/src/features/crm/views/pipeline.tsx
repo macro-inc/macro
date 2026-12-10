@@ -1,6 +1,7 @@
 import { ViewSidebar } from '@app/components/view-shell';
 import { t } from '@app/lib/i18n';
 import { HeaderActionGroup } from '@components/app/HeaderActionGroup';
+import { useSplitPanel } from '@components/app/split-layout/layoutUtils';
 import { InlineTitleEditor } from '@core/component/InlineTitleEditor';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { fireAndForget } from '@core/util/fireAndForget';
@@ -25,6 +26,7 @@ import type {
 import { isTrackedPipeline, type Pipeline } from '../core/pipeline';
 import { createPipelineExport } from '../primitives/pipeline-transfer';
 import { PipelineImport } from './pipeline-import';
+import { returnFocusTo } from './return-focus';
 
 /** A pipeline's page: its name, sharing and actions above its one table. */
 export function PipelineView(props: {
@@ -56,6 +58,14 @@ export function PipelineView(props: {
   const [name, setName] = createSignal('');
   let title: HTMLSpanElement | undefined;
   let mobileNameInput: HTMLInputElement | undefined;
+  let actionsButton: HTMLButtonElement | undefined;
+  const panel = useSplitPanel();
+  // The menu item or sheet button that opened a dialog is gone when it closes.
+  // Trash also takes the page away, leaving the split; touch moves no focus.
+  const returnFocus = returnFocusTo(
+    () => actionsButton,
+    () => (isTouchDevice() ? undefined : panel?.panelRef())
+  );
   const canEdit = () => ['owner', 'edit'].includes(props.pipeline.grant);
   const isOwner = () => props.pipeline.grant === 'owner';
   const tracked = () =>
@@ -145,6 +155,7 @@ export function PipelineView(props: {
           <Show when={canEdit() || isOwner() || transfer}>
             <Dropdown placement="bottom-start">
               <Dropdown.Trigger
+                ref={actionsButton}
                 variant="ghost"
                 size="icon-sm"
                 aria-label="Pipeline actions"
@@ -207,6 +218,7 @@ export function PipelineView(props: {
         actions={
           <Show when={isTouchDevice()}>
             <Button
+              ref={actionsButton}
               aria-label="Pipeline actions"
               tooltip="Pipeline actions"
               variant="ghost"
@@ -342,6 +354,7 @@ export function PipelineView(props: {
                 pipeline={pipeline()}
                 transfer={current().source}
                 onClose={() => setImporting(false)}
+                onCloseAutoFocus={returnFocus}
               />
             )}
           </Show>
@@ -350,6 +363,7 @@ export function PipelineView(props: {
       <DeleteDialog
         open={deleting()}
         onOpenChange={setDeleting}
+        onCloseAutoFocus={returnFocus}
         pending={pending()}
         title={t('crm.pipelineTrashTitle')}
         body={
