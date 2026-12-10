@@ -42,8 +42,10 @@ use access::{AccessGuard, EngineAccess};
 mod authority;
 mod commits;
 mod idle;
+mod memory;
 mod recovery;
 pub use authority::AuthorityTransitionWire;
+pub use memory::MemoryReleaseOutcome;
 pub use recovery::{PhysicalResetOutcome, PhysicalResetRecovery, reset_telemetry_fields};
 
 mod calendar;
@@ -456,6 +458,9 @@ struct EngineState {
     failed_reset_error: Option<String>,
     commits_shared: Arc<commits::Commits>,
     recovery: Option<PhysicalResetRecovery>,
+    /// Set when the engine was held as the host asked it to let go of its
+    /// decoded records; the next release does it ([`memory`]).
+    memory_release: Arc<memory::PendingRelease>,
 }
 
 impl EngineState {
@@ -524,6 +529,8 @@ pub struct EngineHandle {
     abandon: Option<Arc<abandon::Registration>>,
     // Commits that background writes check against, shared by cloned handles.
     commits: Arc<commits::Commits>,
+    // A memory release waiting for the engine, shared with its state.
+    memory_release: Arc<memory::PendingRelease>,
 }
 
 #[cfg(test)]
@@ -682,6 +689,7 @@ impl EngineHandle {
         )
         .with_optimistic_replay(soup_filter_cache_adapter::task_dependency::replay);
         let commits: Arc<commits::Commits> = Arc::default();
+        let memory_release: Arc<memory::PendingRelease> = Arc::default();
         let inner = Arc::new(EngineAccess::with_on_release(
             EngineState {
                 engine: Some(engine),
@@ -697,8 +705,9 @@ impl EngineHandle {
                 failed_reset_error: None,
                 commits_shared: Arc::clone(&commits),
                 recovery,
+                memory_release: Arc::clone(&memory_release),
             },
-            EngineState::recover_if_latched,
+            EngineState::on_release,
         ));
         idle::install(&inner);
         EngineHandle {
@@ -707,6 +716,7 @@ impl EngineHandle {
             abandons: Arc::default(),
             abandon: None,
             commits,
+            memory_release,
             inner,
         }
     }

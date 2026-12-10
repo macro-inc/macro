@@ -637,6 +637,11 @@ pub fn run_with(builder: tauri::Builder<AppRuntime>, configure_window: Configure
             if let Some(state) = app_handle.try_state::<diagnostics::Diagnostics>() {
                 state.record_native_event(diagnostics::events::NativeEvent::Foreground);
             }
+            // A cache memory release still waiting from the suspend would drop
+            // the records the app reads now.
+            if let Some(state) = app_handle.try_state::<graphql_cache_plugin::CacheState>() {
+                state.cancel_memory_release();
+            }
             // Connections kept from before the app was suspended may have been
             // dropped without notice; a request sent on one would hang.
             if let Some(http) = app_handle.try_state::<tauri_plugin_http::Http>() {
@@ -684,9 +689,12 @@ pub fn run_with(builder: tauri::Builder<AppRuntime>, configure_window: Configure
                 state.record_native_event(diagnostics::events::NativeEvent::Background);
             }
             // A suspended app stops its cache sync; the next run resumes from
-            // the last written page.
+            // the last written page. It also lets go of the records the cache
+            // keeps decoded: the system reclaims the largest suspended apps
+            // first.
             if let Some(state) = app_handle.try_state::<graphql_cache_plugin::CacheState>() {
                 state.stop_sync();
+                state.release_memory(graphql_cache_plugin::MemoryRelease::Background);
             }
         }
         // A window coming to the front checks for a native update the

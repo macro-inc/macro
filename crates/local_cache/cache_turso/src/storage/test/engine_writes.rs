@@ -360,12 +360,15 @@ fn failed_projection_read_does_not_evict_warm_records() {
             )
             .await
             .unwrap();
-        // The two-item page fills the hot tier and evicts the cold record.
+        // Writing the two-item page and reading it back fills the hot tier and
+        // evicts the cold record. The write alone does not: unchanged records
+        // that were not already hot stay out of the hot tier.
         let data = page(2);
         engine
             .write_query(None, FULL, Some("Full"), &variables, &data, None)
             .await
             .unwrap();
+        assert_page(&mut engine, &data).await;
         raw_execute(
             engine.storage(),
             "UPDATE exact_facts SET attribute = ''",

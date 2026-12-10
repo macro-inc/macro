@@ -4,6 +4,7 @@
 
 pub mod authority;
 mod calendar;
+mod hot_tier;
 mod hydration;
 mod optimistic_replay;
 mod pass_reads;
@@ -482,9 +483,21 @@ enum IdentityState {
     Bound(String),
 }
 
-/// Default hot-tier capacity (records, not bytes — byte budgets are a
-/// hardening-phase refinement).
+/// Default hot-tier record count. The byte budget,
+/// [`DEFAULT_HOT_BYTES`], is what bounds it on accounts with large records.
 pub const DEFAULT_HOT_CAPACITY: usize = 10_000;
+
+use hot_tier::HotTier;
+pub use hot_tier::{DEFAULT_HOT_BYTES, record_weight};
+
+/// How much the hot tier holds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct HotTierUsage {
+    /// Decoded records.
+    pub records: usize,
+    /// The heap bytes the tier estimates those records hold.
+    pub bytes: usize,
+}
 
 /// Bound on the uncertain calendar events one optimistic layer may declare.
 const MAX_UNCERTAIN_CALENDAR_EVENTS: usize = 256;
@@ -502,7 +515,7 @@ pub struct Engine<S: Storage> {
     revision: CacheRevision,
     contact_fence: Uuid,
     people_context_fence: Uuid,
-    hot: LruCache<EntityKey<'static>, Record>,
+    hot: HotTier,
     docs: LruCache<String, Document>,
     deps: DepIndex,
     identity: IdentityState,
@@ -556,7 +569,10 @@ impl<S: Storage> Engine<S> {
             revision: CacheRevision::ZERO,
             contact_fence: Uuid::now_v7(),
             people_context_fence: Uuid::now_v7(),
-            hot: LruCache::new(NonZeroUsize::new(hot_capacity).expect("capacity > 0")),
+            hot: HotTier::new(
+                NonZeroUsize::new(hot_capacity).expect("capacity > 0"),
+                DEFAULT_HOT_BYTES,
+            ),
             docs: LruCache::new(NonZeroUsize::new(DOCUMENT_CACHE_CAPACITY).unwrap()),
             deps: DepIndex::new(),
             identity: IdentityState::NotHydrated,
@@ -574,6 +590,32 @@ impl<S: Storage> Engine<S> {
     pub fn with_optimistic_replay(mut self, replay: crate::replay::OptimisticReplay) -> Self {
         self.optimistic_replay = Some(replay);
         self
+    }
+
+    /// Bounds the hot tier to about `bytes` of decoded records, in place of
+    /// [`DEFAULT_HOT_BYTES`].
+    pub fn with_hot_byte_budget(mut self, bytes: usize) -> Self {
+        self.hot.set_budget(bytes);
+        self
+    }
+
+    /// The records the hot tier holds, and the heap bytes it estimates they
+    /// hold.
+    pub fn hot_tier_usage(&self) -> HotTierUsage {
+        HotTierUsage {
+            records: self.hot.len(),
+            bytes: self.hot.bytes(),
+        }
+    }
+
+    /// Drops the decoded records the engine keeps in memory, for a host
+    /// under memory pressure or about to be suspended. Storage holds them
+    /// all; the next reads decode them again.
+    pub fn release_memory(&mut self) -> HotTierUsage {
+        let released = self.hot_tier_usage();
+        self.hot.clear();
+        self.kept_reads = None;
+        released
     }
 
     /// Returns the current effective-view revision of this engine generation.
@@ -2233,14 +2275,19 @@ impl<S: Storage> Engine<S> {
         // Publish only after the atomic write succeeds. Otherwise a failed
         // write could poison the hot tier and make its retry look unchanged.
         // Records go in in update order, so the LRU ends as it did when every
-        // record was cloned into one list.
+        // record was cloned into one list. A changed record goes in, since
+        // the reads it invalidates come for it next; an unchanged one only if
+        // it was there, since reading it from storage to merge into says
+        // nothing about whether anything will read it.
         let mut to_persist = to_persist.into_iter();
         let mut unchanged = unchanged.into_iter();
         for persisted in persisted {
             let next = if persisted {
                 to_persist.next()
             } else {
-                unchanged.next().map(|(key, record, _)| (key, record))
+                unchanged
+                    .next()
+                    .and_then(|(key, record, was_hot)| was_hot.then_some((key, record)))
             };
             if let Some((key, record)) = next {
                 self.hot.put(key, record);
@@ -3969,7 +4016,7 @@ impl<S: PredicateIndexStorage> Engine<S> {
 /// `peek` (no recency mutation) — recency is refreshed once per read from
 /// the dep set.
 struct EngineSource<'a> {
-    hot: &'a LruCache<EntityKey<'static>, Record>,
+    hot: &'a HotTier,
     /// Durable records batch-fetched from storage during this read.
     fetched: &'a HashMap<EntityKey<'static>, Record>,
     /// Optimistically touched keys: durable base + layers, pre-merged.

@@ -190,7 +190,8 @@ entire cache in browser memory. With 10s of thousands of cached objects
   through this). Browser OPFS and native Turso files are origin-/app-scoped
   but plaintext on disk.
 - Disk budget (proposal: 256 MB default, configurable).
-- Memory hot-tier budget (proposal: 32 MB default).
+- Memory hot-tier budget: settled at 32 MiB of estimated decoded-record heap
+  (`cache_core::engine::DEFAULT_HOT_BYTES`), alongside the record count.
 
 ## 3. Current state (as of writing)
 

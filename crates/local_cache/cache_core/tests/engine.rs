@@ -642,6 +642,83 @@ fn hot_tier_eviction_falls_back_to_storage() {
 }
 
 #[test]
+fn hot_tier_stays_within_its_byte_budget() {
+    block_on(async {
+        let budget = 4 * 1024;
+        let mut engine = Engine::new(InMemoryStorage::new()).with_hot_byte_budget(budget);
+        let items = (0..50)
+            .map(|n| (format!("doc-{n}"), "a long document name ".repeat(4)))
+            .collect::<Vec<_>>();
+        let items = items
+            .iter()
+            .map(|(id, name)| (id.as_str(), name.as_str()))
+            .collect::<Vec<_>>();
+        let data = page(&items);
+        engine
+            .write_query(None, QUERY, Some("Soup"), &vars(50), &data, None)
+            .await
+            .unwrap();
+        let usage = engine.hot_tier_usage();
+        assert!(usage.bytes <= budget, "{usage:?}");
+        assert!(usage.records < 50, "{usage:?}");
+
+        let ReadResult::Hit { data: cached } = engine
+            .read_query(None, QUERY, Some("Soup"), &vars(50))
+            .await
+            .unwrap()
+        else {
+            panic!("expected hit via storage");
+        };
+        assert_eq!(cached, data);
+        assert!(engine.hot_tier_usage().bytes <= budget);
+    });
+}
+
+#[test]
+fn a_write_keeps_records_it_read_only_to_merge_out_of_the_hot_tier() {
+    block_on(async {
+        let mut engine = Engine::new(InMemoryStorage::new());
+        let data = page(&[("doc-1", "A"), ("doc-2", "B")]);
+        engine
+            .write_query(None, QUERY, Some("Soup"), &vars(10), &data, None)
+            .await
+            .unwrap();
+        // New records went in, for the reads their change invalidates.
+        let written = engine.hot_tier_usage();
+        assert!(written.records > 0);
+
+        assert_eq!(engine.release_memory(), written);
+        assert_eq!(engine.hot_tier_usage().records, 0);
+
+        // The same response again changes nothing: the records it read from
+        // storage to merge into stay out.
+        let write = engine
+            .write_query(None, QUERY, Some("Soup"), &vars(10), &data, None)
+            .await
+            .unwrap();
+        assert!(write.changed.is_empty());
+        assert_eq!(engine.hot_tier_usage().records, 0);
+
+        // A read brings them in, and an unchanged write keeps them there.
+        let ReadResult::Hit { data: cached } = engine
+            .read_query(None, QUERY, Some("Soup"), &vars(10))
+            .await
+            .unwrap()
+        else {
+            panic!("expected hit via storage");
+        };
+        assert_eq!(cached, data);
+        let read = engine.hot_tier_usage();
+        assert_eq!(read.records, written.records);
+        engine
+            .write_query(None, QUERY, Some("Soup"), &vars(10), &data, None)
+            .await
+            .unwrap();
+        assert_eq!(engine.hot_tier_usage(), read);
+    });
+}
+
+#[test]
 fn clear_wipes_everything() {
     block_on(async {
         let mut engine = Engine::new(InMemoryStorage::new());

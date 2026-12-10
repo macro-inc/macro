@@ -128,6 +128,28 @@ impl<T> EngineAccess<T> {
         Some(guard)
     }
 
+    /// Takes the engine without waiting, for work the host needs done now
+    /// or not at all, or `None` when a command holds it or shutdown began.
+    /// Unlike [`Self::try_idle`] it goes ahead of queued commands, and like
+    /// it, its release wakes waiters but starts no idle work.
+    pub(super) fn try_now(&self) -> Option<AccessGuard<'_, T>> {
+        if self.quiet.closed.load(Ordering::SeqCst) {
+            return None;
+        }
+        let turn = self.held(self.turn.try_lock().ok()?);
+        Some(AccessGuard {
+            _count: ReleaseCount(None),
+            value: self.guard_value(self.value.try_lock().ok()?),
+            _turn: Some(turn),
+            _lane: None,
+            _release: ReleaseNotice {
+                available: &self.available,
+                quiet: None,
+            },
+            held: Held::since(Instant::now()),
+        })
+    }
+
     /// Arms the idle task again while it holds the engine through
     /// [`Self::try_idle`], unless a release since that call already started
     /// the next one, and returns whether it did. Armed, the task can let the

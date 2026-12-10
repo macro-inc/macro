@@ -31,8 +31,8 @@ pub use engine::{
     AffectedOperationsResultWire, CalendarRangeResultWire, ClaimedMutationWire,
     CommitOptimisticWriteResultWire, DeferOptimisticWriteResultWire, EngineHandle,
     EnqueueOptimisticMutationResultWire, EntityFilterRequest, EntityFilterResult,
-    InitialMutationClaimWire, PredicateBaselineEntry, PredicateFilterResult, ReadResultWire,
-    RecordSelectionResultWire, RollbackOptimisticWriteResultWire, WriteResultWire,
+    InitialMutationClaimWire, MemoryReleaseOutcome, PredicateBaselineEntry, PredicateFilterResult,
+    ReadResultWire, RecordSelectionResultWire, RollbackOptimisticWriteResultWire, WriteResultWire,
 };
 
 /// Broadcast event carrying [`OpsAffectedEvent`]: operations whose
@@ -124,6 +124,25 @@ struct InitializedCache {
     handle: EngineHandle,
 }
 
+/// Why the app asks the cache to let go of what it keeps in memory.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MemoryRelease {
+    /// The system warned the app that memory is short.
+    MemoryWarning,
+    /// The app went into the background, where the system reclaims the
+    /// largest suspended apps first.
+    Background,
+}
+
+impl MemoryRelease {
+    fn as_str(self) -> &'static str {
+        match self {
+            MemoryRelease::MemoryWarning => "memory_warning",
+            MemoryRelease::Background => "background",
+        }
+    }
+}
+
 /// Managed state holding the lazily-initialized engine handle and the
 /// streamed sync run. Register with `.manage(CacheState::default())` in the
 /// app builder.
@@ -147,6 +166,47 @@ impl CacheState {
     /// setup). Until then `graphql_cache_sync_start` answers `unsupported`.
     pub fn install_sync_opener(&self, opener: Arc<dyn sync::SyncStreamOpener>) {
         self.sync.install_opener(opener);
+    }
+
+    /// Has the cache let go of the decoded records it keeps in memory, for
+    /// an app the system is short of memory for or is about to suspend: now,
+    /// when the engine is free, or else as the command holding it finishes.
+    /// Never waits. Does nothing before the cache is open.
+    pub fn release_memory(&self, reason: MemoryRelease) {
+        let Ok(cache) = self.cache.lock() else {
+            return;
+        };
+        let Some(cache) = cache.as_ref() else {
+            return;
+        };
+        let span = tracing::info_span!(
+            "graphql_cache.native.release_memory",
+            graphql_cache.release_memory.reason = reason.as_str(),
+            graphql_cache.release_memory.deferred = tracing::field::Empty,
+            graphql_cache.release_memory.records = tracing::field::Empty,
+            graphql_cache.release_memory.bytes = tracing::field::Empty,
+        );
+        let _entered = span.enter();
+        match cache.handle.release_memory() {
+            MemoryReleaseOutcome::Released(released) => {
+                span.record("graphql_cache.release_memory.deferred", false);
+                span.record("graphql_cache.release_memory.records", released.records);
+                span.record("graphql_cache.release_memory.bytes", released.bytes);
+            }
+            MemoryReleaseOutcome::Deferred => {
+                span.record("graphql_cache.release_memory.deferred", true);
+            }
+        }
+    }
+
+    /// Cancels a memory release still waiting for the engine, as the app
+    /// comes back to the front.
+    pub fn cancel_memory_release(&self) {
+        if let Ok(cache) = self.cache.lock()
+            && let Some(cache) = cache.as_ref()
+        {
+            cache.handle.cancel_memory_release();
+        }
     }
 
     /// Stops the streamed sync run, if any, without waiting. Pages already

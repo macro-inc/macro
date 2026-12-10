@@ -324,6 +324,60 @@ fn write_then_read_round_trips() {
     assert_eq!(data, soup_data(false));
 }
 
+fn hot_records(handle: &EngineHandle) -> usize {
+    block_on(handle.inner.lock())
+        .engine()
+        .unwrap()
+        .hot_tier_usage()
+        .records
+}
+
+#[test]
+fn releasing_memory_drops_the_hot_tier_and_reads_go_on_from_storage() {
+    let handle = spawn_handle();
+    write(&handle, None, soup_data(false), None);
+    assert!(hot_records(&handle) > 0);
+
+    let MemoryReleaseOutcome::Released(released) = handle.release_memory() else {
+        panic!("the engine was free");
+    };
+    assert!(released.records > 0);
+    assert_eq!(hot_records(&handle), 0);
+
+    let ReadResultWire::Hit { data } = read(&handle, None) else {
+        panic!("expected hit from storage");
+    };
+    assert_eq!(data, soup_data(false));
+    handle.shutdown().unwrap();
+}
+
+#[test]
+fn a_memory_release_waits_for_the_command_holding_the_engine() {
+    let handle = spawn_handle();
+    write(&handle, None, soup_data(false), None);
+    let held = block_on(handle.inner.lock());
+
+    assert_eq!(handle.release_memory(), MemoryReleaseOutcome::Deferred);
+    assert!(held.engine().unwrap().hot_tier_usage().records > 0);
+    drop(held);
+
+    assert_eq!(hot_records(&handle), 0);
+    // Nothing kept a handle: the cache still shuts down.
+    handle.shutdown().unwrap();
+}
+
+#[test]
+fn a_waiting_memory_release_is_cancelled_when_the_app_comes_back() {
+    let handle = spawn_handle();
+    write(&handle, None, soup_data(false), None);
+    let held = block_on(handle.inner.lock());
+    assert_eq!(handle.release_memory(), MemoryReleaseOutcome::Deferred);
+    handle.cancel_memory_release();
+    drop(held);
+
+    assert!(hot_records(&handle) > 0);
+}
+
 #[test]
 fn identical_hydration_does_not_advance_the_native_revision() {
     let handle = spawn_handle();

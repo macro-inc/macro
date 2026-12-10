@@ -1,4 +1,6 @@
 //! UIKit sends this warning to the host even when WebContent is unresponsive.
+//! The host's only observer of it, so it also has the GraphQL cache let go of
+//! the records it keeps decoded.
 
 use std::{cell::RefCell, ptr::NonNull};
 
@@ -20,9 +22,13 @@ pub fn observe_memory_warnings<R: tauri::Runtime>(app: tauri::AppHandle<R>) {
         if let Some(state) = app.try_state::<Diagnostics>() {
             state.record_native_event(NativeEvent::MemoryWarning);
         }
+        if let Some(cache) = app.try_state::<graphql_cache_plugin::CacheState>() {
+            cache.release_memory(graphql_cache_plugin::MemoryRelease::MemoryWarning);
+        }
     });
     // SAFETY: No object filter or operation queue. The callback captures only
-    // the Send + Sync AppHandle and uses the diagnostic buffer's mutex.
+    // the Send + Sync AppHandle and uses the diagnostic buffer's and the
+    // cache state's mutexes.
     let observer = unsafe {
         NSNotificationCenter::defaultCenter().addObserverForName_object_queue_usingBlock(
             Some(UIApplicationDidReceiveMemoryWarningNotification),
