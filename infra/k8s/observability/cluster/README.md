@@ -1284,17 +1284,20 @@ database and GitHub's settings, not in this repository; set it up by hand:
      has_issues=false -F has_wiki=false -F has_projects=false`). Say in the
      description that it is a mirror and where to push.
    - Two rulesets, one for branches and one for tags, on `~ALL` refs:
-     restrict creation, update and non-fast-forward, with the deploy key
-     (`actor_type: DeployKey`) as the only bypass actor. Restricting
-     deletion doesn't work: GitHub doesn't let a deploy key bypass it, so
-     the mirror couldn't prune deleted branches. A branch someone deletes
-     on GitHub comes back with the next sync.
+     restrict creation, update, deletion and non-fast-forward, with the
+     deploy key (`actor_type: DeployKey`) as the only bypass actor. The
+     bypass covers every write deploy key: keep the mirror's key the
+     repository's only one.
    - No classic branch protection: a deploy key can't be on its push
-     allowances, so it refuses the mirror's force-pushes and deletions.
+     allowances, so it refuses the mirror's force-pushes and deletions
+     (GH006), whatever the rulesets allow.
+   - Disable Dependabot security updates: the mirrored `dependabot.yml`
+     would have it open branches the rulesets refuse.
    - Turn off secret scanning push protection (secret scanning alerts
      stay on). Its bypass belongs to the user who pushed, and a deploy key
      has none, so a test value that looks like a token (the connector's
-     recorded canaries) would block the mirror for good.
+     recorded canaries) would block the mirror for good. Resolve such
+     alerts as `used_in_tests` so a real one stands out.
 2. On Forgejo, as a repository admin: `POST
    /api/v1/repos/<owner>/<repo>/push_mirrors` with `{"remote_address":
    "ssh://ssh.github.com:443/<org>/<repo>.git", "use_ssh": true,
@@ -1314,7 +1317,9 @@ database and GitHub's settings, not in this repository; set it up by hand:
    `last_update` and `last_error`; Forgejo's log (`mirror_push.go`) has
    the rest.
 5. Check: `git ls-remote` of both sides lists the same branches and tags,
-   and a push to GitHub from a person's account is refused (GH013).
+   and a person's push or branch deletion on GitHub is refused (GH013),
+   while a branch or tag deleted on Forgejo disappears from GitHub with
+   the next sync.
 
 ## Tailscale
 
