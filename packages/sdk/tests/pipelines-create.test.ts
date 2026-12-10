@@ -48,6 +48,7 @@ test('create sends stages and fields in one call and returns the pipeline', asyn
   const macro = new Macro({
     token: 'token',
     hosts: { storage: 'https://storage.test' },
+    webAppUrl: 'https://app.example.test',
   });
 
   const pipeline = await macro.crm.pipelines.create({
@@ -75,4 +76,10 @@ test('create sends stages and fields in one call and returns the pipeline', asyn
   ]);
   expect(pipeline.id).toBe('hiring');
   expect(await pipeline.name()).toBe('Hiring');
+  expect(JSON.parse(JSON.stringify(pipeline)).url).toBe(
+    'https://app.example.test/app/companies/pipeline/hiring',
+  );
+  expect(pipeline.toMention()).toEqual({
+    tag: '<m-document-mention>{"documentId":"hiring","documentName":"Hiring","blockName":"pipeline","blockParams":{}}</m-document-mention>',
+  });
 });

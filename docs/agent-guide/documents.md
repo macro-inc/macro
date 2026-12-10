@@ -2939,7 +2939,9 @@ forward instead.
 The mention is stored as
 `<m-document-mention>{"documentId":"<pipeline id>","blockName":"pipeline",…}</m-document-mention>`.
 Like a project mention, it is never a channel-message reference, so mentioning
-a pipeline in a channel does not share it with the channel's members.
+a pipeline in a channel does not share it with the channel's members. The
+SDK's `CrmPipeline.toMention()` writes this tag, with the pipeline's name when
+it is loaded.
 
 To verify, copy a pipeline's link in Customers, paste it into a document,
 check the chip's name, click it with Customers closed and again with Customers

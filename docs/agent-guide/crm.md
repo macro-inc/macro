@@ -873,12 +873,24 @@ editable table. Team members can edit shared pipelines; the creator owns them.
 Anyone who can edit a pipeline can share it from the standard **Share** dialog.
 Pick people or channels and an access level, and the message carries the pipeline.
 The **People** list changes or removes their access. A teammate who receives a private
-pipeline sees it in their Customers sidebar. Only the owner sees **Team access**:
+pipeline sees it in their Customers sidebar. The sidebar's pipeline list is read
+again whenever Customers opens and when the app comes back into view, so a
+pipeline an agent's code run or another device created, renamed, shared or
+trashed shows then. A Customers pane already open and in view is not told: it
+shows the pipeline once someone opens its link or mention, or reopens Customers. Only the owner sees **Team access**:
 choose **Can edit** to share with the team or **No team access** to make the pipeline private.
 Viewers see only **Copy Link**. **Copy Link** copies the pipeline's
 `/app/companies/pipeline/<uuid>` URL, which opens it for anyone who has access;
 pasted into an editor it becomes a pipeline mention (see
-[CRM pipeline mentions](documents.md#crm-pipeline-mentions)). On mobile, team
+[CRM pipeline mentions](documents.md#crm-pipeline-mentions)). In the SDK,
+`CrmPipeline.webUrl()` returns the same URL and a serialized pipeline carries it
+as `url`, and `toMention()` gives the pipeline's chip. After creating, renaming
+or sharing a pipeline, the agent points to it with the chip in Macro and with
+the URL over MCP. A `PipelineEntry`'s
+`webUrl()` (and serialized `url`) is
+`/app/companies/pipeline/<uuid>/company/<id>` or `/contact/<id>`, which opens
+the record from the pipeline; an entry of a generic pipeline links to the
+pipeline. On mobile, team
 access is in the **Team** tab.
 
 Company pipelines include the read-only **Last Interaction** date field in their

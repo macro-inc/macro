@@ -12,6 +12,7 @@ import type {
   StorageRowsQuery,
   TableDetail,
 } from '../../../generated/storage/types.gen';
+import { type MentionPart, wrapXml } from '../../mentions';
 import {
   type IterationOptions,
   iterate,
@@ -98,6 +99,37 @@ export class CrmPipeline extends MacroEntity<AccessiblePipeline> {
   readonly team = this.mappedField('teamId', (id) =>
     Team.byId(this.client, id),
   );
+
+  /**
+   * Link to this pipeline in the web app. It opens Customers on the pipeline.
+   *
+   * @readonly
+   */
+  webUrl(): string {
+    return `${this.client.webAppUrl}/app/companies/pipeline/${this.id}`;
+  }
+
+  /** Identity, loaded detail and link. Serialized handles carry their {@link webUrl}. */
+  override toJSON() {
+    return { ...super.toJSON(), url: this.webUrl() };
+  }
+
+  /**
+   * Chip linking to this pipeline. Mentioning it never shares the pipeline
+   * with a channel's members.
+   *
+   * @readonly
+   */
+  toMention(): MentionPart {
+    return {
+      tag: wrapXml('m-document-mention', {
+        documentId: this.id,
+        documentName: this.detail.peek()?.name ?? '',
+        blockName: 'pipeline',
+        blockParams: {},
+      }),
+    };
+  }
 
   /**
    * Rename this pipeline.
@@ -256,7 +288,7 @@ export class CrmPipeline extends MacroEntity<AccessiblePipeline> {
   }
 
   /**
-   * Saved card order through this pipeline's authorization boundary.
+   * Saved card order, read through this pipeline.
    *
    * @readonly
    * @mcp-exclude Takes a handle built from a listing record, which an MCP call can't reference.
@@ -610,7 +642,7 @@ export class CrmPipeline extends MacroEntity<AccessiblePipeline> {
   }
 
   /**
-   * Export up to 5000 entries as CSV; check `complete` before treating it as a full export.
+   * Export up to 5000 entries as CSV; check `complete` for a full export.
    *
    * Company and contact pipelines export Company and Domain (or Contact and
    * Email), then one column per field, with people as emails. Generic
@@ -631,7 +663,7 @@ export class CrmPipeline extends MacroEntity<AccessiblePipeline> {
   }
 
   /**
-   * Save up to 5000 entries as a CSV file; check `complete` before treating it as a full export.
+   * Save up to 5000 entries as a CSV file; check `complete` for a full export.
    *
    * Saved in the caller's Macro files, laid out as {@link CrmPipeline.exportCsv} returns it.
    *
@@ -806,13 +838,14 @@ export class PipelineView {
     readonly id: string,
   ) {}
 
-  /** A handle to a stored view within a pipeline table. */
+  /** Stored view handle by id. */
   static byId(table: PipelineTable, id: string): PipelineView {
     return new PipelineView(table, id);
   }
 
   /**
-   * The current view definition from the pipeline's shared schema cache.
+   * The current view definition. It is read from the pipeline's shared
+   * schema cache.
    *
    * @readonly
    */

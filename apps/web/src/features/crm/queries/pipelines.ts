@@ -20,6 +20,26 @@ type PipelineListDependencies = {
   storage: Pick<CrmQueryDependencies['storage'], 'listCrmPipelines'>;
 };
 
+type PipelinesSourceDependencies = Pick<
+  CrmQueryDependencies,
+  'client' | 'feedback'
+> & {
+  storage: Pick<
+    CrmQueryDependencies['storage'],
+    | 'listCrmPipelines'
+    | 'createCrmPipeline'
+    | 'renameCrmPipeline'
+    | 'trashCrmPipeline'
+  >;
+};
+
+/**
+ * The team's pipelines, read again whenever a reader mounts or the app comes
+ * back into view or online: nothing tells this client a pipeline was created,
+ * renamed or trashed elsewhere (an agent's code run, another device), or
+ * shared with or unshared from the viewer. A change of CRM access refetches
+ * every active query as well.
+ */
 function pipelinesQueryOptions(
   deps: PipelineListDependencies,
   teamId: string | undefined
@@ -28,20 +48,6 @@ function pipelinesQueryOptions(
     queryKey: crmKeys.pipelines(teamId).queryKey,
     queryFn: () => throwOnErr(() => deps.storage.listCrmPipelines()),
     enabled: !!teamId,
-  });
-}
-
-/**
- * The same list, read again whenever the app regains focus or the network:
- * nothing tells this client a pipeline was shared with or unshared from the
- * viewer. A change of CRM access refetches every active query as well.
- */
-function watchedPipelinesQueryOptions(
-  deps: PipelineListDependencies,
-  teamId: string | undefined
-) {
-  return queryOptions({
-    ...pipelinesQueryOptions(deps, teamId),
     staleTime: 0,
     refetchOnWindowFocus: true,
   });
@@ -62,7 +68,7 @@ export function createHasPipelines(
   teamId: Accessor<string | undefined>
 ): Accessor<boolean> {
   const query = useQuery(
-    () => watchedPipelinesQueryOptions(deps, teamId()),
+    () => pipelinesQueryOptions(deps, teamId()),
     () => deps.client
   );
   return () => queryReadyGate(query) && query.data.length > 0;
@@ -84,7 +90,7 @@ export function patchPipelineList(
 }
 
 export function createPipelinesSource(
-  deps: CrmQueryDependencies,
+  deps: PipelinesSourceDependencies,
   teamId: Accessor<string | undefined>
 ): PipelinesSource {
   const query = useQuery(

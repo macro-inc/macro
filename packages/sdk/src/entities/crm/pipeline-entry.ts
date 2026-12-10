@@ -169,11 +169,24 @@ export class PipelineEntry {
     await this.pipeline.removeRecords([this]);
   }
 
-  /** Serialize identity and the values read, without an authenticated client. */
+  /**
+   * Link to this entry's record on its pipeline. An entry of a generic
+   * pipeline links to the pipeline.
+   *
+   * @readonly
+   */
+  webUrl(): string {
+    if (!this.record) return this.pipeline.webUrl();
+    const recordType = this.record instanceof Company ? 'company' : 'contact';
+    return `${this.pipeline.webUrl()}/${recordType}/${this.record.id}`;
+  }
+
+  /** Identity, values read and link, without an authenticated client. */
   toJSON() {
     return {
       id: this.id,
       pipelineId: this.pipeline.id,
+      url: this.webUrl(),
       record: this.record && {
         id: this.record.id,
         name: this.recordName,

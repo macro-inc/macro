@@ -4,7 +4,7 @@ import { ok } from 'neverthrow';
 import { type Accessor, createRoot, createSignal } from 'solid-js';
 import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest';
 import { crmKeys } from './keys';
-import { createHasPipelines } from './pipelines';
+import { createHasPipelines, createPipelinesSource } from './pipelines';
 
 const pipeline: AccessiblePipeline = {
   id: 'pipeline',
@@ -30,6 +30,9 @@ const storage = {
     reads += 1;
     return ok(shared);
   },
+  createCrmPipeline: async () => ok(pipeline),
+  renameCrmPipeline: async () => ok(undefined),
+  trashCrmPipeline: async () => ok(undefined),
 };
 
 beforeEach(() => {
@@ -92,4 +95,28 @@ it('follows a share and an unshare when the app regains focus', async () => {
   returnToApp();
   await vi.waitFor(() => expect(has()).toBe(false));
   expect(reads).toBe(3);
+});
+
+it('reads the list again when Customers opens, so a pipeline created elsewhere since shows', async () => {
+  const feedback = { success: () => {}, failure: () => {} };
+  const open = () =>
+    createRoot((dispose) => ({
+      dispose,
+      source: createPipelinesSource(
+        { storage, client, feedback },
+        () => 'team'
+      ),
+    }));
+  const first = open();
+  await vi.waitFor(() => expect(first.source.readAt()).toBeDefined());
+  expect(first.source.pipelines()).toEqual([]);
+  first.dispose();
+
+  shared = [pipeline];
+  const reopened = open();
+  onTestFinished(reopened.dispose);
+  await vi.waitFor(() =>
+    expect(reopened.source.pipelines()).toEqual([pipeline])
+  );
+  expect(reads).toBe(2);
 });

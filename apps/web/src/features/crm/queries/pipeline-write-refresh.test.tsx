@@ -47,13 +47,16 @@ const key = crmKeys.pipelines('team').queryKey;
 let client: QueryClient;
 let source: PipelinesSource;
 
-beforeEach(() => {
+beforeEach(async () => {
   vi.clearAllMocks();
   client = new QueryClient({
     defaultOptions: { queries: { retry: false, staleTime: Infinity } },
   });
   fixture.client = client;
   client.setQueryData(key, [pipeline]);
+  vi.mocked(storageServiceClient.listCrmPipelines).mockResolvedValue(
+    ok([pipeline])
+  );
   render(() => {
     source = createPipelinesSource(
       {
@@ -65,6 +68,11 @@ beforeEach(() => {
     );
     return null;
   });
+  // Opening the list reads it once; each test counts the reads after that.
+  await vi.waitFor(() =>
+    expect(client.getQueryState(key)?.fetchStatus).toBe('idle')
+  );
+  vi.mocked(storageServiceClient.listCrmPipelines).mockClear();
 });
 afterEach(() => {
   cleanup();

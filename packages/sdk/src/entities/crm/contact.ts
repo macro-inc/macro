@@ -76,12 +76,12 @@ export class Contact extends PropertiedEntity<ContactDetail> {
     );
   }
 
-  /** A handle to a CRM contact by id. Details load on first access. */
+  /** Contact handle by id. Details load on first access. */
   static byId(client: MacroClient, id: string): Contact {
     return new Contact(client, id);
   }
 
-  /** Build a contact from an API record (pre-seeded, no fetch). */
+  /** Contact from an API record (pre-seeded, no fetch). */
   static from(client: MacroClient, data: ContactDetail): Contact {
     return new Contact(client, data.id, data);
   }
@@ -152,7 +152,7 @@ export class Contact extends PropertiedEntity<ContactDetail> {
   readonly lastInteraction = this.field('lastInteraction');
 
   /**
-   * Hide the contact from CRM listings. Display-only; reversible with {@link unhide}.
+   * Hide from CRM listings. Display-only; reversible with {@link unhide}.
    *
    * @write
    * @idempotent
@@ -162,7 +162,7 @@ export class Contact extends PropertiedEntity<ContactDetail> {
   }
 
   /**
-   * Un-hide the contact, restoring it to CRM listings.
+   * Restore the contact to CRM listings.
    *
    * @write
    * @idempotent
@@ -181,7 +181,7 @@ export class Contact extends PropertiedEntity<ContactDetail> {
   }
 
   /**
-   * Rename the contact for the caller's current team.
+   * Rename contact for current team.
    *
    * @write
    * @idempotent
@@ -196,7 +196,7 @@ export class Contact extends PropertiedEntity<ContactDetail> {
   }
 
   /**
-   * Set the contact's LinkedIn profile link.
+   * Set the LinkedIn profile link.
    *
    * Accepts the link as pasted (`linkedin.com/in/name`, with or without
    * `https://` or `www.`) and stores it as `https://www.linkedin.com/in/<slug>`.
@@ -215,7 +215,7 @@ export class Contact extends PropertiedEntity<ContactDetail> {
   }
 
   /**
-   * Remove the contact's LinkedIn link.
+   * Remove the LinkedIn link.
    *
    * @destructive
    * @idempotent
@@ -295,7 +295,7 @@ export class Contact extends PropertiedEntity<ContactDetail> {
   }
 
   /**
-   * Make an address the contact's primary. It is added when the contact does
+   * Make an address primary. It is added when the contact does
    * not hold it yet, and the previous primary stays on the contact.
    *
    * @write
@@ -311,7 +311,7 @@ export class Contact extends PropertiedEntity<ContactDetail> {
   }
 
   /**
-   * Add a further address the contact is known by. It must not belong to
+   * Add an address the contact is known by. It must not belong to
    * another contact in the team, and becomes the primary only when the contact
    * has none.
    *
@@ -328,7 +328,7 @@ export class Contact extends PropertiedEntity<ContactDetail> {
   }
 
   /**
-   * Remove one of the contact's addresses. Nothing else is deleted: the contact
+   * Remove an address. Nothing else is deleted: the contact
    * stops showing that address's email history. Removing the primary promotes
    * the oldest address left. The last address on a domain of the contact's
    * company cannot be removed while the contact is linked to it.
@@ -346,7 +346,7 @@ export class Contact extends PropertiedEntity<ContactDetail> {
   }
 
   /**
-   * Link or switch the contact's company. A contact without a company takes
+   * Link or switch the company. A contact without a company takes
    * one, and one whose primary address is on a personal provider can switch;
    * a contact on its company's domain is rejected.
    *
@@ -363,7 +363,7 @@ export class Contact extends PropertiedEntity<ContactDetail> {
   }
 
   /**
-   * Remove the contact's company link. The contact is left without a company;
+   * Unlink the company. The contact is left without a company;
    * one on its company's domain is rejected.
    *
    * @write
@@ -383,7 +383,7 @@ export class Contact extends PropertiedEntity<ContactDetail> {
   }
 
   /**
-   * The comment threads on this contact, newest thread first.
+   * Comment threads, newest first.
    *
    * @readonly
    */
@@ -410,7 +410,7 @@ export class Contact extends PropertiedEntity<ContactDetail> {
   }
 
   /**
-   * A handle to one of this contact's comments by id.
+   * Comment handle by id.
    *
    * @readonly
    */

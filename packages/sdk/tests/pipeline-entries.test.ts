@@ -242,6 +242,42 @@ test('entries are written and read by field name and handle, never by column id'
   ).toHaveLength(1);
 });
 
+test('an entry links to its company or contact on its pipeline, and a generic entry to the pipeline', () => {
+  const macro = new Macro({
+    token: 'token',
+    hosts: { storage: 'https://storage.test' },
+    webAppUrl: 'https://app.example.test',
+  });
+  const sales = macro.crm.pipelines.byId('sales');
+  const acme = PipelineEntry.from(macro._client, sales, 'company', acmeEntry);
+  const sam = PipelineEntry.from(
+    macro._client,
+    macro.crm.pipelines.byId('hiring'),
+    'contact',
+    {
+      entryId: 'entry-sam',
+      record: { id: 'sam', name: 'Sam', detail: 'sam@globex.test' },
+    },
+  );
+  const row = PipelineEntry.from(macro._client, sales, null, {
+    entryId: 'row',
+    record: null,
+  });
+
+  expect(acme.webUrl()).toBe(
+    'https://app.example.test/app/companies/pipeline/sales/company/acme',
+  );
+  expect(sam.webUrl()).toBe(
+    'https://app.example.test/app/companies/pipeline/hiring/contact/sam',
+  );
+  expect(row.webUrl()).toBe(
+    'https://app.example.test/app/companies/pipeline/sales',
+  );
+  expect(JSON.parse(JSON.stringify(acme)).url).toBe(
+    'https://app.example.test/app/companies/pipeline/sales/company/acme',
+  );
+});
+
 test('a write reads the pipeline first, so a failed read writes nothing', async () => {
   const requests: string[] = [];
   globalThis.fetch = Object.assign(
