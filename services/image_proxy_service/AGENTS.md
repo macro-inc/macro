@@ -16,6 +16,10 @@ bounded raster favicon cache. Resizing Macro's own images is
   trace propagation).
 - Cache-miss favicon fetches stay behind the shared semaphore; hits bypass
   admission, and saturated misses return 503 without an unbounded queue.
-- Serve only `ALLOWED_MEDIA_TYPES`. Every `/proxy` response gets `nosniff` and a
-  sandboxing CSP (`sandbox_headers`), and SVG goes as an attachment, or it would
-  run script on this origin. Never drop those headers or add types like HTML.
+- Serve only `ALLOWED_MEDIA_TYPES`, or a generic type's sniffed type (below).
+  Every `/proxy` response gets `nosniff` and a sandboxing CSP
+  (`sandbox_headers`), and SVG goes as an attachment, or it would run script on
+  this origin. Never drop those headers or add types like HTML.
+- A missing or generic upstream type (empty, octet-stream) is served as the
+  raster type its leading bytes show (`sniff_raster`), else as
+  `application/octet-stream`. Never let the sniffer name SVG, HTML or text.

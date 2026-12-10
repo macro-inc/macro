@@ -55,12 +55,94 @@ fn test_allows_image_content_types() {
 }
 
 #[test]
-fn test_allows_octet_stream_content_type() {
-    assert!(is_allowed_content_type("application/octet-stream"));
-    assert!(is_allowed_content_type(
-        "application/octet-stream; charset=binary"
-    ));
-    assert!(is_allowed_content_type("APPLICATION/OCTET-STREAM"));
+fn test_generic_content_types_are_sniffed_not_passed_through() {
+    for content_type in [
+        "",
+        " ",
+        "application/octet-stream",
+        "application/octet-stream; charset=binary",
+        "APPLICATION/OCTET-STREAM",
+        "binary/octet-stream",
+    ] {
+        assert!(is_generic_media_type(content_type), "{content_type:?}");
+        assert!(!is_allowed_content_type(content_type), "{content_type:?}");
+    }
+    assert!(!is_generic_media_type("image/png"));
+    assert!(!is_generic_media_type("text/html"));
+}
+
+/// An ISO BMFF `ftyp` box with `major` and `compatible` brands.
+fn ftyp(major: &[u8; 4], compatible: &[&[u8; 4]]) -> Vec<u8> {
+    let len = 16 + 4 * compatible.len();
+    let mut bytes = (len as u32).to_be_bytes().to_vec();
+    bytes.extend_from_slice(b"ftyp");
+    bytes.extend_from_slice(major);
+    bytes.extend_from_slice(&[0, 0, 0, 0]);
+    for brand in compatible {
+        bytes.extend_from_slice(*brand);
+    }
+    bytes.extend_from_slice(b"\0\0\0\x08meta");
+    bytes
+}
+
+#[test]
+fn test_sniff_raster_reads_raster_signatures() {
+    for (bytes, expected) in [
+        (b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR".to_vec(), "image/png"),
+        (b"\xff\xd8\xff\xe0\0\x10JFIF\0".to_vec(), "image/jpeg"),
+        (b"GIF87a\x01\0".to_vec(), "image/gif"),
+        (b"GIF89a\x01\0".to_vec(), "image/gif"),
+        (b"RIFF\x24\0\0\0WEBPVP8 ".to_vec(), "image/webp"),
+        (b"\0\0\x01\0\x01\0\x10\x10".to_vec(), "image/x-icon"),
+        (ftyp(b"avif", &[b"mif1", b"miaf"]), "image/avif"),
+        (ftyp(b"avis", &[]), "image/avif"),
+        (ftyp(b"mif1", &[b"miaf", b"avif"]), "image/avif"),
+    ] {
+        assert_eq!(sniff_raster(&bytes), Some(expected), "{expected}");
+    }
+}
+
+#[test]
+fn test_sniff_raster_refuses_text_and_other_formats() {
+    for bytes in [
+        &b""[..],
+        b"<svg xmlns=\"http://www.w3.org/2000/svg\"><script>alert(1)</script></svg>",
+        b"<?xml version=\"1.0\"?><svg xmlns=\"http://www.w3.org/2000/svg\"/>",
+        b"<!DOCTYPE html><html><body>challenge</body></html>",
+        b"<html><script>alert(1)</script></html>",
+        b"\xef\xbb\xbf<svg/>",
+        b"%PDF-1.7",
+        b"\xff\xd8",
+        b"RIFF\x24\0\0\0WAVEfmt ",
+        &ftyp(b"heic", &[b"mif1", b"heic"]),
+    ] {
+        assert_eq!(
+            sniff_raster(bytes),
+            None,
+            "{:?}",
+            String::from_utf8_lossy(bytes)
+        );
+    }
+}
+
+#[tokio::test]
+async fn test_read_prefix_keeps_the_whole_body() {
+    let chunks = [
+        Bytes::from_static(b"\xff\xd8"),
+        Bytes::from_static(b"\xff\xe0"),
+        Bytes::from(vec![1; 100]),
+        Bytes::from_static(b"tail"),
+    ];
+    let body = futures::stream::iter(chunks.clone().map(Ok::<_, reqwest::Error>)).boxed();
+    let (prefix, body) = read_prefix(body).await.unwrap();
+    assert_eq!(prefix.len(), SNIFF_LEN);
+    assert_eq!(sniff_raster(&prefix), Some("image/jpeg"));
+    let streamed: Vec<Bytes> = body.map(Result::unwrap).collect().await;
+    assert_eq!(streamed, chunks);
+
+    let short = futures::stream::iter([Ok::<_, reqwest::Error>(Bytes::from_static(b"GIF89a"))]);
+    let (prefix, _) = read_prefix(short.boxed()).await.unwrap();
+    assert_eq!(prefix, b"GIF89a");
 }
 
 #[test]
@@ -492,7 +574,9 @@ fn generic_proxy_retains_legacy_address_policy_separately_from_logos() {
 #[test]
 fn generic_proxy_preserves_upstream_mime_header_and_missing_type_fallback() {
     for (content_type, expected) in [
-        (None, "application/octet-stream"),
+        (None, ""),
+        (Some(""), ""),
+        (Some("binary/octet-stream"), "binary/octet-stream"),
         (
             Some("IMAGE/PNG; charset=binary"),
             "IMAGE/PNG; charset=binary",

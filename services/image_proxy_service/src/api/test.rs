@@ -472,6 +472,156 @@ async fn generic_proxy_http_success_and_ua_retries_preserve_deployed_contract() 
     server.await.unwrap();
 }
 
+#[tokio::test]
+async fn generic_proxy_serves_untyped_rasters_as_their_sniffed_type() {
+    use axum::http::header::USER_AGENT;
+    use axum::response::Response;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    const JPEG: &[u8] = b"\xff\xd8\xff\xe0\0\x10JFIF\0\x01\x01\0\0\x01\0\x01\0\0";
+    const PNG: &[u8] = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR";
+    const SVG: &[u8] =
+        br#"<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>"#;
+    const HTML: &[u8] = b"<!DOCTYPE html><html><body>challenge</body></html>";
+    const BMP: &[u8] = b"BM\x3a\0\0\0\0\0\0\0\x36\0\0\0";
+    let chunked_jpeg = [&JPEG[..2], &JPEG[2..], &[7; 200][..]].concat();
+
+    // Loopback upstream behind an explicit HTTP proxy, as in the test above.
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let retry_hits = Arc::new(AtomicUsize::new(0));
+    let octet_html_hits = Arc::new(AtomicUsize::new(0));
+    let upstream_retry_hits = retry_hits.clone();
+    let upstream_octet_html_hits = octet_html_hits.clone();
+    let upstream = axum::Router::new().fallback(move |request: Request<Body>| {
+        let retry_hits = upstream_retry_hits.clone();
+        let octet_html_hits = upstream_octet_html_hits.clone();
+        async move {
+            let with_ua = request.headers().contains_key(USER_AGENT);
+            let (content_type, body) = match request.uri().path() {
+                "/empty-jpeg" => (Some(""), Body::from(JPEG)),
+                "/chunked-jpeg" => (
+                    Some(""),
+                    Body::from_stream(futures::stream::iter(
+                        [&JPEG[..2], &JPEG[2..], &[7; 200][..]]
+                            .map(|chunk| Ok::<_, std::io::Error>(Bytes::copy_from_slice(chunk))),
+                    )),
+                ),
+                "/missing-png" => (None, Body::from(PNG)),
+                "/empty-svg" => (Some(""), Body::from(SVG)),
+                "/octet-html" => {
+                    octet_html_hits.fetch_add(1, Ordering::SeqCst);
+                    (Some("application/octet-stream"), Body::from(HTML))
+                }
+                "/binary-svg" => (Some("binary/octet-stream"), Body::from(SVG)),
+                "/empty-bmp" => (Some(""), Body::from(BMP)),
+                "/retry-untyped" => {
+                    retry_hits.fetch_add(1, Ordering::SeqCst);
+                    if with_ua {
+                        (Some("text/html"), Body::from(HTML))
+                    } else {
+                        (Some(""), Body::from(JPEG))
+                    }
+                }
+                "/huge-untyped" => {
+                    let mut huge = JPEG.to_vec();
+                    huge.resize(10 * 1024 * 1024 + 1, 0);
+                    (Some(""), Body::from(huge))
+                }
+                "/declared-gif" => (Some("image/gif"), Body::from(PNG)),
+                _ => (Some("image/svg+xml"), Body::from(SVG)),
+            };
+            let mut response = Response::builder();
+            if let Some(content_type) = content_type {
+                response = response.header("content-type", content_type);
+            }
+            response.body(body).unwrap()
+        }
+    });
+    let (shutdown_tx, shutdown_rx) = tokio::sync::oneshot::channel::<()>();
+    let server = tokio::spawn(async move {
+        axum::serve(listener, upstream)
+            .with_graceful_shutdown(async {
+                let _ = shutdown_rx.await;
+            })
+            .await
+            .unwrap();
+    });
+    let mut context = test_context();
+    context.http_client = reqwest::Client::builder()
+        .proxy(reqwest::Proxy::http(format!("http://{address}")).unwrap())
+        .redirect(reqwest::redirect::Policy::none())
+        .timeout(std::time::Duration::from_secs(5))
+        .build()
+        .unwrap();
+    let token = access_token(valid_expiration());
+
+    for (path, status, served) in [
+        ("empty-jpeg", StatusCode::OK, Some(("image/jpeg", JPEG))),
+        (
+            "chunked-jpeg",
+            StatusCode::OK,
+            Some(("image/jpeg", chunked_jpeg.as_slice())),
+        ),
+        ("missing-png", StatusCode::OK, Some(("image/png", PNG))),
+        ("retry-untyped", StatusCode::OK, Some(("image/jpeg", JPEG))),
+        (
+            "empty-svg",
+            StatusCode::OK,
+            Some(("application/octet-stream", SVG)),
+        ),
+        (
+            "octet-html",
+            StatusCode::OK,
+            Some(("application/octet-stream", HTML)),
+        ),
+        (
+            "binary-svg",
+            StatusCode::OK,
+            Some(("application/octet-stream", SVG)),
+        ),
+        (
+            "empty-bmp",
+            StatusCode::OK,
+            Some(("application/octet-stream", BMP)),
+        ),
+        ("huge-untyped", StatusCode::UNPROCESSABLE_ENTITY, None),
+        ("declared-gif", StatusCode::OK, Some(("image/gif", PNG))),
+        ("declared-svg", StatusCode::OK, Some(("image/svg+xml", SVG))),
+    ] {
+        let request = proxy_request(&format!("/proxy?url=http%3A%2F%2F8.8.8.8%2F{path}"))
+            .header(AUTHORIZATION, format!("Bearer {token}"))
+            .body(Body::empty())
+            .unwrap();
+        let response = app(context.clone()).oneshot(request).await.unwrap();
+        assert_eq!(response.status(), status, "{path}");
+        assert_eq!(
+            response.headers()["x-content-type-options"],
+            "nosniff",
+            "{path}"
+        );
+        assert_eq!(
+            response.headers()["content-security-policy"],
+            "default-src 'none'; style-src 'unsafe-inline'; sandbox",
+            "{path}"
+        );
+        let Some((content_type, body)) = served else {
+            continue;
+        };
+        assert_eq!(response.headers()["content-type"], content_type, "{path}");
+        assert_eq!(
+            response.into_body().collect().await.unwrap().to_bytes(),
+            body,
+            "{path}"
+        );
+    }
+    assert_eq!(retry_hits.load(Ordering::SeqCst), 2);
+    // A generic body that is no raster is served at once, without the retry.
+    assert_eq!(octet_html_hits.load(Ordering::SeqCst), 1);
+    shutdown_tx.send(()).unwrap();
+    server.await.unwrap();
+}
+
 const MACRO_API_PRIVATE_KEY: &str = include_str!(
     "../../../../tooling/xtask/crates/xtask_local/src/local/identity/macro-api-token.local.private.pem"
 );

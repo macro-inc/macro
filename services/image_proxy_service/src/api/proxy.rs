@@ -7,7 +7,9 @@ use axum::body::Body;
 use axum::extract::{Query, State};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
+use bytes::Bytes;
 use futures::StreamExt;
+use futures::stream::BoxStream;
 use macro_middleware::tracking::ClientIp;
 use reqwest::StatusCode;
 use serde::Deserialize;
@@ -28,6 +30,10 @@ use resolver::PrivateIpFilteringResolver;
 
 /// 10 MB max image size
 const MAX_IMAGE_SIZE: u64 = 10 * 1024 * 1024;
+
+/// Leading bytes read to infer an image type the upstream didn't name; enough
+/// for every signature in [`sniff_raster`], AVIF's compatible brands included.
+const SNIFF_LEN: usize = 64;
 
 /// Maximum number of redirects to follow per proxied fetch. Matches the
 /// previous reqwest-managed `Policy::limited(5)` behaviour.
@@ -177,7 +183,7 @@ pub struct ProxyParams {
 #[tracing::instrument(
     err(level = Level::WARN, Debug),
     skip(user, http_client),
-    fields(actor = %user.acting_entity())
+    fields(actor = %user.acting_entity(), inferred_media_type = tracing::field::Empty)
 )]
 pub async fn proxy_request_handler(
     user: MacroAuthorizationExtractor<AuthorizationService, UserOrInternal>,
@@ -189,22 +195,129 @@ pub async fn proxy_request_handler(
 
     // Primary attempt with a browser-like User-Agent — most hosts are fine
     // either way, but strict origins 403 a missing UA.
-    let (response, content_type) = match fetch_upstream(&http_client, url.clone(), true).await {
+    let image = match fetch_image(&http_client, url.clone(), true, &params.url).await {
         Ok(ok) => ok,
         // A minority of hosts reject our browser UA or serve a non-image
         // challenge page. Retry once with no UA to cover them.
         Err(err) if err.is_retryable_without_ua() => {
             tracing::info!(url = %params.url, error = %err, "retrying upstream fetch without User-Agent");
-            fetch_upstream(&http_client, url, false).await?
+            fetch_image(&http_client, url, false, &params.url).await?
         }
         Err(err) => return Err(err),
     };
 
-    check_content_length(&response, &params.url)?;
+    if image.sniffed {
+        tracing::Span::current().record("inferred_media_type", image.content_type.as_str());
+    }
 
-    let size_limited_stream = apply_size_limit(response.bytes_stream(), params.url.clone());
+    let size_limited_stream = apply_size_limit(image.body, params.url.clone());
 
-    image_response(&content_type, Body::from_stream(size_limited_stream))
+    image_response(&image.content_type, Body::from_stream(size_limited_stream))
+}
+
+/// An upstream image ready to stream, with the type it is served as.
+struct UpstreamImage {
+    content_type: String,
+    /// The upstream's type was missing or generic, so the type came from the
+    /// leading bytes: a raster type, or [`OCTET_STREAM`] when they show none.
+    sniffed: bool,
+    body: BoxStream<'static, Result<Bytes, reqwest::Error>>,
+}
+
+/// Fetch `url` and settle the type to serve it as: the upstream's when it
+/// names an allowed image type; for a missing or generic one, the raster type
+/// its leading bytes show, else [`OCTET_STREAM`].
+async fn fetch_image(
+    http_client: &reqwest::Client,
+    url: Url,
+    send_user_agent: bool,
+    original_url: &str,
+) -> Result<UpstreamImage, ProxyError> {
+    let (response, content_type) = fetch_upstream(http_client, url, send_user_agent).await?;
+
+    check_content_length(&response, original_url)?;
+
+    let body = response.bytes_stream().boxed();
+    if !is_generic_media_type(&content_type) {
+        return Ok(UpstreamImage {
+            content_type,
+            sniffed: false,
+            body,
+        });
+    }
+
+    let (prefix, body) = read_prefix(body).await?;
+    Ok(UpstreamImage {
+        content_type: sniff_raster(&prefix).unwrap_or(OCTET_STREAM).to_owned(),
+        sniffed: true,
+        body,
+    })
+}
+
+/// The first [`SNIFF_LEN`] bytes of `body` (all of it when shorter), and a
+/// stream that still yields the whole body.
+async fn read_prefix(
+    body: BoxStream<'static, Result<Bytes, reqwest::Error>>,
+) -> Result<(Vec<u8>, BoxStream<'static, Result<Bytes, reqwest::Error>>), ProxyError> {
+    // Fused so a body that ended here is never polled again.
+    let mut body = body.fuse();
+    let mut prefix = Vec::with_capacity(SNIFF_LEN);
+    let mut read = Vec::new();
+    while prefix.len() < SNIFF_LEN {
+        let Some(chunk) = body.next().await else {
+            break;
+        };
+        let chunk = chunk.map_err(|e| {
+            let error_chain = build_error_chain(&e);
+            if e.is_timeout() {
+                ProxyError::UpstreamTimeout(error_chain)
+            } else {
+                ProxyError::UpstreamNetwork(error_chain)
+            }
+        })?;
+        let wanted = (SNIFF_LEN - prefix.len()).min(chunk.len());
+        prefix.extend_from_slice(&chunk[..wanted]);
+        read.push(Ok(chunk));
+    }
+    Ok((prefix, futures::stream::iter(read).chain(body).boxed()))
+}
+
+/// The raster image type `bytes` start with: PNG, JPEG, GIF, WebP, ICO or
+/// AVIF. Never SVG or HTML: those are text that can run script once this
+/// origin serves them under a type of our choosing.
+fn sniff_raster(bytes: &[u8]) -> Option<&'static str> {
+    if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+        return Some("image/png");
+    }
+    if bytes.starts_with(&[0xFF, 0xD8, 0xFF]) {
+        return Some("image/jpeg");
+    }
+    if bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a") {
+        return Some("image/gif");
+    }
+    if bytes.len() >= 12 && bytes.starts_with(b"RIFF") && &bytes[8..12] == b"WEBP" {
+        return Some("image/webp");
+    }
+    if bytes.starts_with(&[0x00, 0x00, 0x01, 0x00]) {
+        return Some("image/x-icon");
+    }
+    if is_avif(bytes) {
+        return Some("image/avif");
+    }
+    None
+}
+
+/// An ISO BMFF `ftyp` box naming an AVIF brand, as its major brand or among
+/// its compatible brands. HEIC shares the box but not the brands.
+fn is_avif(bytes: &[u8]) -> bool {
+    if bytes.len() < 12 || &bytes[4..8] != b"ftyp" {
+        return false;
+    }
+    let box_len = u32::from_be_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]) as usize;
+    let compatible = bytes.get(16..box_len.min(bytes.len())).unwrap_or_default();
+    std::iter::once(&bytes[8..12])
+        .chain(compatible.chunks_exact(4))
+        .any(|brand| brand == b"avif" || brand == b"avis")
 }
 
 /// Wrap an upstream image body for re-serving from this origin. SVG is also
@@ -245,8 +358,9 @@ async fn sandbox_headers(mut response: Response) -> Response {
     response
 }
 
-/// Follow redirects (re-checking each hop for private IPs) and validate the
-/// final response is an image. `send_user_agent` toggles the browser-like
+/// Follow redirects (re-checking each hop for private IPs) and check the final
+/// response names an allowed image type or a generic one, whose bytes
+/// [`fetch_image`] sniffs. `send_user_agent` toggles the browser-like
 /// [`UPSTREAM_USER_AGENT`] so the handler can fall back to a no-UA request.
 async fn fetch_upstream(
     http_client: &reqwest::Client,
@@ -400,10 +514,10 @@ fn extract_content_type(response: &reqwest::Response) -> Result<String, ProxyErr
         .headers()
         .get(reqwest::header::CONTENT_TYPE)
         .and_then(|v| v.to_str().ok())
-        .unwrap_or("application/octet-stream")
+        .unwrap_or_default()
         .to_string();
 
-    if !is_allowed_content_type(&content_type) {
+    if !is_generic_media_type(&content_type) && !is_allowed_content_type(&content_type) {
         return Err(ProxyError::UnsupportedMediaType(content_type));
     }
 
@@ -412,11 +526,19 @@ fn extract_content_type(response: &reqwest::Response) -> Result<String, ProxyErr
 
 const SVG_MEDIA_TYPE: &str = "image/svg+xml";
 
-/// Image types this proxy serves. SVG is safe here only because of
-/// [`sandbox_headers`] and the attachment disposition in [`image_response`].
-/// `application/octet-stream` stays allowed because many image hosts send it
-/// (or no Content-Type at all); with `nosniff` a browser never renders it as a
-/// document.
+/// Upstream types that say nothing about the bytes. Many image hosts send one
+/// (or an empty or missing Content-Type), so [`fetch_image`] serves the raster
+/// type the body starts with instead, or [`OCTET_STREAM`] when it shows none.
+const GENERIC_MEDIA_TYPES: &[&str] = &["", "application/octet-stream", "binary/octet-stream"];
+
+/// The type for a generic body that is no known raster. With `nosniff` a
+/// browser never renders it as a document, though `<img>` may still decode
+/// formats such as BMP or HEIC from it.
+const OCTET_STREAM: &str = "application/octet-stream";
+
+/// Image types this proxy serves as the upstream names them; a generic type is
+/// served as what [`fetch_image`] sniffs instead. SVG is safe here only because
+/// of [`sandbox_headers`] and the attachment disposition in [`image_response`].
 const ALLOWED_MEDIA_TYPES: &[&str] = &[
     "image/png",
     "image/x-png",
@@ -436,7 +558,6 @@ const ALLOWED_MEDIA_TYPES: &[&str] = &[
     "image/x-icon",
     "image/vnd.microsoft.icon",
     SVG_MEDIA_TYPE,
-    "application/octet-stream",
 ];
 
 /// The lowercased media type of a Content-Type, without parameters.
@@ -451,6 +572,10 @@ fn media_type(content_type: &str) -> String {
 
 fn is_allowed_content_type(content_type: &str) -> bool {
     ALLOWED_MEDIA_TYPES.contains(&media_type(content_type).as_str())
+}
+
+fn is_generic_media_type(content_type: &str) -> bool {
+    GENERIC_MEDIA_TYPES.contains(&media_type(content_type).as_str())
 }
 
 fn check_content_length(
