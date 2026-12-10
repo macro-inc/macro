@@ -7,6 +7,7 @@ import { z } from 'zod';
 
 const persistedTabSchema = z.object({
   title: z.string().optional(),
+  name: z.string().min(1).optional(),
   paneCount: z.number().int().min(1),
   url: z.string().min(1),
 });

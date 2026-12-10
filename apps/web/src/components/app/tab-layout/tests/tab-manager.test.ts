@@ -242,6 +242,36 @@ describe('desktop tab manager', () => {
     });
   });
 
+  it('a named tab shows its name over the live title until the name is reset', async () => {
+    const userId = 'user-named-tab';
+    const host = { ...fakeHost(), tabTitle: () => 'Inbox' };
+    const { router, tabManager, dispose } = track(
+      setup('/mail/t1', userId, host)
+    );
+    const first = () => tabManager.tabs()[0]!;
+    expect(tabManager.tabTitle(first())).toBe('Inbox');
+
+    tabManager.renameTab(first().id, '  Triage  ');
+    expect(tabManager.tabTitle(first())).toBe('Triage');
+
+    // The name survives parking the tab and the next start.
+    tabManager.newTab();
+    await flush(router);
+    expect(tabManager.tabTitle(first())).toBe('Triage');
+    dispose();
+
+    const second = track(setup('/drive', userId, host));
+    const restored = second.tabManager.tabs()[0]!;
+    expect(restored.name).toBe('Triage');
+    expect(second.tabManager.tabTitle(restored)).toBe('Triage');
+
+    // A blank name returns the tab to its automatic title.
+    second.tabManager.renameTab(restored.id, ' ');
+    const reset = second.tabManager.tabs()[0]!;
+    expect(reset.name).toBeUndefined();
+    expect(second.tabManager.tabTitle(reset)).toBe('Inbox');
+  });
+
   it('keeps the tabs on a page outside the app layout, such as a call', async () => {
     const { router, tabManager, userId } = track(setup('/mail/t1'));
     tabManager.newTab();

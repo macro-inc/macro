@@ -1,12 +1,21 @@
 import { t } from '@app/lib/i18n';
 import { globalTabManager } from '@app/signal/tabLayout';
+import {
+  ContextMenuContent,
+  MenuItem,
+  MenuSeparator,
+} from '@core/component/ContextMenu';
+import { InlineTitleEditor } from '@core/component/InlineTitleEditor';
 import { TOKENS } from '@core/hotkey/tokens';
 import { hasOverlayTitleBar } from '@core/util/platform';
+import ArrowCounterClockwiseIcon from '@icon/system/regular/arrow-counter-clockwise.svg';
+import PencilLineIcon from '@icon/system/regular/pencil-line.svg';
 import PlusIcon from '@icon/system/regular/plus.svg';
 import SquareSplitIcon from '@icon/system/regular/square-split-horizontal.svg';
 import XIcon from '@icon/system/regular/x.svg';
+import { ContextMenu } from '@kobalte/core/context-menu';
 import { Button, cn, Tooltip } from '@ui';
-import { createEffect, For, on, Show } from 'solid-js';
+import { createEffect, createSignal, For, on, Show } from 'solid-js';
 import type { DesktopTab, TabManager } from './tab-manager';
 
 function TabItem(props: { tabManager: TabManager; tab: DesktopTab }) {
@@ -14,6 +23,10 @@ function TabItem(props: { tabManager: TabManager; tab: DesktopTab }) {
   const active = () => props.tabManager.activeTabId() === props.tab.id;
   const paneCount = () => props.tabManager.tabPaneCount(props.tab);
   const closable = () => props.tabManager.tabs().length > 1;
+  const [renaming, setRenaming] = createSignal(false);
+  // "Rename Tab" from the menu waits for the menu to finish closing, so its
+  // focus return to the tab doesn't blur the name field straight away.
+  let renameAfterMenu = false;
   let ref!: HTMLDivElement;
 
   // Tabs scroll once they shrink to their minimum width; keep the active one visible.
@@ -24,52 +37,132 @@ function TabItem(props: { tabManager: TabManager; tab: DesktopTab }) {
   );
 
   return (
-    <div
-      ref={ref}
-      role="tab"
-      aria-selected={active()}
-      class={cn(
-        'group flex h-8 min-w-[76px] max-w-72 flex-initial basis-72 items-center gap-1.5 rounded-md p-1 pl-2.5 text-xs select-none',
-        active()
-          ? 'bg-active text-ink'
-          : 'text-ink-muted not-touch:hover:bg-hover not-touch:hover:text-ink'
-      )}
-      onClick={() => props.tabManager.activateTab(props.tab.id)}
-      onAuxClick={(event) => {
-        if (event.button === 1 && closable()) {
-          props.tabManager.closeTab(props.tab.id);
-        }
-      }}
-    >
-      <Show when={paneCount() > 1}>
-        <Tooltip label={t('tabs.splitCount', { count: paneCount() })} as="span">
-          <span class="flex shrink-0 items-center gap-0.5 text-2xs text-ink-extra-muted">
-            <SquareSplitIcon class="size-3.5" />
-            {paneCount()}
-          </span>
-        </Tooltip>
-      </Show>
-      <Tooltip label={title()} as="span" class="min-w-0 flex-1">
-        <span class="block truncate">{title()}</span>
-      </Tooltip>
-      <Show when={closable()}>
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          aria-label={t('tabs.closeTab')}
+    <ContextMenu>
+      <ContextMenu.Trigger class="contents">
+        <div
+          ref={ref}
+          role="tab"
+          aria-selected={active()}
           class={cn(
-            'shrink-0',
-            !active() && 'invisible not-touch:group-hover:visible'
+            'group flex h-8 min-w-[76px] max-w-72 flex-initial basis-72 items-center gap-1.5 rounded-md p-1 pl-2.5 text-xs select-none',
+            active()
+              ? 'bg-active text-ink'
+              : 'text-ink-muted not-touch:hover:bg-hover not-touch:hover:text-ink'
           )}
-          onClick={(event) => {
-            event.stopPropagation();
-            props.tabManager.closeTab(props.tab.id);
+          onClick={() => props.tabManager.activateTab(props.tab.id)}
+          onDblClick={(event) => {
+            // A double-click on the close button isn't a rename.
+            if ((event.target as Element).closest('button')) return;
+            setRenaming(true);
+          }}
+          onAuxClick={(event) => {
+            if (event.button === 1 && closable()) {
+              props.tabManager.closeTab(props.tab.id);
+            }
           }}
         >
-          <XIcon class="size-3.5" />
-        </Button>
-      </Show>
-    </div>
+          <Show when={paneCount() > 1}>
+            <Tooltip
+              label={t('tabs.splitCount', { count: paneCount() })}
+              as="span"
+            >
+              <span class="flex shrink-0 items-center gap-0.5 text-2xs text-ink-extra-muted">
+                <SquareSplitIcon class="size-3.5" />
+                {paneCount()}
+              </span>
+            </Tooltip>
+          </Show>
+          <Show
+            when={renaming()}
+            fallback={
+              <Tooltip label={title()} as="span" class="min-w-0 flex-1">
+                <span class="block truncate">{title()}</span>
+              </Tooltip>
+            }
+          >
+            <span
+              class="flex min-w-0 flex-1 select-text"
+              onClick={(event) => event.stopPropagation()}
+              onDblClick={(event) => event.stopPropagation()}
+              onAuxClick={(event) => event.stopPropagation()}
+              // Keep the field's own menu (paste) instead of the tab's.
+              onContextMenu={(event) => event.stopPropagation()}
+            >
+              <InlineTitleEditor
+                // Starts with the tab's own name (empty when it has none) over
+                // its automatic title, so clearing the field resets it and
+                // typing the automatic title pins it.
+                value={props.tab.name ?? ''}
+                placeholder={
+                  props.tabManager.autoTitle(props.tab) ?? t('tabs.newTab')
+                }
+                allowEmpty
+                ariaLabel={t('tabs.tabName')}
+                onRename={(name) =>
+                  props.tabManager.renameTab(props.tab.id, name)
+                }
+                class="w-full text-xs font-normal"
+                autofocus
+                onExit={() => setRenaming(false)}
+              />
+            </span>
+          </Show>
+          <Show when={closable()}>
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              aria-label={t('tabs.closeTab')}
+              class={cn(
+                'shrink-0',
+                !active() && 'invisible not-touch:group-hover:visible'
+              )}
+              onClick={(event) => {
+                event.stopPropagation();
+                props.tabManager.closeTab(props.tab.id);
+              }}
+            >
+              <XIcon class="size-3.5" />
+            </Button>
+          </Show>
+        </div>
+      </ContextMenu.Trigger>
+      <ContextMenu.Portal>
+        <ContextMenuContent
+          class="min-w-44 max-w-72"
+          onCloseAutoFocus={(event) => {
+            if (!renameAfterMenu) return;
+            renameAfterMenu = false;
+            event.preventDefault();
+            queueMicrotask(() => setRenaming(true));
+          }}
+        >
+          <MenuItem
+            icon={PencilLineIcon}
+            text={t('tabs.renameTab')}
+            onClick={() => {
+              renameAfterMenu = true;
+            }}
+          />
+          <Show when={props.tab.name !== undefined}>
+            <MenuItem
+              icon={ArrowCounterClockwiseIcon}
+              text={t('tabs.resetTabName')}
+              onClick={() =>
+                props.tabManager.renameTab(props.tab.id, undefined)
+              }
+            />
+          </Show>
+          <Show when={closable()}>
+            <MenuSeparator />
+            <MenuItem
+              icon={XIcon}
+              text={t('tabs.closeTab')}
+              onClick={() => props.tabManager.closeTab(props.tab.id)}
+            />
+          </Show>
+        </ContextMenuContent>
+      </ContextMenu.Portal>
+    </ContextMenu>
   );
 }
 

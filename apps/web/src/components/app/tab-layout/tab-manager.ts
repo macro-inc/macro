@@ -53,6 +53,8 @@ export type DesktopTab = {
   readonly id: DesktopTabId;
   /** Frozen at deactivation; the active tab renders live values instead. */
   readonly title: string | undefined;
+  /** The name the user gave the tab; shown instead of `title` while set. */
+  readonly name: string | undefined;
   readonly paneCount: number;
   readonly stored: StoredLayout;
 };
@@ -71,6 +73,7 @@ function newUrlTab(url: string, id: DesktopTabId = newTabId()): DesktopTab {
   return {
     id,
     title: undefined,
+    name: undefined,
     paneCount: 1,
     stored: { kind: 'url', url },
   };
@@ -113,6 +116,7 @@ export function createTabManager(options: TabManagerOptions) {
             ? (INITIAL_LAYER_ID as DesktopTabId)
             : newTabId(),
         title: tab.title,
+        name: tab.name,
         paneCount: tab.paneCount,
         stored: { kind: 'url', url: tab.url },
       }))
@@ -335,6 +339,12 @@ export function createTabManager(options: TabManagerOptions) {
     }
   }
 
+  /** The tab's derived title: live for the active tab, frozen otherwise. */
+  const autoTitle = (tab: DesktopTab): string | undefined => {
+    const live = tab.id === activeTabId() ? manager.tabTitle() : undefined;
+    return live ?? tab.title;
+  };
+
   const insertTab = (tab: DesktopTab, index: number) => {
     setTabs((list) => {
       const next = [...list];
@@ -404,6 +414,7 @@ export function createTabManager(options: TabManagerOptions) {
         const isActive = tab.id === active;
         return {
           title: isActive ? (activeTitle ?? tab.title) : tab.title,
+          name: tab.name,
           paneCount:
             isActive && livePaneCount > 0 ? livePaneCount : tab.paneCount,
           url: isActive && livePaneCount > 0 ? liveUrl : storedHref(tab),
@@ -427,12 +438,24 @@ export function createTabManager(options: TabManagerOptions) {
       return live === INITIAL_LAYER_ID ? undefined : live;
     },
 
-    /** Live title for the strip: the active tab reads the layout manager.
+    /** Title for the strip: the user's name for the tab when it has one,
+     * else the live title (the active tab reads the layout manager).
      * Undefined when the tab has no title yet; the strip renders the
      * translated placeholder. */
     tabTitle(tab: DesktopTab): string | undefined {
-      const live = tab.id === activeTabId() ? manager.tabTitle() : undefined;
-      return live ?? tab.title;
+      return tab.name ?? autoTitle(tab);
+    },
+
+    /** The title the tab would show without a name of its own. */
+    autoTitle,
+
+    /** Names a tab, or with a blank name, returns it to its automatic title. */
+    renameTab(id: DesktopTabId, name: string | undefined): void {
+      const tab = untrack(() => findTab(id));
+      if (!tab) return;
+      const trimmed = name?.trim() || undefined;
+      if (trimmed === tab.name) return;
+      setTab({ ...tab, name: trimmed });
     },
 
     /** Live pane count for the strip's split indicator. */
@@ -488,6 +511,7 @@ export function createTabManager(options: TabManagerOptions) {
         // the strip renders its translated placeholder meanwhile (i18n.md
         // bans deriving display text from English route ids).
         title: undefined,
+        name: undefined,
         paneCount: 1,
         stored: {
           kind: 'snapshot',

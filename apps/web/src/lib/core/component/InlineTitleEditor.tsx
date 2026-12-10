@@ -5,8 +5,8 @@ import { createSignal, onMount } from 'solid-js';
 /**
  * Inline-editable entity title, mirroring the markdown-document title UX:
  * the title is edited in place with no pencil affordance — put the caret in
- * it, type, and the rename commits on blur/Enter (Escape discards). Blank or
- * unchanged edits are dropped rather than committed.
+ * it, type, and the rename commits on blur/Enter (Escape discards). Unchanged
+ * edits are dropped, and so are blank ones unless `allowEmpty` is set.
  */
 export function InlineTitleEditor(props: {
   /** Current display name; shown whenever the user isn't mid-edit. */
@@ -14,6 +14,8 @@ export function InlineTitleEditor(props: {
   placeholder: string;
   ariaLabel: string;
   onRename: (name: string) => void;
+  /** Commit a cleared field as `''`, for names that can be removed. */
+  allowEmpty?: boolean;
   /** Optional typography and sizing override for compact title contexts. */
   class?: string;
   /** Focus and select the name once mounted, for callers that mount the
@@ -38,7 +40,7 @@ export function InlineTitleEditor(props: {
     setDraft(null);
     if (raw == null) return;
     const next = raw.trim();
-    if (!next || next === props.value) return;
+    if (next === props.value || (!next && !props.allowEmpty)) return;
     props.onRename(next);
   };
 
