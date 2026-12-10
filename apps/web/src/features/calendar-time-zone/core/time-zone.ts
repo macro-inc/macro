@@ -43,8 +43,10 @@ export function timeZonePlace(zone: string): string {
  * device's zone, times no longer match the grid, and an abbreviation alone
  * (MST) does not say which zone it is.
  */
-export function isAwayFromDevice(zone: string): boolean {
-  const device = deviceTimeZone();
+export function isAwayFromDevice(
+  zone: string,
+  device: string | undefined
+): boolean {
   return device !== undefined && !isSameTimeZone(zone, device);
 }
 

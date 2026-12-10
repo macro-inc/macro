@@ -1,3 +1,4 @@
+import { createDeviceTimeZone } from '@app/features/calendar-time-zone/device-time-zone';
 import { formatLocale, t } from '@app/lib/i18n';
 import { match } from 'ts-pattern';
 import { useCalendarComposer } from '../../../context/calendar-composer-context';
@@ -19,6 +20,7 @@ function continuingLabel(label: string) {
 export function useComposerSummaryText() {
   const model = useCalendarComposer();
   const namesPlace = useCalendarTimeZoneSettingFlag();
+  const deviceZone = createDeviceTimeZone();
   const controller = model.controller;
   return {
     dateTitle: () =>
@@ -35,6 +37,7 @@ export function useComposerSummaryText() {
         ? undefined
         : composerTimeZoneLabel(
             model.timeZone(),
+            deviceZone(),
             namesPlace(),
             model.state().start
           );

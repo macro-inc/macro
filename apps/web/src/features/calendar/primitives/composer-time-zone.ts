@@ -160,25 +160,40 @@ export function inTimeZoneKeepingMoments<
 }
 
 /**
+ * A draft written in `from` as the same moments in `to`, or `undefined` when
+ * `to` cannot hold both (a repeated daylight-saving hour). The moments are
+ * read in `from`, never the device's zone, which may already be `to`.
+ */
+export function rezonedComposerDraft<
+  T extends { allDay: boolean; start: string; end: string },
+>(values: T, from: string, to: string): T | undefined {
+  if (values.allDay) return values;
+  const moments = composerRangeInstants(values, from);
+  return moments ? inTimeZoneKeepingMoments(values, to, moments) : undefined;
+}
+
+/**
  * A zone's abbreviation (`short`, such as EST) with its place named beside it
- * once the zone is not the device's and `namesPlace` is on: away from the
- * device's zone, times no longer match the grid.
+ * once the zone is not the device's (`deviceZone`) and `namesPlace` is on:
+ * away from the device's zone, times no longer match the grid. An
+ * abbreviation that is the place already (UTC) stands alone.
  */
 export function namedTimeZoneLabel(
   short: string,
   timeZone: string,
+  deviceZone: string | undefined,
   namesPlace: boolean
 ): string {
-  if (!namesPlace || !isAwayFromDevice(timeZone)) return short;
-  return t('calendar.timeZoneAway', {
-    place: timeZonePlace(timeZone),
-    zone: short,
-  });
+  if (!namesPlace || !isAwayFromDevice(timeZone, deviceZone)) return short;
+  const place = timeZonePlace(timeZone);
+  if (place === short) return short;
+  return t('calendar.timeZoneAway', { place, zone: short });
 }
 
 /** The composer's zone as its control shows it. */
 export function composerTimeZoneLabel(
   timeZone: string,
+  deviceZone: string | undefined,
   namesPlace: boolean,
   start?: string
 ): string {
@@ -194,6 +209,7 @@ export function composerTimeZoneLabel(
   return namedTimeZoneLabel(
     short ?? shortTimeZoneLabel(timeZone, formatLocale()),
     timeZone,
+    deviceZone,
     namesPlace
   );
 }

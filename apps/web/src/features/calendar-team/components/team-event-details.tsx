@@ -1,3 +1,4 @@
+import { createDeviceTimeZone } from '@app/features/calendar-time-zone/device-time-zone';
 import { formatLocale, t } from '@app/lib/i18n';
 import { parseLocalDate } from '@core/util/local-date';
 import { createMemo, For, Show } from 'solid-js';
@@ -16,7 +17,9 @@ export function TeamEventDetails(props: {
     sanitizeCalendarDescription(props.event.description ?? '')
   );
   const conference = () => safeConferenceUrl(props.event.conferenceUrl);
+  const deviceZone = createDeviceTimeZone();
   const schedule = () => {
+    deviceZone();
     const event = props.event;
     const start = event.allDay
       ? parseLocalDate(event.start)

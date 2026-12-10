@@ -2,6 +2,7 @@ import {
   timezoneOptions,
   timezoneOptionsWithCurrent,
 } from '@app/components/timezone-select/timezone-options';
+import { createDeviceTimeZone } from '@app/features/calendar-time-zone/device-time-zone';
 import { formatLocale, t } from '@app/lib/i18n';
 import { PickerSheet } from '@components/app/mobile/PickerSheet';
 import GlobeIcon from '@icon/system/regular/globe.svg';
@@ -62,7 +63,9 @@ function TimeZoneChoices() {
 export function MobileComposerTimeZone() {
   const model = useCalendarComposer();
   const namesPlace = useCalendarTimeZoneSettingFlag();
-  const label = () => composerTimeZoneLabel(model.timeZone(), namesPlace());
+  const deviceZone = createDeviceTimeZone();
+  const label = () =>
+    composerTimeZoneLabel(model.timeZone(), deviceZone(), namesPlace());
   return (
     <PhoneMenu
       menu="time-zone"

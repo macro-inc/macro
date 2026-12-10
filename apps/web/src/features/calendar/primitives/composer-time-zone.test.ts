@@ -2,6 +2,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   composerRangeInstants,
   inTimeZoneKeepingMoments,
+  namedTimeZoneLabel,
+  rezonedComposerDraft,
   withWallClockIn,
 } from './composer-time-zone';
 
@@ -101,5 +103,54 @@ describe('inTimeZoneKeepingMoments', () => {
       start: '2026-10-24T21:15',
       end: '2026-10-24T21:45',
     });
+  });
+});
+
+describe('rezonedComposerDraft', () => {
+  const systemTimeZone = process.env.TZ;
+  beforeAll(() => {
+    // The device has already moved to Los Angeles.
+    process.env.TZ = 'America/Los_Angeles';
+  });
+  afterAll(() => {
+    process.env.TZ = systemTimeZone;
+  });
+
+  it('writes a draft opened in UTC as the same moments in the new zone', () => {
+    expect(
+      rezonedComposerDraft(
+        { allDay: false, start: '2026-12-10T10:00', end: '2026-12-10T10:15' },
+        'UTC',
+        'America/Los_Angeles'
+      )
+    ).toEqual({
+      allDay: false,
+      start: '2026-12-10T02:00',
+      end: '2026-12-10T02:15',
+    });
+  });
+
+  it('leaves an all-day draft as it is', () => {
+    const day = { allDay: true, start: '2026-12-10', end: '2026-12-10' };
+    expect(rezonedComposerDraft(day, 'UTC', 'America/Los_Angeles')).toBe(day);
+  });
+});
+
+describe('namedTimeZoneLabel', () => {
+  it('names the place of a zone away from the device', () => {
+    const short = 'EST';
+    expect(
+      namedTimeZoneLabel(short, 'America/New_York', 'America/Los_Angeles', true)
+    ).not.toBe(short);
+    expect(
+      namedTimeZoneLabel(short, 'America/New_York', 'America/New_York', true)
+    ).toBe(short);
+  });
+
+  it('keeps an abbreviation that already names the place', () => {
+    const short = 'UTC';
+    expect(namedTimeZoneLabel(short, 'UTC', 'America/Los_Angeles', true)).toBe(
+      short
+    );
   });
 });

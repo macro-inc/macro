@@ -1,3 +1,4 @@
+import { createDeviceTimeZone } from '@app/features/calendar-time-zone/device-time-zone';
 import { formatLocale, t } from '@app/lib/i18n';
 import { openDocument } from '@core/component/LexicalMarkdown/component/core/BlockLink';
 import { UserIcon, type UserIconProps } from '@core/component/UserIcon';
@@ -509,9 +510,16 @@ export function EventDetails(props: {
   const macroMeetingUrl = () => calendarMacroCallUrl(props.event);
   const call = createMemo(() => getCalendarCall(props.event));
   const attribution = createMemo(() => eventAttribution(props.event));
-  const originalTimeZone = createMemo(() =>
-    formatOriginalTimeZone(props.event, props.timeFormat)
-  );
+  // The times below read the device's zone, so they follow it as the grid does.
+  const deviceZone = createDeviceTimeZone();
+  const schedule = createMemo(() => {
+    deviceZone();
+    return formatEventSchedule(props.event, props.timeFormat);
+  });
+  const originalTimeZone = createMemo(() => {
+    deviceZone();
+    return formatOriginalTimeZone(props.event, props.timeFormat);
+  });
   const eventContent = createMemo(() =>
     removeCalendarMacroCall(props.event, macroMeetingUrl())
   );
@@ -534,9 +542,10 @@ export function EventDetails(props: {
     }
     openExternalUrl(anchor.href);
   });
-  const recurrenceDescription = createMemo(() =>
-    eventRecurrenceDescription(props.event)
-  );
+  const recurrenceDescription = createMemo(() => {
+    deviceZone();
+    return eventRecurrenceDescription(props.event);
+  });
 
   return (
     <div class="ph-no-capture grid min-w-0 grid-cols-[1.25rem_minmax(0,1fr)] gap-x-4 gap-y-5 p-1 text-sm text-ink-muted sm:grid-cols-[1rem_minmax(0,1fr)] sm:gap-x-3 sm:gap-y-3 sm:text-xs">
@@ -565,7 +574,7 @@ export function EventDetails(props: {
           {props.event.title || t('calendar.agendaUntitled')}
         </div>
         <div class="select-text text-sm text-ink-muted sm:text-xs">
-          {formatEventSchedule(props.event, props.timeFormat)}
+          {schedule()}
         </div>
         <Show when={props.event.eventType === 'out_of_office'}>
           <div class="select-text text-sm text-ink-extra-muted sm:text-xs">

@@ -3,6 +3,7 @@ import {
   deviceTimeZone,
   isSameTimeZone,
 } from '@app/features/calendar-time-zone/core/time-zone';
+import { createDeviceTimeZone } from '@app/features/calendar-time-zone/device-time-zone';
 import { t } from '@app/lib/i18n';
 import { usePending } from '@app/observability/flow';
 import { useOptionalUserContext } from '@core/context/user';
@@ -21,11 +22,13 @@ import { useEventEditor } from '../../hooks/use-event-editor';
 import { useSyncedCalendarEvent } from '../../hooks/use-synced-calendar-event';
 import {
   inTimeZoneKeepingMoments,
+  rezonedComposerDraft,
   withComposerTimeZone,
 } from '../../primitives/composer-time-zone';
 import { createCalendarComposerSetup } from '../../primitives/create-calendar-composer-setup';
 import { createComposerLateTimeZone } from '../../primitives/create-composer-late-time-zone';
 import { createComposerSuggestions } from '../../primitives/create-composer-suggestions';
+import { createComposerZoneFollow } from '../../primitives/create-composer-zone-follow';
 import { defaultComposerValues } from '../../primitives/default-composer-values';
 import { calendarGeneratedMacroCallUrl as calendarMacroCallUrl } from '../../utils/macro-call-link';
 import {
@@ -235,25 +238,43 @@ export function createStandaloneComposerSetup(props: StandaloneComposerProps) {
     },
   });
   fireAndForget(suggestions.completion, 'calendar-composer-suggestions');
+  // A time picker that closes leaves 'when' active with nothing open.
+  const busy = () => {
+    const active = model.when.state.active;
+    return (active !== undefined && active !== 'when') || editor.pending();
+  };
+  // An untouched draft moves to the zone it would open in now, keeping its
+  // moments, which are read in the zone it is written in: the device may
+  // already be elsewhere.
+  const moveToOpeningZone = () => {
+    const personal = personalZoneOf(defaultTimeZone.timeZone());
+    const zone = personal ?? deviceTimeZone();
+    const from = model.timeZone();
+    if (!zone) return;
+    if (!isSameTimeZone(zone, from)) {
+      const inZone = rezonedComposerDraft(controller.state(), from, zone);
+      if (!inZone || !model.replaceTimeZone(zone)) return;
+      controller.replaceFromExternal(inZone);
+    }
+    newEventTimeZone = personal;
+  };
   if (!isEdit() && !props.initialMetadata?.timeZone) {
     const lateTimeZone = createComposerLateTimeZone({
       known: defaultTimeZone.known,
-      busy: () => model.when.state.active !== undefined || editor.pending(),
+      busy,
       isDirty: model.isDirty,
-      apply: () => {
-        const zone = personalZoneOf(defaultTimeZone.timeZone());
-        const inZone = zone
-          ? inTimeZoneKeepingMoments(controller.state(), zone)
-          : undefined;
-        if (!zone || !inZone) return;
-        batch(() => {
-          if (!model.replaceTimeZone(zone)) return;
-          controller.replaceFromExternal(inZone);
-          newEventTimeZone = zone;
-        });
-      },
+      apply: () => batch(moveToOpeningZone),
     });
     fireAndForget(lateTimeZone.completion, 'calendar-composer-time-zone');
+  }
+  if (!props.initialMetadata?.timeZone) {
+    const deviceZone = createDeviceTimeZone();
+    createComposerZoneFollow({
+      zones: () => [deviceZone(), defaultTimeZone.timeZone()],
+      busy,
+      isDirty: model.isDirty,
+      apply: () => batch(moveToOpeningZone),
+    });
   }
   usePending('calendar.composer.suggestions', suggestions.pending);
   return {

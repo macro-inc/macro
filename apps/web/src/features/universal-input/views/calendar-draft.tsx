@@ -1,4 +1,5 @@
 import { DateTimeRangeFields } from '@app/components/date-time-range/date-time-range-fields';
+import { deviceTimeZone } from '@app/features/calendar-time-zone/core/time-zone';
 import { formatLocale, t } from '@app/lib/i18n';
 import { MarkdownTextarea } from '@core/component/LexicalMarkdown/component/core/MarkdownTextarea';
 import { fireAndForget } from '@core/util/fireAndForget';
@@ -194,7 +195,11 @@ export function CalendarDraft(props: {
         )}
       </Show>
       <p class="text-xs text-ink-muted" aria-label={t('calendar.timeZone')}>
-        {composerTimeZoneLabel(a.eventTimeZone(), namesPlace())}
+        {composerTimeZoneLabel(
+          a.eventTimeZone(),
+          deviceTimeZone(),
+          namesPlace()
+        )}
       </p>
       <EventTitleInput
         value={s.fields().title}
