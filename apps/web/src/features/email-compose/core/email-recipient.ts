@@ -28,6 +28,16 @@ export type EmailRecipient =
 export type RecipientFieldId = 'to' | 'cc' | 'bcc';
 export type EmailFormRecipients = Record<RecipientFieldId, EmailRecipient[]>;
 
+/** The recipients of a message's fields other than `field`. */
+export function recipientsOfOtherFields<K extends string, T>(
+  fields: Record<K, readonly T[]>,
+  field: K
+): T[] {
+  return (Object.keys(fields) as K[])
+    .filter((key) => key !== field)
+    .flatMap((key) => fields[key]);
+}
+
 export function getRecipientDisplayName(item: EmailRecipient): string {
   if (item.kind === 'custom') return item.data.email;
   return getFirstName(item.data.name) || item.data.email;

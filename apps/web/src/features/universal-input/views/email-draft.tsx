@@ -5,6 +5,7 @@ import { ComposeFieldRow } from '../../email-compose/components/compose-field-ro
 import { ComposeRecipientInput } from '../../email-compose/components/compose-recipient-input';
 import { ComposeSubjectField } from '../../email-compose/components/compose-subject-field';
 import { FromInboxSelector } from '../../email-compose/components/from-inbox-selector';
+import { recipientsOfOtherFields } from '../../email-compose/core/email-recipient';
 import { fromInboxOptions } from '../../email-compose/core/email-sender';
 import type { InputDisplay } from '../context/capabilities';
 import { createRecipientSelection } from '../primitives/recipient-selection';
@@ -27,6 +28,18 @@ export function EmailDraft(props: {
     { key: 'cc', label: 'Cc' },
     { key: 'bcc', label: 'Bcc' },
   ] as const;
+  const selectionOf = (key: (typeof recipientFields)[number]['key']) =>
+    createRecipientSelection(
+      createMemo(() => s.fields()[key]),
+      (text) => composerRecipients(text, a.person, true),
+      recipientAddresses,
+      (text) => s.edit(key, text)
+    );
+  const selections = {
+    recipients: selectionOf('recipients'),
+    cc: selectionOf('cc'),
+    bcc: selectionOf('bcc'),
+  };
   onCleanup(() => a.captureEmailEditor?.(undefined));
   return (
     <div>
@@ -44,13 +57,8 @@ export function EmailDraft(props: {
       </ComposeFieldRow>
       <For each={recipientFields}>
         {(field) => {
-          const value = createMemo(() => s.fields()[field.key]);
-          const selection = createRecipientSelection(
-            value,
-            (text) => composerRecipients(text, a.person, true),
-            recipientAddresses,
-            (text) => s.edit(field.key, text)
-          );
+          const value = () => s.fields()[field.key];
+          const selection = selections[field.key];
           return (
             <Show
               when={
@@ -82,6 +90,14 @@ export function EmailDraft(props: {
                       s.edit(field.key, s.fields()[field.key]);
                   }}
                   setSelectedOptions={selection.select}
+                  addedElsewhere={recipientsOfOtherFields(
+                    {
+                      recipients: selections.recipients.selected(),
+                      cc: selections.cc.selected(),
+                      bcc: selections.bcc.selected(),
+                    },
+                    field.key
+                  )}
                   inputRef={(element) =>
                     element.setAttribute('aria-label', field.label)
                   }

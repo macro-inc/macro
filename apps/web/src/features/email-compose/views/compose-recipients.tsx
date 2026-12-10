@@ -9,7 +9,10 @@ import { createSignal, type JSX, onCleanup, Show } from 'solid-js';
 import { ComposeRecipientInput } from '../components/compose-recipient-input';
 import { FromInboxSelector } from '../components/from-inbox-selector';
 import { useCompose } from '../context/compose-context';
-import type { RecipientFieldId } from '../core/email-recipient';
+import {
+  type RecipientFieldId,
+  recipientsOfOtherFields,
+} from '../core/email-recipient';
 
 type DragState = {
   recipient: EmailRecipient;
@@ -214,6 +217,7 @@ export function ComposeRecipients(props: {
       createSource={ctx.createRecipientSource}
       selfEmail={ctx.fromAddress?.()}
       selectedOptions={ctx.recipients()[field]}
+      addedElsewhere={recipientsOfOtherFields(ctx.recipients(), field)}
       setSelectedOptions={(next) => {
         ctx.setRecipients(field, next);
         if (ctx.isMobile()) {

@@ -8,9 +8,11 @@ type ListState = ReturnType<ReturnType<typeof useComboboxContext>['listState']>;
  * highlight when its row leaves the list, and rows change under the same
  * text as the directory re-reads a page or scoped options arrive. A
  * highlight the person moved off the first row, with the arrow keys or the
- * pointer, stays on its row while that row is listed, and a page appended
- * below leaves a highlight where it is. Opening the list leaves the first
- * highlight to Kobalte and typing. */
+ * pointer, stays on its row while that row is listed and can be picked, and
+ * a page appended below leaves a highlight where it is. A row that can no
+ * longer be picked, such as a person just added in another field, gives up
+ * the highlight. Opening the list leaves the first highlight to Kobalte and
+ * typing. */
 export function createTopRowHighlight(listState: Accessor<ListState>) {
   let shown: readonly unknown[] | undefined;
   let top: string | undefined;
@@ -29,13 +31,14 @@ export function createTopRowHighlight(listState: Accessor<ListState>) {
     shown = keys;
     top = first;
     if (!previous) return;
-    const kept = previous.every((key, index) => keys[index] === key);
-    if (kept && previous.length === keys.length) return;
-    const appended = kept && previous.length > 0;
     const focused = untrack(() => manager.focusedKey());
+    const stranded = focused !== undefined && manager.isDisabled(focused);
+    const kept = previous.every((key, index) => keys[index] === key);
+    if (kept && previous.length === keys.length && !stranded) return;
+    const appended = kept && previous.length > 0;
     const listed =
       focused !== undefined && collection.getItem(focused) !== undefined;
-    if (listed && (appended || focused !== previousTop)) return;
+    if (listed && !stranded && (appended || focused !== previousTop)) return;
     manager.setFocusedKey(first);
   });
 }

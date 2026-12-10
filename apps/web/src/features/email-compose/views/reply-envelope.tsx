@@ -11,7 +11,10 @@ import type {
   EmailRecipientSourceFactory,
 } from '../context/compose-capabilities';
 import type { EmailRecipient, RecipientFieldId } from '../core/email-recipient';
-import { getRecipientDisplayName } from '../core/email-recipient';
+import {
+  getRecipientDisplayName,
+  recipientsOfOtherFields,
+} from '../core/email-recipient';
 import { fromInboxOptions } from '../core/email-sender';
 import type { ReplyType } from '../core/reply-type';
 import { subjectLimitHint } from '../core/subject-limit';
@@ -121,6 +124,7 @@ export function ReplyEnvelope(props: ReplyEnvelopeProps) {
       createSource={props.createRecipientSource}
       selfEmail={props.senderEmail()}
       selectedOptions={props.values()[field.field]}
+      addedElsewhere={recipientsOfOtherFields(props.values(), field.field)}
       setSelectedOptions={(values) =>
         props.fields.setRecipients(field.field, values)
       }
