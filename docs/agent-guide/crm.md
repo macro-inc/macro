@@ -1541,7 +1541,11 @@ the pushed row and its name must disappear and stay absent after a fresh respons
 `enable-crm-phone-numbers` starts off in deployed environments. The local IMAP
 lab profile enables it for verification. The app hides phone
 controls while off; web and agent CSV imports keep phone columns as ordinary
-pipeline fields.
+pipeline fields. The customer help page (`apps/docs/product/crm.mdx`) leaves
+phone numbers out until the flag reaches customers; that rollout puts back its
+**Add phone** and CSV phone column passages and the phone number in its
+live-update example (`git log -S "Add phone" -- apps/docs/product/crm.mdx`
+finds the commit that removed them).
 Backend replace, append, and CSV phone writes evaluate the same key using the
 stable service context `crm-phone-numbers`, failing closed on a missing flag.
 A failed read is tried once more. If that fails too, the write is refused with

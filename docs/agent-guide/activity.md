@@ -13,6 +13,13 @@ Requires authentication and the `enable-activity-feed` flag. Direct navigation a
 restored splits wait for flags to load; when disabled, they redirect to Home
 (`/app/home`) without loading the activity feed.
 
+Customer docs leave the Activity section and the Activity view out until
+`enable-entity-activity-section` and `enable-activity-feed` reach customers.
+That rollout puts back a record's Activity and merge history on the CRM help
+page and the Activity privacy sentence on the properties page (`git log -S
+"Its **Activity**" -- apps/docs/product/crm.mdx` finds the commit that removed
+them).
+
 Open it from **More → Activity** in the sidebar rail (or `g y`); Customize sidebar
 can pin it to the rail.
 
