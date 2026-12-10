@@ -68,7 +68,10 @@ under the folded row: on desktop the reply box, open or saved, with its text,
 and on touch devices the saved reply's Draft row. A fold the thread makes
 after a send below the message closes the reply as before. Clicks and Enter in that
 reply never unfold the message. The Reply… bar and the touch Draft reply button
-show only while the message is expanded.
+show only while the message is expanded. A saved reply sent without an edit
+closes once, as a typed one does: Send makes the box the draft's, as an edit,
+a send time or the touch Back does, so the copy the send saves first never
+remounts it.
 
 An open thread keeps the layout it opened with: each message's default
 expansion is decided the first time the thread shows it (expanded if it was the

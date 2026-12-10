@@ -169,9 +169,9 @@ export type ReplyComposerOptions = {
    * freshly seeded form. See ThreadReplyInput's seed key. */
   formSeed?: string;
   /** Reports the composer gaining local state worth keeping — a first edit
-   * or save (every modification funnels through scheduleDraftSave) or an
-   * undo-send restore. The parent latches the seed key on it so the input
-   * stops remounting on later draft versions. */
+   * or save (every modification funnels through scheduleDraftSave), a send
+   * or schedule, or an undo-send restore. The parent latches the seed key on
+   * it so the input stops remounting on later draft versions. */
   onEngaged?: () => void;
   sideEffectOnSend?: (
     newMessageId: string | null,
@@ -1421,6 +1421,11 @@ export function createReplyComposer(
       // save gave it draft ids. Refuse before the save, which would drop them.
       const snapshot = captureSave(willMarkDone);
       if (!snapshot.draft) return refuseSend(props.notices, 'nothing-to-send');
+
+      // Sending makes this box the draft's, as an edit does: the save below
+      // gives the thread a newer copy, and a box nobody typed in would
+      // remount on it while the reply sends.
+      props.onEngaged?.();
 
       // Ensure draft is saved before sending so undo-send always has a draft to restore
       const epochBeforeSave = session.epoch();

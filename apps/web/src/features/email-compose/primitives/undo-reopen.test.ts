@@ -762,6 +762,28 @@ it('keeps a saved reply scheduled without an edit as the box on screen', async (
   }
 });
 
+// When this fails, a saved reply sent without an edit remounts on the copy
+// its send saves first: the box leaves and comes back with the reply's text
+// until the send is accepted and closes it.
+it('keeps a saved reply sent without an edit as the box on screen', async () => {
+  const context = createComposeContext();
+  const onEngaged = vi.fn();
+  const box = mountReplyComposer(context, undefined, {
+    draft: message('draft', { is_draft: true }),
+    onEngaged,
+  });
+  try {
+    await box.sendEmail();
+    expect(context.delivery.sendMessage).toHaveBeenCalledOnce();
+    expect(onEngaged).toHaveBeenCalledOnce();
+    expect(onEngaged.mock.invocationCallOrder[0]).toBeLessThan(
+      vi.mocked(context.drafts.saveDraft).mock.invocationCallOrder[0]!
+    );
+  } finally {
+    box.dispose();
+  }
+});
+
 // When this fails, a reply box Undo opens before the restored draft reaches it
 // claims the older, empty copy, never remounts on the restored one, and the
 // user's text is gone.

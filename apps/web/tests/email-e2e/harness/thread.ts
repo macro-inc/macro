@@ -83,6 +83,44 @@ export function messageDate(card: Locator): Locator {
 }
 
 /**
+ * Watches the first element matching `selector` on every frame the page
+ * paints, until `stop`, which answers what the frames showed, one entry per
+ * change. Each element is numbered when it first shows, and 0 is none, so
+ * [1, 0] is a box that closed once, [1, 0, 1, 0] one that came back, and
+ * [1, 0, 2, 0] one that came back as a new box.
+ */
+export async function watchElement(
+  page: Page,
+  selector: string
+): Promise<{ stop(): Promise<number[]> }> {
+  const watch = await page.evaluateHandle((selector) => {
+    const numbers = new WeakMap<Element, number>();
+    let shown = 0;
+    const changes: number[] = [];
+    let watching = true;
+    const frame = () => {
+      if (!watching) return;
+      const element = document.querySelector(selector);
+      let number = 0;
+      if (element) {
+        if (!numbers.has(element)) numbers.set(element, ++shown);
+        number = numbers.get(element) ?? 0;
+      }
+      if (changes.at(-1) !== number) changes.push(number);
+      requestAnimationFrame(frame);
+    };
+    frame();
+    return {
+      stop: () => {
+        watching = false;
+        return changes;
+      },
+    };
+  }, selector);
+  return { stop: () => watch.evaluate((watching) => watching.stop()) };
+}
+
+/**
  * The bytes the email service answers for a received attachment of a thread,
  * by file name; undefined while the service does not answer them.
  */

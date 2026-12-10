@@ -1,18 +1,19 @@
 // A thread on a phone: the dock's arrows to the previous and next email and
 // its check for done and not done, the saved reply's "Draft" row, and the
 // header's subject (the thread's menu) and Info (its details). For a Gmail
-// and an Outlook inbox. The Draft row stays when its message is closed, in a
-// Gmail inbox.
+// and an Outlook inbox. The Draft row stays when its message is closed, and a
+// saved reply sent from it closes once, in a Gmail inbox.
 
 import { loadAppSteadily } from './harness/drafts';
 import { expect, test } from './harness/fixtures';
 import { rowIds } from './harness/list';
 import { anInbox, PROVIDERS } from './harness/providers';
-import { messageDate } from './harness/thread';
+import { notice, sentMessages } from './harness/send';
+import { messageDate, watchElement } from './harness/thread';
 import { hasDraft } from './harness/ways-compose2';
 import { deliverEach, held, phone } from './harness/ways-thread';
 import { openedOnPhone, phoneHeaderSubject } from './harness/ways-thread-more';
-import { did } from './ledger/record';
+import { confirmed, did, saw } from './ledger/record';
 
 for (const provider of PROVIDERS) {
   test.describe(`a thread on a phone, ${anInbox(provider)}`, () => {
@@ -258,5 +259,69 @@ test.describe('a saved reply under a closed message on a phone', () => {
     did('AL-175');
     await expect(composer).toBeVisible();
     await expect(editor).toHaveText('Half a thought');
+  });
+});
+
+test.describe('sending a saved reply on a phone', () => {
+  test.use({ ...phone, provider: 'GMAIL' });
+  test.beforeEach(({ page }) => loadAppSteadily(page));
+
+  // When this fails, a reply saved before the thread was opened and sent from
+  // its Draft row without an edit leaves the composer and comes back with the
+  // reply's text, or the Draft row shows again, before both close for good.
+  test('a saved reply sent from its Draft row closes once', async ({
+    page,
+    mailbox,
+  }) => {
+    const { Echo: id } = await deliverEach(mailbox, ['Echo']);
+    await mailbox.open(`/app/email/${id}`);
+    await expect(page.getByText('About Echo.').first()).toBeVisible();
+    await page
+      .locator('[data-mobile-dock-island]')
+      .getByRole('button', { name: 'Reply', exact: true })
+      .tap();
+    const composer = page.getByRole('dialog', { name: 'Reply composer' });
+    const editor = composer.getByRole('textbox', { name: /reference files/ });
+    await editor.tap();
+    await editor.pressSequentially('Half a thought');
+    await composer.getByRole('button', { name: 'Go Back' }).tap();
+    await expect(composer).toHaveCount(0);
+    await expect.poll(() => hasDraft(mailbox, id)).toBe(true);
+
+    // Opened again, the composer holds the saved reply and nothing typed since.
+    await mailbox.open(`/app/email/${id}`);
+    const draft = page.getByRole('button', { name: /^Draft(?! reply)/ });
+    await expect(draft).toContainText('Half a thought');
+    await draft.tap();
+    did('AL-175');
+    await expect(editor).toHaveText('Half a thought');
+
+    // Sending turns the editor read-only, so the box is the editor's shell,
+    // there whether or not it can be typed in.
+    const box = await watchElement(
+      page,
+      '[role="dialog"] [data-markdown-editable]'
+    );
+    const row = await watchElement(
+      page,
+      '[data-message-reply] button[aria-label="Delete draft"]'
+    );
+    await composer.getByRole('button', { name: 'Send email' }).tap();
+    did('AC-091');
+    await expect(composer).toHaveCount(0);
+    const cards = page.locator('[data-message-body-id]');
+    await expect(cards).toHaveCount(2);
+    await expect(cards.last()).toContainText('Half a thought');
+    saw('STC-957');
+    await expect(notice(page, 'Email sent')).toBeVisible();
+    await expect
+      .poll(async () => (await sentMessages(mailbox)).length, {
+        message: 'the provider never received the reply',
+        timeout: 30_000,
+      })
+      .toBe(1);
+    confirmed('F-132');
+    expect(await box.stop()).toEqual([1, 0]);
+    expect(await row.stop()).toEqual([1, 0]);
   });
 });
