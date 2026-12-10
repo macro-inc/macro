@@ -170,6 +170,12 @@ export { Panel } from './components/Panel';
 export type { PillButtonProps, PillButtonTone } from './components/PillButton';
 export { PillButton } from './components/PillButton';
 export type {
+  PopoverContentProps,
+  PopoverProps,
+  PopoverSectionProps,
+} from './components/Popover';
+export { Popover } from './components/Popover';
+export type {
   ProgressPillProps,
   ProgressRingProps,
 } from './components/ProgressPill';

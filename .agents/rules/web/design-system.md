@@ -39,8 +39,8 @@ exceptions: [design system reference](../../../apps/web/docs/design-system-refer
   with `overlay-*` hovers, never raw `ink/5` tints.
 - **FE-67** Overlays use `menu-surface` or `Dialog` (`elevated-surface`), not custom
   fills, borders, shadows, or edge-reaching child fills (`tsx-overlay-canonical-surface`).
-  Put menu content in `MenuLayer`: parent + 1, clamped at 4; explicit `depth`
-  overrides win; outside Layers retain the menu fallback.
+  Put menu content in `MenuLayer`: parent + 1, clamped at 4; explicit `depth` overrides
+  win; outside Layers retain the menu fallback. Anchored form-control panels use `Popover`.
 - **FE-68** Content loading is `Skeleton` (`@ui`) at the loaded height, never text,
   spinners, or custom fills; every `<Suspense>` has a `fallback`; only `Spinner` spins
   (ast-grep `tsx-skeleton-shimmer`, `tsx-suspense-*`, `tsx-no-*`, `tsx-animate-spin-*`).
