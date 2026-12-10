@@ -1,4 +1,4 @@
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Locator, type Page, test } from '@playwright/test';
 import type { DocumentPreview } from '../../src/lib/service-clients/service-storage/generated/schemas/documentPreview';
 
 for (const mobile of [false, true]) {
@@ -65,6 +65,33 @@ for (const mobile of [false, true]) {
     const editor = (page: Page) => page.locator('[contenteditable="true"]');
     const button = (page: Page, name: string) =>
       page.getByRole('button', { name, exact: true });
+
+    // When this fails, the sparkle icon of the Draft reply or Rewrite row is
+    // no longer on its instruction's first line: higher or lower than the
+    // placeholder, or centred on a wrapped instruction instead of its start.
+    for (const [opener, name] of [
+      [
+        'Draft reply',
+        'Tell Macro what to say, or press Enter to let it decide',
+      ],
+      ['Rewrite', 'How should Macro change it?'],
+    ] as const) {
+      test(`${opener}'s sparkle icon sits on the instruction's first line`, async ({
+        page,
+      }) => {
+        await button(page, opener).click();
+        const input = page.getByRole('textbox', { name });
+        await expect(input).toBeFocused();
+        await expectIconOnFirstLine(input);
+        await input.fill(
+          'Accept the invitation and thank them for organising the day.\nAsk whether the venue has parking near the entrance.'
+        );
+        await expect
+          .poll(() => input.evaluate((area) => area.clientHeight))
+          .toBeGreaterThan(48);
+        await expectIconOnFirstLine(input);
+      });
+    }
 
     test('inline Draft reply supports empty Enter, Shift+Enter, Escape, and tab order', async ({
       page,
@@ -336,4 +363,25 @@ for (const mobile of [false, true]) {
       });
     });
   });
+}
+
+/** The sparkle icon before an instruction field and that field's first line share a centre. */
+async function expectIconOnFirstLine(input: Locator) {
+  const { icon, firstLine } = await input.evaluate((area) => {
+    const glyph = area
+      .closest('[data-slot="text-field"]')
+      ?.previousElementSibling?.getBoundingClientRect();
+    if (!glyph) throw new Error('no sparkle icon before the instruction');
+    const style = getComputedStyle(area);
+    const box = area.getBoundingClientRect();
+    return {
+      icon: glyph.top + glyph.height / 2,
+      firstLine:
+        box.top +
+        Number.parseFloat(style.borderTopWidth) +
+        Number.parseFloat(style.paddingTop) +
+        Number.parseFloat(style.lineHeight) / 2,
+    };
+  });
+  expect(Math.abs(icon - firstLine)).toBeLessThanOrEqual(1);
 }

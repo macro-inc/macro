@@ -79,7 +79,7 @@ function TextFieldTextArea<T extends ValidComponent = 'textarea'>(
     if (local.variant === 'title')
       return 'min-h-8 max-h-24 overflow-y-auto border-0 bg-transparent p-0 text-2xl font-semibold leading-8';
     if (local.variant === 'embedded')
-      return 'min-h-10 border-0 bg-transparent px-0 py-1.5 text-sm';
+      return 'min-h-10 border-0 bg-transparent px-0 py-2.5 text-sm';
     return 'min-h-20 rounded-xl border border-edge-frame bg-control not-touch:elevated px-2.5 py-2 text-base transition-[border-color,box-shadow] duration-120 motion-reduce:transition-none';
   };
   return (

@@ -42,8 +42,9 @@ export function DraftReplyInput(props: {
     >
       <div class="flex min-w-0 flex-col gap-1">
         <div class="flex min-w-0 items-center gap-2">
+          {/* On the field's first line, however far the instruction wraps. */}
           <SparkleIcon
-            class="size-4 shrink-0 text-violet-ink"
+            class="mt-3 size-4 shrink-0 self-start text-violet-ink"
             aria-hidden="true"
           />
           <TextField
