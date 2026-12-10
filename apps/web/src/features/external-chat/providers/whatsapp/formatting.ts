@@ -11,13 +11,14 @@ const FENCE = /^```/;
 
 /** Markdown inline syntax the composer writes, one alternative per group. */
 const MARKDOWN_INLINE =
-  /(`+)([^`]|[^`][\s\S]*?[^`])\1|\\([\\`*_{}[\]()#+\-.!~>|<])|\*\*((?:[^*]|\*[^*\s](?:[^*]*?[^*\s])?\*)+?)\*\*|__([\s\S]+?)__|\*([^*\s](?:[\s\S]*?[^*\s])?)\*|_([^_\s](?:[\s\S]*?[^_\s])?)_|~~([\s\S]+?)~~|\[([^\]]+)\]\(([^)\s]+)\)|<(https?:\/\/[^>\s]+)>/g;
+  /<m-link>(.*?)<\/m-link>|(`+)([^`]|[^`][\s\S]*?[^`])\2|\\([\\`*_{}[\]()#+\-.!~>|<])|\*\*((?:[^*]|\*[^*\s](?:[^*]*?[^*\s])?\*)+?)\*\*|__([\s\S]+?)__|\*([^*\s](?:[\s\S]*?[^*\s])?)\*|_([^_\s](?:[\s\S]*?[^_\s])?)_|~~([\s\S]+?)~~|\[([^\]]+)\]\(([^)\s]+)\)|<(https?:\/\/[^>\s]+)>/g;
 
 function markdownInline(text: string): string {
   return text.replace(
     MARKDOWN_INLINE,
     (
       _match,
+      macroLink: string | undefined,
       _ticks: string | undefined,
       code: string | undefined,
       escaped: string | undefined,
@@ -30,6 +31,7 @@ function markdownInline(text: string): string {
       linkUrl: string | undefined,
       autolink: string | undefined
     ) => {
+      if (macroLink !== undefined) return composerLink(macroLink);
       if (code !== undefined) return `\`${code}\``;
       if (escaped !== undefined) return escaped;
       const bold = starBold ?? underscoreBold;
@@ -38,12 +40,35 @@ function markdownInline(text: string): string {
       if (italic !== undefined) return `_${markdownInline(italic)}_`;
       if (strike !== undefined) return `~${markdownInline(strike)}~`;
       if (linkText !== undefined && linkUrl !== undefined)
-        return linkText === linkUrl || `https://${linkText}` === linkUrl
-          ? linkText
-          : `${markdownInline(linkText)} (${linkUrl})`;
+        return spelledLink(linkText, linkUrl, markdownInline(linkText));
       return autolink ?? '';
     }
   );
+}
+
+/** A link as WhatsApp text: its URL alone when the text is the URL, else both. */
+function spelledLink(text: string, url: string, formatted = text): string {
+  if (!text) return url;
+  return text === url || `https://${text}` === url
+    ? text
+    : `${formatted} (${url})`;
+}
+
+/**
+ * The composer's `<m-link>` tag (a pasted, typed or edited link, or a URL the
+ * user unlinked) as WhatsApp text. Its `text` is plain, not Markdown.
+ */
+function composerLink(json: string): string {
+  let data: { url?: unknown; text?: unknown; unlinked?: unknown };
+  try {
+    data = JSON.parse(json);
+  } catch {
+    return '';
+  }
+  const text = typeof data.text === 'string' ? data.text : '';
+  const url = typeof data.url === 'string' ? data.url : '';
+  if (data.unlinked === true || !url) return text;
+  return spelledLink(text, url);
 }
 
 function markdownLine(line: string): string {
