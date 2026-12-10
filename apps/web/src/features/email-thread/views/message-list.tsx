@@ -239,11 +239,21 @@ export function MessageList(props: MessageListProps) {
 
                 // A message with an in-progress draft reply stays expanded so the
                 // draft (inline on desktop, a preview on touch) remains visible
-                // even after newer messages arrive.
+                // even after newer messages arrive. A touch preview leaves with
+                // a draft discarded in another tab.
                 const hasDraft = createMemo(() => {
                   const messageId = message().db_id;
                   if (!messageId) return false;
-                  return !!context.drafts.getDraftForMessage(messageId);
+                  const draft = context.drafts.getDraftForMessage(messageId);
+                  return (
+                    !!draft &&
+                    !(
+                      viewContext.thread.isTouch() &&
+                      viewContext.thread.source
+                        .discardedDrafts?.()
+                        .has(draft.db_id)
+                    )
+                  );
                 });
 
                 const isExpanded = createMemo(() => {

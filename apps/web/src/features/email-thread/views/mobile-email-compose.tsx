@@ -1,15 +1,20 @@
+import type { EmailMessage } from '@app/features/email-message/core/email-message';
 import { FloatingInputLoader } from '@core/component/FloatingInputLoader';
 import { Dialog } from '@ui';
 import { createMemo, onCleanup, Show } from 'solid-js';
 import { useEmailThreadState } from '../context/email-thread-state-context';
+import { useEmailThreadViewContext } from '../context/email-thread-view-context';
 import { ThreadReplyInput } from './thread-reply-input';
 
 export function MobileEmailCompose(props: {
   markdownDomRef?: (ref: HTMLDivElement) => void | HTMLDivElement;
 }) {
   const context = useEmailThreadState();
+  const { thread: threadContext } = useEmailThreadViewContext();
 
-  const replyInfo = createMemo(() => {
+  const replyInfo = createMemo<
+    { replyingTo: EmailMessage; draft: EmailMessage | undefined } | undefined
+  >((previous) => {
     const messageId = context.mobileReplyComposer.messageId();
     if (!messageId || !context.permissions().canReply) return;
 
@@ -19,10 +24,16 @@ export function MobileEmailCompose(props: {
       .find((message) => message.db_id === id && !message.is_draft);
     if (!replyingTo?.db_id) return;
 
-    return {
-      replyingTo,
-      draft: context.drafts.getDraftForMessage(replyingTo.db_id),
-    };
+    // The thread keeps a draft a later read drops, so one discarded in
+    // another tab doesn't seed a reply; an open composer already showing it
+    // keeps it and follows that draft's own lifecycle.
+    const draft = context.drafts.getDraftForMessage(replyingTo.db_id);
+    const kept =
+      !draft ||
+      !threadContext.source.discardedDrafts?.().has(draft.db_id) ||
+      (context.mobileReplyComposer.open() &&
+        previous?.draft?.db_id === draft.db_id);
+    return { replyingTo, draft: kept ? draft : undefined };
   });
 
   // Undo reads the reply's target after Send closed this composer, when the

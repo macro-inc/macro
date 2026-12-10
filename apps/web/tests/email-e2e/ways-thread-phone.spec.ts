@@ -159,9 +159,9 @@ test.describe('a saved reply open in two tabs on a phone', () => {
   test.beforeEach(({ page }) => loadAppSteadily(page));
 
   // When this fails, a reply deleted in one tab stays as a "Draft" row
-  // under its message in another tab showing the thread, and opens the
-  // deleted text there.
-  test('a reply deleted in one tab leaves the Draft row in the other', async ({
+  // under its message in another tab showing the thread, or Reply there
+  // opens the deleted text.
+  test('a reply deleted in one tab leaves the Draft row in the other, and Reply there starts afresh', async ({
     page,
     context,
     mailbox,
@@ -196,6 +196,18 @@ test.describe('a saved reply open in two tabs on a phone', () => {
     await expect(draftRow(other)).toHaveCount(0, { timeout: 5_000 });
     await expect.poll(() => hasDraft(mailbox, ids.Offsite)).toBe(false);
     await expect(draftRow(other)).toHaveCount(0);
+
+    await other
+      .locator('[data-mobile-dock-island]')
+      .getByRole('button', { name: 'Reply', exact: true })
+      .tap();
+    const otherComposer = other.getByRole('dialog', { name: 'Reply composer' });
+    const otherEditor = otherComposer.getByRole('textbox', {
+      name: /reference files/,
+    });
+    await otherEditor.tap();
+    await otherEditor.pressSequentially('Starting over');
+    await expect(otherEditor).toHaveText('Starting over');
     await other.close();
   });
 });

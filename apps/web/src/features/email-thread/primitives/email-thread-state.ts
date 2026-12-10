@@ -1,6 +1,6 @@
 import { fireAndForget } from '@core/util/fireAndForget';
 import type { Accessor } from 'solid-js';
-import { createEffect, createMemo, createSignal, on } from 'solid-js';
+import { batch, createEffect, createMemo, createSignal, on } from 'solid-js';
 import { createStore } from 'solid-js/store';
 import type { EmailRecipient } from '../../email-compose/core/email-recipient';
 import type { ReplyType } from '../../email-compose/core/reply-type';
@@ -612,10 +612,11 @@ export function createEmailThreadState(
         setMobileReplyComposerMessageId(id);
         setMobileReplyComposerOpen(true);
       },
-      close: () => {
-        setMobileReplyComposerOpen(false);
-        setMobileReplyComposerMessageId(undefined);
-      },
+      close: () =>
+        batch(() => {
+          setMobileReplyComposerOpen(false);
+          setMobileReplyComposerMessageId(undefined);
+        }),
     },
     replyRequest: {
       messageId: () => replyRequest()?.messageId,
