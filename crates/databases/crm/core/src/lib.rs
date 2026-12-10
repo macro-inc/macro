@@ -91,6 +91,8 @@ pub mod record_import;
 /// Merging duplicate companies or contacts into the one that stays.
 pub mod record_merge;
 
+/// Telling a record's viewers that its own fields changed.
+pub mod record_changes;
 /// Owner-only record visibility, eligibility and staged authoring.
 pub mod record_visibility;
 

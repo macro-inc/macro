@@ -1363,6 +1363,49 @@ async fn set_contact_role_refuses_blank_or_overlong_text_without_writing() {
     assert!(repo.role_writes.lock().unwrap().is_empty());
 }
 
+#[derive(Debug, Default)]
+struct RecordedChanges(Mutex<Vec<crate::record_changes::ChangedRecord>>);
+
+impl crate::record_changes::RecordChanges for RecordedChanges {
+    fn record_changed(&self, record: crate::record_changes::ChangedRecord) {
+        self.0.lock().unwrap().push(record);
+    }
+}
+
+#[tokio::test]
+async fn stored_field_edits_tell_the_record_viewers_and_refused_ones_do_not() {
+    use crate::record_changes::ChangedRecord;
+    let changes = Arc::new(RecordedChanges::default());
+    let svc = CrmServiceImpl::new(StubRepo::default(), NoOpCompanyMetadataResolver)
+        .with_record_changes(changes.clone());
+    let contact_id = uuid::Uuid::now_v7();
+    let company_id = uuid::Uuid::now_v7();
+    let team_id = uuid::Uuid::now_v7();
+    let contact = CrmContactReceipt::<ViewAccessLevel>::dangerously_internal(contact_id, team_id);
+    let company = CrmCompanyReceipt::<EditAccessLevel>::dangerously_internal(company_id, team_id);
+
+    svc.set_contact_role(&contact, Some("Owner")).await.unwrap();
+    svc.set_contact_role(&contact, Some("  "))
+        .await
+        .unwrap_err();
+    svc.set_contact_linkedin(&contact, Some("linkedin.com/in/ada-l"))
+        .await
+        .unwrap();
+    svc.set_contact_linkedin(&contact, Some("example.net/in/ada"))
+        .await
+        .unwrap_err();
+    svc.set_email_sync(&company, false).await.unwrap();
+
+    assert_eq!(
+        *changes.0.lock().unwrap(),
+        vec![
+            ChangedRecord::Contact(contact_id),
+            ChangedRecord::Contact(contact_id),
+            ChangedRecord::Company(company_id),
+        ]
+    );
+}
+
 #[tokio::test]
 async fn create_contact_rejects_blank_name() {
     let access = company_receipt();

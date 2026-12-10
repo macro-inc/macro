@@ -16,6 +16,7 @@ import {
   disposeChannelNotificationRefresh,
 } from '../../queries/channel/notification-refresh';
 import { revalidateCallListsForSoupUpdates } from '../../queries/soup/graphql/call-list-revalidation';
+import { revalidateCrmRecordsForSoupUpdates } from '../../queries/soup/graphql/crm-record-revalidation';
 import { revalidateInitiativeListsForSoupUpdates } from '../../queries/soup/graphql/initiative-list-revalidation';
 import {
   revalidateMailAttachmentListsForSoupUpdates,
@@ -688,6 +689,10 @@ export function createGraphqlSoupSubscriptionsLifecycle(
               );
               fireAndForget(
                 revalidateInitiativeListsForSoupUpdates(patches),
+                'graphql-soup-subscriptions'
+              );
+              fireAndForget(
+                revalidateCrmRecordsForSoupUpdates(patches),
                 'graphql-soup-subscriptions'
               );
               fireAndForget(

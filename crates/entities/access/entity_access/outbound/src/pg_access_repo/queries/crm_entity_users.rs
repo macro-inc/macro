@@ -10,7 +10,9 @@ mod test;
 
 /// Members of the team that owns a CRM company or contact. Plain members lose
 /// sight of a hidden record (a contact is hidden if it or its company is);
-/// admins and owners keep it, matching per-user CRM access.
+/// admins and owners keep it. A private record, or a contact of a private
+/// company, reaches only the member who owns it. Both match per-user CRM
+/// access (`crm_company_access`, `crm_contact_access`).
 #[tracing::instrument(err, skip(pool))]
 pub async fn get_crm_entity_users(
     pool: &PgPool,
@@ -27,6 +29,7 @@ pub async fn get_crm_entity_users(
                 WHERE c.id = $1
                   AND (tu.crm_access OR tu.team_role <> 'member')
                   AND (NOT c.hidden OR tu.team_role <> 'member')
+                  AND (c.visibility = 'team' OR c.user_id = tu.user_id)
                 "#,
                 entity_id
             )
@@ -43,6 +46,8 @@ pub async fn get_crm_entity_users(
                 WHERE ct.id = $1
                   AND (tu.crm_access OR tu.team_role <> 'member')
                   AND (NOT (ct.hidden OR c.hidden IS TRUE) OR tu.team_role <> 'member')
+                  AND (ct.visibility = 'team' OR ct.user_id = tu.user_id)
+                  AND (c.id IS NULL OR c.visibility = 'team' OR c.user_id = tu.user_id)
                 "#,
                 entity_id
             )

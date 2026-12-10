@@ -93,3 +93,84 @@ async fn hidden_records_exclude_plain_members(pool: PgPool) -> anyhow::Result<()
     );
     Ok(())
 }
+
+async fn make_company_private(pool: &PgPool, id: Uuid, owner: &str) -> anyhow::Result<()> {
+    sqlx::query!(
+        "UPDATE crm_companies SET visibility = 'private', user_id = $2 WHERE id = $1",
+        id,
+        owner,
+    )
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+async fn make_contact_private(pool: &PgPool, id: Uuid, owner: &str) -> anyhow::Result<()> {
+    sqlx::query!(
+        "UPDATE crm_contacts SET visibility = 'private', user_id = $2 WHERE id = $1",
+        id,
+        owner,
+    )
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../../../fixtures", scripts("user_team"))
+)]
+async fn private_records_reach_only_their_owner(pool: PgPool) -> anyhow::Result<()> {
+    let owner = "macro|private@example.com";
+    let macro_user = Uuid::now_v7();
+    sqlx::query!(
+        "INSERT INTO macro_user (id, username, email, stripe_customer_id) VALUES ($1, 'private', 'private@example.com', 'fixture_private')",
+        macro_user
+    )
+    .execute(&pool)
+    .await?;
+    sqlx::query!(
+        r#"INSERT INTO "User" (id, email, macro_user_id) VALUES ($1, 'private@example.com', $2)"#,
+        owner,
+        macro_user
+    )
+    .execute(&pool)
+    .await?;
+    sqlx::query!(
+        "INSERT INTO team_user (user_id, team_id, team_role) VALUES ($1, $2, 'member')",
+        owner,
+        TEAM_ALPHA
+    )
+    .execute(&pool)
+    .await?;
+    let private_company = insert_company(&pool, false).await?;
+    make_company_private(&pool, private_company, owner).await?;
+    let contact_of_private = insert_contact(&pool, private_company, false).await?;
+    let team_company = insert_company(&pool, false).await?;
+    let private_contact = insert_contact(&pool, team_company, false).await?;
+    make_contact_private(&pool, private_contact, owner).await?;
+    let only_owner = vec![owner.to_owned()];
+
+    assert_eq!(
+        users(&pool, private_company, EntityType::CrmCompany).await,
+        only_owner,
+        "team admins and owners don't see another member's private company"
+    );
+    assert_eq!(
+        users(&pool, contact_of_private, EntityType::CrmContact).await,
+        only_owner,
+        "a person at a private company is private with it"
+    );
+    assert_eq!(
+        users(&pool, private_contact, EntityType::CrmContact).await,
+        only_owner
+    );
+    assert_eq!(
+        users(&pool, team_company, EntityType::CrmCompany)
+            .await
+            .len(),
+        4,
+        "the private person's company stays visible to the team"
+    );
+    Ok(())
+}

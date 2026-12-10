@@ -16,6 +16,8 @@ workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
 entity_access_core = {workspace = true,  default-features = false}
 macro_event_broker_core = {workspace = true, default-features = false}
 agent_session_core = {workspace = true, default-features = false}
+crm_core = {workspace = true, default-features = false}
+tokio-util = { workspace = true, features = ["rt"] }
 
 [dev-dependencies]
 macro_event_broker_outbound = { workspace = true, default-features = false }

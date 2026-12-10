@@ -429,6 +429,14 @@ person's role.
 
 Phone numbers are built-in person fields, available when `enable-crm-phone-numbers` is on. **Record details** offers **Add phone**, **Edit phone**, and **Remove phone**, including the phone **Show details** sheet. Include an international country code; national-only numbers and extensions are refused, and so is a number outside its country's ranges (the field's rule, which API, SDK and agent writes apply too through `PhoneNumber::is_valid`), unless the contact already has it. Saves wait for the server, and a refused value stays in the editor with its reason. Each number has a **Call** link in the header and the user hover card (or its phone sheet); these actions require CRM access. Links use `tel:` with the normalized number, while labels use readable formatting. Verify add, change, remove, refusal, and access revocation at desktop and phone widths. Older servers omit `phones`, hiding the editor. The SDK exposes `contact.phones`, `readPhones()`, `setPhones([...])`, and `clearPhones()`; GET/PUT `/crm/contacts/{id}/phones` and `GetCompany` expose the same numbers. PUT replaces by default; CSV uses `append: true` to retain existing numbers. Manual entry and each CSV row accept up to ten distinct numbers; a larger set retained by merges or repeated imports can be replaced without increasing its count. Merges keep the union of distinct numbers, preserving the survivor's source for duplicates. Calls never supply numbers automatically.
 
+Built-in field edits reach every open copy: with People, Companies or the record
+open on a second device (or as a teammate), an edit to a person's name, role,
+addresses, phones, LinkedIn or company, or to a company's name, logo, domains or
+email sync, shows there within seconds without a reload, in the list rows, the
+open record and the company's Team list. A teammate who can't see the record (a
+plain member for an archived one, anyone but its owner for a private one) gets
+nothing. Verify with two browser contexts, one at phone width.
+
 The company is one split pill: its name opens the company, or brings forward the
 split that already shows it. Shift-click opens a separate split on desktop, and
 also brings forward a split that already shows the company. Its caret opens the

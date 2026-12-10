@@ -215,32 +215,37 @@ export function useSetContactNameMutation(deps: CrmRecordDependencies) {
  */
 export function publishContactPhones(
   client: QueryClient,
-  contact: Pick<CrmContactResponse, 'id' | 'phones'>
+  contact: Pick<CrmContactResponse, 'id' | 'phones' | 'updatedAt'>
 ) {
   const phones = contact.phones ?? [];
+  const { updatedAt } = contact;
   client.setQueryData<CrmContactResponse>(
     crmKeys.contact(contact.id).queryKey,
-    (current) => current && { ...current, phones }
+    (current) => current && { ...current, phones, updatedAt }
   );
   client.setQueriesData<CrmContactResponse | null>(
     { queryKey: crmKeys.contactByEmail._def },
-    (current) => (current?.id === contact.id ? { ...current, phones } : current)
+    (current) =>
+      current?.id === contact.id ? { ...current, phones, updatedAt } : current
   );
 }
 
 export function publishContactLinkedin(
   client: QueryClient,
-  contact: Pick<CrmContactResponse, 'id' | 'linkedinUrl'>
+  contact: Pick<CrmContactResponse, 'id' | 'linkedinUrl' | 'updatedAt'>
 ) {
   const linkedinUrl = contact.linkedinUrl ?? null;
+  const { updatedAt } = contact;
   client.setQueryData<CrmContactResponse>(
     crmKeys.contact(contact.id).queryKey,
-    (current) => current && { ...current, linkedinUrl }
+    (current) => current && { ...current, linkedinUrl, updatedAt }
   );
   client.setQueriesData<CrmContactResponse | null>(
     { queryKey: crmKeys.contactByEmail._def },
     (current) =>
-      current?.id === contact.id ? { ...current, linkedinUrl } : current
+      current?.id === contact.id
+        ? { ...current, linkedinUrl, updatedAt }
+        : current
   );
 }
 
@@ -250,16 +255,18 @@ export function publishContactLinkedin(
  */
 export function publishContactRole(
   client: QueryClient,
-  contact: Pick<CrmContactResponse, 'id' | 'role'>
+  contact: Pick<CrmContactResponse, 'id' | 'role' | 'updatedAt'>
 ) {
   const role = contact.role ?? null;
+  const { updatedAt } = contact;
   client.setQueryData<CrmContactResponse>(
     crmKeys.contact(contact.id).queryKey,
-    (current) => current && { ...current, role }
+    (current) => current && { ...current, role, updatedAt }
   );
   client.setQueriesData<CrmContactResponse | null>(
     { queryKey: crmKeys.contactByEmail._def },
-    (current) => (current?.id === contact.id ? { ...current, role } : current)
+    (current) =>
+      current?.id === contact.id ? { ...current, role, updatedAt } : current
   );
 }
 

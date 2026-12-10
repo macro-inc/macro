@@ -223,6 +223,8 @@ impl CompanyMetadataResolver for NoOpMetadataResolver {
 #[derive(Clone)]
 pub(super) struct InMemoryCompaniesRepo {
     pub(super) companies: Vec<CrmCompanyForSoup>,
+    /// When each viewer last opened a company, as their own history records.
+    pub(super) viewed: Vec<(&'static str, Uuid, DateTime<Utc>)>,
 }
 
 impl CrmMemberAccess for InMemoryCompaniesRepo {
@@ -586,7 +588,7 @@ impl CompaniesRepository for InMemoryCompaniesRepo {
     async fn list_companies_for_soup(
         &self,
         team_id: &Uuid,
-        _user_id: &str,
+        user_id: &str,
         company_ids: &[Uuid],
         hidden: CrmCompanyHiddenFilter,
         _search: Option<&str>,
@@ -613,6 +615,14 @@ impl CompaniesRepository for InMemoryCompaniesRepo {
                 }
             })
             .cloned()
+            .map(|mut row| {
+                row.viewed_at = self
+                    .viewed
+                    .iter()
+                    .find(|(viewer, id, _)| *viewer == user_id && *id == row.company.id)
+                    .map(|(_, _, at)| *at);
+                row
+            })
             .collect();
 
         match sort {

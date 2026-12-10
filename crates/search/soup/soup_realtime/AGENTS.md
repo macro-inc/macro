@@ -4,7 +4,7 @@ Keeps cached Soup results (Home, Recent, Signal) live: turns entity Kafka events
 into recipient-targeted Soup patches on `macro.soup`
 (`inbound/src/kafka_consumer.rs`, `core/src/service.rs`) and fans them out to
 instance-local, user-keyed subscriptions (`outbound/src/soup_consumer.rs`). No
-composition root; starts no tasks. Query logic is `soup`; what is filterable per
+composition root; tasks run only on a caller's `TaskTracker`. Query logic is `soup`; what is filterable per
 entity is `soup_filter_projection`. See [README.md](README.md). Layers: [`core`](core/AGENTS.md), [`inbound`](inbound/AGENTS.md), [`outbound`](outbound/AGENTS.md).
 
 ## Checks
@@ -34,6 +34,8 @@ entity is `soup_filter_projection`. See [README.md](README.md). Layers: [`core`]
 - Only `agent_session.opened` and `.deleted` patch sessions here; list-field
   changes come from the harness through `SessionListRealtime` and
   `SoupSessionListSignal`.
+- CRM records patch here for custom properties only; built-in field edits come
+  from the CRM service through `RecordChanges` and `SoupCrmRecordChanges`.
 - Every `macro.time_entries` event refreshes its task's document row: the only
   way a Time logged total reaches other viewers live.
 - Call attendance patches go only to the viewer whose attendance changed; call

@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                SELECT tu.user_id\n                FROM crm_companies c\n                JOIN team_user tu ON tu.team_id = c.team_id\n                WHERE c.id = $1\n                  AND (tu.crm_access OR tu.team_role <> 'member')\n                  AND (NOT c.hidden OR tu.team_role <> 'member')\n                  AND (c.visibility = 'team' OR c.user_id = tu.user_id)\n                ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "user_id",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "09d2624d0127b20d069ce85506dee164f6d9c5fcba111f13f59b5e92ef7afc7c"
+}

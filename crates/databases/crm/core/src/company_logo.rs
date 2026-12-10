@@ -128,6 +128,8 @@ impl<CR: CompaniesRepository, R: CompanyMetadataResolver> CrmServiceImpl<CR, R> 
                 actor.as_ref(),
                 access.include_hidden(),
             )
-            .await
+            .await?;
+        self.record_changed(super::record_changes::ChangedRecord::Company(company_id));
+        Ok(())
     }
 }

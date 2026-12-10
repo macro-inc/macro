@@ -26482,6 +26482,7 @@ name = "soup_realtime_outbound"
 version = "0.1.0"
 dependencies = [
  "agent_session_core",
+ "crm_core",
  "entity_access_core",
  "entity_kind",
  "macro_event_broker_core",
@@ -26492,6 +26493,7 @@ dependencies = [
  "serde_json",
  "soup_realtime_core",
  "tokio",
+ "tokio-util",
  "tracing",
  "uuid",
  "workspace-hack",

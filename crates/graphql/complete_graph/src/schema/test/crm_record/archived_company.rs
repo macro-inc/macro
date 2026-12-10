@@ -60,6 +60,7 @@ const MEMBER_USER: &str = "macro|member@example.com";
 
 mod fakes;
 use fakes::*;
+mod realtime_viewers;
 
 struct EmptySoupRepo;
 
@@ -364,6 +365,24 @@ fn company_only_filters(crm_company_filter: Option<&str>) -> String {
     )
 }
 
+fn real_crm_soup(
+    companies: Vec<CrmCompanyForSoup>,
+    viewed: Vec<(&'static str, Uuid, DateTime<Utc>)>,
+) -> RealCrmSoupService {
+    Arc::new(SoupImpl::new(
+        EmptySoupRepo,
+        EmptyFrecency,
+        EmptyEmailPreview,
+        EmptyChannels,
+        EmptyCalls,
+        CrmServiceImpl::new(
+            InMemoryCompaniesRepo { companies, viewed },
+            NoOpMetadataResolver,
+        ),
+        EmptyGithubPrs,
+    ))
+}
+
 struct RealCrmGraphHarness {
     schema: RealCrmSchema,
     state: RoleTestState,
@@ -376,17 +395,7 @@ struct RealCrmGraphHarness {
 
 impl RealCrmGraphHarness {
     fn new(companies: Vec<CrmCompanyForSoup>) -> Self {
-        let crm_service =
-            CrmServiceImpl::new(InMemoryCompaniesRepo { companies }, NoOpMetadataResolver);
-        let soup_service = Arc::new(SoupImpl::new(
-            EmptySoupRepo,
-            EmptyFrecency,
-            EmptyEmailPreview,
-            EmptyChannels,
-            EmptyCalls,
-            crm_service,
-            EmptyGithubPrs,
-        ));
+        let soup_service = real_crm_soup(companies, Vec::new());
         let email_service = CountingEmailService::default();
         let entity_access = Arc::new(RoleTeamAccessService::new());
         let state = RoleTestState {

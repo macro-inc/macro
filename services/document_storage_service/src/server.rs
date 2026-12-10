@@ -535,6 +535,10 @@ async fn run_server() -> anyhow::Result<()> {
         },
         consumer_cancellation_token.clone().cancelled_owned(),
     ));
+    let entity_access_service =
+        Arc::new(entity_access_core::service::EntityAccessServiceImpl::new(
+            entity_access_outbound::PgAccessRepository::new(db.clone()),
+        ));
     // Email workers own automatic domain enrichment; explicit logo imports
     // use the unfurl proxy and static image client below.
     let crm_service = crm_core::service::CrmServiceImpl::new(
@@ -559,11 +563,16 @@ async fn run_server() -> anyhow::Result<()> {
     ))
     .with_selective_email_gate(Arc::new(crm_outbound::email_policy::FlaggedSelectiveEmail(
         flags.clone(),
-    )));
-    let entity_access_service =
-        Arc::new(entity_access_core::service::EntityAccessServiceImpl::new(
-            entity_access_outbound::PgAccessRepository::new(db.clone()),
-        ));
+    )))
+    .with_record_changes(Arc::new(
+        soup_realtime_outbound::crm_records::SoupCrmRecordChanges::new(
+            Arc::new(SoupRealtimeServiceImpl::new(
+                EntityAccessExpander::new(entity_access_service.as_ref().clone()),
+                KafkaSoupRealtimePublisher::new(macro_event_broker.clone()),
+            )),
+            event_broker_tracker.clone(),
+        ),
+    ));
 
     // Gmail send-as lookups for the composer and the Macro agent's email tools.
     let send_as_auth_client = Arc::new(authentication_service_client::AuthServiceClient::new(

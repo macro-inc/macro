@@ -169,13 +169,21 @@ export function isCompanyContactsQuery(
 
 /** Whether a cached Team list holds the contact. */
 export function companyContactsHold(data: unknown, contactId: string): boolean {
+  return companyContactsRow(data, contactId) !== undefined;
+}
+
+/** The contact's row in a cached Team list, if it holds them. */
+export function companyContactsRow(
+  data: unknown,
+  contactId: string
+): CrmContactResponse | undefined {
   const pages = (data as CompanyContactsData | undefined)?.pages;
-  return (
-    Array.isArray(pages) &&
-    pages.some((page) =>
-      page.contacts.some((contact) => contact.id === contactId)
-    )
-  );
+  if (!Array.isArray(pages)) return undefined;
+  for (const page of pages) {
+    const row = page.contacts.find((contact) => contact.id === contactId);
+    if (row) return row;
+  }
+  return undefined;
 }
 
 /**

@@ -327,6 +327,13 @@ came; only rows of an earlier search, kept while the new one loads, are narrowed
 on the client. The company read itself passes `includeContacts=false`. Confirmed visibility and contact edits patch cached Team
 pages in place and refresh the lists a contact can move between.
 
+Another device's edit arrives as a Soup patch, which updates list rows through the
+normalized cache. Open records, address lookups and Team lists are REST reads the
+cache doesn't hold: `queries/remote-edits.ts` reads one again when the patch
+differs from it (a person's `updatedAt`, a company's name, logo, domains or email
+sync), so the editing device's own echo reads nothing. `createAppCrmContext`
+registers it once per query client.
+
 Successful REST mutations write confirmed flags through the normalized Soup update
 path and patch paginated suggestions, company search pages and embedded detail
 snapshots. Confirmed detail snapshots become stale without an immediate

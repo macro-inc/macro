@@ -35,6 +35,7 @@ import { useTagSets, useTagSetsReady } from '@property/tags/tag-sets-context';
 import { usePrimaryEmailLinkId } from '@queries/email/link';
 import { queryReadyGate } from '@queries/gate';
 import { useListPropertiesQuery } from '@queries/properties/definitions';
+import { registerCrmRecordReader } from '@queries/soup/graphql/crm-record-revalidation';
 import { type SoupItemsQuery, useSoupItemsQuery } from '@queries/soup/items';
 import {
   invalidateUserTeams,
@@ -57,7 +58,7 @@ import {
 } from '@service-storage/graphql-soup';
 import { useNavigate } from '@solidjs/router';
 import { useQueryClient } from '@tanstack/solid-query';
-import { createMemo } from 'solid-js';
+import { createMemo, onCleanup } from 'solid-js';
 import { createTagFacetContext } from '../soup';
 import { createCrmActivityFilters } from './activity-filters-adapter';
 import { createCrmActivityState } from './activity-state-adapter';
@@ -124,6 +125,7 @@ import {
   useRecordReferencesQuery,
 } from './queries/record-items';
 import { withReadyGate } from './queries/record-ready-gate';
+import { readRemoteCrmEdits } from './queries/remote-edits';
 import { usePersonalCrmViews, useTeamCrmViews } from './queries/saved-views';
 import { usePatchTeamCrmSettingsMutation } from './queries/settings-commands';
 import {
@@ -223,6 +225,9 @@ export function createAppCrmContext(): CrmContext {
     feedback: toast,
     hasLiveCache: hasGraphqlCacheHost,
   };
+  onCleanup(
+    registerCrmRecordReader(deps.client, readRemoteCrmEdits(deps.client))
+  );
   const userId = useUserId();
   const layout = useSplitLayout();
   const panel = useSplitPanel();

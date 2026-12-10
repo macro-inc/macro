@@ -25,6 +25,7 @@ use crate::{
         CrmCompanyWithContacts, CrmContact, CrmContactDetail, CrmError, CrmScopePrecheck,
         CrmTeamSettings, CrmTeamSettingsPatch, DepopulateContactOutcome,
     },
+    record_changes::ChangedRecord,
 };
 use chrono::{DateTime, TimeDelta, Utc};
 use entity_access_core::models::{EditAccessLevel, MemberTeamRole, ViewAccessLevel};
@@ -912,6 +913,8 @@ where
     /// Absent or failed evaluation refuses new policy grants.
     selective_email_gate: Option<std::sync::Arc<dyn super::email_policy_api::SelectiveEmailGate>>,
     phone_rollout: Option<std::sync::Arc<dyn super::contact_phones::ContactPhonesGate>>,
+    /// Absent means no one hears of a record's field edits until they read it again.
+    pub(super) record_changes: Option<std::sync::Arc<dyn super::record_changes::RecordChanges>>,
 }
 
 impl<CR, R> Clone for CrmServiceImpl<CR, R>
@@ -927,6 +930,7 @@ where
             thread_exclusion_gate: self.thread_exclusion_gate.clone(),
             selective_email_gate: self.selective_email_gate.clone(),
             phone_rollout: self.phone_rollout.clone(),
+            record_changes: self.record_changes.clone(),
         }
     }
 }
@@ -1082,7 +1086,17 @@ where
             thread_exclusion_gate: None,
             selective_email_gate: None,
             phone_rollout: Default::default(),
+            record_changes: None,
         }
+    }
+
+    /// Tell a record's viewers when its own fields change.
+    pub fn with_record_changes(
+        mut self,
+        changes: std::sync::Arc<dyn super::record_changes::RecordChanges>,
+    ) -> Self {
+        self.record_changes = Some(changes);
+        self
     }
 
     /// Supply static image storage for custom company logo writes.
@@ -1360,7 +1374,9 @@ where
         let company_id = access.company_id()?;
         self.companies_repository
             .set_email_sync(&team_id, &company_id, email_sync)
-            .await
+            .await?;
+        self.record_changed(ChangedRecord::Company(company_id));
+        Ok(())
     }
 
     #[tracing::instrument(skip(self, access), err)]
@@ -1390,7 +1406,9 @@ where
         let company_id = access.company_id()?;
         self.companies_repository
             .set_company_custom_name(&team_id, &company_id, name, access.include_hidden())
-            .await
+            .await?;
+        self.record_changed(ChangedRecord::Company(company_id));
+        Ok(())
     }
 
     async fn set_company_logo(
@@ -1428,7 +1446,9 @@ where
         let contact_id = access.contact_id()?;
         self.companies_repository
             .set_contact_name(&team_id, &contact_id, name, access.include_hidden())
-            .await
+            .await?;
+        self.record_changed(ChangedRecord::Contact(contact_id));
+        Ok(())
     }
 
     async fn phone_numbers_enabled(&self) -> bool {
@@ -1467,6 +1487,7 @@ where
             )
             .await?
             .ok_or(CrmError::ContactNotFoundForTeam)?;
+        self.record_changed(ChangedRecord::Contact(contact_id));
         self.companies_repository
             .get_contact_for_team(&access.team_id(), &contact_id, access.include_hidden())
             .await?
@@ -1502,6 +1523,7 @@ where
                 access.member_user(),
             )
             .await?;
+        self.record_changed(ChangedRecord::Contact(contact_id));
         self.companies_repository
             .get_contact_for_team(&access.team_id(), &contact_id, access.include_hidden())
             .await?
@@ -1544,6 +1566,7 @@ where
         self.companies_repository
             .set_contact_linkedin(&team_id, &contact_id, url.as_deref(), include_hidden)
             .await?;
+        self.record_changed(ChangedRecord::Contact(contact_id));
         self.companies_repository
             .get_contact_for_team(&team_id, &contact_id, include_hidden)
             .await?
@@ -1563,6 +1586,7 @@ where
         self.companies_repository
             .set_contact_role(&team_id, &contact_id, role.as_deref(), include_hidden)
             .await?;
+        self.record_changed(ChangedRecord::Contact(contact_id));
         self.companies_repository
             .get_contact_for_team(&team_id, &contact_id, include_hidden)
             .await?
@@ -1585,6 +1609,7 @@ where
                 access.member_user(),
             )
             .await
+            .inspect(|contact| self.record_changed(ChangedRecord::Contact(contact.id)))
     }
 
     #[tracing::instrument(skip_all, fields(team_id = %access.team_id()), err)]
@@ -1602,6 +1627,7 @@ where
                 access.member_user(),
             )
             .await
+            .inspect(|contact| self.record_changed(ChangedRecord::Contact(contact.id)))
     }
 
     #[tracing::instrument(skip_all, fields(team_id = %access.team_id()), err)]
@@ -1620,6 +1646,7 @@ where
                 access.member_user(),
             )
             .await
+            .inspect(|contact| self.record_changed(ChangedRecord::Contact(contact.id)))
     }
 
     #[tracing::instrument(skip_all, fields(team_id = %access.team_id()), err)]
@@ -1638,6 +1665,7 @@ where
                 access.member_user(),
             )
             .await
+            .inspect(|contact| self.record_changed(ChangedRecord::Contact(contact.id)))
     }
 
     #[tracing::instrument(
@@ -1669,6 +1697,7 @@ where
                 access.member_user(),
             )
             .await
+            .inspect(|company| self.record_changed(ChangedRecord::Company(company.company.id)))
     }
 
     #[tracing::instrument(
@@ -1692,6 +1721,7 @@ where
                 access.member_user(),
             )
             .await
+            .inspect(|company| self.record_changed(ChangedRecord::Company(company.company.id)))
     }
 
     #[tracing::instrument(skip_all, fields(team_id = %access.team_id()), err)]
@@ -1708,6 +1738,7 @@ where
                 access.member_user(),
             )
             .await
+            .inspect(|contact| self.record_changed(ChangedRecord::Contact(contact.id)))
     }
 
     #[tracing::instrument(skip_all, fields(team_id = %access.team_id()), err)]
