@@ -11,7 +11,7 @@ use crate::native::models::StoredCredentials;
 use crate::native::models::{GITHUB_MCP_SERVER_URL, MacroUserIdStr, McpServer, McpServerRecord};
 use crate::native::ports::{McpConnector, McpServerStore, OAuthClient};
 use crate::native::server_access::{
-    ServerAccess, now_epoch_secs, server_access, unexpired_access_token,
+    ServerAccess, needs_reauthorization, now_epoch_secs, server_access, unexpired_access_token,
 };
 use crate::native::server_directory::{self as native_service, AddServerError, ServerDirectory};
 use connectors_core::models::{
@@ -336,10 +336,10 @@ impl<S: McpServerStore> McpConnection<McpServer> for NativeMcp<S> {
             .connect(&self.http, self.store.clone())
             .await
             .map_err(|error| {
-                if matches!(
-                    error.downcast_ref::<AuthError>(),
-                    Some(AuthError::AuthorizationRequired)
-                ) {
+                if error
+                    .downcast_ref::<AuthError>()
+                    .is_some_and(needs_reauthorization)
+                {
                     SourceRefusal::NeedsReauth(self.key.clone()).into()
                 } else {
                     error.into_rootcause()

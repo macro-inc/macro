@@ -109,8 +109,29 @@ pub async fn server_access<S: McpServerStore>(
 
     match manager.get_access_token().await {
         Ok(token) => Ok(ServerAccess::Bearer(token)),
-        Err(AuthError::AuthorizationRequired) => Ok(ServerAccess::AuthorizationRequired),
+        Err(error) if needs_reauthorization(&error) => {
+            tracing::info!(refusal = %error, "the grant can't be refreshed; the owner must sign in again");
+            Ok(ServerAccess::AuthorizationRequired)
+        }
         Err(error) => Err(error),
+    }
+}
+
+/// Whether a failed token lookup leaves only the owner signing in again.
+///
+/// rmcp already says so for a rejected refresh token (`invalid_grant`), but
+/// passes the client's own refusal through as a transient
+/// `TokenRefreshFailed`. For a server dialed with a dynamically registered
+/// client, `invalid_client` means the vendor forgot that registration (Linear
+/// does), and every refresh after it fails the same way. Signing in again
+/// registers a fresh client, so that's the only mend.
+pub(crate) fn needs_reauthorization(error: &AuthError) -> bool {
+    match error {
+        AuthError::AuthorizationRequired | AuthError::TokenRefreshRejected(_) => true,
+        AuthError::TokenRefreshFailed(message) => {
+            message.contains("invalid_client") || message.contains("unauthorized_client")
+        }
+        _ => false,
     }
 }
 
