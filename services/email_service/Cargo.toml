@@ -55,7 +55,7 @@ path = "src/bin/find_unused_sfs_ids/find_unused_sfs_ids.rs"
 
 [[bin]]
 name = "cleanup_unused_sfs"
-path = "src/bin/cleanup_unused_sfs/cleanup_unused_sfs.rs"
+path = "src/bin/cleanup_unused_sfs/main.rs"
 
 [[bin]]
 name = "reverse_sfs_mappings"
