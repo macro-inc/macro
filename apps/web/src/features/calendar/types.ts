@@ -358,18 +358,23 @@ export function mapCalendarOccurrence(
 
 /** Maps calendar event data into FullCalendar's rendering contract. */
 export function mapCalendarEventToFullCalendar(
-  event: CalendarEvent
+  event: CalendarEvent,
+  timeZone?: string
 ): EventInput {
   const allDayRange = event.allDay
     ? undefined
-    : multiDayTimedDisplayRange(new Date(event.start), new Date(event.end));
+    : multiDayTimedDisplayRange(
+        new Date(event.start),
+        new Date(event.end),
+        timeZone
+      );
   const isRenderedAllDay = event.allDay || allDayRange !== undefined;
   // FullCalendar reports interactions from the all-day row as true all-day
   // ranges, so projected timed events stay fixed (`calendarEventTimeLock`):
   // their timestamps must not be replaced with date-only API values.
   const interactionEditable =
     canEditCalendarEventTime(event) &&
-    calendarEventTimeLock(event) === undefined;
+    calendarEventTimeLock(event, timeZone) === undefined;
   // FullCalendar replaces an equal end with its default one-hour duration.
   // Give an instant a minimal rendering footprint without changing the model.
   // Point events cannot be dragged/resized, so this display end is never saved.

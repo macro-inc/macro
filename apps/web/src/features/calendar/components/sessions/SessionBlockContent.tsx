@@ -36,6 +36,7 @@ export function SessionBlockContent(props: {
   renderProps: SessionRenderProps;
   isSelected: boolean;
   timeFormat: CalendarTimeFormat;
+  timeZone?: string;
   isNarrow?: boolean;
   canComplete: boolean;
   onComplete: () => void;
@@ -76,14 +77,27 @@ export function SessionBlockContent(props: {
       const range = formatCompactCalendarTimeRange(
         start,
         end,
-        props.timeFormat
+        props.timeFormat,
+        ' – ',
+        props.timeZone
       );
       return `${range} · ${formatDuration(minutes)}`;
     }
     if (isSingleLine()) {
-      return formatCompactCalendarTime(start, props.timeFormat);
+      return formatCompactCalendarTime(
+        start,
+        props.timeFormat,
+        true,
+        props.timeZone
+      );
     }
-    return formatCompactCalendarTimeRange(start, end, props.timeFormat);
+    return formatCompactCalendarTimeRange(
+      start,
+      end,
+      props.timeFormat,
+      ' – ',
+      props.timeZone
+    );
   };
 
   return (
@@ -185,12 +199,19 @@ export function SessionDragPreview(props: {
   title: string;
   renderProps?: SessionRenderProps;
   timeFormat?: CalendarTimeFormat;
+  timeZone?: string;
 }) {
   const timeText = () => {
     const start = props.renderProps?.event.start;
     const end = props.renderProps?.event.end;
     if (!start || !end || !props.timeFormat) return undefined;
-    return formatCompactCalendarTimeRange(start, end, props.timeFormat);
+    return formatCompactCalendarTimeRange(
+      start,
+      end,
+      props.timeFormat,
+      ' – ',
+      props.timeZone
+    );
   };
   return (
     <div

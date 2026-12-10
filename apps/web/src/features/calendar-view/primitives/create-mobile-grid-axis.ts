@@ -127,7 +127,7 @@ export function createMobileGridAxis(
         subtree: true,
         characterData: true,
         attributes: true,
-        attributeFilter: ['style'],
+        attributeFilter: ['style', 'data-axis-label'],
       });
       const resize = new ResizeObserver(schedule);
       resize.observe(element);

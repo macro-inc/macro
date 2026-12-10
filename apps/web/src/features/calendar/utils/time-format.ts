@@ -23,20 +23,29 @@ export function getDefaultCalendarTimeFormat(): CalendarTimeFormat {
  * interface language. Text sent elsewhere (copied availability) and surfaces
  * not translated yet use `formatClockTime` and keep the browser's.
  */
-export function formatCalendarTime(date: Date, timeFormat: CalendarTimeFormat) {
-  return formatClockTime(date, timeFormat, { locale: formatLocale() });
+export function formatCalendarTime(
+  date: Date,
+  timeFormat: CalendarTimeFormat,
+  timeZone?: string
+) {
+  return formatClockTime(date, timeFormat, {
+    locale: formatLocale(),
+    timeZone,
+  });
 }
 
 /** Formats event-card times compactly while preserving the selected clock. */
 export function formatCompactCalendarTime(
   date: Date,
   timeFormat: CalendarTimeFormat,
-  showDayPeriod = true
+  showDayPeriod = true,
+  timeZone?: string
 ) {
   return formatClockTime(date, timeFormat, {
     compact: true,
     showDayPeriod,
     locale: formatLocale(),
+    timeZone,
   });
 }
 
@@ -45,10 +54,12 @@ export function formatCompactCalendarTimeRange(
   start: Date,
   end: Date,
   timeFormat: CalendarTimeFormat,
-  separator = ' – '
+  separator = ' – ',
+  timeZone?: string
 ) {
   return formatClockRange(start, end, timeFormat, {
     separator,
     locale: formatLocale(),
+    timeZone,
   });
 }

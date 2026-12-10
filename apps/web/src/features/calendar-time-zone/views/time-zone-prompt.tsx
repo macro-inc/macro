@@ -2,15 +2,13 @@ import { t } from '@app/lib/i18n';
 import { useKeyedPersistentToasts } from '@core/component/Toast/useKeyedPersistentToasts';
 import GlobeIcon from '@icon/system/regular/globe.svg';
 import { createEffect, createMemo, on } from 'solid-js';
-import {
-  createDeviceTimeZone,
-  useCalendarTimeZone,
-} from '../calendar-time-zone';
+import { useCalendarTimeZone } from '../calendar-time-zone';
 import {
   timeZonePlace,
   timeZonePromptKey,
   timeZonePromptState,
 } from '../core/time-zone';
+import { createDeviceTimeZone } from '../device-time-zone';
 
 /**
  * Keeps the person's time zone current from their device, as Google

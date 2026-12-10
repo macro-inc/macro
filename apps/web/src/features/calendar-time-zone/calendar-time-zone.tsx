@@ -6,25 +6,8 @@ import {
   useSetCalendarTimeZoneMutation,
 } from '@queries/calendar/time-zone';
 import type { SetTimeZoneSettingsBody } from '@service-calendar/generated/schemas/setTimeZoneSettingsBody';
-import { createSignal, onCleanup } from 'solid-js';
 import { useCalendarTimeZoneSettingFlagState } from '../calendar/hooks/use-calendar-ui-flag';
 import { deviceTimeZone } from './core/time-zone';
-
-/**
- * The device's zone, read again whenever the app comes back to the
- * foreground: a laptop that flew somewhere reports its new zone then.
- */
-export function createDeviceTimeZone() {
-  const [zone, setZone] = createSignal(deviceTimeZone());
-  const refresh = () => setZone(deviceTimeZone());
-  window.addEventListener('focus', refresh);
-  document.addEventListener('visibilitychange', refresh);
-  onCleanup(() => {
-    window.removeEventListener('focus', refresh);
-    document.removeEventListener('visibilitychange', refresh);
-  });
-  return zone;
-}
 
 /** The person's time zone settings, shared by Settings, the prompt and defaults. */
 export function useCalendarTimeZone() {

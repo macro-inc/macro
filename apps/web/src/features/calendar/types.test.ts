@@ -11,7 +11,12 @@ import {
   NO_VIEWER_CAPABILITIES,
 } from './types';
 import {
+  zonedOffsetMinutesForArray,
+  zonedTimestampToArray,
+} from './utils/calendar-date';
+import {
   type CalendarEventTimeLock,
+  calendarEventTimeFromFullCalendar,
   calendarEventTimeLock,
   calendarEventTimeLockMessage,
   canEditCalendarEventTime,
@@ -887,5 +892,160 @@ describe('canRsvpToCalendarEvent', () => {
         teamProjection: { ownerId: 'macro|sam@example.com', kind: 'details' },
       })
     ).toBe(false);
+  });
+});
+
+describe('calendarEventTimeFromFullCalendar', () => {
+  const systemTimeZone = process.env.TZ;
+
+  it('preserves an event’s own time zone when dragged in another device zone', () => {
+    process.env.TZ = 'America/New_York';
+    try {
+      const source = item([copy('primary')]);
+      source.event.time = {
+        kind: 'timed',
+        startsAt: '2026-12-11T15:00:00Z',
+        endsAt: '2026-12-11T16:00:00Z',
+        timeZone: 'Asia/Tokyo',
+      };
+      const occurrence = mapCalendarOccurrence(source, { sourceById });
+
+      expect(
+        calendarEventTimeFromFullCalendar(
+          {
+            allDay: false,
+            start: new Date('2026-12-12T15:00:00Z'),
+            end: new Date('2026-12-12T16:00:00Z'),
+          },
+          occurrence
+        )
+      ).toEqual({
+        kind: 'timed',
+        startsAt: '2026-12-12T15:00:00.000Z',
+        endsAt: '2026-12-12T16:00:00.000Z',
+        timeZone: 'Asia/Tokyo',
+      });
+    } finally {
+      process.env.TZ = systemTimeZone;
+    }
+  });
+
+  it('does not stamp the device time zone onto a zoneless event', () => {
+    process.env.TZ = 'America/New_York';
+    try {
+      const source = item([copy('primary')]);
+      source.occurrence.time = {
+        kind: 'timed',
+        startsAt: '2026-12-11T15:00:00Z',
+        endsAt: '2026-12-11T16:00:00Z',
+        timeZone: null,
+      };
+      source.event.time = {
+        kind: 'timed',
+        startsAt: '2026-12-11T15:00:00Z',
+        endsAt: '2026-12-11T16:00:00Z',
+        timeZone: null,
+      };
+      const occurrence = mapCalendarOccurrence(source, { sourceById });
+      expect(occurrence.timeZone).toBeUndefined();
+
+      const updated = calendarEventTimeFromFullCalendar(
+        {
+          allDay: false,
+          start: new Date('2026-12-12T15:00:00Z'),
+          end: new Date('2026-12-12T16:00:00Z'),
+        },
+        occurrence
+      );
+      expect(updated).toEqual({
+        kind: 'timed',
+        startsAt: '2026-12-12T15:00:00.000Z',
+        endsAt: '2026-12-12T16:00:00.000Z',
+      });
+      expect(updated && 'timeZone' in updated).toBe(false);
+    } finally {
+      process.env.TZ = systemTimeZone;
+    }
+  });
+
+  it('converts all-day ranges without shifting across device offsets and rejects empty spans', () => {
+    process.env.TZ = 'America/New_York';
+    try {
+      expect(
+        calendarEventTimeFromFullCalendar(
+          {
+            allDay: true,
+            start: new Date('2026-12-12T00:00:00Z'),
+            end: new Date('2026-12-13T00:00:00Z'),
+            startStr: '2026-12-12',
+            endStr: '2026-12-13',
+          },
+          { timeZone: undefined }
+        )
+      ).toEqual({
+        kind: 'allDay',
+        startDate: '2026-12-12',
+        endDate: '2026-12-13',
+      });
+
+      const instant = new Date('2026-12-12T15:00:00Z');
+      expect(
+        calendarEventTimeFromFullCalendar(
+          { allDay: false, start: instant, end: instant },
+          { timeZone: 'UTC' }
+        )
+      ).toBeUndefined();
+    } finally {
+      process.env.TZ = systemTimeZone;
+    }
+  });
+});
+
+describe('grid time zone projection', () => {
+  it('projects multi-day midnight crossings and DST offsets in the active zone', () => {
+    const source = item([copy('primary')]);
+    source.occurrence.time = {
+      kind: 'timed',
+      startsAt: '2026-12-12T01:00:00Z',
+      endsAt: '2026-12-12T06:00:00Z',
+      timeZone: null,
+    };
+    source.event.time = source.occurrence.time;
+    const occurrence = mapCalendarOccurrence(source, { sourceById });
+
+    const inUtc = mapCalendarEventToFullCalendar(occurrence, 'UTC');
+    expect(inUtc.allDay).toBe(false);
+    expect(inUtc.startEditable).toBe(true);
+    expect(calendarEventTimeLock(occurrence, 'UTC')).toBeUndefined();
+
+    const inNewYork = mapCalendarEventToFullCalendar(
+      occurrence,
+      'America/New_York'
+    );
+    expect(inNewYork.allDay).toBe(true);
+    expect(inNewYork.start).toBe('2026-12-11');
+    expect(inNewYork.end).toBe('2026-12-13');
+    expect(inNewYork.startEditable).toBe(false);
+    expect(calendarEventTimeLock(occurrence, 'America/New_York')).toBe(
+      'open-event'
+    );
+
+    // Before and after the March 8, 2026 spring-forward transition in New York:
+    expect(
+      zonedOffsetMinutesForArray([2026, 2, 8, 1, 30, 0, 0], 'America/New_York')
+    ).toBe(-300);
+    expect(
+      zonedOffsetMinutesForArray([2026, 2, 8, 3, 30, 0, 0], 'America/New_York')
+    ).toBe(-240);
+    // Half-hour zone (India, UTC+5:30):
+    expect(
+      zonedOffsetMinutesForArray([2026, 11, 11, 22, 30, 0, 0], 'Asia/Kolkata')
+    ).toBe(330);
+    expect(
+      zonedTimestampToArray(
+        Date.parse('2026-12-11T18:30:00.250Z'),
+        'Asia/Kolkata'
+      )
+    ).toEqual([2026, 11, 12, 0, 0, 0, 250]);
   });
 });

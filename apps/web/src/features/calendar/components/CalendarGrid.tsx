@@ -1,3 +1,4 @@
+import { createDeviceTimeZone } from '@app/features/calendar-time-zone/device-time-zone';
 import {
   FullCalendar,
   type FullCalendarContextValue,
@@ -84,6 +85,7 @@ import {
   multiDaySelectionRenderingPlugin,
 } from '../utils/fullcalendar-multi-day-selection';
 import { taskDayDragRenderingPlugin } from '../utils/fullcalendar-task-day-drag';
+import { intlTimeZonePlugin } from '../utils/fullcalendar-time-zone';
 import {
   CALENDAR_TIME_FORMAT_OPTIONS,
   formatCalendarTime,
@@ -141,6 +143,7 @@ function countMessage(key: PluralKey): (count: number) => string {
 function CurrentTimeAxisIndicator(props: {
   date: Date;
   timeFormat: CalendarTimeFormat;
+  timeZone: string;
 }) {
   return (
     <span class="calendar-now-axis-indicator">
@@ -149,10 +152,11 @@ function CurrentTimeAxisIndicator(props: {
         data-axis-label={formatCompactCalendarTime(
           props.date,
           props.timeFormat,
-          false
+          false,
+          props.timeZone
         )}
       >
-        {formatCalendarTime(props.date, props.timeFormat)}
+        {formatCalendarTime(props.date, props.timeFormat, props.timeZone)}
       </span>
     </span>
   );
@@ -167,6 +171,7 @@ interface CalendarChipContentProps {
   taskSessions?: CalendarGridTaskSessions;
   selectedEventId?: string;
   timeFormat: CalendarTimeFormat;
+  timeZone: string;
   isNarrow: boolean;
   showTimedDueCheck: boolean;
 }
@@ -231,7 +236,9 @@ function CalendarChipContent(props: CalendarChipContentProps) {
                       due().task.timed && due().task.due
                         ? formatCompactCalendarTime(
                             due().task.due!,
-                            props.timeFormat
+                            props.timeFormat,
+                            true,
+                            props.timeZone
                           )
                         : undefined
                     }
@@ -245,7 +252,9 @@ function CalendarChipContent(props: CalendarChipContentProps) {
                       task={due().task}
                       timeText={formatCompactCalendarTime(
                         dueAt(),
-                        props.timeFormat
+                        props.timeFormat,
+                        true,
+                        props.timeZone
                       )}
                       overdue={due().dues.isOverdue(due().id)}
                       showCheck={props.showTimedDueCheck}
@@ -270,6 +279,7 @@ function CalendarChipContent(props: CalendarChipContentProps) {
                 current().sessions.selectedBlockId === current().block.blockId
               }
               timeFormat={props.timeFormat}
+              timeZone={props.timeZone}
               isNarrow={props.isNarrow}
               canComplete={current().sessions.canComplete(
                 current().block.blockId
@@ -296,7 +306,9 @@ function CalendarChipContent(props: CalendarChipContentProps) {
             props.renderProps.event.start
               ? formatCompactCalendarTime(
                   props.renderProps.event.start,
-                  props.timeFormat
+                  props.timeFormat,
+                  true,
+                  props.timeZone
                 )
               : undefined
           }
@@ -321,6 +333,7 @@ function CalendarChipContent(props: CalendarChipContentProps) {
           title={props.renderProps.event.title}
           renderProps={props.renderProps}
           timeFormat={props.timeFormat}
+          timeZone={props.timeZone}
         />
       </Match>
       <Match when={props.renderProps.event.id === DAY_DRAFT_ID}>
@@ -348,6 +361,7 @@ function CalendarChipContent(props: CalendarChipContentProps) {
                 )
               }
               timeFormat={props.timeFormat}
+              timeZone={props.timeZone}
               isNarrow={props.isNarrow}
             />
           );
@@ -521,6 +535,8 @@ export function CalendarGrid(props: CalendarGridProps) {
   // FullCalendar consumes these only at construction; later dates use gotoDate.
   const initialView = untrack(() => props.settings.initialView);
   const initialDate = untrack(() => props.initialDate);
+  const deviceZone = createDeviceTimeZone();
+  const timeZone = createMemo(() => deviceZone() ?? 'UTC');
   const customViewRange = createMemo(
     (): NonNullable<CalendarOptions['views']> => {
       const dayCount = props.settings.dayCount;
@@ -529,38 +545,41 @@ export function CalendarGrid(props: CalendarGridProps) {
       return { timeGridWeek: { duration }, timeGridDay: { duration } };
     }
   );
-  const mappedEvents = createMemo<EventInput[]>(() =>
-    mergeWorkingLocationEvents(props.events).map(({ event, occurrenceIds }) => {
-      const mapped = mapCalendarEventToFullCalendar(event);
-      const emphasized = occurrenceIds.some((id) =>
-        props.emphasizedEventIds?.has(id)
-      );
-      const preview =
-        props.composerPreviewId !== undefined &&
-        occurrenceIds.includes(props.composerPreviewId);
-      const classNames = [
-        ...(preview ? ['calendar-composer-preview'] : []),
-        ...(emphasized ? ['calendar-event-emphasized'] : []),
-        ...(event.eventType === 'out_of_office'
-          ? ['calendar-event-out-of-office']
-          : []),
-      ];
-      const movable =
-        !preview &&
-        props.onEventTimeChange !== undefined &&
-        !props.immovableEventIds?.has(event.eventId);
-      return {
-        ...mapped,
-        classNames: classNames.length > 0 ? classNames : undefined,
-        startEditable: movable ? mapped.startEditable : false,
-        durationEditable: movable ? mapped.durationEditable : false,
-        extendedProps:
-          occurrenceIds.length > 1
-            ? { ...mapped.extendedProps, mergedOccurrenceIds: occurrenceIds }
-            : mapped.extendedProps,
-      };
-    })
-  );
+  const mappedEvents = createMemo<EventInput[]>(() => {
+    const activeTimeZone = timeZone();
+    return mergeWorkingLocationEvents(props.events).map(
+      ({ event, occurrenceIds }) => {
+        const mapped = mapCalendarEventToFullCalendar(event, activeTimeZone);
+        const emphasized = occurrenceIds.some((id) =>
+          props.emphasizedEventIds?.has(id)
+        );
+        const preview =
+          props.composerPreviewId !== undefined &&
+          occurrenceIds.includes(props.composerPreviewId);
+        const classNames = [
+          ...(preview ? ['calendar-composer-preview'] : []),
+          ...(emphasized ? ['calendar-event-emphasized'] : []),
+          ...(event.eventType === 'out_of_office'
+            ? ['calendar-event-out-of-office']
+            : []),
+        ];
+        const movable =
+          !preview &&
+          props.onEventTimeChange !== undefined &&
+          !props.immovableEventIds?.has(event.eventId);
+        return {
+          ...mapped,
+          classNames: classNames.length > 0 ? classNames : undefined,
+          startEditable: movable ? mapped.startEditable : false,
+          durationEditable: movable ? mapped.durationEditable : false,
+          extendedProps:
+            occurrenceIds.length > 1
+              ? { ...mapped.extendedProps, mergedOccurrenceIds: occurrenceIds }
+              : mapped.extendedProps,
+        };
+      }
+    );
+  });
   const [eventInteractionActive, setEventInteractionActive] =
     createSignal(false);
   const renderedEvents = createMemo<EventInput[]>(
@@ -730,7 +749,7 @@ export function CalendarGrid(props: CalendarGridProps) {
     const id = chipEventIds.get(chip);
     if (id === undefined) return undefined;
     const event = eventByRenderId(id);
-    return event ? calendarEventTimeLock(event) : undefined;
+    return event ? calendarEventTimeLock(event, timeZone()) : undefined;
   };
   const handleEventClick = ({ el, event, jsEvent }: EventClickArg) => {
     jsEvent.preventDefault();
@@ -780,9 +799,11 @@ export function CalendarGrid(props: CalendarGridProps) {
         multiDaySelectionRenderingPlugin,
         taskDayDragRenderingPlugin,
         dayDraftSelectionPlugin,
+        intlTimeZonePlugin,
       ]}
       initialView={initialView}
       locale={formatLocale()}
+      timeZone={timeZone()}
       initialDate={initialDate}
       dayCount={props.settings.dayCount}
       dateIncrement={dateIncrement()}
@@ -933,7 +954,7 @@ export function CalendarGrid(props: CalendarGridProps) {
       datesSet={(info) => props.onDatesSet?.(info)}
       dayHeaderFormat={dayHeaderFormat()}
       dayCellClassNames={({ date, view }) =>
-        isSameLocalDate(date, view.calendar.getDate())
+        isSameLocalDate(date, view.calendar.getDate(), timeZone())
           ? ['calendar-day-selected']
           : []
       }
@@ -953,7 +974,8 @@ export function CalendarGrid(props: CalendarGridProps) {
                   classList={{
                     'calendar-day-header-date-selected': isSameLocalDate(
                       date,
-                      view.calendar.getDate()
+                      view.calendar.getDate(),
+                      timeZone()
                     ),
                   }}
                 >
@@ -969,8 +991,15 @@ export function CalendarGrid(props: CalendarGridProps) {
       </FullCalendar.DayHeaderContent>
 
       <FullCalendar.SlotLabelContent>
-        {({ date }) =>
-          formatCompactCalendarTime(date, props.settings.timeFormat)
+        {(slot) =>
+          formatCompactCalendarTime(
+            new Date(
+              Date.UTC(2000, 0, 1 + slot.time.days) + slot.time.milliseconds
+            ),
+            props.settings.timeFormat,
+            true,
+            'UTC'
+          )
         }
       </FullCalendar.SlotLabelContent>
 
@@ -985,6 +1014,7 @@ export function CalendarGrid(props: CalendarGridProps) {
             taskSessions={props.taskSessions}
             selectedEventId={props.selection.eventId}
             timeFormat={props.settings.timeFormat}
+            timeZone={timeZone()}
             isNarrow={props.settings.useNarrowEventContent}
             showTimedDueCheck={props.settings.showTimedDueCheck ?? true}
           />
@@ -1013,13 +1043,16 @@ export function CalendarGrid(props: CalendarGridProps) {
       </FullCalendar.MoreLinkContent>
 
       <FullCalendar.NowIndicatorContent>
-        {({ isAxis }) => {
-          if (isAxis) return null;
-
+        {(renderProps) => {
+          if (renderProps.isAxis) return null;
+          // Subscribe to FullCalendar's now-indicator render pass (`date` on
+          // the line segment is the column's midnight, not the clock instant).
+          void renderProps.date;
           return (
             <CurrentTimeAxisIndicator
               date={new Date()}
               timeFormat={props.settings.timeFormat}
+              timeZone={timeZone()}
             />
           );
         }}

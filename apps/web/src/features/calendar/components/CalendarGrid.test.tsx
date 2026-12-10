@@ -13,6 +13,7 @@ import {
 } from '../core/calendar-session';
 import type { CalendarTask } from '../core/calendar-task';
 import type { CalendarEvent, CalendarGridPeriodView } from '../types';
+import { calendarEventTimeFromFullCalendar } from '../utils/event-interaction';
 import { CalendarGrid, type CalendarGridHandle } from './CalendarGrid';
 
 const WEEK_EVENT_COUNT = 10;
@@ -121,9 +122,15 @@ beforeEach(() => {
   vi.stubGlobal('cancelAnimationFrame', vi.fn());
 });
 
+const systemTimeZone = process.env.TZ;
+const originalElementFromPoint = document.elementFromPoint;
+
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
+  document.elementFromPoint = originalElementFromPoint;
+  process.env.TZ = systemTimeZone;
 });
 
 describe('CalendarGrid chips', () => {
@@ -519,4 +526,271 @@ describe('CalendarGrid chips', () => {
     expect(chip).not.toBeNull();
     expect(chip!.textContent).toContain('0:00');
   });
+
+  it('moves rows, labels, now indicator, and drop times together when the device time zone changes mid-session', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-11T22:24:00Z'));
+    process.env.TZ = 'America/New_York';
+
+    const zoneless: CalendarEvent = {
+      ...weekEvent(1),
+      id: 'event-zoneless',
+      eventId: 'event-zoneless',
+      title: 'Zoneless check-in',
+      start: '2026-12-11T22:30:00Z',
+      end: '2026-12-11T23:00:00Z',
+      allDay: false,
+      timeZone: undefined,
+    };
+    const tokyo: CalendarEvent = {
+      ...weekEvent(2),
+      id: 'event-tokyo',
+      eventId: 'event-tokyo',
+      title: 'Tokyo review',
+      start: '2026-12-11T15:00:00Z',
+      end: '2026-12-11T16:00:00Z',
+      allDay: false,
+      timeZone: 'Asia/Tokyo',
+    };
+
+    const saved: Array<{
+      id: string;
+      time: ReturnType<typeof calendarEventTimeFromFullCalendar>;
+    }> = [];
+    let handle: CalendarGridHandle | undefined;
+    const { container } = render(() => (
+      <CalendarGrid
+        initialDate={new Date('2026-12-11T17:00:00Z')}
+        events={[zoneless, tokyo]}
+        eventsById={
+          new Map([
+            [zoneless.id, zoneless],
+            [tokyo.id, tokyo],
+          ])
+        }
+        settings={{
+          initialView: 'timeGridWeek',
+          showWeekends: true,
+          weekStartsOn: 1,
+          timeFormat: '12-hour',
+          useNarrowDayHeaders: false,
+          useNarrowEventContent: false,
+        }}
+        selection={{ color: 'blue' }}
+        onEventTimeChange={(change, original) => {
+          if (!original) return;
+          saved.push({
+            id: original.id,
+            time: calendarEventTimeFromFullCalendar(change.event, original),
+          });
+          change.revert();
+        }}
+        children={(value) => {
+          handle = value;
+          return null;
+        }}
+      />
+    ));
+
+    const chipTime = (title: string) => timeGridChipTime(container, title);
+    const nowTime = () =>
+      container.querySelector<HTMLElement>('.calendar-now-time');
+
+    layoutTimeGrid(container, handle!);
+
+    // Initial render in America/New_York (UTC-5):
+    expect(handle!.api()?.getOption('timeZone')).toBe('America/New_York');
+    expect(chipTime('Zoneless check-in')).toBe('5:30 – 6pm');
+    expect(chipTime('Tokyo review')).toBe('10 – 11am');
+    expect(normalizeSpaces(nowTime()?.textContent)).toBe('5:24pm');
+    expect(nowTime()?.dataset.axisLabel).toBe('5:24');
+
+    // Device time zone changes mid-session to UTC without a reload:
+    process.env.TZ = 'UTC';
+    window.dispatchEvent(new Event('timezonechange'));
+
+    expect(handle!.api()?.getOption('timeZone')).toBe('UTC');
+    expect(handle!.api()?.getEventById('event-zoneless')?.startStr).toBe(
+      '2026-12-11T22:30:00Z'
+    );
+    expect(chipTime('Zoneless check-in')).toBe('10:30 – 11pm');
+    expect(chipTime('Tokyo review')).toBe('3 – 4pm');
+    expect(normalizeSpaces(nowTime()?.textContent)).toBe('10:24pm');
+    expect(nowTime()?.dataset.axisLabel).toBe('10:24');
+
+    // Dragging the zoneless event across the 10:30pm UTC row saves 22:30Z without stamping UTC.
+    await dragTimeGridEvent(
+      container,
+      handle!,
+      'event-zoneless',
+      '22:30:00',
+      '2026-12-12',
+      '22:30:00'
+    );
+    expect(saved).toEqual([
+      {
+        id: 'event-zoneless',
+        time: {
+          kind: 'timed',
+          startsAt: '2026-12-12T22:30:00.000Z',
+          endsAt: '2026-12-12T23:00:00.000Z',
+        },
+      },
+    ]);
+    expect(saved[0]?.time && 'timeZone' in saved[0].time).toBe(false);
+
+    // Device time zone changes back to America/New_York mid-session without a reload:
+    process.env.TZ = 'America/New_York';
+    window.dispatchEvent(new Event('timezonechange'));
+
+    expect(handle!.api()?.getOption('timeZone')).toBe('America/New_York');
+    expect(handle!.api()?.getEventById('event-tokyo')?.startStr).toBe(
+      '2026-12-11T10:00:00-05:00'
+    );
+    expect(chipTime('Tokyo review')).toBe('10 – 11am');
+    expect(normalizeSpaces(nowTime()?.textContent)).toBe('5:24pm');
+    expect(nowTime()?.dataset.axisLabel).toBe('5:24');
+
+    // Dragging the Tokyo event to Saturday's 11:30am New York row saves 16:30Z and keeps Asia/Tokyo.
+    await dragTimeGridEvent(
+      container,
+      handle!,
+      'event-tokyo',
+      '10:00:00',
+      '2026-12-12',
+      '11:30:00'
+    );
+    expect(saved[1]).toEqual({
+      id: 'event-tokyo',
+      time: {
+        kind: 'timed',
+        startsAt: '2026-12-12T16:30:00.000Z',
+        endsAt: '2026-12-12T17:30:00.000Z',
+        timeZone: 'Asia/Tokyo',
+      },
+    });
+  });
 });
+
+function normalizeSpaces(text: string | null | undefined) {
+  return (text ?? '').replace(/\s/gu, ' ');
+}
+
+function timeGridChipTime(container: HTMLElement, title: string) {
+  const chip = [
+    ...container.querySelectorAll<HTMLElement>('.calendar-event-content'),
+  ].find((el) => el.textContent?.includes(title));
+  return normalizeSpaces(
+    chip?.querySelector<HTMLElement>('.calendar-event-time')?.textContent
+  );
+}
+
+function domBox(left: number, top: number, width: number, height: number) {
+  return {
+    x: left,
+    y: top,
+    left,
+    top,
+    width,
+    height,
+    right: left + width,
+    bottom: top + height,
+    toJSON: () => ({}),
+  } as DOMRect;
+}
+
+const TIMEGRID_CLIP_SELECTORS = [
+  '.calendar-view',
+  '.calendar-view-host',
+  '.fc',
+  '.fc-view-harness',
+  '.fc-scroller-harness',
+  '.fc-scroller',
+  '.fc-timegrid-body',
+  '.fc-timegrid-cols',
+  '.fc-timegrid-slots',
+];
+
+function layoutTimeGrid(container: HTMLElement, handle: CalendarGridHandle) {
+  const cols = [
+    ...container.querySelectorAll<HTMLElement>('.fc-timegrid-col[data-date]'),
+  ];
+  const rows = [
+    ...container.querySelectorAll<HTMLElement>('.fc-timegrid-slots tbody tr'),
+  ];
+  const gridHeight = rows.length * 24;
+  const gridWidth = cols.length * 100;
+  for (const selector of TIMEGRID_CLIP_SELECTORS) {
+    for (const el of container.querySelectorAll<HTMLElement>(selector)) {
+      el.getBoundingClientRect = () => domBox(0, 0, gridWidth, gridHeight);
+      Object.defineProperties(el, {
+        offsetWidth: { configurable: true, value: gridWidth },
+        clientWidth: { configurable: true, value: gridWidth },
+        offsetHeight: { configurable: true, value: gridHeight },
+        clientHeight: { configurable: true, value: gridHeight },
+      });
+    }
+  }
+  document.elementFromPoint = () =>
+    container.querySelector('.fc-timegrid-body');
+  cols.forEach((col, index) => {
+    col.getBoundingClientRect = () => domBox(index * 100, 0, 100, gridHeight);
+  });
+  rows.forEach((row, index) => {
+    row.getBoundingClientRect = () => domBox(0, index * 24, gridWidth, 24);
+  });
+  handle.api()?.updateSize();
+  return { cols, rows };
+}
+
+function pageMouseEvent(type: string, x: number, y: number) {
+  const ev = new MouseEvent(type, {
+    bubbles: true,
+    cancelable: true,
+    button: 0,
+    buttons: type === 'mouseup' ? 0 : 1,
+    clientX: x,
+    clientY: y,
+  });
+  Object.defineProperties(ev, {
+    pageX: { value: x },
+    pageY: { value: y },
+  });
+  return ev;
+}
+
+async function dragTimeGridEvent(
+  container: HTMLElement,
+  handle: CalendarGridHandle,
+  eventId: string,
+  fromTime: string,
+  toDate: string,
+  toTime: string
+) {
+  const { cols, rows } = layoutTimeGrid(container, handle);
+  const eventEl = handle.eventElements.get(eventId)!;
+  const sourceCol = eventEl.closest<HTMLElement>(
+    '.fc-timegrid-col[data-date]'
+  )!;
+  const fromColIndex = cols.indexOf(sourceCol);
+  const toColIndex = cols.findIndex((col) => col.dataset.date === toDate);
+  const fromRowIndex = rows.findIndex(
+    (row) => row.querySelector(`[data-time="${fromTime}"]`) !== null
+  );
+  const toRowIndex = rows.findIndex(
+    (row) => row.querySelector(`[data-time="${toTime}"]`) !== null
+  );
+
+  eventEl.getBoundingClientRect = () =>
+    domBox(fromColIndex * 100, fromRowIndex * 24, 100, 24);
+  handle.api()?.updateSize();
+
+  const startX = fromColIndex * 100 + 50;
+  const startY = fromRowIndex * 24 + 12;
+  const endX = toColIndex * 100 + 50;
+  const endY = toRowIndex * 24 + 12;
+  eventEl.dispatchEvent(pageMouseEvent('mousedown', startX, startY));
+  document.dispatchEvent(pageMouseEvent('mousemove', endX, endY));
+  document.dispatchEvent(pageMouseEvent('mouseup', endX, endY));
+  await vi.advanceTimersByTimeAsync(0);
+}

@@ -9,11 +9,15 @@ export interface ClockTimeOptions {
   showDayPeriod?: boolean;
   /** The locale the clock is written for; the browser's when unset. */
   locale?: string;
+  /** The IANA time zone the clock is read in; the device's current zone when unset. */
+  timeZone?: string;
 }
 
 export interface ClockRangeOptions {
   separator?: string;
   locale?: string;
+  /** The IANA time zone the clock range is read in; the device's current zone when unset. */
+  timeZone?: string;
 }
 
 export const CLOCK_FORMAT_OPTIONS = {
@@ -24,6 +28,9 @@ export const CLOCK_FORMAT_OPTIONS = {
 const HOUR_ONLY_12_HOUR_OPTIONS: Intl.DateTimeFormatOptions = {
   hour: 'numeric',
   hour12: true,
+};
+const MINUTE_IN_ZONE_OPTIONS: Intl.DateTimeFormatOptions = {
+  minute: 'numeric',
 };
 const NATIVE_CLOCK_OPTIONS = {
   true: { hour: 'numeric', minute: '2-digit', hour12: true },
@@ -41,6 +48,41 @@ const LOCALE_CLOCK_OPTIONS: Intl.DateTimeFormatOptions = {
  */
 const PLAIN_DAY_PERIOD = /^[ap]m$/i;
 
+const WINTER_PROBE_MS = Date.UTC(2026, 0, 1);
+const SUMMER_PROBE_MS = Date.UTC(2026, 6, 1);
+
+let cachedDefaultZone: string | undefined;
+let cachedOffsetSignature = Number.NaN;
+let listeningForZoneChange = false;
+
+function ensureZoneChangeListeners() {
+  if (listeningForZoneChange || typeof window === 'undefined') return;
+  listeningForZoneChange = true;
+  const invalidate = () => {
+    cachedDefaultZone = undefined;
+  };
+  window.addEventListener('timezonechange', invalidate);
+  window.addEventListener('focus', invalidate);
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', invalidate);
+  }
+}
+
+function defaultClockTimeZone(): string {
+  ensureZoneChangeListeners();
+  const offsetSignature =
+    (new Date(WINTER_PROBE_MS).getTimezoneOffset() << 16) ^
+    (new Date(SUMMER_PROBE_MS).getTimezoneOffset() & 0xffff);
+  if (
+    cachedDefaultZone === undefined ||
+    offsetSignature !== cachedOffsetSignature
+  ) {
+    cachedOffsetSignature = offsetSignature;
+    cachedDefaultZone = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+  }
+  return cachedDefaultZone;
+}
+
 const FORMATTERS = new Map<
   Intl.DateTimeFormatOptions,
   Map<string, Intl.DateTimeFormat>
@@ -48,18 +90,23 @@ const FORMATTERS = new Map<
 
 function clockFormatter(
   options: Intl.DateTimeFormatOptions,
-  locale: string | undefined
+  locale: string | undefined,
+  timeZone: string | undefined
 ): Intl.DateTimeFormat {
-  let byLocale = FORMATTERS.get(options);
-  if (!byLocale) {
-    byLocale = new Map();
-    FORMATTERS.set(options, byLocale);
+  const effectiveZone = timeZone ?? defaultClockTimeZone();
+  let byKey = FORMATTERS.get(options);
+  if (!byKey) {
+    byKey = new Map();
+    FORMATTERS.set(options, byKey);
   }
-  const key = locale ?? '';
-  let formatter = byLocale.get(key);
+  const key = `${locale ?? ''}\0${effectiveZone}`;
+  let formatter = byKey.get(key);
   if (!formatter) {
-    formatter = new Intl.DateTimeFormat(locale, options);
-    byLocale.set(key, formatter);
+    formatter = new Intl.DateTimeFormat(
+      locale,
+      effectiveZone ? { ...options, timeZone: effectiveZone } : options
+    );
+    byKey.set(key, formatter);
   }
   return formatter;
 }
@@ -70,18 +117,28 @@ export function formatClockTime(
   format?: ClockDisplayFormat,
   options: ClockTimeOptions = {}
 ): string {
-  const { compact = false, showDayPeriod = true, locale } = options;
+  const { compact = false, showDayPeriod = true, locale, timeZone } = options;
   if (format === undefined)
-    return clockFormatter(LOCALE_CLOCK_OPTIONS, locale).format(date);
+    return clockFormatter(LOCALE_CLOCK_OPTIONS, locale, timeZone).format(date);
   if (typeof format === 'boolean')
     return clockFormatter(
       NATIVE_CLOCK_OPTIONS[format ? 'true' : 'false'],
-      locale
+      locale,
+      timeZone
     ).format(date);
   if (format === '24-hour')
-    return clockFormatter(CLOCK_FORMAT_OPTIONS['24-hour'], locale).format(date);
+    return clockFormatter(
+      CLOCK_FORMAT_OPTIONS['24-hour'],
+      locale,
+      timeZone
+    ).format(date);
 
-  const { parts, plain, hideMinutes } = twelveHourParts(date, compact, locale);
+  const { parts, plain, hideMinutes } = twelveHourParts(
+    date,
+    compact,
+    locale,
+    timeZone
+  );
   // Next to a day period that is hidden or closed up, the space toward it goes.
   const closeUp = !showDayPeriod || plain;
   return parts
@@ -103,6 +160,19 @@ export function formatClockTime(
     .join('');
 }
 
+function isOnTheHour(date: Date, timeZone: string | undefined): boolean {
+  if (timeZone === undefined) return date.getMinutes() === 0;
+  return (
+    Number(
+      clockFormatter(
+        MINUTE_IN_ZONE_OPTIONS,
+        'en-US-u-nu-latn',
+        timeZone
+      ).format(date)
+    ) === 0
+  );
+}
+
 /**
  * A 12-hour clock's parts. A compact time on the hour drops `:00` where AM/PM
  * is plain (`3pm`), since German's own hour reads `3 Uhr PM`, and otherwise
@@ -111,20 +181,26 @@ export function formatClockTime(
 function twelveHourParts(
   date: Date,
   compact: boolean,
-  locale: string | undefined
+  locale: string | undefined,
+  timeZone: string | undefined
 ) {
   const withMinutes = clockFormatter(
     CLOCK_FORMAT_OPTIONS['12-hour'],
-    locale
+    locale,
+    timeZone
   ).formatToParts(date);
   const plain = withMinutes.some(
     (part) => part.type === 'dayPeriod' && PLAIN_DAY_PERIOD.test(part.value)
   );
-  const onTheHour = compact && date.getMinutes() === 0;
+  const onTheHour = compact && isOnTheHour(date, timeZone);
   return {
     parts:
       onTheHour && !plain
-        ? clockFormatter(HOUR_ONLY_12_HOUR_OPTIONS, locale).formatToParts(date)
+        ? clockFormatter(
+            HOUR_ONLY_12_HOUR_OPTIONS,
+            locale,
+            timeZone
+          ).formatToParts(date)
         : withMinutes,
     plain,
     hideMinutes: onTheHour && plain,
@@ -132,14 +208,23 @@ function twelveHourParts(
 }
 
 /** The day period a compact clock names for `date`. */
-function dayPeriodOf(date: Date, locale: string | undefined) {
-  return twelveHourParts(date, true, locale).parts.find(
+function dayPeriodOf(
+  date: Date,
+  locale: string | undefined,
+  timeZone: string | undefined
+) {
+  return twelveHourParts(date, true, locale, timeZone).parts.find(
     (part) => part.type === 'dayPeriod'
   )?.value;
 }
 
 function dayPeriodLeads(locale: string | undefined) {
-  const { parts } = twelveHourParts(new Date(2000, 0, 1, 15), true, locale);
+  const { parts } = twelveHourParts(
+    new Date(Date.UTC(2000, 0, 1, 15)),
+    true,
+    locale,
+    'UTC'
+  );
   const period = parts.findIndex((part) => part.type === 'dayPeriod');
   return (
     period !== -1 && period < parts.findIndex((part) => part.type === 'hour')
@@ -157,20 +242,22 @@ export function formatClockRange(
   format: ClockFormat,
   options: ClockRangeOptions = {}
 ) {
-  const { separator = ' – ', locale } = options;
+  const { separator = ' – ', locale, timeZone } = options;
   const shared =
     format === '12-hour' &&
-    dayPeriodOf(start, locale) === dayPeriodOf(end, locale);
+    dayPeriodOf(start, locale, timeZone) === dayPeriodOf(end, locale, timeZone);
   const leads = shared && dayPeriodLeads(locale);
   const from = formatClockTime(start, format, {
     compact: true,
     showDayPeriod: !shared || leads,
     locale,
+    timeZone,
   });
   const to = formatClockTime(end, format, {
     compact: true,
     showDayPeriod: !shared || !leads,
     locale,
+    timeZone,
   });
   return `${from}${separator}${to}`;
 }

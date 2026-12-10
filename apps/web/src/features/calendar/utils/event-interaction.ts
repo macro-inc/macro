@@ -11,7 +11,11 @@ interface FullCalendarEventRange {
   allDay: boolean;
   end: Date | null;
   start: Date | null;
+  startStr?: string;
+  endStr?: string;
 }
+
+const ISO_DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
 
 /** Resolves the occurrence id retained in FullCalendar's interaction copies. */
 export function calendarEventRenderId(
@@ -145,7 +149,8 @@ function onlyOrganizerWithoutCapabilities(event: CalendarEvent) {
  * the viewer can't change says why they can't, not that it repeats.
  */
 export function calendarEventTimeLock(
-  event: CalendarEvent
+  event: CalendarEvent,
+  timeZone?: string
 ): CalendarEventTimeLock | undefined {
   if (event.isCancelled) return 'cancelled';
   if (guestEditsRestricted(event)) return 'organizer-only';
@@ -156,8 +161,11 @@ export function calendarEventTimeLock(
   if (
     isTimedPointEvent(event) ||
     (!event.allDay &&
-      multiDayTimedDisplayRange(new Date(event.start), new Date(event.end)) !==
-        undefined)
+      multiDayTimedDisplayRange(
+        new Date(event.start),
+        new Date(event.end),
+        timeZone
+      ) !== undefined)
   )
     return 'open-event';
   return undefined;
@@ -211,8 +219,14 @@ export function calendarEventTimeFromFullCalendar(
   if (!start || !end || end <= start) return undefined;
 
   if (event.allDay) {
-    const startDate = formatLocalDate(start);
-    const endDate = formatLocalDate(end);
+    const startDate =
+      event.startStr && ISO_DATE_ONLY.test(event.startStr)
+        ? event.startStr
+        : formatLocalDate(start);
+    const endDate =
+      event.endStr && ISO_DATE_ONLY.test(event.endStr)
+        ? event.endStr
+        : formatLocalDate(end);
     if (endDate <= startDate) return undefined;
 
     return { kind: 'allDay', startDate, endDate };
@@ -222,8 +236,7 @@ export function calendarEventTimeFromFullCalendar(
     kind: 'timed',
     startsAt: start.toISOString(),
     endsAt: end.toISOString(),
-    timeZone:
-      original.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
+    ...(original.timeZone !== undefined ? { timeZone: original.timeZone } : {}),
   };
 }
 

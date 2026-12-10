@@ -1,5 +1,11 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { formatClockRange, formatClockTime } from './clock-format';
+
+const systemTimeZone = process.env.TZ;
+
+afterEach(() => {
+  process.env.TZ = systemTimeZone;
+});
 
 const at = (hours: number, minutes = 0) =>
   new Date(2026, 11, 7, hours, minutes);
@@ -80,5 +86,50 @@ describe('formatClockRange', () => {
         locale: 'en-US',
       })
     ).toBe('2–4pm');
+  });
+
+  it('follows mid-session device time zone changes and explicit zones', () => {
+    const start = new Date('2026-12-11T22:30:00Z');
+    const end = new Date('2026-12-11T23:00:00Z');
+
+    process.env.TZ = 'America/New_York';
+    expect(
+      spaced(
+        formatClockTime(start, '12-hour', { compact: true, locale: 'en-US' })
+      )
+    ).toBe('5:30pm');
+    expect(
+      spaced(formatClockRange(start, end, '12-hour', { locale: 'en-US' }))
+    ).toBe('5:30 – 6pm');
+
+    process.env.TZ = 'UTC';
+    expect(
+      spaced(
+        formatClockTime(start, '12-hour', { compact: true, locale: 'en-US' })
+      )
+    ).toBe('10:30pm');
+    expect(
+      spaced(formatClockRange(start, end, '12-hour', { locale: 'en-US' }))
+    ).toBe('10:30 – 11pm');
+
+    // Half-hour zones drop `:00` only when the formatted zone itself is on the hour.
+    expect(
+      spaced(
+        formatClockTime(new Date('2026-12-11T18:00:00Z'), '12-hour', {
+          compact: true,
+          locale: 'en-US',
+          timeZone: 'Asia/Kolkata',
+        })
+      )
+    ).toBe('11:30pm');
+    expect(
+      spaced(
+        formatClockTime(new Date('2026-12-11T18:30:00Z'), '12-hour', {
+          compact: true,
+          locale: 'en-US',
+          timeZone: 'Asia/Kolkata',
+        })
+      )
+    ).toBe('12am');
   });
 });
