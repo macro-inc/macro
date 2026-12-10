@@ -374,7 +374,7 @@ async fn attachment_gates_skip_claims_and_query_failures_stop_publication() {
     assert!(!names(&fake.calls()).contains(&"documents"));
 }
 #[tokio::test]
-async fn notifications_select_signal_partitions_and_filter_sent_or_missing_messages() {
+async fn signal_notifications_push_to_every_recipient() {
     let (mut svc, fake) = setup();
     svc.features.notifications_enabled = true;
     {
@@ -402,11 +402,10 @@ async fn notifications_select_signal_partitions_and_filter_sent_or_missing_messa
             }
         })
         .collect();
-    assert_eq!(n.len(), 2);
+    assert_eq!(n.len(), 1);
+    assert_eq!(n[0][0].as_array().unwrap().len(), 3);
     assert_eq!(n[0][1], true);
     assert_eq!(n[0][2], true);
-    assert_eq!(n[1][1], true);
-    assert_eq!(n[1][2], false);
 }
 
 fn parsed_attachment() -> email_types::service::attachment::Attachment {
@@ -759,7 +758,7 @@ async fn notification_query_failures_retry_after_the_insert_and_publication_fail
 }
 
 #[tokio::test]
-async fn staff_inbox_notifications_keep_both_partitions_without_realtime_or_apns() {
+async fn staff_inbox_notifications_skip_realtime_and_push() {
     let (mut svc, fake) = setup();
     svc.features.notifications_enabled = true;
     {
@@ -785,8 +784,10 @@ async fn staff_inbox_notifications_keep_both_partitions_without_realtime_or_apns
             }
         })
         .collect();
-    assert_eq!(n.len(), 2);
-    assert!(n.iter().all(|v| v[1] == false && v[2] == false));
+    assert_eq!(n.len(), 1);
+    assert_eq!(n[0][0].as_array().unwrap().len(), 2);
+    assert_eq!(n[0][1], false);
+    assert_eq!(n[0][2], false);
 }
 #[tokio::test]
 async fn sent_draft_read_old_or_missing_committed_messages_never_query_notification_tiers() {

@@ -660,11 +660,11 @@ impl<R: MailboxProjectionRepository, E: MailboxProjectionEffects> MailboxProject
                         self.publish_gained(&context.link, *thread_id, gained)
                             .await?;
                     }
-                    if should_notify(import, *is_new, current) {
-                        for notification in notifications(lease, &context) {
-                            self.effects.notify(notification).await?;
-                            effects.notifications += 1;
-                        }
+                    if should_notify(import, *is_new, current)
+                        && let Some(notification) = notification(&context)
+                    {
+                        self.effects.notify(notification).await?;
+                        effects.notifications += 1;
                     }
                 }
                 self.reindex(&context.link, *thread_id, effects).await?;
@@ -924,43 +924,35 @@ fn correspondence(context: &ProjectionContext) -> CorrespondenceProjection {
     result
 }
 
-fn notifications(lease: &ProjectionLease, context: &ProjectionContext) -> Vec<MailboxNotification> {
-    let Some(current) = &context.message else {
-        return Vec::new();
-    };
-    let message = &current.message;
-    let mut notifications = Vec::new();
-    for staff in [true, false] {
-        let recipients: HashSet<_> = context
-            .viewers
-            .iter()
-            .filter(|id| id.is_macro_staff() == staff)
-            .filter(|_| current.is_signal || context.link.macro_id.is_macro_staff())
-            .cloned()
-            .collect();
-        if recipients.is_empty() {
-            continue;
-        }
-        notifications.push(MailboxNotification {
-            id: if staff { lease.id } else { message.db_id },
-            recipients,
-            sender: message
-                .from
-                .as_ref()
-                .map(|c| c.name.clone().unwrap_or_else(|| c.email.clone())),
-            sender_id: message
-                .from
-                .as_ref()
-                .and_then(|c| MacroUserIdStr::try_from_email(&c.email).ok()),
-            to_email: context.link.email_address.0.as_ref().to_owned(),
-            subject: message.subject.clone().unwrap_or_default(),
-            snippet: message.snippet.clone().unwrap_or_default(),
-            thread_id: message.thread_db_id,
-            signal: current.is_signal,
-            push: staff && current.is_signal,
-        });
+fn notification(context: &ProjectionContext) -> Option<MailboxNotification> {
+    let current = context.message.as_ref()?;
+    // Signal mail notifies every viewer, with a push; a staff inbox also
+    // raises the in-app row for the rest of its inbox mail.
+    if !current.is_signal && !context.link.macro_id.is_macro_staff() {
+        return None;
     }
-    notifications
+    if context.viewers.is_empty() {
+        return None;
+    }
+    let message = &current.message;
+    Some(MailboxNotification {
+        id: message.db_id,
+        recipients: context.viewers.clone(),
+        sender: message
+            .from
+            .as_ref()
+            .map(|c| c.name.clone().unwrap_or_else(|| c.email.clone())),
+        sender_id: message
+            .from
+            .as_ref()
+            .and_then(|c| MacroUserIdStr::try_from_email(&c.email).ok()),
+        to_email: context.link.email_address.0.as_ref().to_owned(),
+        subject: message.subject.clone().unwrap_or_default(),
+        snippet: message.snippet.clone().unwrap_or_default(),
+        thread_id: message.thread_db_id,
+        signal: current.is_signal,
+        push: current.is_signal,
+    })
 }
 
 fn organization_event(

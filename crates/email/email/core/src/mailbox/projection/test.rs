@@ -97,34 +97,32 @@ fn mail_dated_more_than_seven_days_before_it_was_stored_does_not_notify() {
 }
 
 #[test]
-fn notification_retry_preserves_ids_and_staff_push_policy() {
+fn signal_mail_pushes_to_every_viewer_under_a_stable_id() {
     let context = context();
-    let lease = ProjectionLease {
-        id: Uuid::now_v7(),
-        lease_id: Uuid::now_v7(),
-        mailbox: MailboxKey {
-            link_id: context.link.id,
-            sync_generation: 1,
-            grant_generation: 1,
-        },
-        event: ProjectionEvent::LinkConnected {
-            actor_id: context.link.macro_id.to_string(),
-            is_new: true,
-        },
-        from_current_generation: true,
-        attempts: 1,
-        unfinished_claims: 0,
-    };
-    let first = notifications(&lease, &context);
-    let retry = notifications(&lease, &context);
-    assert_eq!(first.len(), 2);
-    assert_eq!(
-        first.iter().map(|n| n.id).collect::<Vec<_>>(),
-        retry.iter().map(|n| n.id).collect::<Vec<_>>()
-    );
-    assert!(first[0].push);
-    assert!(!first[1].push);
-    assert_ne!(first[0].id, first[1].id);
+    let first = notification(&context).unwrap();
+    let retry = notification(&context).unwrap();
+    assert_eq!(first.id, retry.id);
+    assert_eq!(first.recipients, context.viewers);
+    assert!(first.push);
+    assert!(first.signal);
+}
+
+#[test]
+fn other_inbox_mail_notifies_only_a_staff_inbox_without_push() {
+    let mut context = context();
+    context.message.as_mut().unwrap().is_signal = false;
+    assert!(notification(&context).is_none());
+
+    context.link.macro_id = context
+        .viewers
+        .iter()
+        .find(|viewer| viewer.is_macro_staff())
+        .cloned()
+        .unwrap();
+    let staff = notification(&context).unwrap();
+    assert_eq!(staff.recipients, context.viewers);
+    assert!(!staff.push);
+    assert!(!staff.signal);
 }
 
 #[test]

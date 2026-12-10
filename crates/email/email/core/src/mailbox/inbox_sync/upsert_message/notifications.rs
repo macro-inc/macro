@@ -94,18 +94,6 @@ where
     let sender_id =
         sender_contact.and_then(|contact| MacroUserIdStr::try_from_email(&contact.email).ok());
 
-    let notification = InboxSyncNotification {
-        sender,
-        to_email: link.email_address.0.as_ref().to_string(),
-        thread_id: message.thread_db_id,
-        subject: message.subject.unwrap_or_default(),
-        snippet: message.snippet.unwrap_or_default(),
-        sender_id,
-        recipients: HashSet::new(),
-        realtime: matches!(tier, NewEmailTier::Signal),
-        apns: false,
-    };
-
     let primaries = ctx
         .repository
         .primaries(link.macro_id.as_ref(), link.id)
@@ -119,39 +107,27 @@ where
             })
         })?;
 
-    let recipient_ids = build_notification_recipients(&link.macro_id, primaries);
-    let (staff_recipients, customer_recipients) = partition_email_push_recipients(recipient_ids);
-
-    if !staff_recipients.is_empty() {
-        let mut request = notification.clone();
-        request.recipients = staff_recipients;
-        request.apns = matches!(tier, NewEmailTier::Signal);
-        ctx.effects.notify(request).await;
-    }
-    if !customer_recipients.is_empty() {
-        let mut request = notification;
-        request.recipients = customer_recipients;
-        ctx.effects.notify(request).await;
-    }
+    let signal = matches!(tier, NewEmailTier::Signal);
+    ctx.effects
+        .notify(InboxSyncNotification {
+            sender,
+            to_email: link.email_address.0.as_ref().to_string(),
+            thread_id: message.thread_db_id,
+            subject: message.subject.unwrap_or_default(),
+            snippet: message.snippet.unwrap_or_default(),
+            sender_id,
+            recipients: build_notification_recipients(&link.macro_id, primaries),
+            realtime: signal,
+            apns: signal,
+        })
+        .await;
 
     Ok(())
 }
 
-/// Split recipients so only `@macro.com` users are on the APNS path.
-fn partition_email_push_recipients(
-    recipient_ids: HashSet<MacroUserIdStr<'static>>,
-) -> (
-    HashSet<MacroUserIdStr<'static>>,
-    HashSet<MacroUserIdStr<'static>>,
-) {
-    recipient_ids
-        .into_iter()
-        .partition(|id| id.is_macro_staff())
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum NewEmailTier {
-    /// Everyone gets the in-app row; staff also get APNS.
+    /// Everyone gets the in-app row and a push notification.
     Signal,
     /// Staff dogfood: in-app row only.
     StaffInbox,

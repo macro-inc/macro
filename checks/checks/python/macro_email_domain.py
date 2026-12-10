@@ -335,8 +335,6 @@ BASELINE: dict[str, int] = {
     "crates/documents/documents/core/src/spreadsheet/test.rs": 11,
     "crates/documents/documents/core/src/word_document/test.rs": 12,
     "crates/email/email/core/src/mailbox/inbox_sync/test/imports.rs": 2,
-    "crates/email/email/core/src/mailbox/inbox_sync/upsert_message/notifications.rs": 1,
-    "crates/email/email/core/src/mailbox/inbox_sync/upsert_message/notifications/test.rs": 4,
     "crates/email/email/core/src/mailbox/projection/test.rs": 1,
     "crates/email/email/core/src/service/test.rs": 2,
     "crates/email/email/inbound/src/toolset/test.rs": 19,
