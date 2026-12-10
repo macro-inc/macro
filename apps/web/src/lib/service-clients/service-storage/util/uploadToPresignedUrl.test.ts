@@ -166,7 +166,7 @@ describe('uploadToPresignedUrl when S3 rejects the upload', () => {
       const result = await upload(accessDenied);
 
       expect(result._unsafeUnwrapErr()).toEqual([
-        { code: 'SERVER_ERROR', message: 'Upload failed' },
+        { code: 'SERVER_ERROR', message: 'Upload failed', status: 403 },
       ]);
       expect(Telemetry.warn).toHaveBeenCalledExactlyOnceWith(
         'storage_upload.rejected',

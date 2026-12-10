@@ -29,6 +29,18 @@ export type AccountDeletionReason =
   | 'privacy_or_security_concerns'
   | 'other';
 
+export type UploadErrorReason =
+  | 'http'
+  | 'network'
+  | 'scope_denied'
+  | 'aborted'
+  | 'name_too_long'
+  | 'native_request_too_large'
+  | 'desktop_copy_failed'
+  | 'docx_job_failed'
+  | 'native_upload_failed'
+  | 'unknown';
+
 export type AppEvents = {
   // --- Acquisition & auth -------------------------------------------------
   /**
@@ -179,6 +191,8 @@ export type AppEvents = {
   upload_error: {
     type: string;
     destination?: 'dss' | 'static';
+    reason?: UploadErrorReason;
+    httpStatus?: number;
   };
 
   command_menu_open: { from: string };

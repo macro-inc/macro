@@ -8,6 +8,17 @@ const nativeServices = NATIVE_SESSION_SERVICE_URLS.map((url) => new URL(url));
 const SCOPE_DENIAL = 'url not allowed on the configured scope';
 let originalFetch: typeof fetch | undefined;
 
+/** True when the Tauri HTTP plugin refused a URL outside its capability scope. */
+export function isNativeScopeDenialError(error: unknown): boolean {
+  const message =
+    typeof error === 'string'
+      ? error
+      : error instanceof Error
+        ? error.message
+        : undefined;
+  return message?.startsWith(SCOPE_DENIAL) ?? false;
+}
+
 // Third-party hosts that allow any origin and require requests from the user's
 // browser. The native HTTP client's scope doesn't list them and rejects them.
 // Call background effects fetch MediaPipe's WASM from jsDelivr and its

@@ -1,4 +1,4 @@
-import { ok } from 'neverthrow';
+import { err, ok } from 'neverthrow';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
@@ -75,6 +75,7 @@ vi.mock('@service-storage/websocket', () => ({ storageWS: {} }));
 vi.mock('./uploadDocx', () => ({ uploadDocx: vi.fn() }));
 
 import { createNativeStagedUploadFile } from '@core/mobile/nativeStagedUpload';
+import { ThrownResultError } from '@core/util/result';
 import {
   readPendingFolderUploads,
   rememberPendingFolderUpload,
@@ -262,13 +263,41 @@ describe('browser upload checksums', () => {
     expect(mocks.uploadDone).toHaveBeenCalledOnce();
   });
 
-  it('clears the progress indicator if the PUT throws', async () => {
+  it('deletes the created document and clears progress if the PUT throws', async () => {
     const file = unreadableFile('browser.pdf', 'application/pdf');
     mocks.browserPut.mockRejectedValue(new TypeError('Failed to fetch'));
 
     await expect(upload(file)).rejects.toThrow('Failed to fetch');
 
+    expect(mocks.deleteDocument).toHaveBeenCalledWith({ documentId: 'doc' });
     expect(mocks.uploadProcessing).not.toHaveBeenCalled();
+    expect(mocks.uploadDone).toHaveBeenCalledOnce();
+  });
+
+  it('keeps the original PUT failure when cleanup deletion also fails', async () => {
+    const file = unreadableFile('browser.pdf', 'application/pdf');
+    mocks.browserPut.mockRejectedValue(new TypeError('Failed to fetch'));
+    mocks.deleteDocument.mockRejectedValue(new Error('Offline'));
+
+    await expect(upload(file)).rejects.toThrow('Failed to fetch');
+
+    expect(mocks.deleteDocument).toHaveBeenCalledWith({ documentId: 'doc' });
+    expect(mocks.uploadDone).toHaveBeenCalledOnce();
+  });
+
+  it('deletes the created document and preserves the HTTP status when storage rejects the PUT', async () => {
+    const file = unreadableFile('browser.pdf', 'application/pdf');
+    mocks.browserPut.mockResolvedValue(
+      err([{ code: 'SERVER_ERROR', message: 'Upload failed', status: 503 }])
+    );
+
+    const failure = await upload(file).catch((error) => error);
+
+    expect(failure).toBeInstanceOf(ThrownResultError);
+    expect((failure as ThrownResultError).errors).toEqual([
+      { code: 'SERVER_ERROR', message: 'Upload failed', status: 503 },
+    ]);
+    expect(mocks.deleteDocument).toHaveBeenCalledWith({ documentId: 'doc' });
     expect(mocks.uploadDone).toHaveBeenCalledOnce();
   });
 

@@ -4,6 +4,23 @@
   "platforms": ["macOS", "windows", "linux"],
   "windows": ["main"],
   "permissions": [
+    {
+      "identifier": "http:default",
+      "allow": [
+        {
+          "url": "https://docx-upload-dev.s3.us-east-1.amazonaws.com"
+        },
+        {
+          "url": "https://docx-upload-prod.s3.us-east-1.amazonaws.com"
+        },
+        {
+          "url": "https://bulk-upload-staging-dev.s3.us-east-1.amazonaws.com"
+        },
+        {
+          "url": "https://bulk-upload-staging-prod.s3.us-east-1.amazonaws.com"
+        }
+      ]
+    },
     "core:webview:allow-set-webview-zoom",
     "core:window:allow-close"
   ]

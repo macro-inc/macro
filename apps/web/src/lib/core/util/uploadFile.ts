@@ -6,6 +6,7 @@ import {
   uploadNativeStagedFileToPresignedUrl,
 } from '@core/mobile/nativeStagedUpload';
 import { fireAndForget } from '@core/util/fireAndForget';
+import { ThrownResultError } from '@core/util/result';
 import { Telemetry } from '@macro-inc/observability';
 import { invalidateUserQuota } from '@queries/auth';
 import { staticFileClient } from '@service-static-files/client';
@@ -91,7 +92,7 @@ export async function createStaticUploadFile(
     content_type: contentType,
   });
   fireAndForget(invalidateUserQuota(), 'file-upload');
-  if (result.isErr()) throw new Error('Failed to upload file');
+  if (result.isErr()) throw new ThrownResultError(result.error);
 
   const { upload_url, id } = result.value;
   try {
@@ -114,7 +115,15 @@ export async function createStaticUploadFile(
         contentType,
         signal,
       });
-      if (!uploadResult.success) throw new Error('Failed to upload file');
+      if (!uploadResult.success) {
+        throw new ThrownResultError([
+          {
+            code: 'SERVER_ERROR',
+            message: 'Failed to upload file',
+            status: uploadResult.status,
+          },
+        ]);
+      }
     }
     signal?.throwIfAborted();
     return id;

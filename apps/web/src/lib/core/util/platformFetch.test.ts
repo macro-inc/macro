@@ -18,6 +18,7 @@ import {
   createPlatformFetch,
   initializePlatformFetch,
   installPlatformFetch,
+  isNativeScopeDenialError,
   NATIVE_HTTP_MAX_BODY_BYTES,
   NativeRequestTooLargeError,
   platformFetch,
@@ -358,4 +359,21 @@ it('counts a string body in UTF-8 bytes', async () => {
     transport('https://storage.example/put', { method: 'PUT', body })
   ).rejects.toBeInstanceOf(NativeRequestTooLargeError);
   expect(nativeFetch).not.toHaveBeenCalled();
+});
+
+it('identifies Tauri HTTP scope denials without mistaking other failures', () => {
+  expect(
+    isNativeScopeDenialError(
+      'url not allowed on the configured scope: https://docx-upload-prod.s3.us-east-1.amazonaws.com/key'
+    )
+  ).toBe(true);
+  expect(
+    isNativeScopeDenialError(
+      new Error('url not allowed on the configured scope: https://example.com')
+    )
+  ).toBe(true);
+  expect(isNativeScopeDenialError(new TypeError('Failed to fetch'))).toBe(
+    false
+  );
+  expect(isNativeScopeDenialError(null)).toBe(false);
 });

@@ -93,7 +93,9 @@ function rejected(input: {
       .get('X-Amz-Credential')
       ?.slice(0, 4),
   });
-  return err([{ code: 'SERVER_ERROR', message: 'Upload failed' }]);
+  return err([
+    { code: 'SERVER_ERROR', message: 'Upload failed', status: input.status },
+  ]);
 }
 
 /** `fetch` can't report upload progress, so the browser path uses XHR. */

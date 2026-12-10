@@ -9,6 +9,7 @@ export interface Error {
 export interface ResultError<Code extends string = string> extends Error {
   code: Code;
   message: string;
+  status?: number;
 }
 
 export type ObjectLike = Record<string, any>;

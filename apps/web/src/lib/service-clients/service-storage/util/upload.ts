@@ -16,9 +16,8 @@ import {
   uploadNativeStagedFileToPresignedUrl,
 } from '@core/mobile/nativeStagedUpload';
 import { fireAndForget } from '@core/util/fireAndForget';
-import { NativeRequestTooLargeError } from '@core/util/platformFetch';
 import { holdAutomaticReload } from '@core/util/reloadForNewerBuild';
-import type { ResultError } from '@core/util/result';
+import { type ResultError, ThrownResultError } from '@core/util/result';
 import { Telemetry } from '@macro-inc/observability';
 import { cachedUserId } from '@queries/auth/cached-user-id';
 import { waitForDocumentContentReady } from '@queries/storage/document-location';
@@ -51,17 +50,6 @@ export class DocumentNameTooLongError extends Error {
     this.name = 'DocumentNameTooLongError';
   }
 }
-
-const uploadWithPresignedUrl = async (params: {
-  presignedUrl: string;
-  buffer: Blob;
-  sha: string;
-  type: MimeType;
-  onProgress?: (sent: number | null) => void;
-}) => {
-  const uploadResult = await uploadToPresignedUrl(params);
-  return !uploadResult.isErr();
-};
 
 type DocumentUploadResult = {
   type: 'document';
@@ -131,34 +119,34 @@ async function uploadWithProgress(
   const { showPaywall } = usePaywallState();
 
   // TODO: remove toast logic from dss upload util
-  const handleUploadError = (err: ResultError<string>[] | Error | string) => {
-    // Its message tells the user what to do.
-    if (err instanceof NativeRequestTooLargeError) throw err;
-    if (Array.isArray(err) && err[0]?.code === DOCUMENT_NAME_TOO_LONG_CODE) {
-      let maxLength: number | undefined;
-      try {
-        maxLength = (JSON.parse(err[0].message) as { maxLength?: number })
-          .maxLength;
-      } catch {
-        maxLength = undefined;
+  const handleUploadError = (
+    err: ResultError<string>[] | Error | string
+  ): never => {
+    if (err instanceof Error) throw err;
+    if (Array.isArray(err)) {
+      if (err[0]?.code === DOCUMENT_NAME_TOO_LONG_CODE) {
+        let maxLength: number | undefined;
+        try {
+          maxLength = (JSON.parse(err[0].message) as { maxLength?: number })
+            .maxLength;
+        } catch {
+          maxLength = undefined;
+        }
+        throw new DocumentNameTooLongError(maxLength);
       }
-      throw new DocumentNameTooLongError(maxLength);
+
+      const isPaywallError = err[0]?.message.includes('403');
+      if (isPaywallError) {
+        showPaywall(PaywallKey.FILE_LIMIT);
+        throw new ThrownResultError([
+          { code: 'FORBIDDEN', message: 'Forbidden', status: 403 },
+        ]);
+      }
+
+      throw new ThrownResultError(err);
     }
 
-    const isPaywallError = Array.isArray(err) && err[0].message.includes('403');
-
-    if (isPaywallError) {
-      showPaywall(PaywallKey.FILE_LIMIT);
-      throw new Error('Forbidden');
-    }
-
-    const errorMessage = Array.isArray(err)
-      ? err[0].message
-      : err instanceof Error
-        ? err.message
-        : err;
-
-    throw new Error(errorMessage);
+    throw new Error(err);
   };
 
   const { type: mimeType } = file;
@@ -196,26 +184,21 @@ async function uploadWithProgress(
     return handleUploadError(error instanceof Error ? error : String(error));
   }
   const { sha } = source;
-  let tooLarge: NativeRequestTooLargeError | undefined;
-  const putFile = async (presignedUrl: string, type: MimeType) => {
+  const putFile = async (
+    presignedUrl: string,
+    type: MimeType
+  ): Promise<ResultError<string>[] | null> => {
     if (source.kind === 'file') {
-      let sent: boolean;
-      try {
-        sent = await uploadWithPresignedUrl({
-          presignedUrl,
-          buffer: source.file,
-          sha,
-          type,
-          onProgress: progress?.sending,
-        });
-      } catch (error) {
-        // Remove the document like any failed send, then say why.
-        if (!(error instanceof NativeRequestTooLargeError)) throw error;
-        tooLarge = error;
-        return false;
-      }
-      if (sent) progress?.processing();
-      return sent;
+      const uploadResult = await uploadToPresignedUrl({
+        presignedUrl,
+        buffer: source.file,
+        sha,
+        type,
+        onProgress: progress?.sending,
+      });
+      if (uploadResult.isErr()) return uploadResult.error;
+      progress?.processing();
+      return null;
     }
     // Native builds before progress reporting never call `onProgress`.
     progress?.sending(null);
@@ -227,10 +210,12 @@ async function uploadWithProgress(
         { onProgress: progress?.sending }
       );
       progress?.processing();
-      return true;
+      return null;
     } catch (error) {
       console.error('Native staged upload failed', error);
-      return false;
+      return [
+        { code: 'NATIVE_UPLOAD_FAILED', message: 'Failed to upload file' },
+      ];
     }
   };
 
@@ -245,7 +230,12 @@ async function uploadWithProgress(
     jobId = await uploadJobPromise;
     if (jobId == null) {
       console.error('failed to upload docx', sha);
-      return handleUploadError('Failed to upload docx file');
+      return handleUploadError([
+        {
+          code: 'DOCX_UPLOAD_JOB_FAILED',
+          message: 'Failed to upload docx file',
+        },
+      ]);
     }
     if (!options?.skipWaitForDocxProcessing)
       docxProcessingPromise = processingPromise;
@@ -276,10 +266,30 @@ async function uploadWithProgress(
     fallbackMime ||
     'application/octet-stream') as MimeType;
 
-  if (!(await putFile(presignedUrl, resolvedContentType))) {
+  const removeCreatedDocument = async () => {
     console.error('failed to upload', documentId, 'removing...');
-    await storageServiceClient.deleteDocument({ documentId });
-    return handleUploadError(tooLarge ?? 'Failed to upload file');
+    try {
+      await storageServiceClient.deleteDocument({ documentId });
+    } catch (deleteError) {
+      console.error(
+        'failed to remove document after upload failure',
+        documentId,
+        deleteError
+      );
+    }
+  };
+
+  let putFailure: ResultError<string>[] | null;
+  try {
+    putFailure = await putFile(presignedUrl, resolvedContentType);
+  } catch (error) {
+    await removeCreatedDocument();
+    throw error;
+  }
+
+  if (putFailure !== null) {
+    await removeCreatedDocument();
+    return handleUploadError(putFailure);
   }
 
   // Document upload finalization is owned by the backend S3 ObjectCreated
@@ -353,7 +363,7 @@ async function uploadFolderZip(
       onProgress: progress?.sending,
     });
     if (sent.isErr()) {
-      return handleUploadError('Failed to upload zip file');
+      return handleUploadError(sent.error);
     }
     return requestId;
   });

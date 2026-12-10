@@ -8,6 +8,7 @@
  */
 
 import { analytics } from '@app/lib/analytics';
+import type { UploadErrorReason } from '@app/lib/analytics/app-events';
 import { groupPickedFolderFiles } from '@core/client/folderUploadPaths';
 import {
   DirectoryFileCountExceededError,
@@ -21,16 +22,22 @@ import {
   blockAcceptsFileExtension,
 } from '@core/constant/allBlocks';
 import { heicConversionService } from '@core/heic/service';
+import { DesktopUploadCopyError } from '@core/mobile/nativeStagedUpload';
 import { openFilePicker, openFolderPicker } from '@core/util/filePicker';
 import { humanFileSize } from '@core/util/humanFileSize';
-import { NativeRequestTooLargeError } from '@core/util/platformFetch';
+import {
+  isNativeScopeDenialError,
+  NativeRequestTooLargeError,
+} from '@core/util/platformFetch';
 import { holdAutomaticReload } from '@core/util/reloadForNewerBuild';
+import { ThrownResultError } from '@core/util/result';
 import {
   createStaticUploadFile,
   createUploadFile,
   isNativeStagedUpload,
   type UploadFile,
 } from '@core/util/uploadFile';
+import { Telemetry } from '@macro-inc/observability';
 import {
   fileExtension,
   filenameWithoutExtension,
@@ -173,8 +180,147 @@ class UnsupportedFileTypeError extends Error {
   }
 }
 
+export type { UploadErrorReason };
+
+export type UploadErrorDetails = {
+  reason: UploadErrorReason;
+  httpStatus?: number;
+};
+
+function parseHttpStatus(message: string): number | undefined {
+  const match = message.match(/\bstatus:\s*(\d{3})\b/i);
+  if (!match) return undefined;
+  const status = Number.parseInt(match[1], 10);
+  return Number.isFinite(status) ? status : undefined;
+}
+
+function isAbortError(error: unknown): boolean {
+  return (
+    (error instanceof DOMException || error instanceof Error) &&
+    error.name === 'AbortError'
+  );
+}
+
+const RESULT_CODE_HTTP_STATUS: Record<string, number> = {
+  UNAUTHORIZED: 401,
+  FORBIDDEN: 403,
+  NOT_FOUND: 404,
+  CONFLICT: 409,
+  GONE: 410,
+};
+
+function classifyResultError(
+  first: ThrownResultError['errors'][number] | undefined
+): UploadErrorDetails {
+  if (!first) return { reason: 'unknown' };
+  if (first.code === 'NETWORK_ERROR') return { reason: 'network' };
+  if (first.code === 'DOCX_UPLOAD_JOB_FAILED') {
+    return { reason: 'docx_job_failed' };
+  }
+  if (first.code === 'NATIVE_UPLOAD_FAILED') {
+    return { reason: 'native_upload_failed' };
+  }
+  if (
+    typeof first.status === 'number' &&
+    Number.isFinite(first.status) &&
+    first.status > 0
+  ) {
+    return { reason: 'http', httpStatus: first.status };
+  }
+
+  const mappedStatus = RESULT_CODE_HTTP_STATUS[first.code];
+  if (mappedStatus != null) {
+    return { reason: 'http', httpStatus: mappedStatus };
+  }
+
+  if (first.code === 'SERVER_ERROR') {
+    return {
+      reason: 'http',
+      httpStatus: parseHttpStatus(first.message) ?? 500,
+    };
+  }
+  if (first.code === 'HTTP_ERROR') {
+    const parsed = parseHttpStatus(first.message);
+    return parsed != null
+      ? { reason: 'http', httpStatus: parsed }
+      : { reason: 'http' };
+  }
+  return { reason: 'unknown' };
+}
+
+/**
+ * Classifies an upload failure into a PII-free cause for analytics, logs, and
+ * actionable user copy. Never inspects or returns file names, URLs, or payloads.
+ */
+export function classifyUploadError(error: unknown): UploadErrorDetails {
+  if (error instanceof DocumentNameTooLongError) {
+    return { reason: 'name_too_long' };
+  }
+  if (error instanceof NativeRequestTooLargeError) {
+    return { reason: 'native_request_too_large' };
+  }
+  if (error instanceof DesktopUploadCopyError) {
+    return { reason: 'desktop_copy_failed' };
+  }
+  if (isNativeScopeDenialError(error)) {
+    return { reason: 'scope_denied' };
+  }
+  if (isAbortError(error)) {
+    return { reason: 'aborted' };
+  }
+  if (error instanceof TypeError) {
+    return { reason: 'network' };
+  }
+  if (error instanceof ThrownResultError) {
+    return classifyResultError(error.errors[0]);
+  }
+  return { reason: 'unknown' };
+}
+
+function formatUploadFailureMessage(
+  fileName: string,
+  details: UploadErrorDetails,
+  originalError?: Error | string
+): string {
+  if (originalError instanceof DocumentNameTooLongError) {
+    return originalError.maxLength != null
+      ? `Name too long (max ${originalError.maxLength} characters)`
+      : 'Name too long';
+  }
+  if (
+    originalError instanceof NativeRequestTooLargeError ||
+    originalError instanceof DesktopUploadCopyError
+  ) {
+    return originalError.message;
+  }
+
+  switch (details.reason) {
+    case 'scope_denied':
+      return `Couldn't upload ${fileName} from this app version. Update Macro, or upload it from your browser.`;
+    case 'network':
+    case 'docx_job_failed':
+      return `Couldn't upload ${fileName}. Check your connection and try again.`;
+    case 'http':
+      if (details.httpStatus === 401) {
+        return `Couldn't upload ${fileName}. Sign in again and try again.`;
+      }
+      if (details.httpStatus === 413) {
+        return `${fileName} is too large to upload.`;
+      }
+      if (details.httpStatus != null && details.httpStatus >= 500) {
+        return `Couldn't upload ${fileName} due to a server error. Try again in a moment.`;
+      }
+      return `Couldn't upload ${fileName}. Please try again.`;
+    case 'aborted':
+      return `Upload cancelled: ${fileName}`;
+    default:
+      return `Couldn't upload ${fileName}. Please try again.`;
+  }
+}
+
 class UploadError extends Error {
   public readonly originalError?: Error | string;
+  public readonly details: UploadErrorDetails;
 
   constructor(
     file: { name: string },
@@ -182,21 +328,41 @@ class UploadError extends Error {
     originalError?: Error | string
   ) {
     const fileName = getFileName(file);
-    const message = `Upload failed: ${fileName}`;
+    const details = classifyUploadError(originalError);
+    const message = formatUploadFailureMessage(
+      fileName,
+      details,
+      originalError
+    );
     super(message);
 
     this.originalError = originalError;
-
-    console.error(
-      `upload${destination ? ` to ${destination}` : ''} failed:`,
-      originalError
-    );
-
+    this.details = details;
     this.name = 'UploadError';
+
+    const statusFields =
+      details.httpStatus != null ? { httpStatus: details.httpStatus } : {};
+
+    console.error('upload failed', {
+      destination,
+      reason: details.reason,
+      ...statusFields,
+    });
+
+    Telemetry.error('upload_error', {
+      surface: 'upload',
+      ...(destination ? { 'upload.destination': destination } : {}),
+      'upload.reason': details.reason,
+      ...(details.httpStatus != null
+        ? { 'upload.http_status': details.httpStatus }
+        : {}),
+    });
 
     analytics.track('upload_error', {
       type: this.name,
       destination,
+      reason: details.reason,
+      ...statusFields,
     });
   }
 
@@ -239,12 +405,12 @@ async function uploadToDSS(
   }
 
   try {
-    return dssUpload(file.file, options);
+    return await dssUpload(file.file, options);
   } catch (error) {
     throw new UploadError(
       file,
       'dss',
-      error instanceof Error ? error : new Error(String(error))
+      error instanceof Error ? error : String(error)
     );
   }
 }
@@ -266,7 +432,7 @@ async function uploadToStatic(
     throw new UploadError(
       file,
       'static',
-      error instanceof Error ? error : new Error(String(error))
+      error instanceof Error ? error : String(error)
     );
   }
 }
@@ -320,7 +486,7 @@ export async function uploadFile(
       error:
         error instanceof Error
           ? error
-          : new UploadError(uploadSource, 'dss', new Error(String(error))),
+          : new UploadError(uploadSource, undefined, String(error)),
       name,
     };
   } finally {
@@ -420,7 +586,9 @@ function asNameTooLongError(error: Error): DocumentNameTooLongError | null {
 }
 
 function handleUploadError(error: Error): void {
-  console.error('Upload error:', error);
+  if (!(error instanceof UploadError)) {
+    console.error('Upload error:', error.name);
+  }
   const nameTooLong = asNameTooLongError(error);
   if (nameTooLong != null) {
     const { maxLength } = nameTooLong;
@@ -432,7 +600,10 @@ function handleUploadError(error: Error): void {
     return;
   }
   const original = error instanceof UploadError ? error.originalError : error;
-  if (original instanceof NativeRequestTooLargeError) {
+  if (
+    original instanceof NativeRequestTooLargeError ||
+    original instanceof DesktopUploadCopyError
+  ) {
     toast.failure(original.message);
     return;
   }
