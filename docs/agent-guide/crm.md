@@ -198,7 +198,8 @@ Admins and owners archive or restore several companies, or several people, from 
 list selection: the selection toolbar shows **Archive** for its visible records and
 **Restore** for its archived ones (both for a mixed selection, none when it mixes
 companies and people), and a selected row's menu offers the same. On a phone, a
-row's long-press sheet has **Select**; taps then add or remove rows. One
+row's long-press sheet has **Select**; taps then add or remove rows, and the
+floating create button hides until the selection clears. One
 confirmation names the record or gives the count, the writes go a few at a time
 over the per-record endpoints, and a failure keeps the confirmation open on the
 records still to save. A person archived with their company is skipped on Restore

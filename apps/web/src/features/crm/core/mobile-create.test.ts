@@ -14,6 +14,7 @@ describe('crmWorkspaceMobileCreate', () => {
         activityTab: undefined,
         pipelineId: undefined,
         pipelineRecordType: undefined,
+        selecting: false,
       })
     ).toBe('contact');
 
@@ -24,6 +25,7 @@ describe('crmWorkspaceMobileCreate', () => {
         activityTab: undefined,
         pipelineId: 'p-contacts',
         pipelineRecordType: 'contact',
+        selecting: false,
       })
     ).toBe('contact');
   });
@@ -36,6 +38,7 @@ describe('crmWorkspaceMobileCreate', () => {
         activityTab: undefined,
         pipelineId: undefined,
         pipelineRecordType: undefined,
+        selecting: false,
       })
     ).toBe('company');
 
@@ -46,6 +49,7 @@ describe('crmWorkspaceMobileCreate', () => {
         activityTab: undefined,
         pipelineId: 'p-companies',
         pipelineRecordType: 'company',
+        selecting: false,
       })
     ).toBe('company');
   });
@@ -58,6 +62,7 @@ describe('crmWorkspaceMobileCreate', () => {
         activityTab: undefined,
         pipelineId: 'p-generic',
         pipelineRecordType: null,
+        selecting: false,
       })
     ).toBe('suppress');
 
@@ -68,6 +73,7 @@ describe('crmWorkspaceMobileCreate', () => {
         activityTab: undefined,
         pipelineId: 'p-loading',
         pipelineRecordType: undefined,
+        selecting: false,
       })
     ).toBe('suppress');
 
@@ -79,6 +85,7 @@ describe('crmWorkspaceMobileCreate', () => {
           activityTab: tab,
           pipelineId: undefined,
           pipelineRecordType: undefined,
+          selecting: false,
         })
       ).toBe('suppress');
     }
@@ -93,6 +100,7 @@ describe('crmWorkspaceMobileCreate', () => {
           activityTab: undefined,
           pipelineId: undefined,
           pipelineRecordType: undefined,
+          selecting: false,
         })
       ).toBe('suppress');
 
@@ -103,6 +111,7 @@ describe('crmWorkspaceMobileCreate', () => {
           activityTab: 'email',
           pipelineId: undefined,
           pipelineRecordType: undefined,
+          selecting: false,
         })
       ).toBe('suppress');
 
@@ -113,6 +122,22 @@ describe('crmWorkspaceMobileCreate', () => {
           activityTab: undefined,
           pipelineId: 'p-companies',
           pipelineRecordType: 'company',
+          selecting: false,
+        })
+      ).toBe('suppress');
+    }
+  });
+
+  it('steps aside while the list has a selection, so the selection toolbar stays uncovered', () => {
+    for (const peopleActive of [false, true]) {
+      expect(
+        crmWorkspaceMobileCreate({
+          accessState: 'allowed',
+          peopleActive,
+          activityTab: undefined,
+          pipelineId: undefined,
+          pipelineRecordType: undefined,
+          selecting: true,
         })
       ).toBe('suppress');
     }
@@ -126,6 +151,7 @@ describe('crmWorkspaceMobileCreate', () => {
         activityTab: undefined,
         pipelineId: undefined,
         pipelineRecordType: undefined,
+        selecting: false,
       })
     ).toBe('none');
 
@@ -136,6 +162,7 @@ describe('crmWorkspaceMobileCreate', () => {
         activityTab: undefined,
         pipelineId: 'p-shared',
         pipelineRecordType: 'contact',
+        selecting: false,
       })
     ).toBe('none');
   });

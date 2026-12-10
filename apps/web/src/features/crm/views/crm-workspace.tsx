@@ -786,6 +786,7 @@ export function CrmWorkspaceView(props: {
                 activityTab: activityTab(),
                 pipelineId: pipelineId(),
                 pipelineRecordType: activePipeline()?.recordType,
+                selecting: view.soup.selection.count() > 0,
               })}
               onCreateCompany={openCreateCompanyModal}
               onCreateContact={() => openCreateContactModal()}

@@ -16,8 +16,9 @@ export type CrmWorkspaceMobileCreate =
  * - `'company'` / `'contact'`: render the matching floating pill.
  * - `'suppress'`: claim the slot empty so the app-wide `+ Company` fallback
  *   does not bleed through while access is pending/errored, while a child view
- *   (Sales activity or a generic pipeline) owns its own pill, or while a
- *   pipeline is loading/unavailable.
+ *   (Sales activity or a generic pipeline) owns its own pill, while a
+ *   pipeline is loading/unavailable, or while the list has a selection (its
+ *   toolbar sits where the pill would).
  * - `'none'`: do not override the app-wide slot (denied members on a shared
  *   pipeline keep the app-wide `+ New` fallback).
  */
@@ -27,10 +28,11 @@ export function crmWorkspaceMobileCreate(state: {
   activityTab: CrmActivityTab | undefined;
   pipelineId: string | undefined;
   pipelineRecordType: PipelineRecordType | null | undefined;
+  selecting: boolean;
 }): CrmWorkspaceMobileCreate {
   if (state.accessState === 'denied') return 'none';
   if (state.accessState !== 'allowed') return 'suppress';
-  if (state.activityTab) return 'suppress';
+  if (state.activityTab || state.selecting) return 'suppress';
   if (state.pipelineId) {
     if (state.pipelineRecordType === 'company') return 'company';
     if (state.pipelineRecordType === 'contact') return 'contact';

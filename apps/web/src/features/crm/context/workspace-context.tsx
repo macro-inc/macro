@@ -94,7 +94,7 @@ export type CrmWorkspace = {
   };
 
   soup: EntityActionListState & {
-    selection: Pick<SoupState['selection'], 'clear' | 'selected'>;
+    selection: Pick<SoupState['selection'], 'clear' | 'count' | 'selected'>;
     predicates: Pick<
       SoupState['predicates'],
       'set' | 'isActive' | 'toggle' | 'andIds' | 'orIds'
