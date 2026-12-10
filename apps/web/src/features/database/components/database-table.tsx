@@ -294,17 +294,19 @@ export function DatabaseTable(props: DatabaseTableProps) {
   const control = (rowId: string, columnId: string) =>
     controls.get(rowId)?.get(columnId);
   const editRequestedCell = () => {
-    if (!pendingEdit || !props.canEdit) return;
-    previewRows.get(pendingEdit.rowId)?.upgrade();
-    const editor = control(pendingEdit.rowId, pendingEdit.columnId);
+    const request = pendingEdit;
+    if (!request || !props.canEdit) return;
+    previewRows.get(request.rowId)?.upgrade();
+    // Mounting the upgraded row registers its editors, which may already have
+    // opened this edit.
+    if (pendingEdit !== request) return;
+    const editor = control(request.rowId, request.columnId);
     if (!editor) return;
-    const column =
-      columns().findIndex(({ id }) => id === pendingEdit?.columnId) + 1;
-    const cell = cellElement(pendingEdit.rowId, column);
+    const column = columns().findIndex(({ id }) => id === request.columnId) + 1;
+    const cell = cellElement(request.rowId, column);
     if (!cell) return;
-    const { selectAll } = pendingEdit;
     pendingEdit = undefined;
-    editor.edit(undefined, { selectAll });
+    editor.edit(undefined, { selectAll: request.selectAll });
   };
   const register = (
     rowId: string,
