@@ -23,7 +23,16 @@ export function StoryStageView(props: {
       accent={workspaceAccent.accent()}
       githubStars={githubStars()}
       onSelectAccent={workspaceAccent.select}
-      onNext={props.onNext}
+      onNext={(features) => {
+        if (features !== undefined) {
+          context.track('onboarding_v4_features_selected', {
+            features,
+            feature_count: features.length,
+            source: 'public_onboarding',
+          });
+        }
+        props.onNext(features);
+      }}
       onWorkspaceContinue={props.onWorkspaceContinue}
       welcome={props.welcome}
     >
