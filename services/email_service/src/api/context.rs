@@ -37,7 +37,7 @@ use {
 };
 
 pub(crate) type AuthorizationService = MacroAuthorizationServiceImpl<MacroAuthJwtValidator>;
-pub(crate) type CalendarGrantService = CalendarService<PgCalendarRepository>;
+pub(crate) type CalendarGrantService = CalendarService<PgCalendarRepository, EmailEventBroker>;
 pub(crate) type CalendarMutationSvc = CalendarMutationServiceImpl<
     PgCalendarRepository,
     calendar_events_core::providers::CalendarProviders<
@@ -166,7 +166,10 @@ pub(crate) type InboxConnectionSvc = email_core::mailbox::connection::InboxConne
     crate::outbound::inbox_connection::PgConnectionLinks<EmailPgRepo>,
     crate::outbound::inbox_connection::PgConnectionTransactions,
     crate::outbound::inbox_connection::GoogleConnectionProvider,
-    crate::outbound::inbox_connection::GoogleConnectionGrants<PgCalendarRepository>,
+    crate::outbound::inbox_connection::GoogleConnectionGrants<
+        PgCalendarRepository,
+        EmailEventBroker,
+    >,
     MailboxInitializer,
     InitialConnectionBackfill,
     crate::outbound::inbox_connection::LoginEmailIdentity,

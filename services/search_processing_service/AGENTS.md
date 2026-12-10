@@ -43,7 +43,7 @@ indexing fence, rollout, backfills): read it before changing this.
 - Inbox removal follows its OpenSearch delete task in the background; never
   await it on a worker.
 - Full-scan backfills can't find deleted ids; target ids, or use the
-  `deleted-chat-messages` backfill (a dry run unless `"dry_run": false`).
+  `deleted-chat-messages` / `deleted-calendar-events` backfills (dry runs unless `"dry_run": false`).
 - Every backfill writer takes a `BackfillGate` permit; never gate the live
   Kafka path or a function it shares.
 - Run the `email-attachment-status` backfill only after the

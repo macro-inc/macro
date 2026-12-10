@@ -791,7 +791,10 @@ impl CalendarMutationProvider for FakeProvider {
         if matches!(self.behavior, FakeProviderBehavior::Gone) {
             return Ok(None);
         }
-        Ok(Some(self.echo(target)))
+        Ok(Some(self.series_echo(
+            target,
+            self.series_replaced_by.unwrap_or(provider_event_id),
+        )))
     }
 
     async fn update_event_instance(
@@ -3034,6 +3037,66 @@ async fn truncation_google_answers_with_a_new_series_retires_the_old_source() {
     );
 }
 
+#[tokio::test]
+async fn updating_all_occurrences_of_a_split_series_retires_its_replaced_entity() {
+    let target = mutation_target(false);
+    let event_id = target.event_id;
+    let account_id = target.account_id;
+    let calendar_id = target.calendar_id;
+    let repo = FakeRepo {
+        mutation_target: Some(target),
+        retired_events: vec![RetiredCalendarEvent {
+            event_id,
+            owner_id: "macro|self@example.com".to_string(),
+            deleted: true,
+            team_ooo_changed: false,
+        }],
+        ..FakeRepo::default()
+    };
+    let upserts = repo.upserts.clone();
+    let removed = repo.removed_sources.clone();
+    let mut provider = FakeProvider::new(FakeProviderBehavior::Echo);
+    provider.series_replaced_by = Some("replacement-id");
+    let broker = RecordingEventBroker::default();
+    let svc = service_with_broker(repo, provider, FakeTokens::ok(), broker.clone());
+
+    let patch = CalendarEventPatch {
+        recurrence_lines: Some(vec!["RRULE:FREQ=DAILY;COUNT=5".to_string()]),
+        ..CalendarEventPatch::default()
+    };
+    svc.update_event(
+        "macro|user",
+        event_id,
+        None,
+        patch,
+        CalendarUpdateScope::All,
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(
+        upserts.lock().unwrap()[0]
+            .source
+            .details()
+            .provider_event_id,
+        "replacement-id",
+        "the updated series is stored under Google's replacement id"
+    );
+    assert_eq!(
+        removed.lock().unwrap().as_slice(),
+        [(account_id, calendar_id, "master-id".to_string())],
+        "the replaced split-series source is retired"
+    );
+    assert!(
+        broker
+            .published()
+            .iter()
+            .any(|event| event.key == event_id.to_string()
+                && event.payload.get("calendar_event.deleted").is_some()),
+        "the old split-series entity announces calendar_event.deleted so search drops it"
+    );
+}
+
 /// The series changed at the provider, so the caller hears that the stale row
 /// is still there, as for any other write that reached the provider.
 #[tokio::test]
@@ -3195,6 +3258,35 @@ async fn disconnecting_calendar_nudges_the_links_calendar_viewers() {
     assert_eq!(
         refresh.notified.lock().expect("notifier lock").as_slice(),
         [("macro|user".to_string(), link_id, true)]
+    );
+}
+
+#[tokio::test]
+async fn disconnecting_calendar_publishes_calendar_link_disconnected() {
+    let link_id = Uuid::now_v7();
+    let repo = FakeRepo {
+        disconnected: Some(disconnected(&[])),
+        ..FakeRepo::default()
+    };
+    let broker = RecordingEventBroker::default();
+    service_with_broker(
+        repo,
+        FakeProvider::new(FakeProviderBehavior::Echo),
+        FakeTokens::ok(),
+        broker.clone(),
+    )
+    .disconnect_calendar("macro|user", link_id)
+    .await
+    .unwrap();
+
+    let published = broker.published();
+    assert_eq!(published.len(), 1);
+    assert_eq!(published[0].key, link_id.to_string());
+    assert_eq!(
+        published[0].payload["calendar.link_disconnected"],
+        serde_json::json!({
+            "email_link_id": link_id.to_string(),
+        })
     );
 }
 

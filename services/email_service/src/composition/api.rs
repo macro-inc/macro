@@ -215,7 +215,10 @@ pub(crate) async fn api_context(deps: ApiDependencies) -> anyhow::Result<ApiCont
         redis_conn.clone(),
         auth_service_client.clone(),
     ));
-    let calendar_service = Arc::new(CalendarService::new(PgCalendarRepository::new(db.clone())));
+    let calendar_service = Arc::new(
+        CalendarService::new(PgCalendarRepository::new(db.clone()))
+            .with_event_broker(macro_event_broker.clone()),
+    );
     let calendar_mutation_service = Arc::new(
         CalendarMutationServiceImpl::new(
             PgCalendarRepository::new(db.clone()),

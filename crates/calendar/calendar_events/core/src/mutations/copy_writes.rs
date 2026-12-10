@@ -91,7 +91,23 @@ where
                     self.retire_gone_source(&target).await;
                     return Err(CalendarMutationError::NotFound);
                 };
-                self.persist_echo(target.actor.as_ref(), upsert).await
+                // Google answers a recurrence change to a series split off
+                // another (an `_R…` id) with a new event under a new id and
+                // UID. The echo lands on a new entity, so the replaced source
+                // has to go with it or the old entity and its search document
+                // linger after the update.
+                let replacement = upsert.source.details().provider_event_id.clone();
+                let updated = self.persist_echo(target.actor.as_ref(), upsert).await?;
+                if replacement != target.master_provider_event_id() {
+                    tracing::info!(
+                        event_id = %target.event_id,
+                        provider_event_id = target.master_provider_event_id(),
+                        replacement,
+                        "the provider replaced the series during update, retiring its old source"
+                    );
+                    self.retire_deleted_series(&target).await?;
+                }
+                Ok(updated)
             }
             CalendarUpdateScope::ThisEvent { recurrence_id } => {
                 let outcome = self

@@ -885,6 +885,9 @@ async fn process_event(
             process_email_event(
                 &context.email_indexer,
                 &context.mailbox_deletes,
+                context
+                    .calendar_search_enabled
+                    .then_some(&context.calendar_link_deletes),
                 event,
                 partition,
                 offset,

@@ -843,8 +843,11 @@ impl<
         // any of its published revisions may.
         let mut inboxes = std::collections::BTreeMap::<_, bool>::new();
         for lease in &published {
+            let Some(metadata) = lease.event.event_metadata() else {
+                continue;
+            };
             *inboxes
-                .entry((lease.event.metadata().owner_id.as_str(), lease.link_id))
+                .entry((metadata.owner_id.as_str(), lease.link_id))
                 .or_default() |= lease.team_ooo_changed;
         }
         span.record("refreshes", inboxes.len() as i64);

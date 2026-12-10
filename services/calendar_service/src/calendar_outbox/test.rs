@@ -34,8 +34,10 @@ impl GoogleCalendarSyncRepository for Syncs {
         Ok(1)
     }
 
-    async fn disable_google_accounts_without_calendar_capability(&self) -> Result<usize, Report> {
-        Ok(2)
+    async fn disable_google_accounts_without_calendar_capability(
+        &self,
+    ) -> Result<Vec<Uuid>, Report> {
+        Ok(vec![Uuid::from_u128(1), Uuid::from_u128(2)])
     }
 }
 

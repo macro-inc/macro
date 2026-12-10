@@ -154,7 +154,8 @@ async fn main() -> anyhow::Result<()> {
         backfill_queue_client,
         calendar_events_core::service::GoogleCalendarSyncScheduler::new(PgCalendarRepository::new(
             db.clone(),
-        )),
+        ))
+        .with_event_broker(macro_event_broker.clone()),
         calendar_events_core::changes::CalendarChangeLogRetention::new(PgCalendarRepository::new(
             db.clone(),
         )),
@@ -207,6 +208,7 @@ async fn main() -> anyhow::Result<()> {
 
     let calendar_service = Arc::new(
         CalendarService::new(PgCalendarRepository::new(db.clone()))
+            .with_event_broker(macro_event_broker.clone())
             .with_team_sharing_enabled(config.calendar_team_sharing_enabled),
     );
     let calendar_team_service = Arc::new(

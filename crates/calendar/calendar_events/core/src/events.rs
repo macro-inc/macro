@@ -9,11 +9,11 @@ use macro_event_topics::MacroCalendarTopic;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-/// Metadata carried by every calendar topic event.
+/// Metadata carried by every single-event calendar topic event.
 ///
-/// The same shape for all three variants: the variant says what happened, and
-/// the owner lets a consumer route or filter without a database read.
-/// Everything else about the event is re-read from the row — except on
+/// The same shape for all three event-level variants: the variant says what
+/// happened, and the owner lets a consumer route or filter without a database
+/// read. Everything else about the event is re-read from the row — except on
 /// [`CalendarTopicEvent::Deleted`], where there is no row left to read.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CalendarEventMetadata {
@@ -21,6 +21,13 @@ pub struct CalendarEventMetadata {
     pub event_id: Uuid,
     /// Owner of this per-user event projection.
     pub owner_id: String,
+}
+
+/// Metadata for [`CalendarTopicEvent::LinkDisconnected`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CalendarLinkDisconnectedMetadata {
+    /// The inbox whose calendar projection was removed.
+    pub email_link_id: Uuid,
 }
 
 /// Calendar events published to [`MacroCalendarTopic`].
@@ -46,18 +53,33 @@ pub enum CalendarTopicEvent {
     /// entity existed and no longer does.
     #[serde(rename = "calendar_event.deleted")]
     Deleted(CalendarEventMetadata),
+    /// Every calendar event on `email_link_id` was removed in bulk because the
+    /// inbox's calendar was disconnected or lost its calendar grant. Internal
+    /// consumers reclaim the link's indexed documents as one background job
+    /// instead of one message per event.
+    #[serde(rename = "calendar.link_disconnected")]
+    LinkDisconnected(CalendarLinkDisconnectedMetadata),
 }
 
 impl CalendarTopicEvent {
-    /// The event entity this change concerns.
-    pub fn event_id(&self) -> Uuid {
-        self.metadata().event_id
+    /// Partition key for this change: the event entity id for single-event
+    /// changes, or the inbox link id for link-wide calendar disconnects.
+    pub fn partition_key(&self) -> Uuid {
+        match self {
+            Self::Created(metadata) | Self::Updated(metadata) | Self::Deleted(metadata) => {
+                metadata.event_id
+            }
+            Self::LinkDisconnected(metadata) => metadata.email_link_id,
+        }
     }
 
-    /// The metadata common to every variant.
-    pub fn metadata(&self) -> &CalendarEventMetadata {
+    /// Single-event metadata, or `None` for link-scoped lifecycle events.
+    pub fn event_metadata(&self) -> Option<&CalendarEventMetadata> {
         match self {
-            Self::Created(metadata) | Self::Updated(metadata) | Self::Deleted(metadata) => metadata,
+            Self::Created(metadata) | Self::Updated(metadata) | Self::Deleted(metadata) => {
+                Some(metadata)
+            }
+            Self::LinkDisconnected(_) => None,
         }
     }
 }
@@ -82,24 +104,35 @@ impl EventAccess for CalendarTopicEvent {
         };
         use std::borrow::Cow;
 
-        let metadata = self.metadata();
-        let change = CalendarEventChange {
-            event_id: metadata.event_id,
-        };
-        let (name, payload) = match self {
-            Self::Created(_) => (
+        let (metadata, name, make_payload): (
+            &CalendarEventMetadata,
+            &'static str,
+            fn(CalendarEventChange) -> CalendarPublicEvent,
+        ) = match self {
+            Self::Created(metadata) => (
+                metadata,
                 "calendar_event.created",
-                CalendarPublicEvent::Created(change),
+                CalendarPublicEvent::Created,
             ),
-            Self::Updated(_) => (
+            Self::Updated(metadata) => (
+                metadata,
                 "calendar_event.updated",
-                CalendarPublicEvent::Updated(change),
+                CalendarPublicEvent::Updated,
             ),
-            Self::Deleted(_) => (
+            Self::Deleted(metadata) => (
+                metadata,
                 "calendar_event.deleted",
-                CalendarPublicEvent::Deleted(change),
+                CalendarPublicEvent::Deleted,
             ),
+            Self::LinkDisconnected(_) => {
+                return Ok(Access::Internal {
+                    reason: "internal search-index purge for a disconnected calendar link",
+                });
+            }
         };
+        let payload = make_payload(CalendarEventChange {
+            event_id: metadata.event_id,
+        });
         // A calendar is personal data: only its owner, never their teams.
         Ok(Access::Public(PublicEvent {
             name,
@@ -138,19 +171,21 @@ pub struct CalendarEventChange {
     pub event_id: Uuid,
 }
 
-/// Publishable event for [`MacroCalendarTopic`], keyed by the event entity id.
+/// Publishable event for [`MacroCalendarTopic`], keyed by the event entity id
+/// (or `email_link_id` for link-scoped events).
 ///
-/// Keying by entity id keeps every change to one event on one partition, so a
-/// consumer sharding by key applies them in order.
+/// Keying by entity or link id keeps every change to that resource on one
+/// partition, so a consumer sharding by key applies them in order.
 pub struct CalendarMacroEvent {
     key: String,
     event: Event<CalendarTopicEvent>,
 }
 
 impl CalendarMacroEvent {
-    /// Builds an event for one change, keyed by the event entity id.
+    /// Builds an event for one change, keyed by its partition key (event id
+    /// for single-event changes, link id for link disconnects).
     pub fn for_change(event: CalendarTopicEvent) -> Self {
-        let key = event.event_id().to_string();
+        let key = event.partition_key().to_string();
         Self::new(key, event)
     }
 

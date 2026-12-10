@@ -284,6 +284,7 @@ impl ConnectionGrants for Fake {
             grant_version: 1,
             changed: true,
             jobs: Vec::new(),
+            calendar_disabled: false,
         })
     }
     async fn consume(&self, _: Uuid) -> Result<(), ConnectionError> {

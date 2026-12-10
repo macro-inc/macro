@@ -1,3 +1,6 @@
+#[cfg(feature = "processing")]
+pub(crate) mod link_delete;
+
 use anyhow::Context;
 use opensearch_client::{
     OpensearchClient,

@@ -718,6 +718,7 @@ async fn removing_calendar_scope_disables_sources_and_fences_the_running_job(poo
         )
         .await
         .unwrap();
+    assert!(!enabled.calendar_disabled);
     let google_job = enabled
         .jobs
         .iter()
@@ -792,6 +793,7 @@ async fn removing_calendar_scope_disables_sources_and_fences_the_running_job(poo
         .await
         .unwrap();
     assert!(downgraded.changed);
+    assert!(downgraded.calendar_disabled);
     assert!(downgraded.jobs.is_empty());
 
     let state = sqlx::query!(
@@ -834,6 +836,7 @@ async fn removing_calendar_scope_disables_sources_and_fences_the_running_job(poo
         )
         .await
         .unwrap();
+    assert!(!reenabled.calendar_disabled);
     assert_eq!(reenabled.jobs.len(), 1);
     assert_eq!(
         sqlx::query_scalar!(
@@ -962,7 +965,7 @@ async fn a_broad_scope_only_grant_is_turned_off_and_a_new_grant_reimports(pool: 
         repo.disable_google_accounts_without_calendar_capability()
             .await
             .unwrap(),
-        1
+        vec![link_id]
     );
     let state = sqlx::query!(
         r#"
@@ -1000,7 +1003,7 @@ async fn a_broad_scope_only_grant_is_turned_off_and_a_new_grant_reimports(pool: 
         repo.disable_google_accounts_without_calendar_capability()
             .await
             .unwrap(),
-        0
+        Vec::<Uuid>::new()
     );
 
     let reenabled = repo

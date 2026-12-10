@@ -101,21 +101,24 @@ pub async fn start_email_link_delete(
 }
 
 pub(crate) fn parse_started_task(body: &str) -> Result<EmailDeleteTaskId> {
-    const OPERATION: OpensearchOperation = OpensearchOperation::StartEmailLinkDelete;
+    parse_started_task_for(body, OpensearchOperation::StartEmailLinkDelete)
+}
+
+pub(crate) fn parse_started_task_for(
+    body: &str,
+    operation: OpensearchOperation,
+) -> Result<EmailDeleteTaskId> {
     let started: serde_json::Value =
         serde_json::from_str(body).map_err(|err| OpensearchClientError::DeserializationFailed {
             details: err.to_string(),
-            operation: OPERATION,
+            operation,
         })?;
     started["task"]
         .as_str()
         .map(str::to_owned)
         .ok_or_else(|| format!("no task id in {body}"))
         .and_then(EmailDeleteTaskId::try_from)
-        .map_err(|details| OpensearchClientError::DeserializationFailed {
-            details,
-            operation: OPERATION,
-        })
+        .map_err(|details| OpensearchClientError::DeserializationFailed { details, operation })
 }
 
 /// The inbox delete task OpenSearch is running for `link_id`, if any.
@@ -123,7 +126,19 @@ pub async fn running_email_link_delete(
     client: &opensearch::OpenSearch,
     link_id: &str,
 ) -> Result<Option<EmailDeleteTaskId>> {
-    const OPERATION: OpensearchOperation = OpensearchOperation::RunningEmailLinkDeletes;
+    running_link_delete_for(
+        client,
+        &email_link_delete_opaque_id(link_id),
+        OpensearchOperation::RunningEmailLinkDeletes,
+    )
+    .await
+}
+
+pub(crate) async fn running_link_delete_for(
+    client: &opensearch::OpenSearch,
+    opaque_id: &str,
+    operation: OpensearchOperation,
+) -> Result<Option<EmailDeleteTaskId>> {
     const QUERY: &[(&str, &str)] = &[
         ("actions", "indices:data/write/delete/byquery"),
         ("detailed", "true"),
@@ -140,34 +155,46 @@ pub async fn running_email_link_delete(
             None,
         )
         .await
-        .map_err(|err| OpensearchClientError::request_failed(OPERATION, &err))?;
+        .map_err(|err| OpensearchClientError::request_failed(operation, &err))?;
     let status_code = response.status_code();
     let body = response
         .text()
         .await
-        .map_err(|err| OpensearchClientError::deserialization_failed(OPERATION, &err))?;
+        .map_err(|err| OpensearchClientError::deserialization_failed(operation, &err))?;
     if !status_code.is_success() {
         return Err(OpensearchClientError::Unknown {
             details: body,
-            operation: OPERATION,
+            operation,
         });
     }
-    parse_running_email_link_delete(&body, link_id)
+    parse_running_link_delete_for(&body, opaque_id, operation)
 }
 
 /// The top-level task in a `_tasks?group_by=none` listing that carries
 /// `link_id`'s opaque id. A sliced delete's slices share the header but name
 /// their parent, so they are skipped. A listing some node failed to answer is
 /// an error: the task could be on that node.
+#[cfg(test)]
 pub(crate) fn parse_running_email_link_delete(
     body: &str,
     link_id: &str,
 ) -> Result<Option<EmailDeleteTaskId>> {
-    const OPERATION: OpensearchOperation = OpensearchOperation::RunningEmailLinkDeletes;
+    parse_running_link_delete_for(
+        body,
+        &email_link_delete_opaque_id(link_id),
+        OpensearchOperation::RunningEmailLinkDeletes,
+    )
+}
+
+pub(crate) fn parse_running_link_delete_for(
+    body: &str,
+    opaque_id: &str,
+    operation: OpensearchOperation,
+) -> Result<Option<EmailDeleteTaskId>> {
     let listing: serde_json::Value =
         serde_json::from_str(body).map_err(|err| OpensearchClientError::DeserializationFailed {
             details: err.to_string(),
-            operation: OPERATION,
+            operation,
         })?;
     let failed = |key: &str| {
         listing[key]
@@ -177,16 +204,15 @@ pub(crate) fn parse_running_email_link_delete(
     if failed("node_failures") || failed("task_failures") {
         return Err(OpensearchClientError::Unknown {
             details: format!("incomplete task listing: {body}"),
-            operation: OPERATION,
+            operation,
         });
     }
-    let opaque_id = email_link_delete_opaque_id(link_id);
     let Some(tasks) = listing["tasks"].as_array() else {
         return Ok(None);
     };
     let found = tasks.iter().find(|task| {
         task["parent_task_id"].is_null()
-            && task["headers"]["X-Opaque-Id"].as_str() == Some(&opaque_id)
+            && task["headers"]["X-Opaque-Id"].as_str() == Some(opaque_id)
     });
     match found {
         None => Ok(None),
@@ -203,7 +229,7 @@ pub(crate) fn parse_running_email_link_delete(
                 .map(Some)
                 .map_err(|details| OpensearchClientError::DeserializationFailed {
                     details,
-                    operation: OPERATION,
+                    operation,
                 })
         }
     }
@@ -240,7 +266,14 @@ pub async fn email_delete_task(
     client: &opensearch::OpenSearch,
     task_id: &EmailDeleteTaskId,
 ) -> Result<Option<EmailDeleteTask>> {
-    const OPERATION: OpensearchOperation = OpensearchOperation::EmailDeleteTask;
+    delete_task_for(client, task_id, OpensearchOperation::EmailDeleteTask).await
+}
+
+pub(crate) async fn delete_task_for(
+    client: &opensearch::OpenSearch,
+    task_id: &EmailDeleteTaskId,
+    operation: OpensearchOperation,
+) -> Result<Option<EmailDeleteTask>> {
     // The typed tasks API is behind the opensearch crate's experimental feature.
     let response = client
         .send::<(), ()>(
@@ -252,29 +285,37 @@ pub async fn email_delete_task(
             None,
         )
         .await
-        .map_err(|err| OpensearchClientError::request_failed(OPERATION, &err))?;
+        .map_err(|err| OpensearchClientError::request_failed(operation, &err))?;
     let status_code = response.status_code();
     let body = response
         .text()
         .await
-        .map_err(|err| OpensearchClientError::deserialization_failed(OPERATION, &err))?;
+        .map_err(|err| OpensearchClientError::deserialization_failed(operation, &err))?;
     if status_code == opensearch::http::StatusCode::NOT_FOUND {
         return Ok(None);
     }
     if !status_code.is_success() {
         return Err(OpensearchClientError::Unknown {
             details: body,
-            operation: OPERATION,
+            operation,
         });
     }
-    parse_email_delete_task(&body).map(Some)
+    parse_delete_task_for(&body, operation).map(Some)
 }
 
+#[cfg(test)]
 pub(crate) fn parse_email_delete_task(body: &str) -> Result<EmailDeleteTask> {
+    parse_delete_task_for(body, OpensearchOperation::EmailDeleteTask)
+}
+
+pub(crate) fn parse_delete_task_for(
+    body: &str,
+    operation: OpensearchOperation,
+) -> Result<EmailDeleteTask> {
     let task: serde_json::Value =
         serde_json::from_str(body).map_err(|err| OpensearchClientError::DeserializationFailed {
             details: err.to_string(),
-            operation: OpensearchOperation::EmailDeleteTask,
+            operation,
         })?;
     let completed = task["completed"].as_bool().unwrap_or(false);
     let response = &task["response"];
@@ -497,13 +538,20 @@ pub(crate) fn parse_message_documents(body: &str) -> Result<MessageDocumentsPage
 }
 
 pub(crate) async fn refresh_index(client: &opensearch::OpenSearch, index: &str) -> Result<()> {
-    const OPERATION: OpensearchOperation = OpensearchOperation::RefreshEmailIndex;
+    refresh_index_for(client, index, OpensearchOperation::RefreshEmailIndex).await
+}
+
+pub(crate) async fn refresh_index_for(
+    client: &opensearch::OpenSearch,
+    index: &str,
+    operation: OpensearchOperation,
+) -> Result<()> {
     let response = client
         .indices()
         .refresh(opensearch::indices::IndicesRefreshParts::Index(&[index]))
         .send()
         .await
-        .map_err(|err| OpensearchClientError::request_failed(OPERATION, &err))?;
+        .map_err(|err| OpensearchClientError::request_failed(operation, &err))?;
     if response.status_code().is_success() {
         return Ok(());
     }
@@ -511,11 +559,11 @@ pub(crate) async fn refresh_index(client: &opensearch::OpenSearch, index: &str) 
     let body = response
         .text()
         .await
-        .map_err(|err| OpensearchClientError::deserialization_failed(OPERATION, &err))?;
-    tracing::error!(status_code = ?status_code, body = ?body, "error refreshing the email index");
+        .map_err(|err| OpensearchClientError::deserialization_failed(operation, &err))?;
+    tracing::error!(status_code = ?status_code, body = ?body, index, "error refreshing index");
     Err(OpensearchClientError::Unknown {
         details: body,
-        operation: OPERATION,
+        operation,
     })
 }
 

@@ -2273,6 +2273,9 @@ pub struct AppliedGoogleGrant {
     pub changed: bool,
     /// Newly scheduled idempotent work.
     pub jobs: Vec<CalendarBackfillJob>,
+    /// Whether this grant transition turned off a previously enabled calendar
+    /// projection and purged its local `calendar_events` rows.
+    pub calendar_disabled: bool,
 }
 
 /// A calendar in a provider account.

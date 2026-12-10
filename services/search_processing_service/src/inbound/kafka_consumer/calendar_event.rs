@@ -2,6 +2,7 @@
 
 use macro_event_broker_core::MacroEvent as _;
 use sqs_client::search::calendar_event::UpsertCalendarEvent;
+use uuid::Uuid;
 use {
     calendar_events_core::events::CalendarMacroEvent,
     calendar_events_core::events::CalendarTopicEvent,
@@ -18,6 +19,9 @@ pub(super) enum CalendarIndexAction {
     /// Drop the document. The row is already gone, so there is nothing to
     /// read — reindexing would spend a query to learn that.
     Remove,
+    /// Drop every stale calendar document of a disconnected link in the
+    /// background.
+    RemoveLink { link_id: Uuid },
 }
 
 pub(super) fn index_action(event: &CalendarTopicEvent) -> (CalendarIndexAction, &'static str) {
@@ -25,10 +29,16 @@ pub(super) fn index_action(event: &CalendarTopicEvent) -> (CalendarIndexAction, 
         CalendarTopicEvent::Created(_) => (CalendarIndexAction::Reindex, "calendar_event.created"),
         CalendarTopicEvent::Updated(_) => (CalendarIndexAction::Reindex, "calendar_event.updated"),
         CalendarTopicEvent::Deleted(_) => (CalendarIndexAction::Remove, "calendar_event.deleted"),
+        CalendarTopicEvent::LinkDisconnected(metadata) => (
+            CalendarIndexAction::RemoveLink {
+                link_id: metadata.email_link_id,
+            },
+            "calendar.link_disconnected",
+        ),
     }
 }
 
-/// Reconcile one event's search document.
+/// Reconcile one event's search document, or start a link-wide removal.
 pub(super) async fn process_calendar_event(
     context: &KafkaProcessingContext,
     event: &CalendarMacroEvent,
@@ -37,15 +47,14 @@ pub(super) async fn process_calendar_event(
     attempts: &Attempts,
 ) -> Attempted {
     let opensearch_client = context.opensearch_client.as_ref();
-    // The producer keys every calendar event by its entity id.
-    let event_id = event.key().to_string();
+    let entity_key = event.key().to_string();
     let (action, event_type) = index_action(&event.event().event);
     attempts
         .run(|attempt| {
-            let event_id = event_id.clone();
+            let entity_key = entity_key.clone();
             async move {
                 tracing::trace!(
-                    event_id = event_id,
+                    entity_key = entity_key,
                     event_type,
                     partition,
                     offset,
@@ -58,14 +67,17 @@ pub(super) async fn process_calendar_event(
                             opensearch_client,
                             &context.db,
                             &UpsertCalendarEvent {
-                                event_id: event_id.clone(),
+                                event_id: entity_key.clone(),
                                 index_override: None,
                             },
                         )
                         .await
                     }
                     CalendarIndexAction::Remove => {
-                        remove_calendar_event(opensearch_client, &event_id, None).await
+                        remove_calendar_event(opensearch_client, &entity_key, None).await
+                    }
+                    CalendarIndexAction::RemoveLink { link_id } => {
+                        context.calendar_link_deletes.start(link_id).await
                     }
                 }
             }

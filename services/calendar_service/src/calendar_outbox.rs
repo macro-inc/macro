@@ -37,15 +37,16 @@ struct OutboxRow {
 /// Row locks are held through each SQS batch publish. A crash after publish
 /// but before commit can duplicate a message, so every consumer remains
 /// idempotent by calendar job id.
-pub async fn run<R, P>(
+pub async fn run<R, B, P>(
     db: PgPool,
     queue: CalendarBackfillQueueClient,
-    scheduler: GoogleCalendarSyncScheduler<R>,
+    scheduler: GoogleCalendarSyncScheduler<R, B>,
     retention: CalendarChangeLogRetention<P>,
     calendar_sync_enabled: bool,
     cancellation_token: tokio_util::sync::CancellationToken,
 ) where
     R: GoogleCalendarSyncRepository,
+    B: macro_event_broker_core::MacroEventBroker,
     P: CalendarChangeLogPruner,
 {
     let mut next_retention = tokio::time::Instant::now();
@@ -91,16 +92,17 @@ pub async fn run<R, P>(
         pruned = tracing::field::Empty,
     )
 )]
-async fn run_round<R, P>(
+async fn run_round<R, B, P>(
     db: &PgPool,
     queue: &CalendarBackfillQueueClient,
-    scheduler: &GoogleCalendarSyncScheduler<R>,
+    scheduler: &GoogleCalendarSyncScheduler<R, B>,
     retention: &CalendarChangeLogRetention<P>,
     prune: bool,
     round_limit: usize,
 ) -> bool
 where
     R: GoogleCalendarSyncRepository,
+    B: macro_event_broker_core::MacroEventBroker,
     P: CalendarChangeLogPruner,
 {
     let span = tracing::Span::current();

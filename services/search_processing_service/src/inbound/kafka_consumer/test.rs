@@ -48,6 +48,7 @@ use {
 };
 use {
     calendar_events_core::events::CalendarEventMetadata,
+    calendar_events_core::events::CalendarLinkDisconnectedMetadata,
     calendar_events_core::events::CalendarMacroEvent,
     calendar_events_core::events::CalendarTopicEvent,
 };
@@ -2047,6 +2048,18 @@ fn calendar_variants_choose_reindex_or_remove() {
     assert_eq!(
         super::calendar_event::index_action(&CalendarTopicEvent::Deleted(metadata)).0,
         super::calendar_event::CalendarIndexAction::Remove
+    );
+    let link_id = uuid::Uuid::now_v7();
+    assert_eq!(
+        super::calendar_event::index_action(&CalendarTopicEvent::LinkDisconnected(
+            CalendarLinkDisconnectedMetadata {
+                email_link_id: link_id,
+            }
+        )),
+        (
+            super::calendar_event::CalendarIndexAction::RemoveLink { link_id },
+            "calendar.link_disconnected",
+        )
     );
 }
 

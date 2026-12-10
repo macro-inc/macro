@@ -8,7 +8,7 @@
 //! reclaims the documents, so it forces no refresh and can wait its turn.
 
 use std::{
-    collections::HashSet,
+    collections::HashMap,
     sync::{Arc, Mutex, PoisonError},
     time::{Duration, Instant},
 };
@@ -26,7 +26,7 @@ use uuid::Uuid;
 mod test;
 
 /// Documents per second one inbox delete may remove, split across slices.
-const DOCS_PER_SECOND: i64 = 1_000;
+pub(crate) const DOCS_PER_SECOND: i64 = 1_000;
 /// Inbox deletes running at once; the throttle is per task, so this bounds
 /// the total. More wait their turn in the background.
 const MAX_RUNNING: usize = 2;
@@ -48,12 +48,47 @@ const START_ATTEMPTS: u8 = 3;
 /// the span holds the replacement, so this stays at one.
 const MAX_RESTARTS: u8 = 1;
 
+/// Which search index's background link delete span [`MailboxDeletes`] records.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum DeleteSpanKind {
+    EmailMailbox,
+    CalendarLink,
+}
+
+/// Result of starting or adopting a background OpenSearch link delete task.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct TaskStart {
+    pub(crate) task_id: EmailDeleteTaskId,
+    /// Whether OpenSearch was already running this task before this start
+    /// attempt began (for example, started by another pod before a reconnect).
+    pub(crate) adopted_preexisting: bool,
+}
+
+impl TaskStart {
+    pub(crate) fn started(task_id: EmailDeleteTaskId) -> Self {
+        Self {
+            task_id,
+            adopted_preexisting: false,
+        }
+    }
+
+    pub(crate) fn adopted_preexisting(task_id: EmailDeleteTaskId) -> Self {
+        Self {
+            task_id,
+            adopted_preexisting: true,
+        }
+    }
+}
+
 /// The OpenSearch operations a whole-inbox delete needs.
 pub(crate) trait DeleteTasks: Send + Sync + 'static {
-    fn start(
-        &self,
-        link_id: Uuid,
-    ) -> impl Future<Output = anyhow::Result<EmailDeleteTaskId>> + Send;
+    const SPAN_KIND: DeleteSpanKind = DeleteSpanKind::EmailMailbox;
+    /// Whether `link_id` can be reconnected and disconnected again while an
+    /// earlier delete task is still being followed. True for calendar links,
+    /// where `email_links` stays alive across calendar-only disconnects.
+    const RECONNECTABLE_LINK: bool = false;
+
+    fn start(&self, link_id: Uuid) -> impl Future<Output = anyhow::Result<TaskStart>> + Send;
     fn progress(
         &self,
         task_id: &EmailDeleteTaskId,
@@ -63,10 +98,11 @@ pub(crate) trait DeleteTasks: Send + Sync + 'static {
 }
 
 impl DeleteTasks for OpensearchClient {
-    async fn start(&self, link_id: Uuid) -> anyhow::Result<EmailDeleteTaskId> {
-        Ok(self
-            .start_email_link_delete(&link_id.to_string(), DOCS_PER_SECOND)
-            .await?)
+    async fn start(&self, link_id: Uuid) -> anyhow::Result<TaskStart> {
+        Ok(TaskStart::started(
+            self.start_email_link_delete(&link_id.to_string(), DOCS_PER_SECOND)
+                .await?,
+        ))
     }
 
     async fn progress(
@@ -81,14 +117,23 @@ impl DeleteTasks for OpensearchClient {
     }
 }
 
+/// State of an in-flight link delete follower.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum FollowState {
+    Running,
+    /// Another disconnect arrived while a reconnectable link's current pass
+    /// was already in flight, so one more pass runs after this task completes.
+    Dirty,
+}
+
 /// Starts whole-inbox deletes, at most [`MAX_RUNNING`] at a time, and follows
 /// each to completion in the background.
 pub(crate) struct MailboxDeletes<T = OpensearchClient> {
     tasks: Arc<T>,
     running: Arc<Semaphore>,
     /// Inboxes with a delete waiting or followed in this process, so a second
-    /// event for one starts no second follower.
-    following: Arc<Mutex<HashSet<Uuid>>>,
+    /// event for one starts no concurrent second follower.
+    following: Arc<Mutex<HashMap<Uuid, FollowState>>>,
     tracker: TaskTracker,
     shutdown: CancellationToken,
     poll_interval: Duration,
@@ -171,7 +216,7 @@ enum Wait {
 
 /// What an attempt to start a task came to.
 enum Start {
-    Started(EmailDeleteTaskId),
+    Started(TaskStart),
     Failed(anyhow::Error),
     /// Shutdown came before a request was sent.
     NotSent,
@@ -211,31 +256,40 @@ impl<T: DeleteTasks> MailboxDeletes<T> {
     /// so it retries. Otherwise the delete waits for a slot in the background
     /// and the event is done.
     pub(crate) async fn start(&self, link_id: Uuid) -> anyhow::Result<()> {
-        if !self
-            .following
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .insert(link_id)
         {
-            tracing::info!(link_id = %link_id, "inbox search delete already followed");
-            return Ok(());
+            let mut following = self
+                .following
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner);
+            if let Some(state) = following.get_mut(&link_id) {
+                if T::RECONNECTABLE_LINK {
+                    *state = FollowState::Dirty;
+                    tracing::info!(
+                        link_id = %link_id,
+                        "inbox search delete already followed; queued follow-up pass"
+                    );
+                } else {
+                    tracing::info!(link_id = %link_id, "inbox search delete already followed");
+                }
+                return Ok(());
+            }
+            following.insert(link_id, FollowState::Running);
         }
-        let span = tracing::info_span!(
-            "email.mailbox_delete",
-            link_id = %link_id,
-            task_id = field::Empty,
-            restarted_task_id = field::Empty,
-            queued_ms = field::Empty,
-            deleted = field::Empty,
-            total = field::Empty,
-            restarts = field::Empty,
-            poll_errors = field::Empty,
-            outcome = field::Empty,
-            otel.status_code = field::Empty,
-        );
+        let parent_span = tracing::Span::current();
+        let first_span = delete_span::<T>(link_id);
         let started = match Arc::clone(&self.running).try_acquire_owned() {
-            Ok(permit) => match self.tasks.start(link_id).instrument(span.clone()).await {
-                Ok(task_id) => Some((permit, task_id)),
+            Ok(permit) => match self
+                .tasks
+                .start(link_id)
+                .instrument(first_span.clone())
+                .await
+            {
+                Ok(task_start) => {
+                    if T::RECONNECTABLE_LINK && task_start.adopted_preexisting {
+                        self.mark_dirty(link_id);
+                    }
+                    Some((permit, task_start.task_id))
+                }
                 Err(error) => {
                     self.stop_following(link_id);
                     return Err(error);
@@ -245,30 +299,39 @@ impl<T: DeleteTasks> MailboxDeletes<T> {
         };
         let this = self.clone();
         let queued_at = Instant::now();
-        self.tracker
-            .spawn(async move { this.run(link_id, started, queued_at).await }.instrument(span));
+        self.tracker.spawn(
+            async move { this.run(link_id, first_span, started, queued_at).await }
+                .instrument(parent_span),
+        );
         Ok(())
     }
 
     async fn run(
         &self,
         link_id: Uuid,
-        started: Option<(OwnedSemaphorePermit, EmailDeleteTaskId)>,
-        queued_at: Instant,
+        first_span: tracing::Span,
+        mut started: Option<(OwnedSemaphorePermit, EmailDeleteTaskId)>,
+        mut queued_at: Instant,
     ) {
-        let report = match started {
-            Some((permit, task_id)) => self.follow_started(link_id, permit, task_id).await,
-            None => self.wait_turn_then_follow(link_id, queued_at).await,
-        };
-        self.stop_following(link_id);
-        let span = tracing::Span::current();
-        span.record("deleted", report.deleted);
-        span.record("total", report.total);
-        span.record("restarts", report.restarts);
-        span.record("poll_errors", report.poll_errors);
-        span.record("outcome", <&'static str>::from(report.outcome));
-        if report.outcome.is_error() {
-            span.record("otel.status_code", "ERROR");
+        let mut next_span = Some(first_span);
+        loop {
+            let span = next_span
+                .take()
+                .unwrap_or_else(|| delete_span::<T>(link_id));
+            let report = async {
+                match started.take() {
+                    Some((permit, task_id)) => self.follow_started(link_id, permit, task_id).await,
+                    None => self.wait_turn_then_follow(link_id, queued_at).await,
+                }
+            }
+            .instrument(span.clone())
+            .await;
+            record_follow_report(&span, report);
+            drop(span);
+            if !self.take_follow_up_or_stop(link_id, report.outcome) {
+                break;
+            }
+            queued_at = Instant::now();
         }
     }
 
@@ -277,6 +340,44 @@ impl<T: DeleteTasks> MailboxDeletes<T> {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .remove(&link_id);
+    }
+
+    fn mark_running(&self, link_id: Uuid) {
+        if let Some(state) = self
+            .following
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get_mut(&link_id)
+        {
+            *state = FollowState::Running;
+        }
+    }
+
+    fn mark_dirty(&self, link_id: Uuid) {
+        if let Some(state) = self
+            .following
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get_mut(&link_id)
+        {
+            *state = FollowState::Dirty;
+        }
+    }
+
+    fn take_follow_up_or_stop(&self, link_id: Uuid, outcome: FollowOutcome) -> bool {
+        let mut following = self
+            .following
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if outcome == FollowOutcome::Completed
+            && !self.shutdown.is_cancelled()
+            && following.get(&link_id) == Some(&FollowState::Dirty)
+        {
+            following.insert(link_id, FollowState::Running);
+            return true;
+        }
+        following.remove(&link_id);
+        false
     }
 
     async fn wait_turn_then_follow(&self, link_id: Uuid, queued_at: Instant) -> FollowReport {
@@ -295,8 +396,15 @@ impl<T: DeleteTasks> MailboxDeletes<T> {
         };
         let queued_ms = u64::try_from(queued_at.elapsed().as_millis()).unwrap_or(u64::MAX);
         tracing::Span::current().record("queued_ms", queued_ms);
+        self.mark_running(link_id);
         match self.start_task(link_id).await {
-            Start::Started(task_id) => self.follow_started(link_id, permit, task_id).await,
+            Start::Started(task_start) => {
+                if T::RECONNECTABLE_LINK && task_start.adopted_preexisting {
+                    self.mark_dirty(link_id);
+                }
+                self.follow_started(link_id, permit, task_start.task_id)
+                    .await
+            }
             Start::NotSent => FollowReport::new(FollowOutcome::NotStarted, 0, None),
             Start::Interrupted => FollowReport::new(FollowOutcome::StartInterrupted, 0, None),
             Start::Failed(error) => {
@@ -376,7 +484,7 @@ impl<T: DeleteTasks> MailboxDeletes<T> {
                 refreshed = self.tasks.refresh() => refreshed,
             };
             if let Err(error) = refreshed {
-                tracing::warn!(error = ?error, "could not refresh the email index before restarting an inbox delete");
+                tracing::warn!(error = ?error, "could not refresh the search index before restarting an inbox delete");
                 tokio::select! {
                     biased;
                     () = self.shutdown.cancelled() => return report(FollowOutcome::NotStarted),
@@ -385,9 +493,9 @@ impl<T: DeleteTasks> MailboxDeletes<T> {
             }
             restarts += 1;
             match self.start_task(link_id).await {
-                Start::Started(id) => {
-                    tracing::Span::current().record("restarted_task_id", id.as_str());
-                    task_id = id;
+                Start::Started(started) => {
+                    tracing::Span::current().record("restarted_task_id", started.task_id.as_str());
+                    task_id = started.task_id;
                 }
                 Start::NotSent => {
                     return FollowReport::new(FollowOutcome::NotStarted, restarts, task.as_ref())
@@ -429,7 +537,7 @@ impl<T: DeleteTasks> MailboxDeletes<T> {
                 result = self.tasks.start(link_id) => result,
             };
             match result {
-                Ok(task_id) => return Start::Started(task_id),
+                Ok(started) => return Start::Started(started),
                 Err(error) if attempt >= START_ATTEMPTS => return Start::Failed(error),
                 Err(error) => {
                     tracing::warn!(error = ?error, attempt, "inbox search delete could not start; trying again");
@@ -499,5 +607,47 @@ impl<T: DeleteTasks> MailboxDeletes<T> {
                 }
             }
         }
+    }
+}
+
+fn delete_span<T: DeleteTasks>(link_id: Uuid) -> tracing::Span {
+    match T::SPAN_KIND {
+        DeleteSpanKind::EmailMailbox => tracing::info_span!(
+            "email.mailbox_delete",
+            link_id = %link_id,
+            task_id = field::Empty,
+            restarted_task_id = field::Empty,
+            queued_ms = field::Empty,
+            deleted = field::Empty,
+            total = field::Empty,
+            restarts = field::Empty,
+            poll_errors = field::Empty,
+            outcome = field::Empty,
+            otel.status_code = field::Empty,
+        ),
+        DeleteSpanKind::CalendarLink => tracing::info_span!(
+            "calendar.link_delete",
+            link_id = %link_id,
+            task_id = field::Empty,
+            restarted_task_id = field::Empty,
+            queued_ms = field::Empty,
+            deleted = field::Empty,
+            total = field::Empty,
+            restarts = field::Empty,
+            poll_errors = field::Empty,
+            outcome = field::Empty,
+            otel.status_code = field::Empty,
+        ),
+    }
+}
+
+fn record_follow_report(span: &tracing::Span, report: FollowReport) {
+    span.record("deleted", report.deleted);
+    span.record("total", report.total);
+    span.record("restarts", report.restarts);
+    span.record("poll_errors", report.poll_errors);
+    span.record("outcome", <&'static str>::from(report.outcome));
+    if report.outcome.is_error() {
+        span.record("otel.status_code", "ERROR");
     }
 }

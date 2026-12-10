@@ -21,7 +21,7 @@ use calendar_events_outbound::gateway_refresh::GatewayCalendarRefresh;
 /// JWT-validating authorization service used by the mutation routes.
 pub type AuthorizationService = MacroAuthorizationServiceImpl<MacroAuthJwtValidator>;
 /// Calendar grant/watch service backing the push webhook.
-pub type CalendarGrantService = CalendarService<PgCalendarRepository>;
+pub type CalendarGrantService = CalendarService<PgCalendarRepository, CalendarEventBroker>;
 /// Team-sharing policy service with viewer refresh notifications.
 pub type CalendarTeamSvc = calendar_events_core::team::CalendarTeamServiceImpl<
     calendar_events_outbound::pg_team::PgCalendarTeamRepository,

@@ -5,7 +5,9 @@ use opensearch_client::OpensearchClient;
 use s3_client::S3;
 use sqlx::PgPool;
 
-use crate::process::email::mailbox_delete::MailboxDeletes;
+use crate::process::{
+    calendar_event::link_delete::CalendarLinkDeletes, email::mailbox_delete::MailboxDeletes,
+};
 
 use super::IndexMetrics;
 
@@ -25,6 +27,8 @@ pub(crate) struct KafkaProcessingContext {
     pub(crate) calendar_search_enabled: bool,
     /// Whole-inbox index deletes, run off the consumer's workers.
     pub(crate) mailbox_deletes: MailboxDeletes,
+    /// Whole-link calendar index deletes, run off the consumer's workers.
+    pub(crate) calendar_link_deletes: CalendarLinkDeletes,
     pub(crate) metrics: IndexMetrics,
     /// Where events whose attempts failed wait for their replay.
     pub(crate) replays: Arc<sqs_client::SQS>,

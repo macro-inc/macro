@@ -96,6 +96,12 @@ pub type DeletedChatMessageRepair = domain::chat_message_repair::DeletedChatMess
     outbound::chat_message_repair::PgChatRows,
 >;
 
+/// Production wiring for the deleted calendar event repair.
+pub type DeletedCalendarEventRepair = domain::calendar_event_repair::DeletedCalendarEventRepair<
+    outbound::calendar_event_repair::OpenSearchCalendarEvents,
+    outbound::calendar_event_repair::PgCalendarEventRows,
+>;
+
 /// Resolve a read-replica macrodb URL and
 /// connect a small pool. Returns `None` when the replica URL is missing,
 /// blank. Failures
@@ -348,6 +354,13 @@ async fn run() -> anyhow::Result<()> {
         backfill_gate.clone(),
     ));
 
+    let deleted_calendar_event_repair = Arc::new(DeletedCalendarEventRepair::new(
+        outbound::calendar_event_repair::OpenSearchCalendarEvents(opensearch_client.clone()),
+        outbound::calendar_event_repair::PgCalendarEventRows::new(backfill_db.clone()),
+        outbound::calendar_event_repair::PgCalendarEventRows::new(db.clone()),
+        backfill_gate.clone(),
+    ));
+
     let backfill_service = Arc::new(BackfillOrchestrator::new(
         PgBackfillSource::new(backfill_db, db.clone(), config.backfill_page_sizes()?),
         SqsSearchEventPublisher::new(sqs_client.clone()),
@@ -422,6 +435,16 @@ async fn run() -> anyhow::Result<()> {
             calendar_search_enabled: config.calendar_search_enabled,
             mailbox_deletes: process::email::mailbox_delete::MailboxDeletes::new(
                 opensearch_client.clone(),
+                mailbox_delete_tracker.clone(),
+                shutdown_token.clone(),
+            ),
+            calendar_link_deletes: process::email::mailbox_delete::MailboxDeletes::new(
+                Arc::new(
+                    process::calendar_event::link_delete::CalendarLinkDeleteTasks::new(
+                        opensearch_client.clone(),
+                        db.clone(),
+                    ),
+                ),
                 mailbox_delete_tracker.clone(),
                 shutdown_token.clone(),
             ),
@@ -502,6 +525,7 @@ async fn run() -> anyhow::Result<()> {
             backfill_jobs,
             email_attachment_status_backfill,
             deleted_chat_message_repair,
+            deleted_calendar_event_repair,
             macro_event_broker,
             backfill_control,
             backfill_gate,

@@ -584,6 +584,7 @@ impl CalendarRepository for PgCalendarRepository {
                 grant_version: row.grant_version,
                 changed: false,
                 jobs,
+                calendar_disabled: false,
             });
         }
 
@@ -615,7 +616,8 @@ impl CalendarRepository for PgCalendarRepository {
         let mut jobs = Vec::new();
         let mut log = ChangeLogBatch::default();
         let has_calendar_capability = scopes.has_calendar_capability();
-        if had_calendar_capability && !has_calendar_capability {
+        let calendar_disabled = had_calendar_capability && !has_calendar_capability;
+        if calendar_disabled {
             disable_calendar_capability_tx(&mut tx, &mut log, email_link_id).await?;
         }
         if has_calendar_capability {
@@ -674,6 +676,7 @@ impl CalendarRepository for PgCalendarRepository {
             grant_version,
             changed,
             jobs,
+            calendar_disabled,
         })
     }
 
@@ -3212,7 +3215,9 @@ impl GoogleCalendarSyncRepository for PgCalendarRepository {
     }
 
     #[tracing::instrument(skip(self), err)]
-    async fn disable_google_accounts_without_calendar_capability(&self) -> Result<usize, Report> {
+    async fn disable_google_accounts_without_calendar_capability(
+        &self,
+    ) -> Result<Vec<Uuid>, Report> {
         let required_scopes = GOOGLE_CALENDAR_SCOPES.map(str::to_owned);
         // A grant from before Macro narrowed its calendar scopes still
         // reports the broad scope, which never counts as the capability, so
@@ -3236,14 +3241,14 @@ impl GoogleCalendarSyncRepository for PgCalendarRepository {
         .fetch_all(&self.pool)
         .await
         .map_err(report)?;
-        let mut disabled = 0;
+        let mut disabled = Vec::new();
         for email_link_id in candidates {
             match self
                 .disable_google_account_without_capability(email_link_id, &required_scopes)
                 .await
             {
                 Ok(true) => {
-                    disabled += 1;
+                    disabled.push(email_link_id);
                     tracing::info!(%email_link_id, "turned off a Google calendar without the calendar capability");
                 }
                 Ok(false) => {}
@@ -3913,15 +3918,16 @@ async fn clear_calendar_opt_out_tx(
     Ok(())
 }
 
-/// Retirements here are deliberately **not** returned for publication.
+/// Per-event retirements here are deliberately **not** returned for publication.
 ///
-/// Both callers — a grant that lost its calendar scopes, and an explicit
-/// disconnect — purge every event on the inbox at once, so per-event `Deleted`
-/// topic messages would fan out to one message per event in the account.
-/// Search documents for those events are consequently left stale; they are
-/// invisible rather than leaked, because enrichment re-reads visibility from
-/// Postgres and drops a hit whose row is gone. Removing them wants a
-/// purge-by-owner operation, not this path.
+/// All three Google callers — a grant that lost its calendar scopes, the hourly
+/// capability sweep, and an explicit calendar disconnect — purge every event on
+/// the inbox at once, so per-event `Deleted` topic messages would fan out to
+/// one message per event in the account. Instead, each publishes one
+/// link-scoped [`CalendarTopicEvent::LinkDisconnected`] after commit so search
+/// reclaims the inbox's indexed calendar documents as a throttled background
+/// delete-by-query task (while Outlook's `claim_outlook_calendar` caller relies
+/// on the `calendar_outlook_projection_changed` trigger to queue removals).
 async fn disable_calendar_capability_tx(
     tx: &mut Transaction<'_, Postgres>,
     log: &mut ChangeLogBatch,

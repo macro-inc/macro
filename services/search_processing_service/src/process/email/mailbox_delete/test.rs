@@ -26,7 +26,7 @@ impl<T> From<T> for Scripted<T> {
 /// so an extra start or read fails the test instead of hanging it.
 #[derive(Default)]
 struct FakeTasks {
-    starts: Mutex<VecDeque<Scripted<anyhow::Result<EmailDeleteTaskId>>>>,
+    starts: Mutex<VecDeque<Scripted<anyhow::Result<TaskStart>>>>,
     progress: Mutex<HashMap<EmailDeleteTaskId, VecDeque<Scripted<Reply>>>>,
     started: Mutex<Vec<Uuid>>,
     refreshes: std::sync::atomic::AtomicUsize,
@@ -38,7 +38,10 @@ impl FakeTasks {
         progress: Vec<(EmailDeleteTaskId, Vec<Reply>)>,
     ) -> Arc<Self> {
         Self::scripted(
-            starts.into_iter().map(Scripted::from).collect(),
+            starts
+                .into_iter()
+                .map(|res| Scripted::from(res.map(TaskStart::started)))
+                .collect(),
             progress
                 .into_iter()
                 .map(|(id, replies)| (id, replies.into_iter().map(Scripted::from).collect()))
@@ -47,7 +50,7 @@ impl FakeTasks {
     }
 
     fn scripted(
-        starts: Vec<Scripted<anyhow::Result<EmailDeleteTaskId>>>,
+        starts: Vec<Scripted<anyhow::Result<TaskStart>>>,
         progress: Vec<(EmailDeleteTaskId, Vec<Scripted<Reply>>)>,
     ) -> Arc<Self> {
         Arc::new(Self {
@@ -78,7 +81,7 @@ impl FakeTasks {
 }
 
 impl DeleteTasks for FakeTasks {
-    async fn start(&self, link_id: Uuid) -> anyhow::Result<EmailDeleteTaskId> {
+    async fn start(&self, link_id: Uuid) -> anyhow::Result<TaskStart> {
         self.started.lock().unwrap().push(link_id);
         let scripted = self.starts.lock().unwrap().pop_front();
         match scripted.expect("no unscripted start") {
@@ -147,7 +150,7 @@ fn deletes(tasks: &Arc<FakeTasks>) -> MailboxDeletes<FakeTasks> {
     .with_poll_interval(Duration::from_secs(1))
 }
 
-async fn drain(deletes: &MailboxDeletes<FakeTasks>) {
+async fn drain<T>(deletes: &MailboxDeletes<T>) {
     deletes.tracker.close();
     deletes.tracker.wait().await;
 }
@@ -345,7 +348,10 @@ async fn at_most_two_deletes_run_at_once_and_the_rest_wait_their_turn() {
 #[tokio::test(start_paused = true)]
 async fn a_delete_still_waiting_at_shutdown_is_not_started() {
     let tasks = FakeTasks::scripted(
-        vec![Ok(id(1)).into(), Ok(id(2)).into()],
+        vec![
+            Ok(TaskStart::started(id(1))).into(),
+            Ok(TaskStart::started(id(2))).into(),
+        ],
         vec![(id(1), vec![Scripted::Hang]), (id(2), vec![Scripted::Hang])],
     );
     let deletes = deletes(&tasks);
@@ -467,6 +473,116 @@ async fn a_second_event_for_a_followed_inbox_starts_nothing_more() {
 
     assert_eq!(tasks.started(), [LINK_ID]);
     drain(&deletes).await;
+}
+
+struct ReconnectableFakeTasks(Arc<FakeTasks>);
+
+impl DeleteTasks for ReconnectableFakeTasks {
+    const SPAN_KIND: DeleteSpanKind = DeleteSpanKind::CalendarLink;
+    const RECONNECTABLE_LINK: bool = true;
+
+    async fn start(&self, link_id: Uuid) -> anyhow::Result<TaskStart> {
+        self.0.start(link_id).await
+    }
+
+    async fn progress(&self, task_id: &EmailDeleteTaskId) -> Reply {
+        self.0.progress(task_id).await
+    }
+
+    async fn refresh(&self) -> anyhow::Result<()> {
+        self.0.refresh().await
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_second_event_for_a_reconnectable_link_runs_one_follow_up_pass_after_completion() {
+    let tasks = FakeTasks::new(
+        vec![Ok(id(1)), Ok(id(2))],
+        vec![(id(1), vec![running(), done()]), (id(2), vec![done()])],
+    );
+    let deletes = MailboxDeletes::new(
+        Arc::new(ReconnectableFakeTasks(Arc::clone(&tasks))),
+        TaskTracker::new(),
+        CancellationToken::new(),
+    )
+    .with_poll_interval(Duration::from_secs(1));
+
+    deletes.start(LINK_ID).await.unwrap();
+    deletes.start(LINK_ID).await.unwrap();
+    deletes.start(LINK_ID).await.unwrap();
+
+    assert_eq!(
+        tasks.started(),
+        [LINK_ID],
+        "no concurrent second task starts while the first is still running"
+    );
+    drain(&deletes).await;
+    assert_eq!(
+        tasks.started(),
+        [LINK_ID, LINK_ID],
+        "coalesced follow-up pass runs after the first pass completes"
+    );
+    assert_eq!(tasks.unread_replies(), 0);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_second_event_for_a_waiting_reconnectable_link_coalesces_into_its_upcoming_pass() {
+    let links = [Uuid::from_u128(1), Uuid::from_u128(2), Uuid::from_u128(3)];
+    let tasks = FakeTasks::new(
+        vec![Ok(id(1)), Ok(id(2)), Ok(id(3))],
+        vec![
+            (id(1), vec![running(), done()]),
+            (id(2), vec![done()]),
+            (id(3), vec![done()]),
+        ],
+    );
+    let deletes = MailboxDeletes::new(
+        Arc::new(ReconnectableFakeTasks(Arc::clone(&tasks))),
+        TaskTracker::new(),
+        CancellationToken::new(),
+    )
+    .with_poll_interval(Duration::from_secs(1));
+
+    deletes.start(links[0]).await.unwrap();
+    deletes.start(links[1]).await.unwrap();
+    // Third link waits for a slot; a second event arrives before its first snapshot begins.
+    deletes.start(links[2]).await.unwrap();
+    deletes.start(links[2]).await.unwrap();
+
+    drain(&deletes).await;
+    assert_eq!(tasks.started(), links);
+    assert_eq!(tasks.unread_replies(), 0);
+}
+
+#[tokio::test(start_paused = true)]
+async fn adopting_a_preexisting_task_for_a_reconnectable_link_runs_a_follow_up_pass() {
+    let tasks = FakeTasks::scripted(
+        vec![
+            Ok(TaskStart::adopted_preexisting(id(1))).into(),
+            Ok(TaskStart::started(id(2))).into(),
+        ],
+        vec![
+            (id(1), vec![running().into(), done().into()]),
+            (id(2), vec![done().into()]),
+        ],
+    );
+    let deletes = MailboxDeletes::new(
+        Arc::new(ReconnectableFakeTasks(Arc::clone(&tasks))),
+        TaskTracker::new(),
+        CancellationToken::new(),
+    )
+    .with_poll_interval(Duration::from_secs(1));
+
+    deletes.start(LINK_ID).await.unwrap();
+    assert_eq!(tasks.started(), [LINK_ID]);
+
+    drain(&deletes).await;
+    assert_eq!(
+        tasks.started(),
+        [LINK_ID, LINK_ID],
+        "adopting an earlier pod's task schedules one post-completion pass"
+    );
+    assert_eq!(tasks.unread_replies(), 0);
 }
 
 #[tokio::test(start_paused = true)]

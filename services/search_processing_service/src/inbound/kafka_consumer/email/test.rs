@@ -170,6 +170,7 @@ async fn retry_goes_on_from_the_page_that_failed(pool: &sqlx::PgPool, event: Ema
     let attempted = process_email_event(
         &indexer,
         &deletes,
+        None,
         &event,
         0,
         0,
@@ -208,11 +209,94 @@ async fn each_thread_reindex_event_reads_the_whole_thread(pool: sqlx::PgPool) {
     };
 
     for _ in 0..2 {
-        process_email_event(&indexer, &deletes, &thread_read(), 0, 0, &attempts)
+        process_email_event(&indexer, &deletes, None, &thread_read(), 0, 0, &attempts)
             .await
             .unwrap();
     }
 
     let sizes: Vec<usize> = bulks.lock().unwrap().iter().map(Vec::len).collect();
     assert_eq!(sizes, [100, 50, 100, 50]);
+}
+
+#[sqlx::test(migrations = "../../crates/macro_db/macro_db_client/migrations")]
+async fn email_link_disconnected_also_starts_calendar_link_delete_when_enabled(pool: sqlx::PgPool) {
+    use crate::process::calendar_event::link_delete::CalendarLinkDeleteTasks;
+    use ::email_core::events::{LinkDisconnectReason, LinkDisconnectedMetadata};
+    use axum::{
+        Json,
+        http::{Method, Uri},
+        response::IntoResponse,
+    };
+
+    let recorded = Arc::new(Mutex::new(Vec::<String>::new()));
+    let seen = recorded.clone();
+    let app = axum::Router::new().fallback(move |method: Method, uri: Uri| {
+        let seen = seen.clone();
+        async move {
+            let path = uri.path();
+            seen.lock().unwrap().push(format!("{method} {path}"));
+            if path == "/_tasks" {
+                Json(serde_json::json!({ "tasks": [] })).into_response()
+            } else if path.starts_with("/_tasks/") {
+                Json(serde_json::json!({
+                    "completed": true,
+                    "response": { "deleted": 1, "total": 1, "failures": [] }
+                }))
+                .into_response()
+            } else if path.ends_with("/_delete_by_query") {
+                Json(serde_json::json!({ "task": "node1:55" })).into_response()
+            } else {
+                Json(serde_json::json!({ "_shards": { "failed": 0 } })).into_response()
+            }
+        }
+    });
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let endpoint = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    let opensearch =
+        Arc::new(OpensearchClient::new(endpoint, String::new(), String::new()).unwrap());
+
+    let indexer = email_indexer(&pool, &opensearch);
+    let tracker = TaskTracker::new();
+    let shutdown = CancellationToken::new();
+    let mailbox_deletes =
+        MailboxDeletes::new(opensearch.clone(), tracker.clone(), shutdown.clone());
+    let calendar_deletes = MailboxDeletes::new(
+        Arc::new(CalendarLinkDeleteTasks::new(opensearch, pool)),
+        tracker,
+        shutdown.clone(),
+    );
+    let event = EmailMacroEvent::link_disconnected(LinkDisconnectedMetadata {
+        link_id: LINK,
+        owner: MacroUserIdStr::try_from(OWNER.to_string()).unwrap(),
+        email_address: "owner@example.com".to_owned(),
+        reason: LinkDisconnectReason::ManuallyDisabled,
+    });
+    let attempts = Attempts::Retry {
+        stopping: CancellationToken::new(),
+    };
+
+    let attempted = process_email_event(
+        &indexer,
+        &mailbox_deletes,
+        Some(&calendar_deletes),
+        &event,
+        0,
+        0,
+        &attempts,
+    )
+    .await
+    .unwrap();
+    shutdown.cancel();
+
+    assert_eq!(attempted, (Handled::Indexed, 1));
+    let paths = recorded.lock().unwrap().clone();
+    assert!(
+        paths.contains(&"POST /emails/_delete_by_query".to_owned()),
+        "email index delete started: {paths:?}"
+    );
+    assert!(
+        paths.contains(&"POST /calendar_events/_delete_by_query".to_owned()),
+        "calendar_events index delete started alongside inbox disconnect: {paths:?}"
+    );
 }

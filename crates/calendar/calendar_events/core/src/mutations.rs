@@ -39,7 +39,9 @@ use super::{
         ProviderSeriesMutationOutcome, RetiredCalendarEvent,
     },
 };
-use crate::events::{CalendarEventMetadata, CalendarMacroEvent, CalendarTopicEvent};
+use crate::events::{
+    CalendarEventMetadata, CalendarLinkDisconnectedMetadata, CalendarMacroEvent, CalendarTopicEvent,
+};
 use macro_event_broker_core::MacroEventBroker;
 
 /// No-op event broker re-exported for adapter integration tests.
@@ -598,6 +600,9 @@ where
             .await
             .map_err(internal)?
             .ok_or(CalendarMutationError::NotFound)?;
+        self.publish_calendar_event(CalendarTopicEvent::LinkDisconnected(
+            CalendarLinkDisconnectedMetadata { email_link_id },
+        ));
         self.release_watch_channels(email_link_id, &disconnected)
             .await;
         // The purge removed whole calendars, and no sync echo will ever

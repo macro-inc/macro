@@ -52,6 +52,8 @@ struct FakeRepo {
     tracked_calendars: Option<TrackedCalendars>,
     /// The calendar ids each calendar-list reconciliation kept, in order.
     reconciled_calendar_lists: Arc<Mutex<Vec<Vec<Uuid>>>>,
+    /// Optional canned outcome for `apply_google_grant`.
+    applied_grant: Option<AppliedGoogleGrant>,
 }
 
 impl FakeRepo {
@@ -70,7 +72,7 @@ impl CalendarRepository for FakeRepo {
         _scopes: GoogleScopeSet,
         _intent: CalendarGrantIntent,
     ) -> Result<AppliedGoogleGrant, Report> {
-        unreachable!()
+        Ok(self.applied_grant.clone().expect("applied_grant set"))
     }
 
     async fn disconnect_provider_calendar(
@@ -2638,4 +2640,113 @@ async fn event_forward_refuses_a_copy_the_export_no_longer_resolves_as_owned() {
         .unwrap();
 
     assert_eq!(forward, None);
+}
+
+#[tokio::test]
+async fn apply_google_grant_publishes_link_disconnected_only_when_calendar_is_disabled() {
+    let disabled_link = Uuid::now_v7();
+    let broker = RecordingEventBroker::default();
+    let service = CalendarService::new(FakeRepo {
+        applied_grant: Some(AppliedGoogleGrant {
+            grant_version: 2,
+            changed: true,
+            jobs: Vec::new(),
+            calendar_disabled: true,
+        }),
+        ..FakeRepo::default()
+    })
+    .with_event_broker(broker.clone());
+
+    service
+        .apply_google_grant(
+            disabled_link,
+            GoogleScopeSet::from_scopes(Vec::<String>::new()),
+            CalendarGrantIntent::Incidental,
+        )
+        .await
+        .unwrap();
+
+    let kept_link = Uuid::now_v7();
+    let kept_service = CalendarService::new(FakeRepo {
+        applied_grant: Some(AppliedGoogleGrant {
+            grant_version: 3,
+            changed: true,
+            jobs: Vec::new(),
+            calendar_disabled: false,
+        }),
+        ..FakeRepo::default()
+    })
+    .with_event_broker(broker.clone());
+
+    kept_service
+        .apply_google_grant(
+            kept_link,
+            GoogleScopeSet::from_scopes(Vec::<String>::new()),
+            CalendarGrantIntent::CalendarRequested,
+        )
+        .await
+        .unwrap();
+
+    let published = broker.published.lock().unwrap();
+    assert_eq!(published.len(), 1);
+    assert_eq!(published[0].0, disabled_link.to_string());
+    assert_eq!(
+        published[0].1["calendar.link_disconnected"],
+        serde_json::json!({
+            "email_link_id": disabled_link.to_string(),
+        })
+    );
+}
+
+#[tokio::test]
+async fn disable_without_capability_once_publishes_link_disconnected_for_each_disabled_account() {
+    struct FakeSyncRepo(Vec<Uuid>);
+
+    impl crate::ports::GoogleCalendarSyncRepository for FakeSyncRepo {
+        async fn schedule_due_google_syncs(
+            &self,
+            _due_before: chrono::DateTime<Utc>,
+        ) -> Result<usize, Report> {
+            Ok(0)
+        }
+
+        async fn reap_wedged_google_syncs(
+            &self,
+            _stalled_before: chrono::DateTime<Utc>,
+        ) -> Result<usize, Report> {
+            Ok(0)
+        }
+
+        async fn disable_google_accounts_without_calendar_capability(
+            &self,
+        ) -> Result<Vec<Uuid>, Report> {
+            Ok(self.0.clone())
+        }
+    }
+
+    let link_a = Uuid::now_v7();
+    let link_b = Uuid::now_v7();
+    let broker = RecordingEventBroker::default();
+    let scheduler = super::GoogleCalendarSyncScheduler::new(FakeSyncRepo(vec![link_a, link_b]))
+        .with_event_broker(broker.clone());
+
+    let count = scheduler.disable_without_capability_once().await.unwrap();
+    assert_eq!(count, 2);
+
+    let published = broker.published.lock().unwrap();
+    assert_eq!(published.len(), 2);
+    assert_eq!(published[0].0, link_a.to_string());
+    assert_eq!(
+        published[0].1["calendar.link_disconnected"],
+        serde_json::json!({
+            "email_link_id": link_a.to_string(),
+        })
+    );
+    assert_eq!(published[1].0, link_b.to_string());
+    assert_eq!(
+        published[1].1["calendar.link_disconnected"],
+        serde_json::json!({
+            "email_link_id": link_b.to_string(),
+        })
+    );
 }

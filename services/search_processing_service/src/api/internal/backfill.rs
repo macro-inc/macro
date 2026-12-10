@@ -46,6 +46,7 @@ pub fn router() -> Router<ApiContext> {
         .route("/calls", post(calls))
         .route("/chats", post(chats))
         .route("/deleted-chat-messages", post(deleted_chat_messages))
+        .route("/deleted-calendar-events", post(deleted_calendar_events))
         .route("/documents", post(documents))
         .route("/email-attachment-status", post(email_attachment_status))
         .route("/emails", post(emails))
@@ -163,6 +164,29 @@ async fn deleted_chat_messages(
         "deleted-chat-messages-dry-run"
     } else {
         "deleted-chat-messages"
+    };
+    spawn_backfill(
+        service,
+        jobs,
+        entity,
+        move |svc, progress, cancel| async move { svc.repair(req, progress, cancel).await },
+    )
+    .await
+}
+
+#[tracing::instrument(skip(service, jobs, _internal_authorization, req))]
+async fn deleted_calendar_events(
+    State(service): State<Arc<crate::DeletedCalendarEventRepair>>,
+    State(jobs): State<BackfillJobs>,
+    _internal_authorization: MacroAuthorizationExtractor<AuthorizationService, InternalOnly>,
+    extract::Json(req): extract::Json<
+        crate::domain::calendar_event_repair::DeletedCalendarEventRepairRequest,
+    >,
+) -> Response {
+    let entity = if req.dry_run {
+        "deleted-calendar-events-dry-run"
+    } else {
+        "deleted-calendar-events"
     };
     spawn_backfill(
         service,

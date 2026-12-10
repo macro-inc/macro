@@ -5,15 +5,16 @@ use {
     calendar_events_core::models::AppliedGoogleGrant,
     calendar_events_core::models::CalendarGrantIntent,
     calendar_events_core::models::GoogleScopeSet, calendar_events_core::ports::CalendarRepository,
-    calendar_events_core::service::CalendarService,
+    calendar_events_core::service::CalendarService, macro_event_broker_core::MacroEventBroker,
+    macro_event_broker_core::NoopMacroEventBroker,
 };
 
-pub struct GoogleConnectionGrants<R> {
+pub struct GoogleConnectionGrants<R, B = NoopMacroEventBroker> {
     pub db: sqlx::PgPool,
-    pub calendar: Arc<CalendarService<R>>,
+    pub calendar: Arc<CalendarService<R, B>>,
 }
 
-impl<R: CalendarRepository> ConnectionGrants for GoogleConnectionGrants<R> {
+impl<R: CalendarRepository, B: MacroEventBroker> ConnectionGrants for GoogleConnectionGrants<R, B> {
     async fn unrecorded(&self, link: Uuid) -> bool {
         has_unrecorded_google_grant(&self.db, link).await
     }

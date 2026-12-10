@@ -44,7 +44,12 @@ pub async fn process_message(
     match search_extractor_message {
         SearchQueueMessage::RemoveUserProfile(user_profile_id) => {
             tracing::trace!(user_profile_id = user_profile_id, "removing user profile");
-            user::remove_user_profile(&ctx.opensearch_client, &user_profile_id).await?;
+            user::remove_user_profile(
+                &ctx.opensearch_client,
+                &user_profile_id,
+                ctx.calendar_search_enabled,
+            )
+            .await?;
         }
         SearchQueueMessage::ChannelMessageUpdate(message) => {
             let channel_id = message

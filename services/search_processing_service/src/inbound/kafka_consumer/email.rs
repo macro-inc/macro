@@ -17,7 +17,9 @@ use super::{
 use crate::{
     EmailIndexer,
     domain::email_index::{EmailWriter, LeasePool, MessageReconcile, ThreadResume},
-    process::email::mailbox_delete::MailboxDeletes,
+    process::{
+        calendar_event::link_delete::CalendarLinkDeletes, email::mailbox_delete::MailboxDeletes,
+    },
 };
 
 #[cfg(test)]
@@ -324,6 +326,7 @@ impl AttemptError for EmailActionError {
 async fn process_email_index_action(
     email_indexer: &EmailIndexer,
     mailbox_deletes: &MailboxDeletes,
+    calendar_link_deletes: Option<&CalendarLinkDeletes>,
     action: EmailIndexAction,
     writer: EmailWriter,
     resume: &ThreadResume,
@@ -373,6 +376,16 @@ async fn process_email_index_action(
                 .start(link_id)
                 .await
                 .map_err(EmailActionError::MailboxDelete)?;
+            // Deleting an `email_links` row cascades `calendar_events` in
+            // Postgres without emitting `calendar_change_log` or per-event
+            // topic events, so disconnecting the inbox must also reclaim any
+            // indexed calendar documents for `source_link_id = link_id`.
+            if let Some(calendar_link_deletes) = calendar_link_deletes {
+                calendar_link_deletes
+                    .start(link_id)
+                    .await
+                    .map_err(EmailActionError::MailboxDelete)?;
+            }
             return Ok(Handled::Indexed);
         }
         EmailIndexAction::Ignore => return Ok(Handled::Ignored),
@@ -387,6 +400,7 @@ async fn process_email_index_action(
 pub(super) async fn process_email_event(
     email_indexer: &EmailIndexer,
     mailbox_deletes: &MailboxDeletes,
+    calendar_link_deletes: Option<&CalendarLinkDeletes>,
     event: &EmailMacroEvent,
     partition: i32,
     offset: i64,
@@ -420,8 +434,15 @@ pub(super) async fn process_email_event(
                     attempt,
                     "processing email search-index event"
                 );
-                process_email_index_action(email_indexer, mailbox_deletes, action, writer, resume)
-                    .await
+                process_email_index_action(
+                    email_indexer,
+                    mailbox_deletes,
+                    calendar_link_deletes,
+                    action,
+                    writer,
+                    resume,
+                )
+                .await
             }
         })
         .await
