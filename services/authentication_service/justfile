@@ -14,10 +14,10 @@ check:
     SQLX_OFFLINE=true mj --name authentication-service-check -- cargo check
 
 generate_keys_dev:
-    rm -rf ./output && mkdir output && cargo run --bin generate_keys dev
+    cargo run --bin generate_keys -- --env dev
 
 generate_keys_prod:
-    rm -rf ./output && mkdir output && cargo run --bin generate_keys prod
+    cargo run --bin generate_keys -- --env prod
 
 create_localstack:
     docker run -d --name localstack -p 4566:4566 -e SERVICES=sqs localstack/localstack

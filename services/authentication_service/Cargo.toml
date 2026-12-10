@@ -11,7 +11,7 @@ path = "src/main.rs"
 
 [[bin]]
 name = "generate_keys"
-path = "src/bin/generate_keys.rs"
+path = "src/bin/generate_keys/main.rs"
 
 [[bin]]
 name = "authentication_service_openapi"
@@ -51,6 +51,7 @@ base64 = { workspace = true }
 bot_id = { workspace = true }
 channels_outbound = { workspace = true, default-features = true }
 chrono = { workspace = true }
+clap = { workspace = true }
 comms_db_client = { workspace = true }
 connection_gateway_client = { workspace = true }
 cookie = { workspace = true }

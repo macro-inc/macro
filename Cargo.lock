@@ -4002,6 +4002,7 @@ dependencies = [
  "channels_core",
  "channels_outbound",
  "chrono",
+ "clap",
  "codex_cloud_agents_outbound",
  "codex_connection_core",
  "codex_connection_outbound",
