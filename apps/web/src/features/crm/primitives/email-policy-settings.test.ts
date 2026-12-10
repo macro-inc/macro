@@ -302,11 +302,39 @@ describe('email sharing decisions', () => {
     const draft = '{"schema_version":1,"include":[]}';
     settings.edit(draft);
     settings.beginStop();
+    expect(settings.state.stopping).toBe(true);
+    expect(settings.mode()).toBe('selected');
     settings.endStop(false);
+    expect(settings.state.stopping).toBe(false);
+    expect(settings.mode()).toBe('selected');
     expect(settings.state.draft).toBe(draft);
     expect(settings.canSave()).toBe(true);
     setView({ ...INITIAL, token: SAVED.token });
     expect(settings.stale()).toBe(true);
+  });
+
+  it('holds the active mode while a stop is in flight even after the policy view reads off, then settles on confirm or failure', () => {
+    const { settings, setView } = mount();
+    expect(settings.mode()).toBe('selected');
+    expect(settings.beginStop()).toBe(true);
+    expect(settings.state.stopping).toBe(true);
+    // Mid-mutation refresh can refetch GET /policy as disabled before stop settles.
+    setView({ ...INITIAL, enabled: false, token: SAVED.token });
+    expect(settings.mode()).toBe('selected');
+    expect(settings.state.stopping).toBe(true);
+
+    settings.endStop(true);
+    expect(settings.state.stopping).toBe(false);
+    expect(settings.mode()).toBe('off');
+
+    // A failed stop clears the pending state and restores the confirmed mode.
+    setView({ ...INITIAL, enabled: true, mode: 'all' });
+    expect(settings.beginStop()).toBe(true);
+    expect(settings.state.stopping).toBe(true);
+    expect(settings.mode()).toBe('all');
+    settings.endStop(false);
+    expect(settings.state.stopping).toBe(false);
+    expect(settings.mode()).toBe('all');
   });
 
   it('still reports a change made elsewhere while its save was in flight', async () => {

@@ -37,7 +37,6 @@ import {
 import { RemovalConfirmDialog } from '../components/mailbox-removal';
 import { useCrmContext } from '../context/crm-context';
 import type { EmailPolicySource } from '../context/email-policy';
-import { emailSharingMode } from '../core/email-policy';
 import {
   type EmailBlockScope,
   type MailboxDomainConflict,
@@ -428,7 +427,16 @@ function LegacyEmailPrivacySettings(props: {
   const source = props.source;
   const settings = () =>
     source.query.isSuccess ? source.query.data : undefined;
+  const [stopping, setStopping] = createSignal(false);
   let consentButton: HTMLButtonElement | undefined;
+  const rowDescription = () => {
+    if (stopping()) return t('crm.privacyStoppingStatus');
+    return settings()?.enabled ? t('crm.privacyOn') : t('crm.privacyOff');
+  };
+  const buttonLabel = () => {
+    if (stopping()) return t('crm.privacyStopping');
+    return settings()?.enabled ? t('crm.privacyStop') : t('crm.privacyShare');
+  };
   return (
     <Show
       when={settings()}
@@ -452,7 +460,7 @@ function LegacyEmailPrivacySettings(props: {
       <SettingsSection
         title={t('crm.privacyContributionTitle')}
         description={
-          settings()?.enabled
+          settings()?.enabled || stopping()
             ? t('crm.privacyStopDescription')
             : t('crm.privacyConsentDescription')
         }
@@ -464,34 +472,47 @@ function LegacyEmailPrivacySettings(props: {
                 {settings()?.mailboxEmail ?? t('crm.privacyConnect')}
               </span>
             }
-            description={
-              settings()?.enabled ? t('crm.privacyOn') : t('crm.privacyOff')
-            }
+            description={rowDescription()}
             stackOnNarrow
           >
             <div class="flex flex-wrap gap-2 @[460px]:justify-end">
-              <Show when={!settings()?.enabled && !settings()?.mailboxLinkId}>
+              <Show
+                when={
+                  !settings()?.enabled &&
+                  !stopping() &&
+                  !settings()?.mailboxLinkId
+                }
+              >
                 <ConnectEmailButton onConnectEmail={props.onConnectEmail} />
               </Show>
               <Button
                 ref={consentButton}
-                variant={settings()?.enabled ? 'secondary' : 'primary'}
+                variant={
+                  settings()?.enabled || stopping() ? 'secondary' : 'primary'
+                }
                 size="sm"
                 disabled={
                   (!settings()?.enabled &&
                     (!settings()?.mailboxLinkId || props.policyUnavailable)) ||
-                  source.update.isPending
+                  source.update.isPending ||
+                  stopping()
                 }
                 onClick={() => {
+                  if (stopping()) return;
                   if (!settings()?.enabled && props.policyUnavailable) return;
                   const linkId = settings()?.mailboxLinkId;
+                  const stoppingNow = Boolean(settings()?.enabled);
+                  if (stoppingNow) setStopping(true);
                   source.update.mutate(
                     {
                       action: 'set_consent',
-                      enabled: !settings()?.enabled,
+                      enabled: !stoppingNow,
                       link_id: linkId,
                     },
                     {
+                      onSettled: () => {
+                        if (stoppingNow) setStopping(false);
+                      },
                       onSuccess: (data) =>
                         data.enabled
                           ? props.onOptIn?.()
@@ -500,9 +521,7 @@ function LegacyEmailPrivacySettings(props: {
                   );
                 }}
               >
-                {settings()?.enabled
-                  ? t('crm.privacyStop')
-                  : t('crm.privacyShare')}
+                {buttonLabel()}
               </Button>
             </div>
           </SettingsRow>
@@ -560,10 +579,11 @@ function SelectiveEmailPrivacy(
     () => !settings.state.historyLoaded && !settings.state.historyError
   );
   const policy = settings.policy;
-  const mode = () => emailSharingMode(policy());
+  const mode = settings.mode;
   const mailbox = () => policy()?.mailbox_email;
   // Opt-in keys on the linked mailbox, so Connect email does too.
-  const needsMailbox = () => !policy()?.enabled && !policy()?.link_id;
+  const needsMailbox = () =>
+    !settings.state.stopping && !policy()?.enabled && !policy()?.link_id;
   const showHeaderHistory = () =>
     mode() !== 'selected' &&
     (settings.state.history.length > 0 || Boolean(settings.state.historyError));
@@ -605,13 +625,25 @@ function SelectiveEmailPrivacy(
         event.entry.next_revision === policy()?.revision &&
         event.entry.action === 'rules_activated'
     );
+  const contributionDescription = () => {
+    if (settings.state.stopping) {
+      return mailbox()
+        ? t('crm.policyStopping')
+        : t('crm.privacyStoppingStatus');
+    }
+    if (mode() === 'off') {
+      return mailbox() ? t('crm.policyOff') : t('crm.privacyOff');
+    }
+    if (mode() === 'selected') return t('crm.policySelected');
+    return t('crm.policyAll');
+  };
   const overview = () => (
     <>
       <EmailPolicyNotices settings={settings} onInspect={() => go('current')} />
       <SettingsSection
         title={t('crm.privacyContributionTitle')}
         description={
-          policy()?.enabled
+          mode() !== 'off'
             ? t('crm.privacyStopDescription')
             : t('crm.privacyReviewBlacklists')
         }
@@ -623,15 +655,7 @@ function SelectiveEmailPrivacy(
                 {mailbox() ?? t('crm.privacyConnect')}
               </span>
             }
-            description={
-              mode() === 'off'
-                ? mailbox()
-                  ? t('crm.policyOff')
-                  : t('crm.privacyOff')
-                : mode() === 'selected'
-                  ? t('crm.policySelected')
-                  : t('crm.policyAll')
-            }
+            description={contributionDescription()}
             stackOnNarrow
           >
             <div class="flex flex-wrap gap-2 @[460px]:justify-end">
@@ -652,7 +676,7 @@ function SelectiveEmailPrivacy(
                   {t('crm.policyChange')}
                 </Button>
               </Show>
-              <Show when={policy()?.enabled}>
+              <Show when={mode() !== 'off'}>
                 <Button
                   variant="secondary"
                   size="sm"
@@ -661,7 +685,9 @@ function SelectiveEmailPrivacy(
                   }
                   onClick={stop}
                 >
-                  {t('crm.privacyStop')}
+                  {settings.state.stopping
+                    ? t('crm.privacyStopping')
+                    : t('crm.privacyStop')}
                 </Button>
               </Show>
               <Show when={showHeaderHistory()}>

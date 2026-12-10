@@ -22,6 +22,7 @@ export default {
   policySelected: 'Primary mailbox · Selected by rules',
   policyAll: 'Primary mailbox · All eligible mail',
   policyOff: 'Primary mailbox · Sharing off',
+  policyStopping: 'Primary mailbox · Stopping sharing…',
   policyRuleDescription:
     'A thread is included if any rule matches. Private threads and blocked domains take priority.',
   policyDomain: 'Domain',
@@ -48,7 +49,7 @@ export default {
     'Replace your sharing rules with JSON. Your agent can also manage these for you.',
   policyDefinition: 'Rule definition',
   policyFormatHelp:
-    'Use thread, address, contact, domain and company rules. Person, company and thread rules use their record IDs.',
+    'Use thread, address, contact, domain and company rules with a kind field. Person, company and thread rules use their record IDs.',
   policyJsonLabel: 'Sharing rules JSON',
   policyFormat: 'Rule format',
   policyWhenSaved: 'When you save',
@@ -58,7 +59,7 @@ export default {
   policySaving: 'Validating and saving…',
   policySaved: 'Rules saved. Matching email is now shared.',
   policyInvalidJson:
-    'Check the JSON. Use schema_version: 1 and an include list.',
+    'Check the JSON. Use schema_version: 1 and an include list of rules with a kind field.',
   policyCanonicalized:
     'Rules were normalized, sorted and deduplicated. The saved definition is shown in the editor.',
   policyBroadWarning:
@@ -398,6 +399,7 @@ export default {
   privacyConnectEmail: 'Connect email',
   privacyOn: 'Sharing on',
   privacyOff: 'Sharing off',
+  privacyStoppingStatus: 'Stopping sharing…',
   privacyConsentDescription:
     'Shares the full content of this mailbox’s past and future email with your team, except blocked threads. If you stop later, you can remove the companies and people only this mailbox added. Review both blocked-domain lists below first.',
   privacyStopDescription:
@@ -472,6 +474,7 @@ export default {
   privacyReviewBlacklists:
     'Review both blocked-domain lists below before you share.',
   privacyStop: 'Stop sharing my emails',
+  privacyStopping: 'Stopping…',
   privacyShare: 'Share my emails with CRM',
   privacyBanner: 'Your emails aren’t contributing to CRM.',
   privacyReview: 'Review and opt in',

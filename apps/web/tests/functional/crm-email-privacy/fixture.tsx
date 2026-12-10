@@ -20,7 +20,7 @@ import { PosthogProvider } from '@app/lib/analytics/posthog';
 import { enableCrmSelectiveEmailContribution } from '@core/constant/featureFlags';
 import { DEFAULT_THEMES } from '@theme/constants';
 import { applyTheme } from '@theme/utils/themeUtils';
-import { ok } from 'neverthrow';
+import { err, ok } from 'neverthrow';
 import { createSignal } from 'solid-js';
 import { render } from 'solid-js/web';
 
@@ -31,6 +31,7 @@ const initialMode = (params.get('mode') as ModePreset | null) ?? 'all';
 const initialSheet = params.get('sheet') === '1';
 const initialAdmin = params.get('admin') !== '0';
 const initialHistory = params.get('history') !== '0';
+const stopBehavior = params.get('stop') ?? 'immediate';
 
 const SAMPLE_RULES = {
   schema_version: 1,
@@ -101,6 +102,9 @@ function CrmEmailPrivacyFixture() {
   const [canRemove] = createSignal(initialAdmin);
   const [hasHistory] = createSignal(initialHistory);
   const [openedCompanies, setOpenedCompanies] = createSignal<string[]>([]);
+  const [feedbackError, setFeedbackError] = createSignal<string>('');
+  const [stopPending, setStopPending] = createSignal(false);
+  let settleStop: ((ok: boolean) => void) | undefined;
   const [policy, setPolicy] = createSignal<EmailPolicyView>(
     policyFor(initialMode)
   );
@@ -160,13 +164,37 @@ function CrmEmailPrivacyFixture() {
       refetch: async () => undefined,
     },
     read: async () => ok(policy()),
-    validate: async () =>
-      ok({
-        rules: SAMPLE_RULES,
+    validate: async (json) => {
+      const parsed = JSON.parse(json) as {
+        schema_version?: unknown;
+        include?: unknown;
+      };
+      if (
+        parsed.schema_version !== 1 ||
+        !Array.isArray(parsed.include) ||
+        parsed.include.some(
+          (rule) =>
+            typeof rule !== 'object' ||
+            rule === null ||
+            !('kind' in rule) ||
+            typeof (rule as { kind?: unknown }).kind !== 'string'
+        )
+      ) {
+        return err([
+          {
+            code: 'HTTP_ERROR',
+            message:
+              'invalid email rules: include[0]: missing field `kind` at line 1 column 53',
+          },
+        ]);
+      }
+      return ok({
+        rules: parsed as typeof SAMPLE_RULES,
         effect: '',
         broad_rule_indices: [],
         inactive_rule_indices: [],
-      }),
+      });
+    },
     change: async (command) => {
       if (command.change.action === 'enable_all') {
         const next = policyFor('all');
@@ -252,19 +280,47 @@ function CrmEmailPrivacyFixture() {
       },
     },
     update: {
-      isPending: false,
+      get isPending() {
+        return stopPending();
+      },
       mutate: (
         input: { action: string; domain?: string; enabled?: boolean },
-        options?: { onSuccess?: (data: EmailPrivacy) => void }
+        options?: {
+          onSuccess?: (data: EmailPrivacy) => void;
+          onError?: (error: Error) => void;
+          onSettled?: () => void;
+        }
       ) => {
         if (input.action === 'set_consent' && input.enabled === false) {
+          if (stopBehavior === 'deferred' || stopBehavior === 'deferred-fail') {
+            setStopPending(true);
+            // Simulate mid-refresh policy refetch returning enabled: false before
+            // the mutation's refresh settles (only when server accepted PUT).
+            if (stopBehavior === 'deferred') setPolicy(policyFor('off'));
+            settleStop = (succeeded) => {
+              settleStop = undefined;
+              setStopPending(false);
+              if (succeeded) {
+                setPolicy(policyFor('off'));
+                options?.onSuccess?.(currentPrivacy());
+              } else {
+                const message = 'Could not update CRM email settings';
+                setFeedbackError(message);
+                options?.onError?.(new Error(message));
+              }
+              options?.onSettled?.();
+            };
+            return;
+          }
           setPolicy(policyFor('off'));
           options?.onSuccess?.(currentPrivacy());
+          options?.onSettled?.();
           return;
         }
         if (input.action === 'remove_domain' && input.domain) {
           setTeamDomains((list) => list.filter((d) => d !== input.domain));
           options?.onSuccess?.(currentPrivacy());
+          options?.onSettled?.();
         }
       },
     },
@@ -329,7 +385,10 @@ function CrmEmailPrivacyFixture() {
         }),
     }),
     connectMailbox: () => {},
-    feedback: { success: () => {}, failure: () => {} },
+    feedback: {
+      success: () => {},
+      failure: (message: string) => setFeedbackError(message),
+    },
     createNavigation: () => ({
       splitId: undefined,
       openWithSplit: (
@@ -350,6 +409,7 @@ function CrmEmailPrivacyFixture() {
     <div
       class="h-screen w-screen bg-panel text-ink"
       data-opened-companies={openedCompanies().join(',')}
+      data-feedback-error={feedbackError()}
     >
       <div class="sr-only">
         <button type="button" onClick={() => switchPreset('all')}>
@@ -360,6 +420,12 @@ function CrmEmailPrivacyFixture() {
         </button>
         <button type="button" onClick={() => switchPreset('off')}>
           Preset off
+        </button>
+        <button type="button" onClick={() => settleStop?.(true)}>
+          Resolve stop
+        </button>
+        <button type="button" onClick={() => settleStop?.(false)}>
+          Reject stop
         </button>
       </div>
       <CrmEmailPrivacySettings

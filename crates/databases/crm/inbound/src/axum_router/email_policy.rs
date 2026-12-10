@@ -4,7 +4,9 @@ use super::CrmHttpError;
 use super::CrmRouterState;
 use axum::{
     Json, RequestPartsExt, Router,
-    extract::{DefaultBodyLimit, FromRef, FromRequestParts, Query, State},
+    extract::{
+        DefaultBodyLimit, FromRef, FromRequestParts, Query, State, rejection::JsonRejection,
+    },
     http::request::Parts,
     response::{IntoResponse, Response},
     routing::{get, post},
@@ -147,6 +149,20 @@ pub async fn update_handler<
     Ok(Json(result?))
 }
 
+/// A body that does not parse as a rule set is refused like any other invalid
+/// rule, with a 400 and the parser's message, instead of the extractor's 422.
+fn invalid_rules(rejection: JsonRejection) -> Response {
+    let (JsonRejection::JsonDataError(_) | JsonRejection::JsonSyntaxError(_)) = &rejection else {
+        return rejection.into_response();
+    };
+    let detail = std::error::Error::source(&rejection)
+        .map_or_else(|| rejection.body_text(), ToString::to_string);
+    CrmHttpError::from(CrmError::InvalidRequest(format!(
+        "invalid email rules: {detail}"
+    )))
+    .into_response()
+}
+
 /// Canonicalize and authorize a definition without sharing mail.
 #[utoipa::path(post,path="/crm/email-privacy/policy/validate",operation_id="validate_crm_email_rules",request_body=EmailRuleSet,responses((status=200,body=EmailRuleValidation)))]
 pub async fn validate_handler<
@@ -157,14 +173,15 @@ pub async fn validate_handler<
 >(
     access: OwnEmailPolicyAccess<Eas, Auth>,
     State(state): State<CrmRouterState<C, St, Eas, Auth>>,
-    Json(rules): Json<EmailRuleSet>,
-) -> Result<Json<EmailRuleValidation>, CrmHttpError> {
-    Ok(Json(
-        state
-            .service
-            .validate_email_rules(&access.access, rules)
-            .await?,
-    ))
+    rules: Result<Json<EmailRuleSet>, JsonRejection>,
+) -> Result<Json<EmailRuleValidation>, Response> {
+    let Json(rules) = rules.map_err(invalid_rules)?;
+    state
+        .service
+        .validate_email_rules(&access.access, rules)
+        .await
+        .map(Json)
+        .map_err(|error| CrmHttpError::from(error).into_response())
 }
 
 /// Read only the acting member's audit history.

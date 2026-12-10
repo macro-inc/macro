@@ -190,6 +190,108 @@ const measureSettingsPageOverflow = async (page: Page) => {
   });
 };
 
+test('rule format shows the kind field and invalid rules without kind show a readable message', async ({
+  page,
+}) => {
+  await page.goto(`${fixture}?mode=rules`);
+
+  await page.getByRole('button', { name: 'Edit JSON', exact: true }).click();
+  await expect(
+    page.getByRole('heading', { name: 'Edit sharing rules', exact: true })
+  ).toBeVisible();
+
+  await page.getByRole('button', { name: 'Rule format', exact: true }).click();
+  await expect(
+    page.getByRole('heading', { name: 'Rule format', exact: true })
+  ).toBeVisible();
+  for (const example of [
+    '{"kind": "thread", "thread_id": "<uuid>"}',
+    '{"kind": "address", "address": "person@example.com"}',
+    '{"kind": "contact", "contact_id": "<uuid>"}',
+    '{"kind": "domain", "domain": "example.com"}',
+    '{"kind": "company", "company_id": "<uuid>"}',
+  ]) {
+    await expect(page.getByText(example, { exact: true })).toBeVisible();
+  }
+
+  await page
+    .getByRole('button', { name: 'Edit sharing rules', exact: true })
+    .click();
+  const textarea = page.getByRole('textbox', { name: 'Sharing rules JSON' });
+  await textarea.fill(
+    '{"schema_version": 1, "include": [{"domain": "example.com"}]}'
+  );
+  await page
+    .getByRole('button', { name: 'Save and share', exact: true })
+    .click();
+
+  const alert = page.getByRole('alert');
+  await expect(alert).toBeVisible();
+  await expect(alert).toContainText('kind');
+  await expect(alert).not.toContainText('HTTP error!');
+  await expect(alert).not.toContainText('422');
+});
+
+test('stopping shows Stopping sharing until confirmed and recovers when stopping fails', async ({
+  page,
+}) => {
+  await page.goto(`${fixture}?mode=all&stop=deferred`);
+
+  await page
+    .getByRole('button', { name: 'Stop sharing my emails', exact: true })
+    .click();
+
+  // Even though policy refetched enabled: false during the in-flight refresh,
+  // the row must read Stopping sharing… and never Sharing off until confirmed.
+  await expect(
+    page.getByText('Primary mailbox · Stopping sharing…', { exact: true })
+  ).toBeVisible();
+  await expect(
+    page.getByText('Primary mailbox · Sharing off', { exact: true })
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole('button', { name: 'Stopping…', exact: true })
+  ).toBeDisabled();
+  await expect(
+    page.getByRole('button', { name: 'Change', exact: true })
+  ).toBeDisabled();
+
+  await page
+    .getByRole('button', { name: 'Resolve stop', exact: true })
+    .dispatchEvent('click');
+  await expect(
+    page.getByRole('heading', { name: 'Email sharing stopped', exact: true })
+  ).toBeVisible();
+  await expect(
+    page.getByText('Primary mailbox · Sharing off', { exact: true })
+  ).toBeVisible();
+
+  // Failure path: restores the active sharing row and re-enables controls.
+  await page.goto(`${fixture}?mode=all&stop=deferred-fail`);
+  await page
+    .getByRole('button', { name: 'Stop sharing my emails', exact: true })
+    .click();
+  await expect(
+    page.getByText('Primary mailbox · Stopping sharing…', { exact: true })
+  ).toBeVisible();
+  await expect(
+    page.getByText('Primary mailbox · Sharing off', { exact: true })
+  ).toHaveCount(0);
+
+  await page
+    .getByRole('button', { name: 'Reject stop', exact: true })
+    .dispatchEvent('click');
+  await expect(
+    page.getByText('Primary mailbox · All eligible mail', { exact: true })
+  ).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: 'Stop sharing my emails', exact: true })
+  ).toBeEnabled();
+  await expect(
+    page.getByRole('button', { name: 'Change', exact: true })
+  ).toBeEnabled();
+});
+
 test.describe('phone sheet', () => {
   test.use({
     hasTouch: true,
@@ -197,7 +299,7 @@ test.describe('phone sheet', () => {
     viewport: { width: 390, height: 844 },
   });
 
-  test('phone sheet at 390x844 fits all modes and blocked domains without horizontal overflow', async ({
+  test('phone sheet at 390x844 fits all modes, rule format, stopping state, and blocked domains without horizontal overflow', async ({
     page,
   }) => {
     for (const mode of ['all', 'rules', 'off'] as const) {
@@ -216,5 +318,29 @@ test.describe('phone sheet', () => {
       await expect(page.getByText('Current', { exact: true })).toHaveCount(1);
       expect(await measureSettingsPageOverflow(page)).toBeLessThanOrEqual(1);
     }
+
+    await page.goto(`${fixture}?mode=rules&sheet=1`);
+    await page.getByRole('button', { name: 'Edit JSON', exact: true }).click();
+    await page
+      .getByRole('button', { name: 'Rule format', exact: true })
+      .click();
+    await expect(
+      page.getByText('{"kind": "domain", "domain": "example.com"}', {
+        exact: true,
+      })
+    ).toBeVisible();
+    expect(await measureSettingsPageOverflow(page)).toBeLessThanOrEqual(1);
+
+    await page.goto(`${fixture}?mode=all&sheet=1&stop=deferred`);
+    await page
+      .getByRole('button', { name: 'Stop sharing my emails', exact: true })
+      .click();
+    await expect(
+      page.getByText('Primary mailbox · Stopping sharing…', { exact: true })
+    ).toBeVisible();
+    await expect(
+      page.getByText('Primary mailbox · Sharing off', { exact: true })
+    ).toHaveCount(0);
+    expect(await measureSettingsPageOverflow(page)).toBeLessThanOrEqual(1);
   });
 });

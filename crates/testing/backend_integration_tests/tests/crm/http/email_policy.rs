@@ -385,6 +385,16 @@ async fn invalid_rules_and_scoped_credentials_never_initialize_or_share(
         assert_eq!(status, StatusCode::BAD_REQUEST, "{result}");
         assert_eq!(metadata(&pool, team).await?, before);
     }
+    let missing_kind = json!({"schema_version":1,"include":[{"domain":"example.com"}]});
+    let (status, validation) = request(&app, "owner", "/validate", Some(missing_kind)).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{validation}");
+    assert!(
+        validation["message"]
+            .as_str()
+            .is_some_and(|message| message.contains("missing field `kind`")),
+        "missing kind should return a readable JSON validation message: {validation}"
+    );
+    assert_eq!(metadata(&pool, team).await?, before);
     let command = json!({"if_policy":token,"request_id":Uuid::now_v7(),"change":{"action":"replace_rules","rules":{"schema_version":1,"include":[]}}});
     for scope in [
         agent_attribution::scope::SessionScope::NoSend,

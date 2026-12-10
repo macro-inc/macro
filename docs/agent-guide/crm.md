@@ -1077,8 +1077,12 @@ contribution** when history exists (or failed to load). **Edit JSON**,
 **Preview counts**, and **History** open separate settings pages, including inside
 the phone settings sheet. Opening these pages never initializes consent.
 **Save and share** validates the JSON first and shows server validation problems,
-limit refusals and warnings inline; valid canonical rules replace the active
-policy. There is no separate Validate button or visual rule builder. Contact and
+limit refusals and warnings inline (including malformed or unrecognized rule
+shapes, which `POST /crm/email-privacy/policy/validate` rejects with a JSON
+validation message rather than a raw HTTP status); valid canonical rules replace
+the active policy. **Rule format** shows the five JSON selector shapes with
+their required `kind` tag (`thread`, `address`, `contact`, `domain`, `company`).
+There is no separate Validate button or visual rule builder. Contact and
 company rules follow current records; company rules include current company
 domains only, so add people with contact rules. A matching rule shares the whole
 thread, including past and future messages, subject to exclusions.
@@ -1107,9 +1111,14 @@ only that member's mailbox. Domains include subdomains;
 a blocked participant in To/Cc/Bcc or the sender excludes the whole thread.
 Blocking hides previously shared matching threads on subsequent CRM reads.
 Another teammate's permitted copy may still appear when only a personal block
-applies. **Stop sharing my emails** withdraws that mailbox's contributions and
-then offers to remove what only it added (below); with **Keep**, company/contact
-records, references, pipelines and archive state remain intact.
+applies. While **Stop sharing my emails** is in flight, the contribution row
+reads **Stopping sharing…** (with **Primary mailbox · Stopping sharing…** in
+selective mode) and the button reads **Stopping…**, keeping the row out of
+**Sharing off** until the server confirms and restoring the active sharing state
+if the request fails. Once confirmed, **Stop sharing my emails** opens **Email
+sharing stopped** and then offers to remove what only it added (below); with
+**Keep**, company/contact records, references, pipelines and archive state
+remain intact.
 Both **Team** and **Me** email tabs honor consent and exclusions; normal inbox
 access remains available.
 

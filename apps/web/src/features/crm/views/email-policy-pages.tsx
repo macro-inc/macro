@@ -17,8 +17,15 @@ import {
   policyActor,
   policyTime,
 } from '../components/email-policy-rules';
-import { emailSharingMode } from '../core/email-policy';
 import type { EmailPolicySettings } from '../primitives/email-policy-settings';
+
+const RULE_FORMAT_EXAMPLES = [
+  '{"kind": "thread", "thread_id": "<uuid>"}',
+  '{"kind": "address", "address": "person@example.com"}',
+  '{"kind": "contact", "contact_id": "<uuid>"}',
+  '{"kind": "domain", "domain": "example.com"}',
+  '{"kind": "company", "company_id": "<uuid>"}',
+] as const;
 
 export type EmailPolicyPage =
   | 'overview'
@@ -439,7 +446,7 @@ function CurrentOptionBadge() {
 
 export function EmailPolicyPages(props: PageProps) {
   const state = props.settings.state;
-  const mode = () => emailSharingMode(props.settings.policy());
+  const mode = props.settings.mode;
   return (
     <Switch>
       <Match when={props.page === 'editor'}>
@@ -569,16 +576,12 @@ export function EmailPolicyPages(props: PageProps) {
         >
           <SettingsSection title={t('crm.policyFormatTitle')}>
             <SettingsCard>
-              <For
-                each={[
-                  'thread: thread_id',
-                  'address: address',
-                  'contact: contact_id',
-                  'domain: domain',
-                  'company: company_id',
-                ]}
-              >
-                {(label) => <SettingsRow label={<code>{label}</code>} />}
+              <For each={RULE_FORMAT_EXAMPLES}>
+                {(example) => (
+                  <SettingsRow
+                    label={<code class="text-xs wrap-anywhere">{example}</code>}
+                  />
+                )}
               </For>
             </SettingsCard>
             <p class="text-sm text-ink-muted">
@@ -656,7 +659,9 @@ export function EmailPolicyPages(props: PageProps) {
                       disabled={state.busy}
                       onClick={props.stop}
                     >
-                      {t('crm.privacyStop')}
+                      {state.stopping
+                        ? t('crm.privacyStopping')
+                        : t('crm.privacyStop')}
                     </Button>
                   }
                 >

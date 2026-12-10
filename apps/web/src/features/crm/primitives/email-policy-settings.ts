@@ -18,6 +18,7 @@ import type {
   EmailPreviewView,
   EmailRuleValidation,
 } from '../context/email-policy';
+import { type EmailSharingMode, emailSharingMode } from '../core/email-policy';
 
 type SettingsState = {
   draft: string;
@@ -26,6 +27,10 @@ type SettingsState = {
   busy: boolean;
   /** One of this editor's own policy writes is in flight. */
   writing: boolean;
+  /** Stopping sharing is in flight; keep the row out of "Sharing off" until confirmed. */
+  stopping: boolean;
+  /** Mode shown before stop began so mid-refresh policy reads do not flip the row early. */
+  stoppingFrom?: EmailSharingMode;
   conflict: boolean;
   error?: string;
   validation?: EmailRuleValidation;
@@ -62,6 +67,10 @@ export function createEmailPolicySettings(
   });
   const current = () => !disposed && !!owner && source.scope() === owner;
   const policy = () => (source.query.isPending ? undefined : source.query.data);
+  const mode = () =>
+    state.stopping && state.stoppingFrom
+      ? state.stoppingFrom
+      : emailSharingMode(policy());
   const canAuthor = () =>
     current() && gate() && !!policy()?.authoring_available;
   const previewQuery = source.createPreview(previewActive);
@@ -71,6 +80,7 @@ export function createEmailPolicySettings(
     editing: false,
     busy: false,
     writing: false,
+    stopping: false,
     conflict: false,
     canonicalized: false,
     saved: false,
@@ -279,16 +289,29 @@ export function createEmailPolicySettings(
    */
   function beginStop() {
     if (!current() || state.busy) return false;
-    setState({ busy: true, writing: true });
+    setState({
+      busy: true,
+      writing: true,
+      stopping: true,
+      stoppingFrom: emailSharingMode(policy()),
+    });
     return true;
   }
 
   function endStop(stopped: boolean) {
     if (!current()) return;
-    if (!stopped) return setState({ busy: false, writing: false });
+    if (!stopped)
+      return setState({
+        busy: false,
+        writing: false,
+        stopping: false,
+        stoppingFrom: undefined,
+      });
     setState({
       busy: false,
       writing: false,
+      stopping: false,
+      stoppingFrom: undefined,
       editing: false,
       conflict: false,
       saved: false,
@@ -463,6 +486,7 @@ export function createEmailPolicySettings(
     state,
     createRuleName: source.createRuleName,
     policy,
+    mode,
     canAuthor,
     canSave,
     stale,

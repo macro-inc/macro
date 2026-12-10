@@ -74,14 +74,15 @@ function renderModePage(
       .mockResolvedValue(ok(null)),
   };
 
+  let settings!: ReturnType<typeof createEmailPolicySettings>;
   render(() => {
-    const settings = createEmailPolicySettings(source, () => true);
+    settings = createEmailPolicySettings(source, () => true);
     return (
       <EmailPolicyPages settings={settings} page={page} go={go} stop={stop} />
     );
   });
 
-  return { go, stop, change, setView };
+  return { go, stop, change, setView, settings };
 }
 
 afterEach(cleanup);
@@ -187,5 +188,50 @@ describe('EmailPolicyPages mode selection', () => {
     expect(button).toHaveProperty('disabled', true);
     fireEvent.click(button);
     expect(change).not.toHaveBeenCalled();
+  });
+
+  it('keeps the active mode marked Current and shows Stopping… while stopping is in flight', () => {
+    const { settings, setView } = renderModePage({
+      authoring_available: true,
+      enabled: true,
+      mode: 'all',
+      effect: '',
+      link_id: 'link-1',
+      mailbox_email: 'owner@example.com',
+      token: { kind: 'legacy', fingerprint: 'first' },
+    });
+
+    expect(settings.beginStop()).toBe(true);
+    setView({
+      authoring_available: true,
+      enabled: false,
+      mode: 'all',
+      effect: '',
+      link_id: 'link-1',
+      mailbox_email: 'owner@example.com',
+      token: { kind: 'legacy', fingerprint: 'next' },
+    });
+
+    const stoppingButton = screen.getByRole('button', { name: 'Stopping…' });
+    expect(stoppingButton).toHaveProperty('disabled', true);
+    expect(screen.getAllByText('Current')).toHaveLength(1);
+    expect(
+      screen.queryByRole('button', { name: 'Review and opt in' })
+    ).toBeNull();
+
+    settings.endStop(false);
+    setView({
+      authoring_available: true,
+      enabled: true,
+      mode: 'all',
+      effect: '',
+      link_id: 'link-1',
+      mailbox_email: 'owner@example.com',
+      token: { kind: 'legacy', fingerprint: 'first' },
+    });
+    const retryButton = screen.getByRole('button', {
+      name: 'Stop sharing my emails',
+    });
+    expect(retryButton).toHaveProperty('disabled', false);
   });
 });

@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import { statusError } from '@core/util/safeFetch';
 import { match, P } from 'ts-pattern';
 import { dssFetch } from './client';
@@ -21,7 +22,11 @@ export async function emailPolicyError(response: Response) {
       ...fallback,
       message: message || fallback.message,
     }))
-    .otherwise(() => fallback);
+    .otherwise(() =>
+      response.status === 422
+        ? { ...fallback, message: t('crm.policyInvalidJson') }
+        : fallback
+    );
 }
 
 const POLICY_PATH = '/crm/email-privacy/policy';
