@@ -593,6 +593,56 @@ function LoadedReplyInputView(
     </Show>
   );
 
+  const QuoteControls = () => (
+    <>
+      <Show when={form.replyAppended() && quoteCollapsed()}>
+        <div class="shrink-0 flex items-center pt-1" data-corvu-no-drag="">
+          <Button
+            variant="ghost"
+            size="xs"
+            class="text-ink-extra-muted hover:text-ink-muted hover:bg-active"
+            onClick={(e: MouseEvent) => {
+              e.stopPropagation();
+              setQuoteCollapsed(false);
+              setComposerExpanded(true);
+            }}
+          >
+            <DotsThree class="size-3.5 shrink-0 pointer-events-none" />
+            Show {quotedContent()}
+          </Button>
+        </div>
+      </Show>
+      <Show
+        when={
+          props.replyingTo() &&
+          // The collapse pill above already covers this state
+          !(form.replyAppended() && quoteCollapsed())
+        }
+      >
+        <div
+          class="shrink-0 pt-1"
+          data-corvu-no-drag=""
+          onClick={(e) => e.stopPropagation()}
+        >
+          <Tooltip label={quoteToggleLabel()}>
+            <KToggleButton
+              as={Button}
+              aria-label={quotedContent()}
+              variant="ghost"
+              size="icon-sm"
+              class="size-5 rounded bg-transparent p-0 text-ink-extra-muted hover:text-ink-muted"
+              pressed={form.replyAppended()}
+              disabled={editingDisabled()}
+              onChange={toggleQuotedText}
+            >
+              <DotsThree class="size-5 shrink-0" />
+            </KToggleButton>
+          </Tooltip>
+        </div>
+      </Show>
+    </>
+  );
+
   const discardLabel = () => (savedDraftId() ? 'Delete draft' : 'Discard');
 
   const AttachButton = () => (
@@ -848,6 +898,9 @@ function LoadedReplyInputView(
             <Show when={isMobileCompose()}>
               <AttachmentsRow />
               <SignatureRow />
+              {/* The body fills the screen here, so below it is the screen's
+                bottom: the controls follow the signature, as on desktop. */}
+              <QuoteControls />
               {/* A send time takes the footer, as on desktop. */}
               <Show
                 when={
@@ -869,50 +922,8 @@ function LoadedReplyInputView(
           {/* Quoted-text controls live below the scroll area so they stay
             anchored to the composer bottom instead of scrolling with (and
             floating over) tall content. */}
-          <Show when={form.replyAppended() && quoteCollapsed()}>
-            <div class="shrink-0 flex items-center pt-1" data-corvu-no-drag="">
-              <Button
-                variant="ghost"
-                size="xs"
-                class="text-ink-extra-muted hover:text-ink-muted hover:bg-active"
-                onClick={(e: MouseEvent) => {
-                  e.stopPropagation();
-                  setQuoteCollapsed(false);
-                  setComposerExpanded(true);
-                }}
-              >
-                <DotsThree class="size-3.5 shrink-0 pointer-events-none" />
-                Show {quotedContent()}
-              </Button>
-            </div>
-          </Show>
-          <Show
-            when={
-              props.replyingTo() &&
-              // The collapse pill above already covers this state
-              !(form.replyAppended() && quoteCollapsed())
-            }
-          >
-            <div
-              class="shrink-0 pt-1"
-              data-corvu-no-drag=""
-              onClick={(e) => e.stopPropagation()}
-            >
-              <Tooltip label={quoteToggleLabel()}>
-                <KToggleButton
-                  as={Button}
-                  aria-label={quotedContent()}
-                  variant="ghost"
-                  size="icon-sm"
-                  class="size-5 rounded bg-transparent p-0 text-ink-extra-muted hover:text-ink-muted"
-                  pressed={form.replyAppended()}
-                  disabled={editingDisabled()}
-                  onChange={toggleQuotedText}
-                >
-                  <DotsThree class="size-5 shrink-0" />
-                </KToggleButton>
-              </Tooltip>
-            </div>
+          <Show when={!isMobileCompose()}>
+            <QuoteControls />
           </Show>
           <Show when={!isMobileCompose()}>
             {/* Below the scroll area so quoted email content can never overlap it */}

@@ -7,6 +7,7 @@ import {
   openThread,
   PHONE,
   sentCopy,
+  textOf,
   YARA,
 } from './harness/ways-compose2';
 import { did } from './ledger/record';
@@ -196,3 +197,51 @@ for (const provider of ['GMAIL', 'OUTLOOK'] as const) {
     });
   });
 }
+
+// Gmail only: where the composer puts its quote controls does not depend on
+// the provider.
+test.describe("the phone's reply composer's quote controls", () => {
+  test.use({ ...PHONE, provider: 'GMAIL' });
+  test.beforeEach(({ page }) => loadAppSteadily(page));
+
+  // When this fails, a phone forward's Show forwarded message, or a phone
+  // reply's quoted-text button, sits at the bottom of the screen far below the
+  // note it belongs to, or tapping it there no longer shows the original.
+  for (const [kind, control, action] of [
+    ['Forward', 'Show forwarded message', 'AC-089'],
+    ['Reply', 'quoted text', 'AC-090'],
+  ] as const) {
+    test(`a ${kind.toLowerCase()} keeps ${control} right under its note`, async ({
+      page,
+      mailbox,
+    }) => {
+      const subject = `Phone ${kind.toLowerCase()} original`;
+      await openThread(page, mailbox, subject);
+      await page
+        .locator('[data-mobile-dock-island]')
+        .getByRole('button', { name: kind, exact: true })
+        .tap();
+      const composer = page.getByRole('dialog', { name: 'Reply composer' });
+      const editor = composer.getByRole('textbox', { name: /reference files/ });
+      const button = composer.getByRole('button', {
+        name: control,
+        exact: true,
+      });
+      const original = editor.getByText(textOf(subject));
+      await expect(button).toBeVisible();
+      await expect(original).toBeHidden();
+
+      const note = await editor.boundingBox();
+      const at = await button.boundingBox();
+      if (!note || !at) throw new Error('the note or its control has no box');
+      const gap = at.y - (note.y + note.height);
+      expect(gap).toBeGreaterThanOrEqual(0);
+      // Room for a signature preview between them, not the rest of the screen.
+      expect(gap).toBeLessThan(120);
+
+      await button.tap();
+      did(action);
+      await expect(original).toBeVisible();
+    });
+  }
+});

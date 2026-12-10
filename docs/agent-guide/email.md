@@ -1554,7 +1554,9 @@ on a forward, **Show quoted text** on a reply. The toggle beside the editor keep
 the name `forwarded message` or `quoted text` and reports whether it is pressed.
 With **Add to replies & forwards** on, the **Signature** bar sits between the
 written message and these controls on desktop and mobile, where sending inserts
-the signature above the quoted thread on Gmail and Outlook.
+the signature above the quoted thread on Gmail and Outlook. On a phone the
+controls follow the note and its signature, above a drafted reply's bar, not at
+the bottom of the screen.
 Check recipient suggestions from a Gmail and an Outlook inbox. Typing a full
 address and pressing Enter commits that address, ahead of longer matches such
 as `person+tag@example.com`, whether or not it is a saved contact. That holds
