@@ -50,3 +50,9 @@ fn parentheses_never_remove_significant_zero_digits() {
         "+12025550143"
     );
 }
+
+#[test]
+fn validity_follows_the_numbering_plans() {
+    assert!(PhoneNumber::parse("+1 (202) 555-0143").unwrap().is_valid());
+    assert!(!PhoneNumber::parse("+1 211 555 0143").unwrap().is_valid());
+}

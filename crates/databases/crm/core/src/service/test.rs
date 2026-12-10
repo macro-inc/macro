@@ -1922,6 +1922,20 @@ async fn phone_writes_stay_off_until_rollout_and_stop_again_when_disabled() {
             .await,
         Err(CrmError::InvalidRequest(_))
     ));
+    // Both writes refuse a number outside its country's ranges that the
+    // contact doesn't already have.
+    assert!(matches!(
+        cloned
+            .set_contact_phones(&contact, &["+1 211 555 0143".into()])
+            .await,
+        Err(CrmError::InvalidRequest(message)) if message.contains("not a valid number")
+    ));
+    assert!(matches!(
+        cloned
+            .append_contact_phones(&contact, &["+1 211 555 0143".into()])
+            .await,
+        Err(CrmError::InvalidRequest(message)) if message.contains("not a valid number")
+    ));
     rollout.set(false);
     assert!(matches!(
         cloned

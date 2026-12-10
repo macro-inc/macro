@@ -21822,7 +21822,9 @@ name = "phone_number"
 version = "0.1.0"
 dependencies = [
  "nom 8.0.0",
+ "regex",
  "serde",
+ "serde_json",
  "workspace-hack",
 ]
 

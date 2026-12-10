@@ -18,6 +18,7 @@ use nom::{
 use serde::Serialize;
 use std::fmt;
 
+mod numbering_plans;
 #[cfg(test)]
 mod test;
 
@@ -52,6 +53,16 @@ impl PhoneNumber {
         let digits: String = rest.chars().filter(char::is_ascii_digit).collect();
         let valid = DIGITS.contains(&digits.len()) && !digits.starts_with('0');
         valid.then(|| Self(format!("+{digits}")))
+    }
+
+    /// Whether the number falls in a range its country assigns, by the same
+    /// rule and numbering plans as the web app's phone field. Check new input
+    /// with it; a number already stored stays readable and keepable whatever
+    /// this says.
+    pub fn is_valid(&self) -> bool {
+        self.0
+            .strip_prefix('+')
+            .is_some_and(numbering_plans::is_valid)
     }
 
     /// The number as stored and compared: `+<digits>`.

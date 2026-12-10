@@ -81,17 +81,24 @@ pub struct ContactPhone {
     pub source: PhoneSource,
 }
 
-/// Parse numbers a person typed, in order, dropping repeats. The error says
-/// which entry is not a number with its country code, by position: the value
-/// itself is personal data and errors are recorded on spans.
-pub fn parse_contact_phones(phones: &[String]) -> Result<Vec<PhoneNumber>, CrmError> {
-    parse_contact_phones_with_limit(phones, MAX_CONTACT_PHONES)
+/// Parse numbers a person typed, in order, dropping repeats. A number must
+/// fall in a range its country assigns, by the phone field's rule
+/// ([`PhoneNumber::is_valid`]), unless the contact already has it (`saved`):
+/// numbers stored before that rule stay keepable. The error says which entry
+/// is refused, by position: the value itself is personal data and errors are
+/// recorded on spans.
+pub fn parse_contact_phones(
+    phones: &[String],
+    saved: &[String],
+) -> Result<Vec<PhoneNumber>, CrmError> {
+    parse_contact_phones_with_limit(phones, MAX_CONTACT_PHONES, saved)
 }
 
 /// A merge can retain more numbers than a manual edit adds; those values remain editable.
 pub(crate) fn parse_contact_phones_with_limit(
     phones: &[String],
     limit: usize,
+    saved: &[String],
 ) -> Result<Vec<PhoneNumber>, CrmError> {
     let mut parsed: Vec<PhoneNumber> = Vec::new();
     for (index, text) in phones.iter().enumerate() {
@@ -101,6 +108,12 @@ pub(crate) fn parse_contact_phones_with_limit(
                 index + 1
             ))
         })?;
+        if !phone.is_valid() && !saved.iter().any(|kept| kept == phone.as_str()) {
+            return Err(CrmError::InvalidRequest(format!(
+                "Phone number {} is not a valid number for its country code.",
+                index + 1
+            )));
+        }
         if parsed.contains(&phone) {
             continue;
         }

@@ -578,6 +578,11 @@ export function toE164PhoneNumber(
   return parsed.number;
 }
 
+/** Whether `+<digits>` falls in a range its country assigns: the field's rule, which the server applies too. */
+export function isValidE164PhoneNumber(e164: string): boolean {
+  return parsePhoneNumberFromString(e164)?.isValid() ?? false;
+}
+
 export type PhoneNumberProblem = 'tooShort' | 'invalid';
 
 /**

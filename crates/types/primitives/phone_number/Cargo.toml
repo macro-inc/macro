@@ -6,5 +6,12 @@ version = "0.1.0"
 
 [dependencies]
 nom = { workspace = true }
+regex = { workspace = true }
 serde = { workspace = true }
+serde_json = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
+
+# `metadata.min.json` is libphonenumber-js's file at this version, the one the
+# web app's phone field loads (checks/checks/python/phone_metadata_version.py).
+[package.metadata.libphonenumber-js]
+version = "1.13.18"

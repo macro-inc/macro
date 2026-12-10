@@ -128,11 +128,12 @@ fn accepts_only_bare_domains() {
 
 #[test]
 fn phone_columns_keep_people_and_valid_numbers_while_counting_invalid_cells() {
-    let table = parse_csv("Email,Name,Mobile,Work phone,Stage\nperson@example.com,Person,+1 (202) 555-0143,+12025550144,New\nother@example.com,Other,555-0143; invalid; +12025550144,+12025550143,New\nthird@example.com,No number,invalid,,New\n").unwrap();
+    let table = parse_csv("Email,Name,Mobile,Work phone,Stage\nperson@example.com,Person,+1 (202) 555-0143,+12025550144,New\nother@example.com,Other,555-0143; invalid; +12025550144,+12025550143,New\nthird@example.com,No number,invalid,+1 211 555 0143,New\n").unwrap();
     let parsed = record_rows(&table, PipelineRecordType::Contact, true).unwrap();
     assert_eq!(parsed.other_headers, ["Stage"]);
     assert_eq!(parsed.skipped, 0);
-    assert_eq!(parsed.invalid_cells, 2);
+    // A number outside its country's ranges is left out like a malformed one.
+    assert_eq!(parsed.invalid_cells, 3);
     assert_eq!(parsed.rows.len(), 3);
     assert!(parsed.rows[2].phones.is_empty());
     assert_eq!(

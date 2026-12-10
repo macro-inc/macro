@@ -78,8 +78,11 @@ const PHONE_HEADERS = new Set([
   'telephone',
 ]);
 
-/** Mirror the server's structural validation for the CSV preview; writes validate again. */
-function importedPhones(values: string[]): {
+/** Mirror the server's validation (shape, then the phone field's validity rule) for the CSV preview; writes validate again. */
+function importedPhones(
+  values: string[],
+  isValidPhoneNumber: (e164: string) => boolean
+): {
   phones: string[];
   invalidCells: number;
 } {
@@ -99,6 +102,7 @@ function importedPhones(values: string[]): {
       const digits = match[1].replace(/[^0-9]/g, '');
       if (
         !/^[1-9][0-9]{6,14}$/.test(digits) ||
+        !isValidPhoneNumber(`+${digits}`) ||
         (phones.size === 10 && !phones.has(`+${digits}`))
       ) {
         invalid = true;
@@ -242,7 +246,12 @@ export function planPipelineImport(
     recordType: PipelineRecordType;
     columns: readonly DatabaseViewColumn[];
     primaryColumnId: string;
-    phoneNumbersEnabled?: boolean;
+    /**
+     * The phone field's rule, given while phone numbers are on: phone headers
+     * then fill the person's numbers. Callers load it for an import, keeping
+     * libphonenumber-js out of the chunks that bundle this module.
+     */
+    isValidPhoneNumber?: (e164: string) => boolean;
   }
 ): Result<PipelineImportPlan, PipelineImportFailure> {
   const { recordType, primaryColumnId } = pipeline;
@@ -251,9 +260,10 @@ export function planPipelineImport(
   const keyIndex = header(KEY_HEADERS[recordType]);
   if (keyIndex < 0) return err({ kind: 'no-record-column', recordType });
   const nameIndex = header(NAME_HEADERS[recordType]);
+  const { isValidPhoneNumber } = pipeline;
   const phoneColumns = new Set(
     (csv.originalColumns ?? csv.columns).flatMap((name, index) =>
-      pipeline.phoneNumbersEnabled &&
+      isValidPhoneNumber &&
       recordType === 'contact' &&
       PHONE_HEADERS.has(name.trim().toLowerCase())
         ? [index]
@@ -279,9 +289,12 @@ export function planPipelineImport(
       skipped++;
       continue;
     }
-    const imported = importedPhones(
-      [...phoneColumns].map((index) => values[index] ?? '')
-    );
+    const imported = isValidPhoneNumber
+      ? importedPhones(
+          [...phoneColumns].map((index) => values[index] ?? ''),
+          isValidPhoneNumber
+        )
+      : { phones: [], invalidCells: 0 };
     const cells: CellWrite[] = [];
     let rowInvalidCells = imported.invalidCells;
     let invalidSystemField = false;

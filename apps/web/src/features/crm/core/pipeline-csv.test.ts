@@ -2,6 +2,7 @@ import { setImmediate } from 'node:timers/promises';
 import { describe, expect, it } from 'vitest';
 import { parseDatabaseCsv } from '../../database/core/csv';
 import type { DatabaseViewColumn } from '../../database/core/database-view';
+import { isValidE164PhoneNumber } from './phone';
 import {
   encodePipelineCsv,
   importContactPhones,
@@ -316,13 +317,13 @@ it('imports people and valid numbers while counting invalid phone cells', () => 
   };
   const plan = planPipelineImport(
     parseDatabaseCsv(
-      'Email,Name,Phone,Mobile\nfirst@example.com,Example,+1 202 555 (0)143; +12025550144,0012025550143\nsecond@example.com,Other,2025550143; invalid; +12025550144,+12025550143\nthird@example.com,No number,invalid,'
+      'Email,Name,Phone,Mobile\nfirst@example.com,Example,+1 202 555 (0)143; +12025550144,0012025550143\nsecond@example.com,Other,2025550143; invalid; +12025550144,+12025550143\nthird@example.com,No number,invalid,+1 211 555 0143'
     )._unsafeUnwrap(),
     {
       recordType: 'contact',
       primaryColumnId: 'contact',
       columns: [phone],
-      phoneNumbersEnabled: true,
+      isValidPhoneNumber: isValidE164PhoneNumber,
     }
   )._unsafeUnwrap();
   expect(plan.rows).toEqual([
@@ -347,7 +348,9 @@ it('imports people and valid numbers while counting invalid phone cells', () => 
   expect(plan.columns).toEqual([]);
   expect(plan.ignored).toEqual([]);
   expect(plan.skipped).toBe(0);
-  expect(plan.invalidCells).toBe(2);
+  // A number outside its country's ranges is left out like a malformed one,
+  // so the server never refuses the person's numbers and drops the row.
+  expect(plan.invalidCells).toBe(3);
 });
 
 it('unions imported aliases serially and isolates a refused person', async () => {
@@ -495,7 +498,7 @@ it('recognizes duplicate phone headers without treating a literal numbered field
     {
       recordType: 'contact',
       primaryColumnId: 'person',
-      phoneNumbersEnabled: true,
+      isValidPhoneNumber: isValidE164PhoneNumber,
       columns: [
         {
           id: 'custom',

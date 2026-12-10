@@ -258,7 +258,9 @@ pub fn record_rows(
                 .map(imported_text)
                 .filter(|text| !text.is_empty())
             {
-                let Some(phone) = phone_number::PhoneNumber::parse(&text) else {
+                let Some(phone) = phone_number::PhoneNumber::parse(&text)
+                    .filter(phone_number::PhoneNumber::is_valid)
+                else {
                     invalid = true;
                     continue;
                 };

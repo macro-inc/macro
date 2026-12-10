@@ -1442,8 +1442,11 @@ where
             .get_contact_for_team(&access.team_id(), &contact_id, access.include_hidden())
             .await?
             .ok_or(CrmError::ContactNotFoundForTeam)?;
-        let phones =
-            parse_contact_phones_with_limit(phones, MAX_CONTACT_PHONES.max(current.phones.len()))?;
+        let phones = parse_contact_phones_with_limit(
+            phones,
+            MAX_CONTACT_PHONES.max(current.phones.len()),
+            &current.phones,
+        )?;
         self.companies_repository
             .set_contact_phones(
                 &access.team_id(),
@@ -1469,11 +1472,12 @@ where
             return Err(CrmError::ContactPhonesUnavailable);
         }
         let contact_id = access.contact_id()?;
-        self.companies_repository
+        let current = self
+            .companies_repository
             .get_contact_for_team(&access.team_id(), &contact_id, access.include_hidden())
             .await?
             .ok_or(CrmError::ContactNotFoundForTeam)?;
-        let phones = super::contact_phones::parse_contact_phones(phones)?;
+        let phones = super::contact_phones::parse_contact_phones(phones, &current.phones)?;
         let phones: Vec<_> = phones
             .into_iter()
             .map(|phone| (contact_id, phone))

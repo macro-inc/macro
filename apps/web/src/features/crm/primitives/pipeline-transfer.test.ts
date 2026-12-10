@@ -249,7 +249,10 @@ it('waits for phone settings and replans with the current setting when importing
     ),
     dispose,
   }));
-  await state.read(file('Email,Phone\nperson@example.com,+12025550143'));
+  // The second number is outside its country's ranges, so the phone rule leaves it out.
+  await state.read(
+    file('Email,Phone\nperson@example.com,+12025550143; +12115550143')
+  );
   expect(state.plan()).toBeUndefined();
   await state.run();
   expect(records).toEqual([]);
