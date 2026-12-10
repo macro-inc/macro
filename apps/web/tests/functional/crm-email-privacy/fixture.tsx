@@ -1,4 +1,5 @@
 import '../../../src/index.css';
+import { MobileListLayout } from '@app/components/view-shell/MobileListLayout';
 import {
   type CrmContext,
   CrmProvider,
@@ -10,7 +11,10 @@ import type {
 } from '@app/features/crm/context/email-policy';
 import type { EmailPrivacy } from '@app/features/crm/core/email-privacy';
 import { CompanySharingSection } from '@app/features/crm/views/company-sharing-section';
-import { CrmEmailPrivacySettings } from '@app/features/crm/views/email-privacy';
+import {
+  CrmEmailOptInBanner,
+  CrmEmailPrivacySettings,
+} from '@app/features/crm/views/email-privacy';
 import {
   SettingsPage,
   SettingsSheetContext,
@@ -32,6 +36,10 @@ type ModePreset = 'all' | 'rules' | 'off';
 const params = new URLSearchParams(window.location.search);
 const initialMode = (params.get('mode') as ModePreset | null) ?? 'all';
 const initialSheet = params.get('sheet') === '1';
+const initialBanner = params.get('view') === 'banner';
+const initialTouch = params.get('touch') === '1';
+const statusBarHeight = Number(params.get('safeTop') ?? '0');
+const statusBannerShown = params.get('statusBanner') === '1';
 const initialDetails = params.get('details') === '1';
 const initialSection = params.get('section') === '1';
 const removalCounts = params.get('removal') === '1';
@@ -481,11 +489,41 @@ function CrmEmailPrivacyFixture() {
     </>
   );
 
+  // A CRM list pane: the split panel reserves the status bar above it, and
+  // the app's status banner, when shown, has already taken that inset.
+  const renderBannerView = () => (
+    <div
+      class="relative flex h-dvh w-dvw min-h-0 min-w-0 flex-col overflow-hidden bg-panel text-ink"
+      classList={{ 'touch:[--safe-top:0px]': statusBannerShown }}
+      style={{ '--mobile-content-inset-top': 'var(--safe-top, 0px)' }}
+    >
+      <CrmEmailOptInBanner enabled>
+        <MobileListLayout
+          header={
+            <div data-crm-mobile-tabs class="flex min-w-0 items-center gap-2">
+              <span class="island inline-flex h-11 items-center rounded-full px-4 text-sm">
+                Companies
+              </span>
+            </div>
+          }
+        >
+          <div class="min-h-0 flex-1 overflow-y-auto px-4 touch:pt-(--mobile-content-inset-top)">
+            <div data-crm-company-row class="flex h-12 items-center text-sm">
+              Acme
+            </div>
+          </div>
+        </MobileListLayout>
+      </CrmEmailOptInBanner>
+    </div>
+  );
+
   return (
     <AnalyticsContextProvider>
       <PosthogProvider>
         <CrmProvider value={crmContext}>
-          {initialDetails ? (
+          {initialBanner ? (
+            renderBannerView()
+          ) : initialDetails ? (
             renderDetails()
           ) : initialSection ? (
             <CompanySharingSection
@@ -508,8 +546,14 @@ const root = document.getElementById('root');
 if (root) {
   document.documentElement.setAttribute(
     'data-touch-device',
-    String(initialSheet || initialDetails)
+    String(initialSheet || initialDetails || initialTouch)
   );
+  if (statusBarHeight > 0) {
+    document.documentElement.style.setProperty(
+      '--tauri-inset-top',
+      `${statusBarHeight}px`
+    );
+  }
   const darkTheme =
     DEFAULT_THEMES.find((theme) => theme.mode === 'dark') ?? DEFAULT_THEMES[0];
   applyTheme(darkTheme.id);

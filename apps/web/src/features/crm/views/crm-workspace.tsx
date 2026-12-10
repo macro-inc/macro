@@ -590,194 +590,195 @@ export function CrmWorkspaceView(props: {
         }}
         list={
           <>
-            <Show when={canAccess()}>
-              <Suspense fallback={null}>
-                <CrmEmailOptInBanner />
-              </Suspense>
-            </Show>
-            <MobileListLayout header={mobileHeader()}>
-              <Show
-                when={canAccess() || !!pipelineId()}
-                fallback={
-                  <Show
-                    when={!sharedPipelines.landing()}
-                    fallback={<CrmListSkeleton label="Loading pipeline" />}
-                  >
-                    <Show when={!isTouchDevice()}>
-                      <ViewShell.Header>
-                        <CrmNavigationControls />
-                      </ViewShell.Header>
-                    </Show>
-                    <CrmAccessFallback
-                      state={accessState()}
-                      onRetry={retryAccess}
-                    />
-                  </Show>
-                }
-              >
-                <Show when={pipelineId()} keyed>
-                  {(id) => (
-                    <Show when={activePipeline()}>
-                      {(pipeline) => (
-                        <PipelineView
-                          pipeline={pipeline()}
-                          source={pipelines}
-                          crmAccessAllowed={accessState() !== 'denied'}
-                          transfer={{
-                            source: useCrmContext().createPipelineTransfer(
-                              pipeline()
-                            ),
-                            downloadCsv: useCrmContext().downloadCsv,
-                          }}
-                          Sharing={useCrmContext().PipelineSharing}
-                          Editor={PipelineEditor}
-                          onCopyLink={() => copyPipelineLink(id)}
-                          onTrashed={() => navigate('active')}
-                          onOpenRecord={openPipelineRecord}
-                          navigation={<CrmNavigationControls />}
-                        />
-                      )}
-                    </Show>
-                  )}
-                </Show>
-                <Show when={pipelineId() && !activePipeline()}>
-                  <Show
-                    when={!pipelines.loading() && !sharedPipelines.lookingUp()}
-                    fallback={<CrmListSkeleton label="Loading pipeline" />}
-                  >
-                    <CrmListError
-                      title={
-                        pipelines.error()
-                          ? 'Could not load this pipeline.'
-                          : 'This pipeline is unavailable or you no longer have access.'
-                      }
-                      onRetry={() => pipelines.refresh()}
-                    />
+            <CrmEmailOptInBanner enabled={canAccess()}>
+              <MobileListLayout header={mobileHeader()}>
+                <Show
+                  when={canAccess() || !!pipelineId()}
+                  fallback={
                     <Show
-                      when={accessState() !== 'denied'}
-                      fallback={
-                        <ViewSidebar.Toggle
-                          action="expand"
-                          presentation="pill"
-                        />
-                      }
+                      when={!sharedPipelines.landing()}
+                      fallback={<CrmListSkeleton label="Loading pipeline" />}
                     >
-                      <Button
-                        variant="ghost"
-                        onClick={() => navigate('active')}
+                      <Show when={!isTouchDevice()}>
+                        <ViewShell.Header>
+                          <CrmNavigationControls />
+                        </ViewShell.Header>
+                      </Show>
+                      <CrmAccessFallback
+                        state={accessState()}
+                        onRetry={retryAccess}
+                      />
+                    </Show>
+                  }
+                >
+                  <Show when={pipelineId()} keyed>
+                    {(id) => (
+                      <Show when={activePipeline()}>
+                        {(pipeline) => (
+                          <PipelineView
+                            pipeline={pipeline()}
+                            source={pipelines}
+                            crmAccessAllowed={accessState() !== 'denied'}
+                            transfer={{
+                              source: useCrmContext().createPipelineTransfer(
+                                pipeline()
+                              ),
+                              downloadCsv: useCrmContext().downloadCsv,
+                            }}
+                            Sharing={useCrmContext().PipelineSharing}
+                            Editor={PipelineEditor}
+                            onCopyLink={() => copyPipelineLink(id)}
+                            onTrashed={() => navigate('active')}
+                            onOpenRecord={openPipelineRecord}
+                            navigation={<CrmNavigationControls />}
+                          />
+                        )}
+                      </Show>
+                    )}
+                  </Show>
+                  <Show when={pipelineId() && !activePipeline()}>
+                    <Show
+                      when={
+                        !pipelines.loading() && !sharedPipelines.lookingUp()
+                      }
+                      fallback={<CrmListSkeleton label="Loading pipeline" />}
+                    >
+                      <CrmListError
+                        title={
+                          pipelines.error()
+                            ? 'Could not load this pipeline.'
+                            : 'This pipeline is unavailable or you no longer have access.'
+                        }
+                        onRetry={() => pipelines.refresh()}
+                      />
+                      <Show
+                        when={accessState() !== 'denied'}
+                        fallback={
+                          <ViewSidebar.Toggle
+                            action="expand"
+                            presentation="pill"
+                          />
+                        }
                       >
-                        Back to companies
-                      </Button>
+                        <Button
+                          variant="ghost"
+                          onClick={() => navigate('active')}
+                        >
+                          Back to companies
+                        </Button>
+                      </Show>
                     </Show>
                   </Show>
-                </Show>
-                <Show when={!pipelineId() && activityTab()} keyed>
-                  {(tab) => (
-                    <Suspense
-                      fallback={
-                        <CrmListSkeleton label="Loading CRM activity" />
-                      }
-                    >
-                      <CrmActivityView
-                        tab={tab}
-                        title={
-                          <ViewSidebar.Title caret={false} title={title()}>
-                            {title()}
-                          </ViewSidebar.Title>
+                  <Show when={!pipelineId() && activityTab()} keyed>
+                    {(tab) => (
+                      <Suspense
+                        fallback={
+                          <CrmListSkeleton label="Loading CRM activity" />
                         }
-                      />
-                    </Suspense>
-                  )}
-                </Show>
-                <Show when={!pipelineId() && !activityTab()}>
-                  <Show when={!isTouchDevice()}>
-                    <ListHeader
-                      actionsRef={setHeaderActions}
-                      title={
-                        <div class={cn(headerCollapsed('title') && 'hidden')}>
-                          <ViewSidebar.Title caret={false} title={title()}>
-                            {title()}
-                          </ViewSidebar.Title>
-                        </div>
-                      }
-                    >
-                      {/* Wrappers the header's row keeps, so hiding a group never adds or removes a child. */}
-                      <div
-                        class={cn(
-                          'contents',
-                          headerCollapsed('viewOptions') && 'hidden'
-                        )}
                       >
-                        <HeaderActionGroup
+                        <CrmActivityView
+                          tab={tab}
+                          title={
+                            <ViewSidebar.Title caret={false} title={title()}>
+                              {title()}
+                            </ViewSidebar.Title>
+                          }
+                        />
+                      </Suspense>
+                    )}
+                  </Show>
+                  <Show when={!pipelineId() && !activityTab()}>
+                    <Show when={!isTouchDevice()}>
+                      <ListHeader
+                        actionsRef={setHeaderActions}
+                        title={
+                          <div class={cn(headerCollapsed('title') && 'hidden')}>
+                            <ViewSidebar.Title caret={false} title={title()}>
+                              {title()}
+                            </ViewSidebar.Title>
+                          </div>
+                        }
+                      >
+                        {/* Wrappers the header's row keeps, so hiding a group never adds or removes a child. */}
+                        <div
+                          class={cn(
+                            'contents',
+                            headerCollapsed('viewOptions') && 'hidden'
+                          )}
+                        >
+                          <HeaderActionGroup
+                            label={
+                              peopleActive()
+                                ? 'People view options'
+                                : 'Company view options'
+                            }
+                            size="md"
+                          >
+                            <SoupViewContextSort grouped />
+                            <Show when={!peopleActive()}>
+                              <Suspense
+                                fallback={<ViewSkeleton.Control control={1} />}
+                              >
+                                <CompanyViewsMenu grouped hideLabel />
+                              </Suspense>
+                              <Show when={listsEnabled() && activeList()}>
+                                <ButtonGroup.Button
+                                  variant="ghost"
+                                  onClick={editActiveList}
+                                >
+                                  Edit list
+                                </ButtonGroup.Button>
+                              </Show>
+                            </Show>
+                          </HeaderActionGroup>
+                        </div>
+                        <div
+                          class={cn(
+                            'contents',
+                            headerCollapsed('visibility') && 'hidden'
+                          )}
+                        >
+                          <PeopleDisplayMenu
+                            visibility={view.peopleVisibility}
+                            iconOnly={headerCollapsed('visibilityLabel')}
+                          />
+                        </div>
+                        {toolbarCreateMenu()}
+                        <CrmHeaderSearch
                           label={
                             peopleActive()
-                              ? 'People view options'
-                              : 'Company view options'
+                              ? 'Search people'
+                              : 'Search companies'
                           }
-                          size="md"
-                        >
-                          <SoupViewContextSort grouped />
-                          <Show when={!peopleActive()}>
-                            <Suspense
-                              fallback={<ViewSkeleton.Control control={1} />}
-                            >
-                              <CompanyViewsMenu grouped hideLabel />
-                            </Suspense>
-                            <Show when={listsEnabled() && activeList()}>
-                              <ButtonGroup.Button
-                                variant="ghost"
-                                onClick={editActiveList}
-                              >
-                                Edit list
-                              </ButtonGroup.Button>
-                            </Show>
-                          </Show>
-                        </HeaderActionGroup>
-                      </div>
-                      <div
-                        class={cn(
-                          'contents',
-                          headerCollapsed('visibility') && 'hidden'
-                        )}
-                      >
-                        <PeopleDisplayMenu
-                          visibility={view.peopleVisibility}
-                          iconOnly={headerCollapsed('visibilityLabel')}
+                          value={
+                            peopleActive() ? peopleSearch() : view.searchText()
+                          }
+                          onValueChange={(value) =>
+                            peopleActive()
+                              ? searchPeople(value)
+                              : view.setSearchText(value)
+                          }
                         />
-                      </div>
-                      {toolbarCreateMenu()}
-                      <CrmHeaderSearch
-                        label={
-                          peopleActive() ? 'Search people' : 'Search companies'
-                        }
-                        value={
-                          peopleActive() ? peopleSearch() : view.searchText()
-                        }
-                        onValueChange={(value) =>
-                          peopleActive()
-                            ? searchPeople(value)
-                            : view.setSearchText(value)
-                        }
-                      />
-                    </ListHeader>
-                    <Show when={!peopleActive()}>
-                      <Suspense fallback={null}>
-                        <CrmFilterChips onReset={() => navigate(active())} />
-                      </Suspense>
+                      </ListHeader>
+                      <Show when={!peopleActive()}>
+                        <Suspense fallback={null}>
+                          <CrmFilterChips onReset={() => navigate(active())} />
+                        </Suspense>
+                      </Show>
                     </Show>
+                    <div class="flex min-h-0 min-w-0 flex-1 flex-col">
+                      {props.children({
+                        onOpenEntity: inlinePreviewLayout()
+                          ? openRecord
+                          : undefined,
+                        clearPeopleSearch,
+                        editList: activeList() ? editActiveList : undefined,
+                      })}
+                    </div>
                   </Show>
-                  <div class="flex min-h-0 min-w-0 flex-1 flex-col">
-                    {props.children({
-                      onOpenEntity: inlinePreviewLayout()
-                        ? openRecord
-                        : undefined,
-                      clearPeopleSearch,
-                      editList: activeList() ? editActiveList : undefined,
-                    })}
-                  </div>
                 </Show>
-              </Show>
-            </MobileListLayout>
+              </MobileListLayout>
+            </CrmEmailOptInBanner>
             <CrmWorkspaceMobileCreatePill
               mode={crmWorkspaceMobileCreate({
                 accessState: accessState(),
@@ -795,90 +796,87 @@ export function CrmWorkspaceView(props: {
         <Show when={accessState() !== 'denied'}>
           <CrmMobileCreatePill priority={CRM_DETAIL_FALLBACK_FLOAT_PRIORITY} />
         </Show>
-        <Show
-          when={canAccess() && (!isTouchDevice() || !inlinePreviewLayout())}
-        >
-          <Suspense fallback={null}>
-            <CrmEmailOptInBanner />
-          </Suspense>
-        </Show>
-        <Show
-          when={!settings.isOpen()}
-          fallback={
-            <>
-              <div class="flex h-12 min-w-0 shrink-0 items-center gap-3 px-4 touch:h-auto touch:min-h-12 touch:pt-[calc(var(--mobile-content-inset-top,var(--safe-top,0px))+0.5rem)] touch:pb-2">
-                <CrmNavigationControls />
-                <Button
-                  aria-label="Close settings"
-                  tooltip="Close settings"
-                  variant="ghost"
-                  size="icon-sm"
-                  onClick={settings.close}
-                >
-                  <ArrowLeftIcon class="size-4" />
-                </Button>
-                <ViewSidebar.Title caret={false} class="h-7 flex-1">
-                  Settings
-                </ViewSidebar.Title>
-              </div>
-              {/* The header above already clears the status bar on touch. */}
-              <div class="min-h-0 min-w-0 flex-1 [--mobile-content-inset-top:0px]">
-                <CrmSettings />
-              </div>
-              <Show when={accessState() !== 'denied'}>
-                <CrmMobileCreatePill priority={CRM_SETTINGS_FLOAT_PRIORITY} />
-              </Show>
-            </>
-          }
+        <CrmEmailOptInBanner
+          enabled={canAccess() && (!isTouchDevice() || !inlinePreviewLayout())}
         >
           <Show
-            when={canAccess() || (!!pipelineId() && !recordOpen())}
+            when={!settings.isOpen()}
             fallback={
               <>
-                <ViewShell.Header>
-                  <Show
-                    when={isTouchDevice()}
-                    fallback={<CrmNavigationControls />}
+                <div class="flex h-12 min-w-0 shrink-0 items-center gap-3 px-4 touch:h-auto touch:min-h-12 touch:pt-[calc(var(--mobile-content-inset-top,var(--safe-top,0px))+0.5rem)] touch:pb-2">
+                  <CrmNavigationControls />
+                  <Button
+                    aria-label="Close settings"
+                    tooltip="Close settings"
+                    variant="ghost"
+                    size="icon-sm"
+                    onClick={settings.close}
                   >
-                    {mobileHeader()}
-                  </Show>
-                </ViewShell.Header>
-                <Show
-                  when={isTouchDevice()}
-                  fallback={
-                    <CrmRecordAccessFallback
-                      scopeId={view.host.scopeId}
-                      onBack={view.host.record.close}
-                    />
-                  }
-                >
-                  <CrmAccessFallback
-                    state={accessState()}
-                    onRetry={retryAccess}
-                  />
+                    <ArrowLeftIcon class="size-4" />
+                  </Button>
+                  <ViewSidebar.Title caret={false} class="h-7 flex-1">
+                    Settings
+                  </ViewSidebar.Title>
+                </div>
+                {/* The header above already clears the status bar on touch. */}
+                <div class="min-h-0 min-w-0 flex-1 [--mobile-content-inset-top:0px]">
+                  <CrmSettings />
+                </div>
+                <Show when={accessState() !== 'denied'}>
+                  <CrmMobileCreatePill priority={CRM_SETTINGS_FLOAT_PRIORITY} />
                 </Show>
               </>
             }
           >
-            <Show when={itemKey()} keyed>
-              <CrmItemDetail sourceName={activePipeline()?.name ?? title()} />
-            </Show>
-            <Show when={recordOpen()}>
-              <CrmRecordDetail
-                records={records()}
-                section={view.host.record.section()}
-                commentTarget={view.host.record.commentTarget()}
-                viewName={activePipeline()?.name ?? title()}
-                onOpen={view.host.record.open}
-                onSectionChange={view.host.record.setSection}
-                onClose={view.host.record.close}
-                onMerged={view.host.record.openMerged}
-                onOpenPipeline={selectPipeline}
-                navigation={<CrmNavigationControls />}
-              />
+            <Show
+              when={canAccess() || (!!pipelineId() && !recordOpen())}
+              fallback={
+                <>
+                  <ViewShell.Header>
+                    <Show
+                      when={isTouchDevice()}
+                      fallback={<CrmNavigationControls />}
+                    >
+                      {mobileHeader()}
+                    </Show>
+                  </ViewShell.Header>
+                  <Show
+                    when={isTouchDevice()}
+                    fallback={
+                      <CrmRecordAccessFallback
+                        scopeId={view.host.scopeId}
+                        onBack={view.host.record.close}
+                      />
+                    }
+                  >
+                    <CrmAccessFallback
+                      state={accessState()}
+                      onRetry={retryAccess}
+                    />
+                  </Show>
+                </>
+              }
+            >
+              <Show when={itemKey()} keyed>
+                <CrmItemDetail sourceName={activePipeline()?.name ?? title()} />
+              </Show>
+              <Show when={recordOpen()}>
+                <CrmRecordDetail
+                  records={records()}
+                  section={view.host.record.section()}
+                  commentTarget={view.host.record.commentTarget()}
+                  viewName={activePipeline()?.name ?? title()}
+                  onOpen={view.host.record.open}
+                  onSectionChange={view.host.record.setSection}
+                  onClose={view.host.record.close}
+                  onMerged={view.host.record.openMerged}
+                  onOpenPipeline={selectPipeline}
+                  navigation={<CrmNavigationControls />}
+                />
+              </Show>
             </Show>
           </Show>
-        </Show>
+        </CrmEmailOptInBanner>
       </CollectionPanes>
       <Show when={creatingPipeline() && canCreatePipeline()}>
         <PipelineDialog

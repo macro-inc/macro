@@ -19,7 +19,9 @@ import {
   onCleanup,
   onMount,
   Show,
+  Suspense,
   Switch,
+  untrack,
 } from 'solid-js';
 import { createStore } from 'solid-js/store';
 import { match } from 'ts-pattern';
@@ -929,20 +931,48 @@ export function CrmEmailPrivacySettings(props: PrivacySettingsProps) {
   );
 }
 
-export function CrmEmailOptInBanner() {
-  const source = useCrmContext().createEmailPrivacy();
+/**
+ * The opt-in banner above a CRM pane's content. On touch the banner is the
+ * pane's top edge, so it pads itself by the top safe area and the content
+ * below drops that inset while it shows, like the app's status banner.
+ */
+export function CrmEmailOptInBanner(props: {
+  enabled: boolean;
+  children: JSX.Element;
+}) {
+  const context = useCrmContext();
+  const enabled = createMemo(() => props.enabled);
   const [open, setOpen] = createSignal(false);
+  const source = createMemo(() => {
+    if (!enabled()) return undefined;
+    onCleanup(() => setOpen(false));
+    return untrack(() => context.createEmailPrivacy());
+  });
+  const shown = () => {
+    const query = source()?.query;
+    return !!query?.isSuccess && !query.data?.enabled;
+  };
   return (
     <>
-      <Show when={source.query.isSuccess && !source.query.data?.enabled}>
-        <div class="min-h-5 shrink-0 flex flex-wrap items-center justify-center gap-x-2 bg-accent/10 px-3 py-0.5 text-xs text-ink">
-          <span>{t('crm.privacyBanner')}</span>
-          <Button variant="ghost" size="sm" onClick={() => setOpen(true)}>
-            {t('crm.privacyReview')}
-          </Button>
-        </div>
-      </Show>
-      <CrmEmailPrivacyDialog open={open()} onOpenChange={setOpen} />
+      <Suspense fallback={null}>
+        <Show when={shown()}>
+          <div
+            data-crm-opt-in-banner
+            class="relative z-2 min-h-5 shrink-0 flex flex-wrap items-center justify-center gap-x-2 bg-accent/10 px-3 py-0.5 text-xs text-ink touch:pt-[calc(var(--safe-top,0px)+0.125rem)]"
+          >
+            <span>{t('crm.privacyBanner')}</span>
+            <Button variant="ghost" size="sm" onClick={() => setOpen(true)}>
+              {t('crm.privacyReview')}
+            </Button>
+          </div>
+        </Show>
+        <Show when={enabled()}>
+          <CrmEmailPrivacyDialog open={open()} onOpenChange={setOpen} />
+        </Show>
+      </Suspense>
+      <div class="relative flex min-h-0 min-w-0 flex-1 flex-col touch:[[data-crm-opt-in-banner]~&]:[--safe-top:0px]">
+        {props.children}
+      </div>
     </>
   );
 }

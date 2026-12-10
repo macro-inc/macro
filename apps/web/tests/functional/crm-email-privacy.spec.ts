@@ -454,3 +454,102 @@ test('Escape in the removal prompt over Email contribution settings closes only 
   await expect(dialog).toHaveCount(0);
   await expect(trigger).toBeFocused();
 });
+
+const box = async (locator: ReturnType<Page['locator']>) => {
+  const rect = await locator.boundingBox();
+  expect(rect).not.toBeNull();
+  return rect!;
+};
+
+const bannerText = (page: Page) =>
+  page.getByText('Your emails aren’t contributing to CRM.', { exact: true });
+const reviewButton = (page: Page) =>
+  page.getByRole('button', { name: 'Review and opt in', exact: true });
+const reviewTitle = (page: Page) =>
+  page.getByRole('heading', {
+    name: 'Contribute your emails to CRM',
+    exact: true,
+  });
+
+test.describe('opt-in banner on a phone', () => {
+  test.use({
+    hasTouch: true,
+    isMobile: true,
+    viewport: { width: 390, height: 844 },
+  });
+
+  for (const [device, statusBar] of [
+    ['iPhone with Dynamic Island', 59],
+    ['iPhone with a notch', 47],
+    ['Android', 24],
+    ['mobile web', 0],
+  ] as const) {
+    test(`${device}: the banner shows in full below the status bar and opens the review`, async ({
+      page,
+    }) => {
+      await page.goto(
+        `${fixture}?view=banner&mode=off&touch=1&safeTop=${statusBar}`
+      );
+      const review = reviewButton(page);
+      await expect(review).toBeVisible();
+
+      const text = await box(bannerText(page));
+      const button = await box(review);
+      expect(text.y).toBeGreaterThanOrEqual(statusBar);
+      expect(button.y).toBeGreaterThanOrEqual(statusBar);
+
+      const banner = await box(bannerText(page).locator('..'));
+      const bannerBottom = banner.y + banner.height;
+      const tabs = await box(page.locator('[data-crm-mobile-tabs]'));
+      expect(tabs.y).toBeGreaterThanOrEqual(bannerBottom);
+      expect(tabs.y - bannerBottom).toBeLessThanOrEqual(16);
+      const row = await box(page.locator('[data-crm-company-row]'));
+      expect(row.y).toBeGreaterThanOrEqual(tabs.y + tabs.height);
+
+      await review.tap();
+      await expect(reviewTitle(page)).toBeFocused();
+      await settled(page);
+      await page.keyboard.press('Escape');
+      await expect(reviewTitle(page)).toHaveCount(0);
+      await expect(review).toBeFocused();
+    });
+  }
+
+  test('the banner adds no status-bar gap when the app status banner already took it', async ({
+    page,
+  }) => {
+    await page.goto(
+      `${fixture}?view=banner&mode=off&touch=1&safeTop=59&statusBanner=1`
+    );
+    await expect(reviewButton(page)).toBeVisible();
+    expect((await box(bannerText(page))).y).toBeLessThan(16);
+  });
+
+  test('without the banner the list tabs still clear the status bar', async ({
+    page,
+  }) => {
+    await page.goto(`${fixture}?view=banner&mode=all&touch=1&safeTop=59`);
+    await expect(page.locator('[data-crm-mobile-tabs]')).toBeVisible();
+    await expect(reviewButton(page)).toHaveCount(0);
+    expect(
+      (await box(page.locator('[data-crm-mobile-tabs]'))).y
+    ).toBeGreaterThanOrEqual(59);
+  });
+});
+
+test('desktop opt-in banner stays one compact row and opens the review from the keyboard', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto(`${fixture}?view=banner&mode=off`);
+  const review = reviewButton(page);
+  await expect(review).toBeVisible();
+  expect((await box(bannerText(page).locator('..'))).height).toBeLessThan(40);
+
+  await review.focus();
+  await page.keyboard.press('Enter');
+  await expect(reviewTitle(page)).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(reviewTitle(page)).toHaveCount(0);
+  await expect(review).toBeFocused();
+});
