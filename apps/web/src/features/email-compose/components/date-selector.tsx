@@ -34,6 +34,7 @@ type DateSelectorOption =
 
 type DateSelectorProps = {
   open?: boolean;
+  onOpen?: VoidFunction;
   onClose?: VoidFunction;
   selectedDate?: Date | null;
   /** Return false (or reject) to leave the confirmed selection unchanged. */
@@ -185,6 +186,7 @@ export const DateSelector = (props: DateSelectorProps) => {
 
   const onOpenChange = (open: boolean) => {
     setInternalOpen(open);
+    if (open) props.onOpen?.();
     if (!open) {
       resetState();
       props.onClose?.();
@@ -311,7 +313,7 @@ export const DateSelector = (props: DateSelectorProps) => {
             onKeyDown={(e: KeyboardEvent) => {
               if (e.key === 'Enter') {
                 e.preventDefault();
-                setInternalOpen(true);
+                onOpenChange(true);
               }
             }}
           >

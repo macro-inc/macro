@@ -8,11 +8,11 @@
 // Gmail only: these are the composer's own words for a time Macro holds,
 // the same code whatever the mailbox; the desktop specs see them on both.
 
-import type { Locator, Page } from '@playwright/test';
-import { loadAppSteadily } from './harness/drafts';
+import type { Locator, Page, Request } from '@playwright/test';
+import { graphqlOperation, loadAppSteadily } from './harness/drafts';
 import { expect, type Mailbox, test } from './harness/fixtures';
 import { hold, scheduleRequest } from './harness/states-send1';
-import { backfilled } from './harness/states-send2';
+import { backfilled, holdOperation } from './harness/states-send2';
 import { openPhoneComposer, phone, phoneBody } from './harness/ways-compose1';
 import { openThread, textOf } from './harness/ways-compose2';
 import {
@@ -282,5 +282,61 @@ test.describe("the phone composer's send time, Gmail inbox", () => {
     await reopenReply(page);
     await expect(replyNote(page)).toBeEditable({ timeout: 30_000 });
     await expect(quote.filter({ visible: true })).toHaveCount(0);
+  });
+
+  // When this fails, the send-time menu of a reply reopened on a phone while
+  // Undo takes its schedule back closes by itself once the restored draft
+  // reaches the thread, taking the time chosen in it.
+  test('a reply reopened while Undo takes its schedule back keeps its send-time menu open', async ({
+    page,
+    mailbox,
+  }) => {
+    await scheduledReply(page, mailbox, 'Saturday lunch');
+    const unschedule = await hold(page, scheduleRequest('DELETE'));
+    await scheduledNotice(page).getByRole('button', { name: 'Undo' }).tap();
+    await unschedule.arrived;
+    await reopenReply(page);
+    const restore = await holdOperation(page, 'SaveEmailDraft');
+    await unschedule.release();
+    await expect(replyNote(page)).toBeEditable({ timeout: 30_000 });
+    const composer = page.getByRole('dialog', { name: 'Reply composer' });
+    // The picker's options sit outside the dialog, hidden from its roles.
+    const tomorrow = page
+      .locator('[role="option"]')
+      .filter({ hasText: /^Tomorrow/ });
+    // The thread's own reads after the unschedule can still reload the box
+    // nobody has touched, and a tap as it reloads opens nothing.
+    await expect(async () => {
+      if (!(await tomorrow.isVisible())) await clock(composer).tap();
+      await expect(tomorrow).toBeVisible({ timeout: 2_000 });
+    }).toPass({ timeout: 20_000 });
+
+    // The box on screen now: a remount replaces its note.
+    const note = await replyNote(page).elementHandle();
+    // The thread's read of the restored draft: one sent after the restore's
+    // save answered, not one already on its way.
+    let restored = false;
+    const rereads = new Set<Request>();
+    page.on('response', (response) => {
+      if (graphqlOperation(response.request()) === 'SaveEmailDraft') {
+        restored = true;
+      }
+    });
+    page.on('request', (request) => {
+      if (restored && graphqlOperation(request) === 'EmailThreadPage') {
+        rereads.add(request);
+      }
+    });
+    const reread = page.waitForResponse(
+      (response) => rereads.has(response.request()),
+      { timeout: 20_000 }
+    );
+    await restore.release();
+    await reread;
+    await tomorrow.tap({ timeout: 20_000 });
+    await expect(
+      composer.getByRole('button', { name: /^Send time set to / })
+    ).toBeVisible();
+    expect(await note?.evaluate((element) => element.isConnected)).toBe(true);
   });
 });

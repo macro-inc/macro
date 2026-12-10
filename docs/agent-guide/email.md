@@ -1999,7 +1999,9 @@ the server answers and the draft comes back, keeps the keyboard where the user
 put it, such as the send-time picker, which stays open; a second press on Undo
 does not. A reply scheduled from a box, even a saved one never edited, keeps
 that box through the schedule and its Undo: the thread reading the draft again
-does not reload it under the user. The open
+does not reload it under the user. So does a box whose send-time menu was
+opened, such as one reopened from the Draft row while Undo restores the draft:
+the restored copy does not close the menu. The open
 conversation reads the thread again, so the cancelled message never stays
 visible as sent beside the restored draft. If another reply to the same message is already open and edited,
 its editor stays open when the cancelled card disappears. Undo shows a notice

@@ -15,6 +15,7 @@ interface EmailDateSelectorProps {
   selectedTime?: Date;
   mobile: boolean;
   onSelectTime?: (date: Date | null) => void | boolean;
+  onOpen?: () => void;
   onCancelSchedule?: () => Promise<boolean>;
   operation?: 'idle' | 'committing' | 'updating' | 'cancelling';
   /** Only show the clock icon, no date text. */
@@ -65,6 +66,7 @@ export const EmailDateSelector: VoidComponent<EmailDateSelectorProps> = (
         <DateSelector
           selectedDate={props.selectedTime}
           onSelectDate={props.onSelectTime}
+          onOpen={props.onOpen}
           disabled={props.disabled || scheduleTimeLocked(props.state)}
           disablePriorToDate={new Date()}
           disableAfterDate={addYears(new Date(), 1)}
