@@ -511,12 +511,12 @@ in
       };
       tag = mkOption {
         type = types.str;
-        default = "17.0.2-macro.36.1-0b493dde8ab0";
+        default = "17.0.2-macro.38.1-b212699bb566";
         description = "Image tag without `-rootless` (the chart appends it).";
       };
       digest = mkOption {
         type = types.str;
-        default = "sha256:8660fa1be122b352dbafa4341789514212ff6ec976cc28b408e39f917e407836";
+        default = "sha256:3c6c00da13386fd8a3de85dfd345688daf6feaf07e4c0a02611147fc44538190";
         description = "Digest of the multi-arch index `<registry>/<repository>:<tag>-rootless`.";
       };
     };
