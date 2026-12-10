@@ -12,8 +12,10 @@
  * Words break only at the box edge, so table columns keep room for a whole
  * price or label; links break anywhere, since long URLs and addresses would
  * otherwise set a cell's width.
- * Percentage-width tables (`data-macro-fluid`) and a sender's `max-width`
- * that fits the host (`data-macro-own-max`) are kept. An image left without a
+ * Percentage-width tables (`data-macro-fluid`) are kept, and a sender's
+ * pixel or percentage `max-width` (`data-macro-own-max`, its value in
+ * `--macro-own-max`) still applies, capped at the container; images, quotes
+ * and code keep the caps above, as on desktop. An image left without a
  * source (the sanitizer drops schemes it does not allow, such as `data:`)
  * shows only its alt text, so it shrinks to that text instead of holding its
  * frame open. `white-space` repeats the wrap for WebKit before
@@ -26,6 +28,7 @@ export const EMAIL_BODY_CONTAINMENT_CSS = [
   'pre,code{white-space:pre-wrap!important;overflow-wrap:anywhere;word-break:break-word;max-width:100%!important;box-sizing:border-box;}',
   '[data-macro-reflow],[data-macro-reflow] *{min-width:0!important;text-wrap-mode:wrap!important;overflow-wrap:break-word!important;}',
   '[data-macro-reflow],[data-macro-reflow] :not([data-macro-own-max]){max-width:100%!important;}',
+  '[data-macro-reflow] [data-macro-own-max]:not(img,blockquote,pre,code){max-width:min(var(--macro-own-max),100%)!important;}',
   '[data-macro-reflow] :not(td,th){box-sizing:border-box!important;}',
   '[data-macro-reflow] a{overflow-wrap:anywhere!important;}',
   '[data-macro-reflow] :is([nowrap],[style*="white-space:nowrap" i],[style*="white-space: nowrap" i]){white-space:normal!important;}',

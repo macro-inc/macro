@@ -74,9 +74,11 @@ remaining wide canvas horizontal overflow. With `reflowWideContent` (the app's
 touch devices), a body wider than its host at native size is reflowed to the
 host instead: fixed table widths and minimum widths are dropped, every box is
 capped at its container, no-wrap text wraps, and words break at the box edge
-(links anywhere), at the sender's type size. Percentage-width tables and a
-sender's `max-width` that fits the host are kept, a body that fits keeps its
-native layout, and a host widened enough for the native layout gets it back.
+(links anywhere), at the sender's type size. Percentage-width tables are kept
+and a sender's pixel or percentage `max-width` still applies, capped at its
+container (images, quotes and code keep their usual cap). A body that fits
+keeps its native layout, and a host widened enough for the native layout gets
+it back.
 Nothing is scaled down. These toggles preserve content and
 resource identity. `dispose` is idempotent, aborts work, disconnects observers,
 removes listeners, and empties the shadow tree. Updating a disposed

@@ -63,6 +63,18 @@ function sidewaysScrollers(line: Locator): Promise<string[]> {
   });
 }
 
+/**
+ * Waits until a line of an email is in the message's HTML body. Until the
+ * HTML arrives, the thread shows the message's plain text in its place.
+ */
+async function inHtmlBody(line: Locator) {
+  await expect
+    .poll(() =>
+      line.evaluate((element) => element.getRootNode() instanceof ShadowRoot)
+    )
+    .toBe(true);
+}
+
 for (const provider of PROVIDERS) {
   test.describe(`a thread on a phone, ${anInbox(provider)}`, () => {
     test.use({ ...phone, provider });
@@ -199,6 +211,7 @@ for (const provider of PROVIDERS) {
           .locator('[data-message-body-id]')
           .getByText(text, { exact: true });
         await expect(line).toBeVisible();
+        await inHtmlBody(line);
         await expect
           .poll(() => sidewaysScrollers(line), { message: subject })
           .toEqual([]);

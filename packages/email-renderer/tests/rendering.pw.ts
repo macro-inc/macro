@@ -727,6 +727,79 @@ test('reflows designed email wider than a phone to its width at the sender type 
   expect((await layout(turned)).contentWidth).toBeLessThanOrEqual(358);
 });
 
+test('keeps a reflowed card at its own max-width when the pane is laid out after mounting', async ({
+  page,
+}) => {
+  const receipt = JSON.parse(
+    readFileSync(
+      new URL('./fixtures/phone-receipt.json', import.meta.url),
+      'utf8'
+    )
+  ) as { html: string };
+  // An image keeps the cap every image has, as on desktop.
+  const fixedCard =
+    '<div style="width:600px"><div style="width:300px;max-width:300px">Card</div><img width="300" height="20" style="max-width:150px" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="></div>';
+  // The app mounts a message while its pane is still 0px wide.
+  await page.evaluate(
+    (bodies) => {
+      const { prepareEmailBody, mountEmailBody, themes } = window.emailRenderer;
+      for (const [id, html] of Object.entries(bodies)) {
+        const host = document.createElement('div');
+        host.id = id;
+        host.style.width = '0px';
+        document.body.append(host);
+        mountEmailBody(host, prepareEmailBody({ html }), {
+          theme: themes.light,
+          adaptColors: false,
+          normalizeFonts: false,
+          reflowWideContent: true,
+        });
+      }
+    },
+    { 'late-receipt': receipt.html, 'late-fixed-card': fixedCard }
+  );
+  const measure = (id: string, cardText: string) =>
+    page.locator(`#${id}`).evaluate((host, cardText) => {
+      const content = host.shadowRoot?.querySelector('div');
+      const card = [...(content?.querySelectorAll('a,div') ?? [])].find(
+        (element) =>
+          element.childElementCount === 0 && element.textContent === cardText
+      );
+      if (!content || !card) throw new Error('expected the card');
+      return {
+        contentWidth: content.scrollWidth,
+        cardWidth: card.getBoundingClientRect().width,
+        imageWidth: content.querySelector('img')?.getBoundingClientRect().width,
+      };
+    }, cardText);
+  const setWidth = (id: string, width: string) =>
+    page.locator(`#${id}`).evaluate((host, width) => {
+      (host as HTMLElement).style.width = width;
+    }, width);
+
+  await setWidth('late-receipt', '358px');
+  await expect
+    .poll(
+      async () => (await measure('late-receipt', 'Track package')).cardWidth
+    )
+    .toBe(240);
+  expect(
+    (await measure('late-receipt', 'Track package')).contentWidth
+  ).toBeLessThanOrEqual(358);
+
+  // A card sized to fit the first width narrows when the pane does.
+  await setWidth('late-fixed-card', '358px');
+  await expect
+    .poll(async () => (await measure('late-fixed-card', 'Card')).cardWidth)
+    .toBe(300);
+  expect((await measure('late-fixed-card', 'Card')).imageWidth).toBe(300);
+  await setWidth('late-fixed-card', '250px');
+  await expect
+    .poll(async () => (await measure('late-fixed-card', 'Card')).contentWidth)
+    .toBeLessThanOrEqual(250);
+  expect((await measure('late-fixed-card', 'Card')).cardWidth).toBe(250);
+});
+
 test('collapsed HTML stays within three lines without replacing image resources', async ({
   page,
 }) => {

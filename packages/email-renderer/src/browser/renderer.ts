@@ -101,7 +101,7 @@ export function mountEmailBody(
       delete content.dataset.macroReflow;
       nativeWidth = content.scrollWidth;
       if (!overflows(nativeWidth)) return;
-      markSizesThatFit(content, host.clientWidth);
+      markSizesToKeep(content);
       content.dataset.macroReflow = '';
     };
     const refresh = () => {
@@ -176,10 +176,11 @@ export function mountEmailBody(
 
 /**
  * Marks the sender's sizes a reflow keeps: a table sized as a percentage of
- * its container (a full-width band or divider), and a `max-width` that
- * already fits the host (a logo or card meant to stay small).
+ * its container (a full-width band or divider), and a `max-width` in pixels
+ * or percent (a logo or card meant to stay small), which the stylesheet caps
+ * at the container so the mark holds at any host width.
  */
-function markSizesThatFit(content: HTMLElement, hostWidth: number) {
+function markSizesToKeep(content: HTMLElement) {
   for (const table of content.querySelectorAll<HTMLElement>('table')) {
     const width = table.style.width || table.getAttribute('width') || '';
     table.toggleAttribute('data-macro-fluid', width.trim().endsWith('%'));
@@ -188,9 +189,8 @@ function markSizesThatFit(content: HTMLElement, hostWidth: number) {
     '[style*="max-width" i]'
   )) {
     const max = element.style.maxWidth;
-    const fits =
-      max.endsWith('%') ||
-      (max.endsWith('px') && Number.parseFloat(max) <= hostWidth);
-    element.toggleAttribute('data-macro-own-max', fits);
+    const kept = /^\d+(\.\d+)?(px|%)$/.test(max);
+    element.toggleAttribute('data-macro-own-max', kept);
+    if (kept) element.style.setProperty('--macro-own-max', max);
   }
 }
