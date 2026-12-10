@@ -2,13 +2,12 @@ import { t } from '@app/lib/i18n';
 import { usePending } from '@app/observability/flow';
 import { InlineTitleEditor } from '@core/component/InlineTitleEditor';
 import { ShareStatusBadge } from '@core/component/TopBar/ShareStatusBadge';
-import { formatDateAndTime, formatRelativeTimestamp } from '@entity';
 import ContactIcon from '@icon/system/regular/address-book.svg';
-import ClockIcon from '@icon/system/regular/clock.svg';
-import { Avatar, Tooltip } from '@ui';
+import { Avatar } from '@ui';
 import { Skeleton } from '@ui/components/Skeleton';
 import { Show } from 'solid-js';
 import { AddToPipeline } from '../add-to-pipeline';
+import { RecordLastInteracted } from '../components/record-last-interacted';
 import { useCrmContext } from '../context/crm-context';
 import {
   type CrmContact as CrmContactResponse,
@@ -173,13 +172,7 @@ export function ContactHeader(props: {
                 />
               </div>
             </div>
-            <Tooltip label={formatDateAndTime(contact().lastInteraction)}>
-              <span class="inline-flex items-center gap-1 self-start text-xs text-ink-muted">
-                <ClockIcon class="size-3" />
-                Last interacted{' '}
-                {formatRelativeTimestamp(contact().lastInteraction)}
-              </span>
-            </Tooltip>
+            <RecordLastInteracted at={contact().lastInteraction} />
           </>
         )}
       </Show>

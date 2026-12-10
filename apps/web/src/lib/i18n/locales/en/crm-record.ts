@@ -66,4 +66,5 @@ export default {
   archivedWithCompanyNote:
     'Archived with their company. Restore the company first. The record, history and discussion are kept.',
   retryCompanyCheck: 'Retry company check',
+  lastInteracted: 'Last interacted {{when}}',
 };

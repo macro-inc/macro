@@ -2,18 +2,13 @@ import { t } from '@app/lib/i18n';
 import { EntityIcon } from '@core/component/EntityIcon';
 import { InlineTitleEditor } from '@core/component/InlineTitleEditor';
 import { ShareStatusBadge } from '@core/component/TopBar/ShareStatusBadge';
-import type { DateValue } from '@core/util/date';
-import {
-  type CrmCompanyEntity,
-  formatDateAndTime,
-  formatRelativeTimestamp,
-} from '@entity';
-import ClockIcon from '@icon/system/regular/clock.svg';
+import type { CrmCompanyEntity } from '@entity';
 import { createResizeObserver } from '@solid-primitives/resize-observer';
-import { Button, Dropdown, Tooltip } from '@ui';
+import { Button, Dropdown } from '@ui';
 import { Skeleton } from '@ui/components/Skeleton';
 import { createEffect, createSignal, onCleanup, onMount, Show } from 'solid-js';
 import { AddToPipeline } from '../add-to-pipeline';
+import { RecordLastInteracted } from '../components/record-last-interacted';
 import { useCrmContext } from '../context/crm-context';
 import { CompanyDomainField } from './company-domain-field';
 import { CompanyVisibilityButton } from './company-visibility-button';
@@ -131,18 +126,6 @@ function CompanyLogoEditor(props: { company: CrmCompanyEntity }) {
   );
 }
 
-/** When the team last emailed with the company, from synced workspace mail. */
-function LastInteracted(props: { at: DateValue }) {
-  return (
-    <Tooltip label={formatDateAndTime(props.at)}>
-      <span class="inline-flex items-center gap-1 self-start text-xs text-ink-muted">
-        <ClockIcon class="size-3" />
-        Last interacted {formatRelativeTimestamp(props.at)}
-      </span>
-    </Tooltip>
-  );
-}
-
 /**
  * Company overview header laid out like a project: the name, with Restore
  * once archived; its domains beside Email, Task, Add to pipeline and Archive,
@@ -246,7 +229,7 @@ export function CompanyHeader(props: { company?: CrmCompanyEntity }) {
       {/* `updatedAt` carries `crm_companies.last_interaction`, which the
           backend keeps fresh from synced workspace emails. */}
       <Show when={props.company?.updatedAt}>
-        {(lastInteraction) => <LastInteracted at={lastInteraction()} />}
+        {(lastInteraction) => <RecordLastInteracted at={lastInteraction()} />}
       </Show>
     </div>
   );

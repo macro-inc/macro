@@ -214,4 +214,22 @@ for (const {
     await alert.getByRole('button', { name: 'Go back' }).click();
     await expect(page.getByTestId('back-log')).toHaveText('goBack');
   });
+
+  test.describe(`desktop ${record}`, () => {
+    test.use({ viewport: { width: 1280, height: 800 }, hasTouch: false });
+
+    test(`desktop ${record} Last interacted line opens no tooltip on hover`, async ({
+      page,
+    }) => {
+      await page.clock.install({ time: new Date('2026-12-10T12:00:00Z') });
+      await page.goto(`${fixture}?record=${record}&phase=loaded&history=0`);
+      await expect(page.getByRole('textbox', { name: titleLabel })).toHaveValue(
+        loadedName
+      );
+
+      await page.getByText('Last interacted Dec 8', { exact: true }).hover();
+      await page.clock.runFor(1000);
+      await expect(page.getByRole('tooltip')).toHaveCount(0);
+    });
+  });
 }
