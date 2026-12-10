@@ -2081,7 +2081,10 @@ waits for the write (up to 30 seconds) and asks again with the same operation:
 From keeps the chosen inbox. A refusal with no write in flight (a Gmail draft),
 a write that ends in a conflict, or a write still running after the wait cancels
 the move with **Retry inbox change**; a refusal of a draft whose write has just
-finished is asked once more first.
+finished is asked once more first. While the draft's move is unfinished or
+waits on a decision (**Keep original copy and continue**), the From menu greys
+out the other inboxes' addresses; another address of the draft's own inbox can
+still be picked and is saved as the sender.
 
 Verify: queue a new message and a reply offline, close and reopen the app, and
 check their persistent status and read-only content. Cancel one before reconnect

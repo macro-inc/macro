@@ -300,11 +300,6 @@ test.describe('the signature of a send-as alias', () => {
       await expect(
         page.getByRole('button', { name: 'From address' })
       ).toContainText(address);
-      // A From in another inbox moves the draft there; the composer ignores
-      // a second pick, and holds Send, until the move is done.
-      await expect(
-        page.getByRole('button', { name: 'Send email' })
-      ).toBeEnabled();
     };
     const signatureBar = page.getByRole('button', {
       name: 'Signature',

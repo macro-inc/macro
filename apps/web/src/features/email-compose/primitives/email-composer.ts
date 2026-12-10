@@ -535,9 +535,12 @@ export function createEmailComposer(props: EmailComposerOptions) {
   const deliveryBlocked = () =>
     operationSource?.needsReload?.() ||
     operationBlocksSending(currentOperation());
+  // A move to another inbox waits for the last one to finish on the server,
+  // unless this composer is retrying that move itself.
   const inboxSwitchBlocked = () =>
-    operationSource?.needsReload?.() ||
-    operationBlocksInboxSwitch(currentOperation());
+    !draftTransfer?.pending() &&
+    (operationSource?.needsReload?.() ||
+      operationBlocksInboxSwitch(currentOperation()));
   const operationBlocked = () =>
     operationSource?.needsReload?.() ||
     operationBlocksEditing(currentOperation());
@@ -1502,10 +1505,12 @@ export function createEmailComposer(props: EmailComposerOptions) {
     }
   };
   const selectInbox = async (inboxId: string, senderEmail?: string) => {
+    // Another address of the same inbox changes only the sender, an edit.
+    const sameInbox = inboxId === activeInboxId();
     if (
       sendLocked() ||
       restoring() ||
-      (!draftTransfer?.pending() && inboxSwitchBlocked()) ||
+      (sameInbox ? operationBlocked() : inboxSwitchBlocked()) ||
       submitting() ||
       discarding() ||
       movingInbox() ||
@@ -1741,6 +1746,7 @@ export function createEmailComposer(props: EmailComposerOptions) {
     fromInboxes: () => fromInboxOptions(props.accounts.inboxes()),
     inboxesLoading: props.accounts.loading,
     selectedInboxId: () => link()?.id,
+    inboxSwitchBlocked,
     // Persist immediately on a sender switch so the draft moves to the new
     // inbox even without a text edit.
     onSelectInbox: (inboxId, senderEmail) => {

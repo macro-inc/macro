@@ -61,6 +61,8 @@ export function FromInboxSelector(props: {
   activeEmail?: string;
   onSelect: (inboxId: string, senderEmail?: string) => void;
   disabled?: boolean;
+  /** Leaves only the active inbox's addresses pickable. */
+  inboxSwitchBlocked?: boolean;
   compact?: boolean;
   pill?: boolean;
   class?: string;
@@ -102,6 +104,10 @@ export function FromInboxSelector(props: {
                 <Dropdown.Separator />
               </Show>
               <Dropdown.Item
+                disabled={
+                  props.inboxSwitchBlocked &&
+                  option.inboxId !== props.activeInboxId
+                }
                 onSelect={() =>
                   props.onSelect(option.inboxId, option.email_address)
                 }

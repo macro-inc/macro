@@ -381,6 +381,7 @@ export function ComposeRecipients(props: {
             <div class="flex-1 min-w-0 min-h-9 flex items-center">
               <FromInboxSelector
                 disabled={ctx.disabled()}
+                inboxSwitchBlocked={ctx.inboxSwitchBlocked?.()}
                 links={ctx.fromInboxes?.() ?? []}
                 activeInboxId={ctx.selectedInboxId?.()}
                 activeEmail={ctx.fromAddress?.()}

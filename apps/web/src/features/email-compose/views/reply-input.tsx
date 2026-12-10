@@ -265,6 +265,7 @@ function LoadedReplyInputView(
     collectDraft,
     scheduleDraftSave,
     persistDraftOnSenderSwitch,
+    inboxSwitchBlocked,
     sendEmail,
     deleteDraftAndReset,
     handleAddAttachments,
@@ -798,6 +799,7 @@ function LoadedReplyInputView(
           activeInboxId={activeInboxId}
           senderEmail={activeInboxEmail}
           onSenderChange={persistDraftOnSenderSwitch}
+          inboxSwitchBlocked={inboxSwitchBlocked}
           subject={form.subject}
           onSubjectChange={(subject) => {
             form.setSubject(subject);

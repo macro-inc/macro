@@ -370,9 +370,12 @@ export function createReplyComposer(
   const deliveryBlocked = () =>
     operationSource?.needsReload?.() ||
     operationBlocksSending(currentOperation());
+  // A move to another inbox waits for the last one to finish on the server,
+  // unless this composer is retrying that move itself.
   const inboxSwitchBlocked = () =>
-    operationSource?.needsReload?.() ||
-    operationBlocksInboxSwitch(currentOperation());
+    !draftTransfer?.pending() &&
+    (operationSource?.needsReload?.() ||
+      operationBlocksInboxSwitch(currentOperation()));
   function operationBlocked() {
     return (
       operationSource?.needsReload?.() ||
@@ -1080,10 +1083,12 @@ export function createReplyComposer(
     },
   });
   const saveSelectedInbox = async (inboxId: string, senderEmail?: string) => {
+    // Another address of the same inbox changes only the sender, an edit.
+    const sameInbox = inboxId === activeInboxId();
     if (
       props.generating?.() ||
       restoring() ||
-      (!draftTransfer?.pending() && inboxSwitchBlocked()) ||
+      (sameInbox ? operationBlocked() : inboxSwitchBlocked()) ||
       submitting() ||
       pendingDeletion() ||
       movingInbox() ||
@@ -2201,6 +2206,7 @@ export function createReplyComposer(
     collectDraft,
     scheduleDraftSave,
     persistDraftOnSenderSwitch,
+    inboxSwitchBlocked,
     sendEmail,
     deleteDraftAndReset,
     handleAddAttachments,

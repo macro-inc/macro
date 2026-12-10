@@ -30,6 +30,8 @@ type ReplyEnvelopeProps = {
   activeInboxId: Accessor<string | undefined>;
   senderEmail: Accessor<string | undefined>;
   onSenderChange: (id: string, senderEmail?: string) => void;
+  /** Only the active inbox's addresses can be picked: the draft can't move. */
+  inboxSwitchBlocked: Accessor<boolean>;
   subject: Accessor<string>;
   onSubjectChange: (subject: string) => void;
   showSubject: boolean;
@@ -184,6 +186,7 @@ export function ReplyEnvelope(props: ReplyEnvelopeProps) {
                       onSelect={props.onSenderChange}
                       portalScope={props.portalScope()}
                       disabled={props.disabled()}
+                      inboxSwitchBlocked={props.inboxSwitchBlocked()}
                     />
                   </div>
                   <div class="flex items-center ml-auto shrink-0">
@@ -373,6 +376,7 @@ export function ReplyEnvelope(props: ReplyEnvelopeProps) {
             onSelect={props.onSenderChange}
             portalScope={props.portalScope()}
             disabled={props.disabled()}
+            inboxSwitchBlocked={props.inboxSwitchBlocked()}
           />
         </div>
 

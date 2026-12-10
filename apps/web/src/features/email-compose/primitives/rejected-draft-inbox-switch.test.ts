@@ -37,15 +37,25 @@ function mountDraft(kind: 'compose' | 'reply', seeded: MessageOperation) {
     kind === 'reply'
       ? mountReplyComposer(context, undefined, { draft })
       : undefined;
+  const pick = async (inboxId: string, senderEmail?: string) => {
+    const switched = compose
+      ? compose.state.context.onSelectInbox?.(inboxId, senderEmail)
+      : reply?.persistDraftOnSenderSwitch(inboxId, senderEmail);
+    await vi.advanceTimersByTimeAsync(0);
+    await switched;
+  };
   return {
     context,
-    async switchInbox() {
-      const switched = compose
-        ? compose.state.context.onSelectInbox?.('other')
-        : reply?.persistDraftOnSenderSwitch('other');
-      await vi.advanceTimersByTimeAsync(0);
-      await switched;
-    },
+    sender: () =>
+      compose
+        ? compose.state.context.fromAddress?.()
+        : reply?.activeInboxEmail(),
+    inboxSwitchBlocked: () =>
+      compose
+        ? compose.state.context.inboxSwitchBlocked?.()
+        : reply?.inboxSwitchBlocked(),
+    switchInbox: () => pick('other'),
+    pick,
     dispose() {
       compose?.dispose();
       reply?.dispose();
@@ -62,6 +72,7 @@ it.each(['compose', 'reply'] as const)(
       revision: '3',
     });
     try {
+      expect(draft.inboxSwitchBlocked()).toBe(false);
       await draft.switchInbox();
       expect(draft.context.drafts.transferDraft).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -94,7 +105,32 @@ it.each([
   async (kind, _label, seeded) => {
     const draft = mountDraft(kind, { ...seeded, revision: '3' });
     try {
+      expect(draft.inboxSwitchBlocked()).toBe(true);
       await draft.switchInbox();
+      expect(draft.context.drafts.transferDraft).not.toHaveBeenCalled();
+    } finally {
+      draft.dispose();
+    }
+  }
+);
+
+it.each(['compose', 'reply'] as const)(
+  'sends a %s draft from another address of its inbox while its last move finishes',
+  async (kind) => {
+    const draft = mountDraft(kind, {
+      state: 'PENDING',
+      issue: 'MOVE_PENDING',
+      revision: '3',
+    });
+    try {
+      await draft.pick('inbox', 'sales@example.com');
+      expect(draft.sender()).toBe('sales@example.com');
+      expect(draft.context.drafts.saveDraft).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          inboxId: 'inbox',
+          draft: expect.objectContaining({ sender_email: 'sales@example.com' }),
+        })
+      );
       expect(draft.context.drafts.transferDraft).not.toHaveBeenCalled();
     } finally {
       draft.dispose();

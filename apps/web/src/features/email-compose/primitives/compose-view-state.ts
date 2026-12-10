@@ -93,6 +93,8 @@ export interface ComposeState {
   fromInboxes?: Accessor<FromInboxOption[]>;
   inboxesLoading?: Accessor<boolean>;
   selectedInboxId?: Accessor<string | undefined>;
+  /** Only the selected inbox's addresses can be picked: the draft can't move. */
+  inboxSwitchBlocked?: Accessor<boolean>;
   onSelectInbox?: (inboxId: string, senderEmail?: string) => void;
 
   // Signature preview slot — rendered below the body. Provided by the new-email
