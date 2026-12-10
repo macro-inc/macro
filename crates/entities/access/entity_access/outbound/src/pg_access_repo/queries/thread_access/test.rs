@@ -273,6 +273,33 @@ async fn add_message(
     }
 }
 
+/// An unsent draft from OWNER's address to `to_email`.
+async fn add_draft(pool: &PgPool, link_id: Uuid, thread_id: Uuid, to_email: &str) {
+    let message_id = Uuid::new_v4();
+    let from_contact = insert_email_contact(pool, link_id, "owner@corp.test").await;
+    let to_contact = insert_email_contact(pool, link_id, to_email).await;
+    sqlx::query!(
+        r#"INSERT INTO email_messages (id, thread_id, link_id, from_contact_id, is_draft)
+           VALUES ($1, $2, $3, $4, TRUE)"#,
+        message_id,
+        thread_id,
+        link_id,
+        from_contact,
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+    sqlx::query!(
+        r#"INSERT INTO email_message_recipients (message_id, contact_id, recipient_type)
+           VALUES ($1, $2, 'TO')"#,
+        message_id,
+        to_contact,
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
 /// Convenience: link + thread + a single message. Returns thread id.
 async fn create_thread(
     pool: &PgPool,
@@ -1399,6 +1426,50 @@ async fn denies_when_every_participant_is_on_requesters_domain(pool: PgPool) -> 
     insert_crm_contact(&pool, company, "boss@corp.test", false).await;
 
     assert_eq!(access_as_requester(&pool, &thread_id).await, None);
+    Ok(())
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn an_unsent_reply_to_an_outside_address_keeps_an_internal_thread_unshared(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    setup_shared_team(&pool, true).await;
+    let (link_id, thread_id) = create_link_and_thread(&pool, OWNER).await;
+    add_message(
+        &pool,
+        link_id,
+        thread_id,
+        "owner@corp.test",
+        &[("colleague@corp.test", "TO")],
+    )
+    .await;
+    add_draft(&pool, link_id, thread_id, "alice@client.test").await;
+    let requester = user(REQUESTER);
+
+    assert_eq!(access_as_requester(&pool, &thread_id).await, None);
+    assert!(
+        threads_crm_granted(&pool, &[thread_id], &requester)
+            .await?
+            .is_empty()
+    );
+    #[cfg(feature = "explain_binary")]
+    assert!(
+        explain_thread_crm(&pool, &thread_id, &requester)
+            .await?
+            .is_empty()
+    );
+
+    sqlx::query!(
+        "UPDATE email_messages SET is_draft = FALSE WHERE thread_id = $1",
+        thread_id
+    )
+    .execute(&pool)
+    .await?;
+    assert_eq!(
+        access_as_requester(&pool, &thread_id).await,
+        Some(AccessLevel::Comment),
+        "the sent reply makes the thread external"
+    );
     Ok(())
 }
 

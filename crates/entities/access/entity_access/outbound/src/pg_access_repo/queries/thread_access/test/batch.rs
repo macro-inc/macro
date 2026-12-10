@@ -34,6 +34,7 @@ struct Fixture {
     hidden_contact: Uuid,
     hidden_company: Uuid,
     sync_off: Uuid,
+    internal_with_outside_draft: Uuid,
     public_link: Uuid,
     team_link: Uuid,
     direct_edit: Uuid,
@@ -43,32 +44,6 @@ struct Fixture {
     public_edit_on_hidden: Uuid,
     /// Every thread, out of order, with a repeated id and an id with no row.
     requested: Vec<Uuid>,
-}
-
-async fn add_draft(pool: &PgPool, link_id: Uuid, thread_id: Uuid, to_email: &str) {
-    let message_id = Uuid::new_v4();
-    let from_contact = insert_email_contact(pool, link_id, "owner@corp.test").await;
-    let to_contact = insert_email_contact(pool, link_id, to_email).await;
-    sqlx::query!(
-        r#"INSERT INTO email_messages (id, thread_id, link_id, from_contact_id, is_draft)
-           VALUES ($1, $2, $3, $4, TRUE)"#,
-        message_id,
-        thread_id,
-        link_id,
-        from_contact,
-    )
-    .execute(pool)
-    .await
-    .unwrap();
-    sqlx::query!(
-        r#"INSERT INTO email_message_recipients (message_id, contact_id, recipient_type)
-           VALUES ($1, $2, 'TO')"#,
-        message_id,
-        to_contact,
-    )
-    .execute(pool)
-    .await
-    .unwrap();
 }
 
 async fn insert_grant(pool: &PgPool, thread_id: Uuid, source_id: &str, source_type: &str) {
@@ -215,6 +190,21 @@ async fn seed(pool: &PgPool) -> Fixture {
         &[("requester@corp.test", "TO")],
     )
     .await;
+    // An internal thread whose only outside address is on an unsent reply.
+    let internal_with_outside_draft = create_thread(
+        pool,
+        OWNER,
+        "owner@corp.test",
+        &[("requester@corp.test", "TO")],
+    )
+    .await;
+    add_draft(
+        pool,
+        owner_link,
+        internal_with_outside_draft,
+        "pat@acme.example.com",
+    )
+    .await;
     let excluded = create_thread(pool, OWNER, "pat@acme.example.com", &[]).await;
     sqlx::query!(
         "INSERT INTO crm_email_thread_exclusions (team_id, user_id, link_id, thread_id) VALUES ($1, $2, $3, $4)",
@@ -328,6 +318,7 @@ async fn seed(pool: &PgPool) -> Fixture {
         outsider_owned,
         consent_withdrawn,
         excluded,
+        internal_with_outside_draft,
         internal,
         personal_blocked,
         team_blocked,
@@ -350,6 +341,7 @@ async fn seed(pool: &PgPool) -> Fixture {
         hidden_contact,
         hidden_company,
         sync_off,
+        internal_with_outside_draft,
         public_link,
         team_link,
         direct_edit,
@@ -441,6 +433,7 @@ async fn batch_reaches_every_source(pool: PgPool) -> anyhow::Result<()> {
     assert_eq!(member.get(&f.hidden_contact), None);
     assert_eq!(member.get(&f.hidden_company), None);
     assert_eq!(member.get(&f.sync_off), None);
+    assert_eq!(member.get(&f.internal_with_outside_draft), None);
     assert_eq!(member.get(&f.public_link), Some(&AccessLevel::View));
     assert_eq!(member.get(&f.team_link), None);
     assert_eq!(member.get(&f.direct_edit), Some(&AccessLevel::Edit));
@@ -456,6 +449,7 @@ async fn batch_reaches_every_source(pool: PgPool) -> anyhow::Result<()> {
     assert_eq!(admin.get(&f.hidden_contact), Some(&AccessLevel::Comment));
     assert_eq!(admin.get(&f.hidden_company), Some(&AccessLevel::Comment));
     assert_eq!(admin.get(&f.sync_off), None);
+    assert_eq!(admin.get(&f.internal_with_outside_draft), None);
 
     let delegate = batched(&pool, &f.requested, DELEGATE).await?;
     assert_eq!(delegate.get(&f.hidden_contact), Some(&AccessLevel::Owner));

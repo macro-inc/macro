@@ -321,12 +321,12 @@ async fn crm_thread_access_grant(
         ),
         participants AS (
             -- Distinct addresses across from + to/cc/bcc on the thread.
-            SELECT DISTINCT LOWER(ec.email_address) AS email
+            SELECT DISTINCT LOWER(ec.email_address) AS email, m.is_draft
             FROM email_messages m
             JOIN email_contacts ec ON ec.id = m.from_contact_id
             WHERE m.thread_id = $1::uuid
             UNION
-            SELECT DISTINCT LOWER(ec.email_address)
+            SELECT DISTINCT LOWER(ec.email_address), m.is_draft
             FROM email_messages m
             JOIN email_message_recipients r ON r.message_id = m.id
             JOIN email_contacts ec ON ec.id = r.contact_id
@@ -337,11 +337,14 @@ async fn crm_thread_access_grant(
             FROM shared_teams st
             -- Require at least one *external* participant (outside the
             -- requester's own email domain). A purely-internal thread
-            -- shouldn't grant CRM access.
+            -- shouldn't grant CRM access. An unsent draft's addresses don't
+            -- make a thread external, but they still count toward the
+            -- opt-outs below, as the Team reads' hidden veto does.
             WHERE EXISTS (
                 SELECT 1
                 FROM participants p
-                WHERE split_part(p.email, '@', 2) <> split_part(LOWER($2), '@', 2)
+                WHERE NOT p.is_draft
+                  AND split_part(p.email, '@', 2) <> split_part(LOWER($2), '@', 2)
             )
               AND NOT EXISTS (
                   -- An external participant flagged for opt-out on this
@@ -723,12 +726,12 @@ async fn threads_crm_granted(
                   AND crm_email_thread_allowed(requester.team_id, ids.thread_id)
             ),
             participants AS (
-                SELECT DISTINCT LOWER(ec.email_address) AS email
+                SELECT DISTINCT LOWER(ec.email_address) AS email, m.is_draft
                 FROM email_messages m
                 JOIN email_contacts ec ON ec.id = m.from_contact_id
                 WHERE m.thread_id = ids.thread_id
                 UNION
-                SELECT DISTINCT LOWER(ec.email_address)
+                SELECT DISTINCT LOWER(ec.email_address), m.is_draft
                 FROM email_messages m
                 JOIN email_message_recipients r ON r.message_id = m.id
                 JOIN email_contacts ec ON ec.id = r.contact_id
@@ -740,7 +743,8 @@ async fn threads_crm_granted(
                 WHERE EXISTS (
                     SELECT 1
                     FROM participants p
-                    WHERE split_part(p.email, '@', 2) <> split_part(LOWER($2), '@', 2)
+                    WHERE NOT p.is_draft
+                      AND split_part(p.email, '@', 2) <> split_part(LOWER($2), '@', 2)
                 )
                   AND NOT EXISTS (
                       SELECT 1
@@ -984,12 +988,12 @@ async fn explain_thread_crm(
               AND crm_email_thread_allowed(requester.team_id, $1::uuid)
         ),
         participants AS (
-            SELECT DISTINCT LOWER(ec.email_address) AS email
+            SELECT DISTINCT LOWER(ec.email_address) AS email, m.is_draft
             FROM email_messages m
             JOIN email_contacts ec ON ec.id = m.from_contact_id
             WHERE m.thread_id = $1::uuid
             UNION
-            SELECT DISTINCT LOWER(ec.email_address)
+            SELECT DISTINCT LOWER(ec.email_address), m.is_draft
             FROM email_messages m
             JOIN email_message_recipients r ON r.message_id = m.id
             JOIN email_contacts ec ON ec.id = r.contact_id
@@ -1000,7 +1004,8 @@ async fn explain_thread_crm(
         WHERE EXISTS (
             SELECT 1
             FROM participants p
-            WHERE split_part(p.email, '@', 2) <> split_part(LOWER($2), '@', 2)
+            WHERE NOT p.is_draft
+              AND split_part(p.email, '@', 2) <> split_part(LOWER($2), '@', 2)
         )
           AND NOT EXISTS (
               SELECT 1
