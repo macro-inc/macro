@@ -555,6 +555,12 @@ commits; a first view that unmounts before loading (a redirect) leaves it open
 for the next. It finishes at that view's paint opportunity; otherwise `ui.outcome` is
 `hidden`, `cancelled` or `timeout` (30 seconds), also copied to `boot.outcome`.
 
+The iOS app holds boot while its page starts hidden (a background reload after
+iOS killed it; `lib/tauri/hidden-start.ts`). Such a boot starts when the page
+was shown, not at navigation, and carries `boot.hidden_start.wake` (`shown` or
+`call-answered`) and `boot.hidden_start.wait_ms`; navigation phases and marks
+from before it are left out.
+
 When it finishes, `observability/boot.ts` reconstructs from the Performance API:
 
 - `boot.dns`, `boot.connect`, `boot.tls`, `boot.request`, `boot.response`,

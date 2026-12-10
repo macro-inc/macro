@@ -228,7 +228,7 @@ it('registers the native provider before waiting for a single enablement decisio
     reached.resolve();
     await decide.promise;
   });
-  const initializing = initializeBrowserObservability(onProviderReady);
+  const initializing = initializeBrowserObservability({ onProviderReady });
   await reached.promise;
   expect(onProviderReady).toHaveBeenCalledOnce();
   expect(initializeUiOperationTelemetry).toHaveBeenCalledOnce();
@@ -244,7 +244,9 @@ it('registers the provider and releases native render while diagnostics remain p
     })
   );
   const ready = vi.fn();
-  const initialization = initializeBrowserObservability(ready);
+  const initialization = initializeBrowserObservability({
+    onProviderReady: ready,
+  });
   expect(Telemetry.init).toHaveBeenCalledOnce();
   expect(ready).toHaveBeenCalledOnce();
   expect(initializeUiOperationTelemetry).toHaveBeenCalledOnce();

@@ -5,6 +5,7 @@ import { isIgnorableError } from '@core/util/ignorableErrors';
 import { getPlatform, isTauri } from '@core/util/platform';
 import { webviewFetch } from '@core/util/platformFetch';
 import { recordBrowserTursoCacheNavigation } from '@graphql-cache/rollout-observability';
+import type { HiddenStart } from '@macro/tauri/hidden-start';
 import { Telemetry, type TelemetryInitConfig } from '@macro-inc/observability';
 import {
   createWebTracingProvider,
@@ -82,9 +83,14 @@ function localDevelopmentTracesUrl(): string {
 }
 
 /** Initialize browser telemetry and its application-level lifecycle hooks. */
-export async function initializeBrowserObservability(
-  onProviderReady?: () => void
-): Promise<void> {
+export async function initializeBrowserObservability({
+  onProviderReady,
+  hiddenStart,
+}: {
+  onProviderReady?: () => void;
+  /** Set when boot waited for a page that started hidden. */
+  hiddenStart?: HiddenStart;
+} = {}): Promise<void> {
   const lifecycle = isTauri() ? startDocumentLifecycle() : undefined;
   import.meta.hot?.dispose(() => lifecycle?.dispose());
   let browserEnabled = false;
@@ -175,7 +181,7 @@ export async function initializeBrowserObservability(
   // Capture early UI operations locally while the exporter awaits enablement.
   const disposeUiTelemetry = initializeUiOperationTelemetry();
   import.meta.hot?.dispose(disposeUiTelemetry);
-  startBootTrace();
+  startBootTrace(hiddenStart);
   onProviderReady?.();
   await initialization;
   const { tracesUrl } = await startup;

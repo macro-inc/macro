@@ -25,6 +25,10 @@ import { FatalError } from './components/app/FatalError';
 import { devtoolsLatched, setDevtoolsActive } from './lib/devtools';
 import { installConsoleTap } from './lib/devtools/console-tap';
 import { interfaceLanguageReady } from './lib/i18n';
+import {
+  type HiddenStart,
+  waitWhileStartedHidden,
+} from './lib/tauri/hidden-start';
 import { prepareNotificationLaunch } from './lib/tauri/notification-launch';
 import { perfMark } from './observability/perf-marks';
 import { Root } from './routes/Root';
@@ -72,8 +76,8 @@ const renderApp = () => {
   render(() => <Root />, root);
 };
 
-async function observabilityReady() {
-  await initializeBrowserObservability();
+async function observabilityReady(hiddenStart: HiddenStart | undefined) {
+  await initializeBrowserObservability({ hiddenStart });
   perfMark('boot.observability-ready');
 }
 
@@ -83,10 +87,13 @@ async function languageReady() {
 }
 
 async function main() {
-  perfMark('boot.main');
+  // iOS reloads a killed page in the background; booting it there makes it
+  // big enough to be killed again. Wait until someone can see it.
+  const hiddenStart = await waitWhileStartedHidden();
+  perfMark('boot.main', hiddenStart && { hiddenStart: hiddenStart.wake });
   // A translated interface waits for its messages (already loading, cached
   // after the first visit) so the first screen isn't English for a moment.
-  await Promise.all([observabilityReady(), languageReady()]);
+  await Promise.all([observabilityReady(hiddenStart), languageReady()]);
   // Install the shared host before login/request producers mount. Its local
   // handshake runs in the background; the first screen never waits for storage.
   fireAndForget(
