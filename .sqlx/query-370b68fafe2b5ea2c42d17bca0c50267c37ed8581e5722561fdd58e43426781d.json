@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                INSERT INTO email_alias_signatures (link_id, email_address, signature)\n                SELECT $1, alias.email_address, alias.signature\n                FROM UNNEST($2::text[], $3::text[]) AS alias(email_address, signature)\n                ON CONFLICT (link_id, email_address)\n                DO UPDATE SET signature = EXCLUDED.signature, updated_at = NOW()\n                ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "TextArray",
+        "TextArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "370b68fafe2b5ea2c42d17bca0c50267c37ed8581e5722561fdd58e43426781d"
+}

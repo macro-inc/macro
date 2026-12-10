@@ -7,9 +7,10 @@ use doppleganger::Mirror;
 use email_types::email::db;
 use email_types::email::service::link;
 use email_types::service;
+use email_types::service::settings::AliasSignature;
 use macro_user_id::user_id::MacroUserIdStr;
 use sqlx::PgPool;
-use sqlx::types::Uuid;
+use sqlx::types::{Json, Uuid};
 
 use crate::links::types::{DbLink, DbUserProvider};
 
@@ -261,6 +262,7 @@ struct DbInboxDetailsRow {
     signature_on_replies_forwards: Option<bool>,
     signature: Option<String>,
     read_receipts_enabled: Option<bool>,
+    alias_signatures: Json<Vec<AliasSignature>>,
     latest_backfill_status: Option<db::backfill::BackfillJobStatus>,
     provider_granted_scopes: Vec<String>,
     calendar_disabled: bool,
@@ -302,6 +304,20 @@ pub async fn fetch_inbox_details_for_macro_id(
             s.signature_on_replies_forwards as "signature_on_replies_forwards?",
             s.signature,
             s.read_receipts_enabled as "read_receipts_enabled?",
+            COALESCE((
+                SELECT
+                    jsonb_agg(jsonb_build_object('email_address', a.email_address, 'signature', a.signature) ORDER BY a.email_address)
+                FROM (
+                    SELECT
+                        email_address,
+                        signature
+                    FROM
+                        email_alias_signatures
+                    WHERE
+                        link_id = l.id
+                    ORDER BY
+                        email_address
+                    LIMIT $2) a), '[]'::jsonb) AS "alias_signatures!: Json<Vec<AliasSignature>>",
             CASE WHEN l.provider IN ('OUTLOOK', 'IMAP') THEN
                 CASE WHEN NOT EXISTS (
                     SELECT
@@ -425,6 +441,7 @@ pub async fn fetch_inbox_details_for_macro_id(
                 l.created_at DESC
         "#,
         macro_id,
+        crate::settings::MAX_ALIAS_SIGNATURES,
     )
     .fetch_all(pool)
     .await?;
@@ -438,6 +455,7 @@ pub async fn fetch_inbox_details_for_macro_id(
                 signature_on_replies_forwards: row.signature_on_replies_forwards.unwrap_or(false),
                 signature: row.signature,
                 read_receipts_enabled: row.read_receipts_enabled.unwrap_or(true),
+                alias_signatures: row.alias_signatures.0,
             };
             let link = link::Link::try_from(DbLink {
                 id: row.id,

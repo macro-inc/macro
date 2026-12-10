@@ -5543,6 +5543,21 @@
           }
         }
       },
+      "AliasSignature": {
+        "type": "object",
+        "description": "The signature of one send-as alias of an inbox. An alias without one sends\nthe inbox's own signature.",
+        "required": ["email_address", "signature"],
+        "properties": {
+          "email_address": {
+            "type": "string",
+            "description": "The alias's address, in lower case."
+          },
+          "signature": {
+            "type": "string",
+            "description": "Signature HTML. In a patch, an empty string removes the alias's own\nsignature so it sends the inbox's again."
+          }
+        }
+      },
       "ApiAttachment": {
         "type": "object",
         "required": ["id", "messageId", "createdAt"],
@@ -9967,6 +9982,13 @@
       "Settings": {
         "type": "object",
         "properties": {
+          "alias_signatures": {
+            "type": ["array", "null"],
+            "items": {
+              "$ref": "#/components/schemas/AliasSignature"
+            },
+            "description": "Signatures of the inbox's send-as aliases that have their own; an alias\nleft out sends `signature`. On a patch, each entry sets that alias's\nsignature (an empty one removes it) and omitted aliases are unchanged."
+          },
           "read_receipts_enabled": {
             "type": ["boolean", "null"],
             "description": "Whether messages sent from this inbox carry an open-tracking pixel."

@@ -92,6 +92,7 @@ import {
   type EmailComposeContext,
   type SaveEmailDraft,
 } from './context/compose-capabilities';
+import { signatureForSender } from './core/email-sender';
 import { localDraftReadyForDelivery } from './core/local-draft';
 import { readDroppedEmailFiles, withVideoAttachments } from './editor-adapter';
 import { useCreateEmailEvent } from './email-event';
@@ -505,7 +506,10 @@ export function createEmailComposeContext(): EmailComposeContext {
             input.message.include_signature !== true &&
             !inbox.settings.signature_on_replies_forwards)
             ? ''
-            : (inbox.settings.signature ?? '');
+            : (signatureForSender(
+                inbox.settings,
+                input.message.sender_email ?? inbox.email_address
+              ) ?? '');
         const queued = await sendEmailQueued({
           signatureHtml,
           expectedLocalVersion: input.expectedLocalVersion,

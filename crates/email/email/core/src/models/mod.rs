@@ -44,7 +44,8 @@ pub use label::{
 };
 pub use link::{
     EmailBackfillStatus, EmailInboxDetails, EmailSyncStatus, Link, ResolvedSendingInbox,
-    SendingInboxRequest, UserEmailLink, UserEmailLinkSettings, UserProvider,
+    SendingInboxRequest, UserEmailAliasSignature, UserEmailLink, UserEmailLinkSettings,
+    UserProvider,
 };
 pub use mail_projection::{
     EmailDraftAggregate, EmailDraftEntry, EmailPreview, EmailThreadDraftState,

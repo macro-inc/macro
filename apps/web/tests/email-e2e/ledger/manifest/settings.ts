@@ -974,6 +974,19 @@ export const settings = {
       providers: ['gmail'],
     },
     {
+      id: 'STX-980',
+      surface: 'SX-04',
+      fn: ['F-148'],
+      state:
+        'Each send-as alias of the inbox listed under it with its own signature editor: "Replaces the inbox signature on emails from this address."',
+      trigger: 'a Gmail inbox with send-as aliases',
+      source: [
+        'src/features/settings/email-settings.tsx',
+        'src/features/settings/components/signature-form.tsx',
+      ],
+      providers: ['gmail'],
+    },
+    {
       id: 'STX-017',
       surface: 'SX-04',
       fn: ['F-149'],

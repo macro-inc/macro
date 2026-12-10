@@ -69,10 +69,24 @@ pub trait EmailMessageEnqueuer: Send + Sync + 'static {
 /// decide whether to inject the signature into the outgoing body.
 #[derive(Debug, Clone, Default)]
 pub struct LinkEmailSettings {
-    /// The saved signature HTML (already sanitized server-side), if any.
+    /// The inbox's saved signature HTML (already sanitized server-side), if any.
     pub signature: Option<String>,
     /// Whether the signature should be added on replies and forwards.
     pub signature_on_replies_forwards: bool,
+    /// The sending alias's own saved signature HTML, when the email is sent
+    /// from an alias that has one.
+    pub sender_signature: Option<String>,
+}
+
+impl LinkEmailSettings {
+    /// The signature an email from this sender carries: the alias's own, else
+    /// the inbox's. Blank HTML counts as none.
+    pub fn signature_for_sender(&self) -> Option<&str> {
+        self.sender_signature
+            .as_deref()
+            .or(self.signature.as_deref())
+            .filter(|signature| !signature.trim().is_empty())
+    }
 }
 
 /// Outbound repository capabilities for authenticated user email catalogs.
@@ -642,12 +656,14 @@ pub trait EmailRepo: Send + Sync + 'static {
         link_id: Uuid,
     ) -> impl Future<Output = Result<Vec<EmailFilter>, Self::Err>> + Send;
 
-    /// Fetch the inbox's signature preferences. Defaults to "no signature" so
-    /// repos that don't override it (and the send path when settings are
+    /// Fetch the inbox's signature preferences, with the own signature of
+    /// `sender` when it is an alias that has one. Defaults to "no signature"
+    /// so repos that don't override it (and the send path when settings are
     /// missing) simply skip signature injection.
     fn fetch_email_settings(
         &self,
         _link_id: Uuid,
+        _sender: &str,
     ) -> impl Future<Output = Result<LinkEmailSettings, EmailErr>> + Send {
         async { Ok(LinkEmailSettings::default()) }
     }

@@ -36,6 +36,8 @@ pub enum ScheduleChange {
 /// cancelled idempotently for an unsent editable draft.
 pub trait EmailSchedulingRepo: Send + Sync {
     /// Return the changed thread, or `None` for an already-cancelled draft.
+    /// `signature` holds the inbox's signature: implementations apply it with
+    /// the own signature of the locked draft's sender, when that alias has one.
     fn change_schedule(
         &self,
         link_id: Uuid,
@@ -93,7 +95,9 @@ where
             .ok_or(EmailErr::Unauthorized)?;
         validate_schedule_change(change, Utc::now())?;
         let signature = if matches!(change, ScheduleChange::Set(_)) {
-            let settings = self.email_repo.fetch_email_settings(link_id).await
+            // The inbox's signature; the repository swaps in the alias's own
+            // signature once it has locked the draft and read its sender.
+            let settings = self.email_repo.fetch_email_settings(link_id, link.email_address.0.as_ref()).await
                 .inspect_err(|error| tracing::warn!(error=?error, "failed to fetch signature settings; skipping"))
                 .ok();
             Some(SignaturePreparation {

@@ -5,7 +5,7 @@ import type { MessageOperationSourceFactory } from '../../email-message/context/
 import type { EmailMessage } from '../../email-message/core/email-message';
 import type { EmailDraft } from '../core/email-draft';
 import type { EmailRecipient } from '../core/email-recipient';
-import type { SenderInbox } from '../core/email-sender';
+import type { AliasSignature, SenderInbox } from '../core/email-sender';
 import type { LocalDraft } from '../core/local-draft';
 import type { DraftFormAttachment } from '../primitives/email-form-state';
 
@@ -13,6 +13,7 @@ export interface EmailInbox extends SenderInbox {
   settings: {
     signature?: string | null;
     signature_on_replies_forwards?: boolean | null;
+    alias_signatures?: readonly AliasSignature[] | null;
   };
 }
 

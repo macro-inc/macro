@@ -71,11 +71,36 @@ async fn change_schedule(
         return Err(EmailErr::Unauthorized);
     }
     // Every mutator locks message before schedule; no locks cross provider work.
+    // The draft's sender is read under the same lock, so its alias signature
+    // matches the From that is sent.
     let message = sqlx::query!(
-        "SELECT thread_id, draft_generation, is_draft, is_sent, replying_to_id, body_html_sanitized, body_text FROM email_messages WHERE id = $1 AND link_id = $2 FOR UPDATE",
-        message_id, link_id,
-    ).fetch_optional(&mut *tx).await.map_err(anyhow::Error::from)?
-        .ok_or(EmailErr::MessageNotFound(message_id))?;
+        r#"
+        SELECT
+            m.thread_id,
+            m.draft_generation,
+            m.is_draft,
+            m.is_sent,
+            m.replying_to_id,
+            m.body_html_sanitized,
+            m.body_text,
+            a.signature AS "sender_signature?"
+        FROM
+            email_messages m
+            LEFT JOIN email_contacts c ON c.id = m.from_contact_id
+            LEFT JOIN email_alias_signatures a ON a.link_id = m.link_id
+                AND a.email_address = lower(c.email_address)
+        WHERE
+            m.id = $1
+            AND m.link_id = $2
+        FOR UPDATE OF m
+        "#,
+        message_id,
+        link_id,
+    )
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(anyhow::Error::from)?
+    .ok_or(EmailErr::MessageNotFound(message_id))?;
     let schedule = sqlx::query!(
         "SELECT sent, processing, delivery_status, delivery_started_at, delivery_claim_id FROM email_scheduled_messages WHERE message_id = $1 AND link_id = $2 FOR UPDATE",
         message_id, link_id,
@@ -111,7 +136,9 @@ async fn change_schedule(
             {
                 let mut html = message.body_html_sanitized;
                 let mut text = message.body_text;
-                signature.apply(message.replying_to_id.is_some(), &mut html, &mut text);
+                signature
+                    .with_sender_signature(message.sender_signature)
+                    .apply(message.replying_to_id.is_some(), &mut html, &mut text);
                 sqlx::query!(
                     "UPDATE email_messages SET body_html_sanitized = $1, body_text = $2, updated_at = NOW() WHERE id = $3 AND link_id = $4",
                     html, text, message_id, link_id,

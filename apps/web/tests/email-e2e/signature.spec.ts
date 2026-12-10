@@ -1,10 +1,11 @@
 // The signature of an inbox in Settings › Email beyond writing one: clearing
-// it, choosing whether replies and forwards get it, and asking Gmail for the
-// one kept there.
+// it, choosing whether replies and forwards get it, asking Gmail for the one
+// kept there, and giving a send-as alias its own.
 
 import type { Page } from '@playwright/test';
-import { loadAppSteadily } from './harness/drafts';
+import { body, composeNew, loadAppSteadily } from './harness/drafts';
 import { expect, type Mailbox, test } from './harness/fixtures';
+import { addMailbox, readMailbox } from './harness/journeys';
 import { PROVIDERS } from './harness/providers';
 import { injectFault, notice } from './harness/send';
 import { confirmed, did, saw } from './ledger/record';
@@ -16,6 +17,7 @@ const REPLIES = 'Add to replies & forwards';
 type SignatureSettings = {
   signature?: string | null;
   signature_on_replies_forwards?: boolean | null;
+  alias_signatures?: { email_address: string; signature: string }[] | null;
 };
 
 /** What the email service holds as the settings of the test's inbox. */
@@ -193,5 +195,156 @@ test.describe('the signature Gmail keeps', () => {
       notice(page, 'Failed to import signature. Please try again.')
     ).toBeVisible();
     saw('STX-016');
+  });
+});
+
+test.describe('the signature of a send-as alias', () => {
+  test.use({ provider: 'GMAIL' });
+
+  // When this fails, an alias can't be given its own signature in Settings,
+  // the composer keeps the inbox's signature after From changes to the alias
+  // (or loses the typed message), or the email goes out with the inbox's
+  // signature instead of the alias's.
+  test('mail sent from an alias carries the signature written for it', async ({
+    page,
+    mailbox,
+  }) => {
+    const work = 'work@example.com';
+    const sales = 'sales@example.com';
+    const support = 'support@example.com';
+    const created = await fetch(
+      `${mailbox.stack.info.gmailUrl}/_emulator/mailboxes`,
+      {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          email: work,
+          send_as: [{ email: sales }, { email: support }],
+        }),
+      }
+    );
+    expect(created.ok, await created.text()).toBe(true);
+    const linked = await mailbox.stack.link(mailbox.user, 'GMAIL', work);
+    const inboxSignature = await mailbox.api('/email/email/settings', {
+      method: 'PATCH',
+      headers: {
+        'content-type': 'application/json',
+        'x-email-link-id': linked.linkId,
+      },
+      body: JSON.stringify({ settings: { signature: '<p>Work desk</p>' } }),
+    });
+    expect(inboxSignature.ok).toBe(true);
+    const grace = await addMailbox(mailbox, 'grace@example.com');
+    const storedAlias = async () => {
+      const response = await mailbox.api('/email/email/links');
+      const { links } = (await response.json()) as {
+        links: { email_address: string; settings?: SignatureSettings }[];
+      };
+      return (
+        links
+          .find((link) => link.email_address === work)
+          ?.settings?.alias_signatures?.find(
+            (alias) => alias.email_address === sales
+          )?.signature ?? ''
+      );
+    };
+
+    await mailbox.open(SETTINGS);
+    const views = page.getByRole('tablist', {
+      name: `Signature views for ${sales}`,
+    });
+    await expect(views).toBeVisible();
+    await expect(
+      page.getByRole('tablist', { name: `Signature views for ${support}` })
+    ).toBeVisible();
+    await expect(
+      page
+        .getByText('Replaces the inbox signature on emails from this address.')
+        .first()
+    ).toBeVisible();
+    saw('STX-980');
+    await views.getByRole('tab', { name: 'HTML' }).click();
+    did('AX-020');
+    const save = views.locator(
+      'xpath=following::button[normalize-space()="Save signature"][1]'
+    );
+    await expect(async () => {
+      await page
+        .getByRole('textbox', { name: `Signature HTML for ${sales}` })
+        .fill('<p>Sales desk</p>');
+      await expect(save).toBeEnabled({ timeout: 2_000 });
+    }).toPass();
+    did('AX-021');
+    await save.click();
+    did('AX-024');
+    await expect(notice(page, 'Signature saved')).toBeVisible();
+    saw('STX-015', 'F-148');
+    await expect.poll(storedAlias).toContain('Sales desk');
+    // Kept in the run's report for review of the layout.
+    await views.scrollIntoViewIfNeeded();
+    await test.info().attach('alias-signature-settings.png', {
+      body: await page.screenshot(),
+      contentType: 'image/png',
+    });
+
+    await composeNew(page, mailbox, {
+      to: grace,
+      subject: 'Price list',
+      body: 'Prices are attached.',
+    });
+    const chooseFrom = async (
+      address: string,
+      fn: Parameters<typeof did>[1]
+    ) => {
+      await page.getByRole('button', { name: 'From address' }).click();
+      await page.getByRole('menuitem').filter({ hasText: address }).click();
+      did('AC-313', fn);
+      await expect(
+        page.getByRole('button', { name: 'From address' })
+      ).toContainText(address);
+      // A From in another inbox moves the draft there; the composer ignores
+      // a second pick, and holds Send, until the move is done.
+      await expect(
+        page.getByRole('button', { name: 'Send email' })
+      ).toBeEnabled();
+    };
+    const signatureBar = page.getByRole('button', {
+      name: 'Signature',
+      exact: true,
+    });
+    const preview = page.getByRole('region', { name: 'Signature preview' });
+
+    // An alias without its own signature sends the inbox's.
+    await chooseFrom(support, 'F-100');
+    await signatureBar.click();
+    did('AC-068');
+    await expect(preview).toContainText('Work desk');
+    saw('STC-092');
+
+    await chooseFrom(sales, 'F-138');
+    if ((await signatureBar.getAttribute('aria-expanded')) !== 'true')
+      await signatureBar.click();
+    await expect(preview).toContainText('Sales desk');
+    await expect(preview).not.toContainText('Work desk');
+    saw('STC-092');
+    await expect(body(page)).toHaveText('Prices are attached.');
+    await test.info().attach('alias-signature-composer.png', {
+      body: await page.screenshot(),
+      contentType: 'image/png',
+    });
+    await page.getByRole('button', { name: 'Send email' }).click();
+    did('AC-057');
+    await expect(notice(page, 'Email sent')).toBeVisible();
+
+    await expect
+      .poll(async () => (await readMailbox(mailbox, grace)).length, {
+        message: `${grace} never got the message`,
+      })
+      .toBe(1);
+    const [received] = await readMailbox(mailbox, grace);
+    expect(received.html).toContain('Prices are attached.');
+    expect(received.html).toContain('Sales desk');
+    expect(received.html).not.toContain('Work desk');
+    confirmed('F-107');
   });
 });

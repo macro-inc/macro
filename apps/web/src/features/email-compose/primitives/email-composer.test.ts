@@ -320,6 +320,50 @@ describe('standalone compose controller', () => {
     }
   );
 
+  it('swaps the signature when From changes to an alias and keeps the typed message', async () => {
+    const context = createComposeContext();
+    context.accounts.inboxes = () => [
+      {
+        id: 'inbox',
+        email_address: 'me@example.com',
+        sendAs: [
+          { email_address: 'sales@example.com' },
+          { email_address: 'support@example.com' },
+        ],
+        settings: {
+          signature: '<p>Inbox signature</p>',
+          alias_signatures: [
+            {
+              email_address: 'sales@example.com',
+              signature: '<p>Sales signature</p>',
+            },
+          ],
+        },
+      },
+    ];
+    const root = mountEmailComposer(context);
+    const typed = () =>
+      root.editor.getEditorState().read(() => $getRoot().getTextContent());
+    try {
+      root.edit('Typed before switching');
+      root.state.setIncludeSignature(false);
+      expect(root.state.signature()).toBe('<p>Inbox signature</p>');
+
+      root.state.context.onSelectInbox?.('inbox', 'sales@example.com');
+      await vi.advanceTimersByTimeAsync(0);
+      expect(root.state.signature()).toBe('<p>Sales signature</p>');
+      expect(typed()).toBe('Typed before switching');
+      expect(root.state.includeSignature()).toBe(false);
+
+      root.state.context.onSelectInbox?.('inbox', 'support@example.com');
+      await vi.advanceTimersByTimeAsync(0);
+      expect(root.state.signature()).toBe('<p>Inbox signature</p>');
+      expect(typed()).toBe('Typed before switching');
+    } finally {
+      root.dispose();
+    }
+  });
+
   it('saves a composed draft after debounce and preserves the recipients and HTML', async () => {
     const context = createComposeContext();
     const root = mountEmailComposer(context);

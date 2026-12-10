@@ -16,6 +16,32 @@ export type SenderInbox = {
   sendAs?: readonly EmailSenderAddress[] | null;
 };
 
+/** An alias's own signature; the address is lower case. */
+export type AliasSignature = {
+  email_address: string;
+  signature: string;
+};
+
+export type SignatureSettings = {
+  signature?: string | null;
+  alias_signatures?: readonly AliasSignature[] | null;
+};
+
+/** The signature a message from `sender` carries: the alias's own when it
+ * has one, else the inbox's. Mirrors the server's choice on send. */
+export function signatureForSender(
+  settings: SignatureSettings | undefined,
+  sender: string | undefined
+): string | undefined {
+  const address = sender?.toLowerCase();
+  const aliasSignature = settings?.alias_signatures?.find(
+    (alias) => alias.email_address.toLowerCase() === address
+  )?.signature;
+  return aliasSignature?.trim()
+    ? aliasSignature
+    : settings?.signature || undefined;
+}
+
 export type FromInboxOption = EmailSenderAddress & {
   id: string;
   inboxId: string;

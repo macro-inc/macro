@@ -35,6 +35,7 @@ use email_types::email::service;
 use email_types::email::service::address::ContactInfoWithInteraction;
 use email_types::email::service::backfill::BackfillJob;
 use email_types::email::service::link::Link;
+use email_types::email::service::settings::AliasSignature;
 use email_types::email::service::thread::{PreviewView, PreviewViewStandardLabel};
 use email_types::service::label::Label;
 use email_types::service::message::ParsedMessage;
@@ -238,6 +239,7 @@ use {
             BackfillStatus,
             ResyncResponse,
             Settings,
+            AliasSignature,
             // Contact types
             ListContactsResponse,
             ContactInfoWithInteraction,

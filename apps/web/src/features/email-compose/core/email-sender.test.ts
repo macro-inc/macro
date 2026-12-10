@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { message } from '../../email-message/tests/messages';
-import { fromInboxOptions, replySenderAddress } from './email-sender';
+import {
+  fromInboxOptions,
+  replySenderAddress,
+  signatureForSender,
+} from './email-sender';
 
 const inbox = {
   id: 'inbox',
@@ -77,5 +81,41 @@ describe('email sender identities', () => {
         { id: 'unavailable', email_address: 'other@example.com', sendAs: null },
       ])
     ).toHaveLength(3);
+  });
+});
+
+describe('signature for a From address', () => {
+  const settings = {
+    signature: '<p>Inbox</p>',
+    alias_signatures: [
+      { email_address: 'sales@example.com', signature: '<p>Sales</p>' },
+      { email_address: 'blank@example.com', signature: '  ' },
+    ],
+  };
+
+  it.each([
+    ['Sales@Example.com', '<p>Sales</p>'],
+    ['support@example.com', '<p>Inbox</p>'],
+    ['blank@example.com', '<p>Inbox</p>'],
+    ['me@example.com', '<p>Inbox</p>'],
+  ])('%s sends %s', (sender, expected) => {
+    expect(signatureForSender(settings, sender)).toBe(expected);
+  });
+
+  it('has none when neither the alias nor its inbox has one', () => {
+    expect(
+      signatureForSender({ signature: '' }, 'sales@example.com')
+    ).toBeUndefined();
+    expect(
+      signatureForSender(
+        {
+          signature: null,
+          alias_signatures: [
+            { email_address: 'sales@example.com', signature: '<p>Sales</p>' },
+          ],
+        },
+        'support@example.com'
+      )
+    ).toBeUndefined();
   });
 });

@@ -157,6 +157,18 @@ pub struct UserEmailLinkSettings {
     pub signature_on_replies_forwards: bool,
     /// Saved, sanitized signature HTML, when configured.
     pub signature: Option<String>,
+    /// The inbox's send-as aliases that have their own signature, by address.
+    /// An alias left out sends `signature`.
+    pub alias_signatures: Vec<UserEmailAliasSignature>,
+}
+
+/// The saved signature of one send-as alias of an inbox.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UserEmailAliasSignature {
+    /// The alias's address, in lower case.
+    pub email_address: String,
+    /// Saved, sanitized signature HTML.
+    pub signature: String,
 }
 
 /// Persisted facts required to build an enriched user-scoped email link.

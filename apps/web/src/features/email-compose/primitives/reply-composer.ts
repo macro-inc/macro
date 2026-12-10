@@ -42,6 +42,7 @@ import type { EmailReplySession } from '../context/email-form-inputs';
 import { decodeBase64Utf8 } from '../core/decode-base64';
 import { carriesSentQuote, draftEditorHtml } from '../core/draft-editor-html';
 import type { EmailDraft } from '../core/email-draft';
+import { signatureForSender } from '../core/email-sender';
 import { plainTextToHtml } from '../core/plain-text-to-html';
 import {
   convertContactInfoToEmailRecipient,
@@ -259,7 +260,13 @@ export function createReplyComposer(
   const sendingInbox = createMemo(() =>
     props.accounts.inboxes().find((l) => l.id === activeInboxId())
   );
-  const signature = () => sendingInbox()?.settings.signature ?? undefined;
+  // The reply's From address picks the signature; it defaults to the alias the
+  // message was sent to.
+  const signature = () =>
+    signatureForSender(
+      sendingInbox()?.settings,
+      form.senderEmail() ?? sendingInbox()?.email_address
+    );
   // Whether this reply includes the signature. Defaults on, reset per reply,
   // and dismissable via the preview ✕.
   const [includeSignature, setIncludeSignature] = createSignal(true);

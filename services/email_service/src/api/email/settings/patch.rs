@@ -21,6 +21,9 @@ pub enum PatchSettingsError {
     /// nothing is persisted — so the client can have the user re-add them.
     #[error("{0} signature image(s) could not be loaded")]
     UnresolvedSignatureImages(u32),
+    /// An alias signature names no valid address or the inbox's own, or there are too many.
+    #[error("Invalid alias signature")]
+    InvalidAliasSignature,
 }
 
 /// Body returned with a 422 when signature images can't be loaded.
@@ -34,6 +37,9 @@ impl IntoResponse for PatchSettingsError {
         match self {
             PatchSettingsError::DatabaseError(_) => {
                 (StatusCode::INTERNAL_SERVER_ERROR, self.to_string()).into_response()
+            }
+            PatchSettingsError::InvalidAliasSignature => {
+                (StatusCode::BAD_REQUEST, self.to_string()).into_response()
             }
             PatchSettingsError::UnresolvedSignatureImages(count) => (
                 StatusCode::UNPROCESSABLE_ENTITY,
@@ -78,18 +84,19 @@ pub async fn patch_settings_handler(
     Json(api_settings): Json<PatchSettingsRequest>,
 ) -> Result<Json<PatchSettingsResponse>, PatchSettingsError> {
     let patch = service::settings::SettingsPatch::new(api_settings.settings, link.id);
-    let updated_settings =
-        ctx.signature_settings
-            .patch(patch)
-            .await
-            .map_err(|error| match error {
-                SettingsPatchError::Database(error) => {
-                    PatchSettingsError::DatabaseError(error.into_inner())
-                }
-                SettingsPatchError::UnresolvedImages(count) => {
-                    PatchSettingsError::UnresolvedSignatureImages(count)
-                }
-            })?;
+    let updated_settings = ctx
+        .signature_settings
+        .patch(link.email_address.0.as_ref(), patch)
+        .await
+        .map_err(|error| match error {
+            SettingsPatchError::Database(error) => {
+                PatchSettingsError::DatabaseError(error.into_inner())
+            }
+            SettingsPatchError::UnresolvedImages(count) => {
+                PatchSettingsError::UnresolvedSignatureImages(count)
+            }
+            SettingsPatchError::InvalidAlias => PatchSettingsError::InvalidAliasSignature,
+        })?;
     Ok(Json(PatchSettingsResponse {
         settings: api::settings::Settings::from(updated_settings),
     }))

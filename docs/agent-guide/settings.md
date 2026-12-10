@@ -83,6 +83,14 @@ without a Gmail import action. The import action uses the inbox's provider,
 not its email domain. Unsaved drafts
 survive switching settings pages. On phones, the signature preview, replies/forwards
 toggle, and clear action are available; editing and import remain desktop-only.
+A Gmail inbox's send-as aliases are listed under it, indented, each with the
+same editor, **Save signature** and **Clear signature**; **Import from Gmail**
+and **Add to replies & forwards** stay on the inbox row and cover its aliases.
+Import also saves each verified alias's Gmail signature into that alias. An
+alias without its own signature sends the inbox's, and clearing an alias's
+signature returns it to the inbox's. In the composer, the signature preview
+follows **From**: changing it swaps the preview without touching the message,
+and a reply defaults to the alias the message was sent to.
 Accounts list each inbox as its own row, followed by **Connect another Google
 Workspace account** and **Connect an Outlook account**; Integrations shows the
 same rows. Outlook appears only once `/link/email/providers` offers it to the
@@ -106,6 +114,10 @@ editing resumes without a conversion prompt.
 With Gmail and Outlook inboxes connected, confirm only Gmail offers import
 (including Gmail accounts on a custom domain), while both support HTML and Rich
 text editing. Empty Outlook signatures must not suggest Gmail import.
+On a Gmail inbox with two send-as aliases, save a signature for one only. In a
+new message, switch **From** between the inbox, that alias and the other one:
+the preview shows the alias's signature only for that alias, the typed message
+stays, and the sent email carries the previewed signature.
 Gmail keeps images pasted into its signature editor from a message as
 `mail.google.com` URLs only that mailbox's session can load; import reads them
 from the inbox's own mailbox (the message, or for sent mail its thread) through

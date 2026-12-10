@@ -80,6 +80,7 @@ function accounts(signature: string, replySignature = true): MailAccountsQuery {
           syncStatus: 'UP_TO_DATE',
           senderName: null,
           sendAs: [],
+          aliasSignatures: [],
           settings: {
             signature,
             signatureOnRepliesForwards: replySignature,
@@ -325,6 +326,7 @@ describe('email settings account reconciliation', () => {
       expect(composer.inboxes.inboxes()[0]?.settings).toEqual({
         signature: canonical,
         signature_on_replies_forwards: false,
+        alias_signatures: [],
       })
     );
     expect(completed).toBe(false);
@@ -352,6 +354,7 @@ describe('email settings account reconciliation', () => {
       expect(reopened.inboxes.inboxes()[0]?.settings).toEqual({
         signature: canonical,
         signature_on_replies_forwards: false,
+        alias_signatures: [],
       })
     );
   });

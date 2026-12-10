@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM email_alias_signatures WHERE link_id = $1 AND email_address = ANY($2)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "TextArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "155a3f97b6fd4172feb23988dcaa2b0b2012f75f67dbe613d7ca1015295ad9c4"
+}

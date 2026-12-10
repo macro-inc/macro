@@ -20,6 +20,7 @@ enum Call {
 #[derive(Clone, Default)]
 struct Fake {
     aliases: Vec<(&'static str, Option<&'static str>, bool)>,
+    unverified: Vec<&'static str>,
     image_result: Option<(String, usize)>,
     fail: Option<&'static str>,
     calls: Arc<Mutex<Vec<Call>>>,
@@ -37,6 +38,7 @@ impl SettingsWriter for Fake {
             signature: patch.signature,
             signature_on_replies_forwards: patch.signature_on_replies_forwards.unwrap_or(false),
             read_receipts_enabled: patch.read_receipts_enabled.unwrap_or(false),
+            alias_signatures: patch.alias_signatures.unwrap_or_default(),
         })
     }
 }
@@ -112,6 +114,7 @@ impl SignatureProvider for Fake {
                 email: (*email).into(),
                 signature: signature.map(str::to_string),
                 primary: *primary,
+                verified: !self.unverified.contains(email),
             })
             .collect())
     }
@@ -131,7 +134,23 @@ fn patch(signature: Option<&str>) -> SettingsPatch {
         signature: signature.map(str::to_string),
         signature_on_replies_forwards: Some(true),
         read_receipts_enabled: Some(false),
+        alias_signatures: None,
     }
+}
+
+fn alias(email_address: &str, signature: &str) -> AliasSignature {
+    AliasSignature {
+        email_address: email_address.into(),
+        signature: signature.into(),
+    }
+}
+
+fn written(fake: &Fake) -> SettingsPatch {
+    let calls = fake.calls.lock().unwrap();
+    let Some(Call::Write(patch)) = calls.last() else {
+        panic!("no write: {calls:?}")
+    };
+    patch.clone()
 }
 
 #[tokio::test]
@@ -141,9 +160,12 @@ async fn patch_sanitizes_before_rehosting_and_preserves_other_fields() {
         ..Default::default()
     };
     let output = service(&fake)
-        .patch(patch(Some(
-            "<b onclick='bad()'>signature</b><script>bad()</script>",
-        )))
+        .patch(
+            ADDRESS,
+            patch(Some(
+                "<b onclick='bad()'>signature</b><script>bad()</script>",
+            )),
+        )
         .await
         .unwrap();
     assert_eq!(output.signature.as_deref(), Some("<b>rehosted</b>"));
@@ -162,7 +184,10 @@ async fn patch_sanitizes_before_rehosting_and_preserves_other_fields() {
 async fn omitted_signature_skips_rehosting_but_empty_signature_clears() {
     for signature in [None, Some("")] {
         let fake = Fake::default();
-        let output = service(&fake).patch(patch(signature)).await.unwrap();
+        let output = service(&fake)
+            .patch(ADDRESS, patch(signature))
+            .await
+            .unwrap();
         assert_eq!(output.signature.as_deref(), signature);
         let calls = fake.calls.lock().unwrap();
         assert_eq!(calls.len(), if signature.is_some() { 2 } else { 1 });
@@ -177,7 +202,9 @@ async fn unresolved_images_reject_every_settings_field() {
         ..Default::default()
     };
     assert!(matches!(
-        service(&fake).patch(patch(Some("signature"))).await,
+        service(&fake)
+            .patch(ADDRESS, patch(Some("signature")))
+            .await,
         Err(SettingsPatchError::UnresolvedImages(2))
     ));
     assert_eq!(fake.calls.lock().unwrap().len(), 1);
@@ -190,7 +217,7 @@ async fn image_errors_preserve_the_sanitized_patch() {
         ..Default::default()
     };
     let output = service(&fake)
-        .patch(patch(Some("<b onclick='bad()'>signature</b>")))
+        .patch(ADDRESS, patch(Some("<b onclick='bad()'>signature</b>")))
         .await
         .unwrap();
     assert_eq!(output.signature.as_deref(), Some("<b>signature</b>"));
@@ -207,7 +234,7 @@ async fn patch_preserves_write_failure() {
         ..Default::default()
     };
     assert!(matches!(
-        service(&fake).patch(patch(None)).await,
+        service(&fake).patch(ADDRESS, patch(None)).await,
         Err(SettingsPatchError::Database(TestError))
     ));
 }
@@ -224,11 +251,17 @@ async fn import_prefers_first_own_alias_case_insensitively_over_primary() {
     };
     let output = service(&fake).import(LINK, ADDRESS).await.unwrap();
     assert_eq!(output.signature.as_deref(), Some("own"));
+    // The primary alias is another address, so its signature becomes its own.
+    assert_eq!(
+        output.alias_signatures,
+        vec![alias("primary@example.com", "primary")]
+    );
     let calls = fake.calls.lock().unwrap();
     let [
         Call::Token(id),
         Call::Aliases,
         Call::Images(html),
+        Call::Images(_),
         Call::Write(written),
     ] = calls.as_slice()
     else {
@@ -262,7 +295,7 @@ async fn import_falls_back_to_first_primary_only_when_own_alias_is_absent() {
 }
 
 #[tokio::test]
-async fn empty_own_signature_blocks_primary_fallback() {
+async fn empty_own_signature_keeps_the_inbox_signature_and_imports_aliases() {
     for signature in [None, Some(""), Some(" \t\n")] {
         let fake = Fake {
             aliases: vec![
@@ -271,11 +304,17 @@ async fn empty_own_signature_blocks_primary_fallback() {
             ],
             ..Default::default()
         };
-        assert!(matches!(
-            service(&fake).import(LINK, ADDRESS).await,
-            Err(SignatureImportError::NoSignature)
-        ));
-        assert_eq!(fake.calls.lock().unwrap().len(), 2);
+        let output = service(&fake).import(LINK, ADDRESS).await.unwrap();
+        assert_eq!(output.signature, None);
+        let patch = written(&fake);
+        assert_eq!(
+            patch.signature, None,
+            "the inbox signature is left as it is"
+        );
+        assert_eq!(
+            patch.alias_signatures,
+            Some(vec![alias("primary@example.com", "primary")])
+        );
     }
 }
 
@@ -283,7 +322,7 @@ async fn empty_own_signature_blocks_primary_fallback() {
 async fn import_requires_a_nonempty_signature_on_a_selected_alias() {
     for aliases in [
         vec![],
-        vec![("other@example.com", Some("other"), false)],
+        vec![("other@example.com", None, false)],
         vec![("primary@example.com", None, true)],
         vec![("primary@example.com", Some(" "), true)],
     ] {
@@ -515,7 +554,7 @@ async fn patch_uses_public_reads_even_for_a_mailbox_image_url() {
         ..Default::default()
     };
     service(&fake)
-        .patch(patch(Some("signature")))
+        .patch(ADDRESS, patch(Some("signature")))
         .await
         .unwrap();
     let calls = fake.calls.lock().unwrap();
@@ -526,4 +565,156 @@ async fn patch_uses_public_reads_even_for_a_mailbox_image_url() {
         url,
         "https://mail.google.com/mail/u/0?permmsgid=msg-f:1&realattid=logo"
     );
+}
+
+#[tokio::test]
+async fn import_copies_every_verified_alias_signature() {
+    let fake = Fake {
+        aliases: vec![
+            (ADDRESS, Some("own"), true),
+            (
+                "Sales@Example.com",
+                Some("<b onclick='bad()'>sales</b>"),
+                false,
+            ),
+            ("billing@example.com", Some("billing"), false),
+            ("pending@example.com", Some("pending"), false),
+            ("blank@example.com", Some("  "), false),
+            ("none@example.com", None, false),
+        ],
+        unverified: vec!["pending@example.com"],
+        ..Default::default()
+    };
+    let output = service(&fake).import(LINK, ADDRESS).await.unwrap();
+    assert_eq!(output.signature.as_deref(), Some("own"));
+    assert_eq!(
+        output.alias_signatures,
+        vec![
+            alias("sales@example.com", "<b>sales</b>"),
+            alias("billing@example.com", "billing"),
+        ]
+    );
+    let calls = fake.calls.lock().unwrap();
+    let rehosted: Vec<_> = calls
+        .iter()
+        .filter_map(|call| match call {
+            Call::Images(html) => Some(html.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(rehosted, ["own", "<b>sales</b>", "billing"]);
+}
+
+#[tokio::test]
+async fn import_rejects_unresolved_alias_images_without_writing() {
+    let fake = Fake {
+        aliases: vec![
+            (ADDRESS, None, true),
+            ("sales@example.com", Some("sales"), false),
+        ],
+        image_result: Some(("partial".into(), 2)),
+        ..Default::default()
+    };
+    assert!(matches!(
+        service(&fake).import(LINK, ADDRESS).await,
+        Err(SignatureImportError::UnresolvedImages(2))
+    ));
+    assert!(
+        !fake
+            .calls
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|call| matches!(call, Call::Write(_)))
+    );
+}
+
+#[tokio::test]
+async fn patch_stores_alias_signatures_by_lower_case_address() {
+    let fake = Fake {
+        image_result: Some(("<b>rehosted</b>".into(), 0)),
+        ..Default::default()
+    };
+    let output = service(&fake)
+        .patch(
+            ADDRESS,
+            SettingsPatch {
+                alias_signatures: Some(vec![
+                    alias(" Sales@Example.com ", "first"),
+                    alias("support@example.com", ""),
+                    alias("sales@example.com", "<b onclick='bad()'>second</b>"),
+                ]),
+                ..patch(None)
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        output.alias_signatures,
+        vec![
+            alias("support@example.com", ""),
+            alias("sales@example.com", "<b>rehosted</b>"),
+        ]
+    );
+    let calls = fake.calls.lock().unwrap();
+    let [Call::Images(html), Call::Write(_)] = calls.as_slice() else {
+        panic!("unexpected calls: {calls:?}")
+    };
+    assert_eq!(html, "<b>second</b>", "the last entry for an address wins");
+}
+
+#[tokio::test]
+async fn patch_refuses_an_alias_signature_for_the_inbox_or_a_non_address() {
+    for address in ["INBOX@example.com", "not an address", ""] {
+        let fake = Fake::default();
+        let result = service(&fake)
+            .patch(
+                ADDRESS,
+                SettingsPatch {
+                    signature: Some("kept".into()),
+                    alias_signatures: Some(vec![alias(address, "signature")]),
+                    ..patch(None)
+                },
+            )
+            .await;
+        assert!(matches!(result, Err(SettingsPatchError::InvalidAlias)));
+        assert!(fake.calls.lock().unwrap().is_empty(), "nothing is saved");
+    }
+    let too_many = (0..=MAX_ALIAS_SIGNATURES_PER_PATCH)
+        .map(|n| alias(&format!("alias{n}@example.com"), "signature"))
+        .collect();
+    let fake = Fake::default();
+    assert!(matches!(
+        service(&fake)
+            .patch(
+                ADDRESS,
+                SettingsPatch {
+                    alias_signatures: Some(too_many),
+                    ..patch(None)
+                }
+            )
+            .await,
+        Err(SettingsPatchError::InvalidAlias)
+    ));
+}
+
+#[tokio::test]
+async fn patch_rejects_unresolved_alias_images_without_writing() {
+    let fake = Fake {
+        image_result: Some(("partial".into(), 1)),
+        ..Default::default()
+    };
+    assert!(matches!(
+        service(&fake)
+            .patch(
+                ADDRESS,
+                SettingsPatch {
+                    alias_signatures: Some(vec![alias("sales@example.com", "signature")]),
+                    ..patch(None)
+                }
+            )
+            .await,
+        Err(SettingsPatchError::UnresolvedImages(1))
+    ));
+    assert_eq!(fake.calls.lock().unwrap().len(), 1);
 }

@@ -1,5 +1,5 @@
 use crate::settings::{fetch_settings, patch_settings};
-use email_types::service::settings::SettingsPatch;
+use email_types::service::settings::{AliasSignature, SettingsPatch};
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use sqlx::types::Uuid;
 use sqlx::{Pool, Postgres};
@@ -23,6 +23,14 @@ fn patch(link_id: Uuid) -> SettingsPatch {
         signature_on_replies_forwards: None,
         signature: None,
         read_receipts_enabled: None,
+        alias_signatures: None,
+    }
+}
+
+fn alias(email_address: &str, signature: &str) -> AliasSignature {
+    AliasSignature {
+        email_address: email_address.into(),
+        signature: signature.into(),
     }
 }
 
@@ -64,5 +72,68 @@ async fn read_receipts_default_on_and_patch_independently(
     assert!(!untouched.read_receipts_enabled);
     assert!(!fetch_settings(&pool, link_id).await?.read_receipts_enabled);
 
+    Ok(())
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn alias_signatures_are_stored_replaced_and_removed_per_alias(
+    pool: Pool<Postgres>,
+) -> anyhow::Result<()> {
+    let link_id = insert_link(&pool).await;
+
+    let created = patch_settings(
+        &pool,
+        SettingsPatch {
+            signature: Some("<p>inbox</p>".into()),
+            alias_signatures: Some(vec![
+                alias("support@example.com", "<p>support</p>"),
+                alias("sales@example.com", "<p>sales</p>"),
+            ]),
+            ..patch(link_id)
+        },
+    )
+    .await?;
+    assert_eq!(created.signature.as_deref(), Some("<p>inbox</p>"));
+    assert_eq!(
+        created.alias_signatures,
+        vec![
+            alias("sales@example.com", "<p>sales</p>"),
+            alias("support@example.com", "<p>support</p>"),
+        ]
+    );
+
+    // An inbox-only patch leaves every alias as it was.
+    let inbox_only = patch_settings(
+        &pool,
+        SettingsPatch {
+            signature: Some("<p>inbox 2</p>".into()),
+            ..patch(link_id)
+        },
+    )
+    .await?;
+    assert_eq!(inbox_only.alias_signatures, created.alias_signatures);
+
+    // Only the named aliases change; an empty signature removes the alias's own.
+    let changed = patch_settings(
+        &pool,
+        SettingsPatch {
+            alias_signatures: Some(vec![
+                alias("sales@example.com", "<p>sales 2</p>"),
+                alias("support@example.com", ""),
+                alias("billing@example.com", ""),
+            ]),
+            ..patch(link_id)
+        },
+    )
+    .await?;
+    assert_eq!(changed.signature.as_deref(), Some("<p>inbox 2</p>"));
+    assert_eq!(
+        changed.alias_signatures,
+        vec![alias("sales@example.com", "<p>sales 2</p>")]
+    );
+    assert_eq!(
+        fetch_settings(&pool, link_id).await?.alias_signatures,
+        changed.alias_signatures
+    );
     Ok(())
 }

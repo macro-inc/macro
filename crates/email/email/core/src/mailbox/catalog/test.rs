@@ -68,6 +68,7 @@ impl InboxCatalogRepository for Fake {
                     signature_on_replies_forwards: false,
                     signature: None,
                     read_receipts_enabled: false,
+                    alias_signatures: Vec::new(),
                 },
                 link,
                 latest_backfill_status: None,

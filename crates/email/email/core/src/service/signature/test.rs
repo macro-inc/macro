@@ -6,6 +6,7 @@ fn shared_send_preparation_respects_reply_defaults_and_explicit_override() {
         settings: Some(crate::ports::LinkEmailSettings {
             signature: Some("<p>Regards</p>".into()),
             signature_on_replies_forwards: false,
+            sender_signature: None,
         }),
         include_signature: None,
     };
@@ -29,6 +30,7 @@ fn signature_preparation_preserves_html_only_delivery() {
         settings: Some(crate::ports::LinkEmailSettings {
             signature: Some("<p>Regards</p>".into()),
             signature_on_replies_forwards: false,
+            sender_signature: None,
         }),
         include_signature: None,
     };
@@ -37,6 +39,38 @@ fn signature_preparation_preserves_html_only_delivery() {
     preparation.apply(false, &mut html, &mut text);
     assert!(has_signature(html.as_deref().unwrap()));
     assert!(text.is_none());
+}
+
+#[test]
+fn an_alias_with_its_own_signature_sends_it_instead_of_the_inbox_signature() {
+    let inbox = SignaturePreparation {
+        settings: Some(crate::ports::LinkEmailSettings {
+            signature: Some("<p>Inbox</p>".into()),
+            signature_on_replies_forwards: true,
+            sender_signature: None,
+        }),
+        include_signature: None,
+    };
+    let mut html = Some("<p>Hello</p>".to_owned());
+    let mut text = Some("Hello".to_owned());
+    inbox
+        .with_sender_signature(Some("<p>Alias</p>".into()))
+        .apply(true, &mut html, &mut text);
+    let html = html.unwrap();
+    assert!(
+        html.contains("Alias") && !html.contains("Inbox"),
+        "got: {html}"
+    );
+    assert_eq!(text.as_deref(), Some("Hello\n\nAlias"));
+
+    let mut html = Some("<p>Hello</p>".to_owned());
+    inbox
+        .with_sender_signature(None)
+        .apply(false, &mut html, &mut None);
+    assert!(
+        html.unwrap().contains("Inbox"),
+        "an alias without one sends the inbox's"
+    );
 }
 
 #[test]

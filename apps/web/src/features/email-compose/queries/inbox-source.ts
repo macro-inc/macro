@@ -46,6 +46,7 @@ export function createEmailInboxSource(
         signature: inbox.settings.signature,
         signature_on_replies_forwards:
           inbox.settings.signature_on_replies_forwards,
+        alias_signatures: inbox.settings.alias_signatures,
       },
     }));
     return { owner: id, inboxes };

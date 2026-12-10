@@ -113,6 +113,20 @@ query MailAccounts {
 			...MailAccountFields
 			syncStatus
 			sendAs { emailAddress displayName }
+			aliasSignatures { emailAddress signature }
+		}
+	}
+}
+
+# MailAccounts for a server from before alias signatures, which refuses the
+# whole document: the web app can go live before the server does.
+query MailAccountsWithoutAliasSignatures {
+	user {
+		id
+		emailLinks {
+			...MailAccountFields
+			syncStatus
+			sendAs { emailAddress displayName }
 		}
 	}
 }

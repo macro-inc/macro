@@ -2,21 +2,39 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
+/// The signature of one send-as alias of an inbox. An alias without one sends
+/// the inbox's own signature.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct AliasSignature {
+    /// The alias's address, in lower case.
+    pub email_address: String,
+    /// Signature HTML. In a patch, an empty string removes the alias's own
+    /// signature so it sends the inbox's again.
+    pub signature: String,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 pub struct Settings {
     pub link_id: Uuid,
     pub signature_on_replies_forwards: bool,
     pub signature: Option<String>,
     pub read_receipts_enabled: bool,
+    /// The signatures of the inbox's send-as aliases that have their own,
+    /// ordered by address.
+    pub alias_signatures: Vec<AliasSignature>,
 }
 
-impl From<crate::email::db::settings::Settings> for Settings {
-    fn from(db_settings: crate::email::db::settings::Settings) -> Self {
+impl Settings {
+    pub fn new(
+        db_settings: crate::email::db::settings::Settings,
+        alias_signatures: Vec<AliasSignature>,
+    ) -> Self {
         Settings {
             link_id: db_settings.link_id,
             signature_on_replies_forwards: db_settings.signature_on_replies_forwards,
             signature: db_settings.signature,
             read_receipts_enabled: db_settings.read_receipts_enabled,
+            alias_signatures,
         }
     }
 }
@@ -28,6 +46,8 @@ pub struct SettingsPatch {
     pub signature_on_replies_forwards: Option<bool>,
     pub signature: Option<String>,
     pub read_receipts_enabled: Option<bool>,
+    /// Aliases whose signature changes; aliases left out keep theirs.
+    pub alias_signatures: Option<Vec<AliasSignature>>,
 }
 
 impl SettingsPatch {
@@ -37,6 +57,7 @@ impl SettingsPatch {
             signature_on_replies_forwards: api_settings.signature_on_replies_forwards,
             signature: api_settings.signature,
             read_receipts_enabled: api_settings.read_receipts_enabled,
+            alias_signatures: api_settings.alias_signatures,
         }
     }
 }

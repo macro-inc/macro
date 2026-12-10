@@ -8,9 +8,9 @@ use {
     email_core::models::EmailErr, email_core::models::EmailRecipientScore,
     email_core::models::EmailSyncStatus, email_core::models::LabelListVisibility,
     email_core::models::LabelType, email_core::models::LinkLabel,
-    email_core::models::MessageListVisibility, email_core::models::UserEmailLink,
-    email_core::models::UserEmailLinkSettings, email_core::models::UserProvider,
-    email_core::ports::EmailUserService,
+    email_core::models::MessageListVisibility, email_core::models::UserEmailAliasSignature,
+    email_core::models::UserEmailLink, email_core::models::UserEmailLinkSettings,
+    email_core::models::UserProvider, email_core::ports::EmailUserService,
 };
 
 use super::GraphqlEmailQuery;
@@ -125,6 +125,10 @@ fn link() -> UserEmailLink {
         settings: UserEmailLinkSettings {
             signature_on_replies_forwards: true,
             signature: Some("<p>Regards</p>".to_owned()),
+            alias_signatures: vec![UserEmailAliasSignature {
+                email_address: "sales@example.com".to_owned(),
+                signature: "<p>Sales</p>".to_owned(),
+            }],
         },
         sender_name: None,
         is_primary: false,
@@ -155,7 +159,7 @@ async fn resolves_labels_and_links_for_the_bound_authenticated_user() {
                 }
                 emailLinks {
                     id macroId emailAddress photoUrl provider isSyncActive syncStatus
-                    needsReauth settings { signatureOnRepliesForwards signature }
+                    needsReauth settings { signatureOnRepliesForwards signature } aliasSignatures { emailAddress signature }
                     isPrimary needsCalendarPermission calendarDisabled hasCalendarData
                     createdAt updatedAt
                 }
@@ -180,6 +184,10 @@ async fn resolves_labels_and_links_for_the_bound_authenticated_user() {
     assert_eq!(link["syncStatus"], "NEEDS_REAUTH");
     assert_eq!(link["needsReauth"], true);
     assert_eq!(link["settings"]["signatureOnRepliesForwards"], true);
+    assert_eq!(
+        link["aliasSignatures"],
+        serde_json::json!([{ "emailAddress": "sales@example.com", "signature": "<p>Sales</p>" }])
+    );
     assert_eq!(link["settings"]["signature"], "<p>Regards</p>");
     assert_eq!(link["needsCalendarPermission"], true);
     assert_eq!(link["calendarDisabled"], false);

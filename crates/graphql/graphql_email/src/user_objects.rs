@@ -3,7 +3,8 @@ use std::sync::Arc;
 use async_graphql::{ComplexObject, Enum, ErrorExtensions, ID, SimpleObject};
 use email_core::models::{
     EmailRecipientScore, EmailSyncStatus, LabelListVisibility, LabelType, LinkLabel,
-    MessageListVisibility, SenderDisplayName, UserEmailLink, UserEmailLinkSettings, UserProvider,
+    MessageListVisibility, SenderDisplayName, UserEmailAliasSignature, UserEmailLink,
+    UserEmailLinkSettings, UserProvider,
 };
 use email_core::ports::EmailUserService;
 use macro_user_id::user_id::MacroUserIdStr;
@@ -150,11 +151,29 @@ pub struct GraphqlEmailLinkSettings {
     signature: Option<String>,
 }
 
+/// The saved signature of one send-as alias of an email link.
+#[derive(SimpleObject)]
+pub struct GraphqlEmailAliasSignature {
+    /// The alias's address, in lower case.
+    email_address: String,
+    /// Saved, sanitized signature HTML.
+    signature: String,
+}
+
 impl From<UserEmailLinkSettings> for GraphqlEmailLinkSettings {
     fn from(settings: UserEmailLinkSettings) -> Self {
         Self {
             signature_on_replies_forwards: settings.signature_on_replies_forwards,
             signature: settings.signature,
+        }
+    }
+}
+
+impl From<UserEmailAliasSignature> for GraphqlEmailAliasSignature {
+    fn from(alias: UserEmailAliasSignature) -> Self {
+        Self {
+            email_address: alias.email_address,
+            signature: alias.signature,
         }
     }
 }
@@ -189,6 +208,9 @@ pub struct GraphqlEmailLink<S: EmailUserService> {
     needs_reauth: bool,
     /// Inbox signature settings.
     settings: GraphqlEmailLinkSettings,
+    /// Send-as aliases with their own signature; any other alias sends
+    /// `settings.signature`.
+    alias_signatures: Vec<GraphqlEmailAliasSignature>,
     /// Name in the From header of this inbox's own outgoing mail, when its
     /// owner saved one. Only IMAP inboxes have one.
     sender_name: Option<String>,
@@ -209,6 +231,11 @@ pub struct GraphqlEmailLink<S: EmailUserService> {
 impl<S: EmailUserService> GraphqlEmailLink<S> {
     /// Attach the authenticated identity for lazy sender discovery.
     pub fn new(link: UserEmailLink, service: Arc<S>, viewer: MacroUserIdStr<'static>) -> Self {
+        let mut settings = link.settings;
+        let alias_signatures = std::mem::take(&mut settings.alias_signatures)
+            .into_iter()
+            .map(GraphqlEmailAliasSignature::from)
+            .collect();
         Self {
             service,
             viewer,
@@ -222,7 +249,8 @@ impl<S: EmailUserService> GraphqlEmailLink<S> {
             is_sync_active: link.is_sync_active,
             sync_status: link.sync_status.into(),
             needs_reauth: link.needs_reauth,
-            settings: link.settings.into(),
+            settings: settings.into(),
+            alias_signatures,
             sender_name: link.sender_name.map(SenderDisplayName::into_string),
             is_primary: link.is_primary,
             needs_calendar_permission: link.needs_calendar_permission,

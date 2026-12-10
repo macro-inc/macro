@@ -6197,6 +6197,20 @@ enum GraphqlDocumentSubType {
 }
 
 """
+The saved signature of one send-as alias of an email link.
+"""
+type GraphqlEmailAliasSignature {
+	"""
+	The alias's address, in lower case.
+	"""
+	emailAddress: String!
+	"""
+	Saved, sanitized signature HTML.
+	"""
+	signature: String!
+}
+
+"""
 The two operands of a recursive `EmailFilterExpr` binary expression.
 """
 input GraphqlEmailBinaryExpr {
@@ -6347,6 +6361,11 @@ type GraphqlEmailLink {
 	Inbox signature settings.
 	"""
 	settings: GraphqlEmailLinkSettings!
+	"""
+	Send-as aliases with their own signature; any other alias sends
+	`settings.signature`.
+	"""
+	aliasSignatures: [GraphqlEmailAliasSignature!]!
 	"""
 	Name in the From header of this inbox's own outgoing mail, when its
 	owner saved one. Only IMAP inboxes have one.

@@ -673,6 +673,7 @@ impl EmailUserService for CountingEmailService {
             settings: UserEmailLinkSettings {
                 signature_on_replies_forwards: true,
                 signature: Some("<p>Regards</p>".to_owned()),
+                alias_signatures: vec![],
             },
             sender_name: None,
             is_primary: true,

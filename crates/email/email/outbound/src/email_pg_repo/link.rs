@@ -1,6 +1,6 @@
 use email_core::models::{
-    EmailBackfillStatus, EmailInboxDetails, Link, UserEmailLinkSettings, UserProvider,
-    link::calendar_permission_required,
+    EmailBackfillStatus, EmailInboxDetails, Link, UserEmailAliasSignature, UserEmailLinkSettings,
+    UserProvider, link::calendar_permission_required,
 };
 use macro_user_id::user_id::MacroUserIdStr;
 use sqlx::PgPool;
@@ -297,6 +297,15 @@ pub(super) async fn inbox_details_for_macro_id(
                 settings: UserEmailLinkSettings {
                     signature_on_replies_forwards: inbox.settings.signature_on_replies_forwards,
                     signature: inbox.settings.signature,
+                    alias_signatures: inbox
+                        .settings
+                        .alias_signatures
+                        .into_iter()
+                        .map(|alias| UserEmailAliasSignature {
+                            email_address: alias.email_address,
+                            signature: alias.signature,
+                        })
+                        .collect(),
                 },
                 sender_name,
                 is_primary: link.is_primary,

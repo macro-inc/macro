@@ -43,7 +43,7 @@ import {
 } from '../context/compose-capabilities';
 import { draftEditorHtml } from '../core/draft-editor-html';
 import type { EmailRecipient } from '../core/email-recipient';
-import { fromInboxOptions } from '../core/email-sender';
+import { fromInboxOptions, signatureForSender } from '../core/email-sender';
 import { plainTextToHtml } from '../core/plain-text-to-html';
 import { convertEmailRecipientToContactInfo } from '../core/recipient-conversion';
 import type {
@@ -210,11 +210,16 @@ export function createEmailComposer(props: EmailComposerOptions) {
 
   const activeInboxId = () => link()?.id;
 
-  // The sending inbox's saved signature (empty for inboxes without one). New
-  // emails include it by default; the preview's dismiss drops it for this one
-  // message. The backend injects it on send (see include_signature below); the
-  // FE only renders the preview and signals an explicit dismiss.
-  const signature = () => link()?.settings.signature ?? undefined;
+  // The From address's saved signature (empty when neither it nor its inbox
+  // has one). New emails include it by default; the preview's dismiss drops it
+  // for this one message. The backend injects it on send (see
+  // include_signature below); the FE only renders the preview and signals an
+  // explicit dismiss.
+  const signature = () =>
+    signatureForSender(
+      link()?.settings,
+      form.senderEmail() ?? link()?.email_address
+    );
   const [includeSignature, setIncludeSignature] = createSignal(true);
   const [draftGeneration, setDraftGeneration] = createSignal(
     props.localDraft?.content.draft_generation ??

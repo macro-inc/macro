@@ -30,6 +30,7 @@ import {
   useDraftReplySettingsQuery,
   useSaveDraftReplySettingsMutation,
 } from '@queries/email/draft-reply';
+import { useMailAccountsQuery } from '@queries/email/mail-accounts';
 import { useUpdateEmailSettingsMutation } from '@queries/email/settings';
 import { queryReadyGate } from '@queries/gate';
 import type {
@@ -41,6 +42,7 @@ import { Skeleton } from '@ui/components/Skeleton';
 import { createMemo, For, Show, Suspense } from 'solid-js';
 import { SettingsSelect } from './components/settings-select';
 import { SettingsRowsSkeleton } from './components/settings-skeletons';
+import { signatureAliases } from './core/signature-aliases';
 import { EmailCard } from './Email';
 import {
   SettingsCard,
@@ -92,7 +94,7 @@ export function EmailSettings(props: { displayOptions: boolean }) {
       </SettingsSection>
       <SettingsSection
         title="Signatures"
-        description="Create a signature for each email account and preview it before sending."
+        description="Create a signature for each email address and preview it before sending."
       >
         <Suspense fallback={<SignatureSkeleton />}>
           <EmailSignatures />
@@ -291,6 +293,17 @@ function EmailSignatures() {
   const userId = useUserId();
   const { query } = useEmailLinks();
   const links = () => (query.isSuccess ? query.data.links : []);
+  // Send-as aliases come from the mail account catalog; each gets its own
+  // editor under its inbox.
+  const accounts = useMailAccountsQuery();
+  const aliases = (link: EmailLink) =>
+    signatureAliases(
+      link.email_address,
+      queryReadyGate(accounts)
+        ? accounts.data.links.find((account) => account.id === link.id)?.sendAs
+        : undefined,
+      link.settings.alias_signatures
+    );
   return (
     <Show
       when={!query.isError}
@@ -317,12 +330,25 @@ function EmailSignatures() {
           }
         >
           {(link) => (
-            <Suspense fallback={<SignatureSkeleton />}>
-              <SignatureSection
-                link={link}
-                shared={link.macro_id !== userId()}
-              />
-            </Suspense>
+            <>
+              <Suspense fallback={<SignatureSkeleton />}>
+                <SignatureSection
+                  link={link}
+                  shared={link.macro_id !== userId()}
+                />
+              </Suspense>
+              <For each={aliases(link)}>
+                {(alias) => (
+                  <Suspense fallback={<SignatureSkeleton />}>
+                    <SignatureSection
+                      link={link}
+                      alias={alias}
+                      shared={link.macro_id !== userId()}
+                    />
+                  </Suspense>
+                )}
+              </For>
+            </>
           )}
         </For>
       </Show>

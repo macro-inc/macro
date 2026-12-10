@@ -80,6 +80,9 @@ impl SignatureProvider for GmailSignatures {
             .unwrap_or_default()
             .into_iter()
             .map(|alias| SignatureAlias {
+                verified: alias.is_primary == Some(true)
+                    || alias.verification_status
+                        == Some(email_types::gmail::SendAsVerificationStatus::Accepted),
                 email: alias.send_as_email,
                 signature: alias.signature,
                 primary: alias.is_primary == Some(true),

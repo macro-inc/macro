@@ -140,6 +140,22 @@ export type AgentMailboxResponse = {
     vendorMode: VendorMode;
 };
 
+/**
+ * The signature of one send-as alias of an inbox. An alias without one sends
+ * the inbox's own signature.
+ */
+export type AliasSignature = {
+    /**
+     * The alias's address, in lower case.
+     */
+    email_address: string;
+    /**
+     * Signature HTML. In a patch, an empty string removes the alias's own
+     * signature so it sends the inbox's again.
+     */
+    signature: string;
+};
+
 export type ApiAttachment = {
     contentId?: string | null;
     createdAt: string;
@@ -2628,6 +2644,12 @@ export type ServerFeatures = {
 };
 
 export type Settings = {
+    /**
+     * Signatures of the inbox's send-as aliases that have their own; an alias
+     * left out sends `signature`. On a patch, each entry sets that alias's
+     * signature (an empty one removes it) and omitted aliases are unchanged.
+     */
+    alias_signatures?: Array<AliasSignature> | null;
     /**
      * Whether messages sent from this inbox carry an open-tracking pixel.
      */

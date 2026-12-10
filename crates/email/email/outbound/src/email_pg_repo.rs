@@ -319,8 +319,12 @@ impl EmailRepo for EmailPgRepo {
     }
     type Err = sqlx::Error;
 
-    async fn fetch_email_settings(&self, link_id: Uuid) -> Result<LinkEmailSettings, EmailErr> {
-        settings::fetch_email_settings(&self.pool, link_id)
+    async fn fetch_email_settings(
+        &self,
+        link_id: Uuid,
+        sender: &str,
+    ) -> Result<LinkEmailSettings, EmailErr> {
+        settings::fetch_email_settings(&self.pool, link_id, sender)
             .await
             .map_err(|error| EmailErr::RepoErr(error.into()))
     }

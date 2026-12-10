@@ -2,7 +2,7 @@ import { useCompose } from '@app/features/email-compose/context/compose-context'
 import type { SendEmail } from '@service-cognition/generated/tools/types';
 import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
 import { createEditor } from 'lexical';
-import { type Accessor, createSignal, type JSX, onMount } from 'solid-js';
+import { createSignal, type JSX, onMount } from 'solid-js';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
@@ -15,7 +15,10 @@ const mocks = vi.hoisted(() => ({
   links: (): {
     id: string;
     email_address: string;
-    settings: { signature_on_replies_forwards: boolean };
+    settings: {
+      signature: string;
+      signature_on_replies_forwards: boolean;
+    };
   }[] => [],
   linksPending: false,
   retry: vi.fn(),
@@ -49,8 +52,6 @@ vi.mock('@queries/email/link', () => ({
     },
     refetch: mocks.retry,
   }),
-  useEmailSignature: (id: Accessor<string | undefined>) => () =>
-    id() ? `Signature for ${id()}` : undefined,
 }));
 vi.mock('@core/context/user', () => ({ useUserId: () => () => 'macro|self' }));
 vi.mock('@app/lib/analytics/posthog', () => ({
@@ -171,12 +172,18 @@ beforeEach(() => {
     {
       id: 'primary',
       email_address: 'primary@example.com',
-      settings: { signature_on_replies_forwards: true },
+      settings: {
+        signature: 'Signature for primary',
+        signature_on_replies_forwards: true,
+      },
     },
     {
       id: 'secondary',
       email_address: 'secondary@example.com',
-      settings: { signature_on_replies_forwards: true },
+      settings: {
+        signature: 'Signature for secondary',
+        signature_on_replies_forwards: true,
+      },
     },
   ];
   mocks.execute.mockResolvedValue(true);

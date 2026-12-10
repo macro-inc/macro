@@ -13,7 +13,10 @@ import { ComposeProvider } from '@app/features/email-compose/context/compose-con
 import { attachmentLimitBytes } from '@app/features/email-compose/core/constants';
 import { decodeBase64Utf8 } from '@app/features/email-compose/core/decode-base64';
 import type { EmailRecipient } from '@app/features/email-compose/core/email-recipient';
-import { fromInboxOptions } from '@app/features/email-compose/core/email-sender';
+import {
+  fromInboxOptions,
+  signatureForSender,
+} from '@app/features/email-compose/core/email-sender';
 import { convertContactInfoToEmailRecipient } from '@app/features/email-compose/core/recipient-conversion';
 import { createComposeBodyActions } from '@app/features/email-compose/editor-adapter';
 import { makeAttachmentPublic } from '@app/features/email-compose/make-attachment-public';
@@ -38,7 +41,6 @@ import { forceDssRuleset, uploadFile } from '@core/util/upload';
 import {
   findPrimaryEmailLinkId,
   useEmailLinksQuery,
-  useEmailSignature,
   useMessageInboxQuery,
 } from '@queries/email/link';
 import { queryReadyGate } from '@queries/gate';
@@ -184,7 +186,8 @@ export function EmailDraftComposer(props: EmailDraftComposerProps) {
     if (!explicitFrom() && replyInboxQuery.isError)
       await replyInboxQuery.refetch();
   };
-  const signature = useEmailSignature(() => sendingLink()?.id);
+  const signature = () =>
+    signatureForSender(sendingLink()?.settings, fromAddress());
   // Whether this email includes the signature. Defaults on; the preview's ✕
   // drops it for this one message. Mirrors the normal composer.
   // Initialize from the persisted tool args so a dismiss survives re-render /

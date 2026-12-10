@@ -19,7 +19,18 @@ pub struct SignaturePreparation {
 }
 
 impl SignaturePreparation {
-    /// Apply the existing per-message override and inbox reply/forward defaults.
+    /// This preparation for an email whose sender was read with the message:
+    /// `sender_signature` is that alias's own signature, if it has one.
+    pub fn with_sender_signature(&self, sender_signature: Option<String>) -> Self {
+        let mut prepared = self.clone();
+        if let Some(settings) = &mut prepared.settings {
+            settings.sender_signature = sender_signature;
+        }
+        prepared
+    }
+
+    /// Apply the existing per-message override and inbox reply/forward
+    /// defaults, with the signature of the email's sender.
     pub fn apply(
         &self,
         is_reply: bool,
@@ -40,11 +51,7 @@ impl SignaturePreparation {
         let Some(settings) = &self.settings else {
             return;
         };
-        let Some(signature) = settings
-            .signature
-            .as_deref()
-            .filter(|s| !s.trim().is_empty())
-        else {
+        let Some(signature) = settings.signature_for_sender() else {
             return;
         };
         if !self
