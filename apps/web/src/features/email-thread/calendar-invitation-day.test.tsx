@@ -3,65 +3,82 @@ import {
   NO_VIEWER_CAPABILITIES,
 } from '@app/features/calendar/types';
 import type { CalendarOccurrenceItem } from '@service-storage/generated/schemas/calendarOccurrenceItem';
+import { CalendarSyncStatus } from '@service-storage/generated/schemas/calendarSyncStatus';
 import type { EventTime } from '@service-storage/generated/schemas/eventTime';
 import { cleanup, render, screen, within } from '@solidjs/testing-library';
-import type { JSX } from 'solid-js';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import {
   type CalendarInvitation,
   invitationSchedule,
 } from '../email-message/core/calendar-invitation';
 import { invitationFixture } from '../email-message/core/calendar-invitation-fixtures';
-import { CalendarInvitationDay } from './calendar-invitation-day';
+import {
+  type CalendarInvitationDayQueryState,
+  CalendarInvitationDayView,
+} from './calendar-invitation-day';
+import { calendarMeetingUid } from './queries/invitation-conflict';
 
-const day = vi.hoisted(() => ({
+const day = {
   state: 'success' as 'loading' | 'paused' | 'success' | 'error',
   items: [] as CalendarOccurrenceItem[],
-}));
-vi.mock('@queries/calendar/occurrences', () => ({
-  createCalendarOccurrenceQueryRange: (start: Date, end: Date) => ({
-    start: start.toISOString(),
-    end: end.toISOString(),
-    startDate: '2026-09-24',
-    endDate: '2026-09-25',
-  }),
-  useCalendarOccurrencesQuery: () => ({
-    get isPending() {
-      return day.state === 'loading' || day.state === 'paused';
-    },
-    get isLoading() {
-      return day.state === 'loading';
-    },
-    get isSuccess() {
-      return day.state === 'success';
-    },
-    get isError() {
-      return day.state === 'error';
-    },
-    get data() {
-      if (day.state !== 'success')
-        throw new Error('Unsettled resource must not be read');
-      return { items: day.items, syncStatus: 'synced' };
-    },
-  }),
-}));
-vi.mock('@core/context/user', () => ({ useUserId: () => () => 'viewer' }));
-vi.mock('@ui', () => ({
-  Button: (props: JSX.ButtonHTMLAttributes<HTMLButtonElement>) => (
-    <button {...props} />
-  ),
-}));
+};
+
+const dayQuery: CalendarInvitationDayQueryState = {
+  get isPending() {
+    return day.state === 'loading' || day.state === 'paused';
+  },
+  get isLoading() {
+    return day.state === 'loading';
+  },
+  get isSuccess() {
+    return day.state === 'success';
+  },
+  get isError() {
+    return day.state === 'error';
+  },
+  get data() {
+    if (day.state !== 'success')
+      throw new Error('Unsettled resource must not be read');
+    return { items: day.items, syncStatus: CalendarSyncStatus.ready };
+  },
+};
+
 afterEach(() => {
   cleanup();
   day.state = 'success';
   day.items = [];
 });
 
+function exchangeUid(uid: string): string {
+  const bytes = [
+    ...Array.from('vCal-Uid', (character) => character.charCodeAt(0)),
+    1,
+    0,
+    0,
+    0,
+    ...Array.from(uid, (character) => character.charCodeAt(0)),
+    0,
+  ];
+  const size = bytes.length;
+  const sizeBytes = [
+    size & 0xff,
+    (size >> 8) & 0xff,
+    (size >> 16) & 0xff,
+    (size >> 24) & 0xff,
+  ];
+  const hex = (values: readonly number[]) =>
+    values
+      .map((byte) => byte.toString(16).padStart(2, '0').toUpperCase())
+      .join('');
+  return `040000008200E00074C5B7101A82E008${'00'.repeat(20)}${hex(sizeBytes)}${hex(bytes)}`;
+}
+
 function occurrence(
   id: string,
   title: string,
   startsAt: string,
-  endsAt: string
+  endsAt: string,
+  icalUid = `${id}@example.com`
 ): CalendarOccurrenceItem {
   const time = {
     kind: 'timed' as const,
@@ -73,7 +90,7 @@ function occurrence(
     event: {
       id,
       ownerId: 'viewer',
-      icalUid: `${id}@example.com`,
+      icalUid,
       title,
       attendees: [],
       recurrenceLines: [],
@@ -129,14 +146,18 @@ const invitationTime = (invitation: CalendarInvitation) =>
     Intl.DateTimeFormat().resolvedOptions().timeZone
   ).when;
 
-function renderDay(invitation: CalendarInvitation = invitationFixture) {
+function renderDay(
+  invitation: CalendarInvitation = invitationFixture,
+  eventId = ownCopy.event.id
+) {
   render(() => (
-    <CalendarInvitationDay
+    <CalendarInvitationDayView
       invitation={invitation}
-      eventId={ownCopy.event.id}
+      eventId={eventId}
       occurrenceKey={ownCopy.occurrence.occurrenceKey}
       hour12
       onClose={() => {}}
+      query={dayQuery}
     />
   ));
   return screen.getByRole('region', { name: 'Your day' });
@@ -154,6 +175,97 @@ describe('CalendarInvitationDay', () => {
     expect(within(rows[1]).getByText('This invitation')).toBeTruthy();
     expect(within(agenda).getAllByText('This invitation')).toHaveLength(1);
     expect(agenda.textContent).not.toContain(invitationTime(invitationFixture));
+  });
+
+  it('lists an invitation once when copies exist in both own and linked inboxes', () => {
+    const primaryCopy = occurrence(
+      'primary-copy',
+      'Product review',
+      '2026-09-24T17:00:00Z',
+      '2026-09-24T17:30:00Z',
+      invitationFixture.uid
+    );
+    const linkedCopy: CalendarOccurrenceItem = {
+      ...occurrence(
+        'linked-copy',
+        'Product review',
+        '2026-09-24T17:00:00Z',
+        '2026-09-24T17:30:00Z',
+        exchangeUid(invitationFixture.uid)
+      ),
+      event: {
+        ...occurrence(
+          'linked-copy',
+          'Product review',
+          '2026-09-24T17:00:00Z',
+          '2026-09-24T17:30:00Z',
+          exchangeUid(invitationFixture.uid)
+        ).event,
+        ownerId: 'linked-child',
+      },
+    };
+    expect(calendarMeetingUid(linkedCopy.event.icalUid)).toBe(
+      invitationFixture.uid
+    );
+
+    // Primary copy sorts ahead of the linked copy that the invitation card resolved to.
+    day.items = [standup, primaryCopy, linkedCopy];
+    const agenda = renderDay(invitationFixture, linkedCopy.event.id);
+    const rows = within(agenda).getAllByRole('listitem');
+    expect(rows).toHaveLength(2);
+    expect(rows[1]?.textContent).toContain('Product review');
+    expect(within(rows[1]).getByText('This invitation')).toBeTruthy();
+    expect(within(agenda).getAllByText('This invitation')).toHaveLength(1);
+    expect(within(agenda).queryByText('Overlaps this invitation')).toBeNull();
+  });
+
+  it('deduplicates another overlapping meeting held in both own and linked inboxes while keeping busy conflict state', () => {
+    const declinedLinkedConflict: CalendarOccurrenceItem = {
+      ...occurrence(
+        'conflict-linked',
+        'Customer call',
+        '2026-09-24T17:00:00Z',
+        '2026-09-24T17:30:00Z',
+        'customer-call@example.com'
+      ),
+      event: {
+        ...occurrence(
+          'conflict-linked',
+          'Customer call',
+          '2026-09-24T17:00:00Z',
+          '2026-09-24T17:30:00Z',
+          'customer-call@example.com'
+        ).event,
+        ownerId: 'linked-child',
+        attendees: [
+          {
+            email: 'linked@example.com',
+            isOptional: false,
+            isOrganizer: false,
+            isSelf: true,
+            responseStatus: 'declined',
+          },
+        ],
+      },
+    };
+    const acceptedOwnConflict = occurrence(
+      'conflict-own',
+      'Customer call',
+      '2026-09-24T17:00:00Z',
+      '2026-09-24T17:30:00Z',
+      'customer-call@example.com'
+    );
+
+    day.items = [ownCopy, declinedLinkedConflict, acceptedOwnConflict];
+    const agenda = renderDay();
+    const rows = within(agenda).getAllByRole('listitem');
+    expect(rows).toHaveLength(2);
+    expect(within(rows[0]).getByText('This invitation')).toBeTruthy();
+    expect(rows[1]?.textContent).toContain('Customer call');
+    expect(within(rows[1]).getByText('Overlaps this invitation')).toBeTruthy();
+    expect(
+      within(agenda).getAllByText('Overlaps this invitation')
+    ).toHaveLength(1);
   });
 
   it('keeps a newer email’s time above the day when the copy is still at its old time', () => {
@@ -176,7 +288,7 @@ describe('CalendarInvitationDay', () => {
     expect(line?.textContent).toContain(invitationTime(moved));
     const rows = within(agenda).getAllByRole('listitem');
     expect(rows[1]?.textContent).toContain('Product review');
-    expect(rows[1]?.classList.contains('bg-accent-bg')).toBe(true);
+    expect(rows[1]?.getAttribute('aria-current')).toBe('true');
     expect(within(agenda).getAllByText('This invitation')).toHaveLength(1);
   });
 
@@ -208,7 +320,7 @@ describe('CalendarInvitationDay', () => {
     const line = within(agenda).getByText('This invitation').closest('p');
     expect(line?.textContent).toContain(invitationTime(allDayInvitation));
     const [row] = within(agenda).getAllByRole('listitem');
-    expect(row?.classList.contains('bg-accent-bg')).toBe(true);
+    expect(row?.getAttribute('aria-current')).toBe('true');
     expect(within(agenda).getAllByText('This invitation')).toHaveLength(1);
   });
 

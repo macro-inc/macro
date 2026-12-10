@@ -293,3 +293,192 @@ async fn a_copy_is_private_only_when_every_calendar_holding_it_says_so(pool: PgP
         "a calendar whose source lacks the flag is no evidence"
     );
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn event_forward_sends_from_a_linked_inbox_copy_and_refuses_unlinked_viewers(pool: PgPool) {
+    use super::meeting_copies::link_email;
+    use calendar_events_core::{
+        ics::{CalendarEventForwardKind, IcsParticipant},
+        service::CalendarService,
+    };
+
+    let primary_id = "macro|forward-primary@example.com";
+    let child_id = "macro|forward-child@example.com";
+    let stranger_id = "macro|forward-stranger@example.com";
+    insert_user(&pool, primary_id).await;
+    insert_user(&pool, child_id).await;
+    insert_user(&pool, stranger_id).await;
+
+    let primary_link = insert_link(&pool, primary_id).await;
+    let linked_link = insert_link(&pool, child_id).await;
+    let sibling_link = insert_link(&pool, child_id).await;
+    let linked_email = link_email(&pool, linked_link).await;
+    let sibling_email = link_email(&pool, sibling_link).await;
+
+    sqlx::query!(
+        "INSERT INTO macro_user_links (primary_macro_id, child_macro_id, link_id) VALUES ($1, $2, $3)",
+        primary_id,
+        child_id,
+        linked_link,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let repo = PgCalendarRepository::new(pool.clone());
+    let primary_provider = provider_ids(&repo, primary_link).await;
+    let linked_provider = provider_ids(&repo, linked_link).await;
+    let sibling_provider = provider_ids(&repo, sibling_link).await;
+
+    // 1. Google-organized invite sent only to the linked inbox (primary is not a guest).
+    let mut linked_only = with_raw_payload(
+        timed_upsert(
+            child_id,
+            linked_link,
+            linked_provider,
+            "linked-google-invite@example.com",
+            "Design critique",
+            1,
+        ),
+        serde_json::json!({ "guestsCanInviteOthers": false }),
+    );
+    linked_only.event.attendees[0].email = linked_email.clone();
+    let linked_only_id = linked_only.event.id;
+    repo.upsert_event_fixture(linked_only).await.unwrap();
+
+    // 2. Outside-organized private copy sent only to the linked inbox.
+    let mut linked_outside = with_raw_payload(
+        timed_upsert(
+            child_id,
+            linked_link,
+            linked_provider,
+            "040000008200E000-linked-outside",
+            "Partner sync",
+            1,
+        ),
+        serde_json::json!({ "privateCopy": true, "guestsCanInviteOthers": false }),
+    );
+    linked_outside.event.organizer_email = Some("host@external.example".to_string());
+    linked_outside.event.attendees[0].email = linked_email.clone();
+    let linked_outside_id = linked_outside.event.id;
+    repo.upsert_event_fixture(linked_outside).await.unwrap();
+
+    // 3. Unlinked sibling inbox of the child account, and primary's own-only event.
+    let mut sibling_copy = timed_upsert(
+        child_id,
+        sibling_link,
+        sibling_provider,
+        "sibling-only@example.com",
+        "Private child invite",
+        1,
+    );
+    sibling_copy.event.attendees[0].email = sibling_email;
+    let sibling_id = sibling_copy.event.id;
+    repo.upsert_event_fixture(sibling_copy).await.unwrap();
+
+    let primary_only = timed_upsert(
+        primary_id,
+        primary_link,
+        primary_provider,
+        "primary-only@example.com",
+        "Primary only",
+        1,
+    );
+    let primary_only_id = primary_only.event.id;
+    repo.upsert_event_fixture(primary_only).await.unwrap();
+
+    // 4. Shared meeting present in both primary and linked inboxes with distinct titles.
+    let primary_both = timed_upsert(
+        primary_id,
+        primary_link,
+        primary_provider,
+        "shared-both@example.com",
+        "Primary copy title",
+        1,
+    );
+    repo.upsert_event_fixture(primary_both).await.unwrap();
+
+    let mut linked_both = timed_upsert(
+        child_id,
+        linked_link,
+        linked_provider,
+        "shared-both@example.com",
+        "Linked copy title",
+        1,
+    );
+    linked_both.event.attendees[0].email = linked_email.clone();
+    let linked_both_id = linked_both.event.id;
+    repo.upsert_event_fixture(linked_both).await.unwrap();
+
+    let invitees = vec![IcsParticipant {
+        email: "colleague@example.net".to_string(),
+        name: Some("Colleague".to_string()),
+    }];
+    let service = CalendarService::new(repo);
+
+    let forwarded_google = service
+        .event_forward(primary_id, linked_only_id, &invitees)
+        .await
+        .unwrap()
+        .expect("primary account forwards an invite held by its linked inbox");
+    assert_eq!(forwarded_google.inbox, linked_email);
+    assert_eq!(forwarded_google.kind, CalendarEventForwardKind::EventFile);
+    assert!(forwarded_google.ics.document.contains("METHOD:PUBLISH"));
+
+    let forwarded_outside = service
+        .event_forward(primary_id, linked_outside_id, &invitees)
+        .await
+        .unwrap()
+        .expect("primary account forwards an outside invite from its linked inbox");
+    assert_eq!(forwarded_outside.inbox, linked_email);
+    assert_eq!(
+        forwarded_outside.kind,
+        CalendarEventForwardKind::Invitation {
+            organizer: IcsParticipant {
+                email: "host@external.example".to_string(),
+                name: Some("Organizer".to_string()),
+            },
+        }
+    );
+    assert!(forwarded_outside.ics.document.contains("METHOD:REQUEST"));
+    assert!(
+        forwarded_outside
+            .ics
+            .document
+            .replace("\r\n ", "")
+            .contains("mailto:colleague@example.net")
+    );
+
+    let forwarded_both = service
+        .event_forward(primary_id, linked_both_id, &invitees)
+        .await
+        .unwrap()
+        .expect("forwarding the linked copy exports that copy");
+    assert_eq!(forwarded_both.inbox, linked_email);
+    assert_eq!(forwarded_both.ics.title, "Linked copy title");
+
+    assert_eq!(
+        service
+            .event_forward(stranger_id, linked_only_id, &invitees)
+            .await
+            .unwrap(),
+        None,
+        "a viewer without the link is refused"
+    );
+    assert_eq!(
+        service
+            .event_forward(primary_id, sibling_id, &invitees)
+            .await
+            .unwrap(),
+        None,
+        "an unlinked sibling inbox of the child account is refused"
+    );
+    assert_eq!(
+        service
+            .event_forward(child_id, primary_only_id, &invitees)
+            .await
+            .unwrap(),
+        None,
+        "reverse child -> primary forwarding is refused"
+    );
+}

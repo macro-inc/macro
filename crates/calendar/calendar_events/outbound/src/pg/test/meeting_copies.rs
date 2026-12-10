@@ -131,3 +131,143 @@ async fn meeting_copies_list_each_of_the_requesters_inboxes(pool: PgPool) {
             .is_empty()
     );
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn meeting_copies_include_linked_inboxes_in_one_direction(pool: PgPool) {
+    let primary_id = "macro|copies-primary@example.com";
+    let child_id = "macro|copies-child@example.com";
+    let stranger_id = "macro|copies-stranger@example.com";
+    insert_user(&pool, primary_id).await;
+    insert_user(&pool, child_id).await;
+    insert_user(&pool, stranger_id).await;
+
+    let primary_link = insert_link(&pool, primary_id).await;
+    let linked_link = insert_link(&pool, child_id).await;
+    let sibling_link = insert_link(&pool, child_id).await;
+    let primary_inbox = link_email(&pool, primary_link).await;
+    let linked_inbox = link_email(&pool, linked_link).await;
+    let sibling_inbox = link_email(&pool, sibling_link).await;
+
+    sqlx::query!(
+        "INSERT INTO macro_user_links (primary_macro_id, child_macro_id, link_id) VALUES ($1, $2, $3)",
+        primary_id,
+        child_id,
+        linked_link,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let repo = PgCalendarRepository::new(pool.clone());
+
+    // Invitation sent only to the linked and unlinked-sibling addresses
+    // (primary is not a guest).
+    let mut linked_invite = timed_upsert(
+        child_id,
+        linked_link,
+        provider_ids(&repo, linked_link).await,
+        "linked-only@example.com",
+        "Customer intro",
+        1,
+    );
+    linked_invite.event.organizer_email = Some("organizer@example.com".to_string());
+    linked_invite.event.attendees[0].email = linked_inbox.clone();
+    let linked_invite_id = linked_invite.event.id;
+    repo.upsert_event_fixture(linked_invite).await.unwrap();
+
+    let mut sibling_invite = timed_upsert(
+        child_id,
+        sibling_link,
+        provider_ids(&repo, sibling_link).await,
+        "linked-only@example.com",
+        "Customer intro",
+        1,
+    );
+    sibling_invite.event.organizer_email = Some("organizer@example.com".to_string());
+    sibling_invite.event.attendees[0].email = sibling_inbox;
+    let sibling_invite_id = sibling_invite.event.id;
+    repo.upsert_event_fixture(sibling_invite).await.unwrap();
+
+    let expected_linked_only = vec![MeetingCopy {
+        event_id: linked_invite_id,
+        inbox: linked_inbox.clone(),
+        organizes: false,
+        attends: true,
+    }];
+    assert_eq!(
+        repo.meeting_copies(primary_id, linked_invite_id)
+            .await
+            .unwrap(),
+        expected_linked_only
+    );
+    assert_eq!(
+        repo.meeting_copies(primary_id, sibling_invite_id)
+            .await
+            .unwrap(),
+        expected_linked_only,
+        "an unlinked sibling inbox of the child account stays hidden"
+    );
+    assert!(
+        repo.meeting_copies(stranger_id, linked_invite_id)
+            .await
+            .unwrap()
+            .is_empty(),
+        "a viewer without the macro_user_links grant sees no copies"
+    );
+
+    // Meeting held in both primary (guest) and linked (organizer): linked
+    // never advertises `organizes = true`, and child cannot see primary's copy.
+    let primary_copy = meeting_copy(
+        primary_id,
+        primary_link,
+        provider_ids(&repo, primary_link).await,
+        &linked_inbox,
+        &primary_inbox,
+    );
+    let primary_copy_id = primary_copy.event.id;
+    repo.upsert_event_fixture(primary_copy).await.unwrap();
+
+    let linked_organizer_copy = meeting_copy(
+        child_id,
+        linked_link,
+        provider_ids(&repo, linked_link).await,
+        &linked_inbox,
+        &primary_inbox,
+    );
+    let linked_organizer_id = linked_organizer_copy.event.id;
+    repo.upsert_event_fixture(linked_organizer_copy)
+        .await
+        .unwrap();
+
+    let mut expected_both = vec![
+        MeetingCopy {
+            event_id: primary_copy_id,
+            inbox: primary_inbox,
+            organizes: false,
+            attends: true,
+        },
+        MeetingCopy {
+            event_id: linked_organizer_id,
+            inbox: linked_inbox,
+            organizes: false,
+            attends: false,
+        },
+    ];
+    expected_both.sort_by_key(|copy| copy.inbox.to_lowercase());
+    assert_eq!(
+        repo.meeting_copies(primary_id, linked_organizer_id)
+            .await
+            .unwrap(),
+        expected_both
+    );
+    assert_eq!(
+        repo.meeting_copies(child_id, primary_copy_id)
+            .await
+            .unwrap()
+            .into_iter()
+            .map(|copy| copy.event_id)
+            .collect::<Vec<_>>(),
+        vec![linked_organizer_id],
+        "macro_user_links never grants reverse child -> primary access"
+    );
+}

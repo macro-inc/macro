@@ -12,9 +12,13 @@ fn actor() -> MacroUserIdStr<'static> {
 }
 
 fn link(address: &str) -> Link {
+    link_owned_by(Uuid::from_u128(0x11), actor(), address)
+}
+
+fn link_owned_by(id: Uuid, owner: MacroUserIdStr<'static>, address: &str) -> Link {
     Link {
-        id: Uuid::from_u128(0x11),
-        macro_id: actor(),
+        id,
+        macro_id: owner,
         fusionauth_user_id: String::new(),
         email_address: EmailStr::try_from(address.to_owned()).unwrap(),
         provider: UserProvider::Gmail,
@@ -433,4 +437,163 @@ async fn an_inbox_that_cannot_send_is_refused_rather_than_replaced() {
         "{error:?}"
     );
     assert!(fake.sent.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn forwards_from_a_linked_accounts_copy_when_primary_is_not_a_guest() {
+    struct LinkedFake {
+        primary_link: Link,
+        linked_link: Link,
+        allow_linked: bool,
+        sent: Mutex<Vec<(Uuid, CreateDraftInput)>>,
+    }
+
+    impl CalendarEventForwardSource for LinkedFake {
+        async fn event_forward(
+            &self,
+            requester_id: &str,
+            _event_id: Uuid,
+            _invitees: &[IcsParticipant],
+        ) -> Result<Option<CalendarEventForward>, Report> {
+            if !self.allow_linked || requester_id != "macro|primary@example.com" {
+                return Ok(None);
+            }
+            Ok(Some(CalendarEventForward {
+                ics: CalendarEventIcs {
+                    title: "Linked invite".to_owned(),
+                    document: EVENT_ICS.to_owned(),
+                },
+                inbox: "linked@example.com".to_owned(),
+                kind: CalendarEventForwardKind::EventFile,
+            }))
+        }
+    }
+
+    impl SendingInboxResolver for LinkedFake {
+        async fn resolve_sending_inbox(
+            &self,
+            macro_id: MacroUserIdStr<'_>,
+            request: SendingInboxRequest<'_>,
+        ) -> Result<ResolvedSendingInbox, EmailErr> {
+            assert_eq!(macro_id.as_ref(), "macro|primary@example.com");
+            let accessible = if self.allow_linked {
+                vec![self.primary_link.clone(), self.linked_link.clone()]
+            } else {
+                vec![self.primary_link.clone()]
+            };
+            let requested = request.requested_address.unwrap_or_default();
+            let chosen = accessible
+                .iter()
+                .find(|inbox| {
+                    inbox
+                        .email_address
+                        .0
+                        .as_ref()
+                        .eq_ignore_ascii_case(requested)
+                })
+                .cloned()
+                .ok_or_else(|| EmailErr::UnknownSendingInbox {
+                    requested: requested.to_owned(),
+                    available: accessible
+                        .iter()
+                        .map(|inbox| inbox.email_address.0.as_ref().to_owned())
+                        .collect(),
+                })?;
+            Ok(ResolvedSendingInbox {
+                link: chosen,
+                sender_address: None,
+                accessible_inboxes: accessible,
+            })
+        }
+    }
+
+    impl EmailFileSendService for LinkedFake {
+        async fn send_message_with_files(
+            &self,
+            link: &Link,
+            _accessible_inboxes: &[Link],
+            input: CreateDraftInput,
+            _files: Vec<SourcedAttachment>,
+        ) -> Result<CreatedDraft, EmailErr> {
+            let created = CreatedDraft {
+                draft_generation: 0,
+                db_id: Uuid::from_u128(0xd2),
+                provider_id: None,
+                replying_to_id: None,
+                provider_thread_id: None,
+                thread_db_id: Uuid::from_u128(0x7b),
+                link_id: link.id,
+                subject: input.subject.clone(),
+                to: input.to.clone(),
+                cc: Vec::new(),
+                bcc: Vec::new(),
+                body_text: input.body_text.clone(),
+                body_html: None,
+                body_macro: None,
+                headers_json: None,
+                send_time: None,
+            };
+            self.sent.lock().unwrap().push((link.id, input));
+            Ok(created)
+        }
+    }
+
+    let primary = MacroUserIdStr::parse_from_str("macro|primary@example.com").unwrap();
+    let child = MacroUserIdStr::parse_from_str("macro|linked-child@example.com").unwrap();
+    let linked_link_id = Uuid::from_u128(0x22);
+    let fake = LinkedFake {
+        primary_link: link_owned_by(
+            Uuid::from_u128(0x11),
+            primary.clone(),
+            "primary@example.com",
+        ),
+        linked_link: link_owned_by(linked_link_id, child, "linked@example.com"),
+        allow_linked: true,
+        sent: Mutex::new(Vec::new()),
+    };
+
+    let created = forward_event(
+        &fake,
+        &fake,
+        &fake,
+        primary.clone(),
+        Uuid::from_u128(0xe2),
+        EventForwardRequest {
+            to: vec![contact("friend@example.org")],
+            body_text: None,
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(created.link_id, linked_link_id);
+    {
+        let sent = fake.sent.lock().unwrap();
+        assert_eq!(sent[0].0, linked_link_id);
+        assert_eq!(
+            sent[0].1.actor.as_ref().map(ToString::to_string).as_deref(),
+            Some("macro|primary@example.com")
+        );
+    }
+
+    let unlinked = LinkedFake {
+        allow_linked: false,
+        ..fake
+    };
+    let refused = forward_event(
+        &unlinked,
+        &unlinked,
+        &unlinked,
+        primary,
+        Uuid::from_u128(0xe2),
+        EventForwardRequest {
+            to: vec![contact("friend@example.org")],
+            body_text: None,
+        },
+    )
+    .await
+    .unwrap_err();
+    assert!(
+        matches!(refused, EventForwardError::NotFound),
+        "{refused:?}"
+    );
 }

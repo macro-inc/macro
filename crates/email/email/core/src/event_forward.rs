@@ -76,7 +76,7 @@ pub struct EventForwardRequest {
 #[derive(Debug, thiserror::Error)]
 pub enum EventForwardError {
     /// The event is unknown, cancelled, or not held through one of the
-    /// requester's own inboxes.
+    /// requester's own or linked inboxes.
     #[error("event not found")]
     NotFound,
     /// The recipients are missing, too many, or not email addresses.

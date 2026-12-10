@@ -626,8 +626,8 @@ pub trait CalendarOccurrenceService: Send + Sync + 'static {
     ) -> impl Future<Output = Result<Option<ResolvedTimeZone>, Report>> + Send;
 
     /// Every copy of `event_id`'s meeting the requester holds through one of
-    /// their own inboxes, so a caller can tell when one meeting sits on
-    /// several of them.
+    /// their own or linked inboxes, so a caller can tell when one meeting sits
+    /// on several of them.
     fn meeting_copies(
         &self,
         requester_id: &str,
@@ -795,9 +795,9 @@ pub trait CalendarRepository: Send + Sync + 'static {
         event_id: Uuid,
     ) -> impl Future<Output = Result<Option<CalendarEventExport>, Report>> + Send;
 
-    /// What the requester's own `event_id` copy shows about where its
-    /// invitation came from, and its conference link, for forwarding it.
-    /// `None` when the requester owns no live copy by that id.
+    /// What the requester's own or linked `event_id` copy shows about where
+    /// its invitation came from, and its conference link, for forwarding it.
+    /// `None` when the requester holds no live copy by that id.
     fn forwarded_copy(
         &self,
         requester_id: &str,
@@ -1298,11 +1298,11 @@ pub trait CalendarSnapshotImporter: Send + Sync + 'static {
 /// Inbound service port reading what forwarding one of the requester's
 /// events by email sends, for the host that sends the email.
 pub trait CalendarEventForwardSource: Send + Sync + 'static {
-    /// The requester's own copy of `event_id` as an iCalendar document for
-    /// a forward to `invitees`, with the inbox holding that copy, which
-    /// sends it, and whether the document is an invitation naming them or
-    /// the shared-event file. `None` when the event is cancelled, unknown,
-    /// or not held through one of their own inboxes.
+    /// The requester's copy of `event_id` as an iCalendar document for a
+    /// forward to `invitees`, with the inbox holding that copy, which sends
+    /// it, and whether the document is an invitation naming them or the
+    /// shared-event file. `None` when the event is cancelled, unknown, or not
+    /// held through one of their own or linked inboxes.
     fn event_forward(
         &self,
         requester_id: &str,

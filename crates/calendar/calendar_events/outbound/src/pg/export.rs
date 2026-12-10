@@ -62,7 +62,7 @@ pub(super) async fn event_export(
         CROSS JOIN LATERAL (
             SELECT
                 false AS is_channel_shared,
-                (candidate.owner_id = $1) AS is_owned,
+                (candidate.owner_id = $1 AND copy_inbox.macro_id = $1) AS is_owned,
                 (candidate.id = requested.id) AS is_requested,
                 candidate.id,
                 candidate.owner_id,
@@ -82,11 +82,13 @@ pub(super) async fn event_export(
                 candidate.organizer_name,
                 candidate.updated_at
             FROM calendar_events candidate
+            JOIN email_links copy_inbox
+              ON copy_inbox.id = candidate.source_link_id
             WHERE calendar_meeting_uid(candidate.ical_uid)
                 = calendar_meeting_uid(requested.ical_uid)
               AND candidate.status <> 'cancelled'
               AND (
-                    candidate.owner_id = $1
+                    (candidate.owner_id = $1 AND copy_inbox.macro_id = $1)
                     OR EXISTS (
                         SELECT 1
                         FROM macro_user_links link
@@ -130,8 +132,8 @@ pub(super) async fn event_export(
               )
             ORDER BY
                 is_channel_shared,
-                is_owned DESC,
                 is_requested DESC,
+                is_owned DESC,
                 updated_at DESC,
                 id
             LIMIT 1
@@ -175,8 +177,9 @@ pub(super) async fn event_export(
     .transpose()
 }
 
-/// What the requester's own `event_id` copy shows about its invitation's
-/// origin, read from every calendar's source of it, and its conference link.
+/// What the requester's own or linked `event_id` copy shows about its
+/// invitation's origin, read from every calendar's source of it, and its
+/// conference link.
 pub(super) async fn forwarded_copy(
     pool: &PgPool,
     requester_id: &str,
@@ -208,10 +211,19 @@ pub(super) async fn forwarded_copy(
                     false
                 ) AS "is_snapshot!"
         FROM calendar_events event
+        JOIN email_links copy_inbox ON copy_inbox.id = event.source_link_id
         LEFT JOIN calendar_event_sources source ON source.event_id = event.id
         WHERE event.id = $1
-          AND event.owner_id = $2
           AND event.status <> 'cancelled'
+          AND (
+                (event.owner_id = $2 AND copy_inbox.macro_id = $2)
+                OR EXISTS (
+                    SELECT 1
+                    FROM macro_user_links delegation
+                    WHERE delegation.primary_macro_id = $2
+                      AND delegation.link_id = event.source_link_id
+                )
+          )
         GROUP BY event.id
         "#,
         event_id,

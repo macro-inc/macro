@@ -1615,8 +1615,8 @@ impl CalendarEventMutationTarget {
     }
 }
 
-/// One of the requester's own copies of a meeting: the event held through
-/// one of their inboxes under the meeting's iCalendar UID.
+/// One of the requester's copies of a meeting: the event held through one of
+/// their own or linked inboxes under the meeting's iCalendar UID.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct MeetingCopy {
     /// The copy's event id.

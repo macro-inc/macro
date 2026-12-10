@@ -301,7 +301,7 @@ where
     }
 
     /// Every copy of `event_id`'s meeting the requester holds through one of
-    /// their own inboxes.
+    /// their own or linked inboxes.
     #[tracing::instrument(skip(self, requester_id), fields(copies), err)]
     pub async fn meeting_copies(
         &self,
@@ -330,14 +330,14 @@ where
         }))
     }
 
-    /// What a forward of the requester's own copy of an event to `invitees`
-    /// sends, and that copy's inbox, which sends it. The copy decides the
-    /// kind ([`ForwardedCopy::outside_organizer`]): an invitation naming
-    /// `invitees` when its organizer is outside Google, else the
+    /// What a forward of the requester's own or linked copy of an event to
+    /// `invitees` sends, and that copy's inbox, which sends it. The copy
+    /// decides the kind ([`ForwardedCopy::outside_organizer`]): an invitation
+    /// naming `invitees` when its organizer is outside Google, else the
     /// shared-event file. Both carry the copy's join link. `None` unless
-    /// `event_id` is a live copy held through one of the requester's own
-    /// inboxes: a channel share or a delegated inbox's copy has no inbox of
-    /// theirs to send from.
+    /// `event_id` is a live copy held through an inbox the requester owns or
+    /// linked (`macro_user_links`): a channel share or an unlinked delegate's
+    /// copy has no inbox of theirs to send from.
     ///
     /// [`ForwardedCopy::outside_organizer`]: super::ics::ForwardedCopy::outside_organizer
     #[tracing::instrument(

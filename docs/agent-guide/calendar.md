@@ -1515,8 +1515,8 @@ As in Google Calendar, the guests row of the details popover (a bottom sheet on 
 carries `Copy guest emails` and `Email guests` icon buttons, both hidden when you are the
 only guest (always so on a snapshot). Copying puts every guest's address on the clipboard,
 comma-separated; it is hidden too while the organizer hides the guest list, which your copy
-does not hold. Emailing opens a new email addressed to every guest but you, with the event
-title as its subject (as `Forward by email` fills it in) — in a split
+does not hold. Emailing opens a new email from the open copy's inbox addressed to every
+guest but you, with the event title as its subject (as `Forward by email` fills it in) — in a split
 beside the calendar on desktop, as the full-screen composer on touch devices, in its own
 composer even when another one is open. Deleting an event asks first, and says guests will be
 notified only when someone besides you is on it.
@@ -1563,7 +1563,7 @@ the same add-only editor (current guests under `Invited`, the picker adds people
 and `Forward` (or Cmd/Ctrl+Enter) sends; there is no Optional box or occurrence
 choice, since the forward always carries the whole series. It posts
 `POST /email/calendar-events/{event_id}/forward` with the recipients and `Forward by
-email`'s summary as the body; email-service sends it from the inbox holding the copy, and
+email`'s summary as the body; email-service sends it from the own or linked inbox holding the copy, and
 the server decides what it is from the stored copy, ending the body with the matching note:
 - Google's private copy (`privateCopy` in the stored Google payload) of an invitation whose
   organizer is outside Google, such as Exchange (Google stores every such invitation that
@@ -1600,7 +1600,7 @@ the route with 202 `{messageId, threadId}`, or with 502 `send_failed` or 400
 An event that reached several connected inboxes shows one chip per inbox (overlapping;
 tell them apart by calendar color), and each copy answers only for its own inbox: a
 guest copy stays a guest copy, marked `(you)` on that inbox's row alone, even when
-another connected inbox organizes the event. An inbox linked under the main account (`macro_user_links`) follows the same per-copy rule for `(you)` and `Going?`, answering with the linked inbox's address (main to linked only). An Outlook guest copy never offers `Add
+another connected inbox organizes the event. An inbox linked under the main account (`macro_user_links`) follows the same per-copy rule for `(you)`, `Going?`, `Email guests`, `Forward by email` and `Forward invitation`, acting with the linked inbox's address (main to linked only; guest-list editing stays direct-owner/organizer-only). An Outlook guest copy never offers `Add
 guests` (Outlook lets only the organizer change a meeting) and shows the same
 explanation; an Outlook organizer adds guests like a Google one. The organizer's row on an
 Outlook event shows `Accepted`, as on Google, although Microsoft lists the organizer as not
@@ -1677,7 +1677,7 @@ is absent from teammates' out-of-office chips. Its endpoint, document storage's
 belongs to.
 Beside it, `Forward by email` (shown under the same rule) passes the event on the way Gmail
 forwards an invitation: it closes the details, fetches the same file, and opens a new email
-where `Email guests` does, with no recipients, the title as subject, a plain-text summary in
+from the open copy's inbox where `Email guests` does, with no recipients, the title as subject, a plain-text summary in
 the body (title, when in the viewer's zone, the repeat rule in words, location, organizer and
 description, never guests or a join link) and the `.ics` attached as a picked file would be.
 Nothing is saved as a draft until you edit something. The file is `METHOD:PUBLISH`, so
@@ -2455,8 +2455,9 @@ action is unavailable.
 Calendar split that is already open; otherwise a click replaces the email with Calendar and a
 shift-click opens Calendar in a new split beside it, from the inline card and the `.ics` dialog.
 `View your day` opens a compact agenda without changing the active split; Close returns
-focus to its trigger. The event appears once, as the viewer's own copy in its time slot,
-highlighted and marked `This invitation` (also on a shared event's card after `Add to
+focus to its trigger. Each meeting appears once across the viewer's own and linked inboxes
+(matched by canonical meeting UID, unwrapping Exchange's `vCal-Uid`), with the invitation's
+copy in its time slot highlighted and marked `This invitation` (also on a shared event's card after `Add to
 calendar`). A `This invitation` line with the email's own time stands above the list
 instead while no such row is there: an unreadable time, the calendar unavailable, offline or
 syncing, the copy past the first 20 events, or an email whose time differs from the copy

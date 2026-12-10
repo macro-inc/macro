@@ -1673,31 +1673,36 @@ impl CalendarRepository for PgCalendarRepository {
     ) -> Result<Vec<MeetingCopy>, Report> {
         // The copy's own inbox decides how the requester holds it, as it
         // decides their capabilities and the mention preview's `isOwned`.
+        // Guest-list editing stays direct-owner/organizer-only, so a linked
+        // inbox (`macro_user_links`) never advertises `organizes = true`.
         let rows = sqlx::query!(
             r#"
             SELECT
                 candidate.id AS "event_id!",
                 copy_inbox.email_address AS "inbox!",
                 COALESCE(
-                    lower(copy_inbox.email_address) = lower(candidate.organizer_email)
-                    OR EXISTS (
-                        SELECT 1
-                        FROM calendar_event_attendees organizer
-                        WHERE organizer.event_id = candidate.id
-                          AND organizer.is_organizer
-                          AND lower(organizer.email) = lower(copy_inbox.email_address)
-                    )
-                    OR EXISTS (
-                        SELECT 1
-                        FROM calendar_accounts organizer_account
-                        JOIN calendars organizer_calendar
-                            ON organizer_calendar.account_id = organizer_account.id
-                        WHERE organizer_account.email_link_id = copy_inbox.id
-                          AND organizer_account.sync_status <> 'disabled'
-                          AND NOT organizer_calendar.is_deleted
-                          AND organizer_calendar.access_role IN ('owner', 'writer')
-                          AND lower(organizer_calendar.provider_calendar_id)
-                            = lower(candidate.organizer_email)
+                    (candidate.owner_id = $1 AND copy_inbox.macro_id = $1)
+                    AND (
+                        lower(copy_inbox.email_address) = lower(candidate.organizer_email)
+                        OR EXISTS (
+                            SELECT 1
+                            FROM calendar_event_attendees organizer
+                            WHERE organizer.event_id = candidate.id
+                              AND organizer.is_organizer
+                              AND lower(organizer.email) = lower(copy_inbox.email_address)
+                        )
+                        OR EXISTS (
+                            SELECT 1
+                            FROM calendar_accounts organizer_account
+                            JOIN calendars organizer_calendar
+                                ON organizer_calendar.account_id = organizer_account.id
+                            WHERE organizer_account.email_link_id = copy_inbox.id
+                              AND organizer_account.sync_status <> 'disabled'
+                              AND NOT organizer_calendar.is_deleted
+                              AND organizer_calendar.access_role IN ('owner', 'writer')
+                              AND lower(organizer_calendar.provider_calendar_id)
+                                = lower(candidate.organizer_email)
+                        )
                     ),
                     false
                 ) AS "organizes!",
@@ -1713,10 +1718,17 @@ impl CalendarRepository for PgCalendarRepository {
                = calendar_meeting_uid(addressed.ical_uid)
             JOIN email_links copy_inbox
               ON copy_inbox.id = candidate.source_link_id
-             AND copy_inbox.macro_id = $1
             WHERE addressed.id = $2
-              AND candidate.owner_id = $1
               AND candidate.status <> 'cancelled'
+              AND (
+                    (candidate.owner_id = $1 AND copy_inbox.macro_id = $1)
+                    OR EXISTS (
+                        SELECT 1
+                        FROM macro_user_links delegation
+                        WHERE delegation.primary_macro_id = $1
+                          AND delegation.link_id = candidate.source_link_id
+                    )
+              )
             ORDER BY lower(copy_inbox.email_address), candidate.id
             "#,
             requester_id,
