@@ -339,7 +339,8 @@ only owners see **Trash pipeline**, which requires confirmation. Sharing opens t
 row navigates in place.
 
 Verify touch spacing with a nonzero top safe area (for example 47px): the CRM
-tab strip clears the status bar, while standalone company/contact Overview and
+tab strip and the Settings header clear the status bar, with and without the
+email opt-in banner above them, while standalone company/contact Overview and
 Team, Emails, Files, Tasks, Projects, and Calls clear both the status bar and floating
 record navigation. Switch tabs and check the first title/search control is
 visible and tappable. Scroll to the end to check content clears the dock. Repeat

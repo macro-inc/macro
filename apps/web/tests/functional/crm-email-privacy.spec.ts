@@ -537,6 +537,57 @@ test.describe('opt-in banner on a phone', () => {
   });
 });
 
+const settingsTitle = (page: Page) =>
+  page.getByText('Settings', { exact: true });
+const closeSettings = (page: Page) =>
+  page.getByRole('button', { name: 'Close settings', exact: true });
+
+test.describe('CRM settings header on a phone', () => {
+  test.use({
+    hasTouch: true,
+    isMobile: true,
+    viewport: { width: 390, height: 844 },
+  });
+
+  for (const [device, statusBar] of [
+    ['iPhone with Dynamic Island', 59],
+    ['iPhone with a notch', 47],
+    ['Android', 24],
+    ['mobile web', 0],
+  ] as const) {
+    test(`${device}: the header clears the status bar for someone already contributing`, async ({
+      page,
+    }) => {
+      await page.goto(
+        `${fixture}?view=settings&mode=all&touch=1&safeTop=${statusBar}`
+      );
+      await expect(closeSettings(page)).toBeVisible();
+      await expect(reviewButton(page)).toHaveCount(0);
+      expect((await box(settingsTitle(page))).y).toBeGreaterThanOrEqual(
+        statusBar
+      );
+      const close = await box(closeSettings(page));
+      expect(close.y).toBeGreaterThanOrEqual(statusBar);
+      expect(close.y - statusBar).toBeLessThanOrEqual(16);
+    });
+
+    test(`${device}: under the opt-in banner the header adds no second status-bar gap`, async ({
+      page,
+    }) => {
+      await page.goto(
+        `${fixture}?view=settings&mode=off&touch=1&safeTop=${statusBar}`
+      );
+      await expect(reviewButton(page)).toBeVisible();
+      expect((await box(bannerText(page))).y).toBeGreaterThanOrEqual(statusBar);
+      const banner = await box(bannerText(page).locator('..'));
+      const bannerBottom = banner.y + banner.height;
+      const close = await box(closeSettings(page));
+      expect(close.y).toBeGreaterThanOrEqual(bannerBottom);
+      expect(close.y - bannerBottom).toBeLessThanOrEqual(16);
+    });
+  }
+});
+
 test('desktop opt-in banner stays one compact row and opens the review from the keyboard', async ({
   page,
 }) => {

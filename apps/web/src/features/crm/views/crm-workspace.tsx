@@ -28,7 +28,6 @@ import { createLabelCollapse } from '@core/signal/create-label-collapse';
 import { debounce } from '@core/util/debounce';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { type EntityData, isCrmCompanyEntity } from '@entity';
-import ArrowLeftIcon from '@icon/system/regular/arrow-left.svg';
 import FileCsvIcon from '@icon/system/regular/file-csv.svg';
 import { Button, ButtonGroup, cn } from '@ui';
 import { Skeleton } from '@ui/components/Skeleton';
@@ -82,6 +81,7 @@ import { PipelineView } from './pipeline';
 import { CrmRecordAccessFallback } from './record-access-fallback';
 import { CrmRecordDetail } from './record-detail';
 import { CompanyViewsMenu } from './saved-views-menu';
+import { CrmSettingsHeader } from './settings-header';
 import {
   useCrmLists,
   useCurrentTeamQuery,
@@ -803,21 +803,10 @@ export function CrmWorkspaceView(props: {
             when={!settings.isOpen()}
             fallback={
               <>
-                <div class="flex h-12 min-w-0 shrink-0 items-center gap-3 px-4 touch:h-auto touch:min-h-12 touch:pt-[calc(var(--mobile-content-inset-top,var(--safe-top,0px))+0.5rem)] touch:pb-2">
-                  <CrmNavigationControls />
-                  <Button
-                    aria-label="Close settings"
-                    tooltip="Close settings"
-                    variant="ghost"
-                    size="icon-sm"
-                    onClick={settings.close}
-                  >
-                    <ArrowLeftIcon class="size-4" />
-                  </Button>
-                  <ViewSidebar.Title caret={false} class="h-7 flex-1">
-                    Settings
-                  </ViewSidebar.Title>
-                </div>
+                <CrmSettingsHeader
+                  navigation={<CrmNavigationControls />}
+                  onClose={settings.close}
+                />
                 {/* The header above already clears the status bar on touch. */}
                 <div class="min-h-0 min-w-0 flex-1 [--mobile-content-inset-top:0px]">
                   <CrmSettings />

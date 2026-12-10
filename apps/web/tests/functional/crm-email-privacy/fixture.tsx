@@ -1,4 +1,9 @@
 import '../../../src/index.css';
+import {
+  CollectionPanes,
+  ViewShell,
+  ViewSidebar,
+} from '@app/components/view-shell';
 import { MobileListLayout } from '@app/components/view-shell/MobileListLayout';
 import {
   type CrmContext,
@@ -15,6 +20,7 @@ import {
   CrmEmailOptInBanner,
   CrmEmailPrivacySettings,
 } from '@app/features/crm/views/email-privacy';
+import { CrmSettingsHeader } from '@app/features/crm/views/settings-header';
 import {
   SettingsPage,
   SettingsSheetContext,
@@ -37,6 +43,7 @@ const params = new URLSearchParams(window.location.search);
 const initialMode = (params.get('mode') as ModePreset | null) ?? 'all';
 const initialSheet = params.get('sheet') === '1';
 const initialBanner = params.get('view') === 'banner';
+const initialSettings = params.get('view') === 'settings';
 const initialTouch = params.get('touch') === '1';
 const statusBarHeight = Number(params.get('safeTop') ?? '0');
 const statusBannerShown = params.get('statusBanner') === '1';
@@ -517,12 +524,37 @@ function CrmEmailPrivacyFixture() {
     </div>
   );
 
+  // The CRM settings pane in the workspace's detail frame, which reserves no
+  // top inset while no top bar floats in it.
+  const renderSettingsView = () => (
+    <div
+      class="relative flex h-dvh w-dvw min-h-0 min-w-0 flex-col overflow-hidden bg-panel text-ink"
+      style={{ '--mobile-content-inset-top': 'var(--safe-top, 0px)' }}
+    >
+      <ViewShell.Root asidePreferenceKey="crm-email-privacy-fixture">
+        <CollectionPanes list={<div />} hasDetail returnToList={() => {}}>
+          <CrmEmailOptInBanner enabled>
+            <CrmSettingsHeader
+              navigation={
+                <ViewSidebar.Toggle action="expand" presentation="pill" />
+              }
+              onClose={() => {}}
+            />
+            <div class="min-h-0 min-w-0 flex-1 [--mobile-content-inset-top:0px]" />
+          </CrmEmailOptInBanner>
+        </CollectionPanes>
+      </ViewShell.Root>
+    </div>
+  );
+
   return (
     <AnalyticsContextProvider>
       <PosthogProvider>
         <CrmProvider value={crmContext}>
           {initialBanner ? (
             renderBannerView()
+          ) : initialSettings ? (
+            renderSettingsView()
           ) : initialDetails ? (
             renderDetails()
           ) : initialSection ? (
