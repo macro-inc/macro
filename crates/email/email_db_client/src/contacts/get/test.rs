@@ -1,5 +1,6 @@
 use crate::contacts::get::{
-    fetch_address_book_emails_by_link_id, fetch_contacts_by_link_id,
+    ContactDisplayNameRow, fetch_address_book_emails_by_link_id,
+    fetch_contact_names_by_link_ids_and_emails, fetch_contacts_by_link_id,
     fetch_contacts_emails_by_link_id, fetch_db_recipients_in_bulk, fetch_senders_by_message_ids,
     fetch_top_sent_contact_emails_by_link_id, link_has_any_message_with,
 };
@@ -400,7 +401,6 @@ async fn link_has_any_message_with_skips_mail_deleted_at_the_provider(
     }
     Ok(())
 }
-
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn fetch_contacts_emails_by_link_id_preserves_plus_subaddresses(
     pool: Pool<Postgres>,
@@ -457,5 +457,77 @@ async fn fetch_contacts_emails_by_link_id_preserves_plus_subaddresses(
     let mut emails = fetch_contacts_emails_by_link_id(&pool, link).await?;
     emails.sort();
     assert_eq!(emails, vec!["bob+ops@acme.example", "bob@acme.example"]);
+    Ok(())
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn fetch_contact_names_by_link_ids_and_emails_scopes_to_requested_links_case_insensitively(
+    pool: Pool<Postgres>,
+) -> Result<()> {
+    let own_link = Uuid::now_v7();
+    let other_link = Uuid::now_v7();
+    for (link_id, macro_id, fa_id, email) in [
+        (
+            own_link,
+            "macro|owner@example.com",
+            "fa-owner",
+            "owner@example.com",
+        ),
+        (
+            other_link,
+            "macro|stranger@example.com",
+            "fa-stranger",
+            "stranger@example.com",
+        ),
+    ] {
+        sqlx::query!(
+            r#"INSERT INTO email_links (id, macro_id, fusionauth_user_id, email_address, provider)
+               VALUES ($1, $2, $3, $4, 'GMAIL')"#,
+            link_id,
+            macro_id,
+            fa_id,
+            email,
+        )
+        .execute(&pool)
+        .await?;
+    }
+
+    for (link_id, email_address, name) in [
+        (own_link, "Receipts@Example.com", Some("Acme Billing")),
+        (own_link, "noreply@example.com", None),
+        (other_link, "receipts@example.com", Some("Other Inbox Name")),
+        (other_link, "secret@example.com", Some("Stranger Only")),
+    ] {
+        sqlx::query!(
+            r#"INSERT INTO email_contacts (id, link_id, email_address, name)
+               VALUES ($1, $2, $3, $4)"#,
+            Uuid::now_v7(),
+            link_id,
+            email_address,
+            name,
+        )
+        .execute(&pool)
+        .await?;
+    }
+
+    let rows = fetch_contact_names_by_link_ids_and_emails(
+        &pool,
+        &[own_link],
+        &[
+            "receipts@example.com".to_string(),
+            "noreply@example.com".to_string(),
+            "secret@example.com".to_string(),
+        ],
+    )
+    .await?;
+
+    assert_eq!(
+        rows,
+        vec![ContactDisplayNameRow {
+            link_id: own_link,
+            email: "receipts@example.com".to_string(),
+            name: "Acme Billing".to_string(),
+        }]
+    );
     Ok(())
 }

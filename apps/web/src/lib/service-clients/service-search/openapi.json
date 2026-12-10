@@ -100,6 +100,75 @@
         }
       }
     },
+    "/search/email/correspondents": {
+      "post": {
+        "tags": ["search::email_correspondents"],
+        "summary": "Suggest email correspondents matching a `from:` or `to:` operator value",
+        "operationId": "suggest_email_correspondents",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmailCorrespondentSuggestionsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmailCorrespondentSuggestionsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/search/simple": {
       "post": {
         "tags": ["search::simple::simple_unified"],
@@ -1847,6 +1916,60 @@
         "type": "string",
         "description": "The document sub type enum represents all values of document sub types.\nThese values should match the `document_sub_type_value` table in macrodb.\n\nWire, database, and `Display` spellings are all `snake_case` so a\nmulti-word variant serializes identically in every system.",
         "enum": ["task", "snippet", "skill", "initiative_description"]
+      },
+      "EmailCorrespondentOperator": {
+        "type": "string",
+        "description": "Which correspondent operator is being completed in Mail search.",
+        "enum": ["from", "to"]
+      },
+      "EmailCorrespondentSuggestion": {
+        "type": "object",
+        "description": "One correspondent matched in the caller's mail.",
+        "required": ["email"],
+        "properties": {
+          "email": {
+            "type": "string",
+            "description": "Lowercased email address."
+          },
+          "name": {
+            "type": ["string", "null"],
+            "description": "Display name when known and distinct from the address."
+          }
+        }
+      },
+      "EmailCorrespondentSuggestionsRequest": {
+        "type": "object",
+        "description": "Autocomplete request for correspondents in the caller's indexed mail.",
+        "required": ["operator", "query"],
+        "properties": {
+          "limit": {
+            "type": ["integer", "null"],
+            "format": "int32",
+            "description": "Maximum correspondents to return (clamped to `1..=20`, defaults to `10`).",
+            "minimum": 0
+          },
+          "operator": {
+            "$ref": "#/components/schemas/EmailCorrespondentOperator",
+            "description": "Which operator is being completed (`from` or `to`)."
+          },
+          "query": {
+            "type": "string",
+            "description": "The partial address or display name typed after the operator."
+          }
+        }
+      },
+      "EmailCorrespondentSuggestionsResponse": {
+        "type": "object",
+        "description": "Ranked correspondents matching a `from:` or `to:` prefix in Mail search.",
+        "required": ["results"],
+        "properties": {
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EmailCorrespondentSuggestion"
+            }
+          }
+        }
       },
       "EmailFilters": {
         "type": "object",

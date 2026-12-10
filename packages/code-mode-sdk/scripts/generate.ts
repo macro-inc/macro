@@ -109,6 +109,7 @@ const postReads = new Set([
   'scheduled-action.getScheduledActionRunUsage',
   'scheduled-action.listScheduledActionsUsage',
   'search.simpleUnifiedSearch',
+  'search.suggestEmailCorrespondents',
   'search.unifiedSearch',
   'storage.getBatchCallRecordPreview',
   'storage.getBatchChannelPreview',

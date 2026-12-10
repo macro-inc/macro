@@ -24,6 +24,7 @@ const ACCOUNT_SOURCE_PREFIXES = [
   authKeys.emailConnectionProviders._def,
   emailKeys.linksHealthProbe._def,
   emailKeys.userLabels._def,
+  emailKeys.correspondents._def,
   authKeys.userNameSelf._def,
   scheduledActionKeys.draftJobs.queryKey,
   storageKeys.deleted.list.queryKey,

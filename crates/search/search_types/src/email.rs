@@ -182,5 +182,43 @@ pub struct SimpleEmailSearchResponse {
     pub results: Vec<SimpleEmailSearchResponseItem>,
 }
 
+/// Which correspondent operator is being completed in Mail search.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum EmailCorrespondentOperator {
+    /// Senders (`from:` / `-from:`).
+    From,
+    /// Recipients across To, Cc, and Bcc (`to:` / `-to:`).
+    To,
+}
+
+/// Autocomplete request for correspondents in the caller's indexed mail.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema, JsonSchema)]
+pub struct EmailCorrespondentSuggestionsRequest {
+    /// Which operator is being completed (`from` or `to`).
+    pub operator: EmailCorrespondentOperator,
+    /// The partial address or display name typed after the operator.
+    pub query: String,
+    /// Maximum correspondents to return (clamped to `1..=20`, defaults to `10`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit: Option<u32>,
+}
+
+/// One correspondent matched in the caller's mail.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema, JsonSchema)]
+pub struct EmailCorrespondentSuggestion {
+    /// Lowercased email address.
+    pub email: String,
+    /// Display name when known and distinct from the address.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+}
+
+/// Ranked correspondents matching a `from:` or `to:` prefix in Mail search.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema, JsonSchema)]
+pub struct EmailCorrespondentSuggestionsResponse {
+    pub results: Vec<EmailCorrespondentSuggestion>,
+}
+
 #[cfg(test)]
 mod test;

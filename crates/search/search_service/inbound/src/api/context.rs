@@ -57,6 +57,17 @@ impl<Adapters: SearchAdapters> SearchHandlerState<Adapters> {
         search_service_core::email_search::EmailSearchService(self.adapters.emails())
     }
 
+    /// Assemble the email correspondent suggestion use case from the adapters.
+    pub(crate) fn email_correspondents(
+        &self,
+    ) -> search_service_core::email_correspondents::EmailCorrespondentsService<
+        Adapters::Correspondents,
+    > {
+        search_service_core::email_correspondents::EmailCorrespondentsService(
+            self.adapters.correspondents(),
+        )
+    }
+
     /// Assemble the lookup of the names typed into search operators.
     pub(crate) fn operator_names(
         &self,

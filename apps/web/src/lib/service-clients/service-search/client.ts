@@ -12,10 +12,20 @@ const searchServiceHost = `${SERVER_HOSTS['document-storage-service']}`;
 
 import type { ChannelSearchRequest } from './generated/models/channelSearchRequest';
 import type { ChannelSearchResponse } from './generated/models/channelSearchResponse';
+import type { EmailCorrespondentOperator } from './generated/models/emailCorrespondentOperator';
+import type { EmailCorrespondentSuggestion } from './generated/models/emailCorrespondentSuggestion';
+import type { EmailCorrespondentSuggestionsRequest } from './generated/models/emailCorrespondentSuggestionsRequest';
+import type { EmailCorrespondentSuggestionsResponse } from './generated/models/emailCorrespondentSuggestionsResponse';
 import type { UnifiedSearchRequest } from './generated/models/unifiedSearchRequest';
 import type { UnifiedSearchResponse } from './generated/models/unifiedSearchResponse';
 
-export type { ChannelSearchRequest };
+export type {
+  ChannelSearchRequest,
+  EmailCorrespondentOperator,
+  EmailCorrespondentSuggestion,
+  EmailCorrespondentSuggestionsRequest,
+  EmailCorrespondentSuggestionsResponse,
+};
 
 /**
  * Why a search was refused: `OPERATORS_NEED_A_WORD` is a search of operators
@@ -131,5 +141,19 @@ export const searchClient = {
         ...init,
       })
     ).map((result) => result);
+  },
+
+  async suggestEmailCorrespondents(
+    request: EmailCorrespondentSuggestionsRequest,
+    init?: SafeFetchInit
+  ) {
+    return await searchServiceFetch<EmailCorrespondentSuggestionsResponse>(
+      '/search/email/correspondents',
+      {
+        method: 'POST',
+        body: JSON.stringify(request),
+        ...init,
+      }
+    );
   },
 };

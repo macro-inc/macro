@@ -21,6 +21,7 @@ use uuid::Uuid;
 
 use crate::agent_session::AgentSessionSearchMetadataSource;
 use crate::content_index::OpensearchContentIndex;
+use crate::email_correspondents::EmailCorrespondentsPgSource;
 use crate::email_search::EmailSearchPgSource;
 use crate::operator_names::OperatorNamesPgSource;
 
@@ -54,6 +55,7 @@ where
     type Crm = Crm;
     type TeamAccess = EntityAccessServiceImpl<PgAccessRepository>;
     type Emails = EmailSearchPgSource;
+    type Correspondents = EmailCorrespondentsPgSource;
     type OperatorNames = OperatorNamesPgSource;
     type AgentSessions = AgentSessionSearchMetadataSource;
     type IndexError = opensearch_client::error::OpensearchClientError;
@@ -82,6 +84,13 @@ where
         EmailSearchPgSource {
             db: self.db.clone(),
             favorites: PgFavoritesRepo::new((*self.db).clone()),
+        }
+    }
+
+    fn correspondents(&self) -> EmailCorrespondentsPgSource {
+        EmailCorrespondentsPgSource {
+            db: self.db.clone(),
+            opensearch_client: self.opensearch_client.clone(),
         }
     }
 

@@ -58,7 +58,9 @@ fn map_search_error(error: SearchError) -> ErrorResponse {
         | SearchError::NameSearch(NameSearchError::IncompatibleCursor) => {
             ErrorResponse::owned(ErrorCode::InvalidRequest, error.to_string())
         }
-        SearchError::Busy | SearchError::RateLimited { .. } => {
+        SearchError::Busy
+        | SearchError::RateLimited { .. }
+        | SearchError::CorrespondentLookupTimedOut => {
             ErrorResponse::owned(ErrorCode::SearchBusy, error.to_string())
         }
         SearchError::InternalAccessRequired

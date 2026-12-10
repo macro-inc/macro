@@ -1098,6 +1098,50 @@ export type DocumentSearchResult = {
 export type DocumentSubType = 'task' | 'snippet' | 'skill' | 'initiative_description';
 
 /**
+ * Which correspondent operator is being completed in Mail search.
+ */
+export type EmailCorrespondentOperator = 'from' | 'to';
+
+/**
+ * One correspondent matched in the caller's mail.
+ */
+export type EmailCorrespondentSuggestion = {
+    /**
+     * Lowercased email address.
+     */
+    email: string;
+    /**
+     * Display name when known and distinct from the address.
+     */
+    name?: string | null;
+};
+
+/**
+ * Autocomplete request for correspondents in the caller's indexed mail.
+ */
+export type EmailCorrespondentSuggestionsRequest = {
+    /**
+     * Maximum correspondents to return (clamped to `1..=20`, defaults to `10`).
+     */
+    limit?: number | null;
+    /**
+     * Which operator is being completed (`from` or `to`).
+     */
+    operator: EmailCorrespondentOperator;
+    /**
+     * The partial address or display name typed after the operator.
+     */
+    query: string;
+};
+
+/**
+ * Ranked correspondents matching a `from:` or `to:` prefix in Mail search.
+ */
+export type EmailCorrespondentSuggestionsResponse = {
+    results: Array<EmailCorrespondentSuggestion>;
+};
+
+/**
  * The email filters used to filter down what emails you search over.
  */
 export type EmailFilters = {
@@ -2802,6 +2846,28 @@ export type UnifiedSearchResponses = {
 };
 
 export type UnifiedSearchResponse2 = UnifiedSearchResponses[keyof UnifiedSearchResponses];
+
+export type SuggestEmailCorrespondentsData = {
+    body: EmailCorrespondentSuggestionsRequest;
+    path?: never;
+    query?: never;
+    url: '/search/email/correspondents';
+};
+
+export type SuggestEmailCorrespondentsErrors = {
+    401: ErrorResponse;
+    429: ErrorResponse;
+    500: ErrorResponse;
+    504: ErrorResponse;
+};
+
+export type SuggestEmailCorrespondentsError = SuggestEmailCorrespondentsErrors[keyof SuggestEmailCorrespondentsErrors];
+
+export type SuggestEmailCorrespondentsResponses = {
+    200: EmailCorrespondentSuggestionsResponse;
+};
+
+export type SuggestEmailCorrespondentsResponse = SuggestEmailCorrespondentsResponses[keyof SuggestEmailCorrespondentsResponses];
 
 export type SimpleUnifiedSearchData = {
     body: UnifiedSearchRequest;

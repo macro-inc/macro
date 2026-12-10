@@ -51,3 +51,100 @@ pub struct EmailLabelCondition {
     /// Whether a hit's thread must not carry one.
     pub exclude: bool,
 }
+
+/// Which correspondent headers an autocomplete aggregation reads in `emails`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EmailCorrespondentRole {
+    /// Message `sender` (`from:` / `-from:`).
+    From,
+    /// Message `recipients`, `cc`, and `bcc` (`to:` / `-to:`).
+    To,
+}
+
+/// Bounded OpenSearch aggregation arguments for `from:` and `to:` suggestions.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EmailCorrespondentAggregationArgs {
+    /// Readable non-deleting inbox links (`link_id`).
+    pub link_ids: Vec<String>,
+    /// Which correspondent fields to match and aggregate.
+    pub role: EmailCorrespondentRole,
+    /// Trimmed non-empty search text typed after the operator.
+    pub query: String,
+    /// Maximum buckets requested per aggregated field.
+    pub bucket_size: usize,
+}
+
+/// One aggregated correspondent address from the `emails` index.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EmailCorrespondentBucket {
+    /// Lowercased email address from `doc_values`.
+    pub email: String,
+    /// Number of matching message documents carrying this address.
+    pub doc_count: u64,
+    /// Most recent `sent_at_millis` among matching messages, when present.
+    pub latest_sent_at_millis: Option<i64>,
+}
+
+/// Aggregated correspondent buckets together with whether OpenSearch hit its
+/// collector timeout or task cancellation interval.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EmailCorrespondentAggregationResult {
+    /// Merged buckets ordered by most recent sent timestamp, then count.
+    pub buckets: Vec<EmailCorrespondentBucket>,
+    /// True when OpenSearch returned `timed_out: true` or cancelled the task.
+    pub timed_out: bool,
+}
+
+/// Bridges `noreply` and `no-reply` local-part prefixes once typing passes the
+/// hyphen boundary (`nor`..`noreply` <-> `no-r`..`no-reply`).
+pub fn noreply_spelling_variant(lower_query: &str) -> Option<String> {
+    if lower_query.len() >= 3 && "noreply".starts_with(lower_query) {
+        Some(format!("no-{}", &lower_query[2..]))
+    } else if lower_query.len() >= 4 && "no-reply".starts_with(lower_query) {
+        Some(format!("no{}", &lower_query[3..]))
+    } else {
+        None
+    }
+}
+
+/// Minimum query gate before hitting OpenSearch for `from:` and `to:`
+/// correspondent suggestions; shorter inputs rely on the in-memory local
+/// people directory.
+///
+/// - `@domain`: no whitespace, and at least one `>= 3`-character alphanumeric
+///   segment after `@` (skips `@a` and `@co`).
+/// - `local@...`: no whitespace, and either `>= 2` alphanumeric characters
+///   before `@` (`hr@`) or `>= 1` before `@` with `>= 3` total (`a@bc`).
+/// - Non-`@`: `>= 3` alphanumeric characters and at least one `>= 3`-character
+///   alphanumeric word (or `no-r`..`no-reply`, whose variant is `>= 3` chars).
+pub fn has_min_correspondent_query_length(raw_query: &str) -> bool {
+    let lower = raw_query.trim().to_lowercase();
+    if lower.is_empty() {
+        return false;
+    }
+
+    if lower.starts_with('@') {
+        let domain = lower.trim_start_matches('@').trim();
+        return !domain.is_empty()
+            && !domain.chars().any(char::is_whitespace)
+            && domain
+                .split(|c: char| !c.is_alphanumeric())
+                .any(|word| word.chars().count() >= 3);
+    }
+
+    if let Some((local, _)) = lower.split_once('@') {
+        if lower.chars().any(char::is_whitespace) {
+            return false;
+        }
+        let local_alnum = local.chars().filter(|c| c.is_alphanumeric()).count();
+        let total_alnum = lower.chars().filter(|c| c.is_alphanumeric()).count();
+        return local_alnum >= 2 || (local_alnum >= 1 && total_alnum >= 3);
+    }
+
+    let total_alnum = lower.chars().filter(|c| c.is_alphanumeric()).count();
+    total_alnum >= 3
+        && (lower
+            .split(|c: char| !c.is_alphanumeric())
+            .any(|word| word.chars().count() >= 3)
+            || noreply_spelling_variant(&lower).is_some())
+}

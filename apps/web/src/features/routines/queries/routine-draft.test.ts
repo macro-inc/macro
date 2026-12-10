@@ -1114,15 +1114,21 @@ describe('routines opened from a template', () => {
   });
 
   it('can be created once every missing value is filled in', () => {
-    const filled = Object.values(FILLS).reduce(
-      (draft, fill) => fill(draft),
-      opened()
-    );
-    expect(templateReview(filled, NOW)?.missing).toEqual([]);
-    expect(validateRoutineDraft(filled, true)).toBeNull();
-    const body = JSON.stringify(draftToCreateBody(filled));
-    expect(body).toContain('channel-mine');
-    expect(body).not.toContain('"blockName":"missing"');
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(NOW);
+      const filled = Object.values(FILLS).reduce(
+        (draft, fill) => fill(draft),
+        opened()
+      );
+      expect(templateReview(filled, NOW)?.missing).toEqual([]);
+      expect(validateRoutineDraft(filled, true)).toBeNull();
+      const body = JSON.stringify(draftToCreateBody(filled));
+      expect(body).toContain('channel-mine');
+      expect(body).not.toContain('"blockName":"missing"');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('never posts a placeholder for an item to pick', () => {

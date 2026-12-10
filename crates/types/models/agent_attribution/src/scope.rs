@@ -370,6 +370,7 @@ pub const POST_READS: &[(&str, &str)] = &[
     ("POST", "/v1/user_notifications/item/bulk"),
     ("POST", "/properties/entities/bulk"),
     ("POST", "/search"),
+    ("POST", "/search/email/correspondents"),
     ("POST", "/search/simple"),
     ("POST", "/scheduled-actions/check"),
     ("POST", "/scheduled-actions/{id}/runs/usage"),

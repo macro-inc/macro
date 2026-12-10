@@ -20,8 +20,10 @@ use search_types::document::{
     DocumentSearchResult, SimpleDocumentSearchResponse, SimpleDocumentSearchResponseItem,
 };
 use search_types::email::{
-    EmailSearchRequest, EmailSearchResponse, EmailSearchResponseItem, EmailSearchResult,
-    SimpleEmailSearchResponse, SimpleEmailSearchResponseItem,
+    EmailCorrespondentOperator, EmailCorrespondentSuggestion, EmailCorrespondentSuggestionsRequest,
+    EmailCorrespondentSuggestionsResponse, EmailSearchRequest, EmailSearchResponse,
+    EmailSearchResponseItem, EmailSearchResult, SimpleEmailSearchResponse,
+    SimpleEmailSearchResponseItem,
 };
 use search_types::unified::{
     SimpleUnifiedSearchResponse, SimpleUnifiedSearchResponseItem, UnifiedSearchRequest,
@@ -47,6 +49,9 @@ use search_types::{MatchType, SearchHighlight, TermMatching};
                 /// /search
                 search::unified::handler,
 
+                /// /search/email/correspondents
+                search::email_correspondents::handler,
+
                 /// /search/simple
                 search::simple::simple_unified::handler,
         ),
@@ -66,6 +71,8 @@ use search_types::{MatchType, SearchHighlight, TermMatching};
 
                         // Email
                         EmailSearchRequest, EmailSearchResult, EmailSearchResponseItem, EmailSearchResponse,
+                        EmailCorrespondentOperator, EmailCorrespondentSuggestionsRequest,
+                        EmailCorrespondentSuggestion, EmailCorrespondentSuggestionsResponse,
 
                         // Channel
                         ChannelSearchRequest, ChannelSearchResponse, ChannelSearchResponseItem, ChannelSearchResult,

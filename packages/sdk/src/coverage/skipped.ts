@@ -373,6 +373,8 @@ export const scheduledActionBacklog = [
 
 export const searchExcluded = [
   'simpleUnifiedSearch',
+  // Autocomplete suggestions for Mail search's from: and to: operators.
+  'suggestEmailCorrespondents',
 ] as const satisfies readonly (keyof SearchSdk)[];
 
 export const searchBacklog = [] as const satisfies readonly (keyof SearchSdk)[];

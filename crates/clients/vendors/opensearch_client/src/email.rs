@@ -2,10 +2,14 @@ use crate::{
     OpensearchClient, Result, delete,
     error::OpensearchClientError,
     retry::resend_on_lost_connection,
+    search,
     upsert::{
         self,
         email::{EmailDocumentKey, EmailWrites, UpsertEmailArgs},
     },
+};
+use opensearch_types::search::emails::{
+    EmailCorrespondentAggregationArgs, EmailCorrespondentAggregationResult,
 };
 
 impl OpensearchClient {
@@ -156,5 +160,36 @@ impl OpensearchClient {
     pub async fn delete_email_messages_by_user_id(&self, user_id: &str) -> Result<()> {
         resend_on_lost_connection(|| delete::email::delete_email_by_user_id(&self.inner, user_id))
             .await
+    }
+
+    /// Aggregates correspondent addresses matching a `from:` or `to:` query in
+    /// the caller's `emails` documents without retrying an interrupted keystroke.
+    #[tracing::instrument(
+        skip_all,
+        fields(
+            links = args.link_ids.len(),
+            buckets = tracing::field::Empty,
+            opensearch_took_ms = tracing::field::Empty,
+            timed_out = tracing::field::Empty,
+        ),
+        err
+    )]
+    pub async fn suggest_email_correspondents(
+        &self,
+        args: &EmailCorrespondentAggregationArgs,
+        index_override: Option<&str>,
+    ) -> Result<EmailCorrespondentAggregationResult> {
+        let (buckets, took, timed_out) =
+            search::email_correspondents::suggest_email_correspondents(
+                &self.inner,
+                args,
+                index_override,
+            )
+            .await?;
+        let span = tracing::Span::current();
+        span.record("buckets", buckets.len());
+        span.record("opensearch_took_ms", took);
+        span.record("timed_out", timed_out);
+        Ok(EmailCorrespondentAggregationResult { buckets, timed_out })
     }
 }

@@ -11,6 +11,7 @@ use uuid::Uuid;
 
 use crate::agent_session::AgentSessionSearchSource;
 use crate::content::ContentIndex;
+use crate::email_correspondents::EmailCorrespondentSource;
 use crate::email_search::EmailSearchSource;
 use crate::operator_names::OperatorNameSource;
 
@@ -29,6 +30,8 @@ pub trait SearchAdapters: Clone + Send + Sync + 'static {
     type TeamAccess: entity_access_core::ports::EntityAccessService;
     /// Reads the email threads a search's filters reach.
     type Emails: EmailSearchSource + Send + Sync;
+    /// Reads `from:` and `to:` correspondent suggestions from the caller's mail.
+    type Correspondents: EmailCorrespondentSource + Send + Sync;
     /// Reads what the names typed into search operators name.
     type OperatorNames: OperatorNameSource;
     /// Reads the agent sessions the caller may search.
@@ -53,6 +56,9 @@ pub trait SearchAdapters: Clone + Send + Sync + 'static {
 
     /// The email thread reads for one request.
     fn emails(&self) -> Self::Emails;
+
+    /// The email correspondent reads for one request.
+    fn correspondents(&self) -> Self::Correspondents;
 
     /// The operator name reads for one request.
     fn operator_names(&self) -> Self::OperatorNames;

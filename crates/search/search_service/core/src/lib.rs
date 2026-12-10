@@ -5,6 +5,7 @@ pub mod adapters;
 pub mod admission;
 pub mod agent_session;
 pub mod content;
+pub mod email_correspondents;
 pub mod email_search;
 pub mod names;
 pub mod operator_names;

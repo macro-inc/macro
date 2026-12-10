@@ -720,3 +720,101 @@ pub async fn fetch_contacts_emails_by_link_id(
         .filter(|e| !is_generic_email(e))
         .collect())
 }
+
+/// Upper bound on distinct lowercased addresses resolved in one display-name lookup.
+const MAX_CONTACT_NAME_LOOKUP_EMAILS: usize = 200;
+
+/// Upper bound on distinct inbox links resolved in one display-name lookup.
+const MAX_CONTACT_NAME_LOOKUP_LINKS: usize = 25;
+
+/// Hard cap on `|link_ids| * |emails|` lateral B-tree probes per lookup.
+const MAX_CONTACT_NAME_LOOKUP_PAIRS: usize = 500;
+
+/// One display-name entry stored in `email_contacts` for an inbox link.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ContactDisplayNameRow {
+    pub link_id: Uuid,
+    pub email: String,
+    pub name: String,
+}
+
+/// Fetches non-null display names from `email_contacts` for `link_ids` and
+/// `emails`, matched case-insensitively through `idx_email_contacts_link_id_lower_email`.
+#[tracing::instrument(
+    skip_all,
+    fields(
+        links = link_ids.len(),
+        emails = emails.len(),
+        rows = tracing::field::Empty,
+    ),
+    err
+)]
+pub async fn fetch_contact_names_by_link_ids_and_emails(
+    pool: &PgPool,
+    link_ids: &[Uuid],
+    emails: &[String],
+) -> anyhow::Result<Vec<ContactDisplayNameRow>> {
+    if link_ids.is_empty() || emails.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut seen_links = HashSet::with_capacity(link_ids.len());
+    let unique_links: Vec<Uuid> = link_ids
+        .iter()
+        .copied()
+        .filter(|id| seen_links.insert(*id))
+        .take(MAX_CONTACT_NAME_LOOKUP_LINKS)
+        .collect();
+    if unique_links.is_empty() {
+        return Ok(Vec::new());
+    }
+
+    let max_emails = (MAX_CONTACT_NAME_LOOKUP_PAIRS / unique_links.len())
+        .clamp(1, MAX_CONTACT_NAME_LOOKUP_EMAILS);
+    let mut seen_emails = HashSet::with_capacity(max_emails);
+    let lower_emails: Vec<String> = emails
+        .iter()
+        .map(|email| email.trim().to_lowercase())
+        .filter(|email| !email.is_empty() && seen_emails.insert(email.clone()))
+        .take(max_emails)
+        .collect();
+    if lower_emails.is_empty() {
+        return Ok(Vec::new());
+    }
+
+    let mut tx = pool.begin().await?;
+    sqlx::query!("SET LOCAL statement_timeout = '3s'")
+        .execute(&mut *tx)
+        .await?;
+    let rows = sqlx::query_as!(
+        ContactDisplayNameRow,
+        r#"
+        WITH pairs AS MATERIALIZED (
+            SELECT l.link_id, e.email
+            FROM UNNEST($1::uuid[]) AS l(link_id)
+            CROSS JOIN UNNEST($2::text[]) AS e(email)
+        )
+        SELECT
+            c.link_id AS "link_id!",
+            LOWER(c.email_address) AS "email!",
+            COALESCE(c.name, '') AS "name!"
+        FROM pairs p
+        CROSS JOIN LATERAL (
+            SELECT c.link_id, c.email_address, c.name, c.updated_at, c.id
+            FROM email_contacts c
+            WHERE c.link_id = p.link_id
+              AND LOWER(c.email_address) = p.email
+              AND COALESCE(c.name, '') <> ''
+            OFFSET 0
+        ) c
+        ORDER BY c.updated_at DESC, c.id DESC
+        "#,
+        &unique_links,
+        &lower_emails,
+    )
+    .fetch_all(&mut *tx)
+    .await?;
+    tx.commit().await?;
+
+    tracing::Span::current().record("rows", rows.len());
+    Ok(rows)
+}

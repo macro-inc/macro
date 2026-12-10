@@ -2,7 +2,7 @@
 
 import { client } from './client.gen.js';
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client/index.js';
-import type { SimpleUnifiedSearchData, SimpleUnifiedSearchErrors, SimpleUnifiedSearchResponses, UnifiedSearchData, UnifiedSearchErrors, UnifiedSearchResponses } from './types.gen.js';
+import type { SimpleUnifiedSearchData, SimpleUnifiedSearchErrors, SimpleUnifiedSearchResponses, SuggestEmailCorrespondentsData, SuggestEmailCorrespondentsErrors, SuggestEmailCorrespondentsResponses, UnifiedSearchData, UnifiedSearchErrors, UnifiedSearchResponses } from './types.gen.js';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -63,6 +63,20 @@ export class Sdk extends HeyApiClient {
     public unifiedSearch<ThrowOnError extends boolean = false>(options: Options<UnifiedSearchData, ThrowOnError>): RequestResult<UnifiedSearchResponses, UnifiedSearchErrors, ThrowOnError> {
         return (options.client ?? this.client).post<UnifiedSearchResponses, UnifiedSearchErrors, ThrowOnError>({
             url: '/search',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+
+    /**
+     * Suggest email correspondents matching a `from:` or `to:` operator value
+     */
+    public suggestEmailCorrespondents<ThrowOnError extends boolean = false>(options: Options<SuggestEmailCorrespondentsData, ThrowOnError>): RequestResult<SuggestEmailCorrespondentsResponses, SuggestEmailCorrespondentsErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<SuggestEmailCorrespondentsResponses, SuggestEmailCorrespondentsErrors, ThrowOnError>({
+            url: '/search/email/correspondents',
             ...options,
             headers: {
                 'Content-Type': 'application/json',

@@ -438,6 +438,7 @@ impl SearchAdapters for TestSearchAdapters {
     type Crm = UnusedCrmSearch;
     type TeamAccess = NoOpEntityAccessService;
     type Emails = <TestPgSearchAdapters as SearchAdapters>::Emails;
+    type Correspondents = <TestPgSearchAdapters as SearchAdapters>::Correspondents;
     type OperatorNames = <TestPgSearchAdapters as SearchAdapters>::OperatorNames;
     type AgentSessions = <TestPgSearchAdapters as SearchAdapters>::AgentSessions;
     type IndexError = <TestPgSearchAdapters as SearchAdapters>::IndexError;
@@ -460,6 +461,10 @@ impl SearchAdapters for TestSearchAdapters {
 
     fn emails(&self) -> Self::Emails {
         self.0.emails()
+    }
+
+    fn correspondents(&self) -> Self::Correspondents {
+        self.0.correspondents()
     }
 
     fn operator_names(&self) -> Self::OperatorNames {

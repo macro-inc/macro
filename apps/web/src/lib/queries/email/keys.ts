@@ -22,6 +22,13 @@ export const emailKeys = createQueryKeys('email', {
   recipientScores: (userId: string | undefined, inboxScopeKey?: string) => ({
     queryKey: inboxScopeKey === undefined ? [userId] : [userId, inboxScopeKey],
   }),
+  correspondents: (
+    userId: string | undefined,
+    operator: 'from' | 'to',
+    query: string
+  ) => ({
+    queryKey: [userId, operator, query],
+  }),
   threads: null,
   thread: (threadId: string) => ({
     queryKey: [threadId],

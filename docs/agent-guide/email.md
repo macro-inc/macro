@@ -406,9 +406,12 @@ typed, and the keyboard stays in the field. Two or more letters of an
 operator's name list that operator above the recent searches (`su` gives
 `subject:`, `-fr` gives `-from:`); `is:` and `has:` list their values;
 `from:`, `to:`, `cc:` and `bcc:` list the people matching what follows,
-ranked with the composer's email frecency and local-part rules while keeping
-automated senders (`noreply@`, `notifications@`) that the composer hides, and
-finish with their address; `label:` lists the person's tags and their inboxes' own
+with `from:` and `to:` suggesting correspondents from the person's indexed mail
+(including automated and received-only addresses such as `receipts@`,
+`updates@`, `support@`, and `noreply@` that are not stored in contacts) ahead of
+local people ranked with the composer's email frecency and local-part rules,
+while `cc:` and `bcc:` keep local people alone (automated addresses included),
+and finish with their address; `label:` lists the person's tags and their inboxes' own
 labels (not system labels such as Inbox), quoting a name with a space and
 writing it without its own double quotes, as the search matches it (a tag
 named Q3 "Plan" finishes as `label:"Q3 Plan"`); a name an emoji alone makes

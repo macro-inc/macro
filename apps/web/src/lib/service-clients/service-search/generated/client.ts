@@ -5,6 +5,8 @@
  * OpenAPI spec version: 0.1.0
  */
 import type {
+  EmailCorrespondentSuggestionsRequest,
+  EmailCorrespondentSuggestionsResponse,
   ErrorResponse,
   SimpleSearchResponse,
   SimpleUnifiedSearchParams,
@@ -93,6 +95,78 @@ export const unifiedSearch = async (
     status: res.status,
     headers: res.headers,
   } as unifiedSearchResponse;
+};
+
+/**
+ * @summary Suggest email correspondents matching a `from:` or `to:` operator value
+ */
+export type suggestEmailCorrespondentsResponse200 = {
+  data: EmailCorrespondentSuggestionsResponse;
+  status: 200;
+};
+
+export type suggestEmailCorrespondentsResponse401 = {
+  data: ErrorResponse;
+  status: 401;
+};
+
+export type suggestEmailCorrespondentsResponse429 = {
+  data: ErrorResponse;
+  status: 429;
+};
+
+export type suggestEmailCorrespondentsResponse500 = {
+  data: ErrorResponse;
+  status: 500;
+};
+
+export type suggestEmailCorrespondentsResponse504 = {
+  data: ErrorResponse;
+  status: 504;
+};
+
+export type suggestEmailCorrespondentsResponseSuccess =
+  suggestEmailCorrespondentsResponse200 & {
+    headers: Headers;
+  };
+export type suggestEmailCorrespondentsResponseError = (
+  | suggestEmailCorrespondentsResponse401
+  | suggestEmailCorrespondentsResponse429
+  | suggestEmailCorrespondentsResponse500
+  | suggestEmailCorrespondentsResponse504
+) & {
+  headers: Headers;
+};
+
+export type suggestEmailCorrespondentsResponse =
+  | suggestEmailCorrespondentsResponseSuccess
+  | suggestEmailCorrespondentsResponseError;
+
+export const getSuggestEmailCorrespondentsUrl = () => {
+  return `/search/email/correspondents`;
+};
+
+export const suggestEmailCorrespondents = async (
+  emailCorrespondentSuggestionsRequest: EmailCorrespondentSuggestionsRequest,
+  options?: RequestInit
+): Promise<suggestEmailCorrespondentsResponse> => {
+  const res = await fetch(getSuggestEmailCorrespondentsUrl(), {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(emailCorrespondentSuggestionsRequest),
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: suggestEmailCorrespondentsResponse['data'] = body
+    ? JSON.parse(body)
+    : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as suggestEmailCorrespondentsResponse;
 };
 
 /**

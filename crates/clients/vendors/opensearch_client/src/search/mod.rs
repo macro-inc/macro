@@ -18,6 +18,7 @@ pub mod call_records;
 pub mod channels;
 pub mod chats;
 pub mod documents;
+pub mod email_correspondents;
 pub mod emails;
 pub mod model;
 pub mod projects;

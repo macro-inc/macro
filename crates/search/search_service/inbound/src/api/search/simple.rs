@@ -111,6 +111,9 @@ pub enum SearchError {
         "search rate limit reached for this account's API keys; retry after {retry_after_seconds}s"
     )]
     RateLimited { retry_after_seconds: u64 },
+    /// Correspondent autocomplete exceeded its server timeout
+    #[error("correspondent suggestion lookup timed out")]
+    CorrespondentLookupTimedOut,
     /// Opensearch error occurred
     #[error("unable to search")]
     Search(#[from] OpensearchClientError),
@@ -176,6 +179,7 @@ impl IntoResponse for SearchError {
             | SearchError::NoChannelIds => StatusCode::BAD_REQUEST,
             SearchError::NameSearch(NameSearchError::IncompatibleCursor) => StatusCode::BAD_REQUEST,
             SearchError::Busy | SearchError::RateLimited { .. } => StatusCode::TOO_MANY_REQUESTS,
+            SearchError::CorrespondentLookupTimedOut => StatusCode::GATEWAY_TIMEOUT,
             SearchError::Search(_) | SearchError::NameSearch(_) | SearchError::InternalError(_) => {
                 StatusCode::INTERNAL_SERVER_ERROR
             }
