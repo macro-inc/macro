@@ -1543,7 +1543,10 @@ composer failed to send. A reply showing its quoted text sends the forwarded
 message once switched to Forward. A saved forward reopened from its thread, its
 local copy, or Undo still reads **Forwarding** with a `Forward — @mention…`
 placeholder: Forward keeps its recipients, and Reply turns it into a reply
-without the forwarded message. A reply quoting a message that was itself
+without the forwarded message. A saved forward opens with the forwarded message
+folded (Undo restores the fold as it was). When it takes the keyboard (always
+on a phone; after `f`, Forward or Retry on desktop) the cursor goes to the end
+of its note, not its filled To. A reply quoting a message that was itself
 forwarded stays a reply. Collapsed content is named: **Show forwarded message**
 on a forward, **Show quoted text** on a reply. The toggle beside the editor keeps
 the name `forwarded message` or `quoted text` and reports whether it is pressed.

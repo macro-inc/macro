@@ -1,5 +1,11 @@
 import type { LexicalEditor } from 'lexical';
-import { $createParagraphNode, $createTextNode, $getRoot } from 'lexical';
+import {
+  $createParagraphNode,
+  $createTextNode,
+  $getRoot,
+  $getSelection,
+  $isRangeSelection,
+} from 'lexical';
 import { createSignal } from 'solid-js';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { message } from '../../email-message/tests/messages';
@@ -338,6 +344,55 @@ it.each(providers)(
       expect(sent.subject).toBe('Fwd: Numbers');
       expect(sent.body).toContain('FYI, see below');
       expect(sent.body.match(/Forwarded message/g)).toHaveLength(1);
+    } finally {
+      reply.dispose();
+    }
+  }
+);
+
+// When this fails, a saved forward reopens with its forwarded message spelled
+// out in the body, or with the cursor in its filled To instead of its note.
+it.each([
+  ['a phone', false],
+  ['a computer', true],
+] as const)(
+  'opens a saved forward on %s folded, with the keyboard in its note',
+  async (_device, desktop) => {
+    const context = inboxContext('GMAIL');
+    const draft = savedForward();
+    const actions = cardActions();
+    const reply = mountReplyComposer(
+      context,
+      () => parent,
+      {
+        draft,
+        preloadedHtml: decodeBase64Utf8(draft.body_html_sanitized ?? ''),
+        focusAfterReplyRequest: () => desktop,
+      },
+      { replyRequest: actions }
+    );
+    const focus = vi.spyOn(reply.editor, 'focus');
+    try {
+      await vi.advanceTimersByTimeAsync(500);
+      if (desktop) {
+        // On a computer the saved forward waits, open with its thread, until
+        // Forward or `f` continues it.
+        expect(focus).not.toHaveBeenCalled();
+        await actions.click('forward');
+        await vi.advanceTimersByTimeAsync(500);
+      }
+
+      expect(reply.form.replyType()).toBe('forward');
+      expect(reply.form.replyAppended()).toBe(true);
+      expect(reply.quoteCollapsed()).toBe(true);
+      expect(focus).toHaveBeenCalled();
+      const caret = reply.editor.getEditorState().read(() => {
+        const selection = $getSelection();
+        if (!$isRangeSelection(selection)) return undefined;
+        const node = selection.anchor.getNode();
+        return [node.getTextContent(), selection.anchor.offset];
+      });
+      expect(caret).toEqual(['FYI, see below', 'FYI, see below'.length]);
     } finally {
       reply.dispose();
     }

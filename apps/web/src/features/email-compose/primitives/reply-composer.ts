@@ -281,8 +281,9 @@ export function createReplyComposer(
   const reopenedSend =
     restoredSnapshot ?? replyUndo.recentlyReopened(undoKey());
   // Appended quoted thread starts hidden behind a "⋯" pill (desktop). A
-  // draft reloaded with the quote already appended opens expanded instead —
-  // that's how the composer looked when the draft was saved.
+  // reply reloaded with the quote already appended opens expanded instead —
+  // that's how the composer looked when the draft was saved. A forward
+  // reopens folded, once its kind is restored below.
   const [quoteCollapsed, setQuoteCollapsed] = createSignal(
     reopenedSend ? reopenedSend.quoteCollapsed : !form.replyAppended()
   );
@@ -463,6 +464,17 @@ export function createReplyComposer(
       () => editor()?.update(() => $selectEndOfNote(replyTarget?.db_id)),
       () => !props.suppressAutofocus?.()
     );
+  // A new forward starts in To; one that already has recipients, such as a
+  // saved one, resumes at the end of its note.
+  const focusForward = (stillWanted?: () => boolean) => {
+    const { to, cc, bcc } = form.recipients();
+    if (to.length + cc.length + bcc.length === 0)
+      return focus.forward(stillWanted);
+    focus.resume(
+      () => editor()?.update(() => $selectEndOfNote(replyTarget?.db_id)),
+      stillWanted
+    );
+  };
   // A send just undone into this box: its draft can reload after Undo says
   // so, and must open as the user left it.
   let undoneSend: { snapshot: UndoReplySnapshot; at: number } | undefined;
@@ -542,6 +554,10 @@ export function createReplyComposer(
   // The editor may load a local copy that is newer than the thread's draft.
   const loadedHtml = untrack(initialHtml);
   if (loadedHtml) form.restoreReplyType(loadedHtml);
+  // A forward appends its forwarded message folded, so a saved one reopens so.
+  const reopensFolded = () =>
+    !form.replyAppended() || form.replyType() === 'forward';
+  if (!reopenedSend) setQuoteCollapsed(reopensFolded());
   const [editorConnected, setEditorConnected] = createSignal(false);
   const handleEditorConnect = () => {
     const currentEditor = editor();
@@ -662,7 +678,7 @@ export function createReplyComposer(
       if (takeFocus) {
         if (resumesUndoneSend) resumeUndoneSend();
         else if (rt === 'forward')
-          focus.forward(() => !props.suppressAutofocus?.());
+          focusForward(() => !props.suppressAutofocus?.());
         else focus.reply(() => !props.suppressAutofocus?.());
       }
       const message = replyTarget;
@@ -940,7 +956,7 @@ export function createReplyComposer(
       const currentEditor = editor();
       if (currentEditor) setEditorStateFromHtml(currentEditor, bodyHtml);
       const undone = takeUndoneSend();
-      setQuoteCollapsed(undone ? undone.quoteCollapsed : !form.replyAppended());
+      setQuoteCollapsed(undone ? undone.quoteCollapsed : reopensFolded());
       if (undone) resumeUndoneSend();
       hasLocalChanges = false;
       setTerminalState(undefined);
@@ -1140,8 +1156,8 @@ export function createReplyComposer(
       form.setReplyType(requestReplyType);
     } else if (requestReplyType === 'forward') {
       // setReplyType is skipped when the type is unchanged, so land the
-      // cursor in the To field explicitly
-      focus.forward();
+      // cursor in the To field explicitly (or a saved forward's note)
+      focusForward();
     }
     // Forwards focus the To field; focusing the editor would steal it back
     if (requestReplyType !== 'forward') {
@@ -1987,7 +2003,7 @@ export function createReplyComposer(
       editable: () => editorConnected() && !editingDisabled(),
       focus: (stillWanted) =>
         untrack(form.replyType) === 'forward'
-          ? focus.forward(stillWanted)
+          ? focusForward(stillWanted)
           : focus.reply(stillWanted),
     });
   }
