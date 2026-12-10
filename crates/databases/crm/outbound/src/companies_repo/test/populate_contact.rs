@@ -1132,3 +1132,111 @@ async fn populate_contact_upsert_does_not_overwrite_individual_hide(
     assert_eq!(fetch_contact_hidden(&pool, alice).await?, Some(true));
     Ok(())
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn service_populate_contact_skips_automated_senders_and_noreply_subdomains(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    let team_id = Uuid::now_v7();
+    let owner_id = "macro|user@example.com";
+    seed_team(&pool, team_id, owner_id).await?;
+    enable_crm_for_team(&pool, team_id).await?;
+    sqlx::query("UPDATE team_crm_settings SET exclude_personal_emails = FALSE WHERE team_id = $1")
+        .bind(team_id)
+        .execute(&pool)
+        .await?;
+    let link_id = insert_email_link(&pool, owner_id, "user@example.com").await?;
+    consent_to_mailbox(&pool, team_id, link_id).await?;
+
+    let service = CrmServiceImpl::new(
+        CompaniesRepositoryImpl::new(pool.clone()),
+        NoOpCompanyMetadataResolver,
+    );
+    let now = chrono::Utc::now();
+
+    for automated in [
+        "no-reply@acme.example.com",
+        "donotreply@acme.example.com",
+        "notifications+alert@acme.example.com",
+        "review@noreply.acme.example.com",
+        "person@bounce.acme.example.com",
+    ] {
+        deliver(
+            &pool,
+            &service,
+            &team_id,
+            &link_id,
+            "user@example.com",
+            automated,
+            Some("Automated"),
+            now,
+            now,
+            true,
+        )
+        .await?;
+        service
+            .populate_contact_without_hints(
+                &team_id,
+                &link_id,
+                "user@example.com",
+                automated,
+                Some("Automated"),
+            )
+            .await?;
+    }
+
+    assert_eq!(
+        count_companies_for_domain(&pool, team_id, "acme.example.com").await?,
+        0
+    );
+    assert_eq!(
+        count_companies_for_domain(&pool, team_id, "noreply.acme.example.com").await?,
+        0
+    );
+    assert_eq!(
+        count_companies_for_domain(&pool, team_id, "bounce.acme.example.com").await?,
+        0
+    );
+    let contact_count: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM crm_contacts WHERE team_id = $1")
+            .bind(team_id)
+            .fetch_one(&pool)
+            .await?;
+    assert_eq!(contact_count, 0);
+
+    deliver(
+        &pool,
+        &service,
+        &team_id,
+        &link_id,
+        "user@example.com",
+        "alice@acme.example.com",
+        Some("Alice"),
+        now,
+        now,
+        true,
+    )
+    .await?;
+    deliver(
+        &pool,
+        &service,
+        &team_id,
+        &link_id,
+        "user@example.com",
+        "notifications@acme.example.com",
+        Some("Notifications"),
+        now,
+        now,
+        false,
+    )
+    .await?;
+
+    let contacts: Vec<String> = sqlx::query_scalar(
+        "SELECT email FROM crm_contacts WHERE team_id = $1 AND email IS NOT NULL ORDER BY email",
+    )
+    .bind(team_id)
+    .fetch_all(&pool)
+    .await?;
+    assert_eq!(contacts, vec!["alice@acme.example.com"]);
+    Ok(())
+}

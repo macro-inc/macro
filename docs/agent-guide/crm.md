@@ -1170,7 +1170,7 @@ Manual add-email and company link/switch remain available without consent and
 never enable sync or enroll a mailbox. In the contact company picker, later browse or
 search pages append to the visible companies as the end scrolls into view (or
 with PageDown on desktop). A failed page shows Retry options and waits for it. Selecting a company keeps singleton
-replacement and the separate Go to action unchanged. Vendor, brand and bulk-sender filters still
+replacement and the separate Go to action unchanged. Vendor, brand, bulk-sender and automated-sender (`noreply@`, `notifications@`, no-reply subdomains) filters still
 apply. Turning the filter back on stops future
 capture without deleting contacts. **Blocked domains** is the single team list
 in CRM settings and the privacy

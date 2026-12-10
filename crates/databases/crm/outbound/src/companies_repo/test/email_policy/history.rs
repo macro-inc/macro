@@ -559,3 +559,50 @@ async fn raw_address_checkpoint_uses_the_page_collation_instead_of_rust_byte_ord
     );
     Ok(())
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn history_population_skips_automated_senders_and_noreply_subdomains(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    let (repo, _, request) = scheduled(&pool).await?;
+    let resolver = Resolver::default();
+    let service = Service::new(repo, resolver.clone());
+    let now = chrono::Utc::now();
+
+    for address in [
+        "no-reply@sample.example.com",
+        "notifications@sample.example.com",
+        "review@noreply.sample.example.com",
+        "person@sample.example.com",
+    ] {
+        insert_interaction(&pool, request.link_id, address, now, true).await?;
+        service
+            .populate_history_contact(
+                request.team_id,
+                request.link_id,
+                "owner@example.com",
+                address,
+                None,
+                EmailHistoryAuthority::Policy(request.generation),
+                false,
+            )
+            .await?;
+    }
+
+    assert_eq!(resolver.calls.load(Ordering::SeqCst), 1);
+    let contacts: Vec<String> = sqlx::query_scalar!(
+        r#"SELECT email AS "email!" FROM crm_contacts WHERE team_id = $1 AND email IS NOT NULL ORDER BY email"#,
+        request.team_id
+    )
+    .fetch_all(&pool)
+    .await?;
+    assert_eq!(contacts, vec!["person@sample.example.com"]);
+    let domains: Vec<String> = sqlx::query_scalar!(
+        "SELECT domain FROM crm_domains WHERE team_id = $1 ORDER BY domain",
+        request.team_id
+    )
+    .fetch_all(&pool)
+    .await?;
+    assert_eq!(domains, vec!["sample.example.com"]);
+    Ok(())
+}

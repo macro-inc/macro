@@ -100,6 +100,9 @@ where
         if local.is_empty() || domain.is_empty() || domain.contains('@') {
             return Ok(());
         }
+        if is_automated_recipient(local, domain) {
+            return Ok(());
+        }
         let personal = is_personal_email_domain(domain);
         if email.eq_ignore_ascii_case(user_email.trim())
             || (!personal

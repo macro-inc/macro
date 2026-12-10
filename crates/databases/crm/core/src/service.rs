@@ -30,6 +30,7 @@ use crate::{
 use chrono::{DateTime, TimeDelta, Utc};
 use entity_access_core::models::{EditAccessLevel, MemberTeamRole, ViewAccessLevel};
 use phone_number::PhoneNumber;
+use subsequence_match::ranking::is_automated_recipient;
 
 /// The CrmService exposes operations over CRM records (companies, their
 /// domains and contacts).
@@ -979,6 +980,13 @@ where
             return Err(CrmError::StorageLayerError(anyhow::anyhow!(
                 "email has an empty domain"
             )));
+        }
+
+        if is_automated_recipient(
+            &local_part.to_ascii_lowercase(),
+            &domain.to_ascii_lowercase(),
+        ) {
+            return Ok(());
         }
 
         // Skip when the contact lives on the user's own domain —

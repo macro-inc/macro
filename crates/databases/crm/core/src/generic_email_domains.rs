@@ -9,12 +9,11 @@
 //! resolving the `gmail.com` homepage for no benefit.
 //!
 //! This is intentionally distinct from
-//! [`email_utils::is_generic_email`], which checks the *local-part* of
-//! an address for role-account patterns (`noreply@`, `support@`, etc.).
-//! Both filters compose: a contact at `support@gmail.com` is dropped by
-//! the role filter; a contact at `jane@gmail.com` is dropped by this
-//! domain filter. Together they keep CRM populate focused on real
-//! company-to-company correspondence.
+//! [`subsequence_match::ranking::is_automated_recipient`], which checks
+//! the local-part and subdomain labels of an address for automated-mailbox
+//! patterns (`noreply@`, `notifications@`, `x@noreply.example.com`, etc.).
+//! Both filters compose so automated senders and generic/personal provider
+//! domains stay out of CRM company correspondence.
 //!
 //! The same logic applies to vendors a team merely *uses* and to big
 //! consumer brands: a flood of automated mail from `github.com`,

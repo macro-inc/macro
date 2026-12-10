@@ -33,6 +33,8 @@ struct StubRepo {
     role_writes: Arc<Mutex<Vec<Option<String>>>>,
     logo_writes: Arc<Mutex<Vec<Option<uuid::Uuid>>>>,
     logo_access_denied: Arc<std::sync::atomic::AtomicBool>,
+    admit_contribution: bool,
+    populated_emails: Arc<Mutex<Vec<String>>>,
 }
 
 impl EmailPrivacyRepository for StubRepo {
@@ -68,7 +70,7 @@ impl EmailPrivacyRepository for StubRepo {
         _: uuid::Uuid,
         _: &str,
     ) -> Result<bool, CrmError> {
-        Ok(false)
+        Ok(self.admit_contribution)
     }
 
     async fn email_privacy(
@@ -118,6 +120,13 @@ impl CompaniesRepository for StubRepo {
         _: uuid::Uuid,
         _: &str,
     ) -> Result<Option<crate::email_policy_work::EmailPolicyInteraction>, CrmError> {
+        if self.admit_contribution {
+            return Ok(Some(crate::email_policy_work::EmailPolicyInteraction {
+                first_at: Utc::now(),
+                last_at: Utc::now(),
+                is_sent: true,
+            }));
+        }
         unimplemented!()
     }
 
@@ -202,12 +211,16 @@ impl CompaniesRepository for StubRepo {
         _team_id: &uuid::Uuid,
         _link_id: &uuid::Uuid,
         _domain: &str,
-        _email: &str,
+        email: &str,
         _name: Option<&str>,
         _first_at: DateTime<Utc>,
         _last_at: DateTime<Utc>,
         _is_sent: bool,
     ) -> Result<(), CrmError> {
+        if self.admit_contribution {
+            self.populated_emails.lock().unwrap().push(email.to_owned());
+            return Ok(());
+        }
         unimplemented!()
     }
 
@@ -283,9 +296,13 @@ impl CompaniesRepository for StubRepo {
         _team_id: &uuid::Uuid,
         _link_id: &uuid::Uuid,
         _domain: &str,
-        _email: &str,
+        email: &str,
         _name: Option<&str>,
     ) -> Result<(), CrmError> {
+        if self.admit_contribution {
+            self.populated_emails.lock().unwrap().push(email.to_owned());
+            return Ok(());
+        }
         unimplemented!()
     }
 
@@ -330,6 +347,9 @@ impl CompaniesRepository for StubRepo {
         &self,
         _domain: &str,
     ) -> Result<Option<crate::model::DomainMetadata>, CrmError> {
+        if self.admit_contribution {
+            return Ok(Some(crate::model::DomainMetadata::default()));
+        }
         unimplemented!()
     }
 
@@ -2045,4 +2065,90 @@ async fn noop_service_returns_typed_refusal_for_atomic_domain_contact_create() {
             .await,
         Err(CrmError::InvalidRequest(_))
     ));
+}
+
+#[tokio::test]
+async fn automated_senders_do_not_populate_crm() {
+    let repo = StubRepo {
+        admit_contribution: true,
+        ..StubRepo::default()
+    };
+    let svc = CrmServiceImpl::new(repo.clone(), NoOpCompanyMetadataResolver);
+    let team_id = uuid::Uuid::now_v7();
+    let link_id = uuid::Uuid::now_v7();
+    let now = Utc::now();
+
+    for automated in [
+        "noreply@acme.example.com",
+        "No-Reply@acme.example.com",
+        "team.no_reply.bot@acme.example.com",
+        "donotreply@acme.example.com",
+        "do-not-reply@acme.example.com",
+        "notifications@acme.example.com",
+        "Notifications+weekly@acme.example.com",
+        "mailer-daemon@acme.example.com",
+        "postmaster@acme.example.com",
+        "bounce-team@acme.example.com",
+        "review_requested@noreply.acme.example.com",
+        "person@No-Reply.Acme.example.com",
+        "person@donotreply.mail.acme.example.com",
+        "person@eu.notifications.acme.example.com",
+        "person@bounce.mail.acme.example.com",
+    ] {
+        svc.populate_contact(
+            &team_id,
+            &link_id,
+            "owner@example.com",
+            automated,
+            Some("Automated"),
+            now,
+            now,
+            true,
+        )
+        .await
+        .unwrap();
+        svc.populate_contact_without_hints(
+            &team_id,
+            &link_id,
+            "owner@example.com",
+            automated,
+            Some("Automated"),
+        )
+        .await
+        .unwrap();
+    }
+    assert!(
+        repo.populated_emails.lock().unwrap().is_empty(),
+        "automated addresses populated: {:?}",
+        repo.populated_emails.lock().unwrap()
+    );
+
+    for allowed in [
+        "person@acme.example.com",
+        "support@acme.example.com",
+        "person@mail.acme.example.com",
+        "person@bouncer.acme.example.com",
+    ] {
+        svc.populate_contact(
+            &team_id,
+            &link_id,
+            "owner@example.com",
+            allowed,
+            Some("Person"),
+            now,
+            now,
+            true,
+        )
+        .await
+        .unwrap();
+    }
+    assert_eq!(
+        *repo.populated_emails.lock().unwrap(),
+        vec![
+            "person@acme.example.com",
+            "support@acme.example.com",
+            "person@mail.acme.example.com",
+            "person@bouncer.acme.example.com",
+        ]
+    );
 }
