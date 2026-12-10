@@ -1,8 +1,5 @@
 import type { useHotKeyRoot } from '@core/hotkey/hotkeys';
-import type {
-  HotkeyInterceptorContext,
-  KeypressContext,
-} from '@core/hotkey/types';
+import type { HotkeyInterceptor, KeypressContext } from '@core/hotkey/types';
 import { createSignal, onCleanup, onMount } from 'solid-js';
 
 export const [hotkeyRoot, setHotkeyRoot] =
@@ -25,13 +22,11 @@ export function useSubscribeToKeypress(
 
 /**
  * Subscribe to hotkey interceptor events BEFORE command lookup.
- * Return true from the callback to capture the event and prevent
- * normal hotkey command lookup and propagation.
+ * The callback can consume the event or skip lookup and leave the browser
+ * to handle it.
  * Automatically cleans up on unmount.
  */
-export function useHotkeyInterceptor(
-  callback: (context: HotkeyInterceptorContext) => boolean
-) {
+export function useHotkeyInterceptor(callback: HotkeyInterceptor) {
   onMount(() => {
     const root = hotkeyRoot();
     if (!root) return;

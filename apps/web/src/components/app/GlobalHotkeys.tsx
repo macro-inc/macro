@@ -4,6 +4,7 @@ import { registerCommandMenuCategoryHotkeys } from '@app/features/command/catego
 import { useCreateMenuCommands } from '@app/features/command/create-menu-commands';
 import {
   createMenuOpen,
+  createMenuSearchActive,
   setCreateMenuOpen,
   useCreateCommands,
 } from '@app/features/command/Launcher';
@@ -227,7 +228,8 @@ export default function GlobalShortcuts() {
         (item) => item.hotkey === 'c' && (item.enabled?.() ?? true)
       ),
     registrationType: 'add',
-    keyDownHandler: () => {
+    keyDownHandler: (event) => {
+      if (event && createMenuSearchActive()) return false;
       setCreateMenuOpen(false);
       return true;
     },

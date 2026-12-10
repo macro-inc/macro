@@ -114,6 +114,75 @@ test('keeps docked navigation open on wide viewports when picking a search resul
 });
 
 for (const theme of ['dark', 'light']) {
+  test(`keeps typing in launcher search through rollover and focus changes in ${theme} mode`, async ({
+    page,
+    baseURL,
+  }, info) => {
+    await page.route('**/*', (route) => {
+      const request = route.request();
+      const origin = new URL(request.url()).origin;
+      return request.method() === 'GET' && origin === baseURL
+        ? route.continue()
+        : route.abort();
+    });
+    await page.route('**/launcher-flags', (route) =>
+      route.fulfill({ body: 'off' })
+    );
+    await openFixture(page, 1440, 900, `${fixture}?launcher&theme=${theme}`);
+
+    const workspace = page.locator('[data-launcher-fixture]');
+    await expect(workspace).toHaveAttribute('data-launcher-fixture', 'false');
+    await expect(page.locator('html')).toHaveAttribute(
+      'data-theme-light',
+      String(theme === 'light')
+    );
+    const dialog = page.getByRole('dialog', { name: 'Create New' });
+    const search = dialog.getByRole('textbox', {
+      name: 'Search create options',
+    });
+
+    // Use real key rollover: D goes down before C comes up.
+    await page.keyboard.down('c');
+    await page.keyboard.down('d');
+    await page.keyboard.up('c');
+    await page.keyboard.up('d');
+    await expect(workspace).toHaveAttribute('data-markdown-creates', '0');
+    await expect(dialog).toBeVisible();
+    await expect.soft(search).toHaveValue('d', { timeout: 1_000 });
+
+    const toggle = dialog.getByRole('switch', { name: /Search mode/i });
+    await toggle.focus();
+    await expect(toggle).toBeFocused();
+    await page.keyboard.press('o');
+    await page.keyboard.press('c');
+    await expect.soft(search).toHaveValue('doc', { timeout: 1_000 });
+
+    await dialog.focus();
+    await expect(dialog).toBeFocused();
+    for (const key of ['u', 'm', 'e', 'n', 't']) {
+      await page.keyboard.press(key);
+    }
+    await expect.soft(search).toHaveValue('document', { timeout: 1_000 });
+    await expect.soft(search).toBeFocused({ timeout: 1_000 });
+    await expect
+      .soft(dialog.getByRole('option', { name: /^Document\b/ }))
+      .toBeVisible({ timeout: 1_000 });
+    await expect(workspace).toHaveAttribute('data-markdown-creates', '0');
+    await page.screenshot({
+      path: info.outputPath(`launcher-${theme}-search-keys.png`),
+      animations: 'disabled',
+    });
+
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await page.keyboard.press('c');
+    await expect(search).toBeFocused();
+    await page.keyboard.press('/');
+    await expect(search).toHaveCount(0);
+    await page.keyboard.press('d');
+    await expect(workspace).toHaveAttribute('data-markdown-creates', '1');
+  });
+
   for (const flags of ['off', 'on', 'late']) {
     test(`opens one usable launcher with C in ${theme} mode (flags ${flags})`, async ({
       page,

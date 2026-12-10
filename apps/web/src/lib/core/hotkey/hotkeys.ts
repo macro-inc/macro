@@ -28,6 +28,7 @@ import {
   HOTKEY_PRIORITY_DEFAULT,
   type HotkeyCommand,
   type HotkeyGroup,
+  type HotkeyInterceptor,
   type HotkeyInterceptorContext,
   type HotkeyRegistrationOptions,
   isBaseKeyboardValue,
@@ -621,8 +622,7 @@ export function useHotKeyRoot() {
   }
 
   let onKeypress: ((context: KeypressContext) => void)[] = [];
-  let onHotkeyInterceptor: ((context: HotkeyInterceptorContext) => boolean)[] =
-    [];
+  let onHotkeyInterceptor: HotkeyInterceptor[] = [];
 
   // Synthetic keyboard events must not reach the hotkey system: several
   // components dispatch keydowns to drive Kobalte (e.g.
@@ -774,7 +774,9 @@ export function useHotKeyRoot() {
     };
 
     for (const callback of onHotkeyInterceptor) {
-      if (callback(hotkeyInterceptorContext)) {
+      const result = callback(hotkeyInterceptorContext);
+      if (result === 'skip-hotkeys') return;
+      if (result) {
         e.preventDefault();
         e.stopPropagation();
         return;
@@ -887,11 +889,10 @@ export function useHotKeyRoot() {
 
     /**
      * Subscribe to hotkey interceptor events BEFORE command lookup.
-     * Return true from the callback to capture the event and prevent
-     * normal hotkey command lookup and propagation.
+     * The callback can consume the event or skip lookup and leave the
+     * browser to handle it.
      *
      * @param callback - Function called before hotkey command lookup.
-     *   Return true to capture the event and skip normal processing.
      * @returns A cleanup function to unsubscribe.
      *
      * @example
@@ -905,9 +906,7 @@ export function useHotKeyRoot() {
      * });
      * ```
      */
-    addHotkeyInterceptor: (
-      callback: (context: HotkeyInterceptorContext) => boolean
-    ) => {
+    addHotkeyInterceptor: (callback: HotkeyInterceptor) => {
       onHotkeyInterceptor.push(callback);
       return () => {
         onHotkeyInterceptor = onHotkeyInterceptor.filter((c) => c !== callback);

@@ -1241,10 +1241,10 @@ the default; the preference persists across opens. Search filters both Recents
 and categories; a recent choice appears only under Recents, not again in its
 category. Up/Down moves through the displayed order and scrolls the selected row into view; Left/Right
 edits the search input. Enter creates the selected item, Shift+Enter opens it in a
-new split where supported, and Escape closes the launcher. Typing in search mode
-never runs an entity shortcut, including the first key after **C**: **C then E**
-types `e` with search on and creates an email only with search off. Switching
-modes preserves selection and dimensions.
+new split where supported, and Escape closes the launcher. With Search mode on,
+typing a letter searches even if **C** is still held, the menu is still opening,
+or the toggle or dialog has focus. With Search mode off, **C then E** creates an
+email. Switching modes preserves selection and dimensions.
 
 The detailed layout replaces the old desktop launcher, including the onboarding
 Create lesson. The PostHog flag `enable-carousel-create-menu` opts into the

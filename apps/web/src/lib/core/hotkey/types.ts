@@ -437,10 +437,7 @@ export type ValidHotkey =
   | `opt+shift+cmd+${BaseKeyboardValue}`;
 
 /**
- * Context object passed to hotkey interceptor subscribers before hotkey command
- * lookup. Runs before normal hotkey processing. Return true from the
- * callback to capture the event and prevent normal hotkey command lookup
- * and propagation.
+ * Context object passed to hotkey interceptor subscribers before command lookup.
  */
 export interface HotkeyInterceptorContext {
   /** The normalized hotkey string (e.g., 'cmd+j', 'j') */
@@ -456,6 +453,15 @@ export interface HotkeyInterceptorContext {
   /** The event type ('keydown' or 'keyup') */
   eventType: 'keydown' | 'keyup';
 }
+
+/**
+ * Return true to consume the event, false to continue hotkey processing, or
+ * 'skip-hotkeys' to skip command lookup while preserving DOM propagation
+ * and the browser's default action.
+ */
+export type HotkeyInterceptor = (
+  context: HotkeyInterceptorContext
+) => boolean | 'skip-hotkeys';
 
 /**
  * Context object passed to keypress subscribers containing all relevant
