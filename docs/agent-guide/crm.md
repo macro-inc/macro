@@ -546,7 +546,8 @@ history; Cancel changes nothing. While saving, the confirmation and the Archive 
 Restore button show a spinner, duplicate actions and dismissal are blocked, and the
 record turns Archived or active once the server confirms. The save is sent at once,
 and in a browser reloading or closing the page no longer cancels it. A rejected save retains
-the prior state and an actionable retry. Only team
+the prior state and an actionable retry. **Archive** and **Restore** in a company row's menu on
+Companies confirm the same way, with the same copy. Only team
 admins/owners can archive or restore; other members see a disabled action.
 Archive and restore reach teammates live (above); for what that push misses,
 such as a client offline when it went out, a record a teammate has open reads

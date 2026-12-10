@@ -48,6 +48,7 @@ export default defineConfig(async (environment) => {
             directory,
             'calendar-composer-times/index.html'
           ),
+          crmListArchive: resolve(directory, 'crm-list-archive/index.html'),
           crmListSort: resolve(directory, 'crm-list-sort/index.html'),
           databaseBoardNames: resolve(
             directory,
