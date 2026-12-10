@@ -78,26 +78,10 @@ function ThreadReplyInputSession(props: ThreadReplyInputProps) {
   // the newer draft through the ordinary mount path — but only until the
   // user engages with the composer. From then on the mounted instance is
   // authoritative (later fetches are typically echoes of its own saves), so
-  // the key latches and the input never remounts underneath the user. The
-  // latch lifts when another tab saves a newer copy while this box holds
-  // nothing that copy lacks, so it shows that copy as it did before.
+  // the key latches and the input never remounts underneath the user.
   const [engaged, setEngaged] = createSignal(!!props.rewriteInitially);
-  // When the newer copy was saved. The form seeds recipients and subject from
-  // the thread's draft, so the latch lifts once the thread shows that copy,
-  // until the box is used again.
-  const [newerCopySavedAt, setNewerCopySavedAt] = createSignal<number>();
-  const engage = () => {
-    setNewerCopySavedAt(undefined);
-    setEngaged(true);
-  };
-  const newerCopyShown = () => {
-    const savedAt = newerCopySavedAt();
-    const shown = props.draft?.updated_at;
-    return savedAt !== undefined && !!shown && Date.parse(shown) >= savedAt;
-  };
-  const latched = () => engaged() && !newerCopyShown();
   const seedKey = createMemo<string>((prev) =>
-    latched() && prev !== undefined
+    engaged() && prev !== undefined
       ? prev
       : props.draft
         ? `${props.draft.db_id}:${props.draft.updated_at}`
@@ -114,7 +98,7 @@ function ThreadReplyInputSession(props: ThreadReplyInputProps) {
       : { phase: 'closed' }
   );
   createDraftRefresh({
-    unedited: () => !latched(),
+    unedited: () => !engaged(),
     present: viewContext.thread.present ?? (() => true),
     refresh: ctx.query.refetch,
   });
@@ -143,7 +127,7 @@ function ThreadReplyInputSession(props: ThreadReplyInputProps) {
     const attempt = ++rewriteAttempt;
     const id = draftId();
     const text = editor.text();
-    engage();
+    setEngaged(true);
     setRewrite({ phase: 'writing', instruction });
     const written = await capability.rewrite(instruction, text);
     if (!mounted || attempt !== rewriteAttempt) return;
@@ -182,7 +166,7 @@ function ThreadReplyInputSession(props: ThreadReplyInputProps) {
       ? viewContext.rendering.renderDraftOrigin?.(id, {
           onRewrite: () => {
             if (replyEditor()?.disabled()) return;
-            engage();
+            setEngaged(true);
             setRewrite({ phase: 'editing', instruction: '' });
           },
         })
@@ -324,8 +308,7 @@ function ThreadReplyInputSession(props: ThreadReplyInputProps) {
               draft={props.draft}
               preloadedHtml={draftHTML()}
               formSeed={seed}
-              onEngaged={engage}
-              onNewerCopy={(copy) => setNewerCopySavedAt(copy.updatedAt)}
+              onEngaged={() => setEngaged(true)}
               sideEffectOnSend={afterSend}
               onMarkDone={(options) =>
                 options?.navigate

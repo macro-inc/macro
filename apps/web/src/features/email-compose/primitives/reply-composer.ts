@@ -41,7 +41,6 @@ import type { EmailReplySession } from '../context/email-form-inputs';
 import { decodeBase64Utf8 } from '../core/decode-base64';
 import { carriesSentQuote, draftEditorHtml } from '../core/draft-editor-html';
 import type { EmailDraft } from '../core/email-draft';
-import type { LocalDraft } from '../core/local-draft';
 import { plainTextToHtml } from '../core/plain-text-to-html';
 import {
   convertContactInfoToEmailRecipient,
@@ -172,10 +171,6 @@ export type ReplyComposerOptions = {
    * undo-send restore. The parent latches the seed key on it so the input
    * stops remounting on later draft versions. */
   onEngaged?: () => void;
-  /** Another tab saved a newer copy of this draft, and this box holds nothing
-   * that copy lacks: every edit here is written and nothing is under way. The
-   * parent can remount the box from that copy, as before the first edit. */
-  onNewerCopy?: (copy: LocalDraft) => void;
   sideEffectOnSend?: (
     newMessageId: string | null,
     sent?: {
@@ -435,13 +430,8 @@ export function createReplyComposer(
         await attachmentPersistence.upload(draftId);
     },
     onAcknowledged: (local) => persistence.acknowledged(local),
-    onWorkingCopy: (local) => setWorkingCopy(local),
   });
   const persistedInboxId = session.inboxId;
-  // The newest read of this draft's working copy, which another tab may have
-  // written.
-  const [workingCopy, setWorkingCopy] = createSignal<LocalDraft>();
-  const [timeMenuOpen, setTimeMenuOpen] = createSignal(false);
   const [movingInbox, setMovingInbox] = createSignal(false);
   let draftTransfer: ReturnType<typeof createDraftTransfer> | undefined;
   let identityVersion = 0;
@@ -2081,57 +2071,6 @@ export function createReplyComposer(
     schedule.state().type === 'scheduled' ||
     terminalState() !== undefined ||
     sendLocked();
-  // What the box shows beyond its working copy: a host input such as
-  // Rewrite's instruction, the send-time menu, a picked send time, a dismissed
-  // signature, a recipient still being typed, and files on their way up or out.
-  const holdsMoreThanItsCopy = () =>
-    !!props.suppressAutofocus?.() ||
-    timeMenuOpen() ||
-    schedule.selectedTime() !== undefined ||
-    !includeSignature() ||
-    attachmentPersistence.uploading() ||
-    attachmentPersistence.removing() ||
-    attachmentLinks.uploading() ||
-    pendingInlineMedia(editor()) ||
-    [recipients.toRef(), recipients.ccRef(), recipients.bccRef()].some(
-      (input) => !!input?.value.trim()
-    );
-  // Only another tab writes this draft's working copy past the revision this
-  // box last read or wrote.
-  const newerCopyElsewhere = (local: LocalDraft) => {
-    const own = persistence.localVersion();
-    return (
-      !!own &&
-      local.generation === own.generation &&
-      local.revision > own.revision &&
-      local.status !== 'deleting' &&
-      autosave.localSaveState() === 'saved' &&
-      session.autosaveAllowed() &&
-      !session.alreadySent() &&
-      !editingDisabled() &&
-      !holdsMoreThanItsCopy()
-    );
-  };
-  // Checked again as whatever held the box clears. A write that same update
-  // starts, such as a finished rewrite's text, keeps the box.
-  let reportedRevision: string | undefined;
-  createEffect(() => {
-    const local = workingCopy();
-    if (!local || !newerCopyElsewhere(local)) return;
-    const revision = `${local.generation}:${local.revision}`;
-    if (revision === reportedRevision) return;
-    queueMicrotask(() => {
-      if (
-        !mounted ||
-        local !== workingCopy() ||
-        revision === reportedRevision ||
-        !newerCopyElsewhere(local)
-      )
-        return;
-      reportedRevision = revision;
-      props.onNewerCopy?.(local);
-    });
-  });
   if (focusWhenEditable) {
     focusOnceEditable({
       editable: () => editorConnected() && !editingDisabled(),
@@ -2237,7 +2176,6 @@ export function createReplyComposer(
     handleAddAttachments,
     handleRemoveAttachment,
     handleSendTimeChange,
-    setTimeMenuOpen,
     scheduleState: schedule.state,
     selectedSendTime: schedule.selectedTime,
     confirmedSendTime: schedule.confirmedTime,

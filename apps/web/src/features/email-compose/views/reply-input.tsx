@@ -221,7 +221,6 @@ function LoadedReplyInputView(
       preloadedHtml: props.preloadedHtml,
       formSeed: props.formSeed,
       onEngaged: props.onEngaged,
-      onNewerCopy: props.onNewerCopy,
       sideEffectOnSend: props.sideEffectOnSend,
       onMarkDone: props.onMarkDone,
       setShowReply: props.setShowReply,
@@ -307,11 +306,7 @@ function LoadedReplyInputView(
   };
   // Opening the send-time menu is a composer action before the user types,
   // like Back: a newer copy of the draft must not remount the box under it.
-  const engageFromTimeMenu = () => {
-    props.onEngaged?.();
-    state.setTimeMenuOpen(true);
-  };
-  const closeTimeMenu = () => state.setTimeMenuOpen(false);
+  const engageFromTimeMenu = () => props.onEngaged?.();
   // Leaving the full-screen reply (Back, Escape, a swipe, navigating away)
   // keeps what was written as its draft; deleting is the composer's trash or
   // the draft's card in the thread. A reply with nothing written has nothing
@@ -784,7 +779,6 @@ function LoadedReplyInputView(
                   selectedTime={selectedSendTime()}
                   onSelectTime={handleSendTimeChange}
                   onOpen={engageFromTimeMenu}
-                  onClose={closeTimeMenu}
                   onCancelSchedule={cancelSchedule}
                   operation={scheduleOperation()}
                   disabled={schedulePickerDisabled()}
@@ -978,7 +972,6 @@ function LoadedReplyInputView(
                       selectedTime={selectedSendTime()}
                       onSelectTime={handleSendTimeChange}
                       onOpen={engageFromTimeMenu}
-                      onClose={closeTimeMenu}
                       onCancelSchedule={cancelSchedule}
                       operation={scheduleOperation()}
                       disabled={schedulePickerDisabled()}

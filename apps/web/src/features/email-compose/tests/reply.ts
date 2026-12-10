@@ -25,8 +25,6 @@ export function mountReplyComposer(
     | 'onMarkDone'
     | 'setShowReply'
     | 'onEngaged'
-    | 'onNewerCopy'
-    | 'suppressAutofocus'
   > &
     Partial<Pick<ReplyComposerOptions, 'focusAfterReplyRequest'>> = {},
   thread: {

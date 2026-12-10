@@ -18,8 +18,6 @@ type DraftIdentityOptions = {
   onConfirmed?(): Promise<boolean | void>;
   /** The server holds the working copy. Runs before the session confirms. */
   onAcknowledged?(local: LocalDraft): void;
-  /** Each current read of the working copy, which another tab may have written. */
-  onWorkingCopy?(local: LocalDraft): void;
 };
 
 /** Refresh identity only: a cache settlement must never reseed a dirty editor. */
@@ -43,7 +41,6 @@ function observeAvailableDraftIdentity(
     onAlreadySent,
     onConfirmed,
     onAcknowledged,
-    onWorkingCopy,
   }: DraftIdentityOptions,
   read: NonNullable<EmailDraftStorage['readDraft']>,
   watch: NonNullable<EmailDraftStorage['watchDrafts']>
@@ -58,9 +55,6 @@ function observeAvailableDraftIdentity(
     if (rejectionNotice === undefined) return;
     notices.feedback.dismiss(rejectionNotice);
     rejectionNotice = undefined;
-  };
-  const reportWorkingCopy = (local: LocalDraft | undefined) => {
-    if (local) onWorkingCopy?.(local);
   };
   let lastRefresh: Promise<void> = Promise.resolve();
   const refresh = () => (lastRefresh = readIdentity());
@@ -86,7 +80,6 @@ function observeAvailableDraftIdentity(
       ) {
         session.dispatch({ type: 'rejected', epoch, code: 'INTERNAL' });
       }
-      reportWorkingCopy(result.local);
       if (!result.draft) return;
       const current = session.identity();
       const confirmed = result.persistence === 'committed';
