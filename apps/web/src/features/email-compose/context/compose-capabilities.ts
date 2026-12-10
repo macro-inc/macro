@@ -263,6 +263,14 @@ export type EmailSendProgress =
 /** A send the outbox holds, keyed as the server knows its attempt. */
 export type QueuedSend = { sendAttemptId: string; inboxId: string };
 
+/**
+ * Set when the service cancelled a schedule but this device could not put the
+ * draft back; the service keeps the draft, so it is in Drafts.
+ */
+export type EmailUnscheduled =
+  | { draftRestored: false; cause: unknown }
+  | undefined;
+
 export interface EmailDelivery {
   /** Whether sends can be persisted and replayed without connectivity. */
   queueActive?: (inboxId?: string) => boolean;
@@ -290,7 +298,7 @@ export interface EmailDelivery {
     draftId: string;
     threadId?: string;
     inboxId?: string;
-  }): Promise<void>;
+  }): Promise<EmailUnscheduled>;
   schedule(
     input: {
       draftId: string;

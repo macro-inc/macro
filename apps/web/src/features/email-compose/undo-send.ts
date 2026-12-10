@@ -13,6 +13,7 @@ import {
   readEmailSendIntents,
 } from '@queries/email/send-queue';
 import type { EmailDraft } from './core/email-draft';
+import { thrownKind } from './core/thrown-kind';
 import { prepareEmailBodyFromHtml } from './primitives/prepare-email-body';
 import { endUndoSend, tryBeginUndoSend } from './primitives/undo-send-claim';
 
@@ -46,14 +47,6 @@ async function unscheduleWithRetry(
   if (definitive) return first;
   await new Promise((resolve) => setTimeout(resolve, 500));
   return unscheduleEmailMessage({ draftID: draftId }, linkId);
-}
-
-/** What was thrown, by kind only: a thrown value can carry message content. */
-function thrownKind(value: unknown): string {
-  if (value instanceof Error) return value.name;
-  if (value === null) return 'null';
-  if (typeof value === 'object') return value.constructor?.name ?? 'object';
-  return typeof value;
 }
 
 type UndoStep = 'read' | 'cancel' | 'restore' | 'reopen';

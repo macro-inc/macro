@@ -105,6 +105,7 @@ import {
   watchEmailSendProgress,
   watchSentThread,
 } from './queries/send-progress';
+import { confirmUnscheduled } from './queries/unschedule';
 import {
   restoreDraftBodyAfterUndo,
   runQueuedUndoSend,
@@ -522,17 +523,11 @@ export function createEmailComposeContext(): EmailComposeContext {
         const local = sends
           .intents()
           .find((row) => emailSendMatchesDraft(row, draftId));
-        if (local) {
-          await cancelEmailSendAndConfirm(local);
-          return;
-        }
+        if (local) return confirmUnscheduled(cancelEmailSendAndConfirm(local));
         const remote = serverEmailSends().find(
           (row) => row.attempt.message?.id === draftId
         );
-        if (remote) {
-          await cancelServerEmailSend(remote);
-          return;
-        }
+        if (remote) return confirmUnscheduled(cancelServerEmailSend(remote));
         await unschedule.mutateAsync({
           draftID: draftId,
           draftGeneration,

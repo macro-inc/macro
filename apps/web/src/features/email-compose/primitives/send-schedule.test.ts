@@ -1,3 +1,4 @@
+import { Telemetry } from '@macro-inc/observability';
 import { emailKeys } from '@queries/email/keys';
 import { QueryClient, QueryClientProvider } from '@tanstack/solid-query';
 import { createComponent, createRoot, createSignal } from 'solid-js';
@@ -160,6 +161,39 @@ function composerWithLifecycleQuery(
 }
 
 describe('send and schedule ordering', () => {
+  // When this fails, Cancel schedule says it failed although the service
+  // cancelled it, or leaves the composer locked on the text it still holds.
+  it.each(['standalone', 'reply'] as const)(
+    '%s unlocks on Cancel schedule when the service cancelled but the draft could not be restored here',
+    async (kind) => {
+      const context = createComposeContext();
+      const state = composer(kind, context);
+      try {
+        state.edit('Scheduled, then cancelled');
+        state.selectTime(new Date('2026-12-01T12:00:00Z'));
+        await state.send();
+        await vi.advanceTimersByTimeAsync(0);
+        expect(state.scheduleState().type).toBe('scheduled');
+        vi.mocked(context.delivery.unschedule).mockResolvedValueOnce({
+          draftRestored: false,
+          cause: 'not restored',
+        });
+
+        expect(await state.cancelSchedule()).toBe(true);
+
+        expect(state.scheduleState().type).toBe('editing');
+        expect(state.disabled()).toBe(false);
+        expect(context.notices.feedback.failure).not.toHaveBeenCalled();
+        expect(context.notices.feedback.alert).not.toHaveBeenCalled();
+        expect(context.notices.reportError).toHaveBeenCalledWith(
+          'not restored'
+        );
+      } finally {
+        state.dispose();
+      }
+    }
+  );
+
   it.each(['standalone', 'reply'] as const)(
     '%s does not report a syncing failure after delivery invalidates a pending schedule save',
     async (kind) => {
@@ -881,6 +915,55 @@ describe('send and schedule ordering', () => {
         'Schedule cancelled.'
       );
     } finally {
+      state.dispose();
+    }
+  });
+
+  // When this fails, Undo on a schedule the service cancelled says it failed,
+  // or skips reopening the draft because this device's copy was not restored.
+  it('reopens a schedule the service cancelled when its draft could not be restored here', async () => {
+    const composeContext = createComposeContext();
+    const cause = new Error('local store unavailable');
+    vi.mocked(composeContext.delivery.unschedule).mockResolvedValueOnce({
+      draftRestored: false,
+      cause,
+    });
+    const state = mountReplyComposer(composeContext);
+    const span = { setAttr: vi.fn(), event: vi.fn(), error: vi.fn() };
+    try {
+      state.edit('Keep this scheduled reply');
+      state.handleSendTimeChange(new Date('2026-12-01T12:00:00Z'));
+      await state.sendEmail();
+      // Runs the Undo's span with a recorder in place of the real one.
+      vi.spyOn(Telemetry, 'span').mockImplementation(((
+        _name: string,
+        run: (recorder: typeof span) => unknown
+      ) => run(span)) as typeof Telemetry.span);
+
+      undoOffer(composeContext)?.[1]
+        ?.actions?.find(({ kind }) => kind === 'undo')
+        ?.onClick();
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(composeContext.drafts.restoreDraft).toHaveBeenCalledOnce();
+      expect(composeContext.notices.feedback.failure).not.toHaveBeenCalled();
+      expect(composeContext.notices.feedback.alert).not.toHaveBeenCalled();
+      expect(composeContext.notices.reportError).toHaveBeenCalledWith(cause);
+      expect(span.setAttr).toHaveBeenCalledWith(
+        'email_send.unschedule.step',
+        'restore'
+      );
+      expect(span.setAttr).toHaveBeenCalledWith(
+        'email_send.unschedule.thrown',
+        'Error'
+      );
+      expect(span.setAttr).toHaveBeenCalledWith(
+        'email_send.unschedule.outcome',
+        'cancelled'
+      );
+      expect(span.error).not.toHaveBeenCalled();
+    } finally {
+      vi.restoreAllMocks();
       state.dispose();
     }
   });

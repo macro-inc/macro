@@ -1,4 +1,5 @@
 import { fireAndForget } from '@core/util/fireAndForget';
+import { type Span, Telemetry } from '@macro-inc/observability';
 import { format } from 'date-fns/format';
 import { isThisYear } from 'date-fns/isThisYear';
 import { type Accessor, createSignal } from 'solid-js';
@@ -7,6 +8,7 @@ import type {
   EmailDelivery,
   EmailDraftLifecycleState,
 } from '../context/compose-capabilities';
+import { thrownKind } from '../core/thrown-kind';
 
 export type EmailDeliveryIntent =
   | { type: 'immediate' }
@@ -65,6 +67,22 @@ export function getScheduleActionLabel(state: EmailScheduleState) {
 
 const sameTime = (left: Date, right: Date) =>
   left.getTime() === right.getTime();
+
+type UnscheduleStep =
+  | 'unschedule'
+  | 'reconcile'
+  | 'restore'
+  | 'archive'
+  | 'reopen';
+type UnscheduleOutcome =
+  | 'cancelled'
+  | 'cancelled_draft_not_reopened'
+  | 'already_sent'
+  | 'superseded'
+  | 'failed';
+
+const recordOutcome = (span: Span, outcome: UnscheduleOutcome) =>
+  span.setAttr('email_send.unschedule.outcome', outcome);
 
 // A schedule's notice outlives the composer that made it: showing the thread
 // mounts another composer for the same draft, which may cancel or deliver it.
@@ -268,81 +286,124 @@ export function createEmailSendSchedule(options: {
     return false;
   };
 
-  const undoInitialSchedule = async (input: {
+  // Where an unschedule went wrong and what kind of value was thrown, never its message.
+  // The first failure names the span's step; every failure is an event.
+  const failedSteps = new WeakSet<Span>();
+  const recordFailure = (span: Span, step: UnscheduleStep, error: unknown) => {
+    const thrown = thrownKind(error);
+    span.event('email_send.unschedule.failure', { step, thrown });
+    if (!failedSteps.has(span)) {
+      failedSteps.add(span);
+      span.setAttr('email_send.unschedule.step', step);
+      span.setAttr('email_send.unschedule.thrown', thrown);
+    }
+    notices.reportError(error);
+  };
+  // A thrown value can carry message content; the span gets only its kind.
+  const failSpan = (span: Span, step: UnscheduleStep, error: unknown) =>
+    span.error(
+      new Error(`Unschedule failed at ${step}: ${thrownKind(error)} thrown`)
+    );
+
+  type UndoScheduleInput = {
     draftId: string;
     draftGeneration: number | undefined;
     threadId: string | undefined;
     inboxId: string | undefined;
     sendTime: Date;
     markedDone: boolean;
-  }) => {
+  };
+
+  const restoreToInbox = async (input: UndoScheduleInput, span: Span) => {
+    if (!input.markedDone || !input.threadId) return;
     try {
-      await delivery.unschedule({
+      await delivery.archive(
+        { threadId: input.threadId, value: false },
+        input.inboxId
+      );
+    } catch (error) {
+      recordFailure(span, 'archive', error);
+      notices.feedback.failure('Failed to restore thread to inbox');
+    }
+  };
+
+  // False when the schedule may still stand, after saying why.
+  const confirmLostUnschedule = async (
+    input: UndoScheduleInput,
+    span: Span,
+    unscheduleError: unknown
+  ) => {
+    try {
+      const authoritative =
+        input.threadId && options.reconcileIdentity
+          ? await options.reconcileIdentity({
+              draftId: input.draftId,
+              threadId: input.threadId,
+              inboxId: input.inboxId,
+            })
+          : await options.reconcile?.();
+      const matchesCapturedIdentity =
+        authoritative?.draftId === input.draftId &&
+        (input.threadId === undefined ||
+          authoritative.threadId === input.threadId) &&
+        (input.inboxId === undefined ||
+          authoritative.inboxId === input.inboxId);
+      // A lost cancellation response is still a successful undo.
+      if (matchesCapturedIdentity && authoritative?.type === 'editing')
+        return true;
+      if (matchesCapturedIdentity && authoritative?.type === 'sent') {
+        recordOutcome(span, 'already_sent');
+        notices.feedback.alert(
+          'This email was already sent and can no longer be unscheduled.'
+        );
+        return false;
+      }
+    } catch (refreshError) {
+      recordFailure(span, 'reconcile', refreshError);
+    }
+    recordOutcome(span, 'failed');
+    failSpan(span, 'unschedule', unscheduleError);
+    notices.feedback.failure('Failed to undo scheduled send');
+    return false;
+  };
+
+  const undoSchedule = async (input: UndoScheduleInput, span: Span) => {
+    try {
+      const unscheduled = await delivery.unschedule({
         draftGeneration: input.draftGeneration,
         draftId: input.draftId,
         threadId: input.threadId,
         inboxId: input.inboxId,
       });
+      // The service cancelled; only this device's copy of the draft was not
+      // put back. The reopen below still tries, and says so if it cannot.
+      if (unscheduled?.draftRestored === false)
+        recordFailure(span, 'restore', unscheduled.cause);
     } catch (error) {
-      notices.reportError(error);
-      try {
-        const authoritative =
-          input.threadId && options.reconcileIdentity
-            ? await options.reconcileIdentity({
-                draftId: input.draftId,
-                threadId: input.threadId,
-                inboxId: input.inboxId,
-              })
-            : await options.reconcile?.();
-        const matchesCapturedIdentity =
-          authoritative?.draftId === input.draftId &&
-          (input.threadId === undefined ||
-            authoritative.threadId === input.threadId) &&
-          (input.inboxId === undefined ||
-            authoritative.inboxId === input.inboxId);
-        if (matchesCapturedIdentity && authoritative?.type === 'editing') {
-          // A lost cancellation response is still a successful undo.
-        } else if (matchesCapturedIdentity && authoritative?.type === 'sent') {
-          notices.feedback.alert(
-            'This email was already sent and can no longer be unscheduled.'
-          );
-          return;
-        } else {
-          notices.feedback.failure('Failed to undo scheduled send');
-          return;
-        }
-      } catch (refreshError) {
-        notices.reportError(refreshError);
-        notices.feedback.failure('Failed to undo scheduled send');
-        return;
-      }
+      recordFailure(span, 'unschedule', error);
+      if (!(await confirmLostUnschedule(input, span, error))) return;
     }
 
     // The composer showing this draft unlocks it, which confirms the Undo.
     const shown = options.draftId() === input.draftId;
     if (shown) applyEditing();
-    if (input.markedDone && input.threadId) {
-      try {
-        await delivery.archive(
-          { threadId: input.threadId, value: false },
-          input.inboxId
-        );
-      } catch (error) {
-        notices.reportError(error);
-        notices.feedback.failure('Failed to restore thread to inbox');
-      }
-    }
+    await restoreToInbox(input, span);
     try {
       await options.onScheduleUndone?.(input);
+      recordOutcome(span, 'cancelled');
       // Any other draft comes back off screen.
       if (!shown) notices.feedback.success('Schedule cancelled.');
     } catch (error) {
-      notices.reportError(error);
+      recordFailure(span, 'reopen', error);
+      recordOutcome(span, 'cancelled_draft_not_reopened');
       notices.feedback.alert(
         'Schedule cancelled, but the draft could not be reopened. Check Drafts.'
       );
     }
   };
+
+  const undoInitialSchedule = (input: UndoScheduleInput) =>
+    Telemetry.span('email.schedule.undo', (span) => undoSchedule(input, span));
 
   const submit = async (): Promise<'scheduled' | 'updated' | false> => {
     const before = state();
@@ -566,6 +627,64 @@ export function createEmailSendSchedule(options: {
     }
   };
 
+  const cancelScheduled = async (
+    draftId: string,
+    span: Span
+  ): Promise<boolean> => {
+    const generation = options.generation();
+    const inboxId = options.inboxId();
+    deferredLifecycleObservation = undefined;
+    setOperation('cancelling');
+    try {
+      try {
+        const unscheduled = await delivery.unschedule({
+          draftGeneration: options.draftGeneration?.(),
+          draftId,
+          threadId: options.threadId() ?? undefined,
+          inboxId,
+        });
+        // The service cancelled; this composer still holds the draft, so it
+        // unlocks as for any cancellation.
+        if (unscheduled?.draftRestored === false)
+          recordFailure(span, 'restore', unscheduled.cause);
+      } catch (error) {
+        recordFailure(span, 'unschedule', error);
+        try {
+          const authoritative = await options.reconcile?.();
+          if (authoritative?.type !== 'editing') {
+            recordOutcome(span, 'failed');
+            failSpan(span, 'unschedule', error);
+            notices.feedback.failure('Failed to cancel schedule');
+            return false;
+          }
+        } catch (refreshError) {
+          recordFailure(span, 'reconcile', refreshError);
+          recordOutcome(span, 'failed');
+          failSpan(span, 'unschedule', error);
+          notices.feedback.failure('Failed to cancel schedule');
+          return false;
+        }
+      }
+      if (
+        generation !== options.generation() ||
+        inboxId !== options.inboxId()
+      ) {
+        recordOutcome(span, 'superseded');
+        await options.reconcile?.().catch(notices.reportError);
+        return false;
+      }
+      ignoredLifecycleObservation =
+        deferredLifecycleObservation ?? options.lifecycleState?.();
+      // The editor unlocking under the user's own click says it all; a
+      // cancel from elsewhere is announced by the composer that sees it.
+      applyEditing();
+      recordOutcome(span, 'cancelled');
+      return true;
+    } finally {
+      setOperation('idle');
+    }
+  };
+
   const cancel = async (): Promise<boolean> => {
     const before = state();
     if (before.type !== 'scheduled' || pending()) return false;
@@ -576,48 +695,9 @@ export function createEmailSendSchedule(options: {
       return false;
     const draftId = options.draftId();
     if (!draftId) return false;
-    const generation = options.generation();
-    const inboxId = options.inboxId();
-    deferredLifecycleObservation = undefined;
-    setOperation('cancelling');
-    try {
-      try {
-        await delivery.unschedule({
-          draftGeneration: options.draftGeneration?.(),
-          draftId,
-          threadId: options.threadId() ?? undefined,
-          inboxId,
-        });
-      } catch (error) {
-        notices.reportError(error);
-        try {
-          const authoritative = await options.reconcile?.();
-          if (authoritative?.type !== 'editing') {
-            notices.feedback.failure('Failed to cancel schedule');
-            return false;
-          }
-        } catch (refreshError) {
-          notices.reportError(refreshError);
-          notices.feedback.failure('Failed to cancel schedule');
-          return false;
-        }
-      }
-      if (
-        generation !== options.generation() ||
-        inboxId !== options.inboxId()
-      ) {
-        await options.reconcile?.().catch(notices.reportError);
-        return false;
-      }
-      ignoredLifecycleObservation =
-        deferredLifecycleObservation ?? options.lifecycleState?.();
-      // The editor unlocking under the user's own click says it all; a
-      // cancel from elsewhere is announced by the composer that sees it.
-      applyEditing();
-      return true;
-    } finally {
-      setOperation('idle');
-    }
+    return await Telemetry.span('email.schedule.cancel', (span) =>
+      cancelScheduled(draftId, span)
+    );
   };
 
   const checkStatus = async () => {

@@ -2264,7 +2264,11 @@ Clearing that proposal does not cancel the original. **Cancel schedule** is a
 separate explicit action, and only its
 confirmed success returns the message to an editable draft. Failed schedule,
 update, or cancel requests retain the user's local intent and last authoritative
-time, and never fall through to immediate Send. At narrow split widths the bar's
+time, and never fall through to immediate Send. Once the service has cancelled a
+schedule, failing to put this device's copy of the draft back never reports a failed
+cancellation: **Cancel schedule** unlocks the composer with the text it holds, and
+the **Email scheduled** notice's Undo still reopens the draft, saying **Schedule
+cancelled, but the draft could not be reopened. Check Drafts.** only if that fails too. At narrow split widths the bar's
 label truncates while Cancel stays at its far edge; the bar never covers discard,
 attachment, formatting, the clock, or the primary action. Reply recipients
 cannot be edited or dragged during a confirmed schedule or active delivery mutation.
