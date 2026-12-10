@@ -44,7 +44,6 @@ Layers: core/inbound/outbound.
   the typed id (`confirm`). The handler checks both, not the CLI.
 - Outcomes and errors carry ids, versions and counts only, never request
   content such as a presigned URL.
-- `mail` runs in email_service, which holds the provider key:
-  `outbound/src/mail.rs` forwards it to `POST /internal/admin/mail` with the
-  internal key, mapping `MailAdminRefusal` to `AdminError`; its types are
-  `agent_mailbox`'s. A release's target is never recorded (it is an email).
+- `mail` runs in email_service (it holds the provider key): `outbound/src/mail.rs`
+  forwards it over `email_service_rpc::MailAdmin`, mapping each error code
+  back to its `AdminError`. A release's target is never recorded (an email).

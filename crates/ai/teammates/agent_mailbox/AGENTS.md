@@ -11,8 +11,8 @@ authentication_service. Design: [agent mailboxes](../../../../docs/design/agent-
 ## Gotchas
 
 - An agent reaches only its own mailbox: routes and tools use the caller's row
-  and never take a mailbox id. Team admins' read-only internal `GET`s are the
-  one other way in and never create a mailbox. Check the mailbox the provider
+  and never take a mailbox id. Team admins' read-only gRPC reads are the one
+  other way in and never create a mailbox. Check the mailbox the provider
   reports for every message: the one server key reads any mailbox.
 - Mail is untrusted: read only ids from the webhook body and read the message
   back; nothing from mail enters an event or a wake text, and
@@ -40,8 +40,8 @@ authentication_service. Design: [agent mailboxes](../../../../docs/design/agent-
   `ADDRESS_TAKEN_CODES`; other conflicts retry under the same key.
 - Display names become the From phrase: an allowlist checked on the NFKC form.
 - Rollout is the creator's `enable-agent-teammates`; release is never gated.
-- `core/src/admin.rs` runs the control plane's `mail` area at `POST
-  /internal/admin/mail`: it checks each destructive command's typed `confirm`,
+- `core/src/admin.rs` runs the control plane's `mail` area (gRPC
+  `MailAdmin`): it checks each destructive command's typed `confirm`,
   refuses releasing a seated agent's mailbox, and never names the user id.
 - Card snapshots (`core/src/snapshots.rs`) fill capped fields from the agent's own
   read (only `messageId`/`channelId` come in, the body cut to the excerpt); a

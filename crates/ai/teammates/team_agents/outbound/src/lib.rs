@@ -8,6 +8,7 @@ pub mod agent_api_keys;
 pub mod agent_git_repos;
 pub mod billing_model_costs;
 pub mod calendar_time_zones;
+#[cfg(feature = "email-rpc")]
 pub mod email_service_mail;
 pub mod hosted_runtimes_computers;
 pub mod http_proxy_prober;

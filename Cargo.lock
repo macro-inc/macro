@@ -1275,7 +1275,7 @@ dependencies = [
  "email_reply_writer_core",
  "email_reply_writer_inbound",
  "email_reply_writer_outbound",
- "email_service_client",
+ "email_service_rpc",
  "email_types",
  "entity_access_core",
  "entity_access_inbound",
@@ -1741,7 +1741,6 @@ dependencies = [
  "tokio",
  "tower 0.5.3",
  "tracing-subscriber",
- "urlencoding",
  "uuid",
  "workspace-hack",
 ]
@@ -1799,6 +1798,7 @@ dependencies = [
  "agent_mailbox_core",
  "axum",
  "chrono",
+ "email_service_rpc",
  "hex",
  "hmac 0.12.1",
  "macro_authorization_core",
@@ -1816,7 +1816,6 @@ dependencies = [
  "tokio",
  "tower 0.5.3",
  "tracing",
- "urlencoding",
  "utoipa",
  "uuid",
  "workspace-hack",
@@ -2298,7 +2297,6 @@ dependencies = [
  "email_core",
  "email_inbound",
  "email_outbound",
- "email_service_client",
  "entity_access_core",
  "entity_access_management_core",
  "entity_access_management_outbound",
@@ -4021,6 +4019,7 @@ dependencies = [
  "email_core",
  "email_db_client",
  "email_outbound",
+ "email_service_rpc",
  "email_types",
  "email_validator",
  "entity_access_core",
@@ -10120,6 +10119,7 @@ dependencies = [
  "email_core",
  "email_inbound",
  "email_outbound",
+ "email_service_rpc",
  "email_types",
  "embedding",
  "entity_access_core",
@@ -11236,6 +11236,7 @@ dependencies = [
  "email_core",
  "email_inbound",
  "email_outbound",
+ "email_service_rpc",
  "entity_access_core",
  "entity_access_management_core",
  "entity_access_management_outbound",
@@ -11265,6 +11266,7 @@ dependencies = [
  "rustix 1.1.6",
  "rustls",
  "serde_json",
+ "service_urls",
  "sha2 0.10.9",
  "sqlx",
  "sqs_client",
@@ -11293,6 +11295,7 @@ dependencies = [
  "doppler-config",
  "email_core",
  "email_outbound",
+ "email_service_rpc",
  "email_types",
  "feature_flags_core",
  "feature_flags_outbound",
@@ -11310,6 +11313,7 @@ dependencies = [
  "macro_env_var",
  "macro_event_broker_core",
  "macro_event_broker_inbound",
+ "macro_rpc",
  "macro_tower_layers",
  "macro_user_id",
  "memory_core",
@@ -11324,6 +11328,7 @@ dependencies = [
  "strum 0.27.2",
  "tokio",
  "tokio-util",
+ "tonic",
  "tracing",
  "tracing-opentelemetry",
  "universal_input_core",
@@ -11532,6 +11537,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "email_rpc_stand_in"
+version = "0.1.0"
+dependencies = [
+ "clap",
+ "email_service_rpc",
+ "macro_rpc",
+ "pretty_assertions",
+ "rootcause",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tokio-util",
+ "uuid",
+ "workspace-hack",
+]
+
+[[package]]
 name = "email_scheduled_handler"
 version = "0.1.0"
 dependencies = [
@@ -11598,6 +11620,7 @@ dependencies = [
  "email_db_client",
  "email_inbound",
  "email_outbound",
+ "email_service_rpc",
  "email_thread_id",
  "email_types",
  "email_utils",
@@ -11701,18 +11724,28 @@ dependencies = [
 ]
 
 [[package]]
-name = "email_service_client"
+name = "email_service_rpc"
 version = "0.1.0"
 dependencies = [
- "anyhow",
- "email_inbound",
+ "chrono",
  "email_types",
- "macro_tower_layers",
- "reqwest 0.13.4",
- "serde_json",
+ "hyper-util",
+ "macro_rpc",
+ "macro_rpc_build",
+ "macro_user_id",
+ "pretty_assertions",
+ "proptest",
+ "prost 0.14.3",
+ "prost-types 0.14.3",
+ "service_urls",
+ "strum 0.27.2",
+ "thiserror 2.0.18",
  "tokio",
- "tracing",
- "wiremock",
+ "tokio-util",
+ "tonic",
+ "tonic-prost",
+ "tower 0.5.3",
+ "uuid",
  "workspace-hack",
 ]
 
@@ -28292,7 +28325,6 @@ dependencies = [
  "agent_credentials",
  "agent_git_core",
  "agent_git_outbound",
- "agent_mailbox_core",
  "ai_billing_core",
  "ai_billing_outbound",
  "axum",
@@ -28300,13 +28332,13 @@ dependencies = [
  "calendar_events_outbound",
  "chrono",
  "chrono-tz",
+ "email_service_rpc",
  "entity_access_core",
  "entity_kind",
  "feature_flags_core",
  "genai_telemetry",
  "harness_id",
  "hosted_runtimes_core",
- "macro_auth",
  "macro_db_migrator",
  "macro_env",
  "macro_kms",
@@ -28330,11 +28362,9 @@ dependencies = [
  "tokio-util",
  "tracing",
  "url",
- "urlencoding",
  "user_api_key_core",
  "user_api_key_outbound",
  "uuid",
- "wiremock",
  "workspace-hack",
 ]
 
@@ -28612,20 +28642,15 @@ dependencies = [
 name = "teammates_control_outbound"
 version = "0.1.0"
 dependencies = [
- "macro_auth",
+ "email_service_rpc",
  "macro_db_migrator",
- "macro_tower_layers",
- "reqwest 0.13.4",
- "serde_json",
  "sqlx",
  "strum 0.27.2",
  "team_agents_core",
  "teammates_control_core",
- "thiserror 2.0.18",
  "tokio",
  "tracing",
  "uuid",
- "wiremock",
  "workspace-hack",
 ]
 

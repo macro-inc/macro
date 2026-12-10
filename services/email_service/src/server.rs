@@ -14,6 +14,7 @@ use service_urls::{
 use sqlx::postgres::PgPoolOptions;
 use static_file_service_client::StaticFileServiceClient;
 use std::time::Duration;
+use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 use {
     macro_event_broker_core::MacroEventBrokerService,
@@ -226,6 +227,7 @@ async fn run_server() -> anyhow::Result<()> {
         background_cancellation.clone(),
     )
     .await?;
+    let internal_rpc_port = crate::rpc::listen_port(config.environment)?;
     let state = api_context(ApiDependencies {
         imap_engine,
         read_receipts,
@@ -249,10 +251,71 @@ async fn run_server() -> anyhow::Result<()> {
         mailbox_action_chunks,
     })
     .await?;
-    let api_result = api::setup_and_serve(state).await;
-    background_cancellation.cancel();
-    background_tracker.close();
-    background_tracker.wait().await;
+    // The internal API other services call over mTLS gRPC.
+    let internal_rpc_server = crate::rpc::InternalRpcServer::start(
+        &internal_rpc_credentials,
+        std::sync::Arc::new(crate::rpc::EmailRpc {
+            recent_inbox: state.recent_inbox.clone(),
+            draft_replies: state.draft_replies.clone(),
+        }),
+        state.agent_mailboxes.clone(),
+        state.agent_mail_admin.clone(),
+        internal_rpc_port,
+    )
+    .await?;
+    // One shutdown signal cancels HTTP, internal RPC, and background workers
+    // together so all three drain concurrently inside INTERNAL_RPC_DRAIN_TIMEOUT
+    // (100 s), leaving 10 s for the event broker and 10 s of exit headroom
+    // inside ECS's 120 s stopTimeout.
+    let shutdown = CancellationToken::new();
+    let signal_task = tokio::spawn({
+        let shutdown = shutdown.clone();
+        async move {
+            macro_entrypoint::shutdown_signal().await;
+            shutdown.cancel();
+        }
+    });
+
+    let http_drain = async {
+        let api = api::setup_and_serve(state, shutdown.clone());
+        let mut api = std::pin::pin!(api);
+        tokio::select! {
+            result = &mut api => {
+                // Stop RPC and background workers if HTTP fails or exits early.
+                shutdown.cancel();
+                result
+            }
+            () = shutdown.cancelled() => {
+                tokio::time::timeout(crate::rpc::INTERNAL_RPC_DRAIN_TIMEOUT, api)
+                    .await
+                    .context("timed out waiting for the email HTTP listener to finish")?
+            }
+        }
+    };
+    let rpc_drain = async {
+        shutdown.cancelled().await;
+        internal_rpc_server.stop().await;
+    };
+    let background_drain = async {
+        shutdown.cancelled().await;
+        background_cancellation.cancel();
+        background_tracker.close();
+        if tokio::time::timeout(
+            crate::rpc::INTERNAL_RPC_DRAIN_TIMEOUT,
+            background_tracker.wait(),
+        )
+        .await
+        .is_err()
+        {
+            tracing::warn!(
+                timeout_seconds = crate::rpc::INTERNAL_RPC_DRAIN_TIMEOUT.as_secs(),
+                "timed out waiting for background tasks to drain"
+            );
+        }
+    };
+
+    let (api_result, (), ()) = tokio::join!(http_drain, rpc_drain, background_drain);
+    signal_task.abort();
 
     tracing::info!("waiting for event broker publishes to drain");
     event_broker_tracker.close();
@@ -270,4 +333,13 @@ async fn run_server() -> anyhow::Result<()> {
     api_result
 }
 
+/// ECS `stopTimeout` configured in `infra/stacks/email-service/service.ts`.
+const ECS_STOP_TIMEOUT: Duration = Duration::from_secs(120);
 const EVENT_BROKER_DRAIN_TIMEOUT: Duration = Duration::from_secs(10);
+const _: () = assert!(
+    crate::rpc::INTERNAL_RPC_MAX_CONNECTION_AGE_GRACE.as_secs()
+        < crate::rpc::INTERNAL_RPC_DRAIN_TIMEOUT.as_secs()
+        && crate::rpc::INTERNAL_RPC_DRAIN_TIMEOUT.as_secs() + EVENT_BROKER_DRAIN_TIMEOUT.as_secs()
+            < ECS_STOP_TIMEOUT.as_secs(),
+    "email-service drain timeouts must fit inside ECS stopTimeout with grace < drain"
+);

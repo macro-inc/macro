@@ -12,8 +12,11 @@ use {
 
 use super::*;
 use crate::wire::FAKE_VENDOR_NOTICE;
+use agent_mailbox_core::models::OverseenMailMessage;
 use agent_mailbox_core::models::VendorMode;
 use agent_mailbox_core::service::MailboxAddress;
+use chrono::{DateTime, Utc};
+use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;
 
 const AGENT: &str = "macro|ada-1@agents.macro.invalid";
@@ -332,10 +335,6 @@ fn agent_router_for(service: Arc<Recording>) -> Router {
     agent_mailbox_router(state(service))
 }
 
-fn internal_router_for(service: Arc<Recording>) -> Router {
-    internal_agent_mailbox_router(state(service))
-}
-
 fn send_request(bearer: &str) -> Request<Body> {
     let body = serde_json::json!({
         "idempotencyKey": Uuid::from_u128(5),
@@ -552,124 +551,6 @@ async fn a_message_outside_the_mailbox_is_not_found() {
 
     assert_eq!(response.status(), StatusCode::NOT_FOUND);
     assert_eq!(service.calls(), vec![format!("read {AGENT} m-other")]);
-}
-
-#[tokio::test]
-async fn release_admits_only_internal_callers() {
-    let service = Arc::new(Recording::default());
-    let path = format!("/user/{}", urlencoding::encode(AGENT));
-
-    let as_agent = internal_router_for(service.clone())
-        .oneshot(
-            Request::delete(&path)
-                .header(header::AUTHORIZATION, "Bearer agent-key")
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-    let as_internal = internal_router_for(service.clone())
-        .oneshot(
-            Request::delete(&path)
-                .header(
-                    macro_authorization_inbound::INTERNAL_API_KEY_HEADER,
-                    INTERNAL_KEY,
-                )
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-
-    assert!(as_agent.status().is_client_error());
-    assert_eq!(as_internal.status(), StatusCode::NO_CONTENT);
-    assert_eq!(service.calls(), vec![format!("release {AGENT}")]);
-}
-
-/// The read-only views are keyed by any agent's user id, so only an internal
-/// caller (team_agents, after its admin check) reaches them; an agent's own
-/// key never does.
-#[tokio::test]
-async fn the_read_only_views_admit_only_internal_callers() {
-    let agent = urlencoding::encode(AGENT).into_owned();
-    for path in [
-        format!("/user/{agent}"),
-        format!("/user/{agent}/messages"),
-        format!("/user/{agent}/messages/m-1"),
-        format!("/user/{agent}/index"),
-        format!("/user/{agent}/index/m-1"),
-    ] {
-        let service = Arc::new(Recording::default());
-
-        let as_agent = internal_router_for(service.clone())
-            .oneshot(
-                Request::get(&path)
-                    .header(header::AUTHORIZATION, "Bearer agent-key")
-                    .body(Body::empty())
-                    .unwrap(),
-            )
-            .await
-            .unwrap();
-
-        assert!(as_agent.status().is_client_error(), "{path}");
-        assert!(service.calls().is_empty(), "{path}");
-    }
-}
-
-#[tokio::test]
-async fn an_agent_without_a_mailbox_reads_as_a_null_address_and_an_empty_page() {
-    let service = Arc::new(Recording::default());
-    let agent = urlencoding::encode(AGENT).into_owned();
-    let get = |path: String| {
-        Request::get(path)
-            .header(
-                macro_authorization_inbound::INTERNAL_API_KEY_HEADER,
-                INTERNAL_KEY,
-            )
-            .body(Body::empty())
-            .unwrap()
-    };
-
-    let mailbox = internal_router_for(service.clone())
-        .oneshot(get(format!("/user/{agent}")))
-        .await
-        .unwrap();
-    let messages = internal_router_for(service.clone())
-        .oneshot(get(format!("/user/{agent}/messages?limit=5")))
-        .await
-        .unwrap();
-    let message = internal_router_for(service.clone())
-        .oneshot(get(format!("/user/{agent}/messages/m-1")))
-        .await
-        .unwrap();
-
-    // "No mailbox yet" is a typed answer, so a missing route can't pass for it.
-    assert_eq!(mailbox.status(), StatusCode::OK);
-    let mailbox = json_body(mailbox).await;
-    assert_eq!(mailbox["address"], serde_json::Value::Null);
-    assert_eq!(
-        mailbox["setup"],
-        serde_json::json!({
-            "state": "failed",
-            "reason": "mailbox_limit",
-            "attempts": 2,
-            "retryAt": "2026-12-02T10:00:00Z",
-        }),
-        "a mailbox not made yet says why and when it is tried again"
-    );
-    assert_eq!(messages.status(), StatusCode::OK);
-    assert_eq!(json_body(messages).await["messages"], serde_json::json!([]));
-    assert_eq!(message.status(), StatusCode::NOT_FOUND);
-    assert_eq!(json_body(message).await["code"], "not_found");
-    assert_eq!(
-        service.calls(),
-        vec![
-            format!("existing address {AGENT}"),
-            format!("setup {AGENT}"),
-            format!("existing list {AGENT}"),
-            format!("existing read {AGENT} m-1"),
-        ]
-    );
 }
 
 /// The agent's mailbox, holding one message, `m-1`.
@@ -897,29 +778,15 @@ async fn a_snapshot_is_refused_for_another_mailboxs_message_or_a_channel_the_age
 }
 
 /// The agent reads its mail as text, so its context never grows by a
-/// message's markup; only its team admins' read carries the HTML, sanitized,
-/// with the quoted thread cut from a copy.
+/// message's markup.
 #[tokio::test]
-async fn only_the_team_admins_read_carries_html() {
+async fn the_agent_reads_its_mail_without_html() {
     let service = Arc::new(Recording::default());
-    let agent = urlencoding::encode(AGENT).into_owned();
 
     let as_agent = agent_router_for(service.clone())
         .oneshot(
             Request::get(format!("/messages/{HTML_MESSAGE}"))
                 .header(header::AUTHORIZATION, "Bearer agent-key")
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-    let as_admins = internal_router_for(service.clone())
-        .oneshot(
-            Request::get(format!("/user/{agent}/messages/{HTML_MESSAGE}"))
-                .header(
-                    macro_authorization_inbound::INTERNAL_API_KEY_HEADER,
-                    INTERNAL_KEY,
-                )
                 .body(Body::empty())
                 .unwrap(),
         )
@@ -931,72 +798,6 @@ async fn only_the_team_admins_read_carries_html() {
     assert_eq!(as_agent["textBody"], "Spend is up.");
     assert_eq!(as_agent.get("htmlBody"), None);
     assert_eq!(as_agent.get("replylessHtmlBody"), None);
-
-    assert_eq!(as_admins.status(), StatusCode::OK);
-    let as_admins = json_body(as_admins).await;
-    assert_eq!(as_admins["textBody"], "Spend is up.");
-    let html = as_admins["htmlBody"].as_str().unwrap();
-    assert!(html.contains("Spend is up."), "{html}");
-    assert!(html.contains("Add NAT?"), "{html}");
-    assert!(!html.contains("script"), "{html}");
-    assert!(!html.contains("onclick"), "{html}");
-    let replyless = as_admins["replylessHtmlBody"].as_str().unwrap();
-    assert!(replyless.contains("Spend is up."), "{replyless}");
-    assert!(!replyless.contains("Add NAT?"), "{replyless}");
-}
-
-/// The index views page by the last message's time and id, both or neither,
-/// and an unknown message is a typed not found.
-#[tokio::test]
-async fn the_index_pages_after_a_message_and_reads_one() {
-    let service = Arc::new(Recording::default());
-    let agent = urlencoding::encode(AGENT).into_owned();
-    let get = |path: String| {
-        Request::get(path)
-            .header(
-                macro_authorization_inbound::INTERNAL_API_KEY_HEADER,
-                INTERNAL_KEY,
-            )
-            .body(Body::empty())
-            .unwrap()
-    };
-
-    let first = internal_router_for(service.clone())
-        .oneshot(get(format!("/user/{agent}/index")))
-        .await
-        .unwrap();
-    let next = internal_router_for(service.clone())
-        .oneshot(get(format!(
-            "/user/{agent}/index?afterAt=2026-12-02T10:00:00Z&afterId=m-9"
-        )))
-        .await
-        .unwrap();
-    let half = internal_router_for(service.clone())
-        .oneshot(get(format!("/user/{agent}/index?afterId=m-9")))
-        .await
-        .unwrap();
-    let one = internal_router_for(service.clone())
-        .oneshot(get(format!("/user/{agent}/index/m-1")))
-        .await
-        .unwrap();
-
-    assert_eq!(first.status(), StatusCode::OK);
-    assert_eq!(
-        json_body(first).await,
-        serde_json::json!({ "messages": [], "next": null })
-    );
-    assert_eq!(next.status(), StatusCode::OK);
-    assert_eq!(half.status(), StatusCode::BAD_REQUEST);
-    assert_eq!(one.status(), StatusCode::NOT_FOUND);
-    assert_eq!(json_body(one).await["code"], "not_found");
-    assert_eq!(
-        service.calls(),
-        vec![
-            format!("indexed {AGENT}"),
-            format!("indexed {AGENT} after 2026-12-02 10:00:00 UTC m-9"),
-            format!("indexed {AGENT} m-1"),
-        ]
-    );
 }
 
 #[tokio::test]

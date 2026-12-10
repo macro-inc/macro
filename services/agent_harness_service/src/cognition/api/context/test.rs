@@ -197,7 +197,6 @@ pub async fn test_api_context(pool: sqlx::Pool<sqlx::Postgres>) -> std::sync::Ar
     use email_core::ports::ReadonlyEmailPreviewAdapter;
     use email_core::service::EmailServiceImpl;
     use email_outbound::EmailPgRepo;
-    use email_service_client::{EmailServiceClient, EmailServiceClientExternal};
     use frecency_core::services::FrecencyQueryServiceImpl;
     use frecency_outbound::postgres::FrecencyPgStorage;
     use lexical_client::LexicalClient;
@@ -263,13 +262,6 @@ pub async fn test_api_context(pool: sqlx::Pool<sqlx::Postgres>) -> std::sync::Ar
     let sync_service_client = Arc::new(SyncServiceClient::new(
         "dummy_auth_key".into(),
         "http://localhost".into(),
-    ));
-    let email_service_client = Arc::new(EmailServiceClient::new(
-        "dummy_auth_key".into(),
-        "http://localhost".into(),
-    ));
-    let email_service_client_external = Arc::new(EmailServiceClientExternal::new(
-        email_service_client.url().to_owned(),
     ));
 
     // Build soup service dependencies
@@ -612,7 +604,6 @@ pub async fn test_api_context(pool: sqlx::Pool<sqlx::Postgres>) -> std::sync::Ar
         cognition_tool_context: Default::default(),
         connector_tool_context: agent_tools::build_connector_tool_context(Some(&composed)),
         search_service_client: search_service_client.clone(),
-        email_service_client: email_service_client_external.clone(),
         soup_service: soup_service.clone(),
         email_service: email_service_for_tools.clone(),
         activity_service: agent_tools::build_activity_read_service(
@@ -789,7 +780,6 @@ pub async fn test_api_context(pool: sqlx::Pool<sqlx::Postgres>) -> std::sync::Ar
         sqs_client: Arc::new(sqs_client),
         document_storage_client,
         search_service_client,
-        email_service_client_external,
         authorization_state: authorization_state.clone(),
 
         decisions: Arc::new(jev_classifier_core::decisions::DecisionServiceImpl::<

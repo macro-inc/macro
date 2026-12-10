@@ -8,6 +8,12 @@ type InternalRpcLoadBalancerArgs = {
   port: number;
   callerSecurityGroups: Record<string, pulumi.Input<string>>;
   targetSecurityGroupId: pulumi.Input<string>;
+  /**
+   * Seconds the NLB waits before dropping connections to a deregistering target.
+   * Defaults to `DEREGISTRATION_DELAY_SECONDS` (50s); set to `stopTimeout + 10`
+   * for services whose ECS `stopTimeout` exceeds `INTERNAL_RPC_STOP_TIMEOUT_SECONDS`.
+   */
+  deregistrationDelaySeconds?: number;
   tags: Record<string, string>;
 };
 
@@ -96,7 +102,8 @@ export class InternalRpcLoadBalancer extends pulumi.ComponentResource {
         port,
         protocol: 'TCP',
         healthCheck: { protocol: 'TCP', port: 'traffic-port' },
-        deregistrationDelay: DEREGISTRATION_DELAY_SECONDS,
+        deregistrationDelay:
+          args.deregistrationDelaySeconds ?? DEREGISTRATION_DELAY_SECONDS,
         tags,
       },
       parent

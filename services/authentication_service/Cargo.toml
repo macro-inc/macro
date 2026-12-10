@@ -58,6 +58,7 @@ connection_gateway_client = { workspace = true }
 cookie = { workspace = true }
 decode_jwt = { workspace = true }
 document_storage_rpc = { workspace = true }
+email_service_rpc = { workspace = true }
 sfs_types = { workspace = true }
 static_file_service_client = { workspace = true }
 agent_credentials = { workspace = true, features = ["postgres"] }
@@ -178,7 +179,7 @@ user_api_key_core = {workspace = true,  default-features = false}
 user_api_key_outbound = {workspace = true, features = ["postgres"], default-features = false}
 team_agents_core = {workspace = true,  default-features = false}
 team_agents_inbound = {workspace = true,  default-features = false}
-team_agents_outbound = {workspace = true,  default-features = false}
+team_agents_outbound = {workspace = true, default-features = false, features = ["email-rpc"]}
 email_core = {workspace = true,  default-features = false}
 email_outbound = {workspace = true, features = ["http_client"], default-features = false}
 entity_access_core = {workspace = true,  default-features = true}

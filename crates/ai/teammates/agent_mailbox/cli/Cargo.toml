@@ -30,5 +30,4 @@ rootcause = {workspace = true, features = ["compat-anyhow1"]}
 sqlx = {workspace = true, features = ["chrono", "postgres", "runtime-tokio-rustls", "uuid"]}
 tempfile = {workspace = true}
 tower = {workspace = true, features = ["util"]}
-urlencoding = {workspace = true}
 uuid = {workspace = true, features = ["fast-rng", "serde", "v4", "v5", "v7"]}

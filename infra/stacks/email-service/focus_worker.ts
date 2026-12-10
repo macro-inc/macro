@@ -36,6 +36,7 @@ type Args = {
  */
 export class EmailFocusWorker extends pulumi.ComponentResource {
   public ecr: awsx.ecr.Repository;
+  public serviceSg: aws.ec2.SecurityGroup;
   public service: awsx.ecs.FargateService;
 
   constructor(
@@ -108,6 +109,7 @@ export class EmailFocusWorker extends pulumi.ComponentResource {
       },
       { parent: this }
     );
+    this.serviceSg = serviceSg;
     new aws.vpc.SecurityGroupEgressRule(
       `${BASE_NAME}-all-out`,
       {

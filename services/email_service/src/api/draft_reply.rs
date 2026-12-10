@@ -13,7 +13,7 @@ use email_core::draft_reply::{
     DraftReplyError, DraftReplyInput, DraftReplyOrigin, DraftReplyOutcome, DraftReplySettings,
     DraftReplyTrigger,
 };
-use macro_authorization_inbound::{InternalOnly, MacroAuthorizationExtractor, UserOrInternal};
+use macro_authorization_inbound::{MacroAuthorizationExtractor, UserOrInternal};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
@@ -55,7 +55,8 @@ pub(crate) enum DraftReplyResult {
     /// The latest message already had a reply draft, kept as it is, or
     /// another request is writing one.
     Existing,
-    /// Nothing was written ahead of time (internal requests only).
+    /// Nothing was written ahead of time (drafts ahead of time only, which
+    /// the internal gRPC API makes; this route never skips).
     Skipped,
 }
 
@@ -254,29 +255,4 @@ pub(crate) async fn put_settings(
         .await
         .map(Json)
         .map_err(DraftReplyApiError)
-}
-
-/// Draft a reply ahead of time for a thread the Focus worker found needs one,
-/// as its owner: only when they turned that on, at most the day's cap.
-pub(crate) async fn draft_ahead(
-    State(ctx): State<ApiContext>,
-    internal: MacroAuthorizationExtractor<AuthorizationService, InternalOnly>,
-    Path(thread_id): Path<Uuid>,
-) -> Result<Json<DraftReplyResponse>, Response> {
-    let Some(owner) = internal.authorization.acting_user else {
-        // Usage is the owner's: never guess whom to draft for.
-        return Err(StatusCode::BAD_REQUEST.into_response());
-    };
-    let outcome = ctx
-        .draft_replies
-        .draft(
-            owner.macro_user_id,
-            thread_id,
-            DraftReplyTrigger::Ahead,
-            Utc::now(),
-            DraftReplyInput::default(),
-        )
-        .await
-        .map_err(|error| DraftReplyApiError(error).into_response())?;
-    Ok(Json(outcome.into()))
 }

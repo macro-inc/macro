@@ -5,6 +5,7 @@ import {
   DATADOG_API_KEY,
   DEFAULT_CONTINUE_BEFORE_STEADY_STATE,
   EcsDeploymentFailureAlarm,
+  InternalRpcLoadBalancer,
   versionEnvironment,
   withTelemetry,
   ServiceTargetGroup,
@@ -39,7 +40,16 @@ type Args = {
   healthCheckPath: string;
   tags: { [key: string]: string };
   dopplerEcsEnvironment: DopplerEcsEnvironment;
+  /** Security groups of the services that call the internal RPC API, by name. */
+  rpcCallerSecurityGroups: Record<string, pulumi.Input<string>>;
 };
+
+/** The internal gRPC API's container port (`email_service::rpc`). */
+const RPC_PORT = 8448;
+/** ECS maximum stop timeout, accommodating long-running `mail` admin RPCs. */
+const STOP_TIMEOUT_SECONDS = 120;
+/** Outlasts `STOP_TIMEOUT_SECONDS` so the NLB never cuts draining connections early. */
+const RPC_DEREGISTRATION_DELAY_SECONDS = STOP_TIMEOUT_SECONDS + 10;
 
 export class EmailService extends pulumi.ComponentResource {
   public role: aws.iam.Role;
@@ -64,6 +74,7 @@ export class EmailService extends pulumi.ComponentResource {
       clusterName,
       dopplerEcsEnvironment,
       tags,
+      rpcCallerSecurityGroups,
     }: Args,
     opts?: pulumi.ComponentResourceOptions
   ) {
@@ -114,6 +125,26 @@ export class EmailService extends pulumi.ComponentResource {
 
     this.targetGroup = gatewayTargetGroup.target_group;
 
+    // The internal gRPC API: TLS passes through to the tasks, which check
+    // each caller's certificate.
+    const rpc = new InternalRpcLoadBalancer(
+      `email-rpc-${stack}`,
+      {
+        vpcId: vpc.vpcId,
+        subnetIds: vpc.privateSubnetIds,
+        dnsName:
+          stack === 'prod'
+            ? 'email-rpc.internal.macro.com'
+            : 'email-rpc.dev.internal.macro.com',
+        port: RPC_PORT,
+        targetSecurityGroupId: this.serviceSg.id,
+        callerSecurityGroups: rpcCallerSecurityGroups,
+        deregistrationDelaySeconds: RPC_DEREGISTRATION_DELAY_SECONDS,
+        tags,
+      },
+      { parent: this }
+    );
+
     // service
     const service = new awsx.ecs.FargateService(
       `${BASE_NAME}`,
@@ -129,12 +160,16 @@ export class EmailService extends pulumi.ComponentResource {
           enable: true,
           rollback: true,
         },
-        // Register tasks only with the shared gateway.
         loadBalancers: [
           {
             targetGroupArn: gatewayTargetGroup.target_group.arn,
             containerName: 'service',
             containerPort: serviceContainerPort,
+          },
+          {
+            targetGroupArn: rpc.targetGroup.arn,
+            containerName: 'service',
+            containerPort: RPC_PORT,
           },
         ],
         taskDefinitionArgs: {
@@ -148,7 +183,10 @@ export class EmailService extends pulumi.ComponentResource {
             service: {
               name: BASE_NAME,
               image: image.image.imageUri,
-              stopTimeout: 10, // 10 seconds to force kill the task
+              // The RPC server and background tasks drain concurrently for up to
+              // 100s plus 10s for event broker publishes (110s total); 120 is
+              // ECS's maximum.
+              stopTimeout: STOP_TIMEOUT_SECONDS,
               cpu: stack === 'prod' ? 512 : 256,
               memory: stack === 'prod' ? 1024 : 717,
               environment: [
@@ -176,6 +214,7 @@ export class EmailService extends pulumi.ComponentResource {
                   containerPort: serviceContainerPort,
                   targetGroup: this.targetGroup,
                 },
+                { containerPort: RPC_PORT },
               ],
             },
           }),
@@ -195,7 +234,7 @@ export class EmailService extends pulumi.ComponentResource {
         // ECS refuses a service whose target group is not yet associated with
         // a load balancer; it is the listener rule that creates that
         // association
-        dependsOn: [gatewayTargetGroup.listener_rule],
+        dependsOn: [gatewayTargetGroup.listener_rule, rpc.listener],
       }
     );
 

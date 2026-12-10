@@ -22,6 +22,7 @@ pub mod mailbox_sync_worker;
 pub mod outbound;
 pub mod outlook_flags;
 pub mod pubsub;
+mod rpc;
 mod server;
 pub mod shutdown;
 #[cfg(test)]

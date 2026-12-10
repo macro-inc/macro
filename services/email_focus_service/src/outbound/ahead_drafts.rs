@@ -4,13 +4,13 @@
 //! drafts ahead of time on, keeps to the day's cap, and never writes over a
 //! draft; this only asks, off the classification path.
 
+use email_service_rpc::api::DraftAheadOutcome;
+use email_service_rpc::client::EmailRpcClient;
+use email_service_rpc::{CallError, DraftReplies};
 use feature_flags_core::FeatureFlags;
 use feature_flags_outbound::posthog_local::PostHogLocalFeatureFlags;
-use macro_authorization_inbound::{INTERNAL_API_KEY_HEADER, INTERNAL_MACRO_USER_ID_HEADER};
 use macro_user_id::user_id::MacroUserIdStr;
-use reqwest::{Client, Url, header::HeaderValue};
-use rootcause::Report;
-use std::{sync::Arc, time::Duration};
+use std::sync::Arc;
 use tokio::sync::Semaphore;
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
 use tracing::Instrument;
@@ -25,9 +25,6 @@ const MAX_CONCURRENT_DRAFTS: usize = 4;
 /// failed one is: when mail needing replies arrives faster than drafts are
 /// written, the wait would only grow.
 const MAX_PENDING_DRAFTS: usize = 64;
-/// Past the email service's own 30 s wait on the writer.
-const REQUEST_TIMEOUT: Duration = Duration::from_secs(45);
-const CONNECT_TIMEOUT: Duration = Duration::from_secs(3);
 
 /// Draft reply's rollout, which the email service checks too.
 pub const DRAFT_REPLY_FLAG: &str = "enable-email-draft-reply";
@@ -58,15 +55,20 @@ impl AheadRollout {
 }
 
 /// Asks the email service for drafts written ahead of time.
-#[derive(Clone)]
-pub struct AheadDrafts {
-    inner: Arc<Inner>,
+pub struct AheadDrafts<Drafts = EmailRpcClient> {
+    inner: Arc<Inner<Drafts>>,
 }
 
-struct Inner {
-    client: Client,
-    base: Url,
-    key: HeaderValue,
+impl<Drafts> Clone for AheadDrafts<Drafts> {
+    fn clone(&self) -> Self {
+        Self {
+            inner: Arc::clone(&self.inner),
+        }
+    }
+}
+
+struct Inner<Drafts> {
+    drafts: Drafts,
     rollout: AheadRollout,
     slots: Arc<Semaphore>,
     pending: Arc<Semaphore>,
@@ -74,50 +76,37 @@ struct Inner {
     shutdown: CancellationToken,
 }
 
-impl AheadDrafts {
-    /// Call the email service at `base` with the internal `key` for owners
-    /// `rollout` allows; requests run on `tracker` and stop at `shutdown`. No
-    /// retries: a repeated request could repeat a model call, and the next new
-    /// message asks again.
+impl<Drafts: DraftReplies> AheadDrafts<Drafts> {
+    /// Ask `drafts`, the process's email service client, for owners
+    /// `rollout` allows; requests run on `tracker` and stop at `shutdown`.
+    /// Never retried (the client sends a draft once): a repeated request
+    /// could repeat a model call, and the next new message asks again.
     pub fn new(
-        base: &str,
-        key: &str,
+        drafts: Drafts,
         rollout: AheadRollout,
         tracker: TaskTracker,
         shutdown: CancellationToken,
-    ) -> Result<Self, Report> {
-        Self::with_pending_limit(base, key, rollout, tracker, shutdown, MAX_PENDING_DRAFTS)
+    ) -> Self {
+        Self::with_pending_limit(drafts, rollout, tracker, shutdown, MAX_PENDING_DRAFTS)
     }
 
     fn with_pending_limit(
-        base: &str,
-        key: &str,
+        drafts: Drafts,
         rollout: AheadRollout,
         tracker: TaskTracker,
         shutdown: CancellationToken,
         pending: usize,
-    ) -> Result<Self, Report> {
-        let base = Url::parse(&format!("{}/", base.trim_end_matches('/')))?;
-        let mut key = HeaderValue::from_str(key)?;
-        key.set_sensitive(true);
-        let client = Client::builder()
-            .connect_timeout(CONNECT_TIMEOUT)
-            .timeout(REQUEST_TIMEOUT)
-            .redirect(reqwest::redirect::Policy::none())
-            .retry(reqwest::retry::never())
-            .build()?;
-        Ok(Self {
+    ) -> Self {
+        Self {
             inner: Arc::new(Inner {
-                client,
-                base,
-                key,
+                drafts,
                 rollout,
                 slots: Arc::new(Semaphore::new(MAX_CONCURRENT_DRAFTS)),
                 pending: Arc::new(Semaphore::new(pending)),
                 tracker,
                 shutdown,
             }),
-        })
+        }
     }
 
     /// Ask for a draft for `owner`'s thread in the background, in the
@@ -145,7 +134,7 @@ impl AheadDrafts {
                         return;
                     };
                     let outcome = inner.send(&owner, thread_id).await;
-                    tracing::Span::current().record("outcome", outcome.as_str());
+                    tracing::Span::current().record("outcome", outcome);
                 };
                 tokio::select! {
                     () = inner.shutdown.cancelled() => {}
@@ -157,45 +146,24 @@ impl AheadDrafts {
     }
 }
 
-impl Inner {
-    async fn send(&self, owner: &MacroUserIdStr<'static>, thread_id: Uuid) -> String {
-        let Ok(url) = self
-            .base
-            .join(&format!("internal/threads/{thread_id}/draft-reply"))
-        else {
-            return "bad_url".to_owned();
-        };
-        let mut headers = reqwest::header::HeaderMap::new();
-        macro_tower_layers::inject_trace_headers(&mut headers);
-        let response = self
-            .client
-            .post(url)
-            .headers(headers)
-            .header(INTERNAL_API_KEY_HEADER, self.key.clone())
-            .header(INTERNAL_MACRO_USER_ID_HEADER, owner.as_ref())
-            .send()
-            .await;
-        match response {
-            Ok(response) if response.status().is_success() => response
-                .json::<serde_json::Value>()
-                .await
-                .ok()
-                .and_then(|body| {
-                    body.get("reason")
-                        .and_then(serde_json::Value::as_str)
-                        .or_else(|| body.get("outcome").and_then(serde_json::Value::as_str))
-                        .map(str::to_owned)
-                })
-                .unwrap_or_else(|| "unknown".to_owned()),
-            Ok(response) => {
-                // The status alone: a body can quote the mail.
-                tracing::warn!(status = %response.status(), "draft ahead of time refused");
-                format!("status_{}", response.status().as_u16())
-            }
-            Err(error) => {
-                tracing::warn!(timeout = error.is_timeout(), "draft ahead of time failed");
-                "failed".to_owned()
-            }
+impl<Drafts: DraftReplies> Inner<Drafts> {
+    /// What the request came to, as the span records it.
+    async fn send(&self, owner: &MacroUserIdStr<'static>, thread_id: Uuid) -> &'static str {
+        match self.drafts.draft_ahead(owner.clone(), thread_id).await {
+            Ok(DraftAheadOutcome::Created { .. }) => "created",
+            Ok(DraftAheadOutcome::Existing { .. }) => "existing",
+            Ok(DraftAheadOutcome::Skipped(reason)) => reason.into(),
+            Err(error) => match error.code() {
+                Some(code) => {
+                    // The code alone: a message can quote the mail.
+                    tracing::warn!(code = %code, "draft ahead of time refused");
+                    code.into()
+                }
+                None => {
+                    tracing::warn!(error = ?error, "draft ahead of time failed");
+                    "failed"
+                }
+            },
         }
     }
 }

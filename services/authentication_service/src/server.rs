@@ -318,6 +318,14 @@ async fn run_server() -> anyhow::Result<()> {
     .context("failed to configure document storage RPC client")?;
     tracing::trace!("initialized document storage RPC client");
 
+    let email_rpc_client = email_service_rpc::client::EmailRpcClient::connect(
+        &service_urls::EmailServiceRpcUrl::new_for_environment(config.environment)?,
+        &service_urls::EmailServiceRpcIdentity::new_for_environment(config.environment)?,
+        &internal_rpc_credentials,
+    )
+    .context("failed to configure email service RPC client")?;
+    tracing::trace!("initialized email service RPC client");
+
     let email_service_client =
         email_outbound::EmailServiceHttpClient::new(EmailServiceUrl::new()?.to_string());
     tracing::trace!("initialized email service client");
@@ -728,11 +736,8 @@ async fn run_server() -> anyhow::Result<()> {
     let internal_key = config.service_internal_auth_key.to_string();
     let harness_url = service_urls::AgentHarnessServiceUrl::new()?.to_string();
     let scheduled_action_url = service_urls::ScheduledActionServiceUrl::new()?.to_string();
-    let agent_mailboxes = crate::outbound::agent_mailboxes::EmailServiceAgentMailboxes::new(
-        &service_urls::EmailServiceUrl::new()?,
-        internal_key.clone(),
-    )
-    .map_err(|error| anyhow::anyhow!("{error:?}"))?;
+    let agent_mailboxes =
+        crate::outbound::agent_mailboxes::EmailServiceAgentMailboxes::new(email_rpc_client.clone());
     let agent_connections = crate::outbound::agent_connections::CognitionAgentConnections::new(
         &service_urls::DocumentCognitionServiceUrl::new()?,
         internal_key.clone(),
@@ -840,11 +845,7 @@ async fn run_server() -> anyhow::Result<()> {
     let team_agent_oversight = Arc::new(team_agents_core::oversight::AgentOversight::new(
         team_agents_outbound::pg_team_agents_repo::PgTeamAgentsRepo::new(db.clone()),
         feature_flags.clone(),
-        team_agents_outbound::email_service_mail::EmailServiceMailReader::new(
-            &service_urls::EmailServiceUrl::new()?,
-            internal_key.clone(),
-        )
-        .map_err(|error| anyhow::anyhow!("{error:?}"))?,
+        team_agents_outbound::email_service_mail::EmailServiceMailReader::new(email_rpc_client),
         team_agents_outbound::billing_model_costs::BillingAgentModelCosts(
             ai_billing_outbound::PgUsageReader::new(db.clone()),
         ),

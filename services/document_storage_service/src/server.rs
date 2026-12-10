@@ -433,6 +433,12 @@ async fn run_server() -> anyhow::Result<()> {
         )
         .context("failed to build the authentication service client")?,
     );
+    let email_rpc_client = email_service_rpc::client::EmailRpcClient::connect(
+        &service_urls::EmailServiceRpcUrl::new()?,
+        &service_urls::EmailServiceRpcIdentity::new()?,
+        &internal_rpc_credentials,
+    )
+    .context("failed to build the email service client")?;
 
     let bots_repo = PgBotsRepo::new(db.clone());
     // This process's one connectors composition: the agent API and the
@@ -3283,10 +3289,8 @@ async fn run_server() -> anyhow::Result<()> {
                     team_agents_outbound::pg_team_agents_repo::PgTeamAgentsRepo::new(db.clone()),
                     Some(flags.clone()),
                     team_agents_outbound::email_service_mail::EmailServiceMailReader::new(
-                        &service_urls::EmailServiceUrl::new()?,
-                        config.internal_api_key.to_string(),
-                    )
-                    .map_err(|error| anyhow::anyhow!("{error:?}"))?,
+                        email_rpc_client,
+                    ),
                     team_agents_outbound::billing_model_costs::BillingAgentModelCosts(
                         ai_billing_outbound::PgUsageReader::new(db.clone()),
                     ),

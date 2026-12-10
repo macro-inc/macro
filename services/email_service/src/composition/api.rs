@@ -382,10 +382,6 @@ pub(crate) async fn api_context(deps: ApiDependencies) -> anyhow::Result<ApiCont
             inboxes: crate::outbound::gmail_push::PgPushInboxes(db.clone()),
             queue: crate::outbound::gmail_push::GmailPushNotifications(sqs_client.as_ref().clone()),
         }),
-        user_inbox_deletion: Arc::new(email_core::mailbox::lifecycle::InboxLifecycleService::new(
-            crate::outbound::user_deletion::PgDeletedUserInboxes(db.clone()),
-            crate::outbound::user_deletion::DeletedUserNotifications(sqs_client.as_ref().clone()),
-        )),
         inbox_connection,
         backfill_jobs,
         calendar_disconnect: Arc::new(

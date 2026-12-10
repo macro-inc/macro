@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use agent_mailbox_core::models::VendorMode;
 use agent_mailbox_core::ports::TeammatesRollout;
-use agent_mailbox_core::service::AgentMailboxService;
+use agent_mailbox_core::service::{AgentMailboxService, AgentMailboxUseCases};
 use agent_mailbox_fake_vendor::FakeVendor;
 use agent_mailbox_outbound::broker::NoMailChanges;
 use axum::Router;
@@ -22,7 +22,6 @@ use uuid::Uuid;
 use {
     agent_mailbox_inbound::axum_router::AgentMailboxRouterState,
     agent_mailbox_inbound::axum_router::agent_mailbox_router,
-    agent_mailbox_inbound::axum_router::internal_agent_mailbox_router,
 };
 use {
     agent_mailbox_outbound::deadsimple::ApiKey, agent_mailbox_outbound::deadsimple::DeadSimple,
@@ -140,9 +139,17 @@ impl TeammatesRollout for RolloutOn {
 
 struct Stack {
     agent_routes: Router,
-    internal_routes: Router,
+    service: Arc<Service>,
     vendor: String,
 }
+
+type Service = AgentMailboxService<
+    PgAgentMailboxRepository,
+    DeadSimple,
+    PgAgentDirectory,
+    RolloutOn,
+    NoMailChanges,
+>;
 
 async fn stack(pool: PgPool) -> Stack {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -162,13 +169,14 @@ async fn stack(pool: PgPool) -> Stack {
         NoMailChanges,
         VendorMode::Fake,
     );
+    let service = Arc::new(service);
     let state = AgentMailboxRouterState {
-        service: Arc::new(service),
+        service: Arc::clone(&service),
         authorization_state: MacroAuthorizationState::new(Arc::new(BearerIsTheAgent)),
     };
     Stack {
-        agent_routes: agent_mailbox_router(state.clone()),
-        internal_routes: internal_agent_mailbox_router(state),
+        agent_routes: agent_mailbox_router(state),
+        service,
         vendor,
     }
 }
@@ -302,20 +310,8 @@ async fn two_teammates_send_receive_and_reply_and_removal_deletes_the_mailbox(po
     );
 
     // Removing Ben deletes his mailbox and its mail; asking again makes a new one.
-    let release = Request::delete(format!("/user/{}", urlencoding::encode(BEN)))
-        .header(
-            macro_authorization_inbound::INTERNAL_API_KEY_HEADER,
-            INTERNAL_KEY,
-        )
-        .body(Body::empty())
-        .unwrap();
-    let released = stack
-        .internal_routes
-        .clone()
-        .oneshot(release)
-        .await
-        .unwrap();
-    assert_eq!(released.status(), StatusCode::NO_CONTENT);
+    let ben = macro_user_id::user_id::MacroUserIdStr::parse_from_str(BEN).unwrap();
+    stack.service.release(&ben).await.unwrap();
     let (status, ben_again) = call(routes, BEN, "GET", "/", Value::Null).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(ben_again["address"], "ben@fake-vendor.invalid");

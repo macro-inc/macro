@@ -15,6 +15,12 @@ const SHARED: &[&str] = &[
     "KAFKA_BROKERS",
     "INTERNAL_API_KEY",
     "OVERRIDE_CONNECTION_GATEWAY_URL",
+    // The email service's certificate, which the worker calls its internal
+    // gRPC API with.
+    "INTERNAL_RPC_CERTIFICATE",
+    "INTERNAL_RPC_PRIVATE_KEY",
+    "INTERNAL_RPC_CA_BUNDLE",
+    "OVERRIDE_EMAIL_SERVICE_RPC_URL",
 ];
 
 /// The environment of `email_focus_worker`.

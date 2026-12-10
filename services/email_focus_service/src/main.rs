@@ -46,12 +46,15 @@ use activity_outbound::pg_activity_repo::PgActivityRepo;
 use calendar_events_core::service::CalendarService;
 use calendar_events_outbound::pg::PgCalendarRepository;
 use connection_gateway_client::ConnectionGatewayClient;
+use email_service_rpc::client::EmailRpcClient;
 use feature_flags_outbound::posthog_local::PostHogLocalFeatureFlags;
 use macro_entrypoint::{MacroEntrypoint, shutdown_signal};
 use memory_outbound::pg_memory_repo::PgMemoryRepo;
 use rootcause::Report;
-use service_urls::EmailServiceUrl;
-use service_urls::{AgentHarnessServiceUrl, ConnectionGatewayUrl, TypesafeApiUrl};
+use service_urls::{
+    AgentHarnessServiceUrl, ConnectionGatewayUrl, EmailServiceRpcIdentity, EmailServiceRpcUrl,
+    TypesafeApiUrl,
+};
 use sqlx::postgres::PgPoolOptions;
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
 use {::jev_classifier_core::JevClassifier, ::jev_classifier_outbound::SystemOneJev};
@@ -90,6 +93,10 @@ const MAX_WINDOW_DAYS: u16 = 90;
 async fn main() -> Result<(), Report> {
     let config = Config::from_env()?;
     MacroEntrypoint::new(config.environment).init();
+    let internal_rpc_credentials = macro_rpc::tls::InternalRpcCredentials::load()?;
+    // Report our certificate's expiry for as long as this process runs.
+    let _internal_rpc_certificate_expiry =
+        macro_rpc::tls::report_certificate_expiry(&internal_rpc_credentials.certificate_pem)?;
     let enforcement = ai_usage_outbound::config::load_ai_usage_enforcement()?;
 
     // Evaluated locally: PostHog bills each remote flag read, and the worker
@@ -226,13 +233,17 @@ async fn main() -> Result<(), Report> {
             config.environment,
         )?)
     };
+    let email_rpc = EmailRpcClient::connect(
+        &EmailServiceRpcUrl::new()?,
+        &EmailServiceRpcIdentity::new()?,
+        &internal_rpc_credentials,
+    )?;
     let ahead = AheadDrafts::new(
-        EmailServiceUrl::new()?.as_ref(),
-        config.internal_api_key.as_ref(),
+        email_rpc,
         ahead_rollout,
         ahead_drafts.clone(),
         shutdown.clone(),
-    )?;
+    );
     let consumer = run_focus_consumer(
         &brokers,
         Arc::clone(&service),

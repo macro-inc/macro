@@ -461,6 +461,25 @@ const dopplerEcsEnvironment = new DopplerEcsEnvironment(pulumi.getProject(), {
   tags,
 });
 
+// Classifies signal threads for the Focus view. It reads mail only for inboxes
+// whose owner has the enable-email-focus PostHog flag (POSTHOG_API_KEY in
+// Doppler), and idles while TYPESAFE_API_KEY is unset.
+const emailFocusWorker = new EmailFocusWorker('email-focus-worker', {
+  vpc: coparse_api_vpc,
+  tags,
+  ecsClusterArn: cloudStorageClusterArn,
+  role: emailServiceRole,
+  platform: { family: 'linux', architecture: 'amd64' },
+  containerEnvVars,
+  dopplerEcsEnvironment,
+});
+
+const callerSecurityGroup = (service: string) =>
+  aws.ec2.getSecurityGroupOutput({
+    vpcId: coparse_api_vpc.vpcId,
+    name: `${service}-sg-${stack}`,
+  }).id;
+
 const emailService = new EmailService('email-service', {
   vpc: coparse_api_vpc,
   tags,
@@ -472,6 +491,12 @@ const emailService = new EmailService('email-service', {
   platform: { family: 'linux', architecture: 'amd64' },
   containerEnvVars,
   dopplerEcsEnvironment,
+  rpcCallerSecurityGroups: {
+    'agent-harness-service': callerSecurityGroup('agent-harness-service'),
+    'authentication-service': callerSecurityGroup('authentication-service'),
+    'cloud-storage-service': callerSecurityGroup('cloud-storage-service'),
+    'email-focus-worker': emailFocusWorker.serviceSg.id,
+  },
 });
 
 export const emailServiceUrl = pulumi.interpolate`${emailService.domain}`;
@@ -481,19 +506,6 @@ new EmailPubSubWorkers('email-pubsub-workers', {
   tags,
   ecsClusterArn: cloudStorageClusterArn,
   clusterName: cloudStorageClusterName,
-  role: emailServiceRole,
-  platform: { family: 'linux', architecture: 'amd64' },
-  containerEnvVars,
-  dopplerEcsEnvironment,
-});
-
-// Classifies signal threads for the Focus view. It reads mail only for inboxes
-// whose owner has the enable-email-focus PostHog flag (POSTHOG_API_KEY in
-// Doppler), and idles while TYPESAFE_API_KEY is unset.
-new EmailFocusWorker('email-focus-worker', {
-  vpc: coparse_api_vpc,
-  tags,
-  ecsClusterArn: cloudStorageClusterArn,
   role: emailServiceRole,
   platform: { family: 'linux', architecture: 'amd64' },
   containerEnvVars,

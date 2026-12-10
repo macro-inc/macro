@@ -5,6 +5,8 @@ publish = false
 version = "0.1.0"
 
 [features]
+default = ["email-rpc"]
+email-rpc = ["dep:email_service_rpc"]
 
 [dependencies]
 macro_kms = { workspace = true }
@@ -12,11 +14,10 @@ genai_telemetry = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
 agent_credentials = { workspace = true }
 calendar_events_core = { workspace = true }
-agent_mailbox_core = { workspace = true, default-features = false, features = ["wire"] }
 ai_billing_core = { workspace = true, default-features = false }
 chrono = { workspace = true, features = ["serde"] }
+email_service_rpc = { workspace = true, optional = true }
 entity_kind = { workspace = true }
-macro_auth = { workspace = true }
 macro_env = { workspace = true }
 macro_tower_layers = { workspace = true }
 macro_user_id = { workspace = true }
@@ -34,7 +35,6 @@ tokio = { workspace = true, features = ["macros", "sync", "time"] }
 tokio-util = { workspace = true, features = ["rt"] }
 tracing = { workspace = true }
 url = { workspace = true }
-urlencoding = { workspace = true }
 uuid = { workspace = true, features = ["serde", "v7"] }
 entity_access_core = {workspace = true,  default-features = false}
 notification_core = {workspace = true, default-features = false}
@@ -62,4 +62,3 @@ serde_json = { workspace = true }
 sqlx = { workspace = true }
 user_api_key_outbound = { workspace = true, features = ["postgres"] }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
-wiremock = { workspace = true }

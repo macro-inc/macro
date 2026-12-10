@@ -110,8 +110,8 @@ pub(crate) fn mail_snapshots(
 }
 
 /// The operator's `mail` commands (the teammates control plane's `mail`
-/// area, `POST /internal/admin/mail`) over this environment's mailboxes and
-/// the provider account.
+/// area, served by the internal gRPC `MailAdmin`) over this environment's
+/// mailboxes and the provider account.
 pub(crate) type MailAdminSvc = MailboxAdmin<Arc<AgentMailboxSvc>, DeadSimple>;
 
 /// The mail admin over `mailboxes` and its own client of the provider.

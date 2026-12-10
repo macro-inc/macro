@@ -129,6 +129,7 @@ entity_access_outbound = { workspace = true, default-features = true }
 email_api_client_core = { workspace = true  }
 email_api_client_outbound = { workspace = true, features = ["outbound-gmail", "outbound-outlook", "microsoft-gate"] }
 email_db_client = { workspace = true }
+email_service_rpc = { workspace = true }
 email_utils = { workspace = true }
 futures = { workspace = true }
 gmail_client = { workspace = true }

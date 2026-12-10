@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::models::{AgentMailboxError, MailboxSetup, VendorMode};
+use crate::models::{AgentMailboxError, VendorMode};
 use crate::service::MailboxAddress;
 use crate::snapshots::MailSnapshotId;
 
@@ -95,41 +95,6 @@ impl From<MailboxAddress> for AgentMailboxResponse {
             address: mailbox.address,
             vendor_mode: mailbox.vendor_mode,
             notice,
-        }
-    }
-}
-
-/// The agent's mailbox as it stands, for team_agents' read-only view.
-#[derive(Clone, Debug, Serialize, Deserialize, utoipa::ToSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct ExistingAgentMailboxResponse {
-    /// The mailbox's address; null while the agent has none.
-    pub address: Option<String>,
-    /// `"fake vendor, not live"` when a fake provider serves the mailbox.
-    pub notice: Option<String>,
-    /// Where making the mailbox stands: `ready`, `pending` (being made), or
-    /// `failed` with the reason and when it is tried again.
-    pub setup: MailboxSetup,
-}
-
-impl ExistingAgentMailboxResponse {
-    /// The agent's mailbox, if it has one, and its setup.
-    #[must_use]
-    pub fn new(mailbox: Option<MailboxAddress>, setup: MailboxSetup) -> Self {
-        match mailbox {
-            Some(mailbox) => {
-                let mailbox = AgentMailboxResponse::from(mailbox);
-                Self {
-                    address: Some(mailbox.address),
-                    notice: mailbox.notice,
-                    setup,
-                }
-            }
-            None => Self {
-                address: None,
-                notice: None,
-                setup,
-            },
         }
     }
 }

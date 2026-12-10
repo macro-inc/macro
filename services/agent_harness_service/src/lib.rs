@@ -451,6 +451,12 @@ pub async fn run() -> anyhow::Result<()> {
         )
         .context("failed to build the document storage service client")?,
     );
+    let email_rpc_client = email_service_rpc::client::EmailRpcClient::connect(
+        &service_urls::EmailServiceRpcUrl::new()?,
+        &service_urls::EmailServiceRpcIdentity::new()?,
+        &internal_rpc_credentials,
+    )
+    .context("failed to build the email service client")?;
 
     let admission = ai_billing_outbound::composition::pg_admission_service(
         pool.clone(),
@@ -2534,6 +2540,7 @@ pub async fn run() -> anyhow::Result<()> {
         owner_zones,
         routine_sessions,
         auth_rpc_client.clone(),
+        email_rpc_client.clone(),
     )
     .await?;
     late_bound_routines
@@ -2580,7 +2587,10 @@ pub async fn run() -> anyhow::Result<()> {
         proxy_admin,
         entity_access.clone(),
         MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
-        auth_rpc_client,
+        runtime_operations::RpcClients {
+            auth: auth_rpc_client,
+            email: email_rpc_client,
+        },
     )
     .await?;
     let gateway_state = RuntimeGatewayState::new(

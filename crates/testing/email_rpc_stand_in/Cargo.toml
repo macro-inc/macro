@@ -1,0 +1,21 @@
+[package]
+edition = "2024"
+name = "email_rpc_stand_in"
+publish = false
+version = "0.1.0"
+description = "A stand-in for the email service's internal gRPC API on a local stack: recent mail from persona files, everything else forwarded to the real email service."
+
+[dependencies]
+clap = { workspace = true, features = ["derive"] }
+email_service_rpc = { workspace = true }
+macro_rpc = { workspace = true }
+rootcause = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true, features = ["fs", "macros", "net", "rt-multi-thread"] }
+tokio-util = { workspace = true, features = ["rt"] }
+uuid = { workspace = true }
+workspace-hack = { version = "0.1", path = "../../workspace_hack" }
+
+[dev-dependencies]
+pretty_assertions = { workspace = true }

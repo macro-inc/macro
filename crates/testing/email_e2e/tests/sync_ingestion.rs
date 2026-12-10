@@ -10,6 +10,8 @@ use std::time::Duration;
 use email_e2e::gmail_emulator::{self, Fault, Route, SeedMailbox};
 use email_e2e::outlook_emulator;
 use email_e2e::{DEFAULT_TIMEOUT, Inbox, Mail, Provider, Report, Stack, StackOptions, eventually};
+use email_service_rpc::RecentMail;
+use email_service_rpc::api::{InboxWindow, MacroUserIdStr, RecentMailFolder, RecentRead};
 use serde_json::{Value, json};
 
 /// The smallest PNG there is: one transparent pixel.
@@ -1557,38 +1559,9 @@ async fn gmail_bulk_delete_does_not_queue_behind_one_deletion() -> Result<(), Re
 
 // -- message-without-sender --
 
-/// What the search service asks the email service about its hits: the
-/// history of a thread and the sender of a message.
-async fn search_reads(
-    inbox: &Inbox,
-    user: &str,
-    thread_ids: &[&str],
-    message_ids: &[&str],
-) -> Result<(Value, Value), Report> {
-    let histories = inbox
-        .post(
-            "/internal/threads/histories",
-            Some(&json!({ "user_id": user, "thread_ids": thread_ids })),
-        )
-        .await?
-        .ok()?;
-    let senders = inbox
-        .post(
-            "/internal/messages/senders",
-            Some(&json!({ "user_id": user, "message_ids": message_ids })),
-        )
-        .await?
-        .ok()?;
-    Ok((
-        histories["history_map"].clone(),
-        senders["sender_map"].clone(),
-    ))
-}
-
 /// A thread whose newest message lost its sender (the contact was removed)
-/// still reads, lists, and answers the search service's lookups, next to an
-/// ordinary thread. When this fails one such thread makes every search
-/// that matches it answer 500.
+/// still reads and lists, next to an ordinary thread. When this fails one
+/// such thread breaks the inbox it is in.
 async fn thread_without_a_sender_still_reads(provider: Provider) -> Result<(), Report> {
     let stack = Stack::start().await?;
     let ada = stack.user("ada").await?;
@@ -1605,13 +1578,8 @@ async fn thread_without_a_sender_still_reads(provider: Provider) -> Result<(), R
         "Here too.",
     ))?;
     let vanishing = wait_for_thread_named(&inbox, "inbox", "Sender will vanish").await?;
-    let staying = wait_for_thread_named(&inbox, "inbox", "Sender stays").await?;
+    wait_for_thread_named(&inbox, "inbox", "Sender stays").await?;
     let vanishing_thread = vanishing["db_id"].as_str().unwrap_or_default();
-    let vanishing_message = vanishing["messages"][0]["db_id"]
-        .as_str()
-        .unwrap_or_default();
-    let staying_thread = staying["db_id"].as_str().unwrap_or_default();
-    let staying_message = staying["messages"][0]["db_id"].as_str().unwrap_or_default();
 
     // The sender's contact goes; the message's reference to it is set null.
     let removed = sqlx::query(
@@ -1636,23 +1604,6 @@ async fn thread_without_a_sender_still_reads(provider: Provider) -> Result<(), R
             .any(|preview| preview["id"] == vanishing_thread),
         "the thread without a sender is not listed: {listed:?}"
     );
-
-    let (histories, senders) = search_reads(
-        &inbox,
-        ada.macro_id(),
-        &[vanishing_thread, staying_thread],
-        &[vanishing_message, staying_message],
-    )
-    .await?;
-    assert_eq!(histories[vanishing_thread]["sender"], "");
-    assert_eq!(histories[vanishing_thread]["subject"], "Sender will vanish");
-    assert_eq!(histories[staying_thread]["sender"], "alan@example.com");
-    assert_eq!(histories[staying_thread]["pretty_sender"], "Alan");
-    assert!(
-        senders[vanishing_message].is_null(),
-        "the message without a sender has one: {senders}"
-    );
-    assert_eq!(senders[staying_message]["sender"], "alan@example.com");
 
     stack.finish().await
 }
@@ -1701,67 +1652,89 @@ async fn newest_mail_is_read_from_the_provider(provider: Provider) -> Result<(),
     ))?;
     inbox.wait_for_preview("inbox", "Quarterly numbers").await?;
 
-    let recent = inbox
-        .get(&format!(
-            "/internal/recent_messages/{}?limit=5&snippet_chars=200",
-            urlencoding::encode(ada.macro_id())
-        ))
-        .await?
-        .ok()?;
-    let messages = recent["messages"].as_array().cloned().unwrap_or_default();
-    let newest = messages
+    let harness = stack.email_rpc_as_harness()?;
+    let user = MacroUserIdStr::try_from(ada.macro_id().to_owned())?;
+    let recent = harness
+        .recent_messages(
+            user.clone(),
+            RecentRead::Newest {
+                limit: 5,
+                snippet_chars: Some(200),
+            },
+        )
+        .await?;
+    let newest = recent
+        .messages
         .iter()
-        .find(|message| message["subject"] == "Quarterly numbers")
+        .find(|message| message.subject.as_deref() == Some("Quarterly numbers"))
         .ok_or_else(|| {
-            rootcause::report!("the delivered mail is not among the newest: {recent}")
+            rootcause::report!("the delivered mail is not among the newest: {recent:?}")
         })?;
-    assert_eq!(newest["inbox"], ada.email(), "{recent}");
-    assert_eq!(newest["from"]["email"], "grace@example.com", "{recent}");
-    assert!(
-        newest["snippet"]
-            .as_str()
-            .is_some_and(|snippet| snippet.contains("nine percent")),
-        "{recent}"
+    assert_eq!(newest.inbox, ada.email(), "{recent:?}");
+    assert_eq!(
+        newest.from.as_ref().map(|from| from.email.as_str()),
+        Some("grace@example.com"),
+        "{recent:?}"
     );
-    assert!(messages.len() <= 5, "{recent}");
+    assert!(
+        newest
+            .snippet
+            .as_deref()
+            .is_some_and(|snippet| snippet.contains("nine percent")),
+        "{recent:?}"
+    );
+    assert!(recent.messages.len() <= 5, "{recent:?}");
 
+    // The provider's own snippet length, which the harness asks for.
+    const PROVIDER_SNIPPET_CHARS: u16 = 300;
     // The month read routine suggestions make: every message of the last 30
     // days, newest first, the text only on the newest asked for.
     let month = |texts: u16| {
-        format!(
-            "/internal/recent_messages/{}?days=30&limit=500&texts={texts}",
-            urlencoding::encode(ada.macro_id())
-        )
+        RecentRead::Window(InboxWindow {
+            folder: RecentMailFolder::Inbox,
+            days: 30,
+            limit: 500,
+            texts,
+            snippet_chars: PROVIDER_SNIPPET_CHARS,
+        })
     };
-    let read = inbox.get(&month(1)).await?.ok()?;
-    let messages = read["messages"].as_array().cloned().unwrap_or_default();
-    let seen: Vec<(&str, bool)> = messages
+    let read = harness.recent_messages(user.clone(), month(1)).await?;
+    let seen: Vec<(&str, bool)> = read
+        .messages
         .iter()
         .map(|message| {
             (
-                message["subject"].as_str().unwrap_or_default(),
-                message["snippet"].is_string(),
+                message.subject.as_deref().unwrap_or_default(),
+                message.snippet.is_some(),
             )
         })
         .collect();
     assert_eq!(
         seen,
         [("Quarterly numbers", true), ("Planning notes", false)],
-        "{read}"
+        "{read:?}"
     );
-    assert_eq!(messages[0]["from"]["email"], "grace@example.com", "{read}");
+    assert_eq!(
+        read.messages[0]
+            .from
+            .as_ref()
+            .map(|from| from.email.as_str()),
+        Some("grace@example.com"),
+        "{read:?}"
+    );
     assert!(
-        messages[0]["snippet"]
-            .as_str()
+        read.messages[0]
+            .snippet
+            .as_deref()
             .is_some_and(|snippet| snippet.contains("nine percent")),
-        "{read}"
+        "{read:?}"
     );
-    let read = inbox.get(&month(0)).await?.ok()?;
+    let read = harness.recent_messages(user, month(0)).await?;
     assert!(
-        read["messages"]
-            .as_array()
-            .is_some_and(|messages| messages.iter().all(|message| message["snippet"].is_null())),
-        "{read}"
+        read.messages
+            .iter()
+            .all(|message| message.snippet.is_none()),
+        "{read:?}"
     );
 
     stack.finish().await
@@ -1779,9 +1752,8 @@ async fn outlook_newest_mail_is_read_from_the_provider() -> Result<(), Report> {
 
 /// An Outlook draft that has no sender and carries a file is imported, its
 /// file is stored as a document when it is opened (the sync leaves drafts'
-/// files out of the Drive import), and the search service's lookups answer
-/// for it. When this fails a draft without a sender is not imported, its
-/// file never opens, or the search lookups miss it.
+/// files out of the Drive import). When this fails a draft without a sender
+/// is not imported, or its file never opens.
 #[tokio::test(flavor = "multi_thread")]
 async fn outlook_draft_without_a_sender_gets_its_attachment_stored() -> Result<(), Report> {
     let stack = Stack::start().await?;
@@ -1867,16 +1839,6 @@ async fn outlook_draft_without_a_sender_gets_its_attachment_stored() -> Result<(
         },
     )
     .await?;
-
-    let message_id = message["db_id"].as_str().unwrap_or_default();
-    let (histories, senders) =
-        search_reads(&inbox, ada.macro_id(), &[&thread_id], &[message_id]).await?;
-    assert_eq!(histories[thread_id.as_str()]["sender"], "");
-    assert_eq!(histories[thread_id.as_str()]["is_draft"], true);
-    assert!(
-        senders[message_id].is_null(),
-        "the draft has a sender: {senders}"
-    );
 
     stack.finish().await
 }

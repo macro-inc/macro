@@ -186,10 +186,6 @@ pub(crate) type GmailPushSvc = email_core::mailbox::gmail_push::GmailPushService
     crate::outbound::gmail_push::PgPushInboxes,
     crate::outbound::gmail_push::GmailPushNotifications,
 >;
-pub(crate) type UserInboxDeletionSvc = email_core::mailbox::lifecycle::InboxLifecycleService<
-    crate::outbound::user_deletion::PgDeletedUserInboxes,
-    crate::outbound::user_deletion::DeletedUserNotifications,
->;
 
 pub(crate) type InvitationSvc = email_core::invitations::InvitationService<
     email_outbound::invitation_pg::InvitationPgRepository,
@@ -210,7 +206,6 @@ pub(crate) struct ApiContext {
     pub agent_mail_arrivals: Arc<crate::composition::agent_mailboxes::MailArrivalsSvc>,
     /// The provider webhook's signing secret.
     pub deadsimple_webhook_secret: agent_mailbox_inbound::webhook::WebhookSecret,
-    pub user_inbox_deletion: Arc<UserInboxDeletionSvc>,
     pub inbox_connection: Arc<InboxConnectionSvc>,
     pub backfill_jobs: Arc<BackfillJobSvc>,
     pub calendar_disconnect: Arc<CalendarDisconnectSvc>,
@@ -304,21 +299,6 @@ impl ApiContext {
     > {
         agent_mailbox_inbound::axum_router::MailSnapshotRouterState {
             snapshots: self.agent_mail_snapshots.clone(),
-            authorization_state: self.authorization_state.clone(),
-        }
-    }
-
-    /// The operator mail route's state: the mail admin and request
-    /// authorization.
-    pub(crate) fn mail_admin_router_state(
-        &self,
-    ) -> agent_mailbox_inbound::admin_router::MailAdminRouterState<
-        Arc<crate::composition::agent_mailboxes::AgentMailboxSvc>,
-        agent_mailbox_outbound::deadsimple::DeadSimple,
-        AuthorizationService,
-    > {
-        agent_mailbox_inbound::admin_router::MailAdminRouterState {
-            admin: self.agent_mail_admin.clone(),
             authorization_state: self.authorization_state.clone(),
         }
     }

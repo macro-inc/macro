@@ -98,6 +98,7 @@ dynamodb_client = { workspace = true }
 gmail_client = { workspace = true }
 authentication_service_rpc = { workspace = true }
 document_storage_rpc = { workspace = true }
+email_service_rpc = { workspace = true }
 embedding = { workspace = true }
 entity_access_outbound = { workspace = true, default-features = true }
 entity_mutation_core = { workspace = true }
@@ -222,7 +223,7 @@ ai_billing_core = {workspace = true, default-features = false}
 teams_core = {workspace = true,  default-features = false}
 teams_outbound = {workspace = true,  default-features = false}
 team_agents_core = {workspace = true,  default-features = false}
-team_agents_outbound = {workspace = true,  default-features = false}
+team_agents_outbound = {workspace = true, default-features = false, features = ["email-rpc"]}
 agent_changes_core = {workspace = true, default-features = false}
 agent_changes_outbound = {workspace = true, default-features = false}
 dictation_core = {workspace = true, default-features = false}

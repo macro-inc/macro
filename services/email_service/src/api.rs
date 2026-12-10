@@ -7,6 +7,7 @@ use axum::Router;
 use context::ApiContext;
 use macro_tower_layers::MacroRequestIdAndTracingLayer;
 use std::time::Duration;
+use tokio_util::sync::CancellationToken;
 use tower::ServiceBuilder;
 use tower_http::compression::CompressionLayer;
 use utoipa::OpenApi;
@@ -22,7 +23,6 @@ pub(crate) mod context;
 pub(crate) mod gmail;
 mod imap;
 mod imap_settings;
-mod internal;
 mod middleware;
 mod outlook;
 pub(crate) mod swagger;
@@ -32,7 +32,10 @@ mod test;
 
 const GATEWAY_PATH_PREFIX: &str = "/email";
 
-pub(crate) async fn setup_and_serve(state: ApiContext) -> anyhow::Result<()> {
+pub(crate) async fn setup_and_serve(
+    state: ApiContext,
+    shutdown: CancellationToken,
+) -> anyhow::Result<()> {
     let env = state.config.environment;
     let port = state.config.port;
     let app = app(state);
@@ -46,7 +49,7 @@ pub(crate) async fn setup_and_serve(state: ApiContext) -> anyhow::Result<()> {
         port
     );
     axum::serve(listener, app.into_make_service())
-        .with_graceful_shutdown(macro_entrypoint::shutdown_signal())
+        .with_graceful_shutdown(shutdown.cancelled_owned())
         .await
         .context("error starting service")
 }
@@ -120,8 +123,6 @@ fn swagger_ui() -> Router {
 }
 
 fn api_router(state: ApiContext) -> Router<ApiContext> {
-    let agent_mailboxes = state.agent_mailbox_router_state();
-    let mail_admin = state.mail_admin_router_state();
     Router::new()
         .route(
             "/email/threads/{thread_id}/calendar-invitations",
@@ -157,21 +158,4 @@ fn api_router(state: ApiContext) -> Router<ApiContext> {
         .nest("/gmail", gmail::router())
         .nest("/outlook", outlook::router())
         .nest("/email/links", imap::router())
-        .nest(
-            "/internal",
-            internal::router()
-                .route(
-                    "/threads/{thread_id}/draft-reply",
-                    axum::routing::post(draft_reply::draft_ahead),
-                )
-                .nest(
-                "/agent-mailboxes",
-                agent_mailbox_inbound::axum_router::internal_agent_mailbox_router(agent_mailboxes),
-            ),
-        )
-        // `POST /internal/admin/mail`: the teammates control plane's `mail`
-        // area, forwarded by agent_harness_service.
-        .merge(agent_mailbox_inbound::admin_router::mail_admin_router(
-            mail_admin,
-        ))
 }

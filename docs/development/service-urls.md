@@ -50,6 +50,7 @@ identity type rather than the URL's host.
 | `AuthServiceRpcUrl` (`authentication_service_rpc`) | `AuthServiceRpcIdentity` | `OVERRIDE_AUTH_SERVICE_RPC_URL=https://authentication-service:8445` |
 | `SearchProcessingServiceRpcUrl` (`search_processing_rpc`) | `SearchProcessingServiceRpcIdentity` | `OVERRIDE_SEARCH_PROCESSING_SERVICE_RPC_URL=https://search-processing-service:8446` |
 | `DocumentStorageServiceRpcUrl` (`document_storage_rpc`) | `DocumentStorageServiceRpcIdentity` | `OVERRIDE_DOCUMENT_STORAGE_SERVICE_RPC_URL=https://document-storage-service:8447` |
+| `EmailServiceRpcUrl` (`email_service_rpc`) | `EmailServiceRpcIdentity` | `OVERRIDE_EMAIL_SERVICE_RPC_URL=https://email-service:8448` |
 
 Each server binds its gRPC listener to its RPC URL's port and unconditionally
 requires `INTERNAL_RPC_CERTIFICATE`, `INTERNAL_RPC_PRIVATE_KEY`, and

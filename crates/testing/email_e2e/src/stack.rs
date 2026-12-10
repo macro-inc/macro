@@ -669,6 +669,8 @@ impl Stack {
             attempt += 1;
             let reserved = free_port().await?;
             let port = reserved.port();
+            let reserved_rpc = free_port().await?;
+            let rpc_port = reserved_rpc.port();
             let api_url = format!("http://127.0.0.1:{port}");
             // Everything but the health check reaches the API through the
             // proxy, Outlook's notifications included.
@@ -694,10 +696,15 @@ impl Stack {
                     crate::focus::POSTHOG_PROJECT_KEY.to_owned(),
                 );
             }
+            env.insert(
+                "OVERRIDE_EMAIL_SERVICE_RPC_URL".to_owned(),
+                format!("https://localhost:{rpc_port}"),
+            );
             env.extend(options.env.iter().cloned());
 
             // Held until now, so no listener of the harness took it.
             reserved.release();
+            reserved_rpc.release();
             let mut api = ServiceProcess::spawn(API, &env, log_dir)?;
             match wait_for_health(&http, &api_url, &mut api).await {
                 Ok(()) => break (api, tls, api_proxy, env),
@@ -809,6 +816,37 @@ impl Stack {
     /// The API's base URL.
     pub fn api_url(&self) -> &str {
         &self.api_url
+    }
+
+    /// A client of the email service's internal gRPC API that presents the
+    /// agent harness's certificate, as the harness calls it (recent mail).
+    pub fn email_rpc_as_harness(
+        &self,
+    ) -> Result<email_service_rpc::client::EmailRpcClient, Report> {
+        let url = self
+            .worker_env
+            .get("OVERRIDE_EMAIL_SERVICE_RPC_URL")
+            .ok_or_else(|| report!("the stack has no email service RPC URL"))?;
+        let macro_services = self
+            .macro_services
+            .as_ref()
+            .ok_or_else(|| report!("the stack has stopped"))?;
+        let credentials = macro_services.harness_rpc_credentials();
+        let client = email_service_rpc::client::EmailRpcClient::new(&macro_rpc::client::Endpoint {
+            url: url.clone(),
+            credentials: macro_rpc::client::Credentials::CaSigned {
+                ca_bundle_pem: credentials.ca_bundle_pem.clone(),
+                certificate_pem: credentials.certificate_pem.clone(),
+                key_pem: credentials.private_key_pem.clone(),
+                server_identity: service_urls::EmailServiceRpcIdentity::default_for_environment(
+                    service_urls::macro_env::Environment::Local,
+                )
+                .to_string(),
+            },
+            connect_timeout: Duration::from_secs(5),
+        })
+        .context("could not build the email service's gRPC client")?;
+        Ok(client)
     }
 
     /// The requests the email services made to the static file service, the

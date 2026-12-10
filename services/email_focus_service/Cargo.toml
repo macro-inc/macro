@@ -25,8 +25,10 @@ macro_config = { workspace = true }
 macro_entrypoint = { workspace = true }
 macro_env = { workspace = true }
 macro_env_var = { workspace = true }
+macro_rpc = { workspace = true }
 macro_tower_layers = { workspace = true }
 macro_user_id = { workspace = true }
+email_service_rpc = { workspace = true }
 email_types = { workspace = true }
 opentelemetry = { workspace = true, features = ["trace"] }
 rdkafka = { workspace = true }
@@ -64,4 +66,5 @@ service_urls = {workspace = true}
 [dev-dependencies]
 feature_flags_core = { workspace = true, features = ["test-utils"] }
 macro_db_migrator = { workspace = true }
+tonic = { workspace = true }
 wiremock = { workspace = true }

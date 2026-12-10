@@ -1,31 +1,39 @@
-// The bench's stand-in on the stack's network: a Caddy container that
-// answers for PostHog and for one email_service route. Start the stack with
+// The bench's stand-ins on the stack's network. Start the stack with
 // `--env-file crates/ai/suggestions/suggestion_generation/bench/stack.env` so the services
-// point at it:
+// point at them:
 //
-// - `:8080` answers PostHog's `/flags` with `flags.json`, which the bench
-//   writes before each section (generations read flags fresh at each start),
-//   and accepts and drops analytics.
-// - `:8081` answers `/internal/recent_messages/macro|{email}` with the
-//   persona's newest mail from `inbox/{email}.json`, and the same route
-//   asked for the month (`?days=30&limit=500&texts=100&snippet_chars=500`,
-//   the read the finding step makes) with it from `window/{email}.json`, and
-//   refuses any other window for that person, since the file holds that month
-//   alone: the routines brief reads mail from Gmail or Outlook, which seeded
-//   mail never reaches. The month of their sent mail
-//   (`&folder=sent`, at most `SENT_MESSAGES` with text for the newest
-//   `SENT_TEXTS`) comes from `sent/{email}.json`, empty for a person written
-//   without it, and any other folder or sent window is refused. Every other
-//   request, and a person with no file, goes to the real email_service.
+// - A Caddy container answers PostHog on `:8080`: `/flags` with `flags.json`,
+//   which the bench writes before each section (generations read flags fresh
+//   at each start), and accepts and drops analytics.
+// - `email_rpc_stand_in` (crates/testing/email_rpc_stand_in) serves the email
+//   service's internal gRPC API on `:8448` with the stack's email-service
+//   certificate. `RecentMail` answers the persona's newest mail from
+//   `inbox/{email}.json`, exactly the month read (`WINDOW_*`, the read the
+//   finding step makes) from `window/{email}.json`, and exactly the sent read
+//   (`SENT_*`) from `sent/{email}.json`, empty for a person written without
+//   it; it refuses any other window or folder for that person, since the
+//   files hold that month alone: the routines brief reads mail from Gmail or
+//   Outlook, which seeded mail never reaches. Every other call, and a person
+//   with no file, goes to the real email service.
 
 import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 
 import { SENT_MESSAGES, SENT_TEXTS, WINDOW_DAYS, WINDOW_MESSAGES, WINDOW_SNIPPET_CHARS, WINDOW_TEXTS } from './personas';
 
 const ALIAS = 'suggestions-bench-stub';
 const IMAGE = 'caddy:2-alpine';
+/** The mail stand-in's name on the network, which `stack.env` points `OVERRIDE_EMAIL_SERVICE_RPC_URL` at. */
+const MAIL_ALIAS = 'suggestions-bench-mail';
+const MAIL_BINARY = 'email_rpc_stand_in';
+const REPO = resolve(import.meta.dir, '../../../../..');
+
+/** The two window reads the mail stand-in answers from files: its `reads.json`. */
+const SERVED_READS = {
+  month: { days: WINDOW_DAYS, limit: WINDOW_MESSAGES, texts: WINDOW_TEXTS, snippet_chars: WINDOW_SNIPPET_CHARS },
+  sent: { days: WINDOW_DAYS, limit: SENT_MESSAGES, texts: SENT_TEXTS, snippet_chars: WINDOW_SNIPPET_CHARS },
+};
 
 const CADDYFILE = `{
 	auto_https off
@@ -42,68 +50,13 @@ const CADDYFILE = `{
 	}
 	respond \`{"status":1}\` 200
 }
-:8081 {
-	# The regexp's capture is set only once its matcher has run, so the file
-	# check is a second matcher inside the first one's handler.
-	@recent path_regexp user ^/internal/recent_messages/macro\\|(.+)$
-	handle @recent {
-		root * /srv
-		# A sent read matches the inbox window's keys too: it goes first.
-		@sent {
-			query days=${WINDOW_DAYS} limit=${SENT_MESSAGES} texts=${SENT_TEXTS} snippet_chars=${WINDOW_SNIPPET_CHARS} folder=sent
-			file /sent/{re.user.1}.json
-		}
-		handle @sent {
-			rewrite * /sent/{re.user.1}.json
-			header Content-Type application/json
-			file_server
-		}
-		@otherFolder {
-			query folder=*
-			file /window/{re.user.1}.json
-		}
-		handle @otherFolder {
-			respond "the bench's stand-in serves only folder=sent with days=${WINDOW_DAYS}&limit=${SENT_MESSAGES}&texts=${SENT_TEXTS}&snippet_chars=${WINDOW_SNIPPET_CHARS}" 400
-		}
-		@window {
-			query days=${WINDOW_DAYS} limit=${WINDOW_MESSAGES} texts=${WINDOW_TEXTS} snippet_chars=${WINDOW_SNIPPET_CHARS}
-			file /window/{re.user.1}.json
-		}
-		handle @window {
-			rewrite * /window/{re.user.1}.json
-			header Content-Type application/json
-			file_server
-		}
-		@otherWindow {
-			query days=*
-			file /window/{re.user.1}.json
-		}
-		handle @otherWindow {
-			respond "the bench's stand-in serves only days=${WINDOW_DAYS}&limit=${WINDOW_MESSAGES}&texts=${WINDOW_TEXTS}&snippet_chars=${WINDOW_SNIPPET_CHARS}" 400
-		}
-		@inbox {
-			not query days=*
-			file /inbox/{re.user.1}.json
-		}
-		handle @inbox {
-			rewrite * /inbox/{re.user.1}.json
-			header Content-Type application/json
-			file_server
-		}
-		handle {
-			reverse_proxy email-service:8080
-		}
-	}
-	handle {
-		reverse_proxy email-service:8080
-	}
-}
 `;
 
 /** Where an instance's stand-in keeps its files. */
 export const stubDir = (instance: string) => join(homedir(), '.cache/suggestions-bench', instance, 'stub');
 
 const container = (instance: string) => `macro-${instance}-suggestions-bench-stub`;
+const mailContainer = (instance: string) => `macro-${instance}-suggestions-bench-mail`;
 
 function docker(args: string[], allowFail = false) {
   const result = Bun.spawnSync(['docker', ...args], { stderr: 'pipe', stdout: 'pipe' });
@@ -113,14 +66,16 @@ function docker(args: string[], allowFail = false) {
   return result.stdout.toString().trim();
 }
 
-/** Start the stand-in on `instance`'s network, or leave a running one be. */
+/** Start the stand-ins on `instance`'s network, or restart running ones. */
 export function startStub(instance: string) {
   const dir = stubDir(instance);
   mkdirSync(join(dir, 'inbox'), { recursive: true });
   mkdirSync(join(dir, 'window'), { recursive: true });
   mkdirSync(join(dir, 'sent'), { recursive: true });
   writeFileSync(join(dir, 'Caddyfile'), CADDYFILE);
+  writeFileSync(join(dir, 'reads.json'), JSON.stringify(SERVED_READS));
   if (!existsSync(join(dir, 'flags.json'))) writeFlags(instance, {});
+  startMail(instance, dir);
   const name = container(instance);
   const running = docker(['ps', '-q', '--filter', `name=^${name}$`]);
   if (running) {
@@ -137,8 +92,58 @@ export function startStub(instance: string) {
   ]);
 }
 
+/**
+ * Build `email_rpc_stand_in` on the host and run it the way the stack runs
+ * its services: in the email service's runtime image with the binary, the
+ * Nix store and its library path mounted, and the stack's internal-RPC
+ * certificates (issued anew at each stack-up, so it always starts anew).
+ */
+function startMail(instance: string, dir: string) {
+  const email = docker([
+    'ps', '-q', '--filter', `label=com.docker.compose.project=macro-${instance}`,
+    '--filter', 'label=com.docker.compose.service=email_service',
+  ]);
+  if (!email) throw new Error(`no email_service container is running on instance ${instance}`);
+  const image = docker(['inspect', '-f', '{{.Config.Image}}', email]);
+  const libraryPath = docker(['inspect', '-f', '{{range .Config.Env}}{{println .}}{{end}}', email])
+    .split('\n')
+    .find((line) => line.startsWith('LD_LIBRARY_PATH='));
+  const binary = buildMail();
+  const name = mailContainer(instance);
+  docker(['rm', '-f', name], true);
+  docker([
+    'run', '-d', '--name', name, '--restart', 'unless-stopped',
+    '--network', `macro-${instance}_services`, '--network-alias', MAIL_ALIAS,
+    ...(libraryPath ? ['-e', libraryPath] : []),
+    '-v', `${binary}:/app/${MAIL_BINARY}:ro`, '-v', '/nix/store:/nix/store:ro',
+    '-v', `${dir}:/srv:ro`,
+    '-v', `${join(REPO, 'infra/local/generated', instance, 'internal-rpc')}:/certs:ro`,
+    '-v', `${join(REPO, 'infra/local/certs/ca.pem')}:/ca.pem:ro`,
+    image,
+    `/app/${MAIL_BINARY}`, '--mailboxes', '/srv', '--certificates', '/certs', '--ca-bundle', '/ca.pem',
+  ]);
+}
+
+/** `cargo build` the mail stand-in and return its executable. */
+function buildMail(): string {
+  const result = Bun.spawnSync(
+    ['cargo', 'build', '-p', MAIL_BINARY, '--bin', MAIL_BINARY, '--message-format=json-render-diagnostics'],
+    { cwd: REPO, stderr: 'inherit', stdout: 'pipe' },
+  );
+  if (result.exitCode !== 0) throw new Error(`building ${MAIL_BINARY} failed`);
+  const executable = result.stdout
+    .toString()
+    .split('\n')
+    .filter((line) => line.startsWith('{'))
+    .map((line) => JSON.parse(line) as { reason?: string; executable?: string | null })
+    .find((message) => message.reason === 'compiler-artifact' && message.executable)?.executable;
+  if (!executable) throw new Error(`cargo built no ${MAIL_BINARY} executable`);
+  return executable;
+}
+
 export function stopStub(instance: string) {
   docker(['rm', '-f', container(instance)], true);
+  docker(['rm', '-f', mailContainer(instance)], true);
 }
 
 /** Flags on for everyone, by key; every other flag is off. */
@@ -164,10 +169,10 @@ export function clearInbox(instance: string, email: string) {
   for (const folder of ['inbox', 'window', 'sent']) rmSync(join(stubDir(instance), folder, `${email}.json`), { force: true });
 }
 
-/** Ask the stand-in, from inside the network, what it serves for `path` on `port`. */
-export function probe(instance: string, port: number, path: string): string {
+/** Ask the PostHog stand-in, from inside the network, what it serves for `path`. */
+export function probe(instance: string, path: string): string {
   return docker([
     'run', '--rm', '--network', `macro-${instance}_services`, 'alpine',
-    'wget', '-qO-', `http://${ALIAS}:${port}${path}`,
+    'wget', '-qO-', `http://${ALIAS}:8080${path}`,
   ]);
 }

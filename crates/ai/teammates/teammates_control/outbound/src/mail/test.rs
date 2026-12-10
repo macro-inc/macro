@@ -1,25 +1,37 @@
 //! The harness's `mail` area against a stand-in email_service: the command
-//! goes out as is with the internal key, and an outcome or a refusal comes
-//! back unchanged.
+//! goes out as is, and an outcome or a refusal comes back unchanged.
 
-use wiremock::matchers::{body_json, header, method, path};
-use wiremock::{Mock, MockServer, ResponseTemplate};
+use std::sync::Mutex;
+
+use email_service_rpc::EmailRpcError;
 
 use super::*;
 
-const KEY: &str = "internal-key";
+/// email_service's `MailAdmin`: answers every command with `answer` and
+/// remembers the commands.
+struct FakeAdmin {
+    answer: fn() -> Result<api::MailOutcome, EmailRpcError>,
+    commands: Mutex<Vec<api::MailCommand>>,
+}
 
-async fn email_service(answer: ResponseTemplate, command: &MailCommand) -> MockServer {
-    let server = MockServer::start().await;
-    Mock::given(method("POST"))
-        .and(path(MAIL_ADMIN_PATH))
-        .and(header(INTERNAL_API_KEY_HEADER, KEY))
-        .and(body_json(command))
-        .respond_with(answer)
-        .expect(1)
-        .mount(&server)
-        .await;
-    server
+impl FakeAdmin {
+    fn answering(
+        answer: fn() -> Result<api::MailOutcome, EmailRpcError>,
+    ) -> EmailServiceMail<Self> {
+        EmailServiceMail::new(Self {
+            answer,
+            commands: Mutex::default(),
+        })
+    }
+}
+
+impl MailAdmin for FakeAdmin {
+    type Error = EmailRpcError;
+
+    async fn run(&self, command: api::MailCommand) -> Result<api::MailOutcome, EmailRpcError> {
+        self.commands.lock().unwrap().push(command);
+        (self.answer)()
+    }
 }
 
 fn delete_orphan() -> MailCommand {
@@ -31,49 +43,97 @@ fn delete_orphan() -> MailCommand {
 
 #[tokio::test]
 async fn a_command_reaches_email_service_and_its_outcome_comes_back() {
-    let outcome = MailOutcome::Deleted {
-        mailbox: "inbox-1".to_owned(),
-    };
-    let server = email_service(
-        ResponseTemplate::new(200).set_body_json(&outcome),
-        &delete_orphan(),
-    )
-    .await;
-    let mail = EmailServiceMail::new(&format!("{}/", server.uri()), KEY).unwrap();
+    let mail = FakeAdmin::answering(|| {
+        Ok(api::MailOutcome::Deleted {
+            mailbox: "inbox-1".to_owned(),
+        })
+    });
 
-    assert_eq!(mail.run(delete_orphan()).await, Ok(outcome));
+    assert_eq!(
+        mail.run(delete_orphan()).await,
+        Ok(MailOutcome::Deleted {
+            mailbox: "inbox-1".to_owned(),
+        })
+    );
+    assert_eq!(
+        *mail.admin.commands.lock().unwrap(),
+        vec![api::MailCommand::DeleteOrphan {
+            mailbox: "inbox-1".to_owned(),
+            confirm: "inbox-1".to_owned(),
+        }]
+    );
+}
+
+#[tokio::test]
+async fn a_listing_comes_back_with_every_mailbox() {
+    let mail = FakeAdmin::answering(|| {
+        Ok(api::MailOutcome::Mailboxes {
+            environment: "dev".to_owned(),
+            mailboxes: vec![api::MailboxView {
+                id: "inbox-1".to_owned(),
+                ownership: api::MailboxOwnership::OtherEnvironment {
+                    environment: "prd".to_owned(),
+                },
+                created_at: Some("2026-11-30T09:00:00Z".parse().unwrap()),
+                message_count: Some(3),
+                newest_mail: api::NewestMail::At("2026-12-01T09:00:00Z".parse().unwrap()),
+            }],
+        })
+    });
+
+    assert_eq!(
+        mail.run(MailCommand::List {}).await,
+        Ok(MailOutcome::Mailboxes {
+            environment: "dev".to_owned(),
+            mailboxes: vec![MailboxView {
+                id: "inbox-1".to_owned(),
+                ownership: MailboxOwnership::OtherEnvironment {
+                    environment: "prd".to_owned(),
+                },
+                created_at: Some("2026-11-30T09:00:00Z".parse().unwrap()),
+                message_count: Some(3),
+                newest_mail: NewestMail::At {
+                    at: "2026-12-01T09:00:00Z".parse().unwrap(),
+                },
+            }],
+        })
+    );
+    assert_eq!(
+        *mail.admin.commands.lock().unwrap(),
+        vec![api::MailCommand::List]
+    );
 }
 
 #[tokio::test]
 async fn a_refusal_keeps_its_kind_and_anything_else_is_upstream() {
-    let refusal = AdminError::Refused {
-        message: "inbox-1 is this-env, not an orphan of this environment: not deleted".to_owned(),
-    };
-    let refused = email_service(
-        ResponseTemplate::new(422).set_body_json(&refusal),
-        &delete_orphan(),
-    )
-    .await;
-    let broken = email_service(
-        ResponseTemplate::new(502).set_body_string("bad gateway"),
-        &delete_orphan(),
-    )
-    .await;
+    let refused = FakeAdmin::answering(|| {
+        Err(EmailRpcError::Service {
+            code: ErrorCode::Refused,
+            message: "inbox-1 is this-env, not an orphan of this environment: not deleted"
+                .to_owned(),
+        })
+    });
+    let failed = FakeAdmin::answering(|| {
+        Err(EmailRpcError::Service {
+            code: ErrorCode::Internal,
+            message: "email_service failed".to_owned(),
+        })
+    });
+    let unreachable =
+        FakeAdmin::answering(|| Err(EmailRpcError::Unavailable("connection refused".to_owned())));
 
     assert_eq!(
-        EmailServiceMail::new(&refused.uri(), KEY)
-            .unwrap()
-            .run(delete_orphan())
-            .await,
-        Err(refusal)
+        refused.run(delete_orphan()).await,
+        Err(AdminError::Refused {
+            message: "inbox-1 is this-env, not an orphan of this environment: not deleted"
+                .to_owned(),
+        })
     );
+    assert_eq!(failed.run(delete_orphan()).await, Err(AdminError::Internal));
     assert_eq!(
-        EmailServiceMail::new(&broken.uri(), KEY)
-            .unwrap()
-            .run(delete_orphan())
-            .await,
+        unreachable.run(delete_orphan()).await,
         Err(AdminError::Upstream {
-            message: "email_service answered 502 Bad Gateway".to_owned(),
+            message: "email_service could not be reached".to_owned(),
         })
     );
 }
