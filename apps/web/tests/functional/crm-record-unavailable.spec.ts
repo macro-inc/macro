@@ -268,6 +268,62 @@ for (const {
             .getByRole('button', { name: 'Archive', exact: true })
         ).toBeEnabled();
       });
+
+      test(`${device} ${record} confirmation keeps keyboard focus after a refused Archive so Enter tries again`, async ({
+        page,
+      }) => {
+        await page.goto(
+          `${fixture}?record=${record}&phase=loaded&history=0&admin=1&hold=write`
+        );
+        await expect(
+          page.getByRole('textbox', { name: titleLabel })
+        ).toHaveValue(loadedName);
+        const control = page.locator('[data-crm-visibility-record]');
+        const noun = record === 'company' ? 'company' : 'person';
+        await page
+          .getByLabel(detailsLabel, { exact: true })
+          .getByRole('button', { name: 'Archive', exact: true })
+          .focus();
+        await page.keyboard.press('Enter');
+        const dialog = page
+          .getByRole('dialog')
+          .filter({ has: page.getByText(`Archive ${noun}?`, { exact: true }) });
+        const confirm = dialog.getByRole('button', {
+          name: 'Archive',
+          exact: true,
+        });
+        if (device === 'phone') {
+          await expect(dialog).toBeFocused();
+          await confirm.focus();
+        } else {
+          await expect(
+            dialog.getByRole('button', { name: 'Cancel', exact: true })
+          ).toBeFocused();
+          await page.keyboard.press('Tab');
+        }
+        await expect(confirm).toBeFocused();
+        await page.keyboard.press('Enter');
+        await expect(control).toHaveAttribute('aria-busy', 'true');
+        // The sheet takes focus from its disabled button before a server answers.
+        if (device === 'phone') await expect(dialog).toBeFocused();
+
+        await page
+          .locator('button', { hasText: 'Refuse write' })
+          .dispatchEvent('click');
+        await expect(dialog.getByRole('alert')).toBeVisible();
+        await expect(confirm).toBeEnabled();
+        await expect(confirm).toBeFocused();
+
+        await page.keyboard.press('Enter');
+        await expect(control).toHaveAttribute('aria-busy', 'true');
+        await page
+          .locator('button', { hasText: 'Answer write' })
+          .dispatchEvent('click');
+        await expect(dialog).toHaveCount(0);
+        await expect(
+          page.getByRole('button', { name: 'Restore', exact: true })
+        ).toBeFocused();
+      });
     });
   }
 

@@ -2,7 +2,14 @@ import { t } from '@app/lib/i18n';
 import ArchiveIcon from '@icon/system/regular/archive.svg';
 import UndoIcon from '@icon/system/regular/arrow-u-up-left.svg';
 import { Button, ConfirmDialog, cn } from '@ui';
-import { createSignal, createUniqueId, onCleanup, Show } from 'solid-js';
+import {
+  createEffect,
+  createSignal,
+  createUniqueId,
+  on,
+  onCleanup,
+  Show,
+} from 'solid-js';
 
 type RecordVisibilityActionProps = {
   recordId: string;
@@ -59,6 +66,8 @@ function VisibilityControl(props: RecordVisibilityActionProps) {
   let button: HTMLButtonElement | undefined;
   // Read when the change starts: a pending button is disabled and drops focus.
   let returnFocus = false;
+  let pressed: Element | null = null;
+  let refocusWhenSettled = false;
   let sheet: HTMLElement | null | undefined;
   let pane: HTMLElement | null | undefined;
   onCleanup(() => {
@@ -128,6 +137,7 @@ function VisibilityControl(props: RecordVisibilityActionProps) {
     if (props.hidden && props.parentArchived) return;
     setFailed(false);
     returnFocus = confirming() || document.activeElement === button;
+    pressed = document.activeElement;
     sheet = button?.closest<HTMLElement>('[role="dialog"]');
     pane = button?.closest<HTMLElement>('[data-split-id]');
     setSubmitting(true);
@@ -140,16 +150,34 @@ function VisibilityControl(props: RecordVisibilityActionProps) {
       },
       () => {
         if (!alive) return;
+        // The mutation can still be pending, its button disabled, when this runs.
+        refocusWhenSettled = returnFocus;
         setSubmitting(false);
         setFailed(true);
-        if (!returnFocus || confirming()) return;
-        // The mutation leaves pending, which re-enables the button, after this.
-        requestAnimationFrame(() => {
-          if (alive && focusLost()) button?.focus();
-        });
       }
     );
   };
+  createEffect(
+    on(
+      pending,
+      (isPending) => {
+        if (isPending || !refocusWhenSettled) return;
+        refocusWhenSettled = false;
+        requestAnimationFrame(() => {
+          if (!alive) return;
+          // An open confirmation keeps its error; its pressed button retries.
+          const target = confirming() ? pressed : button;
+          if (!(target instanceof HTMLElement) || !target.isConnected) return;
+          // A sheet focuses itself when its pressed button is disabled.
+          const holder = target.closest('[role="dialog"]');
+          if (!focusLost() && (!holder || document.activeElement !== holder))
+            return;
+          target.focus();
+        });
+      },
+      { defer: true }
+    )
+  );
   const activate = () => {
     setFailed(false);
     if (props.hidden && props.kind === 'contact' && !props.parentArchived) {

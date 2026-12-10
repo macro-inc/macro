@@ -567,7 +567,8 @@ Tap above and below the painted Archived, Restore and company controls to verify
 their expanded targets, then check focus after confirmation or cancellation:
 confirming Archive moves focus to Restore beside the name, which can be pressed
 again while the lists refresh, and Restore moves it back to Archive; Cancel
-returns it to the control that opened the confirmation. On phones the section picker is a radio group with one Tab stop: the arrow
+returns it to the control that opened the confirmation, and a refused save keeps
+it on the button that was pressed, so Enter tries again. On phones the section picker is a radio group with one Tab stop: the arrow
 keys, Home and End move between sections, and Enter or Space opens one.
 An archived record's email lists don't read its mail, which the server refuses:
 Overview's **Recent emails** says "Hidden while this person is archived." (or

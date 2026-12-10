@@ -294,10 +294,11 @@ function CrmRecordUnavailableFixture() {
   const holdArchiveRefresh = queryParams.get('hold') === 'archive';
   // An archive or restore the server has not answered yet.
   const holdVisibilityWrite = queryParams.get('hold') === 'write';
-  const heldWrites: Array<() => void> = [];
+  const heldWrites: { answer: () => void; refuse: () => void }[] = [];
   const answerWrites = () => {
-    while (heldWrites.length > 0) heldWrites.shift()?.();
+    while (heldWrites.length > 0) heldWrites.shift()?.answer();
   };
+  const refuseWrite = () => heldWrites.shift()?.refuse();
   // A contact with a role and a LinkedIn link, whose every change to them is
   // refused.
   const refuseEdits = queryParams.get('edits') === 'refused';
@@ -416,7 +417,12 @@ function CrmRecordUnavailableFixture() {
 
   const setHidden = async (kind: RecordKind, hidden: boolean) => {
     if (holdVisibilityWrite)
-      await new Promise<void>((resolve) => heldWrites.push(resolve));
+      await new Promise<void>((resolve, reject) =>
+        heldWrites.push({
+          answer: resolve,
+          refuse: () => reject(new Error('refused')),
+        })
+      );
     hiddenRecords[kind] = hidden;
     await queryClient.refetchQueries({
       queryKey:
@@ -680,6 +686,9 @@ function CrmRecordUnavailableFixture() {
                     </button>
                     <button type="button" onClick={answerWrites}>
                       Answer write
+                    </button>
+                    <button type="button" onClick={refuseWrite}>
+                      Refuse write
                     </button>
                     <For
                       each={
