@@ -31,7 +31,7 @@ path = "src/bin/backfill_outlook_snippets/backfill_outlook_snippets.rs"
 
 [[bin]]
 name = "reimport_outlook_folders"
-path = "src/bin/reimport_outlook_folders/reimport_outlook_folders.rs"
+path = "src/bin/reimport_outlook_folders/main.rs"
 
 [[bin]]
 name = "backfill_gmail_attachments"

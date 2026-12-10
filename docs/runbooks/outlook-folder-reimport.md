@@ -26,8 +26,8 @@ Per link, in the order given:
    complete ("outlook import completed").
 3. Phase 2: the same for every other due folder.
 
-`CONCURRENCY` links run at once (default 1, at most 10). A link holds its slot
-through both phases.
+`--concurrency` links run at once (default 1, bounded `1..=10`; falls back to
+`CONCURRENCY`). A link holds its slot through both phases.
 
 ### New mail in a folder being re-read
 
@@ -61,27 +61,65 @@ after the fix but before revisions were recorded are re-read once more.
 - Note the time, for reading the logs afterwards.
 
 Run it like the other one-off email-service binaries, with `DATABASE_URL`
-pointing at the environment's primary:
+pointing at the environment's primary and an explicit `--env <local|dev|prod>`.
+Dry run is the default (read-only PostgreSQL session); pass `--execute` to
+restart folders:
 
 ```sh
-# Dry run of every Outlook link: writes nothing
-DATABASE_URL=… VERIFY=true \
-  cargo run --release -p email_service --bin reimport_outlook_folders
+# Dry run of every Outlook link (default; writes nothing)
+DATABASE_URL=… \
+  cargo run --release -p email_service --bin reimport_outlook_folders -- \
+    --env prod
 
-# Real run of chosen links, in this order
-DATABASE_URL=… LINK_IDS=<id>,<id> CONCURRENCY=1 \
-  cargo run --release -p email_service --bin reimport_outlook_folders
+# Real run of chosen links, in this order (prompts on stderr for 'yes')
+DATABASE_URL=… \
+  cargo run --release -p email_service --bin reimport_outlook_folders -- \
+    --env prod \
+    --link-id <id>,<id> \
+    --concurrency 1 \
+    --execute
+
+# Unattended real run of every Outlook link with single-line JSON report on stdout
+DATABASE_URL=… \
+  cargo run --release -p email_service --bin reimport_outlook_folders -- \
+    --env prod \
+    --all-links \
+    --concurrency 1 \
+    --execute --yes --json
 ```
 
-`LINK_IDS` is a comma-separated list visited in exactly that order.
-`ALL_LINKS=true` instead visits every Outlook link, oldest connection first. A
-real run needs one of the two and refuses both, so a run with neither changes
-nothing and exits saying so. A dry run without `LINK_IDS` lists every link.
+### Flags and environment variables
+
+- `--env <local|dev|prod>` (required): validates `DATABASE_URL` against the
+  chosen target (`local` requires a loopback host; `dev`/`prod` require a
+  non-loopback host, TLS `sslmode` in `require|verify-ca|verify-full`, no
+  cross-environment hostnames, and no unsupported Postgres query parameters).
+  Refuses startup (exit `3`) if ambient `ENVIRONMENT` disagrees or if any `PG*`
+  variable or `LOG_SENSITIVE_BODIES` is set.
+- `--link-id <UUID>` (repeatable or comma-separated; conflicts with
+  `--all-links`; falls back to `LINK_IDS` when neither flag is passed): visits
+  those links in exactly that order.
+- `--all-links` (conflicts with `--link-id`; falls back to `ALL_LINKS=true`
+  when neither flag is passed): visits every Outlook link, oldest connection
+  first.
+- `--concurrency <1..=10>` (default `1`; falls back to `CONCURRENCY`): links
+  re-importing concurrently.
+- `--execute`: switches from dry run (default) to real run. Requires explicit
+  `--link-id`/`LINK_IDS` or `--all-links`/`ALL_LINKS=true` (refuses neither or
+  conflicting env vars with exit `3`). Prompts interactively on stderr for
+  exact `yes` before opening the database pool, even on `local`.
+- `--yes` (requires `--execute`): bypasses the interactive confirmation prompt
+  for unattended runs. Non-TTY `--execute` without `--yes` fails closed with
+  exit `3`.
+- `--json`: prints the summary report as a single JSON line followed by a
+  newline on stdout.
 
 ## 1. Dry run
 
-Run with `VERIFY=true`, with or without `LINK_IDS`. Nothing is written. Each
-link logs "outlook folder reimport link done" with its `outcome`:
+Run without `--execute` (with or without `--link-id`). The database session runs
+with `default_transaction_read_only=on`, so nothing is written. Without
+`--link-id` (or `LINK_IDS`), it checks every Outlook link. Each link logs
+"outlook folder reimport link done" on stderr with its `outcome`:
 
 | Outcome | Meaning |
 | --- | --- |
@@ -118,19 +156,28 @@ above).
 
 ## 2. Canary
 
-Run two or three links with `LINK_IDS`, `CONCURRENCY=1` and no `VERIFY`, and
-watch them through both phases before widening `LINK_IDS`, raising
-`CONCURRENCY`, or moving to `ALL_LINKS=true`.
+Run two or three links with `--link-id`, `--concurrency 1`, and `--execute`,
+and watch them through both phases before widening `--link-id`, raising
+`--concurrency`, or moving to `--all-links`.
 
 ## 3. Watch it
 
-The binary's own lines go to its terminal: "outlook folder reimport phase
+The binary's progress logs go to **stderr**, filtered strictly to
+`reimport_outlook_folders`, `email_core::mailbox::reimport`, and
+`email_core::mailbox::progress` (so `sqlx` and other dependency logs stay
+suppressed even under `RUST_LOG=trace`): "outlook folder reimport phase
 started", "phase still importing" (every 5 minutes), "phase ended" (`link_id`,
 `phase`, `end`, `seconds`), "link done" and "finished", plus "outlook import
-started" for each phase it restarts. Its `outlook.reimport.link` and
-`outlook.reimport.phase` spans reach Datadog only if it runs with the
-service's telemetry export configured. Keep the terminal output. Everything
-the workers do is in Datadog:
+started" for each phase it restarts. The structured summary report (human text
+or single-line JSON with `--json`) goes to **stdout**. Keep the stderr output.
+Everything the workers do is in Datadog:
+
+| Exit code | Meaning |
+| --- | --- |
+| `0` | Success (including runs with `interrupted` or `changed` links and no database errors). |
+| `1` | Operational error (missing/invalid env config, connection error) or one or more per-link `failed` errors (stderr names the link IDs to retry with `--link-id`). |
+| `2` | CLI argument usage error (`clap`). |
+| `3` | Safety, target, selection, or confirmation refusal (env/URL mismatch, ambient `PG*`/`LOG_SENSITIVE_BODIES`, `--execute` without link selection, conflicting `LINK_IDS` + `ALL_LINKS=true`, non-TTY `--execute` without `--yes`, or declined confirmation). |
 
 | What | Where |
 | --- | --- |
@@ -166,16 +213,17 @@ import rows. To resume, set it back to `false` and restart the workers again.
 ## 5. Stop
 
 Interrupt the binary. Phases already started carry on in the workers until
-they finish; nothing new starts. Rerun with the same `LINK_IDS` to continue:
-links still importing are skipped (`importing`) until they finish, and folders
-already re-read are skipped. To stop the import work itself, pause it (step 4).
+they finish; nothing new starts. Rerun with the same `--link-id` list (or
+`LINK_IDS`) to continue: links still importing are skipped (`importing`) until
+they finish, and folders already re-read are skipped. To stop the import work
+itself, pause it (step 4).
 
 A phase that never settles (imports paused, the workers down, a folder whose
 listing keeps failing) holds its slot, and the binary keeps logging "phase
 still importing". To move past it, stop the binary and rerun without that
-link in `LINK_IDS`. A link that ends `interrupted` or `failed` can still be
+link in `--link-id`. A link that ends `interrupted` or `failed` can still be
 importing in the workers while the binary moves on to the next link, so more
-than `CONCURRENCY` links may be importing at once.
+than `--concurrency` links may be importing at once.
 
 ## 6. Check a link finished
 
