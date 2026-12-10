@@ -47,4 +47,4 @@ tokio = {workspace = true, features = ["rt", "sync", "time"]}
 [dev-dependencies]
 macro_user_id = { workspace = true }
 rootcause = { workspace = true }
-tokio = { workspace = true, features = ["macros"] }
+tokio = { workspace = true, features = ["macros", "test-util"] }

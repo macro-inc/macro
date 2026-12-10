@@ -876,9 +876,10 @@ generic pipelines do not acquire this field. Record access controls the values:
 without full company access, including hidden and private restrictions, they are
 blank and behave as empty during server-side filtering and sorting before paging.
 A failed legacy-schema upgrade leaves the pipeline readable and retries on a later
-read. Verify that two simultaneous first opens create just one column. Activity
-sort/filter projection shares a 15-second request budget and fails the query on
-overrun rather than returning a partially sorted or filtered page.
+read. Verify that two simultaneous first opens create just one column. A
+request's activity lookups (Last Interaction values and Company or Contact sort
+ranks) share a 15-second budget that counts only the time spent in them; an
+overrun fails the read rather than returning a partially sorted or filtered page.
 
 A **Generic** pipeline needs no company or contact. It starts like a new database,
 with one optional **Name** text column and no Stage, Owner or Revenue. Name is an

@@ -2249,7 +2249,7 @@ where
     ) -> Result<StorageRows, PipelineError> {
         let pipeline = self.readable(&receipt).await?;
         let viewer = actor(&receipt)?;
-        // One activity request, with its one deadline, serves every read of
+        // One activity request, with its one budget, serves every read of
         // the request; each projects for the pipeline it reads.
         let request = Arc::new(activity::CompanyActivityRequest::new(
             &self.repo,
