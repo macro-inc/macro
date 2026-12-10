@@ -978,8 +978,9 @@ Views cannot be reordered yet. The selected view is remembered
 per pipeline. To verify a board, move a card between lanes and within a lane,
 reload, and confirm its group and order; also check click-to-open and field
 editing in light and dark themes.
-**Trash pipeline** removes its table from navigation without deleting the linked
-companies or contacts, then returns to Companies.
+**Trash pipeline** asks for confirmation (**Trash**), then removes its table from
+navigation without deleting the linked companies or contacts and returns to
+Companies.
 
 **Export CSV** downloads every row: `Company` and `Domain` (or `Contact` and
 `Email`), then each pipeline column by name, with people as emails. **Import
@@ -993,7 +994,8 @@ row. Outcome exports and imports as Open, Won, Lost or Declined. A record
 the pipeline already had is not added again, so retrying an interrupted import
 adds only what is missing; several rows for one new record add separate entries
 (deals), as an export of such a pipeline lists them. Relation and non-person entity columns are skipped,
-and a value that does not fit its column is left empty. Stage-validation refusals
+and a value that does not fit its column is left empty. The preview counts those
+values apart from skipped rows and phone numbers. Stage-validation refusals
 are isolated to individual entries: valid rows continue importing, and the result
 lists each refused entry by its import position, domain or email, and missing fields.
 Use **Add deal** or **Add contact** to correct and add a refused entry, including a

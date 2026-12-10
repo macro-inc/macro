@@ -356,6 +356,85 @@ export default {
   toolsNavigation: 'CRM tools',
   import: 'Import',
   export: 'Export',
+  pipelineImportTitle: 'Import into {{pipeline}}',
+  pipelineImportCompaniesDescription:
+    'Upload a CSV with a Domain column and, optionally, a Company column, such as a pipeline export. Other columns fill the pipeline columns with the same name. Missing companies are added to your CRM.',
+  pipelineImportContactsDescription:
+    'Upload a CSV with an Email column and, optionally, a Contact column, such as a pipeline export. Other columns fill the pipeline columns with the same name. Missing contacts are added to your CRM.',
+  pipelineImportFile: 'Pipeline CSV',
+  pipelineImportReady: {
+    one: '{{count}} entry ready to import.',
+    other: '{{count}} entries ready to import.',
+  },
+  pipelineImportFills: 'Fills {{columns}}.',
+  pipelineImportIgnored: 'Skips columns this pipeline can’t fill: {{columns}}.',
+  pipelineImportNoDomain: {
+    one: 'Skips {{count}} row without a domain.',
+    other: 'Skips {{count}} rows without a domain.',
+  },
+  pipelineImportNoEmail: {
+    one: 'Skips {{count}} row without an email.',
+    other: 'Skips {{count}} rows without an email.',
+  },
+  pipelineImportInvalidCells: {
+    one: 'Leaves {{count}} value empty that doesn’t fit its column.',
+    other: 'Leaves {{count}} values empty that don’t fit their column.',
+  },
+  pipelineImportInvalidPhones: {
+    one: 'Skips {{count}} invalid phone number.',
+    other: 'Skips {{count}} invalid phone numbers.',
+  },
+  pipelineImportExtraPhones: {
+    one: 'Skips {{count}} phone number past a person’s 10.',
+    other: 'Skips {{count}} phone numbers past a person’s 10.',
+  },
+  pipelineImportUnsupportedRows: {
+    one: 'Skips {{count}} row with an unsupported Outcome or currency.',
+    other: 'Skips {{count}} rows with unsupported Outcome or currency values.',
+  },
+  pipelineImportAdded: {
+    one: '{{count}} entry added.',
+    other: '{{count}} entries added.',
+  },
+  pipelineImportPresent: { other: '{{count}} already in this pipeline.' },
+  pipelineImportUnresolvedCompanies: {
+    one: '{{count}} company could not be found or added to your CRM, such as a personal domain like gmail.com. Import again to retry it.',
+    other:
+      '{{count}} companies could not be found or added to your CRM, such as personal domains like gmail.com. Import again to retry them.',
+  },
+  pipelineImportUnresolvedContacts: {
+    one: '{{count}} contact could not be found or added to your CRM, such as a personal domain like gmail.com. Import again to retry it.',
+    other:
+      '{{count}} contacts could not be found or added to your CRM, such as personal domains like gmail.com. Import again to retry them.',
+  },
+  pipelineImportRun: 'Import',
+  pipelineImportReading: 'Reading…',
+  pipelineImportCompaniesMatched: {
+    one: 'Importing… {{count}} company matched',
+    other: 'Importing… {{count}} companies matched',
+  },
+  pipelineImportContactsMatched: {
+    one: 'Importing… {{count}} contact matched',
+    other: 'Importing… {{count}} contacts matched',
+  },
+  pipelineImportNoDomainColumn:
+    'Include a Domain column, with domains like acme.com.',
+  pipelineImportNoEmailColumn:
+    'Include an Email column, with addresses like sam@example.com.',
+  pipelineImportNoRows: 'No rows name a company or contact.',
+  pipelineImportUnsupportedValues:
+    'Rows contain unsupported Outcome or currency values. Use the options shown in the pipeline.',
+  pipelineImportReadFailed: 'Could not read this pipeline. Please try again.',
+  pipelineImportChooseAgain: 'Choose the CSV again.',
+  pipelineImportPhonesLoading:
+    'Phone settings are loading. Retry when they are ready.',
+  pipelineImportFailed:
+    'Could not finish the import. Retry to add the rows that are still missing.',
+  pipelineTrashTitle: 'Trash pipeline?',
+  pipelineTrashBody: 'The pipeline and its entries will move to Trash.',
+  pipelineTrashBodyTracked:
+    'The pipeline and its entries will move to Trash. The companies and contacts remain in your CRM.',
+  pipelineTrashConfirm: 'Trash',
   settings: 'Settings',
   settingsLabel: 'CRM settings',
   pipelineTrack: 'Track',

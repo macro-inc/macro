@@ -1,4 +1,5 @@
 import { ViewSidebar } from '@app/components/view-shell';
+import { t } from '@app/lib/i18n';
 import { HeaderActionGroup } from '@components/app/HeaderActionGroup';
 import { InlineTitleEditor } from '@core/component/InlineTitleEditor';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
@@ -350,16 +351,16 @@ export function PipelineView(props: {
         open={deleting()}
         onOpenChange={setDeleting}
         pending={pending()}
-        title="Trash pipeline?"
+        title={t('crm.pipelineTrashTitle')}
         body={
           <p>
-            The pipeline and its entries will move to trash.
-            <Show when={tracked()}>
-              {' '}
-              The companies and contacts remain in your CRM.
-            </Show>
+            {tracked()
+              ? t('crm.pipelineTrashBodyTracked')
+              : t('crm.pipelineTrashBody')}
           </p>
         }
+        deleteLabel={t('crm.pipelineTrashConfirm')}
+        cancelLabel={t('common.cancel')}
         onDelete={() =>
           fireAndForget(
             save(async () => {

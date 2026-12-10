@@ -6,6 +6,7 @@ import { isValidE164PhoneNumber } from './phone';
 import {
   encodePipelineCsv,
   importContactPhones,
+  pipelineImportSummary,
   planPipelineImport,
 } from './pipeline-csv';
 
@@ -306,7 +307,7 @@ describe('a generic pipeline', () => {
   });
 });
 
-it('imports people and valid numbers while counting invalid phone cells', () => {
+it('imports people and valid numbers while counting invalid phone numbers', () => {
   const phone: DatabaseViewColumn = {
     id: 'phone-property',
     name: 'Phone',
@@ -350,7 +351,69 @@ it('imports people and valid numbers while counting invalid phone cells', () => 
   expect(plan.skipped).toBe(0);
   // A number outside its country's ranges is left out like a malformed one,
   // so the server never refuses the person's numbers and drops the row.
-  expect(plan.invalidCells).toBe(3);
+  expect(plan.invalidPhones).toBe(4);
+  expect(plan.extraPhones).toBe(0);
+  expect(plan.invalidCells).toBe(0);
+});
+
+it('describes skipped phone numbers apart from values left empty, in the plural they need', () => {
+  const phone: DatabaseViewColumn = {
+    id: 'phone-property',
+    name: 'Phone',
+    dataType: 'STRING',
+    isMultiSelect: false,
+    options: [],
+    writable: true,
+  };
+  const twelve = Array.from(
+    { length: 12 },
+    (_, index) => `+1 202 555 01${String(index + 10)}`
+  ).join('; ');
+  const plan = planPipelineImport(
+    parseDatabaseCsv(
+      `Email,Name,Phone\nfirst@example.com,Example,+1 202 555 0144; +1 211 555 0143\n,No email,\n,Also none,\nsecond@example.com,Many,"${twelve}"`
+    )._unsafeUnwrap(),
+    {
+      recordType: 'contact',
+      primaryColumnId: 'contact',
+      columns: [phone],
+      isValidPhoneNumber: isValidE164PhoneNumber,
+    }
+  )._unsafeUnwrap();
+  expect(plan.rows[0].record.phones).toEqual(['+12025550144']);
+  expect(plan.rows[1].record.phones).toHaveLength(10);
+  expect(pipelineImportSummary(plan, 'contact')).toEqual({
+    ready: '2 entries ready to import.',
+    notes: [
+      'Skips 2 rows without an email.',
+      'Skips 1 invalid phone number.',
+      'Skips 2 phone numbers past a person’s 10.',
+    ],
+  });
+  expect(
+    pipelineImportSummary(
+      {
+        rows: plan.rows.slice(0, 1),
+        columns: ['Stage'],
+        ignored: [],
+        skipped: 1,
+        invalidSystemRows: 1,
+        invalidCells: 1,
+        invalidPhones: 2,
+        extraPhones: 0,
+      },
+      'company'
+    )
+  ).toEqual({
+    ready: '1 entry ready to import.',
+    notes: [
+      'Fills Stage.',
+      'Skips 1 row without a domain.',
+      'Leaves 1 value empty that doesn’t fit its column.',
+      'Skips 2 invalid phone numbers.',
+      'Skips 1 row with an unsupported Outcome or currency.',
+    ],
+  });
 });
 
 it('unions imported aliases serially and isolates a refused person', async () => {

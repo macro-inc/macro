@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import type { CellWrite } from '@core/database-sql/generated/types';
 import { type Span, Telemetry } from '@macro-inc/observability';
 import { type Accessor, createMemo, createSignal, onCleanup } from 'solid-js';
@@ -222,7 +223,7 @@ export function createPipelineImport(
       ]);
       setSource({ csv: csv.value, table, isValidPhoneNumber });
     } catch {
-      setError('Could not read this pipeline. Please try again.');
+      setError(t('crm.pipelineImportReadFailed'));
     } finally {
       setReading(false);
     }
@@ -244,12 +245,13 @@ export function createPipelineImport(
       );
       // Flags and table columns may change while the file or table is read.
       const input = source();
-      if (!input) throw new PipelineImportRefusal('Choose the CSV again.');
+      if (!input)
+        throw new PipelineImportRefusal(t('crm.pipelineImportChooseAgain'));
       setSource({ ...input, table });
       const current = plan();
       if (!current)
         throw new PipelineImportRefusal(
-          error() || 'Phone settings are loading. Retry when they are ready.'
+          error() || t('crm.pipelineImportPhonesLoading')
         );
       span.setAttr('crm.import.rows', current.rows.length);
       const outcome = await addPipelineRows({
@@ -271,7 +273,7 @@ export function createPipelineImport(
       setError(
         cause instanceof PipelineImportRefusal
           ? cause.message
-          : 'Could not finish the import. Retry to add the rows that are still missing.'
+          : t('crm.pipelineImportFailed')
       );
     }
     try {
