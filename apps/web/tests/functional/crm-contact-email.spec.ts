@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, type Locator, type Page, test } from '@playwright/test';
 
 const fixture = '/tests/functional/crm-contact-email/index.html';
 
@@ -198,37 +198,133 @@ test.describe('on a phone', () => {
       'https://secondary.example'
     );
   });
+});
 
-  for (const { region, value, add, sheet, field } of [
-    {
-      region: 'Contact email list',
-      value: 'Email options for first@example.com',
-      add: 'Add email',
-      sheet: 'Email',
-      field: 'Email',
-    },
-    {
-      region: 'Company domain list',
-      value: 'Domain options for primary.example',
-      add: 'Add domain',
-      sheet: 'Domains',
-      field: 'Domain',
-    },
-  ] as const) {
-    test(`${region} sheet holds focus itself, from a value or ${add}, so its field raises no keyboard`, async ({
-      page,
-    }) => {
-      const list = page.getByRole('region', { name: region });
-      for (const opener of [value, add]) {
-        await list.getByRole('button', { name: opener, exact: true }).tap();
-        const dialog = page.getByRole('dialog', { name: sheet });
-        const input = dialog.getByRole('textbox', { name: field });
-        await expect(input).toBeVisible();
+for (const [device, viewport] of [
+  ['phone', { width: 390, height: 844 }],
+  ['tablet', { width: 820, height: 1180 }],
+] as const) {
+  test.describe(`${device} value sheets`, () => {
+    test.use({ viewport, hasTouch: true, isMobile: true });
+
+    for (const { region, value, add, sheet, field } of [
+      {
+        region: 'Contact email list',
+        value: 'Email options for first@example.com',
+        add: 'Add email',
+        sheet: 'Email',
+        field: 'Email',
+      },
+      {
+        region: 'Company domain list',
+        value: 'Domain options for primary.example',
+        add: 'Add domain',
+        sheet: 'Domains',
+        field: 'Domain',
+      },
+    ] as const) {
+      test(`${device} ${region} sheet holds focus itself, from a value or ${add}, so its field raises no keyboard`, async ({
+        page,
+      }) => {
+        const list = page.getByRole('region', { name: region });
+        for (const opener of [value, add]) {
+          await list.getByRole('button', { name: opener, exact: true }).tap();
+          const dialog = page.getByRole('dialog', { name: sheet });
+          const input = dialog.getByRole('textbox', { name: field });
+          await expect(input).toBeVisible();
+          await expect(dialog).toBeFocused();
+          await expect(input).not.toBeFocused();
+          await page.keyboard.press('Escape');
+          await expect(dialog).toHaveCount(0);
+        }
+      });
+    }
+  });
+}
+
+/** Waits for every sheet to finish sliding, as a person would. */
+const settled = (page: Page) =>
+  expect(page.locator('[data-transitioning]')).toHaveCount(0);
+
+for (const [device, viewport] of [
+  ['phone', { width: 390, height: 844 }],
+  ['tablet', { width: 820, height: 1180 }],
+] as const) {
+  test.describe(`${device} Show details`, () => {
+    test.use({ viewport, hasTouch: true, isMobile: true });
+
+    test.beforeEach(async ({ page }) => {
+      await page.goto(`${fixture}?details=1`);
+      await page.evaluate(() =>
+        document.documentElement.setAttribute('data-touch-device', 'true')
+      );
+      await page.getByRole('button', { name: 'Show details' }).tap();
+      await expect(
+        page.getByRole('dialog', { name: 'Item details' })
+      ).toBeFocused();
+      await settled(page);
+    });
+
+    const focusInside = (locator: Locator) =>
+      locator.evaluate((element) => element.contains(document.activeElement));
+
+    for (const { opener, name, field } of [
+      { opener: 'Add email', name: 'Email', field: 'Email' },
+      {
+        opener: 'Domain options for primary.example',
+        name: 'Domains',
+        field: 'Domain',
+      },
+    ] as const) {
+      test(`${device} Escape in the ${name} dialog from ${opener} closes only that dialog`, async ({
+        page,
+      }) => {
+        const details = page.getByRole('dialog', { name: 'Item details' });
+        const trigger = details.getByRole('button', {
+          name: opener,
+          exact: true,
+        });
+        const dialog = page.getByRole('dialog', { name, exact: true });
+
+        await trigger.focus();
+        await page.keyboard.press('Enter');
         await expect(dialog).toBeFocused();
-        await expect(input).not.toBeFocused();
+        await settled(page);
         await page.keyboard.press('Escape');
         await expect(dialog).toHaveCount(0);
-      }
+        await expect(trigger).toBeFocused();
+        await expect(details).toBeVisible();
+
+        await trigger.tap();
+        await settled(page);
+        const input = dialog.getByRole('textbox', { name: field });
+        await input.tap();
+        await expect(input).toBeFocused();
+        await page.keyboard.press('Escape');
+        await expect(dialog).toHaveCount(0);
+        await expect.poll(() => focusInside(details)).toBe(true);
+        await expect(details).toBeVisible();
+      });
+    }
+
+    test(`${device} Escape in the company dialog from Show details closes only that dialog`, async ({
+      page,
+    }) => {
+      const details = page.getByRole('dialog', { name: 'Item details' });
+      const trigger = details.getByRole('button', {
+        name: 'Change contact company',
+      });
+      await trigger.focus();
+      await page.keyboard.press('Enter');
+      const dialog = page.getByRole('dialog', { name: 'Company' });
+      const remove = dialog.getByRole('button', { name: 'Remove company' });
+      await settled(page);
+      await remove.focus();
+      await expect(remove).toBeFocused();
+      await page.keyboard.press('Escape');
+      await expect(dialog).toHaveCount(0);
+      await expect(trigger).toBeFocused();
+      await expect(details).toBeVisible();
     });
-  }
-});
+  });
+}

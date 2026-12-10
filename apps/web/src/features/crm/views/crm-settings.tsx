@@ -33,6 +33,7 @@ import {
   SettingsRow,
   SettingsSection,
 } from '../../settings/primitives';
+import { returnFocusTo } from '../components/return-focus';
 import { CrmStageIcon } from '../components/stage-icon';
 import { useCrmContext } from '../context/crm-context';
 import {
@@ -42,7 +43,6 @@ import {
 import { createStageEditor } from '../primitives/stage-editor';
 import { CrmEmailPrivacySettings } from './email-privacy';
 import { EmailSyncSection } from './email-sync-settings';
-import { returnFocusTo } from './return-focus';
 import {
   useCrmPermissions,
   useCurrentTeamQuery,

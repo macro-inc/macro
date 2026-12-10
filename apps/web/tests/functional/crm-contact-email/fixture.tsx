@@ -1,7 +1,9 @@
 import '../../../src/index.css';
-import { createSignal } from 'solid-js';
+import { createSignal, Show } from 'solid-js';
 import { render } from 'solid-js/web';
+import { MobileDrawer } from '../../../src/components/app/mobile/MobileDrawer';
 import { CompanyDomainList } from '../../../src/features/crm/components/company-domain-property';
+import { ContactCompanyProperty } from '../../../src/features/crm/components/contact-company-property';
 import { ContactEmailEditor } from '../../../src/features/crm/components/contact-email-editor';
 import { ContactEmailList } from '../../../src/features/crm/components/contact-email-property';
 import { createValueChange } from '../../../src/features/crm/components/value-change';
@@ -27,41 +29,99 @@ function CrmContactEmailFixture() {
     }
   };
 
+  const [detailsOpen, setDetailsOpen] = createSignal(false);
+  // The record's touch details sheet, set up as the side panel sets it up.
+  const details = () => (
+    <>
+      <button type="button" onClick={() => setDetailsOpen(true)}>
+        Show details
+      </button>
+      <MobileDrawer
+        side="bottom"
+        open={detailsOpen()}
+        onOpenChange={setDetailsOpen}
+        preventScroll={false}
+        preventScrollbarShift={false}
+      >
+        <MobileDrawer.Portal>
+          <MobileDrawer.Overlay />
+          <MobileDrawer.Content aria-label="Item details">
+            <MobileDrawer.Handle />
+            <MobileDrawer.ScrollBody>
+              <div class="flex flex-col gap-4 p-4">
+                <ContactEmailList
+                  emails={emails()}
+                  primary={primary()}
+                  manageable
+                  companyEmail={undefined}
+                  change={change}
+                  errorMessage={() => 'error'}
+                />
+                <ContactCompanyProperty
+                  surface="details"
+                  companyId="company-1"
+                  companyName="Example Co"
+                  editable={false}
+                  removable
+                  lockedReason={undefined}
+                  save={async () => {}}
+                  openCompany={{ onMouseDown: () => {}, onClick: () => {} }}
+                  errorMessage={() => 'error'}
+                />
+                <CompanyDomainList
+                  domains={['primary.example', 'secondary.example']}
+                  change={async () => {}}
+                  errorMessage={() => 'error'}
+                  copyLink={async () => true}
+                />
+              </div>
+            </MobileDrawer.ScrollBody>
+          </MobileDrawer.Content>
+        </MobileDrawer.Portal>
+      </MobileDrawer>
+    </>
+  );
+
   return (
-    <div class="flex flex-col gap-6 p-4">
-      <section aria-label="Contact email list" class="w-80">
-        <ContactEmailList
-          emails={emails()}
-          primary={primary()}
-          manageable
-          companyEmail={undefined}
-          change={change}
-          errorMessage={() => 'error'}
-        />
-      </section>
-      <section aria-label="Contact email editor" class="w-80">
-        <ContactEmailEditor
-          emails={['second@example.com', 'first@example.com']}
-          primary="first@example.com"
-          manageable
-          companyEmail={undefined}
-          request={editorRequest}
-          onClose={() => {}}
-        />
-      </section>
-      <section aria-label="Company domain list" class="w-80">
-        <CompanyDomainList
-          domains={['primary.example', 'secondary.example']}
-          change={async () => {}}
-          errorMessage={() => 'error'}
-          copyLink={async (url) => {
-            setCopiedLinks((links) => [...links, url]);
-            return true;
-          }}
-        />
-        <output data-testid="copied-links">{copiedLinks().join(' ')}</output>
-      </section>
-    </div>
+    <Show
+      when={new URLSearchParams(window.location.search).get('details') !== '1'}
+      fallback={details()}
+    >
+      <div class="flex flex-col gap-6 p-4">
+        <section aria-label="Contact email list" class="w-80">
+          <ContactEmailList
+            emails={emails()}
+            primary={primary()}
+            manageable
+            companyEmail={undefined}
+            change={change}
+            errorMessage={() => 'error'}
+          />
+        </section>
+        <section aria-label="Contact email editor" class="w-80">
+          <ContactEmailEditor
+            emails={['second@example.com', 'first@example.com']}
+            primary="first@example.com"
+            manageable
+            companyEmail={undefined}
+            request={editorRequest}
+            onClose={() => {}}
+          />
+        </section>
+        <section aria-label="Company domain list" class="w-80">
+          <CompanyDomainList
+            domains={['primary.example', 'secondary.example']}
+            change={async () => {}}
+            errorMessage={() => 'error'}
+            copyLink={async (url) => {
+              setCopiedLinks((links) => [...links, url]);
+              return true;
+            }}
+          />
+          <output data-testid="copied-links">{copiedLinks().join(' ')}</output>
+        </section>
+      </div>
+    </Show>
   );
 }
 

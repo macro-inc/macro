@@ -12,6 +12,7 @@ import { propertyPillClasses } from '@property/extractors/property-pill-classes'
 import { Button, ButtonGroup, ConfirmDialog, Dialog, Dropdown } from '@ui';
 import { createSignal, onCleanup, Show, Suspense } from 'solid-js';
 import { contactPropertyTouchTarget } from './contact-property-styles';
+import { DialogEscape } from './dialog-escape';
 import { CrmListSkeleton } from './list-state';
 
 /**
@@ -161,7 +162,9 @@ export function ContactCompanyProperty(props: {
       <div
         class="flex flex-wrap items-center justify-between gap-2 p-2"
         classList={{ 'border-t border-edge-muted': props.editable }}
-        on:keydown={(event) => event.stopPropagation()}
+        on:keydown={(event) => {
+          if (event.key !== 'Escape') event.stopPropagation();
+        }}
       >
         <Show when={removable()}>
           <Button
@@ -330,19 +333,26 @@ export function ContactCompanyProperty(props: {
         >
           {face()}
           <Show when={!props.editable && open()}>
-            <Dialog
-              open
-              onOpenChange={changeOpen}
-              onEscapeKeyDown={(event) => {
-                event.preventDefault();
-                changeOpen(false);
-              }}
-            >
-              <Dialog.Title class="px-3 pt-3 text-base font-semibold">
-                {t('crm.company')}
-              </Dialog.Title>
-              {editor()}
-            </Dialog>
+            <DialogEscape open={open()} onEscape={() => changeOpen(false)}>
+              {(dialog) => (
+                <Dialog
+                  open
+                  contentRef={dialog.contentRef}
+                  onOpenChange={changeOpen}
+                  onCloseAutoFocus={dialog.returnFocus}
+                  onEscapeKeyDown={(event) => {
+                    if (event.defaultPrevented) return;
+                    event.preventDefault();
+                    changeOpen(false);
+                  }}
+                >
+                  <Dialog.Title class="px-3 pt-3 text-base font-semibold">
+                    {t('crm.company')}
+                  </Dialog.Title>
+                  {editor()}
+                </Dialog>
+              )}
+            </DialogEscape>
           </Show>
           <PickerSheet.Root
             open={open() && props.editable}

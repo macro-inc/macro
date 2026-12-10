@@ -29,6 +29,7 @@ import {
   SettingsSection,
   SettingsSections,
 } from '../../settings/primitives';
+import { DialogEscape } from '../components/dialog-escape';
 import {
   EmailPolicyRules,
   policyActor,
@@ -952,44 +953,50 @@ export function CrmEmailPrivacyDialog(props: {
 }) {
   let title: HTMLElement | undefined;
   return (
-    <Dialog
-      open={props.open}
-      onOpenChange={props.onOpenChange}
-      onOpenAutoFocus={(event) => {
-        // Start with the mailbox and consent terms, rather than scrolling a
-        // phone drawer to its first editable exclusion field.
-        event.preventDefault();
-        title?.focus({ preventScroll: true });
-      }}
-      class="w-[min(640px,95vw)] max-h-[85vh]"
-    >
-      <Panel depth={2} class="max-h-[85vh] text-ink rounded-xl">
-        <Panel.Header class="px-4 py-3 flex items-center justify-between gap-4">
-          <Dialog.Title
-            ref={(element) => {
-              title = element;
-            }}
-            tabIndex={-1}
-            class="text-base font-medium"
-          >
-            {t('crm.privacyDialogTitle')}
-          </Dialog.Title>
-          <Dialog.CloseButton as={Button} variant="ghost" size="sm">
-            {t('crm.privacyClose')}
-          </Dialog.CloseButton>
-        </Panel.Header>
-        <Panel.Body scroll class="p-4">
-          <SettingsSections>
-            <CrmEmailPrivacySettings
-              onOptIn={() => props.onOpenChange(false)}
-              onConnectEmail={() => props.onOpenChange(false)}
-              onOpenThread={() => props.onOpenChange(false)}
-              onOpenCompany={() => props.onOpenChange(false)}
-            />
-          </SettingsSections>
-        </Panel.Body>
-      </Panel>
-    </Dialog>
+    <DialogEscape open={props.open} onEscape={() => props.onOpenChange(false)}>
+      {(dialog) => (
+        <Dialog
+          open={props.open}
+          contentRef={dialog.contentRef}
+          onOpenChange={props.onOpenChange}
+          onCloseAutoFocus={dialog.returnFocus}
+          onOpenAutoFocus={(event) => {
+            // Start with the mailbox and consent terms, rather than scrolling a
+            // phone drawer to its first editable exclusion field.
+            event.preventDefault();
+            title?.focus({ preventScroll: true });
+          }}
+          class="w-[min(640px,95vw)] max-h-[85vh]"
+        >
+          <Panel depth={2} class="max-h-[85vh] text-ink rounded-xl">
+            <Panel.Header class="px-4 py-3 flex items-center justify-between gap-4">
+              <Dialog.Title
+                ref={(element) => {
+                  title = element;
+                }}
+                tabIndex={-1}
+                class="text-base font-medium"
+              >
+                {t('crm.privacyDialogTitle')}
+              </Dialog.Title>
+              <Dialog.CloseButton as={Button} variant="ghost" size="sm">
+                {t('crm.privacyClose')}
+              </Dialog.CloseButton>
+            </Panel.Header>
+            <Panel.Body scroll class="p-4">
+              <SettingsSections>
+                <CrmEmailPrivacySettings
+                  onOptIn={() => props.onOpenChange(false)}
+                  onConnectEmail={() => props.onOpenChange(false)}
+                  onOpenThread={() => props.onOpenChange(false)}
+                  onOpenCompany={() => props.onOpenChange(false)}
+                />
+              </SettingsSections>
+            </Panel.Body>
+          </Panel>
+        </Dialog>
+      )}
+    </DialogEscape>
   );
 }
 

@@ -17,6 +17,7 @@ import {
 } from './contact-email-editor';
 import { ContactEmailRow } from './contact-email-row';
 import { contactPropertyTouchTarget } from './contact-property-styles';
+import { DialogEscape } from './dialog-escape';
 import { createValueChange, type ValueChange } from './value-change';
 
 type ContactEmailProps = {
@@ -50,6 +51,9 @@ export function ValueEditor(props: {
   trigger: JSX.Element;
   children: JSX.Element;
 }) {
+  const closeOnEscape = () => {
+    if (!props.onEscape?.()) props.onOpenChange(false);
+  };
   return (
     <Show
       when={isTouchDevice()}
@@ -78,26 +82,33 @@ export function ValueEditor(props: {
     >
       {props.trigger}
       <Show when={props.open}>
-        <Dialog
-          open
-          onOpenChange={props.onOpenChange}
-          additionalContentRef={props.additionalContentRef}
-          // The sheet holds focus, not its first field: focusing the field
-          // would raise the keyboard over the values before anyone taps it.
-          onOpenAutoFocus={(event) => {
-            event.preventDefault();
-            if (event.target instanceof HTMLElement) event.target.focus();
-          }}
-          onEscapeKeyDown={(event) => {
-            event.preventDefault();
-            if (!props.onEscape?.()) props.onOpenChange(false);
-          }}
-        >
-          <Dialog.Title class="px-3 pt-3 text-base font-semibold">
-            {props.title}
-          </Dialog.Title>
-          {props.children}
-        </Dialog>
+        <DialogEscape open={props.open} onEscape={closeOnEscape}>
+          {(dialog) => (
+            <Dialog
+              open
+              contentRef={dialog.contentRef}
+              onOpenChange={props.onOpenChange}
+              additionalContentRef={props.additionalContentRef}
+              // The sheet holds focus, not its first field: focusing the field
+              // would raise the keyboard over the values before anyone taps it.
+              onOpenAutoFocus={(event) => {
+                event.preventDefault();
+                if (event.target instanceof HTMLElement) event.target.focus();
+              }}
+              onCloseAutoFocus={dialog.returnFocus}
+              onEscapeKeyDown={(event) => {
+                if (event.defaultPrevented) return;
+                event.preventDefault();
+                closeOnEscape();
+              }}
+            >
+              <Dialog.Title class="px-3 pt-3 text-base font-semibold">
+                {props.title}
+              </Dialog.Title>
+              {props.children}
+            </Dialog>
+          )}
+        </DialogEscape>
       </Show>
     </Show>
   );

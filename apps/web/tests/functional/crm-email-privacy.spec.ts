@@ -375,3 +375,82 @@ test.describe('phone sheet', () => {
     expect(await measureSettingsPageOverflow(page)).toBeLessThanOrEqual(1);
   });
 });
+
+/** Waits for every sheet to finish sliding, as a person would. */
+const settled = (page: Page) =>
+  expect(page.locator('[data-transitioning]')).toHaveCount(0);
+
+for (const [device, viewport] of [
+  ['phone', { width: 390, height: 844 }],
+  ['tablet', { width: 820, height: 1180 }],
+] as const) {
+  test.describe(`${device} Show details`, () => {
+    test.use({ viewport, hasTouch: true, isMobile: true });
+
+    test(`${device} Escape in Email contribution settings from Show details closes only that dialog`, async ({
+      page,
+    }) => {
+      await page.goto(`${fixture}?mode=all&details=1`);
+      await page.getByRole('button', { name: 'Show details' }).tap();
+      const details = page.getByRole('dialog', { name: 'Item details' });
+      await expect(details).toBeFocused();
+      await settled(page);
+      const trigger = details.getByRole('button', {
+        name: 'Email contribution settings',
+      });
+      const dialog = page.getByRole('dialog', {
+        name: 'Contribute your emails to CRM',
+      });
+      const title = dialog.getByRole('heading', {
+        name: 'Contribute your emails to CRM',
+      });
+
+      for (const inField of [false, true]) {
+        await trigger.focus();
+        await page.keyboard.press('Enter');
+        await expect(title).toBeFocused();
+        await settled(page);
+        if (inField) {
+          const field = dialog
+            .getByRole('textbox', { name: /^Domain to block for / })
+            .first();
+          await field.tap();
+          await expect(field).toBeFocused();
+        }
+        await page.keyboard.press('Escape');
+        await expect(dialog).toHaveCount(0);
+        await expect(trigger).toBeFocused();
+        await expect(details).toBeVisible();
+      }
+    });
+  });
+}
+
+test('Escape in the removal prompt over Email contribution settings closes only the prompt', async ({
+  page,
+}) => {
+  await page.goto(`${fixture}?mode=all&section=1&removal=1`);
+  const trigger = page.getByRole('button', {
+    name: 'Email contribution settings',
+  });
+  await trigger.click();
+  const dialog = page.getByRole('dialog', {
+    name: 'Contribute your emails to CRM',
+  });
+  await dialog
+    .getByRole('button', { name: 'Stop sharing my emails', exact: true })
+    .click();
+  const prompt = page.getByRole('dialog', { name: /^Also remove the / });
+  await expect(prompt).toBeVisible();
+
+  await page.keyboard.press('Escape');
+  await expect(prompt).toHaveCount(0);
+  await expect(dialog).toBeVisible();
+
+  await dialog
+    .getByRole('heading', { name: 'Contribute your emails to CRM' })
+    .focus();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+});

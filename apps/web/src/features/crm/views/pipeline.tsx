@@ -17,6 +17,7 @@ import { Dialog } from '@ui/components/Dialog';
 import { Dropdown } from '@ui/components/Dropdown';
 import { Input } from '@ui/components/Input';
 import { createSignal, type JSX, Show } from 'solid-js';
+import { returnFocusTo } from '../components/return-focus';
 import type {
   PipelineEditor,
   PipelineSharing,
@@ -26,7 +27,6 @@ import type {
 import { isTrackedPipeline, type Pipeline } from '../core/pipeline';
 import { createPipelineExport } from '../primitives/pipeline-transfer';
 import { PipelineImport } from './pipeline-import';
-import { returnFocusTo } from './return-focus';
 
 /** A pipeline's page: its name, sharing and actions above its one table. */
 export function PipelineView(props: {

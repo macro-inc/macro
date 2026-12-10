@@ -9,6 +9,7 @@ import type {
   EmailPolicyView,
 } from '@app/features/crm/context/email-policy';
 import type { EmailPrivacy } from '@app/features/crm/core/email-privacy';
+import { CompanySharingSection } from '@app/features/crm/views/company-sharing-section';
 import { CrmEmailPrivacySettings } from '@app/features/crm/views/email-privacy';
 import {
   SettingsPage,
@@ -17,7 +18,9 @@ import {
 import { analytics } from '@app/lib/analytics/analytics';
 import { AnalyticsContextProvider } from '@app/lib/analytics/analytics-context';
 import { PosthogProvider } from '@app/lib/analytics/posthog';
+import { MobileDrawer } from '@components/app/mobile/MobileDrawer';
 import { enableCrmSelectiveEmailContribution } from '@core/constant/featureFlags';
+import type { CrmCompanyEntity } from '@entity';
 import { DEFAULT_THEMES } from '@theme/constants';
 import { applyTheme } from '@theme/utils/themeUtils';
 import { err, ok } from 'neverthrow';
@@ -29,9 +32,15 @@ type ModePreset = 'all' | 'rules' | 'off';
 const params = new URLSearchParams(window.location.search);
 const initialMode = (params.get('mode') as ModePreset | null) ?? 'all';
 const initialSheet = params.get('sheet') === '1';
+const initialDetails = params.get('details') === '1';
+const initialSection = params.get('section') === '1';
+const removalCounts = params.get('removal') === '1';
 const initialAdmin = params.get('admin') !== '0';
 const initialHistory = params.get('history') !== '0';
 const stopBehavior = params.get('stop') ?? 'immediate';
+
+/** Mailbox removal answers with its own result, not neverthrow's. */
+const removalOk = <T,>(value: T) => ({ ok: true as const, value });
 
 const SAMPLE_RULES = {
   schema_version: 1,
@@ -363,20 +372,20 @@ function CrmEmailPrivacyFixture() {
         refetch: async () => {},
       }),
       preview: async () =>
-        ok({
+        removalOk({
           mailbox: {
             linkId: 'link-1',
             email: 'owner@example.com',
             sharing: false,
           },
-          companies: 0,
-          contacts: 0,
+          companies: removalCounts ? 2 : 0,
+          contacts: removalCounts ? 3 : 0,
           archivedCompanies: 0,
           revision: 'rev-1',
         }),
-      remove: async () => ok({ companies: 0, contacts: 0 }),
+      remove: async () => removalOk({ companies: 0, contacts: 0 }),
       restore: async () =>
-        ok({
+        removalOk({
           restoredCompanies: 0,
           restoredContacts: 0,
           skipped: 0,
@@ -441,11 +450,48 @@ function CrmEmailPrivacyFixture() {
     </div>
   );
 
+  const [detailsOpen, setDetailsOpen] = createSignal(false);
+  // A company's touch details sheet, set up as the side panel sets it up.
+  const renderDetails = () => (
+    <>
+      <button type="button" onClick={() => setDetailsOpen(true)}>
+        Show details
+      </button>
+      <MobileDrawer
+        side="bottom"
+        open={detailsOpen()}
+        onOpenChange={setDetailsOpen}
+        preventScroll={false}
+        preventScrollbarShift={false}
+      >
+        <MobileDrawer.Portal>
+          <MobileDrawer.Overlay />
+          <MobileDrawer.Content aria-label="Item details">
+            <MobileDrawer.Handle />
+            <MobileDrawer.ScrollBody>
+              <div class="p-4">
+                <CompanySharingSection
+                  company={{ id: 'company-1' } as CrmCompanyEntity}
+                />
+              </div>
+            </MobileDrawer.ScrollBody>
+          </MobileDrawer.Content>
+        </MobileDrawer.Portal>
+      </MobileDrawer>
+    </>
+  );
+
   return (
     <AnalyticsContextProvider>
       <PosthogProvider>
         <CrmProvider value={crmContext}>
-          {inSheet() ? (
+          {initialDetails ? (
+            renderDetails()
+          ) : initialSection ? (
+            <CompanySharingSection
+              company={{ id: 'company-1' } as CrmCompanyEntity}
+            />
+          ) : inSheet() ? (
             <SettingsSheetContext.Provider value={true}>
               {renderContent()}
             </SettingsSheetContext.Provider>
@@ -462,7 +508,7 @@ const root = document.getElementById('root');
 if (root) {
   document.documentElement.setAttribute(
     'data-touch-device',
-    String(initialSheet)
+    String(initialSheet || initialDetails)
   );
   const darkTheme =
     DEFAULT_THEMES.find((theme) => theme.mode === 'dark') ?? DEFAULT_THEMES[0];

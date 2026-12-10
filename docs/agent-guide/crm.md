@@ -393,6 +393,12 @@ covering that address (threads linked via the Contacts property remain listed to
 viewers who can read them). Removing the primary promotes the oldest address left. Emails and
 Files cover every address of the contact.
 
+On touch, Escape in a dialog opened from **Show details** (the email or domain
+editor, the company dialog, **Email contribution settings**) closes only that
+dialog and returns focus to the control that opened it. A touch tablet shows
+these as centred dialogs over the sheet rather than drawers in its stack, so
+verify at 820px touch as well as 390px.
+
 A person's LinkedIn profile is a field of its own. Once set, a **LinkedIn**
 chip follows the company pill in the header and opens the profile in a new
 tab; **Record details** has a **LinkedIn** row after **Company**, showing
