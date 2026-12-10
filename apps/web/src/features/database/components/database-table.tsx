@@ -780,7 +780,8 @@ export function DatabaseTable(props: DatabaseTableProps) {
       column &&
       canEditCell(column) &&
       props.isUnsavedRow?.(row.rowId);
-    if (!next) {
+    // A preview row has no fields until it turns live.
+    if (!next || previewRows.has(row.rowId)) {
       if (editDraft) pendingEdit = { rowId: row.rowId, columnId: column.id };
       else pendingFocus = { rowId: row.rowId, column: columnIndex };
       revealRow(row.rowId);

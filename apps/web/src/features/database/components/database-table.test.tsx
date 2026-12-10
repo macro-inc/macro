@@ -290,6 +290,33 @@ describe('spreadsheet interactions', () => {
     }
   );
 
+  it('arrows onto the field of a row still shown as a preview', async () => {
+    const { setRecords } = setup();
+    setRecords(
+      Array.from({ length: 1000 }, (_, index) => ({
+        rowId: `record-${index}`,
+        cells: { name: `Record ${index}` },
+      }))
+    );
+    const grid = screen.getByRole('grid').parentElement!;
+    grid.scrollTop = 500 * 43;
+    fireEvent.scroll(grid);
+    await new Promise(requestAnimationFrame);
+    fireEvent.click(document.querySelector('[data-grid-row-id="record-502"]')!);
+    expect(
+      screen.queryByRole('button', { name: 'Name: Record 503. Click to edit' })
+    ).toBeNull();
+    screen
+      .getByRole('button', { name: 'Name: Record 502. Click to edit' })
+      .focus();
+    await userEvent.keyboard('{ArrowDown}');
+    expect(document.activeElement).toBe(
+      screen.getByRole('button', { name: 'Name: Record 503. Click to edit' })
+    );
+    await userEvent.keyboard('Typed');
+    expect(document.activeElement).toBe(screen.getByDisplayValue('Typed'));
+  });
+
   it('opens an edit requested synchronously when the table becomes ready', async () => {
     setup(true, (controls) => controls.editCell('one', 'name'));
     await waitFor(() => expect(screen.getByDisplayValue('First')).toBeTruthy());
