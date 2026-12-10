@@ -3,7 +3,18 @@
  * above the composer so there is only one place to answer them.
  */
 
-import type { MessagePart } from '@service-agent-fold/generated/types';
+import {
+  methodsTitle,
+  PERMISSION_HOLD_SLUG,
+  type PermissionHold,
+  parsePermissionHold,
+  WhatWillRun,
+} from '@app/features/agent-permissions';
+import { t } from '@app/lib/i18n';
+import type {
+  MessagePart,
+  ToolApprovalStatus,
+} from '@service-agent-fold/generated/types';
 import { Show } from 'solid-js';
 import { match } from 'ts-pattern';
 import { useOptionalAgentSession } from '../../context/AgentSessionContext';
@@ -51,13 +62,78 @@ export function ToolApprovalPart(props: {
       .with('expired', () => 'Not approved in time')
       .exhaustive();
 
+  const hold = () =>
+    props.part.serverSlug === PERMISSION_HOLD_SLUG
+      ? parsePermissionHold(props.part.arguments)
+      : undefined;
+
   return (
     <Show when={props.part.status !== 'pending'}>
-      <ToolCard
-        title={title()}
-        trailing={<span class="text-ink">{outcome()}</span>}
-        status="completed"
-      />
+      <Show
+        when={hold()}
+        fallback={
+          <ToolCard
+            title={title()}
+            trailing={<span class="text-ink">{outcome()}</span>}
+            status="completed"
+          />
+        }
+      >
+        {(current) => (
+          <PermissionHoldOutcome
+            hold={current()}
+            status={props.part.status}
+            remembered={props.part.remembered}
+          />
+        )}
+      </Show>
     </Show>
+  );
+}
+
+/**
+ * How a hold on the agent's permissions ended, as its row: what it asked for
+ * and the answer ("Send email · Denied"), with what it would run inside.
+ */
+function PermissionHoldOutcome(props: {
+  hold: PermissionHold;
+  status: ToolApprovalStatus;
+  remembered: boolean;
+}) {
+  const outcome = () =>
+    match(props.status)
+      .with('pending', () => '')
+      .with('approved', () =>
+        props.remembered
+          ? t('agentPermissionsChat.allowedInSession')
+          : t('agentPermissionsChat.allowedOnce')
+      )
+      .with('denied', () => t('agentPermissionsChat.denied'))
+      .with('cancelled', () => t('agentPermissionsChat.cancelled'))
+      .with('expired', () => t('agentPermissionsChat.notApprovedInTime'))
+      .exhaustive();
+  return (
+    <div data-permission-outcome={props.status}>
+      <ToolCard
+        title={methodsTitle(props.hold.methods)}
+        trailing={
+          <span
+            classList={{
+              'text-failure': props.status === 'denied',
+              'text-ink': props.status !== 'denied',
+            }}
+          >
+            {outcome()}
+          </span>
+        }
+        status="completed"
+      >
+        <WhatWillRun
+          methods={props.hold.methods}
+          sdk={props.hold.sdk}
+          module={props.hold.module}
+        />
+      </ToolCard>
+    </div>
   );
 }

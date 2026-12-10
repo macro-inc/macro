@@ -28,8 +28,8 @@ TSDoc is agent-facing. Endpoint wrappers: `add-sdk-endpoint` and
 - Task dependency methods send authored handle deltas, never read-and-replace lists;
   removals need blocked-task Edit, new blockers View, changed dependents Edit.
 - Invoke the generator CLI once; imported config arrays multiply jobs on merge.
-- Export every handle class from `src/macro.ts`, at least as a type, or code
-  mode's type check fails programs naming it (`tests/root-exports.test.ts`).
+- Export handle classes and kind-table type shapes from `src/macro.ts`,
+  at least as types, or code mode refuses programs naming them (root-exports test).
 - Code mode shows only signatures and the first doc sentence (160 chars): lead
   with the rule an agent must follow, one `@routing` sentence per namespace,
   area rules in `@agent` blocks, never in `crates/ai/sessions/agent_prompts`.

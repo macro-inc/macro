@@ -19,6 +19,7 @@ aes = { version = "0.9", default-features = false, features = ["zeroize"] }
 ahash = { version = "0.8", features = ["serde"] }
 aho-corasick = { version = "1" }
 anyhow = { version = "1" }
+arbitrary = { version = "1", default-features = false, features = ["derive"] }
 arrayvec = { version = "0.7" }
 aws-config = { version = "1", features = ["behavior-version-latest"] }
 aws-credential-types = { version = "1", default-features = false, features = ["hardcoded-credentials", "test-util"] }
@@ -201,6 +202,7 @@ aes = { version = "0.9", default-features = false, features = ["zeroize"] }
 ahash = { version = "0.8", features = ["serde"] }
 aho-corasick = { version = "1" }
 anyhow = { version = "1" }
+arbitrary = { version = "1", default-features = false, features = ["derive"] }
 arrayvec = { version = "0.7" }
 aws-config = { version = "1", features = ["behavior-version-latest"] }
 aws-credential-types = { version = "1", default-features = false, features = ["hardcoded-credentials", "test-util"] }

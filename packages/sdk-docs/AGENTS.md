@@ -25,3 +25,5 @@ bundles, tool catalogs and backend artifacts in their own build packages.
 - Use TypeDoc's reflection and Markdown plugin for signatures and visibility; don't add a
   separate TypeScript declaration parser.
 - Keep `expandObjects` enabled so object alias declarations show concrete fields.
+- TypeDoc consumes `@readonly` (the SDK's read hint for agent permissions) and sets the
+  readonly flag; `renderSdkDocs` clears that flag on anything not `readonly` in source.

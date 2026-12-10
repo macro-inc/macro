@@ -333,6 +333,7 @@ mod code_mode {
                 activity_truncated: false,
                 result: Some(serde_json::json!({"data": source.len()})),
                 error: None,
+                permission: None,
             })
         }
     }
@@ -1100,6 +1101,7 @@ mod code_mode {
             _: &MacroUserIdStr<'static>,
             _: &ToolCaller,
             _: Option<uuid::Uuid>,
+            _: bool,
         ) -> Result<code_execution_core::RunEnvironment, CodeModeError> {
             Ok(code_execution_core::RunEnvironment::default())
         }
@@ -1232,4 +1234,7 @@ mod code_mode {
         assert_eq!(receipt["status"], "succeeded", "{revised}");
         assert_eq!(receipt["result"], serde_json::json!({"data": 7}));
     }
+
+    mod flag_off;
+    mod permissions;
 }

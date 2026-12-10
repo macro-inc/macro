@@ -4,8 +4,13 @@ version = "0.1.0"
 edition = "2024"
 publish = false
 
+[features]
+# In-memory permission fakes for other crates' tests.
+test-utils = []
+
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
+agent_permissions_core = { workspace = true }
 agent_runtime_protocol_core = { workspace = true, default-features = true, features = ["utoipa"] }
 agent_session_core = { workspace = true }
 ai_toolset = { workspace = true }
@@ -49,3 +54,4 @@ specta-typescript = {workspace = true}
 [dev-dependencies]
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "test-util"] }
 agent_session_core = {workspace = true, features = ["admission", "test-utils"], default-features = false}
+trigger_context = { workspace = true }

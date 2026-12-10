@@ -3143,6 +3143,24 @@ async fn run_server() -> anyhow::Result<()> {
             event_broker_tracker.clone(),
         ),
     ));
+    // Policies name the SDK's generated kind table's members and entities.
+    // A table that doesn't load leaves the service out (logged): its routes
+    // answer flag-on callers 503 and DSS still starts.
+    let agent_permissions_service = agent_permissions_outbound::sdk_catalog::embedded()
+        .inspect_err(|error| {
+            tracing::error!(error = ?error, "the SDK kind table didn't load; agent permissions are unavailable");
+        })
+        .ok()
+        .map(|catalog| {
+            Arc::new(agent_permissions_core::service::AgentPermissionsService::new(
+                agent_permissions_outbound::pg::PgPolicyStore::new(db.clone()),
+                catalog,
+                outbound::agent_permissions_directory::BotsPermissionDirectory(
+                    bots_service.clone(),
+                ),
+            ))
+        });
+
     let api_context = ApiContext {
         search_term_matching,
         search_lanes: Arc::new(search_service_core::search_lanes::SearchLanes::new(
@@ -3502,6 +3520,14 @@ async fn run_server() -> anyhow::Result<()> {
             harnesses_service,
             authorization_state.clone(),
         ),
+        agent_permissions_state:
+            agent_permissions_inbound::axum_router::AgentPermissionsRouterState::new(
+                agent_permissions_service,
+                authorization_state.clone(),
+                Arc::new(agent_permissions_outbound::flag::PermissionsFlag::new(Some(
+                    flags.clone(),
+                ))),
+            ),
         channel_bot_webhook_state,
         call_state,
         call_webhook_state,

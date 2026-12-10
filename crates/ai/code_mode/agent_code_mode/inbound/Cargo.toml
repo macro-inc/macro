@@ -31,4 +31,9 @@ macro_authorization_inbound = {workspace = true, default-features = false}
 agent_session_core = {workspace = true, default-features = false}
 
 [dev-dependencies]
+agent_code_mode_core = { workspace = true, features = ["test-utils"] }
+agent_session_core = { workspace = true, default-features = false, features = ["test-utils"] }
+agent_language = { workspace = true }
+code_mode_assets = { workspace = true }
+model_owner = { workspace = true }
 tokio = {workspace = true, features = ["macros", "rt-multi-thread", "test-util"]}

@@ -1,3 +1,7 @@
+import {
+  useAgentPermissionsFlag,
+  useBackToConversation,
+} from '@app/features/agent-permissions';
 import type { AgentKind } from '@app/features/agents-view/core/agent-kind';
 import { useSearchParams } from '@solidjs/router';
 import { createEffect, createSignal, Match, on, Switch } from 'solid-js';
@@ -18,6 +22,10 @@ export function AgentSettings(props: {
   onCloseCreate?: () => void;
 }) {
   const [searchParams] = useSearchParams();
+  const permissions = {
+    enabled: useAgentPermissionsFlag(),
+    backToConversation: useBackToConversation(),
+  };
   const [page, setPage] = createSignal<AgentSettingsPage>(
     searchParams.pair ? 'runtimes' : (props.initialSection ?? 'agents')
   );
@@ -44,6 +52,7 @@ export function AgentSettings(props: {
           onCursor={() => navigate('cursor')}
           onSetUpRuntime={() => navigate('pairing')}
           onManageRuntimes={() => navigate('runtimes')}
+          permissions={permissions}
         />
       </Match>
       <Match when={activePage() === 'cursor'}>

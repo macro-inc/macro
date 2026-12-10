@@ -29,6 +29,7 @@ macro_aws_config = { workspace = true }
 macro_kms = { workspace = true }
 macro_tower_layers = { workspace = true }
 macro_env = { workspace = true }
+public_address = { workspace = true }
 macro_env_var = { workspace = true, optional = true }
 macro_user_id = { workspace = true }
 mcp_toolset = { workspace = true }

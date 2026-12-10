@@ -165,6 +165,7 @@ fn request(messages: Vec<ChatMessage>) -> TurnRequest {
         user_input: None,
         reviewer: None,
         funding: agent_inmem_core::testing::macro_funding(),
+        code_mode_kind: agent_code_mode_core::CodeModeKind::TypeScript,
     }
 }
 

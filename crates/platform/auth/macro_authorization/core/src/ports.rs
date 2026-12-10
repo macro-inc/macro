@@ -188,6 +188,13 @@ pub trait JwtValidator: Clone + Send + Sync + 'static {
         self.validate_credential(jwt)
             .map(|credential| credential.identity)
     }
+
+    /// Whether `jwt` is valid and signs `permission_gated`: a code-mode run
+    /// whose program passed the agent permissions gate. Validators that
+    /// don't read the claim say no.
+    fn permission_gated(&self, _jwt: &str) -> bool {
+        false
+    }
 }
 
 /// Authorizes credentials and constructs application user contexts.
@@ -208,6 +215,12 @@ pub trait MacroAuthorizationService: Clone + Send + Sync + 'static {
         &self,
         jwt: &str,
     ) -> impl Future<Output = Result<ValidatedCredential, Report<MacroAuthorizationError>>> + Send;
+
+    /// Whether `jwt` is a valid credential signed for a permission-gated
+    /// code-mode run ([`JwtValidator::permission_gated`]); no by default.
+    fn is_permission_gated(&self, _jwt: &str) -> impl Future<Output = bool> + Send {
+        async { false }
+    }
 
     /// Authorize a bot token, verifying any acting-user claims.
     ///

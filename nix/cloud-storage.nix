@@ -322,6 +322,7 @@
               "packages/code-mode-sdk"
               "packages/sdk"
               "packages/sdk-docs"
+              "packages/sdk-mcp"
             ]
           );
       };

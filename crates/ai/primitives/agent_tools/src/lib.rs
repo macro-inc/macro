@@ -436,6 +436,8 @@ pub fn all_tool_frontend_schemas() -> FrontendSchemas {
     frontend_schemas_builder()
         .merge(&tools_for(AiHost::AgentSession))
         .merge(&agent_code_mode_inbound::toolset::toolset())
+        // Listed only on turns whose code-mode kind is Permissions.
+        .merge(&agent_code_mode_inbound::permission_tools::permission_toolset())
         // Persisted legacy calls still render, but are never executable or advertised.
         .merge(&ai_chat_inbound::toolset::chat_toolset::<
             ToolChatService,

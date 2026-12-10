@@ -1,0 +1,33 @@
+[package]
+name = "agent_permissions_inbound"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "The agent permissions HTTP API."
+
+[dependencies]
+agent_permissions_core = { workspace = true }
+axum = { workspace = true }
+bot_id = { workspace = true, features = ["schema"] }
+macro_authorization_core = { workspace = true }
+macro_authorization_inbound = { workspace = true }
+macro_uuid = { workspace = true }
+nom = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+tower = { workspace = true }
+tracing = { workspace = true }
+utoipa = { workspace = true }
+workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
+
+[dev-dependencies]
+agent_session_id = { workspace = true, features = ["test-utils"] }
+bot_id = { workspace = true, features = ["schema", "test-utils"] }
+chrono = { workspace = true }
+http-body-util = { workspace = true }
+macro_user_id = { workspace = true }
+model_user = { workspace = true }
+rootcause = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }

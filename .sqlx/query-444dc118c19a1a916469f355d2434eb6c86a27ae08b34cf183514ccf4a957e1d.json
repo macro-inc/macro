@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                DELETE FROM agent_permission_policy_entry e\n                USING unnest($2::text[], $3::text[]) AS t(target_type, target)\n                WHERE e.policy_id = $1\n                  AND e.target_type = t.target_type\n                  AND e.target = t.target\n                ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "TextArray",
+        "TextArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "444dc118c19a1a916469f355d2434eb6c86a27ae08b34cf183514ccf4a957e1d"
+}

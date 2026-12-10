@@ -37,6 +37,7 @@ agent_code_mode_inbound = {workspace = true, default-features = false}
 agent_session_core = {workspace = true, features = ["admission", "schema"], default-features = true}
 
 [dev-dependencies]
+macro_uuid = { workspace = true }
 agent_inmem_core = { workspace = true, features = ["test-utils"] }
 bot_id = { workspace = true, features = ["test-utils"] }
 rmcp = { workspace = true, features = ["client", "transport-streamable-http-client"] }

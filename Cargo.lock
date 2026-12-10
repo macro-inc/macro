@@ -532,6 +532,7 @@ dependencies = [
 name = "agent_code_mode_core"
 version = "0.1.0"
 dependencies = [
+ "agent_permissions_core",
  "agent_runtime_protocol_core",
  "agent_session_core",
  "ai_toolset",
@@ -568,6 +569,7 @@ dependencies = [
  "tokio",
  "tokio-util",
  "tracing",
+ "trigger_context",
  "urlencoding",
  "utoipa",
  "uuid",
@@ -579,11 +581,13 @@ name = "agent_code_mode_inbound"
 version = "0.1.0"
 dependencies = [
  "agent_code_mode_core",
+ "agent_language",
  "agent_session_core",
  "ai_toolset",
  "anyhow",
  "async-trait",
  "axum",
+ "code_mode_assets",
  "cognition_core",
  "connectors_inbound",
  "dynamic_ui",
@@ -594,6 +598,7 @@ dependencies = [
  "macro_user_id",
  "macro_uuid",
  "model_error_response",
+ "model_owner",
  "schemars 1.2.1",
  "serde",
  "serde_json",
@@ -1173,7 +1178,10 @@ dependencies = [
  "agent_inmem_core",
  "agent_inmem_inbound",
  "agent_inmem_outbound",
+ "agent_language",
  "agent_loop",
+ "agent_permissions_core",
+ "agent_permissions_outbound",
  "agent_preview_core",
  "agent_preview_inbound",
  "agent_preview_outbound",
@@ -1403,6 +1411,7 @@ dependencies = [
  "scheduled_action_inbound",
  "scheduled_action_outbound",
  "schemars 1.2.1",
+ "sdk_catalog",
  "search_types",
  "secretsmanager_client",
  "semver",
@@ -1558,6 +1567,7 @@ dependencies = [
  "futures",
  "genai_telemetry",
  "macro_user_id",
+ "macro_uuid",
  "mcp_toolset",
  "memory_core",
  "model_owner",
@@ -1579,6 +1589,7 @@ version = "0.1.0"
 dependencies = [
  "agent-client-protocol",
  "agent_api_keys_core",
+ "agent_code_mode_core",
  "agent_egress_core",
  "agent_egress_outbound",
  "agent_fold_core",
@@ -1622,6 +1633,23 @@ dependencies = [
  "trigger_context",
  "url",
  "uuid",
+ "workspace-hack",
+]
+
+[[package]]
+name = "agent_language"
+version = "0.1.0"
+dependencies = [
+ "agent_language",
+ "arbitrary",
+ "clap",
+ "insta",
+ "nom 8.0.0",
+ "proptest",
+ "regress",
+ "sdk_catalog",
+ "serde",
+ "serde_json",
  "workspace-hack",
 ]
 
@@ -1851,6 +1879,78 @@ dependencies = [
  "urlencoding",
  "uuid",
  "wiremock",
+ "workspace-hack",
+]
+
+[[package]]
+name = "agent_permissions_core"
+version = "0.1.0"
+dependencies = [
+ "agent_session_id",
+ "bot_id",
+ "chrono",
+ "macro_user_id",
+ "macro_uuid",
+ "nom 8.0.0",
+ "rootcause",
+ "serde",
+ "serde_json",
+ "strum 0.27.2",
+ "thiserror 2.0.18",
+ "tokio",
+ "utoipa",
+ "workspace-hack",
+]
+
+[[package]]
+name = "agent_permissions_inbound"
+version = "0.1.0"
+dependencies = [
+ "agent_permissions_core",
+ "agent_session_id",
+ "axum",
+ "bot_id",
+ "chrono",
+ "http-body-util",
+ "macro_authorization_core",
+ "macro_authorization_inbound",
+ "macro_user_id",
+ "macro_uuid",
+ "model_user",
+ "nom 8.0.0",
+ "rootcause",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.18",
+ "tokio",
+ "tower 0.5.3",
+ "tracing",
+ "utoipa",
+ "workspace-hack",
+]
+
+[[package]]
+name = "agent_permissions_outbound"
+version = "0.1.0"
+dependencies = [
+ "agent_permissions_core",
+ "agent_session_id",
+ "bot_id",
+ "chrono",
+ "cowlike",
+ "feature_flags_core",
+ "macro_db_migrator",
+ "macro_user_id",
+ "macro_uuid",
+ "rootcause",
+ "sdk_catalog",
+ "serde_json",
+ "sqlx",
+ "thiserror 2.0.18",
+ "tokio",
+ "tokio-util",
+ "tracing",
+ "tracing-subscriber",
  "workspace-hack",
 ]
 
@@ -5109,6 +5209,7 @@ dependencies = [
  "agent-client-protocol",
  "agent_attribution",
  "agent_code_mode_core",
+ "agent_code_mode_inbound",
  "agent_fold_core",
  "agent_harness_core",
  "agent_harness_outbound",
@@ -7101,6 +7202,7 @@ dependencies = [
  "async-trait",
  "code_mode_assets",
  "nom 8.0.0",
+ "sdk_catalog",
  "serde",
  "serde_json",
  "sha2 0.10.9",
@@ -7124,13 +7226,16 @@ dependencies = [
  "macro_tower_layers",
  "nom 8.0.0",
  "opentelemetry",
+ "public_address",
  "reqwest 0.13.4",
  "rootcause",
  "rustix 1.1.6",
  "secret_masking",
  "serde",
  "serde_json",
+ "service_urls",
  "tempfile",
+ "thiserror 2.0.18",
  "tokio",
  "tokio-util",
  "tracing",
@@ -7934,6 +8039,7 @@ dependencies = [
  "mcp_toolset",
  "oauth2",
  "p256 0.13.2",
+ "public_address",
  "redis",
  "reqwest 0.13.4",
  "rmcp",
@@ -10015,11 +10121,15 @@ dependencies = [
  "agent_attribution",
  "agent_changes_core",
  "agent_changes_outbound",
+ "agent_correlation_core",
  "agent_correlation_inbound",
  "agent_correlation_outbound",
  "agent_credentials",
  "agent_mail_realtime_core",
  "agent_mail_realtime_inbound",
+ "agent_permissions_core",
+ "agent_permissions_inbound",
+ "agent_permissions_outbound",
  "agent_session_core",
  "agent_session_outbound",
  "agent_session_realtime_core",
@@ -18274,6 +18384,7 @@ dependencies = [
  "macro_user_id",
  "model_error_response",
  "model_user",
+ "nom 8.0.0",
  "opentelemetry",
  "opentelemetry_sdk",
  "rootcause",
@@ -22916,6 +23027,14 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "33cb294fe86a74cbcf50d4445b37da762029549ebeea341421c7c70370f86cac"
 
 [[package]]
+name = "public_address"
+version = "0.1.0"
+dependencies = [
+ "macro_env",
+ "workspace-hack",
+]
+
+[[package]]
 name = "pulldown-cmark"
 version = "0.13.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -23620,6 +23739,15 @@ name = "regex-syntax"
 version = "0.8.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d6f6ff9a378485b298a5286656da665ba74413d36db0979633275d2e708145d4"
+
+[[package]]
+name = "regress"
+version = "0.12.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "32eef8b209c3c1c15dbad02c1f30f9539f00dc7253e0cbcdaae442a50a09d7c1"
+dependencies = [
+ "memchr",
+]
 
 [[package]]
 name = "reminders_core"
@@ -24814,6 +24942,20 @@ name = "sdd"
 version = "3.0.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "490dcfcbfef26be6800d11870ff2df8774fa6e86d047e3e8c8a76b25655e41ca"
+
+[[package]]
+name = "sdk_catalog"
+version = "0.1.0"
+dependencies = [
+ "code_mode_assets",
+ "pretty_assertions",
+ "serde",
+ "serde_json",
+ "strum 0.27.2",
+ "thiserror 2.0.18",
+ "utoipa",
+ "workspace-hack",
+]
 
 [[package]]
 name = "sealed"
@@ -32135,6 +32277,7 @@ dependencies = [
  "ahash",
  "aho-corasick",
  "anyhow",
+ "arbitrary",
  "arrayvec 0.7.6",
  "aws-config",
  "aws-credential-types",

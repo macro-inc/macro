@@ -73,30 +73,65 @@ export class PropertyDefinition {
     return new PropertyDefinition(client, record.id, record);
   }
 
+  /**
+   * The name people see.
+   *
+   * @readonly
+   */
   get displayName(): Promise<string> {
     return this.detail.get().then((r) => r.display_name);
   }
 
+  /**
+   * The kind of value it holds.
+   *
+   * @readonly
+   */
   get dataType(): Promise<DataType> {
     return this.detail.get().then((r) => r.data_type);
   }
 
+  /**
+   * Who owns the definition.
+   *
+   * @readonly
+   */
   get owner(): Promise<PropertyOwner> {
     return this.detail.get().then((r) => r.owner);
   }
 
+  /**
+   * Whether Macro defines it, not a person.
+   *
+   * @readonly
+   */
   get isSystem(): Promise<boolean> {
     return this.detail.get().then((r) => r.is_system);
   }
 
+  /**
+   * Whether it holds several options.
+   *
+   * @readonly
+   */
   get isMultiSelect(): Promise<boolean> {
     return this.detail.get().then((r) => r.is_multi_select);
   }
 
+  /**
+   * When it was created.
+   *
+   * @readonly
+   */
   get createdAt(): Promise<string> {
     return this.detail.get().then((r) => r.created_at);
   }
 
+  /**
+   * When it last changed.
+   *
+   * @readonly
+   */
   get updatedAt(): Promise<string> {
     return this.detail.get().then((r) => r.updated_at);
   }

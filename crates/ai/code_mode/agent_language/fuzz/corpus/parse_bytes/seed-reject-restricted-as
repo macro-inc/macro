@@ -1,0 +1,2 @@
+export async function main({}: CodeContext) { const x = 1
+as number; return { data: x }; }

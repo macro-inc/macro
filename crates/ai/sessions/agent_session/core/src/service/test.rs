@@ -2409,6 +2409,7 @@ async fn a_recorded_frame_is_stored_and_published_at_once() {
         status: agent_runtime_protocol_core::tool_approval::ToolApprovalStatus::Pending,
         resolved_by: None,
         remembered: false,
+        approver: None,
     };
 
     service
@@ -2454,6 +2455,7 @@ async fn an_out_of_band_frame_folded_before_a_failure_keeps_the_turn_failed() {
         status,
         resolved_by: None,
         remembered: false,
+        approver: None,
     };
     let frame =
         |notice: agent_runtime_protocol_core::tool_approval::ToolApprovalNotice| AgentSessionLog {

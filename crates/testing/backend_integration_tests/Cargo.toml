@@ -24,6 +24,7 @@ access_requests_core = { workspace = true }
 access_requests_outbound = { workspace = true }
 agent_attribution = { workspace = true }
 agent_code_mode_core = { workspace = true }
+agent_code_mode_inbound = { workspace = true }
 calendar_events_inbound = { workspace = true, features = ["ai_tools"] }
 email_inbound = { workspace = true, features = ["ai_tools"] }
 schemars = { workspace = true }
@@ -105,6 +106,10 @@ whatsapp_linked_outbound = { workspace = true }
 [[test]]
 name = "documented_examples"
 path = "tests/agent_code_mode/documented_examples.rs"
+
+[[test]]
+name = "language_examples"
+path = "tests/agent_code_mode/language_examples.rs"
 
 [[test]]
 name = "review_draft_schemas"

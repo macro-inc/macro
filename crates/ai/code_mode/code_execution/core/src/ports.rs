@@ -1,4 +1,6 @@
-use super::{ContextShape, EventSink, ExecuteRequest, Limits, Outcome, RunEnvironment};
+use super::{
+    ContextShape, EventSink, ExecuteRequest, Limits, MethodAudit, Outcome, RunEnvironment,
+};
 use async_trait::async_trait;
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
@@ -26,6 +28,28 @@ pub trait ProgramExecutor: Send + Sync + 'static {
     ) -> Outcome {
         self.execute_program(request, environment, cancellation)
             .await
+    }
+    /// Run as [`Self::execute_program_with_progress`] (without progress when
+    /// `progress` is `None`), and also return a permission-gated run's
+    /// [`MethodAudit`]. Executors without a backstop return `None`.
+    async fn execute_program_audited(
+        &self,
+        request: ExecuteRequest,
+        environment: RunEnvironment,
+        cancellation: CancellationToken,
+        progress: Option<tokio::sync::mpsc::Sender<serde_json::Value>>,
+    ) -> (Outcome, Option<MethodAudit>) {
+        let outcome = match progress {
+            Some(progress) => {
+                self.execute_program_with_progress(request, environment, cancellation, progress)
+                    .await
+            }
+            None => {
+                self.execute_program(request, environment, cancellation)
+                    .await
+            }
+        };
+        (outcome, None)
     }
     /// Await final JSON after the child has been reaped.
     async fn execute_program(

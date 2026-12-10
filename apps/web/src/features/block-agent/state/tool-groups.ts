@@ -23,6 +23,11 @@
  * keeps its position for the tool render context.
  */
 
+import {
+  isChangePermissions,
+  isShowPermissions,
+  receiptPermission,
+} from '@app/features/agent-permissions/queries/wire';
 import type { MessagePart } from '@service-agent-fold/generated/types';
 
 export type PartSegment = {
@@ -79,8 +84,19 @@ function isGroupable(part: MessagePart | undefined): boolean {
     (part?.kind === 'tool_use' &&
       part.detail.kind !== 'subagent' &&
       part.detail.kind !== 'user_tool' &&
-      !rendersOwnView(part))
+      !rendersOwnView(part) &&
+      !rendersPermissionCard(part))
   );
+}
+
+/**
+ * Agent-permissions calls whose cards must stay in view: ShowPermissions and
+ * ChangePermissions (the proposal holds live controls), and a program its
+ * permissions blocked (its card says what was refused).
+ */
+function rendersPermissionCard(part: MessagePart): boolean {
+  if (isShowPermissions(part) || isChangePermissions(part)) return true;
+  return isCodeExecution(part) && receiptPermission(part)?.status === 'blocked';
 }
 
 export function segmentParts(parts: readonly MessagePart[]): PartSegment[] {

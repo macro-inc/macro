@@ -47,6 +47,9 @@ document_sub_type = { workspace = true, default-features = true }
 agent_loop = { workspace = true, features = ["debug-messages"] }
 agent-client-protocol = { workspace = true }
 agent_tools = { workspace = true }
+agent_language = { workspace = true }
+agent_permissions_core = { workspace = true }
+agent_permissions_outbound = { workspace = true }
 ai_toolset = { workspace = true }
 analytics_client = { workspace = true }
 anyhow = { workspace = true }
@@ -136,6 +139,7 @@ reqwest = { workspace = true }
 rmcp = { workspace = true, features = ["transport-streamable-http-server"] }
 rootcause = { workspace = true }
 routine_program = { workspace = true }
+sdk_catalog = { workspace = true, features = ["embedded"] }
 properties_types = { workspace = true }
 trigger_context = { workspace = true }
 schemars = { workspace = true }

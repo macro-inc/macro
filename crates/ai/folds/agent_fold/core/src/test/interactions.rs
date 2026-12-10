@@ -177,7 +177,7 @@ fn tool_approval(status: &str, resolved_by: Option<&str>) -> Value {
     let mut params = json!({
         "approvalId": "a1", "serverSlug": "macro", "serverName": "Macro",
         "toolName": "ListEmails", "arguments": {"limit": 5},
-        "requestedBy": "macro|julia@macro.com", "status": status,
+        "requestedBy": "macro|julia@example.com", "status": status,
     });
     if let Some(by) = resolved_by {
         params["resolvedBy"] = json!(by);
@@ -214,20 +214,20 @@ fn a_held_tool_call_blocks_the_turn_until_it_is_resolved() {
     assert_eq!(pending.tool_name, "ListEmails");
     assert_eq!(
         pending.requested_by.as_deref(),
-        Some("macro|julia@macro.com")
+        Some("macro|julia@example.com")
     );
 
     assert!(push(
         &mut machine,
         "to_server",
-        tool_approval("approved", Some("macro|wolf@macro.com"))
+        tool_approval("approved", Some("macro|wolf@example.com"))
     ));
     assert!(machine.metadata().pending_interactions.is_empty());
     assert_eq!(machine.metadata().turn, TurnState::Running);
     assert!(matches!(
         approval_part(&machine),
         MessagePart::ToolApproval { status: ToolApprovalStatus::Approved, resolved_by: Some(by), .. }
-            if by == "macro|wolf@macro.com"
+            if by == "macro|wolf@example.com"
     ));
 }
 
@@ -244,7 +244,7 @@ fn a_held_tool_call_approved_for_good_says_so() {
         }
     ));
 
-    let mut approved = tool_approval("approved", Some("macro|wolf@macro.com"));
+    let mut approved = tool_approval("approved", Some("macro|wolf@example.com"));
     approved["params"]["remembered"] = json!(true);
     assert!(push(&mut machine, "to_server", approved));
     assert!(matches!(
@@ -255,6 +255,72 @@ fn a_held_tool_call_approved_for_good_says_so() {
             ..
         }
     ));
+}
+
+#[test]
+fn a_permission_hold_names_who_may_answer_it() {
+    let mut machine = FoldMachineImpl::new();
+    prompt(&mut machine, "p");
+    let mut held = tool_approval("pending", None);
+    held["params"]["serverSlug"] = json!("macro-sdk");
+    held["params"]["approver"] = json!("macro|wolf@example.com");
+    assert!(push(&mut machine, "to_server", held));
+    let [PendingInteraction::ToolApproval(pending)] =
+        machine.metadata().pending_interactions.as_slice()
+    else {
+        panic!("one held program is pending");
+    };
+    assert_eq!(pending.approver.as_deref(), Some("macro|wolf@example.com"));
+    let part = approval_part(&machine);
+    assert!(matches!(
+        &part,
+        MessagePart::ToolApproval { approver: Some(by), .. } if by == "macro|wolf@example.com"
+    ));
+    assert_eq!(
+        serde_json::to_value(&part).unwrap()["approver"],
+        "macro|wolf@example.com"
+    );
+
+    // Any other hold names none, and says nothing of it.
+    let mut machine = FoldMachineImpl::new();
+    prompt(&mut machine, "p");
+    push(&mut machine, "to_server", tool_approval("pending", None));
+    let part = approval_part(&machine);
+    assert!(matches!(
+        part,
+        MessagePart::ToolApproval { approver: None, .. }
+    ));
+    assert!(
+        serde_json::to_value(&part)
+            .unwrap()
+            .get("approver")
+            .is_none()
+    );
+    // Its pending interaction serializes as before permission holds existed.
+    let [PendingInteraction::ToolApproval(pending)] =
+        machine.metadata().pending_interactions.as_slice()
+    else {
+        panic!("one held call is pending");
+    };
+    let mut keys: Vec<String> = serde_json::to_value(pending)
+        .unwrap()
+        .as_object()
+        .unwrap()
+        .keys()
+        .cloned()
+        .collect();
+    keys.sort();
+    assert_eq!(
+        keys,
+        [
+            "approvalId",
+            "requestedBy",
+            "serverName",
+            "serverSlug",
+            "toolName",
+            "turn"
+        ]
+    );
 }
 
 #[test]

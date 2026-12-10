@@ -1,0 +1,5 @@
+// calls:  tasks.forPullRequest (read), tasks.summaries (read), User.name (read),
+//         documents.create (write), Channel.send (write)
+// free:   channels.byId, Document.webUrl
+// module: digest
+// `tasks` (a list of Task) is passed back to the SDK; `summary.owner : Obj({User})`.

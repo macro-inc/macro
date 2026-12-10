@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use std::sync::Mutex;
 
 #[derive(Default)]
-struct MemoryStore(
+pub(crate) struct MemoryStore(
     Mutex<HashMap<(AgentSessionId, String), ExecutionRecord>>,
     Mutex<Vec<AgentSessionId>>,
 );
@@ -66,20 +66,31 @@ impl ExecutionTurns for TestTurns {
     }
 }
 
+/// Records whom it minted for and whether each run was permission-gated.
 #[derive(Default)]
-struct Credentials(Mutex<Vec<(String, bot_id::BotId)>>);
+pub(crate) struct Credentials(Mutex<Vec<(String, bot_id::BotId)>>, Mutex<Vec<bool>>);
 #[async_trait]
 impl ExecutionCredentials for Credentials {
-    async fn issue(
+    async fn approve(
         &self,
         identity: &ExecutionIdentity,
         _: &str,
+        _: CancellationToken,
+    ) -> Result<MacroUserIdStr<'static>, CodeModeError> {
+        Ok(identity.owner.clone())
+    }
+    async fn issue(
+        &self,
+        identity: &ExecutionIdentity,
+        _: MacroUserIdStr<'static>,
+        gated: bool,
         _: CancellationToken,
     ) -> Result<IssuedRun, CodeModeError> {
         self.0
             .lock()
             .unwrap()
             .push((identity.owner.to_string(), identity.agent_id));
+        self.1.lock().unwrap().push(gated);
         Ok(IssuedRun {
             environment: code_execution_core::RunEnvironment {
                 token: "run-only-secret".into(),
@@ -91,7 +102,7 @@ impl ExecutionCredentials for Credentials {
 }
 /// PNG pixels named after their file, owned by the session owner; the file
 /// `missing` cannot be read.
-struct Pixels;
+pub(crate) struct Pixels;
 #[async_trait]
 impl ModelImages for Pixels {
     async fn load_png(
@@ -463,6 +474,8 @@ async fn unfinished_journal_reads_and_retries_report_uncertainty_without_replayi
         calls: Vec::new(),
         activity: Vec::new(),
         activity_truncated: false,
+        module: None,
+        permission: None,
     };
     store.create(session.id, &record).await.unwrap();
     let access = EntityAccessReceipt::dangerously_assert_authenticated_user(
@@ -695,6 +708,8 @@ fn activity_rejects_unknown_operations_and_is_bounded() {
         calls: vec![],
         activity: vec![],
         activity_truncated: false,
+        module: None,
+        permission: None,
     };
     super::super::activity::observe(
         &mut record.activity,
@@ -958,3 +973,5 @@ async fn an_unreadable_returned_image_is_reported_without_pixels() {
         "main succeeded, but image missing could not be shown: return a PNG from the SDK, such as await canvas.render()."
     );
 }
+
+mod permissions;

@@ -259,6 +259,11 @@ test-i18n-browser *ARGS:
 test-database-browser *ARGS:
     env -u LD_LIBRARY_PATH mj --name web-test-database-browser -- bunx playwright test --config tests/ui/database/playwright.config.ts {{ARGS}}
 
+# Every agent-permissions chat card in every state, in Chromium with no
+# backend. Same LD_LIBRARY_PATH caveat as the sign-up browser tests above.
+test-agent-permissions-browser *ARGS:
+    env -u LD_LIBRARY_PATH mj --name web-test-agent-permissions-browser -- bunx playwright test --config tests/ui/agent-permissions/playwright.config.ts {{ARGS}}
+
 # The staff devtools window and its tabs over a fake client, in Chromium.
 # Same LD_LIBRARY_PATH caveat as the sign-up browser tests above.
 test-devtools-browser *ARGS:

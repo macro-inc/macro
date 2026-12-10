@@ -9,6 +9,8 @@ url = { workspace = true }
 axum = { workspace = true }
 macro_tower_layers = { workspace = true }
 secret_masking = { workspace = true }
+service_urls = { workspace = true }
+public_address = { workspace = true }
 opentelemetry = { workspace = true, features = ["trace"] }
 tracing-opentelemetry = { workspace = true }
 reqwest = { workspace = true, features = ["stream"] }
@@ -22,6 +24,7 @@ rootcause = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 tempfile = { workspace = true }
+thiserror = { workspace = true }
 tokio = { workspace = true, features = ["fs", "io-util", "net", "process", "sync", "time"] }
 tokio-util = { workspace = true, features = ["codec"] }
 tracing = { workspace = true }

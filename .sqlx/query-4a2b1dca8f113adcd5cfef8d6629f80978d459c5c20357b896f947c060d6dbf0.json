@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO agent_permission_policy_entry\n                (policy_id, target_type, target, state, set_by, updated_at)\n            SELECT $2, target_type, target, state, set_by, updated_at\n            FROM agent_permission_policy_entry\n            WHERE policy_id = $1\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4a2b1dca8f113adcd5cfef8d6629f80978d459c5c20357b896f947c060d6dbf0"
+}

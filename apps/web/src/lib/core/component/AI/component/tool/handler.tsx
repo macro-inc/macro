@@ -80,9 +80,11 @@ import {
   shareWithChannelHandler,
 } from './ChannelMutations';
 import {
+  changePermissionsHandler,
   describeCodeToolsHandler,
   executeCodeHandler,
   readCodeDocsHandler,
+  showPermissionsHandler,
 } from './CodeMode';
 import {
   dispatchCodingAgentHandler,
@@ -230,6 +232,8 @@ const toolHandlers: ToolHandlerMap<RenderContext> = {
   ExecuteCode: executeCodeHandler,
   DescribeCodeTools: describeCodeToolsHandler,
   ReadCodeDocs: readCodeDocsHandler,
+  ShowPermissions: showPermissionsHandler,
+  ChangePermissions: changePermissionsHandler,
   DispatchCodingAgent: dispatchCodingAgentHandler,
   ListCodingAgents: listCodingAgentsHandler,
   ListAgentUpdates: listAgentUpdatesHandler,

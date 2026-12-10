@@ -1,0 +1,4 @@
+// calls: tasks.search (read), Task.completed (read), Task.name (read), Task.rename (write)
+// free:  Task.webUrl
+// `task : Obj({Task})` from the stream; `rename` is declared by Document and reported as Task.rename.
+// `renamed` starts Empty and is fixed as data by its first push (K-PENDING).

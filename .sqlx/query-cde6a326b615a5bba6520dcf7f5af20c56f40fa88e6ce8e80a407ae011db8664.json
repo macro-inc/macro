@@ -1,0 +1,55 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT\n                false AS \"from_session!\",\n                e.target_type AS \"target_type!\",\n                e.target AS \"target!\",\n                e.state AS \"state!\",\n                e.set_by AS \"set_by!\",\n                e.updated_at AS \"updated_at!\"\n            FROM agent_permission_agent_policy a\n            JOIN agent_permission_policy_entry e ON e.policy_id = a.policy_id\n            WHERE a.user_id = $1 AND a.agent_id = $2\n            UNION ALL\n            SELECT true, 'method', s.method, s.state, s.set_by, s.updated_at\n            FROM agent_permission_session_entry s\n            WHERE s.session_id = $3 AND s.user_id = $1 AND s.method = ANY($4)\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "from_session!",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 1,
+        "name": "target_type!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "target!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "state!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "set_by!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
+        "name": "updated_at!",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid",
+        "Uuid",
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "cde6a326b615a5bba6520dcf7f5af20c56f40fa88e6ce8e80a407ae011db8664"
+}

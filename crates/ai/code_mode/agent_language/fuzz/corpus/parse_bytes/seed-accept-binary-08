@@ -1,0 +1,3 @@
+export async function main({ macro, session, execution, module }: CodeContext) {
+  const left = 4; const right = 2; const value = left <= right; return { data: value };
+}

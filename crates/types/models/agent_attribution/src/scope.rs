@@ -129,6 +129,8 @@ const SENDS: &[(&str, &str)] = &[
     ("POST", "/agent-sessions/{id}/tool-approvals/{id}"),
     ("POST", "/agent-sessions/{id}/reviews/{id}"),
     ("PATCH", "/agent-sessions/{id}/permissions"),
+    ("PUT", "/agent-permissions/agents/{id}/policy"),
+    ("PUT", "/agent-permissions/policies/{id}/entries"),
     ("POST", "/chats/{id}/tool/call"),
     ("POST", "/chats/{id}/tool/update"),
     ("POST", "/chats/{id}/tool/response/update"),

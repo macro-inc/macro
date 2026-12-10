@@ -178,3 +178,4 @@ setup:
 destroy:
   just infra/stacks/fusionauth-instance/destroy
   {{ compose }} down -v
+import 'tooling/just/agent_language.just'

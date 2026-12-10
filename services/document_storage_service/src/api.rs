@@ -23,6 +23,8 @@ pub(crate) mod context;
 mod delegated_search_test;
 mod project_templates;
 mod saved_views;
+#[cfg(test)]
+mod split_by_flag_test;
 mod sync;
 mod task_templates;
 pub(crate) mod util;
@@ -63,7 +65,51 @@ pub(crate) async fn setup_and_serve(
         agent_correlation_outbound::PgCorrelationRepository(state.db.clone()),
         state.jwt_validation_args.clone(),
     );
-    let app = api_router(state.clone())
+    let crm_signals = middleware::crm_access::SignalCache::default();
+    // Agent-permissions routes exist only for callers with the flag on;
+    // everyone else is served the router without them, as before.
+    let layered = |agent_permissions: bool| {
+        with_service_layers(
+            api_router(state.clone(), agent_permissions, crm_signals.clone()),
+            correlation.clone(),
+        )
+    };
+    let app = split_app(
+        state.agent_permissions_state.clone(),
+        layered(true),
+        layered(false),
+    );
+    let app = serve_artifact_content_by_host(app, &state);
+
+    let listener = tokio::net::TcpListener::bind(format!("0.0.0.0:{}", state.config.port))
+        .await
+        .unwrap();
+    tracing::info!(
+        "document storage service is up and running with environment {:?} on port {}",
+        &state.config.environment,
+        &state.config.port
+    );
+    let shutdown_sessions = sync_sessions.clone();
+    let result = axum::serve(listener, app.into_make_service())
+        .with_graceful_shutdown(async move {
+            macro_entrypoint::shutdown_signal().await;
+            shutdown_sessions.cancel();
+            rpc_stop.cancel();
+        })
+        .await
+        .context("error starting service");
+    sync_sessions.shutdown().await;
+    result
+}
+
+/// DSS's layers around its routes (correlation, request ids and tracing,
+/// the API version, CORS, compression). Both agent-permissions variants get
+/// exactly these.
+fn with_service_layers(
+    routes: Router,
+    correlation: agent_correlation_inbound::CorrelationState,
+) -> Router {
+    routes
         .layer(axum::middleware::from_fn_with_state(
             correlation,
             agent_correlation_inbound::propagate,
@@ -92,33 +138,54 @@ pub(crate) async fn setup_and_serve(
                 )
                 .layer(CompressionLayer::new().gzip(true)),
         )
-        // The health router is attached here so we don't attach the logging middleware to it
-        .merge(SwaggerUi::new("/docs").url("/api-doc/openapi.json", swagger::ApiDoc::openapi()))
-        .merge(
-            SwaggerUi::new("/dss/docs")
-                .url("/dss/api-doc/openapi.json", swagger::ApiDoc::openapi()),
-        );
-    let app = serve_artifact_content_by_host(app, &state);
+}
 
-    let listener = tokio::net::TcpListener::bind(format!("0.0.0.0:{}", state.config.port))
-        .await
-        .unwrap();
-    tracing::info!(
-        "document storage service is up and running with environment {:?} on port {}",
-        &state.config.environment,
-        &state.config.port
-    );
-    let shutdown_sessions = sync_sessions.clone();
-    let result = axum::serve(listener, app.into_make_service())
-        .with_graceful_shutdown(async move {
-            macro_entrypoint::shutdown_signal().await;
-            shutdown_sessions.cancel();
-            rpc_stop.cancel();
-        })
-        .await
-        .context("error starting service");
-    sync_sessions.shutdown().await;
-    result
+/// What DSS serves before the artifact-host dispatch: `with` (its layered
+/// routes with the agent-permissions routes) to callers with the flag on,
+/// `without` to everyone else (`split_by_flag`), each with the API docs.
+///
+/// The docs are merged into each variant, not around the split: merging
+/// replaces a router's layered default fallback with the docs router's bare
+/// one, so an unknown path answers a bare 404 (no CORS or request-id
+/// headers), as it did before the split.
+fn split_app<S, Auth, R>(
+    agent_permissions: agent_permissions_inbound::axum_router::AgentPermissionsRouterState<
+        S,
+        Auth,
+        R,
+    >,
+    with: Router,
+    without: Router,
+) -> Router
+where
+    S: Send + Sync + 'static,
+    Auth: macro_authorization_core::ports::MacroAuthorizationService,
+    R: agent_permissions_core::ports::PermissionsRollout,
+{
+    let doc = swagger::ApiDoc::openapi();
+    agent_permissions_inbound::axum_router::split_by_flag(
+        agent_permissions,
+        with_docs(with, doc.clone()),
+        with_docs(without, doc),
+    )
+}
+
+/// `app` with the API docs `doc`, which skip the service's layers.
+fn with_docs(app: Router, doc: utoipa::openapi::OpenApi) -> Router {
+    app.merge(SwaggerUi::new("/docs").url("/api-doc/openapi.json", doc.clone()))
+        .merge(SwaggerUi::new("/dss/docs").url("/dss/api-doc/openapi.json", doc))
+}
+
+/// Where DSS mounts its routes: `versioned` at the root and under
+/// `/{version}`, `unversioned` at the root, and all of it again under `/dss`.
+fn mount_routes(versioned: Router, unversioned: Router) -> Router {
+    let dss_router = Router::new()
+        .nest("/{version}", versioned.clone())
+        .merge(versioned)
+        .merge(unversioned);
+    Router::new()
+        .merge(dss_router.clone())
+        .nest("/dss", dss_router)
 }
 
 /// Send every request for the artifact content domain to its content router,
@@ -203,7 +270,14 @@ fn hide_sign_in_emails_from_programs<S: Clone + Send + Sync + 'static>(
     }))
 }
 
-fn api_router(state: ApiContext) -> Router {
+/// The service's routes; the agent-permissions routes only when
+/// `agent_permissions` (see `split_by_flag`). `crm_signals` is shared by both
+/// variants.
+fn api_router(
+    state: ApiContext,
+    agent_permissions: bool,
+    crm_signals: middleware::crm_access::SignalCache,
+) -> Router {
     let github_sync_service_router_state = GithubSyncRouterState {
         service: state.github_sync_service.clone(),
         entity_access_service: state.entity_access_service.clone(),
@@ -257,6 +331,17 @@ fn api_router(state: ApiContext) -> Router {
             documents::router(state.clone())
                 .merge(documents_inbound::axum_router::documents_router(
                     state.documents_state.clone(),
+                ))
+                // A permission-gated program reaches a document only through
+                // a handle of its real type (`Task`, not `Document`, for a task).
+                .layer(axum::middleware::from_fn_with_state(
+                    agent_permissions_inbound::handle_check::HandleCheckState::new(
+                        state.authorization_state.clone(),
+                        agent_permissions_outbound::pg_document_kinds::PgDocumentKinds::new(
+                            state.db.clone(),
+                        ),
+                    ),
+                    agent_permissions_inbound::handle_check::refuse_mismatched_handles,
                 ))
                 .layer(ServiceBuilder::new().layer(axum::middleware::from_fn(
                     macro_middleware::connection_drop_prevention_handler,
@@ -391,6 +476,11 @@ fn api_router(state: ApiContext) -> Router {
         .merge(harnesses_inbound::axum_router::harnesses_router(
             state.harnesses_state.clone(),
         ))
+        .merge(if agent_permissions {
+            agent_permissions_inbound::axum_router::router(state.agent_permissions_state.clone())
+        } else {
+            Router::new()
+        })
         .merge(
             bots_inbound::channel_webhook_router::channel_scoped_bot_router(
                 state.channel_bot_webhook_state.clone(),
@@ -590,21 +680,14 @@ fn api_router(state: ApiContext) -> Router {
             agent_approvals_inbound::router::card_router(state.agent_approvals_state.clone()),
         )
         .layer(axum::middleware::from_fn_with_state(
-            (
-                state.clone(),
-                middleware::crm_access::SignalCache::default(),
-            ),
+            (state.clone(), crm_signals),
             middleware::crm_access::handler,
         ))
         .with_state(state);
-    let dss_router = Router::new()
-        .nest("/{version}", internal_router.clone())
-        .merge(internal_router)
-        .merge(webhook_router)
-        .merge(internal_call_router)
-        .merge(health::router());
-
-    Router::new()
-        .merge(dss_router.clone())
-        .nest("/dss", dss_router)
+    mount_routes(
+        internal_router,
+        webhook_router
+            .merge(internal_call_router)
+            .merge(health::router()),
+    )
 }

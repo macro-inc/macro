@@ -1,0 +1,4 @@
+import type { Task } from "x";
+export async function main({ macro, session, execution, module }: CodeContext) {
+  return { data: null };
+}

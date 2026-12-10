@@ -59,7 +59,11 @@ export class AgentVault<Attribution extends AgentAttribution = AgentWake> {
     private readonly attribution: Attribution,
   ) {}
 
-  /** Items the agent may use or request, newest first, metadata only; `maxItems` caps the total. */
+  /**
+   * Items the agent may use or request, newest first, metadata only; `maxItems` caps the total.
+   *
+   * @readonly
+   */
   search(
     this: AgentVault<AgentWake>,
     query?: string,
@@ -87,6 +91,8 @@ export class AgentVault<Attribution extends AgentAttribution = AgentWake> {
   /**
    * Create a login or API item owned by the team and usable by this agent at
    * once. A retry with the same `operationId` returns the same item.
+   *
+   * @write
    */
   async create(
     this: AgentVault<AgentWake>,
@@ -130,6 +136,8 @@ export class AgentVault<Attribution extends AgentAttribution = AgentWake> {
    * value never passes through the channel. An open request for the same
    * channel, need and host is returned instead of a new one. Wait for
    * `passwords.credential_request.answered`, then `refresh()`.
+   *
+   * @write
    */
   async requestCredential(
     this: AgentVault<AgentWake>,
@@ -174,6 +182,8 @@ export class AgentVault<Attribution extends AgentAttribution = AgentWake> {
    * `use` pins an unpinned item on this first fetch; a pinned item refuses a
    * different `use` (`forbidden`), and an unpinned one without `use` answers
    * `credential_use_required`. Each fetch is audited and rate limited.
+   *
+   * @readonly
    */
   async fetchCredential(
     item: PasswordItem<AgentAttribution>,

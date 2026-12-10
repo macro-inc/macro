@@ -291,6 +291,19 @@ export const enableFirstPromptOnCreate = defineFlag({
   default: LOCAL_ONLY || undefined,
 });
 
+/**
+ * Per-agent permissions over the SDK methods an agent's programs call:
+ * Settings → Agents → Permissions and the chat cards (approvals, blocked
+ * programs, ShowPermissions, ChangePermissions proposals). The harness and
+ * DSS read the same key from PostHog per person, so every app, local stacks
+ * included, follows PostHog too. VITE_ENABLE_AGENT_PERMISSIONS=true forces
+ * it on (the API still answers only people PostHog has on).
+ */
+export const enableAgentPermissions = defineFlag({
+  key: 'enable-agent-permissions',
+  env: 'ENABLE_AGENT_PERMISSIONS',
+});
+
 /** Gantt is visible in local previews; deployed apps retain the remote rollout. */
 export const enableGantt = defineFlag({
   key: 'enable-gantt',

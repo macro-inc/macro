@@ -1,0 +1,7 @@
+// calls: email.inbox (read), EmailThread.subject (read), EmailThread.messages (read),
+//        EmailMessage.from (read), EmailMessage.body (read)
+// free:  EmailThread.webUrl
+// `[thread.subject(), thread.messages()]` is Tuple(Promise(Data), Promise(List(Obj({EmailMessage})))),
+// so `subject` is data and `messages` a list of messages. `threads` is fixed as List(Obj({EmailThread}))
+// by its first push; `threads.map(summarize)` checks that against summarize's parameter.
+// `outcome.reason` is Unknown; `String(…)` makes it data. `index` is Num, so `threads[index]` is a thread.

@@ -1,0 +1,4 @@
+export async function main({ module }: CodeContext) {
+  await module.list().then();
+  return { data: null };
+}

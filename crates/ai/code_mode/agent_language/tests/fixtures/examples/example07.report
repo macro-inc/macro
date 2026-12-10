@@ -1,0 +1,3 @@
+// calls: documents.createCanvas (write), Document.canvas.edit (write), Document.canvas.render (write)
+// free:  Document.canvas, Document.canvas.webUrl
+// `images` holds Obj({CanvasRenderImage}), which is in the table's `images` set.

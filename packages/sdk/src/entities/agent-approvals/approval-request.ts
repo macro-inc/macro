@@ -115,7 +115,11 @@ export class ApprovalRequest {
     return this.state?.usedAt;
   }
 
-  /** Read the request's current state; `ApprovalNotFoundError` when it isn't there. */
+  /**
+   * Read the request's current state; `ApprovalNotFoundError` when it isn't there.
+   *
+   * @readonly
+   */
   async get(): Promise<ApprovalRequest> {
     const result = await this.client.storage.agentApprovalsAgentGet({
       path: { request: this.id },
@@ -131,6 +135,8 @@ export class ApprovalRequest {
    * It succeeds once, while the request is approved and unexpired; any other
    * answer throws `ApprovalUnusableError` with its reason (`not_approved`,
    * `expired`, `already_used`, `danger_mismatch`), and the agent must not act.
+   *
+   * @write
    */
   async use(danger: ApprovalDanger): Promise<ApprovalRequest> {
     const result = await this.client.storage.agentApprovalsAgentUse({

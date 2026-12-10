@@ -640,6 +640,26 @@ pub(crate) type DssHarnessService = harnesses_core::service::HarnessServiceImpl<
 pub(crate) type DssHarnessesState =
     harnesses_inbound::axum_router::HarnessesRouterState<DssHarnessService, AuthorizationService>;
 
+/// The agent permissions service wired into DSS: policies in MacroDB, agents
+/// from the bots service.
+pub(crate) type DssAgentPermissionsService =
+    agent_permissions_core::service::AgentPermissionsService<
+        agent_permissions_outbound::pg::PgPolicyStore,
+        agent_permissions_core::memory_catalog::MemoryCatalog,
+        crate::outbound::agent_permissions_directory::BotsPermissionDirectory<DssBotService>,
+    >;
+
+/// Type alias for the agent permissions router state: its routes answer
+/// only callers with `enable-agent-permissions` on (PostHog, cached).
+pub(crate) type DssAgentPermissionsState =
+    agent_permissions_inbound::axum_router::AgentPermissionsRouterState<
+        DssAgentPermissionsService,
+        AuthorizationService,
+        agent_permissions_outbound::flag::PermissionsFlag<
+            feature_flags_outbound::posthog::PostHogFeatureFlags,
+        >,
+    >;
+
 /// Type alias for the channel bot webhook router state.
 pub(crate) type DssChannelBotWebhookState =
     ChannelBotWebhookRouterState<DssBotService, EntityAccessService, AuthorizationService>;
@@ -1259,6 +1279,7 @@ pub(crate) struct ApiContext {
     pub channel_service: Arc<DssChannelService>,
     pub bots_state: DssBotsState,
     pub harnesses_state: DssHarnessesState,
+    pub agent_permissions_state: DssAgentPermissionsState,
     pub channel_bot_webhook_state: DssChannelBotWebhookState,
     pub call_state: DssCallState,
     pub call_webhook_state: DssCallWebhookState,

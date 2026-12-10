@@ -3,8 +3,8 @@
 Session-authorized ExecuteCode, user-scoped executions for the public MCP
 (`core/src/user.rs`), SDK documentation routing, saved execution records and
 durable reviews (drafts the owner approves). `SKILL.md` is the agent-facing
-TypeScript contract. Process isolation is `crates/ai/code_mode/code_execution/outbound`; the harness
-wires this crate in `services/agent_harness_service/src/code_mode/`. Layers: `core`, `inbound`, `outbound`.
+TypeScript contract. Process isolation is `../code_execution/outbound`; the
+harness wires this crate in `services/agent_harness_service/src/code_mode/`.
 
 ## Checks
 
@@ -20,9 +20,8 @@ wires this crate in `services/agent_harness_service/src/code_mode/`. Layers: `co
 - Credentials carry the session bot for attribution but the selected
   `acting_as` account's permissions. ExecuteCode requires the prompt's
   `turn_id`, and saved retries must match both actor and turn.
-- Programs (`source` or `revise` via `Program::Revision`, with user runs stored
-  1 day in Redis via `UserPrograms`) are type-checked (`check_program`) before
-  credentials are issued.
+- Programs (`source` or `revise`; user runs kept 1 day in Redis via
+  `UserPrograms`) are type-checked (`check_program`) before credentials.
 - New reviews record `ReviewRecord::turn_id` (`ReviewSession::active_turn`,
   never caller-supplied, kept out of API schema) for owner-wake attribution.
 - Never replay an uncertain submitted action. A write refused by its fence goes
@@ -39,12 +38,13 @@ wires this crate in `services/agent_harness_service/src/code_mode/`. Layers: `co
   `search`, `workspace` and `chats` entities; keep their filters in step.
 - Generated, never hand-edited: `core/src/ui_commands/navigable_routes.json`
   (`UPDATE_AGENT_ROUTE_TABLE=1` on `apps/web`'s `navigable-routes.test.tsx`)
-  and the SDK catalog in `crates/ai/code_mode/code_mode_assets` (edit the SDK TSDoc or
+  and the SDK catalog in `../code_mode_assets` (edit the SDK TSDoc or
   `packages/code-mode-sdk`).
 - Import reviews hold one draft. Roll out a server that decodes a new draft
   field before a web build that writes it.
 - Invocation attribution is created in the credential issuer; managed MCP
   session provenance comes only from verified request context.
+- Read the turn's `CodeModeKind`, never the flag; flag off matches the snapshots.
 
 Docs: `docs/architecture/agent-sdk-guidance.md`,
-`docs/design/public-mcp-code-mode.md`.
+`docs/design/public-mcp-code-mode.md`, `docs/architecture/agent-permissions-gate.md`.

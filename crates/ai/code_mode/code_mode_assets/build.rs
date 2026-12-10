@@ -13,9 +13,10 @@ const PREBUILT: &str = "CODE_MODE_ASSETS_DIR";
 const GENERATOR: &str = "packages/code-mode-sdk/scripts/generate.ts";
 
 /// Everything the generator reads, relative to the repository root. TypeDoc
-/// compiles every file `packages/sdk/tsconfig.json` includes, and the SDK's
-/// declarations are emitted with `tsconfig.build.json`.
-const GENERATOR_INPUTS: [&str; 18] = [
+/// compiles every file `packages/sdk/tsconfig.json` includes, the SDK's
+/// declarations are emitted with `tsconfig.build.json`, and the kind table
+/// comes from `packages/sdk-mcp`'s SDK reader.
+const GENERATOR_INPUTS: [&str; 21] = [
     "bun.lock",
     "package.json",
     "packages/code-mode-sdk/package.json",
@@ -24,6 +25,9 @@ const GENERATOR_INPUTS: [&str; 18] = [
     "packages/sdk-docs/package.json",
     "packages/sdk-docs/pages",
     "packages/sdk-docs/src",
+    "packages/sdk-mcp/package.json",
+    "packages/sdk-mcp/scripts",
+    "packages/sdk-mcp/src/kind-table.ts",
     "packages/sdk/bun.lock",
     "packages/sdk/generated",
     "packages/sdk/openapi-ts.config.ts",

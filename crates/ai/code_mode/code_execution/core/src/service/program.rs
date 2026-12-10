@@ -18,6 +18,7 @@ impl ProgramExecutor for ExecutionService {
     ) -> Outcome {
         self.run_program(request, environment, cancellation, None)
             .await
+            .0
     }
     async fn execute_program_with_progress(
         &self,
@@ -27,6 +28,17 @@ impl ProgramExecutor for ExecutionService {
         progress: tokio::sync::mpsc::Sender<serde_json::Value>,
     ) -> Outcome {
         self.run_program(request, environment, cancellation, Some(progress))
+            .await
+            .0
+    }
+    async fn execute_program_audited(
+        &self,
+        request: ExecuteRequest,
+        environment: RunEnvironment,
+        cancellation: CancellationToken,
+        progress: Option<tokio::sync::mpsc::Sender<serde_json::Value>>,
+    ) -> (Outcome, Option<MethodAudit>) {
+        self.run_program(request, environment, cancellation, progress)
             .await
     }
 }
@@ -38,11 +50,14 @@ impl ExecutionService {
         environment: RunEnvironment,
         cancellation: CancellationToken,
         progress: Option<tokio::sync::mpsc::Sender<serde_json::Value>>,
-    ) -> Outcome {
+    ) -> (Outcome, Option<MethodAudit>) {
         let mut handle = match self.execute(request, environment) {
             Ok(handle) => handle,
             Err(error) => {
-                return ExecutionFailure::new(FailureCode::Limit, error.to_string()).into();
+                return (
+                    ExecutionFailure::new(FailureCode::Limit, error.to_string()).into(),
+                    None,
+                );
             }
         };
         let mut cancelled = false;
@@ -54,8 +69,8 @@ impl ExecutionService {
                     handle.cancellation.cancel();
                 }
                 event = handle.events.recv() => match event.map(|event| event.kind) {
-                    Some(EventKind::Finished { outcome }) => return outcome,
-                    None => return ExecutionFailure::new(FailureCode::Internal, "execution supervisor stopped before completion").into(),
+                    Some(EventKind::Finished { outcome, audit }) => return (outcome, audit),
+                    None => return (ExecutionFailure::new(FailureCode::Internal, "execution supervisor stopped before completion").into(), None),
                     Some(EventKind::Progress { value }) => {
                         if let Some(progress) = &progress {
                             // A UI observer cannot delay process supervision.

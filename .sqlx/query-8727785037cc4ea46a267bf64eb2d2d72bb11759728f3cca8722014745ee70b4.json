@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE agent_permission_agent_policy\n            SET policy_id = $3, updated_at = now()\n            WHERE user_id = $1 AND agent_id = $2\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "8727785037cc4ea46a267bf64eb2d2d72bb11759728f3cca8722014745ee70b4"
+}

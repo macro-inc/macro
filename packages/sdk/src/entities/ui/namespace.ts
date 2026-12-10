@@ -69,6 +69,8 @@ export class UiNamespace {
    * typed in. Pass the `execution` given to `main`. Resolves with `sent`,
    * `no_client` (link the `url` instead, as for routines, channel mentions
    * and prompts from a phone) or `declined`, each with the item's `url`.
+   *
+   * @write
    */
   async open(
     execution: CodeExecution,

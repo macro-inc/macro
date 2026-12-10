@@ -1,0 +1,3 @@
+// calls: Task.comment (write), Document.comment (write)
+// free:  tasks.byId, documents.byId, Task.webUrl, Document.webUrl
+// `item : Obj({Task, Document})`: one call site, two keys.

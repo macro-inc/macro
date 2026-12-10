@@ -32,7 +32,9 @@ server exposes the SDK as generated tools instead of code mode:
 
 - `packages/sdk-mcp` reads the SDK's types and TSDoc hint tags (`@readonly`,
   `@write`, `@send`, `@destructive`) into one operation per public method, grouped per
-  SDK entity and hint class, or one tool per operation (`TOOL_GROUPING`).
+  SDK entity and hint class, or one tool per operation (`TOOL_GROUPING`). The
+  same reader writes the SDK kind table agent permissions are keyed on
+  (`packages/sdk-mcp/AGENTS.md`).
 - The Worker is a resource server only. Its metadata names the broker; the
   broker answers `resource=<McpChatgptServiceUrl>/mcp` with a Macro API token
   minted for the Macro bot with `agent_via` set to the client's name, so

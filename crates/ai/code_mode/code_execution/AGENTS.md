@@ -39,8 +39,11 @@ SDK bundles and declarations → `crates/ai/code_mode/code_mode_assets`. Layers:
   summarized (later routine steps read them whole), so oversize fails the run.
 - An early unhandled rejection is reported as the run's error, with the
   warning that started calls may have taken effect.
-- `code_execution.process` spans record exit, wall/CPU time and peak RSS
-  (`outbound/src/deno/exit.rs`).
+- `code_execution.process` spans record exit, wall/CPU and RSS (`deno/exit.rs`).
+- A module's worker (outbound README) has only `net` to its run's proxy. Keep
+  secrets out of scratch: module imports can read it.
+- Only an `approved_methods` run loads `backstop.mjs` (outbound README); it tells
+  program calls from SDK ones by frame file: keep `sdk.mjs`/`bootstrap.mjs`.
 
 ## Related
 

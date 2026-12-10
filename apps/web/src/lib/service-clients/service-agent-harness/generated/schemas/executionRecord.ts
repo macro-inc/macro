@@ -9,6 +9,8 @@ import type { ExecutionActivity } from './executionActivity';
 import type { ExecutionId } from './executionId';
 import type { ExecutionRecordActingAs } from './executionRecordActingAs';
 import type { ExecutionRecordError } from './executionRecordError';
+import type { ExecutionRecordModule } from './executionRecordModule';
+import type { ExecutionRecordPermission } from './executionRecordPermission';
 import type { ExecutionRecordTurnId } from './executionRecordTurnId';
 import type { ExecutionStatus } from './executionStatus';
 import type { RecordedToolCall } from './recordedToolCall';
@@ -29,9 +31,12 @@ export interface ExecutionRecord {
   error?: ExecutionRecordError;
   /** Execution identity. */
   executionId: ExecutionId;
+  /** A permissions program's module; absent on TypeScript executions. */
+  module?: ExecutionRecordModule;
+  permission?: ExecutionRecordPermission;
   /** JSON returned by the program, if successful. */
   result?: unknown;
-  /** The submitted TypeScript module. */
+  /** The submitted TypeScript module, or a permissions program's `sdk`. */
   source: string;
   /** Overall execution state. */
   status: ExecutionStatus;

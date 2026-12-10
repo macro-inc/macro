@@ -593,6 +593,12 @@ impl Modify for StableTags {
         harnesses_inbound::axum_router::delete_self_harness_handler,
         harnesses_inbound::axum_router::list_harness_sessions_handler,
 
+        // agent permissions
+        agent_permissions_inbound::axum_router::get_catalog_handler,
+        agent_permissions_inbound::axum_router::get_agent_policy_handler,
+        agent_permissions_inbound::axum_router::choose_policy_handler,
+        agent_permissions_inbound::axum_router::edit_entries_handler,
+
         // bots
         bots_inbound::axum_router::create_agent_handler,
         bots_inbound::axum_router::list_agents_handler,
@@ -1400,6 +1406,20 @@ impl Modify for StableTags {
             PostActivityRequest,
 
             // Harnesses
+            agent_permissions_core::model::CatalogView,
+            agent_permissions_core::model::CatalogEntity,
+            agent_permissions_core::model::CatalogMethod,
+            agent_permissions_core::model::Kind,
+            agent_permissions_core::model::PermissionState,
+            agent_permissions_core::model::Target,
+            agent_permissions_core::model::SetBy,
+            agent_permissions_core::model::PolicyEntry,
+            agent_permissions_core::model::PolicyView,
+            agent_permissions_core::model::AgentPolicyView,
+            agent_permissions_core::model::EntrySet,
+            agent_permissions_core::model::EntryChanges,
+            agent_permissions_inbound::axum_router::ChoosePolicyRequest,
+            agent_permissions_inbound::axum_router::AgentPermissionErrorBody,
             harnesses_core::models::Harness,
             harnesses_core::models::HarnessOwner,
             harnesses_core::models::HarnessAccess,

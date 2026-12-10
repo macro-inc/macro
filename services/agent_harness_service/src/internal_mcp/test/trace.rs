@@ -20,6 +20,17 @@ struct SpanRecordingCodeMode {
 }
 
 #[async_trait]
+impl agent_code_mode_core::CodeModeKinds for SpanRecordingCodeMode {
+    async fn code_mode_kind(
+        &self,
+        _: agent_session_core::model::AgentSessionId,
+        _: &macro_user_id::user_id::MacroUserIdStr<'static>,
+    ) -> agent_code_mode_core::CodeModeKind {
+        agent_code_mode_core::CodeModeKind::TypeScript
+    }
+}
+
+#[async_trait]
 impl SessionCodeMode for SpanRecordingCodeMode {
     async fn execute(
         &self,
@@ -88,6 +99,7 @@ async fn a_marked_calls_misfit_arguments_come_back_without_their_value() {
             reviews: Arc::new(OnceLock::new()),
             gate: Arc::new(agent_inmem_core::tool_gate::UngatedNativeTools),
             app_url: "https://macro.com".into(),
+            permissions: None,
         },
     );
     for marked in [false, true] {
@@ -168,6 +180,7 @@ async fn a_withheld_turns_misfit_call_leaves_its_value_in_no_event() {
             reviews: Arc::new(OnceLock::new()),
             gate: Arc::new(agent_inmem_core::tool_gate::UngatedNativeTools),
             app_url: "https://macro.com".into(),
+            permissions: None,
         },
     );
     use agent_inmem_core::mcp::McpToolConnector as _;
@@ -284,6 +297,7 @@ async fn an_execution_joins_the_trace_of_the_turn_that_called_it() {
             reviews: Arc::new(OnceLock::new()),
             gate: Arc::new(agent_inmem_core::tool_gate::UngatedNativeTools),
             app_url: "https://macro.com".into(),
+            permissions: None,
         },
     );
     use agent_inmem_core::mcp::McpToolConnector as _;

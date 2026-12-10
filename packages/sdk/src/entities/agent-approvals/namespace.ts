@@ -23,6 +23,8 @@ export class AgentApprovalNamespace {
    * same channel, danger and purpose is returned instead of a new one. Wait
    * for `agent_approvals.request.answered`, then `get()`; `use()` it right
    * before acting.
+   *
+   * @write
    */
   async request(opts: {
     channel: Channel;

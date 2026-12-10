@@ -1,0 +1,2 @@
+// calls: tasks.findSimilar (read), tasks.create (write)
+// `similar : List(Record{ task: Obj({Task}) })`; `match.task.id` is data, so the mapped list is data.

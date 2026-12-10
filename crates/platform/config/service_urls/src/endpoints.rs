@@ -726,6 +726,41 @@ impl ServiceUrls {
         })
     }
 
+    /// Every URL in the collection, in field order.
+    pub fn urls(&self) -> Vec<&str> {
+        vec![
+            self.app_service_url.as_ref(),
+            self.auth_service_url.as_ref(),
+            self.document_storage_service_url.as_ref(),
+            self.convert_service_url.as_ref(),
+            self.search_processing_service_url.as_ref(),
+            self.connection_gateway_url.as_ref(),
+            self.connection_gateway_websocket_url.as_ref(),
+            self.document_cognition_service_url.as_ref(),
+            self.notification_service_url.as_ref(),
+            self.static_file_service_url.as_ref(),
+            self.static_file_public_url.as_ref(),
+            self.agent_harness_service_url.as_ref(),
+            self.scheduled_action_service_url.as_ref(),
+            self.agent_harness_egress_url.as_ref(),
+            self.telemetry_intake_url.as_ref(),
+            self.mcp_service_url.as_ref(),
+            self.mcp_public_url.as_ref(),
+            self.mcp_chatgpt_service_url.as_ref(),
+            self.cognition_public_url.as_ref(),
+            self.connector_issuer_url.as_ref(),
+            self.connector_api_url.as_ref(),
+            self.unfurl_service_url.as_ref(),
+            self.contacts_service_url.as_ref(),
+            self.email_service_url.as_ref(),
+            self.calendar_service_url.as_ref(),
+            self.image_proxy_service_url.as_ref(),
+            self.lexical_service_url.as_ref(),
+            self.sync_service_url.as_ref(),
+            self.ai_editing_worker_url.as_ref(),
+        ]
+    }
+
     /// Create a new instance of [`Self`] with all service URLs set to environment defaults without checking overrides.
     pub const fn default_for_environment(environment: macro_env::Environment) -> Self {
         Self {

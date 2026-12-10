@@ -25,8 +25,8 @@ const AGENT_TAGS: readonly `@${string}`[] = ['@routing', '@agent'];
 
 /**
  * The hint tags `packages/sdk-mcp` turns methods into MCP operations with,
- * also omitted from the public reference. `@readonly` is a TSDoc standard
- * tag, so it is only removed from methods.
+ * also omitted from the public reference. `@readonly` is one of them too,
+ * but TypeDoc consumes it itself (see `keepSourceReadonly`).
  */
 const MCP_MODIFIER_TAGS: readonly `@${string}`[] = [
   '@write',
@@ -35,7 +35,14 @@ const MCP_MODIFIER_TAGS: readonly `@${string}`[] = [
   '@openworld',
   '@idempotent',
 ];
-const MCP_BLOCK_TAGS: readonly `@${string}`[] = ['@mcp-exclude'];
+/**
+ * `@mcp-exclude` keeps a member off the MCP tool surface, `@agent-exclude` out
+ * of agent permissions' kind table (`packages/sdk-mcp`); neither is public.
+ */
+const MCP_BLOCK_TAGS: readonly `@${string}`[] = [
+  '@mcp-exclude',
+  '@agent-exclude',
+];
 
 export async function renderSdkDocs(
   root: string,
@@ -46,8 +53,16 @@ export async function renderSdkDocs(
   const plugin = createRequire(import.meta.url).resolve(
     'typedoc-plugin-markdown'
   );
-  const { Application, Comment, OptionDefaults, ReflectionKind } =
-    (await import(createRequire(plugin).resolve('typedoc'))) as typeof TypeDoc;
+  const {
+    Application,
+    Comment,
+    Converter,
+    OptionDefaults,
+    ReflectionFlag,
+    ReflectionKind,
+  } = (await import(
+    createRequire(plugin).resolve('typedoc')
+  )) as typeof TypeDoc;
 
   const sdk = join(root, 'packages/sdk');
   const entryPoints = [
@@ -102,10 +117,12 @@ export async function renderSdkDocs(
     ],
   } satisfies TypeDoc.TypeDocOptions & Partial<PluginOptions>;
   const app = await Application.bootstrapWithPlugins(options);
+  const readonlyInSource = recordSourceReadonly(app, Converter);
   const project = await app.convert();
   if (!project) throw new Error('TypeDoc could not convert the public SDK.');
   const notes = takeAgentNotes(project, Comment, ReflectionKind);
-  removeMcpTags(project, ReflectionKind);
+  removeMcpTags(project);
+  keepSourceReadonly(project, readonlyInSource, ReflectionFlag);
   // TypeDoc only warns when it cannot clear old output. Fail here so callers
   // never consume stale files left behind by a failed render.
   await rm(output, { recursive: true, force: true });
@@ -115,19 +132,50 @@ export async function renderSdkDocs(
 }
 
 /** Remove the MCP hint tags from every comment. */
-function removeMcpTags(
-  project: TypeDoc.ProjectReflection,
-  kinds: typeof TypeDoc.ReflectionKind
-) {
+function removeMcpTags(project: TypeDoc.ProjectReflection) {
   for (const reflection of Object.values(project.reflections)) {
     const own = reflection.comment;
     if (!own) continue;
     for (const tag of MCP_MODIFIER_TAGS) own.modifierTags.delete(tag);
-    if (reflection.kindOf(kinds.CallSignature | kinds.Method))
-      own.modifierTags.delete('@readonly');
     own.blockTags = own.blockTags.filter(
       (block) => !MCP_BLOCK_TAGS.includes(block.tag)
     );
+  }
+}
+
+/**
+ * Remember the declarations readonly in their source, before TypeDoc reads
+ * comments: it turns a `@readonly` tag into the readonly flag, and the SDK
+ * writes that tag only as agent permissions' read hint.
+ */
+function recordSourceReadonly(
+  app: TypeDoc.Application,
+  converter: typeof TypeDoc.Converter
+): WeakSet<TypeDoc.Reflection> {
+  const readonly = new WeakSet<TypeDoc.Reflection>();
+  app.converter.on(
+    converter.EVENT_CREATE_DECLARATION,
+    (_context, reflection) => {
+      if (reflection.flags.isReadonly) readonly.add(reflection);
+    },
+    // Before TypeDoc's comment plugin applies `@readonly`.
+    Number.MAX_SAFE_INTEGER
+  );
+  return readonly;
+}
+
+/**
+ * Clear the readonly flag a `@readonly` hint set, so methods, accessors and
+ * function-valued properties read as their source declares them.
+ */
+function keepSourceReadonly(
+  project: TypeDoc.ProjectReflection,
+  readonlyInSource: WeakSet<TypeDoc.Reflection>,
+  flags: typeof TypeDoc.ReflectionFlag
+) {
+  for (const reflection of Object.values(project.reflections)) {
+    if (reflection.flags.isReadonly && !readonlyInSource.has(reflection))
+      reflection.setFlag(flags.Readonly, false);
   }
 }
 

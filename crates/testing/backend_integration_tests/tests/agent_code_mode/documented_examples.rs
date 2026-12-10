@@ -90,6 +90,8 @@ async fn every_documented_example_type_checks() {
                     ExecuteRequest {
                         source: source.into(),
                         timeout_ms: 30_000,
+                        module: None,
+                        approved_methods: None,
                     },
                     // Examples may use the session and the execution.
                     RunEnvironment {
@@ -101,7 +103,7 @@ async fn every_documented_example_type_checks() {
                 .unwrap();
             let outcome = loop {
                 match handle.events.recv().await.unwrap().kind {
-                    EventKind::Finished { outcome } => break outcome,
+                    EventKind::Finished { outcome, .. } => break outcome,
                     _ => continue,
                 }
             };

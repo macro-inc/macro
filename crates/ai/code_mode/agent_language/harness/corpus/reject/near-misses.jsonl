@@ -1,0 +1,168 @@
+{"id":"reject/banned-constructor-dot","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  const value = {}; return { data: value.constructor };\n}\n","expected":{"accepted":false,"code":"E-BANNED"}}
+{"id":"reject/banned-constructor-optional","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  const value = {}; return { data: value?.constructor };\n}\n","expected":{"accepted":false,"code":"E-BANNED"}}
+{"id":"reject/banned-constructor-index","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  const value = {}; return { data: value[\"constructor\"] };\n}\n","expected":{"accepted":false,"code":"E-BANNED"}}
+{"id":"reject/banned-constructor-key","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  return { data: { constructor: 1 } };\n}\n","expected":{"accepted":false,"code":"E-BANNED"}}
+{"id":"reject/banned-constructor-binding","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  const { constructor: value } = {}; return { data: value };\n}\n","expected":{"accepted":false,"code":"E-BANNED"}}
+{"id":"reject/banned-prototype-dot","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  const value = {}; return { data: value.prototype };\n}\n","expected":{"accepted":false,"code":"E-BANNED"}}
+{"id":"reject/banned-prototype-optional","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  const value = {}; return { data: value?.prototype };\n}\n","expected":{"accepted":false,"code":"E-BANNED"}}
+{"id":"reject/banned-prototype-index","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  const value = {}; return { data: value[\"prototype\"] };\n}\n","expected":{"accepted":false,"code":"E-BANNED"}}
+{"id":"reject/banned-prototype-key","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  return { data: { prototype: 1 } };\n}\n","expected":{"accepted":false,"code":"E-BANNED"}}
+{"id":"reject/banned-prototype-binding","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  const { prototype: value } = {}; return { data: value };\n}\n","expected":{"accepted":false,"code":"E-BANNED"}}
+{"id":"reject/banned-__proto__-dot","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  const value = {}; return { data: value.__proto__ };\n}\n","expected":{"accepted":false,"code":"E-BANNED"}}
+{"id":"reject/banned-__proto__-optional","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  const value = {}; return { data: value?.__proto__ };\n}\n","expected":{"accepted":false,"code":"E-BANNED"}}
+{"id":"reject/banned-__proto__-index","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  const value = {}; return { data: value[\"__proto__\"] };\n}\n","expected":{"accepted":false,"code":"E-BANNED"}}
+{"id":"reject/banned-__proto__-key","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  return { data: { __proto__: 1 } };\n}\n","expected":{"accepted":false,"code":"E-BANNED"}}
+{"id":"reject/banned-__proto__-binding","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  const { __proto__: value } = {}; return { data: value };\n}\n","expected":{"accepted":false,"code":"E-BANNED"}}
+{"id":"reject/banned-__defineGetter__-dot","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  const value = {}; return { data: value.__defineGetter__ };\n}\n","expected":{"accepted":false,"code":"E-BANNED"}}
+{"id":"reject/banned-__defineGetter__-optional","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  const value = {}; return { data: value?.__defineGetter__ };\n}\n","expected":{"accepted":false,"code":"E-BANNED"}}
+{"id":"reject/banned-__defineGetter__-index","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  const value = {}; return { data: value[\"__defineGetter__\"] };\n}\n","expected":{"accepted":false,"code":"E-BANNED"}}
+{"id":"reject/banned-__defineGetter__-key","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  return { data: { __defineGetter__: 1 } };\n}\n","expected":{"accepted":false,"code":"E-BANNED"}}
+{"id":"reject/banned-__defineGetter__-binding","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  const { __defineGetter__: value } = {}; return { data: value };\n}\n","expected":{"accepted":false,"code":"E-BANNED"}}
+{"id":"reject/banned-__defineSetter__-dot","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  const value = {}; return { data: value.__defineSetter__ };\n}\n","expected":{"accepted":false,"code":"E-BANNED"}}
+{"id":"reject/banned-__defineSetter__-optional","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  const value = {}; return { data: value?.__defineSetter__ };\n}\n","expected":{"accepted":false,"code":"E-BANNED"}}
+{"id":"reject/banned-__defineSetter__-index","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  const value = {}; return { data: value[\"__defineSetter__\"] };\n}\n","expected":{"accepted":false,"code":"E-BANNED"}}
+{"id":"reject/banned-__defineSetter__-key","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  return { data: { __defineSetter__: 1 } };\n}\n","expected":{"accepted":false,"code":"E-BANNED"}}
+{"id":"reject/banned-__defineSetter__-binding","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  const { __defineSetter__: value } = {}; return { data: value };\n}\n","expected":{"accepted":false,"code":"E-BANNED"}}
+{"id":"reject/banned-__lookupGetter__-dot","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  const value = {}; return { data: value.__lookupGetter__ };\n}\n","expected":{"accepted":false,"code":"E-BANNED"}}
+{"id":"reject/banned-__lookupGetter__-optional","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  const value = {}; return { data: value?.__lookupGetter__ };\n}\n","expected":{"accepted":false,"code":"E-BANNED"}}
+{"id":"reject/banned-__lookupGetter__-index","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  const value = {}; return { data: value[\"__lookupGetter__\"] };\n}\n","expected":{"accepted":false,"code":"E-BANNED"}}
+{"id":"reject/banned-__lookupGetter__-key","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  return { data: { __lookupGetter__: 1 } };\n}\n","expected":{"accepted":false,"code":"E-BANNED"}}
+{"id":"reject/banned-__lookupGetter__-binding","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  const { __lookupGetter__: value } = {}; return { data: value };\n}\n","expected":{"accepted":false,"code":"E-BANNED"}}
+{"id":"reject/banned-__lookupSetter__-dot","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  const value = {}; return { data: value.__lookupSetter__ };\n}\n","expected":{"accepted":false,"code":"E-BANNED"}}
+{"id":"reject/banned-__lookupSetter__-optional","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  const value = {}; return { data: value?.__lookupSetter__ };\n}\n","expected":{"accepted":false,"code":"E-BANNED"}}
+{"id":"reject/banned-__lookupSetter__-index","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  const value = {}; return { data: value[\"__lookupSetter__\"] };\n}\n","expected":{"accepted":false,"code":"E-BANNED"}}
+{"id":"reject/banned-__lookupSetter__-key","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  return { data: { __lookupSetter__: 1 } };\n}\n","expected":{"accepted":false,"code":"E-BANNED"}}
+{"id":"reject/banned-__lookupSetter__-binding","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  const { __lookupSetter__: value } = {}; return { data: value };\n}\n","expected":{"accepted":false,"code":"E-BANNED"}}
+{"id":"reject/name-globalThis","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  return { data: globalThis };\n}\n","expected":{"accepted":false,"code":"E-NAME"}}
+{"id":"reject/name-window","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  return { data: window };\n}\n","expected":{"accepted":false,"code":"E-NAME"}}
+{"id":"reject/name-self","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  return { data: self };\n}\n","expected":{"accepted":false,"code":"E-NAME"}}
+{"id":"reject/name-Deno","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  return { data: Deno };\n}\n","expected":{"accepted":false,"code":"E-NAME"}}
+{"id":"reject/name-process","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  return { data: process };\n}\n","expected":{"accepted":false,"code":"E-NAME"}}
+{"id":"reject/name-fetch","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  return { data: fetch };\n}\n","expected":{"accepted":false,"code":"E-NAME"}}
+{"id":"reject/name-eval","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  return { data: eval };\n}\n","expected":{"accepted":false,"code":"E-NAME"}}
+{"id":"reject/name-Function","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  return { data: Function };\n}\n","expected":{"accepted":false,"code":"E-NAME"}}
+{"id":"reject/name-Reflect","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  return { data: Reflect };\n}\n","expected":{"accepted":false,"code":"E-NAME"}}
+{"id":"reject/name-Proxy","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  return { data: Proxy };\n}\n","expected":{"accepted":false,"code":"E-NAME"}}
+{"id":"reject/name-Symbol","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  return { data: Symbol };\n}\n","expected":{"accepted":false,"code":"E-NAME"}}
+{"id":"reject/name-WebAssembly","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  return { data: WebAssembly };\n}\n","expected":{"accepted":false,"code":"E-NAME"}}
+{"id":"reject/name-setTimeout","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  return { data: setTimeout };\n}\n","expected":{"accepted":false,"code":"E-NAME"}}
+{"id":"reject/name-require","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  return { data: require };\n}\n","expected":{"accepted":false,"code":"E-NAME"}}
+{"id":"reject/name-missing","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  return { data: missing };\n}\n","expected":{"accepted":false,"code":"E-NAME"}}
+{"id":"reject/semi-0","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  const x = 1\nreturn { data: x };\n}\n","expected":{"accepted":false,"code":"E-SEMI"}}
+{"id":"reject/semi-1","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  return { data: 1 }\n}\n","expected":{"accepted":false,"code":"E-SEMI"}}
+{"id":"reject/semi-2","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  console.log(1)\nreturn { data: null };\n}\n","expected":{"accepted":false,"code":"E-SEMI"}}
+{"id":"reject/semi-3","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  while (true) { break } return { data: null };\n}\n","expected":{"accepted":false,"code":"E-SEMI"}}
+{"id":"reject/semi-4","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  while (false) { continue } return { data: null };\n}\n","expected":{"accepted":false,"code":"E-SEMI"}}
+{"id":"reject/semi-5","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  throw new Error(\"x\")\n}\n","expected":{"accepted":false,"code":"E-SEMI"}}
+{"id":"reject/var","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  var x = 1;\n}\n","expected":{"accepted":false,"code":"E-VAR"}}
+{"id":"reject/class","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  class X {}\n}\n","expected":{"accepted":false,"code":"E-CLASS"}}
+{"id":"reject/this","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  return { data: this };\n}\n","expected":{"accepted":false,"code":"E-THIS"}}
+{"id":"reject/new","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  const x = new Task();\n}\n","expected":{"accepted":false,"code":"E-NEW"}}
+{"id":"reject/func-expr","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  const f = function () { return 1; };\n}\n","expected":{"accepted":false,"code":"E-FUNCEXPR"}}
+{"id":"reject/switch","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  switch (1) { case 1: break; }\n}\n","expected":{"accepted":false,"code":"E-SWITCH"}}
+{"id":"reject/do","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  do { console.log(1); } while (false);\n}\n","expected":{"accepted":false,"code":"E-DO"}}
+{"id":"reject/generator","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  function* f() { yield 1; }\n}\n","expected":{"accepted":false,"code":"E-GENERATOR"}}
+{"id":"reject/delete","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  const x = { a: 1 }; delete x.a;\n}\n","expected":{"accepted":false,"code":"E-DELETE"}}
+{"id":"reject/bitwise","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  const x = 1 | 2;\n}\n","expected":{"accepted":false,"code":"E-BITWISE"}}
+{"id":"reject/comma","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  const x = (1, 2);\n}\n","expected":{"accepted":false,"code":"E-COMMA"}}
+{"id":"reject/label","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  label: while (true) { break label; }\n}\n","expected":{"accepted":false,"code":"E-LABEL"}}
+{"id":"reject/tagged","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  const f = x => x; const x = f`hello`;\n}\n","expected":{"accepted":false,"code":"E-TAGGED"}}
+{"id":"reject/type","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  type X = number;\n}\n","expected":{"accepted":false,"code":"E-TYPEDECL"}}
+{"id":"reject/interface","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  interface X { a: number; }\n}\n","expected":{"accepted":false,"code":"E-TYPEDECL"}}
+{"id":"reject/enum","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  enum X { A }\n}\n","expected":{"accepted":false,"code":"E-TYPEDECL"}}
+{"id":"reject/namespace","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  namespace X {}\n}\n","expected":{"accepted":false,"code":"E-TYPEDECL"}}
+{"id":"reject/arrow-result","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  const f = (x: number): number => x;\n}\n","expected":{"accepted":false,"code":"E-ARROWTYPE"}}
+{"id":"reject/call-types","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  const f = x => x; const x = f<number>(1);\n}\n","expected":{"accepted":false,"code":"E-TYPEARGS"}}
+{"id":"reject/optional-call","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  const f = () => 1; const x = f?.();\n}\n","expected":{"accepted":false,"code":"E-OPTCALL"}}
+{"id":"reject/angle","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  const a = 1, b = 2, c = 3; const x = a < b > c;\n}\n","expected":{"accepted":false,"code":"E-ANGLE"}}
+{"id":"reject/unicode","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  const café = 1;\n}\n","expected":{"accepted":false,"code":"E-CHAR"}}
+{"id":"reject/escaped-name","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  const \\u0061 = 1;\n}\n","expected":{"accepted":false,"code":"E-CHAR"}}
+{"id":"reject/regex-flags","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  const x = /x/gg;\n}\n","expected":{"accepted":false,"code":"E-REGEX"}}
+{"id":"reject/regex-uv","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  const x = /x/uv;\n}\n","expected":{"accepted":false,"code":"E-REGEX"}}
+{"id":"reject/regex-unknown","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  const x = /x/z;\n}\n","expected":{"accepted":false,"code":"E-REGEX"}}
+{"id":"reject/regex-pattern","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  const x = /(/;\n}\n","expected":{"accepted":false,"code":"E-REGEX"}}
+{"id":"reject/import-0","src":"import { x } from \"x\";\nexport async function main({ macro, session, execution, module }: CodeContext) {\n  return { data: null };\n}\n","expected":{"accepted":false,"code":"E-IMPORT"}}
+{"id":"reject/import-1","src":"import type { Task } from \"x\";\nexport async function main({ macro, session, execution, module }: CodeContext) {\n  return { data: null };\n}\n","expected":{"accepted":false,"code":"E-IMPORT"}}
+{"id":"reject/import-2","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  const x = import(\"x\");\n}\n","expected":{"accepted":false,"code":"E-IMPORT"}}
+{"id":"reject/context-0","src":"","expected":{"accepted":false,"code":"E-CONTEXT"}}
+{"id":"reject/context-1","src":"async function main({}: CodeContext) {}","expected":{"accepted":false,"code":"E-CONTEXT"}}
+{"id":"reject/context-2","src":"export function main({}: CodeContext) {}","expected":{"accepted":false,"code":"E-EXPORT"}}
+{"id":"reject/context-3","src":"export async function other({}: CodeContext) {}","expected":{"accepted":false,"code":"E-CONTEXT"}}
+{"id":"reject/context-4","src":"export async function main(ctx: CodeContext) {}","expected":{"accepted":false,"code":"E-CONTEXT"}}
+{"id":"reject/context-5","src":"export async function main({ other }: CodeContext) {}","expected":{"accepted":false,"code":"E-CONTEXT"}}
+{"id":"reject/context-6","src":"export async function main({ macro: sdk }: CodeContext) {}","expected":{"accepted":false,"code":"E-CONTEXT"}}
+{"id":"reject/context-7","src":"export async function main({ macro = 1 }: CodeContext) {}","expected":{"accepted":false,"code":"E-CONTEXT"}}
+{"id":"reject/context-8","src":"export async function main({ macro, macro }: CodeContext) {}","expected":{"accepted":false}}
+{"id":"reject/context-9","src":"export async function main({ macro }) {}","expected":{"accepted":false,"code":"E-CONTEXT"}}
+{"id":"reject/context-10","src":"export async function main({}: Other) {}","expected":{"accepted":false,"code":"E-CONTEXT"}}
+{"id":"reject/context-11","src":"export async function main({}: CodeContext, x: number) {}","expected":{"accepted":false,"code":"E-CONTEXT"}}
+{"id":"reject/early-or-removed-00","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  const x;\n}\n","expected":{"accepted":false,"code":"E-INIT"}}
+{"id":"reject/early-or-removed-01","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  let x = 1; let x = 2;\n}\n","expected":{"accepted":false,"code":"E-REDECLARE"}}
+{"id":"reject/early-or-removed-02","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  function f(x, x) {}\n}\n","expected":{"accepted":false,"code":"E-REDECLARE"}}
+{"id":"reject/early-or-removed-03","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  function f(x) { let x = 1; }\n}\n","expected":{"accepted":false,"code":"E-REDECLARE"}}
+{"id":"reject/early-or-removed-04","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  break;\n}\n","expected":{"accepted":false,"code":"E-BREAK"}}
+{"id":"reject/early-or-removed-05","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  continue;\n}\n","expected":{"accepted":false,"code":"E-BREAK"}}
+{"id":"reject/early-or-removed-06","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  const f = () => await Promise.resolve(1);\n}\n","expected":{"accepted":false,"code":"E-AWAIT"}}
+{"id":"reject/early-or-removed-07","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  const x = -2 ** 3;\n}\n","expected":{"accepted":false,"code":"E-PAREN"}}
+{"id":"reject/early-or-removed-08","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  const x = null ?? false || true;\n}\n","expected":{"accepted":false,"code":"E-PAREN"}}
+{"id":"reject/early-or-removed-09","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  const x = true && null ?? false;\n}\n","expected":{"accepted":false,"code":"E-PAREN"}}
+{"id":"reject/early-or-removed-10","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  const x = \"\\1\";\n}\n","expected":{"accepted":false,"code":"E-ESCAPE"}}
+{"id":"reject/early-or-removed-11","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  const eval = 1;\n}\n","expected":{"accepted":false,"code":"E-RESERVED"}}
+{"id":"reject/early-or-removed-12","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  const arguments = 1;\n}\n","expected":{"accepted":false,"code":"E-RESERVED"}}
+{"id":"reject/early-or-removed-13","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  const await = 1;\n}\n","expected":{"accepted":false,"code":"E-RESERVED"}}
+{"id":"reject/early-or-removed-14","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  const x = 1; x = 2;\n}\n","expected":{"accepted":false,"code":"E-ASSIGN"}}
+{"id":"reject/early-or-removed-15","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  function f(x) { x = 1; }\n}\n","expected":{"accepted":false,"code":"E-ASSIGN"}}
+{"id":"reject/early-or-removed-16","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  function f() {} f = 1;\n}\n","expected":{"accepted":false,"code":"E-ASSIGN"}}
+{"id":"reject/early-or-removed-17","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  const x = [1]; x?.[0] = 2;\n}\n","expected":{"accepted":false,"code":"E-ASSIGN"}}
+{"id":"reject/early-or-removed-18","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  let x = 1; const y = x++;\n}\n","expected":{"accepted":false,"code":"E-ASSIGN"}}
+{"id":"reject/early-or-removed-19","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  let x = 1; return { data: (x = 2) };\n}\n","expected":{"accepted":false,"code":"E-ASSIGN"}}
+{"id":"reject/early-or-removed-20","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  const values = [1,,2];\n}\n","expected":{"accepted":false}}
+{"id":"reject/early-or-removed-21","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  const value = { method() { return 1; } };\n}\n","expected":{"accepted":false}}
+{"id":"reject/early-or-removed-22","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  const value = { get x() { return 1; } };\n}\n","expected":{"accepted":false}}
+{"id":"reject/early-or-removed-23","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  const value = { set x(y) {} };\n}\n","expected":{"accepted":false}}
+{"id":"reject/early-or-removed-24","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  for (let key in {}) {}\n}\n","expected":{"accepted":false}}
+{"id":"reject/early-or-removed-25","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  for (let x of []) { const f = () => { break; }; }\n}\n","expected":{"accepted":false,"code":"E-BREAK"}}
+{"id":"reject/early-or-removed-26","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  for (x of []) {}\n}\n","expected":{"accepted":false}}
+{"id":"reject/early-or-removed-27","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  for (;;) {}\n}\n","expected":{"accepted":false}}
+{"id":"reject/early-or-removed-28","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  const value = void 1;\n}\n","expected":{"accepted":false}}
+{"id":"reject/early-or-removed-29","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  const value = \"x\" in {};\n}\n","expected":{"accepted":false}}
+{"id":"reject/early-or-removed-30","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  const value = 1 instanceof Number;\n}\n","expected":{"accepted":false}}
+{"id":"reject/early-or-removed-31","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  function f(...args) {}\n}\n","expected":{"accepted":false}}
+{"id":"reject/early-or-removed-32","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  const f = <T>(x: T) => x;\n}\n","expected":{"accepted":false}}
+{"id":"reject/early-or-removed-33","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  const value = <number>1;\n}\n","expected":{"accepted":false}}
+{"id":"reject/early-or-removed-34","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  const value = 1 satisfies number;\n}\n","expected":{"accepted":false}}
+{"id":"reject/early-or-removed-35","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  try {} catch ({ message }) {}\n}\n","expected":{"accepted":false}}
+{"id":"reject/early-or-removed-36","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  const { [\"x\"]: x } = {};\n}\n","expected":{"accepted":false}}
+{"id":"reject/early-or-removed-37","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  const [...[x]] = [1];\n}\n","expected":{"accepted":false}}
+{"id":"reject/early-or-removed-38","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  function f({ x } = { x: 1 }) {}\n}\n","expected":{"accepted":false}}
+{"id":"reject/early-or-removed-39","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  let x: number & string;\n}\n","expected":{"accepted":false}}
+{"id":"reject/early-or-removed-40","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  let x: readonly number[];\n}\n","expected":{"accepted":false}}
+{"id":"reject/early-or-removed-41","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  let x: () => number;\n}\n","expected":{"accepted":false}}
+{"id":"reject/early-or-removed-42","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  let x: typeof macro;\n}\n","expected":{"accepted":false}}
+{"id":"reject/early-or-removed-43","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  let x: keyof Task;\n}\n","expected":{"accepted":false}}
+{"id":"reject/early-or-removed-44","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  let x: A.B;\n}\n","expected":{"accepted":false}}
+{"id":"reject/early-or-removed-45","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  let x: [number?];\n}\n","expected":{"accepted":false}}
+{"id":"reject/early-or-removed-46","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  let x: [...number[]];\n}\n","expected":{"accepted":false}}
+{"id":"reject/early-or-removed-47","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  let x: | number;\n}\n","expected":{"accepted":false}}
+{"id":"reject/early-or-removed-48","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  let x: { [key: string]: number };\n}\n","expected":{"accepted":false}}
+{"id":"reject/early-or-removed-49","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  const Number = 1;\n}\n","expected":{"accepted":false,"code":"E-REBIND"}}
+{"id":"reject/early-or-removed-50","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  const main = 1;\n}\n","expected":{"accepted":false,"code":"E-REBIND"}}
+{"id":"reject/early-or-removed-51","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  const x = y; const y = 1;\n}\n","expected":{"accepted":false,"code":"E-NAME"}}
+{"id":"reject/early-or-removed-52","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  const f = () => y; const y = 1;\n}\n","expected":{"accepted":false,"code":"E-NAME"}}
+{"id":"reject/early-or-removed-53","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  const x = Promise;\n}\n","expected":{"accepted":false}}
+{"id":"reject/early-or-removed-54","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  const x = Math.sin(1);\n}\n","expected":{"accepted":false}}
+{"id":"reject/early-or-removed-55","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  const x = Object.getPrototypeOf({});\n}\n","expected":{"accepted":false}}
+{"id":"reject/early-or-removed-56","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  return\n{ data: 1 };\n}\n","expected":{"accepted":false}}
+{"id":"reject/early-or-removed-57","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  throw\nnew Error(\"x\");\n}\n","expected":{"accepted":false}}
+{"id":"reject/early-or-removed-58","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  const f = async\nx => x;\n}\n","expected":{"accepted":false}}
+{"id":"reject/early-or-removed-59","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  const f = (x)\n=> x;\n}\n","expected":{"accepted":false}}
+{"id":"reject/html-open","src":"<!-- bad\nexport async function main({}: CodeContext) { return { data: null }; }","expected":{"accepted":false}}
+{"id":"reject/html-close","src":"--> bad\nexport async function main({}: CodeContext) { return { data: null }; }","expected":{"accepted":false}}
+{"id":"reject/hashbang","src":"#!/bin/deno\nexport async function main({}: CodeContext) { return { data: null }; }","expected":{"accepted":false}}
+{"id":"reject/nbsp","src":"export async function main({}: CodeContext) {}","expected":{"accepted":false,"code":"E-CHAR"}}
+{"id":"reject/bom","src":"﻿export async function main({}: CodeContext) { return { data: null }; }","expected":{"accepted":false,"code":"E-CHAR"}}
+{"id":"reject/vertical-tab","src":"export\u000basync function main({}: CodeContext) {}","expected":{"accepted":false,"code":"E-CHAR"}}
+{"id":"reject/form-feed","src":"export\fasync function main({}: CodeContext) {}","expected":{"accepted":false,"code":"E-CHAR"}}
+{"id":"reject/restricted-postfix","src":"export async function main({}: CodeContext) { let x = 1; x\n++; return { data: x }; }","expected":{"accepted":false}}
+{"id":"reject/restricted-as","src":"export async function main({}: CodeContext) { const x = 1\nas number; return { data: x }; }","expected":{"accepted":false}}
+{"id":"reject/restricted-nonnull","src":"export async function main({}: CodeContext) { const x = 1\n!; return { data: x }; }","expected":{"accepted":false}}

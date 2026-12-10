@@ -39,10 +39,20 @@ impl agent_egress_core::service::EgressService for NoAppEgress {
 struct Credentials;
 #[async_trait]
 impl agent_code_mode_core::ExecutionCredentials for Credentials {
-    async fn issue(
+    async fn approve(
         &self,
         identity: &agent_code_mode_core::ExecutionIdentity,
         _: &str,
+        _: tokio_util::sync::CancellationToken,
+    ) -> Result<macro_user_id::user_id::MacroUserIdStr<'static>, agent_code_mode_core::CodeModeError>
+    {
+        Ok(identity.owner.clone())
+    }
+    async fn issue(
+        &self,
+        identity: &agent_code_mode_core::ExecutionIdentity,
+        _: macro_user_id::user_id::MacroUserIdStr<'static>,
+        _: bool,
         _: tokio_util::sync::CancellationToken,
     ) -> Result<agent_code_mode_core::IssuedRun, agent_code_mode_core::CodeModeError> {
         Ok(agent_code_mode_core::IssuedRun {
@@ -124,6 +134,7 @@ async fn authenticated_mcp_runs_javascript_and_persists_source_and_result(pool: 
             reviews: Arc::new(std::sync::OnceLock::new()),
             gate: Arc::new(agent_inmem_core::tool_gate::UngatedNativeTools),
             app_url: "https://macro.com".into(),
+            permissions: None,
         },
     );
     assert_eq!(

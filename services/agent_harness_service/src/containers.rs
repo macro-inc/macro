@@ -168,11 +168,13 @@ where
                 .await
                 .map_err(HarnessError::Session)?;
             let delivery = reply_delivery(&row);
+            let agent_permissions = agent_code_mode_core::permissions_apply(&row);
             return Ok(Route::InMem(Box::new(SessionFacts {
                 id: session,
                 owner: row.owner_id,
                 billing,
                 delivery,
+                agent_permissions,
                 model: row.model,
                 identity: Some(AgentIdentity {
                     bot: row.bot_id,

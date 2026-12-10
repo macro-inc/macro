@@ -390,6 +390,12 @@ export const staticFilesBacklog =
   [] as const satisfies readonly (keyof StaticFilesSdk)[];
 
 export const storageExcluded = [
+  // Agent permission settings are the person's: the web app edits them, and
+  // agents reach their own permissions only through the code-mode gate.
+  'chooseAgentPermissionPolicy',
+  'editAgentPermissionEntries',
+  'getAgentPermissionCatalog',
+  'getAgentPermissionPolicy',
   // The web frame's content token: a page URL for one viewer, renewed every
   // few minutes. Programs read an artifact's files with `files()` instead.
   'viewArtifact',

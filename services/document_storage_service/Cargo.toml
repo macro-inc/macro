@@ -54,6 +54,9 @@ agent_approval_events = { workspace = true }
 agent_approvals_core = { workspace = true }
 agent_approvals_inbound = { workspace = true }
 agent_approvals_outbound = { workspace = true }
+agent_permissions_core = { workspace = true }
+agent_permissions_inbound = { workspace = true }
+agent_permissions_outbound = { workspace = true }
 async-trait = { workspace = true }
 agent_credentials = { workspace = true, features = ["postgres"] }
 initiative_description = { workspace = true }
@@ -389,6 +392,8 @@ task_dedup_core = {workspace = true, default-features = false}
 task_dedup_outbound = {workspace = true, default-features = false}
 
 [dev-dependencies]
+agent_correlation_core = { workspace = true }
+model_user = { workspace = true }
 item_filters = { workspace = true, default-features = true }
 macro_db_migrator = { workspace = true }
 search_service_core = { workspace = true, default-features = false, features = ["test-utils"] }

@@ -36,6 +36,7 @@ jobs:
       observability_aws: ${{ steps.filter.outputs.observability_aws }}
       observability_image: ${{ steps.filter.outputs.observability_image }}
       observability_cluster: ${{ steps.filter.outputs.observability_cluster }}
+      agent_language: ${{ steps.filter.outputs.agent_language }}
       macro_box_vm: ${{ steps.filter.outputs.macro_box_vm }}
       macrod_update: ${{ steps.filter.outputs.macrod_update }}
     timeout-minutes: 5
@@ -685,6 +686,12 @@ jobs:
               - 'infra/stacks/observability/nixos/grafana-provisioning/**'
               - 'infra/stacks/observability/nixos/ingest.alloy'
               - '.github/workflows/observability_cluster.yml'
+            agent_language:
+              - 'crates/ai/code_mode/agent_language/**'
+              - 'crates/ai/code_mode/sdk_catalog/**'
+              - 'packages/sdk-mcp/scripts/kind-table.ts'
+              - 'tooling/just/agent_language.just'
+              - '.github/workflows/agent_language_check.yml'
             macro_box_vm:
               - 'nix/macro-box/**'
               - 'nix/cloud-storage.nix'
@@ -822,6 +829,13 @@ jobs:
     if: needs.start.outputs.run == 'true' && needs.start.outputs.observability_cluster == 'true'
     name: Observability cluster
     uses: ./.github/workflows/observability_cluster.yml
+  agent-language:
+    needs:
+      - start
+    if: needs.start.outputs.run == 'true' && needs.start.outputs.agent_language == 'true'
+    name: Agent language
+    uses: ./.github/workflows/agent_language_check.yml
+    secrets: inherit
   macro-box-vm:
     needs:
       - start
@@ -860,6 +874,7 @@ jobs:
       - observability-aws
       - observability-image
       - observability-cluster
+      - agent-language
       - macro-box-vm
       - macrod-update
     if: '!cancelled() && needs.start.result != ''skipped'' && (needs.start.result != ''success'' || needs.start.outputs.run == ''true'')'

@@ -197,3 +197,89 @@ fn a_signed_scope_survives_decoding_and_cannot_be_dropped() {
     let unscoped_payload = mint(None).split('.').nth(1).unwrap().to_owned();
     assert!(handler(&args, &format!("{header}.{unscoped_payload}.{signature}")).is_err());
 }
+
+/// `permission_gated` is signed only when asked for, and reads back as
+/// signed; a token without it has none.
+#[test]
+fn permission_gated_is_signed_only_when_asked() {
+    use crate::macro_api_token::{ExtraMacroApiTokenClaims, encode_macro_api_token_with};
+    let args = || EncodeMacroApiTokenArgs {
+        agent_correlation_id: Some(uuid::Uuid::from_u128(123)),
+        agent_session_id: None,
+        fusionauth_id: "fusion-owner".into(),
+        macro_user_id: "macro|owner@example.com".into(),
+        organization_id: None,
+        issuer: "execution-test".into(),
+        private_key: tests::PRIVATE_KEY.into(),
+        expiry_seconds: 60,
+        agent_id: Some(uuid::Uuid::from_u128(0xa2a2)),
+        agent_via: None,
+        routine_id: None,
+        routine_run: None,
+        agent_scope: None,
+        artifact_id: None,
+    };
+    let validation = JwtValidationArgs {
+        audience: Audience::new_testing(""),
+        issuer: Issuer::new_testing(""),
+        jwt_secret: LocalOrRemoteSecret::Local(JwtSecretKey::new_testing("")),
+        macro_api_token_issuer: MacroApiTokenIssuer::new_testing("execution-test"),
+        macro_api_token_public_key: LocalOrRemoteSecret::Local(
+            MacroApiTokenPublicKey::new_testing(tests::PUBLIC_KEY),
+        ),
+    };
+    let claim = |token: String| match handler(&validation, &token).unwrap() {
+        JwtToken::MacroApiToken(claims) => claims.permission_gated,
+        JwtToken::MacroAccessToken(_) => panic!("expected Macro API token"),
+    };
+    let gated = encode_macro_api_token_with(
+        args(),
+        ExtraMacroApiTokenClaims {
+            permission_gated: true,
+        },
+    )
+    .unwrap();
+    assert_eq!(claim(gated), Some(true));
+    assert_eq!(claim(encode_macro_api_token(args()).unwrap()), None);
+
+    // An ungated token's claims are exactly the gated one's less
+    // `permission_gated`: nothing else is added or changed, so ungated runs
+    // (every flag-off run) sign what they did before agent permissions.
+    let payload = |token: String| {
+        let mut validation = jsonwebtoken::Validation::new(jsonwebtoken::Algorithm::RS256);
+        validation.validate_aud = false;
+        jsonwebtoken::decode::<serde_json::Value>(
+            &token,
+            &jsonwebtoken::DecodingKey::from_rsa_pem(tests::PUBLIC_KEY.as_bytes()).unwrap(),
+            &validation,
+        )
+        .unwrap()
+        .claims
+    };
+    let without_exp = |mut claims: serde_json::Value| {
+        claims.as_object_mut().unwrap().remove("exp");
+        claims
+    };
+    let ungated = without_exp(payload(
+        encode_macro_api_token_with(args(), ExtraMacroApiTokenClaims::default()).unwrap(),
+    ));
+    let mut gated = without_exp(payload(
+        encode_macro_api_token_with(
+            args(),
+            ExtraMacroApiTokenClaims {
+                permission_gated: true,
+            },
+        )
+        .unwrap(),
+    ));
+    assert_eq!(
+        gated.as_object_mut().unwrap().remove("permission_gated"),
+        Some(serde_json::json!(true))
+    );
+    assert!(ungated.get("permission_gated").is_none());
+    assert_eq!(ungated, gated);
+    assert_eq!(
+        without_exp(payload(encode_macro_api_token(args()).unwrap())),
+        ungated
+    );
+}

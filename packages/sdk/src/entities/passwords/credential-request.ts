@@ -86,7 +86,11 @@ export class CredentialRequest {
       : undefined;
   }
 
-  /** Read the request's current state; only the asking agent may. */
+  /**
+   * Read the request's current state; only the asking agent may.
+   *
+   * @readonly
+   */
   async refresh(): Promise<CredentialRequest> {
     this.state = unwrap(
       await this.client.storage.passwordsAgentCredentialRequest({

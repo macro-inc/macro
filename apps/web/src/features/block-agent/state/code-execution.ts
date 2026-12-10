@@ -8,7 +8,8 @@ export const isExecutionId = (value: string) =>
 /**
  * The program a call sent and, when the agent chose one, the requested
  * execution ID. A call that revised an earlier program sent only edits, so it
- * has no `source`.
+ * has no `source`. With agent permissions on, a call sends `sdk` (the
+ * analyzed program, saved as the record's `source`) and maybe a `module`.
  */
 export function codeExecutionInput(part: MessagePart) {
   const input =
@@ -16,10 +17,14 @@ export function codeExecutionInput(part: MessagePart) {
       ? part.detail.input
       : undefined;
   if (!input || typeof input !== 'object') return;
-  const source =
-    'source' in input && typeof input.source === 'string'
-      ? input.source
+  const sdk =
+    'sdk' in input && typeof input.sdk === 'string' ? input.sdk : undefined;
+  const module =
+    sdk !== undefined && 'module' in input && typeof input.module === 'string'
+      ? input.module
       : undefined;
+  const source =
+    'source' in input && typeof input.source === 'string' ? input.source : sdk;
   const revises =
     'revise' in input &&
     typeof input.revise === 'object' &&
@@ -31,7 +36,11 @@ export function codeExecutionInput(part: MessagePart) {
     isExecutionId(input.execution_id)
       ? input.execution_id
       : undefined;
-  return { executionId: requested, source };
+  return {
+    executionId: requested,
+    source,
+    program: sdk === undefined ? undefined : { sdk, module },
+  };
 }
 
 /**
