@@ -2,7 +2,7 @@ import { t } from '@app/lib/i18n';
 import type { CrmCompanyEntity } from '@entity';
 import CaretDownIcon from '@icon/system/regular/caret-down.svg';
 import CaretRightIcon from '@icon/system/regular/caret-right.svg';
-import { createSignal, Show } from 'solid-js';
+import { createEffect, createSignal, on, Show } from 'solid-js';
 import type { ItemListSource } from '../context/crm-sources';
 import type { CrmContact } from '../core/contact';
 import { RecordItemList } from './record-item-list';
@@ -16,8 +16,19 @@ function RecentEmails(props: {
   /** Shown in place of the list for an archived record, whose mail isn't read. */
   archivedNote?: string;
   onViewAll?: () => void;
+  /** Called once each time the list starts failing while shown. */
+  onFailure?: () => void;
 }) {
   const [expanded, setExpanded] = createSignal(true);
+  createEffect(
+    on(
+      () => props.source.isEnabled && props.source.isError,
+      (failed, wasFailed) => {
+        if (failed && !wasFailed) props.onFailure?.();
+      },
+      { defer: true }
+    )
+  );
   const count = () => props.source.data?.entities.length ?? 0;
   const show = () =>
     !!props.archivedNote ||
@@ -73,6 +84,7 @@ function RecentEmails(props: {
 export function ContactRecentEmails(props: {
   contact?: CrmContact;
   onViewAll?: () => void;
+  onFailure?: () => void;
 }) {
   const mail = useContactMail(() => props.contact);
   const source = readableMail(
@@ -93,6 +105,7 @@ export function ContactRecentEmails(props: {
           : undefined
       }
       onViewAll={props.onViewAll}
+      onFailure={props.onFailure}
     />
   );
 }
@@ -101,6 +114,7 @@ export function ContactRecentEmails(props: {
 export function CompanyRecentEmails(props: {
   company?: CrmCompanyEntity;
   onViewAll?: () => void;
+  onFailure?: () => void;
 }) {
   const mail = useCompanyMail(() => props.company);
   const source = readableMail(
@@ -121,6 +135,7 @@ export function CompanyRecentEmails(props: {
           : undefined
       }
       onViewAll={props.onViewAll}
+      onFailure={props.onFailure}
     />
   );
 }

@@ -37,6 +37,7 @@ import {
   RecordReferencesSection,
 } from './record-associations';
 import { RecordDetailsSection } from './record-details-section';
+import { refreshRecordWhenShown } from './record-refresh';
 import { useContactQuery, useCrmPermissions } from './use-crm';
 
 /**
@@ -89,6 +90,7 @@ function ContactContent(props: ContactProps) {
   const { canEditCrm } = useCrmPermissions();
   const contactQuery = useContactQuery(() => props.contactId);
   usePending('crm.record', () => contactQuery.isLoading);
+  refreshRecordWhenShown(contactQuery);
   const contact = () => contactQuery.data;
   // Its sections read by the shown id, which a merged contact no longer has.
   createEffect(() => {
@@ -169,6 +171,9 @@ function ContactContent(props: ContactProps) {
                     <ContactRecentEmails
                       contact={contact()}
                       onViewAll={props.onShowEmails}
+                      onFailure={() =>
+                        fireAndForget(contactQuery.refetch(), 'crm')
+                      }
                     />
                     <ContactDiscussionSection
                       contactId={props.contactId}

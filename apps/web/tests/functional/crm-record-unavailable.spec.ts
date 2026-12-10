@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, type Page, test } from '@playwright/test';
 
 const fixture = '/tests/functional/crm-record-unavailable/index.html';
 
@@ -200,6 +200,98 @@ for (const {
     await expect(archive).toBeFocused();
     await expect(restore).toHaveCount(0);
   });
+
+  const reads = async (page: Page) =>
+    Number(await page.getByTestId('read-count').textContent());
+
+  for (const device of ['phone', 'desktop'] as const) {
+    test.describe(`${device} ${record} left open while it becomes unavailable`, () => {
+      if (device === 'desktop')
+        test.use({ viewport: { width: 1280, height: 800 }, hasTouch: false });
+
+      test(`${device} ${record} page turns unavailable once its Recent emails fails after access is lost, and Try again recovers`, async ({
+        page,
+      }) => {
+        await page.goto(`${fixture}?record=${record}&phase=loaded&history=0`);
+        const title = page.getByRole('textbox', { name: titleLabel });
+        await expect(title).toHaveValue(loadedName);
+        const before = await reads(page);
+
+        await page.getByRole('button', { name: 'Lose access' }).click();
+        await page.getByRole('button', { name: 'Fail recent emails' }).click();
+        const alert = page.getByRole('alert');
+        await expect(alert).toContainText(message);
+        await expect(title).toHaveCount(0);
+        expect(await reads(page)).toBe(before + 1);
+
+        await page
+          .getByRole('button', { name: 'Allow retry recovery' })
+          .click();
+        await alert.getByRole('button', { name: 'Try again' }).click();
+        await expect(title).toHaveValue(loadedName);
+      });
+
+      test(`${device} ${record} page reads its record once when Recent emails fails but the record still reads`, async ({
+        page,
+      }) => {
+        await page.goto(`${fixture}?record=${record}&phase=loaded&history=0`);
+        const title = page.getByRole('textbox', { name: titleLabel });
+        await expect(title).toHaveValue(loadedName);
+        const before = await reads(page);
+
+        await page.getByRole('button', { name: 'Fail recent emails' }).click();
+        await expect.poll(() => reads(page)).toBe(before + 1);
+        await page.getByRole('button', { name: 'Switch to tasks' }).click();
+        await page.getByRole('button', { name: 'Switch to overview' }).click();
+        await expect(title).toHaveValue(loadedName);
+        await expect(page.getByText(message)).toHaveCount(0);
+        expect(await reads(page)).toBe(before + 1);
+      });
+
+      test(`${device} ${record} page reads its record again when reopened over a cached copy`, async ({
+        page,
+      }) => {
+        await page.goto(`${fixture}?record=${record}&phase=loaded&history=0`);
+        await expect(
+          page.getByRole('textbox', { name: titleLabel })
+        ).toHaveValue(loadedName);
+
+        await page.getByRole('button', { name: 'Lose access' }).click();
+        await page.getByRole('button', { name: 'Reopen record' }).click();
+        await expect(page.getByRole('alert')).toContainText(message);
+      });
+
+      test(`${device} ${record} page reads its record again each time its split comes forward`, async ({
+        page,
+      }) => {
+        await page.goto(
+          `${fixture}?record=${record}&phase=loaded&history=0&split=1`
+        );
+        const title = page.getByRole('textbox', { name: titleLabel });
+        await expect(title).toHaveValue(loadedName);
+        const before = await reads(page);
+        const otherSplit = page.getByRole('button', {
+          name: 'Focus another split',
+        });
+        const recordSplit = page.getByRole('button', {
+          name: 'Focus record split',
+        });
+
+        await otherSplit.click();
+        await recordSplit.click();
+        await expect.poll(() => reads(page)).toBe(before + 1);
+        await expect(title).toHaveValue(loadedName);
+
+        await page.getByRole('button', { name: 'Lose access' }).click();
+        await otherSplit.click();
+        expect(await reads(page)).toBe(before + 1);
+        await expect(title).toHaveValue(loadedName);
+        await recordSplit.click();
+        await expect(page.getByRole('alert')).toContainText(message);
+        expect(await reads(page)).toBe(before + 2);
+      });
+    });
+  }
 
   test(`phone ${record} unavailable state uses Go back when split history exists`, async ({
     page,

@@ -40,6 +40,7 @@ import {
   RecordReferencesSection,
 } from './record-associations';
 import { RecordDetailsSection } from './record-details-section';
+import { refreshRecordWhenShown } from './record-refresh';
 import { useCompanyQuery, useCrmPermissions } from './use-crm';
 
 /**
@@ -100,6 +101,7 @@ function CompanyContent(props: CompanyProps) {
   const { canEditCrm } = useCrmPermissions();
   const { company, query } = useCompanyQuery(() => props.companyId);
   usePending('crm.record', () => query.isLoading);
+  refreshRecordWhenShown(query);
   // Its sections read by the shown id, which a merged company no longer has.
   createEffect(() => {
     const current = company();
@@ -166,6 +168,7 @@ function CompanyContent(props: CompanyProps) {
                     <CompanyRecentEmails
                       company={company()}
                       onViewAll={props.onShowEmails}
+                      onFailure={() => fireAndForget(query.refetch(), 'crm')}
                     />
                     <CompanyDiscussionSection
                       companyId={props.companyId}

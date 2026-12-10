@@ -22,10 +22,23 @@ import { Contact } from '@app/features/crm/views/contact-detail';
 import { AnalyticsContextProvider } from '@app/lib/analytics/analytics-context';
 import { PosthogProvider } from '@app/lib/analytics/posthog';
 import {
+  SplitPanelContext,
+  type SplitPanelContextType,
+} from '@components/app/split-layout/context';
+import type {
+  SplitHandle,
+  SplitId,
+} from '@components/app/split-layout/layoutManager';
+import {
   createParamsState,
   ParamsProvider,
 } from '@core/component/ParamsProvider';
 import { UserContextProvider } from '@core/context/user';
+import {
+  attachGlobalDOMScope,
+  useHotKeyRoot,
+  useHotkeyDOMScope,
+} from '@core/hotkey/hotkeys';
 import { fireAndForget } from '@core/util/fireAndForget';
 import type { BaseFetchErrorCode } from '@core/util/safeFetch';
 import type { storageServiceClient } from '@service-storage/client';
@@ -40,7 +53,7 @@ import {
 import { DEFAULT_THEMES } from '@theme/constants';
 import { applyTheme } from '@theme/utils/themeUtils';
 import { err, ok } from 'neverthrow';
-import { createSignal, Show } from 'solid-js';
+import { createSignal, type JSX, Show } from 'solid-js';
 import { render } from 'solid-js/web';
 
 type RecordKind = 'company' | 'contact';
@@ -90,6 +103,32 @@ const emptyList = {
   refetch: async () => undefined,
 };
 
+function RecordSplit(props: { active: () => boolean; children: JSX.Element }) {
+  useHotKeyRoot();
+  const [attachSplit, scopeId] = useHotkeyDOMScope('crm-record-split');
+  const handle: Partial<SplitHandle> = {
+    id: 'crm-record-split' as SplitId,
+    content: () => ({ type: 'component', id: 'crm' }),
+    currentEntryState: () => undefined,
+    registerEntryStateCaptor: () => () => {},
+  };
+  const panel: Partial<SplitPanelContextType> = {
+    handle: handle as SplitHandle,
+    splitHotkeyScope: scopeId,
+    isPanelActive: props.active,
+    panelRef: () => null,
+  };
+  return (
+    <div ref={(element) => attachGlobalDOMScope(element)}>
+      <div ref={attachSplit}>
+        <SplitPanelContext.Provider value={panel as SplitPanelContextType}>
+          {props.children}
+        </SplitPanelContext.Provider>
+      </div>
+    </div>
+  );
+}
+
 const noopMutation = {
   isPending: false,
   mutate: () => undefined,
@@ -124,6 +163,16 @@ function CrmRecordUnavailableFixture() {
   const [readCount, setReadCount] = createSignal(0);
   const [refetchSettledCount, setRefetchSettledCount] = createSignal(0);
   const [backLog, setBackLog] = createSignal<string[]>([]);
+  const [recentEmailsFailed, setRecentEmailsFailed] = createSignal(false);
+  const [recordShown, setRecordShown] = createSignal(true);
+  const inSplit = queryParams.get('split') === '1';
+  const [recordSplitActive, setRecordSplitActive] = createSignal(true);
+  const recentEmails = {
+    ...emptyList,
+    get isError() {
+      return recentEmailsFailed();
+    },
+  };
 
   let nextBehavior: FetchBehavior = initialBehavior;
   const heldResolvers: Array<(behavior: 'ok' | BaseFetchErrorCode) => void> =
@@ -150,6 +199,15 @@ function CrmRecordUnavailableFixture() {
 
   const allowRetryRecovery = () => {
     nextBehavior = 'ok';
+  };
+
+  const loseAccess = () => {
+    nextBehavior = 'UNAUTHORIZED';
+  };
+
+  const reopenRecord = () => {
+    setRecordShown(false);
+    setRecordShown(true);
   };
 
   const failBackgroundRefetch = async (code: BaseFetchErrorCode) => {
@@ -222,6 +280,30 @@ function CrmRecordUnavailableFixture() {
   };
 
   const back = createRecordBackAction(backHandle, initialRecord);
+  const recordView = () => (
+    <Show
+      when={record() === 'contact'}
+      fallback={
+        <Company
+          companyId={SAMPLE_COMPANY.id}
+          section={section() as CompanySection}
+          headerToggle={false}
+          onBack={back.goBack}
+          backLabel={back.label()}
+        />
+      }
+    >
+      <Contact
+        contactId={SAMPLE_CONTACT.id}
+        section={
+          section() === 'team' ? 'overview' : (section() as ContactSection)
+        }
+        headerToggle={false}
+        onBack={back.goBack}
+        backLabel={back.label()}
+      />
+    </Show>
+  );
 
   const baseContext: Partial<CrmContext> = {
     canAccess: () => true,
@@ -259,8 +341,8 @@ function CrmRecordUnavailableFixture() {
       fetchNextPage: async () => undefined,
       refetch: async () => undefined,
     }),
-    createCompanyEmails: () => emptyList,
-    createContactEmails: () => emptyList,
+    createCompanyEmails: () => recentEmails,
+    createContactEmails: () => recentEmails,
     createRecordFiles: () => emptyList,
     createRecordCalls: () => emptyList,
     createRecordReferences: () => emptyList,
@@ -391,6 +473,30 @@ function CrmRecordUnavailableFixture() {
                     >
                       Fail not-found refetch
                     </button>
+                    <button type="button" onClick={loseAccess}>
+                      Lose access
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setRecentEmailsFailed(true)}
+                    >
+                      Fail recent emails
+                    </button>
+                    <button type="button" onClick={reopenRecord}>
+                      Reopen record
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setRecordSplitActive(false)}
+                    >
+                      Focus another split
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setRecordSplitActive(true)}
+                    >
+                      Focus record split
+                    </button>
                     <button type="button" onClick={() => setSection('tasks')}>
                       Switch to tasks
                     </button>
@@ -410,29 +516,14 @@ function CrmRecordUnavailableFixture() {
                   <output data-testid="back-log" class="sr-only">
                     {backLog().join('|')}
                   </output>
-                  <Show
-                    when={record() === 'contact'}
-                    fallback={
-                      <Company
-                        companyId={SAMPLE_COMPANY.id}
-                        section={section() as CompanySection}
-                        headerToggle={false}
-                        onBack={back.goBack}
-                        backLabel={back.label()}
-                      />
-                    }
-                  >
-                    <Contact
-                      contactId={SAMPLE_CONTACT.id}
-                      section={
-                        section() === 'team'
-                          ? 'overview'
-                          : (section() as ContactSection)
-                      }
-                      headerToggle={false}
-                      onBack={back.goBack}
-                      backLabel={back.label()}
-                    />
+                  <Show when={recordShown()}>
+                    {inSplit ? (
+                      <RecordSplit active={recordSplitActive}>
+                        {recordView()}
+                      </RecordSplit>
+                    ) : (
+                      recordView()
+                    )}
                   </Show>
                 </div>
               </CrmProvider>

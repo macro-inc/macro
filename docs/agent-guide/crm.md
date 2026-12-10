@@ -522,6 +522,11 @@ the row under its name on Overview (its icon alone on phones). Confirming archiv
 history; Cancel changes nothing. While saving, duplicate actions and dismissal are
 blocked. A rejected save retains the prior state and an actionable retry. Only team
 admins/owners can archive or restore; other members see a disabled action.
+Archiving sends teammates no live update. A record a teammate has open reads
+itself again when its split comes forward, when it opens over a cached copy, and
+once each time its Recent emails starts failing: a member then gets the
+unavailable state (Try again recovers once access returns) and an admin the
+archived record.
 
 An archived record has a single **Archived** chip and a compact secondary **Restore**
 button beside its name on desktop, grouped beneath it on phones, and the row under
