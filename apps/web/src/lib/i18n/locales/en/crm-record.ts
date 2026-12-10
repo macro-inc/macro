@@ -23,6 +23,7 @@ export default {
   shareSendsContact:
     'Sharing sends this person as an attachment to a channel or person. It doesn’t change who can open them.',
   recentEmails: 'Recent emails',
+  emails: 'Emails',
   emailsArchivedContact: 'Hidden while this person is archived.',
   emailsArchivedCompany: 'Hidden while this company is archived.',
   viewAll: 'View all',
@@ -67,4 +68,29 @@ export default {
     'Archived with their company. Restore the company first. The record, history and discussion are kept.',
   retryCompanyCheck: 'Retry company check',
   lastInteracted: 'Last interacted {{when}}',
+  newEmail: 'New email',
+  emailImportance: 'Email importance',
+  importanceSignal: 'Signal',
+  importanceAll: 'All',
+  emailInboxes: 'Email inboxes',
+  inboxTeam: 'Team',
+  inboxMe: 'Me',
+  noCompanyEmails: 'No emails with this company yet.',
+  noCompanySignalEmails: 'No signal emails with this company yet.',
+  noCompanyEmailsInInbox: 'No emails with this company in your inbox.',
+  noCompanySignalEmailsInInbox:
+    'No signal emails with this company in your inbox.',
+  companyEmailSyncOff: 'Email sync is disabled for this company.',
+  companyEmailsArchived: 'Emails are hidden while this company is archived.',
+  companyEmailsSource:
+    'Emails with its domains, or linked to it or its people, show up here.',
+  noContactEmails: 'No emails with this contact yet.',
+  noContactSignalEmails: 'No signal emails with this contact yet.',
+  noContactEmailsInInbox: 'No emails with this contact in your inbox.',
+  noContactSignalEmailsInInbox:
+    'No signal emails with this contact in your inbox.',
+  contactEmailSyncOff: 'Email sync is disabled for this person’s company.',
+  contactEmailsArchived: 'Emails are hidden while this person is archived.',
+  contactEmailsSource:
+    'Emails with their addresses, or linked to them, show up here.',
 };

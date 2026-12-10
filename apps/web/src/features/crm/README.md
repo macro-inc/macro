@@ -196,7 +196,15 @@ domains wrap. References rows (`RecordItemList` with `panel`) are the side
 panel's own item rows, like a document's References: icon and title in 12px
 text, 32px tall, starting at the section's text edge, with no list metadata,
 and they open their item like the list rows do; its loading rows take the same
-shape. The References empty and error states are muted lines at the same edge,
+shape. The other rows form a grid on the shared `createListController` and
+`useListInteractions` from `@app/components/list`, as the channel Calls tab
+does: the grid is one Tab stop that highlights its first row, or the last one
+used, through `aria-activedescendant`, and its hotkeys live on the list's own
+DOM scope and act only while the grid itself is focused, so the record's tabs
+and j/k record stepping keep the split scope otherwise, and a pill, link or
+menu button inside a row keeps its own keys. Space opens a row like Enter, and every
+activation goes through the same `open` as a click. The References empty and
+error states are muted lines at the same edge,
 like the Lists section's. Companies and contacts list only the team's custom
 properties (a job title); a company's deal stage, owner and revenue live on
 its pipeline entries, and legacy company deal fields (system Stage, Owner,

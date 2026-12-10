@@ -62,6 +62,7 @@ import {
 import { createBlockOrchestrator } from '@core/orchestrator';
 import { fireAndForget } from '@core/util/fireAndForget';
 import type { BaseFetchErrorCode } from '@core/util/safeFetch';
+import type { EmailEntity } from '@entity';
 import { createNotificationSource } from '@notifications';
 import { authKeys } from '@queries/auth/keys';
 import type { UserInfoData } from '@queries/auth/user-info';
@@ -122,6 +123,34 @@ const SAMPLE_CONTACT: CrmContactDetailResponse = {
   firstInteraction: '2026-12-08T12:00:00Z',
   lastInteraction: '2026-12-08T12:00:00Z',
 };
+
+const thread = (id: string, subject: string, minutesAgo: number) => {
+  const at = new Date(Date.UTC(2026, 11, 8, 12, 0) - minutesAgo * 60_000);
+  return {
+    type: 'email',
+    id,
+    name: subject,
+    ownerId: 'macro|viewer@example.com',
+    isRead: true,
+    isDraft: false,
+    isImportant: false,
+    done: false,
+    senderName: 'Example Contact',
+    senderEmail: SAMPLE_CONTACT.email ?? undefined,
+    snippet: subject,
+    participants: [
+      { email: SAMPLE_CONTACT.email ?? '', name: 'Example Contact' },
+    ],
+    createdAt: at,
+    updatedAt: at,
+  } satisfies EmailEntity;
+};
+
+const SAMPLE_THREADS = [
+  thread('thread-1', 'Kickoff agenda', 5),
+  thread('thread-2', 'Pricing follow-up', 10),
+  thread('thread-3', 'Contract draft', 15),
+];
 
 const companyItem: EntityItem = {
   kind: 'entity',
@@ -217,8 +246,8 @@ function RecordSplit(props: { active: () => boolean; children: JSX.Element }) {
     panelRef: () => null,
   };
   return (
-    <div ref={(element) => attachGlobalDOMScope(element)}>
-      <div ref={attachSplit}>
+    <div class="size-full" ref={(element) => attachGlobalDOMScope(element)}>
+      <div class="size-full" ref={attachSplit}>
         <SplitPanelContext.Provider value={panel as SplitPanelContextType}>
           {props.children}
         </SplitPanelContext.Provider>
@@ -341,7 +370,13 @@ function CrmRecordUnavailableFixture() {
     },
   });
   // Overview's Recent emails reads the same list as the Emails tab.
-  const emails = failingList('emails');
+  const emails =
+    queryParams.get('emails') === 'threads'
+      ? Object.assign(failingList('emails'), {
+          data: { entities: SAMPLE_THREADS },
+        })
+      : failingList('emails');
+  const [openLog, setOpenLog] = createSignal<string[]>([]);
 
   let nextBehavior: FetchBehavior = initialBehavior;
   const heldResolvers: Array<(behavior: 'ok' | BaseFetchErrorCode) => void> =
@@ -577,7 +612,11 @@ function CrmRecordUnavailableFixture() {
       splitId: undefined,
       openWithSplit: () => undefined,
       showCompanies: () => undefined,
-      openEntity: () => undefined,
+      openEntity: (entity, options) =>
+        setOpenLog((prev) => [
+          ...prev,
+          `${entity.id}:${options?.newSplit ? 'new-split' : 'same-split'}`,
+        ]),
     }),
     renameCompany: () => noopMutation,
     changeCompanyLogo: () => noopMutation,
@@ -647,141 +686,151 @@ function CrmRecordUnavailableFixture() {
         <PosthogProvider>
           <UserContextProvider>
             <ParamsProvider state={params}>
-              <CrmProvider value={crmContext}>
-                <div
-                  class="relative h-screen w-screen bg-panel text-ink"
-                  style={{
-                    '--mobile-content-inset-top': '56px',
-                    '--mobile-content-inset-bottom': '64px',
-                  }}
-                >
-                  <div class="fixed inset-x-0 top-0 z-50 flex flex-wrap gap-1 p-1 text-xs">
-                    <button type="button" onClick={failInitialRead}>
-                      Fail read
-                    </button>
-                    <button type="button" onClick={allowRetryRecovery}>
-                      Allow retry recovery
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        fireAndForget(
-                          failBackgroundRefetch('SERVER_ERROR'),
-                          'crm'
-                        )
-                      }
-                    >
-                      Fail transient refetch
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        fireAndForget(failBackgroundRefetch('NOT_FOUND'), 'crm')
-                      }
-                    >
-                      Fail not-found refetch
-                    </button>
-                    <button type="button" onClick={loseAccess}>
-                      Lose access
-                    </button>
-                    <button type="button" onClick={answerWrites}>
-                      Answer write
-                    </button>
-                    <button type="button" onClick={refuseWrite}>
-                      Refuse write
-                    </button>
-                    <For
-                      each={
-                        [
-                          'emails',
-                          'team',
-                          'files',
-                          'tasks',
-                          'projects',
-                          'calls',
-                          'references',
-                        ] as const
-                      }
-                    >
-                      {(list) => (
-                        <button
-                          type="button"
-                          onClick={() => setFailedList(list)}
-                        >
-                          Fail {list}
-                        </button>
-                      )}
-                    </For>
-                    <button type="button" onClick={reopenRecord}>
-                      Reopen record
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setRecordSplitActive(false)}
-                    >
-                      Focus another split
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setRecordSplitActive(true)}
-                    >
-                      Focus record split
-                    </button>
-                    <For
-                      each={
-                        [
-                          'team',
-                          'emails',
-                          'files',
-                          'tasks',
-                          'projects',
-                          'calls',
-                        ] as const
-                      }
-                    >
-                      {(tab) => (
-                        <button type="button" onClick={() => setSection(tab)}>
-                          Switch to {tab}
-                        </button>
-                      )}
-                    </For>
-                    <button
-                      type="button"
-                      onClick={() => setSection('overview')}
-                    >
-                      Switch to overview
-                    </button>
-                  </div>
-                  <output data-testid="read-count" class="sr-only">
-                    {readCount()}
-                  </output>
-                  <output data-testid="refetch-settled" class="sr-only">
-                    {refetchSettledCount()}
-                  </output>
-                  <output data-testid="back-log" class="sr-only">
-                    {backLog().join('|')}
-                  </output>
-                  <Show when={accessDenied}>
-                    <RecordSplit active={recordSplitActive}>
-                      <DeniedRecord
-                        onBack={() => setBackLog((prev) => [...prev, 'close'])}
-                      />
-                    </RecordSplit>
-                  </Show>
-                  <Show when={realShare}>
-                    <RecordActions record={record()} />
-                  </Show>
-                  <Show when={recordShown() && !accessDenied}>
-                    {inSplit ? (
+              <EmailLinksContextProvider>
+                <CrmProvider value={crmContext}>
+                  <div
+                    class="relative h-screen w-screen bg-panel text-ink"
+                    style={{
+                      '--mobile-content-inset-top': '56px',
+                      '--mobile-content-inset-bottom': '64px',
+                    }}
+                  >
+                    <div class="fixed inset-x-0 top-0 z-50 flex flex-wrap gap-1 p-1 text-xs">
+                      <button type="button" onClick={failInitialRead}>
+                        Fail read
+                      </button>
+                      <button type="button" onClick={allowRetryRecovery}>
+                        Allow retry recovery
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          fireAndForget(
+                            failBackgroundRefetch('SERVER_ERROR'),
+                            'crm'
+                          )
+                        }
+                      >
+                        Fail transient refetch
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          fireAndForget(
+                            failBackgroundRefetch('NOT_FOUND'),
+                            'crm'
+                          )
+                        }
+                      >
+                        Fail not-found refetch
+                      </button>
+                      <button type="button" onClick={loseAccess}>
+                        Lose access
+                      </button>
+                      <button type="button" onClick={answerWrites}>
+                        Answer write
+                      </button>
+                      <button type="button" onClick={refuseWrite}>
+                        Refuse write
+                      </button>
+                      <For
+                        each={
+                          [
+                            'emails',
+                            'team',
+                            'files',
+                            'tasks',
+                            'projects',
+                            'calls',
+                            'references',
+                          ] as const
+                        }
+                      >
+                        {(list) => (
+                          <button
+                            type="button"
+                            onClick={() => setFailedList(list)}
+                          >
+                            Fail {list}
+                          </button>
+                        )}
+                      </For>
+                      <button type="button" onClick={reopenRecord}>
+                        Reopen record
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setRecordSplitActive(false)}
+                      >
+                        Focus another split
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setRecordSplitActive(true)}
+                      >
+                        Focus record split
+                      </button>
+                      <For
+                        each={
+                          [
+                            'team',
+                            'emails',
+                            'files',
+                            'tasks',
+                            'projects',
+                            'calls',
+                          ] as const
+                        }
+                      >
+                        {(tab) => (
+                          <button type="button" onClick={() => setSection(tab)}>
+                            Switch to {tab}
+                          </button>
+                        )}
+                      </For>
+                      <button
+                        type="button"
+                        onClick={() => setSection('overview')}
+                      >
+                        Switch to overview
+                      </button>
+                    </div>
+                    <output data-testid="read-count" class="sr-only">
+                      {readCount()}
+                    </output>
+                    <output data-testid="refetch-settled" class="sr-only">
+                      {refetchSettledCount()}
+                    </output>
+                    <output data-testid="back-log" class="sr-only">
+                      {backLog().join('|')}
+                    </output>
+                    <output data-testid="open-log" class="sr-only">
+                      {openLog().join('|')}
+                    </output>
+                    <Show when={accessDenied}>
                       <RecordSplit active={recordSplitActive}>
-                        {recordView()}
+                        <DeniedRecord
+                          onBack={() =>
+                            setBackLog((prev) => [...prev, 'close'])
+                          }
+                        />
                       </RecordSplit>
-                    ) : (
-                      recordView()
-                    )}
-                  </Show>
-                </div>
-              </CrmProvider>
+                    </Show>
+                    <Show when={realShare}>
+                      <RecordActions record={record()} />
+                    </Show>
+                    <Show when={recordShown() && !accessDenied}>
+                      {inSplit ? (
+                        <RecordSplit active={recordSplitActive}>
+                          {recordView()}
+                        </RecordSplit>
+                      ) : (
+                        recordView()
+                      )}
+                    </Show>
+                  </div>
+                </CrmProvider>
+              </EmailLinksContextProvider>
             </ParamsProvider>
           </UserContextProvider>
         </PosthogProvider>

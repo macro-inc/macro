@@ -1,8 +1,14 @@
+import {
+  createListController,
+  useListInteractions,
+} from '@app/components/list';
 import { DateGroupHeading } from '@app/features/next-soup/soup-view/date-group-heading';
 import { dateBucket } from '@app/features/soup/collection/date-buckets';
 import { createKeyedProjection } from '@app/lib/queries/soup/create-keyed-projection';
 import { usePending } from '@app/observability/flow';
 import { useSplitPanel } from '@components/app/split-layout/layoutUtils';
+import { registerHotkey, useHotkeyDOMScope } from '@core/hotkey/hotkeys';
+import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { useSplitNavigationHandler } from '@core/util/useSplitNavigationHandler';
 import {
   createEntityDraggable,
@@ -16,9 +22,11 @@ import {
 import {
   createMemo,
   createSignal,
+  createUniqueId,
   For,
   type JSX,
   Match,
+  onCleanup,
   Show,
   Switch,
 } from 'solid-js';
@@ -36,6 +44,10 @@ import { useOptionalCrmWorkspace } from '../context/workspace-context';
 import { recordItemMatchesSearch } from '../core/record-search';
 import { whenListFails } from '../primitives/list-failure';
 
+const rowKey = (item: EntityData) => `${item.type}:${item.id}`;
+
+type OpenMetadata = { event?: MouseEvent; newSplit?: boolean };
+
 /**
  * One of a CRM record's soup lists (emails, files, calls or references):
  * unified-list rows, or the information panel's compact rows with `panel`,
@@ -44,6 +56,8 @@ import { whenListFails } from '../primitives/list-failure';
  */
 export function RecordItemList(props: {
   source: ItemListSource;
+  /** The list's name for assistive technology, like the section's title. */
+  label?: string;
   /** Hold the loading state, e.g. while the record itself loads. */
   pending?: boolean;
   empty?: JSX.Element;
@@ -73,18 +87,18 @@ export function RecordItemList(props: {
 }) {
   const { openEntity } = useCrmContext().createNavigation();
   const workspace = useOptionalCrmWorkspace();
-  const open = (entity: EntityData, event?: MouseEvent | KeyboardEvent) => {
-    if (!workspace?.host.record.openItem(entity, event))
-      openEntity(entity, { newSplit: event?.shiftKey });
+  const open = (
+    entity: EntityData,
+    event?: MouseEvent | KeyboardEvent,
+    newSplit = false
+  ) => {
+    if (!newSplit && workspace?.host.record.openItem(entity, event)) return;
+    openEntity(entity, { newSplit: newSplit || event?.shiftKey });
   };
   // Reading `data` before the first page resolves would suspend the tab.
   const items = () =>
     props.source.isPending ? [] : (props.source.data?.entities ?? []);
-  const rows = createKeyedProjection(
-    items,
-    (item) => `${item.type}:${item.id}`,
-    (item) => item
-  );
+  const rows = createKeyedProjection(items, rowKey, (item) => item);
   const filteredItems = createMemo(() =>
     rows().filter((item) => recordItemMatchesSearch(item, props.search ?? ''))
   );
@@ -124,6 +138,52 @@ export function RecordItemList(props: {
   });
   const [listRef, setListRef] = createSignal<HTMLElement>();
   const [sentinelRef, setSentinelRef] = createSignal<HTMLDivElement>();
+  const [grid, setGrid] = createSignal<HTMLElement>();
+  const [attachGridScope, gridScopeId] = useHotkeyDOMScope('crm-record-items');
+  const gridId = createUniqueId();
+  const rowId = (key: string) => `${gridId}-${key}`;
+  const list = createListController<EntityData, OpenMetadata>({
+    items: visibleItems,
+    getKey: rowKey,
+    isSelectable: () => false,
+    onActivate: ({ item, metadata }) =>
+      open(item, metadata?.event, metadata?.newSplit),
+  });
+  const activeRowId = () => {
+    const key = list.focus.key();
+    return key === undefined ? undefined : rowId(key);
+  };
+  const gridHasFocus = () =>
+    grid() !== undefined && document.activeElement === grid();
+  useListInteractions({
+    controller: list,
+    scopeId: gridScopeId,
+    enabled: gridHasFocus,
+    element: grid,
+    scrollHandle: () => ({
+      scrollToIndex: (index) => {
+        const item = list.items.at(index);
+        if (item === undefined) return;
+        document
+          .getElementById(rowId(rowKey(item)))
+          ?.scrollIntoView({ block: 'nearest' });
+      },
+    }),
+    activation: {
+      createMetadata: (intent) => ({ newSplit: intent === 'alternate' }),
+      alternateDescription: 'Open in new split',
+    },
+  });
+  const space = registerHotkey({
+    hotkey: 'space',
+    scopeId: gridScopeId,
+    description: 'Open item',
+    condition: () => gridHasFocus() && list.focus.key() !== undefined,
+    keyDownHandler: () =>
+      list.activate.current({ reason: 'keyboard' }) !== undefined,
+    hide: true,
+  });
+  onCleanup(() => space.dispose());
 
   useInfiniteScrollSentinel({
     sentinel: sentinelRef,
@@ -249,37 +309,91 @@ export function RecordItemList(props: {
                     </Show>
                   </Show>
                 </Show>
-                <For each={visibleItems()}>
-                  {(entity, index) => (
-                    <>
-                      <Show when={dateHeadings()[index()]}>
-                        {(label) => (
-                          <DateGroupHeading
-                            label={label()}
-                            isFirst={index() === 0}
-                          />
-                        )}
-                      </Show>
-                      <Show
-                        when={props.panel}
-                        fallback={
-                          <ListEntity
+                <Show
+                  when={!props.panel}
+                  fallback={
+                    <For each={visibleItems()}>
+                      {(entity, index) => (
+                        <>
+                          <Show when={dateHeadings()[index()]}>
+                            {(label) => (
+                              <DateGroupHeading
+                                label={label()}
+                                isFirst={index() === 0}
+                              />
+                            )}
+                          </Show>
+                          <PanelItemRow
                             entity={entity}
-                            hideCheckbox
-                            timestamp={entity.updatedAt}
-                            onClick={(event) => open(entity, event)}
-                            referencePropertyIds={props.referencePropertyIds}
+                            onOpen={(event) => open(entity, event)}
                           />
-                        }
-                      >
-                        <PanelItemRow
-                          entity={entity}
-                          onOpen={(event) => open(entity, event)}
-                        />
-                      </Show>
-                    </>
-                  )}
-                </For>
+                        </>
+                      )}
+                    </For>
+                  }
+                >
+                  <div
+                    ref={(element) => {
+                      setGrid(element);
+                      attachGridScope(element);
+                    }}
+                    role="grid"
+                    aria-label={props.label}
+                    aria-activedescendant={activeRowId()}
+                    tabIndex={visibleItems().length > 0 ? 0 : -1}
+                    class="flex flex-col outline-none"
+                    onFocus={() => {
+                      if (list.focus.key() === undefined)
+                        list.focus.first({ reason: 'keyboard' });
+                    }}
+                  >
+                    <For each={visibleItems()}>
+                      {(entity, index) => {
+                        const key = rowKey(entity);
+                        return (
+                          <>
+                            <Show when={dateHeadings()[index()]}>
+                              {(label) => (
+                                <div role="row">
+                                  <div role="gridcell">
+                                    <DateGroupHeading
+                                      label={label()}
+                                      isFirst={index() === 0}
+                                    />
+                                  </div>
+                                </div>
+                              )}
+                            </Show>
+                            <div id={rowId(key)} role="row">
+                              <div role="gridcell">
+                                <ListEntity
+                                  entity={entity}
+                                  hideCheckbox
+                                  highlighted={
+                                    !isTouchDevice() && list.focus.key() === key
+                                  }
+                                  timestamp={entity.updatedAt}
+                                  onMouseMove={() =>
+                                    list.focus.set(key, { reason: 'hover' })
+                                  }
+                                  onClick={(event) =>
+                                    list.activate.key(key, {
+                                      reason: 'pointer',
+                                      metadata: { event },
+                                    })
+                                  }
+                                  referencePropertyIds={
+                                    props.referencePropertyIds
+                                  }
+                                />
+                              </div>
+                            </div>
+                          </>
+                        );
+                      }}
+                    </For>
+                  </div>
+                </Show>
               </div>
             </ListLayoutProvider>
           </ListEntityMetadataQueryProvider>

@@ -548,6 +548,91 @@ for (const {
       await expect(dialog).toHaveCount(0);
       await expect(share).toBeFocused();
     });
+
+    test(`desktop ${record} Emails tab opens threads from the keyboard`, async ({
+      page,
+    }) => {
+      await page.goto(
+        `${fixture}?record=${record}&phase=loaded&history=0&split=1&touch=0&emails=threads`
+      );
+      await page.getByRole('button', { name: 'Switch to emails' }).click();
+      const emails = page.getByRole('region', { name: 'Emails' });
+      const grid = emails.getByRole('grid', { name: 'Emails' });
+      const row = (subject: string) => grid.getByRole('row', { name: subject });
+      const expectCurrent = async (subject: string) => {
+        await expect(grid).toBeFocused();
+        await expect(grid).toHaveAttribute(
+          'aria-activedescendant',
+          (await row(subject).getAttribute('id')) ?? ''
+        );
+        await expect(row(subject).locator('.bg-list-highlighted')).toHaveCount(
+          1
+        );
+        await expect(grid.locator('.bg-list-highlighted')).toHaveCount(1);
+      };
+      const opened = page.getByTestId('open-log');
+      await expect(row('Kickoff agenda')).toBeVisible();
+
+      const search = emails.getByRole('searchbox', { name: 'Search emails' });
+      await search.focus();
+      await page.keyboard.press('ArrowDown');
+      await page.keyboard.press('Space');
+      await page.keyboard.press('Enter');
+      await expect(search).toBeFocused();
+      await expect(opened).toHaveText('');
+      await search.fill('');
+      await page.keyboard.press('Tab');
+      await expect(emails.getByRole('radio', { name: 'All' })).toBeFocused();
+      await page.keyboard.press('Tab');
+      await expect(emails.getByRole('radio', { name: 'Team' })).toBeFocused();
+      await page.keyboard.press('Tab');
+      await expectCurrent('Kickoff agenda');
+
+      await page.keyboard.press('ArrowDown');
+      await expectCurrent('Pricing follow-up');
+      await page.keyboard.press('End');
+      await expectCurrent('Contract draft');
+      await page.keyboard.press('ArrowDown');
+      await expectCurrent('Contract draft');
+      await page.keyboard.press('Home');
+      await expectCurrent('Kickoff agenda');
+      await page.keyboard.press('ArrowUp');
+      await expectCurrent('Kickoff agenda');
+
+      await page.keyboard.press('Enter');
+      await expect(opened).toHaveText('thread-1:same-split');
+      await page.keyboard.press('ArrowDown');
+      await page.keyboard.press('Shift+Enter');
+      await expect(opened).toHaveText('thread-1:same-split|thread-2:new-split');
+      await page.keyboard.press('ArrowDown');
+      await page.keyboard.press('Space');
+      await expect(opened).toHaveText(
+        'thread-1:same-split|thread-2:new-split|thread-3:same-split'
+      );
+
+      await page.keyboard.press('Tab');
+      const inRow = grid.locator(':focus');
+      await expect(inRow).toHaveCount(1);
+      await page.keyboard.press('ArrowDown');
+      await page.keyboard.press('Home');
+      await expect(inRow).toHaveCount(1);
+      await page.keyboard.press('Shift+Tab');
+      await expectCurrent('Contract draft');
+
+      await page.keyboard.press('Shift+Tab');
+      await expect(grid).not.toBeFocused();
+      await page.keyboard.press('Tab');
+      await expectCurrent('Contract draft');
+
+      await row('Kickoff agenda').click();
+      await expect(opened).toHaveText(
+        'thread-1:same-split|thread-2:new-split|thread-3:same-split|thread-1:same-split'
+      );
+      await row('Pricing follow-up').click({ modifiers: ['Shift'] });
+      await expect(opened).toHaveText(
+        'thread-1:same-split|thread-2:new-split|thread-3:same-split|thread-1:same-split|thread-2:new-split'
+      );
+    });
   });
 }
 

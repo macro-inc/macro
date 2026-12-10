@@ -65,7 +65,11 @@ function RecentEmails(props: {
           <Show
             when={props.archivedNote}
             fallback={
-              <RecordItemList source={props.source} limit={PREVIEW_COUNT} />
+              <RecordItemList
+                source={props.source}
+                label={t('crmRecord.recentEmails')}
+                limit={PREVIEW_COUNT}
+              />
             }
           >
             {(note) => <p class="text-xs text-ink-muted">{note()}</p>}

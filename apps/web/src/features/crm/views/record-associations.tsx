@@ -30,6 +30,7 @@ export function RecordFilesSection(props: {
     >
       <RecordItemList
         source={files}
+        label="Files"
         onFailure={props.onFailure}
         search={search()}
         pending={!props.scope}
@@ -73,6 +74,7 @@ export function RecordCallsSection(props: {
     >
       <RecordItemList
         source={calls}
+        label="Calls"
         onFailure={props.onFailure}
         search={search()}
         pending={!props.scope}

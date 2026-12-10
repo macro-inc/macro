@@ -130,6 +130,7 @@ function ActivityList(props: {
     >
       <RecordItemList
         source={source}
+        label={content().title}
         search={state.search}
         onClearSearch={() => setState('search', '')}
         groupByDate={state.groupBy === 'date'}
