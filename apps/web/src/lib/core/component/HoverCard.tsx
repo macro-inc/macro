@@ -61,6 +61,19 @@ type HoverCardEntry = {
   close: () => void;
   registeredGroup?: string;
   trigger?: HTMLElement;
+  content?: HTMLElement;
+};
+
+type OpenDialogEntry = {
+  getContent: () => HTMLElement | undefined;
+  getAdditionalContent?: () => HTMLElement | undefined;
+};
+
+type PointerPosition = {
+  screenX: number;
+  screenY: number;
+  clientX: number;
+  clientY: number;
 };
 
 const DEFAULT_CHOKE_GROUP = 'hover-card';
@@ -70,6 +83,230 @@ const DEFAULT_CHOKE_GROUP = 'hover-card';
 // its ancestors, while every unrelated card (including one whose trigger is
 // merely inside another trigger) is closed.
 const openHoverCardsByGroup = new Map<string, Set<HoverCardEntry>>();
+
+// All currently open hover cards across every group (including chokeGroup=false),
+// so opening a modal dialog can dismiss every card behind it at once.
+const openHoverCards = new Set<HoverCardEntry>();
+const openDialogs: OpenDialogEntry[] = [];
+let listeningForDialogFocus = false;
+
+// Track pointer position across dialog lifecycles so removing a modal backdrop
+// under a stationary cursor cannot reopen a card via synthetic pointerenter.
+let lastPointerPosition: PointerPosition | undefined;
+let trackingDialogPointer = false;
+let awaitingPointerMovementAfterDialog = false;
+let guardPointerPosition: PointerPosition | undefined;
+
+function recordPointerPosition(event: PointerEvent) {
+  lastPointerPosition = {
+    screenX: event.screenX,
+    screenY: event.screenY,
+    clientX: event.clientX,
+    clientY: event.clientY,
+  };
+}
+
+function onTriggerPointerEnter(event: PointerEvent) {
+  if (
+    awaitingPointerMovementAfterDialog &&
+    guardPointerPosition &&
+    pointerMovedFrom(event, guardPointerPosition)
+  ) {
+    disarmPointerMovementGuard();
+  }
+  recordPointerPosition(event);
+}
+
+function pointerMovedFrom(
+  event: PointerEvent,
+  origin: PointerPosition
+): boolean {
+  return (
+    event.screenX !== origin.screenX ||
+    event.screenY !== origin.screenY ||
+    event.clientX !== origin.clientX ||
+    event.clientY !== origin.clientY
+  );
+}
+
+function disarmPointerMovementGuard() {
+  if (!awaitingPointerMovementAfterDialog) return;
+  awaitingPointerMovementAfterDialog = false;
+  guardPointerPosition = undefined;
+  window.removeEventListener('pointermove', onPointerMoveAfterDialog, true);
+  window.removeEventListener('pointerdown', disarmPointerMovementGuard, true);
+  window.removeEventListener('keydown', onKeyDownAfterDialog, true);
+}
+
+function onPointerMoveAfterDialog(event: PointerEvent) {
+  recordPointerPosition(event);
+  if (!guardPointerPosition) {
+    guardPointerPosition = lastPointerPosition;
+    return;
+  }
+  if (pointerMovedFrom(event, guardPointerPosition)) {
+    disarmPointerMovementGuard();
+  }
+}
+
+function onKeyDownAfterDialog(event: KeyboardEvent) {
+  if (event.key === 'Escape' || event.repeat) return;
+  if (
+    event.target instanceof Element &&
+    event.target.closest('[role="dialog"], [role="alertdialog"]')
+  ) {
+    return;
+  }
+  disarmPointerMovementGuard();
+}
+
+function armPointerMovementGuard() {
+  guardPointerPosition = lastPointerPosition;
+  if (awaitingPointerMovementAfterDialog) return;
+  awaitingPointerMovementAfterDialog = true;
+  window.addEventListener('pointermove', onPointerMoveAfterDialog, {
+    capture: true,
+    passive: true,
+  });
+  window.addEventListener('pointerdown', disarmPointerMovementGuard, {
+    capture: true,
+    passive: true,
+  });
+  window.addEventListener('keydown', onKeyDownAfterDialog, {
+    capture: true,
+    passive: true,
+  });
+}
+
+function syncDialogPointerTracker() {
+  if (openDialogs.length > 0 && !trackingDialogPointer) {
+    window.addEventListener('pointermove', recordPointerPosition, {
+      capture: true,
+      passive: true,
+    });
+    trackingDialogPointer = true;
+  } else if (openDialogs.length === 0 && trackingDialogPointer) {
+    window.removeEventListener('pointermove', recordPointerPosition, true);
+    trackingDialogPointer = false;
+  }
+}
+
+function getRootTrigger(entry: HoverCardEntry): HTMLElement | undefined {
+  let current = entry;
+  while (current.parent) {
+    current = current.parent;
+  }
+  return current.trigger;
+}
+
+function isTriggerInsideDialog(
+  trigger: HTMLElement,
+  dialog: OpenDialogEntry
+): boolean {
+  const content = dialog.getContent();
+  if (content?.contains(trigger)) return true;
+
+  const additional = dialog.getAdditionalContent?.();
+  if (additional?.contains(trigger)) return true;
+
+  return false;
+}
+
+function isBlockedByOpenDialog(entry: HoverCardEntry): boolean {
+  const rootTrigger = getRootTrigger(entry);
+  if (!rootTrigger) return false;
+
+  const topDialog = openDialogs.at(-1);
+  if (topDialog) {
+    const content = topDialog.getContent();
+    if (
+      content?.isConnected &&
+      !isTriggerInsideDialog(rootTrigger, topDialog)
+    ) {
+      return true;
+    }
+  }
+
+  // Also guard triggers hidden behind raw modal dialogs (e.g. Launcher) that
+  // do not go through `@ui` Dialog.
+  if (rootTrigger.closest('[aria-hidden="true"]')) {
+    const activeDialog = document.activeElement?.closest<HTMLElement>(
+      '[role="dialog"], [role="alertdialog"]'
+    );
+    if (activeDialog && !activeDialog.contains(rootTrigger)) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+function onDocumentFocusIn(event: FocusEvent) {
+  const target = event.target;
+  if (!(target instanceof Element)) return;
+
+  const dialog = target.closest<HTMLElement>(
+    '[role="dialog"], [role="alertdialog"]'
+  );
+  if (!dialog) return;
+
+  let dismissed = false;
+  for (const openEntry of [...openHoverCards]) {
+    if (openEntry.content?.contains(target)) continue;
+
+    const rootTrigger = getRootTrigger(openEntry);
+    if (rootTrigger && dialog.contains(rootTrigger)) continue;
+
+    // Non-modal popovers and tours also use role="dialog" without hiding the
+    // page behind them; only modal dialogs dismiss unrelated hover cards.
+    const hidesTrigger =
+      dialog.getAttribute('aria-modal') === 'true' ||
+      Boolean(rootTrigger?.closest('[aria-hidden="true"]'));
+    if (hidesTrigger) {
+      openEntry.close();
+      dismissed = true;
+    }
+  }
+  if (dismissed) {
+    armPointerMovementGuard();
+  }
+}
+
+function syncDialogFocusListener() {
+  if (openHoverCards.size > 0 && !listeningForDialogFocus) {
+    document.addEventListener('focusin', onDocumentFocusIn, true);
+    listeningForDialogFocus = true;
+  } else if (openHoverCards.size === 0 && listeningForDialogFocus) {
+    document.removeEventListener('focusin', onDocumentFocusIn, true);
+    listeningForDialogFocus = false;
+  }
+}
+
+function dismissOpenHoverCards() {
+  for (const openEntry of [...openHoverCards]) {
+    openEntry.close();
+  }
+}
+
+/**
+ * Registers an open modal dialog so hover cards opened before it close
+ * immediately and triggers behind it cannot open while it is up. Triggers
+ * inside the dialog still open above it.
+ */
+export function registerOpenDialog(dialog: OpenDialogEntry): () => void {
+  disarmPointerMovementGuard();
+  dismissOpenHoverCards();
+  openDialogs.push(dialog);
+  syncDialogPointerTracker();
+  return () => {
+    const index = openDialogs.lastIndexOf(dialog);
+    if (index >= 0) openDialogs.splice(index, 1);
+    syncDialogPointerTracker();
+    if (openDialogs.length === 0) {
+      armPointerMovementGuard();
+    }
+  };
+}
 
 function isAncestor(candidate: HoverCardEntry, entry: HoverCardEntry) {
   let parent = entry.parent;
@@ -276,14 +513,29 @@ export function HoverCard(props: HoverCardComponentProps) {
   createEffect(() => {
     if (props.open !== undefined) {
       const open = props.open && !isDisabled();
-      const accepted = open ? register() : false;
-      if (!open) {
+      const accepted =
+        open && !isBlockedByOpenDialog(entry) ? register() : false;
+      if (!accepted) {
         keyboard?.returnFocusOnClose();
         unregister();
       }
       setIsHoverCardOpen(accepted);
       if (open && !accepted) props.onOpenChange?.(false);
     }
+  });
+
+  createEffect(() => {
+    if (!isHoverCardOpen()) {
+      entry.content = undefined;
+      return;
+    }
+
+    openHoverCards.add(entry);
+    syncDialogFocusListener();
+    onCleanup(() => {
+      openHoverCards.delete(entry);
+      syncDialogFocusListener();
+    });
   });
 
   // `disabled` is reactive (property cards use it while their editor popover
@@ -330,7 +582,10 @@ export function HoverCard(props: HoverCardComponentProps) {
   const handleOpenChange = (open: boolean) => {
     if (
       open &&
-      (isDisabled() || (props.requirePointerMovement && !pointerMoved))
+      (isDisabled() ||
+        (props.requirePointerMovement && !pointerMoved) ||
+        awaitingPointerMovementAfterDialog ||
+        isBlockedByOpenDialog(entry))
     ) {
       return;
     }
@@ -360,7 +615,7 @@ export function HoverCard(props: HoverCardComponentProps) {
 
   onCleanup(unregister);
 
-  const shouldForceMount = () => nestedOpenCount() > 0;
+  const shouldForceMount = () => isHoverCardOpen() && nestedOpenCount() > 0;
 
   // Dismiss on scroll outside the card content. Kobalte only listens for
   // pointermove to detect leaving the trigger, so a static cursor during
@@ -426,6 +681,7 @@ export function HoverCard(props: HoverCardComponentProps) {
         : {})}
       onClick={props.triggerOnClick}
       on:keydown={props.triggerOnKeyDown}
+      onPointerEnter={onTriggerPointerEnter}
       class={props.triggerClass}
       // Touch disables the preview, but standalone keyboard actions stay usable.
       disabled={props.disabled || (isTouchDevice() && !props.triggerOnKeyDown)}
@@ -470,6 +726,7 @@ export function HoverCard(props: HoverCardComponentProps) {
         <KobalteHoverCard.Portal mount={props.portalMount}>
           <KobalteHoverCard.Content
             ref={(el) => {
+              entry.content = el;
               setContentEl(el);
               props.contentRef?.(el);
             }}
