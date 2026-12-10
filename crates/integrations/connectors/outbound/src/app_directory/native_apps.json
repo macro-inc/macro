@@ -381,7 +381,7 @@
   "breezy_hr": {
     "name": "Breezy HR",
     "description": "Recruiting and applicant tracking software.",
-    "icon_url": null,
+    "icon_url": "https://assets-cdn.breezy.hr/favicon_192.png",
     "categories": [
       "Human Resources"
     ]
@@ -440,7 +440,7 @@
   "buildkite": {
     "name": "Buildkite",
     "description": "CI/CD platform for running build and test pipelines.",
-    "icon_url": "https://buildkite.com/_site/favicon.png",
+    "icon_url": "https://buildkite.com/apple-touch-icon.png",
     "categories": [
       "Developer Tools"
     ]
@@ -517,7 +517,7 @@
   "clerk": {
     "name": "Clerk",
     "description": "User authentication and management for web applications.",
-    "icon_url": "https://clerk.com/v2/favicon.ico",
+    "icon_url": "https://img.clerk.com/static/clerk.svg",
     "categories": [
       "Developer Tools",
       "IT & Security"
@@ -629,7 +629,7 @@
   "coinbase": {
     "name": "Coinbase",
     "description": "Cryptocurrency exchange for buying, selling and storing crypto.",
-    "icon_url": null,
+    "icon_url": "https://www.coinbase.com/apple-touch-icon.png",
     "categories": [
       "Finance & Accounting"
     ]
@@ -655,7 +655,7 @@
   "contentdrips": {
     "name": "Contentdrips",
     "description": "Editor for designing and publishing social media posts and carousels.",
-    "icon_url": "https://contentdrips.com/contentdrips-favicon.ico",
+    "icon_url": "https://contentdrips.com/favicon.svg",
     "categories": [
       "Social Media",
       "Design"
@@ -664,7 +664,7 @@
   "contentful": {
     "name": "Contentful",
     "description": "Headless content management system for digital content.",
-    "icon_url": null,
+    "icon_url": "https://avatars.githubusercontent.com/contentful?s=256",
     "categories": [
       "Developer Tools",
       "Marketing"
@@ -681,7 +681,7 @@
   "convertkit": {
     "name": "Kit",
     "description": "Email marketing platform for creators.",
-    "icon_url": null,
+    "icon_url": "https://avatars.githubusercontent.com/ConvertKit?s=256",
     "categories": [
       "Marketing"
     ]
@@ -741,7 +741,7 @@
   "crunchbase": {
     "name": "Crunchbase",
     "description": "Private company data and funding information.",
-    "icon_url": "https://www.crunchbase.com/favicon-32x32.png",
+    "icon_url": "https://www.crunchbase.com/apple-touch-icon.png",
     "categories": [
       "Data & Analytics",
       "Sales & CRM"
@@ -1070,7 +1070,7 @@
   "facturadirecta": {
     "name": "FacturaDirecta",
     "description": "Online invoicing, expense, banking and tax software for freelancers and small businesses.",
-    "icon_url": "https://www.facturadirecta.com/favicon.ico",
+    "icon_url": "https://www.facturadirecta.com/images/favicon/favicon_hu_d1d3196d4e01b7ab.png",
     "categories": [
       "Finance & Accounting"
     ]
@@ -1113,7 +1113,7 @@
   "findymail": {
     "name": "Findymail",
     "description": "Finds and verifies B2B email addresses.",
-    "icon_url": null,
+    "icon_url": "https://avatars.githubusercontent.com/findymail?s=256",
     "categories": [
       "Sales & CRM"
     ]
@@ -1205,7 +1205,7 @@
   "gem": {
     "name": "Gem",
     "description": "Recruiting platform for sourcing, reviewing, scheduling and hiring candidates.",
-    "icon_url": "https://www.gem.com/webassets/fav.png",
+    "icon_url": "https://www.gem.com/apple-touch-icon.png",
     "categories": [
       "Human Resources"
     ]
@@ -1237,7 +1237,7 @@
   "github": {
     "name": "GitHub",
     "description": "Code hosting and collaboration platform for repositories, issues and pull requests.",
-    "icon_url": null,
+    "icon_url": "https://github.githubassets.com/assets/apple-touch-icon-144x144-b882e354c005.png",
     "categories": [
       "Developer Tools"
     ]
@@ -1271,7 +1271,7 @@
   "grafana": {
     "name": "Grafana",
     "description": "Observability platform for metrics, logs, traces and dashboards.",
-    "icon_url": "https://grafana.com/favicon.ico?67f0da79a12facce",
+    "icon_url": "https://avatars.githubusercontent.com/grafana?s=256",
     "categories": [
       "IT & Security",
       "Data & Analytics"
@@ -1518,7 +1518,7 @@
   "jotform": {
     "name": "Jotform",
     "description": "Online form builder.",
-    "icon_url": "https://www.jotform.com/apple-touch-icon.png",
+    "icon_url": "https://cdn.jotfor.ms/assets/img/favicons/apple-touch-icon-180x180.png",
     "categories": [
       "Productivity"
     ]
@@ -1526,7 +1526,7 @@
   "jumpseller": {
     "name": "Jumpseller",
     "description": "E-commerce platform for building online stores.",
-    "icon_url": null,
+    "icon_url": "https://avatars.githubusercontent.com/jumpseller?s=256",
     "categories": [
       "Commerce"
     ]
@@ -1543,7 +1543,7 @@
   "karbon": {
     "name": "Karbon",
     "description": "Practice management software for accounting firms.",
-    "icon_url": null,
+    "icon_url": "https://karbonhq.com/icons/icon-144x144.png?v=1091cff308ece62f8bd21fa780c9dda5",
     "categories": [
       "Finance & Accounting",
       "Project Management"
@@ -1788,7 +1788,7 @@
   "meetstream_ai": {
     "name": "MeetStream",
     "description": "API for building meeting bots that record, stream and transcribe Zoom, Meet and Teams calls.",
-    "icon_url": "https://meetstream.ai/framer/images/vVjayWxc2NeJjNxt1hTjI7bHptE.png",
+    "icon_url": "https://meetstream.ai/apple-touch-icon.png",
     "categories": [
       "Developer Tools",
       "Artificial Intelligence (AI)"
@@ -1841,7 +1841,7 @@
   "mintlify": {
     "name": "Mintlify",
     "description": "Documentation platform for developer docs.",
-    "icon_url": "https://www.mintlify.com/favicon.ico?favicon.d9fa433b.ico",
+    "icon_url": "https://www.mintlify.com/favicon.svg",
     "categories": [
       "Developer Tools",
       "Documents & Files"
@@ -1961,7 +1961,7 @@
   "namecheap": {
     "name": "Namecheap",
     "description": "Domain registrar and web hosting provider.",
-    "icon_url": null,
+    "icon_url": "https://avatars.githubusercontent.com/namecheap?s=256",
     "categories": [
       "IT & Security",
       "Developer Tools"
@@ -2071,7 +2071,7 @@
   "nvoip": {
     "name": "Nvoip",
     "description": "VoIP telephony service with call reports and analytics.",
-    "icon_url": null,
+    "icon_url": "https://www.nvoip.com.br/wp-content/uploads/2024/02/ícone_nvoip_laranja.svg",
     "categories": [
       "Communication"
     ]
@@ -2079,7 +2079,7 @@
   "octagon": {
     "name": "Octagon",
     "description": "Research and analytics on prediction markets.",
-    "icon_url": "https://cdn.prod.website-files.com/67e20964923f8dc825a5dbd0/67e20964923f8dc825a5dc20_favico.png",
+    "icon_url": "https://www.octagonai.co/favicon.svg",
     "categories": [
       "Finance & Accounting",
       "Data & Analytics"
@@ -2199,7 +2199,7 @@
   "pandadoc": {
     "name": "PandaDoc",
     "description": "Document automation for proposals, quotes, contracts and e-signatures.",
-    "icon_url": null,
+    "icon_url": "https://avatars.githubusercontent.com/pandadoc?s=256",
     "categories": [
       "Documents & Files",
       "Sales & CRM"
@@ -2251,7 +2251,7 @@
   "peliqan": {
     "name": "Peliqan",
     "description": "Data warehouse with built-in ELT connectors and data apps.",
-    "icon_url": "https://peliqan.io/apple-touch-icon.png",
+    "icon_url": null,
     "categories": [
       "Data & Analytics"
     ]
@@ -2302,7 +2302,7 @@
   "polly": {
     "name": "Polly",
     "description": "Polls, surveys, quizzes and Q&A in team chat and meetings.",
-    "icon_url": "https://www.polly.ai/hubfs/favicon-2.ico",
+    "icon_url": "https://www.polly.ai/apple-touch-icon.png",
     "categories": [
       "Productivity",
       "Communication"
@@ -2328,7 +2328,7 @@
   "posthog": {
     "name": "PostHog",
     "description": "Product analytics, session replay, feature flags and experiments.",
-    "icon_url": null,
+    "icon_url": "https://posthog.com/favicon.svg",
     "categories": [
       "Data & Analytics",
       "Developer Tools"
@@ -2337,7 +2337,7 @@
   "postnitro": {
     "name": "PostNitro",
     "description": "Creates carousels, image posts and slide videos and schedules them to social media.",
-    "icon_url": "https://postnitro.ai/favicon.ico",
+    "icon_url": "https://postnitro.ai/apple-touch-icon.png",
     "categories": [
       "Social Media",
       "Design"
@@ -2530,7 +2530,7 @@
   "resend": {
     "name": "Resend",
     "description": "Email API for transactional and marketing emails.",
-    "icon_url": "https://resend.com/static/favicons/favicon-marketing.ico?v=1",
+    "icon_url": "https://resend.com/favicon.ico",
     "categories": [
       "Developer Tools",
       "Communication"
@@ -2590,7 +2590,7 @@
   "roamresearch": {
     "name": "Roam Research",
     "description": "Networked note-taking app for connecting ideas.",
-    "icon_url": "https://roamresearch.com/favicon.ico",
+    "icon_url": "https://roamresearch.com/assets/astro-192.png",
     "categories": [
       "Productivity"
     ]
@@ -2821,7 +2821,7 @@
   "signaturit": {
     "name": "Signaturit",
     "description": "Electronic signature platform.",
-    "icon_url": null,
+    "icon_url": "https://avatars.githubusercontent.com/signaturit?s=256",
     "categories": [
       "Documents & Files",
       "Legal"
@@ -3027,7 +3027,7 @@
   "templated": {
     "name": "Templated",
     "description": "API for generating images, videos and PDFs from templates.",
-    "icon_url": null,
+    "icon_url": "https://templated.io/_astro/apple-touch-icon.BHm7miM_.png",
     "categories": [
       "Design",
       "Developer Tools"
@@ -3061,7 +3061,7 @@
   "thinkific": {
     "name": "Thinkific",
     "description": "Platform for creating and selling online courses.",
-    "icon_url": null,
+    "icon_url": "https://avatars.githubusercontent.com/thinkific?s=256",
     "categories": [
       "Education",
       "Commerce"
@@ -3104,7 +3104,7 @@
   "todoist": {
     "name": "Todoist",
     "description": "To-do list and task management app.",
-    "icon_url": null,
+    "icon_url": "https://www.todoist.com/static/android-chrome-192x192.png",
     "categories": [
       "Productivity"
     ]
@@ -3215,7 +3215,7 @@
   "unbounce": {
     "name": "Unbounce",
     "description": "Landing page builder for marketing campaigns.",
-    "icon_url": null,
+    "icon_url": "https://avatars.githubusercontent.com/unbounce?s=256",
     "categories": [
       "Marketing"
     ]
@@ -3290,7 +3290,7 @@
   "vero": {
     "name": "Vero",
     "description": "Behavior-based email, push and SMS messaging for product users.",
-    "icon_url": "https://www.getvero.com/favicon.png",
+    "icon_url": "https://www.getvero.com/favicon.ico",
     "categories": [
       "Marketing"
     ]
@@ -3467,7 +3467,7 @@
   "wordpress_com": {
     "name": "WordPress.com",
     "description": "Hosted platform for blogs and websites.",
-    "icon_url": "https://developer.wordpress.com/wp-content/uploads/2026/04/cropped-wpcom-developer-logo.png?w=180",
+    "icon_url": "https://avatars.githubusercontent.com/WordPress?s=256",
     "categories": [
       "Media",
       "Marketing"

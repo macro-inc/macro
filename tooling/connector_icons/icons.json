@@ -1,0 +1,3329 @@
+{
+  "adhook": {
+    "icon_url": "https://www.adhook.io/en/images/favicon.png",
+    "source": "existing",
+    "format": "png",
+    "size": 150,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "affinda": {
+    "icon_url": "https://www.affinda.com/apple-touch-icon.png",
+    "source": "existing",
+    "format": "png",
+    "size": 256,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "affinity": {
+    "icon_url": "https://cdn.prod.website-files.com/69e63af550c7ba21cdac9029/6a4bc0bbe2da41cae3637d92_Dark.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "ahrefs": {
+    "icon_url": "https://static.ahrefs.com/apple-touch-icon-192x192.png?v=2",
+    "source": "existing",
+    "format": "png",
+    "size": 192,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "ai_ml_api": {
+    "icon_url": "https://cdn.prod.website-files.com/65b8f36fa600366bc7cf9a67/6882319cfc66d25ec955be54_123.png",
+    "source": "existing",
+    "format": "png",
+    "size": 256,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "aimtell": {
+    "icon_url": "https://aimtell.com/images/icons/icon-512x512.png",
+    "source": "existing",
+    "format": "png",
+    "size": 500,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "aircall": {
+    "icon_url": "https://aircall.io/apple-touch-icon.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "airops": {
+    "icon_url": "https://www.airops.com/media/6a564a7c412b525028550f7c_AO-Symbol-Dark.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "airparser": {
+    "icon_url": "https://airparser.com/favicon.ico",
+    "source": "existing",
+    "format": "ico",
+    "size": 48,
+    "aspect": 1.0,
+    "quality": "ok"
+  },
+  "airtable_oauth": {
+    "icon_url": "https://www.airtable.com/favicon.ico",
+    "source": "existing",
+    "format": "png",
+    "size": 48,
+    "aspect": 1.0,
+    "quality": "ok"
+  },
+  "airweave": {
+    "icon_url": "https://framerusercontent.com/images/DHKpQri0c3VUyZZjiAf1DfQJnrk.png",
+    "source": "existing",
+    "format": "png",
+    "size": 64,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "alchemy": {
+    "icon_url": "https://media.alchemy.com/1699253173-alchemy-logo.svg",
+    "source": "existing",
+    "format": "svg",
+    "size": "svg",
+    "aspect": 1.01,
+    "quality": "good"
+  },
+  "algolia": {
+    "icon_url": "https://www.algolia.com/files/live/sites/algolia-assets/files/icons/algolia-logo-for-favicon.svg",
+    "source": "existing",
+    "format": "svg",
+    "size": "svg",
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "algomo": {
+    "icon_url": "https://www.algomo.com/apple-touch-icon.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "altoviz": {
+    "icon_url": "https://altoviz.com/apple-touch-icon.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "alttext_ai": {
+    "icon_url": "https://assets.alttext.ai/assets/favicons/apple-touch-icon-98f21265b3a02761894848015c142b0c5280414a4a9fd8ac19ad9aa361791a8e.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "amplitude": {
+    "icon_url": "https://amplitude.com/nextjs-public/favicon/apple-touch-icon.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "anchor_browser": {
+    "icon_url": "https://cdn.prod.website-files.com/68e76a236cc487333075990b/68e76a236cc487333075996a_webclip.png",
+    "source": "existing",
+    "format": "png",
+    "size": 256,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "announcekit": {
+    "icon_url": "https://announcekit.app/favicon.ico",
+    "source": "existing",
+    "format": "png",
+    "size": 32,
+    "aspect": 1.0,
+    "quality": "ok"
+  },
+  "anydb": {
+    "icon_url": "https://www.anydb.com/images/apple-touch-icon.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "apaleo": {
+    "icon_url": "https://apaleo.com/dark-192.png",
+    "source": "existing",
+    "format": "png",
+    "size": 192,
+    "aspect": 1.01,
+    "quality": "good"
+  },
+  "apex_27": {
+    "icon_url": "https://apex27.co.uk/img/icon.png",
+    "source": "existing",
+    "format": "png",
+    "size": 256,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "apify": {
+    "icon_url": "https://apify.com/apple-icon.png?apple-icon.1qabm0kj8blk6.png?dpl=8425a22c6c",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "apify_oauth": {
+    "icon_url": "https://apify.com/apple-icon.png?apple-icon.1qabm0kj8blk6.png?dpl=8425a22c6c",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "apimage": {
+    "icon_url": "https://apimage.org/favicon.ico?favicon.4d33d478.ico",
+    "source": "existing",
+    "format": "ico",
+    "size": 256,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "apiverve": {
+    "icon_url": "https://apiverve.com/images/apple-touch-icon.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "apollo_io": {
+    "icon_url": "https://www.apollo.io/apple-icon.png?apple-icon.0-gy.9xjm.kcw.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "apollo_io_oauth": {
+    "icon_url": "https://www.apollo.io/apple-icon.png?apple-icon.0-gy.9xjm.kcw.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "appwrite": {
+    "icon_url": "https://appwrite.io/apple-touch-icon.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "are_na": {
+    "icon_url": "https://www.are.na/apple-touch-icon.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "autobound": {
+    "icon_url": "https://www.autobound.ai/apple-icon?e5b2fd8df1f0cbd6",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "avaza": {
+    "icon_url": "https://www.avaza.com/favicon.svg",
+    "source": "existing",
+    "format": "svg",
+    "size": "svg",
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "aweber": {
+    "icon_url": "https://assets.aweber-static.com/www/assets/metadata/apple-touch-icon-180x180-precomposed.a86f3087.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "axonaut": {
+    "icon_url": "https://axonaut.com/apple-touch-icon.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "badger_maps": {
+    "icon_url": "https://www.badgermapping.com/favicons/apple-touch-icon.png?v=YAoWzpdL5g",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "bannerbear": {
+    "icon_url": "https://www.bannerbear.com/images/apple-touch-icon.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "basecamp": {
+    "icon_url": "https://basecamp.com/assets/images/general/apple-touch-icon.png",
+    "source": "existing",
+    "format": "png",
+    "size": 512,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "beehiiv": {
+    "icon_url": "https://beehiiv-marketing-images.s3.amazonaws.com/Redesign2023/favicon.png",
+    "source": "existing",
+    "format": "png",
+    "size": 999,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "better_stack": {
+    "icon_url": "https://betterstack.com/assets/favicon-64296699.png",
+    "source": "existing",
+    "format": "png",
+    "size": 128,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "bitly": {
+    "icon_url": "https://dl6fh5ptkejqa.cloudfront.net/0482a3c938673192a591f2845b9eb275.png",
+    "source": "existing",
+    "format": "png",
+    "size": 32,
+    "aspect": 1.0,
+    "quality": "ok"
+  },
+  "bitquery": {
+    "icon_url": "https://bitquery.io/favicon/apple-touch-icon.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "blotato": {
+    "icon_url": "https://www.blotato.com/favicon.webp",
+    "source": "existing",
+    "format": "webp",
+    "size": 96,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "braze": {
+    "icon_url": "https://www.braze.com/favicon.ico",
+    "source": "existing",
+    "format": "ico",
+    "size": 48,
+    "aspect": 1.0,
+    "quality": "ok"
+  },
+  "breeze": {
+    "icon_url": "https://d4m6dyamkl3ur.cloudfront.net/assets/apple-touch-icon-3ada5b2a06d4bc1b3900677e6c1f1c284f4af83650598527766537fbd50954ba.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "breezy_hr": {
+    "icon_url": "https://assets-cdn.breezy.hr/favicon_192.png",
+    "source": "override",
+    "format": "png",
+    "size": 192,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "bright_data": {
+    "icon_url": "https://brightdata.com/wp-content/themes/brightdata/assets/images/favicon.png",
+    "source": "existing",
+    "format": "png",
+    "size": 81,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "browse_ai": {
+    "icon_url": "https://www.browse.ai/apple-touch-icon.png",
+    "source": "existing",
+    "format": "png",
+    "size": 256,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "bubble": {
+    "icon_url": "https://meta-q.cdn.bubble.io/cdn-cgi/image/f=auto,w=192,fit=contain,dpr=1/f1534423790492x745180500205606300/icon_512x512%402x.png",
+    "source": "existing",
+    "format": "jpeg",
+    "size": 192,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "buddy": {
+    "icon_url": "https://buddy.works/favicon.ico",
+    "source": "existing",
+    "format": "ico",
+    "size": 48,
+    "aspect": 1.0,
+    "quality": "ok"
+  },
+  "bugbug": {
+    "icon_url": "https://bugbug.io/apple-icon-180x180.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "bugherd": {
+    "icon_url": "https://cdn.prod.website-files.com/5f348cefc28f73bfbed5b00a/5f348cefc28f732fc1d5b077_bug_logo.png",
+    "source": "existing",
+    "format": "png",
+    "size": 256,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "buildkite": {
+    "icon_url": "https://buildkite.com/apple-touch-icon.png",
+    "source": "apple-touch-icon",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "cal_com": {
+    "icon_url": "https://cal.com/apple-icon.png?apple-icon.3ttu6-hm-t9l0.png?dpl=dpl_4VsvXFDEf7wTFuTWrnWcSHaBPRk3",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "calendly_v2": {
+    "icon_url": "https://calendly.com/media/favicon/apple-touch-icon.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "callerapi": {
+    "icon_url": "https://callerapi.com/favicon.ico?v=2",
+    "source": "existing",
+    "format": "svg",
+    "size": "svg",
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "carbone": {
+    "icon_url": "https://carbone.io/favicon.ico",
+    "source": "existing",
+    "format": "ico",
+    "size": 48,
+    "aspect": 1.0,
+    "quality": "ok"
+  },
+  "cflow": {
+    "icon_url": "https://www.cflowapps.com/wp-content/uploads/2023/10/cflow_new_logo_transp.png",
+    "source": "existing",
+    "format": "png",
+    "size": 800,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "cheddar": {
+    "icon_url": "https://getcheddar.com/marketing/favicon.ico",
+    "source": "existing",
+    "format": "ico",
+    "size": 32,
+    "aspect": 1.0,
+    "quality": "ok"
+  },
+  "clappia": {
+    "icon_url": "https://cdn.prod.website-files.com/6209ea99ee1f96af1bce7bee/6a880307cd5601ed063a3d63_square%20padding.jpg",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "clearout": {
+    "icon_url": "https://clearout.io/fav-icon/icon-512x512.png?v=c37791c52e2536f63f1e32d8d245744e",
+    "source": "existing",
+    "format": "png",
+    "size": 512,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "clerk": {
+    "icon_url": "https://img.clerk.com/static/clerk.svg",
+    "source": "mcp",
+    "format": "svg",
+    "size": "svg",
+    "aspect": 1.23,
+    "quality": "good"
+  },
+  "clevertap": {
+    "icon_url": "https://clevertap.com/wp-content/uploads/2023/08/apple-touch-icon-1.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "clientify": {
+    "icon_url": "https://clientify.com/wp-content/uploads/2025/03/cropped-favicon_clientify_2.0-11-1-180x180.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "clockodo": {
+    "icon_url": "https://www.clockodo.com/_assets/a7c9bdae4f95658a35856a93c809843f/Favicons/apple-touch-icon.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "clockwork_recruiting": {
+    "icon_url": "https://www.clockworkrecruiting.com/hubfs/favicon-clockwork.png",
+    "source": "existing",
+    "format": "png",
+    "size": 16,
+    "aspect": 1.0,
+    "quality": "low"
+  },
+  "close": {
+    "icon_url": "https://close.com/apple-touch-icon.png",
+    "source": "existing",
+    "format": "png",
+    "size": 256,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "cloud_convert": {
+    "icon_url": "https://static.cloudconvert.com/build/assets/apple-touch-icon-gaCvqugM.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "cloudflare_api_key": {
+    "icon_url": "https://www.cloudflare.com/favicon.ico",
+    "source": "existing",
+    "format": "png",
+    "size": 96,
+    "aspect": 1.03,
+    "quality": "good"
+  },
+  "cloudlayer": {
+    "icon_url": "https://cloudlayer.io/apple-touch-icon.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "cloudtalk": {
+    "icon_url": "https://media.cloudtalk.io/2026/07/cropped-favicon-6-180x180.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "coda": {
+    "icon_url": "https://cdn.coda.io/icons/png/color/coda-apple-180.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "codat": {
+    "icon_url": "https://codat.io/wp-content/uploads/2026/04/codat-favicon-300x300.png",
+    "source": "existing",
+    "format": "png",
+    "size": 300,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "codeqr": {
+    "icon_url": "https://codeqr.io/apple-touch-icon.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "coinbase": {
+    "icon_url": "https://www.coinbase.com/apple-touch-icon.png",
+    "source": "apple-touch-icon",
+    "format": "png",
+    "size": 512,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "coinmarketcap": {
+    "icon_url": "https://coinmarketcap.com/apple-touch-icon.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "commonninja": {
+    "icon_url": "https://www.commoninja.com/apple-icon.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "contentdrips": {
+    "icon_url": "https://contentdrips.com/favicon.svg",
+    "source": "favicon",
+    "format": "svg",
+    "size": "svg",
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "contentful": {
+    "icon_url": "https://avatars.githubusercontent.com/contentful?s=256",
+    "source": "override",
+    "format": "png",
+    "size": 420,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "conversion_tools": {
+    "icon_url": "https://conversiontools.io/apple-touch-icon.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "convertkit": {
+    "icon_url": "https://avatars.githubusercontent.com/ConvertKit?s=256",
+    "source": "override",
+    "format": "jpeg",
+    "size": 256,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "conveyor": {
+    "icon_url": "https://cdn.prod.website-files.com/696e25579726c96825c6d025/69a88002fde5ffb386e6cfb6_faviconV2.png",
+    "source": "existing",
+    "format": "png",
+    "size": 256,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "copperx": {
+    "icon_url": "https://copperx.io/apple-touch-icon-152x152.png",
+    "source": "existing",
+    "format": "png",
+    "size": 152,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "corporate_merch": {
+    "icon_url": "https://corporatemerch.com/apple-touch-icon.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "crossmint": {
+    "icon_url": "https://www.crossmint.com/v16/apple-icon.png",
+    "source": "existing",
+    "format": "png",
+    "size": 256,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "crove_app": {
+    "icon_url": "https://crove.app/apple-icon.png?apple-icon.0zhstdmmz56od.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "crowdin": {
+    "icon_url": "https://crowdin.com/astro-website/apple-touch-icon.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "crunchbase": {
+    "icon_url": "https://www.crunchbase.com/apple-touch-icon.png",
+    "source": "apple-touch-icon",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "crustdata": {
+    "icon_url": "https://framerusercontent.com/images/U2YRH6aaaO7oLNJR1oTwUbi8KQ.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "customer_io": {
+    "icon_url": "https://customer.io/apple-touch-icon.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "data247": {
+    "icon_url": "https://www.data247.com/img/favicon.ico",
+    "source": "existing",
+    "format": "ico",
+    "size": 16,
+    "aspect": 1.0,
+    "quality": "low"
+  },
+  "databox": {
+    "icon_url": "https://databox.com/wp-content/themes/databox/inc/img/favicons/apple-touch-icon.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "datadog": {
+    "icon_url": "https://www.datadoghq.com/favicon.ico",
+    "source": "existing",
+    "format": "ico",
+    "size": 256,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "dataforb2b": {
+    "icon_url": "https://dataforb2b.ai/asset/apple-touch-icon.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "dataforseo": {
+    "icon_url": "https://dataforseo.com/wp-content/uploads/2022/04/cropped-favicon_512-1-180x180.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "deepl": {
+    "icon_url": "https://www.deepl.com/apple-icon?ed95cb9948e32ca1",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "deepsource": {
+    "icon_url": "https://deepsource.com/apple-touch-icon.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "deutschlandgpt": {
+    "icon_url": "https://www.deutschlandgpt.de/apple-icon-12ddfx.png?apple-icon.2gqgkal15afaz.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "devcycle": {
+    "icon_url": "https://devcycle.com/apple-icon.png?1d62bb615e6d0102",
+    "source": "existing",
+    "format": "png",
+    "size": 200,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "devin": {
+    "icon_url": "https://devin.ai/apple-icon.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "devolens": {
+    "icon_url": "https://cdn.prod.website-files.com/6808f807c463bfccfab5e199/6b002c23f684644f13c9283e_DevolensCircleLogo.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "dialpad": {
+    "icon_url": "https://www.dialpad.com/assets/images/favicons/favicon-192x192.png",
+    "source": "existing",
+    "format": "png",
+    "size": 192,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "diffbot": {
+    "icon_url": "https://www.diffbot.com/favicon.svg",
+    "source": "existing",
+    "format": "svg",
+    "size": "svg",
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "digital_ocean": {
+    "icon_url": "https://www.digitalocean.com/_do-www-marketing/9c64c1eb/_next/static/media/apple-touch-icon.9537f22a.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "dispatch": {
+    "icon_url": "https://cdn.prod.website-files.com/5f08770cdf60e2d5e1ec00d4/5f1fa5dcd37e8360983cb372_Webclip.png",
+    "source": "existing",
+    "format": "png",
+    "size": 256,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "docsautomator": {
+    "icon_url": "https://docsautomator.co/images/webclip.png",
+    "source": "existing",
+    "format": "png",
+    "size": 256,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "docsbot_ai": {
+    "icon_url": "https://docsbot.ai/apple-touch-icon.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "domo": {
+    "icon_url": "https://cdn.prod.website-files.com/679b91372d2e093f2a4287aa/6ab6e5a5e09b6366f9bb522f_Progress_favicon.ico",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "dropbox": {
+    "icon_url": "https://cfl.dropboxstatic.com/static/metaserver/static/images/favicon.ico",
+    "source": "existing",
+    "format": "ico",
+    "size": 32,
+    "aspect": 1.0,
+    "quality": "ok"
+  },
+  "dropcontact": {
+    "icon_url": "https://cdn.prod.website-files.com/655b8092803c160e897db876/655b8092803c160e897db913_DropcontactSymbol.png",
+    "source": "existing",
+    "format": "png",
+    "size": 256,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "echtpost_postcards": {
+    "icon_url": "https://echtpost.de/apple-touch-icon.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "edusign": {
+    "icon_url": "https://edusign.com/apple-icon.png?0107a248625c6ff4",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "elastic_email": {
+    "icon_url": "https://elasticemail.com/favicon.ico?favicon.1an-eiok9gg4_.ico",
+    "source": "existing",
+    "format": "png",
+    "size": 270,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "emelia": {
+    "icon_url": "https://emelia.io/favicon.ico",
+    "source": "existing",
+    "format": "png",
+    "size": 87,
+    "aspect": 1.01,
+    "quality": "good"
+  },
+  "encharge": {
+    "icon_url": "https://cdn-aipmi.nitrocdn.com/pUHWBQidOlEeRPsGpymdfXQXdCAwwKii/assets/images/optimized/rev-1463daf/encharge.io/wp-content/uploads/Template/cropped-blog-logo-512-300x300.png",
+    "source": "existing",
+    "format": "png",
+    "size": 300,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "enigma": {
+    "icon_url": "https://www.enigma.com/favicon-260.png",
+    "source": "existing",
+    "format": "png",
+    "size": 260,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "enormail": {
+    "icon_url": "https://enormail.eu/apple-touch-icon.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "enrich_layer": {
+    "icon_url": "https://enrichlayer.com/apple-touch-icon.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "enrichley": {
+    "icon_url": "https://enrichley.com/apple-touch-icon.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "envoy": {
+    "icon_url": "https://cdn.prod.website-files.com/64820bb890b5d776bb0c9faf/64820d0de75a4a2af1c28912_webclip.png",
+    "source": "existing",
+    "format": "png",
+    "size": 256,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "esputnik": {
+    "icon_url": "https://cdn.esputnik.com/img/favicon.ico",
+    "source": "existing",
+    "format": "png",
+    "size": 124,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "evernote": {
+    "icon_url": "https://evernote.com/images/evernote-logo-ios.png",
+    "source": "existing",
+    "format": "png",
+    "size": 800,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "ez_texting": {
+    "icon_url": "https://www.eztexting.com/themes/custom/ezevo/apple-touch-icon.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "ezeep_blue": {
+    "icon_url": "https://www.ezeep.com/hubfs/ezeep-1.svg",
+    "source": "existing",
+    "format": "svg",
+    "size": "svg",
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "f15five": {
+    "icon_url": "https://www.15five.com/hubfs/15five_July2022/images/cropped-favicon-270x270.png",
+    "source": "existing",
+    "format": "webp",
+    "size": 270,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "factorial_api_keys": {
+    "icon_url": "https://factorial.com/next-favicons/apple-touch-icon.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "facturadirecta": {
+    "icon_url": "https://www.facturadirecta.com/images/favicon/favicon_hu_d1d3196d4e01b7ab.png",
+    "source": "apple-touch-icon",
+    "format": "png",
+    "size": 144,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "fal_ai": {
+    "icon_url": "https://cdn.prod.website-files.com/6a72ef21c470312422dea9b3/6adae13a030770b54ecc8783_fal-icon-favicon.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "faraday": {
+    "icon_url": "https://faraday.ai/apple-touch-icon.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "fibery": {
+    "icon_url": "https://fibery.com/favicon.svg",
+    "source": "existing",
+    "format": "svg",
+    "size": "svg",
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "fillout": {
+    "icon_url": "https://www.fillout.com/favicon.ico",
+    "source": "existing",
+    "format": "ico",
+    "size": 48,
+    "aspect": 1.0,
+    "quality": "ok"
+  },
+  "findymail": {
+    "icon_url": "https://avatars.githubusercontent.com/findymail?s=256",
+    "source": "override",
+    "format": "png",
+    "size": 256,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "finlight_me": {
+    "icon_url": "https://finlight.me/apple-icon.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "fireflies": {
+    "icon_url": "https://fireflies.ai/apple-icon.png?apple-icon.0zim7nfg3coaw.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "flodesk": {
+    "icon_url": "https://flodesk.com/apple-touch-icon.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "flowla": {
+    "icon_url": "https://cdn.prod.website-files.com/638e09f4e83fdd19c81b7cc8/639648c1048bbb6137595cbe_webclip%20flowla.png",
+    "source": "existing",
+    "format": "png",
+    "size": 256,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "fly_io": {
+    "icon_url": "https://fly.io/phx/ui/images/favicon/apple-touch-icon-3e4c9ce127b5cd6f5516638d4bbf1dd5.png?vsn=d",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "formaloo": {
+    "icon_url": "https://cdn.prod.website-files.com/656ce8668244222553627f66/6acf747c06b1bbe4a812cc48_formaloo-webclip-256.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "formcarry": {
+    "icon_url": "https://formcarry.com/apple-touch-icon.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "freedcamp": {
+    "icon_url": "https://cdn.freedcamp.com/frontpage/front_c/images/favicon/Favicon.svg",
+    "source": "existing",
+    "format": "svg",
+    "size": "svg",
+    "aspect": 1.12,
+    "quality": "good"
+  },
+  "freelancer": {
+    "icon_url": "https://www.f-cdn.com/assets/main/en/assets/app-icons/apple-touch-icon.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "freshservice": {
+    "icon_url": "https://www.freshworks.com/favicons/apple-touch-icon.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "gem": {
+    "icon_url": "https://www.gem.com/apple-touch-icon.png",
+    "source": "apple-touch-icon",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "genpage": {
+    "icon_url": "https://framerusercontent.com/images/4uaTnSoSiFAL8jc6L80pn19oeQ.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "getaccept": {
+    "icon_url": "https://www.getaccept.com/hubfs/GetAccept-Logo-2023%20Screen.png",
+    "source": "existing",
+    "format": "png",
+    "size": 305,
+    "aspect": 1.04,
+    "quality": "good"
+  },
+  "getresponse": {
+    "icon_url": "https://www.getresponse.com/global/favicons/apple-touch-icon-180x180.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "github": {
+    "icon_url": "https://github.githubassets.com/assets/apple-touch-icon-144x144-b882e354c005.png",
+    "source": "existing",
+    "format": "png",
+    "size": 144,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "gitlab": {
+    "icon_url": "https://about.gitlab.com/images/ico/favicon-192x192.png",
+    "source": "existing",
+    "format": "png",
+    "size": 192,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "givebutter": {
+    "icon_url": "https://cdn.prod.website-files.com/612f5131b9c94ecd0fe9c722/612f5131b9c94e1aafe9cb21_gb-ico.png",
+    "source": "existing",
+    "format": "png",
+    "size": 256,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "gleap": {
+    "icon_url": "https://www.gleap.ai/webclip.webp",
+    "source": "existing",
+    "format": "webp",
+    "size": 256,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "grafana": {
+    "icon_url": "https://avatars.githubusercontent.com/grafana?s=256",
+    "source": "override",
+    "format": "png",
+    "size": 420,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "greenhouse": {
+    "icon_url": "https://cdn.prod.website-files.com/6668a687e71e2722fccb8357/679a83f9b21b5caab0c682c9_GH-logo-web.png",
+    "source": "existing",
+    "format": "png",
+    "size": 256,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "growsurf": {
+    "icon_url": "https://growsurf.com/apple-touch-icon.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "habitify": {
+    "icon_url": "https://cdn.prod.website-files.com/5d3aa39f8474c472841a7dfc/5ebe000e5c85a10aec98d693_Webclip.png",
+    "source": "existing",
+    "format": "png",
+    "size": 256,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "handelsregister_ai": {
+    "icon_url": "https://handelsregister.ai/favicon.ico",
+    "source": "existing",
+    "format": "png",
+    "size": 128,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "hashnode": {
+    "icon_url": "https://hashnode.com/apple-icon.png?apple-icon.23nnv7gka9h2i.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "heroku": {
+    "icon_url": "https://www.heroku.com/wp-content/uploads/2025/01/apple-touch-icon-180x180-1.png?w=180",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "holded": {
+    "icon_url": "https://www.holded.com/assets/favicons/apple-touch-icon.png",
+    "source": "existing",
+    "format": "png",
+    "size": 256,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "honeybadger": {
+    "icon_url": "https://www.honeybadger.io/apple-touch-icon.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "hospitable": {
+    "icon_url": "https://framerusercontent.com/images/JXdZWJdlR7H6AvJLRxqTcU8Qqo.png",
+    "source": "existing",
+    "format": "png",
+    "size": 541,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "https_airbyte_com": {
+    "icon_url": "https://airbyte.com/apple-touch-icon.png?v=20260618",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "hubspot": {
+    "icon_url": "https://www.hubspot.com/hubfs/HubSpot_Logos/HubSpot-Inversed-Favicon.png",
+    "source": "existing",
+    "format": "png",
+    "size": 288,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "hubstaff": {
+    "icon_url": "https://hubstaff.com/images/icons/favicon/hubstaff/apple-touch-icon.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "humaans": {
+    "icon_url": "https://humaans.io/favicon.png",
+    "source": "existing",
+    "format": "png",
+    "size": 720,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "humantic_ai": {
+    "icon_url": "https://humantic.ai/comparison-assets/brand/webclip-humantic.svg",
+    "source": "existing",
+    "format": "svg",
+    "size": "svg",
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "hunter": {
+    "icon_url": "https://hunter.io/assets/touch-icon-iphone-BHR1wsDV.png",
+    "source": "existing",
+    "format": "png",
+    "size": 256,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "hygraph": {
+    "icon_url": "https://hygraph.com/icons/icon-512x512.png",
+    "source": "existing",
+    "format": "png",
+    "size": 512,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "hypeauditor": {
+    "icon_url": "https://hypeauditor.com/favicon.ico",
+    "source": "existing",
+    "format": "ico",
+    "size": 48,
+    "aspect": 1.0,
+    "quality": "ok"
+  },
+  "hyros": {
+    "icon_url": "https://framerusercontent.com/images/DlxHK42ayCXARS1UirIvroYFDEg.png",
+    "source": "existing",
+    "format": "png",
+    "size": 338,
+    "aspect": 1.01,
+    "quality": "good"
+  },
+  "iauditor_by_safetyculture": {
+    "icon_url": "https://mitti.com/apple-touch-icon-mitti.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "icypeas": {
+    "icon_url": "https://www.icypeas.com/apple-icon.png?apple-icon.2904fz20bup5s.png",
+    "source": "existing",
+    "format": "png",
+    "size": 256,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "ilovepdf": {
+    "icon_url": "https://www.ilovepdf.com/img/app-icon.png",
+    "source": "existing",
+    "format": "png",
+    "size": 114,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "implisense_api": {
+    "icon_url": "https://implisense.com/apple-touch-icon.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "insightly": {
+    "icon_url": "https://www.insightly.com/wp-content/uploads/2022/05/cropped-cropped-favicon-1-180x180.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "instant": {
+    "icon_url": "https://www.instantdb.com/img/icon/apple-touch-icon-152x152.png",
+    "source": "existing",
+    "format": "png",
+    "size": 152,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "instasent": {
+    "icon_url": "https://www.instasent.com/apple-touch-icon.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "intervals_icu": {
+    "icon_url": "https://www.intervals.icu/favicon.svg",
+    "source": "existing",
+    "format": "svg",
+    "size": "svg",
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "ipinfo_io": {
+    "icon_url": "https://cdn.assets.ipinfo.io/static/deviceicons/apple-icon-precomposed.png",
+    "source": "existing",
+    "format": "png",
+    "size": 192,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "jibble": {
+    "icon_url": "https://www.jibble.io/wp-content/themes/jibble-theme/img/favicon/apple-icon-180x180.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "jotform": {
+    "icon_url": "https://cdn.jotfor.ms/assets/img/favicons/apple-touch-icon-180x180.png",
+    "source": "apple-touch-icon",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "jumpseller": {
+    "icon_url": "https://avatars.githubusercontent.com/jumpseller?s=256",
+    "source": "override",
+    "format": "jpeg",
+    "size": 256,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "kadoa": {
+    "icon_url": "https://www.kadoa.com/favicon/favicon.svg?dark",
+    "source": "existing",
+    "format": "svg",
+    "size": "svg",
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "karbon": {
+    "icon_url": "https://karbonhq.com/icons/icon-144x144.png?v=1091cff308ece62f8bd21fa780c9dda5",
+    "source": "manifest",
+    "format": "png",
+    "size": 144,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "keboola": {
+    "icon_url": "https://www.keboola.com/icon.svg?icon.2e8qfr5gz2qfv.svg",
+    "source": "existing",
+    "format": "svg",
+    "size": "svg",
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "klaviyo": {
+    "icon_url": "https://www.klaviyo.com/icons/icon-512x512.png",
+    "source": "existing",
+    "format": "png",
+    "size": 512,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "klaviyo_oauth": {
+    "icon_url": "https://www.klaviyo.com/icons/icon-512x512.png",
+    "source": "existing",
+    "format": "png",
+    "size": 512,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "knack": {
+    "icon_url": "https://www.knack.com/uploads/2023/06/cropped-favicon-1-180x180.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "lagrowthmachine": {
+    "icon_url": "https://cdn.prod.website-files.com/6866d7c6ccdb9f9f82800626/686e2a6d298d164518517027_Webclip.png",
+    "source": "existing",
+    "format": "png",
+    "size": 256,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "landbot": {
+    "icon_url": "https://cdn.prod.website-files.com/5e1c4fb5db4d5243c0021d34/61fbe5483be78212776f02c9_webclip.jpg",
+    "source": "existing",
+    "format": "jpeg",
+    "size": 256,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "launchnotes": {
+    "icon_url": "https://cdn.prod.website-files.com/69fbf67f935d4bffd0e160d7/6a394b45aae04e3778011a7b_launchnotes_webclip-dark.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "leadboxer": {
+    "icon_url": "https://framerusercontent.com/images/BlilYuG6IEhNFc8SF54blbFRKe8.png",
+    "source": "existing",
+    "format": "png",
+    "size": 216,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "leadiq": {
+    "icon_url": "https://cdn.prod.website-files.com/60819f9be381394642b5659e/60dccbfd2f79b364f4272d82_leadiq-icon-2.png",
+    "source": "existing",
+    "format": "png",
+    "size": 256,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "letzai": {
+    "icon_url": "https://letz.ai/apple-touch-icon.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "linear": {
+    "icon_url": "https://linear.app/static/apple-touch-icon.png?v=2",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "linkupapi": {
+    "icon_url": "https://cdn.prod.website-files.com/68d45c2109f279ad4d741a36/68d45d3773565d1cc400dae1_webclip.png",
+    "source": "existing",
+    "format": "png",
+    "size": 256,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "livespace": {
+    "icon_url": "https://livespace.io/media/brand/apple-touch-icon.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "livestorm": {
+    "icon_url": "https://livestorm.co/favicon.svg",
+    "source": "existing",
+    "format": "svg",
+    "size": "svg",
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "llamaindex": {
+    "icon_url": "https://www.llamaindex.ai/apple-touch-icon.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "logo_dev": {
+    "icon_url": "https://www.logo.dev/favicon.svg",
+    "source": "existing",
+    "format": "svg",
+    "size": "svg",
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "lokalise": {
+    "icon_url": "https://lokalise.com/favicon.ico",
+    "source": "existing",
+    "format": "ico",
+    "size": 48,
+    "aspect": 1.0,
+    "quality": "ok"
+  },
+  "loops_so": {
+    "icon_url": "https://framerusercontent.com/images/vqkUynWM9t1cVWKFlqiYLmA1w.png",
+    "source": "existing",
+    "format": "png",
+    "size": 281,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "luma": {
+    "icon_url": "https://luma.com/apple-touch-icon.png",
+    "source": "existing",
+    "format": "png",
+    "size": 512,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "lumin_pdf": {
+    "icon_url": "https://www.luminpdf.com/favicon/apple-icon-180x180.png?v=0.2",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "mailbox_power": {
+    "icon_url": "https://www.mailboxpower.com/assets/www/img/favicon.png",
+    "source": "existing",
+    "format": "png",
+    "size": 608,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "mailercloud": {
+    "icon_url": "https://www.mailercloud.com/favicon/apple-touch-icon.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "mailerlite": {
+    "icon_url": "https://www.mailerlite.com/site/themes/new/img/favicons/apple-touch-icon.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "mailersend": {
+    "icon_url": "https://www.mailersend.com/img/containers/favicon/apple-touch-icon.png/94e539193bb716b3a3d57fe5e3805022.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "manifestly_checklists": {
+    "icon_url": "https://www.manifest.ly/apple-touch-icon.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "mapbox": {
+    "icon_url": "https://cdn.prod.website-files.com/6050a76fa6a633d5d54ae714/6050ac04955ff26c84dcb8c8_mapbox_favicon_256x256.png",
+    "source": "existing",
+    "format": "png",
+    "size": 256,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "mapulus": {
+    "icon_url": "https://www.mapulus.com/apple-touch-icon.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "meetgeek": {
+    "icon_url": "https://cdn.prod.website-files.com/63af97f08f22087ab0e44f0a/63bcb98e8eab05a5e0004c20_MeetGeek%20Webclip.png",
+    "source": "existing",
+    "format": "png",
+    "size": 256,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "meetstream_ai": {
+    "icon_url": "https://meetstream.ai/apple-touch-icon.png",
+    "source": "apple-touch-icon",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "meetup": {
+    "icon_url": "https://secure.meetupstatic.com/next/images/general/m_redesign_167x167.png",
+    "source": "existing",
+    "format": "png",
+    "size": 167,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "mem": {
+    "icon_url": "https://mem.ai/favicons/apple-touch-icon-180x180.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "message_bird": {
+    "icon_url": "https://bird.com/favicon-light.png",
+    "source": "existing",
+    "format": "png",
+    "size": 200,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "microsoft_teams": {
+    "icon_url": "https://teams.microsoft.com/favicon.ico",
+    "source": "existing",
+    "format": "ico",
+    "size": 256,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "middesk": {
+    "icon_url": "https://www.middesk.com:443/favicon/apple-touch-icon.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "mintlify": {
+    "icon_url": "https://www.mintlify.com/favicon.svg",
+    "source": "favicon",
+    "format": "svg",
+    "size": "svg",
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "miro_custom_app": {
+    "icon_url": "https://framerusercontent.com/images/6FBG66PBxjV2QFaDfIdUi5mi9A.png",
+    "source": "existing",
+    "format": "png",
+    "size": 128,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "missive": {
+    "icon_url": "https://cdn.prod.website-files.com/66c7823b4706f4a0a95d2d31/67100e63f9a272804370b0ac_missive-webclip.png",
+    "source": "existing",
+    "format": "png",
+    "size": 256,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "mixmax": {
+    "icon_url": "https://www.mixmax.com/favicon.png",
+    "source": "existing",
+    "format": "png",
+    "size": 32,
+    "aspect": 1.0,
+    "quality": "ok"
+  },
+  "mixpanel": {
+    "icon_url": "https://framerusercontent.com/images/j6EPdIw4BKPE9dPx3zrTjkkAM14.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "mixpanel_service_account": {
+    "icon_url": "https://framerusercontent.com/images/j6EPdIw4BKPE9dPx3zrTjkkAM14.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "mobile_text_alerts": {
+    "icon_url": "https://mta-cdk-site-cms-prod.s3.us-west-2.amazonaws.com/remove_background_removebg_preview_1_ea7dc2f4c5.png",
+    "source": "existing",
+    "format": "png",
+    "size": 493,
+    "aspect": 1.03,
+    "quality": "good"
+  },
+  "mobygames": {
+    "icon_url": null,
+    "source": null,
+    "quality": "none"
+  },
+  "mollie": {
+    "icon_url": "https://framerusercontent.com/images/qv5pP6IyH5pkUJsKlgG23E4RbBM.png",
+    "source": "existing",
+    "format": "png",
+    "size": 270,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "monday": {
+    "icon_url": "https://cdn.prod.website-files.com/656da6fea306219773d04208/65af6bd6e742d497b5f23f69_645898132bbaac20f1963919_256x256.png",
+    "source": "existing",
+    "format": "png",
+    "size": 256,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "mongodb": {
+    "icon_url": "https://www.mongodb.com/favicon.ico",
+    "source": "existing",
+    "format": "ico",
+    "size": 64,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "morgen": {
+    "icon_url": "https://2rac3idqlc8wgfl5.public.blob.vercel-storage.com/wf/64f1cb4a73596e4aeb543ab2/678fb90c00f4b79989d6fe86_icon-round-256.png",
+    "source": "existing",
+    "format": "png",
+    "size": 256,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "mux": {
+    "icon_url": "https://www.mux.com/apple-icon-pwu6ef.png?apple-icon.30dosf78dmoz6.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "mx_toolbox": {
+    "icon_url": "https://mxtoolbox.com/public/favicon/apple-touch-icon.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "namecheap": {
+    "icon_url": "https://avatars.githubusercontent.com/namecheap?s=256",
+    "source": "override",
+    "format": "png",
+    "size": 256,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "nango": {
+    "icon_url": "https://nango.dev/apple-touch-icon.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "nano_nets": {
+    "icon_url": "https://nanonets.com/apple-icon.png?apple-icon.1z50sw7udfla6.png",
+    "source": "existing",
+    "format": "png",
+    "size": 256,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "navan": {
+    "icon_url": "https://navan.com/favicon.ico",
+    "source": "existing",
+    "format": "ico",
+    "size": 32,
+    "aspect": 1.0,
+    "quality": "ok"
+  },
+  "nectar_crm": {
+    "icon_url": "https://nectarcrm.com.br/wp-content/uploads/2022/03/favicon_nectar.svg",
+    "source": "existing",
+    "format": "svg",
+    "size": "svg",
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "neon_api_keys": {
+    "icon_url": "https://neon.com/apple-touch-icon.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "neon_postgres": {
+    "icon_url": "https://neon.com/apple-touch-icon.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "netlify": {
+    "icon_url": "https://www.netlify.com/favicon/v2/apple-touch-icon.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "new_relic": {
+    "icon_url": "https://newrelic.com/themes/custom/erno/assets/images/metadata/apple-touch-icon.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "ngrok": {
+    "icon_url": "https://ngrok.com/apple-touch-icon.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "nordigen": {
+    "icon_url": "https://framerusercontent.com/images/DttpiSG0Zmnl5Ae6JgVz0wbnkqQ.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "notion": {
+    "icon_url": "https://www.notion.com/front-static/logo-ios.png",
+    "source": "existing",
+    "format": "png",
+    "size": 512,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "nusii_proposals": {
+    "icon_url": "https://nusii.com/images/favicon.ico",
+    "source": "existing",
+    "format": "png",
+    "size": 32,
+    "aspect": 1.0,
+    "quality": "ok"
+  },
+  "nvoip": {
+    "icon_url": "https://www.nvoip.com.br/wp-content/uploads/2024/02/ícone_nvoip_laranja.svg",
+    "source": "link",
+    "format": "svg",
+    "size": "svg",
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "octagon": {
+    "icon_url": "https://www.octagonai.co/favicon.svg",
+    "source": "favicon",
+    "format": "svg",
+    "size": "svg",
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "octoparse": {
+    "icon_url": "https://www.octoparse.com/favicon.ico?v1",
+    "source": "existing",
+    "format": "ico",
+    "size": 256,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "onlyoffice_docspace": {
+    "icon_url": "https://static-site.onlyoffice.com/public/images/favicons/favicon325.png",
+    "source": "existing",
+    "format": "webp",
+    "size": 325,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "ontraport": {
+    "icon_url": "https://i.ontraport.com/3.83c626c8f48bd86cbc432399a7a6d261.PNG",
+    "source": "existing",
+    "format": "png",
+    "size": 125,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "opengraph_io": {
+    "icon_url": "https://www.opengraph.io/images/opengraph-logo-set/apple-touch-icon.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "openphone": {
+    "icon_url": "https://cdn.prod.website-files.com/6899ec2c2b29c1edf8c20f15/690d1eb54b67bdcacae054b6_quo-ios-256.png",
+    "source": "existing",
+    "format": "png",
+    "size": 256,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "openrouter": {
+    "icon_url": "https://openrouter.ai/apple-touch-icon.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "operating": {
+    "icon_url": "https://cdn.prod.website-files.com/6a709a2e39bec104fb7d94f9/6a70d5808ff42397ecab2a04_operating-light-favicon.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "orca_scan": {
+    "icon_url": "https://orcascan.com/favicons/favicon-96x96.png",
+    "source": "existing",
+    "format": "png",
+    "size": 96,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "originality_ai": {
+    "icon_url": "https://cdn.prod.website-files.com/63ee996e404f6475c7b177b3/640832f3532983383c607051_256-A.png",
+    "source": "existing",
+    "format": "png",
+    "size": 256,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "orshot": {
+    "icon_url": "https://orshot.com/brand/icon-square-512.png",
+    "source": "existing",
+    "format": "png",
+    "size": 512,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "oto": {
+    "icon_url": "https://framerusercontent.com/images/HFPCCTHIuAUJawEPAoBWGAcNXo.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "outline": {
+    "icon_url": "https://www.getoutline.com/favicon-32.png",
+    "source": "existing",
+    "format": "png",
+    "size": 32,
+    "aspect": 1.0,
+    "quality": "ok"
+  },
+  "paddle": {
+    "icon_url": "https://www.paddle.com/icon4.png",
+    "source": "existing",
+    "format": "png",
+    "size": 310,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "pandadoc": {
+    "icon_url": "https://avatars.githubusercontent.com/pandadoc?s=256",
+    "source": "override",
+    "format": "png",
+    "size": 256,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "partnerstack": {
+    "icon_url": "https://cdn.prod.website-files.com/655381e691678a2583615d93/655381e691678a2583616010_webclip.png",
+    "source": "existing",
+    "format": "png",
+    "size": 256,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "passcreator": {
+    "icon_url": "https://www.passcreator.com/_Resources/Static/Packages/Brainswarm.PasscreatorDe/Images/favicon.en.ico?bust=90e16d98",
+    "source": "existing",
+    "format": "ico",
+    "size": 48,
+    "aspect": 1.0,
+    "quality": "ok"
+  },
+  "paypal": {
+    "icon_url": "https://paypal.com/favicon.ico",
+    "source": "existing",
+    "format": "ico",
+    "size": 32,
+    "aspect": 1.0,
+    "quality": "ok"
+  },
+  "pdf4me": {
+    "icon_url": "https://pdf4me.com/apple-touch-icon.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "peerdom": {
+    "icon_url": "https://peerdom.org/assets/favicons/apple-touch-icon.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "peliqan": {
+    "icon_url": null,
+    "source": null,
+    "quality": "none"
+  },
+  "pennylane": {
+    "icon_url": "https://www.pennylane.com/favicon.svg",
+    "source": "existing",
+    "format": "svg",
+    "size": "svg",
+    "aspect": 1.01,
+    "quality": "good"
+  },
+  "pixelbin": {
+    "icon_url": "https://cdn.pixelbin.io/v2/dummy-cloudname/original/__home_assets/32b7f7973a52ba75.png.png",
+    "source": "existing",
+    "format": "png",
+    "size": 256,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "plaid": {
+    "icon_url": "https://plaid.com/assets/img/favicons/apple-touch-icon.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "plain": {
+    "icon_url": "https://framerusercontent.com/images/oPE9BwSE8LUYzrxvpHa5FCmXc.png",
+    "source": "existing",
+    "format": "png",
+    "size": 238,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "podio": {
+    "icon_url": "https://www.progress.com/favicon.ico?v=2",
+    "source": "existing",
+    "format": "ico",
+    "size": 256,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "polly": {
+    "icon_url": "https://www.polly.ai/apple-touch-icon.png",
+    "source": "apple-touch-icon",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "poper": {
+    "icon_url": "https://www.poper.ai/fav-icon/apple-touch-icon.png",
+    "source": "existing",
+    "format": "png",
+    "size": 256,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "postgrid": {
+    "icon_url": "https://www.postgrid.com/wp-content/uploads/2026/05/cropped-favicon-180x180.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "posthog": {
+    "icon_url": "https://posthog.com/favicon.svg",
+    "source": "favicon",
+    "format": "svg",
+    "size": "svg",
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "postnitro": {
+    "icon_url": "https://postnitro.ai/apple-touch-icon.png",
+    "source": "apple-touch-icon",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "predictleads": {
+    "icon_url": "https://predictleads.com/vite/assets/predictleads-favicon-9dD7SpqR.svg",
+    "source": "existing",
+    "format": "svg",
+    "size": "svg",
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "predis_ai": {
+    "icon_url": "https://predis.ai/assets/img/favicon.png",
+    "source": "existing",
+    "format": "png",
+    "size": 256,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "prepr_graphql": {
+    "icon_url": "https://prepr.io/apple-icon-180x180.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "prisma_management_api": {
+    "icon_url": "https://www.prisma.io/apple-icon.png?apple-icon.2fqk5558kkh79.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "process_street": {
+    "icon_url": "https://www.process.st/wp-content/themes/koombea/icons/apple-touch-icon-180x180.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "product_hunt": {
+    "icon_url": "https://producthunt.com/favicon.ico",
+    "source": "existing",
+    "format": "ico",
+    "size": 240,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "productboard": {
+    "icon_url": "https://www.productboard.com/apple-touch-icon.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "productive_io": {
+    "icon_url": "https://website-assets.productive.io/wf/69273e1d1bd1fcfcff2fe0d4/692d4e1ddbb0bdee9e624f23_68bd8252212540550b46f92f_webclip.png",
+    "source": "existing",
+    "format": "png",
+    "size": 256,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "proposify": {
+    "icon_url": "https://www.proposify.com/hubfs/favicon.png",
+    "source": "existing",
+    "format": "png",
+    "size": 100,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "prospeo": {
+    "icon_url": "https://prospeo.io/favicon/apple-touch-icon.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "quentn": {
+    "icon_url": "https://quentn.com/assets/q_180x180.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "questionpro": {
+    "icon_url": "https://www.questionpro.com/images/qphome/favicon.ico",
+    "source": "existing",
+    "format": "png",
+    "size": 16,
+    "aspect": 1.0,
+    "quality": "low"
+  },
+  "qwilr": {
+    "icon_url": "https://qwilr.com/apple-touch-icon.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "railway": {
+    "icon_url": "https://railway.com/apple-touch-icon.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "raisely": {
+    "icon_url": "https://cdn.prod.website-files.com/68f6c4a3bcdca22a4de5c375/694f53c6b17a8dac90621ef3_faviconV2-256.png",
+    "source": "existing",
+    "format": "png",
+    "size": 256,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "ramp": {
+    "icon_url": "https://ramp.com/apple-touch-icon.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "razorpay": {
+    "icon_url": "https://framerusercontent.com/images/CU1m0xFonUl76ZeaW0IdkQ0M.png",
+    "source": "existing",
+    "format": "png",
+    "size": 163,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "rebrandly": {
+    "icon_url": "https://cdn.prod.website-files.com/688a5cbe40e5592f8f57f7b5/689e417605565834bebf994a_Rebrandly.png",
+    "source": "existing",
+    "format": "png",
+    "size": 256,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "recurly": {
+    "icon_url": "https://recurly.com/favicon.ico?favicon.041ck3f125wt4.ico",
+    "source": "existing",
+    "format": "ico",
+    "size": 48,
+    "aspect": 1.0,
+    "quality": "ok"
+  },
+  "remote": {
+    "icon_url": "https://remote.com/remote-symbol.svg",
+    "source": "existing",
+    "format": "svg",
+    "size": "svg",
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "replicate": {
+    "icon_url": "https://static.replicateassets.com/fe/4695020632c35357955d28410fab6cac36f42c78/favicon-CKiqAkf2.png",
+    "source": "existing",
+    "format": "png",
+    "size": 512,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "reply_io": {
+    "icon_url": "https://reply.io/apple-touch-icon.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "resend": {
+    "icon_url": "https://resend.com/favicon.ico",
+    "source": "favicon",
+    "format": "ico",
+    "size": 32,
+    "aspect": 1.0,
+    "quality": "ok"
+  },
+  "resource_guru": {
+    "icon_url": "https://resourceguruapp.com/cms-files/icons/apple-touch-icon.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "respond_io": {
+    "icon_url": "https://assets.respond.io/favicon/apple-touch-icon.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "retently": {
+    "icon_url": "https://www.retently.com/favicon.ico?favicon.1j85np19lewhi.ico",
+    "source": "existing",
+    "format": "ico",
+    "size": 48,
+    "aspect": 1.0,
+    "quality": "ok"
+  },
+  "retool": {
+    "icon_url": "https://dqpcjghenxt8u.cloudfront.net/images/sanity/retool-favicon-light-128x128.svg",
+    "source": "existing",
+    "format": "svg",
+    "size": "svg",
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "ringg_ai": {
+    "icon_url": "https://www.ringg.ai/favicon.ico?favicon.0as-kfawhwor2.ico",
+    "source": "existing",
+    "format": "ico",
+    "size": 256,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "rize": {
+    "icon_url": "https://rize.io/favicon.ico?favicon.1ca4wwrcrk1-w.ico",
+    "source": "existing",
+    "format": "png",
+    "size": 48,
+    "aspect": 1.0,
+    "quality": "ok"
+  },
+  "roamresearch": {
+    "icon_url": "https://roamresearch.com/assets/astro-192.png",
+    "source": "manifest",
+    "format": "png",
+    "size": 192,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "roboflow": {
+    "icon_url": "https://roboflow.com/apple-icon.png?apple-icon.44hzu8-ttqbmn.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "rocketreach": {
+    "icon_url": "https://static.rocketreach.co/images/favicons/apple-icon.png?v=2020120",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "rootly": {
+    "icon_url": "https://rootly.com/brand/favicon.svg",
+    "source": "existing",
+    "format": "svg",
+    "size": "svg",
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "runware": {
+    "icon_url": "https://website.runware.ai/apple-touch-icon.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "runway": {
+    "icon_url": "https://runway.com/icon.png?icon.35ps9bmugbe1e.png",
+    "source": "existing",
+    "format": "png",
+    "size": 320,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "rydoo": {
+    "icon_url": "https://www.rydoo.com/uploads/thumbnail_rydoo_favicon_38336e5729.png",
+    "source": "existing",
+    "format": "png",
+    "size": 156,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "salesflare": {
+    "icon_url": "https://salesflare.com/apple-touch-icon.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "salesmsg": {
+    "icon_url": "https://cdn.prod.website-files.com/61e005adf5b93f9f89f0ddd4/61e69bcaba496cec8f1e87a2_fav-256.png",
+    "source": "existing",
+    "format": "png",
+    "size": 256,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "samcart": {
+    "icon_url": "https://framerusercontent.com/images/LNrcom7l4rBkvwjucathz4Gc.svg",
+    "source": "existing",
+    "format": "svg",
+    "size": "svg",
+    "aspect": 1.02,
+    "quality": "good"
+  },
+  "sanity": {
+    "icon_url": "https://www.sanity.io/_astro/apple-icon-180x180.QY6ZQ2w3.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "sapling_ai": {
+    "icon_url": "https://sapling.ai/static/img/sapling-128x128.png?v=1708125784000000000",
+    "source": "existing",
+    "format": "png",
+    "size": 128,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "saucelabs": {
+    "icon_url": "https://cdn.prod.website-files.com/6a23c6059a4ce400627c8a99/6a4f46b1c1d920fd413fc34c_olive-logo.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "scoro": {
+    "icon_url": "https://www.scoro.com/wp-content/uploads/2019/09/cropped-favicon-rebranding-180x180.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "scrapeops": {
+    "icon_url": "https://scrapeops.io/img/favicon.svg",
+    "source": "existing",
+    "format": "svg",
+    "size": "svg",
+    "aspect": 1.02,
+    "quality": "good"
+  },
+  "scrapingbot": {
+    "icon_url": "https://scraping-bot.io/favicon.ico",
+    "source": "existing",
+    "format": "ico",
+    "size": 48,
+    "aspect": 1.0,
+    "quality": "ok"
+  },
+  "screenshotone": {
+    "icon_url": "https://screenshotone.com/apple-touch-icon.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "selzy": {
+    "icon_url": "https://selzy.com/apple-icon-180x180.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "sender": {
+    "icon_url": "https://www.sender.net/assets/touchicon-180.png?v=1",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "sendpulse": {
+    "icon_url": "https://sendpulse.com/templates/sendpulsev1/img/favicons/apple-touch-icon.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "sentry": {
+    "icon_url": "https://sentry.io/favicon.ico",
+    "source": "existing",
+    "format": "ico",
+    "size": 48,
+    "aspect": 1.0,
+    "quality": "ok"
+  },
+  "seqera": {
+    "icon_url": "https://seqera.io/images/favicon--dynamic.svg",
+    "source": "existing",
+    "format": "svg",
+    "size": "svg",
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "seven": {
+    "icon_url": "https://www.seven.io/wp-content/uploads/icon-green-bold.png",
+    "source": "existing",
+    "format": "png",
+    "size": 168,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "shiphero": {
+    "icon_url": "https://cdn.prod.website-files.com/6915f01ece943af094239ff7/691e04e46f3f7cbdab9c1408_S%20copy_256x%20256.ico",
+    "source": "existing",
+    "format": "ico",
+    "size": 256,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "shortcut": {
+    "icon_url": "https://www.shortcut.com/favicons/production/apple-touch-icon.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "shotstack": {
+    "icon_url": "https://shotstack.io/apple-touch-icon.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "signatureapi": {
+    "icon_url": "https://signatureapi.com/apple-touch-icon.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "signaturit": {
+    "icon_url": "https://avatars.githubusercontent.com/signaturit?s=256",
+    "source": "override",
+    "format": "png",
+    "size": 256,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "siit": {
+    "icon_url": "https://cdn.prod.website-files.com/698c3b7d08b1ddf171af643a/6a2948ae91867786db900e37_Frame%203438767.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "similarweb_digitalrank_api": {
+    "icon_url": "https://static-us-east-1.similarcdn.com/build/20261207.master.25fd00e/dist/scripts/lite-app/assets/bf0781432ef84ce62b85.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "siteglide": {
+    "icon_url": "https://files.uk-siteglide.com/instances/582/assets/brand/site/sg-mark-v2-180.png?updated=1795855461",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "slab": {
+    "icon_url": "https://slab.com/favicon.svg",
+    "source": "existing",
+    "format": "svg",
+    "size": "svg",
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "slack": {
+    "icon_url": "https://a.slack-edge.com/80588/marketing/img/meta/slack_hash_256.png",
+    "source": "existing",
+    "format": "png",
+    "size": 256,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "smartlead": {
+    "icon_url": "https://cdn.prod.website-files.com/6204a703ff61516512c04f55/6a6af43a690fcb45072c8410_512.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "smstools": {
+    "icon_url": "https://www.smstools.com/apple-touch-icon.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "snov": {
+    "icon_url": "https://snov.io/images/favicon/apple-touch-icon-152x152.png",
+    "source": "existing",
+    "format": "png",
+    "size": 152,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "softr": {
+    "icon_url": "https://cdn.prod.website-files.com/6772e8855f7859bc8df95c78/67c5520c14af2aa8657fedbd_softr_webclip.png",
+    "source": "existing",
+    "format": "png",
+    "size": 256,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "solve_crm": {
+    "icon_url": "https://solve360.com/assets/img/icons/favicon/apple-touch-icon.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "sparkpost": {
+    "icon_url": "https://bird.com/favicon-light.png",
+    "source": "existing",
+    "format": "png",
+    "size": 200,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "spider": {
+    "icon_url": "https://spider.cloud/apple-touch-icon.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "spike": {
+    "icon_url": "https://spike.sh/apple-touch-icon.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "stammer_ai": {
+    "icon_url": "https://storage.googleapis.com/msgsndr/P5J4HRint748RCbZ7EGK/media/64532e56c396a28647041380.png",
+    "source": "existing",
+    "format": "png",
+    "size": 32,
+    "aspect": 1.0,
+    "quality": "ok"
+  },
+  "streamtime": {
+    "icon_url": "https://cdn.prod.website-files.com/6807989b8d233f8b34bccb3e/68616f1a494fb5b58b758b09_webclip.svg",
+    "source": "existing",
+    "format": "svg",
+    "size": "svg",
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "stripe": {
+    "icon_url": "https://images.stripeassets.com/fzn2n1nzq965/4vVgZi0ZMoEzOhkcv7EVwK/8cce6fdcf2733b2ec8e99548908847ed/favicon.png?w=180&h=180",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "stripo": {
+    "icon_url": "https://live-content-worker.stripocdn.email/static-assets/apple-touch-icon-180x180.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "sumo_logic": {
+    "icon_url": "https://www.sumologic.com/wp-content/uploads/2024/10/favicon-large-300x300.png",
+    "source": "existing",
+    "format": "png",
+    "size": 300,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "supabase_management_api": {
+    "icon_url": "https://supabase.com/favicon/apple-icon-180x180.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "supercast": {
+    "icon_url": "https://cdn.prod.website-files.com/614de09034e9eb7ea9d96614/614de09034e9eb12cdd9666c_supercast.png",
+    "source": "existing",
+    "format": "png",
+    "size": 256,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "survicate": {
+    "icon_url": "https://cdn.prod.website-files.com/5fca234a1c4867bb3d78dced/6350f895b0b2fed776cdf2fe_Survicate_ICON%20x3(2).png",
+    "source": "existing",
+    "format": "png",
+    "size": 256,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "tableau": {
+    "icon_url": "https://tableau.com/favicon.ico",
+    "source": "existing",
+    "format": "ico",
+    "size": 32,
+    "aspect": 1.0,
+    "quality": "ok"
+  },
+  "tavily": {
+    "icon_url": "https://www.tavily.com/apple-icon.png?apple-icon.2rsjznomrsf77.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "templated": {
+    "icon_url": "https://templated.io/_astro/apple-touch-icon.BHm7miM_.png",
+    "source": "apple-touch-icon",
+    "format": "png",
+    "size": 300,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "textmagic": {
+    "icon_url": "https://www.textmagic.com/apple-touch-icon.png?v=f6c0bd848b",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "thanks_io": {
+    "icon_url": "https://thanks.io/favicon.svg",
+    "source": "existing",
+    "format": "svg",
+    "size": "svg",
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "themarketer": {
+    "icon_url": "https://themarketer.com/favicon.ico",
+    "source": "existing",
+    "format": "ico",
+    "size": 256,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "thinkific": {
+    "icon_url": "https://avatars.githubusercontent.com/thinkific?s=256",
+    "source": "override",
+    "format": "png",
+    "size": 420,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "thrivecart": {
+    "icon_url": "https://thrivecart.com/favicon.ico",
+    "source": "existing",
+    "format": "ico",
+    "size": 32,
+    "aspect": 1.0,
+    "quality": "ok"
+  },
+  "ticktick": {
+    "icon_url": "https://d107mjio2rjf74.cloudfront.net/web/static/img/apple-touch-icon-180x180.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "time_tracker_by_ebillity": {
+    "icon_url": "https://ebillity.com/wp-content/uploads/2023/10/cropped-ebillity-favicon-180x180.png",
+    "source": "existing",
+    "quality": "unverified"
+  },
+  "timecamp": {
+    "icon_url": "https://cdn-y.timecamp.com/img/timecamp-logo-152x152.png",
+    "source": "existing",
+    "format": "png",
+    "size": 153,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "todoist": {
+    "icon_url": "https://www.todoist.com/static/android-chrome-192x192.png",
+    "source": "existing",
+    "format": "png",
+    "size": 192,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "tomba": {
+    "icon_url": "https://tomba.io/logo.svg",
+    "source": "existing",
+    "format": "svg",
+    "size": "svg",
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "trackingtime": {
+    "icon_url": "https://trackingtime.co/apple-touch-icon.png",
+    "source": "apple-touch-icon",
+    "format": "png",
+    "size": 57,
+    "aspect": 1.0,
+    "quality": "ok"
+  },
+  "trainual": {
+    "icon_url": "https://cdn.prod.website-files.com/699d952b0db70396d7a1210a/6ac6326277d7bcbf34f0b6f4_Webclip-icon.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "transistor_fm": {
+    "icon_url": "https://transistor.fm/favicon.ico",
+    "source": "existing",
+    "format": "ico",
+    "size": 256,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "travel_code": {
+    "icon_url": "https://cdn.travel-code.com/images/seo/apple-touch-icon-180x180.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "trello": {
+    "icon_url": "https://www.trello.com/favicon.ico",
+    "source": "existing",
+    "format": "ico",
+    "size": 256,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "trengo": {
+    "icon_url": "https://cdn.prod.website-files.com/65b287adb93277a8f53ea884/65d25ba372af01bb6f40aff8_trengo-appicon.png",
+    "source": "existing",
+    "format": "png",
+    "size": 256,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "trint": {
+    "icon_url": "https://cdn.prod.website-files.com/626a98c2cc210b4d326f4b35/62e7c3843b02f9df1974ddec_Trint-favicon-Webclip.png",
+    "source": "existing",
+    "format": "png",
+    "size": 256,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "twelve_data": {
+    "icon_url": "https://twelvedata.com/build/favicons/favicon-180.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "twenty": {
+    "icon_url": "https://twenty.com/favicon.ico?favicon.32uhsgd5leeaf.ico?dpl=dpl-a54da4eb-47129880394-1",
+    "source": "existing",
+    "format": "ico",
+    "size": 256,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "typeform": {
+    "icon_url": "https://cdn.prod.website-files.com/66ffe2174aa8e8d5661c2708/68b6f00951eb33cd19b77288_Frame%201867174.png",
+    "source": "existing",
+    "format": "png",
+    "size": 256,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "typefully": {
+    "icon_url": "https://typefully.com/icon/apple-icon.png",
+    "source": "existing",
+    "format": "png",
+    "size": 256,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "unbounce": {
+    "icon_url": "https://avatars.githubusercontent.com/unbounce?s=256",
+    "source": "override",
+    "format": "png",
+    "size": 256,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "unisender": {
+    "icon_url": "https://www.unisender.com/apple-touch-icon-precomposed.png",
+    "source": "existing",
+    "format": "png",
+    "size": 192,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "unsplash": {
+    "icon_url": "https://unsplash.com/apple-touch-icon.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "upsales": {
+    "icon_url": "https://www.upsales.com/icon-4usi79.svg?icon.0mhkml5gstd0c.svg",
+    "source": "existing",
+    "format": "svg",
+    "size": "svg",
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "upstash_redis": {
+    "icon_url": "https://upstash.com/icons/apple-touch-icon.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "uptimerobot": {
+    "icon_url": "https://uptimerobot.com/apple-touch-icon.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "userlist": {
+    "icon_url": "https://userlist.com/images/icon-1024.png",
+    "source": "existing",
+    "format": "png",
+    "size": 1024,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "uspacy": {
+    "icon_url": "https://uspacy.com/images/favicon/apple-icon-180x180.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "vercel_token_auth": {
+    "icon_url": "https://assets.vercel.com/image/upload/q_auto/front/favicon/vercel/apple-touch-icon-256x256.png",
+    "source": "existing",
+    "format": "png",
+    "size": 256,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "vero": {
+    "icon_url": "https://www.getvero.com/favicon.ico",
+    "source": "link",
+    "format": "ico",
+    "size": 256,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "vestaboard": {
+    "icon_url": "https://www.vestaboard.com/icon.png?icon.0m0fm6vv5yvos.png",
+    "source": "existing",
+    "format": "png",
+    "size": 48,
+    "aspect": 1.0,
+    "quality": "ok"
+  },
+  "vimeo": {
+    "icon_url": "https://f.vimeocdn.com/cms/images/apple-icon.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "voice_monkey": {
+    "icon_url": "https://voicemonkey.io/apple-touch-icon.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "voluum": {
+    "icon_url": "https://voluum.com/apple-touch-icon.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "voluum_session_auth": {
+    "icon_url": "https://voluum.com/apple-touch-icon.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "vosfactures": {
+    "icon_url": "https://assets2.intum.net/10/cms/assets/vosfactures-favicon-180x180.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "walletap": {
+    "icon_url": "https://www.walletap.com/favicon/apple-touch-icon.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "wappalyzer": {
+    "icon_url": "https://www.wappalyzer.com/apple-touch-icon.png",
+    "source": "existing",
+    "format": "png",
+    "size": 512,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "wati": {
+    "icon_url": "https://www.wati.io/_astro/images/wati-icon.svg",
+    "source": "existing",
+    "format": "svg",
+    "size": "svg",
+    "aspect": 1.17,
+    "quality": "good"
+  },
+  "wbiztool": {
+    "icon_url": "https://wbiztool.com/apple-icon.png?apple-icon.12pgm--duny14.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "webcrawler_api": {
+    "icon_url": "https://webcrawlerapi.com/apple-touch-icon.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "webflow": {
+    "icon_url": "https://cdn.prod.website-files.com/686294e263eb7e215bd232f7/686d53d0446d4237b2f38c5f_webclip.png",
+    "source": "existing",
+    "format": "png",
+    "size": 256,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "webscraping_ai": {
+    "icon_url": "https://webscraping.ai/apple-touch-icon.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "whimsical": {
+    "icon_url": "https://whimsical.com/_next_public/favicon-32.png",
+    "source": "existing",
+    "format": "png",
+    "size": 32,
+    "aspect": 1.0,
+    "quality": "ok"
+  },
+  "whop": {
+    "icon_url": "https://whop.com/apple-icon.png",
+    "source": "existing",
+    "format": "png",
+    "size": 512,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "wise": {
+    "icon_url": "https://wise.com/public-resources/assets/icons/wise-personal/apple_touch_icon.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "wisepops": {
+    "icon_url": "https://wisepops.com/apple-touch-icon.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "withings": {
+    "icon_url": "https://www.withings.com/cdn/shop/files/favicon_www_withings_com_64x64_213c642c-0ccc-4d46-ab87-f3e7cf7ec36d.png?crop=center&height=32&v=1775229077&width=32",
+    "source": "existing",
+    "format": "png",
+    "size": 32,
+    "aspect": 1.0,
+    "quality": "ok"
+  },
+  "wix_api_key": {
+    "icon_url": "https://www.wix.com/favicon.ico",
+    "source": "existing",
+    "format": "png",
+    "size": 192,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "wiza": {
+    "icon_url": "https://cdn.prod.website-files.com/6883340bfc8ef2bdd680f851/688a2988a4fad24aeff16d79_webclip.png",
+    "source": "existing",
+    "format": "png",
+    "size": 256,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "wordpress_com": {
+    "icon_url": "https://avatars.githubusercontent.com/WordPress?s=256",
+    "source": "override",
+    "format": "png",
+    "size": 420,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "workast": {
+    "icon_url": "https://www.workast.com/assets/icons/icon-512x512.png?v=13ef3f0cfb1743819baadd68fe617602",
+    "source": "existing",
+    "format": "png",
+    "size": 512,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "workbooks_crm": {
+    "icon_url": "https://www.workbooks.com/apple-touch-icon.png",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "workiom": {
+    "icon_url": "https://cdn.prod.website-files.com/60dece8aa1eb0fa6ceb39450/66bb6c14cb96051020676a9a_Workiom.png",
+    "source": "existing",
+    "format": "png",
+    "size": 256,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "xano_metadata_api": {
+    "icon_url": "https://cdn.xano.com/home/0.0.659-dLQaNlUa/assets/favicon/favicon.png",
+    "source": "existing",
+    "format": "png",
+    "size": 256,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "ybug": {
+    "icon_url": "https://ybug.io/images/favicon.svg",
+    "source": "existing",
+    "format": "svg",
+    "size": "svg",
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "yespo": {
+    "icon_url": "https://cdn.yespo.io/img/favicon.ico",
+    "source": "existing",
+    "format": "ico",
+    "size": 124,
+    "aspect": 1.0,
+    "quality": "good"
+  },
+  "zendesk": {
+    "icon_url": "https://d1eipm3vz40hy0.cloudfront.net/images/logos/favicons/zendesk-icon-57.png",
+    "source": "existing",
+    "format": "png",
+    "size": 57,
+    "aspect": 1.0,
+    "quality": "ok"
+  },
+  "zonka_feedback": {
+    "icon_url": "https://www.zonkafeedback.com/hubfs/favicon.ico",
+    "source": "existing",
+    "format": "ico",
+    "size": 32,
+    "aspect": 1.0,
+    "quality": "ok"
+  },
+  "zyte_api": {
+    "icon_url": "https://www.zyte.com/apple-touch-icon.png?v=2",
+    "source": "existing",
+    "format": "png",
+    "size": 180,
+    "aspect": 1.0,
+    "quality": "good"
+  }
+}

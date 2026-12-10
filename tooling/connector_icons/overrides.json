@@ -1,0 +1,58 @@
+{
+  "breezy_hr": {
+    "url": "https://assets-cdn.breezy.hr/favicon_192.png",
+    "why": "named by breezy.hr's home page, which answers 404"
+  },
+  "contentful": {
+    "url": "https://avatars.githubusercontent.com/contentful?s=256",
+    "why": "vendor site refuses scripts; the vendor's GitHub organization avatar"
+  },
+  "convertkit": {
+    "url": "https://avatars.githubusercontent.com/ConvertKit?s=256",
+    "why": "vendor site refuses scripts; the vendor's GitHub organization avatar"
+  },
+  "findymail": {
+    "url": "https://avatars.githubusercontent.com/findymail?s=256",
+    "why": "vendor site refuses scripts; the vendor's GitHub organization avatar"
+  },
+  "github": {
+    "domain": "github.com",
+    "why": "server is on githubcopilot.com"
+  },
+  "grafana": {
+    "url": "https://avatars.githubusercontent.com/grafana?s=256",
+    "why": "grafana.com serves a 16 px favicon to scripts; the vendor's GitHub organization avatar"
+  },
+  "jumpseller": {
+    "url": "https://avatars.githubusercontent.com/jumpseller?s=256",
+    "why": "vendor site refuses scripts; the vendor's GitHub organization avatar"
+  },
+  "namecheap": {
+    "url": "https://avatars.githubusercontent.com/namecheap?s=256",
+    "why": "vendor site refuses scripts; the vendor's GitHub organization avatar"
+  },
+  "pandadoc": {
+    "url": "https://avatars.githubusercontent.com/pandadoc?s=256",
+    "why": "vendor site refuses scripts; the vendor's GitHub organization avatar"
+  },
+  "signaturit": {
+    "url": "https://avatars.githubusercontent.com/signaturit?s=256",
+    "why": "vendor site refuses scripts; the vendor's GitHub organization avatar"
+  },
+  "thinkific": {
+    "url": "https://avatars.githubusercontent.com/thinkific?s=256",
+    "why": "vendor site refuses scripts; the vendor's GitHub organization avatar"
+  },
+  "todoist": {
+    "domain": "todoist.com",
+    "why": "server is on todoist.net"
+  },
+  "unbounce": {
+    "url": "https://avatars.githubusercontent.com/unbounce?s=256",
+    "why": "vendor site refuses scripts; the vendor's GitHub organization avatar"
+  },
+  "wordpress_com": {
+    "url": "https://avatars.githubusercontent.com/WordPress?s=256",
+    "why": "vendor site refuses scripts; the vendor's GitHub organization avatar"
+  }
+}
