@@ -82,7 +82,7 @@ function LinkedinEditor(props: {
           size="sm"
           required
           aria-label={t('crm.linkedin')}
-          aria-invalid={!!props.request.error()}
+          aria-invalid={props.request.invalid()}
           aria-describedby={props.request.error() ? errorId : undefined}
           placeholder={t('crm.linkedinPlaceholder')}
           value={draft()}
@@ -130,11 +130,17 @@ export function ContactLinkedinList(props: {
   url: string | null;
   save(url: string | null): Promise<void>;
   errorMessage(error: unknown): string;
+  /** Whether a refused save was about the link itself, which outlines it. */
+  invalidValue(error: unknown): boolean;
 }) {
   const [open, setOpen] = createSignal(false);
   const message = (error: unknown) => props.errorMessage(error);
   const removal = createValueChange<'remove'>(() => props.save(null), message);
-  const editing = createValueChange<'set'>((url) => props.save(url), message);
+  const editing = createValueChange<'set'>(
+    (url) => props.save(url),
+    message,
+    (error) => props.invalidValue(error)
+  );
   let addControl: HTMLButtonElement | undefined;
   let editControl: HTMLButtonElement | undefined;
   const target = () => (props.url ? editControl : addControl);

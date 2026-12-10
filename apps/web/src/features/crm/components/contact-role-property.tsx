@@ -76,7 +76,7 @@ function RoleEditor(props: {
           size="sm"
           aria-required="true"
           aria-label={t('crm.role')}
-          aria-invalid={!!error()}
+          aria-invalid={blank() || props.request.invalid()}
           aria-describedby={error() || notice() ? messageId : undefined}
           placeholder={t('crm.rolePlaceholder')}
           maxLength={CONTACT_ROLE_MAX_CHARS}
@@ -152,11 +152,17 @@ export function ContactRoleList(props: {
   role: string | null;
   save(role: string | null): Promise<void>;
   errorMessage(error: unknown): string;
+  /** Whether a refused save was about the role itself, which outlines it. */
+  invalidValue(error: unknown): boolean;
 }) {
   const [open, setOpen] = createSignal(false);
   const message = (error: unknown) => props.errorMessage(error);
   const removal = createValueChange<'remove'>(() => props.save(null), message);
-  const editing = createValueChange<'set'>((role) => props.save(role), message);
+  const editing = createValueChange<'set'>(
+    (role) => props.save(role),
+    message,
+    (error) => props.invalidValue(error)
+  );
   let addControl: HTMLButtonElement | undefined;
   let editControl: HTMLButtonElement | undefined;
   const target = () => (props.role ? editControl : addControl);

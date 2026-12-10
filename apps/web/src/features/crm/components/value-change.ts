@@ -7,10 +7,14 @@ import { createSignal, onCleanup } from 'solid-js';
  */
 export function createValueChange<Kind>(
   change: (value: string, kind: Kind) => Promise<void>,
-  message: (error: unknown, kind: Kind) => string
+  message: (error: unknown, kind: Kind) => string,
+  invalidValue: (error: unknown, kind: Kind) => boolean = () => false
 ) {
   const [saving, setSaving] = createSignal(false);
-  const [error, setError] = createSignal<string>();
+  const [error, setError] = createSignal<{
+    message: string;
+    invalid: boolean;
+  }>();
   let active = true;
   onCleanup(() => {
     active = false;
@@ -18,7 +22,9 @@ export function createValueChange<Kind>(
 
   return {
     saving,
-    error,
+    error: () => error()?.message,
+    /** Whether the rejection was about the value itself, which outlines its field. */
+    invalid: () => error()?.invalid ?? false,
     clearError: () => setError(undefined),
     /** Resolves to whether the server committed the change. */
     async run(value: string, kind: Kind) {
@@ -29,7 +35,11 @@ export function createValueChange<Kind>(
         await change(value, kind);
         return true;
       } catch (cause) {
-        if (active) setError(message(cause, kind));
+        if (active)
+          setError({
+            message: message(cause, kind),
+            invalid: invalidValue(cause, kind),
+          });
         return false;
       } finally {
         if (active) setSaving(false);

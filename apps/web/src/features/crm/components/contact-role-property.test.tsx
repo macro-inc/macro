@@ -27,6 +27,7 @@ function renderRoleList(role: string | null = null) {
       role={role}
       save={save}
       errorMessage={() => 'Could not save'}
+      invalidValue={() => false}
     />
   ));
   return { save };

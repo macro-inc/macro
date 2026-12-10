@@ -115,6 +115,9 @@ export function ContactLinkedinField(props: {
                 ? t('crm.linkedinInvalid')
                 : editError(error)
             }
+            invalidValue={(error) =>
+              thrownResultErrorHasCode(error, 'BAD_REQUEST')
+            }
             save={async (url) => {
               await mutation.mutateAsync({ contactId, url });
             }}
@@ -140,6 +143,9 @@ export function ContactRoleField(props: { contact: CrmContact }) {
             thrownResultErrorHasCode(error, 'BAD_REQUEST')
               ? t('crm.roleInvalid', { count: CONTACT_ROLE_MAX_CHARS })
               : editError(error)
+          }
+          invalidValue={(error) =>
+            thrownResultErrorHasCode(error, 'BAD_REQUEST')
           }
           save={async (role) => {
             await mutation.mutateAsync({ contactId, role });
