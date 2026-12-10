@@ -233,3 +233,22 @@ for (const {
     });
   });
 }
+
+test('phone company Domains sheet holds focus itself, so its field raises no keyboard', async ({
+  page,
+}) => {
+  await page.goto(`${fixture}?record=company&phase=loaded&history=0`);
+  await expect(page.getByRole('textbox', { name: 'Company name' })).toHaveValue(
+    'Example Co'
+  );
+
+  await page
+    .getByLabel('Company details', { exact: true })
+    .getByRole('button', { name: 'Domain: example.test' })
+    .tap();
+  const sheet = page.getByRole('dialog', { name: 'Domains' });
+  const field = sheet.getByRole('textbox', { name: 'Domain' });
+  await expect(field).toBeVisible();
+  await expect(sheet).toBeFocused();
+  await expect(field).not.toBeFocused();
+});

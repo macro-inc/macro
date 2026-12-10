@@ -198,4 +198,37 @@ test.describe('on a phone', () => {
       'https://secondary.example'
     );
   });
+
+  for (const { region, value, add, sheet, field } of [
+    {
+      region: 'Contact email list',
+      value: 'Email options for first@example.com',
+      add: 'Add email',
+      sheet: 'Email',
+      field: 'Email',
+    },
+    {
+      region: 'Company domain list',
+      value: 'Domain options for primary.example',
+      add: 'Add domain',
+      sheet: 'Domains',
+      field: 'Domain',
+    },
+  ] as const) {
+    test(`${region} sheet holds focus itself, from a value or ${add}, so its field raises no keyboard`, async ({
+      page,
+    }) => {
+      const list = page.getByRole('region', { name: region });
+      for (const opener of [value, add]) {
+        await list.getByRole('button', { name: opener, exact: true }).tap();
+        const dialog = page.getByRole('dialog', { name: sheet });
+        const input = dialog.getByRole('textbox', { name: field });
+        await expect(input).toBeVisible();
+        await expect(dialog).toBeFocused();
+        await expect(input).not.toBeFocused();
+        await page.keyboard.press('Escape');
+        await expect(dialog).toHaveCount(0);
+      }
+    });
+  }
 });

@@ -82,6 +82,12 @@ export function ValueEditor(props: {
           open
           onOpenChange={props.onOpenChange}
           additionalContentRef={props.additionalContentRef}
+          // The sheet holds focus, not its first field: focusing the field
+          // would raise the keyboard over the values before anyone taps it.
+          onOpenAutoFocus={(event) => {
+            event.preventDefault();
+            if (event.target instanceof HTMLElement) event.target.focus();
+          }}
           onEscapeKeyDown={(event) => {
             event.preventDefault();
             if (!props.onEscape?.()) props.onOpenChange(false);
