@@ -60,6 +60,12 @@ in
     forgejo_db_secret_arn = out "RDS-managed Secrets Manager secret holding Forgejo's database username and password." (
       ref "aws_db_instance.forgejo.master_user_secret[0].secret_arn"
     );
+    forgejo_image_repository = out "ECR repository of Macro's Forgejo image (pin it by digest)." (
+      ref "aws_ecr_repository.forgejo.repository_url"
+    );
+    forgejo_image_push_role_arn = out "Role the fork's GitHub Actions assumes to push the image (its ECR_PUSH_ROLE_ARN variable)." (
+      ref "aws_iam_role.forgejo_image_push.arn"
+    );
     forgejo_bucket = out "Forgejo's object storage bucket." (ref "aws_s3_bucket.forgejo.bucket");
     forgejo_target_group_name = out "Target group the forgejo Service binds to (TargetGroupBinding)." (
       ref "aws_lb_target_group.forgejo.name"

@@ -8,9 +8,9 @@ metadata:
     app.kubernetes.io/instance: forgejo
     app.kubernetes.io/managed-by: Helm
     app.kubernetes.io/name: forgejo
-    app.kubernetes.io/version: 17.0.2
+    app.kubernetes.io/version: 17.0.2-macro.11.1-45e7a0f833df
     helm.sh/chart: forgejo-17.3.3
-    version: 17.0.2
+    version: 17.0.2-macro.11.1-45e7a0f833df
   name: forgejo-http
   namespace: forgejo
 spec:

@@ -388,6 +388,39 @@ rec {
       "keda-token"
     ];
 
+    # Macro's Forgejo image (modules/forgejo-image.nix), built from the fork
+    # github.com/<image.github.repository> (its MACRO.md) by GitHub Actions,
+    # which pushes it here; the nodes pull it with their ECR read policy.
+    # Tags are immutable and the deploy pins a digest, so the newest
+    # `keepImages` multi-arch images stay for rollback, and each one's
+    # platform images (tagged `<tag>-<platform>`) `platformMargin` releases
+    # longer (modules/forgejo-image.nix).
+    image = {
+      repository = "forgejo";
+      keepImages = 30;
+      platforms = [
+        "amd64"
+        "arm64"
+      ];
+      platformMargin = 10;
+      untaggedDays = 14;
+      # The role the fork's workflow assumes through the account's GitHub
+      # OIDC provider: only from these refs, and it may push only here.
+      github = {
+        repository = "macro-inc/forgejo";
+        # The repository's OIDC `sub` prefix. It uses GitHub's immutable
+        # subject (owner and repository by name@id; `gh api
+        # repos/<repository>/actions/oidc/customization/sub`), so a renamed or
+        # recreated repository of the same name can't assume the role.
+        subPrefix = "repo:macro-inc@65687018/forgejo@1490888088";
+        refs = [
+          "refs/heads/macro"
+          "refs/tags/v*-macro.*"
+        ];
+        role = "forgejo-image-push";
+      };
+    };
+
     # AWS Backup of the repository volume: the gp3 StorageClass is shared,
     # so it is chosen by the tag the EBS CSI driver puts on every volume it
     # provisions, the PVC's namespace.

@@ -90,7 +90,8 @@ let
   ];
 
   ini = {
-    APP_NAME = "Forgejo";
+    # The page title and a few texts; the Macro theme is the fork's default.
+    APP_NAME = "Macro Git";
     RUN_MODE = "prod";
     server = {
       DOMAIN = cfg.hostname;
@@ -457,16 +458,33 @@ in
       default = config.macro.grafana.database.cidrs;
       description = "The private subnets the database can be in, for the egress policy (Grafana's: the same DB subnet group).";
     };
+    # Macro's fork of Forgejo (github.com/macro-inc/forgejo, branch `macro`,
+    # its MACRO.md): the rootless image its CI pushes to ECR in this account,
+    # which the nodes pull with their own role. Rolling back to stock
+    # Forgejo: registry `code.forgejo.org`, repository `forgejo/forgejo`, tag
+    # `17.0.2`, digest
+    # sha256:39362ab93a94c0c9b8b330d2a877ddbb3f02fa8c0cba1b8d686d437b39f36a04
+    # (README "Forgejo", "The image").
     image = {
+      registry = mkOption {
+        type = types.str;
+        default = "569036502058.dkr.ecr.us-east-2.amazonaws.com";
+        description = "Registry of the Forgejo image.";
+      };
+      repository = mkOption {
+        type = types.str;
+        default = "forgejo";
+        description = "Repository of the Forgejo image in `registry`.";
+      };
       tag = mkOption {
         type = types.str;
-        default = "17.0.2";
-        description = "Forgejo version (the rootless image).";
+        default = "17.0.2-macro.11.1-45e7a0f833df";
+        description = "Image tag without `-rootless` (the chart appends it).";
       };
       digest = mkOption {
         type = types.str;
-        default = "sha256:39362ab93a94c0c9b8b330d2a877ddbb3f02fa8c0cba1b8d686d437b39f36a04";
-        description = "Digest of `code.forgejo.org/forgejo/forgejo:<tag>-rootless`.";
+        default = "sha256:6f201ff3a027b8130ea120485eab6d1fd14da79e0695eccf2c4c1b8fb610ebab";
+        description = "Digest of the multi-arch index `<registry>/<repository>:<tag>-rootless`.";
       };
     };
   };
@@ -523,7 +541,12 @@ in
         chart = charts.forgejo-helm.forgejo;
         values = {
           image = {
-            inherit (cfg.image) tag digest;
+            inherit (cfg.image)
+              registry
+              repository
+              tag
+              digest
+              ;
             rootless = true;
           };
 

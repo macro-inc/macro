@@ -976,9 +976,29 @@ NLB ── ssh.git.macro-internal.com:22, obs-k8s-forgejo-ssh ▶ forgejo-ssh:22
 runners (forgejo-runners), KEDA (keda) ──────────────────▶ forgejo-http:3000              └─ /data: 50 GiB gp3 (repositories, host keys, queue, indexes)
 ```
 
+- **The image** is Macro's fork of Forgejo, github.com/macro-inc/forgejo
+  (branch `macro`: upstream's release tag plus the Macro theme, logo and
+  sign-in page; its `MACRO.md` says how to rebase onto a new release). Its
+  CI pushes a multi-arch rootless image to the ECR repository `forgejo` in
+  this account (`../aws/`), which the nodes pull with their own role.
+  `macro.forgejo.image` pins the tag (without `-rootless`, which the chart
+  appends) and the index digest. To release a fork change: merge it into
+  `macro`, take the digest from the workflow run's summary, set `tag` and
+  `digest`, render, sync. To roll back, set the previous `tag` and
+  `digest` (`git log -p modules/forgejo.nix`) and sync; stock Forgejo is
+  registry `code.forgejo.org`, repository `forgejo/forgejo`, tag `17.0.2`,
+  digest `sha256:39362ab93a94c0c9b8b330d2a877ddbb3f02fa8c0cba1b8d686d437b39f36a04`
+  (then also set `APP_NAME` back to `Forgejo` if wanted). The same database
+  and volume work with either image.
 - **Synced by hand**: the `forgejo` application has auto-sync off whatever
   `macro.cluster.autoSync` says, so a merge shows its diff and changes nothing
-  until someone runs `argocd app sync argocd/forgejo`.
+  until someone runs `argocd app sync argocd/forgejo`. A change can be run
+  from its branch before it merges: point the application at the branch
+  (`kubectl -n argocd patch application forgejo --type merge -p
+  '{"spec":{"source":{"repoURL":"git@github.com:macro-inc/macro-internal.git","targetRevision":"<branch>"}}}'`)
+  and sync it. Until the merge, don't sync `apps` (it would point `forgejo`
+  back at `main`). Right after the merge, which deletes the branch, point it
+  back at `main` the same way and check that it shows Synced with no diff.
 - **One replica**, replaced rather than rolled (`Recreate`; its volume is
   `ReadWriteOnce` in one zone), only in the ALB's zones, with the load
   balancer controller's readiness gate. A restart is about a minute of

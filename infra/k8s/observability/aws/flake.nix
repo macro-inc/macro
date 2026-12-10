@@ -45,6 +45,7 @@
               ./modules/rds.nix
               ./modules/forgejo.nix
               ./modules/forgejo-ssh.nix
+              ./modules/forgejo-image.nix
               ./modules/edge.nix
               ./modules/private-ingest.nix
               ./modules/alarms.nix
