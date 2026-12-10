@@ -134,6 +134,32 @@ test.describe("the phone composer's send time, Gmail inbox", () => {
     await expect.poll(async () => (await scheduled(mailbox)).length).toBe(1);
   });
 
+  // When this fails, a screen reader can't reach a reply's send times on a
+  // phone: the picker opens outside the reply's dialog, which hides the rest
+  // of the page from assistive technology.
+  test("a reply's send-time picker on a phone opens inside its composer", async ({
+    page,
+    mailbox,
+  }) => {
+    await openThread(page, mailbox, 'Picnic reply');
+    await page
+      .locator('[data-mobile-dock-island]')
+      .getByRole('button', { name: 'Reply', exact: true })
+      .tap();
+    const composer = page.getByRole('dialog', { name: 'Reply composer' });
+    await composer.getByRole('textbox', { name: /reference files/ }).tap();
+    await page.keyboard.type('Works for me.');
+    await clock(composer).tap();
+    const tomorrow = composer.getByRole('option', { name: /^Tomorrow/ });
+    await expect(tomorrow).toBeVisible();
+    await tomorrow.tap();
+    await expect(
+      composer.getByRole('button', {
+        name: new RegExp(`^Send time set to ${TIME}\\. Open to change it\\.$`),
+      })
+    ).toBeVisible();
+  });
+
   // When this fails, a schedule made on a phone loses its notice or its
   // Undo: the composer the thread view mounts after the schedule takes it
   // for one made elsewhere and its alert takes the notice's place (a phone

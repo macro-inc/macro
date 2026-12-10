@@ -22,6 +22,8 @@ interface EmailDateSelectorProps {
   compact?: boolean;
   /** Render content inline instead of in a portal. */
   disablePortal?: boolean;
+  /** Mount the menu inside the nearest `.portal-scope`, as dialogs and drawers need. */
+  portalScope?: 'local';
   disabled?: boolean;
   trigger?: (state: {
     selectedDate: Date | null;
@@ -71,6 +73,7 @@ export const EmailDateSelector: VoidComponent<EmailDateSelectorProps> = (
           disablePriorToDate={new Date()}
           disableAfterDate={addYears(new Date(), 1)}
           disablePortal={props.disablePortal}
+          portalScope={props.portalScope}
           triggerLabel={accessibleLabel()}
           clearable={props.mobile && clearable()}
           clearLabel={hasProposal() ? 'Discard proposed time' : 'Clear time'}

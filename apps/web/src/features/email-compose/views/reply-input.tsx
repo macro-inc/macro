@@ -774,6 +774,7 @@ function LoadedReplyInputView(
                 <EmailDateSelector
                   mobile
                   compact
+                  portalScope={composePortalScope()}
                   state={scheduleState()}
                   selectedTime={selectedSendTime()}
                   onSelectTime={handleSendTimeChange}

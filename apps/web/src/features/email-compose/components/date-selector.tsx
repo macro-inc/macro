@@ -47,6 +47,8 @@ type DateSelectorProps = {
   withTime?: boolean;
   /** Render content inline instead of in a portal (avoids keyboard positioning issues on mobile) */
   disablePortal?: boolean;
+  /** Mount the menu inside the nearest `.portal-scope`, as dialogs and drawers need. */
+  portalScope?: 'local';
   disabled?: boolean;
   triggerClass?: string;
   triggerLabel?: string;
@@ -61,11 +63,14 @@ type DateSelectorProps = {
     | ((props: { selectedDate: Date | null }) => JSX.Element);
 };
 
-const DateSelectorPortalWrapper: FlowComponent<{ disabled?: boolean }> = (
-  props
-) => {
+const DateSelectorPortalWrapper: FlowComponent<{
+  disabled?: boolean;
+  mount?: Node;
+}> = (props) => {
   if (props.disabled) return <>{props.children}</>;
-  return <Combobox.Portal>{props.children}</Combobox.Portal>;
+  return (
+    <Combobox.Portal mount={props.mount}>{props.children}</Combobox.Portal>
+  );
 };
 
 export const DateSelector = (props: DateSelectorProps) => {
@@ -283,6 +288,12 @@ export const DateSelector = (props: DateSelectorProps) => {
     );
   };
 
+  let mountProbe: HTMLDivElement | undefined;
+  const portalMount = () =>
+    props.portalScope === 'local'
+      ? (mountProbe?.closest<HTMLElement>('.portal-scope') ?? undefined)
+      : undefined;
+
   return (
     <Combobox<DateSelectorOption>
       open={isOpen()}
@@ -324,7 +335,11 @@ export const DateSelector = (props: DateSelectorProps) => {
         </Combobox.Control>
       </Show>
 
-      <DateSelectorPortalWrapper disabled={props.disablePortal}>
+      <div class="hidden" ref={mountProbe} />
+      <DateSelectorPortalWrapper
+        disabled={props.disablePortal}
+        mount={portalMount()}
+      >
         <Combobox.Content
           class="menu-surface size-auto z-action-menu menu-open-animation w-full max-w-70"
           as={Surface}
