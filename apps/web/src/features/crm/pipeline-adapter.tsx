@@ -30,7 +30,6 @@ import {
 import { match } from 'ts-pattern';
 import {
   DatabaseLinkValue,
-  DatabaseMentionPicker,
   DatabaseMentionValue,
   DatabaseTextEditor,
   DatabaseTextValue,
@@ -66,6 +65,7 @@ import {
   type Pipeline,
 } from './core/pipeline';
 import { PipelineAddEntry } from './pipeline-add-entry';
+import { PipelineMentionPicker } from './pipeline-mention-picker';
 import { PipelineRecordMentionValue } from './pipeline-record-mention';
 import { usePipelineViewState } from './pipeline-view-state';
 import {
@@ -276,7 +276,7 @@ function PipelineRecords(props: {
               renderTextValue={(value) => <DatabaseTextValue value={value} />}
               renderLinkValue={(url) => <DatabaseLinkValue url={url} />}
               renderMentionPicker={(picker) => (
-                <DatabaseMentionPicker {...picker} />
+                <PipelineMentionPicker {...picker} />
               )}
               renderMentionValue={(id, entityType) => (
                 <Show
@@ -482,7 +482,7 @@ function PipelineToolbar(props: {
                     )}
                     renderLinkValue={(url) => <DatabaseLinkValue url={url} />}
                     renderMentionPicker={(picker) => (
-                      <DatabaseMentionPicker {...picker} />
+                      <PipelineMentionPicker {...picker} />
                     )}
                     renderMentionValue={(id, entityType) => (
                       <DatabaseMentionValue id={id} entityType={entityType} />

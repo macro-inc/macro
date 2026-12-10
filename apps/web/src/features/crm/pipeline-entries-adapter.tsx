@@ -2,7 +2,6 @@ import { StaticMarkdownContext } from '@core/component/LexicalMarkdown/component
 import { toast } from '@core/component/Toast/Toast';
 import {
   DatabaseLinkValue,
-  DatabaseMentionPicker,
   DatabaseMentionValue,
   DatabaseTextEditor,
   DatabaseTextValue,
@@ -17,6 +16,7 @@ import { databaseWriteMessage } from '../database/core/write-failure';
 import { PipelineEntryCards } from './components/pipeline-entry-cards';
 import type { PipelineEntriesView } from './context/pipelines';
 import type { PipelineEntry, PipelineEntryCell } from './core/pipeline-entry';
+import { PipelineMentionPicker } from './pipeline-mention-picker';
 import { createPipelineEntryCells } from './primitives/pipeline-entry-cells';
 import {
   createPipelineEntriesQuery,
@@ -90,7 +90,7 @@ export function createCrmPipelineEntries(
               )}
               renderLinkValue={(url) => <DatabaseLinkValue url={url} />}
               renderMentionPicker={(picker) => (
-                <DatabaseMentionPicker {...picker} />
+                <PipelineMentionPicker {...picker} />
               )}
               renderMentionValue={(id, entityType) => (
                 <DatabaseMentionValue id={id} entityType={entityType} />

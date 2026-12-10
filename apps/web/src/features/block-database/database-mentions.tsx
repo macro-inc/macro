@@ -11,6 +11,7 @@ import { theme } from '@core/component/LexicalMarkdown/theme';
 import type { MentionItem } from '@core/component/LexicalMarkdown/utils/mentionsUtils';
 import { toast } from '@core/component/Toast/Toast';
 import { UserIcon } from '@core/component/UserIcon';
+import type { IUser } from '@core/user';
 import { normalizeLinkUrl } from '@macro-inc/lexical-core/utils/auto-link';
 import { encodeCellMention } from '@macro-inc/spreadsheet/cell-mentions';
 import { usePropertyEntityDisplay } from '@property/hooks/usePropertyEntityDisplay';
@@ -35,11 +36,15 @@ import {
 } from './core/native-mentions';
 import { DatabaseProjectPicker } from './database-project-picker';
 
+export type DatabaseMentionPickerOptions = DatabaseMentionPickerProps & {
+  transformUsers?: (users: readonly IUser[]) => IUser[];
+};
+
 /**
  * The same menu used by documents, constrained at its native query source.
  * A Projects column picks with the task Project field's picker instead.
  */
-export function DatabaseMentionPicker(props: DatabaseMentionPickerProps) {
+export function DatabaseMentionPicker(props: DatabaseMentionPickerOptions) {
   return (
     <Show
       when={props.specificEntityType === 'INITIATIVE'}
@@ -50,7 +55,7 @@ export function DatabaseMentionPicker(props: DatabaseMentionPickerProps) {
   );
 }
 
-function DatabaseMentionsMenu(props: DatabaseMentionPickerProps) {
+function DatabaseMentionsMenu(props: DatabaseMentionPickerOptions) {
   const fits = (mention: DatabaseMention | undefined) =>
     mention &&
     (!props.specificEntityType ||
@@ -78,6 +83,7 @@ function DatabaseMentionsMenu(props: DatabaseMentionPickerProps) {
           menu={operations}
           anchor={anchor()}
           portalMount={props.mount}
+          transformUsers={props.transformUsers}
           {...databaseMentionScope(props.specificEntityType)}
           includeContacts={false}
           showOpenTabs={false}

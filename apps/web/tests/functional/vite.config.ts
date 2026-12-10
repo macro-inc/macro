@@ -89,6 +89,10 @@ export default defineConfig(async (environment) => {
             directory,
             'pipeline-actions-focus/index.html'
           ),
+          pipelineAssigneePicker: resolve(
+            directory,
+            'pipeline-assignee-picker/index.html'
+          ),
           pipelineViewSettings: resolve(
             directory,
             'pipeline-view-settings/index.html'

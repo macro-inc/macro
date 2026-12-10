@@ -785,3 +785,54 @@ it("says only a conversation's people can be mentioned when none has the typed n
     dispose();
   });
 });
+
+const withViewer = (users: readonly IUser[]) =>
+  users.some((user) => user.id === viewer.id) ? [...users] : [viewer, ...users];
+
+it('lists a person transformUsers adds before the directory window while browsing', () => {
+  const [directoryWindow, setDirectoryWindow] = createSignal<UserItem[]>([
+    { ...userItem(seamus, new Date()), personOrder: 0 },
+    { ...userItem(sean), personOrder: 1 },
+  ]);
+  mocks.users = directoryWindow;
+  const [searchTerm, setSearchTerm] = createSignal('');
+  createRoot((dispose) => {
+    const mention = useUsersMention({ searchTerm, transformUsers: withViewer });
+    expect(mention.users().map((item) => item.id)).toEqual([
+      viewer.id,
+      seamus.id,
+      sean.id,
+    ]);
+
+    batch(() => {
+      setDirectoryWindow([{ ...userItem(seamus, new Date()), personOrder: 0 }]);
+      setSearchTerm('seamus');
+    });
+    expect(mention.users().map((item) => item.id)).toEqual([seamus.id]);
+
+    batch(() => {
+      setDirectoryWindow([{ ...userItem(viewer), personOrder: 0 }]);
+      setSearchTerm('morgan');
+    });
+    expect(mention.users().map((item) => item.id)).toEqual([viewer.id]);
+    dispose();
+  });
+});
+
+it('still reads a failed directory again and offers Retry when transformUsers adds a person', async () => {
+  mocks.users = () => [];
+  mocks.error = () => new Error('cache worker timeout: read');
+  const { mention, dispose } = createRoot((dispose) => ({
+    mention: useUsersMention({
+      searchTerm: () => '',
+      transformUsers: withViewer,
+    }),
+    dispose,
+  }));
+  await vi.advanceTimersByTimeAsync(0);
+  expect(mocks.retry).toHaveBeenCalledTimes(1);
+  expect(mention.waitingForPeople()).toBe(false);
+  expect(mention.peopleFailed()).toBe(true);
+  expect(mention.users().map((item) => item.id)).toEqual([viewer.id]);
+  dispose();
+});

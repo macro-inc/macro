@@ -910,7 +910,7 @@ picker on click. The same company or contact can occur in multiple rows in a
 pipeline and can also belong to other pipelines. Each row has its own field
 values; **Duplicate** copies a row into a new entry referencing the same company or contact. The reference column
 can be renamed but cannot be removed or changed to another type. Stage, Owner,
-and Revenue are pipeline fields; companies have none of their own. Use **Add column** or a column header's menu to customize
+and Revenue are pipeline fields; companies have none of their own. A people cell's picker, such as Owner's, lists the signed-in user first before anything is typed. Use **Add column** or a column header's menu to customize
 columns. A new pipeline's Stage options copy the team's default stages for new pipelines. Open
 pipelines refresh other editors' changes periodically, skipping a turn while a
 read or a write is still out; a local edit refreshes immediately after saving.

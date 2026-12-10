@@ -43,3 +43,15 @@ export const canAddPipelineEntries = (
 ) =>
   canEditPipeline(pipeline) &&
   (!isTrackedPipeline(pipeline) || crmAccessAllowed);
+
+/**
+ * A people picker's options with the signed-in user in them, once: added in
+ * front when the directory window left them out.
+ */
+export function includeCurrentUser<T extends { id: string }>(
+  users: readonly T[],
+  viewer: T | undefined
+): T[] {
+  if (!viewer || users.some((user) => user.id === viewer.id)) return [...users];
+  return [viewer, ...users];
+}

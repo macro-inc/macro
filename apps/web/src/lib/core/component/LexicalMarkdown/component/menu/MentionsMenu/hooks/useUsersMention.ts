@@ -223,8 +223,12 @@ export function useUsersMention(
   // people who still match while they run, so typing does not wait again. A
   // directory that has not answered by the time other menus stop saying the
   // cache is searching gets its agents listed after all, with the same
-  // message and Retry as a failed read.
-  const listsPeople = () => usersList().some((item) => !isBotMentionUser(item));
+  // message and Retry as a failed read. Only the directory's own rows answer
+  // it: a person `transformUsers` adds, such as the viewer, is not a read.
+  const listsPeople = () =>
+    (usesDirectory() ? workspaceUsers() : usersList()).some(
+      (item) => !isBotMentionUser(item)
+    );
 
   // The directory does not read a failed window again until its input
   // changes. The menu reads it once more by itself, since a busy cache's read

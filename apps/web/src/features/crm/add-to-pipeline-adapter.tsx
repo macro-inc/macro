@@ -5,7 +5,6 @@ import type { Client } from '@urql/core';
 import { type Accessor, createMemo } from 'solid-js';
 import {
   DatabaseLinkValue,
-  DatabaseMentionPicker,
   DatabaseMentionValue,
   DatabaseTextEditor,
   DatabaseTextValue,
@@ -16,6 +15,7 @@ import type {
   PipelineRowAdded,
 } from './context/pipelines';
 import type { PipelineEntryRecord } from './core/pipeline-entry';
+import { PipelineMentionPicker } from './pipeline-mention-picker';
 import type { CrmQueryDependencies } from './queries/dependencies';
 import { crmKeys } from './queries/keys';
 import { pipelineViewColumn } from './queries/pipeline-data';
@@ -131,7 +131,7 @@ export function createAddToPipelineSource(
       renderTextEditor: (editor) => <DatabaseTextEditor {...editor} />,
       renderTextValue: (value) => <DatabaseTextValue value={value} />,
       renderLinkValue: (url) => <DatabaseLinkValue url={url} />,
-      renderMentionPicker: (picker) => <DatabaseMentionPicker {...picker} />,
+      renderMentionPicker: (picker) => <PipelineMentionPicker {...picker} />,
       renderMentionValue: (id, entityType) => (
         <DatabaseMentionValue id={id} entityType={entityType} />
       ),
