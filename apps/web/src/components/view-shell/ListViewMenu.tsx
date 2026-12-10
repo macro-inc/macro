@@ -1,4 +1,7 @@
 import { formatLocale, t } from '@app/lib/i18n';
+import { MobileDrawer } from '@components/app/mobile/MobileDrawer';
+import { PickerSheet } from '@components/app/mobile/PickerSheet';
+import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { deepEqual } from '@core/util/compareUtils';
 import MagnifyingGlassIcon from '@icon/system/regular/magnifying-glass.svg';
 import DisplayIcon from '@icon/system/regular/sliders-horizontal.svg';
@@ -14,8 +17,10 @@ import {
   ToggleSwitch,
   Tooltip,
 } from '@ui';
-import { createMemo, createSignal, createUniqueId, Show } from 'solid-js';
+import { ButtonGroupBoundary } from '@ui/components/ButtonGroup';
+import { createMemo, createSignal, createUniqueId, For, Show } from 'solid-js';
 import type { ListControlOption } from './ListDropdowns';
+import { MobileFilterDrawer } from './MobileFilterDrawer';
 
 /** One single-choice setting of a list view: the caller owns the value. */
 export type ListViewSelection<TId extends string> = {
@@ -180,6 +185,10 @@ function SelectionRow<TId extends string>(props: {
 /** Past this many columns, the Columns section gets a search field. */
 const COLUMN_SEARCH_THRESHOLD = 8;
 
+function hasColumnSearch<TId extends string>(columns: ListViewColumns<TId>) {
+  return columns.items.length > COLUMN_SEARCH_THRESHOLD;
+}
+
 /** The shown columns in their order, then the hidden ones by label. */
 function orderColumns<TId extends string>(
   items: readonly ListViewColumnItem<TId>[]
@@ -216,7 +225,7 @@ function ColumnRow(props: {
   };
   return (
     <ToggleSwitch
-      class="w-full py-1"
+      class="w-full py-1 touch:min-h-11 touch:px-3"
       labelClass="order-first min-w-0 flex-1 text-sm"
       label={label}
       checked={props.shown}
@@ -225,15 +234,18 @@ function ColumnRow(props: {
   );
 }
 
-function ColumnsSection<TId extends string>(props: {
-  columns: ListViewColumns<TId>;
-}) {
-  const headingId = createUniqueId();
-  // What the person typed, not view state: it resets when the menu closes.
+/**
+ * The state of a Columns section, whichever form draws it: what the person
+ * typed in the search, and the rows that leaves. The search text is not view
+ * state: it resets when the menu closes.
+ */
+function createColumnRows<TId extends string>(
+  columns: () => ListViewColumns<TId>
+) {
   const [search, setSearch] = createSignal('');
-  const searchable = () => props.columns.items.length > COLUMN_SEARCH_THRESHOLD;
+  const searchable = () => hasColumnSearch(columns());
   const rows = createMemo(() => {
-    const ordered = orderColumns(props.columns.items);
+    const ordered = orderColumns(columns().items);
     const term = searchable() ? search().trim() : '';
     if (!term) return ordered;
     const locale = formatLocale();
@@ -242,6 +254,44 @@ function ColumnsSection<TId extends string>(props: {
       item.label.toLocaleLowerCase(locale).includes(needle)
     );
   });
+  return { search, setSearch, searchable, rows };
+}
+
+function ColumnRows<TId extends string>(props: {
+  rows: readonly ListViewColumnItem<TId>[];
+  onToggle: (id: TId) => void;
+}) {
+  return (
+    // Keyed by id: the caller builds new items on every toggle, and the
+    // toggled row moves. Its switch must stay the same element through both,
+    // or ColumnRow has nothing to put focus back on.
+    <Key
+      each={props.rows}
+      by="id"
+      fallback={
+        <p class="py-1 text-sm text-ink-muted touch:px-3 touch:py-3">
+          {t('viewMenus.noResults')}
+        </p>
+      }
+    >
+      {(item) => (
+        <ColumnRow
+          label={item().label}
+          shown={item().shown}
+          onToggle={() => props.onToggle(item().id)}
+        />
+      )}
+    </Key>
+  );
+}
+
+function ColumnsSection<TId extends string>(props: {
+  columns: ListViewColumns<TId>;
+}) {
+  const headingId = createUniqueId();
+  const { search, setSearch, searchable, rows } = createColumnRows(
+    () => props.columns
+  );
 
   return (
     <Popover.Section class="[contain:inline-size]">
@@ -266,28 +316,10 @@ function ColumnsSection<TId extends string>(props: {
         </InputGroup>
       </Show>
       <div role="group" aria-labelledby={headingId} class="flex flex-col">
-        {/*
-         * Keyed by id: the caller builds new items on every toggle, and the
-         * toggled row moves. Its switch must stay the same element through
-         * both, or ColumnRow has nothing to put focus back on.
-         */}
-        <Key
-          each={rows()}
-          by="id"
-          fallback={
-            <p class="py-1 text-sm text-ink-muted">
-              {t('viewMenus.noResults')}
-            </p>
-          }
-        >
-          {(item) => (
-            <ColumnRow
-              label={item().label}
-              shown={item().shown}
-              onToggle={() => props.columns.onToggle(item().id)}
-            />
-          )}
-        </Key>
+        <ColumnRows
+          rows={rows()}
+          onToggle={(id) => props.columns.onToggle(id)}
+        />
       </div>
       <Button
         variant="ghost"
@@ -302,12 +334,8 @@ function ColumnsSection<TId extends string>(props: {
   );
 }
 
-/**
- * The Display button of a list view's header: one popover for how the list
- * is drawn. It shows only what the caller passes and holds none of the view's
- * state, so any list view can mount it.
- */
-export function ListViewMenu<
+/** The desktop form: a popover anchored to the Display button. */
+function DisplayPopover<
   TLayout extends string,
   TGroup extends string,
   TSort extends string,
@@ -367,5 +395,187 @@ export function ListViewMenu<
         </Show>
       </Popover.Content>
     </Popover>
+  );
+}
+
+/** One setting of the sheet: a heading and its options, one of them checked. */
+function SheetSelection<TId extends string>(props: {
+  label: string;
+  selection: ListViewSelection<TId>;
+  disabledReason?: string;
+}) {
+  const headingId = createUniqueId();
+  const options = createStableOptions(() => props.selection.options);
+  return (
+    <div class="shrink-0">
+      <MobileDrawer.Label id={headingId}>{props.label}</MobileDrawer.Label>
+      <Show
+        when={props.disabledReason}
+        fallback={
+          <MobileDrawer.Section role="radiogroup" aria-labelledby={headingId}>
+            <For each={options()}>
+              {(option) => (
+                <MobileFilterDrawer.Option
+                  selectionMode="single"
+                  checked={props.selection.value === option.id}
+                  disabled={option.disabled}
+                  icon={option.icon?.()}
+                  onChange={(checked) => {
+                    if (checked) props.selection.onChange(option.id);
+                  }}
+                >
+                  {option.content?.() ?? option.label}
+                </MobileFilterDrawer.Option>
+              )}
+            </For>
+          </MobileDrawer.Section>
+        }
+      >
+        {(reason) => <p class="px-6 text-sm text-ink-muted">{reason()}</p>}
+      </Show>
+    </div>
+  );
+}
+
+function SheetColumns<TId extends string>(props: {
+  columns: ListViewColumns<TId>;
+}) {
+  const headingId = createUniqueId();
+  const { search, setSearch, searchable, rows } = createColumnRows(
+    () => props.columns
+  );
+
+  return (
+    <div class="flex shrink-0 flex-col">
+      <MobileDrawer.Label id={headingId}>
+        {t('viewMenus.columns')}
+      </MobileDrawer.Label>
+      <Show when={searchable()}>
+        <PickerSheet.Search
+          label={t('viewMenus.searchColumnsLabel')}
+          value={search()}
+          onValueChange={setSearch}
+        />
+      </Show>
+      <div class="flex flex-col gap-3">
+        <MobileDrawer.Section role="group" aria-labelledby={headingId}>
+          <ColumnRows
+            rows={rows()}
+            onToggle={(id) => props.columns.onToggle(id)}
+          />
+        </MobileDrawer.Section>
+        <MobileDrawer.Section>
+          <MobileDrawer.Item
+            disabled={!props.columns.modified}
+            onClick={() => props.columns.onReset()}
+          >
+            {t('viewMenus.resetColumns')}
+          </MobileDrawer.Item>
+        </MobileDrawer.Section>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The touch form: a sheet from the bottom of the screen. It has no layout
+ * tabs, because a touch view chooses its layout elsewhere.
+ */
+function DisplaySheet<
+  TLayout extends string,
+  TGroup extends string,
+  TSort extends string,
+  TColumn extends string,
+>(props: ListViewMenuProps<TLayout, TGroup, TSort, TColumn>) {
+  const [trigger, setTrigger] = createSignal<HTMLButtonElement>();
+  // Typing in the search removes rows. A sheet that fits its rows would
+  // shrink with each key and move the field under the finger.
+  const fixedHeight = () =>
+    props.columns && hasColumnSearch(props.columns) ? 80 : undefined;
+  return (
+    <MobileDrawer
+      side="bottom"
+      open={props.open}
+      onOpenChange={props.onOpenChange}
+      restoreFocus
+      finalFocusEl={trigger()}
+      // The sheet is opened to press rows, not to type. MobileDrawer leaves
+      // focus on a first control that is a text field, which the column
+      // search can be, and that raises the keyboard.
+      onInitialFocus={(event) => {
+        event.preventDefault();
+        if (event.target instanceof HTMLElement) event.target.focus();
+      }}
+    >
+      <MobileDrawer.Trigger
+        as={props.grouped ? ButtonGroup.Button : Button}
+        ref={(element: HTMLButtonElement) => {
+          setTrigger(element);
+          props.triggerRef?.(element);
+        }}
+        aria-label={t('viewMenus.display')}
+        variant="ghost"
+        finish={props.grouped ? undefined : 'island'}
+        size={props.size ?? (props.grouped ? 'icon-sm' : 'icon-md')}
+      >
+        <DisplayIcon class={props.grouped ? 'size-4' : 'size-6'} />
+      </MobileDrawer.Trigger>
+      <MobileDrawer.Portal>
+        <MobileDrawer.Overlay />
+        <MobileDrawer.Content targetHeight={fixedHeight()}>
+          {/* The sheet is not a segment of the button group around its trigger. */}
+          <ButtonGroupBoundary>
+            <MobileDrawer.Handle class="pb-1" />
+            <MobileDrawer.Title
+              as="h2"
+              class="shrink-0 px-6 pb-4 text-lg font-semibold text-ink"
+            >
+              {t('viewMenus.displayOptions')}
+            </MobileDrawer.Title>
+            <MobileDrawer.ScrollBody class="gap-4">
+              <Show when={props.group}>
+                {(group) => (
+                  <SheetSelection
+                    label={t('viewMenus.groupBy')}
+                    selection={group()}
+                  />
+                )}
+              </Show>
+              <Show when={props.sort}>
+                {(sort) => (
+                  <SheetSelection
+                    label={t('viewMenus.sort')}
+                    selection={sort()}
+                    disabledReason={sort().disabledReason}
+                  />
+                )}
+              </Show>
+              <Show when={props.columns}>
+                {(columns) => <SheetColumns columns={columns()} />}
+              </Show>
+            </MobileDrawer.ScrollBody>
+          </ButtonGroupBoundary>
+        </MobileDrawer.Content>
+      </MobileDrawer.Portal>
+    </MobileDrawer>
+  );
+}
+
+/**
+ * The Display button of a list view's header, and the panel it opens for how
+ * the list is drawn: a popover on desktop, a sheet on a touch device. It shows
+ * only what the caller passes and holds none of the view's state, so any list
+ * view can mount it.
+ */
+export function ListViewMenu<
+  TLayout extends string,
+  TGroup extends string,
+  TSort extends string,
+  TColumn extends string,
+>(props: ListViewMenuProps<TLayout, TGroup, TSort, TColumn>) {
+  return (
+    <Show when={isTouchDevice()} fallback={<DisplayPopover {...props} />}>
+      <DisplaySheet {...props} />
+    </Show>
   );
 }

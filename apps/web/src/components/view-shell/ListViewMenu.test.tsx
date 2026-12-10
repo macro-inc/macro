@@ -3,13 +3,41 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
   within,
 } from '@solidjs/testing-library';
 import { createSignal } from 'solid-js';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { ButtonGroup } from '../ui/components/ButtonGroup';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ListControlOption } from './ListDropdowns';
-import { type ListViewColumnItem, ListViewMenu } from './ListViewMenu';
+import type { ListViewColumnItem } from './ListViewMenu';
+
+let coarsePointer = false;
+Object.defineProperty(window, 'matchMedia', {
+  writable: true,
+  configurable: true,
+  value: (query: string): MediaQueryList => ({
+    get matches() {
+      return query === '(pointer: coarse)' && coarsePointer;
+    },
+    media: query,
+    onchange: null,
+    addListener: () => {},
+    removeListener: () => {},
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    dispatchEvent: () => false,
+  }),
+});
+
+// Imported after matchMedia is installed: isTouchDevice reads it at load.
+const { ButtonGroup } = await import('../ui/components/ButtonGroup');
+const { ListViewMenu } = await import('./ListViewMenu');
+
+/** isTouchDevice reads the pointer again on a resize. */
+function setTouchDevice(touch: boolean) {
+  coarsePointer = touch;
+  window.dispatchEvent(new Event('resize'));
+}
 
 type Layout = 'list' | 'board';
 type Group = 'none' | 'status';
@@ -45,12 +73,22 @@ const MANY_COLUMNS: ListViewColumnItem<string>[] = [
 ];
 
 beforeEach(() => {
-  // jsdom has neither; Kobalte's listbox scrolls its focused option into view.
+  // jsdom has none of these. Kobalte's listbox scrolls its focused option
+  // into view, and the touch sheet measures itself.
   vi.stubGlobal('scrollTo', vi.fn());
   Element.prototype.scrollIntoView = vi.fn();
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    }
+  );
 });
 afterEach(() => {
   cleanup();
+  setTouchDevice(false);
   vi.unstubAllGlobals();
 });
 
@@ -234,4 +272,166 @@ it('keeps the search field out of the button group that holds the trigger', () =
   const { panel } = setupColumns(MANY_COLUMNS, true);
 
   expect(panel.getByRole('searchbox').closest('[data-grouped]')).toBeNull();
+});
+
+describe('on a touch device', () => {
+  beforeEach(() => setTouchDevice(true));
+
+  /** Mounts the closed menu over real signals and presses its button. */
+  function openSheet(options: { sortDisabledReason?: string } = {}) {
+    const [layout, setLayout] = createSignal<Layout>('list');
+    const [group, setGroup] = createSignal<Group>('none');
+    const [sort, setSort] = createSignal<Sort>('updated');
+    render(() => (
+      <ListViewMenu
+        layout={{ value: layout(), options: LAYOUTS, onChange: setLayout }}
+        group={{
+          value: group(),
+          // Rebuilt on every change, as a list view's options often are.
+          options: GROUPS.map((option) => ({ ...option })),
+          onChange: setGroup,
+        }}
+        sort={{
+          value: sort(),
+          options: SORTS,
+          onChange: setSort,
+          disabledReason: options.sortDisabledReason,
+        }}
+      />
+    ));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Display' }));
+    return { group, sort, sheet: within(screen.getByRole('dialog')) };
+  }
+
+  it('opens a sheet with the grouping and the sort, and no layout', () => {
+    const { sheet } = openSheet();
+
+    expect(sheet.getByRole('radiogroup', { name: 'Group by' })).toBeTruthy();
+    expect(sheet.getByRole('radiogroup', { name: 'Sort' })).toBeTruthy();
+    expect(sheet.queryByRole('radio', { name: 'Board' })).toBeNull();
+  });
+
+  it('changes the grouping and the sort from their rows', () => {
+    const { group, sort, sheet } = openSheet();
+    const status = sheet.getByRole('radio', { name: 'Status' });
+
+    fireEvent.click(status);
+    fireEvent.click(sheet.getByRole('radio', { name: 'Created' }));
+
+    expect(group()).toBe('status');
+    expect(sort()).toBe('created');
+    // The caller rebuilt its options; the pressed row is still the same one.
+    expect(status.isConnected).toBe(true);
+    expect(status.getAttribute('aria-checked')).toBe('true');
+    expect(
+      sheet.getByRole('radio', { name: 'None' }).getAttribute('aria-checked')
+    ).toBe('false');
+  });
+
+  it('shows why sorting is off in place of the sort rows', () => {
+    const { sheet } = openSheet({ sortDisabledReason: 'Search order' });
+
+    expect(sheet.getByText('Search order')).toBeTruthy();
+    expect(sheet.queryByRole('radiogroup', { name: 'Sort' })).toBeNull();
+    expect(sheet.queryByRole('radio', { name: 'Updated' })).toBeNull();
+  });
+
+  /** Mounts the closed menu over a real column list and presses its button. */
+  function openColumnsSheet(
+    initial: ListViewColumnItem<string>[] = COLUMNS,
+    grouped = false
+  ) {
+    const [items, setItems] = createSignal(initial);
+    const menu = () => (
+      <ListViewMenu
+        grouped={grouped}
+        columns={{
+          items: items(),
+          modified: items() !== initial,
+          onToggle: (id) =>
+            setItems((current) =>
+              current.map((item) =>
+                item.id === id ? { ...item, shown: !item.shown } : item
+              )
+            ),
+          onReset: () => setItems(initial),
+        }}
+      />
+    );
+    render(() => (grouped ? <ButtonGroup>{menu()}</ButtonGroup> : menu()));
+    fireEvent.click(screen.getByRole('button', { name: 'Display' }));
+    const sheet = within(screen.getByRole('dialog'));
+    /** Each row top to bottom: its label and whether its switch is on. */
+    const columns = () =>
+      sheet
+        .getAllByRole<HTMLInputElement>('switch')
+        .map((input) => [input.parentElement?.textContent, input.checked]);
+    return { sheet, columns };
+  }
+
+  it('has no Columns section unless the caller passes columns', () => {
+    const { sheet } = openSheet();
+
+    expect(sheet.queryByRole('group', { name: 'Columns' })).toBeNull();
+    expect(sheet.queryByRole('switch')).toBeNull();
+  });
+
+  it('toggles the column whose switch is pressed, and Reset undoes it', () => {
+    const { sheet, columns } = openColumnsSheet();
+    const reset = sheet.getByRole('button', { name: 'Reset to default' });
+    expect(reset).toHaveProperty('disabled', true);
+
+    fireEvent.click(sheet.getByRole('switch', { name: 'Priority' }));
+
+    expect(columns()).toEqual([
+      ['Status', true],
+      ['Assignee', true],
+      ['Priority', true],
+      ['Due date', false],
+    ]);
+
+    fireEvent.click(reset);
+
+    expect(columns()).toEqual([
+      ['Status', true],
+      ['Assignee', true],
+      ['Due date', false],
+      ['Priority', false],
+    ]);
+  });
+
+  it('narrows the columns from the search field', () => {
+    const { sheet, columns } = openColumnsSheet(MANY_COLUMNS);
+
+    fireEvent.input(sheet.getByRole('textbox', { name: 'Search columns' }), {
+      target: { value: 'st' },
+    });
+
+    expect(columns()).toEqual([
+      ['Status', true],
+      ['Customer', false],
+      ['Estimate', false],
+    ]);
+  });
+
+  // The sheet is opened to press rows. A focused field raises the keyboard.
+  it('opens with focus on the sheet when the search field is its first control', async () => {
+    const { sheet } = openColumnsSheet(MANY_COLUMNS);
+    expect(sheet.getByRole('textbox', { name: 'Search columns' })).toBeTruthy();
+
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('dialog'))
+    );
+  });
+
+  it('keeps the search field out of the button group that holds the trigger', () => {
+    const { sheet } = openColumnsSheet(MANY_COLUMNS, true);
+
+    expect(
+      sheet
+        .getByRole('textbox', { name: 'Search columns' })
+        .closest('[data-grouped]')
+    ).toBeNull();
+  });
 });
