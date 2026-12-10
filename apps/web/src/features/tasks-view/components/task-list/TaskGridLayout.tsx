@@ -43,7 +43,7 @@ import { formatStartDueCompact, startDueOf } from '@property/utils/start-due';
 import { useBulkSaveEntityPropertiesMutation } from '@queries/properties/entity';
 import { EntityType } from '@service-properties/generated/schemas/entityType';
 import type { SoupProperty } from '@service-storage/generated/schemas/soupProperty';
-import { type TreeRailGeometry, TreeRails } from '@ui';
+import { Button, type TreeRailGeometry, TreeRails } from '@ui';
 import { cn } from '@ui/utils/classname';
 import {
   type Accessor,
@@ -113,21 +113,23 @@ type TaskGridLayoutProps = Omit<LayoutProps, 'entity'> & {
 
 /**
  * Where a tree row's thread lines sit, from the start of the tree lead and
- * the top of the row. A rail runs down from the centre of a caret, which is
- * a 1rem box centred in the row's 2.5rem first line, 0.125rem below the
- * row's top. Lines stop 0.25rem short of what they point at.
+ * the top of the row. A rail runs down from the centre of a caret. The caret
+ * is a 1.5rem round button, centred in the row's 2.5rem first line, 0.125rem
+ * below the row's top. Priority is a button of the same size. Lines stop
+ * 0.125rem short of the button they point at, so they stay clear of its
+ * hover circle.
  */
 function taskTreeRailGeometry(hasCaret: boolean): TreeRailGeometry {
   return {
-    left: 'calc(0.5rem - var(--channel-rail-width) / 2)',
+    left: 'calc(0.75rem - var(--channel-rail-width) / 2)',
     step: 'var(--task-tree-step)',
-    // To the row's caret. A row without one leaves the caret's box empty,
-    // so the elbow crosses the box and the gap after it, to Priority.
+    // To the row's caret, one step in. A row without one leaves the caret's
+    // width empty, so the elbow crosses it to Priority, two steps in.
     elbowWidth: hasCaret
-      ? 'calc(var(--task-tree-step) - 0.75rem)'
-      : 'calc(var(--task-tree-step) + 0.75rem)',
+      ? 'calc(var(--task-tree-step) - 0.875rem)'
+      : 'calc(2 * var(--task-tree-step) - 0.875rem)',
     elbowHeight: '1.375rem',
-    startTop: '2.125rem',
+    startTop: '2.25rem',
   };
 }
 
@@ -153,9 +155,24 @@ function TaskTreeRails(props: { rails: TreeRowRails; hasCaret: boolean }) {
 }
 
 /**
- * The tree layout's start of a row: the indent for its depth, then the caret
- * that shows or hides its subtasks. A row without subtasks keeps the caret's
- * width, so titles at one depth line up.
+ * Whether a tree row keeps a caret's width before Priority. A row with
+ * subtasks has its caret there. A subtask without subtasks leaves it empty:
+ * its thread line runs through it, and its Priority lines up with a subtask
+ * beside it that has a caret. A top-level row without subtasks keeps none,
+ * so it starts where it does in the list layout.
+ */
+export function hasTaskTreeLead(
+  depth: number | undefined,
+  expanded: boolean | undefined
+): boolean {
+  return depth !== undefined && (depth > 0 || expanded !== undefined);
+}
+
+/**
+ * The tree layout's start of a row, after its checkbox: the indent for its
+ * depth, then the caret that shows or hides its subtasks, or the caret's
+ * width left empty. Priority follows 0.25rem after, so one indent step is
+ * 1.75rem and a subtask's caret sits under its parent's Priority.
  */
 function TaskTreeLead(props: {
   depth: number;
@@ -165,18 +182,19 @@ function TaskTreeLead(props: {
 }) {
   return (
     <span
-      class="task-tree-lead box-content flex w-4 shrink-0 items-center"
+      // The negative margin takes back all but 0.25rem of the content's gap.
+      class="task-tree-lead -me-1 box-content flex size-6 shrink-0"
       style={{ '--task-tree-depth': props.depth }}
     >
       <Show when={props.expanded !== undefined}>
-        <button
-          type="button"
+        <Button
+          variant="ghost"
+          size="icon-xs"
           tabIndex={-1}
           aria-expanded={props.expanded}
           aria-label={t('viewMenus.subtasksOf', {
             name: props.taskName || t('entityActions.taskUntitled'),
           })}
-          class="relative flex size-4 items-center justify-center rounded-xs text-ink-muted after:absolute after:-inset-1 hover:bg-ink/5 hover:text-ink"
           onMouseDown={(event) => event.stopPropagation()}
           onClick={(event) => {
             // The row's own click opens the task.
@@ -190,7 +208,7 @@ function TaskTreeLead(props: {
               props.expanded && 'rotate-90'
             )}
           />
-        </button>
+        </Button>
       </Show>
     </span>
   );
@@ -377,7 +395,9 @@ export function TaskGridLayout(props: TaskGridLayoutProps) {
                 class="w-full min-w-0 overflow-hidden"
                 contentClass="flex min-w-full items-center gap-2"
               >
-                <Show when={props.treeDepth !== undefined}>
+                <Show
+                  when={hasTaskTreeLead(props.treeDepth, props.treeExpanded)}
+                >
                   <TaskTreeLead
                     depth={props.treeDepth ?? 0}
                     expanded={props.treeExpanded}

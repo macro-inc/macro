@@ -80,6 +80,22 @@ const caret = (page: Page, taskName: string) =>
   page.getByRole('button', { name: `Subtasks of ${taskName}` });
 const nameLeft = async (page: Page, taskName: string) =>
   (await page.getByText(taskName, { exact: true }).boundingBox())?.x ?? 0;
+const taskRow = (page: Page, taskId: string) =>
+  page.locator(`[id="row:${taskId}"]`);
+/** Where a task's Priority control starts: the first control of a row without a caret. */
+const priorityLeft = async (page: Page, taskId: string) =>
+  (await taskRow(page, taskId).getByLabel('Change priority').boundingBox())
+    ?.x ?? 0;
+/** Where a task's selection checkbox starts. It shows only under the pointer. */
+const checkboxLeft = async (page: Page, taskId: string) =>
+  (await taskRow(page, taskId).getByRole('checkbox').boundingBox())?.x ?? 0;
+/** Where a task's Due date control starts: the first cell after the task's name. */
+const dueDateLeft = async (page: Page, taskId: string) =>
+  (
+    await taskRow(page, taskId)
+      .getByRole('button', { name: 'Due date' })
+      .boundingBox()
+  )?.x ?? 0;
 
 test('the Tree button nests subtasks, and List shows the flat rows again', async ({
   page,
@@ -127,6 +143,41 @@ test('the Tree button nests subtasks, and List shows the flat rows again', async
   await expect.poll(() => taskRows(page)).toEqual(LIST_ROWS);
   await expect(caret(page, 'parent')).toHaveCount(0);
   await expect(page.getByText('Launch plan')).toHaveCount(0);
+});
+
+test('the tree keeps room for a caret only on a task with subtasks, and on a subtask', async ({
+  page,
+}) => {
+  await openFixture(page);
+  await expect.poll(() => taskRows(page)).toEqual(LIST_ROWS);
+  const orphanLeftInList = await priorityLeft(page, 'orphan');
+
+  await layoutButton(page, 'Tree').click();
+  await expect.poll(() => taskRows(page)).toEqual(TREE_ROWS);
+  // A top-level task without subtasks starts where it does in the list.
+  expect(await priorityLeft(page, 'orphan')).toBe(orphanLeftInList);
+  // A subtask without subtasks lines up with the one beside it that has a caret.
+  expect(await priorityLeft(page, 'child-two')).toBe(
+    await priorityLeft(page, 'child-one')
+  );
+});
+
+test("the tree indents only a row's caret, Priority and name", async ({
+  page,
+}) => {
+  await openFixture(page);
+  await expect.poll(() => taskRows(page)).toEqual(LIST_ROWS);
+  const checkboxLeftInList = await checkboxLeft(page, 'orphan');
+  const dueDateLeftInList = await dueDateLeft(page, 'orphan');
+
+  await layoutButton(page, 'Tree').click();
+  await expect.poll(() => taskRows(page)).toEqual(TREE_ROWS);
+  // At every level the checkbox stays at the row's start and the cells after
+  // the name stay under the column headers, as in the list.
+  for (const task of ['parent', 'child-one', 'grandchild', 'orphan']) {
+    expect(await checkboxLeft(page, task)).toBe(checkboxLeftInList);
+    expect(await dueDateLeft(page, task)).toBe(dueDateLeftInList);
+  }
 });
 
 test('without the flag there is no Tree button, and a stored Tree layout shows the list', async ({

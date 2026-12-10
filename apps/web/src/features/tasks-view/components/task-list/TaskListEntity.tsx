@@ -43,7 +43,7 @@ import {
   useContext,
 } from 'solid-js';
 import type { DateBucketBoundaries } from '../../core/task-due-date';
-import { TaskGridLayout } from './TaskGridLayout';
+import { hasTaskTreeLead, TaskGridLayout } from './TaskGridLayout';
 import { createTaskParentDropTarget } from './task-parent-drop';
 
 type TaskListEntityProps = Omit<BaseListEntityProps, 'entity'> & {
@@ -240,7 +240,8 @@ export function TaskListEntity(props: TaskListEntityProps) {
           <div
             class={cn(
               'min-w-0 flex-1 overflow-hidden ml-4 @lg/entity:ml-6',
-              props.treeDepth !== undefined && 'task-tree-content-hits'
+              hasTaskTreeLead(props.treeDepth, props.treeExpanded) &&
+                'task-tree-content-hits'
             )}
             style={{ '--task-tree-depth': props.treeDepth }}
           >

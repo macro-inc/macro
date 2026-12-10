@@ -868,11 +868,18 @@ What to check in Tree:
   level, with thread lines from the parent to its subtasks. Nesting is inside
   each group: with **Group** set, a subtask nests only under a parent in the
   same group. Top-level tasks and the subtasks of one parent keep the sort order.
+- **Spacing.** A row reads selection checkbox, caret, Priority. Only the
+  caret, Priority and name are indented. At every level the checkbox stays at
+  the row's start, and the Due date, Project, Assignees and Updated cells stay
+  under the column headers, as in List. A subtask without subtasks leaves the
+  caret's width empty, so its Priority and name line up with those of a
+  subtask beside it that has a caret. A top-level task without subtasks keeps
+  no room for a caret: it starts where it does in List.
 - **Parent name.** A subtask whose parent is not a row of its group is a
   top-level row with no thread line. It shows its parent's name in a pill on
   the row. A subtask under its parent shows no pill.
-- **Expand and collapse.** A task with subtasks has a caret, named
-  `Subtasks of <task>`. Click it to hide or show the subtasks; the click does
+- **Expand and collapse.** A task with subtasks has a caret, a round icon
+  button named `Subtasks of <task>`. Click it to hide or show the subtasks; the click does
   not open the task. With the row focused, **←** collapses it, and **→** or
   **L** expands it. **←** on a collapsed task, or on a task without subtasks,
   collapses its group. A collapsed task is collapsed in every group. It stays

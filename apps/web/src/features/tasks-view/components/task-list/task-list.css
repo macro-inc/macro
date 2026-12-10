@@ -12,7 +12,7 @@
    so a subtask's caret sits under its parent's Priority. */
 .task-grid-row,
 .task-tree-content-hits {
-  --task-tree-step: 1.5rem;
+  --task-tree-step: 1.75rem;
 }
 
 /* Include spacing inside visible tracks so hidden columns leave no grid gaps. */
