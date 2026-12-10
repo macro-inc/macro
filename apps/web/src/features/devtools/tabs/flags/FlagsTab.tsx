@@ -2,11 +2,12 @@ import { SearchBar } from '@app/components/view-shell/SearchBar';
 import type { DevtoolsClient, Json } from '@app/lib/devtools';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { Button, Skeleton, Tabs } from '@ui';
-import { createSignal, For, Match, Show, Switch } from 'solid-js';
+import { createSignal, For, Match, onCleanup, Show, Switch } from 'solid-js';
 import { createStore, reconcile } from 'solid-js/store';
 import { type FlagRow, flagsSnapshotSchema } from '../../core/flags';
 
 const SOURCE = 'flags';
+const REFRESH_MS = 1000;
 
 const ORIGIN_LABELS: Record<FlagRow['origin'], string> = {
   override: 'local override',
@@ -60,6 +61,15 @@ export default function FlagsTab(props: { client: DevtoolsClient }) {
     setStatus(parsed.success ? 'ready' : 'unavailable');
   };
   fireAndForget(load(), 'devtools');
+  // A quick control can change an override while this tab is open, and the
+  // source reports no event. A capture file's snapshot does not change.
+  if (props.client.kind !== 'file') {
+    const timer = setInterval(
+      () => fireAndForget(load(), 'devtools'),
+      REFRESH_MS
+    );
+    onCleanup(() => clearInterval(timer));
+  }
 
   const act = (action: string, args: Json = null) => {
     const run = async () => {

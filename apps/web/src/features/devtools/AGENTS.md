@@ -8,7 +8,7 @@ Devtools for Macro staff: a window, or a sheet on touch devices for tabs with
 ## Scope
 
 - Owns: the gate (`primitives/allowed.ts`), the window and panel (`components/`), installers
-  (`install/<id>.ts`), tabs (`tabs/<id>/`), `devtools.html` (`page/`: the panel in its own window).
+  (`install/<id>.ts`), tabs (`tabs/<id>/`), quick controls (`quick/`), `devtools.html` (`page/`).
 - Not here: reporting from app code, and the channel to that page → `@app/lib/devtools`.
 
 ## Add a source
@@ -25,8 +25,8 @@ Devtools for Macro staff: a window, or a sheet on touch devices for tabs with
    component } satisfies DevtoolsTab` (`core/tab.ts`). `id` is the source id;
    `component` comes from `lazy()` in `@core/util/lazy`.
 2. Show events with `components/EventTable.tsx`, JSON with `JsonTree.tsx`.
-3. Add `apps/web/tests/ui/devtools/<id>/fixture.ts` (a `DevtoolsFixture`) and
-   `<id>/<id>.browser.e2e.ts`.
+3. Add `apps/web/tests/ui/devtools/<id>/fixture.ts` and `<id>/<id>.browser.e2e.ts`.
+4. Quick controls: `quick/controls/<id>.ts`, a pure `QuickSource` (`quick/registry.ts`).
 
 ## Rules
 

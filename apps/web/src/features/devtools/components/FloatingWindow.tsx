@@ -5,7 +5,7 @@ import {
   createWindowSize,
 } from '@solid-primitives/resize-observer';
 import { Button } from '@ui';
-import { createSignal, For, type JSX, Show } from 'solid-js';
+import { children, createSignal, For, type JSX, Show } from 'solid-js';
 import { type Point, placeInside, type Size } from '../core/floating';
 
 export type FloatingWindowRect = {
@@ -114,16 +114,19 @@ function gripStyle(grip: Grip): JSX.CSSProperties {
  * A window that floats over the app. Drag it by its header, resize it from
  * its edges and corners, or minimize it to a pill, which drags to a place of
  * its own. Both always stay inside the viewport. The owner keeps `state`, so
- * it can persist it.
+ * it can persist it. `quick` shows under the header and beside the pill.
  */
 export function FloatingWindow(props: {
   title: string;
   state: FloatingWindowState;
   onChange: (change: Partial<FloatingWindowState>) => void;
   onClose: () => void;
+  quick?: JSX.Element;
   children: JSX.Element;
 }) {
   const viewport = createWindowSize();
+  // Made once: the same row moves between the window and the pill.
+  const quick = children(() => props.quick);
   // The stored place can be outside a viewport that has shrunk since.
   const rect = () => fitToViewport(props.state, viewport);
 
@@ -209,7 +212,10 @@ export function FloatingWindow(props: {
       fallback={
         <div
           ref={setPill}
-          class="fixed z-float pointer-events-auto"
+          // As wide as its content: near the right edge it moves left, and
+          // its row does not wrap.
+          class="fixed z-float pointer-events-auto flex w-max max-w-[calc(100vw-1rem)] items-center gap-1"
+          classList={{ 'menu-surface rounded-full pr-1': !!quick() }}
           style={{ left: `${pillPlace().x}px`, top: `${pillPlace().y}px` }}
         >
           <Button
@@ -222,6 +228,7 @@ export function FloatingWindow(props: {
           >
             {props.title}
           </Button>
+          {quick()}
         </div>
       }
     >
@@ -270,6 +277,11 @@ export function FloatingWindow(props: {
             </Button>
           </div>
         </header>
+        <Show when={quick()}>
+          <div class="shrink-0 border-b border-edge-muted px-2 py-1">
+            {quick()}
+          </div>
+        </Show>
         <div class="flex min-h-0 flex-1 flex-col">{props.children}</div>
         <For each={GRIPS}>
           {(grip) => (

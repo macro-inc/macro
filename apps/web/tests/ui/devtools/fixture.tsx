@@ -15,6 +15,7 @@ import {
   devtoolsWindow,
   setDevtoolsWindow,
 } from '../../../src/features/devtools/primitives/shell';
+import { QuickControls } from '../../../src/features/devtools/quick/QuickControls';
 import { macroLightTheme } from '../../../src/features/theme/themes/macro-light';
 import { themeCssVars } from '../../../src/features/theme/utils/themeCssVars';
 import type { DevtoolsEvent } from '../../../src/lib/devtools';
@@ -81,6 +82,7 @@ if (root)
                 state={devtoolsWindow}
                 onChange={setDevtoolsWindow}
                 onClose={() => setDevtoolsWindow('open', false)}
+                quick={<QuickControls client={live} />}
               >
                 <DevtoolsPanel />
               </FloatingWindow>

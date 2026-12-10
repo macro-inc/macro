@@ -103,11 +103,20 @@ async function minimize(page: Page) {
   return pill;
 }
 
+/** The pill with its quick controls: the bar that stays inside the viewport. */
+async function pillBox(page: Page) {
+  const bar = page.getByTestId('floating-window-pill').locator('..');
+  // The bar has its full width once the quick controls have loaded.
+  await expect(bar.getByRole('button', { name: 'Record' })).toBeVisible();
+  const box = await bar.boundingBox();
+  if (!box) throw new Error('The pill is not on the page.');
+  return box;
+}
+
 /** The pill's top left corner. */
 async function pillPlace(page: Page) {
-  const box = await page.getByTestId('floating-window-pill').boundingBox();
-  if (!box) throw new Error('The pill is not on the page.');
-  return { x: box.x, y: box.y };
+  const { x, y } = await pillBox(page);
+  return { x, y };
 }
 
 test('drags the pill to a place of its own without opening the window', async ({
@@ -156,9 +165,8 @@ test('keeps the pill clear of the edges, also when the viewport shrinks', async 
   page,
 }) => {
   await open(page);
-  const pill = await minimize(page);
-  const size = await pill.boundingBox();
-  if (!size) throw new Error('The pill is not on the page.');
+  await minimize(page);
+  const size = await pillBox(page);
   const full = viewport(page);
 
   await drag(page, 'floating-window-pill', -5000, -5000);

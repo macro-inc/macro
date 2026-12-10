@@ -6,6 +6,10 @@ const FULL_SNAPSHOT = 2;
 
 type SavedCapture = { version: number; rrweb: { type: number }[] };
 
+/** The tab's own Record switch. The quick controls have a Record button too. */
+const recordSwitch = (page: Page) =>
+  page.getByRole('tabpanel').getByText('Record', { exact: true });
+
 /** Opens the Capture tab. Nothing records yet. */
 async function open(page: Page) {
   await page.goto('/tests/ui/devtools/index.html');
@@ -16,7 +20,7 @@ async function open(page: Page) {
 /** Opens the Capture tab and turns Record on, as a user who opts in does. */
 async function openRecording(page: Page) {
   await open(page);
-  await page.getByText('Record', { exact: true }).click();
+  await recordSwitch(page).click();
   // The recorder has taken its first full snapshot.
   await expect(page.getByTestId('capture-buffer')).toContainText(
     /[1-9]\d* events/
@@ -64,7 +68,7 @@ test('records nothing, and loads no recorder, until Record is turned on', async 
   expect(before.capture.rrweb).toEqual([]);
   expect(recorderRequests).toEqual([]);
 
-  await page.getByText('Record', { exact: true }).click();
+  await recordSwitch(page).click();
 
   await expect(page.getByRole('switch', { name: 'Record' })).toBeChecked();
   await expect(status).toContainText('Recording this session');
@@ -98,7 +102,7 @@ test('keeps recording on the next visit, until Record is turned off', async ({
     /[1-9]\d* events/
   );
 
-  await page.getByText('Record', { exact: true }).click();
+  await recordSwitch(page).click();
   await expect(mark).toBeHidden();
   const recorderRequests: string[] = [];
   page.on('request', (request) => {
@@ -155,7 +159,7 @@ test('keeps the buffer, and adds nothing, after Record is turned off', async ({
   page,
 }) => {
   await openRecording(page);
-  await page.getByText('Record', { exact: true }).click();
+  await recordSwitch(page).click();
   await expect(page.getByRole('switch', { name: 'Record' })).not.toBeChecked();
   await addText(page, 'added-while-paused');
 
@@ -200,7 +204,7 @@ test('records, saves, opens and replays a capture in the one tab', async ({
   await open(page);
   // On the page before recording starts, so the first frame holds it.
   await addText(page, 'on-the-page-when-recording-starts');
-  await page.getByText('Record', { exact: true }).click();
+  await recordSwitch(page).click();
   await expect(page.getByTestId('capture-buffer')).toContainText(
     /[1-9]\d* events/
   );

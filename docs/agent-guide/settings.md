@@ -1500,6 +1500,13 @@ devtools again. The window keeps its place and size across reloads, and the
 pill keeps its place. Each source the app registers gets a tab; a source with
 no tab of its own shows its snapshot as JSON.
 
+A row of quick controls sits under the window's header and beside the pill:
+**Record** starts and stops the session recording, and a flag's button
+stores an override for it. **Reload to apply** shows while an override waits
+for a reload. The sliders button opens **Customize**: tick the controls to
+show, move them with the arrows, or **Reset** to the defaults. The choice is
+kept in this browser.
+
 On a phone or tablet it is a full-screen sheet with the tabs that work at
 phone width: Flags, Logs and Native. Close it with its X button or swipe it
 down from the handle.

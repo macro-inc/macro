@@ -18,6 +18,7 @@ import {
   devtoolsWindow,
   setDevtoolsWindow,
 } from '../primitives/shell';
+import { QuickControls } from '../quick/QuickControls';
 import { DEFINED_TABS, DevtoolsPanel } from './DevtoolsPanel';
 import { DevtoolsSheet } from './DevtoolsSheet';
 import { FloatingWindow } from './FloatingWindow';
@@ -114,6 +115,7 @@ export default function DevtoolsRoot() {
                 state={devtoolsWindow}
                 onChange={setDevtoolsWindow}
                 onClose={() => setDevtoolsWindow('open', false)}
+                quick={<QuickControls client={shell.live()} />}
               >
                 <DevtoolsPanel />
               </FloatingWindow>
