@@ -120,6 +120,13 @@ export function PhoneMonthBars(props: {
     setOpen(open);
   };
   let dayTrigger: HTMLElement | undefined;
+  // The sheet gives the day button the keyboard back only when it is
+  // dismissed: what it hands over to (an event's details, the composer, a
+  // task) has the keyboard by the time it finishes closing.
+  let handedOver = false;
+  const keepHandedOverFocus = (event: Event) => {
+    if (handedOver) event.preventDefault();
+  };
   const selectEvent = (
     event: CalendarEvent,
     element: HTMLElement,
@@ -128,6 +135,7 @@ export function PhoneMonthBars(props: {
     // Closing the day sheet unmounts the tapped row; keep the connected day
     // button as anchor so closing the event drawer can return keyboard focus.
     const anchor = dayTrigger?.isConnected ? dayTrigger : element;
+    handedOver = true;
     batch(() => {
       cancelPendingFocus();
       setOpen(false);
@@ -135,6 +143,7 @@ export function PhoneMonthBars(props: {
     });
   };
   const openTask = (task: CalendarTaskItem) => {
+    handedOver = true;
     batch(() => {
       cancelPendingFocus();
       setOpen(false);
@@ -142,6 +151,7 @@ export function PhoneMonthBars(props: {
     props.tasks.open(task);
   };
   const openDaySheet = (date: Date) => {
+    handedOver = false;
     month.pick(date);
     setOpen(true);
   };
@@ -192,6 +202,7 @@ export function PhoneMonthBars(props: {
   });
   const createOnDay = () => {
     const date = month.selected();
+    handedOver = true;
     cancelPendingFocus();
     setOpen(false);
     const interaction = beginInteraction('calendar.month.create');
@@ -232,6 +243,7 @@ export function PhoneMonthBars(props: {
         timeFormat={props.timeFormat}
         tasks={props.tasks}
         onOpenChange={changeSheetOpen}
+        onFinalFocus={keepHandedOverFocus}
         onCreate={createOnDay}
         onSelect={selectEvent}
         onOpenTask={openTask}

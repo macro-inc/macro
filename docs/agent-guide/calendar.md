@@ -193,10 +193,17 @@ including meetings in progress, rather than a separate unanswered-invitation lis
 - Pointer and touch focus do not add calendar, composer, or sheet focus rings.
   Keyboard focus remains visible through the component's standard `focus-visible`
   treatment; selected events and dates keep their selection state.
-- Opening event details from the keyboard (Enter or Space on an event chip or
-  agenda row, floating or docked) moves focus to the labelled details card so
+- Opening event details from the keyboard (Enter or Space on an event chip,
+  agenda row, Upcoming events row, or a phone Month day's event row, floating or
+  docked) moves focus to the labelled details card so
   Tab reaches its controls immediately; mouse clicks and programmatic aims leave
   focus where it is. Escape and Close return focus to the event chip or agenda row.
+  Shift+Tab from the card's start returns to the event, and Tab past its end
+  goes on to what follows the event; the card stays open.
+- The phone Month day sheet gives the day button focus back only when it is
+  dismissed, not when it gives way to an event's details, the composer or a task.
+- The event composer focuses its title on open, or itself when the title is
+  read-only (a guest's copy).
 - Closing the event composer with Escape, Cancel, or Close returns focus to the
   control that opened it (the New button, the calendar grid, or the edited event
   chip).

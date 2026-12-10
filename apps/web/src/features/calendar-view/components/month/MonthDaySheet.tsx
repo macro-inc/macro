@@ -28,6 +28,7 @@ export function MonthDaySheet(props: {
   timeFormat: CalendarTimeFormat;
   tasks: CalendarTaskRowActions;
   onOpenChange: (open: boolean) => void;
+  onFinalFocus?: (event: Event) => void;
   onCreate: () => void;
   onSelect: (
     event: CalendarEvent,
@@ -42,6 +43,7 @@ export function MonthDaySheet(props: {
       open={props.open}
       onOpenChange={props.onOpenChange}
       restoreFocus
+      onFinalFocus={props.onFinalFocus}
     >
       <MobileDrawer.Portal>
         <MobileDrawer.Overlay />

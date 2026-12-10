@@ -3,6 +3,7 @@ import PhoneIcon from '@icon/system/regular/phone.svg';
 import { Key } from '@solid-primitives/keyed';
 import { cn, Skeleton, Tooltip } from '@ui';
 import { For, Show } from 'solid-js';
+import { isKeyboardActivation } from '../../calendar/utils/composer-focus';
 import type { ActiveQuickCall } from '../context/call-sidebar';
 import type { UpcomingCalendarEvent } from '../core/upcoming-calendar-events';
 
@@ -29,7 +30,11 @@ export function CallSidebar(props: {
   selectedEventId?: string;
   when: (call: UpcomingCalendarEvent) => string;
   canJoin: (event: UpcomingCalendarEvent) => boolean;
-  onOpenEvent: (event: UpcomingCalendarEvent, anchor: HTMLElement) => void;
+  onOpenEvent: (
+    event: UpcomingCalendarEvent,
+    anchor: HTMLElement,
+    keyboard: boolean
+  ) => void;
   onJoin: (url: string) => void;
   onRetryActive: () => void;
   onRetryUpcoming: () => void;
@@ -80,7 +85,11 @@ export function CallSidebar(props: {
                 type="button"
                 class="flex min-w-0 flex-1 items-center gap-2 text-left focus-visible:bg-hover"
                 onClick={(event) =>
-                  props.onOpenEvent(calendarEvent(), event.currentTarget)
+                  props.onOpenEvent(
+                    calendarEvent(),
+                    event.currentTarget,
+                    isKeyboardActivation(event)
+                  )
                 }
                 aria-label={t('calendar.openEvent', {
                   title: calendarEvent().title,

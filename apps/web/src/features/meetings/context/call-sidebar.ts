@@ -25,6 +25,10 @@ export type CallSidebarSources = {
 };
 
 export type CallSidebarActions = {
-  openEvent: (event: UpcomingCalendarEvent, anchor: HTMLElement) => void;
+  openEvent: (
+    event: UpcomingCalendarEvent,
+    anchor: HTMLElement,
+    keyboard: boolean
+  ) => void;
   join: (url: string) => void;
 };

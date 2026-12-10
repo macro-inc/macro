@@ -243,8 +243,21 @@ afterEach(() => {
 });
 
 describe('desktop focus handoff', () => {
+  // jsdom lays nothing out, so the tab order would count every control hidden.
+  const layout = Object.getOwnPropertyDescriptor(
+    Element.prototype,
+    'getClientRects'
+  );
   beforeEach(() => {
     mocks.mobile = false;
+    Object.defineProperty(Element.prototype, 'getClientRects', {
+      configurable: true,
+      value: () => [new DOMRect(0, 0, 1, 1)],
+    });
+  });
+  afterEach(() => {
+    if (layout)
+      Object.defineProperty(Element.prototype, 'getClientRects', layout);
   });
 
   it('moves focus into the labelled details card when opened from the keyboard and returns it on Escape', async () => {
@@ -271,6 +284,59 @@ describe('desktop focus handoff', () => {
 
     await user.keyboard('{Escape}');
     await vi.waitFor(() => expect(document.activeElement).toBe(anchor));
+  });
+
+  it('leaves the card by Tab for what follows its event, and by Shift+Tab for the event', async () => {
+    const user = userEvent.setup();
+    const anchor = showDetails(event(), 1);
+    const card = await screen.findByRole('dialog', {
+      name: 'Projects discussion',
+    });
+    // As in the calendar, the card's portal follows the event, and an inactive
+    // page's events, inert, sit between them and what comes next.
+    const boundary = document.body.firstElementChild as HTMLElement;
+    const inactivePage = document.createElement('div');
+    inactivePage.setAttribute('inert', '');
+    inactivePage.append(document.createElement('button'));
+    const next = document.createElement('button');
+    next.textContent = 'Next event';
+    document.body.append(boundary, inactivePage, next);
+    // An editor opened inside the card keeps its own Tab order.
+    const nested = document.createElement('div');
+    nested.setAttribute('role', 'dialog');
+    const nestedControl = document.createElement('button');
+    nested.append(nestedControl);
+    card.append(nested);
+    card.focus();
+
+    await user.tab({ shift: true });
+    expect(document.activeElement).toBe(anchor);
+
+    anchor.requestFocus();
+    await user.tab();
+    const controls = Array.from(
+      card.querySelectorAll<HTMLElement>('button')
+    ).filter((control) => !nested.contains(control));
+    expect(controls.length).toBeGreaterThan(1);
+    expect(document.activeElement).toBe(controls[0]);
+
+    const tabInEditor = new KeyboardEvent('keydown', {
+      key: 'Tab',
+      bubbles: true,
+      cancelable: true,
+    });
+    nestedControl.focus();
+    nestedControl.dispatchEvent(tabInEditor);
+    expect(tabInEditor.defaultPrevented).toBe(false);
+
+    controls.at(-1)?.focus();
+    await user.tab();
+    expect(document.activeElement).toBe(next);
+
+    controls[0]?.focus();
+    await user.tab({ shift: true });
+    expect(document.activeElement).toBe(anchor);
+    expect(card.isConnected).toBe(true);
   });
 
   it('does not steal focus when opened without keyboard intent', async () => {

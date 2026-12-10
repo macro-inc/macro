@@ -20,14 +20,14 @@ type HoverCardKeyboardOptions = {
 };
 
 /** Where Tab goes after the trigger, leaving out the card itself. */
-function focusAfterTrigger(trigger: HTMLElement, content: HTMLElement) {
+export function focusAfterTrigger(trigger: HTMLElement, content: HTMLElement) {
   const root =
     trigger.closest<HTMLElement>('[role="dialog"]') ??
     trigger.ownerDocument.body;
   return createFocusManager(() => root).focusNext({
     from: trigger,
     tabbable: true,
-    accept: (node) => !content.contains(node),
+    accept: (node) => !content.contains(node) && !node.closest('[inert]'),
   });
 }
 

@@ -148,7 +148,9 @@ export function CalendarComposerSurface(props: { session: ComposerSession }) {
     // Let the creation menu finish its focus handoff before focusing the editor.
     const openingFrame = requestAnimationFrame(() => {
       const surface = content();
-      const target = surface?.querySelector<HTMLElement>('textarea') ?? surface;
+      const target =
+        surface?.querySelector<HTMLElement>('textarea:not(:disabled)') ??
+        surface;
       target?.focus({ preventScroll: true });
     });
     onCleanup(() => cancelAnimationFrame(openingFrame));
@@ -193,7 +195,7 @@ export function CalendarComposerSurface(props: { session: ComposerSession }) {
                 }
               });
             }}
-            class="portal-scope menu-surface z-modal flex min-h-0 flex-col overflow-visible outline-none"
+            class="portal-scope menu-surface z-modal flex min-h-0 flex-col overflow-visible outline-none keyboard:focus-visible:ring-2 keyboard:focus-visible:ring-edge-muted"
             classList={{
               'rounded-3xl': !docked(),
               'rounded-none border-r border-edge shadow-none': docked(),

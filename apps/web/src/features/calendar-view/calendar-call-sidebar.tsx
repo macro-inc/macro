@@ -90,10 +90,15 @@ export function CalendarCallSidebar() {
       when={when}
       selectedEventId={selectedRowId()}
       actions={{
-        openEvent: (event, anchor) => {
+        openEvent: (event, anchor, keyboard) => {
           const calendarEvent = upcoming.findEvent(event.id);
           if (calendarEvent) {
-            calendar.selectEvent(calendarEvent, anchor, 'agenda');
+            calendar.selectEvent(
+              calendarEvent,
+              anchor,
+              'agenda',
+              keyboard ? { focus: true } : undefined
+            );
           }
         },
         join: (url) => {
