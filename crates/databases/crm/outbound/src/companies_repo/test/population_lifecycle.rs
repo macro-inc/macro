@@ -488,52 +488,26 @@ async fn private_restore_keeps_snapshot_ownership_and_defaults_legacy_rows(
         sqlx::query!(r#"DELETE FROM "User" WHERE id = $1"#, deleted)
             .execute(&pool)
             .await?;
-        let restored = repo.restore(&scope, removal_id, None).await;
-        if matches!(case, "deleted-owner" | "deleted-contact-owner") {
-            assert!(
-                restored.is_err(),
-                "{case}: missing private ownership must fail closed"
-            );
-            assert_eq!(
-                sqlx::query_scalar!("SELECT COUNT(*) FROM crm_companies WHERE id = $1", company)
-                    .fetch_one(&pool)
-                    .await?,
-                Some(0)
-            );
-            assert_eq!(
-                sqlx::query_scalar!("SELECT COUNT(*) FROM crm_contacts WHERE id = $1", contact)
-                    .fetch_one(&pool)
-                    .await?,
-                Some(0)
-            );
-            assert_eq!(
-                sqlx::query_scalar!(
-                    "SELECT COUNT(*) FROM crm_removed_records WHERE removal_id = $1",
-                    removal_id
-                )
-                .fetch_one(&pool)
-                .await?,
-                Some(2),
-                "{case}: failed restore must leave snapshots in Trash"
-            );
-            continue;
-        }
-        let restored = restored?;
+        // A copy whose private owner is gone comes back Team, as an owner's
+        // records become Team when they leave.
+        let restored = repo.restore(&scope, removal_id, None).await?;
         assert_eq!(restored.restored_companies, [company]);
         assert_eq!(restored.restored_contacts, [contact]);
-        let rows = sqlx::query!(
-            "SELECT visibility, user_id, created_by FROM crm_companies WHERE id = $1 UNION ALL SELECT visibility, user_id, created_by FROM crm_contacts WHERE id = $2",
-            company, contact,
-        ).fetch_all(&pool).await?;
-        assert_eq!(rows.len(), 2);
-        for row in rows {
+        for (id, record_owner) in [(company, company_owner), (contact, contact_owner)] {
+            let row = sqlx::query!(
+                "SELECT visibility, user_id, created_by FROM crm_companies WHERE id = $1 UNION ALL SELECT visibility, user_id, created_by FROM crm_contacts WHERE id = $1",
+                id,
+            ).fetch_one(&pool).await?;
+            let private = !legacy && record_owner == &owner;
             assert_eq!(
                 row.visibility.as_deref(),
-                Some(if legacy { "team" } else { "private" })
+                Some(if private { "private" } else { "team" }),
+                "{case}"
             );
             assert_eq!(
                 row.user_id.as_deref(),
-                if legacy { None } else { Some(owner.as_str()) }
+                private.then_some(owner.as_str()),
+                "{case}"
             );
             assert_eq!(
                 row.created_by.as_deref(),

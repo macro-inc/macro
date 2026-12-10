@@ -108,6 +108,8 @@ pub struct CompaniesRepositoryImpl {
     #[cfg(test)]
     before_plan_restore: Option<std::sync::Arc<ContactWriteGate>>,
     #[cfg(test)]
+    after_restore_owner_lock: Option<std::sync::Arc<ContactWriteGate>>,
+    #[cfg(test)]
     before_replay_contact_pin: Option<std::sync::Arc<ContactWriteGate>>,
 }
 
@@ -133,6 +135,8 @@ impl CompaniesRepositoryImpl {
             before_restore_private_lock: None,
             #[cfg(test)]
             before_plan_restore: None,
+            #[cfg(test)]
+            after_restore_owner_lock: None,
             #[cfg(test)]
             before_replay_contact_pin: None,
         }
@@ -171,6 +175,15 @@ impl CompaniesRepositoryImpl {
         gate: std::sync::Arc<ContactWriteGate>,
     ) -> Self {
         self.before_plan_restore = Some(gate);
+        self
+    }
+
+    #[cfg(test)]
+    pub(crate) fn with_after_restore_owner_lock(
+        mut self,
+        gate: std::sync::Arc<ContactWriteGate>,
+    ) -> Self {
+        self.after_restore_owner_lock = Some(gate);
         self
     }
 

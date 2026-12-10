@@ -522,7 +522,42 @@ impl CompaniesRepositoryImpl {
         .map_err(db)
     }
 
-    /// Insert the planned records under their own ids, companies first.
+    /// The members who own a private copy this restore brings back, locked
+    /// `FOR SHARE`: a copy stays private only while its owner is a member, and
+    /// the lock makes their leaving, which turns their records Team, wait for
+    /// the restore (or the restore for it) instead of missing what it inserts.
+    async fn lock_private_owners(
+        conn: &mut PgConnection,
+        team_id: Uuid,
+        removal_id: Uuid,
+        plan: &RestorePlan,
+    ) -> Result<(), RemovalError> {
+        sqlx::query!(
+            r#"SELECT tu.user_id FROM team_user tu
+               WHERE tu.team_id = $1 AND tu.user_id IN (
+                   SELECT r.snapshot->'company'->>'user_id' FROM crm_removed_records r
+                   WHERE r.removal_id = $2 AND r.record_type = 'company' AND r.record_id = ANY($3)
+                     AND r.snapshot->'company'->>'visibility' = 'private'
+                   UNION
+                   SELECT r.snapshot->'contact'->>'user_id' FROM crm_removed_records r
+                   WHERE r.removal_id = $2 AND r.record_type = 'contact' AND r.record_id = ANY($4)
+                     AND r.snapshot->'contact'->>'visibility' = 'private')
+               ORDER BY tu.user_id
+               FOR SHARE"#,
+            team_id,
+            removal_id,
+            &plan.companies,
+            &plan.contacts,
+        )
+        .fetch_all(&mut *conn)
+        .await
+        .map_err(db)?;
+        Ok(())
+    }
+
+    /// Insert the planned records under their own ids, companies first. A
+    /// private copy whose owner has left the team comes back Team, as their
+    /// live records did when they left.
     async fn restore_records(
         conn: &mut PgConnection,
         team_id: Uuid,
@@ -536,10 +571,17 @@ impl CompaniesRepositoryImpl {
                SELECT c.id, $2, c.email_sync, c.created_at, c.hidden, now(),
                       c.first_interaction, c.last_interaction, c.custom_name, c.manually_created,
                       c.custom_logo_file_id, COALESCE(c.archive_preserves_email, FALSE),
-                      COALESCE(c.visibility, 'team'), c.user_id,
+                      CASE WHEN c.visibility = 'private' AND owner.member IS NULL THEN 'team'
+                           ELSE COALESCE(c.visibility, 'team') END,
+                      CASE WHEN c.visibility = 'private' AND owner.member IS NULL THEN NULL
+                           ELSE c.user_id END,
                       (SELECT u.id FROM "User" u WHERE u.id = c.created_by)
                FROM crm_removed_records r
                CROSS JOIN LATERAL jsonb_populate_record(NULL::crm_companies, r.snapshot->'company') c
+               LEFT JOIN LATERAL (
+                   SELECT TRUE AS member FROM team_user tu
+                   WHERE c.visibility = 'private' AND tu.team_id = $2 AND tu.user_id = c.user_id
+               ) owner ON TRUE
                WHERE r.removal_id = $1 AND r.record_type = 'company' AND r.record_id = ANY($3)"#,
             removal_id,
             team_id,
@@ -574,10 +616,17 @@ impl CompaniesRepositoryImpl {
                                 WHERE a.retired_id = c.company_id)),
                       c.email, c.created_at, c.name, c.hidden, now(),
                       c.first_interaction, c.last_interaction, c.manually_created, $2,
-                      COALESCE(c.visibility, 'team'), c.user_id,
+                      CASE WHEN c.visibility = 'private' AND owner.member IS NULL THEN 'team'
+                           ELSE COALESCE(c.visibility, 'team') END,
+                      CASE WHEN c.visibility = 'private' AND owner.member IS NULL THEN NULL
+                           ELSE c.user_id END,
                       (SELECT u.id FROM "User" u WHERE u.id = c.created_by)
                FROM crm_removed_records r
                CROSS JOIN LATERAL jsonb_populate_record(NULL::crm_contacts, r.snapshot->'contact') c
+               LEFT JOIN LATERAL (
+                   SELECT TRUE AS member FROM team_user tu
+                   WHERE c.visibility = 'private' AND tu.team_id = $2 AND tu.user_id = c.user_id
+               ) owner ON TRUE
                WHERE r.removal_id = $1 AND r.record_type = 'contact' AND r.record_id = ANY($3)"#,
             removal_id,
             team_id,
@@ -1179,6 +1228,14 @@ impl MailboxRemovalRepository for CompaniesRepositoryImpl {
         if !plan.excluded_domains.is_empty() {
             Self::guard_team_domain_exclusions(&mut tx, scope.team_id, &plan.excluded_domains)
                 .await?;
+        }
+        if plan.restores_private_records {
+            Self::lock_private_owners(&mut tx, scope.team_id, removal_id, &plan).await?;
+        }
+        #[cfg(test)]
+        if let Some(gate) = &self.after_restore_owner_lock {
+            gate.entered.notify_one();
+            gate.resume.notified().await;
         }
         Self::restore_records(&mut tx, scope.team_id, removal_id, &plan).await?;
         let done: Vec<Uuid> = plan

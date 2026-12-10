@@ -558,9 +558,25 @@ participant omissions.
 This is a staged foundation, not an available privacy control. The server's
 authoring boundary always refuses changes, even with `enable-crm-private-records`
 enabled; no transport mutation or storage mutation port is exposed. The remote
-flag has no local/dev default. Keep authoring closed until membership-departure
-and account-deletion restoration and the authoring/UI stage are complete. The
-Team/Private UI ships with that completed flow.
+flag has no local/dev default. Keep authoring closed until the authoring/UI
+stage is complete. The Team/Private UI ships with that completed flow.
+
+A member's private companies and people become Team when their membership ends.
+A `BEFORE DELETE` trigger on `team_user` (`team_user_release_private_crm_records`)
+converts them in the transaction that deletes the membership, so removal,
+leaving and account deletion are all covered, and a compensated removal that
+re-adds the member leaves them Team, as cascaded consent stays revoked. Deleting
+an account ends its membership first (`user_release_private_crm_records`):
+Postgres runs the `"User"` foreign-key actions in trigger-name order, so the owner
+check could otherwise run before the `team_user` cascade. It skips a team being deleted, whose CRM cascades away. It locks
+the member's records in id order, companies first, then invalidates the team's
+sharing-rule previews and records one team source event
+(`crm_email_policy_reconcile_team`, the statement the Rust bulk writers also
+call), all before the delete cascades into the member's own previews: the order
+CRM writers take them in after their own `team_user` row. It takes no advisory
+lock. A member who keeps their membership but loses CRM access keeps their
+private records; readers hide them until access returns. No visibility revision
+is bumped, since records only gain visibility.
 
 Mail eligibility withholds the whole thread when any sender or recipient belongs
 to a private record, across every member's CRM copy. This includes draft
@@ -583,8 +599,11 @@ its 15-second statement timeout, only the CRM grant is denied; share-link,
 direct, and project grants resolved in parallel still stand. Mailbox cleanup retains
 private records and the people of private companies. Trash restore preserves
 stored visibility and ownership; older snapshots default to Team. Deleted creator
-attribution restores as unknown, while a missing private owner fails the restore
-transaction rather than publishing the records. A person's snapshot also keeps
+attribution restores as unknown. A private copy whose owner is no longer a member,
+because they left or deleted their account, comes back Team, as their live records
+did when they left. The restore share-locks the owners' `team_user` rows before
+inserting, so a concurrent leave waits for the restore and then converts what it
+restored, or the restore waits for the leave. A person's snapshot also keeps
 their company's visibility: a person removed from a private company that is no
 longer in CRM, by its id or a merge, stays in the Trash instead of returning as
 a Team-visible person without a company.

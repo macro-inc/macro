@@ -149,19 +149,16 @@ impl CompaniesRepositoryImpl {
         // The unreferenced branch keeps its plain deletes. This new statement
         // sees any first activation that committed before they took row locks,
         // without returning every deleted ID on all-mail mailbox teardown.
-        sqlx::query!(
-            r#"WITH invalidated AS (
-                   UPDATE crm_email_policy_previews SET status='stale' WHERE team_id=$2
-                     AND request_hash IS NOT NULL AND status IN ('pending','running','complete','partial')
-               )
-               INSERT INTO crm_email_policy_source_events(event_id,team_id,source_kind,source_id,traceparent)
-               SELECT $1,$2,'team',$2,$3
-               WHERE COALESCE((SELECT TRUE FROM crm_email_rule_contacts WHERE team_id=$2
-                   ORDER BY user_id,revision,contact_id LIMIT 1),FALSE)
-                  OR COALESCE((SELECT TRUE FROM crm_email_rule_companies WHERE team_id=$2
-                   ORDER BY user_id,revision,company_id LIMIT 1),FALSE)"#,
-            Uuid::now_v7(),team,Self::current_traceparent()
-        ).execute(conn).await.map_err(|e| CrmError::StorageLayerError(e.into()))?;
+        // The team_user trigger records the same event, so the statement is a
+        // SQL function both call.
+        sqlx::query_scalar!(
+            r#"SELECT crm_email_policy_reconcile_team($1, $2) AS "recorded!""#,
+            team,
+            Self::current_traceparent()
+        )
+        .fetch_one(conn)
+        .await
+        .map_err(|e| CrmError::StorageLayerError(e.into()))?;
         Ok(())
     }
 

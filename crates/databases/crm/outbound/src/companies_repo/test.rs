@@ -34,6 +34,7 @@ mod list_company_contacts_page;
 mod list_contacts_for_company;
 mod list_contacts_for_soup;
 mod mailbox_removal;
+mod member_departure;
 mod personal_emails;
 mod populate_contact;
 mod population_lifecycle;
