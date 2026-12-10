@@ -1,12 +1,21 @@
-import { createSignal, createUniqueId, onCleanup } from 'solid-js';
+import { Telemetry } from '@macro-inc/observability';
+import {
+  type Accessor,
+  createEffect,
+  createMemo,
+  createSignal,
+  createUniqueId,
+  onCleanup,
+} from 'solid-js';
 import type { DatabaseColumnType } from '../core/column-inference';
 import type { DatabaseCellValue } from '../core/database-view';
 import type { DatabaseRow, DatabaseRowMutation } from '../core/table';
 import { databaseWriteMessage } from '../core/write-failure';
-import type {
-  AcceptedDraftWrites,
-  createTableController,
-  DatabaseSaveFailure,
+import {
+  type AcceptedDraftWrites,
+  type createTableController,
+  type DatabaseSaveFailure,
+  holdPageForEdit,
 } from './table-controller';
 
 function draftSaveMessage(failure: DatabaseSaveFailure): string {
@@ -17,7 +26,12 @@ function draftSaveMessage(failure: DatabaseSaveFailure): string {
 
 type Writer = Pick<
   ReturnType<typeof createTableController>,
-  'knownRows' | 'runDraftWrites' | 'createResult' | 'createUncertain'
+  | 'knownRows'
+  | 'runDraftWrites'
+  | 'createResult'
+  | 'createUncertain'
+  | 'createPending'
+  | 'dismissCreateFailure'
 >;
 type DraftRow = {
   id: string;
@@ -31,8 +45,14 @@ type DraftRow = {
   error?: string;
 };
 
-/** Local row identity survives creation, while writes still go through the table's write queue. */
-export function createDraftRows(writer: Writer) {
+/**
+ * Local row identity survives creation, while writes still go through the table's write queue.
+ * A draft is created once it has every column in `required`; until then its values wait.
+ */
+export function createDraftRows(
+  writer: Writer,
+  required: Accessor<string[]> = () => []
+) {
   const prefix = createUniqueId();
   let sequence = 0;
   const blank = (): DraftRow => ({
@@ -54,6 +74,40 @@ export function createDraftRows(writer: Writer) {
   });
   const entry = (id: string) => entries().find((row) => row.id === id);
   const serverId = (id: string) => writer.createResult(id)?.insertedRowIds[0];
+  const missing = (row: DraftRow, columnId: string) => {
+    const value = row.cells[columnId];
+    return value === undefined || value === null || value === '';
+  };
+  /** A draft not created yet that lacks a value its record needs. */
+  const waiting = (row: DraftRow) =>
+    !serverId(row.id) && required().some((columnId) => missing(row, columnId));
+  /** A started draft that waits, with no create on its way. */
+  const onHold = (row: DraftRow) =>
+    row.started &&
+    waiting(row) &&
+    !writer.createPending(row.id) &&
+    !writer.createUncertain(row.id);
+  const emptied = (row: DraftRow) =>
+    Object.keys(row.cells).every((columnId) => missing(row, columnId));
+  const holding = createMemo(() =>
+    entries().some((row) => onHold(row) && !emptied(row))
+  );
+  // Values waiting for a required one exist only on this page.
+  createEffect(() => {
+    if (holding()) onCleanup(holdPageForEdit());
+  });
+  /**
+   * Drafts emptied before they were created go once focus enters another row;
+   * focus in a picker the row opened, or outside the table, keeps them.
+   */
+  function dropEmptied() {
+    const active = activeId();
+    const gone = entries().filter(
+      (row) => row.id !== active && onHold(row) && emptied(row)
+    );
+    if (gone.length)
+      setEntries((rows) => rows.filter((row) => !gone.includes(row)));
+  }
   const update = (id: string, change: (row: DraftRow) => DraftRow) => {
     // Accepted writes still need their acknowledgment bookkeeping after unmount.
     setEntries((rows) =>
@@ -95,6 +149,10 @@ export function createDraftRows(writer: Writer) {
       if (!current?.started) return true;
       const rowId = serverId(id);
       if (!rowId) {
+        if (waiting(current)) {
+          writer.dismissCreateFailure(id);
+          return true;
+        }
         const values = { ...current.cells };
         const options = { ...current.options };
         const saved = await writes.save(
@@ -195,11 +253,26 @@ export function createDraftRows(writer: Writer) {
       setEntries((rows) => [...rows, next]);
       setBlankId(next.id);
     }
+    const updated = entry(id);
+    if (updated && onHold(updated)) {
+      if (emptied(updated)) {
+        writer.dismissCreateFailure(id);
+        return Promise.resolve(true);
+      }
+      Telemetry.info('database.draft.waiting', {
+        'database.missing_columns': required().filter((key) =>
+          missing(updated, key)
+        ).length,
+      });
+    }
     return flush(id);
   }
   return {
     blankId,
-    setActive: (id: string | undefined) => setActiveId(id),
+    setActive: (id: string | undefined) => {
+      setActiveId(id);
+      if (id !== undefined) dropEmptied();
+    },
     has: (id: string) => !!entry(id),
     serverId,
     /**
@@ -211,10 +284,21 @@ export function createDraftRows(writer: Writer) {
     /** The grid row showing a server row: the draft saved as it, or the row itself. */
     gridRowId: (rowId: string) =>
       entries().find((row) => serverId(row.id) === rowId)?.id ?? rowId,
-    /** A value typed into a draft that has not been saved, and whose save has not failed. */
+    /** A value typed into a draft that is saving, or queued to, and whose save has not failed. */
     cellPending: (id: string, columnId: string) => {
       const row = entry(id);
-      return !!row && !row.failure && columnId in row.cells;
+      return !!row && !row.failure && !onHold(row) && columnId in row.cells;
+    },
+    /** Whether a started draft waits for this column's value before it is created. */
+    needs: (id: string, columnId: string) => {
+      const row = entry(id);
+      return (
+        !!row &&
+        onHold(row) &&
+        !emptied(row) &&
+        required().includes(columnId) &&
+        missing(row, columnId)
+      );
     },
     /** Saved drafts stay on screen while being typed into, even outside the view. */
     serverIds: () =>

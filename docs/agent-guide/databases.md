@@ -370,7 +370,11 @@ toast. A database's only table cannot be deleted: the item is disabled there.
 
 An editable empty row always follows the records. Enter a value in any of its
 cells to create a record; the next empty row appears immediately. Merely focusing
-or tabbing through an empty row does not save an empty record.
+or tabbing through an empty row does not save an empty record. A row whose
+table has a column that needs a value, such as a pipeline's Company or Contact,
+is created once that column has one; values typed first wait in the row,
+undimmed, and the empty cell reads Required. Reloading or closing the page asks
+first; a row emptied before it is created goes once focus moves to another row.
 Click a cell to edit, or focus it with the arrow keys and start typing. A link
 in a text or URL cell opens like a link in a document (hover shows its preview,
 right-click shows the browser's link menu); clicking anywhere else in the cell,

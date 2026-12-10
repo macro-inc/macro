@@ -75,7 +75,7 @@ const GROUP_UNMOUNTED: DatabaseOpsError = {
  * Until an edit is written, the page does not reload by itself into a newer
  * build, and a reload or close asks first. The release can run twice.
  */
-function holdPageForEdit() {
+export function holdPageForEdit() {
   const releaseReload = holdAutomaticReload();
   const warn = (event: BeforeUnloadEvent) => {
     event.preventDefault();
@@ -435,5 +435,10 @@ export function createTableController(
     ): ReturnType<typeof addGroup> =>
       disposed ? Promise.resolve(err(GROUP_UNMOUNTED)) : addGroup(...request),
     dismissFailure: () => setFailures((failed) => failed.slice(1)),
+    /** Dismisses a failed create of a draft, wherever it is in the list. */
+    dismissCreateFailure: (intentId: string) =>
+      setFailures((failed) =>
+        failed.filter((write) => write.createIntentId !== intentId)
+      ),
   };
 }

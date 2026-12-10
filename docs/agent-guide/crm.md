@@ -984,7 +984,8 @@ The form makes one row with every value set. A board lane's **New record** opens
 the same dialog with the lane's stage filled in. A timeline's **New record here**
 or range-drawing gesture also opens the form, preserving the chosen date range
 and the group stage when one was selected. The table's blank row at the
-bottom still adds a row inline. On mobile the dialog is a bottom drawer. To verify
+bottom still adds a row inline, once its Company or Contact is set. On mobile
+the dialog is a bottom drawer. To verify
 the person picker, choose an **Owner** in the dialog: its menu must accept the
 click.
 Stored views are everyone's and are written through the pipeline, so changing one

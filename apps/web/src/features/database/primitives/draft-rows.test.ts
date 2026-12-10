@@ -1,6 +1,7 @@
 import { err, errAsync, okAsync, type Result, ResultAsync } from 'neverthrow';
 import { createRoot, createSignal } from 'solid-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { hasAutomaticReloadHolds } from '../../../lib/core/util/reloadForNewerBuild';
 import type {
   DatabaseRowsSnapshot,
   DatabaseRowsSource,
@@ -24,7 +25,7 @@ const disposers: (() => void)[] = [];
 afterEach(() => {
   disposers.splice(0).forEach((dispose) => dispose());
 });
-function fixture() {
+function fixture(required: string[] = []) {
   return createRoot((dispose) => {
     disposers.push(dispose);
     const [snapshot, setSnapshot] = createSignal<StoredTable>({
@@ -75,7 +76,7 @@ function fixture() {
       retain: () => {},
     };
     const controller = createTableController(source);
-    const drafts = createDraftRows(controller);
+    const drafts = createDraftRows(controller, () => required);
     return {
       source,
       controller,
@@ -89,6 +90,78 @@ function fixture() {
 }
 
 describe('editable blank row', () => {
+  it('keeps values typed into a draft until the columns its record needs have values', async () => {
+    const { source, controller, drafts, database } = fixture(['company']);
+    const id = drafts.blankId();
+    expect(await drafts.write(id, 'owner', 'owner-1')).toBe(true);
+    expect(await drafts.write(id, 'company', '')).toBe(true);
+    expect(source.write).not.toHaveBeenCalled();
+    expect(controller.failure()).toBeUndefined();
+    expect(drafts.error()).toBeUndefined();
+    expect(drafts.cellPending(id, 'owner')).toBe(false);
+    expect(drafts.needs(id, 'company')).toBe(true);
+    expect(drafts.needs(id, 'owner')).toBe(false);
+    expect(drafts.needs(drafts.blankId(), 'company')).toBe(false);
+    expect(drafts.project(controller.rows())).toContainEqual({
+      rowId: id,
+      cells: { owner: 'owner-1', company: '' },
+    });
+    expect(hasAutomaticReloadHolds()).toBe(true);
+    expect(await drafts.write(id, 'company', 'company-1')).toBe(true);
+    expect(source.write).toHaveBeenCalledOnce();
+    expect(database().rows).toEqual([
+      { rowId: 'server-1', cells: { owner: 'owner-1', company: 'company-1' } },
+    ]);
+    expect(drafts.needs(id, 'company')).toBe(false);
+    expect(drafts.isUnsaved(id)).toBe(false);
+    expect(hasAutomaticReloadHolds()).toBe(false);
+  });
+
+  it('drops a draft emptied before it is created once focus leaves it', async () => {
+    const { source, controller, drafts } = fixture(['company']);
+    const id = drafts.blankId();
+    drafts.setActive(id);
+    await drafts.write(id, 'owner', 'owner-1');
+    const blank = drafts.blankId();
+    expect(await drafts.write(id, 'owner', null)).toBe(true);
+    expect(drafts.has(id)).toBe(true);
+    expect(hasAutomaticReloadHolds()).toBe(false);
+    drafts.setActive(blank);
+    expect(drafts.has(id)).toBe(false);
+    expect(drafts.project(controller.rows())).toEqual([
+      { rowId: blank, cells: {} },
+    ]);
+    // Focus in a picker the row opened, or outside the table, keeps it.
+    drafts.setActive(blank);
+    await drafts.write(blank, 'owner', 'owner-2');
+    drafts.setActive(undefined);
+    expect(await drafts.write(blank, 'owner', '')).toBe(true);
+    expect(drafts.has(blank)).toBe(true);
+    expect(drafts.needs(blank, 'company')).toBe(false);
+    drafts.setActive(drafts.blankId());
+    expect(drafts.has(blank)).toBe(false);
+    expect(source.write).not.toHaveBeenCalled();
+  });
+
+  it('drops a failed create once its draft waits for a required value again', async () => {
+    const { source, controller, drafts } = fixture(['company']);
+    vi.mocked(source.write).mockReturnValueOnce(errAsync(offline));
+    const id = drafts.blankId();
+    await drafts.write(id, 'owner', 'owner-1');
+    expect(await drafts.write(id, 'company', 'company-1')).toBe(false);
+    expect(controller.failure()?.createIntentId).toBe(id);
+    expect(await drafts.write(id, 'company', '')).toBe(true);
+    expect(controller.failure()).toBeUndefined();
+    expect(drafts.error()).toBeUndefined();
+    expect(drafts.needs(id, 'company')).toBe(true);
+    expect(await drafts.write(id, 'company', 'company-2')).toBe(true);
+    expect(source.write).toHaveBeenCalledTimes(2);
+    expect(vi.mocked(source.write).mock.calls[1][0]).toEqual({
+      kind: 'create',
+      values: { owner: 'owner-1', company: 'company-2' },
+    });
+  });
+
   it('preserves an uncertain draft without inserting it twice after refresh, retry, dismissal, or more typing', async () => {
     const { source, controller, drafts, persist, database } = fixture();
     vi.mocked(source.write).mockImplementationOnce((mutation, version) => {

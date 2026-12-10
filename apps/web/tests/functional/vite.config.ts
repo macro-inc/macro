@@ -62,6 +62,10 @@ export default defineConfig(async (environment) => {
             directory,
             'database-entity-cell-tab/index.html'
           ),
+          databaseRequiredColumn: resolve(
+            directory,
+            'database-required-column/index.html'
+          ),
           crmPhonePicker: resolve(directory, 'crm-phone-picker/index.html'),
           crmRoleLinkedin: resolve(directory, 'crm-role-linkedin/index.html'),
           crmEmailPrivacy: resolve(directory, 'crm-email-privacy/index.html'),

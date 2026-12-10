@@ -190,7 +190,8 @@ export function DatabaseRecordsView(props: DatabaseRecordsViewProps) {
   const controller = createTableController(props.source, (mutation, result) =>
     records.recordSaved(mutation, result)
   );
-  const draftRows = createDraftRows(controller);
+  // Read once a value is typed, after the columns below are known.
+  const draftRows = createDraftRows(controller, () => requiredColumns());
   const columns = () => props.source.columns();
   const rows = controller.rows;
   const layoutKind = () => props.view.layout.kind;
@@ -293,6 +294,17 @@ export function DatabaseRecordsView(props: DatabaseRecordsViewProps) {
     },
   });
   const visibleColumns = columnLayout.visibleColumns;
+  // Columns a new record needs before it is created; the host fills the ones with a default.
+  const requiredColumns = createMemo(() =>
+    visibleColumns()
+      .filter(
+        (column) =>
+          canEditCell(column) &&
+          column.nullable === false &&
+          column.defaultValue === undefined
+      )
+      .map((column) => column.id)
+  );
   const canAddRows = () => props.canEdit && props.canAddRows !== false;
   const filtered = () => filterConditionCount(props.view.query.filter) > 0;
   const records = createRecordActions({
@@ -445,7 +457,11 @@ export function DatabaseRecordsView(props: DatabaseRecordsViewProps) {
             {...options}
             column={column()}
             rowCells={row().cells}
-            emptyLabel={options?.emptyLabel ?? ''}
+            emptyLabel={
+              draftRows.needs(row().rowId, column().id)
+                ? 'Required'
+                : (options?.emptyLabel ?? '')
+            }
             value={rowValue(row(), column().id)}
             canEdit={props.canEdit}
             renderTextEditor={props.renderTextEditor}
