@@ -6,8 +6,10 @@ use calendar_scheduling_core::{
     models::*,
     ports::{BookingAccounts, Calendars, Directory},
 };
-use chrono::{DateTime, Duration, Utc};
+use chrono::{DateTime, Duration, NaiveDate, NaiveTime, TimeZone, Utc};
+use chrono_tz::{GapInfo, Tz};
 use manage_link::{manage_line, manage_url, relabel};
+use std::collections::HashMap;
 use std::sync::Arc;
 use sync_health::HostCalendars;
 use teams_core::model::TeamError;
@@ -181,6 +183,20 @@ impl<O, M: CalendarEventDetailsReader, L> MacroCalendars<O, M, L> {
         relabel(stored.description.as_deref()?, &url, language)
     }
 }
+impl<O: CalendarOccurrenceService, M, L> MacroCalendars<O, M, L> {
+    /// The zone a host's days run in, `None` when it is unknown or cannot be
+    /// read: their all-day events then cover the day at every offset, which
+    /// never offers time they could be away.
+    async fn host_zone(&self, host: &str) -> Option<Tz> {
+        match self.occurrences.time_zone(host).await {
+            Ok(zone) => zone.map(|resolved| resolved.time_zone),
+            Err(error) => {
+                tracing::warn!(error = ?error, "host time zone unavailable for all-day busy time");
+                None
+            }
+        }
+    }
+}
 impl<O, M, L> Calendars for MacroCalendars<O, M, L>
 where
     O: CalendarOccurrenceService + CalendarSyncHealthReader,
@@ -235,6 +251,7 @@ where
             host_count = hosts.len(),
             outcome = tracing::field::Empty,
             reason = tracing::field::Empty,
+            all_day_every_offset = tracing::field::Empty,
         ),
         err(level = tracing::Level::DEBUG)
     )]
@@ -266,7 +283,7 @@ where
                 starts_at: start,
                 ends_at: end,
                 start_date: (start - Duration::days(1)).date_naive(),
-                end_date: (end + Duration::days(1)).date_naive(),
+                end_date: (end + Duration::days(2)).date_naive(),
             };
             let rows = self
                 .occurrences
@@ -289,13 +306,17 @@ where
             .find(|(_, _, event, _)| Some(event.id) == exclude_event)
             .map(|(_, _, event, _)| event.ical_uid.clone());
         let mut busy = vec![];
+        let mut zones: HashMap<String, Option<Tz>> = HashMap::new();
+        let mut every_offset = 0;
         for (host, labels, event, occurrence) in events {
-            let mut owned = event.attendees.iter().filter(|a| a.is_self).peekable();
-            let declined = owned.peek().is_some()
-                && owned.all(|a| {
-                    a.response_status
-                        == calendar_events_core::models::AttendeeResponseStatus::Declined
-                });
+            let declined = {
+                let mut owned = event.attendees.iter().filter(|a| a.is_self).peekable();
+                owned.peek().is_some()
+                    && owned.all(|a| {
+                        a.response_status
+                            == calendar_events_core::models::AttendeeResponseStatus::Declined
+                    })
+            };
             if occurrence.is_cancelled
                 || Some(event.id) == exclude_event
                 || excluded_uid
@@ -317,25 +338,45 @@ where
                 EventTime::Timed {
                     starts_at, ends_at, ..
                 } => (starts_at, ends_at),
-                // All-day dates lack a source zone; conservatively cover every UTC offset.
                 EventTime::AllDay {
                     start_date,
                     end_date,
-                } => (
-                    start_date
-                        .and_hms_opt(0, 0, 0)
-                        .ok_or(Error::CalendarUnavailable)?
-                        .and_utc()
-                        - Duration::hours(14),
-                    end_date
-                        .and_hms_opt(0, 0, 0)
-                        .ok_or(Error::CalendarUnavailable)?
-                        .and_utc()
-                        + Duration::hours(12),
-                ),
+                } => {
+                    let zone = match zones.get(&host) {
+                        Some(zone) => *zone,
+                        None => {
+                            let zone = self.host_zone(&host).await;
+                            zones.insert(host.clone(), zone);
+                            zone
+                        }
+                    };
+                    match zone.and_then(|zone| {
+                        Some((day_start(start_date, zone)?, day_start(end_date, zone)?))
+                    }) {
+                        Some(days) => days,
+                        // All-day dates without the host's zone conservatively cover
+                        // every UTC offset.
+                        None => {
+                            every_offset += 1;
+                            (
+                                start_date
+                                    .and_hms_opt(0, 0, 0)
+                                    .ok_or(Error::CalendarUnavailable)?
+                                    .and_utc()
+                                    - Duration::hours(14),
+                                end_date
+                                    .and_hms_opt(0, 0, 0)
+                                    .ok_or(Error::CalendarUnavailable)?
+                                    .and_utc()
+                                    + Duration::hours(12),
+                            )
+                        }
+                    }
+                }
             };
             busy.push(BusyRange { host, start, end });
         }
+        tracing::Span::current().record("all_day_every_offset", every_offset);
         Ok(busy)
     }
     async fn create(
@@ -662,6 +703,16 @@ fn occupies_host(labels: &CalendarLabels, event: &CalendarEvent) -> bool {
             event.is_snapshot,
             |attendee| attendee.is_self,
         )
+}
+
+/// When `date` begins in `zone`: its earliest midnight, or the first instant
+/// after a transition that skips midnight.
+fn day_start(date: NaiveDate, zone: Tz) -> Option<DateTime<Utc>> {
+    let midnight = date.and_time(NaiveTime::MIN);
+    zone.from_local_datetime(&midnight)
+        .earliest()
+        .or_else(|| GapInfo::new(&midnight, &zone).and_then(|gap| gap.end))
+        .map(|instant| instant.with_timezone(&Utc))
 }
 
 fn carries_url(location: Option<&str>, description: Option<&str>, url: &str) -> bool {

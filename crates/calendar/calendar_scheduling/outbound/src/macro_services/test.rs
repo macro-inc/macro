@@ -1,7 +1,9 @@
 use super::*;
 use calendar_events_core::models::EventDetails;
 use calendar_scheduling_core::ports::AttachmentReadiness;
+use chrono::NaiveDate;
 use chrono::TimeZone;
+use chrono_tz::Tz;
 use rootcause::Report;
 use std::sync::Mutex;
 use std::sync::atomic::AtomicUsize;
@@ -196,6 +198,8 @@ struct FakeOccurrences {
     listings: Vec<OccurrenceListing>,
     status: CalendarSyncStatus,
     health: CalendarSyncHealth,
+    zone_of: fn(&str) -> Result<Option<Tz>, ()>,
+    zone_reads: AtomicUsize,
 }
 
 impl CalendarSyncHealthReader for FakeOccurrences {
@@ -211,11 +215,23 @@ impl CalendarOccurrenceService for FakeOccurrences {
     async fn list_occurrences(
         &self,
         _requester_id: &str,
-        _range: OccurrenceRange,
+        range: OccurrenceRange,
         _cursor: Option<CalendarOccurrenceCursor>,
         _limit: u16,
     ) -> Result<Vec<OccurrenceListing>, Report> {
-        Ok(self.listings.clone())
+        // All-day rows are listed by their dates, as the calendar service lists them.
+        Ok(self
+            .listings
+            .iter()
+            .filter(|listing| match listing.occurrence.time {
+                EventTime::AllDay {
+                    start_date,
+                    end_date,
+                } => start_date < range.end_date && end_date > range.start_date,
+                EventTime::Timed { .. } => true,
+            })
+            .cloned()
+            .collect())
     }
 
     async fn sync_status(&self, _requester_id: &str) -> Result<CalendarSyncStatus, Report> {
@@ -248,9 +264,17 @@ impl CalendarOccurrenceService for FakeOccurrences {
 
     async fn time_zone(
         &self,
-        _requester_id: &str,
+        requester_id: &str,
     ) -> Result<Option<calendar_events_core::time_zone::ResolvedTimeZone>, Report> {
-        unreachable!("busy time needs no zone")
+        self.zone_reads.fetch_add(1, Ordering::SeqCst);
+        let zone = (self.zone_of)(requester_id)
+            .map_err(|()| rootcause::report!("time zone unavailable"))?;
+        Ok(zone.map(
+            |time_zone| calendar_events_core::time_zone::ResolvedTimeZone {
+                time_zone,
+                source: calendar_events_core::time_zone::TimeZoneSource::Setting,
+            },
+        ))
     }
 
     async fn meeting_copies(
@@ -436,6 +460,8 @@ async fn busy_with(coworker_counts: bool, listing: OccurrenceListing) -> Vec<Bus
                 calendars: vec![synced(PRIMARY, None), synced(COWORKER, None)],
                 unlisted_inboxes: Vec::new(),
             },
+            zone_of: |_| Ok(None),
+            zone_reads: AtomicUsize::new(0),
         }),
         Arc::new(FakeMutations::default()),
         None,
@@ -538,6 +564,226 @@ async fn a_snapshot_on_a_turned_off_calendar_frees_the_host() {
     assert!(busy_with(false, snapshot).await.is_empty());
 }
 
+/// The host's all-day event on `date` alone, on their primary calendar.
+fn all_day(date: NaiveDate) -> OccurrenceListing {
+    let mut day = listing(PRIMARY);
+    let time = EventTime::AllDay {
+        start_date: date,
+        end_date: date.succ_opt().unwrap(),
+    };
+    day.event.time = time.clone();
+    day.occurrence.occurrence_key = time.occurrence_key();
+    day.occurrence.time = time;
+    day
+}
+
+const OTHER_HOST: &str = "macro|other@example.com";
+
+/// Busy ranges of `hosts`, each listing `listings`, over `window`, with each
+/// host's zone from `zone_of`, and how often busy time read a zone.
+async fn busy_in(
+    zone_of: fn(&str) -> Result<Option<Tz>, ()>,
+    hosts: &[&str],
+    window: (DateTime<Utc>, DateTime<Utc>),
+    listings: Vec<OccurrenceListing>,
+) -> (Vec<BusyRange>, usize) {
+    let occurrences = Arc::new(FakeOccurrences {
+        calendars: vec![calendar(PRIMARY, "Host", true, true)],
+        listings,
+        status: CalendarSyncStatus::Ready,
+        health: CalendarSyncHealth {
+            calendars: vec![synced(PRIMARY, None)],
+            unlisted_inboxes: Vec::new(),
+        },
+        zone_of,
+        zone_reads: AtomicUsize::new(0),
+    });
+    let hosts: Vec<String> = hosts.iter().map(|host| (*host).to_owned()).collect();
+    let busy = MacroCalendars::new(
+        occurrences.clone(),
+        Arc::new(FakeMutations::default()),
+        None,
+    )
+    .busy(&hosts, window.0, window.1, None, None)
+    .await
+    .unwrap();
+    (busy, occurrences.zone_reads.load(Ordering::SeqCst))
+}
+
+#[tokio::test]
+async fn an_all_day_event_blocks_only_its_own_day_in_the_hosts_zone() {
+    let (busy, _) = busy_in(
+        |_| Ok(Some(chrono_tz::America::Los_Angeles)),
+        &[HOST],
+        (
+            Utc.with_ymd_and_hms(2026, 12, 15, 8, 0, 0).unwrap(),
+            Utc.with_ymd_and_hms(2026, 12, 17, 8, 0, 0).unwrap(),
+        ),
+        vec![all_day(NaiveDate::from_ymd_opt(2026, 12, 16).unwrap())],
+    )
+    .await;
+    assert_eq!(busy.len(), 1);
+    assert_eq!(
+        (busy[0].start, busy[0].end),
+        (
+            Utc.with_ymd_and_hms(2026, 12, 16, 8, 0, 0).unwrap(),
+            Utc.with_ymd_and_hms(2026, 12, 17, 8, 0, 0).unwrap(),
+        )
+    );
+}
+
+#[tokio::test]
+async fn all_day_events_block_the_day_in_each_hosts_own_zone() {
+    let (busy, _) = busy_in(
+        |host| {
+            Ok(Some(if host == HOST {
+                chrono_tz::America::Los_Angeles
+            } else {
+                chrono_tz::Asia::Tokyo
+            }))
+        },
+        &[HOST, OTHER_HOST],
+        (
+            Utc.with_ymd_and_hms(2026, 12, 15, 8, 0, 0).unwrap(),
+            Utc.with_ymd_and_hms(2026, 12, 17, 8, 0, 0).unwrap(),
+        ),
+        vec![all_day(NaiveDate::from_ymd_opt(2026, 12, 16).unwrap())],
+    )
+    .await;
+    let ranges: Vec<_> = busy
+        .iter()
+        .map(|range| (range.host.as_str(), range.start, range.end))
+        .collect();
+    assert_eq!(
+        ranges,
+        vec![
+            (
+                HOST,
+                Utc.with_ymd_and_hms(2026, 12, 16, 8, 0, 0).unwrap(),
+                Utc.with_ymd_and_hms(2026, 12, 17, 8, 0, 0).unwrap(),
+            ),
+            (
+                OTHER_HOST,
+                Utc.with_ymd_and_hms(2026, 12, 15, 15, 0, 0).unwrap(),
+                Utc.with_ymd_and_hms(2026, 12, 16, 15, 0, 0).unwrap(),
+            ),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn an_all_day_event_on_the_next_utc_date_blocks_a_host_ahead_of_utc() {
+    // Tokyo's Dec 17 begins at 15:00 UTC on Dec 16, inside this window.
+    let (busy, _) = busy_in(
+        |_| Ok(Some(chrono_tz::Asia::Tokyo)),
+        &[HOST],
+        (
+            Utc.with_ymd_and_hms(2026, 12, 15, 23, 0, 0).unwrap(),
+            Utc.with_ymd_and_hms(2026, 12, 16, 23, 0, 0).unwrap(),
+        ),
+        vec![all_day(NaiveDate::from_ymd_opt(2026, 12, 17).unwrap())],
+    )
+    .await;
+    assert_eq!(busy.len(), 1);
+    assert_eq!(
+        (busy[0].start, busy[0].end),
+        (
+            Utc.with_ymd_and_hms(2026, 12, 16, 15, 0, 0).unwrap(),
+            Utc.with_ymd_and_hms(2026, 12, 17, 15, 0, 0).unwrap(),
+        )
+    );
+}
+
+#[tokio::test]
+async fn an_all_day_event_covers_every_offset_when_the_hosts_zone_is_unknown_or_unreadable() {
+    for zone_of in [(|_| Ok(None)) as fn(&str) -> Result<Option<Tz>, ()>, |_| {
+        Err(())
+    }] {
+        let (busy, _) = busy_in(
+            zone_of,
+            &[HOST],
+            (
+                Utc.with_ymd_and_hms(2026, 12, 15, 8, 0, 0).unwrap(),
+                Utc.with_ymd_and_hms(2026, 12, 17, 8, 0, 0).unwrap(),
+            ),
+            vec![all_day(NaiveDate::from_ymd_opt(2026, 12, 16).unwrap())],
+        )
+        .await;
+        assert_eq!(busy.len(), 1);
+        assert_eq!(
+            (busy[0].start, busy[0].end),
+            (
+                Utc.with_ymd_and_hms(2026, 12, 15, 10, 0, 0).unwrap(),
+                Utc.with_ymd_and_hms(2026, 12, 17, 12, 0, 0).unwrap(),
+            )
+        );
+    }
+}
+
+#[tokio::test]
+async fn an_all_day_event_starts_after_a_skipped_midnight() {
+    // Clocks in Santiago jump from midnight to 1 AM on 2026-09-06.
+    let (busy, _) = busy_in(
+        |_| Ok(Some(chrono_tz::America::Santiago)),
+        &[HOST],
+        (
+            Utc.with_ymd_and_hms(2026, 9, 5, 4, 0, 0).unwrap(),
+            Utc.with_ymd_and_hms(2026, 9, 7, 4, 0, 0).unwrap(),
+        ),
+        vec![all_day(NaiveDate::from_ymd_opt(2026, 9, 6).unwrap())],
+    )
+    .await;
+    assert_eq!(busy.len(), 1);
+    assert_eq!(
+        (busy[0].start, busy[0].end),
+        (
+            Utc.with_ymd_and_hms(2026, 9, 6, 4, 0, 0).unwrap(),
+            Utc.with_ymd_and_hms(2026, 9, 7, 3, 0, 0).unwrap(),
+        )
+    );
+}
+
+#[tokio::test]
+async fn an_all_day_event_starts_at_the_first_of_a_repeated_midnight() {
+    // Clocks in Havana fell back from 1 AM to midnight on 2023-11-05.
+    let (busy, _) = busy_in(
+        |_| Ok(Some(chrono_tz::America::Havana)),
+        &[HOST],
+        (
+            Utc.with_ymd_and_hms(2023, 11, 4, 4, 0, 0).unwrap(),
+            Utc.with_ymd_and_hms(2023, 11, 6, 5, 0, 0).unwrap(),
+        ),
+        vec![all_day(NaiveDate::from_ymd_opt(2023, 11, 5).unwrap())],
+    )
+    .await;
+    assert_eq!(busy.len(), 1);
+    assert_eq!(
+        (busy[0].start, busy[0].end),
+        (
+            Utc.with_ymd_and_hms(2023, 11, 5, 4, 0, 0).unwrap(),
+            Utc.with_ymd_and_hms(2023, 11, 6, 5, 0, 0).unwrap(),
+        )
+    );
+}
+
+#[tokio::test]
+async fn timed_and_free_all_day_events_never_read_the_hosts_zone() {
+    let mut free_day = all_day(NaiveDate::from_ymd_opt(2026, 12, 16).unwrap());
+    free_day.event.transparency = EventTransparency::Transparent;
+    let (busy, zone_reads) = busy_in(
+        |_| Ok(Some(chrono_tz::America::Los_Angeles)),
+        &[HOST],
+        (
+            Utc.with_ymd_and_hms(2026, 11, 16, 8, 0, 0).unwrap(),
+            Utc.with_ymd_and_hms(2026, 12, 17, 8, 0, 0).unwrap(),
+        ),
+        vec![listing(PRIMARY), free_day],
+    )
+    .await;
+    assert_eq!(busy.len(), 1);
+    assert_eq!(zone_reads, 0);
+}
+
 /// What a calendar that retries after a transient failure shows in Settings.
 const RETRYING: &str = "Microsoft calendar synchronization will retry";
 
@@ -584,6 +830,8 @@ fn host(
             listings: vec![listing(COWORKER)],
             status,
             health,
+            zone_of: |_| Ok(None),
+            zone_reads: AtomicUsize::new(0),
         }),
         Arc::new(FakeMutations {
             calendars: Some(calendars),

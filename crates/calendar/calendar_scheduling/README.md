@@ -106,8 +106,9 @@ retirement. Completion-persistence failures still return the durable private rec
 accepts the update, then releases the old interval. A booking link's daily limit likewise
 counts a move whose first attempt is still waiting on the calendar on both days, so a
 refusal that returns it cannot leave its original day over the limit. Replacement times for a
-reschedule skip a day already at the limit, without counting the booking being moved. Calendar projections without a
-source time zone for all-day events conservatively block all possible UTC offsets.
+reschedule skip a day already at the limit, without counting the booking being moved. A host's all-day
+events block midnight to midnight in the host's time zone (their calendar setting, else their primary calendar's);
+when that zone is unknown or cannot be read, they conservatively block all possible UTC offsets.
 
 This change does not include payments, workflow automation, routing forms, advanced
 analytics, or webhooks. Core booking insights are derived from authorized booking records.

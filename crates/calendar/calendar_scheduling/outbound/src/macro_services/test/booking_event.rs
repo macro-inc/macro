@@ -75,6 +75,8 @@ fn calendars(
                 calendars: vec![],
                 unlisted_inboxes: Vec::new(),
             },
+            zone_of: |_| Ok(None),
+            zone_reads: AtomicUsize::new(0),
         }),
         mutations.clone(),
         Some(ORIGIN.into()),
