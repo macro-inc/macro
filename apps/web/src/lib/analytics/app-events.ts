@@ -69,6 +69,12 @@ export type AppEvents = {
     signup_method: 'google' | 'email_code';
     entry_step: string;
   };
+  /** Final choices submitted on the onboarding feature screen, before or after sign-in. */
+  onboarding_v4_features_selected: {
+    features: string[];
+    feature_count: number;
+    source: 'public_onboarding';
+  };
   /** One per step transition: viewed on entry, completed/skipped on exit. */
   onboarding_v4_step: {
     step: string;
