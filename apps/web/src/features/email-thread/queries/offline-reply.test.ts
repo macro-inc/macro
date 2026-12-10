@@ -17,7 +17,9 @@ import { createComposeContext } from '../../email-compose/tests/capabilities';
 import { mountReplyComposer } from '../../email-compose/tests/reply';
 import { message } from '../../email-message/tests/messages';
 import { selectThreadMessages } from '../core/thread-messages';
+import { createEmailThreadState } from '../primitives/email-thread-state';
 import { createThreadDrafts } from '../primitives/thread-drafts';
+import { createThreadContext } from '../tests/fixtures';
 import { createEmailThreadSource } from './thread-source';
 
 vi.mock('@queries/client', () => ({
@@ -207,7 +209,13 @@ function openThread(drafts: ReturnType<typeof message>[]) {
       const thread = source.thread();
       return thread && selectThreadMessages(thread);
     });
-    return { dispose, source, serve, drafts: createThreadDrafts(selected) };
+    return {
+      dispose,
+      source,
+      serve,
+      drafts: createThreadDrafts(selected),
+      view: createEmailThreadState(createThreadContext(source)),
+    };
   });
 }
 
@@ -388,3 +396,114 @@ it('opens the copy after Retry, before its save learns the server draft', async 
     reopened.dispose();
   }
 });
+
+it.each([
+  ['knew its server draft', 'server-draft'],
+  ['never learned its server draft', undefined],
+] as const)(
+  'opens a reply whose discard the server refused, in the view it was discarded from, when its copy %s',
+  async (_case, serverDraftId) => {
+    await awaitingRetry('failed');
+    const session = await emailStorageSession();
+    const [copy] = await listLocalDrafts();
+    await localDraftStore.update(session, copy.key, (draft) => ({
+      ...draft,
+      serverDraftId,
+      status: 'dirty',
+    }));
+    const shown = serverDraftId ?? 'stranded';
+    const reopened = openThread([
+      serverDraft('server-draft', 'parent', '2099-01-01T00:00:00Z'),
+    ]);
+    const reply = () => reopened.view.drafts.getDraftForMessage('parent');
+    try {
+      await vi.waitFor(() => expect(reply()?.db_id).toBe(shown));
+      // The composer queues the delete, then forgets the reply.
+      const attempt = await beginDraftAttempt(
+        (await listLocalDrafts())[0],
+        'delete'
+      );
+      await markDraftAttemptQueued(attempt);
+      reopened.view.drafts.deleteDraftForMessage('parent');
+      await vi.waitFor(() => expect(reply()).toBeUndefined());
+
+      await localDraftStore.update(session, copy.key, (draft) => ({
+        ...draft,
+        deleteAttemptId: undefined,
+        status: 'delete-failed',
+      }));
+      await vi.waitFor(() => expect(reply()?.db_id).toBe(shown));
+      // Keep editing.
+      await resumeLocalDraft('stranded');
+      await vi.waitFor(async () =>
+        expect((await listLocalDrafts())[0]?.status).toBe('dirty')
+      );
+      expect(reply()?.db_id).toBe(shown);
+
+      const again = await beginDraftAttempt(
+        (await listLocalDrafts())[0],
+        'delete'
+      );
+      await markDraftAttemptQueued(again);
+      reopened.view.drafts.deleteDraftForMessage('parent');
+      await vi.waitFor(() => expect(reply()).toBeUndefined());
+    } finally {
+      reopened.dispose();
+    }
+  }
+);
+
+it.each([
+  ['knew its server draft', 'server-draft'],
+  ['never learned its server draft', undefined],
+] as const)(
+  'hides a refused reply that Retry discard discards, and offers it again if that is refused too, when its copy %s',
+  async (_case, serverDraftId) => {
+    await awaitingRetry('delete-failed');
+    const session = await emailStorageSession();
+    const [copy] = await listLocalDrafts();
+    await localDraftStore.update(session, copy.key, (draft) => ({
+      ...draft,
+      serverDraftId,
+    }));
+    const shown = serverDraftId ?? 'stranded';
+    const reopened = openThread([
+      serverDraft('server-draft', 'parent', '2099-01-01T00:00:00Z'),
+    ]);
+    const reply = () => reopened.view.drafts.getDraftForMessage('parent');
+    const retryDiscard = async () => {
+      // The composer requests the discard, forgets the reply, then the queue
+      // admits the delete, all before this view's copies catch up.
+      const attempt = await beginDraftAttempt(
+        (await listLocalDrafts())[0],
+        'delete'
+      );
+      reopened.view.drafts.deleteDraftForMessage('parent');
+      expect(reply()).toBeUndefined();
+      await markDraftAttemptQueued(attempt);
+      await vi.waitFor(() =>
+        expect(reopened.source.refusedDiscards()).toEqual([])
+      );
+      expect(reply()).toBeUndefined();
+    };
+    try {
+      await vi.waitFor(() => expect(reply()?.db_id).toBe(shown));
+      await retryDiscard();
+
+      await localDraftStore.update(session, copy.key, (draft) => ({
+        ...draft,
+        deleteAttemptId: undefined,
+        status: 'delete-failed',
+      }));
+      await vi.waitFor(() => expect(reply()?.db_id).toBe(shown));
+
+      await retryDiscard();
+      await forgetLocalDraft('stranded');
+      reopened.serve([]);
+      await vi.waitFor(async () => expect(await listLocalDrafts()).toEqual([]));
+      expect(reply()).toBeUndefined();
+    } finally {
+      reopened.dispose();
+    }
+  }
+);

@@ -422,7 +422,11 @@ export function createEmailThreadState(
       : navigationTarget().messageId;
   const hasHandledTarget = () => handledTarget() === navigationTarget();
 
-  const threadDrafts = createThreadDrafts(selected, keptDrafts);
+  const threadDrafts = createThreadDrafts(
+    selected,
+    keptDrafts,
+    () => threadContext.source.refusedDiscards?.() ?? []
+  );
   // A reply to a sent message answers the server's id, even while the thread
   // still shows that message under the id it was sent under. It belongs to
   // the card that copy stands in for, as an open reply does.

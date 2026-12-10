@@ -1641,7 +1641,8 @@ recipients until the server acknowledges it. A failure shows a banner in the sam
 place with **Retry** (or **Retry discard**); a discard still on its way to the
 server shows none, however long the queue takes. A discarded working copy loses
 its **Saved on this device** row in Drafts at once, even while its first save is
-on the wire; a refused discard brings it back with **Retry discard**. If a reload
+on the wire; a refused discard brings it back with **Retry discard**, also in
+the thread it was discarded from, where Reply reopens it. If a reload
 interrupts a new email's discard mid-save, its server row stays until the delete
 lands. A reply that fails before its first save is answered reopens as its own
 copy with that banner, not as the draft the save made on the server. A server

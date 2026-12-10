@@ -133,6 +133,7 @@ export function createEmailThreadSource(
   query: ThreadQueryResult<ThreadQueryData>
 ): EmailThreadSource & {
   isLocalDraft: Accessor<boolean>;
+  refusedDiscards: Accessor<readonly string[]>;
   discardedDrafts: Accessor<ReadonlySet<string>>;
 } {
   // Status guards prevent a pending Solid resource from suspending its owner.
@@ -373,9 +374,29 @@ export function createEmailThreadSource(
         invalidateInvitationScheduling(next.threadId);
     })
   );
+  const refusedDiscards = createMemo(
+    () =>
+      local
+        .drafts()
+        .filter(
+          (draft) =>
+            draft.status === 'delete-failed' && !draftDiscardPending(draft)
+        )
+        .flatMap((draft) =>
+          draft.serverDraftId
+            ? [draft.draftId, draft.serverDraftId]
+            : [draft.draftId]
+        ),
+    [],
+    {
+      equals: (a, b) =>
+        a.length === b.length && a.every((id, at) => id === b[at]),
+    }
+  );
   return {
     id: () => thread()?.db_id ?? query.resolvedThreadId ?? threadId(),
     thread,
+    refusedDiscards,
     discardedDrafts,
     // A first-use working copy may not have reached the mutation queue, so
     // its temporary thread ID can still return NOT_FOUND from the server.
