@@ -25,9 +25,12 @@ entity_access_outbound = { workspace = true, default-features = true }
 macro_aws_config = { workspace = true, features = ["s3"] }
 macro_config = { workspace = true }
 macro_entrypoint = { workspace = true }
+macro_env = { workspace = true }
 macro_queues = { workspace = true }
+macro_rpc = { workspace = true }
 macro_user_id = { workspace = true }
 rootcause = { workspace = true }
+search_processing_rpc = { workspace = true }
 serde_json = { workspace = true }
 sqlx = { workspace = true }
 tokio = { workspace = true }
@@ -47,5 +50,6 @@ service_urls = {workspace = true}
 
 [dev-dependencies]
 aws-sdk-s3 = { workspace = true }
+macro_rpc = { workspace = true, features = ["test-support"] }
 reqwest = { workspace = true }
 sha2 = { workspace = true }

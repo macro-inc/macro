@@ -26,6 +26,7 @@ use sha2::{Digest, Sha256};
 use super::build::{BinariesDir, runtime_image_tag};
 use super::computers::{Computers, Fleet};
 use super::instance::{Instance, Port};
+use super::internal_rpc::{RpcService, SLACK_IMPORT_WORKER_CONTAINER};
 use super::inventory::{OPENBAO_IMAGE, RustService, services_for_mode};
 use super::{
     Mode, agent_mailbox_fake_vendor, capsolver_emulator, google_emulator, microsoft_emulator,
@@ -186,7 +187,7 @@ pub fn generate(
         }
         // Each service's own internal-RPC leaf: per container, so it wins
         // over the shared env file (Doppler and the boot stubs).
-        if let Some(credentials) = super::internal_rpc::RpcService::of_container(svc.compose_name)
+        if let Some(credentials) = RpcService::of_container(svc.compose_name)
             .and_then(|service| internal_rpc.get(&service))
         {
             environment.extend(credentials.env());
@@ -210,6 +211,18 @@ pub fn generate(
             s.ports = dct::Ports::Short(ports);
         }
         services.insert(svc.compose_name.to_string(), Some(s));
+    }
+    // The opt-in worker keeps its static Compose build and profile.
+    if mode == Mode::Local
+        && let Some(credentials) = internal_rpc.get(&RpcService::SlackImportWorker)
+    {
+        services.insert(
+            SLACK_IMPORT_WORKER_CONTAINER.to_owned(),
+            Some(dct::Service {
+                environment: kv(&credentials.env()),
+                ..Default::default()
+            }),
+        );
     }
     add_computers(&mut services, computers)?;
 

@@ -283,6 +283,9 @@ impl MacroServices {
             email: issue(CallerService::EmailService)?,
             calendar: issue(CallerService::CalendarService)?,
             document_storage: issue(CallerService::DocumentStorageService)?,
+            search_processing: authority
+                .issue("spiffe://macro.com/local/search-processing-service")
+                .context("could not issue search processing's internal RPC certificate")?,
         };
         let stand_in = authority::stand_in(&authority)
             .context("could not issue the stand-in's internal RPC certificate")?;
@@ -342,6 +345,12 @@ impl MacroServices {
     pub(crate) fn document_storage_rpc_credentials(&self) -> [(&'static str, String); 3] {
         self.rpc_credentials
             .env(&self.rpc_credentials.document_storage)
+    }
+
+    /// What `search_processing_service` serves on its internal gRPC listener.
+    pub(crate) fn search_processing_rpc_credentials(&self) -> [(&'static str, String); 3] {
+        self.rpc_credentials
+            .env(&self.rpc_credentials.search_processing)
     }
 
     /// The PostHog host the stand-in answers flag evaluations as: an origin,
@@ -534,6 +543,7 @@ struct RpcCredentials {
     email: InternalRpcCredentials,
     calendar: InternalRpcCredentials,
     document_storage: InternalRpcCredentials,
+    search_processing: InternalRpcCredentials,
 }
 
 impl RpcCredentials {

@@ -113,7 +113,7 @@ again.
 code that queries the field is safe either side of the mapping; an unmapped
 field matches nothing. From the mapping on, new and edited messages are found
 by their links; earlier ones gain them when search-processing backfills their
-channels (`POST /internal/backfill/channels`).
+channels (`search_processing.v1.Backfill/StartChannelBackfill` over mTLS gRPC).
 
 `pattern` keeps `_` inside a word, so search-processing writes each `_` of a
 link as U+FF3F, which it splits at: a word joined by underscores

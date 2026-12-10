@@ -24812,6 +24812,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "search_processing_rpc"
+version = "0.1.0"
+dependencies = [
+ "hyper-util",
+ "macro_rpc",
+ "macro_rpc_build",
+ "proptest",
+ "prost 0.14.3",
+ "service_urls",
+ "strum 0.27.2",
+ "thiserror 2.0.18",
+ "tokio",
+ "tokio-util",
+ "tonic",
+ "tonic-prost",
+ "tower 0.5.3",
+ "uuid",
+ "workspace-hack",
+]
+
+[[package]]
 name = "search_processing_service"
 version = "0.1.0"
 dependencies = [
@@ -24865,6 +24886,7 @@ dependencies = [
  "macro_event_topics",
  "macro_middleware",
  "macro_queues",
+ "macro_rpc",
  "macro_tower_layers",
  "macro_user_id",
  "mention_utils",
@@ -24887,6 +24909,7 @@ dependencies = [
  "rust-embed",
  "s3_client",
  "s3_key",
+ "search_processing_rpc",
  "search_types",
  "serde",
  "serde_json",
@@ -26087,12 +26110,15 @@ dependencies = [
  "macro_aws_config",
  "macro_config",
  "macro_entrypoint",
+ "macro_env",
  "macro_queues",
+ "macro_rpc",
  "macro_user_id",
  "messages_core",
  "messages_outbound",
  "reqwest 0.13.4",
  "rootcause",
+ "search_processing_rpc",
  "serde_json",
  "service_urls",
  "sha2 0.10.9",
@@ -26171,15 +26197,16 @@ dependencies = [
  "macro_aws_config",
  "macro_queues",
  "macro_user_id",
- "reqwest 0.13.4",
  "rootcause",
  "s3_key",
+ "search_processing_rpc",
  "serde",
  "serde_json",
  "sha2 0.10.9",
  "slack_integration_core",
  "sqlx",
  "tokio",
+ "tracing",
  "uuid",
  "workspace-hack",
 ]

@@ -221,4 +221,13 @@ impl Config {
             DEFAULT_BACKFILL_JOB_TTL_SECONDS,
         )
     }
+
+    /// Load the internal gRPC mTLS certificate, key, and CA bundle from
+    /// `INTERNAL_RPC_*` unconditionally; missing credentials fail startup.
+    #[cfg(feature = "service")]
+    pub(crate) fn load_internal_rpc_credentials()
+    -> anyhow::Result<macro_rpc::tls::InternalRpcCredentials> {
+        macro_rpc::tls::InternalRpcCredentials::load()
+            .context("failed to load INTERNAL_RPC_* credentials")
+    }
 }

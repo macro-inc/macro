@@ -341,11 +341,11 @@ impl InfraEnv {
             "OVERRIDE_DOCUMENT_COGNITION_SERVICE_URL".into(),
             "http://agent-harness-service:8080/cognition".into(),
         );
-        // Historical indexing calls the processing service's scoped backfill API,
-        // not the search query service. Both run on the local Compose network.
+        // The import worker reaches the search processing service's internal
+        // gRPC backfill listener over mTLS.
         env.insert(
-            "OVERRIDE_SEARCH_PROCESSING_SERVICE_URL".into(),
-            "http://search-processing-service:8080".into(),
+            "OVERRIDE_SEARCH_PROCESSING_SERVICE_RPC_URL".into(),
+            "https://search-processing-service:8446".into(),
         );
         // The SDK also reaches these APIs from inside service containers.
         env.insert(

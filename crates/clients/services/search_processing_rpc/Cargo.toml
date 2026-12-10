@@ -1,0 +1,31 @@
+[package]
+edition = "2024"
+name = "search_processing_rpc"
+publish = false
+version = "0.1.0"
+description = "The search processing service's internal backfill API as a gRPC service: proto, generated tonic code, and an SDK in its own types (service trait, server adapter, gRPC client)."
+
+[dependencies]
+macro_rpc = { workspace = true }
+prost = { workspace = true }
+service_urls = { workspace = true }
+strum = { workspace = true, features = ["derive"] }
+thiserror = { workspace = true }
+tonic = { workspace = true, features = ["codegen"] }
+tonic-prost = { workspace = true }
+uuid = { workspace = true }
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
+
+[build-dependencies]
+macro_rpc_build = { workspace = true }
+
+[dev-dependencies]
+hyper-util = { workspace = true, features = ["tokio"] }
+proptest = { workspace = true }
+tokio = { workspace = true, features = ["io-util", "macros", "rt"] }
+tokio-util = { workspace = true, features = ["rt"] }
+tower = { workspace = true }
+
+[package.metadata.cargo-shear]
+# Used by the code `build.rs` generates into `OUT_DIR`.
+ignored = ["prost", "tonic-prost"]

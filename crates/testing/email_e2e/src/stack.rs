@@ -497,6 +497,8 @@ impl Stack {
             attempt += 1;
             let reserved = free_port().await?;
             let port = reserved.port();
+            let reserved_rpc = free_port().await?;
+            let rpc_port = reserved_rpc.port();
             let mut env = document_storage_environment::document_storage_env(
                 &document_storage_environment::DocumentStorage {
                     port,
@@ -506,10 +508,22 @@ impl Stack {
                 },
             );
             env.extend(document_storage_environment::search_indexer_settings());
+            env.insert(
+                "OVERRIDE_SEARCH_PROCESSING_SERVICE_RPC_URL".to_owned(),
+                format!("https://127.0.0.1:{rpc_port}"),
+            );
+            if let Some(services) = &self.macro_services {
+                env.extend(
+                    services
+                        .search_processing_rpc_credentials()
+                        .map(|(name, value)| (name.to_owned(), value)),
+                );
+            }
             env.extend(options.env.iter().cloned());
 
-            // Held until now, so no listener of the harness took it.
+            // Held until now, so no listener of the harness took them.
             reserved.release();
+            reserved_rpc.release();
             let mut service = ServiceProcess::spawn(SEARCH_INDEXER, &env, &self.log_dir)?;
             let url = format!("http://127.0.0.1:{port}");
             match wait_for_health(&self.http, &url, &mut service).await {

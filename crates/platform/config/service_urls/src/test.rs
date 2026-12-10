@@ -83,6 +83,20 @@ fn search_processing_service_url_parses() {
 }
 
 #[test]
+fn search_processing_service_rpc_url_parses() {
+    assert_parses_for_all_environments(SearchProcessingServiceRpcUrl::default_for_environment);
+    assert_eq!(
+        SearchProcessingServiceRpcUrl::local().override_env_var_name(),
+        "OVERRIDE_SEARCH_PROCESSING_SERVICE_RPC_URL",
+    );
+}
+
+#[test]
+fn search_processing_service_rpc_identity_parses() {
+    assert_parses_for_all_environments(SearchProcessingServiceRpcIdentity::default_for_environment);
+}
+
+#[test]
 fn search_processing_service_url_has_no_trailing_slash() {
     for environment in ENVS {
         let url = SearchProcessingServiceUrl::default_for_environment(environment);

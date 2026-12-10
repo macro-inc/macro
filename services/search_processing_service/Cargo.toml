@@ -8,7 +8,7 @@ version = "0.1.0"
 [features]
 default = ["processing", "service", "pdf"]
 processing = ["dep:macro_event_broker_inbound", "dep:macro_tower_layers", "dep:reqwest", "dep:aws-sdk-cloudwatch", "dep:call_core", "dep:channels_core", "dep:ai_chat_core", "dep:documents_core", "dep:email_core", "dep:kafka_util", "dep:macro_event_broker_core", "dep:macro_event_broker_outbound", "dep:macro_event_topics", "dep:properties_types", "dep:opentelemetry", "dep:folder_core", "dep:properties_core", "dep:properties_outbound", "dep:rand", "dep:rdkafka", "dep:rootcause", "dep:tokio-retry", "dep:tracing-opentelemetry"]
-service = ["dep:macro_tower_layers", "dep:reqwest", "dep:documents_core", "dep:macro_event_broker_core", "dep:macro_event_broker_outbound", "macro_db_client", "dep:properties_types", "dep:properties_core", "dep:properties_outbound"]
+service = ["dep:macro_rpc", "dep:search_processing_rpc", "dep:macro_tower_layers", "dep:reqwest", "dep:documents_core", "dep:macro_event_broker_core", "dep:macro_event_broker_outbound", "macro_db_client", "dep:properties_types", "dep:properties_core", "dep:properties_outbound"]
 pdf = ["dep:pdfium-render"]
 # Local stacks skip pdfium: its bundled library is amd64-only and isn't in their
 # runtime image. Additive, unlike dropping the default `pdf` feature, so this
@@ -50,6 +50,8 @@ macro_env = { workspace = true }
 macro_env_var = { workspace = true }
 macro_event_topics = { workspace = true, optional = true }
 macro_queues = { workspace = true }
+macro_rpc = { workspace = true, optional = true }
+search_processing_rpc = { workspace = true, optional = true }
 macro_middleware = { workspace = true }
 macro_user_id = { workspace = true }
 mention_utils = { workspace = true }

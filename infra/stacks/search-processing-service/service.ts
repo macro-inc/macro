@@ -7,6 +7,8 @@ import {
   DATADOG_API_KEY,
   DEFAULT_CONTINUE_BEFORE_STEADY_STATE,
   EcsDeploymentFailureAlarm,
+  INTERNAL_RPC_STOP_TIMEOUT_SECONDS,
+  InternalRpcLoadBalancer,
   withTelemetry,
   ServiceTargetGroup,
 } from '../../packages/resources';
@@ -24,6 +26,7 @@ const gatewayLoadBalancer = getGatewayAlb();
 
 // NOTE: the BASE_NAME for sps does not match the pulumi project name so do not change
 const BASE_NAME = 'search-processing';
+const RPC_PORT = 8446;
 const REPO_ROOT = '../../..';
 // A deploy sets the desired count: keep production at three tasks, so a deploy
 // or a scale-in does not leave the consumer behind the topics' retention;
@@ -61,6 +64,7 @@ type Args = {
   };
   platform: { family: string; architecture: 'amd64' | 'arm64' };
   serviceContainerPort: number;
+  rpcCallerSecurityGroupId: pulumi.Input<string>;
   containerEnvVars?: { name: string; value: pulumi.Output<string> | string }[];
   healthCheckPath: string;
   searchEventQueueArn: pulumi.Output<string> | string;
@@ -88,6 +92,7 @@ export class SearchProcessingService extends pulumi.ComponentResource {
       vpc,
       platform,
       serviceContainerPort,
+      rpcCallerSecurityGroupId,
       healthCheckPath,
       containerEnvVars,
       clusterName,
@@ -236,6 +241,25 @@ export class SearchProcessingService extends pulumi.ComponentResource {
 
     this.targetGroup = gatewayTargetGroup.target_group;
 
+    const rpc = new InternalRpcLoadBalancer(
+      `sps-rpc-${stack}`,
+      {
+        vpcId: vpc.vpcId,
+        subnetIds: vpc.privateSubnetIds,
+        dnsName:
+          stack === 'prod'
+            ? 'search-processing-rpc.internal.macro.com'
+            : 'search-processing-rpc.dev.internal.macro.com',
+        port: RPC_PORT,
+        targetSecurityGroupId: this.serviceSg.id,
+        callerSecurityGroups: {
+          'slack-import-worker': rpcCallerSecurityGroupId,
+        },
+        tags,
+      },
+      { parent: this }
+    );
+
     const dopplerEcsEnvironment = new DopplerEcsEnvironment(
       pulumi.getProject(),
       { tags: this.tags },
@@ -272,12 +296,16 @@ export class SearchProcessingService extends pulumi.ComponentResource {
           enable: true,
           rollback: true,
         },
-        // Register tasks only with the shared gateway.
         loadBalancers: [
           {
             targetGroupArn: gatewayTargetGroup.target_group.arn,
             containerName: 'service',
             containerPort: serviceContainerPort,
+          },
+          {
+            targetGroupArn: rpc.targetGroup.arn,
+            containerName: 'service',
+            containerPort: RPC_PORT,
           },
         ],
         taskDefinitionArgs: {
@@ -295,7 +323,7 @@ export class SearchProcessingService extends pulumi.ComponentResource {
             service: {
               name: BASE_NAME,
               image: image.image.imageUri,
-              stopTimeout: 10, // 10 seconds to force kill the task
+              stopTimeout: INTERNAL_RPC_STOP_TIMEOUT_SECONDS,
               cpu: stack === 'prod' ? 2048 : 512,
               memory: stack === 'prod' ? 6000 : 1024,
               environment: [
@@ -323,6 +351,7 @@ export class SearchProcessingService extends pulumi.ComponentResource {
                   containerPort: serviceContainerPort,
                   targetGroup: this.targetGroup,
                 },
+                { containerPort: RPC_PORT },
               ],
             },
           }),
@@ -342,7 +371,11 @@ export class SearchProcessingService extends pulumi.ComponentResource {
         // ECS refuses a service whose target group is not yet associated with
         // a load balancer; it is the listener rule that creates that
         // association
-        dependsOn: [gatewayTargetGroup.listener_rule, stopForEmailFence],
+        dependsOn: [
+          gatewayTargetGroup.listener_rule,
+          stopForEmailFence,
+          rpc.listener,
+        ],
       }
     );
 

@@ -3,15 +3,7 @@
 //!
 //! External adapters for the import domain.
 
-#[cfg(all(
-    test,
-    any(
-        feature = "s3",
-        feature = "sqs",
-        feature = "gateway",
-        feature = "search"
-    )
-))]
+#[cfg(all(test, any(feature = "s3", feature = "sqs", feature = "gateway")))]
 mod test_support;
 
 #[cfg(feature = "gateway")]

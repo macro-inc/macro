@@ -451,6 +451,28 @@ service_url! {
 }
 
 service_url! {
+    /// The search processing service's internal gRPC API
+    /// (`search_processing_rpc`): mTLS, reached inside the VPC through an
+    /// internal load balancer that passes TLS through.
+    pub struct SearchProcessingServiceRpcUrl {
+        local: "https://localhost:8446",
+        dev: "https://search-processing-rpc.dev.internal.macro.com:8446",
+        prod: "https://search-processing-rpc.internal.macro.com:8446",
+    }
+}
+
+service_url! {
+    /// The identity the search processing service's internal gRPC certificate
+    /// names (its URI SAN, issued by the environment's internal CA): what a
+    /// caller checks instead of [`SearchProcessingServiceRpcUrl`]'s host.
+    pub struct SearchProcessingServiceRpcIdentity {
+        local: "spiffe://macro.com/local/search-processing-service",
+        dev: "spiffe://macro.com/dev/search-processing-service",
+        prod: "spiffe://macro.com/prd/search-processing-service",
+    }
+}
+
+service_url! {
     /// Browser-facing static file base that file links are stamped with.
     /// `StaticFileServiceUrl` is the address services call; on a local
     /// stack the two differ, since containers reach the service

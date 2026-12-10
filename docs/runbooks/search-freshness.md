@@ -302,7 +302,7 @@ and take `x-internal-auth-key`.
 | `macro.email` | `POST /internal/backfill/emails` | `thread_ids`, `since` |
 | `macro.documents` | `POST /internal/backfill/documents` | `updated_after`, `updated_before` |
 | `macro.chats` | `POST /internal/backfill/chats` | `chat_ids`, `user_ids`, `updated_after`, `updated_before` |
-| `macro.channels`, `macro.messages` | `POST /internal/backfill/channels` | `channel_ids` |
+| `macro.channels`, `macro.messages` | gRPC `search_processing.v1.Backfill/StartChannelBackfill` (port 8446, mTLS) | `channel_ids` (1–50) |
 | `macro.calls` | `POST /internal/backfill/calls` | `call_ids`, `started_after`, `started_before` |
 | `macro.agent_session_lifecycle` | `POST /internal/backfill/agent-sessions` | `agent_session_ids` |
 | `macro.projects` | `POST /internal/backfill/projects` | `updated_after`, `updated_before` |

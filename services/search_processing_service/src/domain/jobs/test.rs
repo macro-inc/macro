@@ -106,6 +106,8 @@ async fn cancel_all_local_fires_every_local_token() {
 
     assert!(a.cancel.is_cancelled());
     assert!(b.cancel.is_cancelled());
+    let late = jobs.start("channels").await.expect("late admission");
+    assert!(late.cancel.is_cancelled());
 }
 
 #[tokio::test]

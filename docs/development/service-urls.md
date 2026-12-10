@@ -23,7 +23,6 @@ These types are not in the hand-copied table.
 | `DeadSimpleApiUrl` | `crates/testing/agent_mailbox_fake_vendor` |
 | `TypesafeApiUrl` | the model stand-in of `crates/testing/email_e2e` |
 | `NangoApiUrl` | none yet: wiremock in the Nango source's unit tests |
-| `ComposioApiUrl` | none yet: wiremock in the Composio source's unit tests |
 
 A third-party host a browser also opens gets two types, because a container and
 a browser reach a local double at different addresses: `MicrosoftLoginUrl` for
@@ -40,20 +39,22 @@ it is not in the hand-copied table.
 
 ## Internal gRPC addresses
 
-`AuthServiceRpcUrl` is the authentication service's internal gRPC API
-(`crates/clients/services/authentication_service_rpc`): an `https` mTLS
-address inside the VPC, behind an internal load balancer that passes TLS
-through. Only Rust services read it, so it is not in the hand-copied table;
-the infra stack that creates its DNS name copies it. Callers check the
-server's certificate for `AuthServiceRpcIdentity`, its SPIFFE URI SAN, not
-the URL's host.
+Internal gRPC services use `https` mTLS addresses inside the VPC behind
+internal load balancers that pass TLS through. Only Rust services read them,
+so they are not in the hand-copied table; each service's infra stack copies
+its DNS name. Callers check the server's certificate for its SPIFFE URI SAN
+identity type rather than the URL's host.
 
-`authentication_service` binds its gRPC listener to this URL's port and
-unconditionally requires `INTERNAL_RPC_CERTIFICATE`,
-`INTERNAL_RPC_PRIVATE_KEY`, and `INTERNAL_RPC_CA_BUNDLE` at startup, as do
-all internal RPC callers. Generated local Compose issues per-container
-certificates and sets `OVERRIDE_AUTH_SERVICE_RPC_URL` to
-`https://authentication-service:8445`.
+| URL type | Identity type | Local override (Compose) |
+| --- | --- | --- |
+| `AuthServiceRpcUrl` (`authentication_service_rpc`) | `AuthServiceRpcIdentity` | `OVERRIDE_AUTH_SERVICE_RPC_URL=https://authentication-service:8445` |
+| `SearchProcessingServiceRpcUrl` (`search_processing_rpc`) | `SearchProcessingServiceRpcIdentity` | `OVERRIDE_SEARCH_PROCESSING_SERVICE_RPC_URL=https://search-processing-service:8446` |
+
+Each server binds its gRPC listener to its RPC URL's port and unconditionally
+requires `INTERNAL_RPC_CERTIFICATE`, `INTERNAL_RPC_PRIVATE_KEY`, and
+`INTERNAL_RPC_CA_BUNDLE` at startup, as do all internal RPC callers. Generated
+local Compose issues per-container certificates and sets the in-network
+`OVERRIDE_*_RPC_URL` overrides above.
 
 ## Overrides
 

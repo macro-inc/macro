@@ -253,16 +253,27 @@ During the dual-delivery window, rollback the consumer deployment while SQS cont
 
 Use `POST /internal/backfill/calls` after a rollback, a dropped upsert, or a suspected transition gap. An empty body re-enqueues every archived call through SQS; `{"call_ids": ["<uuid>"]}` targets known calls. This restores existing call documents but does not synthesize a delete event for a call that no longer exists, so investigate dropped delete logs by call ID.
 
+## Backfill gRPC API
+
+The internal gRPC listener on port 8446 serves scoped channel backfill submission
+(`StartChannelBackfill`) and job status (`GetBackfillJob`) through
+`search_processing_rpc`. Both methods require the `slack-import-worker` mTLS
+SPIFFE identity. A submission must include 1 to 50 non-sentinel channel UUIDs
+and returns a receipt for polling. `INTERNAL_RPC_CERTIFICATE`,
+`INTERNAL_RPC_PRIVATE_KEY`, and `INTERNAL_RPC_CA_BUNDLE` are required
+unconditionally at startup (supplied automatically by `just run_local` and in
+deployed environments via Doppler).
+
 ## Backfill HTTP Routes
 
-Every search-indexed entity has a POST endpoint on sps's internal surface. They return `202 Accepted` with `{"job_id": "..."}`, share internal-auth via the `x-internal-auth-key` header, and accept a per-entity JSON filter in the request body. Poll `GET /internal/backfill/{job_id}` for status and the `enqueued` progress count; a resumable backfill also reports its `cursor` and update counts. SQS can take a batch and refuse some of its entries; the backfill sends those again, twice at most (never an entry SQS blames on the request), and counts the ones it still refuses as `not_queued`, in messages, not source rows (one email message carries several threads). A job with any is `failed`, cancelled or not, so `completed` means every message reached the search event queue; the warning names up to 10 of the refused ids, so rerun them or the same scope.
+Operator-only backfill endpoints live on sps's internal HTTP surface (channel
+backfills moved to the mTLS gRPC API above). They return `202 Accepted` with `{"job_id": "..."}`, share internal-auth via the `x-internal-auth-key` header, and accept a per-entity JSON filter in the request body. Poll `GET /internal/backfill/{job_id}` for status and the `enqueued` progress count; a resumable backfill also reports its `cursor` and update counts. SQS can take a batch and refuse some of its entries; the backfill sends those again, twice at most (never an entry SQS blames on the request), and counts the ones it still refuses as `not_queued`, in messages, not source rows (one email message carries several threads). A job with any is `failed`, cancelled or not, so `completed` means every message reached the search event queue; the warning names up to 10 of the refused ids, so rerun them or the same scope.
 
 | Entity | Route | Body (fields optional unless marked) |
 |---|---|---|
 | Agent sessions | `POST /internal/backfill/agent-sessions` | `{"agent_session_ids": ["<uuid>"], "index_override": "agent_sessions_v2"}` — `{}` = all existing sessions, indexed directly |
 | Calls | `POST /internal/backfill/calls` | `{"call_ids": ["<uuid>"], "started_after": "...", "started_before": "..."}` — empty = all archived calls |
 | Chats | `POST /internal/backfill/chats` | `{"chat_ids": [...], "user_ids": [...], "updated_after": "...", "updated_before": "..."}` |
-| Channels | `POST /internal/backfill/channels` | `{"channel_ids": ["<uuid>"]}` — `{}` = all channels |
 | Projects | `POST /internal/backfill/projects` | `{"updated_after": "...", "updated_before": "..."}` |
 | Calendar events | `POST /internal/backfill/calendar-events` | `{"updated_after": "...", "updated_before": "..."}` |
 | Properties | `POST /internal/backfill/properties` | `{"entity_type": "...", "updated_after": "...", "updated_before": "..."}` — `entity_type` required, `updated_before` only with `updated_after`; without a window, every entity of the type with property rows, indexed directly; see below |

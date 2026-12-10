@@ -23,6 +23,24 @@ const cloudStorageStack = new pulumi.StackReference('cloud-storage-stack', {
   name: `macro-inc/document-storage/${stack}`,
 });
 
+const cloudStorageServiceStack = new pulumi.StackReference(
+  'cloud-storage-service-stack',
+  {
+    name: `macro-inc/cloud-storage-service/${stack}`,
+  }
+);
+
+const slackImportWorkerSgId: pulumi.Output<string> = cloudStorageServiceStack
+  .requireOutput('slackImportWorkerSgId')
+  .apply((id) => {
+    if (typeof id !== 'string' || id.length === 0) {
+      throw new Error(
+        'Deploy the Slack import worker in cloud-storage-service so slackImportWorkerSgId is exported'
+      );
+    }
+    return id;
+  });
+
 const cloudStorageClusterArn: pulumi.Output<string> = cloudStorageStack
   .getOutput('cloudStorageClusterArn')
   .apply((arn) => arn as string);
@@ -59,6 +77,7 @@ const searchProcessingService = new SearchProcessingService(
     vpc,
     platform: { family: 'linux', architecture: 'amd64' },
     serviceContainerPort: 8080,
+    rpcCallerSecurityGroupId: slackImportWorkerSgId,
     healthCheckPath: '/health',
     containerEnvVars: [
       { name: 'ENVIRONMENT', value: stack },
