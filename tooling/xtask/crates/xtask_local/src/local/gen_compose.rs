@@ -59,6 +59,10 @@ const AUX_HOST_PORT_SERVICES: &[&str] = &[
     "analytics_proxy",
 ];
 
+/// Restart policy for the Rust services: they exit on a failed first
+/// connect, which a busy host can cause for a few seconds after start.
+const SERVICE_RESTART: &str = "on-failure:10";
+
 /// The host directory bind-mounted into FusionAuth at
 /// `/usr/local/fusionauth/kickstart`. The kickstart writer fills it.
 pub fn kickstart_dir(instance: &Instance) -> PathBuf {
@@ -204,6 +208,11 @@ pub fn generate(
             image: Some(runtime_image.clone()),
             volumes: mounts.iter().cloned().map(dct::Volumes::Simple).collect(),
             environment: kv(&environment),
+            // On a busy Docker host a container's networks can take seconds
+            // to pass traffic after it starts, so a service's first connect to
+            // Postgres or Redis fails ("No route to host"); retry instead of
+            // leaving the stack half up.
+            restart: Some(SERVICE_RESTART.to_string()),
             ..Default::default()
         };
         let ports = published_ports(mode, instance, svc);
