@@ -72,9 +72,14 @@ export function RecordDetailsSection(props: {
                 />
               </SidePanel.Row>
               <Show when={contact().role !== undefined}>
-                <SidePanel.Row label={t('crm.role')}>
+                {/* A refused change shows its message under the value, so the
+                    label sits on the value's line, as on the Email row. */}
+                <span class="self-start truncate pt-1.5 text-ink-muted touch:pt-3">
+                  {t('crm.role')}
+                </span>
+                <div class="min-w-0 self-start py-0.5">
                   <ContactRoleField contact={contact()} />
-                </SidePanel.Row>
+                </div>
               </Show>
               <Show
                 when={phoneNumbers().enabled && contact().phones !== undefined}
@@ -89,9 +94,14 @@ export function RecordDetailsSection(props: {
                 </div>
               </Show>
               <Show when={contact().linkedinUrl !== undefined}>
-                <SidePanel.Row label={t('crm.linkedin')}>
+                {/* A refused change shows its message under the value, so the
+                    label sits on the value's line, as on the Email row. */}
+                <span class="self-start truncate pt-1.5 text-ink-muted touch:pt-3">
+                  {t('crm.linkedin')}
+                </span>
+                <div class="min-w-0 self-start py-0.5">
                   <ContactLinkedinField contact={contact()} surface="details" />
-                </SidePanel.Row>
+                </div>
               </Show>
             </>
           )}

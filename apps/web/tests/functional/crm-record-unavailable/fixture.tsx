@@ -171,6 +171,19 @@ function CrmRecordUnavailableFixture() {
   const isAdmin = queryParams.get('admin') === '1';
   // An archive whose list refresh never finishes, so its mutation stays pending.
   const holdArchiveRefresh = queryParams.get('hold') === 'archive';
+  // A contact with a role and a LinkedIn link, whose every change to them is
+  // refused.
+  const refuseEdits = queryParams.get('edits') === 'refused';
+  const editedFields = refuseEdits
+    ? { role: 'Owner', linkedinUrl: 'https://www.linkedin.com/in/example' }
+    : {};
+  const refusedMutation = {
+    isPending: false,
+    mutate: () => undefined,
+    mutateAsync: async (): Promise<CrmContact> => {
+      throw new Error('refused');
+    },
+  };
   const hiddenRecords = { company: false, contact: false };
 
   const [record] = createSignal<RecordKind>(initialRecord);
@@ -245,7 +258,11 @@ function CrmRecordUnavailableFixture() {
       getCompany: () =>
         readRecord({ ...SAMPLE_COMPANY, hidden: hiddenRecords.company }),
       getContact: () =>
-        readRecord({ ...SAMPLE_CONTACT, hidden: hiddenRecords.contact }),
+        readRecord({
+          ...SAMPLE_CONTACT,
+          ...editedFields,
+          hidden: hiddenRecords.contact,
+        }),
     },
     {
       get(target, prop, receiver) {
@@ -437,11 +454,15 @@ function CrmRecordUnavailableFixture() {
       mutate: () => undefined,
       mutateAsync: async () => SAMPLE_CONTACT as CrmContact,
     }),
-    editContactLinkedin: () => ({
-      isPending: false,
-      mutate: () => undefined,
-      mutateAsync: async () => SAMPLE_CONTACT as CrmContact,
-    }),
+    editContactLinkedin: () =>
+      refuseEdits
+        ? refusedMutation
+        : {
+            isPending: false,
+            mutate: () => undefined,
+            mutateAsync: async () => SAMPLE_CONTACT as CrmContact,
+          },
+    editContactRole: () => refusedMutation,
     editCompanyDomain: () => noopMutation,
     hideCompany: () =>
       useMutation(() => ({
@@ -600,7 +621,9 @@ function CrmRecordUnavailableFixture() {
 
 const root = document.getElementById('root');
 if (root) {
-  document.documentElement.setAttribute('data-touch-device', 'true');
+  // `?touch=0` lays the record out for a mouse.
+  if (new URLSearchParams(window.location.search).get('touch') !== '0')
+    document.documentElement.setAttribute('data-touch-device', 'true');
   const darkTheme =
     DEFAULT_THEMES.find((theme) => theme.mode === 'dark') ?? DEFAULT_THEMES[0];
   applyTheme(darkTheme.id);

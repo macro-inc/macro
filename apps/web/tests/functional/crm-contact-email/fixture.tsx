@@ -13,6 +13,9 @@ import type { ContactEmailChange } from '../../../src/features/crm/core/contact'
 /**
  * `?refuse=<code>` makes every save fail with that error code, as the server would.
  * With `&hold`, each refusal waits until the test calls `window.releaseSave()`.
+ * With `?refresh=hold`, a remove takes the address off at once, as the record's
+ * cache does, then waits for `window.releaseSave()`, as the save does while it
+ * refreshes the record's lists.
  */
 async function refuse() {
   const params = new URLSearchParams(location.search);
@@ -41,6 +44,15 @@ function CrmContactEmailFixture() {
 
   const change = async (email: string, kind: ContactEmailChange) => {
     await refuse();
+    if (
+      kind === 'remove' &&
+      new URLSearchParams(location.search).get('refresh') === 'hold'
+    ) {
+      setEmails((list) => list.filter((item) => item !== email));
+      await new Promise<void>((resolve) => {
+        (window as Window & { releaseSave?: () => void }).releaseSave = resolve;
+      });
+    }
     if (kind === 'primary') {
       setPrimary(email);
       setEmails((list) => [email, ...list.filter((item) => item !== email)]);

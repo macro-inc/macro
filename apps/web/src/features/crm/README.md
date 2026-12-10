@@ -246,6 +246,10 @@ The user card's Open LinkedIn (`createCrmUserCardActions`) follows Open
 contact, under the same rule: a contact the viewer can open, nothing without
 CRM access.
 
+Record details puts the Role and LinkedIn labels on the value's line, as the
+Email and Phone labels are, so a refusal's message under the value leaves the
+label in place.
+
 A person's role is free text and their own field: `ContactRoleField` draws a
 Role row after Company in Record details (and the mobile details sheet) with
 the LinkedIn row's Remove and Edit, or Add role. The editor's field stops at
@@ -284,7 +288,10 @@ saves cannot be repeated, and record identity keys retire drafts when the record
 changes, and an editor stays open while its change saves so the outcome shows.
 After a desktop change, focus returns to the control that started it:
 the pill, the address, or Add email once its address is gone; in Record details
-Make primary leaves focus on the address and Remove moves it to Add email.
+Make primary leaves focus on the address and Remove moves it to Add email as
+soon as the address leaves the list, while the save still refreshes the
+record's lists, unless focus has moved elsewhere by then; until the save ends,
+Add email shows as busy and opens nothing.
 While either saves, and after a refusal, focus stays on the button, as on the
 phone, role and LinkedIn rows' Remove and on the editors' Save, Add and company
 Retry: they take `aria-disabled` and `data-disabled` while saving, never

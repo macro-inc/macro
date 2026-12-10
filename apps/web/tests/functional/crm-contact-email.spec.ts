@@ -18,6 +18,18 @@ async function expectFocusedWhileSaving(page: Page, button: Locator) {
   );
 }
 
+/**
+ * The page's standalone email editor focuses its field shortly after load;
+ * wait for that so it does not take focus from the list under test.
+ */
+async function waitForEditorFocus(page: Page) {
+  await expect(
+    page
+      .getByRole('region', { name: 'Contact email editor' })
+      .getByRole('textbox')
+  ).toBeFocused();
+}
+
 test.beforeEach(async ({ page }) => {
   await page.routeWebSocket('**', (socket) => socket.close());
   await page.route('https://**', (route) => route.abort());
@@ -356,12 +368,65 @@ test('keeps keyboard focus on Remove while an address remove saves and after it 
     name: 'Remove second@example.com',
   });
 
+  await waitForEditorFocus(page);
   await remove.focus();
   await page.keyboard.press('Enter');
 
   await expectFocusedWhileSaving(page, remove);
   await expect(group.getByRole('alert')).toHaveText('error');
   await expect(remove).toBeFocused();
+});
+
+test('moves keyboard focus to Add email as soon as a removed address leaves the list', async ({
+  page,
+}) => {
+  await page.goto(`${fixture}?refresh=hold`);
+  const group = page
+    .getByRole('region', { name: 'Contact email list' })
+    .getByRole('group', { name: 'Email' });
+  const remove = group.getByRole('button', {
+    name: 'Remove second@example.com',
+  });
+  const add = group.getByRole('button', { name: 'Add email', exact: true });
+
+  await waitForEditorFocus(page);
+  await remove.focus();
+  await page.keyboard.press('Enter');
+  await expect(remove).toHaveCount(0);
+  await expect(add).toBeFocused();
+  await expect(add).toHaveAttribute('aria-disabled', 'true');
+
+  await page.evaluate(() =>
+    (window as Window & { releaseSave?: () => void }).releaseSave?.()
+  );
+  await expect(add).toBeFocused();
+});
+
+test('leaves focus where it was moved while a removed address saves', async ({
+  page,
+}) => {
+  await page.goto(`${fixture}?refresh=hold`);
+  const group = page
+    .getByRole('region', { name: 'Contact email list' })
+    .getByRole('group', { name: 'Email' });
+  const remove = group.getByRole('button', {
+    name: 'Remove second@example.com',
+  });
+  const other = group.getByRole('button', {
+    name: 'Remove third@example.com',
+  });
+
+  await waitForEditorFocus(page);
+  await remove.focus();
+  await page.keyboard.press('Enter');
+  await expect(remove).toHaveCount(0);
+  await other.focus();
+
+  await page.evaluate(() =>
+    (window as Window & { releaseSave?: () => void }).releaseSave?.()
+  );
+  await expect(other).not.toHaveAttribute('aria-disabled');
+  await expect(other).toBeFocused();
 });
 
 test('keeps keyboard focus on Add while an address saves and after it is refused', async ({
