@@ -236,6 +236,8 @@ export function createDraftPersistence(options: {
   const { session } = options;
   let localRevision = options.localDraft?.revision;
   let localGeneration = options.localDraft?.generation;
+  /** This composer, as the writer of its edits and the asker of its discards. */
+  const writer = crypto.randomUUID();
   // Edits are counted by the caller. The newest local write records which edit
   // its working-copy revision holds, so a server acknowledgement or a send of
   // that revision can tell which edits it carried.
@@ -276,6 +278,7 @@ export function createDraftPersistence(options: {
   };
 
   return {
+    writer,
     localVersion(): Pick<LocalDraft, 'generation' | 'revision'> | undefined {
       return localGeneration !== undefined && localRevision !== undefined
         ? { generation: localGeneration, revision: localRevision }
@@ -358,6 +361,7 @@ export function createDraftPersistence(options: {
       if (identity.kind === 'none') return;
       const epoch = session.epoch();
       const local = await options.drafts.saveLocalDraft({
+        writer,
         // A composer that opened no working copy expects none: overwriting one
         // another composer wrote would drop text it never saw.
         expectedRevision: localRevision ?? 0,
@@ -419,6 +423,7 @@ export function createDraftPersistence(options: {
               draftId,
               draftGeneration: options.draftGeneration?.() ?? 0,
               threadId: session.threadId(),
+              requestedBy: writer,
               ...input,
             });
           } catch (error) {

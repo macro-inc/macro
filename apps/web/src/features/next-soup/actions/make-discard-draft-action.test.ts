@@ -207,6 +207,17 @@ describe('makeDiscardDraftAction', () => {
     dispose();
   });
 
+  it('says the discard failed when another tab changed the draft meanwhile', async () => {
+    mocks.deleteQueued.mockResolvedValue({ kind: 'changed' });
+    const { action, dispose } = createAction();
+
+    await action.execute([email()]);
+
+    expect(mocks.failure).toHaveBeenCalledOnce();
+    expect(mocks.publish).not.toHaveBeenCalled();
+    dispose();
+  });
+
   it('leaves rejection notices to the draft queue', async () => {
     mocks.deleteQueued.mockResolvedValue({
       kind: 'rejected',

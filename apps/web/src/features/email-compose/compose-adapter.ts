@@ -86,6 +86,7 @@ import { toEmailThread } from '../email-thread/queries/thread-source';
 import { composeToastFeedback } from './compose-toast-feedback';
 import {
   type DraftClientHandles,
+  DraftDiscardChangedElsewhere,
   DraftPersistRejected,
   type DraftSaveResult,
   type EmailComposeContext,
@@ -355,11 +356,17 @@ export function createEmailComposeContext(): EmailComposeContext {
         if (result.threadId) refreshEmailLists();
         return result;
       },
-      async requestDiscard({ draftId, threadId }) {
+      async requestDiscard({ threadId, ...input }) {
         if (threadId && draftQueueActive())
-          await requestEmailDraftDiscard(draftId);
+          await requestEmailDraftDiscard(input);
       },
-      async deleteDraft({ completingThread, inboxId, ...input }) {
+      async deleteDraft({
+        completingThread,
+        inboxId,
+        expectedLocalVersion,
+        requestedBy,
+        ...input
+      }) {
         assertEmailDraftQueueAvailable();
         if (input.threadId && draftQueueActive()) {
           const outcome = await deleteEmailDraftQueued({
@@ -367,7 +374,12 @@ export function createEmailComposeContext(): EmailComposeContext {
             draftGeneration: input.draftGeneration,
             threadId: input.threadId,
             completingThread,
+            expectedLocalVersion,
+            requestedBy,
           });
+          if (outcome.kind === 'changed') {
+            throw new DraftDiscardChangedElsewhere();
+          }
           if (outcome.kind === 'rejected') {
             throw new DraftPersistRejected(outcome.code);
           }

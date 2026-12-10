@@ -199,7 +199,9 @@ export type QueuedDraftSave =
 
 export type QueuedDraftDelete =
   | { kind: 'committed' | 'queued' }
-  | { kind: 'rejected'; code: DraftWriteRejection };
+  | { kind: 'rejected'; code: DraftWriteRejection }
+  /** The copy holds a revision the discarding view never showed. */
+  | { kind: 'changed' };
 
 const reportError = (error: unknown) =>
   Telemetry.error(error instanceof Error ? error : new Error(String(error)));
@@ -321,16 +323,26 @@ async function replyTargetDelivering(replyingToId: unknown): Promise<boolean> {
   return emailSendDelivering(sends, String(replyingToId));
 }
 
+function scheduleRelease() {
+  const previous = releasing;
+  releasing = (async () => {
+    await previous;
+    await releaseHeldSaves();
+  })();
+  fireAndForget(releasing, 'email-draft-queue');
+}
+
 function holdSave(input: QueuedSaveInput) {
   heldSaves.set(String(input.args.draftId), input);
-  stopWatchingSends ??= watchLocalEmailSends(() => {
-    const previous = releasing;
-    releasing = (async () => {
-      await previous;
-      await releaseHeldSaves();
-    })();
-    fireAndForget(releasing, 'email-draft-queue');
-  });
+  stopWatchingSends ??= watchLocalEmailSends(scheduleRelease);
+}
+
+/** Puts back a held save that a discard took out and did not queue past. */
+function restoreHeldSave(draftId: string, held: QueuedSaveInput | undefined) {
+  if (!held || heldSaves.has(draftId)) return;
+  holdSave(held);
+  // The delivery it waits on may have settled while it was out of the watch.
+  scheduleRelease();
 }
 
 async function releaseHeldSaves() {
@@ -450,11 +462,29 @@ function refreshAfterCommittedSave() {
  * its saves: a save not yet queued yields to it, the delete reuses it, and
  * the next tab finishes it if this one closes first.
  */
-export async function requestEmailDraftDiscard(draftId: string): Promise<void> {
+export async function requestEmailDraftDiscard(
+  input: Pick<
+    DraftDeleteInput,
+    'draftId' | 'expectedLocalVersion' | 'requestedBy'
+  >
+): Promise<void> {
   // A blocked queue refuses the delete, which would leave the request behind.
   if (graphqlDraftQueueBlocked()) return;
-  const local = await readLocalDraft(draftId);
-  if (local) await beginDraftAttempt(local, 'delete');
+  const local = await readLocalDraft(input.draftId);
+  if (local)
+    await beginDraftAttempt(
+      shownRevision(local, input.expectedLocalVersion),
+      'delete',
+      undefined,
+      input.requestedBy
+    );
+}
+
+type DraftVersion = Pick<LocalDraft, 'generation' | 'revision'>;
+
+/** The copy as the discarding view showed it, when the view says. */
+function shownRevision(local: LocalDraft, shown: DraftVersion | undefined) {
+  return shown ? { ...local, ...shown } : local;
 }
 
 type DraftDeleteInput = {
@@ -462,6 +492,10 @@ type DraftDeleteInput = {
   draftId: string;
   threadId: string;
   completingThread?: boolean;
+  /** The working-copy version the discarding view showed. */
+  expectedLocalVersion?: DraftVersion;
+  /** The composer asking: only its own edits withdraw the discard. */
+  requestedBy?: string;
 };
 
 /** Deletes over the queue; a commit mirrors useDeleteDraftMutation's cache effects. */
@@ -470,9 +504,29 @@ export async function deleteEmailDraftQueued(
 ): Promise<QueuedDraftDelete> {
   getGraphqlSoupClient();
   assertEmailDraftQueueAvailable();
+  const held = heldSaves.get(input.draftId);
   heldSaves.delete(input.draftId);
-  const local = await readLocalDraft(input.draftId);
-  const attempt = local ? await beginDraftAttempt(local, 'delete') : undefined;
+  let local: LocalDraft | undefined;
+  let attempt: DraftAttempt | undefined;
+  try {
+    local = await readLocalDraft(input.draftId);
+    attempt = local
+      ? await beginDraftAttempt(
+          shownRevision(local, input.expectedLocalVersion),
+          'delete',
+          undefined,
+          input.requestedBy
+        )
+      : undefined;
+  } catch (error) {
+    restoreHeldSave(input.draftId, held);
+    throw error;
+  }
+  // Another tab wrote text this view never showed: discarding would drop it.
+  if (local && !attempt) {
+    restoreHeldSave(input.draftId, held);
+    return { kind: 'changed' };
+  }
   return await queueDraftDelete(input, local, attempt);
 }
 

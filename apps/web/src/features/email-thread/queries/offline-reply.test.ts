@@ -13,6 +13,7 @@ import type { ThreadQueryData, ThreadQueryResult } from '@queries/email/thread';
 import { createEffect, createMemo, createRoot, createSignal } from 'solid-js';
 import { afterEach, expect, it, vi } from 'vitest';
 import { decodeBase64Utf8 } from '../../email-compose/core/decode-base64';
+import type { LocalDraft } from '../../email-compose/core/local-draft';
 import { createComposeContext } from '../../email-compose/tests/capabilities';
 import { mountReplyComposer } from '../../email-compose/tests/reply';
 import { message } from '../../email-message/tests/messages';
@@ -21,6 +22,18 @@ import { createEmailThreadState } from '../primitives/email-thread-state';
 import { createThreadDrafts } from '../primitives/thread-drafts';
 import { createThreadContext } from '../tests/fixtures';
 import { createEmailThreadSource } from './thread-source';
+
+/** A discard of the revision `local` holds, which must be recorded. */
+async function requestDiscard(local: LocalDraft, requestedBy?: string) {
+  const attempt = await beginDraftAttempt(
+    local,
+    'delete',
+    undefined,
+    requestedBy
+  );
+  if (!attempt) throw new Error('The discard was not recorded');
+  return attempt;
+}
 
 vi.mock('@queries/client', () => ({
   queryClient: {
@@ -169,7 +182,7 @@ async function discardedMidSave(admitted: boolean) {
     },
     attachments: [],
   });
-  const attempt = await beginDraftAttempt(local, 'delete');
+  const attempt = await requestDiscard(local, 'composer');
   if (admitted) await markDraftAttemptQueued(attempt);
 }
 
@@ -283,6 +296,7 @@ it('shows the draft again once an edit withdraws the discard', async () => {
     expect(listed()).not.toContain('server-draft');
     reopened.serve([]);
     const edited = await saveLocalDraft({
+      writer: 'composer',
       clientHandles: { draftId: 'discarded', threadId: 'thread' },
       draft: {
         subject: 'Fwd: Lunch',
@@ -419,10 +433,7 @@ it.each([
     try {
       await vi.waitFor(() => expect(reply()?.db_id).toBe(shown));
       // The composer queues the delete, then forgets the reply.
-      const attempt = await beginDraftAttempt(
-        (await listLocalDrafts())[0],
-        'delete'
-      );
+      const attempt = await requestDiscard((await listLocalDrafts())[0]);
       await markDraftAttemptQueued(attempt);
       reopened.view.drafts.deleteDraftForMessage('parent');
       await vi.waitFor(() => expect(reply()).toBeUndefined());
@@ -440,10 +451,7 @@ it.each([
       );
       expect(reply()?.db_id).toBe(shown);
 
-      const again = await beginDraftAttempt(
-        (await listLocalDrafts())[0],
-        'delete'
-      );
+      const again = await requestDiscard((await listLocalDrafts())[0]);
       await markDraftAttemptQueued(again);
       reopened.view.drafts.deleteDraftForMessage('parent');
       await vi.waitFor(() => expect(reply()).toBeUndefined());
@@ -474,10 +482,7 @@ it.each([
     const retryDiscard = async () => {
       // The composer requests the discard, forgets the reply, then the queue
       // admits the delete, all before this view's copies catch up.
-      const attempt = await beginDraftAttempt(
-        (await listLocalDrafts())[0],
-        'delete'
-      );
+      const attempt = await requestDiscard((await listLocalDrafts())[0]);
       reopened.view.drafts.deleteDraftForMessage('parent');
       expect(reply()).toBeUndefined();
       await markDraftAttemptQueued(attempt);
@@ -529,10 +534,7 @@ it('shows a newer reply after a discard, also one written in another tab, but ne
   const reply = () => reopened.view.drafts.getDraftForMessage('parent');
   try {
     await vi.waitFor(() => expect(reply()?.db_id).toBe('server-first'));
-    const attempt = await beginDraftAttempt(
-      (await listLocalDrafts())[0],
-      'delete'
-    );
+    const attempt = await requestDiscard((await listLocalDrafts())[0]);
     await markDraftAttemptQueued(attempt);
     reopened.view.drafts.deleteDraftForMessage('parent');
     expect(reply()).toBeUndefined();
@@ -603,6 +605,67 @@ it('keeps a reply discarded under its client id hidden when a read lists its ser
     expect(reply()).toBeUndefined();
     reopened.serve([serverDraft('server-draft', 'parent')]);
     expect(reply()).toBeUndefined();
+  } finally {
+    reopened.dispose();
+  }
+});
+
+it('keeps showing the text another tab kept as a new draft when the discard is forgotten after it appears', async () => {
+  const session = await emailStorageSession();
+  const first = await saveLocalDraft({
+    clientHandles: { draftId: 'first', threadId: 'thread' },
+    draft: {
+      subject: 'Re: Lunch',
+      replying_to_id: 'parent',
+      to: [{ email: 'someone@example.com' }],
+      body_html: btoa('<p>Not needed</p>'),
+    },
+    attachments: [],
+  });
+  await localDraftStore.update(session, first.key, (draft) => ({
+    ...draft,
+    serverDraftId: 'server-first',
+    acknowledgedRevision: draft.revision,
+    status: 'synced',
+  }));
+  const reopened = openThread([serverDraft('server-first', 'parent')]);
+  const reply = () => reopened.view.drafts.getDraftForMessage('parent');
+  try {
+    await vi.waitFor(() => expect(reply()?.db_id).toBe('server-first'));
+    await markDraftAttemptQueued(
+      await requestDiscard((await listLocalDrafts())[0])
+    );
+    // The other tab, typing when the discard landed, keeps its text.
+    await saveLocalDraft({
+      clientHandles: { draftId: 'kept', threadId: 'thread' },
+      draft: {
+        subject: 'Re: Lunch',
+        replying_to_id: 'parent',
+        to: [{ email: 'someone@example.com' }],
+        body_html: btoa('<p>Kept by the other tab</p>'),
+      },
+      attachments: [],
+    });
+    await vi.waitFor(() => expect(reply()?.db_id).toBe('kept'));
+
+    // The card's delete resolves only now.
+    reopened.view.drafts.deleteDraftForMessage('parent', 'server-first');
+    expect(reply()?.db_id).toBe('kept');
+    await forgetLocalDraft('first');
+    reopened.serve([
+      serverDraft('server-first', 'parent'),
+      serverDraft('server-kept', 'parent', '2099-01-01T00:00:00Z'),
+    ]);
+    const kept = (await listLocalDrafts()).find(
+      (draft) => draft.draftId === 'kept'
+    );
+    await localDraftStore.update(session, kept!.key, (draft) => ({
+      ...draft,
+      serverDraftId: 'server-kept',
+      acknowledgedRevision: draft.revision,
+      status: 'synced',
+    }));
+    await vi.waitFor(() => expect(reply()?.db_id).toBe('server-kept'));
   } finally {
     reopened.dispose();
   }

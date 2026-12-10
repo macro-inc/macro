@@ -302,6 +302,8 @@ export type LocalDraftInput = SaveEmailDraft & {
   expectedGeneration?: string;
   attachments: readonly DraftFormAttachment[];
   senderEmail?: string;
+  /** The composer writing: an edit of its own withdraws a discard it asked for. */
+  writer?: string;
 };
 
 /** Called on every edit, including edits made while server autosave is paused. */
@@ -369,6 +371,7 @@ async function persistLocalDraft(input: LocalDraftInput): Promise<LocalDraft> {
     owner,
     {
       key,
+      writer: input.writer,
       expectedRevision: input.expectedRevision ?? previous?.revision ?? 0,
       accountId: owner.accountId,
       generation:
@@ -464,6 +467,7 @@ export async function resumeLocalDraft(
     latestAttemptId: undefined,
     queuedAttemptId: undefined,
     deleteAttemptId: undefined,
+    deleteRequestedBy: undefined,
   }));
 }
 
@@ -546,18 +550,41 @@ export async function recordLocalAttachment(
   });
 }
 
-export async function beginDraftAttempt(
-  local: LocalDraft,
-  operation: 'delete'
-): Promise<DraftAttempt>;
+/** An older app version's queued write, joining a delete already admitted. */
+async function legacyAttempt(
+  draft: LocalDraft,
+  revision: number,
+  operation: DraftAttempt['operation'],
+  accountId: string
+): Promise<DraftAttempt> {
+  const joined =
+    operation === 'delete' && draft.status === 'deleting'
+      ? await beginDraftAttempt(draft, 'delete')
+      : undefined;
+  return (
+    joined ?? {
+      kind: 'email-draft',
+      id: crypto.randomUUID(),
+      draftKey: draft.key,
+      accountId,
+      generation: draft.generation,
+      revision,
+      operation,
+    }
+  );
+}
+
 /**
- * Resolves with nothing unless the copy still carries the request `resumes`
- * on the revision read: an edit withdrew it, or a tab queued it.
+ * A discard covers only the revision `local` holds, the one its view showed:
+ * resolves with nothing when the copy has moved past it. With `resumes`, also
+ * unless the copy still carries that request: a tab queued it. Only edits by
+ * `requestedBy`, the composer asking, withdraw the request.
  */
 export async function beginDraftAttempt(
   local: LocalDraft,
   operation: 'delete',
-  resumes: string
+  resumes?: string,
+  requestedBy?: string
 ): Promise<DraftAttempt | undefined>;
 /** Resolves with nothing when the copy is being discarded: the save must not be queued. */
 export async function beginDraftAttempt(
@@ -567,13 +594,16 @@ export async function beginDraftAttempt(
 export async function beginDraftAttempt(
   local: LocalDraft,
   operation: 'save' | 'delete',
-  resumes?: string
+  resumes?: string,
+  requestedBy?: string
 ): Promise<DraftAttempt | undefined> {
   const owner = await emailStorageSession();
   if (local.accountId !== owner.accountId)
     throw new Error('This draft belongs to a previous account');
   let id: string = crypto.randomUUID();
+  let revision = local.revision;
   let discarding = false;
+  let moved = false;
   // A copy gone before the update leaves nothing to resume.
   let superseded = resumes !== undefined;
   await localDraftStore.update(owner, local.key, (current) => {
@@ -584,29 +614,39 @@ export async function beginDraftAttempt(
         current.revision !== local.revision ||
         current.status === 'deleting' ||
         current.deleteAttemptId !== resumes);
-    if (
-      superseded ||
-      current.generation !== local.generation ||
-      current.revision !== local.revision
-    )
+    if (superseded || current.generation !== local.generation) {
+      moved = true;
       return current;
+    }
 
     // A discard waits beside the copy: the queue is a second store, so the
     // copy only becomes `deleting` once the queue admits the delete. One
     // already requested or admitted keeps its attempt, so the next tab's
     // replay and the tab that asked queue the same delete: a new attempt
     // would replace the admitted one in the queue, which then refuses it.
-    if (operation === 'delete') {
-      if (current.status === 'deleting') {
-        id = current.latestAttemptId ?? id;
-        return current;
-      }
-      id = current.deleteAttemptId ?? id;
-      return { ...current, deleteAttemptId: id };
+    // Joined at the revision it was requested at, which admission checks.
+    if (operation === 'delete' && draftDiscardPending(current)) {
+      id =
+        (current.status === 'deleting'
+          ? current.latestAttemptId
+          : current.deleteAttemptId) ?? id;
+      revision = current.revision;
+      return current;
     }
+    moved = current.revision !== local.revision;
+    if (moved) return current;
+    // A discard no composer asked for (a list or card) names its attempt,
+    // which no writer is: no edit withdraws it.
+    if (operation === 'delete')
+      return {
+        ...current,
+        deleteAttemptId: id,
+        deleteRequestedBy: requestedBy ?? id,
+      };
 
     // A save of the revision being discarded is older than the discard,
-    // whichever started first: a newer edit would have withdrawn the request.
+    // whichever started first: the store refuses a newer edit while a
+    // discard is pending.
     if (draftSyncPaused(current) || discarding) return current;
 
     return {
@@ -616,14 +656,15 @@ export async function beginDraftAttempt(
       status: 'dirty',
     };
   });
-  if (discarding || superseded) return undefined;
+  if (discarding || superseded || (operation === 'delete' && moved))
+    return undefined;
   return {
     kind: 'email-draft',
     id,
     draftKey: local.key,
     accountId: owner.accountId,
     generation: local.generation,
-    revision: local.revision,
+    revision,
     operation,
   };
 }
@@ -639,7 +680,7 @@ export async function abandonDraftDelete(attempt: DraftAttempt): Promise<void> {
   await localDraftStore.update(owner, attempt.draftKey, (draft) =>
     draft.generation === attempt.generation &&
     draft.deleteAttemptId === attempt.id
-      ? { ...draft, deleteAttemptId: undefined }
+      ? { ...draft, deleteAttemptId: undefined, deleteRequestedBy: undefined }
       : draft
   );
 }
@@ -674,6 +715,7 @@ export async function markDraftAttemptQueued(
       return {
         ...draft,
         deleteAttemptId: undefined,
+        deleteRequestedBy: undefined,
         latestAttemptId: attempt.id,
         queuedAttemptId: attempt.id,
         status: 'deleting',
@@ -889,20 +931,12 @@ export function localDraftQueueLifecycle(
     if (!draft) return;
     // A queue-preserving cache clear changes the hydration generation. Join
     // an already-admitted delete instead of orphaning its journal attempt.
-    const attempt: DraftAttempt =
-      mutation.operationName === 'DeleteEmailDraft' &&
-      draft.status === 'deleting'
-        ? await beginDraftAttempt(draft, 'delete')
-        : {
-            kind: 'email-draft',
-            id: crypto.randomUUID(),
-            draftKey: draft.key,
-            accountId: owner.accountId,
-            generation: draft.generation,
-            revision,
-            operation:
-              mutation.operationName === 'DeleteEmailDraft' ? 'delete' : 'save',
-          };
+    const attempt = await legacyAttempt(
+      draft,
+      revision,
+      mutation.operationName === 'DeleteEmailDraft' ? 'delete' : 'save',
+      owner.accountId
+    );
     // The mapping is only for queue records written by an older app version.
     await localDraftStore.recordAttempt(owner, {
       ...attempt,
@@ -1132,6 +1166,7 @@ async function settleDraftAttempt(
       return {
         ...draft,
         deleteAttemptId: undefined,
+        deleteRequestedBy: undefined,
         status: 'delete-failed',
         errorCode,
       };

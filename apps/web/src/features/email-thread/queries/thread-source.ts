@@ -137,6 +137,9 @@ export function createEmailThreadSource(
   refusedDiscards: Accessor<readonly string[]>;
   liveDrafts: Accessor<readonly (readonly string[])[]>;
   discardedDrafts: Accessor<ReadonlySet<string>>;
+  localDraftVersion(
+    draftId: string
+  ): Pick<LocalDraft, 'generation' | 'revision'> | undefined;
 } {
   // Status guards prevent a pending Solid resource from suspending its owner.
   const snapshot = createMemo<{
@@ -414,6 +417,12 @@ export function createEmailThreadSource(
     refusedDiscards,
     liveDrafts,
     discardedDrafts,
+    localDraftVersion: (draftId: string) => {
+      const copy = local
+        .drafts()
+        .find((draft) => idsOf(draft).includes(draftId));
+      return copy && { generation: copy.generation, revision: copy.revision };
+    },
     // A first-use working copy may not have reached the mutation queue, so
     // its temporary thread ID can still return NOT_FOUND from the server.
     isLocalDraft: () =>

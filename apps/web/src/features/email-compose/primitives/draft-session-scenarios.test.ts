@@ -3,6 +3,7 @@ import type { Accessor } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { message } from '../../email-message/tests/messages';
 import {
+  DraftDiscardChangedElsewhere,
   DraftPersistRejected,
   type DraftSaveResult,
   type EmailComposeHost,
@@ -1550,6 +1551,37 @@ describe.each(['reply', 'compose'] as const)(
         }
       }
     );
+
+    it('keeps its draft and says so when another tab wrote past what it shows', async () => {
+      const context = createComposeContext();
+      queuedWorkingCopy(context);
+      vi.mocked(context.drafts.deleteDraft).mockRejectedValue(
+        new DraftDiscardChangedElsewhere()
+      );
+      const root = mount(context);
+      try {
+        root.edit('Reply another tab keeps editing');
+        await vi.advanceTimersByTimeAsync(600);
+        const shown = vi
+          .mocked(context.drafts.saveLocalDraft!)
+          .mock.results.at(-1)!.value as Promise<LocalDraft>;
+        const { generation, revision } = await shown;
+        await root.discard();
+
+        expect(context.drafts.deleteDraft).toHaveBeenCalledWith(
+          expect.objectContaining({
+            expectedLocalVersion: { generation, revision },
+          })
+        );
+        expect(context.notices.feedback.alert).toHaveBeenCalledExactlyOnceWith(
+          'This draft changed in another tab. Reopen it to discard the latest version.'
+        );
+        expect(context.notices.feedback.failure).not.toHaveBeenCalled();
+        expect(context.notices.reportError).not.toHaveBeenCalled();
+      } finally {
+        root.dispose();
+      }
+    });
 
     it('leaves at once when another tab discards the draft while text typed since is saving', async () => {
       const context = createComposeContext();

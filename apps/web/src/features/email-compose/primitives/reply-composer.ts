@@ -25,17 +25,18 @@ import {
   operationBlocksSending,
   operationSending,
 } from '../../email-message/core/message-operation';
-import type {
-  EmailAttachmentStorage,
-  EmailComposeAccounts,
-  EmailComposeFeedback,
-  EmailComposeHost,
-  EmailConnectivity,
-  EmailDelivery,
-  EmailDraftLifecycleSource,
-  EmailDraftStorage,
-  EmailEditorFiles,
-  EmailUndoHandle,
+import {
+  DraftDiscardChangedElsewhere,
+  type EmailAttachmentStorage,
+  type EmailComposeAccounts,
+  type EmailComposeFeedback,
+  type EmailComposeHost,
+  type EmailConnectivity,
+  type EmailDelivery,
+  type EmailDraftLifecycleSource,
+  type EmailDraftStorage,
+  type EmailEditorFiles,
+  type EmailUndoHandle,
 } from '../context/compose-capabilities';
 import type { EmailReplySession } from '../context/email-form-inputs';
 import { decodeBase64Utf8 } from '../core/decode-base64';
@@ -1565,8 +1566,9 @@ export function createReplyComposer(
       identityVersion += 1;
       // Clear only after the send is durably accepted, including after unmount.
       try {
+        const sentDraftId = savedDraftId();
         resetState();
-        clearDraftState();
+        clearDraftState(sentDraftId);
       } catch (error) {
         props.notices.reportError(error);
       }
@@ -1705,8 +1707,8 @@ export function createReplyComposer(
     hasLocalChanges = false;
   };
 
-  const clearDraftState = () => {
-    ctx.onDraftRemoved();
+  const clearDraftState = (removedDraftId: string | undefined) => {
+    ctx.onDraftRemoved(removedDraftId);
     props.setShowReply?.(false);
   };
 
@@ -1734,6 +1736,8 @@ export function createReplyComposer(
           .requestDiscard?.({
             draftId: requested,
             threadId: savedDraftThreadId(),
+            expectedLocalVersion: persistence.localVersion(),
+            requestedBy: persistence.writer,
           })
           .catch(props.notices.reportError);
       await autosave.settled().catch(() => {});
@@ -1746,8 +1750,14 @@ export function createReplyComposer(
             draftGeneration: draftGeneration(),
             threadId: savedDraftThreadId(),
             inboxId: activeInboxId(),
+            expectedLocalVersion: persistence.localVersion(),
+            requestedBy: persistence.writer,
           });
         } catch (error) {
+          if (error instanceof DraftDiscardChangedElsewhere) {
+            props.notices.feedback.alert(error.message);
+            return;
+          }
           // The draft went out meanwhile, so nothing is left to discard: the
           // discard drops the text as asked instead of failing.
           if (!session.alreadySent()) {
@@ -1762,7 +1772,7 @@ export function createReplyComposer(
       identityVersion += 1;
       resetState();
       form.setReplyAppended(false);
-      clearDraftState();
+      clearDraftState(draftId);
     } finally {
       setTimeout(() => {
         autosave.cancel();
@@ -2046,9 +2056,10 @@ export function createReplyComposer(
 
     identityVersion += 1;
     autosave.cancel();
+    const removedDraftId = savedDraftId();
     resetState();
     setTerminalState(state.type);
-    clearDraftState();
+    clearDraftState(removedDraftId);
     if (state.type === 'sent') {
       if (wasScheduled) props.notices.feedback.success('Scheduled email sent');
     } else {

@@ -1,5 +1,6 @@
 import 'fake-indexeddb/auto';
 import { File as NodeFile } from 'node:buffer';
+import type { LocalDraft } from '@app/features/email-compose/core/local-draft';
 import { createDraftPersistence } from '@app/features/email-compose/primitives/draft-persistence';
 import { createDraftSession } from '@app/features/email-compose/primitives/draft-session';
 import type { CacheHost } from '@graphql-cache/host/types';
@@ -36,6 +37,18 @@ vi.mock('@core/mobile/nativeStagedUpload', () => ({
   getNativeStagedUpload: stagedUpload,
 }));
 let runtime: typeof import('./local-drafts');
+
+/** A discard of the revision `draft` holds, which must be recorded. */
+async function requestDiscard(draft: LocalDraft, requestedBy?: string) {
+  const attempt = await runtime.beginDraftAttempt(
+    draft,
+    'delete',
+    undefined,
+    requestedBy
+  );
+  if (!attempt) throw new Error('The discard was not recorded');
+  return attempt;
+}
 /** A save the working copy accepts; it refuses one only while being discarded. */
 const beginSave = async (
   draft: Parameters<typeof runtime.beginDraftAttempt>[0]
@@ -552,7 +565,7 @@ describe('draft queue recovery', () => {
     const lifecycle = runtime.localDraftQueueLifecycle(host, finishDiscard);
     await lifecycle.onMutationAttemptResult!(claimed(saving), success, false);
     const saved = (await runtime.readLocalDraft('server'))!;
-    const deleting = await runtime.beginDraftAttempt(saved, 'delete');
+    const deleting = await requestDiscard(saved);
     await runtime.markDraftAttemptQueued(deleting);
     await lifecycle.onMutationAttemptResult!(
       claimed(deleting),
@@ -640,7 +653,7 @@ describe('draft queue recovery', () => {
   it('does not let an old save overwrite a newer discard intent', async () => {
     const draft = await runtime.saveLocalDraft(input());
     const saving = await runtime.beginDraftAttempt(draft, 'save');
-    const deleting = await runtime.beginDraftAttempt(draft, 'delete');
+    const deleting = await requestDiscard(draft);
     const lifecycle = runtime.localDraftQueueLifecycle(host, finishDiscard);
     await lifecycle.onMutationAttemptResult!(claimed(saving), success, false);
     expect(await lifecycle.beforeMutationAttempt!(discard(deleting))).toBe(
@@ -654,11 +667,14 @@ describe('draft queue recovery', () => {
   });
   it('keeps a draft listed and editable until the queue admits its discard', async () => {
     const draft = await runtime.saveLocalDraft(input());
-    const deleting = await runtime.beginDraftAttempt(draft, 'delete');
+    const deleting = await requestDiscard(draft, 'composer');
     expect(await runtime.listLocalDrafts()).toMatchObject([
       { status: 'dirty', revision: draft.revision },
     ]);
-    await runtime.saveLocalDraft(input('Edited while the discard waited'));
+    await runtime.saveLocalDraft({
+      ...input('Edited while the discard waited'),
+      writer: 'composer',
+    });
     expect(
       await runtime.localDraftQueueLifecycle(host, finishDiscard)
         .beforeMutationAttempt!(discard(deleting))
@@ -670,7 +686,7 @@ describe('draft queue recovery', () => {
   });
   it('hands an admitted discard to the queue and removes the copy once it commits', async () => {
     const draft = await runtime.saveLocalDraft(input());
-    const deleting = await runtime.beginDraftAttempt(draft, 'delete');
+    const deleting = await requestDiscard(draft);
     const lifecycle = runtime.localDraftQueueLifecycle(host, finishDiscard);
     expect(await lifecycle.beforeMutationAttempt!(discard(deleting))).toBe(
       true
@@ -690,7 +706,7 @@ describe('draft queue recovery', () => {
   });
   it('keeps a discard when a save of the same revision arrives after it', async () => {
     const draft = await runtime.saveLocalDraft(input());
-    const deleting = await runtime.beginDraftAttempt(draft, 'delete');
+    const deleting = await requestDiscard(draft);
     // A closed composer's last flush: no edit came after the discard.
     expect(await runtime.beginDraftAttempt(draft, 'save')).toBeUndefined();
     expect(
@@ -700,11 +716,12 @@ describe('draft queue recovery', () => {
     expect((await runtime.readLocalDraft('local'))?.status).toBe('deleting');
     expect(await runtime.beginDraftAttempt(draft, 'save')).toBeUndefined();
   });
-  it('lets an edit withdraw a discard the queue has not admitted', async () => {
+  it('lets the composer that asked withdraw a discard the queue has not admitted by editing', async () => {
     const draft = await runtime.saveLocalDraft(input());
-    const deleting = await runtime.beginDraftAttempt(draft, 'delete');
+    const deleting = await requestDiscard(draft, 'composer');
     const edited = await runtime.saveLocalDraft({
       ...input('Typed after discarding'),
+      writer: 'composer',
       expectedGeneration: draft.generation,
       expectedRevision: draft.revision,
     });
@@ -715,9 +732,76 @@ describe('draft queue recovery', () => {
     ).toBe(false);
     expect((await runtime.readLocalDraft('local'))?.status).toBe('dirty');
   });
+  it('holds a discard against any other composer: its edit is refused and the discard still goes through', async () => {
+    const draft = await runtime.saveLocalDraft(input());
+    const deleting = await requestDiscard(draft, 'composer');
+    await expect(
+      runtime.saveLocalDraft({
+        ...input('Typed in another tab'),
+        writer: 'other composer',
+        expectedGeneration: draft.generation,
+        expectedRevision: draft.revision,
+      })
+    ).rejects.toMatchObject({ name: 'LocalDraftRemoved', discarding: true });
+    expect(
+      await runtime.localDraftQueueLifecycle(host, finishDiscard)
+        .beforeMutationAttempt!(discard(deleting))
+    ).toBe(true);
+    expect(await runtime.readLocalDraft('local')).toMatchObject({
+      status: 'deleting',
+      content: { subject: 'Draft' },
+    });
+  });
+  it('holds a discard from the Drafts list or a card against every writer, named or not', async () => {
+    const draft = await runtime.saveLocalDraft(input());
+    await requestDiscard(draft);
+    for (const writer of [undefined, 'composer'])
+      await expect(
+        runtime.saveLocalDraft({
+          ...input('Typed elsewhere'),
+          writer,
+          expectedGeneration: draft.generation,
+          expectedRevision: draft.revision,
+        })
+      ).rejects.toMatchObject({ name: 'LocalDraftRemoved', discarding: true });
+  });
+  it('joins a pending discard at the revision it was requested at, whatever the joining view showed', async () => {
+    const draft = await runtime.saveLocalDraft(input());
+    const edited = await runtime.saveLocalDraft({
+      ...input('Typed before discarding'),
+      writer: 'composer',
+      expectedGeneration: draft.generation,
+      expectedRevision: draft.revision,
+    });
+    const requested = await requestDiscard(edited, 'composer');
+
+    const joined = await runtime.beginDraftAttempt(draft, 'delete');
+    expect(joined).toMatchObject({
+      id: requested.id,
+      revision: edited.revision,
+    });
+    expect(
+      await runtime.localDraftQueueLifecycle(host, finishDiscard)
+        .beforeMutationAttempt!(discard(joined!))
+    ).toBe(true);
+  });
+  it('discards only the revision its view showed, never one another tab wrote past it', async () => {
+    const draft = await runtime.saveLocalDraft(input());
+    const edited = await runtime.saveLocalDraft({
+      ...input('Typed in another tab'),
+      expectedGeneration: draft.generation,
+      expectedRevision: draft.revision,
+    });
+    expect(await runtime.beginDraftAttempt(draft, 'delete')).toBeUndefined();
+    expect(await runtime.readLocalDraft('local')).toMatchObject({
+      revision: edited.revision,
+      status: 'dirty',
+      deleteAttemptId: undefined,
+    });
+  });
   it('finishes on start-up a discard its tab closed before queuing', async () => {
     const draft = await runtime.saveLocalDraft(input());
-    const requested = await runtime.beginDraftAttempt(draft, 'delete');
+    const requested = await requestDiscard(draft);
     const finishing = vi.fn(async () => {});
 
     await runtime.localDraftQueueLifecycle(host, finishing)
@@ -735,10 +819,11 @@ describe('draft queue recovery', () => {
   });
   it('claims nothing for a replayed discard an edit withdrew meanwhile', async () => {
     const draft = await runtime.saveLocalDraft(input());
-    const requested = await runtime.beginDraftAttempt(draft, 'delete');
-    // Another tab edits between the replay's start and its claim.
+    const requested = await requestDiscard(draft, 'composer');
+    // The composer that asked edits between the replay's start and its claim.
     const edited = await runtime.saveLocalDraft({
-      ...input('Typed in another tab'),
+      ...input('Typed after discarding'),
+      writer: 'composer',
       expectedGeneration: draft.generation,
       expectedRevision: draft.revision,
     });
@@ -761,13 +846,13 @@ describe('draft queue recovery', () => {
   });
   it('joins a discard the queue already admitted instead of replacing it', async () => {
     const draft = await runtime.saveLocalDraft(input());
-    const first = await runtime.beginDraftAttempt(draft, 'delete');
+    const first = await requestDiscard(draft);
     const lifecycle = runtime.localDraftQueueLifecycle(host, finishDiscard);
     expect(await lifecycle.beforeMutationAttempt!(discard(first))).toBe(true);
 
     // Another tab's replay, or the tab that asked, discards it again.
     const deleting = await runtime.readLocalDraft('local');
-    const again = await runtime.beginDraftAttempt(deleting!, 'delete');
+    const again = await requestDiscard(deleting!);
 
     expect(again.id).toBe(first.id);
     expect(await lifecycle.beforeMutationAttempt!(discard(again))).toBe(true);
@@ -790,7 +875,7 @@ describe('draft queue recovery', () => {
   });
   it('admits a queued discard an older build began', async () => {
     const draft = await runtime.saveLocalDraft(input());
-    const deleting = await runtime.beginDraftAttempt(draft, 'delete');
+    const deleting = await requestDiscard(draft);
     const owner = await runtime.localDraftStore.activate('owner');
     await runtime.localDraftStore.update(owner, draft.key, (current) => ({
       ...current,
@@ -808,7 +893,7 @@ describe('draft queue recovery', () => {
   });
   it('keeps a failure with a discard the queue could never admit', async () => {
     const draft = await runtime.saveLocalDraft(input());
-    const deleting = await runtime.beginDraftAttempt(draft, 'delete');
+    const deleting = await requestDiscard(draft);
     await runtime.localDraftQueueLifecycle(host, finishDiscard)
       .onMutationAttemptResult!(
       discard(deleting),
@@ -836,7 +921,7 @@ describe('draft queue recovery', () => {
     const { Telemetry } = await import('@macro-inc/observability');
     const warn = vi.spyOn(Telemetry, 'warn').mockImplementation(() => {});
     const draft = await runtime.saveLocalDraft(input('Private subject'));
-    const deleting = await runtime.beginDraftAttempt(draft, 'delete');
+    const deleting = await requestDiscard(draft);
     const lifecycle = runtime.localDraftQueueLifecycle(host, finishDiscard);
     await lifecycle.beforeMutationAttempt!(discard(deleting));
     await lifecycle.onMutationAttemptResult!(discard(deleting), failure, false);
@@ -857,7 +942,7 @@ describe('draft queue recovery', () => {
   });
   it('keeps edits after an abandoned delete and refuses its late replay', async () => {
     const draft = await runtime.saveLocalDraft(input());
-    const deleting = await runtime.beginDraftAttempt(draft, 'delete');
+    const deleting = await requestDiscard(draft);
     await runtime.abandonDraftDelete(deleting);
     const lifecycle = runtime.localDraftQueueLifecycle(host, finishDiscard);
     expect(await lifecycle.beforeMutationAttempt!(discard(deleting))).toBe(
@@ -874,7 +959,7 @@ describe('draft queue recovery', () => {
   });
   it('leaves an admitted delete to the queue', async () => {
     const draft = await runtime.saveLocalDraft(input());
-    const deleting = await runtime.beginDraftAttempt(draft, 'delete');
+    const deleting = await requestDiscard(draft);
     await runtime.markDraftAttemptQueued(deleting);
     await runtime.abandonDraftDelete(deleting);
     expect((await runtime.readLocalDraft('local'))?.status).toBe('deleting');

@@ -199,7 +199,7 @@ async function boot(world: WorldCore) {
   const { queuedDraftSaveArgs } = await import(
     '@app/features/email-compose/queries/queued-draft'
   );
-  const { DraftPersistRejected } = await import(
+  const { DraftDiscardChangedElsewhere, DraftPersistRejected } = await import(
     '@app/features/email-compose/context/compose-capabilities'
   );
   const { createDraftSession } = await import(
@@ -374,7 +374,8 @@ async function boot(world: WorldCore) {
             persistence: 'committed' as const,
           };
     },
-    requestDiscard: ({ draftId }) => queue.requestEmailDraftDiscard(draftId),
+    requestDiscard: ({ threadId: _threadId, ...input }) =>
+      queue.requestEmailDraftDiscard(input),
     async deleteDraft({
       completingThread,
       ...input
@@ -386,9 +387,12 @@ async function boot(world: WorldCore) {
         draftGeneration: input.draftGeneration,
         threadId: input.threadId,
         completingThread,
+        expectedLocalVersion: input.expectedLocalVersion,
+        requestedBy: input.requestedBy,
       });
       if (outcome.kind === 'rejected')
         throw new DraftPersistRejected(outcome.code);
+      if (outcome.kind === 'changed') throw new DraftDiscardChangedElsewhere();
     },
   };
 
@@ -550,6 +554,8 @@ async function boot(world: WorldCore) {
             await storageCapabilities.requestDiscard?.({
               draftId: requested,
               threadId: session.threadId(),
+              expectedLocalVersion: persistence.localVersion(),
+              requestedBy: persistence.writer,
             });
           await autosave.settled().catch(() => {});
           await autosave.flushLocal().catch(() => {});
@@ -561,6 +567,8 @@ async function boot(world: WorldCore) {
                 draftGeneration: serverGeneration,
                 threadId: session.threadId(),
                 inboxId: INBOX,
+                expectedLocalVersion: persistence.localVersion(),
+                requestedBy: persistence.writer,
               });
             } catch (error) {
               // The draft went out meanwhile: nothing is left to discard.

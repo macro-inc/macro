@@ -22,6 +22,8 @@ type DiscardFailure =
   | { kind: 'thread-unavailable'; codes: string[] }
   /** The draft queue already showed its own notice for this rejection. */
   | { kind: 'rejected'; code: string }
+  /** Another tab wrote to the draft as it was discarded; it stays. */
+  | { kind: 'changed' }
   | { kind: 'delete-failed'; error: unknown };
 
 const deleteFailed = (error: unknown): DiscardFailure => ({
@@ -61,6 +63,7 @@ export const makeDiscardDraftAction = () => {
       if (outcome.isErr()) return err(outcome.error);
       if (outcome.value.kind === 'rejected')
         return err({ kind: 'rejected', code: outcome.value.code });
+      if (outcome.value.kind === 'changed') return err({ kind: 'changed' });
       queued = outcome.value.kind === 'queued';
     } else {
       const removed = await ResultAsync.fromPromise(
@@ -127,6 +130,7 @@ export const makeDiscardDraftAction = () => {
         )
       )
       .with({ kind: 'rejected' }, () => undefined)
+      .with({ kind: 'changed' }, () => undefined)
       .with({ kind: 'delete-failed' }, ({ error }) => Telemetry.error(error))
       .exhaustive();
 

@@ -3,6 +3,7 @@ import type { Accessor } from 'solid-js';
 import { batch, createEffect, createMemo, createSignal, on } from 'solid-js';
 import { createStore } from 'solid-js/store';
 import type { EmailRecipient } from '../../email-compose/core/email-recipient';
+import type { LocalDraft } from '../../email-compose/core/local-draft';
 import type { ReplyType } from '../../email-compose/core/reply-type';
 import type { EmailMessage } from '../../email-message/core/email-message';
 import type {
@@ -52,8 +53,13 @@ export type EmailThreadState = {
 
   drafts: {
     getDraftForMessage: (messageDbId: string) => EmailMessage | undefined;
-    deleteDraftForMessage: (messageDbId: string) => void;
+    /** `draftId` names the draft discarded, when the caller knows it. */
+    deleteDraftForMessage: (messageDbId: string, draftId?: string) => void;
     restoreDraftForMessage: (draft: EmailMessage) => void;
+    /** The working-copy version a draft is shown at, when this device holds one. */
+    localVersion: (
+      draftId: string
+    ) => Pick<LocalDraft, 'generation' | 'revision'> | undefined;
     initialDraftsSettled: Accessor<boolean>;
   };
 
@@ -445,15 +451,17 @@ export function createEmailThreadState(
         .filter((id) => id !== messageId && sameMessage(id, messageId))
         .map((id) => threadDrafts.getDraftForMessage(id))
         .find((draft) => !!draft),
-    deleteDraftForMessage: (messageId: string) => {
+    deleteDraftForMessage: (messageId: string, draftId?: string) => {
       for (const id of sendIds(messageId))
         if (
           id === messageId ||
           sameMessage(id, messageId) ||
           sameMessage(messageId, id)
         )
-          threadDrafts.deleteDraftForMessage(id);
+          threadDrafts.deleteDraftForMessage(id, draftId);
     },
+    localVersion: (draftId: string) =>
+      threadContext.source.localDraftVersion?.(draftId),
   };
 
   const recipients = createThreadRecipients(

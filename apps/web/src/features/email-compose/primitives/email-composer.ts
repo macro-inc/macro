@@ -27,18 +27,19 @@ import {
   operationBlocksSending,
   operationSending,
 } from '../../email-message/core/message-operation';
-import type {
-  EmailAttachmentStorage,
-  EmailComposeAccounts,
-  EmailComposeFeedback,
-  EmailComposeHost,
-  EmailConnectivity,
-  EmailDelivery,
-  EmailDraftLifecycleSource,
-  EmailDraftStorage,
-  EmailEditorFiles,
-  PersistedEmailIdentity,
-  QueuedSend,
+import {
+  DraftDiscardChangedElsewhere,
+  type EmailAttachmentStorage,
+  type EmailComposeAccounts,
+  type EmailComposeFeedback,
+  type EmailComposeHost,
+  type EmailConnectivity,
+  type EmailDelivery,
+  type EmailDraftLifecycleSource,
+  type EmailDraftStorage,
+  type EmailEditorFiles,
+  type PersistedEmailIdentity,
+  type QueuedSend,
 } from '../context/compose-capabilities';
 import { draftEditorHtml } from '../core/draft-editor-html';
 import type { EmailRecipient } from '../core/email-recipient';
@@ -1262,7 +1263,12 @@ export function createEmailComposer(props: EmailComposerOptions) {
       const requested = currentDraftId();
       if (requested)
         await props.drafts
-          .requestDiscard?.({ draftId: requested, threadId: currentThreadId() })
+          .requestDiscard?.({
+            draftId: requested,
+            threadId: currentThreadId(),
+            expectedLocalVersion: persistence.localVersion(),
+            requestedBy: persistence.writer,
+          })
           .catch(props.notices.reportError);
       // A first save may still be creating the draft. Delete its returned ID
       // after it settles so discard cannot leave an orphan behind.
@@ -1276,8 +1282,14 @@ export function createEmailComposer(props: EmailComposerOptions) {
             draftGeneration: draftGeneration(),
             threadId: currentThreadId(),
             inboxId: activeInboxId(),
+            expectedLocalVersion: persistence.localVersion(),
+            requestedBy: persistence.writer,
           });
         } catch (error) {
+          if (error instanceof DraftDiscardChangedElsewhere) {
+            props.notices.feedback.alert(error.message);
+            return false;
+          }
           // The draft went out meanwhile, so nothing is left to discard: the
           // discard drops the text as asked instead of failing.
           if (!session.alreadySent()) {

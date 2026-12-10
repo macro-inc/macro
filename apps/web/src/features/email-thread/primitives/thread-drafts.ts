@@ -120,8 +120,12 @@ export function createThreadDrafts(
   }, {});
 
   let discards = 0;
-  const deleteDraftForMessage = (messageId: string) => {
-    const discarded = getDraftForMessage(messageId)?.db_id;
+  /**
+   * `draftId` names the draft discarded. Without it, the message's current
+   * one: a draft another tab kept in its place by then would be hidden too.
+   */
+  const deleteDraftForMessage = (messageId: string, draftId?: string) => {
+    const discarded = draftId ?? getDraftForMessage(messageId)?.db_id;
     if (discarded) setDiscardedDraftIds(discarded, true);
     setDeletedDraftIds(messageId, ++discards);
     setRestoredDrafts(messageId, undefined);

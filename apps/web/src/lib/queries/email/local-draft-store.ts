@@ -24,6 +24,24 @@ export type DraftStorageSession = {
 export type LocalDraftListOptions = { omitSendLockedReplies?: boolean };
 /** `writeId` identifies the save that produced the record, so a replay can recognize its own commit. */
 type StoredDraft = LocalDraft & { epoch: string; writeId?: string };
+
+/**
+ * A discard holds from the moment it is requested, not only once the queue
+ * admits it: only the composer that asked may withdraw it by editing. Any
+ * other writer's edit (another tab, another split) would otherwise withdraw
+ * it unseen; that writer keeps its text as a new draft.
+ */
+function discardRefusesWrite(
+  previous: StoredDraft | undefined,
+  writer: string | undefined
+): boolean {
+  if (!previous) return false;
+  return (
+    previous.status === 'deleting' ||
+    (previous.deleteAttemptId !== undefined &&
+      previous.deleteRequestedBy !== writer)
+  );
+}
 const STORES = ['drafts', 'files', 'attempts', 'sends', 'meta'] as const;
 
 export type DraftStorageEvent =
@@ -328,7 +346,11 @@ export function createLocalDraftStore(
       input: Omit<
         LocalDraft,
         'revision' | 'acknowledgedRevision' | 'updatedAt'
-      > & { expectedRevision: number },
+      > & {
+        expectedRevision: number;
+        /** The composer writing: it may withdraw a discard it requested. */
+        writer?: string;
+      },
       files: ReadonlyMap<string, Blob> = new Map()
     ): Promise<LocalDraft> {
       const writeId = crypto.randomUUID();
@@ -373,7 +395,7 @@ export function createLocalDraftStore(
                       previous?.status === 'failed' ||
                       previous?.status === 'unconfirmed' ||
                       previous?.status === 'delete-failed';
-                    if (previous?.status === 'deleting') {
+                    if (discardRefusesWrite(previous, input.writer)) {
                       finish(new LocalDraftRemoved(true));
                       return;
                     }
@@ -385,16 +407,20 @@ export function createLocalDraftStore(
                       );
                       return;
                     }
-                    const { expectedRevision: _expectedRevision, ...snapshot } =
-                      input;
+                    const {
+                      expectedRevision: _expectedRevision,
+                      writer: _writer,
+                      ...snapshot
+                    } = input;
                     const draft: StoredDraft = {
                       ...snapshot,
                       epoch: session.epoch,
                       writeId,
                       latestAttemptId: previous?.latestAttemptId,
                       queuedAttemptId: previous?.queuedAttemptId,
-                      // An edit drops a discard the queue has not admitted.
+                      // An edit from the composer that asked drops its discard.
                       deleteAttemptId: undefined,
+                      deleteRequestedBy: undefined,
                       attachments: input.attachments.map((attachment) => {
                         if (attachment.type !== 'local') return attachment;
                         const receipt = previous?.attachments.find(

@@ -2,18 +2,20 @@ import { t } from '@app/lib/i18n';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { Telemetry } from '@macro-inc/observability';
 import { ResultAsync } from 'neverthrow';
-import type {
-  EmailComposeFeedback,
-  EmailDraftStorage,
+import {
+  DraftDiscardChangedElsewhere,
+  type EmailComposeFeedback,
+  type EmailDraftStorage,
 } from '../../email-compose/context/compose-capabilities';
+import type { LocalDraft } from '../../email-compose/core/local-draft';
 import { deleteDraftForDiscard } from '../../email-compose/primitives/draft-persistence';
 import type { EmailMessage } from '../../email-message/core/email-message';
 
 export interface DiscardReplyDraftDeps {
   drafts: Pick<EmailDraftStorage, 'deleteDraft'>;
   notices: Pick<EmailComposeFeedback, 'feedback' | 'reportError'>;
-  /** The thread stops showing the reply draft to `messageId`. */
-  forget(messageId: string): void;
+  /** The thread stops showing `draftId`, the reply draft to `messageId`. */
+  forget(messageId: string, draftId: string): void;
   /** Reads the thread again, so a retry sees the draft as it now is. */
   refresh(): Promise<void>;
 }
@@ -38,7 +40,9 @@ export async function discardReplyDraft(
     | 'thread_db_id'
     | 'link_id'
     | 'scheduled_send_time'
-  >
+  >,
+  /** The working-copy version the card shows; the discard covers only it. */
+  shown?: Pick<LocalDraft, 'generation' | 'revision'>
 ): Promise<boolean> {
   const draftId = draft.db_id;
   if (!draftId) return false;
@@ -55,9 +59,17 @@ export async function discardReplyDraft(
         draftGeneration: draft.draft_generation,
         threadId: draft.thread_db_id,
         inboxId: draft.link_id,
+        expectedLocalVersion: shown,
       }),
       (error) => error
     );
+    if (
+      deleted.isErr() &&
+      deleted.error instanceof DraftDiscardChangedElsewhere
+    ) {
+      deps.notices.feedback.alert(deleted.error.message);
+      return false;
+    }
     if (deleted.isErr()) {
       span.error('Draft discard failed');
       deps.notices.reportError(deleted.error);
@@ -65,7 +77,7 @@ export async function discardReplyDraft(
       fireAndForget(deps.refresh(), 'email-thread.discard-reply-draft');
       return false;
     }
-    deps.forget(messageId);
+    deps.forget(messageId, draftId);
     return true;
   });
 }

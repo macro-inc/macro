@@ -1659,7 +1659,12 @@ place with **Retry** (or **Retry discard**); a discard still on its way to the
 server shows none, however long the queue takes. A discarded working copy loses
 its **Saved on this device** row in Drafts at once, even while its first save is
 on the wire; a refused discard brings it back with **Retry discard**, also in
-the thread it was discarded from, where Reply reopens it. If a reload
+the thread it was discarded from, where Reply reopens it. A discard covers only
+the text its view showed: if another tab wrote past it, the draft stays and the
+view says **This draft changed in another tab. Reopen it to discard the latest
+version.** Text typed after the discard by another tab, or another view of the
+same draft, is kept there as a new draft, which the discarding thread shows
+without a reload. If a reload
 interrupts a new email's discard mid-save, its server row stays until the delete
 lands. A reply that fails before its first save is answered reopens as its own
 copy with that banner, not as the draft the save made on the server. A server

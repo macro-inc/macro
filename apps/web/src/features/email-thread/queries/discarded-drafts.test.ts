@@ -12,7 +12,15 @@ import type { ThreadQueryData, ThreadQueryResult } from '@queries/email/thread';
 import type { ApiMessage } from '@service-email/generated/schemas';
 import { createRoot } from 'solid-js';
 import { afterEach, expect, it, vi } from 'vitest';
+import type { LocalDraft } from '../../email-compose/core/local-draft';
 import { createEmailThreadSource } from './thread-source';
+
+/** A discard of the revision `local` holds, which must be recorded. */
+async function requestDiscard(local: LocalDraft) {
+  const attempt = await beginDraftAttempt(local, 'delete');
+  if (!attempt) throw new Error('The discard was not recorded');
+  return attempt;
+}
 
 vi.mock('@queries/client', () => ({
   queryClient: {
@@ -134,10 +142,7 @@ it("names a copy's draft by both its ids while it is discarded, and lets it go w
     await vi.waitFor(() => expect(view.source.thread()).toBeDefined());
     expect(discarded().size).toBe(0);
 
-    const attempt = await beginDraftAttempt(
-      (await listLocalDrafts())[0],
-      'delete'
-    );
+    const attempt = await requestDiscard((await listLocalDrafts())[0]);
     await markDraftAttemptQueued(attempt);
     // The Drafts list names the copy by the handle it lists it under.
     publishDraftDeleted('handle', undefined, { queued: true });

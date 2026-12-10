@@ -269,9 +269,12 @@ function ThreadReplyInputSession(props: ThreadReplyInputProps) {
                     )
                   );
                 },
-                onDraftRemoved: () => {
+                onDraftRemoved: (draftId) => {
                   const id = props.replyingTo()?.db_id;
-                  if (id) ctx.drafts.deleteDraftForMessage(id);
+                  // A composer that held no draft hides none: the message's
+                  // draft by now may be one another tab kept.
+                  if (id && draftId)
+                    ctx.drafts.deleteDraftForMessage(id, draftId);
                 },
                 replyRequest: {
                   replyType: () =>

@@ -62,6 +62,19 @@ export class DraftPersistRejected extends Error {
 }
 
 /**
+ * A discard refused because another tab wrote text the discarding view never
+ * showed. The draft stays; the message is for the person.
+ */
+export class DraftDiscardChangedElsewhere extends Error {
+  constructor() {
+    super(
+      'This draft changed in another tab. Reopen it to discard the latest version.'
+    );
+    this.name = 'DraftDiscardChangedElsewhere';
+  }
+}
+
+/**
  * Client-minted identity for a draft the server has not confirmed. Carried
  * apart from `draft.db_id` (a server id) because only the GraphQL save, queued
  * or foreground, resolves handles to the server's row; a REST save ignores
@@ -83,6 +96,16 @@ export interface DeleteEmailDraft {
   threadId?: string;
   inboxId?: string;
   completingThread?: boolean;
+  /**
+   * The working-copy version the discarding view showed. The discard covers
+   * only it: a newer copy refuses it with `DraftDiscardChangedElsewhere`.
+   */
+  expectedLocalVersion?: Pick<LocalDraft, 'generation' | 'revision'>;
+  /**
+   * The composer discarding: only its own edits withdraw the discard while
+   * the queue has yet to admit it. A list or card discard names none.
+   */
+  requestedBy?: string;
 }
 export interface SendEmailDraft {
   /** Frozen Send Later deadline; omitted uses the server Undo Send delay. */
@@ -140,6 +163,8 @@ export interface EmailDraftStorage {
       attachments: readonly DraftFormAttachment[];
       expectedRevision?: number;
       expectedGeneration?: string;
+      /** The composer writing, as named in its discard's `requestedBy`. */
+      writer?: string;
     }
   ): Promise<LocalDraft>;
   retryDraft?(draftId: string): Promise<void>;
@@ -187,7 +212,10 @@ export interface EmailDraftStorage {
    * lost if the page closes meanwhile; `deleteDraft` then carries it out.
    */
   requestDiscard?(
-    input: Pick<DeleteEmailDraft, 'draftId' | 'threadId'>
+    input: Pick<
+      DeleteEmailDraft,
+      'draftId' | 'threadId' | 'expectedLocalVersion' | 'requestedBy'
+    >
   ): Promise<void>;
   deleteDraft(input: DeleteEmailDraft): Promise<void>;
   restoreDraft(input: {

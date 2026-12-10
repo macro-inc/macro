@@ -56,10 +56,16 @@ export type LocalDraft = {
   /**
    * A discard requested for this revision that the queue has not admitted.
    * The copy stays editable until admission makes it `deleting`, though
-   * neither Drafts nor the thread offers it any longer. Only an edit
-   * withdraws the request; a save of this revision yields to it.
+   * neither Drafts nor the thread offers it any longer. Only an edit from
+   * the composer that asked withdraws the request; any other writer's edit is
+   * refused and kept as a new draft. A save of this revision yields to it.
    */
   deleteAttemptId?: string;
+  /**
+   * The composer that requested `deleteAttemptId`. A list or card discard
+   * names the attempt itself, so no writer's edit withdraws it.
+   */
+  deleteRequestedBy?: string;
   draftId: string;
   threadId?: string;
   serverDraftId?: string;

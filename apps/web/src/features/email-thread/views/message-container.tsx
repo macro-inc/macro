@@ -99,7 +99,8 @@ export function MessageContainer(props: MessageContainerProps) {
         refresh: context.query.refetch,
       },
       messageId,
-      draft
+      draft,
+      draft.db_id ? context.drafts.localVersion(draft.db_id) : undefined
     );
     setDeletingDraft(false);
   };

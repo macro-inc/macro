@@ -1,5 +1,6 @@
 import type { Accessor } from 'solid-js';
 import type { EmailRecipient } from '../../email-compose/core/email-recipient';
+import type { LocalDraft } from '../../email-compose/core/local-draft';
 import type { EmailThread } from '../core/email-thread';
 import type { EmailThreadKeyboardHandlers } from '../core/thread-keyboard';
 
@@ -47,6 +48,10 @@ export interface EmailThreadSource {
   /** Drafts this device discarded or is discarding, from any tab, by every
    *  id they have; a discard the server refused releases its draft. */
   discardedDrafts?: Accessor<ReadonlySet<string>>;
+  /** The version of the working copy behind a draft, under any of its ids. */
+  localDraftVersion?(
+    draftId: string
+  ): Pick<LocalDraft, 'generation' | 'revision'> | undefined;
 }
 
 export interface EmailThreadCommands {

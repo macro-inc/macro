@@ -692,6 +692,49 @@ it('queues nothing for a draft that is being discarded', async () => {
   );
 });
 
+it('queues no delete of a copy another tab wrote past the version the discard showed', async () => {
+  const { operations } = await setup();
+  const copy = { ...workingCopy('dirty'), revision: 4 };
+  vi.mocked(readLocalDraft).mockResolvedValue(copy);
+  vi.mocked(beginDraftAttempt).mockResolvedValue(undefined);
+  const shown = { generation: copy.generation, revision: 3 };
+
+  expect(
+    await deleteEmailDraftQueued({
+      draftId: handle,
+      threadId: 'local-thread',
+      expectedLocalVersion: shown,
+    })
+  ).toEqual({ kind: 'changed' });
+  expect(beginDraftAttempt).toHaveBeenCalledWith(
+    expect.objectContaining(shown),
+    'delete',
+    undefined,
+    undefined
+  );
+  expect(operations).toEqual([]);
+});
+
+it('saves a held reply once its discard is refused, even if its delivery settled meanwhile', async () => {
+  const { operations } = await setup();
+  // No send-store change arrives to release it.
+  vi.mocked(watchLocalEmailSends).mockImplementation(() => () => {});
+  vi.mocked(readLocalEmailSends).mockResolvedValue([delivering]);
+  vi.mocked(readLocalDraft).mockResolvedValue(workingCopy('dirty'));
+  await saveEmailDraftQueued({
+    args: { ...args, replyingToId: 'first-reply' },
+  });
+  // The reply it waits on lands while the discard reads the copy.
+  vi.mocked(readLocalEmailSends).mockResolvedValue([]);
+  vi.mocked(beginDraftAttempt).mockResolvedValueOnce(undefined);
+
+  expect(
+    await deleteEmailDraftQueued({ draftId: handle, threadId: 'local-thread' })
+  ).toEqual({ kind: 'changed' });
+  await vi.waitFor(() => expect(operations).toHaveLength(1));
+  expect(operations[0].variables?.input.replyingToId).toBe('first-reply');
+});
+
 it('discards a copied thread when a cached draft read crosses revocation', async () => {
   const { draftResult, threadResult } = await setup();
   const releases: Array<() => void> = [];

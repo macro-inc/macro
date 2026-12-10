@@ -30,7 +30,8 @@ export interface EmailReplySession {
   /** The id the replied-to message has now: the server's copy of a sent
    *  reply can take its place under another id while the reply stays open. */
   replyTargetId?: Accessor<string | undefined>;
-  onDraftRemoved(): void;
+  /** The reply's draft is gone: `draftId` names it, when the reply had one. */
+  onDraftRemoved(draftId?: string): void;
   /** Moves the keyboard to the thread: its last message, the selected one, or
    *  the one this reply answers. */
   exitToThread(target: 'last' | 'selected' | 'replied'): boolean;
