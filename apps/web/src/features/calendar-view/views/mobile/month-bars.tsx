@@ -197,7 +197,7 @@ export function PhoneMonthBars(props: {
     if (!event || !row?.isConnected) return;
     handledFocus = target.requestId;
     row.scrollIntoView({ block: 'nearest' });
-    selectEvent(event, row);
+    selectEvent(event, row, target.focus);
     props.onFocusHandled(target.requestId);
   });
   const createOnDay = () => {

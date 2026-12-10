@@ -23,6 +23,8 @@ export interface CalendarFocusTarget {
    * without moving the calendar to `date`.
    */
   inPlace?: boolean;
+  /** Moves keyboard focus into the details it opens, for a keyboard press. */
+  focus?: boolean;
 }
 
 /** A known destination can be shown before its occurrence is available. */
@@ -33,7 +35,7 @@ export type CalendarDateTarget = Pick<
 /** An occurrence to focus from inside the calendar, such as a sidebar row. */
 export type CalendarFocusOccurrence = Pick<
   CalendarFocusTarget,
-  'eventId' | 'occurrenceKey' | 'date' | 'inPlace'
+  'eventId' | 'occurrenceKey' | 'date' | 'inPlace' | 'focus'
 >;
 
 /** The grid's composite view-model id for a focus target. */

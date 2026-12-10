@@ -8,7 +8,7 @@ interface AgendaOccurrenceFocusOptions<T extends OccurrenceIdentity> {
   event: Accessor<T>;
   target: Accessor<CalendarFocusTarget | undefined>;
   element: Accessor<HTMLElement | undefined>;
-  focus: (event: T, element: HTMLElement, requestId: number) => void;
+  focus: (event: T, element: HTMLElement, target: CalendarFocusTarget) => void;
 }
 
 /** Waits for a row's DOM, then rejects superseded targets before focusing it. */
@@ -27,7 +27,7 @@ export function createAgendaOccurrenceFocus<T extends OccurrenceIdentity>(
       return;
 
     const frame = requestAnimationFrame(() => {
-      if (element.isConnected) options.focus(event, element, target.requestId);
+      if (element.isConnected) options.focus(event, element, target);
     });
     onCleanup(() => cancelAnimationFrame(frame));
   });

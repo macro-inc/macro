@@ -14,10 +14,15 @@ export function AgendaOccurrence(props: { event: CalendarEvent }) {
     event: () => props.event,
     target: focus.pendingTarget,
     element,
-    focus: (event, row, requestId) => {
-      focus.consume(requestId);
+    focus: (event, row, target) => {
+      focus.consume(target.requestId);
       row.scrollIntoView({ block: 'nearest' });
-      view.selectEvent(event, row, 'agenda');
+      view.selectEvent(
+        event,
+        row,
+        'agenda',
+        target.focus ? { focus: true } : undefined
+      );
     },
   });
   createEffect(

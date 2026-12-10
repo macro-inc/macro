@@ -195,10 +195,12 @@ including meetings in progress, rather than a separate unanswered-invitation lis
   Keyboard focus remains visible through the component's standard `focus-visible`
   treatment; selected events and dates keep their selection state.
 - Opening event details from the keyboard (Enter or Space on an event chip,
-  agenda row, Upcoming events row, or a phone Month day's event row, floating or
-  docked) moves focus to the labelled details card so
+  agenda row, Upcoming events or Upcoming time off row, or a phone Month day's
+  event row, floating or docked) moves focus to the labelled details card so
   Tab reaches its controls immediately; mouse clicks and programmatic aims leave
-  focus where it is. Escape and Close return focus to the event chip or agenda row.
+  focus where it is. Escape and Close return focus to the chip or row that
+  opened the card (for a time off row, the absence's grid chip when the team
+  overlay draws it).
   Shift+Tab from the card's start returns to the event, and Tab past its end
   goes on to what follows the event; the card stays open.
 - The phone Month day sheet gives the day button focus back only when it is

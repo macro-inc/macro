@@ -782,7 +782,12 @@ function CalendarPageHost(props: {
     if (!event || !chip?.isConnected) return;
     calendarFocus.consume(target.requestId);
     scrollEventChipIntoView(props.grid.element(), chip);
-    calendarView.selectEvent(event, chip);
+    calendarView.selectEvent(
+      event,
+      chip,
+      'grid',
+      target.focus ? { focus: true } : undefined
+    );
   });
 
   useCalendarTimeGridHoverIndicator(() =>
