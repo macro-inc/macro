@@ -313,7 +313,7 @@ function ThreadReplyInputSession(props: ThreadReplyInputProps) {
               onMarkDone={(options) =>
                 options?.navigate
                   ? ctx.archiveThreadAndAdvance(options)
-                  : ctx.archiveThread(options)
+                  : ctx.archiveThreadAfterSend(options)
               }
               setShowReply={props.setShowReply}
               markdownDomRef={props.markdownDomRef}

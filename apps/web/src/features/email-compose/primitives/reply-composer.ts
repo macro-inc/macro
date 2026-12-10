@@ -1242,6 +1242,13 @@ export function createReplyComposer(
     untrack(scheduleDraftSave);
   };
 
+  // A plain send marks a thread in the inbox done (see sendEmail), so the
+  // button's tooltip says so. Its accessible name stays the action's label.
+  const sendActionTooltip = () =>
+    schedule.action() === 'send' && thread()?.inbox_visible
+      ? 'Send and mark as done'
+      : schedule.actionLabel();
+
   const sendEmail = async (markDone = false) => {
     if (props.generating?.()) return;
     if (sendLocked() || restoring()) return;
@@ -2180,6 +2187,7 @@ export function createReplyComposer(
     selectedSendTime: schedule.selectedTime,
     confirmedSendTime: schedule.confirmedTime,
     scheduleActionLabel: schedule.actionLabel,
+    sendActionTooltip,
     scheduleOperation: schedule.operation,
     cancelSchedule,
     checkScheduleStatus: schedule.checkStatus,

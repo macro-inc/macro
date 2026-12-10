@@ -45,7 +45,7 @@ export function registerEmailHotkeys(
     keyDownHandler: (event) => (event?.repeat ? true : handlers.markDone()),
     hotkeyToken: TOKENS.entity.action.markDone,
     displayPriority: 10,
-    condition: () => !handlers.isThreadDone(),
+    condition: handlers.canMarkDone,
   });
   registerHotkey({
     hotkey: 'shift+e',

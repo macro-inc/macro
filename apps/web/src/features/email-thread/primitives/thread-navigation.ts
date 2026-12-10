@@ -714,6 +714,7 @@ export function createThreadNavigation(
       canActOnSender: context.canActOnSender,
       blockSender: context.blockSender,
       markDone,
+      canMarkDone: context.canMarkDone,
       markNotDone: context.markThreadNotDone,
       isThreadDone: context.isThreadDone,
       canMarkNotDone: context.canMarkThreadNotDone,

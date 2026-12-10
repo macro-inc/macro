@@ -141,8 +141,14 @@ export type EmailThreadState = {
   archiveThread: (opts?: ArchiveThreadOptions) => boolean;
   /** Closes an embedded thread back to its list, when the host has one. */
   returnToList?: () => void;
-  /** Marks the thread done and opens the next one in the host's list. */
+  /** Marks the thread done and opens the next one in the host's list. Once a
+   *  reply sent here marked it done, only opens the next one. */
   archiveThreadAndAdvance: (opts?: ArchiveThreadOptions) => boolean;
+  /** Marks the thread done for a reply sent here, staying on the thread. */
+  archiveThreadAfterSend: (opts?: ArchiveThreadOptions) => boolean;
+  /** Mark done has something to do: the thread is not done, or a reply sent
+   *  here marked it done and the host has a list to move on in. */
+  canMarkDone: Accessor<boolean>;
   /** True when the thread is archived, i.e. currently marked done. */
   isThreadDone: Accessor<boolean>;
   /** True when the done state can actually be reversed — see
@@ -522,10 +528,56 @@ export function createEmailThreadState(
     );
     if (!archived) archiveUnlessCancelled({ ...opts, navigate: false });
   };
+  // A plain send marks the thread done without leaving it, so Mark done would
+  // find nothing to do. On the thread a send marked done here, it moves on to
+  // the email it would have opened instead. The mark lasts while that thread
+  // stays open here and done: opening another thread, or the thread coming
+  // back to the inbox (Undo, Mark as not done, a failed send), spends it.
+  const [sentDone, setSentDone] = createSignal<{ threadId: string }>();
+  let spentMark: { threadId: string } | undefined;
+  let doneMark: { threadId: string } | undefined;
+  const liveSentDone = createMemo(() => {
+    const mark = sentDone();
+    if (!mark || mark === spentMark) return undefined;
+    const done = commands.isThreadDone();
+    if (
+      threadContext.source.id() !== mark.threadId ||
+      (!done && doneMark === mark)
+    ) {
+      spentMark = mark;
+      return undefined;
+    }
+    if (!done) return undefined;
+    doneMark = mark;
+    return mark;
+  });
+  const archiveThreadAfterSend = (opts?: ArchiveThreadOptions) => {
+    const threadId = threadContext.source.id();
+    const archived = commands.archiveThread(opts);
+    if (archived && threadId) setSentDone({ threadId });
+    return archived;
+  };
+  const movesOnFromSentDone = () => {
+    const navigation = host.listNavigation;
+    return (
+      !!navigation &&
+      !!liveSentDone() &&
+      (navigation.canNext() || navigation.canPrevious())
+    );
+  };
+  const canMarkDone = () => !commands.isThreadDone() || movesOnFromSentDone();
   const archiveThreadAndAdvance = (opts?: ArchiveThreadOptions) => {
     const navigation = host.listNavigation;
     const threadId = threadContext.source.id();
     if (!navigation || !threadId) return archiveUnlessCancelled(opts);
+    if (movesOnFromSentDone()) {
+      // The send already archived it: step on as Mark done does.
+      fireAndForget(
+        navigation.markDone(() => !opts?.cancelled?.(), threadId),
+        'email-thread'
+      );
+      return true;
+    }
     fireAndForget(advanceFrom(navigation, threadId, opts), 'email-thread');
     return true;
   };
@@ -539,6 +591,8 @@ export function createEmailThreadState(
     ...commands,
     returnToList: host.returnToList,
     archiveThreadAndAdvance,
+    archiveThreadAfterSend,
+    canMarkDone,
     messagesContainerRef,
     messagesListRef,
     query: {

@@ -273,6 +273,7 @@ function LoadedReplyInputView(
     scheduleState,
     selectedSendTime,
     scheduleActionLabel,
+    sendActionTooltip,
     scheduleOperation,
     cancelSchedule,
     checkScheduleStatus,
@@ -985,7 +986,7 @@ function LoadedReplyInputView(
                   hidden={sendActionHidden()}
                   onClick={() => sendEmail()}
                   tooltip={{
-                    content: sendUnavailableReason() ?? scheduleActionLabel(),
+                    content: sendUnavailableReason() ?? sendActionTooltip(),
                     shortcut: sendUnavailableReason() ? undefined : 'cmd+enter',
                   }}
                   aria-label={scheduleActionLabel()}

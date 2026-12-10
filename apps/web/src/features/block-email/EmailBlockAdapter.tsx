@@ -120,6 +120,12 @@ export function EmailBlockAdapter(props: {
         ...handlers,
         // In a preview, `e` is the host's own Mark done, as the checkmark is.
         markDone: () => preview?.markDone()?.() || handlers.markDone(),
+        // The host's Mark done marks its row done, so it never moves on from
+        // a thread that is done already, as a sent reply leaves it.
+        canMarkDone: () =>
+          preview?.markDone()
+            ? !handlers.isThreadDone()
+            : handlers.canMarkDone(),
       });
       registerScopeSignalHotkey(hotkeyScope, {
         hotkey: 'enter',

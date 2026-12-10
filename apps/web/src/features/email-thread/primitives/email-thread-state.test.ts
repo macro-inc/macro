@@ -157,6 +157,67 @@ describe('thread state with an injected source', () => {
       }
     }));
 
+  it('moves on to the next email from a thread a reply sent here marked done', () =>
+    createRoot(async (dispose) => {
+      try {
+        const [done, setDone] = createSignal(false);
+        const archiveThread = vi.fn((_options?: ArchiveThreadOptions) => {
+          setDone(true);
+          return true;
+        });
+        const markDone = vi.fn(
+          async (archive: (options?: ArchiveThreadOptions) => boolean) =>
+            archive({ navigate: false })
+        );
+        const context = createThreadContext({
+          thread: () => thread([message('last')]),
+        });
+        const state = createEmailThreadState(
+          {
+            ...context,
+            createCommands: (snapshot) => ({
+              ...context.createCommands(snapshot),
+              archiveThread,
+              isThreadDone: done,
+            }),
+          },
+          {
+            listNavigation: {
+              canNext: () => true,
+              canPrevious: () => false,
+              next() {},
+              previous() {},
+              markDone,
+            },
+          }
+        );
+
+        // A thread marked done elsewhere has nothing for Mark done to do.
+        setDone(true);
+        expect(state.canMarkDone()).toBe(false);
+        setDone(false);
+
+        expect(state.archiveThreadAfterSend({ silent: true })).toBe(true);
+        expect(state.isThreadDone()).toBe(true);
+        expect(state.canMarkDone()).toBe(true);
+
+        expect(state.archiveThreadAndAdvance()).toBe(true);
+        await vi.waitFor(() => expect(markDone).toHaveBeenCalledOnce());
+        // The host opens the next email; the thread is not archived again.
+        await expect(markDone.mock.results[0].value).resolves.toBe(true);
+        expect(archiveThread).toHaveBeenCalledOnce();
+
+        // Once the thread is back in the inbox (Undo, Mark as not done), the
+        // send's mark is spent: done again from elsewhere, `e` stays off.
+        setDone(false);
+        expect(state.canMarkDone()).toBe(true);
+        setDone(true);
+        expect(state.canMarkDone()).toBe(false);
+      } finally {
+        dispose();
+      }
+    }));
+
   it('does not move an open bottom reply to a newly sent message', () =>
     createRoot((dispose) => {
       try {

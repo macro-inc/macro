@@ -1830,7 +1830,10 @@ the recipient's copy, then check the sender's status; the sender's own views
 must not change it. Opens need the email service's public URL, which the local
 Docker stack cannot serve.
 
-Sending a reply from an inbox thread marks that thread done but stays on it.
+Sending a reply from an inbox thread marks that thread done but stays on it;
+its Send button's tooltip says **Send and mark as done**. Pressing `e` on a
+thread that this view's send marked done opens the next email without marking
+anything else (elsewhere `e` on a done thread does nothing).
 Send and mark done (Shift+Cmd+Enter) and Mark done open the next email, counted
 from where the thread sat when it was opened (a reply draft lifts its thread to
 the top of Signal while it is written). If the user has already moved to

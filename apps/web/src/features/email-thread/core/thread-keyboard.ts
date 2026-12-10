@@ -8,6 +8,9 @@ export interface EmailThreadKeyboardHandlers {
   canActOnSender: () => boolean;
   blockSender: () => boolean;
   markDone: () => boolean;
+  /** Gates Mark done: false on a done thread, unless a reply sent from it
+   *  marked it done and Mark done moves on to the next email. */
+  canMarkDone: () => boolean;
   markNotDone: () => boolean;
   /** Gates which of Mark done / Mark as not done is active. */
   isThreadDone: () => boolean;
