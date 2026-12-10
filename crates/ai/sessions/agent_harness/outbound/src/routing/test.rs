@@ -391,6 +391,7 @@ impl AgentSessionRepo for FixedBotSessions {
 
 fn spawn_for(kind: AgentKind) -> SpawnContainer {
     SpawnContainer {
+        reasoning_effort: None,
         session_id: AgentSessionId::new(),
         kind,
         size: SandboxSize::Default,

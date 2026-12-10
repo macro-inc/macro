@@ -21,31 +21,50 @@ pub struct MessageWithConnection {
     pub connection_id: String,
 }
 
-/// Post's a given message to a specific entity to the redis channel
+#[derive(serde::Serialize)]
+struct BorrowedMessageWithConnection<'a> {
+    message: &'a Message,
+    connection_id: &'a str,
+}
+
+/// Publishes one `message` for each of `connection_ids` onto [`REDIS_CHANNEL`]
+/// in a single pipelined Redis round-trip.
 ///
-/// Redis will broadcast this message to all replicas of the connection gateway
-/// The instance of the connection gateway that holds a handle to the connection
-/// will handle sending the message to the client correctly.
-pub async fn post_message(
+/// Redis broadcasts each entry to all replicas of the connection gateway; the
+/// replica holding `connection_id` delivers it to the client. Pipelining keeps
+/// the wire format identical (`MessageWithConnection` per entry) while avoiding
+/// N serial commands queueing on the shared multiplexed connection.
+pub async fn post_messages(
     mut connection: MultiplexedConnection,
-    mut message: MessageWithConnection,
+    mut message: Message,
+    connection_ids: &[&str],
 ) -> Result<()> {
+    if connection_ids.is_empty() {
+        return Ok(());
+    }
     let span = tracing::info_span!(
-        "connection_gateway.redis_publish",
+        "connection_gateway.redis_publish_batch",
         otel.kind = "producer",
-        message_type = %message.message.message_type,
+        message_type = %message.message_type,
+        connection_count = connection_ids.len(),
         otel.status_code = tracing::field::Empty,
         otel.status_description = tracing::field::Empty,
     );
     let result = async {
-        message.message = message.message.with_current_trace_context();
-        let message_json =
-            serde_json::to_string(&message).context("Failed to serialize message")?;
+        message = message.with_current_trace_context();
+        let mut pipe = redis::pipe();
+        for connection_id in connection_ids {
+            let message_json = serde_json::to_string(&BorrowedMessageWithConnection {
+                message: &message,
+                connection_id,
+            })
+            .context("Failed to serialize message")?;
+            pipe.publish(REDIS_CHANNEL, message_json);
+        }
 
-        connection
-            .publish::<&str, &str, ()>(REDIS_CHANNEL, message_json.as_str())
+        pipe.query_async::<()>(&mut connection)
             .await
-            .context("Failed to publish message")
+            .context("Failed to publish message batch")
     }
     .instrument(span.clone())
     .await;
@@ -244,3 +263,6 @@ async fn forward_broadcast(ctx: &ApiContext, payload: &[u8]) {
     .instrument(span)
     .await;
 }
+
+#[cfg(test)]
+mod test;

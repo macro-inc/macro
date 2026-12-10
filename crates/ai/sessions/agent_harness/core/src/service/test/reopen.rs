@@ -34,6 +34,7 @@ async fn codex_session(
         .unwrap();
     containers
         .spawn(SpawnContainer {
+            reasoning_effort: None,
             session_id: id,
             kind: AgentKind::CodexCloud,
             size: SandboxSize::Default,

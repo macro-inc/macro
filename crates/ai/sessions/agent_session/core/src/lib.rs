@@ -77,6 +77,9 @@ pub mod notifications;
 /// Carries session list-field changes to viewers.
 pub mod session_list_realtime;
 
+/// Non-blocking per-session ordered delivery for [`ports::AgentSessionRealtime`].
+pub mod async_realtime;
+
 /// In-memory port implementations for tests.
 #[cfg(any(test, feature = "test-utils"))]
 pub mod testing;

@@ -19,10 +19,12 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
+use agent_fold_core::lifecycle::LifecycleFold;
 use agent_fold_core::model::{
     Author, Control, ControlOutcome, FoldedMessage, MessagePart, SegmentKind, StopReason,
     ToolDetail, ToolName, TurnSignal,
 };
+use agent_fold_core::session_config::{SessionConfigKind, SessionConfigOption};
 use agent_runtime_protocol_core::action::AgentActionId;
 use agent_runtime_protocol_core::notification::{NotificationEvent, SubagentFinished};
 use chrono::{DateTime, Utc};
@@ -31,6 +33,7 @@ use macro_user_id::user_id::MacroUserIdStr;
 use serde::{Deserialize, Serialize};
 use tokio::sync::{Mutex, OwnedMutexGuard, oneshot};
 use tokio_util::sync::CancellationToken;
+use tracing::Instrument as _;
 
 use crate::model::{AgentSessionId, SessionSource, SessionVisibility, StoredAgentSessionLog};
 use crate::notifications::{
@@ -557,6 +560,13 @@ struct LiveSubagentRecord {
     initial_action: bool,
     suppressed_wakeup: bool,
     pending_wake_since: Option<DateTime<Utc>>,
+    /// Cancelled when `StopRun` stops this run so an async active launch
+    /// racing startup either skips prompting or cancels immediately after.
+    startup_cancel: CancellationToken,
+    /// Held while an async `Delegate(Active)` launch is delivering its initial
+    /// prompt (and checking startup cancellation) so a racing `MessageRun`
+    /// waits instead of superseding or dropping the initial delegated task.
+    startup_gate: Arc<tokio::sync::Mutex<()>>,
 }
 
 impl LiveSubagentRecord {
@@ -725,7 +735,13 @@ impl SubagentTurnWatch {
 
     /// Snapshot the oldest live run of this parent that can still contribute
     /// a completion. A later wave must not hold an earlier wave's results.
+    ///
+    /// Lock-free `None` fast-path whenever zero subagents are live (100% of
+    /// Flag-OFF traffic).
     pub fn sibling_wake_hold(&self, parent: AgentSessionId) -> Option<SiblingWakeHold> {
+        if self.active_live.load(Ordering::Acquire) == 0 {
+            return None;
+        }
         let oldest_outstanding = self
             .live
             .iter()
@@ -934,7 +950,8 @@ impl<Sessions: RoutineSessions, Repo: SubagentRunRepo> SubagentRunService<Sessio
         let action_id = AgentActionId::mint();
         let started_at = Utc::now();
 
-        self.sessions
+        let prepared = self
+            .sessions
             .prepare(PrepareRoutineSession {
                 selection: ValidateRoutineSession {
                     owner: command.owner.clone(),
@@ -951,9 +968,13 @@ impl<Sessions: RoutineSessions, Repo: SubagentRunRepo> SubagentRunService<Sessio
                 billing: Default::default(),
                 instructions: Some(SUBAGENT_INSTRUCTIONS.to_owned()),
                 parent_session_id: Some(command.parent),
+                reasoning_effort: reasoning_effort.clone(),
             })
             .await
             .map_err(SubagentRunError::Start)?;
+        let prompt_effort = (!prepared.reasoning_effort_applied)
+            .then(|| reasoning_effort.clone())
+            .flatten();
 
         if let Err(error) = self.repo.set_name(run_id, &title).await {
             tracing::warn!(error = ?error, %run_id, "could not store subagent title on child session");
@@ -970,6 +991,13 @@ impl<Sessions: RoutineSessions, Repo: SubagentRunRepo> SubagentRunService<Sessio
         } else {
             SubagentMode::Passive
         };
+        let startup_cancel = CancellationToken::new();
+        let startup_gate = Arc::new(tokio::sync::Mutex::new(()));
+        let startup_guard = (effective_mode == SubagentMode::Active).then(|| {
+            Arc::clone(&startup_gate)
+                .try_lock_owned()
+                .expect("fresh startup gate cannot be contended")
+        });
         self.watch.insert_live(
             run_id,
             LiveSubagentRecord {
@@ -992,6 +1020,8 @@ impl<Sessions: RoutineSessions, Repo: SubagentRunRepo> SubagentRunService<Sessio
                 initial_action: true,
                 suppressed_wakeup: false,
                 pending_wake_since: self.durable_wakes.then_some(started_at),
+                startup_cancel: startup_cancel.clone(),
+                startup_gate,
             },
         );
         self.watch.notify_parent(command.parent);
@@ -1003,6 +1033,41 @@ impl<Sessions: RoutineSessions, Repo: SubagentRunRepo> SubagentRunService<Sessio
             session_id: run_id,
             action_id,
         };
+
+        if let Some(startup_guard) = startup_guard {
+            // Active runs return `runId` immediately after fail-closed authz
+            // and child session preparation; handshake + first prompt run in a
+            // supervised background task so multiple `Delegate` calls emitted
+            // in one turn launch concurrently instead of blocking serially.
+            self.spawn_active_run(
+                command.parent,
+                run_id,
+                action,
+                title.clone(),
+                model.clone(),
+                command.task,
+                prompt_effort,
+                watch,
+                startup_cancel,
+                startup_guard,
+            );
+            let span = tracing::Span::current();
+            span.record("agent.subagent.status", "running");
+            return Ok(SubagentRun {
+                run_id: run_id.as_uuid(),
+                title,
+                mode: SubagentMode::Active,
+                status: SubagentRunStatus::Running,
+                model,
+                tier: effective_tier,
+                reasoning_effort,
+                result: "Running now; you will receive the result automatically when it finishes. \
+                         Give a brief natural reply without mentioning subagents, workers, or \
+                         background mechanics."
+                    .to_owned(),
+            });
+        }
+
         if let Err(error) = self
             .sessions
             .prompt_with_reasoning_effort(
@@ -1012,7 +1077,7 @@ impl<Sessions: RoutineSessions, Repo: SubagentRunRepo> SubagentRunService<Sessio
                     context: None,
                     withhold_content: false,
                 },
-                reasoning_effort.clone(),
+                prompt_effort,
             )
             .await
         {
@@ -1021,10 +1086,9 @@ impl<Sessions: RoutineSessions, Repo: SubagentRunRepo> SubagentRunService<Sessio
             return Err(SubagentRunError::Start(error));
         }
 
-        if effective_mode == SubagentMode::Active
-            || self
-                .watch
-                .has_other_running_siblings(command.parent, run_id)
+        if self
+            .watch
+            .has_other_running_siblings(command.parent, run_id)
         {
             if let Some(mut record) = self.watch.live.get_mut(&run_id) {
                 record.mode = SubagentMode::Active;
@@ -1153,6 +1217,158 @@ impl<Sessions: RoutineSessions, Repo: SubagentRunRepo> SubagentRunService<Sessio
         }
     }
 
+    /// Launch an active child run's first prompt in the background, then watch
+    /// it until `RUN_DEADLINE` and notify the parent via
+    /// `NotificationEvent::SubagentFinished`.
+    #[allow(clippy::too_many_arguments)]
+    fn spawn_active_run(
+        &self,
+        parent: AgentSessionId,
+        run_id: AgentSessionId,
+        action: RoutineSessionAction,
+        title: String,
+        model: String,
+        task: String,
+        prompt_effort: Option<String>,
+        watch: RunWatch,
+        startup_cancel: CancellationToken,
+        startup_guard: tokio::sync::OwnedMutexGuard<()>,
+    ) {
+        let sessions = Arc::clone(&self.sessions);
+        let live_watch = Arc::clone(&self.watch);
+        let notifications = self.notifications.clone();
+        let coalesce_window = self.coalesce_window;
+        let durable_wakes = self.durable_wakes;
+        // Created synchronously so the background launch span inherits the
+        // delegate trace context without keeping `agent.subagent.delegate` open.
+        let span = tracing::info_span!(
+            "agent.subagent.launch",
+            agent.session.id = %parent,
+            agent.subagent.run_id = %run_id,
+        );
+
+        tokio::spawn(
+            async move {
+                let superseded = live_watch
+                    .live
+                    .get(&run_id)
+                    .is_some_and(|record| record.action_id != action.action_id);
+                if superseded {
+                    drop(watch);
+                    drop(startup_guard);
+                    return;
+                }
+                if startup_cancel.is_cancelled() {
+                    drop(watch);
+                    finalize_and_notify(
+                        &live_watch,
+                        notifications.as_ref(),
+                        coalesce_window,
+                        durable_wakes,
+                        parent,
+                        run_id,
+                        action.action_id,
+                        title,
+                        model,
+                        SubagentRunStatus::Cancelled,
+                        "Stopped by user.".to_owned(),
+                    )
+                    .await;
+                    drop(startup_guard);
+                    return;
+                }
+
+                if let Err(error) = sessions
+                    .prompt_with_reasoning_effort(
+                        PromptRoutineSession {
+                            action: action.clone(),
+                            prompt: task,
+                            context: None,
+                            withhold_content: false,
+                        },
+                        prompt_effort,
+                    )
+                    .await
+                {
+                    drop(watch);
+                    tracing::warn!(
+                        error = ?error,
+                        %parent,
+                        %run_id,
+                        "background subagent run failed to start"
+                    );
+                    finalize_and_notify(
+                        &live_watch,
+                        notifications.as_ref(),
+                        coalesce_window,
+                        durable_wakes,
+                        parent,
+                        run_id,
+                        action.action_id,
+                        title,
+                        model,
+                        SubagentRunStatus::Failed,
+                        format!("The subagent could not start: {error}"),
+                    )
+                    .await;
+                    drop(startup_guard);
+                    return;
+                }
+
+                if startup_cancel.is_cancelled() {
+                    let still_current = live_watch
+                        .live
+                        .get(&run_id)
+                        .is_some_and(|record| record.action_id == action.action_id);
+                    if still_current && let Err(error) = sessions.cancel(action.clone()).await {
+                        tracing::warn!(
+                            error = ?error,
+                            %run_id,
+                            "could not cancel subagent stopped during startup"
+                        );
+                    }
+                    drop(watch);
+                    finalize_and_notify(
+                        &live_watch,
+                        notifications.as_ref(),
+                        coalesce_window,
+                        durable_wakes,
+                        parent,
+                        run_id,
+                        action.action_id,
+                        title,
+                        model,
+                        SubagentRunStatus::Cancelled,
+                        "Stopped by user.".to_owned(),
+                    )
+                    .await;
+                    drop(startup_guard);
+                    return;
+                }
+
+                // Initial prompt has been accepted (and was not stopped during
+                // startup), so follow-up messages may now proceed.
+                drop(startup_guard);
+
+                watch_and_notify(
+                    sessions,
+                    live_watch,
+                    notifications,
+                    coalesce_window,
+                    durable_wakes,
+                    parent,
+                    run_id,
+                    action,
+                    title,
+                    model,
+                    watch,
+                )
+                .await;
+            }
+            .instrument(span),
+        );
+    }
+
     /// Detach a background watcher that owns `watch` until `RUN_DEADLINE` and
     /// notifies the parent session via `NotificationEvent::SubagentFinished`
     /// once the child finishes (unless explicitly stopped with wakeup suppressed).
@@ -1163,7 +1379,7 @@ impl<Sessions: RoutineSessions, Repo: SubagentRunRepo> SubagentRunService<Sessio
         action: RoutineSessionAction,
         title: String,
         model: String,
-        mut watch: RunWatch,
+        watch: RunWatch,
     ) {
         let sessions = Arc::clone(&self.sessions);
         let live_watch = Arc::clone(&self.watch);
@@ -1171,138 +1387,42 @@ impl<Sessions: RoutineSessions, Repo: SubagentRunRepo> SubagentRunService<Sessio
         let coalesce_window = self.coalesce_window;
         let durable_wakes = self.durable_wakes;
 
-        tokio::spawn(async move {
-            let outcome = tokio::time::timeout(RUN_DEADLINE, watch.ended()).await;
-            drop(watch);
-            let (mut status, mut result) =
-                settle_run_end(sessions.as_ref(), action.clone(), outcome).await;
-
-            // Publish before clearing the pending marker so a claim that
-            // sees all siblings settled can include every committed result.
-            let suppressed = {
-                if let Some(record) = live_watch.live.get(&run_id) {
-                    if record.action_id != action.action_id {
-                        // A newer follow-up MessageRun superseded this watcher.
-                        return;
-                    }
-                    let was_suppressed = record.suppressed_wakeup;
-                    if was_suppressed && record.status == SubagentRunStatus::Cancelled {
-                        status = SubagentRunStatus::Cancelled;
-                        result = "Stopped by user.".to_owned();
-                    }
-                    was_suppressed
-                } else {
-                    false
-                }
-            };
-
-            let mut completion_guard = None;
-            if !suppressed && let Some(notifications) = &notifications {
-                let summary = clip(&result, NOTIFICATION_SUMMARY_CHARS).0;
-                let event = NotificationEvent::SubagentFinished {
-                    run_id: run_id.as_uuid(),
-                    finished: SubagentFinished {
-                        title,
-                        status: <&str>::from(status).to_owned(),
-                        summary,
-                        model,
-                    },
-                };
-                let input = ProduceNotification {
-                    session_id: parent,
-                    event,
-                    dedupe_key: Some(format!(
-                        "subagent.finished:{}:{}",
-                        run_id.as_uuid(),
-                        action.action_id
-                    )),
-                    wake: true,
-                };
-                if durable_wakes {
-                    let Some((guard, publication)) = persist_completion(
-                        notifications,
-                        &live_watch,
-                        run_id,
-                        action.action_id,
-                        input,
-                    )
-                    .await
-                    else {
-                        return;
-                    };
-                    if publication == CompletionPublication::Failed {
-                        status = SubagentRunStatus::Failed;
-                        result = format!(
-                            "Could not notify the parent. The child result is available in the run. {result}"
-                        );
-                    }
-                    completion_guard = Some(guard);
-                } else {
-                    live_watch.push_pending_notification(parent, input);
-                }
-            }
-
-            if let Some(mut record) = live_watch.live.get_mut(&run_id)
-                && record.action_id == action.action_id
-            {
-                if !(suppressed && record.status == SubagentRunStatus::Cancelled) {
-                    record.status = status;
-                    record.finished_at = Some(Utc::now());
-                    record.result_preview = Some(clip(&result, SNIPPET_CHARS).0);
-                }
-                record.pending_wake_since = None;
-            }
-            live_watch.notify_parent(parent);
-            drop(completion_guard);
-
-            if suppressed || durable_wakes {
-                return;
-            }
-
-            if let Some(notifications) = notifications {
-                if !coalesce_window.is_zero()
-                    && live_watch.has_other_running_siblings(parent, run_id)
-                {
-                    let parent_notify = live_watch.parent_notify(parent);
-                    let deadline = tokio::time::Instant::now() + coalesce_window;
-                    loop {
-                        let notified = parent_notify.notified();
-                        tokio::pin!(notified);
-                        notified.as_mut().enable();
-                        if !live_watch.has_other_running_siblings(parent, run_id)
-                            || !live_watch.has_pending_notifications(parent)
-                        {
-                            break;
-                        }
-                        if tokio::time::timeout_at(deadline, notified).await.is_err() {
-                            break;
-                        }
-                    }
-                }
-
-                for notification in live_watch.take_pending_notifications(parent) {
-                    if let Err(error) = notifications.produce(notification).await {
-                        tracing::warn!(
-                            error = ?error,
-                            %parent,
-                            %run_id,
-                            "failed to enqueue subagent.finished notification"
-                        );
-                    }
-                }
-            }
-        });
+        tokio::spawn(watch_and_notify(
+            sessions,
+            live_watch,
+            notifications,
+            coalesce_window,
+            durable_wakes,
+            parent,
+            run_id,
+            action,
+            title,
+            model,
+            watch,
+        ));
     }
 
     async fn folded(&self, run: AgentSessionId) -> Result<Vec<FoldedMessage>, SubagentRunError> {
+        let (messages, _) = self.folded_with_effort(run).await?;
+        Ok(messages)
+    }
+
+    async fn folded_with_effort(
+        &self,
+        run: AgentSessionId,
+    ) -> Result<(Vec<FoldedMessage>, Option<String>), SubagentRunError> {
         let log = self
             .repo
             .log(run)
             .await
             .map_err(SubagentRunError::Internal)?;
-        Ok(agent_fold_core::fold::fold(
-            log.into_iter().map(|row| row.entry),
-        ))
+        let mut fold = LifecycleFold::new();
+        for row in log {
+            let _ = fold.push(row.entry);
+        }
+        let messages = fold.inner().messages().to_vec();
+        let effort = extract_reasoning_effort(&messages, &fold.inner().metadata().config_options);
+        Ok((messages, effort))
     }
 
     async fn find(
@@ -1331,6 +1451,161 @@ impl<Sessions: RoutineSessions, Repo: SubagentRunRepo> SubagentRunService<Sessio
             }
         }
         sanitize_title("", &task_of(messages))
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn watch_and_notify<Sessions: RoutineSessions>(
+    sessions: Arc<Sessions>,
+    live_watch: Arc<SubagentTurnWatch>,
+    notifications: Option<Arc<NotificationService>>,
+    coalesce_window: Duration,
+    durable_wakes: bool,
+    parent: AgentSessionId,
+    run_id: AgentSessionId,
+    action: RoutineSessionAction,
+    title: String,
+    model: String,
+    mut watch: RunWatch,
+) {
+    let outcome = tokio::time::timeout(RUN_DEADLINE, watch.ended()).await;
+    drop(watch);
+    let (status, result) = settle_run_end(sessions.as_ref(), action.clone(), outcome).await;
+    finalize_and_notify(
+        &live_watch,
+        notifications.as_ref(),
+        coalesce_window,
+        durable_wakes,
+        parent,
+        run_id,
+        action.action_id,
+        title,
+        model,
+        status,
+        result,
+    )
+    .await;
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn finalize_and_notify(
+    live_watch: &SubagentTurnWatch,
+    notifications: Option<&Arc<NotificationService>>,
+    coalesce_window: Duration,
+    durable_wakes: bool,
+    parent: AgentSessionId,
+    run_id: AgentSessionId,
+    action_id: AgentActionId,
+    title: String,
+    model: String,
+    mut status: SubagentRunStatus,
+    mut result: String,
+) {
+    // Publish before clearing the pending marker so a claim that
+    // sees all siblings settled can include every committed result.
+    let suppressed = {
+        if let Some(record) = live_watch.live.get(&run_id) {
+            if record.action_id != action_id {
+                // A newer follow-up MessageRun superseded this watcher.
+                return;
+            }
+            let was_suppressed = record.suppressed_wakeup;
+            if record.status == SubagentRunStatus::Cancelled {
+                status = SubagentRunStatus::Cancelled;
+                result = "Stopped by user.".to_owned();
+            }
+            was_suppressed
+        } else {
+            false
+        }
+    };
+
+    let mut completion_guard = None;
+    if !suppressed && let Some(notifications) = notifications {
+        let summary = clip(&result, NOTIFICATION_SUMMARY_CHARS).0;
+        let event = NotificationEvent::SubagentFinished {
+            run_id: run_id.as_uuid(),
+            finished: SubagentFinished {
+                title,
+                status: <&str>::from(status).to_owned(),
+                summary,
+                model,
+            },
+        };
+        let input = ProduceNotification {
+            session_id: parent,
+            event,
+            dedupe_key: Some(format!(
+                "subagent.finished:{}:{}",
+                run_id.as_uuid(),
+                action_id
+            )),
+            wake: true,
+        };
+        if durable_wakes {
+            let Some((guard, publication)) =
+                persist_completion(notifications, live_watch, run_id, action_id, input).await
+            else {
+                return;
+            };
+            if publication == CompletionPublication::Failed {
+                status = SubagentRunStatus::Failed;
+                result = format!(
+                    "Could not notify the parent. The child result is available in the run. {result}"
+                );
+            }
+            completion_guard = Some(guard);
+        } else {
+            live_watch.push_pending_notification(parent, input);
+        }
+    }
+
+    if let Some(mut record) = live_watch.live.get_mut(&run_id)
+        && record.action_id == action_id
+    {
+        if record.status != SubagentRunStatus::Cancelled {
+            record.status = status;
+            record.finished_at = Some(Utc::now());
+            record.result_preview = Some(clip(&result, SNIPPET_CHARS).0);
+        }
+        record.pending_wake_since = None;
+    }
+    live_watch.notify_parent(parent);
+    drop(completion_guard);
+
+    if suppressed || durable_wakes {
+        return;
+    }
+
+    if let Some(notifications) = notifications {
+        if !coalesce_window.is_zero() && live_watch.has_other_running_siblings(parent, run_id) {
+            let parent_notify = live_watch.parent_notify(parent);
+            let deadline = tokio::time::Instant::now() + coalesce_window;
+            loop {
+                let notified = parent_notify.notified();
+                tokio::pin!(notified);
+                notified.as_mut().enable();
+                if !live_watch.has_other_running_siblings(parent, run_id)
+                    || !live_watch.has_pending_notifications(parent)
+                {
+                    break;
+                }
+                if tokio::time::timeout_at(deadline, notified).await.is_err() {
+                    break;
+                }
+            }
+        }
+
+        for notification in live_watch.take_pending_notifications(parent) {
+            if let Err(error) = notifications.produce(notification).await {
+                tracing::warn!(
+                    error = ?error,
+                    %parent,
+                    %run_id,
+                    "failed to enqueue subagent.finished notification"
+                );
+            }
+        }
     }
 }
 
@@ -1574,9 +1849,26 @@ pub fn extract_artifacts(messages: &[FoldedMessage]) -> Vec<SubagentArtifact> {
     out
 }
 
-/// Extract the last non-rejected `reasoning_effort` config option from folded
-/// messages so persisted runs keep their effort badge after a server restart.
-fn extract_reasoning_effort(messages: &[FoldedMessage]) -> Option<String> {
+/// Extract the active `reasoning_effort` config option from folded session
+/// metadata (`session/new` / `session/set_config_option`) or control parts so
+/// persisted runs keep their effort badge after a server restart.
+fn extract_reasoning_effort(
+    messages: &[FoldedMessage],
+    config_options: &[SessionConfigOption],
+) -> Option<String> {
+    if let Some(value) = config_options.iter().find_map(|option| {
+        if option.id != "reasoning_effort" {
+            return None;
+        }
+        let SessionConfigKind::Select { current_value, .. } = &option.kind else {
+            return None;
+        };
+        let trimmed = current_value.trim();
+        (!trimmed.is_empty() && trimmed != "default").then(|| trimmed.to_owned())
+    }) {
+        return Some(value);
+    }
+
     let mut effort = None;
     for message in messages {
         for part in message.parts.iter() {
@@ -1872,9 +2164,9 @@ impl<Sessions: RoutineSessions, Repo: SubagentRunRepo> SubagentRuns
                     Some(_) => return Err(SubagentRunError::UnknownRun),
                     None => {
                         let child = self.find(owner, parent, run).await?;
-                        let messages = self.folded(child.id).await.unwrap_or_default();
+                        let (messages, effort) =
+                            self.folded_with_effort(child.id).await.unwrap_or_default();
                         let title = self.child_title(&child, &messages).await;
-                        let effort = extract_reasoning_effort(&messages);
                         (
                             title,
                             SubagentMode::Active,
@@ -1902,6 +2194,7 @@ impl<Sessions: RoutineSessions, Repo: SubagentRunRepo> SubagentRuns
                     record.pending_wake_since = None;
                 }
                 record.result_preview = Some("Stopped.".to_owned());
+                record.startup_cancel.cancel();
             }
             // Suppression is recorded before sending the runtime control.
             drop(completion_guard);
@@ -1941,7 +2234,7 @@ impl<Sessions: RoutineSessions, Repo: SubagentRunRepo> SubagentRuns
                 return Err(SubagentRunError::EmptyTask);
             }
             let run_id = AgentSessionId::new_from_uuid(run);
-            let (title, model, tier, reasoning_effort, started_at) =
+            let (title, model, tier, reasoning_effort, started_at, startup_gate) =
                 match self.watch.live.get(&run_id) {
                     Some(entry) if entry.parent_id == parent && entry.owner == *owner => (
                         entry.title.clone(),
@@ -1949,16 +2242,24 @@ impl<Sessions: RoutineSessions, Repo: SubagentRunRepo> SubagentRuns
                         entry.tier,
                         entry.reasoning_effort.clone(),
                         entry.started_at,
+                        Some(Arc::clone(&entry.startup_gate)),
                     ),
                     Some(_) => return Err(SubagentRunError::UnknownRun),
                     None => {
                         let child = self.find(owner, parent, run).await?;
-                        let messages = self.folded(child.id).await.unwrap_or_default();
+                        let (messages, effort) =
+                            self.folded_with_effort(child.id).await.unwrap_or_default();
                         let title = self.child_title(&child, &messages).await;
-                        let effort = extract_reasoning_effort(&messages);
-                        (title, child.model, None, effort, child.created_at)
+                        (title, child.model, None, effort, child.created_at, None)
                     }
                 };
+
+            // If the run's initial async `Delegate(Active)` prompt is still in
+            // flight, wait for it to finish delivering (or cancelling) before
+            // superseding the live action and sending a follow-up prompt.
+            if let Some(gate) = startup_gate {
+                let _ = gate.lock().await;
+            }
 
             let action_id = AgentActionId::mint();
             let completion_guard = if self.durable_wakes {
@@ -1988,6 +2289,8 @@ impl<Sessions: RoutineSessions, Repo: SubagentRunRepo> SubagentRuns
                     initial_action: false,
                     suppressed_wakeup: false,
                     pending_wake_since: self.durable_wakes.then(Utc::now),
+                    startup_cancel: CancellationToken::new(),
+                    startup_gate: Arc::new(tokio::sync::Mutex::new(())),
                 },
             );
             let watch = self.watch.watch(run_id, action_id);
@@ -2055,7 +2358,8 @@ impl<Sessions: RoutineSessions, Repo: SubagentRunRepo> SubagentRuns
 
             let mut snapshots: HashMap<uuid::Uuid, SubagentRunSnapshot> = HashMap::new();
             for child in children {
-                let messages = self.folded(child.id).await.unwrap_or_default();
+                let (messages, reasoning_effort) =
+                    self.folded_with_effort(child.id).await.unwrap_or_default();
                 let artifacts = extract_artifacts(&messages);
                 let fallback_steps = extract_recent_steps(&messages);
                 if let Some(live) = self.watch.live.get(&child.id) {
@@ -2063,7 +2367,6 @@ impl<Sessions: RoutineSessions, Repo: SubagentRunRepo> SubagentRuns
                 } else {
                     let title = self.child_title(&child, &messages).await;
                     let (status, tool_count, result_preview) = infer_persisted_state(&messages);
-                    let reasoning_effort = extract_reasoning_effort(&messages);
                     snapshots.insert(
                         child.id.as_uuid(),
                         SubagentRunSnapshot {

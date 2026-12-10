@@ -188,6 +188,7 @@ where
                 instructions: row.instructions,
                 parent_session_id: row.parent_session_id,
                 acp_session_id: row.acp_session_id,
+                initial_reasoning_effort: None,
             })));
         }
         if in_memory {
@@ -216,14 +217,17 @@ where
         command: SpawnContainer,
     ) -> Result<agent_session_core::connection::RuntimeAttachment<Self::Transport>> {
         match self.route(command.session_id).await? {
-            Route::InMem(facts) => Ok(agent_session_core::connection::RuntimeAttachment::solo(
-                RoutedTransport::InMem(
-                    self.inmem()
-                        .manager
-                        .attach(*facts, Some(command.egress.session_token))
-                        .await?,
-                ),
-            )),
+            Route::InMem(mut facts) => {
+                facts.initial_reasoning_effort = command.reasoning_effort;
+                Ok(agent_session_core::connection::RuntimeAttachment::solo(
+                    RoutedTransport::InMem(
+                        self.inmem()
+                            .manager
+                            .attach(*facts, Some(command.egress.session_token))
+                            .await?,
+                    ),
+                ))
+            }
             Route::Sandbox => self
                 .sandbox
                 .spawn(command)

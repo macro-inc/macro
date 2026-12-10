@@ -49,6 +49,7 @@ impl RoutineSessions for Sessions {
             return Err(error);
         }
         Ok(PreparedRoutineSession {
+            reasoning_effort_applied: false,
             session_id: if *self.mismatched_session.lock().unwrap() {
                 AgentSessionId::new()
             } else {

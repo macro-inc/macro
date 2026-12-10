@@ -18,7 +18,7 @@ Models, ports and services, with no direct concrete I/O. Family guide: [`agent_s
 - `events`: Agent session lifecycle facts, published to `MacroAgentSessionLifecycleTopic` and keyed by session id.
 - `lifecycle`: Building lifecycle-event identity from the session's own rows.
 - `lifecycle_activity`: Lifecycle events as their owner's activity.
-- also: `lineage`, `model`, `name_generation`, `ports`, `pull_request`, `pull_request_links`, `read`, `retitle`, `search`, `service`, `session`, `session_task`, `sharing`, `updates`, `credentials`, `repository_branch`, `routines`, `turn_state`, `working_branch`, `recovery`, `warm`, `list_visibility`, `tool_actions`, `notifications`, `session_list_realtime`
+- also: `async_realtime`, `lineage`, `model`, `name_generation`, `ports`, `pull_request`, `pull_request_links`, `read`, `retitle`, `search`, `service`, `session`, `session_task`, `sharing`, `updates`, `credentials`, `repository_branch`, `routines`, `turn_state`, `working_branch`, `recovery`, `warm`, `list_visibility`, `tool_actions`, `notifications`, `session_list_realtime`
 
 ## Public contracts
 
@@ -30,9 +30,8 @@ The ACP version and managed workspace constants are declared in core. Public in-
 the existing `test-utils` feature; consuming layer tests select it only as a
 dev dependency.
 
-Entity-access models and authorization ports come directly from
-`entity_access_core`. The
-existing session domain services retain authorization and audience policy.
+Entity-access models and authorization ports come from `entity_access_core`;
+session domain services retain authorization and audience policy.
 
 Activity and message contracts are consumed from their actual Core crates
 with defaults disabled; Messages keeps the explicit `ports` and `schema`

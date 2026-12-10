@@ -359,6 +359,9 @@ pub struct OpenManagedSession {
     /// The delegating session, when this one is a subagent run (see
     /// [`crate::model::SessionPurpose::Subagent`]).
     pub parent_session_id: Option<AgentSessionId>,
+    /// Initial `reasoning_effort` (`"low"`, `"medium"`, `"high"`) applied on
+    /// in-process runtime creation so `session/new` starts on it directly.
+    pub reasoning_effort: Option<String>,
 }
 
 /// The prompt a managed session opens with, delivered as soon as it can run.

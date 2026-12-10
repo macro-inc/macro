@@ -43,6 +43,7 @@ impl RoutineSessions for Sessions {
         self.preparations.lock().unwrap().push(command.clone());
         self.validate(command.selection).await?;
         Ok(PreparedRoutineSession {
+            reasoning_effort_applied: false,
             session_id: command.session_id,
         })
     }

@@ -9,9 +9,12 @@ use aws_sdk_dynamodb::types::{AttributeValue, ReturnValue};
 use ensure_exists::dynamodb::{CreateTableErr, DefineTable, DynamoClientWrapper};
 use ensure_exists::{DoesExist, EnsureExists};
 use entity_kind::{Entity, EntityType};
+use futures::{StreamExt as _, stream};
 use macro_env_var::env_var;
 use std::collections::HashMap;
+use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
+use tokio::sync::Semaphore;
 
 env_var! {
     #[derive(Debug, Clone)]
@@ -90,9 +93,21 @@ impl DefineTable for ConnectionGatewayTable {
 struct DynamoDbConnectionGatewayPersistence {
     client: aws_sdk_dynamodb::Client,
     table_exists: DoesExist<ConnectionGatewayTable>,
+    legacy_retire_permits: Arc<Semaphore>,
 }
 
 const CONNECTION_ID_GSI: &str = "ConnectionPkIndex";
+
+/// At most this many background legacy-row retirement tasks run at once so a
+/// burst of reads on a stale entity never stampedes DynamoDB.
+const LEGACY_RETIRE_MAX_CONCURRENT: usize = 4;
+
+/// Maximum number of pre-TTL expired rows one background retirement task
+/// deletes per read; subsequent reads drain any remainder.
+const LEGACY_RETIRE_BATCH_LIMIT: usize = 200;
+
+/// Concurrent DynamoDB `DeleteItem` calls inside one background retirement task.
+const LEGACY_RETIRE_DELETE_CONCURRENCY: usize = 16;
 
 /// The attributes every connection entry has, besides its keys.
 const ENTRY_ATTRIBUTES: [&str; 5] = [
@@ -119,13 +134,34 @@ fn expires_at(millis: u64) -> AttributeValue {
 }
 
 /// Whether a row is past its `expires_at` at `now` (epoch seconds). DynamoDB
-/// deletes expired rows only eventually, so reads check too. A row without
-/// one, written before rows carried it, never expires here.
+/// deletes expired rows only eventually, so reads check too.
 fn is_expired(item: &HashMap<String, AttributeValue>, now: u64) -> bool {
     item.get(EXPIRES_AT)
         .and_then(|value| value.as_n().ok())
         .and_then(|value| value.parse::<u64>().ok())
         .is_some_and(|expires_at| expires_at <= now)
+}
+
+/// Whether a legacy row written before `expires_at` existed is past
+/// [`CONNECTION_ROW_TTL`] at `now` (epoch seconds), based on its `last_ping`
+/// or `created_at` (stored in epoch milliseconds).
+///
+/// DynamoDB TTL never deletes rows lacking `expires_at`, so reads both skip
+/// them and retire them asynchronously.
+fn is_expired_legacy(item: &HashMap<String, AttributeValue>, now: u64) -> bool {
+    if item.contains_key(EXPIRES_AT) {
+        return false;
+    }
+    // `StoredConnectionEntity.last_ping` serializes `None` as DynamoDB `NULL`,
+    // so parse each attribute independently before falling back to `created_at`.
+    let parse_ms = |name: &str| {
+        item.get(name)
+            .and_then(|value| value.as_n().ok())
+            .and_then(|value| value.parse::<u64>().ok())
+    };
+    let last_seen_ms = parse_ms("last_ping").or_else(|| parse_ms("created_at"));
+    last_seen_ms
+        .is_some_and(|millis| (millis / 1000).saturating_add(CONNECTION_ROW_TTL.as_secs()) <= now)
 }
 
 /// The item stored for `entry`, stamped to expire [CONNECTION_ROW_TTL] after
@@ -134,6 +170,14 @@ fn entry_item(entry: &StoredConnectionEntity) -> Result<HashMap<String, Attribut
     let mut item: HashMap<String, AttributeValue> = serde_dynamo::to_item(entry)?;
     item.insert(EXPIRES_AT.to_owned(), expires_at(entry.created_at));
     Ok(item)
+}
+
+/// A legacy row written without `expires_at` whose timestamp is past
+/// [`CONNECTION_ROW_TTL`].
+#[derive(Debug, PartialEq, Eq)]
+struct LegacyExpiredRow {
+    pk: String,
+    sk: String,
 }
 
 /// A row in the table that does not read as a connection entry.
@@ -149,12 +193,13 @@ struct MalformedRow {
     missing: Vec<&'static str>,
 }
 
-/// Unexpired rows read from the table, split into connection entries and the
-/// rows that are not one.
+/// Unexpired rows read from the table, split into connection entries,
+/// malformed rows, and legacy pre-TTL expired rows.
 #[derive(Debug, Default)]
 struct ReadRows {
     entries: Vec<StoredConnectionEntity>,
     malformed: Vec<MalformedRow>,
+    expired_legacy: Vec<LegacyExpiredRow>,
 }
 
 fn read_rows(items: Vec<HashMap<String, AttributeValue>>, now: u64) -> Result<ReadRows> {
@@ -167,6 +212,10 @@ fn read_rows(items: Vec<HashMap<String, AttributeValue>>, now: u64) -> Result<Re
                 .with_context(|| format!("connection row without a {name} key"))
         };
         let (pk, sk) = (key("PK")?, key("SK")?);
+        if is_expired_legacy(&item, now) {
+            rows.expired_legacy.push(LegacyExpiredRow { pk, sk });
+            continue;
+        }
         let missing = ENTRY_ATTRIBUTES
             .into_iter()
             .filter(|attribute| !item.contains_key(*attribute))
@@ -190,7 +239,14 @@ impl DynamoDbConnectionGatewayPersistence {
         &self,
         items: Vec<HashMap<String, AttributeValue>>,
     ) -> Result<Vec<StoredConnectionEntity>> {
-        let ReadRows { entries, malformed } = read_rows(items, now_millis() / 1000)?;
+        let ReadRows {
+            entries,
+            malformed,
+            expired_legacy,
+        } = read_rows(items, now_millis() / 1000)?;
+        if !expired_legacy.is_empty() {
+            self.retire_legacy_in_background(expired_legacy);
+        }
         for row in malformed {
             if row.missing.is_empty() {
                 tracing::warn!(
@@ -209,6 +265,67 @@ impl DynamoDbConnectionGatewayPersistence {
             );
         }
         Ok(entries)
+    }
+
+    /// Asynchronously deletes legacy rows that lack `expires_at` and are past
+    /// [`CONNECTION_ROW_TTL`] without blocking the caller's read. Uses a
+    /// conditional `attribute_not_exists(#expires_at)` check so a row refreshed
+    /// with a real TTL concurrently is never deleted.
+    fn retire_legacy_in_background(&self, mut rows: Vec<LegacyExpiredRow>) {
+        let Ok(permit) = Arc::clone(&self.legacy_retire_permits).try_acquire_owned() else {
+            return;
+        };
+        let remaining = rows.len().saturating_sub(LEGACY_RETIRE_BATCH_LIMIT);
+        rows.truncate(LEGACY_RETIRE_BATCH_LIMIT);
+        let client = self.client.clone();
+        let table_name = self.table_exists.as_ref().to_owned();
+        tokio::spawn(async move {
+            let _permit = permit;
+            let results: Vec<Result<()>> = stream::iter(rows.into_iter().map(|row| {
+                let client = client.clone();
+                let table_name = table_name.clone();
+                async move {
+                    match client
+                        .delete_item()
+                        .table_name(&table_name)
+                        .key("PK", AttributeValue::S(row.pk))
+                        .key("SK", AttributeValue::S(row.sk))
+                        .condition_expression("attribute_not_exists(#expires_at)")
+                        .expression_attribute_names("#expires_at", EXPIRES_AT)
+                        .send()
+                        .await
+                    {
+                        Ok(_) => Ok(()),
+                        Err(e)
+                            if e.as_service_error().and_then(|se| se.code())
+                                == Some("ConditionalCheckFailedException") =>
+                        {
+                            Ok(())
+                        }
+                        Err(e) => Err(aws_sdk_dynamodb::Error::from(e))
+                            .context("failed to delete legacy expired row"),
+                    }
+                }
+            }))
+            .buffer_unordered(LEGACY_RETIRE_DELETE_CONCURRENCY)
+            .collect()
+            .await;
+
+            let failed = results.iter().filter(|result| result.is_err()).count();
+            let retired = results.len() - failed;
+            if failed > 0 {
+                let first = results.iter().find_map(|result| result.as_ref().err());
+                tracing::warn!(
+                    retired,
+                    failed,
+                    remaining,
+                    error = ?first,
+                    "retired legacy expired connection rows with errors"
+                );
+            } else {
+                tracing::info!(retired, remaining, "retired legacy expired connection rows");
+            }
+        });
     }
 
     /// Deletes a row missing entry attributes, unless a whole entry has
@@ -584,6 +701,7 @@ pub async fn create_dynamo_db_connection_manager(
     let persistence = DynamoDbConnectionGatewayPersistence {
         client,
         table_exists,
+        legacy_retire_permits: Arc::new(Semaphore::new(LEGACY_RETIRE_MAX_CONCURRENT)),
     };
 
     Ok(ConnectionManager::new(persistence))

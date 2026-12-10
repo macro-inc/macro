@@ -26,10 +26,13 @@ type goes through `src/model/message.rs`, `src/api/message.rs` and
 - Reads skip rows that don't parse, so one bad row never fails a delivery. Keep
   every write of a new attribute conditional on the row existing.
 - Rows expire by DynamoDB TTL on `expires_at` (`CONNECTION_ROW_TTL`); reads
-  skip expired rows and keep rows without one. A socket's first frame each
-  `EXPIRY_REFRESH_INTERVAL` refreshes its rows, and on SIGTERM the instance
-  closes its sockets so each deletes its rows. A new row write stamps
-  `expires_at`.
+  skip expired rows, and legacy rows missing `expires_at` expire by
+  `last_ping`/`created_at` and are conditionally retired in the background. A
+  socket's first frame each `EXPIRY_REFRESH_INTERVAL` refreshes its rows, and
+  on SIGTERM the instance closes its sockets so each deletes its rows. A new
+  row write stamps `expires_at`.
+- Remote sends pipeline `PUBLISH` commands onto `REDIS_CHANNEL` in chunks
+  (`post_messages`), preserving the `MessageWithConnection` wire format.
 - Seen times are not presence: Redis `last_online` expires and shows who is
   online; `user_last_seen` lasts and answers the activity check. API tokens,
   agents and internal callers never mark a person seen.

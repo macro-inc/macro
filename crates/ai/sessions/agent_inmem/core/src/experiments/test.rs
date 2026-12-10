@@ -31,7 +31,6 @@ fn defaults_are_strictly_fail_closed() {
             subagent_orchestrator: false,
             auto_skills: false,
             entity_routing: false,
-            subagent_sibling_wakes: false,
             first_delegate_sdk_guidance: false,
         }
     );
@@ -51,7 +50,6 @@ fn child_subagent_structurally_disables_orchestrator_only() {
         subagent_orchestrator: true,
         auto_skills: true,
         entity_routing: true,
-        subagent_sibling_wakes: false,
         first_delegate_sdk_guidance: true,
     };
     assert_eq!(
@@ -60,7 +58,6 @@ fn child_subagent_structurally_disables_orchestrator_only() {
             subagent_orchestrator: false,
             auto_skills: true,
             entity_routing: true,
-            subagent_sibling_wakes: false,
             first_delegate_sdk_guidance: true,
         }
     );
@@ -112,7 +109,6 @@ async fn flagged_resolver_loads_one_snapshot_and_fails_closed() {
             subagent_orchestrator: true,
             auto_skills: true,
             entity_routing: true,
-            subagent_sibling_wakes: false,
             first_delegate_sdk_guidance: false,
         }
     );
@@ -146,7 +142,6 @@ async fn overrides_precede_snapshot_and_defaults() {
             subagent_orchestrator: Some(false),
             auto_skills: Some(true),
             entity_routing: None,
-            subagent_sibling_wakes: Some(true),
             first_delegate_sdk_guidance: Some(true),
         },
     );
@@ -157,7 +152,6 @@ async fn overrides_precede_snapshot_and_defaults() {
             subagent_orchestrator: false,
             auto_skills: true,
             entity_routing: false,
-            subagent_sibling_wakes: true,
             first_delegate_sdk_guidance: true,
         }
     );
@@ -175,26 +169,4 @@ async fn static_experiments_returns_configured_flags() {
         ..Default::default()
     };
     assert_eq!(StaticExperiments(enabled).resolve(&owner).await, enabled);
-}
-
-#[test]
-fn sibling_batching_can_only_come_from_the_deployment_override() {
-    let snapshot = FlagSnapshot::new([("subagent-sibling-wakes".into(), FlagValue::Boolean(true))]);
-    assert!(
-        !AgentExperiments::from_snapshot(
-            &snapshot,
-            ExperimentDefaults::prod(),
-            ExperimentOverrides::default(),
-        )
-        .subagent_sibling_wakes
-    );
-    let overrides = ExperimentOverrides {
-        subagent_sibling_wakes: Some(true),
-        ..Default::default()
-    };
-    assert!(
-        ExperimentDefaults::local()
-            .apply(overrides)
-            .subagent_sibling_wakes
-    );
 }

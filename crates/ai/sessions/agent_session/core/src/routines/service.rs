@@ -170,6 +170,8 @@ where
         let persona = self.select(&command.selection).await?;
         let selection = command.selection;
         let owner = Owner::User(selection.owner.clone());
+        let requested_effort = command.reasoning_effort.clone();
+        let is_managed = matches!(persona, SelectedPersona::Managed(_));
         let session = match persona {
             SelectedPersona::Managed(mut profile) => {
                 if let Some(managed) = &mut profile.profile {
@@ -190,6 +192,7 @@ where
                         origin: command.origin,
                         billing: command.billing,
                         parent_session_id: command.parent_session_id,
+                        reasoning_effort: command.reasoning_effort,
                     })
                     .await
             }
@@ -222,8 +225,12 @@ where
         {
             return Err(RoutineSessionError::ModelMismatch);
         }
+        let reasoning_effort_applied = requested_effort.is_some()
+            && is_managed
+            && matches!(session.harness.as_str(), "in-memory" | "macro-inmem");
         Ok(PreparedRoutineSession {
             session_id: session.id,
+            reasoning_effort_applied,
         })
     }
 

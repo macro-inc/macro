@@ -1,4 +1,4 @@
-use super::redis::post_message;
+use super::redis::post_messages;
 use crate::config::Config;
 use crate::constants::DEFAULT_TIMEOUT_THRESHOLD;
 use crate::context::ApiContext;
@@ -6,13 +6,17 @@ use crate::model::connection::StoredConnectionEntity;
 use crate::model::message::Message;
 use crate::model::sender::MessageReceipt;
 use crate::service::connection::SendOutcome;
-use crate::service::redis::MessageWithConnection;
 use anyhow::Result;
 use entity_kind::{Entity, EntityType};
 use futures::future::join_all;
 use redis::aio::MultiplexedConnection;
 use std::collections::HashMap;
 use std::time::Instant;
+
+/// Maximum number of remote connection publishes sent in a single Redis
+/// pipeline round-trip. Keeps individual pipeline payloads bounded while
+/// eliminating per-connection command queueing on the shared connection.
+const REDIS_PUBLISH_PIPELINE_CHUNK: usize = 128;
 
 pub struct Delivery {
     pub user_id: String,
@@ -145,33 +149,49 @@ async fn send_messages_to_connections(
         }
     });
 
-    let remote_send_futures = remote_connections.into_iter().map(|connection| {
+    let remote_chunks: Vec<Vec<&StoredConnectionEntity>> = remote_connections
+        .chunks(REDIS_PUBLISH_PIPELINE_CHUNK)
+        .map(<[&StoredConnectionEntity]>::to_vec)
+        .collect();
+
+    let remote_send_futures = remote_chunks.into_iter().map(|chunk| {
         let message = message.clone();
         let redis_connection = redis_connection.clone();
         async move {
             let instant = Instant::now();
-            let active = connection.is_active_in_threshold(Some(DEFAULT_TIMEOUT_THRESHOLD));
+            let connection_ids: Vec<&str> = chunk
+                .iter()
+                .map(|connection| connection.connection_id.as_str())
+                .collect();
 
-            post_message(
-                redis_connection,
-                MessageWithConnection {
-                    message: message.clone(),
-                    connection_id: connection.connection_id.clone(),
-                },
-            )
-            .await?;
-
-            tracing::trace!(
-                "sent message to connection through redis in {:?}",
-                instant.elapsed()
-            );
-
-            let delivery = Delivery {
-                user_id: connection.user_id.clone(),
-                active,
-            };
-
-            Ok::<Delivery, anyhow::Error>(delivery)
+            match post_messages(redis_connection, message, &connection_ids).await {
+                Ok(()) => {
+                    tracing::trace!(
+                        count = chunk.len(),
+                        elapsed = ?instant.elapsed(),
+                        "sent message batch to remote connections through redis"
+                    );
+                    chunk
+                        .into_iter()
+                        .map(|connection| {
+                            Ok(Delivery {
+                                user_id: connection.user_id.clone(),
+                                active: connection
+                                    .is_active_in_threshold(Some(DEFAULT_TIMEOUT_THRESHOLD)),
+                            })
+                        })
+                        .collect::<Vec<Result<Delivery>>>()
+                }
+                Err(error) => {
+                    let msg = error.to_string();
+                    let mut out = Vec::with_capacity(chunk.len());
+                    out.push(Err(error));
+                    for _ in 1..chunk.len() {
+                        out.push(Err(anyhow::anyhow!("{msg}")));
+                    }
+                    out
+                }
+            }
         }
     });
 
@@ -180,7 +200,11 @@ async fn send_messages_to_connections(
     // queue is ejected), and it must not cancel delivery to the healthy
     // connections beside it or discard the receipts they produced.
     let local_results = join_all(local_send_futures).await;
-    let remote_results = join_all(remote_send_futures).await;
+    let remote_results: Vec<Result<Delivery>> = join_all(remote_send_futures)
+        .await
+        .into_iter()
+        .flatten()
+        .collect();
     if let Some(failures) = publish_failures(&remote_results) {
         tracing::Span::current().record("remote_publish_failures", failures.failed);
         tracing::error!(

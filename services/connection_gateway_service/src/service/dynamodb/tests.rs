@@ -140,14 +140,16 @@ fn user_row(connection_id: &str, expires_at: Option<u64>) -> HashMap<String, Att
 }
 
 #[test]
-fn reads_skip_expired_rows_and_keep_rows_written_before_expiry() {
+fn reads_skip_expired_rows_and_retire_stale_legacy_rows() {
+    let ttl = CONNECTION_ROW_TTL.as_secs();
     let now = 2_000;
     let rows = read_rows(
         vec![
             user_row("expired", Some(now - 1)),
             user_row("expires-now", Some(now)),
             user_row("live", Some(now + 1)),
-            user_row("legacy", None),
+            // Legacy row without expires_at created at 1s is still within TTL at now=2000.
+            user_row("recent-legacy", None),
         ],
         now,
     )
@@ -158,9 +160,54 @@ fn reads_skip_expired_rows_and_keep_rows_written_before_expiry() {
             .iter()
             .map(|entry| entry.connection_id.as_str())
             .collect::<Vec<_>>(),
-        vec!["live", "legacy"]
+        vec!["live", "recent-legacy"]
     );
     assert!(rows.malformed.is_empty());
+    assert!(rows.expired_legacy.is_empty());
+
+    // Once past CONNECTION_ROW_TTL from created_at (or last_ping), legacy rows
+    // without expires_at are skipped and queued for background retirement.
+    let later = 1 + ttl;
+    let mut pinged_legacy = user_row("pinged-legacy", None);
+    pinged_legacy.insert(
+        "last_ping".to_owned(),
+        AttributeValue::N(((later - 10) * 1000).to_string()),
+    );
+    let mut old_pinged_legacy = user_row("old-pinged-legacy", None);
+    old_pinged_legacy.insert("last_ping".to_owned(), AttributeValue::N("1000".to_owned()));
+
+    let later_rows = read_rows(
+        vec![
+            user_row("stale-legacy", None),
+            pinged_legacy,
+            old_pinged_legacy,
+            user_row("live-later", Some(later + 60)),
+        ],
+        later,
+    )
+    .unwrap();
+
+    assert_eq!(
+        later_rows
+            .entries
+            .iter()
+            .map(|entry| entry.connection_id.as_str())
+            .collect::<Vec<_>>(),
+        vec!["pinged-legacy", "live-later"]
+    );
+    assert_eq!(
+        later_rows.expired_legacy,
+        vec![
+            LegacyExpiredRow {
+                pk: "#user#macro|user@example.com".to_owned(),
+                sk: "stale-legacy".to_owned(),
+            },
+            LegacyExpiredRow {
+                pk: "#user#macro|user@example.com".to_owned(),
+                sk: "old-pinged-legacy".to_owned(),
+            },
+        ]
+    );
 }
 
 #[test]
@@ -184,5 +231,33 @@ fn a_ping_pushes_the_expiry_a_ttl_past_the_ping() {
     assert_eq!(
         expires_at(10_500),
         AttributeValue::N((10 + CONNECTION_ROW_TTL.as_secs()).to_string())
+    );
+}
+
+#[test]
+fn unpinged_legacy_row_with_null_last_ping_expires_from_created_at() {
+    let mut entry: StoredConnectionEntity =
+        serde_dynamo::from_item(user_row("legacy-null-ping", None)).unwrap();
+    entry.last_ping = None;
+    entry.created_at = 1_000;
+
+    // `serde_dynamo::to_item` writes `last_ping: None` as `AttributeValue::Null(true)`.
+    let item: HashMap<String, AttributeValue> = serde_dynamo::to_item(&entry).unwrap();
+    assert_eq!(item.get("last_ping"), Some(&AttributeValue::Null(true)));
+    assert!(!item.contains_key(EXPIRES_AT));
+
+    let ttl = CONNECTION_ROW_TTL.as_secs();
+    let live = read_rows(vec![item.clone()], 1 + ttl - 1).unwrap();
+    assert_eq!(live.entries.len(), 1);
+    assert!(live.expired_legacy.is_empty());
+
+    let expired = read_rows(vec![item], 1 + ttl).unwrap();
+    assert!(expired.entries.is_empty());
+    assert_eq!(
+        expired.expired_legacy,
+        vec![LegacyExpiredRow {
+            pk: "#user#macro|user@example.com".to_owned(),
+            sk: "legacy-null-ping".to_owned(),
+        }]
     );
 }

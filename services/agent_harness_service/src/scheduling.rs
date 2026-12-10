@@ -355,6 +355,7 @@ where
         self.sessions
             .prepare(PrepareRoutineSession {
                 parent_session_id: None,
+                reasoning_effort: None,
                 selection: ValidateRoutineSession {
                     owner: action.owner.clone(),
                     bot_id: action.bot_id,

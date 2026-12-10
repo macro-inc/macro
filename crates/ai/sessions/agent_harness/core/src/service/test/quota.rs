@@ -240,6 +240,7 @@ async fn managed_open_checks_quota_before_provisioning_without_an_initial_prompt
         let id = AgentSessionId::new();
         let result = service
             .open_managed_session(OpenManagedSession {
+                reasoning_effort: None,
                 parent_session_id: None,
                 billing: Default::default(),
                 origin: trigger_context::TriggerOrigin::Unknown,
@@ -906,6 +907,7 @@ async fn an_agent_with_its_own_key_opens_without_spending_the_allowance() {
 fn keyed_agent_open(id: AgentSessionId) -> OpenManagedSession {
     use agent_session_core::ports::{ManagedAgentProfile, SelectedManagedPersona};
     OpenManagedSession {
+        reasoning_effort: None,
         parent_session_id: None,
         billing: Default::default(),
         origin: trigger_context::TriggerOrigin::Unknown,
@@ -992,6 +994,7 @@ async fn an_allowance_refusal_is_not_an_error_span_but_an_unreachable_check_is()
         let (service, _, _) = bench(Some(failure));
         let result = service
             .open_managed_session(OpenManagedSession {
+                reasoning_effort: None,
                 parent_session_id: None,
                 billing: Default::default(),
                 origin: trigger_context::TriggerOrigin::Unknown,

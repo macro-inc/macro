@@ -60,20 +60,20 @@ thresholds. The first call after compaction currently counts as
 4. **One session.** Take a span's `gen_ai.conversation.id` to the
    `agent-session-analysis` skill.
 
-## Local subagent wake batching
+## Subagent wake batching
 
-Set `EXPERIMENT_SUBAGENT_SIBLING_WAKES=true` on a named local instance to
-compare sibling batching with ordinary delivery. The setting defaults off
-and is independent of
-[guide-first SDK routing](../architecture/agent-sdk-guidance.md).
+Sibling completion wake batching activates automatically for every session
+running with `subagent-orchestrator` enabled (across local, dev, and prod,
+with no extra feature flag). Sessions without `subagent-orchestrator` never
+delegate subagents and skip the sibling hold lock-free (`None`), keeping
+Flag-OFF wake delivery unchanged.
 
 The harness persists each child result as it becomes available. A fresh
 child-only wake can wait up to ten seconds from the first stored result
 while an earlier sibling is still active. An explicit prompt, a mixed event
 batch, or recovery of an already bound action can proceed earlier.
 
-Use a single harness process when measuring the experiment. Pending
-sibling state is process-local, and a restart can release an existing
-outbox entry before its siblings finish. A write admitted before a
-competing stop can complete after a transport timeout. The stored
-notification identity is reused on retry.
+Pending sibling state is process-local, so a restart can release an existing
+outbox entry before its siblings finish. A write admitted before a competing
+stop can complete after a transport timeout. The stored notification identity
+is reused on retry.

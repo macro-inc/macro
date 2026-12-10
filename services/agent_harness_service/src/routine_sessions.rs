@@ -138,6 +138,40 @@ impl<S: RoutineSessions> RoutineSessions for BoundedRoutineSessions<S> {
         .await
     }
 
+    async fn prompt_with_reasoning_effort(
+        &self,
+        command: PromptRoutineSession,
+        reasoning_effort: Option<String>,
+    ) -> Result<RoutinePromptAccepted, RoutineSessionError> {
+        if command.prompt.len() >= MAX_COMMAND_BYTES || exceeds_command_limit(&command) {
+            return Err(RoutineSessionError::InvalidCommand);
+        }
+        Self::run(
+            "prompt",
+            REQUEST_TIMEOUT,
+            RoutineSessionError::PromptDeliveryUnknown,
+            self.inner
+                .prompt_with_reasoning_effort(command, reasoning_effort),
+        )
+        .await
+    }
+
+    async fn follow_up(
+        &self,
+        command: PromptRoutineSession,
+    ) -> Result<RoutinePromptAccepted, RoutineSessionError> {
+        if command.prompt.len() >= MAX_COMMAND_BYTES || exceeds_command_limit(&command) {
+            return Err(RoutineSessionError::InvalidCommand);
+        }
+        Self::run(
+            "follow_up",
+            REQUEST_TIMEOUT,
+            RoutineSessionError::PromptDeliveryUnknown,
+            self.inner.follow_up(command),
+        )
+        .await
+    }
+
     async fn status(
         &self,
         command: RoutineSessionAction,

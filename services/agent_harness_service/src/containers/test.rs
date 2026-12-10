@@ -221,6 +221,7 @@ async fn resuming_where_a_revoked_token_is_still_held_does_not_reuse_it() {
             session_id: id,
             kind: AgentKind::InMemory,
             size: SandboxSize::Default,
+            reasoning_effort: None,
             egress: SandboxEgress {
                 session_token: spawned.as_str().to_owned(),
                 ..test_egress()

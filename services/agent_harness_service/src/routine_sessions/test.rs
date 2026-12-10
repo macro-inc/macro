@@ -197,6 +197,7 @@ async fn bounded_routine_sessions_enforce_deadlines_without_prompt_replay() {
     assert_eq!(
         bounded
             .prepare(PrepareRoutineSession {
+                reasoning_effort: None,
                 selection: sample_selection(),
                 session_id: action.session_id,
                 source: agent_session_core::model::SessionSource::Routine,
@@ -272,6 +273,7 @@ impl RoutineSessions for CountingRoutineSessions {
         command: PrepareRoutineSession,
     ) -> Result<PreparedRoutineSession, RoutineSessionError> {
         Ok(PreparedRoutineSession {
+            reasoning_effort_applied: false,
             session_id: command.session_id,
         })
     }

@@ -1010,6 +1010,9 @@ pub struct SpawnContainer {
     /// which reads the repository off the session's own grant, so no provider
     /// needs to be told what it is.
     pub egress: SandboxEgress,
+    /// Initial `reasoning_effort` (`"low"`, `"medium"`, `"high"`) applied on
+    /// in-process runtime creation so `session/new` starts on it directly.
+    pub reasoning_effort: Option<String>,
 }
 
 /// Everything a sandbox needs to make an authenticated outbound call, and

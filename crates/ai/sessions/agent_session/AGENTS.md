@@ -24,9 +24,10 @@ Layers: [`core`](core/AGENTS.md), [`inbound`](inbound/AGENTS.md), [`outbound`](o
   `agent_session_legacy_warm_write`.
 - `release_session` stops an idle actor silently to free memory; a stop anyone
   should see goes through `close_session`.
-- `modified_at` is list recency: bump it for user-visible work, requested
-  metadata changes and warm claims, never runtime claims, recovery or system
-  events. Wrap new list-field publishers in `SessionListRealtime`.
+- `modified_at` is list recency: bump for user-visible work, requested metadata
+  changes and warm claims, never runtime claims, recovery or system events. Wrap
+  list publishers in `SessionListRealtime` and live log publishers in
+  `OrderedAsyncRealtime` so ACP turns never block on gateway fan-out.
 - The harness publishes `opened` before provisioning, so Home shows it at once.
 - The search indexing lease's `granted_at` is the database clock and versions
   every index write; never use a process clock.

@@ -196,7 +196,8 @@ where
                 && request.source == SessionSource::User
                 // A warm row is billable; a non-billable session opens its own
                 // row.
-                && request.billing.is_billable();
+                && request.billing.is_billable()
+                && request.reasoning_effort.is_none();
             let claim = match &self.warm_lifecycle {
                 Some(lifecycle) if eligible => Some(
                     lifecycle
@@ -347,6 +348,7 @@ where
                     .map_err(anyhow::Error::from)?,
                 size: sandbox_size,
                 egress: egress.sandbox,
+                reasoning_effort: request.reasoning_effort,
             })
             .instrument(tracing::info_span!("agent.init.runtime", agent.session.id = %session_id))
             .await
@@ -500,6 +502,7 @@ where
             model: None,
             source: SessionSource::User,
             visibility: SessionVisibility::Listed,
+            reasoning_effort: None,
         };
         match tokio::time::timeout(
             WARM_PREPARATION_TIMEOUT,

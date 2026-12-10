@@ -68,6 +68,10 @@ pub struct SessionFacts {
     /// cold attach hydrates its rebuilt conversation under this id so the
     /// harness's `session/resume` keeps it.
     pub acp_session_id: Option<SessionId>,
+    /// Initial `reasoning_effort` (`"low"`, `"medium"`, `"high"`) applied on
+    /// fresh sessions before any `session/new` frame has been logged, so the
+    /// runtime starts on it without a separate `session/set_config_option`.
+    pub initial_reasoning_effort: Option<String>,
 }
 
 /// One live agent task and its runtime connection.
@@ -362,9 +366,18 @@ fn rebuilt_state(
     // The session resumes on this model, so its settings carry over to it.
     let model = current_model(&facts.model, CHAT_MODELS);
     let restored_effort = replay_reasoning_effort(&frames);
+    let desired_effort = if frames.is_empty() {
+        facts
+            .initial_reasoning_effort
+            .as_deref()
+            .and_then(|effort| effort.parse().ok())
+            .unwrap_or(restored_effort)
+    } else {
+        restored_effort
+    };
     let reasoning_effort =
-        if agent_loop::ReasoningEffort::supported(model).contains(&restored_effort) {
-            restored_effort
+        if agent_loop::ReasoningEffort::supported(model).contains(&desired_effort) {
+            desired_effort
         } else {
             agent_loop::ReasoningEffort::default()
         };

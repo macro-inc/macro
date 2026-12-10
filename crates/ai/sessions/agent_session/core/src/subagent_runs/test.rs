@@ -1,5 +1,5 @@
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -30,6 +30,12 @@ use crate::routines::{
     RoutineSessions, ValidateRoutineSession, ValidatedRoutineSession,
 };
 
+type PromptGate = (
+    Arc<AtomicUsize>,
+    Arc<tokio::sync::Notify>,
+    CancellationToken,
+);
+
 #[derive(Default)]
 struct FakeSessions {
     prepared: Mutex<Vec<PrepareRoutineSession>>,
@@ -38,6 +44,48 @@ struct FakeSessions {
     followed_up: Mutex<Vec<PromptRoutineSession>>,
     cancelled: Mutex<Vec<RoutineSessionAction>>,
     control_wait: Mutex<Option<tokio::sync::oneshot::Receiver<()>>>,
+    prompt_notify: tokio::sync::Notify,
+    cancel_notify: tokio::sync::Notify,
+    reasoning_effort_applied: Mutex<bool>,
+    fail_prompt: Mutex<bool>,
+    prompt_gate: Mutex<Option<PromptGate>>,
+}
+
+impl FakeSessions {
+    async fn wait_prompted(&self, count: usize) {
+        loop {
+            let notified = self.prompt_notify.notified();
+            tokio::pin!(notified);
+            notified.as_mut().enable();
+            if self.prompted.lock().unwrap().len() >= count {
+                return;
+            }
+            notified.await;
+        }
+    }
+
+    async fn wait_cancelled(&self, count: usize) {
+        loop {
+            let notified = self.cancel_notify.notified();
+            tokio::pin!(notified);
+            notified.as_mut().enable();
+            if self.cancelled.lock().unwrap().len() >= count {
+                return;
+            }
+            notified.await;
+        }
+    }
+
+    fn action_id_for(&self, run_id: uuid::Uuid) -> AgentActionId {
+        self.prompted
+            .lock()
+            .unwrap()
+            .iter()
+            .find(|prompt| prompt.action.session_id.as_uuid() == run_id)
+            .expect("prompt recorded for run")
+            .action
+            .action_id
+    }
 }
 
 impl RoutineSessions for FakeSessions {
@@ -53,8 +101,13 @@ impl RoutineSessions for FakeSessions {
         command: PrepareRoutineSession,
     ) -> Result<PreparedRoutineSession, RoutineSessionError> {
         let session_id = command.session_id;
+        let applied =
+            *self.reasoning_effort_applied.lock().unwrap() && command.reasoning_effort.is_some();
         self.prepared.lock().unwrap().push(command);
-        Ok(PreparedRoutineSession { session_id })
+        Ok(PreparedRoutineSession {
+            reasoning_effort_applied: applied,
+            session_id,
+        })
     }
 
     async fn prompt(
@@ -69,9 +122,19 @@ impl RoutineSessions for FakeSessions {
         command: PromptRoutineSession,
         reasoning_effort: Option<String>,
     ) -> Result<RoutinePromptAccepted, RoutineSessionError> {
+        let gate = self.prompt_gate.lock().unwrap().clone();
+        if let Some((entered_count, entered_notify, release)) = gate {
+            entered_count.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            entered_notify.notify_waiters();
+            release.cancelled().await;
+        }
+        if *self.fail_prompt.lock().unwrap() {
+            return Err(RoutineSessionError::RuntimeUnavailable);
+        }
         let action_id = command.action.action_id;
         self.prompted.lock().unwrap().push(command);
         self.prompted_efforts.lock().unwrap().push(reasoning_effort);
+        self.prompt_notify.notify_waiters();
         Ok(RoutinePromptAccepted {
             action_id,
             queued: false,
@@ -107,6 +170,7 @@ impl RoutineSessions for FakeSessions {
         if let Some(wait) = wait {
             wait.await.unwrap();
         }
+        self.cancel_notify.notify_waiters();
         Ok(())
     }
 }
@@ -305,16 +369,25 @@ async fn every_subagent_tier_routes_to_exact_model_and_reasoning_effort() {
         );
     }
 
+    service.sessions.wait_prompted(cases.len()).await;
+
     let prepared = service.sessions.prepared.lock().unwrap();
+    let prompted = service.sessions.prompted.lock().unwrap();
     let efforts = service.sessions.prompted_efforts.lock().unwrap();
     assert_eq!(prepared.len(), cases.len());
     assert_eq!(efforts.len(), cases.len());
     for (idx, (_, expected_model, expected_effort)) in cases.iter().enumerate() {
+        let session_id = prepared[idx].session_id;
         assert_eq!(
             prepared[idx].selection.model.as_deref(),
             Some(*expected_model)
         );
-        assert_eq!(efforts[idx].as_deref(), *expected_effort);
+        assert_eq!(prepared[idx].reasoning_effort.as_deref(), *expected_effort);
+        let prompt_idx = prompted
+            .iter()
+            .position(|prompt| prompt.action.session_id == session_id)
+            .expect("matching background prompt");
+        assert_eq!(efforts[prompt_idx].as_deref(), *expected_effort);
     }
 }
 
@@ -540,9 +613,8 @@ async fn active_delegation_returns_immediately_survives_parent_cancel_and_notifi
     assert!(service.sessions.cancelled.lock().unwrap().is_empty());
 
     // Live tool progress updates appear in list().
-    let action_id = service.sessions.prompted.lock().unwrap()[0]
-        .action
-        .action_id;
+    service.sessions.wait_prompted(1).await;
+    let action_id = service.sessions.action_id_for(run.run_id);
     assert!(watch.is_initial_delegate_action(run_id, action_id));
     assert!(!watch.is_initial_delegate_action(run_id, AgentActionId::mint()));
     assert!(!SubagentTurnWatch::default().is_initial_delegate_action(run_id, action_id));
@@ -645,6 +717,8 @@ async fn durable_results_wait_for_a_stopped_sibling_only_when_it_will_notify() {
         );
     }
 
+    service.sessions.wait_prompted(4).await;
+
     service
         .stop(&test_owner(), parent, runs[1], true)
         .await
@@ -654,9 +728,7 @@ async fn durable_results_wait_for_a_stopped_sibling_only_when_it_will_notify() {
         .await
         .unwrap();
 
-    let suppressed_action = service.sessions.prompted.lock().unwrap()[2]
-        .action
-        .action_id;
+    let suppressed_action = service.sessions.action_id_for(runs[2]);
     watch.signal(
         AgentSessionId::new_from_uuid(runs[2]),
         TurnSignal::TurnEnded {
@@ -678,9 +750,7 @@ async fn durable_results_wait_for_a_stopped_sibling_only_when_it_will_notify() {
     assert!(watch.sibling_wake_hold(parent).is_some());
 
     let notified = store.notify.notified();
-    let action = service.sessions.prompted.lock().unwrap()[1]
-        .action
-        .action_id;
+    let action = service.sessions.action_id_for(runs[1]);
     watch.signal(
         AgentSessionId::new_from_uuid(runs[1]),
         TurnSignal::TurnEnded {
@@ -870,6 +940,7 @@ async fn slow_child_controls_leave_the_completion_gate_available() {
             .await
             .unwrap();
         let run_id = AgentSessionId::new_from_uuid(run.run_id);
+        service.sessions.wait_prompted(1).await;
         let mut control = if stop {
             service.stop(&owner, parent, run.run_id, false)
         } else {
@@ -929,11 +1000,10 @@ async fn permanent_completion_write_outcomes_release_siblings() {
             .await
             .unwrap();
         let run_id = AgentSessionId::new_from_uuid(run.run_id);
+        service.sessions.wait_prompted(1).await;
         let parent_notify = watch.parent_notify(parent);
         let settled = parent_notify.notified();
-        let action = service.sessions.prompted.lock().unwrap()[0]
-            .action
-            .action_id;
+        let action = service.sessions.action_id_for(run.run_id);
         watch.signal(
             run_id,
             TurnSignal::TurnEnded {
@@ -1218,10 +1288,11 @@ async fn sibling_completions_coalesce_within_window_into_one_batch() {
         .await
         .unwrap();
 
-    let (action_a, action_b) = {
-        let prompted = service.sessions.prompted.lock().unwrap();
-        (prompted[0].action.action_id, prompted[1].action.action_id)
-    };
+    service.sessions.wait_prompted(2).await;
+    let (action_a, action_b) = (
+        service.sessions.action_id_for(run_a.run_id),
+        service.sessions.action_id_for(run_b.run_id),
+    );
 
     // Finish A while B is still running: A should wait inside the coalescing window.
     watch.signal(
@@ -1296,9 +1367,8 @@ async fn running_subagent_hides_transient_step_failed_rows() {
         .await
         .unwrap();
     let run_session = AgentSessionId::new_from_uuid(run.run_id);
-    let action_id = service.sessions.prompted.lock().unwrap()[0]
-        .action
-        .action_id;
+    service.sessions.wait_prompted(1).await;
+    let action_id = service.sessions.action_id_for(run.run_id);
 
     // Emit a failed/retried step row first: must NEVER populate current_tool or recent_steps.
     watch.signal(
@@ -1516,6 +1586,8 @@ fn subagent_turn_watch_atomic_counters_stay_exact_across_insert_overwrite_drop_a
         initial_action: false,
         suppressed_wakeup: false,
         pending_wake_since: None,
+        startup_cancel: CancellationToken::new(),
+        startup_gate: Arc::new(tokio::sync::Mutex::new(())),
     };
     watch.insert_live(run_id, make_record(action_1));
     assert_eq!(watch.active_live.load(Ordering::Acquire), 1);
@@ -1554,4 +1626,467 @@ fn subagent_turn_watch_atomic_counters_stay_exact_across_insert_overwrite_drop_a
     assert_eq!(watch.active_waiting.load(Ordering::Acquire), 1);
     drop(guard_3);
     assert_eq!(watch.active_waiting.load(Ordering::Acquire), 0);
+}
+
+#[tokio::test]
+async fn active_delegations_return_immediately_and_launch_concurrently() {
+    let sessions = FakeSessions::default();
+    let entered_count = Arc::new(AtomicUsize::new(0));
+    let entered_notify = Arc::new(tokio::sync::Notify::new());
+    let release = CancellationToken::new();
+    *sessions.prompt_gate.lock().unwrap() = Some((
+        Arc::clone(&entered_count),
+        Arc::clone(&entered_notify),
+        release.clone(),
+    ));
+
+    let watch = Arc::new(SubagentTurnWatch::default());
+    let service = SubagentRunService::new(
+        sessions,
+        FakeRepo::default(),
+        Arc::clone(&watch),
+        test_models(),
+        bot_id::MACRO_NEW_BOT_ID,
+    );
+
+    let parent = AgentSessionId::new();
+    // Even while prompt_with_reasoning_effort is blocked on the gate, two
+    // sequential active Delegate calls return immediately without waiting.
+    let first = service
+        .delegate(DelegateCommand {
+            owner: test_owner(),
+            parent,
+            title: "First concurrent child".to_owned(),
+            task: "Scan calendar".to_owned(),
+            mode: SubagentMode::Active,
+            tier: Some(SubagentTier::Hydrogen),
+            cancel: CancellationToken::new(),
+        })
+        .await
+        .expect("first active delegate returns immediately");
+    let second = service
+        .delegate(DelegateCommand {
+            owner: test_owner(),
+            parent,
+            title: "Second concurrent child".to_owned(),
+            task: "Scan inbox".to_owned(),
+            mode: SubagentMode::Active,
+            tier: Some(SubagentTier::Hydrogen),
+            cancel: CancellationToken::new(),
+        })
+        .await
+        .expect("second active delegate returns immediately");
+
+    assert_eq!(first.status, SubagentRunStatus::Running);
+    assert_eq!(second.status, SubagentRunStatus::Running);
+
+    // Wait until BOTH background launches are concurrently inside prompt_with_reasoning_effort.
+    loop {
+        let notified = entered_notify.notified();
+        tokio::pin!(notified);
+        notified.as_mut().enable();
+        if entered_count.load(std::sync::atomic::Ordering::SeqCst) >= 2 {
+            break;
+        }
+        notified.await;
+    }
+    assert!(service.sessions.prompted.lock().unwrap().is_empty());
+
+    // Release the gate and confirm both background launches finish prompting.
+    release.cancel();
+    service.sessions.wait_prompted(2).await;
+    assert_eq!(service.sessions.prompted.lock().unwrap().len(), 2);
+}
+
+#[tokio::test]
+async fn active_delegation_startup_failure_marks_failed_and_notifies_parent() {
+    let sessions = FakeSessions::default();
+    *sessions.fail_prompt.lock().unwrap() = true;
+    let watch = Arc::new(SubagentTurnWatch::default());
+    let store = Arc::new(RecordingNotifications::default());
+    let service = SubagentRunService::new(
+        sessions,
+        FakeRepo::default(),
+        Arc::clone(&watch),
+        test_models(),
+        bot_id::MACRO_NEW_BOT_ID,
+    )
+    .with_notifications(Arc::new(NotificationService(store.clone())))
+    .with_coalesce_window(Duration::ZERO);
+
+    let parent = AgentSessionId::new();
+    let notified = store.notify.notified();
+    tokio::pin!(notified);
+    notified.as_mut().enable();
+
+    let run = service
+        .delegate(DelegateCommand {
+            owner: test_owner(),
+            parent,
+            title: "Failing startup".to_owned(),
+            task: "Do work".to_owned(),
+            mode: SubagentMode::Active,
+            tier: Some(SubagentTier::Hydrogen),
+            cancel: CancellationToken::new(),
+        })
+        .await
+        .expect("active delegate returns immediately after prepare");
+    assert_eq!(run.status, SubagentRunStatus::Running);
+
+    // Background prompt failure must wake parent with status="failed".
+    notified.await;
+
+    let listed = service.list(&test_owner(), parent).await.unwrap();
+    assert_eq!(listed.len(), 1);
+    assert_eq!(listed[0].status, SubagentRunStatus::Failed);
+    assert!(
+        listed[0]
+            .result_preview
+            .as_deref()
+            .is_some_and(|preview| preview.contains("could not start"))
+    );
+
+    let events = store.enqueued.lock().unwrap();
+    assert_eq!(events.len(), 1);
+    assert!(matches!(
+        &events[0].notification.event,
+        NotificationEvent::SubagentFinished { run_id, finished }
+            if *run_id == run.run_id
+                && finished.status == "failed"
+                && finished.summary.contains("could not start")
+    ));
+}
+
+#[tokio::test]
+async fn stop_racing_in_flight_active_startup_cancels_child_without_waking_parent() {
+    let sessions = FakeSessions::default();
+    let entered_count = Arc::new(AtomicUsize::new(0));
+    let entered_notify = Arc::new(tokio::sync::Notify::new());
+    let release = CancellationToken::new();
+    *sessions.prompt_gate.lock().unwrap() = Some((
+        Arc::clone(&entered_count),
+        Arc::clone(&entered_notify),
+        release.clone(),
+    ));
+
+    let watch = Arc::new(SubagentTurnWatch::default());
+    let store = Arc::new(RecordingNotifications::default());
+    let service = SubagentRunService::new(
+        sessions,
+        FakeRepo::default(),
+        Arc::clone(&watch),
+        test_models(),
+        bot_id::MACRO_NEW_BOT_ID,
+    )
+    .with_notifications(Arc::new(NotificationService(store.clone())))
+    .with_coalesce_window(Duration::ZERO);
+
+    let parent = AgentSessionId::new();
+    let run = service
+        .delegate(DelegateCommand {
+            owner: test_owner(),
+            parent,
+            title: "Stop mid-startup".to_owned(),
+            task: "Long task".to_owned(),
+            mode: SubagentMode::Active,
+            tier: Some(SubagentTier::Hydrogen),
+            cancel: CancellationToken::new(),
+        })
+        .await
+        .unwrap();
+
+    // Wait until the background task is actively inside prompt_with_reasoning_effort.
+    loop {
+        let notified = entered_notify.notified();
+        tokio::pin!(notified);
+        notified.as_mut().enable();
+        if entered_count.load(std::sync::atomic::Ordering::SeqCst) >= 1 {
+            break;
+        }
+        notified.await;
+    }
+
+    // Stop the run with notify_parent=false while prompt is still in-flight.
+    let stopped = service
+        .stop(&test_owner(), parent, run.run_id, false)
+        .await
+        .unwrap();
+    assert_eq!(stopped.status, SubagentRunStatus::Cancelled);
+    assert_eq!(service.sessions.cancelled.lock().unwrap().len(), 1);
+
+    // Release the prompt gate; background task must issue a follow-up cancel
+    // and must NOT wake the parent.
+    release.cancel();
+    service.sessions.wait_cancelled(2).await;
+
+    let listed = service.list(&test_owner(), parent).await.unwrap();
+    assert_eq!(listed[0].status, SubagentRunStatus::Cancelled);
+    assert!(store.enqueued.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn prepared_reasoning_effort_applied_skips_redundant_prompt_config_round_trip() {
+    let sessions = FakeSessions::default();
+    *sessions.reasoning_effort_applied.lock().unwrap() = true;
+    let watch = Arc::new(SubagentTurnWatch::default());
+    let service = SubagentRunService::new(
+        sessions,
+        FakeRepo::default(),
+        Arc::clone(&watch),
+        test_models(),
+        bot_id::MACRO_NEW_BOT_ID,
+    );
+
+    let parent = AgentSessionId::new();
+    let run = service
+        .delegate(DelegateCommand {
+            owner: test_owner(),
+            parent,
+            title: "Skip config round trip".to_owned(),
+            task: "Check metrics".to_owned(),
+            mode: SubagentMode::Active,
+            tier: Some(SubagentTier::NeonMedium),
+            cancel: CancellationToken::new(),
+        })
+        .await
+        .unwrap();
+    assert_eq!(run.reasoning_effort.as_deref(), Some("medium"));
+
+    service.sessions.wait_prompted(1).await;
+    assert_eq!(
+        service.sessions.prepared.lock().unwrap()[0]
+            .reasoning_effort
+            .as_deref(),
+        Some("medium")
+    );
+    assert_eq!(
+        service.sessions.prompted_efforts.lock().unwrap()[0],
+        None,
+        "when prepare applied reasoning_effort, prompt must not send a redundant set_config_option"
+    );
+}
+
+#[test]
+fn extract_reasoning_effort_reads_session_new_config_options() {
+    use agent_fold_core::session_config::{
+        SessionConfigKind, SessionConfigOption, SessionConfigSelectOption,
+    };
+
+    let option = |current: &str| SessionConfigOption {
+        id: "reasoning_effort".to_owned(),
+        name: "Reasoning effort".to_owned(),
+        description: None,
+        category: Some("thought_level".to_owned()),
+        kind: SessionConfigKind::Select {
+            current_value: current.to_owned(),
+            options: vec![SessionConfigSelectOption {
+                value: current.to_owned(),
+                name: current.to_owned(),
+                description: None,
+                group: None,
+            }],
+        },
+    };
+
+    assert_eq!(
+        super::extract_reasoning_effort(&[], &[option("low")]).as_deref(),
+        Some("low")
+    );
+    assert_eq!(
+        super::extract_reasoning_effort(&[], &[option("default")]),
+        None
+    );
+}
+
+#[tokio::test]
+async fn sibling_wake_hold_is_none_for_flag_off_and_non_delegating_sessions() {
+    let watch = Arc::new(SubagentTurnWatch::default());
+    let flag_off_session = AgentSessionId::new();
+    // With zero live subagents (100% of Flag-OFF traffic), sibling_wake_hold returns None.
+    assert!(watch.sibling_wake_hold(flag_off_session).is_none());
+
+    let service = SubagentRunService::new(
+        FakeSessions::default(),
+        FakeRepo::default(),
+        Arc::clone(&watch),
+        test_models(),
+        bot_id::MACRO_NEW_BOT_ID,
+    )
+    .with_durable_wakes(true);
+
+    let delegating_parent = AgentSessionId::new();
+    service
+        .delegate(DelegateCommand {
+            owner: test_owner(),
+            parent: delegating_parent,
+            title: "Active sibling".to_owned(),
+            task: "Do work".to_owned(),
+            mode: SubagentMode::Active,
+            tier: None,
+            cancel: CancellationToken::new(),
+        })
+        .await
+        .unwrap();
+
+    // Delegating parent has an active 10s SiblingWakeHold; Flag-OFF session still gets None.
+    assert!(watch.sibling_wake_hold(delegating_parent).is_some());
+    assert!(watch.sibling_wake_hold(flag_off_session).is_none());
+}
+
+#[tokio::test]
+async fn message_during_active_startup_waits_for_initial_prompt() {
+    let watch = Arc::new(SubagentTurnWatch::default());
+    let sessions = Arc::new(FakeSessions::default());
+    let entered_count = Arc::new(AtomicUsize::new(0));
+    let entered_notify = Arc::new(tokio::sync::Notify::new());
+    let release = CancellationToken::new();
+    *sessions.prompt_gate.lock().unwrap() = Some((
+        Arc::clone(&entered_count),
+        Arc::clone(&entered_notify),
+        release.clone(),
+    ));
+
+    let service = Arc::new(SubagentRunService::new(
+        Arc::clone(&sessions),
+        FakeRepo::default(),
+        Arc::clone(&watch),
+        test_models(),
+        bot_id::MACRO_NEW_BOT_ID,
+    ));
+
+    let parent = AgentSessionId::new();
+    let owner = test_owner();
+    let run = service
+        .delegate(DelegateCommand {
+            owner: owner.clone(),
+            parent,
+            title: "Initial task".to_owned(),
+            task: "First task payload".to_owned(),
+            mode: SubagentMode::Active,
+            tier: None,
+            cancel: CancellationToken::new(),
+        })
+        .await
+        .unwrap();
+
+    // Wait until background startup is actively inside `prompt_with_reasoning_effort`.
+    loop {
+        let notified = entered_notify.notified();
+        tokio::pin!(notified);
+        notified.as_mut().enable();
+        if entered_count.load(Ordering::SeqCst) >= 1 {
+            break;
+        }
+        notified.await;
+    }
+
+    // Racing MessageRun must wait on startup_gate rather than superseding/dropping the initial task.
+    let svc_clone = Arc::clone(&service);
+    let owner_clone = owner.clone();
+    let msg_handle = tokio::spawn(async move {
+        svc_clone
+            .message(
+                &owner_clone,
+                parent,
+                run.run_id,
+                "Follow-up task".to_owned(),
+            )
+            .await
+    });
+    tokio::task::yield_now().await;
+    assert!(
+        sessions.followed_up.lock().unwrap().is_empty(),
+        "follow-up must not overtake initial active startup prompt"
+    );
+
+    release.cancel();
+    let followup_run = msg_handle.await.unwrap().unwrap();
+    assert_eq!(followup_run.run_id, run.run_id);
+
+    let initial_prompts = sessions.prompted.lock().unwrap();
+    let follow_ups = sessions.followed_up.lock().unwrap();
+    assert_eq!(initial_prompts.len(), 1);
+    assert_eq!(initial_prompts[0].prompt, "First task payload");
+    assert_eq!(follow_ups.len(), 1);
+    assert_eq!(follow_ups[0].prompt, "Follow-up task");
+}
+
+#[tokio::test]
+async fn stop_with_notify_parent_during_startup_error_keeps_cancelled_status() {
+    let watch = Arc::new(SubagentTurnWatch::default());
+    let sessions = Arc::new(FakeSessions::default());
+    let entered_count = Arc::new(AtomicUsize::new(0));
+    let entered_notify = Arc::new(tokio::sync::Notify::new());
+    let release = CancellationToken::new();
+    *sessions.prompt_gate.lock().unwrap() = Some((
+        Arc::clone(&entered_count),
+        Arc::clone(&entered_notify),
+        release.clone(),
+    ));
+    *sessions.fail_prompt.lock().unwrap() = true;
+
+    let store = Arc::new(RecordingNotifications::default());
+    let service = SubagentRunService::new(
+        sessions,
+        FakeRepo::default(),
+        Arc::clone(&watch),
+        test_models(),
+        bot_id::MACRO_NEW_BOT_ID,
+    )
+    .with_notifications(Arc::new(NotificationService(store.clone())))
+    .with_coalesce_window(Duration::ZERO);
+
+    let parent = AgentSessionId::new();
+    let owner = test_owner();
+    let run = service
+        .delegate(DelegateCommand {
+            owner: owner.clone(),
+            parent,
+            title: "Cancelled during failing startup".to_owned(),
+            task: "Start work".to_owned(),
+            mode: SubagentMode::Active,
+            tier: None,
+            cancel: CancellationToken::new(),
+        })
+        .await
+        .unwrap();
+
+    loop {
+        let notified = entered_notify.notified();
+        tokio::pin!(notified);
+        notified.as_mut().enable();
+        if entered_count.load(Ordering::SeqCst) >= 1 {
+            break;
+        }
+        notified.await;
+    }
+
+    service
+        .stop(&owner, parent, run.run_id, true)
+        .await
+        .unwrap();
+    release.cancel();
+
+    loop {
+        let notified = store.notify.notified();
+        tokio::pin!(notified);
+        notified.as_mut().enable();
+        if !store.enqueued.lock().unwrap().is_empty() {
+            break;
+        }
+        notified.await;
+    }
+    let run_id = AgentSessionId::new_from_uuid(run.run_id);
+    assert_eq!(
+        watch.live.get(&run_id).unwrap().status,
+        SubagentRunStatus::Cancelled,
+        "startup error after stop(notify_parent: true) must preserve Cancelled status"
+    );
+    let notifications = store.enqueued.lock().unwrap();
+    match &notifications[0].notification.event {
+        NotificationEvent::SubagentFinished { finished, .. } => {
+            assert_eq!(finished.status, "cancelled");
+        }
+        other => panic!("unexpected notification event: {other:?}"),
+    }
 }

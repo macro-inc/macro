@@ -534,6 +534,7 @@ where
                     kind: runtime.kind,
                     size: sandbox_size,
                     egress: egress.sandbox,
+                    reasoning_effort: None,
                 })
                 .await
             {

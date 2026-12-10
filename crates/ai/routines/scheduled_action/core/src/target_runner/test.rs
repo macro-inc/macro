@@ -157,7 +157,10 @@ impl RoutineSessions for Sessions {
         } else {
             command.session_id
         };
-        Ok(PreparedRoutineSession { session_id })
+        Ok(PreparedRoutineSession {
+            reasoning_effort_applied: false,
+            session_id,
+        })
     }
     async fn prompt(
         &self,

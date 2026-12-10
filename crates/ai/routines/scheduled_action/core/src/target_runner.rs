@@ -61,6 +61,7 @@ impl<Sessions: RoutineSessions> RoutineAgents for TargetRunner<Sessions> {
             .sessions
             .prepare(PrepareRoutineSession {
                 parent_session_id: None,
+                reasoning_effort: None,
                 billing: Default::default(),
                 instructions: None,
                 selection: ValidateRoutineSession {

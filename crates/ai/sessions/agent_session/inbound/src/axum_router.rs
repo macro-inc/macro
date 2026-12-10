@@ -2627,6 +2627,7 @@ async fn create_agent_session<
             .opener
             .open_managed_session(OpenManagedSession {
                 parent_session_id: None,
+                reasoning_effort: None,
                 billing: Default::default(),
                 id: request.id.map(AgentSessionId::new_from_uuid),
                 repo_url: request.repo_url,

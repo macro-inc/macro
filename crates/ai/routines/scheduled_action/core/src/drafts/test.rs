@@ -243,7 +243,10 @@ impl RoutineSessions for Sessions {
         }
         let session_id = command.session_id;
         self.prepared.lock().unwrap().push(command);
-        Ok(PreparedRoutineSession { session_id })
+        Ok(PreparedRoutineSession {
+            reasoning_effort_applied: false,
+            session_id,
+        })
     }
 
     async fn prompt(

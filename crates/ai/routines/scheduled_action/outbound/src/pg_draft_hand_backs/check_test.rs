@@ -154,6 +154,7 @@ impl<Check: ScheduledActionService> RoutineSessions for SessionOnAnotherReplica<
         command: PrepareRoutineSession,
     ) -> Result<PreparedRoutineSession, RoutineSessionError> {
         Ok(PreparedRoutineSession {
+            reasoning_effort_applied: false,
             session_id: command.session_id,
         })
     }

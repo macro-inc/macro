@@ -118,6 +118,7 @@ use agent_inmem_outbound::log_frames::LogFrameSource;
 use agent_inmem_outbound::manager::InMemAgentManager;
 use agent_inmem_outbound::tool_catalog::McpToolCatalog;
 use agent_runtime_directory::PgAgentRuntimeDirectory;
+use agent_session_core::async_realtime::OrderedAsyncRealtime;
 use agent_session_core::session_list_realtime::SessionListRealtime;
 use agent_session_outbound::broker_lifecycle_publisher::BrokerLifecyclePublisher;
 use agent_session_outbound::connection_gateway_realtime::ConnectionGatewayAgentSessionRealtime;
@@ -321,7 +322,6 @@ fn build_experiment_resolver(
                 subagent_orchestrator: local_bool_env("ENABLE_SUBAGENT_ORCHESTRATOR"),
                 auto_skills: local_bool_env("ENABLE_AUTO_SKILLS"),
                 entity_routing: local_bool_env("ENABLE_ENTITY_ROUTING"),
-                subagent_sibling_wakes: local_bool_env("EXPERIMENT_SUBAGENT_SIBLING_WAKES"),
                 first_delegate_sdk_guidance: local_bool_env(
                     "EXPERIMENT_SUBAGENT_FIRST_DELEGATE_GUIDANCE",
                 ),
@@ -516,6 +516,9 @@ pub async fn run() -> anyhow::Result<()> {
         )),
     );
     let session_list_tasks = tokio_util::task::TaskTracker::new();
+    let session_realtime_tasks = tokio_util::task::TaskTracker::new();
+    let session_realtime_shutdown = tokio_util::sync::CancellationToken::new();
+    let service_shutdown = tokio_util::sync::CancellationToken::new();
     let notifications = Arc::new(notification_core::service::SqsNotificationIngress {
         queue: notification_outbound::queue::SqsQueue::new(
             aws_sdk_sqs::Client::new(&aws_config),
@@ -623,17 +626,22 @@ pub async fn run() -> anyhow::Result<()> {
         FoldedMessageService::new(session_repo.clone()),
         // Frames reach this process's viewers through the gateway and every
         // other process's through the Redis log stream (the GraphQL log
-        // subscription).
-        SessionListRealtime::new(
-            RedisLogStreamRealtime::new(
-                ConnectionGatewayAgentSessionRealtime::new(
-                    connection_gateway.clone(),
-                    session_audience.clone(),
+        // subscription). Decoupled per session onto a bounded FIFO worker so
+        // gateway/Redis latency never stalls the ACP actor loop.
+        OrderedAsyncRealtime::new(
+            SessionListRealtime::new(
+                RedisLogStreamRealtime::new(
+                    ConnectionGatewayAgentSessionRealtime::new(
+                        connection_gateway.clone(),
+                        session_audience.clone(),
+                    ),
+                    redis.clone(),
                 ),
-                redis.clone(),
+                session_list_signal.clone(),
+                session_list_tasks.clone(),
             ),
-            session_list_signal.clone(),
-            session_list_tasks.clone(),
+            session_realtime_tasks.clone(),
+            session_realtime_shutdown.clone(),
         ),
         // After each finished turn Jev decides whether a generated name has
         // stopped fitting; only then does Haiku propose a new one. Without a
@@ -1018,7 +1026,6 @@ pub async fn run() -> anyhow::Result<()> {
         ),
         None => None,
     };
-    let service_shutdown = tokio_util::sync::CancellationToken::new();
     let preview_router = preview::build(
         macro_config::ConfigLoader::load::<preview::config::Config>()?,
         config.database_url.as_ref(),
@@ -1322,9 +1329,6 @@ pub async fn run() -> anyhow::Result<()> {
     let subagent_runs =
         Arc::new(agent_session_core::subagent_runs::LateBoundSubagentRuns::default());
     let subagent_turns = Arc::new(agent_session_core::subagent_runs::SubagentTurnWatch::default());
-    let sibling_wakes = deployment_experiments
-        .subagent_sibling_wakes
-        .then(|| Arc::clone(&subagent_turns));
     let mut inmem_engine = RigTurnEngine::new(memory_service, tool_context.clone())
         .with_gate(owner_tool_gate)
         .with_experiments(Arc::clone(&experiment_resolver))
@@ -2270,7 +2274,11 @@ pub async fn run() -> anyhow::Result<()> {
         .with_notifications(Arc::new(
             agent_session_outbound::notifications::PgNotificationStore(pool.clone()),
         ))
-        .with_sibling_wakes(sibling_wakes.clone())
+        // Activates sibling completion batching (10s SiblingWakeHold)
+        // automatically whenever a session delegates subagents under
+        // `subagent-orchestrator`; Flag-OFF sessions delegate zero children
+        // and hit the lock-free `None` fast-path with zero behavior change.
+        .with_sibling_wakes(Some(Arc::clone(&subagent_turns)))
         .with_review_origins(Arc::new(code_mode::review_origins::StoredReviewOrigins(
             Arc::new(agent_code_mode_outbound::reviews::PgReviewStore(
                 pool.clone(),
@@ -2712,7 +2720,7 @@ pub async fn run() -> anyhow::Result<()> {
             bot_id::MACRO_NEW_BOT_ID,
         )
         .with_notifications(Arc::clone(&notification_service))
-        .with_durable_wakes(sibling_wakes.is_some()),
+        .with_durable_wakes(true),
     ));
     let subagents_router = agent_session_inbound::axum_router::subagents::router(
         agent_session_inbound::axum_router::subagents::SubagentRunsRouterState::new(
@@ -3660,8 +3668,6 @@ pub async fn run() -> anyhow::Result<()> {
     auto_archive_tasks.wait().await;
     activity_summary_tasks.close();
     activity_summary_tasks.wait().await;
-    session_list_tasks.close();
-    session_list_tasks.wait().await;
     http.abort();
     if let Err(error) = agent_git::drain(&agent_git_tasks).await {
         tracing::warn!(error = ?error, "agent git processes outlived shutdown");
@@ -3687,6 +3693,22 @@ pub async fn run() -> anyhow::Result<()> {
             tracing::error!(error = ?error, "agent harness task failed during shutdown");
         }
     }
+
+    // Drain per-session realtime workers and list publishers only after HTTP,
+    // sandboxes, and harness tasks have stopped producing session frames.
+    session_realtime_shutdown.cancel();
+    session_realtime_tasks.close();
+    if tokio::time::timeout(
+        std::time::Duration::from_secs(5),
+        session_realtime_tasks.wait(),
+    )
+    .await
+    .is_err()
+    {
+        tracing::warn!("timed out draining async agent session realtime publishes");
+    }
+    session_list_tasks.close();
+    session_list_tasks.wait().await;
 
     // Running imports stop at their next checkpoint and hand their runs over.
     import_jobs.hand_over().await;

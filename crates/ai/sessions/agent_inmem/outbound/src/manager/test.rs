@@ -201,6 +201,7 @@ fn manager(repo: &InMemoryAgentSessionRepo, engine: Arc<ScriptedEngine>) -> InMe
 
 fn facts(id: AgentSessionId) -> SessionFacts {
     SessionFacts {
+        initial_reasoning_effort: None,
         billing: Default::default(),
         delivery: agent_inmem_core::engine::ReplyDelivery::Streamed,
         agent_permissions: false,
@@ -2059,5 +2060,103 @@ async fn child_subagents_get_subagent_purpose_no_delegation_option_and_lossless_
         .await
         .unwrap(),
         "rebuilds_identically must remain lossless with zero external flag calls"
+    );
+}
+
+#[tokio::test]
+async fn initial_reasoning_effort_applies_on_session_new_without_set_config_option() {
+    let repo = InMemoryAgentSessionRepo::new();
+    let sessions = AgentSessionServiceImpl::new(
+        repo.clone(),
+        FoldedMessageService::new(repo.clone()),
+        NoOpRealtime,
+        NoOpAgentSessionNameGenerator,
+        Arc::new(NoOpTurnObserver),
+        Arc::new(NoopLifecyclePublisher),
+        ReplicaId::mint(),
+    );
+    let engine = Arc::new(ScriptedEngine::new(vec![StreamPart::Content(
+        "done".into(),
+    )]));
+    let mgr = manager(&repo, Arc::clone(&engine));
+
+    let id = AgentSessionId::new();
+    let model = agent_loop::GEMINI_4_NEON.to_owned();
+    sessions
+        .create_session(CreateAgentSessionParams {
+            billing: Default::default(),
+            origin: trigger_context::TriggerOrigin::Unknown,
+            purpose: agent_session_core::model::SessionPurpose::Standalone,
+            repo_branch: None,
+            id,
+            owner_id: Owner::User(owner()),
+            bot_id: BotId::TEST_A,
+            thread_id: None,
+            originating_message_id: None,
+            model: model.clone(),
+            harness: "macro-inmem".to_owned(),
+            repo_url: None,
+            workspace: "/workspace".to_owned(),
+            sandbox_size: agent_session_core::model::SandboxSize::Default,
+            instructions: None,
+            mcp_servers: Default::default(),
+            egress_token_hash: None,
+        })
+        .await
+        .unwrap();
+
+    let transport = mgr
+        .attach(
+            SessionFacts {
+                model: model.clone(),
+                initial_reasoning_effort: Some("low".to_owned()),
+                ..facts(id)
+            },
+            None,
+        )
+        .await
+        .unwrap();
+    sessions
+        .attach_session(id, RuntimeAttachment::solo(transport))
+        .await
+        .unwrap();
+    sessions
+        .send_action(
+            id,
+            Some(owner()),
+            AgentAction::prompt("run with low effort"),
+            AgentActionId::mint(),
+        )
+        .await
+        .unwrap();
+    await_turns(&engine, "run with low effort").await;
+
+    let turns = engine.requests();
+    assert_eq!(turns.len(), 1);
+    assert_eq!(turns[0].reasoning_effort, agent_loop::ReasoningEffort::Low);
+
+    let frames = logged_frames(&repo, id).await.join("\n");
+    assert!(
+        !frames.contains("session/set_config_option"),
+        "initial_reasoning_effort must avoid a separate set_config_option round-trip: {frames}"
+    );
+    assert!(
+        frames.contains("\"id\":\"reasoning_effort\"")
+            && frames.contains("\"currentValue\":\"low\""),
+        "session/new response must advertise the initial reasoning_effort: {frames}"
+    );
+
+    // Cold rebuild WITHOUT initial_reasoning_effort restores Low from session/new's configOptions.
+    let row = sessions.get_session(id).await.unwrap();
+    assert!(
+        mgr.rebuilds_identically(&SessionFacts {
+            model,
+            acp_session_id: row.acp_session_id,
+            initial_reasoning_effort: None,
+            ..facts(id)
+        })
+        .await
+        .unwrap(),
+        "cold rebuild must restore initial reasoning_effort from session/new configOptions"
     );
 }

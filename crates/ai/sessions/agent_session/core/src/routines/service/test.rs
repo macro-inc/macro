@@ -279,6 +279,7 @@ impl Fixture {
 
     fn prepare(&self) -> PrepareRoutineSession {
         PrepareRoutineSession {
+            reasoning_effort: None,
             parent_session_id: None,
             billing: Default::default(),
             instructions: None,
