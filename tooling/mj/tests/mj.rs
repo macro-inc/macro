@@ -1,8 +1,9 @@
 //! The mj binary end to end, against a fake OTLP/HTTP receiver.
 
-use std::io::Read;
+use std::io::{BufRead, BufReader, Read};
+use std::os::unix::process::CommandExt;
 use std::path::Path;
-use std::process::Command;
+use std::process::{Command, Stdio};
 use std::sync::mpsc;
 
 use opentelemetry_proto::tonic::collector::metrics::v1::ExportMetricsServiceRequest;
@@ -284,6 +285,51 @@ fn a_signalled_command_exits_128_plus_the_signal() {
         .status()
         .unwrap();
     assert_eq!(status.code(), Some(130));
+}
+
+#[test]
+fn a_sigint_sent_to_mj_reaches_the_command() {
+    let state = tempfile::tempdir().unwrap();
+
+    // In a process group of its own mj is never its terminal's foreground,
+    // as when a script or an agent signals it by pid. The command exits 7 on
+    // SIGINT, or 3 if none arrives within about ten seconds.
+    let mut child = mj("http://127.0.0.1:9", state.path())
+        .args([
+            "--name",
+            "forwarded",
+            "--",
+            "sh",
+            "-c",
+            "trap 'exit 7' INT; echo ready; i=0; \
+             while [ $i -lt 200 ]; do sleep 0.05; i=$((i + 1)); done; exit 3",
+        ])
+        .process_group(0)
+        .stdout(Stdio::piped())
+        // A background group writing to the terminal could be stopped.
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    let mut line = String::new();
+    BufReader::new(child.stdout.take().unwrap())
+        .read_line(&mut line)
+        .unwrap();
+    assert_eq!(line, "ready\n");
+
+    // mj learns the command's pid just after starting it, so a signal can
+    // come too early once; send until the command has exited.
+    let status = loop {
+        if let Some(status) = child.try_wait().unwrap() {
+            break status;
+        }
+        let kill = Command::new("kill")
+            .args(["-INT", &child.id().to_string()])
+            .status()
+            .unwrap();
+        assert!(kill.success());
+        std::thread::sleep(std::time::Duration::from_millis(200));
+    };
+    assert_eq!(status.code(), Some(7));
 }
 
 #[test]

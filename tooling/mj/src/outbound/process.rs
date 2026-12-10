@@ -95,9 +95,17 @@ const FORWARDED_SIGNALS: [libc::c_int; 4] =
 ///
 /// A terminal's Ctrl-C or Ctrl-\ already reaches the command, which is in the
 /// same foreground process group, so those are not sent twice; one sent to
-/// mj by pid (`kill`), and every SIGTERM and SIGHUP, is forwarded. mj itself
-/// never dies of them: it waits for the command and exits with its status.
+/// mj by pid (`kill`), and every SIGTERM and SIGHUP, is forwarded. On macOS,
+/// which can't tell the two apart, a SIGINT or SIGQUIT is forwarded only while
+/// mj is not in its terminal's foreground. mj itself never dies of them: it
+/// waits for the command and exits with its status.
 pub fn install_signal_forwarding() {
+    #[cfg(not(target_os = "linux"))]
+    if let Ok(terminal) = std::fs::File::open("/dev/tty") {
+        use std::os::fd::IntoRawFd;
+        TERMINAL_FD.store(terminal.into_raw_fd(), Ordering::SeqCst);
+    }
+
     for signal in FORWARDED_SIGNALS {
         // SAFETY: a zeroed sigaction is valid; the handler only reads an
         // atomic and calls kill, both async-signal-safe.
@@ -123,14 +131,37 @@ extern "C" fn forward_signal(
         return;
     }
 
-    let from_terminal = matches!(signal, libc::SIGINT | libc::SIGQUIT)
-        // SAFETY: with SA_SIGINFO the kernel passes a valid siginfo.
-        && !info.is_null()
-        && unsafe { (*info).si_code } != libc::SI_USER;
+    let from_terminal = matches!(signal, libc::SIGINT | libc::SIGQUIT) && sent_by_terminal(info);
     if !from_terminal {
         // SAFETY: kill is async-signal-safe.
         unsafe { libc::kill(pid, signal) };
     }
+}
+
+/// Whether a SIGINT or SIGQUIT came from the terminal rather than `kill`.
+#[cfg(target_os = "linux")]
+fn sent_by_terminal(info: *const libc::siginfo_t) -> bool {
+    // SAFETY: with SA_SIGINFO the kernel passes a valid siginfo.
+    !info.is_null() && unsafe { (*info).si_code } != libc::SI_USER
+}
+
+/// mj's controlling terminal, opened once before any signal arrives; -1 when
+/// it has none.
+#[cfg(not(target_os = "linux"))]
+static TERMINAL_FD: AtomicI32 = AtomicI32::new(-1);
+
+/// Whether a SIGINT or SIGQUIT came from the terminal rather than `kill`.
+///
+/// macOS sets `si_code` to 0 for both, so this asks instead whether mj's
+/// process group is its controlling terminal's foreground group, which the
+/// terminal signals as a whole, the command included. Asking `/dev/tty`
+/// rather than stdio still works when all three are redirected.
+#[cfg(not(target_os = "linux"))]
+fn sent_by_terminal(_info: *const libc::siginfo_t) -> bool {
+    let terminal = TERMINAL_FD.load(Ordering::SeqCst);
+    // SAFETY: tcgetpgrp and getpgrp are async-signal-safe; tcgetpgrp gives -1
+    // for a closed or non-terminal fd, which never equals a process group.
+    terminal >= 0 && unsafe { libc::tcgetpgrp(terminal) == libc::getpgrp() }
 }
 
 /// Waits for a child, forwarding signals to it meanwhile.
