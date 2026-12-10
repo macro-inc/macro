@@ -55,17 +55,60 @@ function validDecorators(
  * does that too, but gives the browser a caret position inside the chip: an
  * Enter beside it hid the keyboard.
  */
+const pendingWordSeparators = new Set<HTMLImageElement>();
+let wordSeparatorCheckScheduled = false;
+
+function flushWordSeparators() {
+  wordSeparatorCheckScheduled = false;
+  if (pendingWordSeparators.size === 0) return;
+
+  const images = [...pendingWordSeparators];
+  pendingWordSeparators.clear();
+
+  const blockSiblings = new Map<Element, boolean>();
+  const imagesToHide: HTMLImageElement[] = [];
+
+  for (const image of images) {
+    if (!image.isConnected) continue;
+    const content = image.nextElementSibling ?? image.previousElementSibling;
+    if (!content) continue;
+    let isBlock = blockSiblings.get(content);
+    if (isBlock === undefined) {
+      const display = getComputedStyle(content).display;
+      isBlock = Boolean(display && !display.startsWith('inline'));
+      blockSiblings.set(content, isBlock);
+    }
+    if (isBlock) {
+      imagesToHide.push(image);
+    }
+  }
+
+  for (const image of imagesToHide) {
+    image.hidden = true;
+  }
+}
+
+function scheduleWordSeparatorCheck(image: HTMLImageElement) {
+  pendingWordSeparators.add(image);
+  if (!wordSeparatorCheckScheduled) {
+    wordSeparatorCheckScheduled = true;
+    queueMicrotask(flushWordSeparators);
+  }
+}
+
 function WordSeparator() {
   let image!: HTMLImageElement;
 
   // Beside a decorator that renders a block (a booking link card) the image
   // would sit on an empty line of its own, and the block parts it from any
-  // word anyway.
+  // word anyway. Batch reads after all portals in the update finish mounting so
+  // each separator does not force style and layout between DOM writes.
   onMount(() => {
-    const content = image.nextElementSibling ?? image.previousElementSibling;
-    if (content && !getComputedStyle(content).display.startsWith('inline')) {
-      image.hidden = true;
-    }
+    scheduleWordSeparatorCheck(image);
+  });
+
+  onCleanup(() => {
+    pendingWordSeparators.delete(image);
   });
 
   return (

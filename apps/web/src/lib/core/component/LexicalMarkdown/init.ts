@@ -14,6 +14,7 @@ import {
   DateMentionNode,
   DiffInsertNode,
   DocumentCardNode,
+  type DocumentMentionDecoratorProps,
   DocumentMentionNode,
   EquationNode,
   GroupMentionNode,
@@ -22,6 +23,7 @@ import {
   ImageNode,
   MagicChipNode,
   PasteNode as PasteNodeClass,
+  type PullRequestMentionDecoratorProps,
   PullRequestMentionNode,
   ReplyTargetNode,
   SnapshotNode,
@@ -38,7 +40,8 @@ import {
 } from '@macro-inc/lexical-core/decoratorRegistry';
 import type { HtmlRenderDecoratorProps } from '@macro-inc/lexical-core/nodes/HtmlRenderNode';
 import { Skeleton } from '@ui/components/Skeleton';
-import { createComponent, Suspense } from 'solid-js';
+import type { LexicalEditor, NodeKey } from 'lexical';
+import { createComponent, Suspense, useContext } from 'solid-js';
 import { AccountManagerRequest } from './component/decorator/AccountManagerRequest';
 import { AgentActivity } from './component/decorator/AgentActivity';
 import { AgentContext } from './component/decorator/AgentContext';
@@ -52,15 +55,22 @@ import { DatabaseQuery } from './component/decorator/DatabaseQuery';
 import { DateMention } from './component/decorator/DateMention';
 import { DiffInsert } from './component/decorator/DiffInsert';
 import { DocumentCard } from './component/decorator/DocumentCard';
-import { DocumentMention } from './component/decorator/DocumentMention';
+import {
+  DocumentMention,
+  DocumentMentionStatic,
+} from './component/decorator/DocumentMention';
 import { Equation } from './component/decorator/Equation';
 import { GroupMention } from './component/decorator/GroupMention';
 import { HorizontalRule } from './component/decorator/HorizontalRule';
+import { LazyDecorator } from './component/decorator/LazyDecorator';
 import { MagicChip } from './component/decorator/MagicChip';
 import { MarkdownImage } from './component/decorator/MarkdownImage';
 import { MarkdownVideo } from './component/decorator/MarkdownVideo';
 import { PasteNode } from './component/decorator/PasteNode';
-import { PullRequestMention } from './component/decorator/PullRequestMention';
+import {
+  PullRequestMention,
+  PullRequestMentionStatic,
+} from './component/decorator/PullRequestMention';
 import { ReplyTarget } from './component/decorator/ReplyTarget';
 import { Snapshot } from './component/decorator/Snapshot';
 import { TagMention } from './component/decorator/TagMention';
@@ -69,6 +79,10 @@ import { UnknownMention } from './component/decorator/UnknownMention';
 import { UserMention } from './component/decorator/UserMention';
 import { Watermark } from './component/decorator/Watermark';
 import { registerDiffNodeFactory } from './component/dom-factory/diff-factory';
+import {
+  type LexicalWrapper,
+  LexicalWrapperContext,
+} from './context/LexicalWrapperContext';
 
 // The email HTML renderer (parse5, css-tree) loads with the first rendered
 // HTML node. Its own Suspense keeps a loading node from suspending the editor.
@@ -91,6 +105,72 @@ const HtmlRender = (props: HtmlRenderDecoratorProps) =>
     },
   });
 
+const upgradedMentionKeys = new WeakMap<LexicalEditor, Set<NodeKey>>();
+
+function isMentionUpgraded(
+  editor: LexicalEditor | undefined,
+  key: NodeKey
+): boolean {
+  return editor ? (upgradedMentionKeys.get(editor)?.has(key) ?? false) : false;
+}
+
+function markMentionUpgraded(
+  editor: LexicalEditor | undefined,
+  key: NodeKey
+): void {
+  if (!editor) return;
+  let keys = upgradedMentionKeys.get(editor);
+  if (!keys) {
+    keys = new Set();
+    upgradedMentionKeys.set(editor, keys);
+  }
+  keys.add(key);
+}
+
+function isMentionNodeSelected(
+  wrapper: LexicalWrapper | undefined,
+  key: NodeKey
+): boolean {
+  const selection = wrapper?.selection;
+  return Boolean(selection?.type === 'node' && selection.nodeKeys.has(key));
+}
+
+function LazyDocumentMention(props: DocumentMentionDecoratorProps) {
+  const wrapper = useContext(LexicalWrapperContext);
+  const editor = wrapper?.editor;
+  return createComponent(LazyDecorator, {
+    get eager() {
+      return (
+        isMentionUpgraded(editor, props.key) ||
+        isMentionNodeSelected(wrapper, props.key)
+      );
+    },
+    onUpgrade: () => markMentionUpgraded(editor, props.key),
+    get placeholder() {
+      return createComponent(DocumentMentionStatic, props);
+    },
+    render: () => createComponent(DocumentMention, props),
+  });
+}
+
+function LazyPullRequestMention(props: PullRequestMentionDecoratorProps) {
+  const wrapper = useContext(LexicalWrapperContext);
+  const editor = wrapper?.editor;
+  return createComponent(LazyDecorator, {
+    get eager() {
+      return (
+        isMentionUpgraded(editor, props.key) ||
+        isMentionNodeSelected(wrapper, props.key)
+      );
+    },
+    onUpgrade: () => markMentionUpgraded(editor, props.key),
+    get placeholder() {
+      return createComponent(PullRequestMentionStatic, props);
+    },
+    render: () => createComponent(PullRequestMention, props),
+  });
+}
+
 /**
  * This has to run once before any Lexicals mount. Currently imported in index.tsx.
  */
@@ -101,10 +181,10 @@ export function initializeLexical() {
   setDecorator(HorizontalRuleNode, HorizontalRule);
   setDecorator(UserMentionNode, UserMention);
   setDecorator(GroupMentionNode, GroupMention);
-  setDecorator(DocumentMentionNode, DocumentMention);
+  setDecorator(DocumentMentionNode, LazyDocumentMention);
   setDecorator(DocumentCardNode, DocumentCard);
   setDecorator(PasteNodeClass, PasteNode);
-  setDecorator(PullRequestMentionNode, PullRequestMention);
+  setDecorator(PullRequestMentionNode, LazyPullRequestMention);
   setDecorator(BookingLinkMentionNode, BookingLinkMention);
   setDecorator(AgentSessionMentionNode, AgentSessionMention);
   setDecorator(ReplyTargetNode, ReplyTarget);

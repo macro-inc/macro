@@ -1365,6 +1365,11 @@ function MentionNameSkeleton() {
 
 /** Lightweight mention display that skips all backend fetches. */
 export function DocumentMentionStatic(props: DocumentMentionProps) {
+  if (props.blockName === 'missing') {
+    return (
+      <MissingMention id={props.documentId} kind={props.documentName ?? ''} />
+    );
+  }
   if (props.blockName === 'skill') {
     return (
       <SkillSlashText
@@ -1375,39 +1380,47 @@ export function DocumentMentionStatic(props: DocumentMentionProps) {
       />
     );
   }
-  const name = () =>
-    props.blockName === 'database' ? 'Database' : props.documentName;
+  const name = () => {
+    if (props.blockName === 'database') return 'Database';
+    const trimmed = props.documentName?.replaceAll('\n', ' ').trim();
+    if (props.blockName === 'routine' || props.blockName === 'automation') {
+      return trimmed || 'Routine';
+    }
+    return trimmed;
+  };
   return (
-    <MentionContainer
-      icon={
-        <Show
-          when={props.blockName === 'task'}
-          fallback={
-            <EntityIcon targetType={props.blockName as any} size="fill" />
+    <span class="relative">
+      <span class="size-full py-[0.125em] cursor-default rounded-xs">
+        <MentionContainer
+          icon={
+            <Show
+              when={props.blockName === 'task'}
+              fallback={<EntityIcon targetType={props.blockName} size="fill" />}
+            >
+              <TaskStatusIcon size="fill" />
+            </Show>
           }
-        >
-          <TaskStatusIcon size="fill" />
-        </Show>
-      }
-      collapsed={props.collapsed}
-      singleLine={props.blockName === 'email'}
-      text={
-        <span
-          data-document-mention="true"
-          data-document-id={props.documentId}
-          data-block-name={props.blockName}
-          data-document-name={name()}
-        >
-          <Show when={name()} fallback={<MentionNameSkeleton />}>
-            {(name) => name().replaceAll('\n', ' ').trim()}
-          </Show>
-          <MentionAccessories
-            blockName={verifyBlockName(props.blockName)}
-            blockParams={props.blockParams}
-          />
-        </span>
-      }
-    />
+          collapsed={props.collapsed}
+          singleLine={props.blockName === 'email'}
+          text={
+            <span
+              data-document-mention="true"
+              data-document-id={props.documentId}
+              data-block-name={props.blockName}
+              data-document-name={name()}
+            >
+              <Show when={name()} fallback={<MentionNameSkeleton />}>
+                {(value) => value()}
+              </Show>
+              <MentionAccessories
+                blockName={verifyBlockName(props.blockName)}
+                blockParams={props.blockParams}
+              />
+            </span>
+          }
+        />
+      </span>
+    </span>
   );
 }
 

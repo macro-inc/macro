@@ -1,9 +1,12 @@
 import {
+  createEffect,
   createMemo,
   createSignal,
   type JSX,
+  on,
   onCleanup,
   onMount,
+  untrack,
 } from 'solid-js';
 
 /**
@@ -23,9 +26,14 @@ const OBSERVER_OPTS: IntersectionObserverInit = {
 
 const upgradeCallbacks = new WeakMap<Element, () => void>();
 let sharedObserver: IntersectionObserver | undefined;
+let sharedObserverCtor: typeof IntersectionObserver | undefined;
 
-function getSharedObserver(): IntersectionObserver {
-  if (sharedObserver) return sharedObserver;
+function getSharedObserver(): IntersectionObserver | undefined {
+  if (typeof IntersectionObserver === 'undefined') return undefined;
+  if (sharedObserver && sharedObserverCtor === IntersectionObserver) {
+    return sharedObserver;
+  }
+  sharedObserverCtor = IntersectionObserver;
   sharedObserver = new IntersectionObserver((entries) => {
     for (const entry of entries) {
       if (!entry.isIntersecting) continue;
@@ -39,30 +47,59 @@ function getSharedObserver(): IntersectionObserver {
 export function LazyDecorator(props: {
   placeholder: JSX.Element;
   render: () => JSX.Element;
+  eager?: boolean;
+  onUpgrade?: () => void;
 }): JSX.Element {
-  const [upgraded, setUpgraded] = createSignal(false);
+  const [intersected, setIntersected] = createSignal(Boolean(props.eager));
+  const isUpgraded = createMemo(() => intersected() || Boolean(props.eager));
   let el: HTMLSpanElement | undefined;
+  let observedBy: IntersectionObserver | undefined;
+  let notifiedUpgrade = false;
+
+  const finalizeUpgrade = () => {
+    if (!intersected()) {
+      setIntersected(true);
+    }
+    if (el) {
+      observedBy?.unobserve(el);
+      observedBy = undefined;
+      upgradeCallbacks.delete(el);
+    }
+    if (!notifiedUpgrade) {
+      notifiedUpgrade = true;
+      untrack(() => props.onUpgrade?.());
+    }
+  };
+
+  createEffect(
+    on(isUpgraded, (ready) => {
+      if (ready) {
+        finalizeUpgrade();
+      }
+    })
+  );
 
   onMount(() => {
-    if (!el) return;
+    if (isUpgraded() || !el) return;
     const observer = getSharedObserver();
-    const upgrade = () => {
-      observer.unobserve(el!);
-      upgradeCallbacks.delete(el!);
-      setUpgraded(true);
-    };
-    upgradeCallbacks.set(el, upgrade);
+    if (!observer) {
+      finalizeUpgrade();
+      return;
+    }
+    observedBy = observer;
+    upgradeCallbacks.set(el, finalizeUpgrade);
     observer.observe(el);
   });
 
   onCleanup(() => {
     if (!el) return;
     upgradeCallbacks.delete(el);
-    sharedObserver?.unobserve(el);
+    observedBy?.unobserve(el);
+    observedBy = undefined;
   });
 
   const content = createMemo(() =>
-    upgraded() ? props.render() : props.placeholder
+    isUpgraded() ? props.render() : props.placeholder
   );
 
   return (
