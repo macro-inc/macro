@@ -16,7 +16,7 @@ aes-gcm = { workspace = true }
 ai_toolset = { workspace = true }
 anyhow = { workspace = true }
 async-trait = { workspace = true }
-authentication_service_client = { workspace = true }
+authentication_service_rpc = { workspace = true }
 base64 = { workspace = true }
 bytes = { workspace = true }
 chrono = { workspace = true }
@@ -48,6 +48,7 @@ tokio = { workspace = true, features = ["net", "sync"] }
 tracing = { workspace = true }
 upstream_error = { workspace = true, features = ["reqwest"] }
 url = { workspace = true }
+uuid = { workspace = true }
 feature_flags_core = {workspace = true, default-features = false}
 feature_flags_outbound = {workspace = true, default-features = false}
 

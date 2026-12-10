@@ -7,8 +7,8 @@ The outbound adapters behind the core's ports: storage, queues and external clie
 - `composition`: How hosts that do not own Stripe compose admission, recording and credit grants.
 - `config`: Startup configuration: the mandatory pricing values and the billing switch.
 - `entitlement`: Resolves a user's plan and payer from their roles and team membership.
-- `http_payment_gateway`: Reads the subscription period through the authentication service, which owns Stripe.
-- `http_settlement_trigger`: Asks the authentication service (which owns Stripe) to settle a payer.
+- `rpc_payment_gateway`: Reads the subscription period through the authentication service, which owns Stripe.
+- `rpc_settlement_trigger`: Asks the authentication service (which owns Stripe) to settle a payer.
 - `pg_billing_repo`: Postgres adapter for the billing tables (`ai_billing_account`, `ai_credit_ledger`, `ai_overage_charge`, `ai_cr…
 - `pg_credit_grant_repo`: Postgres adapter for operator credit grants on `ai_credit_ledger`.
 - `pg_funding_repo`: Durable funding adapter.

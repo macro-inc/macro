@@ -1,9 +1,12 @@
 //! Existing physical-deletion leaves; orchestration lives in the email domain.
 
+use crate::outbound::auth_call::AuthCallError;
 use crate::outbound::email_api::GmailApi;
 use crate::pubsub::util::cg_refresh_email;
 use crate::util::redis::RedisClient;
-use authentication_service_client::{AuthServiceClient, error::AuthServiceClientError};
+use authentication_service_rpc::AccountLinks;
+use authentication_service_rpc::api::{FusionAuthUserId, IdentityProviderName, LinkedEmail};
+use authentication_service_rpc::client::AuthRpcClient;
 use connection_gateway_client::client::ConnectionGatewayClient;
 use contacts_core::ports::ContactListIngress;
 use email_api_client_core::models::EmailApiError;
@@ -67,15 +70,25 @@ impl LinkDeletionGmail for DeletionGmail {
     }
 }
 
-pub(crate) struct DeletionAuth(pub AuthServiceClient);
+pub(crate) struct DeletionAuth(pub AuthRpcClient);
 
 impl LinkDeletionAuth for DeletionAuth {
-    type Err = AuthServiceClientError;
+    type Err = AuthCallError;
     async fn remove_link(&self, user: &str, email: &str, provider: &str) -> Result<(), Self::Err> {
-        self.0.remove_link(user, email, provider).await
+        Ok(self
+            .0
+            .remove_link(
+                FusionAuthUserId::try_new(user)?,
+                LinkedEmail::try_new(email)?,
+                IdentityProviderName::try_new(provider)?,
+            )
+            .await?)
     }
     async fn delete_inbox_grant_user(&self, user: &str) -> Result<(), Self::Err> {
-        self.0.delete_inbox_grant_user(user).await
+        Ok(self
+            .0
+            .delete_inbox_grant_user(FusionAuthUserId::try_new(user)?)
+            .await?)
     }
 }
 

@@ -53,6 +53,7 @@ pub(crate) async fn router<Auth: MacroAuthorizationService, Access: EntityAccess
     proxies: Arc<BrowserProxies>,
     access: Arc<Access>,
     authorization_state: MacroAuthorizationState<Auth>,
+    auth_rpc_client: authentication_service_rpc::client::AuthRpcClient,
 ) -> anyhow::Result<Router> {
     let catalog = S3RuntimeReleaseCatalog::from_client(
         macro_aws_config::s3_client().await,
@@ -76,7 +77,7 @@ pub(crate) async fn router<Auth: MacroAuthorizationService, Access: EntityAccess
                 repository: PgTeamAgentsRepo::new(pool.clone()),
                 computers: agent_computers(pool),
                 invites: AuthAgentInvites::new(&config.authentication_service_secret_key, access)?,
-                removals: AuthAgentRemovals::new(&config.authentication_service_secret_key)?,
+                removals: AuthAgentRemovals(auth_rpc_client),
                 mail: EmailServiceMailReader::new(
                     &EmailServiceUrl::new()?,
                     config.internal_api_key.clone(),

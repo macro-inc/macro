@@ -399,23 +399,12 @@ impl Config {
     /// while `ENABLE_AI_USAGE_BILLING` is true; nowhere otherwise.
     pub fn settlement_route(
         &self,
-    ) -> anyhow::Result<ai_billing_outbound::composition::SettlementRoute> {
-        Ok(
-            ai_billing_outbound::composition::SettlementRoute::from_policy(
-                self.enable_ai_usage_billing,
-                Some(std::sync::Arc::new(self.auth_service_client()?)),
-            )?,
+        auth_client: authentication_service_rpc::client::AuthRpcClient,
+    ) -> ai_billing_outbound::composition::SettlementRoute {
+        ai_billing_outbound::composition::SettlementRoute::from_policy(
+            self.enable_ai_usage_billing,
+            auth_client,
         )
-    }
-
-    /// The authentication service client, using the required resolved key.
-    pub fn auth_service_client(
-        &self,
-    ) -> anyhow::Result<authentication_service_client::AuthServiceClient> {
-        Ok(authentication_service_client::AuthServiceClient::new(
-            self.authentication_service_secret_key.as_ref().to_owned(),
-            service_urls::AuthServiceUrl::new()?.to_string(),
-        ))
     }
 
     /// Load the configuration from the environment.

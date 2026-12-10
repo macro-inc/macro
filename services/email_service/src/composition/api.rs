@@ -60,7 +60,7 @@ pub(crate) struct ApiDependencies {
     pub s3_client: s3_client::S3,
     pub gmail_client: gmail_client::GmailClient,
     pub redis_client: crate::util::redis::RedisClient,
-    pub auth_service_client: authentication_service_client::AuthServiceClient,
+    pub auth_service_client: authentication_service_rpc::client::AuthRpcClient,
     pub sfs_client: StaticFileServiceClient,
     pub dss_client: DocumentStorageServiceClient,
     pub connection_gateway_client: connection_gateway_client::client::ConnectionGatewayClient,

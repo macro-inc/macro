@@ -17,7 +17,7 @@ use crate::{
     models::{
         EnrichedGithubPullRequest, GithubAccessToken, GithubAsyncMergeAction,
         GithubAsyncMergeResult, GithubAsyncMergeSubmission, GithubDraftOutcome, GithubError,
-        GithubGrantLinkOutcome, GithubLink, GithubLinkStatus, GithubMergeMethod,
+        GithubGrantLinkOutcome, GithubLink, GithubLinkStatus, GithubLinkToken, GithubMergeMethod,
         GithubMergeOutcome, GithubMergeRejection, GithubPullRequestMergeOptions,
         GithubPullRequestMergeabilityEntry, GithubPullRequestMergeabilityRequest,
         GithubPullRequestNumber, GithubPullRequestRef, GithubStateOutcome,
@@ -199,6 +199,74 @@ impl<R: GithubRepo, U: GithubOauth, F: Auth, E: GithubPullRequestService>
         Ok(access_token)
     }
 
+    /// Deletes the user's link, only while it is `expected_link_id` when
+    /// one is given.
+    async fn delete_link(
+        &self,
+        macro_user_id: &MacroUserId<Lowercase<'static>>,
+        expected_link_id: Option<&uuid::Uuid>,
+    ) -> Result<(), GithubError> {
+        let mut user_guard = self
+            .repo
+            .lock_user_link(macro_user_id.as_ref())
+            .await
+            .map_err(|e| GithubError::Internal(e.into()))?;
+        let Some(link) = self.find_user_link(macro_user_id).await? else {
+            tracing::trace!("no github link found for user");
+            return Ok(());
+        };
+
+        self.repo
+            .lock_github_account(&mut user_guard, &link.github_user_id)
+            .await
+            .map_err(|e| GithubError::Internal(e.into()))?;
+        // A different sharer may have repaired the owner while we waited.
+        let link = self
+            .find_user_link(macro_user_id)
+            .await?
+            .ok_or(GithubError::NoLinkFound)?;
+        // A retried delete must not remove a link made since the caller read it.
+        if expected_link_id.is_some_and(|expected| *expected != link.id) {
+            tracing::info!("the user linked github again; keeping the new link");
+            return Ok(());
+        }
+
+        // Count how many Macro users share this GitHub account. The FusionAuth
+        // IdP link + token live on the owner's row and are reused by every
+        // sharer, so we must only tear the grant down when this is the last row.
+        let link_count = self
+            .repo
+            .count_github_links_by_github_user_id(&link.github_user_id)
+            .await
+            .map_err(|e| GithubError::Internal(e.into()))?;
+
+        if link_count > 1 {
+            // Other Macro users still share this GitHub account: leave the
+            // FusionAuth grant in place so the remaining sharers keep working.
+            //
+            // Note: if the row being deleted is the OWNER's, the FusionAuth link
+            // becomes orphaned (no row carries the IdP link anymore), but this is
+            // benign — sharers still resolve the grant via the owner's
+            // `fusionauth_user_id` stored on their own rows, and the final row
+            // deletion below (when the last sharer leaves) cleans it up.
+        } else {
+            // This is the last/only row for this GitHub account: unlink
+            // FusionAuth (and clear the Redis cache) before removing the row.
+            self.auth
+                .delete_user_link(&link, &self.config.idp_id)
+                .await
+                .map_err(Into::into)?;
+        }
+
+        // Delete from repo
+        self.repo
+            .delete_github_link(&link.id)
+            .await
+            .map_err(|e| GithubError::Internal(e.into()))?;
+
+        Ok(())
+    }
+
     /// Validate against live settings before any immediate merge.
     async fn resolve_merge_method(
         &self,
@@ -308,13 +376,34 @@ impl<R: GithubRepo, U: GithubOauth, F: Auth, E: GithubPullRequestService> Github
         }
     }
 
-    // No `err`: a missing link and an expired token are expected answers.
     #[tracing::instrument(skip_all)]
     async fn get_user_access_token(
         &self,
-        macro_user_id: &MacroUserId<Lowercase<'static>>,
+        user_id: &MacroUserId<Lowercase<'static>>,
     ) -> Result<GithubAccessToken, GithubError> {
-        self.validated_access_token(macro_user_id).await
+        self.validated_access_token(user_id).await
+    }
+
+    // No `err`: a missing link and an expired token are expected answers.
+    #[tracing::instrument(skip_all)]
+    async fn get_user_link_token(
+        &self,
+        macro_user_id: &MacroUserId<Lowercase<'static>>,
+    ) -> Result<GithubLinkToken, GithubError> {
+        let Some(link) = self.find_user_link(macro_user_id).await? else {
+            return Ok(GithubLinkToken::NotLinked);
+        };
+
+        match self.validated_link_access_token(&link).await {
+            Ok(token) => Ok(GithubLinkToken::Linked {
+                link_id: link.id,
+                token,
+            }),
+            Err(GithubError::ReauthenticationRequired) => {
+                Ok(GithubLinkToken::ReauthenticationRequired { link_id: link.id })
+            }
+            Err(error) => Err(error),
+        }
     }
 
     #[tracing::instrument(skip(self, pull_requests), err)]
@@ -754,60 +843,16 @@ impl<R: GithubRepo, U: GithubOauth, F: Auth, E: GithubPullRequestService> Github
         &self,
         macro_user_id: &MacroUserId<Lowercase<'static>>,
     ) -> Result<(), GithubError> {
-        let mut user_guard = self
-            .repo
-            .lock_user_link(macro_user_id.as_ref())
-            .await
-            .map_err(|e| GithubError::Internal(e.into()))?;
-        let Some(link) = self.find_user_link(macro_user_id).await? else {
-            tracing::trace!("no github link found for user");
-            return Ok(());
-        };
+        self.delete_link(macro_user_id, None).await
+    }
 
-        self.repo
-            .lock_github_account(&mut user_guard, &link.github_user_id)
-            .await
-            .map_err(|e| GithubError::Internal(e.into()))?;
-        // A different sharer may have repaired the owner while we waited.
-        let link = self
-            .find_user_link(macro_user_id)
-            .await?
-            .ok_or(GithubError::NoLinkFound)?;
-
-        // Count how many Macro users share this GitHub account. The FusionAuth
-        // IdP link + token live on the owner's row and are reused by every
-        // sharer, so we must only tear the grant down when this is the last row.
-        let link_count = self
-            .repo
-            .count_github_links_by_github_user_id(&link.github_user_id)
-            .await
-            .map_err(|e| GithubError::Internal(e.into()))?;
-
-        if link_count > 1 {
-            // Other Macro users still share this GitHub account: leave the
-            // FusionAuth grant in place so the remaining sharers keep working.
-            //
-            // Note: if the row being deleted is the OWNER's, the FusionAuth link
-            // becomes orphaned (no row carries the IdP link anymore), but this is
-            // benign — sharers still resolve the grant via the owner's
-            // `fusionauth_user_id` stored on their own rows, and the final row
-            // deletion below (when the last sharer leaves) cleans it up.
-        } else {
-            // This is the last/only row for this GitHub account: unlink
-            // FusionAuth (and clear the Redis cache) before removing the row.
-            self.auth
-                .delete_user_link(&link, &self.config.idp_id)
-                .await
-                .map_err(Into::into)?;
-        }
-
-        // Delete from repo
-        self.repo
-            .delete_github_link(&link.id)
-            .await
-            .map_err(|e| GithubError::Internal(e.into()))?;
-
-        Ok(())
+    #[tracing::instrument(skip(self), err)]
+    async fn delete_user_link_by_id(
+        &self,
+        macro_user_id: &MacroUserId<Lowercase<'static>>,
+        link_id: &uuid::Uuid,
+    ) -> Result<(), GithubError> {
+        self.delete_link(macro_user_id, Some(link_id)).await
     }
 
     #[tracing::instrument(skip(self, user_id, code, redirect_uri), err)]

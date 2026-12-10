@@ -5,5 +5,5 @@ The inbound adapters: HTTP routes, AI tools, workers and listeners that drive th
 ## Map
 
 - `admission`: Sanitized HTTP contract for AI admission failures.
-- `axum_router`: HTTP API for AI billing: the payer's position, overage settings, credit purchases, the plan catalog, and the i…
+- `axum_router`: HTTP API for AI billing: the payer's position, overage settings, credit purchases, and the plan catalog.
 - `sweep_worker`: Runs the reconciliation sweep on a schedule, for the service that owns Stripe.

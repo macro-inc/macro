@@ -8,6 +8,7 @@ description = "Test support: runs the real email_service and pubsub_workers bina
 [dependencies]
 entity_access_outbound = { workspace = true, default-features = true }
 ai_toolset = { workspace = true }
+authentication_service_rpc = { workspace = true }
 aws-sdk-sqs = { workspace = true }
 axum = { workspace = true }
 base64 = { workspace = true }
@@ -19,6 +20,7 @@ macro_auth = { workspace = true, features = ["testing"] }
 macro_aws_config = { workspace = true, features = ["sqs"] }
 macro_db_migrator = { workspace = true }
 macro_event_topics = { workspace = true }
+macro_rpc = { workspace = true }
 macro_user_id = { workspace = true }
 outlook_emulator = { workspace = true }
 rdkafka = { workspace = true }

@@ -1,5 +1,5 @@
 //! HTTP routes for agent teammates, nested at `/team_agents` in the auth
-//! service, and the internal enrollment route the computer operator calls.
+//! service.
 
 #[cfg(test)]
 mod test;
@@ -9,39 +9,31 @@ use std::sync::Arc;
 use axum::{
     Json, Router,
     extract::{FromRef, Path, State},
-    http::{HeaderMap, StatusCode, header},
+    http::{HeaderMap, StatusCode},
     response::{IntoResponse, Response},
     routing::{delete, get, patch, post},
 };
-use hosted_runtimes_core::agent::AgentEnrollment;
 use hosted_runtimes_core::models::PurchaseRefusalCode;
 use macro_authorization_inbound::USER_API_KEY_HEADER;
 use macro_user_id::cowlike::CowLike;
 use macro_user_id::user_id::MacroUserIdStr;
 use model_error_response::ErrorResponse;
 use serde::Deserialize;
-use uuid::Uuid;
 use {
     entity_access_core::models::AdminTeamRole, entity_access_core::models::MemberTeamRole,
     entity_access_core::ports::EntityAccessService,
     entity_access_inbound::axum_extractors::MacroUserTeamExtractorV2,
 };
 use {
-    hosted_runtimes_core::agent::AgentEnrollmentError,
-    hosted_runtimes_core::enrollment::EnrollmentGeneration,
-};
-use {
     macro_authorization_core::ports::MacroAuthorizationService,
     macro_authorization_inbound::AccountHolderOrInternal,
-    macro_authorization_inbound::InternalOnly,
     macro_authorization_inbound::MacroAuthorizationExtractor,
     macro_authorization_inbound::MacroAuthorizationState,
 };
 
 use team_agents_core::browser_network::BrowserCountry;
 use team_agents_core::models::{
-    AgentApiKey, ComputerId, CreateTeamAgent, TeamAgent, TeamAgentError, TeamAgents,
-    UpdateTeamAgent,
+    AgentApiKey, CreateTeamAgent, TeamAgent, TeamAgentError, TeamAgents, UpdateTeamAgent,
 };
 use team_agents_core::ports::TeamAgentService;
 use team_agents_core::voice::AgentVoice;
@@ -623,140 +615,4 @@ where
             .set_browser_country(access.entity_access_receipt, &agent, country)
             .await?,
     ))
-}
-
-/// State for the internal enrollment route.
-pub struct AgentEnrollmentRouterState<S, Auth> {
-    /// The team agent service.
-    pub service: Arc<S>,
-    /// State for request authorization.
-    pub authorization_state: MacroAuthorizationState<Auth>,
-}
-
-impl<S, Auth> Clone for AgentEnrollmentRouterState<S, Auth> {
-    fn clone(&self) -> Self {
-        Self {
-            service: self.service.clone(),
-            authorization_state: self.authorization_state.clone(),
-        }
-    }
-}
-
-impl<S, Auth> FromRef<AgentEnrollmentRouterState<S, Auth>> for MacroAuthorizationState<Auth> {
-    fn from_ref(state: &AgentEnrollmentRouterState<S, Auth>) -> Self {
-        state.authorization_state.clone()
-    }
-}
-
-/// Internal-only: `POST /team_agent_enrollment/{computer_id}/{generation}`,
-/// the agent part of a computer's enrollment, for the computer operator;
-/// `POST /team_agent_enrollment/{computer_id}/{generation}/redeliver`, the
-/// same for its running guest, keeping the agent's current API key until it
-/// reports online with the new one; and
-/// `DELETE /team_agent_removal/{team_id}/{agent_user_id}`, finishing an
-/// agent's removal, for operators.
-pub fn agent_enrollment_router<S, Auth, T>(state: AgentEnrollmentRouterState<S, Auth>) -> Router<T>
-where
-    S: TeamAgentService,
-    Auth: MacroAuthorizationService,
-    T: Send + Sync + 'static,
-{
-    Router::new()
-        .route(
-            "/team_agent_enrollment/{computer_id}/{generation}",
-            post(issue_agent_enrollment_handler::<S, Auth>),
-        )
-        .route(
-            "/team_agent_enrollment/{computer_id}/{generation}/redeliver",
-            post(redeliver_agent_enrollment_handler::<S, Auth>),
-        )
-        .route(
-            "/team_agent_removal/{team_id}/{agent_user_id}",
-            delete(finish_team_agent_removal_handler::<S, Auth>),
-        )
-        .with_state(state)
-}
-
-/// Finish removing an agent from a team, seated or not: everything its
-/// removal releases goes, and its account stays deactivated. 204 when done,
-/// also when there was nothing left; 404 for an account that isn't an
-/// agent's or is seated on another team. Safe to repeat.
-#[tracing::instrument(skip_all, fields(%team_id), err)]
-pub async fn finish_team_agent_removal_handler<S, Auth>(
-    _authorization: MacroAuthorizationExtractor<Auth, InternalOnly>,
-    State(state): State<AgentEnrollmentRouterState<S, Auth>>,
-    Path((team_id, agent_user_id)): Path<(Uuid, String)>,
-) -> Result<StatusCode, TeamAgentApiError>
-where
-    S: TeamAgentService,
-    Auth: MacroAuthorizationService,
-{
-    let agent = MacroUserIdStr::parse_from_str(&agent_user_id)
-        .map(MacroUserIdStr::into_owned)
-        .map_err(|_| TeamAgentError::InvalidAgentId)?;
-    state.service.finish_removal(team_id, &agent).await?;
-    Ok(StatusCode::NO_CONTENT)
-}
-
-/// Fresh credentials and environment for the agent a computer runs: 200 with
-/// the enrollment, 204 when the computer runs no agent. Never cached.
-#[tracing::instrument(skip_all, fields(%computer_id, generation), err)]
-pub async fn issue_agent_enrollment_handler<S, Auth>(
-    _authorization: MacroAuthorizationExtractor<Auth, InternalOnly>,
-    State(state): State<AgentEnrollmentRouterState<S, Auth>>,
-    Path((computer_id, generation)): Path<(Uuid, u32)>,
-) -> Result<Response, StatusCode>
-where
-    S: TeamAgentService,
-    Auth: MacroAuthorizationService,
-{
-    let issued = state
-        .service
-        .issue_enrollment(
-            ComputerId::new_from_uuid(computer_id),
-            EnrollmentGeneration::new(generation),
-        )
-        .await;
-    enrollment_response(issued)
-}
-
-/// [`issue_agent_enrollment_handler`] for the computer's running guest: the
-/// agent's current API key keeps working until it reports online with the
-/// one issued here.
-#[tracing::instrument(skip_all, fields(%computer_id, generation), err)]
-pub async fn redeliver_agent_enrollment_handler<S, Auth>(
-    _authorization: MacroAuthorizationExtractor<Auth, InternalOnly>,
-    State(state): State<AgentEnrollmentRouterState<S, Auth>>,
-    Path((computer_id, generation)): Path<(Uuid, u32)>,
-) -> Result<Response, StatusCode>
-where
-    S: TeamAgentService,
-    Auth: MacroAuthorizationService,
-{
-    let issued = state
-        .service
-        .redeliver_enrollment(
-            ComputerId::new_from_uuid(computer_id),
-            EnrollmentGeneration::new(generation),
-        )
-        .await;
-    enrollment_response(issued)
-}
-
-/// 200 with the enrollment, never cached; 204 when the computer runs no agent.
-fn enrollment_response(
-    issued: Result<Option<AgentEnrollment>, AgentEnrollmentError>,
-) -> Result<Response, StatusCode> {
-    let issued = issued.map_err(|error| match error {
-        AgentEnrollmentError::NotFound => StatusCode::NOT_FOUND,
-        AgentEnrollmentError::Unavailable | AgentEnrollmentError::IssuanceFailed => {
-            StatusCode::SERVICE_UNAVAILABLE
-        }
-    })?;
-    Ok(match issued {
-        Some(enrollment) => {
-            ([(header::CACHE_CONTROL, "no-store")], Json(enrollment)).into_response()
-        }
-        None => StatusCode::NO_CONTENT.into_response(),
-    })
 }

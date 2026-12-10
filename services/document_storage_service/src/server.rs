@@ -419,6 +419,21 @@ async fn run_server() -> anyhow::Result<()> {
             .context("failed to create kafka event publisher")?,
         macro_event_broker_outbound::spawner::TrackedSpawner::new(event_broker_tracker.clone()),
     );
+    let internal_rpc_credentials = macro_rpc::tls::InternalRpcCredentials::load()
+        .context("failed to load internal RPC credentials (INTERNAL_RPC_CERTIFICATE, INTERNAL_RPC_PRIVATE_KEY, INTERNAL_RPC_CA_BUNDLE)")?;
+    // Report our own certificate's expiry for as long as this process runs.
+    let _internal_rpc_certificate_expiry =
+        macro_rpc::tls::report_certificate_expiry(&internal_rpc_credentials.certificate_pem)
+            .context("INTERNAL_RPC_CERTIFICATE is not a readable certificate")?;
+    let auth_rpc_client = Arc::new(
+        authentication_service_rpc::client::AuthRpcClient::connect(
+            &service_urls::AuthServiceRpcUrl::new()?,
+            &service_urls::AuthServiceRpcIdentity::new()?,
+            &internal_rpc_credentials,
+        )
+        .context("failed to build the authentication service client")?,
+    );
+
     let bots_repo = PgBotsRepo::new(db.clone());
     // This process's one connectors composition: the agent API and the
     // Macro agent's tools read connections only through it. `None` where the
@@ -429,13 +444,7 @@ async fn run_server() -> anyhow::Result<()> {
                 connectors_config,
                 db.clone(),
                 Arc::new(redis_client.clone()),
-                authentication_service_client::AuthServiceClient::new(
-                    config
-                        .authentication_service_secret_key
-                        .as_ref()
-                        .to_string(),
-                    service_urls::AuthServiceUrl::new()?.to_string(),
-                ),
+                auth_rpc_client.as_ref().clone(),
             )
             .map_err(|report| anyhow::anyhow!("failed to compose connectors: {report:?}"))?,
         ),
@@ -575,13 +584,7 @@ async fn run_server() -> anyhow::Result<()> {
     ));
 
     // Gmail send-as lookups for the composer and the Macro agent's email tools.
-    let send_as_auth_client = Arc::new(authentication_service_client::AuthServiceClient::new(
-        config
-            .authentication_service_secret_key
-            .as_ref()
-            .to_string(),
-        service_urls::AuthServiceUrl::new()?.to_string(),
-    ));
+    let send_as_auth_client = auth_rpc_client;
     let email_service = EmailServiceImpl::new(
         EmailPgRepo::new(
             db.clone(),

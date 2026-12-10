@@ -3,7 +3,6 @@ use calendar_events_core::models::GoogleWatchConfig;
 use macro_auth::InternalApiKey;
 pub use macro_env::Environment;
 use macro_env_var::env_vars;
-use secretsmanager_client::LocalOrRemoteSecret;
 
 #[cfg(test)]
 mod test;
@@ -28,7 +27,6 @@ env_vars! {
     pub struct KafkaBrokers;
     pub struct MacroDbUrl;
     pub struct RedisUri;
-    pub struct AuthenticationServiceSecretKey;
 }
 
 #[derive(macro_config::MacroConfig)]
@@ -69,9 +67,6 @@ pub struct Config {
     /// Enable read-only calendar projections shared with current teammates.
     #[macro_config_default(false)]
     pub calendar_team_sharing_enabled: bool,
-
-    /// Auth service secret key, used for internal access
-    pub authentication_service_secret_key: LocalOrRemoteSecret<AuthenticationServiceSecretKey>,
 
     /// The internal api key
     pub internal_api_key: InternalApiKey,

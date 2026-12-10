@@ -31,6 +31,16 @@ fn auth_service_url_parses() {
 }
 
 #[test]
+fn auth_service_rpc_url_parses() {
+    assert_parses_for_all_environments(AuthServiceRpcUrl::default_for_environment);
+}
+
+#[test]
+fn auth_service_rpc_identity_parses() {
+    assert_parses_for_all_environments(AuthServiceRpcIdentity::default_for_environment);
+}
+
+#[test]
 fn artifact_content_url_parses() {
     assert_parses_for_all_environments(ArtifactContentUrl::default_for_environment);
 }

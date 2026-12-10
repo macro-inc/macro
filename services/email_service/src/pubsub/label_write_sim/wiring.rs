@@ -35,10 +35,7 @@ pub async fn gmail_api(
         EmailServiceTokenSource::new(
             db,
             redis.get_multiplexed_async_connection().await.unwrap(),
-            authentication_service_client::AuthServiceClient::new(
-                "secret".to_string(),
-                services_url.to_string(),
-            ),
+            crate::test_support::unreachable_auth_client(),
             sqs_client,
         ),
         RedisGmailRequestGate::new(

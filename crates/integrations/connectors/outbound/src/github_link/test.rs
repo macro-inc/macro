@@ -10,11 +10,12 @@ use std::sync::Mutex;
 use tokio::sync::oneshot;
 
 const APP: &str = "https://app.example.com";
+const LINK: Uuid = Uuid::from_u128(1);
 
-/// One user's link, in the state a test sets, recording unlinks.
+/// One user's link, in the state a test sets, recording the links unlinked.
 struct FakeLink {
     state: Mutex<LinkToken>,
-    unlinked: Mutex<u32>,
+    unlinked: Mutex<Vec<Uuid>>,
 }
 
 #[async_trait::async_trait]
@@ -23,9 +24,12 @@ impl GithubAccountLink for FakeLink {
         Ok(self.state.lock().unwrap().clone())
     }
 
-    async fn unlink(&self, _user: &MacroUserIdStr<'static>) -> Result<(), Report> {
-        *self.unlinked.lock().unwrap() += 1;
-        *self.state.lock().unwrap() = LinkToken::NotLinked;
+    async fn unlink(&self, _user: &MacroUserIdStr<'static>, link_id: Uuid) -> Result<(), Report> {
+        self.unlinked.lock().unwrap().push(link_id);
+        let mut state = self.state.lock().unwrap();
+        if state.link_id() == Some(link_id) {
+            *state = LinkToken::NotLinked;
+        }
         Ok(())
     }
 }
@@ -39,7 +43,7 @@ impl GithubAccountLink for BrokenLink {
         Err(rootcause::report!("authentication service unavailable"))
     }
 
-    async fn unlink(&self, _user: &MacroUserIdStr<'static>) -> Result<(), Report> {
+    async fn unlink(&self, _user: &MacroUserIdStr<'static>, _link_id: Uuid) -> Result<(), Report> {
         Err(rootcause::report!("authentication service unavailable"))
     }
 }
@@ -67,7 +71,7 @@ struct Fixture {
 fn linked(state: LinkToken, rows: Vec<McpServerRecord>) -> Fixture {
     let link = Arc::new(FakeLink {
         state: Mutex::new(state),
-        unlinked: Mutex::new(0),
+        unlinked: Mutex::new(Vec::new()),
     });
     let store = Arc::new(MemoryStore::holding(rows));
     let source = GithubLinkSource::new(
@@ -116,7 +120,13 @@ async fn an_unlinked_user_holds_nothing() {
 /// the user changes either.
 #[tokio::test]
 async fn a_working_link_is_github() {
-    let fixture = linked(LinkToken::Working("token".to_owned()), Vec::new());
+    let fixture = linked(
+        LinkToken::Working {
+            link_id: LINK,
+            token: "token".to_owned(),
+        },
+        Vec::new(),
+    );
 
     let connections = fixture.source.connections(&user()).await.unwrap();
 
@@ -138,7 +148,7 @@ async fn a_working_link_is_github() {
 /// which the resolver reports as needing reauthorization (rule 8).
 #[tokio::test]
 async fn a_link_github_refuses_is_held_but_not_authorized() {
-    let fixture = linked(LinkToken::NeedsReauth, Vec::new());
+    let fixture = linked(LinkToken::NeedsReauth { link_id: LINK }, Vec::new());
 
     let connection = fixture.source.connections(&user()).await.unwrap().remove(0);
 
@@ -152,7 +162,10 @@ async fn a_link_github_refuses_is_held_but_not_authorized() {
 #[tokio::test]
 async fn the_stored_toggle_and_name_apply() {
     let fixture = linked(
-        LinkToken::Working("token".to_owned()),
+        LinkToken::Working {
+            link_id: LINK,
+            token: "token".to_owned(),
+        },
         vec![toggle_row(
             &format!("{GITHUB_MCP_SERVER_URL}/"),
             "Work GitHub",
@@ -182,7 +195,13 @@ async fn a_failed_link_read_is_an_error() {
 /// The proxy stamps the link's token onto calls to GitHub's MCP server.
 #[tokio::test]
 async fn the_proxy_gets_the_links_token() {
-    let fixture = linked(LinkToken::Working("token".to_owned()), Vec::new());
+    let fixture = linked(
+        LinkToken::Working {
+            link_id: LINK,
+            token: "token".to_owned(),
+        },
+        Vec::new(),
+    );
     let connection = fixture.source.connections(&user()).await.unwrap().remove(0);
 
     let upstream = connection.mcp.unwrap().upstream().await.unwrap();
@@ -213,7 +232,13 @@ async fn dialing_sends_the_links_token() {
     let port = listener.local_addr().unwrap().port();
     tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
 
-    let fixture = linked(LinkToken::Working("token".to_owned()), Vec::new());
+    let fixture = linked(
+        LinkToken::Working {
+            link_id: LINK,
+            token: "token".to_owned(),
+        },
+        Vec::new(),
+    );
     let source = fixture
         .source
         .with_server(Url::parse(&format!("http://127.0.0.1:{port}/mcp")).unwrap());
@@ -274,7 +299,10 @@ async fn completing_reads_the_new_link() {
         .unwrap_err();
     assert_eq!(refusal(&error), Some(&SourceRefusal::NotFound(github())));
 
-    *fixture.link.state.lock().unwrap() = LinkToken::Working("token".to_owned());
+    *fixture.link.state.lock().unwrap() = LinkToken::Working {
+        link_id: LINK,
+        token: "token".to_owned(),
+    };
     let connection = fixture
         .source
         .complete_connect(&user(), &ConnectorId::github())
@@ -289,7 +317,13 @@ async fn completing_reads_the_new_link() {
 /// Toggling writes the row at GitHub's address, never with a token in it.
 #[tokio::test]
 async fn toggling_and_renaming_keep_the_row_without_a_token() {
-    let fixture = linked(LinkToken::Working("token".to_owned()), Vec::new());
+    let fixture = linked(
+        LinkToken::Working {
+            link_id: LINK,
+            token: "token".to_owned(),
+        },
+        Vec::new(),
+    );
 
     fixture
         .source
@@ -328,7 +362,13 @@ async fn toggling_without_a_link_is_not_found() {
 
 #[tokio::test]
 async fn only_github_is_served() {
-    let fixture = linked(LinkToken::Working("token".to_owned()), Vec::new());
+    let fixture = linked(
+        LinkToken::Working {
+            link_id: LINK,
+            token: "token".to_owned(),
+        },
+        Vec::new(),
+    );
     let linear = ConnectorKey::App(ConnectorId::parse("linear").unwrap());
     let server = ConnectorKey::Server(ServerUrl::parse(GITHUB_MCP_SERVER_URL).unwrap());
 
@@ -352,14 +392,17 @@ async fn only_github_is_served() {
             );
         }
     }
-    assert_eq!(*fixture.link.unlinked.lock().unwrap(), 0);
+    assert!(fixture.link.unlinked.lock().unwrap().is_empty());
 }
 
 /// Removing GitHub unlinks the account and forgets the toggle (rule 8).
 #[tokio::test]
 async fn removing_github_unlinks_the_account() {
     let fixture = linked(
-        LinkToken::Working("token".to_owned()),
+        LinkToken::Working {
+            link_id: LINK,
+            token: "token".to_owned(),
+        },
         vec![McpServerRecord {
             credentials: Some(StoredCredentials::new(
                 "client".to_owned(),
@@ -373,7 +416,7 @@ async fn removing_github_unlinks_the_account() {
 
     fixture.source.remove(&user(), &github()).await.unwrap();
 
-    assert_eq!(*fixture.link.unlinked.lock().unwrap(), 1);
+    assert_eq!(*fixture.link.unlinked.lock().unwrap(), [LINK]);
     assert!(fixture.store.rows().is_empty());
     assert!(
         fixture
@@ -383,4 +426,17 @@ async fn removing_github_unlinks_the_account() {
             .unwrap()
             .is_empty()
     );
+}
+
+/// A link GitHub refuses is removed by its id too, and nothing is unlinked
+/// for a user who holds no link.
+#[tokio::test]
+async fn removing_unlinks_only_the_link_read() {
+    let refused = linked(LinkToken::NeedsReauth { link_id: LINK }, Vec::new());
+    refused.source.remove(&user(), &github()).await.unwrap();
+    assert_eq!(*refused.link.unlinked.lock().unwrap(), [LINK]);
+
+    let unlinked = linked(LinkToken::NotLinked, Vec::new());
+    unlinked.source.remove(&user(), &github()).await.unwrap();
+    assert!(unlinked.link.unlinked.lock().unwrap().is_empty());
 }

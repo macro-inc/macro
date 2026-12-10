@@ -28,6 +28,7 @@ use rootcause::Report;
 use rootcause::compat::IntoRootcause as _;
 use std::sync::Arc;
 use url::Url;
+use uuid::Uuid;
 
 pub(crate) mod auth_service;
 
@@ -42,22 +43,40 @@ const GITHUB_NAME: &str = "GitHub";
 /// so the web opens what the server answers for every app, GitHub included.
 const LINK_PAGE_PATH: &str = "/app/connect/github";
 
-/// Where a user's GitHub account link stands.
+/// Where a user's GitHub account link stands. Both linked states name the
+/// link, which unlinking it names in turn.
 #[derive(Clone, PartialEq, Eq)]
 pub(crate) enum LinkToken {
     /// Linked, with a token GitHub still accepts.
-    Working(String),
+    Working { link_id: Uuid, token: String },
     /// Linked, but GitHub no longer accepts the token.
-    NeedsReauth,
+    NeedsReauth { link_id: Uuid },
     /// Never linked, or unlinked since.
     NotLinked,
+}
+
+impl LinkToken {
+    /// The link, unless there is none.
+    fn link_id(&self) -> Option<Uuid> {
+        match self {
+            Self::Working { link_id, .. } | Self::NeedsReauth { link_id } => Some(*link_id),
+            Self::NotLinked => None,
+        }
+    }
 }
 
 impl std::fmt::Debug for LinkToken {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::Working(_) => formatter.write_str("Working([REDACTED])"),
-            Self::NeedsReauth => formatter.write_str("NeedsReauth"),
+            Self::Working { link_id, .. } => {
+                write!(
+                    formatter,
+                    "Working {{ link_id: {link_id}, token: [REDACTED] }}"
+                )
+            }
+            Self::NeedsReauth { link_id } => {
+                write!(formatter, "NeedsReauth {{ link_id: {link_id} }}")
+            }
             Self::NotLinked => formatter.write_str("NotLinked"),
         }
     }
@@ -72,8 +91,10 @@ pub(crate) trait GithubAccountLink: Send + Sync {
     /// Where the user's link stands, with its token when it works.
     async fn token(&self, user: &MacroUserIdStr<'static>) -> Result<LinkToken, Report>;
 
-    /// Unlink the user's GitHub account. Succeeds when there is no link.
-    async fn unlink(&self, user: &MacroUserIdStr<'static>) -> Result<(), Report>;
+    /// Unlink the user's GitHub account while its link is still `link_id`.
+    /// Succeeds without unlinking when there is no link or the user linked
+    /// again since, so a retry never removes the new link.
+    async fn unlink(&self, user: &MacroUserIdStr<'static>, link_id: Uuid) -> Result<(), Report>;
 }
 
 /// GitHub, connected by the account link.
@@ -138,8 +159,8 @@ where
     ) -> Result<Option<SourceConnection<McpServer>>, Report> {
         let token = match self.link.token(user).await? {
             LinkToken::NotLinked => return Ok(None),
-            LinkToken::NeedsReauth => None,
-            LinkToken::Working(token) => Some(token),
+            LinkToken::NeedsReauth { .. } => None,
+            LinkToken::Working { token, .. } => Some(token),
         };
         let toggle = self.toggle(user).await?;
         let key = ConnectorKey::App(ConnectorId::github());
@@ -292,7 +313,9 @@ where
         key: &ConnectorKey,
     ) -> Result<(), Report> {
         Self::github_key(key)?;
-        self.link.unlink(user).await?;
+        if let Some(link_id) = self.link.token(user).await?.link_id() {
+            self.link.unlink(user, link_id).await?;
+        }
         if let Some(row) = self.toggle(user).await? {
             self.toggles
                 .delete(user, &row.url)

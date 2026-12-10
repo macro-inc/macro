@@ -392,11 +392,12 @@ struct TokenRequest {
     email: String,
 }
 
-/// Stands in for the authentication service's
-/// `GET /internal/google_access_token`, which in production refreshes the
-/// linked account's token with Google. It answers what that route answers:
-/// the access token, 404 for an account that is not linked and 403 for a
-/// grant Google no longer honours. Faults on `oauth.token` apply.
+/// The Gmail token the email end-to-end stand-in for the authentication
+/// service's `ProviderTokens.GetGoogleAccessToken` serves; in production that
+/// RPC refreshes the linked account's token with Google. It answers the
+/// access token, 404 for an account that is not linked (`NOT_FOUND`) and 403
+/// for a grant Google no longer honours (`FORBIDDEN`). Faults on
+/// `oauth.token` apply.
 async fn authentication_service_token(
     AxumState(emulator): Emulator,
     Query(request): Query<TokenRequest>,

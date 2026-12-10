@@ -417,6 +417,14 @@ impl Config {
     pub(crate) fn gtm_invite_config(&self) -> anyhow::Result<GtmInviteConfig> {
         resolve_gtm_invite_config(&self.gtm_invite_promo_code, &self.gtm_invite_link_ttl_hours)
     }
+
+    /// Load the internal gRPC mTLS certificate, key, and CA bundle from
+    /// `INTERNAL_RPC_*` unconditionally; missing credentials fail startup.
+    pub(crate) fn load_internal_rpc_credentials()
+    -> anyhow::Result<macro_rpc::tls::InternalRpcCredentials> {
+        macro_rpc::tls::InternalRpcCredentials::load()
+            .context("failed to load INTERNAL_RPC_* credentials")
+    }
 }
 
 fn resolve_microsoft_credentials(

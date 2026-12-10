@@ -1,5 +1,6 @@
 //! The real `email_api_client_outbound` Outlook adapter against the emulator.
 
+mod authentication;
 mod calendar;
 mod control;
 mod delta_query;

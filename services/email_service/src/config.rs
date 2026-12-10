@@ -13,7 +13,6 @@ env_vars! {
     #[derive(Debug)]
     pub struct AttachmentBucket;
     pub struct NotificationsEnabled;
-    pub struct AuthenticationServiceSecretKey;
     pub struct EmailServiceCloudfrontDistributionUrl;
     pub struct EmailServiceCloudfrontSignerPublicKeyId;
     /// deadsimple.email key for agent teammates' mailboxes. Local stacks get
@@ -164,9 +163,6 @@ pub struct Config {
     /// The environment we are in
     #[macro_config_default(Environment::new_or_prod())]
     pub environment: Environment,
-
-    /// Auth service secret key, used for internal access
-    pub authentication_service_secret_key: LocalOrRemoteSecret<AuthenticationServiceSecretKey>,
 
     // The URL for cloudfront
     pub email_service_cloudfront_distribution_url: EmailServiceCloudfrontDistributionUrl,

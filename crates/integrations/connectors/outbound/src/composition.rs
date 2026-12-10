@@ -47,7 +47,7 @@ use crate::overlays::PgOverlayCatalog;
 use crate::pipedream::api::PipedreamClient;
 use crate::pipedream::source::PipedreamSource;
 use crate::pipedream_outage_flag::{CachedPipedreamOutageFlag, PipedreamOutage};
-use authentication_service_client::AuthServiceClient;
+use authentication_service_rpc::{AccountLinks, ProviderTokens};
 use connectors_core::catalog::{HostedApps, Overlays};
 use connectors_core::discovery::{AppDirectory, Catalog};
 use connectors_core::ports::{
@@ -210,11 +210,11 @@ pub struct Composed {
 /// each only for the users its side of the `connect-v2` flag reads (Nango
 /// and Composio, like the connector, only flag on, and only for users on the
 /// `nango` or `composio` flag too).
-pub fn build(
+pub fn build<Auth: ProviderTokens + AccountLinks>(
     config: ConnectorsConfig,
     pool: PgPool,
     redis: Arc<redis::Client>,
-    auth_service: AuthServiceClient,
+    auth_service: Auth,
 ) -> Result<Connectors, Report> {
     compose(config, pool, redis, auth_service).map(|composed| composed.connectors)
 }
@@ -231,11 +231,11 @@ pub fn build(
 /// as temporarily unavailable. A user on the `connect-v2` flag sees the
 /// connector's apps and GitHub instead, and Nango's with the `nango` flag
 /// on too, Composio's with the `composio` flag.
-pub fn compose(
+pub fn compose<Auth: ProviderTokens + AccountLinks>(
     config: ConnectorsConfig,
     pool: PgPool,
     redis: Arc<redis::Client>,
-    auth_service: AuthServiceClient,
+    auth_service: Auth,
 ) -> Result<Composed, Report> {
     let http =
         McpHttp::new(AddressPolicy::for_environment(config.environment)).map_err(Report::new)?;

@@ -11,6 +11,7 @@ mod generate_password;
 mod microsoft_token_cipher;
 pub mod outbound;
 mod rate_limit_config;
+mod rpc;
 mod server;
 pub mod service;
 

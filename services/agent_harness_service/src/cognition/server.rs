@@ -36,9 +36,8 @@ use readonly_pool::ReadOnlyPool;
 use rootcause::compat::anyhow1::IntoAnyhow as _;
 use search_service_client::SearchServiceClient;
 use service_urls::{
-    AppServiceUrl, AuthServiceUrl, CalendarServiceUrl, ConnectionGatewayUrl,
-    DocumentStorageServiceUrl, EmailServiceUrl, LexicalServiceUrl, StaticFileServiceUrl,
-    SyncServiceUrl,
+    AppServiceUrl, CalendarServiceUrl, ConnectionGatewayUrl, DocumentStorageServiceUrl,
+    EmailServiceUrl, LexicalServiceUrl, StaticFileServiceUrl, SyncServiceUrl,
 };
 use {call_core::service::CallRecordQueryServiceImpl, call_core::service::CallServiceImpl};
 use {
@@ -106,24 +105,35 @@ impl CognitionRuntime {
     }
 }
 
+/// Shared harness dependencies injected into [`build`].
+pub struct CognitionDeps<'a> {
+    /// Shared MacroDB pool.
+    pub db: sqlx::PgPool,
+    /// Tracker drained on harness shutdown for pending event publishes.
+    pub event_broker_tracker: TaskTracker,
+    /// Harness import jobs shared with Notion imports and the stalled-import sweeper.
+    pub import_jobs: agent_tools::ImportJobs,
+    /// The process's connectors composition for chat, imports, sync, onboarding, and `/connectors`.
+    pub composed: &'a connectors_outbound::composition::Composed,
+    /// In-process coding-agent and session-action adapter.
+    pub coding_agent_tool_context: agent_tools::ToolCodingAgentToolContext,
+    /// In-process routine CRUD adapter.
+    pub schedule_tool_context: agent_tools::RoutineToolContext,
+    /// Internal mTLS authentication RPC client.
+    pub auth_rpc_client: authentication_service_rpc::client::AuthRpcClient,
+}
+
 /// Compose chat, completions, integrations, and workers in the harness process.
-///
-/// `import_jobs` are the harness's import jobs: this runtime's Notion imports
-/// and the stalled-import sweeper run on them, and the harness hands them
-/// over on shutdown. `composed` is the process's one connectors composition:
-/// chat, imports, Granola's sync and onboarding read connections through it
-/// and the `/connectors` routes serve it. `coding_agent_tool_context` is the
-/// harness's in-process coding-agent and session-action adapter, and
-/// `schedule_tool_context` is the harness's in-process routine CRUD adapter.
-pub async fn build(
-    config: Config,
-    db: sqlx::PgPool,
-    event_broker_tracker: TaskTracker,
-    import_jobs: agent_tools::ImportJobs,
-    composed: &connectors_outbound::composition::Composed,
-    coding_agent_tool_context: agent_tools::ToolCodingAgentToolContext,
-    schedule_tool_context: agent_tools::RoutineToolContext,
-) -> anyhow::Result<CognitionRuntime> {
+pub async fn build(config: Config, deps: CognitionDeps<'_>) -> anyhow::Result<CognitionRuntime> {
+    let CognitionDeps {
+        db,
+        event_broker_tracker,
+        import_jobs,
+        composed,
+        coding_agent_tool_context,
+        schedule_tool_context,
+        auth_rpc_client,
+    } = deps;
     let public_url = service_urls::CognitionPublicUrl::new()?;
     let aws_config = macro_aws_config::get_macro_aws_config().await;
     let secretsmanager_client = secretsmanager_client::SecretsManager::new(
@@ -497,13 +507,7 @@ pub async fn build(
 
     // The AI billing gate below and the email tools' send-as lookup both
     // reach the authentication service.
-    let auth_service_client = Arc::new(authentication_service_client::AuthServiceClient::new(
-        config
-            .authentication_service_secret_key
-            .as_ref()
-            .to_string(),
-        AuthServiceUrl::new()?.to_string(),
-    ));
+    let auth_service_client = Arc::new(auth_rpc_client);
     let user_email_service = Arc::new(
         EmailServiceImpl::new(
             EmailPgRepo::new(
@@ -609,7 +613,7 @@ pub async fn build(
             ),
             ai_billing_outbound::PgUsageReader::new(db.clone()),
             ai_billing_outbound::PgBillingRepo::new(db.clone(), ai_pricing),
-            ai_billing_outbound::HttpPaymentGateway::new(auth_service_client.clone()),
+            ai_billing_outbound::RpcPaymentGateway::new(&auth_service_client),
             ai_pricing,
         )
         .with_enforcement(config.enable_ai_usage_enforcement),
@@ -628,7 +632,7 @@ pub async fn build(
                 .with_enforcement(config.enable_ai_usage_enforcement),
             ),
             ai_billing.clone(),
-            ai_billing_outbound::HttpSettlementTrigger::new(auth_service_client.clone()),
+            ai_billing_outbound::RpcSettlementTrigger::new(auth_service_client.as_ref().clone()),
             config.enable_ai_usage_billing,
         ));
 

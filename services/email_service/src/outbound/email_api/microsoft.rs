@@ -1,6 +1,8 @@
 //! Generation-scoped Microsoft credentials and the email domain's provider adapter.
 
-use authentication_service_client::{AuthServiceClient, error::AuthServiceClientError};
+use authentication_service_rpc::api::{MicrosoftAccessToken, MicrosoftGrantBinding};
+use authentication_service_rpc::client::AuthRpcClient;
+use authentication_service_rpc::{AuthRpcError, ErrorCode, ProviderTokens};
 use email_api_client_core::{models::*, ports::*, service::mailbox::MailboxApiService};
 use tracing::Instrument;
 use {email_core::mailbox::MailboxGateway, email_core::mailbox::MailboxKey};
@@ -10,7 +12,7 @@ mod drafts;
 mod watches;
 
 #[derive(Clone)]
-pub struct MicrosoftCredentialsClient(pub AuthServiceClient);
+pub struct MicrosoftCredentialsClient(pub AuthRpcClient);
 
 impl email_core::mailbox::credentials::MailboxCredentialGateway for MicrosoftCredentialsClient {
     async fn acquire(
@@ -31,10 +33,12 @@ impl email_core::mailbox::credentials::MailboxCredentialGateway for MicrosoftCre
         );
         let result = self
             .0
-            .get_microsoft_access_token(
-                mailbox.link_id,
-                mailbox.grant_generation,
-                mailbox.sync_generation,
+            .microsoft_access_token(
+                MicrosoftGrantBinding {
+                    link_id: mailbox.link_id,
+                    generation: mailbox.grant_generation,
+                    sync_generation: mailbox.sync_generation,
+                },
                 fresh,
             )
             .instrument(span.clone())
@@ -47,33 +51,35 @@ impl email_core::mailbox::credentials::MailboxCredentialGateway for MicrosoftCre
                     scopes: response.scopes,
                 },
             )
-            .map_err(|error| match error {
-                AuthServiceClientError::Unauthorized | AuthServiceClientError::Forbidden => {
+            .map_err(|error| {
+                if requires_reauthorization(&error) {
                     TokenError::ReauthRequired
+                } else {
+                    TokenError::Transient {
+                        message: "Microsoft authorization is temporarily unavailable".into(),
+                    }
                 }
-                _ => TokenError::Transient {
-                    message: "Microsoft authorization is temporarily unavailable".into(),
-                },
             })
     }
 }
 
+/// The grant is gone, lacks permissions or was refused: only the user can
+/// fix it by authorizing again.
+fn requires_reauthorization(error: &AuthRpcError) -> bool {
+    matches!(
+        error.code(),
+        Some(ErrorCode::ReauthorizationRequired | ErrorCode::Forbidden)
+    )
+}
+
 /// `hit` only when authentication served a cached token; a refresh, a
 /// failure or an older authentication service that does not say is a `miss`.
-fn record_token(
-    span: &tracing::Span,
-    result: &Result<
-        authentication_service_client::microsoft_access_token::MicrosoftAccessToken,
-        AuthServiceClientError,
-    >,
-) {
+fn record_token(span: &tracing::Span, result: &Result<MicrosoftAccessToken, AuthRpcError>) {
     let cached = matches!(result, Ok(token) if token.cached == Some(true));
     span.record("outlook.token_cache", if cached { "hit" } else { "miss" });
     let outcome = match result {
         Ok(_) => "ok",
-        Err(AuthServiceClientError::Unauthorized | AuthServiceClientError::Forbidden) => {
-            "auth_required"
-        }
+        Err(error) if requires_reauthorization(error) => "auth_required",
         Err(_) => "unavailable",
     };
     span.record("outlook.outcome", outcome);

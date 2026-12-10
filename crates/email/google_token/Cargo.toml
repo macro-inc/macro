@@ -6,7 +6,7 @@ version = "0.1.0"
 
 [dependencies]
 anyhow = { workspace = true }
-authentication_service_client = { workspace = true }
+authentication_service_rpc = { workspace = true }
 email_utils = { workspace = true }
 redis = { workspace = true, features = ["tokio-rustls-comp"] }
 tracing = { workspace = true }

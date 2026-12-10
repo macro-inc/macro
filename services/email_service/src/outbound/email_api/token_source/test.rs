@@ -1,4 +1,4 @@
-use authentication_service_client::error::AuthServiceClientError;
+use authentication_service_rpc::{AuthRpcError, ErrorCode};
 use email_api_client_core::models::{TokenError, TokenFreshness};
 use email_api_client_core::ports::ProviderTokenSource;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
@@ -101,14 +101,20 @@ fn token_health_actions_cover_success_reauth_and_transient_outcomes() {
     // A revoked or missing grant marks the link for reauthorization.
     assert_eq!(
         token_health_action(
-            &Err(anyhow::Error::new(AuthServiceClientError::Forbidden)),
+            &Err(anyhow::Error::new(AuthRpcError::Service {
+                code: ErrorCode::Forbidden,
+                message: "revoked".to_string(),
+            })),
             true,
         ),
         TokenHealthAction::MarkReauth
     );
     assert_eq!(
         token_health_action(
-            &Err(anyhow::Error::new(AuthServiceClientError::NotFound)),
+            &Err(anyhow::Error::new(AuthRpcError::Service {
+                code: ErrorCode::NotFound,
+                message: "missing".to_string(),
+            })),
             false,
         ),
         TokenHealthAction::MarkReauth
@@ -122,8 +128,11 @@ fn token_health_actions_cover_success_reauth_and_transient_outcomes() {
 
 #[test]
 fn forbidden_auth_service_response_requires_reauthorization() {
-    let error = anyhow::Error::new(AuthServiceClientError::Forbidden)
-        .context("failed to acquire provider token");
+    let error = anyhow::Error::new(AuthRpcError::Service {
+        code: ErrorCode::Forbidden,
+        message: "revoked".to_string(),
+    })
+    .context("failed to acquire provider token");
 
     assert_eq!(
         map_token_acquisition_error(error),
@@ -133,8 +142,11 @@ fn forbidden_auth_service_response_requires_reauthorization() {
 
 #[test]
 fn missing_auth_service_grant_requires_reauthorization() {
-    let error = anyhow::Error::new(AuthServiceClientError::NotFound)
-        .context("failed to acquire provider token");
+    let error = anyhow::Error::new(AuthRpcError::Service {
+        code: ErrorCode::NotFound,
+        message: "missing".to_string(),
+    })
+    .context("failed to acquire provider token");
 
     assert_eq!(
         map_token_acquisition_error(error),

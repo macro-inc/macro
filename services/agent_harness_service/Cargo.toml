@@ -53,7 +53,7 @@ anyhow = { workspace = true }
 async-stream = { workspace = true }
 async-trait = { workspace = true }
 attachment = { workspace = true, features = ["provider"] }
-authentication_service_client = { workspace = true }
+authentication_service_rpc = { workspace = true }
 aws-sdk-dynamodb = { workspace = true }
 macro_kms = { workspace = true }
 aws-sdk-s3 = { workspace = true }
@@ -106,6 +106,7 @@ macro_env = { workspace = true }
 macro_env_var = { workspace = true }
 macro_middleware = { workspace = true, default-features = false, features = ["cloud_storage"] }
 macro_queues = { workspace = true }
+macro_rpc = { workspace = true }
 macro_tower_layers = { workspace = true }
 macro_user_id = { workspace = true }
 macro_uuid = { workspace = true }

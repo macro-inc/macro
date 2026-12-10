@@ -1,14 +1,10 @@
-use super::{
-    ReturnUrlError, SettleRequest, SubscriptionPeriodQuery, UpdateAutoReloadRequest,
-    get_plans_handler, scope_from_query, validate_return_url,
-};
+use super::{ReturnUrlError, UpdateAutoReloadRequest, get_plans_handler, validate_return_url};
 use ai_billing_core::{
     AUTO_RELOAD_DEFAULT_MINIMUM_CENTS, AUTO_RELOAD_DEFAULT_TARGET_CENTS,
     AUTO_RELOAD_TARGET_MAX_CENTS, AiPricing, AutoReloadThresholds, IncludedAllowanceCents,
-    OverageMarkupPercent, PlanAllowances, PlanTier, SubscriptionScope,
+    OverageMarkupPercent, PlanAllowances, PlanTier,
 };
-use axum::extract::{Query, State};
-use macro_uuid::Uuid;
+use axum::extract::State;
 
 #[test]
 fn return_urls_must_be_https_on_the_calling_origin() {
@@ -188,39 +184,4 @@ fn auto_reload_request_reads_camel_case_and_defaults_the_monthly_limit() {
     )
     .unwrap();
     assert_eq!(null_limit.monthly_spend_limit_cents, None);
-}
-
-#[test]
-fn subscription_period_query_selects_the_scope() {
-    let Query(team) = Query::<SubscriptionPeriodQuery>::try_from_uri(
-        &"/internal/ai-billing/subscription-period?customerId=cus_123&teamId=00000000-0000-0000-0000-000000000007"
-            .parse()
-            .unwrap(),
-    )
-    .unwrap();
-    assert_eq!(team.customer_id, "cus_123");
-    assert_eq!(
-        scope_from_query(team.team_id),
-        SubscriptionScope::Team {
-            team_id: Uuid::from_u128(7)
-        }
-    );
-
-    let Query(personal) = Query::<SubscriptionPeriodQuery>::try_from_uri(
-        &"/internal/ai-billing/subscription-period?customerId=cus_123"
-            .parse()
-            .unwrap(),
-    )
-    .unwrap();
-    assert_eq!(personal.customer_id, "cus_123");
-    assert_eq!(
-        scope_from_query(personal.team_id),
-        SubscriptionScope::Personal
-    );
-}
-
-#[test]
-fn settle_request_reads_the_camel_case_user_id() {
-    let request: SettleRequest = serde_json::from_str(r#"{"userId":"macro|a@b.c"}"#).unwrap();
-    assert_eq!(request.user_id, "macro|a@b.c");
 }

@@ -58,7 +58,11 @@ pub(crate) mod trace_capture;
 /// alongside `/` so the dedicated ALB keeps working during cutover.
 const GATEWAY_PATH_PREFIX: &str = "/auth";
 
-pub(crate) async fn setup_and_serve(state: ApiContext, port: usize) -> anyhow::Result<()> {
+pub(crate) async fn setup_and_serve(
+    state: ApiContext,
+    port: usize,
+    shutdown: impl Future<Output = ()> + Send + 'static,
+) -> anyhow::Result<()> {
     let cors = macro_cors::cors_layer_with_headers(vec![
         HeaderName::from_static(MACRO_REFRESH_TOKEN_HEADER),
         // Click ids on the passwordless POST. A header that is not listed here
@@ -100,7 +104,7 @@ pub(crate) async fn setup_and_serve(state: ApiContext, port: usize) -> anyhow::R
         listener,
         app.into_make_service_with_connect_info::<SocketAddr>(),
     )
-    .with_graceful_shutdown(macro_entrypoint::shutdown_signal())
+    .with_graceful_shutdown(shutdown)
     .await
     .context("error starting service")
 }
@@ -142,15 +146,7 @@ fn api_router(state: ApiContext) -> Router<ApiContext> {
         .merge(native_app_service_inbound::native_app_router(RouterState {
             inner: state.native_app_service.clone(),
         }))
-        .nest(
-            "/internal",
-            internal::router().merge(team_agents_inbound::axum_router::agent_enrollment_router(
-                team_agents_inbound::axum_router::AgentEnrollmentRouterState {
-                    service: state.team_agents_service.clone(),
-                    authorization_state: state.authorization_state.clone(),
-                },
-            )),
-        )
+        .nest("/internal", internal::router())
         .nest("/permissions", permissions::router())
         .nest("/login", login::router(state.clone()))
         .nest("/logout", logout::router())
@@ -263,7 +259,6 @@ fn api_router(state: ApiContext) -> Router<ApiContext> {
         .merge(ai_billing_inbound::ai_billing_router(
             ai_billing_inbound::AiBillingRouterState {
                 service: state.ai_billing_service.clone(),
-                payments: state.ai_payment_gateway.clone(),
                 pricing: state.ai_billing_service.pricing(),
                 authorization_state: state.authorization_state.clone(),
             },

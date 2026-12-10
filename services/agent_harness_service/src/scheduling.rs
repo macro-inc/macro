@@ -638,6 +638,7 @@ pub async fn build<Ingress, S, Sessions>(
     connectors: Arc<S>,
     owner_zones: Arc<dyn crate::routine_code::OwnerTimeZones>,
     sessions: Arc<Sessions>,
+    auth_rpc_client: authentication_service_rpc::client::AuthRpcClient,
 ) -> Result<SchedulingRuntime>
 where
     Ingress: notification_core::service::NotificationIngress,
@@ -711,20 +712,18 @@ where
         .transpose()
         .context("invalid TYPESAFE_API_KEY")?;
     let conditions_enabled = typesafe.is_some();
-    let classifier = typesafe
-        .map(|provider| -> Result<_> {
-            Ok(Arc::new(JevClassifier::new(
-                provider,
-                ai_billing_outbound::composition::pg_settling_recorder(
-                    db.clone(),
-                    teams_outbound::team_repo::TeamRepositoryImpl::new(db.clone()),
-                    config.enable_ai_usage_enforcement,
-                    config.ai_pricing(),
-                    config.settlement_route()?,
-                ),
-            )))
-        })
-        .transpose()?;
+    let classifier = typesafe.map(|provider| {
+        Arc::new(JevClassifier::new(
+            provider,
+            ai_billing_outbound::composition::pg_settling_recorder(
+                db.clone(),
+                teams_outbound::team_repo::TeamRepositoryImpl::new(db.clone()),
+                config.enable_ai_usage_enforcement,
+                config.ai_pricing(),
+                config.settlement_route(auth_rpc_client.clone()),
+            ),
+        ))
+    });
     // Trigger content is read for templates and the agent's account of the
     // event whether or not there is a classifier.
     let event_content = Arc::new(event_content(
@@ -1018,7 +1017,7 @@ where
                     teams_outbound::team_repo::TeamRepositoryImpl::new(db.clone()),
                     config.enable_ai_usage_enforcement,
                     config.ai_pricing(),
-                    config.settlement_route()?,
+                    config.settlement_route(auth_rpc_client.clone()),
                 ),
             }),
             names: Arc::new(routine_drafting::SearchNames::new(search)),
@@ -1100,7 +1099,7 @@ where
                 teams_outbound::team_repo::TeamRepositoryImpl::new(db.clone()),
                 config.enable_ai_usage_enforcement,
                 config.ai_pricing(),
-                config.settlement_route()?,
+                config.settlement_route(auth_rpc_client),
             ),
         })),
     );

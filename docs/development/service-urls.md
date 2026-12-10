@@ -38,6 +38,23 @@ locally it is LocalStack's, path-style, over the
 plain-http origin a computer accepts, and only locally. Only Rust reads it, so
 it is not in the hand-copied table.
 
+## Internal gRPC addresses
+
+`AuthServiceRpcUrl` is the authentication service's internal gRPC API
+(`crates/clients/services/authentication_service_rpc`): an `https` mTLS
+address inside the VPC, behind an internal load balancer that passes TLS
+through. Only Rust services read it, so it is not in the hand-copied table;
+the infra stack that creates its DNS name copies it. Callers check the
+server's certificate for `AuthServiceRpcIdentity`, its SPIFFE URI SAN, not
+the URL's host.
+
+`authentication_service` binds its gRPC listener to this URL's port and
+unconditionally requires `INTERNAL_RPC_CERTIFICATE`,
+`INTERNAL_RPC_PRIVATE_KEY`, and `INTERNAL_RPC_CA_BUNDLE` at startup, as do
+all internal RPC callers. Generated local Compose issues per-container
+certificates and sets `OVERRIDE_AUTH_SERVICE_RPC_URL` to
+`https://authentication-service:8445`.
+
 ## Overrides
 
 `OVERRIDE_<SNAKE_NAME>` is read from the process environment, never from

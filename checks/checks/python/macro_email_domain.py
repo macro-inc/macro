@@ -459,8 +459,6 @@ BASELINE: dict[str, int] = {
     "services/ai_editing_service/src/spreadsheet/runtime.test.ts": 2,
     "services/authentication_service/src/api/email/_verify_email_template.html": 1,
     "services/authentication_service/src/api/email/generate_email_link.rs": 1,
-    "services/authentication_service/src/api/internal/google_access_token/test.rs": 1,
-    "services/authentication_service/src/api/internal/remove_link/test.rs": 3,
     "services/authentication_service/src/api/merge/_merge_request_template.html": 1,
     "services/authentication_service/src/api/merge/create_merge_request.rs": 1,
     "services/authentication_service/src/api/mobile_welcome_email.rs": 3,

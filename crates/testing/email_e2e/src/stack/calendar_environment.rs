@@ -19,7 +19,6 @@ const SHARED: &[&str] = &[
     "REDIS_URI",
     "KAFKA_BROKERS",
     "LOCAL_AWS_URL",
-    "AUTHENTICATION_SERVICE_SECRET_KEY",
     "INTERNAL_API_KEY",
     "AUDIENCE",
     "ISSUER",
@@ -31,7 +30,7 @@ const SHARED: &[&str] = &[
     "OUTLOOK_WRITES_ENABLED",
     "OVERRIDE_GOOGLE_CALENDAR_API_URL",
     "OVERRIDE_MICROSOFT_GRAPH_URL",
-    "OVERRIDE_AUTH_SERVICE_URL",
+    "OVERRIDE_AUTH_SERVICE_RPC_URL",
     "OVERRIDE_DOCUMENT_STORAGE_SERVICE_URL",
     "OVERRIDE_CONNECTION_GATEWAY_URL",
     "OVERRIDE_LINK_MANAGER_QUEUE",
@@ -41,12 +40,14 @@ const SHARED: &[&str] = &[
 /// The environment of `calendar_service`, listening on `port`.
 ///
 /// `email_env` is the email services' environment, `app_url` the stand-in
-/// for the app service, and `overrides` the scenario's own variables, which
-/// replace anything set here.
+/// for the app service, `rpc_credentials` the calendar service's own
+/// internal-RPC certificate, key and CA bundle, and `overrides` the
+/// scenario's own variables, which replace anything set here.
 pub(crate) fn calendar_env(
     email_env: &BTreeMap<String, String>,
     port: u16,
     app_url: &str,
+    rpc_credentials: [(&'static str, String); 3],
     overrides: &[(String, String)],
 ) -> BTreeMap<String, String> {
     let mut env: BTreeMap<String, String> = SHARED
@@ -73,6 +74,7 @@ pub(crate) fn calendar_env(
         ("OVERRIDE_APP_SERVICE_URL", app_url.to_owned()),
     ];
     env.extend(own.map(|(name, value)| (name.to_owned(), value)));
+    env.extend(rpc_credentials.map(|(name, value)| (name.to_owned(), value)));
     env.extend(overrides.iter().cloned());
     env
 }

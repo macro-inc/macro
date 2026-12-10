@@ -141,6 +141,16 @@ impl MicrosoftAccessGrant {
     pub fn as_str(&self) -> &str {
         self.token.as_str()
     }
+
+    /// A grant of `token`, for fakes of [`MicrosoftAuth`].
+    #[cfg(test)]
+    pub(crate) fn for_test(token: &str, scopes: Vec<String>, cached: bool) -> Self {
+        Self {
+            token: Zeroizing::new(token.to_owned()),
+            scopes,
+            cached,
+        }
+    }
 }
 
 #[cfg_attr(test, mockall::automock)]

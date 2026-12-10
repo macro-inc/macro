@@ -3,7 +3,8 @@
 //! authentication service, reused by the email and calendar hosts.
 
 use anyhow::Context;
-use authentication_service_client::AuthServiceClient;
+use authentication_service_rpc::ProviderTokens;
+use authentication_service_rpc::api::{FusionAuthUserId, LinkedEmail};
 use email_utils::token_cache_key::TokenCacheKey;
 use redis::AsyncCommands;
 use redis::aio::MultiplexedConnection;
@@ -18,7 +19,7 @@ static GMAIL_ACCESS_TOKEN_EXPIRY_SECONDS: u64 = 3000;
 pub async fn fetch_gmail_access_token(
     key: &TokenCacheKey,
     redis_conn: &MultiplexedConnection,
-    auth_service_client: &AuthServiceClient,
+    auth_service_client: &impl ProviderTokens,
 ) -> anyhow::Result<String> {
     // MultiplexedConnection::clone is just an Arc bump
     let mut conn = redis_conn.clone();
@@ -48,7 +49,7 @@ pub async fn fetch_gmail_access_token(
 pub async fn fetch_gmail_access_token_no_cache(
     key: &TokenCacheKey,
     redis_conn: &MultiplexedConnection,
-    auth_service_client: &AuthServiceClient,
+    auth_service_client: &impl ProviderTokens,
 ) -> anyhow::Result<String> {
     let token = fetch_token_from_auth_service(key, auth_service_client).await?;
     let mut conn = redis_conn.clone();
@@ -76,10 +77,12 @@ async fn cache_token_in_redis(conn: &mut MultiplexedConnection, key: &TokenCache
 #[tracing::instrument(skip(key, auth_service_client), err(level = "debug"))]
 async fn fetch_token_from_auth_service(
     key: &TokenCacheKey,
-    auth_service_client: &AuthServiceClient,
+    auth_service_client: &impl ProviderTokens,
 ) -> anyhow::Result<String> {
+    let fusionauth_user_id = FusionAuthUserId::try_new(key.fusion_user_id.clone())?;
+    let email = LinkedEmail::try_new(key.email_address.clone())?;
     let fetched_token = auth_service_client
-        .get_google_access_token(&key.fusion_user_id, &key.email_address)
+        .google_access_token(fusionauth_user_id, email)
         .await
         .with_context(|| {
             format!(

@@ -1,81 +1,21 @@
 //! The agent part of an agent teammate computer's enrollment, issued by
 //! authentication_service, which owns the agent's account and credentials.
 
-use std::time::Duration;
-
-use macro_authorization_inbound::INTERNAL_API_KEY_HEADER;
-use reqwest::{StatusCode, header::HeaderValue};
-use {
-    hosted_runtimes_core::agent::AgentEnrollment,
-    hosted_runtimes_core::agent::AgentEnrollmentError,
-    hosted_runtimes_core::agent::AgentEnrollmentFuture,
-    hosted_runtimes_core::agent::AgentEnrollmentSource,
-    hosted_runtimes_core::enrollment::EnrollmentGeneration, hosted_runtimes_core::ids::ComputerId,
+use authentication_service_rpc::api::AgentEnrollment as RpcEnrollment;
+use authentication_service_rpc::client::AuthRpcClient;
+use authentication_service_rpc::{AuthRpcError, ErrorCode, TeamAgentOperations};
+use hosted_runtimes_core::agent::{
+    AgentEnrollment, AgentEnrollmentError, AgentEnrollmentFuture, AgentEnrollmentSource, AgentEnv,
+    AgentEnvKey,
 };
+use hosted_runtimes_core::enrollment::EnrollmentGeneration;
+use hosted_runtimes_core::ids::ComputerId;
+use tracing::Instrument;
 
 #[cfg(test)]
 mod test;
 
-/// Calls `POST /internal/team_agent_enrollment/{computer}/{generation}`, and
-/// `.../redeliver` for a running guest. Neither response bodies nor
-/// credentials are logged.
-pub(crate) struct AuthAgentEnrollment {
-    http: reqwest::Client,
-    base: service_urls::AuthServiceUrl,
-    key: HeaderValue,
-}
-
-impl AuthAgentEnrollment {
-    pub(crate) fn new(internal_api_key: &str) -> anyhow::Result<Self> {
-        anyhow::ensure!(
-            !internal_api_key.is_empty(),
-            "agent enrollment needs the internal API key"
-        );
-        let mut key = HeaderValue::from_str(internal_api_key)?;
-        key.set_sensitive(true);
-        Ok(Self {
-            http: reqwest::Client::builder()
-                .timeout(Duration::from_secs(60))
-                .build()?,
-            base: service_urls::AuthServiceUrl::new()?,
-            key,
-        })
-    }
-
-    /// `route` is the enrollment route's last segment, if any: empty for a
-    /// new guest's, `/redeliver` for the running guest's.
-    async fn fetch(
-        &self,
-        computer: ComputerId,
-        generation: EnrollmentGeneration,
-        route: &str,
-    ) -> Result<Option<AgentEnrollment>, AgentEnrollmentError> {
-        let mut headers = reqwest::header::HeaderMap::new();
-        macro_tower_layers::inject_trace_headers(&mut headers);
-        let response = self
-            .http
-            .post(format!(
-                "{}/internal/team_agent_enrollment/{computer}/{}{route}",
-                self.base.trim_end_matches('/'),
-                generation.get()
-            ))
-            .headers(headers)
-            .header(INTERNAL_API_KEY_HEADER, self.key.clone())
-            .send()
-            .await
-            .map_err(|_| AgentEnrollmentError::IssuanceFailed)?;
-        match response.status() {
-            StatusCode::NO_CONTENT => Ok(None),
-            StatusCode::NOT_FOUND => Err(AgentEnrollmentError::NotFound),
-            status if status.is_success() => response
-                .json()
-                .await
-                .map(Some)
-                .map_err(|_| AgentEnrollmentError::IssuanceFailed),
-            _ => Err(AgentEnrollmentError::IssuanceFailed),
-        }
-    }
-}
+pub(crate) struct AuthAgentEnrollment(pub AuthRpcClient);
 
 impl AgentEnrollmentSource for AuthAgentEnrollment {
     fn issue(
@@ -88,10 +28,17 @@ impl AgentEnrollmentSource for AuthAgentEnrollment {
             %computer,
             generation = generation.get()
         );
-        Box::pin(tracing::Instrument::instrument(
-            self.fetch(computer, generation, ""),
-            span,
-        ))
+        Box::pin(
+            async move {
+                self.0
+                    .issue_agent_enrollment(computer, generation)
+                    .await
+                    .map_err(issuance_error)?
+                    .map(guest_enrollment)
+                    .transpose()
+            }
+            .instrument(span),
+        )
     }
 
     fn redeliver(
@@ -104,9 +51,46 @@ impl AgentEnrollmentSource for AuthAgentEnrollment {
             %computer,
             generation = generation.get()
         );
-        Box::pin(tracing::Instrument::instrument(
-            self.fetch(computer, generation, "/redeliver"),
-            span,
-        ))
+        Box::pin(
+            async move {
+                self.0
+                    .redeliver_agent_enrollment(computer, generation)
+                    .await
+                    .map_err(issuance_error)?
+                    .map(guest_enrollment)
+                    .transpose()
+            }
+            .instrument(span),
+        )
     }
+}
+
+fn issuance_error(error: AuthRpcError) -> AgentEnrollmentError {
+    match error.code() {
+        Some(ErrorCode::NotFound) => AgentEnrollmentError::NotFound,
+        _ => AgentEnrollmentError::IssuanceFailed,
+    }
+}
+
+/// Validate the environment again at the guest boundary before it can be
+/// written by the runtime.
+fn guest_enrollment(enrollment: RpcEnrollment) -> Result<AgentEnrollment, AgentEnrollmentError> {
+    let values = enrollment
+        .environment()
+        .iter()
+        .map(|(key, value)| AgentEnvKey::new(key.as_str()).map(|key| (key, value)))
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|_| AgentEnrollmentError::IssuanceFailed)?;
+    let env = AgentEnv::new(
+        values
+            .into_iter()
+            .map(|(key, value)| (key, value.clone()))
+            .collect(),
+    )
+    .map_err(|_| AgentEnrollmentError::IssuanceFailed)?;
+
+    Ok(AgentEnrollment {
+        agent_user_id: enrollment.agent_user_id.clone(),
+        env,
+    })
 }

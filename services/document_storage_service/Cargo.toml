@@ -96,7 +96,7 @@ document_sub_type = { workspace = true, default-features = true }
 doppler-config = { workspace = true }
 dynamodb_client = { workspace = true }
 gmail_client = { workspace = true }
-authentication_service_client = { workspace = true }
+authentication_service_rpc = { workspace = true }
 embedding = { workspace = true }
 entity_access_outbound = { workspace = true, default-features = true }
 entity_mutation_core = { workspace = true }
@@ -132,6 +132,7 @@ macro_middleware = { workspace = true, features = [
   "cloud_storage",
 ] }
 macro_queues = { workspace = true }
+macro_rpc = { workspace = true }
 macro_sha_count_client = { workspace = true }
 macro_sync_service_jwt = { workspace = true }
 opentelemetry = { workspace = true }

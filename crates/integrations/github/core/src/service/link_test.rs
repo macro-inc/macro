@@ -2137,6 +2137,46 @@ async fn delete_user_link_last_unlinks_fusionauth() {
 }
 
 #[tokio::test]
+async fn delete_user_link_by_id_keeps_a_link_made_since() {
+    let user_id = test_user_id();
+    let relinked = GithubLink {
+        id: uuid::Uuid::from_u128(2),
+        ..test_link(&user_id)
+    };
+    let repo = StubGithubRepo::linked(relinked).with_link_count(1);
+    let auth = StubAuth::new("valid-token");
+    let service = service(repo.clone(), StubGithubOauth::new(false), auth.clone());
+
+    service
+        .delete_user_link_by_id(&user_id, &uuid::Uuid::from_u128(1))
+        .await
+        .unwrap();
+
+    assert_eq!(auth.delete_user_link_calls(), 0);
+    assert_eq!(repo.delete_github_link_calls(), 0);
+}
+
+#[tokio::test]
+async fn delete_user_link_by_id_deletes_the_link_it_names() {
+    let user_id = test_user_id();
+    let link = GithubLink {
+        id: uuid::Uuid::from_u128(1),
+        ..test_link(&user_id)
+    };
+    let repo = StubGithubRepo::linked(link).with_link_count(1);
+    let auth = StubAuth::new("valid-token");
+    let service = service(repo.clone(), StubGithubOauth::new(false), auth.clone());
+
+    service
+        .delete_user_link_by_id(&user_id, &uuid::Uuid::from_u128(1))
+        .await
+        .unwrap();
+
+    assert_eq!(auth.delete_user_link_calls(), 1);
+    assert_eq!(repo.delete_github_link_calls(), 1);
+}
+
+#[tokio::test]
 async fn native_stack_merge_preserves_acceptance_and_reads_progress_as_the_linked_viewer() {
     let user_id = test_user_id();
     let oauth = StubGithubOauth::new(false);

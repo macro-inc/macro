@@ -55,7 +55,7 @@ invalid:
   - |
     use document_storage_service_client::Client;
   - |
-    use authentication_service_client::Client;
+    use authentication_service_rpc::Client;
   - |
     use connection_gateway_client::Client;
   - |

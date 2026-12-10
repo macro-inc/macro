@@ -1,5 +1,8 @@
 use super::*;
-use authentication_service_client::{AuthServiceClient, error::AuthServiceClientError};
+use crate::outbound::auth_call::AuthCallError;
+use authentication_service_rpc::AccountLinks;
+use authentication_service_rpc::api::{FusionAuthUserId, InboxGrantRelocation, LinkedEmail};
+use authentication_service_rpc::client::AuthRpcClient;
 use email_api_client_core::models::{AccessToken, EmailApiError, TokenFreshness};
 use std::sync::Arc;
 
@@ -7,7 +10,7 @@ mod token_scopes;
 
 pub struct GoogleConnectionProvider {
     pub gmail: crate::outbound::email_api::GmailApi,
-    pub auth: Arc<AuthServiceClient>,
+    pub auth: Arc<AuthRpcClient>,
     /// Resolved once at startup, so an override points scope discovery at a
     /// local Gmail emulator.
     pub token_info_url: service_urls::GoogleOauthTokenInfoUrl,
@@ -15,7 +18,7 @@ pub struct GoogleConnectionProvider {
 
 impl ConnectionProvider for GoogleConnectionProvider {
     type ScopeErr = InboxPersistenceError;
-    type RelocationErr = AuthServiceClientError;
+    type RelocationErr = AuthCallError;
 
     async fn register_watch(&self, link: &Link) -> Result<String, EmailApiError> {
         self.gmail
@@ -42,8 +45,12 @@ impl ConnectionProvider for GoogleConnectionProvider {
         owner: &str,
         shared_owner: &str,
     ) -> Result<String, Self::RelocationErr> {
-        self.auth
-            .relocate_inbox_grant(email, owner, shared_owner)
-            .await
+        let relocation = InboxGrantRelocation {
+            email: LinkedEmail::try_new(email)?,
+            owner_fusionauth_user_id: FusionAuthUserId::try_new(owner)?,
+            desired_user_id: Some(FusionAuthUserId::try_new(shared_owner)?),
+        };
+        let shared = self.auth.relocate_inbox_grant(relocation).await?;
+        Ok(shared.into_inner())
     }
 }

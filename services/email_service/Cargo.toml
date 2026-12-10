@@ -106,7 +106,7 @@ imap_engine_outbound = { workspace = true }
 log = { workspace = true }
 mailparse = { workspace = true }
 anyhow = { workspace = true }
-authentication_service_client = { workspace = true }
+authentication_service_rpc = { workspace = true }
 email_thread_id = { workspace = true }
 macro_aws_config = { workspace = true, features = ["s3", "sqs"] }
 aws-sdk-s3 = { workspace = true }
@@ -147,6 +147,7 @@ macro_entrypoint = { workspace = true }
 macro_env = { workspace = true }
 macro_env_var = { workspace = true }
 macro_queues = { workspace = true }
+macro_rpc = { workspace = true }
 macro_middleware = { workspace = true }
 notification_outbound = { workspace = true, default-features = true }
 macro_user_id = { workspace = true }

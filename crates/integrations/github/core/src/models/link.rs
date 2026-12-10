@@ -65,6 +65,24 @@ pub enum GithubLinkStatus {
     Linked(GithubLink),
 }
 
+/// A user's GitHub link with its token, when GitHub still accepts it.
+pub enum GithubLinkToken {
+    /// The user has not linked a GitHub account.
+    NotLinked,
+    /// The user linked a GitHub account, but its token no longer works.
+    ReauthenticationRequired {
+        /// The link ([`GithubLink::id`]).
+        link_id: uuid::Uuid,
+    },
+    /// The user's GitHub link has a working token.
+    Linked {
+        /// The link ([`GithubLink::id`]).
+        link_id: uuid::Uuid,
+        /// Its token.
+        token: GithubAccessToken,
+    },
+}
+
 /// GitHub OAuth token exchange response
 #[derive(Debug, Deserialize)]
 pub struct GithubExchangeTokenResponse {

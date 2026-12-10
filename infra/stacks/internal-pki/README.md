@@ -31,20 +31,9 @@ key, and CA bundle via the existing Doppler sync.
    Deploy on Push and in prod at the next release. It provisions the
    internal NLB, its TCP target group and listener on 8445, the NLB security
    group and its rules, ingress on the auth task security group, and the
-   private Route53 zone and alias record. The new auth task definition
-   causes a rolling redeploy. This infrastructure alone may land before the
-   PKI apply: targets stay unregistered while `register_rpc_targets` is
-   false, and `register_rpc_targets` stays false in an environment until
-   step 1 has reached it.
-3. Deploy the authentication image that listens on TCP 8445. After the new
-   tasks are ready, set `authentication-service:register_rpc_targets: true`
-   in the corresponding stack YAML on a deployment ref that contains the
-   gRPC listener. Apply `pulumi up --stack <stack>` from
-   `infra/stacks/authentication-service` to register the targets. Verify
-   healthy targets and a successful mTLS call from an allowed caller before
-   switching callers in that environment. Disable registration before
-   rolling back to a REST-only image.
-4. From `infra/stacks/monitoring`, manually apply `pulumi up --stack prod`
+   private Route53 zone and alias record, and registers the authentication
+   service tasks directly in the RPC target group.
+3. From `infra/stacks/monitoring`, manually apply `pulumi up --stack prod`
    once for the organization-wide monitoring stack.
 
 ## Renewal

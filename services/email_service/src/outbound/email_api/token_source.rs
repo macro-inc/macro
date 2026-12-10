@@ -3,7 +3,8 @@
 #[cfg(test)]
 mod test;
 
-use authentication_service_client::{AuthServiceClient, error::AuthServiceClientError};
+use authentication_service_rpc::client::AuthRpcClient;
+use authentication_service_rpc::{AuthRpcError, ErrorCode};
 use email_api_client_core::models::{AccessToken, TokenError, TokenFreshness};
 use email_api_client_core::ports::ProviderTokenSource;
 use email_types::email::service::cache::TokenCacheKey;
@@ -24,7 +25,7 @@ use uuid::Uuid;
 pub struct EmailServiceTokenSource {
     db: PgPool,
     redis_conn: MultiplexedConnection,
-    auth_service_client: AuthServiceClient,
+    auth_service_client: AuthRpcClient,
     sqs_client: SQS,
 }
 
@@ -37,7 +38,7 @@ impl EmailServiceTokenSource {
     pub fn new(
         db: PgPool,
         redis_conn: MultiplexedConnection,
-        auth_service_client: AuthServiceClient,
+        auth_service_client: AuthRpcClient,
         sqs_client: SQS,
     ) -> Self {
         Self {
@@ -292,14 +293,12 @@ fn map_token_acquisition_error(error: anyhow::Error) -> TokenError {
 
 fn is_reauth_required_error(error: &anyhow::Error) -> bool {
     error.chain().any(|cause| {
-        cause
-            .downcast_ref::<AuthServiceClientError>()
-            .is_some_and(|error| {
-                matches!(
-                    error,
-                    AuthServiceClientError::Forbidden | AuthServiceClientError::NotFound
-                )
-            })
+        cause.downcast_ref::<AuthRpcError>().is_some_and(|error| {
+            matches!(
+                error.code(),
+                Some(ErrorCode::Forbidden | ErrorCode::NotFound)
+            )
+        })
     })
 }
 

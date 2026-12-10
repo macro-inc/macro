@@ -16,7 +16,6 @@ import {
   BASE_DOMAIN,
   CLOUD_TRAIL_SNS_TOPIC_ARN,
   CODEX_OAUTH_KMS_ALIAS,
-  config,
   DopplerEcsEnvironment,
   getGatewayAlb,
   GatewayService,
@@ -518,10 +517,6 @@ export class AuthenticationService extends pulumi.ComponentResource {
       },
       { parent: this }
     );
-    // Register only once the deployed image opens the RPC port. ECS would
-    // otherwise roll back a healthy REST deployment on failed NLB checks.
-    const registerRpcTargets =
-      config.getBoolean('register_rpc_targets') ?? false;
 
     const dopplerEcsEnvironment = new DopplerEcsEnvironment(
       BASE_NAME,
@@ -560,15 +555,11 @@ export class AuthenticationService extends pulumi.ComponentResource {
             containerName: 'service',
             containerPort: serviceContainerPort,
           },
-          ...(registerRpcTargets
-            ? [
-                {
-                  targetGroupArn: rpc.targetGroup.arn,
-                  containerName: 'service',
-                  containerPort: rpcPort,
-                },
-              ]
-            : []),
+          {
+            targetGroupArn: rpc.targetGroup.arn,
+            containerName: 'service',
+            containerPort: rpcPort,
+          },
         ],
         taskDefinitionArgs: {
           // The size Fargate picks from reservations, set here because the
@@ -585,9 +576,7 @@ export class AuthenticationService extends pulumi.ComponentResource {
             service: {
               name: BASE_NAME,
               image: image.image.imageUri,
-              stopTimeout: registerRpcTargets
-                ? INTERNAL_RPC_STOP_TIMEOUT_SECONDS
-                : 10,
+              stopTimeout: INTERNAL_RPC_STOP_TIMEOUT_SECONDS,
               cpu: 512,
               memory: 718, //1024 - (256 + 50)
               environment: [

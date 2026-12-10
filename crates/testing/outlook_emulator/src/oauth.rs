@@ -1,11 +1,10 @@
-//! Access tokens: Microsoft's OAuth token endpoint, and a stand-in for the
-//! route of Macro's authentication service that the email service gets its
-//! Microsoft access tokens from.
+//! Access tokens: Microsoft's OAuth token endpoint. The authentication
+//! service's stand-in is `crate::authentication`.
 
-use axum::extract::{Query, State as AxumState};
-use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
+use axum::extract::State as AxumState;
+use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, post};
+use axum::routing::post;
 use axum::{Form, Json, Router};
 use base64::Engine;
 use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
@@ -16,7 +15,6 @@ use sha2::{Digest, Sha256};
 use crate::OutlookEmulator;
 use crate::fault::Route;
 use crate::graph::{logged, response};
-use crate::mailbox::SEEDED_SCOPES as SCOPES;
 use crate::render;
 use crate::sign_in::{OFFLINE_ACCESS_SCOPE, grants_id_token, id_token};
 use crate::signing_key::SigningKey;
@@ -263,149 +261,6 @@ async fn token(
     logged(answered, Some(Route::OauthToken), mailbox)
 }
 
-#[derive(Deserialize)]
-struct LinkTokenRequest {
-    link_id: String,
-    #[serde(default)]
-    force_refresh: bool,
-}
-
-/// Stands in for the authentication service's
-/// `GET /internal/microsoft_access_token`, which in production refreshes the
-/// link's grant with Microsoft. It answers what that route answers: the
-/// access token with its scopes and whether it came from the cache, 404 for
-/// a link it does not know, and 401 for a grant Microsoft no longer honours.
-/// Faults on `oauth.token` apply.
-async fn link_token(
-    AxumState(emulator): AxumState<OutlookEmulator>,
-    Query(request): Query<LinkTokenRequest>,
-) -> Response {
-    let (mailbox, mut answered) = emulator.with_state(|state| {
-        let Some(email) = state.links.get(&request.link_id.to_lowercase()).cloned() else {
-            return (None, StatusCode::NOT_FOUND.into_response());
-        };
-        if let Some(answered) = fault(state, Some(&email)) {
-            return (Some(email), answered);
-        }
-        let answered = match state.link_access_token(&request.link_id, request.force_refresh) {
-            Ok((access_token, cached)) => Json(json!({
-                "access_token": access_token,
-                "scopes": SCOPES,
-                "cached": cached,
-            }))
-            .into_response(),
-            Err(_) => StatusCode::UNAUTHORIZED.into_response(),
-        };
-        (Some(email), answered)
-    });
-    answered
-        .headers_mut()
-        .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
-    logged(answered, Some(Route::OauthToken), mailbox)
-}
-
-#[derive(Deserialize)]
-struct GrantRequest {
-    attempt_id: String,
-    owner: String,
-}
-
-/// The id the stand-in gives the grant one principal holds for a mailbox.
-/// Like the authentication service, each principal who signs in to a mailbox
-/// holds a grant of their own.
-fn grant_id(owner: &str, email: &str) -> uuid::Uuid {
-    uuid::Uuid::new_v5(
-        &uuid::Uuid::NAMESPACE_URL,
-        format!("{owner}\n{email}").as_bytes(),
-    )
-}
-
-/// Stands in for the authentication service's `GET /internal/microsoft_grant`,
-/// which describes the grant a finished OAuth attempt produced. The attempt
-/// is one bound to a mailbox with `link_mailbox`; the owner is whoever asks.
-async fn completed_grant(
-    AxumState(emulator): AxumState<OutlookEmulator>,
-    Query(request): Query<GrantRequest>,
-) -> Response {
-    let (mailbox, answered) = emulator.with_state(|state| {
-        let email = state.links.get(&request.attempt_id.to_lowercase()).cloned();
-        // A grant described after the last one was released is a new sign-in:
-        // the mailbox gets tokens again, as after a consent.
-        if let Some(email) = &email
-            && state.reinstate(email).is_err()
-        {
-            return (None, StatusCode::NOT_FOUND.into_response());
-        }
-        let Some(mailbox) = email.and_then(|email| state.mailboxes.get(&email)) else {
-            return (None, StatusCode::NOT_FOUND.into_response());
-        };
-        let id = grant_id(&request.owner, &mailbox.email);
-        state.grants.insert(id, mailbox.email.clone());
-        state
-            .link_grants
-            .entry(request.attempt_id.to_lowercase())
-            .or_default()
-            .insert(id);
-        let grant = json!({
-            "calendar_requested": false,
-            "grant_id": id,
-            "generation": 1,
-            "owner": request.owner,
-            "email": mailbox.email,
-            "tenant_id": mailbox.tenant_id,
-            "mailbox_id": mailbox.user_id,
-            "scopes": SCOPES,
-        });
-        (Some(mailbox.email.clone()), Json(grant).into_response())
-    });
-    logged(answered, Some(Route::OauthToken), mailbox)
-}
-
-#[derive(Deserialize)]
-struct RevokeRequest {
-    grant_id: uuid::Uuid,
-}
-
-/// Stands in for `POST /internal/revoke_microsoft_grant`: the grant it names
-/// is released, and the grants other principals hold for the same mailbox
-/// stay. A link described with only released grants gets no more access
-/// tokens, and the mailbox is revoked once no grant for it is left.
-async fn revoke_grant(
-    AxumState(emulator): AxumState<OutlookEmulator>,
-    Json(request): Json<RevokeRequest>,
-) -> Response {
-    let mailbox = emulator.with_state(|state| {
-        let email = state.grants.remove(&request.grant_id)?;
-        if !state.grants.values().any(|held| *held == email) {
-            state.revoke_grant(&email).ok()?;
-        }
-        Some(email)
-    });
-    logged(
-        StatusCode::NO_CONTENT.into_response(),
-        Some(Route::OauthToken),
-        mailbox,
-    )
-}
-
 pub(crate) fn router() -> Router<OutlookEmulator> {
-    let authentication_service = "/_emulator/authentication-service/internal";
-    Router::new()
-        .route("/{tenant}/oauth2/v2.0/token", post(token))
-        .route(
-            &format!("{authentication_service}/microsoft_access_token"),
-            get(link_token),
-        )
-        .route(
-            &format!("{authentication_service}/microsoft_disconnect_token"),
-            get(link_token),
-        )
-        .route(
-            &format!("{authentication_service}/microsoft_grant"),
-            get(completed_grant),
-        )
-        .route(
-            &format!("{authentication_service}/revoke_microsoft_grant"),
-            post(revoke_grant),
-        )
+    Router::new().route("/{tenant}/oauth2/v2.0/token", post(token))
 }

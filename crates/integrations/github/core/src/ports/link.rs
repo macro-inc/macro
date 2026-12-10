@@ -5,7 +5,7 @@ use std::future::Future;
 use crate::models::{
     EnrichedGithubPullRequest, GithubAccessToken, GithubAsyncMergeResult,
     GithubAsyncMergeSubmission, GithubDraftOutcome, GithubError, GithubExchangeTokenResponse,
-    GithubGrantLinkOutcome, GithubLink, GithubLinkStatus, GithubMergeMethod,
+    GithubGrantLinkOutcome, GithubLink, GithubLinkStatus, GithubLinkToken, GithubMergeMethod,
     GithubMergeOptionsSnapshot, GithubMergeOutcome, GithubPullRequestDetails,
     GithubPullRequestMergeOptions, GithubPullRequestMergeabilityEntry, GithubPullRequestNumber,
     GithubPullRequestRef, GithubPullRequestState, GithubRepositoryMergeSettings,
@@ -302,6 +302,16 @@ pub trait GithubLinkService: Send + Sync + 'static {
         user_id: &MacroUserId<Lowercase<'static>>,
     ) -> impl Future<Output = Result<(), GithubError>> + Send;
 
+    /// Deletes the user's link only while it is still `link_id`
+    /// ([`GithubLink::id`]); succeeds without deleting anything when the user
+    /// has no link or linked again since, so a retried delete never removes
+    /// the replacement.
+    fn delete_user_link_by_id(
+        &self,
+        user_id: &MacroUserId<Lowercase<'static>>,
+        link_id: &uuid::Uuid,
+    ) -> impl Future<Output = Result<(), GithubError>> + Send;
+
     /// Reports whether the user has linked GitHub and whether the link's
     /// token still works.
     fn get_user_link_status(
@@ -309,13 +319,17 @@ pub trait GithubLinkService: Send + Sync + 'static {
         user_id: &MacroUserId<Lowercase<'static>>,
     ) -> impl Future<Output = Result<GithubLinkStatus, GithubError>> + Send;
 
-    /// The user's GitHub token from their account link, checked against
-    /// GitHub. [`GithubError::NoLinkFound`] when they never linked,
-    /// [`GithubError::ReauthenticationRequired`] when the token no longer works.
+    /// The access token for the current link, checked against GitHub.
     fn get_user_access_token(
         &self,
         user_id: &MacroUserId<Lowercase<'static>>,
     ) -> impl Future<Output = Result<GithubAccessToken, GithubError>> + Send;
+
+    /// The user's GitHub link with its token, checked against GitHub.
+    fn get_user_link_token(
+        &self,
+        user_id: &MacroUserId<Lowercase<'static>>,
+    ) -> impl Future<Output = Result<GithubLinkToken, GithubError>> + Send;
 
     /// Enriches GitHub pull request references with details from the GitHub API.
     fn enrich_pull_requests(

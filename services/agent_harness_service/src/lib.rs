@@ -431,6 +431,19 @@ pub async fn run() -> anyhow::Result<()> {
             macro_queues::NotificationIngressQueue::new().to_string(),
         ),
     });
+    let internal_rpc_credentials = macro_rpc::tls::InternalRpcCredentials::load()
+        .context("failed to load internal RPC credentials (INTERNAL_RPC_CERTIFICATE, INTERNAL_RPC_PRIVATE_KEY, INTERNAL_RPC_CA_BUNDLE)")?;
+    // Report our own certificate's expiry for as long as this process runs.
+    let _internal_rpc_certificate_expiry =
+        macro_rpc::tls::report_certificate_expiry(&internal_rpc_credentials.certificate_pem)
+            .context("INTERNAL_RPC_CERTIFICATE is not a readable certificate")?;
+    let auth_rpc_client = authentication_service_rpc::client::AuthRpcClient::connect(
+        &service_urls::AuthServiceRpcUrl::new()?,
+        &service_urls::AuthServiceRpcIdentity::new()?,
+        &internal_rpc_credentials,
+    )
+    .context("failed to build the authentication service client")?;
+
     let admission = ai_billing_outbound::composition::pg_admission_service(
         pool.clone(),
         teams_outbound::team_repo::TeamRepositoryImpl::new(pool.clone()),
@@ -448,7 +461,7 @@ pub async fn run() -> anyhow::Result<()> {
         teams_outbound::team_repo::TeamRepositoryImpl::new(pool.clone()),
         config.enable_ai_usage_enforcement,
         config.ai_pricing(),
-        config.settlement_route()?,
+        config.settlement_route(auth_rpc_client.clone()),
     );
     let input_service = Arc::new(universal_input_core::UniversalInputService::new(
         config
@@ -611,7 +624,7 @@ pub async fn run() -> anyhow::Result<()> {
             redis::Client::open(cognition_config.redis_host.as_ref())
                 .context("failed to create the connectors Redis client")?,
         ),
-        config.auth_service_client()?,
+        auth_rpc_client.clone(),
     )
     .map_err(|report| anyhow::anyhow!("failed to compose connectors: {report:?}"))?;
 
@@ -739,7 +752,7 @@ pub async fn run() -> anyhow::Result<()> {
             gmail_client::GmailClient::without_watch(),
             email_outbound::GmailTokenProviderImpl::lazy(
                 redis.clone(),
-                Arc::new(config.auth_service_client()?),
+                Arc::new(auth_rpc_client.clone()),
             ),
         ),
     )
@@ -757,12 +770,15 @@ pub async fn run() -> anyhow::Result<()> {
     tool_context.schedule_tool_context = late_bound_routines.tool_context();
     let cognition_runtime = agent_harness_service::cognition::build(
         cognition_config,
-        pool.clone(),
-        event_broker_tracker.clone(),
-        import_jobs.clone(),
-        &connectors,
-        late_bound_coding_agents.tool_context(),
-        late_bound_routines.tool_context(),
+        agent_harness_service::cognition::CognitionDeps {
+            db: pool.clone(),
+            event_broker_tracker: event_broker_tracker.clone(),
+            import_jobs: import_jobs.clone(),
+            composed: &connectors,
+            coding_agent_tool_context: late_bound_coding_agents.tool_context(),
+            schedule_tool_context: late_bound_routines.tool_context(),
+            auth_rpc_client: auth_rpc_client.clone(),
+        },
     )
     .await
     .context("failed to compose cognition APIs")?;
@@ -2280,11 +2296,9 @@ pub async fn run() -> anyhow::Result<()> {
     let runtime_command_agents: Option<
         Arc<dyn hosted_runtimes_core::agent::AgentEnrollmentSource>,
     > = match &computer_operator {
-        Some(_) => Some(Arc::new(
-            computers::agent_enrollment::AuthAgentEnrollment::new(
-                config.authentication_service_secret_key.as_ref(),
-            )?,
-        )),
+        Some(_) => Some(Arc::new(computers::agent_enrollment::AuthAgentEnrollment(
+            auth_rpc_client.clone(),
+        ))),
         None => None,
     };
     let (runtime_commands_ready, mut runtime_commands_readiness) =
@@ -2500,10 +2514,7 @@ pub async fn run() -> anyhow::Result<()> {
     );
     let (http_listening, http_ready) = tokio::sync::watch::channel(false);
     let scheduling_runtime = scheduling::build(
-        scheduling::config::Config::from_env()?
-            .resolve_remote_secrets(Environment::new_or_prod(), &secrets)
-            .await
-            .context("failed to resolve scheduling secrets")?,
+        scheduling::config::Config::from_env()?,
         pool.clone(),
         routine_code,
         http_ready,
@@ -2515,6 +2526,7 @@ pub async fn run() -> anyhow::Result<()> {
         Arc::clone(&connectors_service),
         owner_zones,
         routine_sessions,
+        auth_rpc_client.clone(),
     )
     .await?;
     late_bound_routines
@@ -2561,6 +2573,7 @@ pub async fn run() -> anyhow::Result<()> {
         proxy_admin,
         entity_access.clone(),
         MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
+        auth_rpc_client,
     )
     .await?;
     let gateway_state = RuntimeGatewayState::new(

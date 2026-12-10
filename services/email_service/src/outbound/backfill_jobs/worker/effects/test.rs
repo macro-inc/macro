@@ -41,10 +41,7 @@ async fn effects(
         EmailServiceTokenSource::new(
             db.clone(),
             redis,
-            authentication_service_client::AuthServiceClient::new(
-                "test".to_string(),
-                unused_url.to_string(),
-            ),
+            crate::test_support::unreachable_auth_client(),
             sqs_client.clone(),
         ),
         RedisGmailRequestGate::new(

@@ -124,8 +124,25 @@ fn authentication_key_is_required_with_billing_disabled_or_enabled() {
     }
 }
 
+/// An authentication service client for tests that never dial the service:
+/// nothing listens where it points, and the channel connects lazily.
+pub(crate) fn auth_rpc_client() -> authentication_service_rpc::client::AuthRpcClient {
+    const CERTIFICATE: &str = include_str!("../../../../infra/local/certs/localhost.pem");
+    const KEY: &str = include_str!("../../../../infra/local/certs/localhost-key.pem");
+    authentication_service_rpc::client::AuthRpcClient::connect(
+        &"https://127.0.0.1:9",
+        &"spiffe://macro.com/local/authentication-service",
+        &authentication_service_rpc::client::InternalRpcCredentials {
+            certificate_pem: CERTIFICATE.to_owned(),
+            private_key_pem: KEY.to_owned().into(),
+            ca_bundle_pem: CERTIFICATE.to_owned(),
+        },
+    )
+    .expect("the local development certificate makes a client")
+}
+
 #[tokio::test]
-async fn authentication_key_resolves_before_the_auth_client_is_built() {
+async fn authentication_key_resolves_for_agent_invites() {
     let config: Config = serde_json::from_value(config_values()).unwrap();
     let config = config
         .resolve_remote_secrets(Environment::Develop, &TestSecretManager)
@@ -135,7 +152,6 @@ async fn authentication_key_resolves_before_the_auth_client_is_built() {
         config.authentication_service_secret_key.as_ref(),
         "resolved-auth-key"
     );
-    config.auth_service_client().unwrap();
 }
 
 #[test]

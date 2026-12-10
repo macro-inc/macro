@@ -57,7 +57,7 @@ pub type DcsAiBillingService = ai_billing_core::BillingServiceImpl<
     >,
     ai_billing_outbound::PgUsageReader,
     ai_billing_outbound::PgBillingRepo,
-    ai_billing_outbound::HttpPaymentGateway,
+    ai_billing_outbound::RpcPaymentGateway,
 >;
 
 /// Type alias for the chat model entitlement extractor wired to DCS services.
