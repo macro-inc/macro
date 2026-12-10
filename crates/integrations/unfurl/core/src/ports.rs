@@ -33,4 +33,11 @@ pub trait UnfurlService: Send + Sync + 'static {
         &self,
         url: &str,
     ) -> impl Future<Output = Result<GetUnfurlResponse, UnfurlErr>> + Send;
+
+    /// Fetch raw `<meta>`, `<title>`, and favicon tags for `url`, with the
+    /// default `/favicon.ico` fallback applied when the page declared none.
+    fn meta_tags(
+        &self,
+        url: &str,
+    ) -> impl Future<Output = Result<HashMap<String, String>, UnfurlErr>> + Send;
 }

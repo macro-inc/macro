@@ -1,24 +1,57 @@
 use super::*;
-use {unfurl_core::models::GetUnfurlResponse, unfurl_core::models::UnfurlErr};
+use unfurl_core::models::{GetUnfurlResponse, UnfurlErr};
 
-struct WebsiteMetadata(GetUnfurlResponse);
+struct WebsiteMetadata {
+    expected_url: &'static str,
+    tags: HashMap<String, String>,
+}
+
+impl WebsiteMetadata {
+    fn new(expected_url: &'static str, entries: &[(&str, &str)]) -> Self {
+        let tags = entries
+            .iter()
+            .map(|(key, value)| ((*key).to_string(), (*value).to_string()))
+            .collect();
+
+        Self { expected_url, tags }
+    }
+}
 
 impl UnfurlService for WebsiteMetadata {
     async fn unfurl(&self, url: &str) -> Result<GetUnfurlResponse, UnfurlErr> {
-        assert_eq!(url, "https://example.com");
-        Ok(self.0.clone())
+        let tags = self.meta_tags(url).await?;
+        Ok(GetUnfurlResponse::new(url, &tags))
     }
+
+    async fn meta_tags(&self, url: &str) -> Result<HashMap<String, String>, UnfurlErr> {
+        assert_eq!(url, self.expected_url);
+        Ok(self.tags.clone())
+    }
+}
+
+async fn resolve_name(
+    domain: &'static str,
+    url: &'static str,
+    entries: &[(&str, &str)],
+) -> Option<String> {
+    let resolver = UnfurlCompanyMetadataResolver::new(Arc::new(WebsiteMetadata::new(url, entries)));
+    let DomainResolution::Resolved(metadata) = resolver.resolve(domain).await else {
+        panic!("website metadata should resolve the company");
+    };
+
+    metadata.name
 }
 
 #[tokio::test]
 async fn homepage_metadata_supplies_company_name_description_and_icon() {
-    let resolver =
-        UnfurlCompanyMetadataResolver::new(Arc::new(WebsiteMetadata(GetUnfurlResponse {
-            title: "  Example  ".into(),
-            description: Some("Example description".into()),
-            favicon_url: Some("https://example.com/icon.png".into()),
-            ..Default::default()
-        })));
+    let resolver = UnfurlCompanyMetadataResolver::new(Arc::new(WebsiteMetadata::new(
+        "https://example.com",
+        &[
+            ("title", "  Example  "),
+            ("property:og:description", "Example description"),
+            ("favicon", "https://example.com/icon.png"),
+        ],
+    )));
 
     let DomainResolution::Resolved(metadata) = resolver.resolve("example.com").await else {
         panic!("website metadata should resolve the company");
@@ -35,17 +68,270 @@ async fn homepage_metadata_supplies_company_name_description_and_icon() {
 }
 
 #[tokio::test]
-async fn successful_empty_pages_do_not_turn_fallback_urls_into_company_names() {
-    for title in ["https://example.com", "  https://example.com  ", "  "] {
-        let resolver =
-            UnfurlCompanyMetadataResolver::new(Arc::new(WebsiteMetadata(GetUnfurlResponse {
-                title: title.into(),
-                ..Default::default()
-            })));
+async fn site_name_signals_take_precedence_over_page_titles_and_slogans() {
+    assert_eq!(
+        resolve_name(
+            "northwind.example",
+            "https://northwind.example",
+            &[
+                ("property:og:title", "Software for teams, not paperwork"),
+                ("property:og:site_name", "  Northwind  "),
+                ("title", "Welcome | Northwind — Official Website"),
+            ],
+        )
+        .await,
+        Some("Northwind".into()),
+    );
+
+    assert_eq!(
+        resolve_name(
+            "acme.example",
+            "https://acme.example",
+            &[
+                ("property:og:title", "Welcome | Acme..."),
+                ("name:application-name", "Acme"),
+            ],
+        )
+        .await,
+        Some("Acme".into()),
+    );
+
+    assert_eq!(
+        resolve_name(
+            "acme.example",
+            "https://acme.example",
+            &[
+                ("property:og:site_name", "acme.example"),
+                ("title", "Welcome | Acme"),
+            ],
+        )
+        .await,
+        Some("Acme".into()),
+    );
+}
+
+#[tokio::test]
+async fn page_titles_strip_boilerplate_separators_taglines_and_html_entities() {
+    for (domain, url, raw_title, expected) in [
+        (
+            "acme.example",
+            "https://acme.example",
+            "Welcome | Acme",
+            "Acme",
+        ),
+        (
+            "acme.example",
+            "https://acme.example",
+            "Welcome | Acme...",
+            "Acme",
+        ),
+        (
+            "acme.example",
+            "https://acme.example",
+            "Welcome to Acme!",
+            "Acme",
+        ),
+        (
+            "acme.example",
+            "https://acme.example",
+            "Acme Official Website",
+            "Acme",
+        ),
+        (
+            "acme.example",
+            "https://acme.example",
+            "Acme - Official Website",
+            "Acme",
+        ),
+        (
+            "acme.example",
+            "https://acme.example",
+            "Acme: Official Site",
+            "Acme",
+        ),
+        (
+            "acme.example",
+            "https://acme.example",
+            "Welcome | Acme | acme.example",
+            "Acme",
+        ),
+        (
+            "acme.example",
+            "https://acme.example",
+            "Acme.example | Official site | Widgets, tools & supplies",
+            "Acme.example",
+        ),
+        (
+            "acme.example",
+            "https://acme.example",
+            "Welcome | Acme - Enterprise Cloud Platform",
+            "Acme",
+        ),
+        (
+            "acme.co.uk",
+            "https://acme.co.uk",
+            "Home - The Acme Group Limited",
+            "The Acme Group Limited",
+        ),
+        (
+            "acme.ne.jp",
+            "https://acme.ne.jp",
+            "Industrial robotics and automation | Acme Robotics",
+            "Acme Robotics",
+        ),
+        (
+            "nwmail.example",
+            "https://nwmail.example",
+            "NorthMail | Open source anonymous email service",
+            "NorthMail",
+        ),
+        (
+            "globexlabs.example",
+            "https://globexlabs.example",
+            "Globex Labs – Discover the potential of your workspace",
+            "Globex Labs",
+        ),
+        (
+            "acme.com.au",
+            "https://acme.com.au",
+            "Acme Group – Building modern tools for growing teams",
+            "Acme Group",
+        ),
+        (
+            "contoso.example",
+            "https://contoso.example",
+            "Contoso Studio: Trusted Growth & Design Agency for SaaS",
+            "Contoso Studio",
+        ),
+        (
+            "fabrikam.example",
+            "https://fabrikam.example",
+            "Fabrikam — Coming soon",
+            "Fabrikam",
+        ),
+        (
+            "woodgrove.example",
+            "https://woodgrove.example",
+            "Woodgrove Works — One roof. Many trades.",
+            "Woodgrove Works",
+        ),
+        (
+            "litwaremed.example",
+            "https://litwaremed.example",
+            "Intelligent drug development | Litware Medicines",
+            "Litware Medicines",
+        ),
+        (
+            "tailspinerp.example",
+            "https://tailspinerp.example",
+            "Enterprise ERP Implementation & Consulting Partner | Tailspin Cloud",
+            "Tailspin Cloud",
+        ),
+        (
+            "initech.example",
+            "https://initech.example",
+            "Web Design and Software Development Agency | Initech",
+            "Initech",
+        ),
+        (
+            "proseware.example",
+            "https://proseware.example",
+            "Proseware | Websites &amp; automation for small teams",
+            "Proseware",
+        ),
+        (
+            "trey.example",
+            "https://trey.example",
+            "TREY · Revenue and B2B Operations Studio",
+            "TREY",
+        ),
+        (
+            "northwind.example",
+            "https://northwind.example",
+            "Northwind &amp; Company, Inc. | Global Management Consulting",
+            "Northwind & Company, Inc.",
+        ),
+        (
+            "jpnw.example",
+            "https://jpnw.example",
+            "J.P. Northwind | Global Financial Services",
+            "J.P. Northwind",
+        ),
+        (
+            "cllp.example",
+            "https://cllp.example",
+            "Contoso, LLP | Commercial Legal Practice",
+            "Contoso, LLP",
+        ),
+        (
+            "globex-corp.example",
+            "https://globex-corp.example",
+            "Globex-Corp",
+            "Globex-Corp",
+        ),
+    ] {
+        assert_eq!(
+            resolve_name(domain, url, &[("title", raw_title)]).await,
+            Some(expected.into()),
+            "unexpected name for {domain} ({raw_title:?})",
+        );
+    }
+
+    assert_eq!(
+        resolve_name(
+            "example.org",
+            "https://example.org",
+            &[
+                ("property:og:title", "Software for teams, not paperwork"),
+                ("title", "Software for teams, not paperwork — ExampleOrg"),
+            ],
+        )
+        .await,
+        Some("ExampleOrg".into()),
+    );
+
+    assert_eq!(
+        resolve_name(
+            "nwshipping.example",
+            "https://nwshipping.example",
+            &[("property:og:site_name", "A.B. Northwind - Freight")],
+        )
+        .await,
+        Some("A.B. Northwind - Freight".into()),
+    );
+}
+
+#[tokio::test]
+async fn successful_empty_or_boilerplate_pages_do_not_turn_into_company_names() {
+    for entries in [
+        &[][..],
+        &[("title", "https://example.com")][..],
+        &[("title", "  https://example.com/  ")][..],
+        &[("title", "example.com")][..],
+        &[("title", "www.example.com")][..],
+        &[("title", "example.com | A new way of working")][..],
+        &[("title", "example.com - Enterprise Cloud Platform")][..],
+        &[("title", "Software for people, not paperwork")][..],
+        &[("title", "  ")][..],
+        &[("title", "Welcome!")][..],
+        &[("title", "Welcome | Home")][..],
+        &[("title", "Coming Soon")][..],
+        &[("title", "Just a moment...")][..],
+        &[("title", "Attention Required! | Gateway")][..],
+        &[("title", "404 Not Found")][..],
+        &[("title", "404 Not Found | example.com")][..],
+        &[("title", "403 Forbidden | example.com")][..],
+        &[("title", "Domain Parked | example.com")][..],
+        &[("title", "example.com is for sale")][..],
+    ] {
+        let resolver = UnfurlCompanyMetadataResolver::new(Arc::new(WebsiteMetadata::new(
+            "https://example.com",
+            entries,
+        )));
         let DomainResolution::Resolved(metadata) = resolver.resolve("example.com").await else {
-            panic!("a successful page without metadata is a resolved negative-cache entry");
+            panic!("a successful page without usable metadata is a resolved negative-cache entry");
         };
-        assert_eq!(*metadata, DomainMetadata::default());
+        assert_eq!(*metadata, DomainMetadata::default(), "entries: {entries:?}");
     }
 }
 
@@ -53,6 +339,10 @@ struct UnavailableWebsite;
 
 impl UnfurlService for UnavailableWebsite {
     async fn unfurl(&self, _url: &str) -> Result<GetUnfurlResponse, UnfurlErr> {
+        Err(UnfurlErr::Fetch(anyhow::anyhow!("website unavailable")))
+    }
+
+    async fn meta_tags(&self, _url: &str) -> Result<HashMap<String, String>, UnfurlErr> {
         Err(UnfurlErr::Fetch(anyhow::anyhow!("website unavailable")))
     }
 }

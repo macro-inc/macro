@@ -2,8 +2,8 @@
 //! description, icon URL) from a contact's email domain.
 //!
 //! The default adapter (`crm_outbound::unfurl_resolver`) fetches
-//! `https://{domain}` via the unfurl service and maps its
-//! `GetUnfurlResponse` onto [`DomainMetadata`].
+//! `https://{domain}` via the unfurl service and maps its metadata
+//! onto [`DomainMetadata`].
 //! Keeping the port abstract here lets the crm domain stay free of HTTP
 //! / scraping concerns and lets the resolver be swapped for a different
 //! provider (e.g. Clearbit) or mocked in tests without touching the

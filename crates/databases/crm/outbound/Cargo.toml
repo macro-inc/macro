@@ -34,12 +34,14 @@ entity_access_db_utils = {workspace = true}
 entity_kind = { workspace = true, optional = true }
 filter_ast = { workspace = true }
 futures = { workspace = true }
+html-escape = { workspace = true }
 item_filters = { workspace = true }
 macro_user_id = { workspace = true }
 model_notifications = { workspace = true, optional = true }
 opentelemetry = {workspace = true, features = ["trace"]}
 permissions_types = { workspace = true }
 properties_types = { workspace = true }
+psl = { workspace = true }
 readonly_pool = {workspace = true}
 rootcause = { workspace = true }
 serde_json = { workspace = true }

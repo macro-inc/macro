@@ -1,6 +1,8 @@
 //! Service implementation that drives the [`UnfurlFetcher`] port and turns
 //! its raw meta-tag output into a [`GetUnfurlResponse`].
 
+use std::collections::HashMap;
+
 use tracing::Level;
 
 use crate::{
@@ -32,20 +34,24 @@ where
 {
     #[tracing::instrument(err(level = Level::DEBUG), skip(self))]
     async fn unfurl(&self, url: &str) -> Result<GetUnfurlResponse, UnfurlErr> {
+        let tags = self.meta_tags(url).await?;
+
+        Ok(GetUnfurlResponse::new(url, &tags))
+    }
+
+    async fn meta_tags(&self, url: &str) -> Result<HashMap<String, String>, UnfurlErr> {
         let tags = self
             .fetcher
             .fetch_meta_tags(url)
             .await
             .map_err(|e| UnfurlErr::Fetch(e.into()))?;
-        let tags = append_optimistic_favico(tags, url);
-        Ok(GetUnfurlResponse::new(url, &tags))
+
+        Ok(append_optimistic_favico(tags, url))
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use std::collections::HashMap;
-
     use super::*;
     use crate::ports::MockUnfurlFetcher;
 
