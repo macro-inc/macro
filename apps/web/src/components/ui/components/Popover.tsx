@@ -1,6 +1,7 @@
 import { Popover as KobaltePopover } from '@kobalte/core/popover';
 import { type ComponentProps, type JSX, splitProps } from 'solid-js';
 import { cn } from '../utils/classname';
+import { ButtonGroupBoundary } from './ButtonGroup';
 import { Dropdown } from './Dropdown';
 import type { SurfaceProps } from './Surface';
 
@@ -39,7 +40,7 @@ function PopoverContent(props: PopoverContentProps) {
         {...rest}
       >
         <div class="flex flex-col divide-y divide-edge-divider">
-          {local.children}
+          <ButtonGroupBoundary>{local.children}</ButtonGroupBoundary>
         </div>
       </KobaltePopover.Content>
     </KobaltePopover.Portal>
