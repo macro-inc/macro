@@ -26,14 +26,28 @@
 # | connector.kms.sign.failures | connector_kms_sign_failures_total | |
 #
 # HTTP RED comes from the span metrics (apm/lib.nix), as on the Service
-# dashboard; logs are Loki's `service_name="connector-service"`.
+# dashboard; logs are Loki's `service_name="connector-service"`: the
+# service's JSON lines (FireLens to the sidecar), so fields need `| json`.
+# The sidecar's ECS task metrics (`ecs_task_*`, by `aws_ecs_task_arn`) carry
+# the same `job` and `deployment_environment`, as on the Service dashboard.
 #
 # Rules: group "Connector" in folder Macro. Prod has the rate rules as
 # warning/critical bands and the absolute ones as critical; dev has the
 # absolute ones as warnings, which email the team (alerting.nix routes
-# `environment=dev`). Prod criticals hold for 2 minutes before firing. None
-# pages yet (`pages=false`): criticals notify GoAlert. The connector has no Datadog monitors, so no copy in
-# infra/stacks/monitoring.
+# `environment=dev`). Prod criticals hold for 2 minutes before firing.
+# Criticals notify GoAlert; those with `pages = true` page.
+#
+# The `dd-` rules port Connect's Datadog monitors (the connect repo's
+# infra/monitoring/connector-service.ts, never deployed; Datadog is off for
+# Connect, so they have no Datadog copy and run as the real alerts, not in
+# shadow): the same thresholds and paging, prod only (Datadog's dev copies
+# notified no one). Each says what its query reads in place of Datadog's.
+# Not ported, since Grafana can't read the connect account's CloudWatch
+# (the `cloudwatch` datasource reads Macro's) or a span field's value:
+# connector-edge-5xx and connector-alb-5xx-spike (ALB), connector-waf-blocked-spike
+# (WAF), connector-rds-cpu and connector-rds-storage (RDS), and
+# connector-housekeeping-lag (`connector.refresh_due`'s
+# `oldest_due_age_seconds`, a span field no metric or log line carries).
 { lib }:
 let
   l = import ./apm/lib.nix { inherit lib; };
@@ -85,6 +99,39 @@ let
   # Span metrics of what the service serves (as apm/service.nix).
   spans = ''service="${service}",deployment_environment="$env",${l.served}'';
   spanRate = by: extra: "sum by (${by}) (rate(${l.calls}{${spans}${extra}}[$__rate_interval]))";
+
+  # The private API's server spans in `env`: every endpoint but the public
+  # pages' GET routes and the health check, as Datadog's monitor split them.
+  # A hosted form's `POST /connect/{session_code}` counts here, as there.
+  privateApi =
+    env:
+    ''service="${service}",deployment_environment="${env}",${l.served},endpoint!~"GET /(connect|v1/oauth)/.*|GET /installed|GET /health"'';
+  # Datadog's private API 5xx rate: 5xx over requests plus 20, so a handful
+  # of requests can't make a rate.
+  privateApi5xx =
+    env: window:
+    "sum(increase(${l.calls}{${privateApi env},${l.fivexx}}[${window}])) / (sum(increase(${l.calls}{${privateApi env}}[${window}])) + 20)";
+
+  # Loki: the service's log lines in `env`.
+  logs = env: ''{service_name="${service}", deployment_environment="${env}"}'';
+  # The vault's KMS failures, by the lines vault.rs logs for them.
+  kmsLines = ''|~ "sealing a credential failed|a sealed credential didn't open"'';
+  # Scheduled rounds that failed (services/connector_service/src/scheduler.rs),
+  # by `job` (refresh_due, expire_sessions, deliver_events, ...).
+  roundFailures =
+    env: window:
+    ''sum by (round_job) (count_over_time(${logs env} |= "scheduled round failed; retrying next round" | json round_job="job" [${window}]))'';
+
+  # Datadog's refresh failure rate per app: failures over refreshes plus 10.
+  refreshFailureRate =
+    env: window:
+    "${sumIncrease env window "app" refreshes '',outcome="error"''} / (${sumIncrease env window "app" refreshes ""} + 10)";
+
+  # ECS tasks reporting the sidecar's task metrics.
+  taskMetric = "ecs_task_cpu_utilized_None";
+  runningTasks =
+    env: "count(count by (aws_ecs_task_arn) (last_over_time(${taskMetric}${sel env ""}[2m])))";
+  ecsTask = expr: ''label_replace(${expr}, "task", "$1", "aws_ecs_task_arn", ".*/(.{8}).*")'';
 
   dash = "/d/${uid}";
 
@@ -169,6 +216,22 @@ let
         stacking.mode = "normal";
       };
     };
+  lokiBars =
+    title: description: legend: expr:
+    bars (
+      series title description "short" [ ]
+      // {
+        datasource = l.loki;
+        targets = [
+          {
+            refId = "A";
+            datasource = l.loki;
+            inherit expr;
+            legendFormat = legend;
+          }
+        ];
+      }
+    );
   rangeStat =
     id: title: description: legend: expr:
     withId id (
@@ -234,6 +297,25 @@ let
                     "99"
                   ]
               )
+            )
+          ))
+        ]
+        [
+          (cell 12 8 (
+            withId 29 (
+              series "Private API 5xx rate (10 minutes)"
+                "5xx answers over requests plus 20 in the 10 minutes to each point, for every endpoint but the public pages' GETs and /health: the agent harness and document storage calling in. 503 is `Unavailable` (KMS, the database or a vendor down). Alerts: dd-connector-private-api-5xx (warning 2%, critical 5%)."
+                "percentunit"
+                [ (target "A" "5xx rate" (privateApi5xx e "10m")) ]
+            )
+          ))
+          (cell 12 8 (
+            withId 33 (
+              stacked "Private API 5xx by endpoint" "" "reqps" [
+                (target "A" "{{endpoint}}" (
+                  "sum by (endpoint) (rate(${l.calls}{${privateApi e},${l.fivexx}}[$__rate_interval]))"
+                ))
+              ]
             )
           ))
         ]
@@ -404,16 +486,11 @@ let
           ))
           (cell 12 8 (
             withId 16 (
-              series "Failure share by app"
-                "Share of the app's refreshes that ended `error`. Alerts: connector-refresh-failures."
+              series "Failure rate by app (30 minutes)"
+                "The app's refreshes that ended `error` (the vendor errored, timed out or answered something unreadable; not a revoked grant) over its refreshes plus 10, in the 30 minutes to each point. Alerts: connector-refresh-failures (warning 10%, critical 20%)."
                 "percentunit"
                 [
-                  (target "A" "{{app}}" (
-                    let
-                      all = sumRate e "$__rate_interval" "app" refreshes "";
-                    in
-                    share (orZero (sumRate e "$__rate_interval" "app" refreshes '',outcome="error"'') all) all
-                  ))
+                  (target "A" "{{app}}" (refreshFailureRate e "30m"))
                 ]
             )
           ))
@@ -484,6 +561,58 @@ let
             )
           ))
         ]
+        [
+          (cell 12 6 (
+            withId 30 (
+              lokiBars "Vault KMS errors (log lines)"
+                "The vault's `sealing a credential failed` and `a sealed credential didn't open` lines: a KMS call failed. An outage or throttling fails calls with 503; a refusal (key policy, role, encryption context) reads as needing reauth. Expected while a grant cut runbook is in progress. Alerts: dd-connector-kms-errors (pages)."
+                "{{message}}"
+                "sum by (message) (count_over_time(${logs e} ${kmsLines} | json message=\"message\" [$__auto]))"
+            )
+          ))
+          (cell 12 6 (
+            withId 31 (
+              lokiBars "Scheduled round failures by job"
+                "`scheduled round failed; retrying next round`, by job: refresh_due failing lets tokens expire unrefreshed, deliver_events failing means Macro misses connection changes. Usually the database. Alerts: dd-connector-scheduler-failing."
+                "{{round_job}}"
+                (roundFailures e "$__auto")
+            )
+          ))
+        ]
+      ];
+    }
+    {
+      id = 108;
+      title = "ECS tasks (the sidecar's task metrics)";
+      lines = [
+        [
+          (cell 8 8 (
+            withId 26 (
+              series "CPU by task" "Of the task's reserved CPU." "percent" [
+                (target "A" "{{task}}" (
+                  ecsTask "100 * sum by (aws_ecs_task_arn) (ecs_task_cpu_utilized_None${sel e ""}) / sum by (aws_ecs_task_arn) (ecs_task_cpu_reserved_None${sel e ""})"
+                ))
+              ]
+            )
+          ))
+          (cell 8 8 (
+            withId 27 (
+              series "Memory by task" "Of the task's reserved memory." "percent" [
+                (target "A" "{{task}}" (
+                  ecsTask "100 * sum by (aws_ecs_task_arn) (ecs_task_memory_utilized_Megabytes${sel e ""}) / sum by (aws_ecs_task_arn) (ecs_task_memory_reserved_Megabytes${sel e ""})"
+                ))
+              ]
+            )
+          ))
+          (cell 8 8 (
+            withId 28 (
+              series "Running tasks"
+                "Tasks whose sidecar reported task metrics in the last 2 minutes. A task whose sidecar can't reach Grafana doesn't count. Alerts: dd-connector-task-count (pages under 2)."
+                "short"
+                [ (target "A" "running" (runningTasks e)) ]
+            )
+          ))
+        ]
       ];
     }
     {
@@ -527,6 +656,30 @@ let
           ))
         ]
         [
+          (cell 24 10 (
+            withId 32 {
+              type = "logs";
+              datasource = l.loki;
+              title = "Errors and warnings";
+              description = "The service's error and warning lines, newest first.";
+              targets = [
+                {
+                  refId = "A";
+                  datasource = l.loki;
+                  expr = ''${logs "$env"} | detected_level=~"error|warn" |~ "$search"'';
+                }
+              ];
+              options = {
+                showTime = true;
+                wrapLogMessage = true;
+                sortOrder = "Descending";
+                enableLogDetails = true;
+                prettifyLogMessage = false;
+              };
+            }
+          ))
+        ]
+        [
           (cell 24 12 (
             withId 25 {
               type = "logs";
@@ -556,7 +709,7 @@ let
 
   dashboard = {
     inherit uid;
-    title = "Connector";
+    title = "Connect / connector-service";
     schemaVersion = 39;
     version = 1;
     editable = false;
@@ -570,7 +723,7 @@ let
       from = "now-6h";
       to = "now";
     };
-    description = "The connector service (Macro Connect): HTTP, OAuth answers, connects, the proxy, token refresh, security event delivery, vault and KMS, traces and logs. Metric names: infra/stacks/observability/nixos/grafana-provisioning/connector.nix.";
+    description = "The connector service (Macro Connect): HTTP and the private API, OAuth answers, connects, the proxy, token refresh, security event delivery, vault and KMS, scheduled rounds, ECS tasks, traces and logs. Metric names: infra/stacks/observability/nixos/grafana-provisioning/connector.nix.";
     links = [
       {
         title = "Service (APM)";
@@ -645,9 +798,12 @@ let
     };
   };
 
-  # A rule: query A (instant, in `environment`), reduced to its last value
-  # per series (B), compared in C. Bands as alerting.nix's prod rules:
-  # warning between `warning` and `critical`, critical past `critical`.
+  # A rule: query A (in `environment`), reduced per series (B, its last
+  # value unless the alert names a `reducer`), compared in C. Query A is
+  # Mimir's unless `source = "loki"`; it is instant unless the alert has a
+  # `step`, which makes it a range query over `window` at that step (B then
+  # reduces the points). Bands as alerting.nix's prod rules: warning between
+  # `warning` and `critical`, critical past `critical`.
   rule =
     alert:
     {
@@ -655,6 +811,10 @@ let
       severity,
       condition,
     }:
+    let
+      loki = (alert.source or "prometheus") == "loki";
+      ranged = alert ? step;
+    in
     {
       uid = "${alert.uid}${lib.optionalString (environment != "prod") "-${environment}"}-${
         if severity == "critical" then "crit" else "warn"
@@ -671,7 +831,7 @@ let
       isPaused = false;
       labels = {
         inherit environment severity service;
-        pages = "false";
+        pages = lib.boolToString ((alert.pages or false) && severity == "critical");
       };
       annotations = {
         summary = alert.title;
@@ -683,7 +843,7 @@ let
       data = [
         {
           refId = "A";
-          datasourceUid = "prometheus";
+          datasourceUid = if loki then "loki" else "prometheus";
           relativeTimeRange = {
             from = alert.window;
             to = 0;
@@ -691,16 +851,25 @@ let
           model = {
             refId = "A";
             expr = alert.expr environment;
-            instant = true;
-            range = false;
             intervalMs = 1000;
             maxDataPoints = 43200;
-          };
+          }
+          // (
+            if loki then
+              { queryType = if ranged then "range" else "instant"; }
+              // lib.optionalAttrs ranged { inherit (alert) step; }
+            else
+              {
+                instant = !ranged;
+                range = ranged;
+              }
+              // lib.optionalAttrs ranged { interval = alert.step; }
+          );
         }
         (expression "B" {
           type = "reduce";
           expression = "A";
-          reducer = "last";
+          reducer = alert.reducer or "last";
         })
         (expression "C" {
           type = "math";
@@ -711,31 +880,34 @@ let
 
   # Prod: critical past `critical`, and warning in the band below it when the
   # alert has `warning`. Dev: one warning past `devWarning` (default
-  # `critical`), for alerts with `dev = true`.
+  # `critical`), for alerts with `dev = true`. Past is `comparator`, `>`
+  # unless the alert says `<`.
   rulesOf =
     alert:
     let
       num = builtins.toJSON;
+      past = alert.comparator or ">";
+      notPast = if past == ">" then "<=" else ">=";
     in
     [
       (rule alert {
         environment = "prod";
         severity = "critical";
-        condition = "is_number($B) && $B > ${num alert.critical}";
+        condition = "is_number($B) && $B ${past} ${num alert.critical}";
       })
     ]
     ++ lib.optional (alert ? warning) (
       rule alert {
         environment = "prod";
         severity = "warning";
-        condition = "is_number($B) && $B > ${num alert.warning} && $B <= ${num alert.critical}";
+        condition = "is_number($B) && $B ${past} ${num alert.warning} && $B ${notPast} ${num alert.critical}";
       }
     )
     ++ lib.optional (alert.dev or false) (
       rule alert {
         environment = "dev";
         severity = "warning";
-        condition = "is_number($B) && $B > ${num (alert.devWarning or alert.critical)}";
+        condition = "is_number($B) && $B ${past} ${num (alert.devWarning or alert.critical)}";
       }
     );
 
@@ -774,14 +946,23 @@ let
       description = "{{ $labels.app }}: {{ humanizePercentage $values.B.Value }} of proxied requests in 15 minutes got a 5xx from the vendor. Usually the vendor's outage; check its status page before the connector.";
     }
     {
+      # Datadog's connector-refresh-failures: failed over refreshes plus 10,
+      # by provider, in 30 minutes. Datadog counted `connector.refresh`
+      # spans; this counts `connector.refresh.attempts`, the vendor refreshes
+      # alone. Its `error` is the span's `failed` less failures before the
+      # vendor call (the lock, the database), and its total leaves out
+      # refreshes that reused a newer credential or were deferred, so the
+      # rate reads a little higher than Datadog's for the same failures.
       uid = "connector-refresh-failures";
-      title = "Connector token refresh failing";
+      # Datadog fired on the first evaluation past the threshold.
+      for = "0s";
+      title = "Connector token refresh failure rate by provider";
       panelId = 16;
       window = 1800;
-      expr = shareOver 1800 "app" refreshes "" '',outcome="error"'' 5;
+      expr = env: refreshFailureRate env "30m";
       warning = 0.1;
-      critical = 0.3;
-      description = "{{ $labels.app }}: {{ humanizePercentage $values.B.Value }} of token refreshes in 30 minutes failed (`error`, not a revoked grant). Connections stop working once their access tokens expire.";
+      critical = 0.2;
+      description = "{{ $labels.app }}: {{ humanizePercentage $values.B.Value }} of token refreshes failed in 30 minutes (not revoked: the vendor errored, timed out or answered something unreadable). Usually the vendor is down or rate-limiting; a rotated or wrong client secret also shows here. Connections stop working once their access tokens expire.";
     }
     {
       uid = "connector-events-gave-up";
@@ -823,6 +1004,94 @@ let
       critical = 0;
       dev = true;
       description = "{{ humanize $values.B.Value }} KMS signing failures in 10 minutes: the connector can't sign tokens, so OAuth answers fail.";
+    }
+    # ---- Ported from Connect's Datadog monitors ----
+    {
+      # trace.http.server.request errors/hits on the private API's
+      # resources, here the span metrics' 5xx over requests on its
+      # endpoints. Datadog's `errors` were error spans; a Rust server span is
+      # ERROR on any `error!` inside it, so this counts the 5xx answers the
+      # monitor describes.
+      uid = "dd-connector-private-api-5xx";
+      # Datadog fired on the first evaluation past the threshold.
+      for = "0s";
+      title = "Connector private API 5xx rate";
+      panelId = 29;
+      window = 600;
+      expr = env: privateApi5xx env "10m";
+      warning = 0.02;
+      critical = 0.05;
+      description = "{{ humanizePercentage $values.B.Value }} of private API requests (the agent harness and document storage) answered 5xx in 10 minutes. 503 is `Unavailable`: KMS, the database or a vendor that is down. The 5xx by endpoint panel splits it.";
+    }
+    {
+      # Datadog's log-based metric over the same two lines, summed over 5
+      # minutes.
+      uid = "dd-connector-kms-errors";
+      # Datadog fired on the first evaluation past the threshold.
+      for = "0s";
+      title = "Connector vault KMS errors";
+      panelId = 30;
+      source = "loki";
+      window = 300;
+      expr = env: "sum(count_over_time(${logs env} ${kmsLines} [5m]))";
+      critical = 0;
+      pages = true;
+      description = "{{ humanize $values.B.Value }} vault KMS failures in 5 minutes: a credential could not be sealed or opened. Throttling or a KMS outage fails calls with 503; a refusal (key policy, role, encryption context) makes the connection read as needing reauth. Expected while a grant cut runbook is in progress.";
+    }
+    {
+      # Datadog: the job's failures summed per 2 minutes, the least of the
+      # last 10 minutes above 0. Loki has no subqueries: a range query at a
+      # 2-minute step over 10 minutes has a point only for a step with a
+      # failure, so the rule counts the points and needs all 5.
+      uid = "dd-connector-scheduler-failing";
+      # Datadog fired on the first evaluation past the threshold.
+      for = "0s";
+      title = "Connector scheduled rounds failing";
+      panelId = 31;
+      source = "loki";
+      window = 600;
+      step = "2m";
+      reducer = "count";
+      expr = env: roundFailures env "2m";
+      critical = 4;
+      description = "Every {{ $labels.round_job }} round for 10 minutes returned an error, so that job is doing nothing (refresh_due: tokens expire unrefreshed; deliver_events: Macro misses connection changes). Usually the database.";
+    }
+    {
+      # Datadog read `connector.events.deliver_due`'s `failed` per minute,
+      # the least of 5 minutes above 0. Here the deliveries that failed
+      # (`retry` or `gave_up`) in the 2 minutes to each minute: a minute's
+      # increase needs two samples of a counter exported every minute.
+      uid = "dd-connector-events-failing";
+      # Datadog fired on the first evaluation past the threshold.
+      for = "0s";
+      title = "Connector events delivery failing";
+      panelId = 18;
+      window = 600;
+      expr =
+        env:
+        "min_over_time((${sumIncrease env "2m" "" deliveries '',outcome=~"retry|gave_up"''})[5m:1m])";
+      critical = 0;
+      description = "Event deliveries failed in every minute for 5 minutes (non-2xx, timeout or connection refused). Events wait in the outbox and are retried; after the last attempt they are given up (connector-events-gave-up).";
+    }
+    {
+      # aws.ecs.service.running (CloudWatch, the connect account) becomes
+      # the tasks whose sidecar sent task metrics in the last 2 minutes, at
+      # most over 10 minutes, so a sidecar that can't reach Grafana also
+      # counts as a missing task. 0 when none report, once the service has
+      # reported in the last week.
+      uid = "dd-connector-task-count";
+      # Datadog fired on the first evaluation past the threshold.
+      for = "0s";
+      title = "Connector running tasks";
+      panelId = 28;
+      window = 600;
+      comparator = "<";
+      expr =
+        env:
+        "max_over_time((${runningTasks env} or vector(0))[10m:1m]) and on () count(last_over_time(${taskMetric}${sel env ""}[7d]))";
+      critical = 2;
+      pages = true;
+      description = "Fewer than 2 connector tasks ran for 10 minutes ({{ humanize $values.B.Value }} at most). One task left serves everything with no spare; none means the private API and the hosted pages are down. Check the service's events and the last deploy; if the tasks run, check their Alloy sidecars.";
     }
     {
       uid = "connector-no-data";
