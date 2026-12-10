@@ -101,6 +101,17 @@ export function createReplyComposerFocus(options: {
         options.footer()?.scrollIntoView({ block: 'nearest' });
       });
     },
+    /** Hands the body back after Undo, with the caret where the user left off. */
+    resume(placeCaret: () => void, stillWanted: () => boolean = () => true) {
+      // A forward's queued focus on To would otherwise win, or bounce this.
+      cancel();
+      afterQuoteLayout(() => {
+        if (!stillWanted()) return;
+        placeCaret();
+        options.editor()?.focus();
+        options.footer()?.scrollIntoView({ block: 'nearest' });
+      });
+    },
     editor(onFocused: () => void, stillWanted: () => boolean = () => true) {
       const editor = options.editor();
       if (!editor) return;

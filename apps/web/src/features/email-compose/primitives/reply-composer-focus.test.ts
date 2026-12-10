@@ -104,6 +104,24 @@ describe('reply focus lifetime', () => {
   });
 });
 
+describe('resuming after Undo', () => {
+  // When this fails, a forward's queued focus on To wins over Undo, or
+  // bounces the caret Undo put back in the body.
+  it('takes the body even when a forward focus was queued or armed', () => {
+    const state = setup();
+    state.focus.forward();
+    vi.advanceTimersByTime(100);
+    expect(document.activeElement).toBe(state.to);
+    state.focus.forward();
+    const placeCaret = vi.fn();
+    state.focus.resume(placeCaret);
+    vi.runAllTimers();
+
+    expect(placeCaret).toHaveBeenCalledOnce();
+    expect(document.activeElement).toBe(state.editorInput);
+  });
+});
+
 describe('takesFocusOnMount', () => {
   const mount = {
     savedReply: true,

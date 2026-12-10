@@ -1,7 +1,13 @@
 import type { Page } from '@playwright/test';
-import { loadAppSteadily } from './harness/drafts';
+import {
+  body,
+  composeNew,
+  loadAppSteadily,
+  routeDraftId,
+} from './harness/drafts';
 import { expect, type Mailbox, test } from './harness/fixtures';
 import {
+  messageAction,
   notice,
   replyEditor,
   sentMessages,
@@ -106,6 +112,122 @@ for (const provider of PROVIDERS) {
     });
   });
 }
+
+test.describe('picking up after Undo on desktop, Gmail inbox', () => {
+  test.use({
+    provider: 'GMAIL',
+    stackEnv: { SENT_UNDO_DELAY_SECS: String(UNDO_WINDOW_SECS) },
+  });
+  test.beforeEach(async ({ page, mailbox }) => {
+    await backfilled(mailbox);
+    await loadAppSteadily(page);
+  });
+
+  async function openLunch(mailbox: Mailbox) {
+    await mailbox.deliver({
+      from: 'Grace <grace@example.com>',
+      subject: 'Lunch?',
+      text: 'Noon at the usual place?',
+    });
+    const thread = await mailbox.synced('Lunch?');
+    await mailbox.open(`/app/mail/${thread.id}`);
+    return thread;
+  }
+
+  // Undo while the service holds the send, as it does once Send is pressed.
+  async function sendThenUndo(
+    page: Page,
+    mailbox: Mailbox,
+    threadId: string,
+    text: string
+  ) {
+    await expect
+      .poll(() => serverDrafts(mailbox, threadId), { timeout: 30_000 })
+      .toEqual([expect.stringContaining(text)]);
+    await page.keyboard.press('ControlOrMeta+Enter');
+    await expect.poll(() => openSendAttempts(mailbox)).toBe(1);
+    await notice(page, 'Sending…')
+      .getByRole('button', { name: 'Undo' })
+      .click();
+    await expect(
+      page.getByRole('status', { name: 'Send cancelled' })
+    ).toBeVisible();
+  }
+
+  // When this fails, the reply Undo reopens waits for a click: what the user
+  // types next, and Ctrl+Enter, go nowhere.
+  test('puts the cursor back at the end of the reply', async ({
+    page,
+    mailbox,
+  }) => {
+    const thread = await openLunch(mailbox);
+    await page.getByText('Reply...').click();
+    await replyEditor(page).pressSequentially('hello');
+    await sendThenUndo(page, mailbox, thread.id, 'hello');
+
+    await expect(replyEditor(page)).toHaveText('hello');
+    await expect(replyEditor(page)).toBeFocused();
+    await page.keyboard.type(' again');
+    await expect(replyEditor(page)).toHaveText('hello again');
+  });
+
+  // When this fails, Undo on a forward writes the forwarded message out in
+  // the body instead of folding it as it was, or leaves the cursor in To.
+  test('keeps a forward folded, with the cursor at the end of the note', async ({
+    page,
+    mailbox,
+  }) => {
+    const thread = await openLunch(mailbox);
+    await messageAction(page, 'Noon at the usual place?', 'forward');
+    await page.getByRole('combobox').fill('zed@example.com');
+    await page.keyboard.press('Enter');
+    await replyEditor(page).click();
+    await page.keyboard.press('ControlOrMeta+Home');
+    await page.keyboard.type('FYI');
+    const forwarded = replyEditor(page).getByText(/Forwarded message/);
+    await expect(forwarded).toBeAttached();
+    await expect(forwarded).toBeHidden();
+    await sendThenUndo(page, mailbox, thread.id, 'FYI');
+
+    await expect(replyEditor(page)).toContainText('FYI');
+    await expect(forwarded).toBeAttached();
+    await expect(forwarded).toBeHidden();
+    await expect(replyEditor(page)).toBeFocused();
+    await page.keyboard.type(' again');
+    // Typed into the note, not the start of the folded forwarded message.
+    await expect(
+      replyEditor(page).locator('p').filter({ hasText: /^FYI/ })
+    ).toHaveText('FYI again');
+    await expect(forwarded).toBeHidden();
+  });
+
+  // When this fails, a new message Undo reopens puts the keyboard in To, or
+  // nowhere, instead of back at the end of the message.
+  test('puts the cursor back at the end of a new message', async ({
+    page,
+    mailbox,
+  }) => {
+    await composeNew(page, mailbox, {
+      to: 'zed@example.com',
+      subject: 'Plans',
+      body: 'hello',
+    });
+    await routeDraftId(page);
+    await page.keyboard.press('ControlOrMeta+Enter');
+    await expect.poll(() => openSendAttempts(mailbox)).toBe(1);
+    await notice(page, 'Sending…')
+      .getByRole('button', { name: 'Undo' })
+      .click();
+    await expect(
+      page.getByRole('status', { name: 'Send cancelled' })
+    ).toBeVisible();
+
+    await expect(body(page)).toHaveText('hello');
+    await expect(body(page)).toBeFocused();
+    await page.keyboard.type(' again');
+    await expect(body(page)).toHaveText('hello again');
+  });
+});
 
 test.describe('undoing a reply sent from the phone composer, Gmail inbox', () => {
   test.use({

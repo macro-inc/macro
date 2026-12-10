@@ -72,6 +72,7 @@ import type { EmailFormContextValue, FormAccessKey } from './email-form-types';
 import { createEmailSendSchedule } from './email-send-schedule';
 import { addUserMentionToCc } from './mention-to-cc';
 import {
+  $selectEndOfNote,
   appendedThreadKind,
   clearEmailBody,
   hasDraftContent,
@@ -92,7 +93,7 @@ import {
   sendRefusalBeforeSave,
 } from './send-readiness';
 import { endUndoSend } from './undo-send-claim';
-import { createEmailUndoStore } from './undo-store';
+import { createEmailUndoStore, UNDO_REOPEN_WINDOW_MS } from './undo-store';
 
 type UndoReplySnapshot = {
   threadId: string;
@@ -105,6 +106,8 @@ type UndoReplySnapshot = {
    * Restored so the quoted-text toggle matches the restored body — otherwise
    * it reads as "not appended" and appends a duplicate quote block. */
   replyAppended: boolean;
+  /** Whether that quote was folded behind its pill at send time. */
+  quoteCollapsed: boolean;
   /** Draft payload for restoring the server-side draft on undo. The
    * unscheduled message keeps the sent body (appended reply chain, injected
    * signature), so undo re-saves the draft with the pre-send content —
@@ -269,15 +272,19 @@ export function createReplyComposer(
   >();
   let schedule: ReturnType<typeof createEmailSendSchedule>;
   let operationSource: ReturnType<MessageOperationSourceFactory> | undefined;
+  // A pending undo-send restore that belongs to this thread (inline reply
+  // remount case). It carries a just-undone send. Consumed below.
+  const restoredSnapshot = replyUndo.takePending(undoKey());
+  // A send Undo already restored as a draft: this box reloads that draft and
+  // opens it as the user left it.
+  const reopenedSend =
+    restoredSnapshot ?? replyUndo.recentlyReopened(undoKey());
   // Appended quoted thread starts hidden behind a "⋯" pill (desktop). A
   // draft reloaded with the quote already appended opens expanded instead —
   // that's how the composer looked when the draft was saved.
   const [quoteCollapsed, setQuoteCollapsed] = createSignal(
-    !form.replyAppended()
+    reopenedSend ? reopenedSend.quoteCollapsed : !form.replyAppended()
   );
-  // A pending undo-send restore that belongs to this thread (inline reply
-  // remount case). It carries a just-undone send. Consumed below.
-  const restoredSnapshot = replyUndo.takePending(undoKey());
   // A retried load takes the keyboard once the reply can be edited, not as it
   // mounts: editing can still wait on draft readers recovering from the same
   // failure.
@@ -287,7 +294,7 @@ export function createReplyComposer(
     takesFocusOnMount({
       savedReply: draftSeed !== undefined && replyTarget !== undefined,
       requested: untrack(() => ctx.replyRequest.replyType()) !== undefined,
-      restoredSend: restoredSnapshot !== undefined,
+      restoredSend: reopenedSend !== undefined,
       desktop: untrack(props.focusAfterReplyRequest),
     });
 
@@ -440,14 +447,30 @@ export function createReplyComposer(
       form.attachments.replace(restoredSnapshot.attachments);
       setIncludeSignature(restoredSnapshot.includeSignature);
       form.setReplyAppended(restoredSnapshot.replyAppended);
-      // Reopen with the quote visible, as it was when the send was undone.
-      if (restoredSnapshot.replyAppended) setQuoteCollapsed(false);
+      // Reopen with the quote folded or shown, as it was when the send was undone.
+      setQuoteCollapsed(restoredSnapshot.quoteCollapsed);
     });
   }
 
   // Register a callback so stale undoSend closures from a previous mount can
   // restore state into this (the live) component instance.
   let hasLocalChanges = false;
+  // Undo hands the keyboard back at the end of what the user wrote. The caret
+  // commits with the focus that follows, which moves the browser's caret.
+  const resumeUndoneSend = () =>
+    focus.resume(
+      () => editor()?.update(() => $selectEndOfNote(replyTarget?.db_id)),
+      () => !props.suppressAutofocus?.()
+    );
+  // A send just undone into this box: its draft can reload after Undo says
+  // so, and must open as the user left it.
+  let undoneSend: { snapshot: UndoReplySnapshot; at: number } | undefined;
+  const takeUndoneSend = () => {
+    const pending = undoneSend;
+    undoneSend = undefined;
+    if (!pending || Date.now() - pending.at > UNDO_REOPEN_WINDOW_MS) return;
+    return pending.snapshot;
+  };
   const restoreMountedReply = (
     snapshot: UndoReplySnapshot,
     mode?: 'notify'
@@ -465,9 +488,9 @@ export function createReplyComposer(
         'Your newer reply was kept. The earlier message was not reopened.'
       );
       props.setShowReply?.(true);
-      return;
+      return false;
     }
-    if (mode === 'notify') return;
+    if (mode === 'notify') return true;
     const draftId = snapshot.draftId;
     hasLocalChanges = false;
     props.onEngaged?.();
@@ -487,8 +510,16 @@ export function createReplyComposer(
     form.attachments.replace(snapshot.attachments);
     setIncludeSignature(snapshot.includeSignature);
     form.setReplyAppended(snapshot.replyAppended);
-    // Reopen with the quote visible, as it was when the send was undone.
-    if (snapshot.replyAppended) setQuoteCollapsed(false);
+    // Reopen with the quote folded or shown, as it was when the send was undone.
+    setQuoteCollapsed(snapshot.quoteCollapsed);
+    return true;
+  };
+  // Only Undo hands the keyboard back; a failed send leaves it where it went.
+  const restoreUndoneReply = (snapshot: UndoReplySnapshot, mode?: 'notify') => {
+    if (!restoreMountedReply(snapshot, mode)) return;
+    undoneSend = { snapshot, at: Date.now() };
+    setQuoteCollapsed(snapshot.quoteCollapsed);
+    resumeUndoneSend();
   };
   let mounted = true;
   // An Undo can name this box by any id its card has shown since it opened:
@@ -498,7 +529,7 @@ export function createReplyComposer(
   createRenderEffect(() => {
     const key = undoKey();
     if (!undoRegistrations.has(key))
-      undoRegistrations.set(key, replyUndo.register(key, restoreMountedReply));
+      undoRegistrations.set(key, replyUndo.register(key, restoreUndoneReply));
   });
   onCleanup(() => {
     mounted = false;
@@ -612,6 +643,7 @@ export function createReplyComposer(
 
   // The mounted composer owns focus, editor commands, and their cleanup.
   let shownReplyType: ReplyType | undefined;
+  let mountedFromUndo = reopenedSend !== undefined;
   createEffect(() => {
     const rt = form.replyType();
     if (!editorConnected()) return;
@@ -621,12 +653,16 @@ export function createReplyComposer(
     // Later reply-type changes are the user's, and always take focus.
     const takeFocus = mountFocus;
     mountFocus = true;
+    // An undone forward already has its recipients; it resumes in the body.
+    const resumesUndoneSend = mountedFromUndo;
+    mountedFromUndo = false;
     untrack(() => {
       setComposerExpanded(false);
-      if (rt === 'forward') {
-        if (takeFocus) focus.forward(() => !props.suppressAutofocus?.());
-      } else if (takeFocus) {
-        focus.reply(() => !props.suppressAutofocus?.());
+      if (takeFocus) {
+        if (resumesUndoneSend) resumeUndoneSend();
+        else if (rt === 'forward')
+          focus.forward(() => !props.suppressAutofocus?.());
+        else focus.reply(() => !props.suppressAutofocus?.());
       }
       const message = replyTarget;
       const currentEditor = editor();
@@ -902,7 +938,9 @@ export function createReplyComposer(
       setRestoredBodyHtml(bodyHtml);
       const currentEditor = editor();
       if (currentEditor) setEditorStateFromHtml(currentEditor, bodyHtml);
-      setQuoteCollapsed(!form.replyAppended());
+      const undone = takeUndoneSend();
+      setQuoteCollapsed(undone ? undone.quoteCollapsed : !form.replyAppended());
+      if (undone) resumeUndoneSend();
       hasLocalChanges = false;
       setTerminalState(undefined);
       props.onEngaged?.();
@@ -928,6 +966,8 @@ export function createReplyComposer(
     )
       return;
     hasLocalChanges = true;
+    // The user is writing again: a later reload must not move their caret.
+    undoneSend = undefined;
     editVersion += 1;
     props.onEngaged?.();
     autosave.schedule();
@@ -1211,6 +1251,7 @@ export function createReplyComposer(
         attachments: [...form.attachments.list()],
         includeSignature: includeSignature(),
         replyAppended: form.replyAppended(),
+        quoteCollapsed: quoteCollapsed(),
         draftRestore: {
           sender_email: activeInboxEmail(),
           bcc,

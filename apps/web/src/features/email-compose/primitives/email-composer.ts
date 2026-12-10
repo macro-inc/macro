@@ -55,6 +55,7 @@ import {
   type DraftFormAttachment,
 } from '../primitives/email-form-state';
 import {
+  $selectEndOfNote,
   clearEmailBody,
   hasDraftContent,
   prepareEmailBody,
@@ -154,6 +155,12 @@ export function createEmailComposer(props: EmailComposerOptions) {
   // view's composer for the same, still scheduled draft must leave it be.
   const restoredSnapshot =
     props.draftId && !props.draft ? composeUndo.take(props.draftId) : undefined;
+  // Undo just reopened this draft, whether from its snapshot or the draft the
+  // send queue restored: it opens where the user left off.
+  let resumesUndoneSend =
+    (props.draftId
+      ? composeUndo.recentlyReopened(props.draftId)
+      : undefined) !== undefined || restoredSnapshot !== undefined;
 
   const form = createEmailFormState(
     {
@@ -721,6 +728,19 @@ export function createEmailComposer(props: EmailComposerOptions) {
   const [initialAttachmentsPending, setInitialAttachmentsPending] =
     createSignal(false);
   let editorInitialized = false;
+  let resumeTimer: ReturnType<typeof setTimeout> | undefined;
+  onCleanup(() => clearTimeout(resumeTimer));
+  const handleEditorInitialized = (initialized: LexicalEditor) => {
+    addInitialAttachments();
+    if (!resumesUndoneSend) return;
+    resumesUndoneSend = false;
+    // Undo hands the keyboard back at the end of the message, not in To. The
+    // caret commits with the focus, which moves the browser's caret.
+    resumeTimer = setTimeout(() => {
+      initialized.update(() => $selectEndOfNote(undefined));
+      initialized.focus();
+    }, 0);
+  };
   const addInitialAttachments = () => {
     if (editorInitialized) return;
     editorInitialized = true;
@@ -846,6 +866,7 @@ export function createEmailComposer(props: EmailComposerOptions) {
         inboxId,
       });
 
+    if (snapshot) composeUndo.reopen(draftId, snapshot);
     props.host?.showDraft?.(draftId);
   };
 
@@ -1599,7 +1620,7 @@ export function createEmailComposer(props: EmailComposerOptions) {
 
     // Editor
     captureEditor: setEditor,
-    onEditorInitialized: addInitialAttachments,
+    onEditorInitialized: handleEditorInitialized,
 
     // Actions
     onSend: () => fireAndForget(onSubmit(), 'email-compose'),
@@ -1681,7 +1702,7 @@ export function createEmailComposer(props: EmailComposerOptions) {
 
     // Recipients
     recipientOptions: getRecipientOptions,
-    focusRecipientsOnMount: !hasInboxError(),
+    focusRecipientsOnMount: !hasInboxError() && !resumesUndoneSend,
 
     // Display
     fromAddress: () => form.senderEmail() ?? link()?.email_address,

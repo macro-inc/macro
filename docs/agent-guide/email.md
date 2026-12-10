@@ -1966,9 +1966,12 @@ cancellation, and a journal or status read that fails during the wait is
 polled again until the deadline. Once the server confirms, Undo never says it
 failed: if the draft cannot be restored or reopened on this device, it shows
 **Send cancelled** with "Your draft is in Drafts", and a second click does
-nothing. The open conversation reads the
-thread again, so the cancelled message never stays visible as sent beside the
-restored draft. If another reply to the same message is already open and edited,
+nothing. The reopened reply, forward or new message looks as it did at Send,
+with a quoted or forwarded message folded or shown as it was, and takes the
+keyboard with the cursor at the end of what was written (above the quoted
+message), so typing and `Ctrl`/`Cmd`+`Enter` work without a click. The open
+conversation reads the thread again, so the cancelled message never stays
+visible as sent beside the restored draft. If another reply to the same message is already open and edited,
 its editor stays open when the cancelled card disappears. Undo shows a notice
 that it kept the newer reply. The restored draft carries the server's advanced
 generation, so it can be edited, sent again, or discarded. Cancellation that

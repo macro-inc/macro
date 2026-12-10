@@ -24,6 +24,7 @@ export function mountReplyComposer(
     | 'sideEffectOnSend'
     | 'onMarkDone'
     | 'setShowReply'
+    | 'onEngaged'
   > &
     Partial<Pick<ReplyComposerOptions, 'focusAfterReplyRequest'>> = {},
   thread: {

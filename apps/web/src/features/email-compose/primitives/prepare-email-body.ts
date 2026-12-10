@@ -35,6 +35,7 @@ import {
   $createParagraphNode,
   $createTextNode,
   $getRoot,
+  $isElementNode,
   $isLineBreakNode,
   $setSelection,
   COMMAND_PRIORITY_EDITOR,
@@ -279,6 +280,29 @@ function removeAppendedThread(
     },
     { discrete: true }
   );
+}
+
+/**
+ * The caret at the end of what the user wrote: before the appended thread
+ * when there is one, which may be folded out of sight, else at the body's end.
+ */
+export function $selectEndOfNote(replyingToId: string | undefined) {
+  for (const node of $findPreviousEmailNode(replyingToId)) {
+    if (!node) break;
+    const quote = node.getTopLevelElement() ?? node;
+    const note = quote.getPreviousSibling();
+    if ($isElementNode(note)) {
+      note.selectEnd();
+    } else {
+      // Nothing above the quote yet, or a block such as an image whose end
+      // is the quote's start: give the note a line of its own.
+      const line = $createParagraphNode();
+      quote.insertBefore(line);
+      line.select();
+    }
+    return;
+  }
+  $getRoot().selectEnd();
 }
 
 /** Whether the appended thread forwards or quotes, read from its header. */
