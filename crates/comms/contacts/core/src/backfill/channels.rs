@@ -21,10 +21,8 @@ pub const PEERS_PER_WRITE: usize = 500;
 /// How a channel counts toward `interacted`.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ChannelKind {
-    /// Not a DM and not a signup support channel: its members are paired.
+    /// Not a DM: its members are paired.
     Shared(ChannelType),
-    /// A signup support channel: never paired.
-    Support,
     /// A DM: its two people are paired once one of them sent a message.
     DirectMessage,
 }
@@ -89,8 +87,6 @@ pub struct ChannelRelation {
     /// Both were members of a shared channel at the same time, or the
     /// snapshot lists both for one.
     pub shared_channel: bool,
-    /// Both are in a signup support channel.
-    pub support_channel: bool,
     /// They have a DM: `Some(true)` when one of them sent a message in it.
     pub direct_message: Option<bool>,
 }
@@ -145,14 +141,8 @@ impl ChannelLoader {
         index
     }
 
-    /// Add a page of channels with their members. A private channel named
-    /// like a support channel is one only when it holds a roster address.
-    pub fn add_channels(
-        &mut self,
-        channels: Vec<ChannelRecord>,
-        members: Vec<ChannelMember>,
-        support_roster: &HashSet<MacroUserIdStr<'static>>,
-    ) {
+    /// Add a page of channels with their members.
+    pub fn add_channels(&mut self, channels: Vec<ChannelRecord>, members: Vec<ChannelMember>) {
         let mut by_channel: HashMap<Uuid, Vec<ChannelMember>> = HashMap::new();
         for member in members {
             by_channel
@@ -163,10 +153,8 @@ impl ChannelLoader {
 
         for record in channels {
             let members = by_channel.remove(&record.id).unwrap_or_default();
-            let holds_roster = members.iter().any(|m| support_roster.contains(&m.user));
             let kind = match record.channel_type {
                 ChannelType::DirectMessage => ChannelKind::DirectMessage,
-                _ if record.support_name && holds_roster => ChannelKind::Support,
                 channel_type => ChannelKind::Shared(channel_type),
             };
 
@@ -253,17 +241,16 @@ impl ChannelLoader {
 }
 
 impl ChannelDirectory {
-    /// Channels loaded, by kind: (shared, support, DMs, DMs with a message).
-    pub fn channel_counts(&self) -> (u64, u64, u64, u64) {
-        let mut counts = (0, 0, 0, 0);
+    /// Channels loaded, by kind: (shared, DMs, DMs with a message).
+    pub fn channel_counts(&self) -> (u64, u64, u64) {
+        let mut counts = (0, 0, 0);
         for channel in &self.channels {
             match channel.kind {
                 ChannelKind::Shared(_) => counts.0 += 1,
-                ChannelKind::Support => counts.1 += 1,
                 ChannelKind::DirectMessage => {
-                    counts.2 += 1;
+                    counts.1 += 1;
                     if channel.person_message {
-                        counts.3 += 1;
+                        counts.2 += 1;
                     }
                 }
             }
@@ -278,8 +265,8 @@ impl ChannelDirectory {
     }
 
     /// What `a`'s and `b`'s channels say about them. Walks the person in
-    /// fewer channels and looks each one up in the other's, so a support
-    /// roster member in every signup's channel costs little.
+    /// fewer channels and looks each one up in the other's, so someone in
+    /// thousands of channels costs little.
     pub fn relation(
         &self,
         a: &MacroUserIdStr<'static>,
@@ -306,7 +293,6 @@ impl ChannelDirectory {
                         relation.shared_channel = true;
                     }
                 }
-                ChannelKind::Support => relation.support_channel = true,
                 ChannelKind::DirectMessage => {
                     let sent = relation.direct_message.unwrap_or(false) || channel.person_message;
                     relation.direct_message = Some(sent);

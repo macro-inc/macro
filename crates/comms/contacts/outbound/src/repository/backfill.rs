@@ -26,7 +26,6 @@ impl LegacyDirectorySource for DbContactsRepository {
                 Ok(ChannelRecord {
                     id: row.id,
                     channel_type: ChannelType::from_str(&row.channel_type)?,
-                    support_name: row.support_name,
                 })
             })
             .collect()

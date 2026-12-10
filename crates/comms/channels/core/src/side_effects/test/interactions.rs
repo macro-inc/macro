@@ -160,15 +160,15 @@ async fn an_empty_dm_pairs_nobody_whoever_created_it() {
 }
 
 #[tokio::test]
-async fn signing_up_writes_no_interactions_from_the_support_channel() {
+async fn a_channel_macro_creates_for_a_user_pairs_its_members() {
     let new_user = "new@example.com";
-    let support = [
-        "support-a@example.com",
-        "support-b@example.com",
-        "support-c@example.com",
+    let members = [
+        "member-a@example.com",
+        "member-b@example.com",
+        "member-c@example.com",
     ];
     let mut participants = vec![new_user];
-    participants.extend(support);
+    participants.extend(members);
 
     // `create_system_channel`, as the signup webhook calls it.
     let created = ChannelEvent::ChannelCreated {
@@ -176,17 +176,17 @@ async fn signing_up_writes_no_interactions_from_the_support_channel() {
         actor: Sender::new_from_bot(bot_id::MACRO_SYSTEM_BOT_ID),
         on_behalf_of: Some(user(new_user)),
         channel_type: ChannelType::Private,
-        channel_name: Some("Macro Support x New".to_string()),
+        channel_name: Some("Welcome".to_string()),
         participant_user_ids: users(&participants),
     };
-    // The welcome a support person posts right after.
+    // The welcome a member posts right after.
     let participant_ids: Vec<String> = participants
         .iter()
         .map(|email| format!("macro|{email}"))
         .collect();
     let welcome = posted(
         ChannelType::Private,
-        Sender::new_from_user(user("support-a@example.com")),
+        Sender::new_from_user(user("member-a@example.com")),
         None,
         &participant_ids
             .iter()
@@ -194,7 +194,8 @@ async fn signing_up_writes_no_interactions_from_the_support_channel() {
             .collect::<Vec<_>>(),
     );
 
-    assert!(recorded(created).await.is_empty());
+    assert_eq!(recorded(created).await, pairs(&participants, &participants));
+    // Messages in a shared channel pair nobody further.
     assert!(recorded(welcome).await.is_empty());
 }
 

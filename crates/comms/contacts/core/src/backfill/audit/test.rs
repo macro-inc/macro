@@ -2,7 +2,6 @@ use super::*;
 use crate::backfill::channels::ChannelLoader;
 use crate::models::backfill::{ChannelMember, ChannelRecord};
 use chrono::{TimeZone, Utc};
-use std::collections::HashSet;
 use uuid::Uuid;
 
 fn mid(s: &str) -> MacroUserIdStr<'static> {
@@ -23,7 +22,6 @@ fn explained_evidence_wins_over_unexplained() {
     let shared = DirectionEvidence {
         channels: ChannelRelation {
             shared_channel: true,
-            support_channel: true,
             direct_message: Some(false),
         },
         contact_inbox: true,
@@ -33,7 +31,6 @@ fn explained_evidence_wins_over_unexplained() {
 
     let empty_dm = DirectionEvidence {
         channels: ChannelRelation {
-            support_channel: true,
             direct_message: Some(false),
             ..ChannelRelation::default()
         },
@@ -81,7 +78,6 @@ fn channel_evidence_applies_to_both_directions_and_bad_ids_are_counted() {
         vec![ChannelRecord {
             id: Uuid::from_u128(1),
             channel_type: ChannelType::Public,
-            support_name: false,
         }],
         ["macro|a@example.com", "macro|b@example.com"]
             .into_iter()
@@ -92,7 +88,6 @@ fn channel_evidence_applies_to_both_directions_and_bad_ids_are_counted() {
                 left_at: None,
             })
             .collect(),
-        &HashSet::new(),
     );
     let channels = loader.finish();
 

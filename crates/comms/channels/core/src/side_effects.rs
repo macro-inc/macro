@@ -1246,23 +1246,15 @@ impl Interactions {
 /// the active members, who are already paired with each other. A DM counts
 /// only once a person posts in it: Macro opens DMs on its own (teammates,
 /// inbox contacts), so an empty one is never something two people did
-/// together. The Macro system bot's channels (the signup support channel)
-/// never count. Bots, call guests and other non-person ids never become
-/// contacts.
+/// together. A channel Macro creates for a user counts like any other.
+/// Bots, call guests and other non-person ids never become contacts.
 fn interactions_for_event(event: &ChannelEvent) -> Option<Interactions> {
     match event {
         ChannelEvent::ChannelCreated {
             channel_type,
-            actor,
             participant_user_ids,
             ..
-        } => {
-            let system_created = actor
-                .as_bot()
-                .is_some_and(|bot| bot.bot_id() == bot_id::MACRO_SYSTEM_BOT_ID);
-            if *channel_type == ChannelType::DirectMessage || system_created {
-                return None;
-            }
+        } if *channel_type != ChannelType::DirectMessage => {
             Interactions::between(participant_user_ids.clone(), participant_user_ids.clone())
         }
         ChannelEvent::ParticipantsAdded {

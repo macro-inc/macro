@@ -150,7 +150,6 @@ fn backfill(contacts: usize, known: usize) -> DirectoryBackfill<InboxOnlySource,
             edge_page_size: 2000,
             contact_page_size: 300,
             pause: Duration::ZERO,
-            support_roster: HashSet::new(),
         },
     }
 }

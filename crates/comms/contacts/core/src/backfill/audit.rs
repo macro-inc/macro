@@ -35,8 +35,6 @@ pub enum DirectionClass {
     ReverseImport,
     /// Unexplained: their only conversation is an empty DM.
     EmptyDm,
-    /// Unexplained: they only share a signup support channel.
-    SupportChannel,
     /// Unexplained: one referred the other.
     Referral,
     /// Unexplained: the owner disconnected an inbox, which may have been the
@@ -100,8 +98,6 @@ impl DirectionEvidence {
             DirectionClass::ReverseImport
         } else if self.channels.direct_message == Some(false) {
             DirectionClass::EmptyDm
-        } else if self.channels.support_channel {
-            DirectionClass::SupportChannel
         } else if self.referral {
             DirectionClass::Referral
         } else if self.owner_disconnected_inbox {
@@ -123,8 +119,6 @@ pub struct EvidenceCounts {
     pub dm_with_message: u64,
     /// Empty DM.
     pub empty_dm: u64,
-    /// Signup support channel.
-    pub support_channel: u64,
     /// Owner's inbox knows the contact.
     pub owner_inbox: u64,
     /// Owner's invited list holds the contact.
@@ -195,7 +189,6 @@ impl LegacyAudit {
         counts.shared_channel += u64::from(evidence.channels.shared_channel);
         counts.dm_with_message += u64::from(evidence.channels.direct_message == Some(true));
         counts.empty_dm += u64::from(evidence.channels.direct_message == Some(false));
-        counts.support_channel += u64::from(evidence.channels.support_channel);
         counts.owner_inbox += u64::from(evidence.owner_inbox);
         counts.owner_invited += u64::from(evidence.owner_invited);
         counts.contact_inbox += u64::from(evidence.contact_inbox);

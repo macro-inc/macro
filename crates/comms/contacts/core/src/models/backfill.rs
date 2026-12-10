@@ -28,10 +28,6 @@ pub struct ChannelRecord {
     pub id: Uuid,
     /// Its type.
     pub channel_type: ChannelType,
-    /// A private channel named like a signup support channel
-    /// (`Macro Support x …`). It is one when it also holds a support-roster
-    /// address.
-    pub support_name: bool,
 }
 
 /// A Macro user's participant row in a channel. Bots and deleted accounts are

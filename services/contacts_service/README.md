@@ -21,15 +21,16 @@ cargo run -p contacts_service --bin contacts_backfill -- --report repair.json ba
 - `audit` writes nothing. It counts the rows the `orphans` pass would
   delete, classifies each direction of every legacy edge
   (teammate, shared channel, DM with a message, inbox; or reverse import,
-  empty DM, support channel, referral, disconnected inbox, no surviving
+  empty DM, referral, disconnected inbox, no surviving
   record) and projects `interacted` rows by channel size and type.
 - `backfill` runs four passes, all by default (`--only` picks some):
   `orphans` deletes list rows whose owner has no account and `interacted`
   rows naming someone with none (account deletion removes rows only once
   `contacts-list-writes` is on, and referral invites wrote `invited` rows
   before that; invited and inbox contacts may be addresses without an
-  account, so those rows stay); `channels` pairs every two Macro members of each channel that is not a DM
-  or a signup support channel, plus the people the April 2026 snapshot
+  account, so those rows stay); `channels` pairs every two Macro members of
+  each channel that is not a DM, including channels Macro creates for a
+  user, plus the people the April 2026 snapshot
   (`contacts_backfill_outbox`) lists together; `direct-messages` pairs the two
   people of each DM with a message from one of them; `inbox` writes each
   legacy direction whose owner has an inbox that knows the contact. Writes
@@ -38,10 +39,6 @@ cargo run -p contacts_service --bin contacts_backfill -- --report repair.json ba
 - `--after <RFC 3339>` re-derives only from channel joins and DM messages at
   or after that time, and skips snapshots taken before that time. The inbox pass has no
   time index and always reads every legacy edge.
-- `--support-roster` overrides the signup support roster used to recognise
-  support channels (private, named `Macro Support x …`, holding a roster
-  address). The default is every address the roster has held; add new ones
-  to `SUPPORT_ROSTER` when `MACRO_SUPPORT_EMAILS` gains one.
 - `--page-size`, `--edge-page-size`, `--contact-page-size` and `--pause-ms`
   bound each read and pace the run. Every statement has a 60 s timeout.
 - The run holds every channel's Macro members in memory (hundreds of

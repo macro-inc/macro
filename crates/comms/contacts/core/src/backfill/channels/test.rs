@@ -13,7 +13,6 @@ fn channel(id: u128, channel_type: ChannelType) -> ChannelRecord {
     ChannelRecord {
         id: Uuid::from_u128(id),
         channel_type,
-        support_name: false,
     }
 }
 
@@ -49,11 +48,7 @@ fn shared_channel_writes_pair_every_two_members_once_in_bounded_chunks() {
     let members: Vec<_> = (0..23)
         .map(|n| member(1, &format!("macro|u{n:02}@example.com"), 1, None))
         .collect();
-    loader.add_channels(
-        vec![channel(1, ChannelType::Public)],
-        members,
-        &HashSet::new(),
-    );
+    loader.add_channels(vec![channel(1, ChannelType::Public)], members);
     let directory = loader.finish();
 
     let writes: Vec<_> = directory.interaction_writes(None).flatten().collect();
@@ -71,53 +66,44 @@ fn shared_channel_writes_pair_every_two_members_once_in_bounded_chunks() {
 }
 
 #[test]
-fn dms_and_support_channels_pair_nobody_through_the_channel_pass() {
-    let roster = HashSet::from([mid("macro|support@macro.com")]);
-    let mut support = channel(2, ChannelType::Private);
-    support.support_name = true;
+fn dms_pair_nobody_through_the_channel_pass() {
     let mut loader = ChannelLoader::default();
     loader.add_channels(
-        vec![channel(1, ChannelType::DirectMessage), support],
+        vec![channel(1, ChannelType::DirectMessage)],
         vec![
             member(1, "macro|a@example.com", 1, None),
             member(1, "macro|b@example.com", 1, None),
-            member(2, "macro|new@example.com", 1, None),
-            member(2, "macro|support@macro.com", 1, None),
         ],
-        &roster,
     );
     let directory = loader.finish();
 
+    assert_eq!(directory.channel_counts(), (0, 1, 0));
     assert_eq!(directory.interaction_writes(None).flatten().count(), 0);
-    assert_eq!(
-        directory.relation(
-            &mid("macro|new@example.com"),
-            &mid("macro|support@macro.com")
-        ),
-        ChannelRelation {
-            support_channel: true,
-            ..ChannelRelation::default()
-        }
-    );
 }
 
 #[test]
-fn a_support_name_without_a_roster_address_is_an_ordinary_channel() {
-    let mut named = channel(1, ChannelType::Private);
-    named.support_name = true;
+fn a_private_channel_pairs_its_members_whoever_created_it() {
     let mut loader = ChannelLoader::default();
     loader.add_channels(
-        vec![named],
+        vec![channel(1, ChannelType::Private)],
         vec![
-            member(1, "macro|a@example.com", 1, None),
-            member(1, "macro|b@example.com", 1, None),
+            member(1, "macro|new@example.com", 1, None),
+            member(1, "macro|staff@example.com", 1, None),
         ],
-        &HashSet::from([mid("macro|support@macro.com")]),
     );
     let directory = loader.finish();
 
-    assert_eq!(directory.channel_counts(), (1, 0, 0, 0));
-    assert_eq!(directory.interaction_writes(None).flatten().count(), 1);
+    assert_eq!(directory.channel_counts(), (1, 0, 0));
+    let writes: Vec<_> = directory.interaction_writes(None).flatten().collect();
+    assert_eq!(rows(&directory, &writes).len(), 2);
+    assert!(
+        directory
+            .relation(
+                &mid("macro|new@example.com"),
+                &mid("macro|staff@example.com")
+            )
+            .shared_channel
+    );
 }
 
 #[test]
@@ -134,7 +120,6 @@ fn a_dm_counts_only_once_one_of_them_sent_a_message() {
             member(2, "macro|a@example.com", 1, None),
             member(2, "macro|c@example.com", 1, None),
         ],
-        &HashSet::new(),
     );
     loader.mark_person_messages(&[Uuid::from_u128(1)]);
     let directory = loader.finish();
@@ -178,7 +163,6 @@ fn members_pair_only_when_their_memberships_overlapped() {
             member(1, "macro|current@example.com", 2, None),
             member(1, "macro|late@example.com", 5, None),
         ],
-        &HashSet::new(),
     );
     let directory = loader.finish();
 
@@ -216,7 +200,6 @@ fn after_pairs_only_people_who_joined_since_with_every_member() {
             member(1, "macro|b@example.com", 1, None),
             member(1, "macro|new@example.com", 10, None),
         ],
-        &HashSet::new(),
     );
     let directory = loader.finish();
 
@@ -260,7 +243,6 @@ fn the_snapshot_pairs_people_who_left_and_skips_dms() {
             member(2, "macro|x@example.com", 1, None),
             member(2, "macro|y@example.com", 1, None),
         ],
-        &HashSet::new(),
     );
     loader.add_snapshots(vec![
         ChannelSnapshot {

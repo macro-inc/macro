@@ -4,10 +4,10 @@
 //! - Inbox lists: each legacy edge direction whose owner has an inbox that
 //!   knows the contact becomes a row for that inbox. The reverse direction of
 //!   an import is not copied.
-//! - Interacted: every two Macro members of a shared channel (not a DM, not a
-//!   signup support channel) whose memberships overlapped, the people the
-//!   April 2026 snapshot (`contacts_backfill_outbox`) lists together, and the
-//!   two people of every DM with a message from one of them.
+//! - Interacted: every two Macro members of a shared channel (not a DM) whose
+//!   memberships overlapped, the people the April 2026 snapshot
+//!   (`contacts_backfill_outbox`) lists together, and the two people of every
+//!   DM with a message from one of them.
 //! - Teammates are computed at read time, so nothing is written for them.
 //! - Orphans: list rows whose owner has no account, and `interacted` rows
 //!   naming someone with none, are deleted. Account deletion removes rows only
@@ -51,7 +51,7 @@ const FAILURES_NAMED: usize = 100;
 /// Rows per orphan delete.
 const ORPHAN_ROWS_PER_DELETE: i64 = 5000;
 
-/// Page sizes, pacing and the support roster.
+/// Page sizes and pacing.
 #[derive(Clone, Debug)]
 pub struct BackfillSettings {
     /// Channels, snapshot rows, DMs and inbox owners per read.
@@ -63,10 +63,6 @@ pub struct BackfillSettings {
     /// Rest between reads, and after every hundred writes, so a run leaves
     /// the database room for live traffic.
     pub pause: Duration,
-    /// Addresses added to every signup support channel, past and present. A
-    /// private channel named `Macro Support x …` holding one is a support
-    /// channel.
-    pub support_roster: HashSet<MacroUserIdStr<'static>>,
 }
 
 /// One part of the backfill.
@@ -99,10 +95,8 @@ pub struct BackfillRequest {
 /// What was loaded from channels.
 #[derive(Clone, Debug, Default, Eq, PartialEq, Serialize)]
 pub struct LoadedChannels {
-    /// Shared channels: not DMs, not support channels.
+    /// Shared channels: every channel but DMs.
     pub shared: u64,
-    /// Signup support channels, never paired.
-    pub support: u64,
     /// DMs.
     pub direct_messages: u64,
     /// DMs with a message from a person (since `after`, in a backfill).
@@ -115,12 +109,10 @@ pub struct LoadedChannels {
 
 impl LoadedChannels {
     fn new(channels: &ChannelDirectory) -> Self {
-        let (shared, support, direct_messages, direct_messages_with_message) =
-            channels.channel_counts();
+        let (shared, direct_messages, direct_messages_with_message) = channels.channel_counts();
         let (participant_rows, snapshot_rows) = channels.member_counts();
         Self {
             shared,
-            support,
             direct_messages,
             direct_messages_with_message,
             participant_rows,
@@ -221,7 +213,7 @@ pub struct DirectoryBackfill<S, L> {
     pub source: S,
     /// Writes the lists.
     pub lists: L,
-    /// Page sizes, pacing and the support roster.
+    /// Page sizes and pacing.
     pub settings: BackfillSettings,
 }
 
@@ -256,7 +248,7 @@ where
 
             let ids: Vec<Uuid> = channels.iter().map(|channel| channel.id).collect();
             let members = self.source.channel_members(&ids).await?;
-            loader.add_channels(channels, members, &self.settings.support_roster);
+            loader.add_channels(channels, members);
             if !full {
                 break;
             }

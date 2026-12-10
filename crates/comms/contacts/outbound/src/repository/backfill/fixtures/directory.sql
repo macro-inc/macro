@@ -1,6 +1,7 @@
 -- People: a and b share a team; c shares a public channel with a; d has a
 -- DM with a message from a; e has an empty DM with a; new signed up and got
--- a support channel with support; gone left a channel after the snapshot;
+-- a private channel with staff that Macro made for them; gone left a channel
+-- after the snapshot;
 -- f imported a's address; r was referred by a.
 INSERT INTO macro_user (id, username, email, stripe_customer_id) VALUES
 ('00000000-0000-4000-8000-000000000001', 'a', 'a@example.com', 'cus_backfill_a'),
@@ -9,7 +10,7 @@ INSERT INTO macro_user (id, username, email, stripe_customer_id) VALUES
 ('00000000-0000-4000-8000-000000000004', 'd', 'd@example.com', 'cus_backfill_d'),
 ('00000000-0000-4000-8000-000000000005', 'e', 'e@example.com', 'cus_backfill_e'),
 ('00000000-0000-4000-8000-000000000006', 'new', 'new@example.com', 'cus_backfill_new'),
-('00000000-0000-4000-8000-000000000007', 'support', 'support@macro.com', 'cus_backfill_support'),
+('00000000-0000-4000-8000-000000000007', 'staff', 'staff@example.com', 'cus_backfill_staff'),
 ('00000000-0000-4000-8000-000000000008', 'gone', 'gone@example.com', 'cus_backfill_gone'),
 ('00000000-0000-4000-8000-000000000009', 'f', 'f@example.com', 'cus_backfill_f'),
 ('00000000-0000-4000-8000-00000000000a', 'r', 'r@example.com', 'cus_backfill_r');
@@ -21,7 +22,7 @@ INSERT INTO "User" (id, email, macro_user_id) VALUES
 ('macro|d@example.com', 'd@example.com', '00000000-0000-4000-8000-000000000004'),
 ('macro|e@example.com', 'e@example.com', '00000000-0000-4000-8000-000000000005'),
 ('macro|new@example.com', 'new@example.com', '00000000-0000-4000-8000-000000000006'),
-('macro|support@macro.com', 'support@macro.com', '00000000-0000-4000-8000-000000000007'),
+('macro|staff@example.com', 'staff@example.com', '00000000-0000-4000-8000-000000000007'),
 ('macro|gone@example.com', 'gone@example.com', '00000000-0000-4000-8000-000000000008'),
 ('macro|f@example.com', 'f@example.com', '00000000-0000-4000-8000-000000000009'),
 ('macro|r@example.com', 'r@example.com', '00000000-0000-4000-8000-00000000000a');
@@ -34,7 +35,7 @@ INSERT INTO team_user (user_id, team_id, team_role) VALUES
 
 INSERT INTO comms_channels (id, name, channel_type, owner_id) VALUES
 ('00000000-0000-4000-c000-000000000001', 'general', 'public', 'macro|a@example.com'),
-('00000000-0000-4000-c000-000000000002', 'Macro Support x new', 'private', 'macro|new@example.com'),
+('00000000-0000-4000-c000-000000000002', 'Welcome', 'private', 'macro|new@example.com'),
 ('00000000-0000-4000-c000-000000000003', NULL, 'direct_message', 'macro|a@example.com'),
 ('00000000-0000-4000-c000-000000000004', NULL, 'direct_message', 'macro|a@example.com');
 
@@ -44,7 +45,7 @@ INSERT INTO comms_channel_participants (channel_id, user_id, role) VALUES
 ('00000000-0000-4000-c000-000000000001', 'macro|c@example.com', 'member'),
 ('00000000-0000-4000-c000-000000000001', 'bot|helper', 'member'),
 ('00000000-0000-4000-c000-000000000002', 'macro|new@example.com', 'owner'),
-('00000000-0000-4000-c000-000000000002', 'macro|support@macro.com', 'member'),
+('00000000-0000-4000-c000-000000000002', 'macro|staff@example.com', 'member'),
 ('00000000-0000-4000-c000-000000000003', 'macro|a@example.com', 'member'),
 ('00000000-0000-4000-c000-000000000003', 'macro|d@example.com', 'member'),
 ('00000000-0000-4000-c000-000000000004', 'macro|a@example.com', 'member'),
@@ -86,7 +87,7 @@ INSERT INTO contacts_connections (user1, user2) VALUES
 ('macro|a@example.com', 'macro|r@example.com'),
 ('macro|a@example.com', 'macro|x@example.org'),
 ('macro|b@example.com', 'macro|e@example.com'),
-('macro|new@example.com', 'macro|support@macro.com');
+('macro|new@example.com', 'macro|staff@example.com');
 
 -- A referral invite already wrote r into a's invited list; team_user holds
 -- b under a legacy-cased id.

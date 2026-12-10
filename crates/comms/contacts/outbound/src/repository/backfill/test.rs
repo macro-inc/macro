@@ -4,9 +4,8 @@ use contacts_core::backfill::audit::DirectionClass;
 use contacts_core::backfill::{BackfillPass, BackfillRequest, BackfillSettings, DirectoryBackfill};
 use contacts_core::models::backfill::OrphanKind;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
-use macro_user_id::user_id::MacroUserIdStr;
 use sqlx::PgPool;
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
 /// Small pages, so every read pages at least once.
@@ -19,9 +18,6 @@ fn backfill(pool: &PgPool) -> DirectoryBackfill<DbContactsRepository, DbContacts
             edge_page_size: 3,
             contact_page_size: 2,
             pause: Duration::ZERO,
-            support_roster: HashSet::from([
-                MacroUserIdStr::try_from_email("support@macro.com").unwrap()
-            ]),
         },
     }
 }
@@ -82,13 +78,12 @@ async fn audit_classifies_every_legacy_direction(pool: PgPool) {
         report.legacy.classes,
         BTreeMap::from([
             (DirectionClass::Teammate, 2),
-            (DirectionClass::SharedChannel, 4),
+            (DirectionClass::SharedChannel, 6),
             (DirectionClass::DmWithMessage, 2),
             (DirectionClass::Inbox, 2),
             (DirectionClass::Invited, 1),
             (DirectionClass::ReverseImport, 2),
             (DirectionClass::EmptyDm, 2),
-            (DirectionClass::SupportChannel, 2),
             (DirectionClass::Referral, 1),
             (DirectionClass::DisconnectedInbox, 1),
             (DirectionClass::NoSurvivingRecord, 1),
@@ -96,23 +91,23 @@ async fn audit_classifies_every_legacy_direction(pool: PgPool) {
     );
     assert_eq!(
         (report.legacy.explained, report.legacy.unexplained),
-        (11, 9)
+        (13, 7)
     );
 
     let channels = &report.channels;
     assert_eq!(
         (
             channels.shared,
-            channels.support,
             channels.direct_messages,
             channels.direct_messages_with_message
         ),
-        (1, 1, 2, 1)
+        (2, 2, 1)
     );
-    // Public channel: a and c (2 rows); snapshot adds gone with a and c (4).
+    // Public channel: a and c (2 rows); snapshot adds gone with a and c (4);
+    // the private channel Macro made pairs new and staff (2).
     assert_eq!(
         (report.interacted.channel_rows, report.interacted.dm_rows),
-        (6, 2)
+        (8, 2)
     );
     assert!(
         list_rows(&pool).await.is_empty(),
@@ -140,6 +135,8 @@ async fn backfill_writes_interacted_and_inbox_rows_and_repeats_as_a_no_op(pool: 
             ("macro|d@example.com", "macro|a@example.com"),
             ("macro|gone@example.com", "macro|a@example.com"),
             ("macro|gone@example.com", "macro|c@example.com"),
+            ("macro|new@example.com", "macro|staff@example.com"),
+            ("macro|staff@example.com", "macro|new@example.com"),
         ])
     );
     // The reverse of an import is not copied: x and d never see a, f's
@@ -164,7 +161,7 @@ async fn backfill_writes_interacted_and_inbox_rows_and_repeats_as_a_no_op(pool: 
             ),
         ]
     );
-    assert_eq!(report.interacted_from_channels.unwrap().added_rows, 6);
+    assert_eq!(report.interacted_from_channels.unwrap().added_rows, 8);
     assert_eq!(
         report.interacted_from_direct_messages.unwrap().added_rows,
         2
@@ -188,8 +185,7 @@ async fn backfill_writes_interacted_and_inbox_rows_and_repeats_as_a_no_op(pool: 
 async fn after_rederives_only_recent_joins_and_messages(pool: PgPool) {
     let after = Utc.with_ymd_and_hms(2026, 5, 1, 0, 0, 0).unwrap();
     sqlx::query!(
-        "UPDATE comms_channel_participants SET joined_at = $1::timestamptz - interval '1 day'
-         WHERE channel_id = '00000000-0000-4000-c000-000000000001'",
+        "UPDATE comms_channel_participants SET joined_at = $1::timestamptz - interval '1 day'",
         after
     )
     .execute(&pool)
@@ -373,4 +369,32 @@ async fn an_imap_owner_does_not_stop_a_later_gmail_owner_from_being_backfilled(p
             ),
         ]
     );
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "fixtures", scripts("directory"))
+)]
+async fn an_unnamed_private_channel_pairs_its_members(pool: PgPool) {
+    sqlx::query!(
+        "INSERT INTO comms_channels (id, name, channel_type, owner_id)
+         VALUES ('00000000-0000-4000-c000-000000000005', NULL, 'private', 'macro|c@example.com')"
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query!(
+        "INSERT INTO comms_channel_participants (channel_id, user_id, role) VALUES
+         ('00000000-0000-4000-c000-000000000005', 'macro|c@example.com', 'owner'),
+         ('00000000-0000-4000-c000-000000000005', 'macro|d@example.com', 'member')"
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let report = backfill(&pool).audit().await.unwrap();
+
+    assert_eq!(report.channels.shared, 3);
+    // The fixture's 8 rows, plus c and d.
+    assert_eq!(report.interacted.channel_rows, 10);
 }
