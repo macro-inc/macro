@@ -136,7 +136,9 @@ read their code, and follow that pattern rather than inventing a new one.
   phone Calendar settings pages (`CalendarSettingsScroll`) and a channel's
   thread list (its end inset) do, so the rows can scroll out from under it.
   A button floating over that end, such as the channel's Jump to latest, rises
-  by the same amount. `ToastRegion` sets it once a prompt has settled,
+  by the same amount. While `virtualKeyboardVisible()` is true, the keyboard
+  covers the fixed prompt stack, so a channel stops adding `mobilePromptReach()`
+  and ends right above the composer. `ToastRegion` sets it once a prompt has settled,
   never per animation frame; keep it off `<html>`, whose custom properties
   restyle every element. Touch tablets put prompts in the desktop stack's
   corner, which it does not cover.
