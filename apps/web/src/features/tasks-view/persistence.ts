@@ -1,3 +1,4 @@
+import { columnLayoutSchema } from '@app/components/list/columns/column-layout';
 import { createCollapsedSidebarSectionsStorage } from '@app/components/view-shell';
 import { normalizeFacetSelection } from '@app/features/soup';
 import type {
@@ -8,6 +9,7 @@ import {
   createEntryPersistenceStorage,
   type EntryPersistenceHandle,
 } from '@components/app/split-layout/entry-persistence';
+import { createUserScopedStorage } from '@core/util/userScopedStorage';
 import type { Accessor } from 'solid-js';
 import { z } from 'zod';
 import { TASK_TAB_IDS } from './core/task-navigation';
@@ -202,6 +204,58 @@ function createTasksEntryStorage(options: {
   });
 }
 
+/**
+ * Persists the column layout per user on this device. Every task list shares
+ * it. It is a preference, so it stays out of the entry snapshot. A missing or
+ * invalid value restores as no layout.
+ */
+function createTaskColumnsStorage(
+  userId: Accessor<string | undefined>
+): PersistenceStorage<TasksViewState> {
+  const storage = createUserScopedStorage('macro:tasks:columns:v1');
+  let previous: string | undefined;
+
+  const serialize = (state: TasksViewState): string | undefined =>
+    state.columns && JSON.stringify(state.columns);
+
+  const parse = (raw: string): TasksViewState['columns'] => {
+    try {
+      return columnLayoutSchema.safeParse(JSON.parse(raw)).data;
+    } catch {
+      return undefined;
+    }
+  };
+
+  return {
+    restore: (current) => {
+      const id = userId();
+      if (!id) return undefined;
+
+      const raw = storage.read(id);
+      if (raw === null) return undefined;
+
+      const columns = parse(raw);
+      return columns && { ...current, columns };
+    },
+    initialize: (current) => {
+      previous = serialize(current);
+    },
+    // Only a changed layout is written, so a list that never edits its
+    // columns does not overwrite another list's newer layout.
+    write: (current) => {
+      const id = userId();
+      if (!id) return;
+
+      const serialized = serialize(current);
+      if (serialized === previous) return;
+
+      previous = serialized;
+      if (serialized === undefined) storage.remove(id);
+      else storage.write(id, serialized);
+    },
+  };
+}
+
 export function createTasksListEntryStorage(
   handle: EntryPersistenceHandle,
   scopeKey?: string
@@ -237,7 +291,7 @@ export type CreateTasksViewPersistenceOptions = {
   scopeKey?: string;
 };
 
-/** Persists Tasks navigation and user-level sidebar preferences. */
+/** Persists Tasks navigation and the user-level sidebar and column preferences. */
 export function createTasksViewPersistence(
   options: CreateTasksViewPersistenceOptions
 ): MakePersistedStateOptions<TasksViewState> {
@@ -248,6 +302,7 @@ export function createTasksViewPersistence(
         userId: options.userId,
         restore: options.restorePreferences ?? true,
       }),
+      createTaskColumnsStorage(options.userId),
       createTasksEntryStorage({
         handle: options.handle,
         restore: options.restoreEntryState ?? true,

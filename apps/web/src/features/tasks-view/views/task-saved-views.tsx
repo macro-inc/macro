@@ -788,6 +788,7 @@ export function TaskSavedViewWarning() {
     layout: 'Layout',
     groupBy: 'Group by',
     sort: 'Sort',
+    columns: 'Columns',
   };
   const skipped = () =>
     [

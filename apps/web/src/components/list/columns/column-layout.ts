@@ -26,13 +26,18 @@ const MAX_COLUMNS = 40;
 const MIN_WIDTH = 48;
 const MAX_WIDTH = 960;
 
-/** A stored layout. Every layout the `with…` edits return passes it. */
+/**
+ * A stored layout. Every layout the `with…` edits return passes it. An entry
+ * with a field this client does not know fails, so no reader drops it silently.
+ */
 export const columnLayoutSchema = z
   .array(
-    z.object({
-      id: z.string().min(1).max(128),
-      width: z.number().int().min(MIN_WIDTH).max(MAX_WIDTH).optional(),
-    })
+    z
+      .object({
+        id: z.string().min(1).max(128),
+        width: z.number().int().min(MIN_WIDTH).max(MAX_WIDTH).optional(),
+      })
+      .strict()
   )
   .max(MAX_COLUMNS)
   .refine(

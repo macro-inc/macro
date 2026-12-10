@@ -168,6 +168,7 @@ it('accepts a stored layout only within its limits', () => {
   expect(accepts([{ id: 'name', width: 47 }])).toBe(false);
   expect(accepts([{ id: 'name', width: 961 }])).toBe(false);
   expect(accepts([{ id: 'name', width: 100.5 }])).toBe(false);
+  expect(accepts([{ id: 'name', pinned: true }])).toBe(false);
   expect(
     accepts(Array.from({ length: 41 }, (_, index) => ({ id: `c${index}` })))
   ).toBe(false);

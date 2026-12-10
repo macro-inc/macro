@@ -39,9 +39,9 @@ only `TasksView` mounts saved-view sources, through the shared app GraphQL provi
 - Mark row opens via `features/notifications/mark-row-seen.ts`. Close menus
   before opening mobile action dialogs (`onCloseAutoFocus`).
 - Tree: branch on `state.layout`, not the flag; `source.items()` is pre-nested.
-- Columns (`enable-task-columns`): only `useTasksView().columns` reads the flag. Flag
-  off or no layout: `modified()` is false and the list must look as it always has. Ids:
-  `TASK_BUILTIN_COLUMNS` (`core/task-columns.ts`) and `property:<definition id>`.
+- Columns (`enable-task-columns`): only `useTasksView().columns` reads the flag. Flag off or
+  no layout: `modified()` is false and the list looks as it always has. `state.columns` is the
+  device's layout; a saved view has its own. Ids: `core/task-columns.ts`, `property:<id>`.
 
 ## Checks
 

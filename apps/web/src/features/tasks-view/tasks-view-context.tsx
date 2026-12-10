@@ -5,6 +5,7 @@ import {
   type ListController,
   listOwnedSlotName,
 } from '@app/components/list';
+import type { ColumnLayout } from '@app/components/list/columns/column-layout';
 import { setSidebarSectionCollapsed } from '@app/components/view-shell';
 import { useInlinePreviewLayout } from '@app/components/view-shell/use-inline-preview-layout';
 import type {
@@ -263,6 +264,9 @@ const [TasksViewStateProvider, useTasksView] = createAssertedContextProvider<
   const tagSetsReady = useTagSetsReady();
   const [newSavedView, setNewSavedView] = createSignal<boolean | string>(false);
   const [savedViewNavigation, setSavedViewNavigation] = createSignal({});
+  // The layout of the selected saved view or the new view draft, set when one
+  // opens. Like the view's filters, it stays until the next view has loaded.
+  const [savedViewColumns, setSavedViewColumns] = createSignal<ColumnLayout>();
   const showTaskProject = () => !props.hideTaskProject;
   const ganttFlag = useFeatureFlag(enableGantt);
   const ganttEnabled = () => ganttFlag().enabled;
@@ -339,10 +343,19 @@ const [TasksViewStateProvider, useTasksView] = createAssertedContextProvider<
     },
   });
 
+  // A saved view or a new view draft has its own layout. Every other list
+  // shares the device's, which `persistedState.columns` holds.
+  const deviceColumns = () =>
+    persistedState.columns?.map((entry) => ({ ...entry }));
+  const shownColumns = () =>
+    state.savedViewActive ? savedViewColumns() : deviceColumns();
   const columns = createTaskColumns({
     layout: () => state.layout,
-    columns: () => persistedState.columns,
-    setColumns: (next) => setState('columns', next),
+    columns: shownColumns,
+    setColumns: (next) => {
+      if (state.savedViewActive) setSavedViewColumns(next);
+      else setState('columns', next);
+    },
     host: props,
   });
 
@@ -462,6 +475,8 @@ const [TasksViewStateProvider, useTasksView] = createAssertedContextProvider<
               sort: [{ id: 'updated_at' as const }],
               dueDate: undefined,
               startDate: undefined,
+              // A blank view starts with the columns the device shows.
+              columns: deviceColumns(),
             };
         applyTaskFacets('team-tasks', restored.facets);
         setState({
@@ -472,6 +487,7 @@ const [TasksViewStateProvider, useTasksView] = createAssertedContextProvider<
           startDate: restored.startDate,
           search: '',
         });
+        setSavedViewColumns(restored.columns);
         setNewSavedView(true);
         const captured = savedViews?.capture();
         if (captured?.isOk())
@@ -507,10 +523,21 @@ const [TasksViewStateProvider, useTasksView] = createAssertedContextProvider<
       viewerId: userId,
       creating: () => Boolean(newSavedView()),
       state: persistedState,
+      columns: shownColumns,
+      deviceColumns,
       facetContext,
-      apply: ({ facets, layout, groupBy, sort, dueDate, startDate }) =>
+      apply: ({
+        facets,
+        layout,
+        groupBy,
+        sort,
+        dueDate,
+        startDate,
+        columns: viewColumns,
+      }) =>
         batch(() => {
           applyTaskFacets('team-tasks', facets);
+          setSavedViewColumns(viewColumns);
           setState('dueDate', dueDate);
           setState('startDate', startDate);
           setState('layout', layout);

@@ -250,6 +250,21 @@ it('never gives a host that hides Project or assignees those columns', () => {
   expect(shownIds(stored.columns)).toEqual(['dueDate']);
 });
 
+it('keeps a column its host hides in the layout the first edit stores', () => {
+  const { columns, state } = setup({ host: { hideTaskProject: true } });
+
+  columns.toggle('createdBy');
+
+  // Another list shares this layout and still shows Project.
+  expect(state.columns).toEqual([
+    { id: 'dueDate' },
+    { id: 'initiative' },
+    { id: 'assignees' },
+    { id: 'timestamp' },
+  ]);
+  expect(shownIds(columns)).toEqual(['dueDate', 'assignees', 'timestamp']);
+});
+
 it('offers a column added to the registry, and shows it by default when the entry says so', () => {
   const estimate: TaskBuiltinColumn = {
     id: 'estimate',

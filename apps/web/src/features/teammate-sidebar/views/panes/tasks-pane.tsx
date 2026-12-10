@@ -30,7 +30,7 @@ export function TasksPane(props: { agent: TeamAgent }) {
               tab: 'team-tasks',
               groupBy: 'status',
               facets: { assignees: [agentUserId] },
-              // The pane's own state: no saved Tasks preferences apply.
+              // The pane's own sidebar state: the Tasks view's does not apply.
               collapsedSidebarSectionIds: [],
             }}
             // The pane is too narrow for the title beside every column:

@@ -179,6 +179,10 @@ The proposed shape below uses explanatory UUID placeholders, not real IDs:
   "layout": "board",
   "groupBy": "priority",
   "sort": [{ "id": "updated_at", "reversed": false }],
+  "columns": [
+    { "id": "assignees", "width": 160 },
+    { "id": "property:<property-definition-uuid>" }
+  ],
   "filters": {
     "statusOptionIds": ["<in-progress-option-uuid>"],
     "priorityOptionIds": [],
@@ -234,6 +238,23 @@ under its parent task and is a saved layout like the others. With the
 `enable-task-tree` flag off or still loading, and on touch, a saved Tree view
 renders List and keeps `tree` as its stored layout. Which tasks are collapsed
 in the tree is not part of the definition.
+
+`columns` is the optional column layout of the List and Tree layouts
+(`enable-task-columns`): the shown columns, left to right, each with an optional
+`width` in CSS pixels (48 to 960). A column that is not listed is hidden. Ids
+are `dueDate`, `initiative`, `assignees`, `timestamp`, `createdBy`, and
+`property:<property definition id>`; at most 40, none twice. Write `columns`
+only when the list has a set layout, so a definition that never changed its
+columns keeps its bytes. A missing `columns` shows the default columns. An id
+the viewer has no column for stays stored and is not drawn. A malformed
+`columns` is skipped as a view setting and the rest of the definition applies.
+A changed layout dirties the definition like layout, grouping, and sort.
+
+A selected saved view and a new view draft use their own layout. Every other
+task list uses the device's layout: one per person, kept in local storage, and
+shared by the built-in tabs and the embedded task lists. A blank new view
+starts with a copy of the device's layout. A client from before `columns`
+reads it as an unsupported field and shows the banner on that view.
 
 Apply supported conditions immediately, omitting unsupported or malformed entries
 and conflicting tag bindings. Show a danger-colored banner above the results that

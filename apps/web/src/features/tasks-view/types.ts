@@ -70,7 +70,10 @@ export type TasksViewState = {
   /** Parent tasks whose subtasks the tree layout hides. */
   collapsedTaskIds: string[];
   collapsedSidebarSectionIds: string[];
-  /** The columns a person chose for the list and tree; unset shows the defaults. */
+  /**
+   * The columns a person chose for the list and tree on this device; unset
+   * shows the defaults. A saved view has its own layout, outside this state.
+   */
   columns?: ColumnLayout;
   /** Transient marker: never persist saved-view filter drafts in entry history. */
   savedViewActive?: boolean;

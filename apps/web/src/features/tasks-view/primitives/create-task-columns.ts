@@ -142,13 +142,18 @@ export function createTaskColumns(options: {
   const edit = (change: LayoutEdit) => {
     if (!enabled()) return;
 
-    const current = explicitColumnLayout(layout(), offered(), defaultIds);
+    // The first edit writes out every default column, also one this host
+    // hides: the task lists of one person share a layout, and others show it.
+    const current = explicitColumnLayout(layout(), builtins, defaultIds);
     const next = change(current, offered(), defaultIds);
     if (!deepEqual(next, current)) options.setColumns(next);
   };
 
   const toggle = (id: string) =>
     edit((current, columns, ids) => {
+      // A column this host does not offer is not its to show or hide.
+      if (!columns.some((column) => column.id === id)) return current;
+
       const isShown = current.some((entry) => entry.id === id);
       const change = isShown ? withColumnHidden : withColumnShown;
       return change(current, columns, ids, id);
