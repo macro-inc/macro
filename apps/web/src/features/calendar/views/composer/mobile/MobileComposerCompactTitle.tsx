@@ -16,7 +16,7 @@ export function MobileComposerCompactTitle(props: { progress: number }) {
       aria-hidden="true"
     >
       <div class="p-1">
-        <SheetRow icon={<CalendarSwatch color={model.calendarColor()} />}>
+        <SheetRow icon={<CalendarSwatch color={model.eventColor()} />}>
           <span class="block truncate text-left text-xl font-semibold leading-[26px]">
             {model.state().title || t('calendar.newEvent')}
           </span>

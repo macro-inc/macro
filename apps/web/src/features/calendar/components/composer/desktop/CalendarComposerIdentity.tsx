@@ -1,12 +1,11 @@
 import { Tooltip } from '@ui';
 import { Show } from 'solid-js';
 import { useCalendarComposer } from '../../../context/calendar-composer-context';
-import { DEFAULT_CALENDAR_SOURCE } from '../../../types';
 import { CalendarSwatch } from '../../CalendarSwatch';
 
 /**
- * A saved event's calendar beside its title. An event can't move to another
- * calendar, so this names it instead of offering a choice.
+ * A saved event's color beside its title, labeled with its calendar. An event
+ * can't move to another calendar, so this names it instead of offering a choice.
  */
 export function CalendarComposerIdentity() {
   const model = useCalendarComposer();
@@ -24,7 +23,7 @@ export function CalendarComposerIdentity() {
         >
           <CalendarSwatch
             class="size-4 rounded-sm"
-            color={calendar()?.color ?? DEFAULT_CALENDAR_SOURCE.color}
+            color={model.eventColor()}
           />
         </Tooltip.Trigger>
         <Tooltip.Portal>

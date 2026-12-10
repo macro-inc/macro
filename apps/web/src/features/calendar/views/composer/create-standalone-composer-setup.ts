@@ -110,6 +110,9 @@ export function createStandaloneComposerSetup(props: StandaloneComposerProps) {
       get isEdit() {
         return isEdit();
       },
+      get eventColor() {
+        return props.event?.color;
+      },
       get timeFormat() {
         return preferences.timeFormat;
       },

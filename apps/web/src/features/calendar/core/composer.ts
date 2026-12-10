@@ -33,6 +33,8 @@ export interface CalendarComposerOptions {
   };
   disabled?: boolean;
   isEdit?: boolean;
+  /** The edited event's own color, which wins over its calendar's. */
+  eventColor?: string;
   /** A new event waiting for its first writable calendar to finish importing. */
   calendarFirstSync?: boolean;
   /** No calendar to offer: the host explains why instead of an empty choice. */

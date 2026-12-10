@@ -66,6 +66,8 @@ export function createCalendarComposer(options: CalendarComposerOptions) {
   };
   const capabilities = () => controller.selectedCalendarOption()?.capabilities;
   const macroCallsEnabled = () => options.macroCallsEnabled ?? true;
+  const calendarColor = () =>
+    controller.selectedCalendarOption()?.color ?? DEFAULT_CALENDAR_SOURCE.color;
   const conferenceLocked = () => {
     if (!isEdit() || capabilities()?.removeConference !== false) return false;
     const original = controller.initialConferenceChoice();
@@ -357,9 +359,8 @@ export function createCalendarComposer(options: CalendarComposerOptions) {
     pastEventWarning,
     capabilities,
     macroCallsEnabled,
-    calendarColor: () =>
-      controller.selectedCalendarOption()?.color ??
-      DEFAULT_CALENDAR_SOURCE.color,
+    calendarColor,
+    eventColor: () => options.eventColor ?? calendarColor(),
     conferenceLocked,
     conferenceEditable,
     showsConference,

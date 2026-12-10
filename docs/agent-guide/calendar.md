@@ -36,7 +36,8 @@ calendar account metadata and other conferencing providers keep their original U
   map classic `calendarList.backgroundColor` values to Google Calendar's modern
   palette while keeping custom hexes, and an event's own Google `colorId`
   (including single-occurrence overrides) colors the event ahead of both its
-  calendar color and the viewer's picked calendar color. Settings and Busy
+  calendar color and the viewer's picked calendar color: on the grid, in its
+  details, and in the swatch beside its title in the editor. Settings and Busy
   calendars use separate pages.
 - Desktop trackpads and phone swipes use the same native horizontal scroll track.
   Seven stable, fully laid-out frames recycle during movement, and the month/year
