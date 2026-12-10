@@ -1,9 +1,5 @@
 import { AgentChangesProvider } from '@app/features/changes/agent-session-changes';
-import {
-  ChangesHandoff,
-  ChangesSplit,
-  ReviewNotesDock,
-} from '@app/features/changes/changes';
+import { ChangesHandoff, ReviewNotesDock } from '@app/features/changes/changes';
 import { useBlockEntityCommands } from '@app/features/next-soup/actions';
 import { ConnectorsOutageBanner } from '@app/features/settings/connections/outage-banner';
 import {
@@ -12,7 +8,6 @@ import {
 } from '@app/lib/split-router/solid/context';
 import { useGlobalNotificationSource } from '@components/app/GlobalAppState';
 import { FloatRegion } from '@components/app/mobile/float-regions/FloatRegion';
-import { SidePanel, useSidePanel } from '@components/app/side-panel';
 import { SplitPanelContext } from '@components/app/split-layout/context';
 import { useCanAutofocusSplitContent } from '@components/app/split-layout/layoutUtils';
 import { useNavigatedFromJK } from '@components/app/useNavigatedFromJK';
@@ -34,7 +29,6 @@ import {
   createEffect,
   createSignal,
   on,
-  type ParentProps,
   Show,
   useContext,
 } from 'solid-js';
@@ -45,8 +39,8 @@ import { leaveDeletedAgentSession } from '../leave-deleted-agent-session';
 import { createAgentRouteTarget } from '../primitives/create-agent-route-target';
 import { AgentSessionHeader } from '../views/agent-session-header';
 import { MobileAgentSessionHeader } from '../views/mobile/redesigned-session-header/redesigned-session-header';
+import { AgentBlockLayout } from './AgentBlockLayout';
 import { AgentComposer } from './AgentComposer';
-import { AgentComposerRegion } from './AgentComposerRegion';
 import { AgentConnections } from './AgentConnections';
 import { AgentPreviewBanner } from './AgentPreviewBanner';
 import { AgentSessionReadMarker } from './AgentSessionReadMarker';
@@ -96,26 +90,6 @@ function AgentBlockHeader(props: {
         onDelete={onDeleted}
       />
     </Show>
-  );
-}
-
-function AgentPanelClearance(
-  props: ParentProps<{
-    class: string;
-    holdsPrompts?: boolean;
-  }>
-) {
-  const sidePanel = useSidePanel();
-  return (
-    <div
-      class={props.class}
-      data-holds-prompts={props.holdsPrompts ? '' : undefined}
-      style={{
-        '--details-clearance': `${sidePanel?.isOpen() && !isTouchDevice() ? SidePanel.FLOATING_CLEARANCE_PX : 0}px`,
-      }}
-    >
-      {props.children}
-    </div>
   );
 }
 
@@ -222,72 +196,49 @@ function AgentBlockContent(props: {
           active={props.active}
           notificationSource={props.notificationSource}
         />
-        <div class="size-full overflow-hidden flex @container/agent-session">
-          {/* Collapsed by default, like the other conversation-shaped blocks —
-            the transcript wants the width; `]` or the header button opens it. */}
-          <SidePanel.Layout
-            defaultOpen={false}
-            persistKey="agent"
-            floating
-            persistentFloating
-          >
-            <AgentSidePanelSections />
+        <AgentBlockLayout
+          sidePanel={<AgentSidePanelSections />}
+          header={
             <AgentBlockHeader
               session={session}
               title={() => metadata()?.title ?? undefined}
             />
-            <AgentPreviewBanner />
-            <ConnectorsOutageBanner dismissible class="mx-4 mt-3 shrink-0" />
-            {/* The Changes pane opens beside the transcript; closed, the
-                transcript keeps the whole width. */}
-            <ChangesSplit>
-              <AgentPanelClearance class="flex min-h-0 flex-1 @min-[900px]/agent-session:pr-(--details-clearance)">
-                <AgentConnections>
-                  <Transcript searchTarget={searchTarget()} />
-                </AgentConnections>
-              </AgentPanelClearance>
-              {/* The mobile composer owns the bottom accessory; the session
-                  suppresses app navigation while retaining safe-area padding. */}
-              <AgentComposerRegion>
-                {/* Home/chat: re-enable pointer events on the accessory
-                    contribution — the float host is pointer-transparent. */}
-                {/* pb matches ChannelInputContainer so the composer sits at
-                    the same height as the channel input, and like it holds
-                    the corner prompt while inline on desktop. */}
-                <AgentPanelClearance
-                  holdsPrompts={!isTouchDevice()}
-                  class="flex w-full justify-center shrink-0 px-4 pb-2.5 pointer-events-auto touch:px-(--mobile-chrome-gutter) touch:pb-0 @min-[900px]/agent-session:pr-(--details-clearance)"
-                >
-                  <div class="macro-message-width mx-auto flex flex-col gap-2">
-                    <Show
-                      when={!isSessionArchived(session())}
-                      fallback={
-                        <Show when={session()}>
-                          {(current) => (
-                            <ArchivedSessionFooter session={current()} />
-                          )}
-                        </Show>
-                      }
-                    >
-                      <ChangesHandoff />
-                      <ReviewNotesDock />
-                      <StaleRuntimeCredentialNotice
-                        stale={session()?.runtimeCredentialStale ?? false}
-                      />
-                      <AgentComposer
-                        autofocus={
-                          canAutofocusSplitContent &&
-                          !navigatedFromJK() &&
-                          !searchTarget()
-                        }
-                      />
-                    </Show>
-                  </div>
-                </AgentPanelClearance>
-              </AgentComposerRegion>
-            </ChangesSplit>
-          </SidePanel.Layout>
-        </div>
+          }
+          banners={
+            <>
+              <AgentPreviewBanner />
+              <ConnectorsOutageBanner dismissible class="mx-4 mt-3 shrink-0" />
+            </>
+          }
+          transcript={
+            <AgentConnections>
+              <Transcript searchTarget={searchTarget()} />
+            </AgentConnections>
+          }
+          composer={
+            <Show
+              when={!isSessionArchived(session())}
+              fallback={
+                <Show when={session()}>
+                  {(current) => <ArchivedSessionFooter session={current()} />}
+                </Show>
+              }
+            >
+              <ChangesHandoff />
+              <ReviewNotesDock />
+              <StaleRuntimeCredentialNotice
+                stale={session()?.runtimeCredentialStale ?? false}
+              />
+              <AgentComposer
+                autofocus={
+                  canAutofocusSplitContent &&
+                  !navigatedFromJK() &&
+                  !searchTarget()
+                }
+              />
+            </Show>
+          }
+        />
       </StaticMarkdownContext>
     </Show>
   );

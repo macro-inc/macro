@@ -27,6 +27,7 @@ model selection live in `features/agents-view`.
 - **Live viewers:** Show live viewers via `BlockLiveIndicators` with the
   resolved session ID on `AgentSessionProvider`, never legacy placeholder block
   tracking.
+- **Session banners & layout:** Pass session-level banners (`AgentPreviewBanner`, `ConnectorsOutageBanner`) through `AgentBlockLayout`'s `banners` slot so they live inside `ChangesSplit`'s flex column above the transcript and composer. Never render sibling elements before `<ChangesSplit>` inside `<SidePanel.Layout>` — `Resize.Panel` is a block container, so siblings push the `h-full` `ChangesSplit` down and clip the bottom of the composer.
 - **Subagent UI:** Strictly server-capability/transcript driven (no frontend
   flag branching). `AgentComposer` activates `useSessionSubagents` only when
   `detectSubagentActivity` sees a subagent tool call or `subagent.finished`
@@ -38,3 +39,4 @@ model selection live in `features/agents-view`.
 From `apps/web`:
 
 - `bun run test src/features/block-agent`
+- `bunx playwright test --config tests/ui/agent-composer/playwright.config.ts`
