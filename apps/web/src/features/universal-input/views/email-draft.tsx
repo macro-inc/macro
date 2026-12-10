@@ -1,4 +1,5 @@
 import { MarkdownTextarea } from '@core/component/LexicalMarkdown/component/core/MarkdownTextarea';
+import { triggerFocusInput } from '@core/directive/focusInput';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { createMemo, createSignal, For, onCleanup, Show } from 'solid-js';
 import { ComposeFieldRow } from '../../email-compose/components/compose-field-row';
@@ -28,7 +29,14 @@ export function EmailDraft(props: {
     { key: 'cc', label: 'Cc' },
     { key: 'bcc', label: 'Bcc' },
   ] as const;
-  const selectionOf = (key: (typeof recipientFields)[number]['key']) =>
+  type RecipientKey = (typeof recipientFields)[number]['key'];
+  const inputs: Partial<Record<RecipientKey, HTMLInputElement>> = {};
+  const shown = (key: RecipientKey) =>
+    key === 'recipients' ||
+    showCopies() ||
+    !!s.fields()[key] ||
+    s.draft().edited.email.includes(key);
+  const selectionOf = (key: RecipientKey) =>
     createRecipientSelection(
       createMemo(() => s.fields()[key]),
       (text) => composerRecipients(text, a.person, true),
@@ -57,25 +65,25 @@ export function EmailDraft(props: {
       </ComposeFieldRow>
       <For each={recipientFields}>
         {(field) => {
-          const value = () => s.fields()[field.key];
           const selection = selections[field.key];
           return (
-            <Show
-              when={
-                field.key === 'recipients' ||
-                showCopies() ||
-                value() ||
-                s.draft().edited.email.includes(field.key)
-              }
-            >
+            <Show when={shown(field.key)}>
               <ComposeFieldRow
                 label={field.label}
                 trailing={
-                  field.key === 'recipients' && !showCopies() ? (
+                  field.key === 'recipients' &&
+                  !(shown('cc') && shown('bcc')) ? (
                     <button
                       type="button"
                       class="text-xs text-ink-muted hover:text-ink"
-                      onClick={() => setShowCopies(true)}
+                      onClick={() => {
+                        const revealed = shown('cc') ? 'bcc' : 'cc';
+                        setShowCopies(true);
+                        triggerFocusInput(() => {
+                          const input = inputs[revealed];
+                          return input?.isConnected ? input : undefined;
+                        });
+                      }}
                     >
                       Cc/Bcc
                     </button>
@@ -98,9 +106,10 @@ export function EmailDraft(props: {
                     },
                     field.key
                   )}
-                  inputRef={(element) =>
-                    element.setAttribute('aria-label', field.label)
-                  }
+                  inputRef={(element) => {
+                    inputs[field.key] = element;
+                    element.setAttribute('aria-label', field.label);
+                  }}
                   focusOnMount={false}
                   disabled={s.sending()}
                   includeSelf

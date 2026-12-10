@@ -979,6 +979,9 @@ edits still lock the type. Addressing distinguishes the channel from actionable 
 in its body. For example, “email julia” followed by “can we reschedule the thing
 tomorrow? let the investors know” prepares an email to Julia with that outgoing
 body. “Remind me to email Julia tomorrow” prepares a task instead.
+In email mode, **Cc/Bcc** reveals the rows still hidden and puts the cursor in
+the first of them; the button shows only while Cc or Bcc is hidden, including
+after Command K reopens a kept draft.
 Email mode offers **Save as draft** beside **Send email**. Typing and prediction
 only update the open menu’s transient draft; they do not create email-service drafts.
 **Save as draft** explicitly saves the visible email without sending it, including
@@ -1056,7 +1059,9 @@ input opens the selected result in a new split. Multiline input hides the
 Macro logo and removes its reserved spacing so text uses the full width. **Escape** exits
 result navigation; a second Escape closes the menu. In the composer, Escape first
 closes an open editor menu (the formatting bar or one of its menus, a link,
-mention or skill menu), and the next one closes Command K, keeping the draft. The
+mention or skill menu) or the focused field's open suggestion list (a
+recipient field's, for example), and the next one closes Command K, keeping the
+draft. The
 link editor closes back to the formatting bar, so from it Command K closes on the
 third Escape. The content type selector
 uses the shared styled dropdown with a selection checkmark and platform-specific

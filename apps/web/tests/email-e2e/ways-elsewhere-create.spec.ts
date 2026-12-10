@@ -105,7 +105,14 @@ for (const provider of PROVIDERS) {
       await expect(from).toContainText(mailbox.inbox.email);
       await from.click();
       await page.getByRole('menuitem', { name: WORK }).click();
-      await input.getByRole('button', { name: 'Cc/Bcc' }).click();
+      const copies = input.getByRole('button', { name: 'Cc/Bcc' });
+      await copies.click();
+      // The cursor lands in the Cc it revealed, and the button goes while
+      // both rows show.
+      await expect(
+        input.getByRole('combobox', { name: 'Cc', exact: true })
+      ).toBeFocused();
+      await expect(copies).toHaveCount(0);
       for (const [field, address] of [
         ['To', 'bob@example.com'],
         ['Cc', 'carol@example.com'],
@@ -116,6 +123,16 @@ for (const provider of PROVIDERS) {
           exact: true,
         });
         await recipients.fill(address);
+        if (field === 'Bcc') {
+          // Escape with the field's list open closes only that list.
+          await expect(recipients).toHaveAttribute('aria-expanded', 'true');
+          await recipients.press('Escape');
+          await expect(recipients).toHaveAttribute('aria-expanded', 'false');
+          await expect(recipients).toBeFocused();
+          await expect(recipients).toHaveValue(address);
+          await recipients.fill('');
+          await recipients.fill(address);
+        }
         await recipients.press('Enter');
       }
       await input.getByRole('textbox', { name: 'Subject' }).fill('Lunch moved');
@@ -139,6 +156,19 @@ for (const provider of PROVIDERS) {
       // With a recipient the email is complete: nothing is asked for any more.
       await expect(input.getByText('Choose a recipient')).toHaveCount(0);
       await expect(send).toBeEnabled();
+
+      // Closed and opened again, the email shows its Cc and Bcc rows without
+      // the button that reveals them.
+      await page.keyboard.press('Escape');
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+      await page.keyboard.press('ControlOrMeta+k');
+      await expect(
+        input.getByRole('link', { name: 'dave@example.com' })
+      ).toBeVisible();
+      await expect(
+        input.getByRole('combobox', { name: 'Bcc', exact: true })
+      ).toBeVisible();
+      await expect(copies).toHaveCount(0);
     });
 
     // When this fails, someone without an inbox who chooses Email in the

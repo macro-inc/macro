@@ -400,6 +400,12 @@ function CommandComposerMenu(
     hide: true,
     keyDownHandler: (event) => {
       if (event?.isComposing) return false;
+      // A field's open list closes on the field's own Escape.
+      if (
+        event?.target instanceof Element &&
+        event.target.matches('[aria-haspopup][aria-expanded="true"]')
+      )
+        return false;
       // This runs before the editor sees the key: its open menu closes first.
       if (event && props.closeEditorMenu(event)) return true;
       CommandState.dismiss();
