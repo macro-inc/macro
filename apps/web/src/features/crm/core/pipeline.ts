@@ -33,6 +33,19 @@ export const isTrackedPipeline = (
   pipeline: Pipeline
 ): pipeline is TrackedPipeline => pipeline.recordType !== null;
 
+/** The live pipelines whose name contains the search, in list order. */
+export function pipelinesMatching(
+  pipelines: readonly Pipeline[],
+  search: string
+): Pipeline[] {
+  const term = search.trim().toLocaleLowerCase();
+  return pipelines.filter(
+    (pipeline) =>
+      pipeline.trashedAt === null &&
+      pipeline.name.toLocaleLowerCase().includes(term)
+  );
+}
+
 export const canEditPipeline = (pipeline: Pipeline) =>
   pipeline.grant === 'owner' || pipeline.grant === 'edit';
 

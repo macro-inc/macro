@@ -897,7 +897,8 @@ shows the pipeline once someone opens its link or mention, or reopens Customers.
 choose **Can edit** to share with the team or **No team access** to make the pipeline private.
 Viewers see only **Copy Link**. **Copy Link** copies the pipeline's
 `/app/companies/pipeline/<uuid>` URL, which opens it for anyone who has access;
-pasted into an editor it becomes a pipeline mention (see
+pasted into an editor it becomes a pipeline mention, as does picking the
+pipeline under **Pipelines** in the `@` menu (see
 [CRM pipeline mentions](documents.md#crm-pipeline-mentions)). In the SDK,
 `CrmPipeline.webUrl()` returns the same URL and a serialized pipeline carries it
 as `url`, and `toMention()` gives the pipeline's chip. After creating, renaming

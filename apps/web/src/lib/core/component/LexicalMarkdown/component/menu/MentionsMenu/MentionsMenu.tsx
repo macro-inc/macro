@@ -1,3 +1,4 @@
+import { usePipelineMentionSource } from '@app/features/crm/pipeline-mentions';
 import { useCrmContactMentionSource } from '@app/features/crm/record-adapter';
 import { externalChatApi } from '@app/features/external-chat/queries/production-api';
 import { useRoutineMentionSource } from '@app/features/routines/routine-mentions';
@@ -370,6 +371,16 @@ function MentionsMenuInner(props: MentionsMenuProps) {
       (!props.sources || props.sources.includes('routines'))
   );
 
+  // Mentioning a pipeline links to it and shares nothing.
+  const pipelineMention = usePipelineMentionSource(
+    searchTerm,
+    () =>
+      !hasCustomEntities() && props.menu.isOpen() && sourceEnabled('pipelines')
+  );
+  const pipelines = createLazyMemo(() =>
+    rankMentions(pipelineMention.items(), searchTerm(), true)
+  );
+
   const dateOptions = useDateSearch({ query: searchTerm });
   const dates = createLazyMemo((): DateMentionItem[] => {
     return dateOptions().map(
@@ -474,7 +485,8 @@ function MentionsMenuInner(props: MentionsMenuProps) {
       databaseRowMention.isLoading()) ||
     (contactsEnabled() &&
       'isLoading' in contactMention &&
-      contactMention.isLoading());
+      contactMention.isLoading()) ||
+    pipelineMention.isLoading();
   const waitingForPeople = () =>
     sourceEnabled('users') && userMention.waitingForPeople();
   // A conversation mentions only its own people: a name none of them has
@@ -512,6 +524,7 @@ function MentionsMenuInner(props: MentionsMenuProps) {
       ...routines(),
       ...(sourceEnabled('agentSessions') ? agentSessions() : []),
       ...(sourceEnabled('crm') ? crmMention.entities() : []),
+      ...pipelines(),
       ...(sourceEnabled('emails') ? (emails() ?? []) : []),
       ...(sourceEnabled('calendarEvents') ? calendarEvents() : []),
       ...(sourceEnabled('dates') ? (dates() ?? []) : []),
@@ -546,6 +559,7 @@ function MentionsMenuInner(props: MentionsMenuProps) {
             externalChats().length +
             routines().length +
             (sourceEnabled('crm') ? crmMention.totalCount() : 0) +
+            pipelines().length +
             (sourceEnabled('emails') ? totalEmailCount() : 0) +
             (sourceEnabled('calendarEvents') ? calendarEvents().length : 0) +
             (sourceEnabled('dates') ? (dates()?.length ?? 0) : 0),
@@ -655,6 +669,12 @@ function MentionsMenuInner(props: MentionsMenuProps) {
         hasMore: crmMention.hasMore,
         isLoadingMore: crmMention.isLoadingMore,
         loadMore: crmMention.loadMore,
+      },
+      {
+        id: 'pipelines',
+        label: t('crm.pipelines'),
+        getData: pipelines,
+        getFullCount: () => pipelines().length,
       },
       {
         id: 'emails',

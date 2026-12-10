@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { canAddPipelineEntries, type Pipeline } from './pipeline';
+import {
+  canAddPipelineEntries,
+  type Pipeline,
+  pipelinesMatching,
+} from './pipeline';
 
 const pipeline = (overrides: Partial<Pipeline>): Pipeline => ({
   id: 'pipeline',
@@ -44,5 +48,27 @@ describe('canAddPipelineEntries', () => {
     expect(
       canAddPipelineEntries(pipeline({ grant: 'view', recordType: null }), true)
     ).toBe(false);
+  });
+});
+
+describe('pipelinesMatching', () => {
+  it('finds pipelines by any part of the name, ignoring case and trashed ones', () => {
+    const pipelines = [
+      pipeline({ id: 'deals', name: 'Enterprise Deals' }),
+      pipeline({ id: 'hiring', name: 'Hiring' }),
+      pipeline({
+        id: 'old',
+        name: 'Old deals',
+        trashedAt: '2026-12-02T00:00:00Z',
+      }),
+    ];
+
+    expect(pipelinesMatching(pipelines, ' DEAL').map(({ id }) => id)).toEqual([
+      'deals',
+    ]);
+    expect(pipelinesMatching(pipelines, '').map(({ id }) => id)).toEqual([
+      'deals',
+      'hiring',
+    ]);
   });
 });

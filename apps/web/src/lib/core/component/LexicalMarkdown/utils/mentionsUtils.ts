@@ -433,6 +433,13 @@ export type RoutineMentionItem = {
   data: { id: string; name: string };
 };
 
+/** A CRM pipeline the viewer can open; mentioning it links to it and shares nothing. */
+export type PipelineMentionItem = {
+  kind: 'pipeline';
+  id: string;
+  data: { id: string; name: string };
+};
+
 /** A database row returned by cross-database search across readable databases. */
 export type DatabaseRowMentionItem = {
   kind: 'databaseRow';
@@ -458,6 +465,7 @@ export type MentionItem =
   | CalendarEventMentionItem
   | ExternalChatMentionItem
   | RoutineMentionItem
+  | PipelineMentionItem
   | DatabaseRowMentionItem;
 
 /**

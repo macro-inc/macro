@@ -114,6 +114,8 @@ export function MentionsMenuItem(props: {
         return <EntityIcon targetType="calendar" size="xs" />;
       case 'routine':
         return <EntityIcon targetType="routine" size="xs" />;
+      case 'pipeline':
+        return <EntityIcon targetType="pipeline" size="xs" />;
       case 'databaseRow':
         return (
           <EntityIcon

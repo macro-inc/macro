@@ -1,5 +1,6 @@
 import type { EntityItem } from '@core/context/quickAccess';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { PipelineMentionItem } from '../../../../utils/mentionsUtils';
 import { rankMentions } from './mention-ranking';
 import { sortMobileMentions } from './mobileSort';
 
@@ -92,6 +93,25 @@ describe('mention ranking', () => {
       direct,
       broad,
     ]);
+  });
+
+  it('ranks pipelines by how well their name matches, among other items', () => {
+    const pipeline = (id: string, name: string): PipelineMentionItem => ({
+      kind: 'pipeline',
+      id,
+      data: { id, name },
+    });
+    const enterprise = pipeline('enterprise', 'Enterprise hiring');
+    const hiring = pipeline('hiring', 'Hiring');
+    const task = item('task', 'Hiring plan review', 'task');
+
+    expect(rankMentions([enterprise, hiring], 'hiring', true)).toEqual([
+      hiring,
+      enterprise,
+    ]);
+    expect(sortMobileMentions([task, enterprise, hiring], 'hiring')[0]).toBe(
+      hiring
+    );
   });
 
   it('keeps equal scores stable as another source page arrives', () => {

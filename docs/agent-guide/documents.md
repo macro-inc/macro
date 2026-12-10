@@ -2922,9 +2922,15 @@ them.
 
 ## CRM pipeline mentions
 
-Pipelines are not in the `@` menu or the command menu. Pasting a pipeline link
-into an editor or composer inserts a document mention with a table icon and the
-pipeline's current name: the pipeline's copy-link action
+The shared `@` menu lists the pipelines you can open under **Pipelines**, after
+Contacts & Companies, in documents, tasks, channels, agent chats and email; a
+typed name filters them and ranks the closest name first, and on phones they
+rank among the other rows. The menu reads the pipeline list each time it opens,
+so a pipeline made or shared since shows. Pickers limited to particular sources
+(database and spreadsheet cells, people fields) don't list pipelines, and
+pipelines are not in the command menu. Picking one, or pasting a pipeline link
+into an editor or composer, inserts a document mention with a table icon and
+the pipeline's current name. These links all paste as one: the pipeline's copy-link action
 (`/app/companies/pipeline/<id>`), an older shared view link
 (`/app/companies?crmView=…` whose view is that pipeline) and
 `/app/pipeline/<id>` all work. Copied Customers links for other views
@@ -2939,13 +2945,17 @@ forward instead.
 The mention is stored as
 `<m-document-mention>{"documentId":"<pipeline id>","blockName":"pipeline",…}</m-document-mention>`.
 Like a project mention, it is never a channel-message reference, so mentioning
-a pipeline in a channel does not share it with the channel's members. The
+a pipeline in a channel does not share it with the channel's members, and it is
+not recorded as a reference of the pipeline. In an email body it becomes a link
+to `/app/pipeline/<id>`. The
 SDK's `CrmPipeline.toMention()` writes this tag, with the pipeline's name when
 it is loaded.
 
-To verify, copy a pipeline's link in Customers, paste it into a document,
-check the chip's name, click it with Customers closed and again with Customers
-open on Companies, and open `/app/pipeline/<id>` directly.
+To verify, type `@` and part of a pipeline's name in a document, a channel and
+an agent chat, pick it with the keyboard and with the mouse, then copy a
+pipeline's link in Customers, paste it into a document, check the chip's name,
+click it with Customers closed and again with Customers open on Companies, and
+open `/app/pipeline/<id>` directly.
 
 ## CRM associations
 

@@ -2,6 +2,7 @@ import type { EntityItem } from '@core/context/quickAccess';
 import type { CrmCompanyEntity, CrmContactEntity } from '@entity';
 import type { LexicalEditor } from 'lexical';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { PipelineMentionItem } from '../../../../utils/mentionsUtils';
 
 const { trackMention } = vi.hoisted(() => ({ trackMention: vi.fn() }));
 vi.mock('@core/signal/mention', () => ({ trackMention }));
@@ -46,6 +47,12 @@ const contact = {
     email: 'ada@acme.com',
   },
 } as unknown as EntityItem<CrmContactEntity>;
+
+const pipeline: PipelineMentionItem = {
+  kind: 'pipeline',
+  id: 'pipeline-1',
+  data: { id: 'pipeline-1', name: 'Hiring' },
+};
 
 function handlerFor(
   blockName: Parameters<typeof createItemHandler>[0]['blockName']
@@ -104,5 +111,20 @@ describe('CRM mention selection', () => {
       documentName: 'Acme',
       blockName: 'company',
     });
+  });
+
+  it('inserts a pipeline chip that shares nothing and is no reference of the pipeline', async () => {
+    const { handler, dispatchCommand, onDocumentMention, onEmailMention } =
+      handlerFor('md');
+    await handler(pipeline);
+
+    expect(trackMention).not.toHaveBeenCalled();
+    expect(dispatchCommand).toHaveBeenNthCalledWith(2, 'insert-document', {
+      documentId: 'pipeline-1',
+      documentName: 'Hiring',
+      blockName: 'pipeline',
+    });
+    expect(onDocumentMention).not.toHaveBeenCalled();
+    expect(onEmailMention).not.toHaveBeenCalled();
   });
 });

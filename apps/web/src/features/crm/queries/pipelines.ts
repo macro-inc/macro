@@ -67,11 +67,28 @@ export function createHasPipelines(
   deps: PipelineListDependencies & Pick<CrmQueryDependencies, 'client'>,
   teamId: Accessor<string | undefined>
 ): Accessor<boolean> {
+  const list = createPipelineList(deps, teamId);
+  return () => (list.pipelines()?.length ?? 0) > 0;
+}
+
+/** The pipelines the viewer can open; read only while a team is given. */
+export function createPipelineList(
+  deps: PipelineListDependencies & Pick<CrmQueryDependencies, 'client'>,
+  teamId: Accessor<string | undefined>
+): {
+  /** Undefined until the list is first read. */
+  pipelines: Accessor<Pipeline[] | undefined>;
+  /** The first read is in flight. */
+  loading: Accessor<boolean>;
+} {
   const query = useQuery(
     () => pipelinesQueryOptions(deps, teamId()),
     () => deps.client
   );
-  return () => queryReadyGate(query) && query.data.length > 0;
+  return {
+    pipelines: () => (queryReadyGate(query) ? query.data : undefined),
+    loading: () => query.isLoading,
+  };
 }
 
 /**

@@ -13,6 +13,7 @@ export type MentionBucketId =
   | 'agentSessions'
   | 'channels'
   | 'crm'
+  | 'pipelines'
   | 'emails'
   | 'dates'
   | 'openTabs'

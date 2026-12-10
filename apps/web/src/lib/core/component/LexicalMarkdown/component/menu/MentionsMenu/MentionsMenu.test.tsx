@@ -32,6 +32,7 @@ const mocks = vi.hoisted(() => ({
   loadMoreContacts: vi.fn(async () => {}),
   calendarEvents:
     [] as import('../../../utils/mentionsUtils').CalendarEventMentionItem[],
+  pipelines: [] as import('../../../utils/mentionsUtils').PipelineMentionItem[],
 }));
 
 vi.mock('@app/features/crm/record-adapter', () => ({
@@ -64,6 +65,16 @@ vi.mock('@app/features/routines/routine-mentions', () => ({
             },
           ]
         : [],
+}));
+
+vi.mock('@app/features/crm/pipeline-mentions', () => ({
+  usePipelineMentionSource: (
+    _searchTerm: () => string,
+    enabled: () => boolean
+  ) => ({
+    items: () => (enabled() ? mocks.pipelines : []),
+    isLoading: () => false,
+  }),
 }));
 
 vi.mock('@app/lib/analytics/analytics-context', () => ({
@@ -252,6 +263,7 @@ afterEach(() => {
   mocks.loadMoreContacts.mockReset();
   mocks.loadMoreContacts.mockImplementation(async () => {});
   mocks.calendarEvents = [];
+  mocks.pipelines = [];
   cleanup();
   vi.useRealTimers();
   vi.restoreAllMocks();
@@ -824,6 +836,45 @@ it("offers the viewer's routines to share by mention, only in channel composers"
     />
   ));
   expect(screen.queryByText('Routines')).toBeNull();
+});
+
+it('offers pipelines wherever the menu lists every source, and picks one', () => {
+  Element.prototype.scrollIntoView = vi.fn();
+  mockNoEmails();
+  mocks.pipelines = [
+    {
+      kind: 'pipeline',
+      id: 'pipeline-1',
+      data: { id: 'pipeline-1', name: 'Hiring' },
+    },
+  ];
+  const menu = createMenuOperations();
+  menu.openMenu();
+  const onPick = vi.fn();
+  render(() => (
+    <MentionsMenu
+      menu={menu}
+      users={() => []}
+      anchor={document.createElement('div')}
+      onPick={onPick}
+    />
+  ));
+  expect(screen.getByText('Pipelines')).toBeTruthy();
+  fireEvent.click(screen.getByText('Hiring'));
+  expect(onPick).toHaveBeenCalledExactlyOnceWith(mocks.pipelines[0]);
+  cleanup();
+
+  menu.openMenu();
+  render(() => (
+    <MentionsMenu
+      menu={menu}
+      users={() => []}
+      sources={['users', 'crm']}
+      anchor={document.createElement('div')}
+      onPick={vi.fn()}
+    />
+  ));
+  expect(screen.queryByText('Pipelines')).toBeNull();
 });
 
 it('marks an offline agent and refuses to mention it', () => {

@@ -63,6 +63,7 @@ export function getMentionItemName(item: MentionItem): string {
       return item.data.name ?? (item.bucket === 'email' ? 'No Subject' : '');
     case 'externalChat':
     case 'routine':
+    case 'pipeline':
       return item.data.name;
     case 'databaseRow':
       return item.data.title || 'Untitled row';
