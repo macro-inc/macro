@@ -1,5 +1,6 @@
 import { queryReadyGate } from '@queries/gate';
 import {
+  keepPreviousData,
   type QueryClient,
   type QueryKey,
   queryOptions,
@@ -81,6 +82,8 @@ function tableRowsQueryOptions(
 ) {
   return queryOptions({
     queryKey: [...key, 'rows', request.query],
+    // A new sort or filter keeps the rows on screen until its own read lands.
+    placeholderData: keepPreviousData,
     queryFn: async () => {
       const result = await readDatabasePages(api, request);
       if (result.isErr()) throw result.error;

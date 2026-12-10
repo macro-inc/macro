@@ -8,8 +8,9 @@ import {
   QueryObserver,
 } from '@tanstack/solid-query';
 import { errAsync, okAsync } from 'neverthrow';
-import { Suspense } from 'solid-js';
+import { createRenderEffect, createSignal, Suspense } from 'solid-js';
 import { afterEach, expect, it, vi } from 'vitest';
+import type { DatabaseViewState } from '../../database/core/view-state';
 import { createDatabaseApiSource } from '../../database/queries/api-source';
 import type { Pipeline } from '../core/pipeline';
 import { crmKeys } from './keys';
@@ -79,6 +80,35 @@ const table: TableDetail = {
 };
 const clients: QueryClient[] = [];
 
+function rowsPage(ids: string[], next: string | null, version = 1) {
+  return okAsync({
+    rows: ids.map((id) => ({
+      rowId: `row${id}`,
+      cells: {
+        company: {
+          type: 'EntityReference' as const,
+          value: [
+            {
+              entity_id: `company${id}`,
+              entity_type: 'COMPANY' as const,
+              specific_message_id: null,
+            },
+          ],
+        },
+      },
+    })),
+    next,
+    version,
+  });
+}
+
+function sortedView(direction: 'ascending' | 'descending'): DatabaseViewState {
+  return {
+    query: { filter: null, sort: [{ column: 'company', direction }] },
+    layout: { kind: 'table', columns: [] },
+  };
+}
+
 it('accepts commercial metadata with its default-empty monetary roles omitted', () => {
   const column = pipelineViewColumn(table.columns[0], {
     ...pipeline,
@@ -108,27 +138,7 @@ function setup(writable = true) {
     ),
     queryCrmPipelineRows: vi.fn(
       async (_id: string, { after }: StorageRowsQuery) =>
-        okAsync({
-          rows: [
-            {
-              rowId: after ? 'row2' : 'row1',
-              cells: {
-                company: {
-                  type: 'EntityReference' as const,
-                  value: [
-                    {
-                      entity_id: after ? 'company2' : 'company1',
-                      entity_type: 'COMPANY' as const,
-                      specific_message_id: null,
-                    },
-                  ],
-                },
-              },
-            },
-          ],
-          next: after ? null : 'row1',
-          version: 1,
-        })
+        after ? rowsPage(['2'], null) : rowsPage(['1'], 'row1')
     ),
     applyCrmPipelineOps: vi.fn(() =>
       okAsync({
@@ -145,17 +155,20 @@ function setup(writable = true) {
     ),
   };
   const api = createPipelineApi({ storage, client }, pipeline);
+  const [view, setView] = createSignal<DatabaseViewState>({
+    query: { filter: null },
+    layout: { kind: 'table', columns: [] },
+  });
+  const loading: boolean[] = [];
   let data!: ReturnType<typeof createDatabaseApiSource>;
   function Host() {
     data = createDatabaseApiSource({
       api,
       client,
       tableId: pipeline.tableId,
-      view: () => ({
-        query: { filter: null },
-        layout: { kind: 'table', columns: [] },
-      }),
+      view,
     });
+    createRenderEffect(() => loading.push(data.rows.loading()));
     return <div>{data.rows.snapshot()?.rows.length ?? 'loading'}</div>;
   }
   render(() => (
@@ -165,7 +178,7 @@ function setup(writable = true) {
       </Suspense>
     </QueryClientProvider>
   ));
-  return { storage, data: () => data, client, api };
+  return { storage, data: () => data, client, api, setView, loading };
 }
 
 it('reads all pages through pipeline identity and supplies primary references to the shared grid', async () => {
@@ -191,6 +204,110 @@ it('keeps column identity when a background refresh returns the same schema', as
   const columns = host.data().rows.columns();
   expect((await host.data().rows.refresh('refresh')).isOk()).toBe(true);
   expect(host.data().rows.columns()).toBe(columns);
+});
+
+it('keeps the rows on screen while a new sort reads its order', async () => {
+  const host = setup();
+  await waitFor(() =>
+    expect(host.data().rows.snapshot()?.rows).toHaveLength(2)
+  );
+  const settled = host.loading.length;
+  let release!: () => void;
+  host.storage.queryCrmPipelineRows.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        release = () => resolve(rowsPage(['2', '1'], null));
+      })
+  );
+  host.setView(sortedView('descending'));
+  await waitFor(() => expect(release).toBeDefined());
+  expect(host.data().rows.refreshing()).toBe(true);
+  expect(
+    host
+      .data()
+      .rows.snapshot()
+      ?.rows.map((row) => row.rowId)
+  ).toEqual(['row1', 'row2']);
+  release();
+  await waitFor(() =>
+    expect(
+      host
+        .data()
+        .rows.snapshot()
+        ?.rows.map((row) => row.rowId)
+    ).toEqual(['row2', 'row1'])
+  );
+  expect(host.loading.slice(settled)).not.toContain(true);
+});
+
+it('sorts without reading the table again while its version holds', async () => {
+  const host = setup();
+  await waitFor(() =>
+    expect(host.data().rows.snapshot()?.rows).toHaveLength(2)
+  );
+  const tableReads = host.storage.getCrmPipelineTable.mock.calls.length;
+  host.storage.queryCrmPipelineRows.mockImplementationOnce(async () =>
+    rowsPage(['2', '1'], null)
+  );
+  host.setView(sortedView('descending'));
+  await waitFor(() =>
+    expect(host.data().rows.snapshot()?.rows[0].rowId).toBe('row2')
+  );
+  expect(host.storage.getCrmPipelineTable).toHaveBeenCalledTimes(tableReads);
+});
+
+it('reads the table again when a page arrives at a newer version', async () => {
+  const host = setup();
+  await waitFor(() =>
+    expect(host.data().rows.snapshot()?.rows).toHaveLength(2)
+  );
+  const tableReads = host.storage.getCrmPipelineTable.mock.calls.length;
+  host.storage.getCrmPipelineTable.mockImplementation(async () =>
+    okAsync({ ...table, table: { ...table.table, version: 2 } })
+  );
+  host.storage.queryCrmPipelineRows.mockImplementationOnce(async () =>
+    rowsPage(['2', '1'], null, 2)
+  );
+  host.setView(sortedView('descending'));
+  await waitFor(() =>
+    expect(host.data().rows.snapshot()?.rows[0].rowId).toBe('row2')
+  );
+  expect(host.storage.getCrmPipelineTable).toHaveBeenCalledTimes(
+    tableReads + 1
+  );
+  expect(host.data().rows.snapshot()?.version).toBe(2);
+});
+
+it('reads the table afresh for the editor while an older read is in flight', async () => {
+  const host = setup();
+  await waitFor(() =>
+    expect(host.data().rows.snapshot()?.rows).toHaveLength(2)
+  );
+  const at = (version: number) => ({
+    ...table,
+    table: { ...table.table, version },
+  });
+  let releaseOlder!: () => void;
+  host.storage.getCrmPipelineTable
+    .mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          releaseOlder = () => resolve(okAsync(at(1)));
+        })
+    )
+    .mockImplementation(async () => okAsync(at(2)));
+  host.storage.queryCrmPipelineRows.mockImplementationOnce(async () =>
+    rowsPage(['1'], null, 2)
+  );
+  const page = host.api.readRows({
+    tableId: pipeline.tableId,
+    query: { filter: null },
+  });
+  await waitFor(() => expect(releaseOlder).toBeDefined());
+  const editor = await host.api.readTable(pipeline.tableId);
+  expect(editor._unsafeUnwrap().version).toBe(2);
+  releaseOlder();
+  expect((await page)._unsafeUnwrap().tableVersion).toBe(2);
 });
 
 it('writes references through the pipeline operation endpoint and returns the inserted row identity', async () => {

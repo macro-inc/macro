@@ -1,9 +1,12 @@
 import { analytics } from '@app/lib/analytics';
 import type { DatabaseOp } from '@core/database-sql/generated/types';
+import { catchToResult, throwOnErr } from '@core/util/result';
 import { countRowWrites } from '@queries/storage/databases';
 import type { ColumnDetail } from '@service-storage/generated/schemas/columnDetail';
 import type { PropertyValue } from '@service-storage/generated/schemas/propertyValue';
-import { err, errAsync, ok, ResultAsync } from 'neverthrow';
+import type { TableDetail } from '@service-storage/generated/schemas/tableDetail';
+import { queryOptions } from '@tanstack/solid-query';
+import { err, errAsync, ok, okAsync, ResultAsync } from 'neverthrow';
 import { match } from 'ts-pattern';
 import type { DatabaseApi } from '../../database/core/api';
 import { toCellRange } from '../../database/core/cell-date-range';
@@ -12,6 +15,7 @@ import type {
   DatabaseViewColumn,
 } from '../../database/core/database-view';
 import { UNAVAILABLE_OPTION } from '../../database/core/grid-cells';
+import type { DatabaseReadFailure } from '../../database/core/write-failure';
 import { toViewColumn } from '../../database/queries/column-detail';
 import type { Pipeline } from '../core/pipeline';
 import type { CrmRecordDependencies } from './dependencies';
@@ -96,6 +100,19 @@ export function trackPipelineEntryWrites(
   });
 }
 
+/** Every read is fresh, fails fast, and shares a read already in flight. */
+function pipelineSchemaOptions(
+  storage: Pick<CrmRecordDependencies['storage'], 'getCrmPipelineTable'>,
+  pipelineId: string
+) {
+  return queryOptions({
+    queryKey: crmKeys.pipelineSchema(pipelineId).queryKey,
+    queryFn: () => throwOnErr(() => storage.getCrmPipelineTable(pipelineId)),
+    staleTime: 0,
+    retry: false,
+  });
+}
+
 /** Transport adapter only; the shared provider owns queries and editing. */
 export function createPipelineApi(
   deps: {
@@ -112,14 +129,48 @@ export function createPipelineApi(
     kind: 'fetch' as const,
     message: 'Could not read this pipeline.',
   });
-  const table = () =>
-    new ResultAsync(storage.getCrmPipelineTable(pipeline.id)).mapErr(failure);
+  const schema = pipelineSchemaOptions(storage, pipeline.id);
+  const shared = () =>
+    new ResultAsync(catchToResult(() => client.fetchQuery(schema))).mapErr(
+      failure
+    );
+  // A read in flight can predate a write the caller just made.
+  const fresh = () => {
+    if (client.getQueryState(schema.queryKey)?.fetchStatus !== 'fetching')
+      return shared();
+    return new ResultAsync(storage.getCrmPipelineTable(pipeline.id))
+      .mapErr(failure)
+      .map((detail) => {
+        client.setQueryData(schema.queryKey, (cached) =>
+          cached && cached.table.version > detail.table.version
+            ? cached
+            : detail
+        );
+        return detail;
+      });
+  };
+  // Every write moves the table version, columns and options included, so a
+  // page maps through the table read at its own version, read again only
+  // when the version moved.
+  const tableAt = (
+    version: number
+  ): ResultAsync<TableDetail, DatabaseReadFailure> => {
+    const cached = client.getQueryData(schema.queryKey);
+    if (cached?.table.version === version) return okAsync(cached);
+    return shared()
+      .andThen((detail) =>
+        detail.table.version < version ? fresh() : ok(detail)
+      )
+      .andThen((detail) =>
+        detail.table.version === version ? ok(detail) : err(failure())
+      );
+  };
   return {
     key: ['crm', 'pipeline', pipeline.id],
     readTable: (tableId) =>
       tableId !== pipeline.tableId
         ? errAsync(failure())
-        : table().map((detail) => ({
+        : fresh().map((detail) => ({
             id: detail.table.id,
             databaseId: detail.table.database_id,
             name: pipeline.name,
@@ -131,36 +182,32 @@ export function createPipelineApi(
     readRows: (request) =>
       request.tableId !== pipeline.tableId
         ? errAsync(failure())
-        : table().andThen((schema) =>
-            new ResultAsync(
-              storage.queryCrmPipelineRows(pipeline.id, {
-                after: request.cursor,
-                query: {
-                  ...request.query,
-                  filter: request.query.filter ?? null,
-                },
-                rowIds: request.rowIds,
-              })
-            )
-              .mapErr(failure)
-              .andThen((page) => {
-                if (page.version !== schema.table.version)
-                  return err(failure());
-                return ok({
-                  tableVersion: page.version,
-                  nextCursor: page.next ?? undefined,
-                  rows: page.rows.map((row) => ({
-                    rowId: row.rowId,
-                    cells: Object.fromEntries(
-                      schema.columns.map((column) => [
-                        column.column.id,
-                        pipelineCell(row.cells[column.column.id], column),
-                      ])
-                    ),
-                  })),
-                });
-              })
-          ),
+        : new ResultAsync(
+            storage.queryCrmPipelineRows(pipeline.id, {
+              after: request.cursor,
+              query: {
+                ...request.query,
+                filter: request.query.filter ?? null,
+              },
+              rowIds: request.rowIds,
+            })
+          )
+            .mapErr(failure)
+            .andThen((page) =>
+              tableAt(page.version).map((schema) => ({
+                tableVersion: page.version,
+                nextCursor: page.next ?? undefined,
+                rows: page.rows.map((row) => ({
+                  rowId: row.rowId,
+                  cells: Object.fromEntries(
+                    schema.columns.map((column) => [
+                      column.column.id,
+                      pipelineCell(row.cells[column.column.id], column),
+                    ])
+                  ),
+                })),
+              }))
+            ),
     applyOps: (batch) =>
       storage
         .applyCrmPipelineOps(pipeline.id, batch)

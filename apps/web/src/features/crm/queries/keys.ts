@@ -31,6 +31,9 @@ export const crmKeys = createQueryKeys('crm', {
   savedViews: null,
   pipelines: (teamId: string | undefined) => [teamId],
   pipelineTable: (id: string) => [id],
+  // The table rows are mapped through; apart from `pipelineTable`, which view
+  // writes patch optimistically.
+  pipelineSchema: (id: string) => [id],
   stageRequirements: (id: string) => [id],
   pipelinePositions: (id: string, viewId: string | undefined) => [id, viewId],
   pipelineRows: (id: string) => [id],
