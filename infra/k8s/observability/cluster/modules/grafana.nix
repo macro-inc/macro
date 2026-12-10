@@ -499,6 +499,14 @@ let
           clusterGroup
         ]
         ++ cfg.ruleGroups;
+      # File provisioning keeps a rule that leaves `groups` until it is
+      # deleted by uid.
+      deleteRules =
+        (provisioning.alerting.rules.deleteRules or [ ])
+        ++ map (uid: {
+          orgId = 1;
+          inherit uid;
+        }) cfg.deleteRuleUids;
     };
   };
 
@@ -703,6 +711,14 @@ in
         Alert rule groups (Grafana provisioning format) of what else runs on
         the cluster, such as Forgejo's (forgejo.nix). Like the cluster's own,
         they go to GoAlert notify: severity critical, `pages = "false"`.
+      '';
+    };
+    deleteRuleUids = mkOption {
+      type = types.listOf types.str;
+      default = [ ];
+      description = ''
+        UIDs of provisioned rules to delete from Grafana's database: a rule
+        dropped from `ruleGroups` keeps firing until it is listed here.
       '';
     };
     alertTopicArn = mkOption {

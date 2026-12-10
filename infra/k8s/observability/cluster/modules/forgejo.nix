@@ -529,6 +529,10 @@ in
     macro.reloader.namespaces = lib.optional enabled namespace;
 
     macro.grafana.ruleGroups = lib.optional enabled ruleGroup;
+    # Provisioned before the tailnet cut-over by mistake; delete it until then.
+    macro.grafana.deleteRuleUids = lib.optional (
+      enabled && !cfg.ssh.tailnet.enable
+    ) "forgejo-ssh-proxy-down";
 
     # The SSH proxy reaches the Service's cluster IP, which the node turns
     # into the pod's address and port.
