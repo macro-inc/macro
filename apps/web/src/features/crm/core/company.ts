@@ -5,6 +5,14 @@ const COMPANY_DOMAIN = /^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/;
 /** The longest domain the server keeps. */
 export const MAX_COMPANY_DOMAIN_LENGTH = 253;
 
+/** Characters no domain, website address or email address holds: spaces, controls, invisible formatting, double quotes (straight or curly), angle brackets and backslashes. */
+const NOT_IN_A_DOMAIN_ENTRY = /[\s\p{Cc}\p{Cf}"\u201C\u201D<>\\]/gu;
+
+/** A domain field's typed value without what it can never hold. */
+export function companyDomainTyped(value: string): string {
+  return value.replace(NOT_IN_A_DOMAIN_ENTRY, '');
+}
+
 /** The host a domain, website address or email address names: "https://www.Acme.com/about" → "acme.com". */
 function companyDomainHost(value: string): string {
   return value

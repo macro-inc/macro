@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { companyDomainOf, companyDomainProblem } from './company';
+import {
+  companyDomainOf,
+  companyDomainProblem,
+  companyDomainTyped,
+} from './company';
 
 describe('companyDomainOf', () => {
   it.each([
@@ -49,4 +53,30 @@ describe('companyDomainProblem', () => {
       expect(companyDomainProblem(value)).toBeUndefined();
     }
   );
+});
+
+describe('companyDomainTyped', () => {
+  it.each([
+    ['acme .com', 'acme.com'],
+    ['acme.com\u00A0', 'acme.com'],
+    ['acme.com\u200B', 'acme.com'],
+    ['<acme.com>', 'acme.com'],
+    ['"acme.com"', 'acme.com'],
+    ['\u201Cacme.com\u201D', 'acme.com'],
+    ['acme\\.com', 'acme.com'],
+  ])(
+    'drops what no domain, website or address holds from %j',
+    (typed, kept) => {
+      expect(companyDomainTyped(typed)).toBe(kept);
+    }
+  );
+
+  it.each([
+    'https://www.acme.com/about?ref=ad#team',
+    'jane.doe+crm@example.com',
+    'acme.com:8080',
+    'acme_corp.com',
+  ])('keeps %j as typed', (typed) => {
+    expect(companyDomainTyped(typed)).toBe(typed);
+  });
 });

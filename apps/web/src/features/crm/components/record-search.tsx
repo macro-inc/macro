@@ -1,9 +1,9 @@
 import { CrmRecordIcon } from '@core/component/CrmRecordIcon';
 import PlusIcon from '@icon/system/regular/plus.svg';
 import type { CollectionNode } from '@kobalte/core';
-import { Combobox } from '@kobalte/core/combobox';
+import { Combobox, useComboboxContext } from '@kobalte/core/combobox';
 import { Layer } from '@ui';
-import { createSignal, Show } from 'solid-js';
+import { createEffect, createMemo, createSignal, on, Show } from 'solid-js';
 import { PropertyIcon } from '../../database/components/property-icon';
 import type { PipelineRecordType } from '../core/pipeline';
 import { type RecordOption, recordDetail } from '../core/pipeline-record';
@@ -15,6 +15,39 @@ type SearchItem =
   | { kind: 'create'; search: string };
 
 const MAX_RESULTS = 50;
+
+/**
+ * Typing highlights the first row, so Enter picks it, as in the timezone
+ * picker. Kobalte clears the highlight after each input change, so set it
+ * after that. When the records reload under the same search, a row the
+ * person moved the highlight to stays highlighted while it is listed.
+ */
+function HighlightFirstRow(props: { rows: () => readonly unknown[] }) {
+  const combobox = useComboboxContext();
+  let search: string | undefined;
+  let top: string | undefined;
+  createEffect(
+    on(props.rows, () =>
+      queueMicrotask(() => {
+        const typed = combobox.inputValue()?.trim();
+        if (!combobox.isOpen() || !typed) return;
+        const list = combobox.listState();
+        const collection = list.collection();
+        const manager = list.selectionManager();
+        const focused = manager.focusedKey();
+        const moved =
+          typed === search &&
+          focused !== undefined &&
+          focused !== top &&
+          collection.getItem(focused) !== undefined;
+        search = typed;
+        top = collection.getFirstKey();
+        if (!moved) manager.setFocusedKey(top);
+      })
+    )
+  );
+  return null;
+}
 
 /** Find a company or contact by name or detail, or start a new one from the search. */
 export function RecordSearch(props: {
@@ -28,7 +61,7 @@ export function RecordSearch(props: {
 }) {
   const [search, setSearch] = createSignal('');
   const noun = () => (props.recordType === 'company' ? 'company' : 'contact');
-  const items = (): SearchItem[] => {
+  const items = createMemo((): SearchItem[] => {
     const query = search().trim();
     const lower = query.toLowerCase();
     const matches = props.options
@@ -40,7 +73,7 @@ export function RecordSearch(props: {
       .slice(0, MAX_RESULTS)
       .map((record): SearchItem => ({ kind: 'record', record }));
     return query ? [...matches, { kind: 'create', search: query }] : matches;
-  };
+  });
   return (
     <Combobox<SearchItem>
       multiple={false}
@@ -119,11 +152,22 @@ export function RecordSearch(props: {
           autocomplete="off"
           data-1p-ignore
           class="ph-no-capture w-full min-w-0 bg-transparent text-xl/7 font-medium text-ink outline-none placeholder:text-ink-placeholder"
+          // Native, so it runs before Kobalte's delegated handler: the Enter
+          // that confirms an input method's text must not pick a row.
+          on:keydown={(event: KeyboardEvent) => {
+            if (
+              event.key === 'Enter' &&
+              (event.isComposing || event.keyCode === 229)
+            ) {
+              event.stopPropagation();
+            }
+          }}
         />
       </Combobox.Control>
       <Combobox.Portal mount={props.mount}>
         <Layer depth={2}>
           <Combobox.Content class="menu-surface z-action-menu overflow-hidden">
+            <HighlightFirstRow rows={items} />
             {/* Pressing an option must not move focus to the dialog, which
                 closes the menu before the click selects it. */}
             <div class="p-1" onMouseDown={(event) => event.preventDefault()}>

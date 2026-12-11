@@ -560,9 +560,13 @@ refuses every holder alike, so the app names one only when
 `GET /crm/companies/by-domain` returns it. Every field where a company domain is
 typed (the domain editor, **New company** and a pipeline's new company) reads
 it as the CSV import does: a pasted website or email address becomes its bare
-domain (`https://www.acme.com/about` → `acme.com`), a character no domain has is
-marked as it is typed and an unfinished value once someone tries to save it or
-leaves the field. The domain editor's **Add** stays disabled until the value is
+domain (`https://www.acme.com/about` → `acme.com`). A character no domain,
+website or email address can hold (a space, a control or invisible character, a
+straight or curly double quote, `<`, `>`, `\`) is dropped as it is typed, with
+the caret kept in place, as in the LinkedIn field; an input method's text is
+filtered once it is confirmed. Any other character no domain has is marked as
+it is typed, and an unfinished value once someone tries to save it or leaves
+the field. The domain editor's **Add** stays disabled until the value is
 a domain; the dialogs' create button is disabled while the value is marked.
 A teammate's private company answers as an archived company does for a member,
 with no name and no mention of privacy, even to admins and team owners.
@@ -1047,8 +1051,12 @@ above a full-width bordered box: **Company** (or the contact column) first, with
 a **Find or add a company…** (or contact) search, then every pipeline field with
 the table's own cell editors (unset ones read **Empty**). The body scrolls while
 the footer stays pinned with **Cancel** (Esc) and **Add deal**. Select
-fields other than Outcome and currency can create a new option. Choosing **Add company “…”** creates the company
-with the row: a searched domain fills the domain and the name. **Add contact “…”**
+fields other than Outcome and currency can create a new option. Typing in the
+search highlights its first row, as the timezone picker does, so Enter picks it,
+including **Add company “…”** when nothing matches; a row reached with the arrow
+keys stays highlighted while the records reload, and the Enter that confirms an
+input method's text picks nothing. Choosing **Add company “…”** creates the
+company with the row: a searched domain fills the domain and the name. **Add contact “…”**
 works the same way. A new company may omit its domain. A new contact accepts a
 full email address and an explicit company choice, including a name-only company.
 Its company chooser, shared with New contact, lists the Quick Access companies

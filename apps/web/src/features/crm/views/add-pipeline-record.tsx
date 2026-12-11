@@ -39,11 +39,16 @@ import {
   CompanySelect,
 } from '../components/company-select';
 import { RecordSearch } from '../components/record-search';
-import { pasteNormalized } from '../components/record-value-editor';
+import {
+  fieldFiltered,
+  inputFiltered,
+  pasteNormalized,
+} from '../components/record-value-editor';
 import { startingValues } from '../core/add-to-pipeline';
 import {
   companyDomainOf,
   companyDomainProblem,
+  companyDomainTyped,
   MAX_COMPANY_DOMAIN_LENGTH,
 } from '../core/company';
 import type { PipelineRecordType, TrackedPipeline } from '../core/pipeline';
@@ -441,7 +446,16 @@ export function AddPipelineRecordDialog(
               onInput={(event) =>
                 changeChoice({
                   ...draft(),
-                  domain: event.currentTarget.value,
+                  domain: inputFiltered(event, companyDomainTyped),
+                })
+              }
+              onCompositionEnd={(event) =>
+                changeChoice({
+                  ...draft(),
+                  domain: fieldFiltered(
+                    event.currentTarget,
+                    companyDomainTyped
+                  ),
                 })
               }
               onPaste={(event) =>

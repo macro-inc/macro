@@ -433,6 +433,36 @@ describe('AddPipelineRecordDialog', () => {
     expect(second[0]).toEqual(first[0]);
   });
 
+  it('adds the company typed with Enter when it is the only row', async () => {
+    setup();
+    await userEvent.type(
+      screen.getByRole('combobox', { name: 'Find or add a company' }),
+      'Initech{Enter}'
+    );
+    expect(
+      screen.getByRole('textbox', { name: 'Company name' })
+    ).toHaveProperty('value', 'Initech');
+  });
+
+  it('takes no space typed into a new company’s domain', async () => {
+    setup();
+    await userEvent.type(
+      screen.getByRole('combobox', { name: 'Find or add a company' }),
+      'Initech'
+    );
+    await userEvent.click(
+      await screen.findByRole('option', { name: 'Add company “Initech”' })
+    );
+    await userEvent.type(
+      screen.getByRole('textbox', { name: 'Domain' }),
+      'init ech.com'
+    );
+    expect(screen.getByRole('textbox', { name: 'Domain' })).toHaveProperty(
+      'value',
+      'initech.com'
+    );
+  });
+
   it('explains a new company it cannot save instead of submitting it', async () => {
     const { onCreate } = setup();
     await userEvent.type(

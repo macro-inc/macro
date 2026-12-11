@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from '@solidjs/testing-library';
+import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { CompanyDomainChange } from '../core/company';
@@ -65,6 +65,44 @@ it('adds the domain of a typed website address', async () => {
   await userEvent.type(field, 'https://globex.com/{Enter}');
 
   expect(change).toHaveBeenCalledExactlyOnceWith('globex.com', 'add');
+});
+
+// A phone keyboard or autocorrect enters text without a Space keydown.
+it('takes no space entered into the domain', async () => {
+  const { change } = renderDomains();
+  const field = await openAddDomain();
+
+  fireEvent.input(field, { target: { value: 'globex corp.com' } });
+  expect(field.value).toBe('globexcorp.com');
+
+  await userEvent.type(field, '{Enter}');
+  expect(change).toHaveBeenCalledExactlyOnceWith('globexcorp.com', 'add');
+});
+
+it('keeps the caret where a dropped space was typed', async () => {
+  renderDomains();
+  const field = await openAddDomain();
+
+  field.value = 'glo bex.com';
+  field.setSelectionRange(4, 4);
+  fireEvent.input(field);
+
+  expect(field.value).toBe('globex.com');
+  expect(field.selectionStart).toBe(3);
+});
+
+it('drops a space from an input method’s text once it is confirmed', async () => {
+  renderDomains();
+  const field = await openAddDomain();
+
+  fireEvent.input(field, {
+    target: { value: 'globex corp.com' },
+    isComposing: true,
+  });
+  expect(field.value).toBe('globex corp.com');
+
+  fireEvent.compositionEnd(field);
+  expect(field.value).toBe('globexcorp.com');
 });
 
 it('marks a value no domain can have as it is typed, and never adds it', async () => {

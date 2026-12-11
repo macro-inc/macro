@@ -7,11 +7,16 @@ import GlobeIcon from '@icon/system/regular/globe.svg';
 import XIcon from '@icon/system/regular/x.svg';
 import { Button, Dialog, EntityComposer, Panel } from '@ui';
 import { createMemo, createSignal, createUniqueId, Show } from 'solid-js';
-import { pasteNormalized } from '../components/record-value-editor';
+import {
+  fieldFiltered,
+  inputFiltered,
+  pasteNormalized,
+} from '../components/record-value-editor';
 import {
   CompanyDomainTakenError,
   companyDomainOf,
   companyDomainProblem,
+  companyDomainTyped,
   MAX_COMPANY_DOMAIN_LENGTH,
 } from '../core/company';
 import { COMPANY_DOMAIN_HINT } from '../core/pipeline-record';
@@ -190,9 +195,14 @@ export function CreateCompanyModal(props: {
                     value={domain()}
                     disabled={createCompanyMutation.isPending}
                     onInput={(event) => {
-                      setDomain(event.currentTarget.value);
+                      setDomain(inputFiltered(event, companyDomainTyped));
                       setError(undefined);
                     }}
+                    onCompositionEnd={(event) =>
+                      setDomain(
+                        fieldFiltered(event.currentTarget, companyDomainTyped)
+                      )
+                    }
                     onPaste={(event) =>
                       pasteNormalized(event, companyDomainOf, (value) => {
                         setDomain(value);

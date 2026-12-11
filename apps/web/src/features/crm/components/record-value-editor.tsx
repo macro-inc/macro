@@ -38,6 +38,36 @@ export function pasteNormalized(
   set(value);
 }
 
+/** A field's value without what `typed` drops, keeping the caret where it was. */
+export function fieldFiltered(
+  field: HTMLInputElement,
+  typed: (value: string) => string
+): string {
+  const value = field.value;
+  const kept = typed(value);
+  if (kept === value) return value;
+  const caret = field.selectionStart;
+  field.value = kept;
+  if (caret !== null) {
+    const at = typed(value.slice(0, caret)).length;
+    field.setSelectionRange(at, at);
+  }
+  return kept;
+}
+
+/**
+ * A typed value without what `typed` drops. An input method's text is left
+ * alone until it is confirmed; `fieldFiltered` on `compositionend` takes it.
+ */
+export function inputFiltered(
+  event: InputEvent & { currentTarget: HTMLInputElement },
+  typed: (value: string) => string
+): string {
+  return event.isComposing
+    ? event.currentTarget.value
+    : fieldFiltered(event.currentTarget, typed);
+}
+
 /** The add field of a record's listed values. */
 export type RecordValueField = {
   /** The field's name, and the add form's name. */
@@ -53,6 +83,8 @@ export type RecordValueField = {
   maxLength?: number;
   /** The value a pasted or finished draft names, such as a website's domain. */
   normalize?(draft: string): string | undefined;
+  /** The typed draft without characters the value can never hold. */
+  typed?(draft: string): string;
   /**
    * Why the draft can't be added. Shown while typing when `now`, otherwise
    * once someone tries to add it or leaves the field.
@@ -154,8 +186,17 @@ export function RecordValueEditor(props: {
                 props.field.private && 'ph-no-capture'
               )}
               onInput={(event) => {
-                setDraft(event.currentTarget.value);
+                const typed = props.field.typed;
+                setDraft(
+                  typed
+                    ? inputFiltered(event, typed)
+                    : event.currentTarget.value
+                );
                 props.clearError();
+              }}
+              onCompositionEnd={(event) => {
+                const typed = props.field.typed;
+                if (typed) setDraft(fieldFiltered(event.currentTarget, typed));
               }}
               onPaste={(event) => {
                 const normalize = props.field.normalize;

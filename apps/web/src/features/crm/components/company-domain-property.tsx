@@ -5,6 +5,7 @@ import {
   type CompanyDomainChange,
   companyDomainOf,
   companyDomainProblem,
+  companyDomainTyped,
   companyWebsiteUrl,
   MAX_COMPANY_DOMAIN_LENGTH,
 } from '../core/company';
@@ -94,6 +95,7 @@ function CompanyDomainEditor(props: {
         help: t('crm.companyDomainAddHelp'),
         maxLength: MAX_COMPANY_DOMAIN_LENGTH,
         normalize: companyDomainOf,
+        typed: companyDomainTyped,
         problem: (draft) => {
           const problem = companyDomainProblem(draft);
           return problem
