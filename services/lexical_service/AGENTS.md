@@ -14,7 +14,9 @@ then bind it to a route here. Persistence and CRDT sync belong to
   `SYNC_SERVICE_AUTH_KEY`. On ECS these come from Doppler and Secrets
   Manager; locally from `docker/docker-compose.yml`.
 - Run the bundle, not `src/server.ts` directly: unbundled, Bun hits a TDZ in
-  the circular `@lexical/*` imports (see the Dockerfile).
+  the circular `@lexical/*` imports (see the Dockerfile). Bundling breaks
+  dependencies that load files relative to their own module (`css-tree`), so
+  import narrow entry points such as `@macro-inc/email-renderer/signature`.
 - The comment-grant gate (`comment-only-change`) fails closed and needs
   `LEXICAL_SERVICE_AUTH_KEY` set before deploy.
 - Deploys to dev on every push to `main` and to prod on release; never deploy

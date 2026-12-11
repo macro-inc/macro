@@ -5,7 +5,7 @@ import {
   isSignature,
   outlookHistoryIndex,
   signatureDelimiterIndex,
-} from '@macro-inc/email-renderer';
+} from '@macro-inc/email-renderer/signature';
 import { findAutoLinkMatches } from '@macro-inc/lexical-core/utils/auto-link';
 import { parseHTML } from 'linkedom';
 import { assignKeys, rewriteKeys, splitParts, textKey } from './keys';

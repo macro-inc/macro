@@ -3,7 +3,7 @@
 This package owns rendering an individual HTML or plaintext email body. It has no
 Solid, application, thread, block, query, authentication, or transport dependency.
 
-There are two entry points:
+There are three entry points:
 
 - `@macro-inc/email-renderer`: deterministic HTML/CSS preparation, quote and
   signature selection, and serializable output. It runs in Node without DOM APIs.
@@ -11,8 +11,11 @@ There are two entry points:
   adaptation, font normalization, wide-content scrolling or reflow, image visibility, and
   cleanup.
   It requires a browser, but no framework.
+- `@macro-inc/email-renderer/signature`: only the signature and quote
+  detection rules below, without the CSS parser. Bundled services such as
+  `lexical-service` import this one.
 
-The core entry point also exports `HtmlTree`, `isSignature`, `isHidden`,
+The core and `signature` entry points export `HtmlTree`, `isSignature`, `isHidden`,
 `isQuoteContainer`, `signatureDelimiterIndex`, and `outlookHistoryIndex` so
 display-only features and services can reuse the renderer's exclusions without
 duplicating provider markers.
