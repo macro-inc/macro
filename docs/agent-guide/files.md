@@ -441,6 +441,12 @@ segment saves the attachment under its original name, without filing a Drive
 copy, in the browser and in the desktop, iOS and Android apps. It hands off
 like the action below but shows no progress, Cancel or Retry.
 
+Right-click a single file row or card in Drive (long-press on touch) for
+**Download** without opening the file. It covers uploaded files, Word
+documents and PDFs; a PDF saves with its saved markup and comments, or as
+stored when that export fails. Notes, canvases and spreadsheets download only
+from their open editor.
+
 - Click Download once. The control shows preparation progress when the server
   provides a length, disables repeat clicks, and offers Cancel. Browser users
   proceed directly to browser downloads. Android and iOS binaries with the
