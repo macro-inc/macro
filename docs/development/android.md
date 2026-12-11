@@ -338,11 +338,15 @@ temporary directory and are removed even when the build fails. The separate
 `android-build-log` Actions artifact is retained for seven days (unlike the
 90-day `android-release` bundle artifact), including on failed builds.
 
-The Android workflows use ephemeral GitHub-hosted runners without a separate
+The Play workflows use ephemeral GitHub-hosted runners without a separate
 Nix cache mount. Do not invoke the shared `teardown-nix` cache-volume action
 there: its `fuser -km /nix` can kill the runner when `/nix` is on the root
 filesystem, preventing GitHub from receiving the build logs. Let the hosted
-VM be discarded.
+VM be discarded. The release APK build runs on a Namespace profile instead
+(the hosted image ran out of disk unpacking the Nix Android toolchain), with
+`/nix` on its own cache volume, so it does end with `teardown-nix`. Namespace
+images have no JDK or Android SDK: the shared SDK step takes JDK 21 from the
+flake's nixpkgs and installs Google's checksum-pinned command-line tools.
 
 The shared authenticated Git fetch helper clears `LD_LIBRARY_PATH` for Git only.
 After Nix setup, the host Git HTTPS helper cannot safely load the build shell's

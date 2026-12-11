@@ -18,18 +18,20 @@ pub enum Artifact {
     Apk,
 }
 
+/// Install the SDK platform, build tools and NDK the release builds need, and
+/// export `JAVA_HOME`, `ANDROID_HOME` and `NDK_HOME`. On GitHub's hosted image
+/// it uses the preinstalled JDK 21 and SDK; on a Namespace runner it installs
+/// both, taking the JDK from Nix, so it must follow [`super::steps::setup_nix`].
 pub fn install_android_sdk() -> Step<Run> {
     Step::new("Install Android SDK components")
-        .run(indoc::indoc! {r#"
-            set -euo pipefail
-            export JAVA_HOME="$JAVA_HOME_21_X64"
-            export PATH="$JAVA_HOME/bin:$PATH"
-            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
-              'platforms;android-36' 'build-tools;36.0.0' 'ndk;30.0.16248370'
-            echo "JAVA_HOME=$JAVA_HOME" >> "$GITHUB_ENV"
-            echo "NDK_HOME=$ANDROID_HOME/ndk/30.0.16248370" >> "$GITHUB_ENV"
-        "#})
+        .run(include_str!("scripts/install_android_sdk.sh"))
         .shell("bash")
+        .add_env(("CMDLINE_TOOLS_BUILD", "17093898"))
+        .add_env((
+            "CMDLINE_TOOLS_SHA256",
+            "c71a5ad028f8cd0ed744b0876beb0007f93d082a7ba3e215685bb2b6420da9d3",
+        ))
+        .add_env(("NDK_VERSION", "30.0.16248370"))
 }
 
 /// Build the signed release `artifact` with the production web environment.

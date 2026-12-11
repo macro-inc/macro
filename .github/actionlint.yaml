@@ -6,6 +6,7 @@ self-hosted-runner:
     - linux-rust-ci-image-generation-small
     - namespace-profile-linux-large-build;overrides.cache-tag=rust-ci
     - namespace-profile-linux-mid
+    - namespace-profile-linux-mid;overrides.cache-tag=android-release;job.priority=10
     - namespace-profile-linux-mid;overrides.cache-tag=desktop-linux;job.priority=10
     - namespace-profile-linux-mid;overrides.cache-tag=desktop-windows-frontend
     - namespace-profile-linux-mid;overrides.cache-tag=desktop-windows-frontend;job.priority=10

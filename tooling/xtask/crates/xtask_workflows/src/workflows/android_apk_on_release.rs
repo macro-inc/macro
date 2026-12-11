@@ -59,17 +59,23 @@ pub fn android_apk_on_release() -> Workflow {
 fn build_job() -> Job {
     Job::default()
         .name("Build signed Android APK")
-        // The Play build's hosted image: Android SDK preinstalled, no Nix
-        // cache mount (see docs/development/android.md).
-        .runs_on("ubuntu-24.04")
+        // GitHub's hosted image ran out of disk unpacking the Nix Android
+        // toolchain. Namespace keeps /nix on its own cache volume, tagged
+        // apart from other workloads so their store churn can't evict it.
+        .runs_on(
+            runners::Runner::Mid
+                .with_cache_tag("android-release")
+                .with_priority(runners::JobPriority::Production),
+        )
         .timeout_minutes(90u32)
         .permissions(Permissions::default().contents(Level::Read))
         .add_env(("CI", "true"))
         .add_env(("RELEASE_TAG", github().ref_name()))
         .add_step(require_release())
         .add_step(steps::checkout_ref(github().git_ref()))
-        .add_step(android_build::install_android_sdk())
+        .add_step(steps::mount_nix_cache_volume())
         .add_step(steps::setup_nix())
+        .add_step(android_build::install_android_sdk())
         .add_step(steps::setup_reqs_web("Setup prerequisites", false))
         .add_step(prepare_version_and_signing())
         .add_step(android_build::build(Artifact::Apk))
@@ -77,6 +83,7 @@ fn build_job() -> Job {
         .add_step(verify_and_collect())
         .add_step(upload_workflow_artifact())
         .add_step(android_build::remove_signing_material())
+        .add_step(steps::teardown_nix())
 }
 
 fn publish_job() -> Job {
