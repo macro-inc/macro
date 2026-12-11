@@ -2,16 +2,18 @@
 
 ## What it is
 
-AI and agents, in one group with eight subgroups:
+AI and agents, in one group with eight subgroups and the direct `macrod/` crate:
 
 - `primitives/`: the LLM loop (`agent_loop`), the AI tool registry and toolsets, attachments, embeddings, image generation, yes/no classification (`jev_classifier`), the shown-text check, memory, MCP toolsets, universal input, dictation and web search.
 - `sessions/`: agent sessions and their realtime fan-out, the harness that runs agents, the egress proxy for their tool calls, prompts, previews, changes, triggers, the runtime protocol and dynamic UI.
 - `folds/`: the transcript folds (`agent_fold` and its wasm build, `claude_fold`, `codex_fold`).
-- `teammates/`: agent teammates with their Macro computers (`team_agents`, `teammates_control`, `hosted_runtimes`, `harnessd`, the `macrod` daemon and its installers), mail, credentials, API keys, git workspaces and the brain gateway.
+- `teammates/`: agent teammates with their Macro computers (`team_agents`, `teammates_control`, `hosted_runtimes`, `harnessd`), mail, credentials, API keys, git workspaces and the brain gateway.
 - `code_mode/`: code mode, code execution and its assets, skills and system skills.
 - `routines/`: routines, routine programs and scheduled actions.
 - `suggestions/`: suggestions and the hidden sessions that write them.
 - `cloud_agents/`: Codex and Cursor cloud agents, harness registrations and bots.
+
+Direct crate: `macrod/` (the `macrod` daemon and its installers, run on a person's machine or Macro computer).
 
 Layer: `domain` in [`.config/layers.toml`](../../.config/layers.toml), which
 lists what this group may depend on. `cargo x deps` reports edges that break it.
@@ -62,6 +64,7 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`folds/agent_fold_wasm`](folds/agent_fold_wasm/AGENTS.md) | The browser build of `agent_fold` (the agent transcript fold the web app runs in a worker). |
 | [`folds/claude_fold`](folds/claude_fold/AGENTS.md) |  |
 | [`folds/codex_fold`](folds/codex_fold/AGENTS.md) |  |
+| [`macrod`](macrod/AGENTS.md) (package `macrod`) | Part of agent sessions: `macrod`, the agent harness daemon operators run on their own machine — serves a registered harness's agent sessions, bridges the local ACP … |
 | [`primitives/agent_loop`](primitives/agent_loop/AGENTS.md) | Part of AI: the model-agnostic turn runner every AI surface in the product builds on — agent sessions, document AI, and background AI features all run a turn through … |
 | [`primitives/agent_tools`](primitives/agent_tools/AGENTS.md) | Part of AI: assembles every domain crate's AI tool implementations into the one `AsyncToolCollection` every AI surface (chat, agent sessions, MCP) calls through, plus … |
 | [`primitives/ai_toolset`](primitives/ai_toolset/AGENTS.md) | Part of AI: the framework underneath every AI tool in the product — the `AsyncTool` trait, JSON schema generation via `schemars`, per-tool context extraction, and … |
@@ -191,7 +194,6 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`teammates/hosted_runtimes/core`](teammates/hosted_runtimes/core/AGENTS.md) (package `hosted_runtimes_core`) | Part of `hosted_runtimes`: the domain: models, ports and services. No I/O. |
 | [`teammates/hosted_runtimes/inbound`](teammates/hosted_runtimes/inbound/AGENTS.md) (package `hosted_runtimes_inbound`) | Part of `hosted_runtimes`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
 | [`teammates/hosted_runtimes/outbound`](teammates/hosted_runtimes/outbound/AGENTS.md) (package `hosted_runtimes_outbound`) | Part of `hosted_runtimes`: the outbound adapters behind the core's ports: storage, queues and external clients. |
-| [`teammates/macrod`](teammates/macrod/AGENTS.md) (package `macrod`) | Part of agent sessions: `macrod`, the agent harness daemon operators run on their own machine — serves a registered harness's agent sessions, bridges the local ACP … |
 | [`teammates/team_agents`](teammates/team_agents/AGENTS.md) | Agent teammates: AI members of a team, each a real Macro account with its own Macro computer and workspace repository, behind the `enable-agent-teammates` PostHog flag. |
 | [`teammates/team_agents/core`](teammates/team_agents/core/AGENTS.md) (package `team_agents_core`) | Part of `team_agents`: the domain: models, ports and services. No I/O. |
 | [`teammates/team_agents/inbound`](teammates/team_agents/inbound/AGENTS.md) (package `team_agents_inbound`) | Part of `team_agents`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |

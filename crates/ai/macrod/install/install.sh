@@ -1,7 +1,7 @@
 #!/bin/sh
 # Install macrod, Macro's agent daemon, on macOS or Linux:
 #
-#   curl -fsSL https://raw.githubusercontent.com/macro-inc/macro/main/crates/ai/teammates/macrod/install/install.sh | sh
+#   curl -fsSL https://github.com/macro-inc/macro/releases/latest/download/macrod-install.sh | sh
 #
 # A running macrod updates itself; run this again to update right away.
 #

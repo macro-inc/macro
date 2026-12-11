@@ -62,7 +62,7 @@ export function SetupField(props: { class?: string; children: JSX.Element }) {
 }
 
 const INSTALL_SCRIPT_BASE =
-  'https://raw.githubusercontent.com/macro-inc/macro/main/crates/ai/teammates/macrod/install';
+  'https://github.com/macro-inc/macro/releases/latest/download';
 
 /** A shell command to type, behind its prompt; long commands wrap. */
 function SetupCommand(props: { prompt: string; command: string }) {
@@ -193,12 +193,12 @@ function InstallSteps(props: { children: JSX.Element }) {
         <p>On macOS or Linux, run in a terminal:</p>
         <SetupCommand
           prompt="$"
-          command={`curl -fsSL ${INSTALL_SCRIPT_BASE}/install.sh | sh`}
+          command={`curl -fsSL ${INSTALL_SCRIPT_BASE}/macrod-install.sh | sh`}
         />
         <p>On Windows, run in PowerShell:</p>
         <SetupCommand
           prompt=">"
-          command={`irm ${INSTALL_SCRIPT_BASE}/install.ps1 | iex`}
+          command={`irm ${INSTALL_SCRIPT_BASE}/macrod-install.ps1 | iex`}
         />
         <p>Run it again later to update macrod.</p>
       </SetupStep>

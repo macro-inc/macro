@@ -202,8 +202,7 @@ fn file(environment: &Environment) -> Result<Zeroizing<String>, AgentRefusal> {
     Ok(contents)
 }
 
-/// `KEY="value"` lines, with `\` and `"` escaped as systemd expects, as
-/// macrod writes them (`crates/ai/teammates/macrod/src/agent_env.rs`).
+/// `KEY="value"` lines, with `\` and `"` escaped as systemd expects.
 fn env_file(environment: &Environment) -> Zeroizing<String> {
     let mut contents = Zeroizing::new(String::new());
     for (name, value) in &environment.0 {

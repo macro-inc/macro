@@ -221,13 +221,11 @@ fn installers_job() -> Job {
                 .shell("bash")
                 .add_env((
                     "INSTALL_SH",
-                    xtask_paths::repo_file!("crates/ai/teammates/macrod/install/install.sh")
-                        .as_str(),
+                    xtask_paths::repo_file!("crates/ai/macrod/install/install.sh").as_str(),
                 ))
                 .add_env((
                     "INSTALL_PS1",
-                    xtask_paths::repo_file!("crates/ai/teammates/macrod/install/install.ps1")
-                        .as_str(),
+                    xtask_paths::repo_file!("crates/ai/macrod/install/install.ps1").as_str(),
                 )),
         )
         .add_step(steps::upload_artifact(

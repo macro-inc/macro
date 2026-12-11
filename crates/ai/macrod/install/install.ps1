@@ -1,6 +1,6 @@
 # Install macrod, Macro's agent daemon, on Windows:
 #
-#   irm https://raw.githubusercontent.com/macro-inc/macro/main/crates/ai/teammates/macrod/install/install.ps1 | iex
+#   irm https://github.com/macro-inc/macro/releases/latest/download/macrod-install.ps1 | iex
 #
 # A running macrod downloads updates itself and uses them from its next
 # launch; run this again to update right away.

@@ -5,7 +5,7 @@
 #
 # Reads macrod.toml from the repository root (not ~/.macrod/macrod.toml).
 
-ROOT := justfile_directory() + "/../../../.."
+ROOT := justfile_directory() + "/../../.."
 SCRIPTS := ROOT + "/tooling/xtask/crates/xtask_workflows/src/workflows/scripts"
 
 # Serve this harness's agent sessions inside the control panel: registration,

@@ -703,7 +703,7 @@ jobs:
               - 'services/agent_harness_service/src/computers/**'
               - '.github/workflows/test_macro_box_vm.yml'
             macrod_update:
-              - 'crates/ai/teammates/macrod/**'
+              - 'crates/ai/macrod/**'
               - '.github/workflows/test_macrod_update.yml'
   cloud-storage:
     needs:

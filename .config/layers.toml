@@ -88,7 +88,6 @@ paths = [
   "crates/notifications/**",
   "crates/integrations/**",
   "crates/importers/**",
-  "crates/ai/teammates/macrod",
   # These platform packages have domain-facing roles.
   "crates/platform/events/user_events",
 ]
