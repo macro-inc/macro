@@ -11,6 +11,7 @@ import type { TaskEntity } from '../types/entity';
 
 const mocks = vi.hoisted(() => ({
   deleteItem: vi.fn(),
+  deleteAgentSession: vi.fn(),
   deleteCallGraphql: vi.fn(),
   deleteReminder: vi.fn(),
   deleteSchedule: vi.fn(),
@@ -57,7 +58,7 @@ vi.mock('@queries/channel/directory', async (importOriginal) => ({
   refreshChannelDirectory: mocks.refreshDirectory,
 }));
 vi.mock('@queries/agent-session/entity-mutations', () => ({
-  deleteAgentSession: vi.fn(),
+  deleteAgentSession: mocks.deleteAgentSession,
 }));
 vi.mock('@queries/soup/cache', () => ({
   removeSearchEntities: mocks.removeSearch,
@@ -766,6 +767,23 @@ describe('bulk delete GraphQL optimism', () => {
     await mutation.mutateAsync([entity('task')]);
     expect([...pendingKeys()]).toEqual(['GraphqlSoupDocument:task']);
     receipt.resolve(true);
+    expect(mocks.refresh).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(pendingKeys().size).toBe(0));
+  });
+
+  it('hides a deleted agent session until this device drops it, without another list read', async () => {
+    const dropped = deferred<boolean>();
+    mocks.deleteAgentSession.mockImplementation(async (_id, acknowledge) => {
+      acknowledge?.onAcknowledged(dropped.promise);
+    });
+    const { mutation, pendingKeys } = mount();
+    await mutation.mutateAsync([entity('session', 'agent_session')]);
+    expect(mocks.deleteAgentSession).toHaveBeenCalledWith(
+      'session',
+      expect.objectContaining({ onAcknowledged: expect.any(Function) })
+    );
+    expect([...pendingKeys()]).toEqual(['GraphqlSoupAgentSession:session']);
+    dropped.resolve(true);
     expect(mocks.refresh).not.toHaveBeenCalled();
     await vi.waitFor(() => expect(pendingKeys().size).toBe(0));
   });

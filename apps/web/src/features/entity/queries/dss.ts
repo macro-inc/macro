@@ -6,7 +6,6 @@ import {
 /** Document-storage mutations used by entity surfaces. */
 
 import { databaseEntityMessage } from '@app/features/database/core/write-failure';
-import { NIL_UUID } from '@app/features/next-soup/filters/filter-store';
 import { scheduledActionKeys } from '@app/features/routines/queries/keys';
 import { analytics } from '@app/lib/analytics';
 import { trashDatabase } from '@block-database/queries/trash-database';
@@ -198,19 +197,6 @@ function isHistoryList(body: object): boolean {
   );
 }
 
-function excludesAllAgentSessions(filter: unknown): boolean {
-  if (typeof filter !== 'object' || filter === null) return false;
-  if ('&' in filter && Array.isArray(filter['&']))
-    return filter['&'].some(excludesAllAgentSessions);
-  const literal = 'l' in filter ? filter.l : undefined;
-  return (
-    typeof literal === 'object' &&
-    literal !== null &&
-    'id' in literal &&
-    literal.id === NIL_UUID
-  );
-}
-
 function removeDssEntityCaches(entities: EntityData[]) {
   const ids = new Set(entities.map((entity) => entity.id));
   const keys = new Set(
@@ -275,7 +261,7 @@ export function createBulkDeleteDssItemsMutation() {
             }
           : undefined;
         if (e.type === 'agent_session') {
-          await deleteAgentSession(e.id);
+          await deleteAgentSession(e.id, acknowledge);
           return true;
         }
         if (e.type === 'channel') {
@@ -348,25 +334,16 @@ export function createBulkDeleteDssItemsMutation() {
       const legacyKeys = deletedKeys.filter(
         (key) => !acknowledgements.has(key)
       );
-      const historyOnlyKeys = new Set(
-        legacyKeys.filter((key) => !key.startsWith('GraphqlSoupAgentSession:'))
-      );
+      const historyOnlyKeys = new Set(legacyKeys);
       if (legacyKeys.length > 0) {
-        // History removals and agent-session deletes have no GraphQL result
-        // for the exchange to apply or revalidate. Share one read for them.
-        const hasAgentSessionDeletes = legacyKeys.length > historyOnlyKeys.size;
+        // History removals have no GraphQL result for the exchange to apply
+        // or revalidate. Share one read for them.
         const ready = recoverActiveGraphqlSoupQueries({
           isPending: () =>
             accountSession === queryAccountSession() &&
             legacyKeys.some((key) => deletion.keys().includes(key)),
           where: (body) =>
-            typeof body === 'object' &&
-            body !== null &&
-            ((hasAgentSessionDeletes &&
-              'asf' in body &&
-              !!body.asf &&
-              !excludesAllAgentSessions(body.asf)) ||
-              (historyOnlyKeys.size > 0 && isHistoryList(body))),
+            typeof body === 'object' && body !== null && isHistoryList(body),
         });
         for (const key of legacyKeys) acknowledgements.set(key, ready);
       }

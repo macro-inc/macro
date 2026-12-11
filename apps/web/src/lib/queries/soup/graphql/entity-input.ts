@@ -190,7 +190,12 @@ export function soupEntityKey(entity: {
       () => 'GraphqlSoupEmailThread'
     )
     .with('call', 'CALL', () => 'GraphqlSoupCall')
-    .with('agent_session', 'agentSession', () => 'GraphqlSoupAgentSession')
+    .with(
+      'agent_session',
+      'agentSession',
+      'AGENT_SESSION',
+      () => 'GraphqlSoupAgentSession'
+    )
     .with(
       'crm_company',
       'crmCompany',
