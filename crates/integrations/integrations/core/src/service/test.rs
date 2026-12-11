@@ -256,30 +256,20 @@ async fn a_source_down_fails_the_listing_not_tool_loading() {
     assert_eq!(connections.status(&app_key("one")), Status::Connected);
 }
 
-/// Browsing: one entry per integration by name, an endpoint never alone,
-/// an integration served nowhere listed unavailable with its copy, a
-/// degraded serving source as available with an outage.
+/// Browsing: one entry per integration by name, an endpoint never alone, a
+/// degraded serving source as available with an outage, and an integration
+/// served nowhere left out.
 #[tokio::test]
 async fn browsing_lists_each_integration_once_with_its_availability() {
     let world = world();
-    let table = CatalogFixture::default()
-        .source(ALPHA, ServingStatus::Degraded, Some("Slow today"))
-        .serving("one", ALPHA, "one-a")
-        .deprecating("one", BETA, "one-b")
-        .serving("suite", GAMMA, "suite")
-        .serving("files", GAMMA, "suite/files")
-        .part_of("suite")
-        .deprecated("old", BETA, "old-b")
-        .copy("Retired")
-        .build();
-    let connectors = world.connectors(table);
+    let connectors = world.connectors(browsed());
 
     let page = connectors.search(&user(), None, None, None).await.unwrap();
     let ids: Vec<&str> = page.apps.iter().map(|entry| entry.id.as_str()).collect();
-    assert_eq!(ids, vec!["old", "one", "suite"]);
+    assert_eq!(ids, vec!["one", "suite"]);
     assert!(!page.incomplete);
 
-    let one = &page.apps[1];
+    let one = &page.apps[0];
     assert_eq!(one.name, "one-a app");
     assert_eq!(one.availability, Availability::Available);
     assert_eq!(one.notices[0].kind, NoticeKind::Outage);
@@ -289,11 +279,54 @@ async fn browsing_lists_each_integration_once_with_its_availability() {
         one.surfaces
             .is_some_and(|surfaces| surfaces.mcp() && surfaces.api())
     );
+    assert!(
+        connectors
+            .inspect(&user(), &app("old"))
+            .await
+            .unwrap()
+            .is_none()
+    );
+}
 
+/// An integration served nowhere is still listed, unavailable with its
+/// copy, to a user who holds a connection to it.
+#[tokio::test]
+async fn an_unserved_integration_is_listed_to_its_holders() {
+    let world = world();
+    world
+        .beta
+        .holding(user(), connection("old", app_key("old"), &["old-b"]));
+    let connectors = world.connectors(browsed());
+
+    let page = connectors.search(&user(), None, None, None).await.unwrap();
+    let ids: Vec<&str> = page.apps.iter().map(|entry| entry.id.as_str()).collect();
+    assert_eq!(ids, vec!["old", "one", "suite"]);
     let old = &page.apps[0];
     assert_eq!(old.availability, Availability::Unavailable);
     assert_eq!(old.notices[0].kind, NoticeKind::Unavailable);
     assert_eq!(old.notices[0].message.as_deref(), Some("Retired"));
+
+    let inspected = connectors
+        .inspect(&user(), &app("old"))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(inspected.app.availability, Availability::Unavailable);
+}
+
+/// One integration served on a degraded source, a suite with an endpoint,
+/// and one served nowhere.
+fn browsed() -> CatalogTable {
+    CatalogFixture::default()
+        .source(ALPHA, ServingStatus::Degraded, Some("Slow today"))
+        .serving("one", ALPHA, "one-a")
+        .deprecating("one", BETA, "one-b")
+        .serving("suite", GAMMA, "suite")
+        .serving("files", GAMMA, "suite/files")
+        .part_of("suite")
+        .deprecated("old", BETA, "old-b")
+        .copy("Retired")
+        .build()
 }
 
 /// A serving row its source does not list is not offered; a source whose
@@ -306,8 +339,8 @@ async fn browsing_checks_serving_rows_against_their_source() {
     let connectors = world.connectors(catalog());
 
     let page = connectors.search(&user(), None, None, None).await.unwrap();
-    let ids: Vec<&str> = page.apps.iter().map(|entry| entry.id.as_str()).collect();
-    assert_eq!(ids, vec!["old"]);
+    // `old` is served nowhere and the user holds no connection to it.
+    assert!(page.apps.is_empty(), "{:?}", page.apps);
     assert!(page.incomplete);
     assert!(!connectors.connectable(&app("one")).await.unwrap());
     assert!(connectors.inspect(&user(), &app("suite")).await.is_err());

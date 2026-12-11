@@ -745,6 +745,26 @@ impl<Runtime: McpRuntime> Connectors<Runtime> {
         }
     }
 
+    /// The integrations `user` holds a connection to through a catalog row,
+    /// whatever that row's status, among the sources `sought` reads (every
+    /// source for `None`). A source that cannot list is left out.
+    async fn held_integrations(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        sought: Option<Sought<'_>>,
+    ) -> Result<BTreeSet<ConnectorId>> {
+        let snapshot = self.snapshot(user, sought, SourceOutage::Skip).await?;
+        Ok(snapshot
+            .connections
+            .iter()
+            .flat_map(|held| resolve::identify(&snapshot.table, held.source, &held.connection))
+            .filter_map(|(key, row)| match key {
+                ConnectorKey::App(app) if row.is_some() => Some(app),
+                _ => None,
+            })
+            .collect())
+    }
+
     /// Every catalog entry, by name, and whether a source's catalog could
     /// not be read (its served apps left out). A serving row its source
     /// does not list now is not offered (counted, and logged at most once
@@ -1396,17 +1416,30 @@ impl<Runtime: McpRuntime> ConnectionManagementService for Connectors<Runtime> {
 }
 
 impl<Runtime: McpRuntime> ConnectorCatalogService for Connectors<Runtime> {
-    #[tracing::instrument(name = "connectors.catalog_search", skip(self, _user, search), err, fields(apps = tracing::field::Empty, incomplete = tracing::field::Empty, not_listed = tracing::field::Empty))]
+    #[tracing::instrument(name = "connectors.catalog_search", skip(self, user, search), err, fields(apps = tracing::field::Empty, incomplete = tracing::field::Empty, not_listed = tracing::field::Empty, hidden = tracing::field::Empty))]
     async fn search(
         &self,
-        _user: &MacroUserIdStr<'static>,
+        user: &MacroUserIdStr<'static>,
         search: Option<&str>,
         cursor: Option<&str>,
         limit: Option<u32>,
     ) -> Result<CatalogPage> {
         let search = search.map(str::trim).filter(|search| !search.is_empty());
         let limit = limit.unwrap_or(DEFAULT_PAGE_SIZE).clamp(1, MAX_PAGE_SIZE);
-        let (apps, incomplete) = self.browse().await?;
+        let (mut apps, incomplete) = self.browse().await?;
+        // An integration nothing serves is listed only to a user who holds
+        // a connection to it.
+        if apps
+            .iter()
+            .any(|app| app.availability == Availability::Unavailable)
+        {
+            let held = self.held_integrations(user, None).await?;
+            let before = apps.len();
+            apps.retain(|app| {
+                app.availability == Availability::Available || held.contains(&app.id)
+            });
+            tracing::Span::current().record("hidden", before - apps.len());
+        }
         let mut page = page(apps, search, cursor, limit)?;
         page.incomplete = incomplete;
         tracing::Span::current()
@@ -1430,6 +1463,16 @@ impl<Runtime: McpRuntime> ConnectorCatalogService for Connectors<Runtime> {
                 false => Ok(None),
             };
         };
+        // An integration nothing serves is listed only to a user who holds
+        // a connection to it.
+        if entry.availability == Availability::Unavailable
+            && !self
+                .held_integrations(user, Some(Sought::App(app)))
+                .await?
+                .contains(&entry.id)
+        {
+            return Ok(None);
+        }
         let status = self
             .connections_to(user, Sought::App(app), Actor::User)
             .await?

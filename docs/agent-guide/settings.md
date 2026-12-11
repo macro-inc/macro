@@ -999,6 +999,8 @@ is also available as Settings → Integrations.
 The app catalog is the server's: one entry per integration, the same for
 every user, each with the server's `availability` (`available` or
 `unavailable`) and `notices`; the web decides nothing about sources or flags.
+An integration nothing serves is left out of it, unless the user holds a
+connection to it (then it is listed `unavailable`).
 Servers added by URL stay. Settings → Integrations shows the Slack, Linear,
 Notion and Granola rows only once connected, and lists the rest from that
 catalog. Each catalog

@@ -62,7 +62,9 @@ under a deprecating row shows both the outage and the nudge.
 
 A row `healthy` on a `deprecating` source serves nothing until the source is
 turned on: that is how Nango and Composio start. An integration with no
-serving row stays listed, unavailable. `user_copy` (on the row or the
+serving row is left out of the catalog (search and inspect), except for a
+user who holds a connection to it, who sees it unavailable; their
+connection keeps its state in their connections list. `user_copy` (on the row or the
 source) is what users are told; the web has defaults. It must never name a
 source.
 
@@ -111,6 +113,23 @@ the rules and Connect's prod set (`integration_catalog_connect_prod.txt`,
 written by the generator); `integration_catalog/src/store/test.rs` checks the
 repo's lists against the rows.
 
+## What serves now
+
+`catalog_serve_connect_native_composio` (after the seed) narrowed serving,
+in every environment, to Macro Connect's serving rows (untouched), GitHub on
+`native`, and Composio's list (Google Calendar, Docs, Drive, Meet, Sheets,
+Slack) where Connect does not serve the app: Google Calendar, Google Meet
+and Slack. It turned the `composio` source `healthy` and added a `composio`
+row for each listed app that had none. Every other serving row went
+`deprecating`: the built-in directory of vendor servers (every `native` row
+but GitHub's), Nango's and Pipedream's. Their connections keep working
+(nudged to reconnect where another row serves); no row was deleted. The
+Gmail/Google Calendar sign-in and IMAP mail connections are linked outside
+this catalog and have no rows. An integration nothing serves is no longer
+listed, but to users who hold a connection to it (rule above). Its down migration restores the rows and source it
+changed, unless an operator changed them since. Test:
+`macro_db_migrator`'s `the_catalog_serves_only_connect_github_and_composios_list`.
+
 ## Per-environment data operations
 
 Each is a write-path change (curl examples below), never a flag or SQL.
@@ -121,8 +140,8 @@ Each is a write-path change (curl examples below), never a flag or SQL.
   `POST .../integrations/<id>/move` with `"source": "macro_connect"`,
   `"sourceApp": "<provider>"`.
 - **Turning Nango or Composio on.** `PUT .../sources/nango` `healthy`. Its
-  `healthy` rows (the apps nothing above it serves: HubSpot, Microsoft
-  Teams, Slack) then serve. For an app another source serves, also
+  `healthy` rows then serve (Nango has none since
+  `catalog_serve_connect_native_composio`; Composio is on). For an app another source serves, also
   `POST .../integrations/<id>/move` to `nango`. Turning it off again:
   `PUT .../sources/nango` `deprecating` (its connections keep working).
 - **A local stack.** `cargo x local` bootstraps the catalog after boot

@@ -11,6 +11,9 @@ use rootcause::report;
 use std::collections::HashMap;
 
 const SEED: &str = "migration:create_integration_catalog";
+/// The later migration that narrows what serves to Connect, GitHub and
+/// Composio's list.
+const SERVE_ONLY: &str = "migration:catalog_serve_connect_native_composio";
 
 // The ids the seed's sources declare (each source crate's `ID`).
 const NATIVE: SourceId = SourceId::new("native");
@@ -38,7 +41,7 @@ fn writer(pool: &PgPool) -> PgCatalogWriter {
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn the_seed_is_the_target_state(pool: PgPool) {
+async fn the_migrated_catalog_is_the_target_state(pool: PgPool) {
     // Reading checks the rules: no two serving rows of one integration, no
     // shared source app, every parent present.
     let table = PgCatalogStore::new(pool.clone(), ALL).read().await.unwrap();
@@ -54,17 +57,24 @@ async fn the_seed_is_the_target_state(pool: PgPool) {
             (CUSTOM, ServingStatus::Healthy),
             (MACRO_CONNECT, ServingStatus::Healthy),
             (NANGO, ServingStatus::Deprecating),
-            (COMPOSIO, ServingStatus::Deprecating),
+            (COMPOSIO, ServingStatus::Healthy),
             (PIPEDREAM, ServingStatus::Degraded),
         ])
     );
     assert!(table.source_copy(PIPEDREAM).is_some());
-    assert!(table.sources().all(|source| source.status_set_by == SEED));
+    assert!(table.sources().all(|source| match source.source {
+        COMPOSIO => source.status_set_by == SERVE_ONLY,
+        _ => source.status_set_by == SEED,
+    }));
 
     let mut counts: BTreeMap<(SourceId, ServingStatus), usize> = BTreeMap::new();
     for row in table.rows() {
         *counts.entry((row.source, row.status)).or_default() += 1;
-        assert_eq!(row.status_set_by, SEED);
+        assert!(
+            [SEED, SERVE_ONLY].contains(&row.status_set_by.as_str()),
+            "{}",
+            row.status_set_by
+        );
         assert!(row.endpoints.is_empty());
     }
     let count = |source, status| counts.get(&(source, status)).copied().unwrap_or(0);
@@ -95,6 +105,26 @@ async fn the_seed_is_the_target_state(pool: PgPool) {
     let github = table.serving(&app("github")).unwrap();
     assert_eq!(github.source, NATIVE);
 
+    // What serves: Connect's apps, GitHub on native, and Composio's list but
+    // what Connect serves. No vendor server of the directory, no Nango or
+    // Pipedream app.
+    let serving: BTreeSet<(SourceId, &str)> = table
+        .rows()
+        .iter()
+        .filter(|row| matches!(row.status, ServingStatus::Healthy | ServingStatus::Degraded))
+        .filter(|row| row.source != MACRO_CONNECT)
+        .map(|row| (row.source, row.integration.as_str()))
+        .collect();
+    assert_eq!(
+        serving,
+        BTreeSet::from([
+            (NATIVE, "github"),
+            (COMPOSIO, "google_calendar"),
+            (COMPOSIO, "google_meet"),
+            (COMPOSIO, "slack"),
+        ])
+    );
+
     // Every insert is in the history.
     let history: i64 = sqlx::query_scalar!(
         r#"SELECT count(*) AS "n!" FROM integration_catalog_history WHERE set_by = $1"#,
@@ -103,9 +133,17 @@ async fn the_seed_is_the_target_state(pool: PgPool) {
     .fetch_one(&pool)
     .await
     .unwrap();
+    // The seed had one Composio row (Slack); the later migration added
+    // the rest of Composio's list.
+    let added = table
+        .rows()
+        .iter()
+        .filter(|row| row.source == COMPOSIO)
+        .count()
+        - 1;
     assert_eq!(
         usize::try_from(history).unwrap(),
-        table.rows().len() + ALL.len()
+        table.rows().len() - added + ALL.len()
     );
 }
 

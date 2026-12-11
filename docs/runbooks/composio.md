@@ -30,8 +30,10 @@ An integration has at most one serving row
 made the `composio` source `deprecating` (it serves nothing new) and a
 `composio` row `deprecating` wherever Connect served the app as a provider,
 so Connect keeps serving there until an operator moves the integration.
-Turning Composio on: `PUT .../sources/composio` `healthy`, then
-`POST .../integrations/<id>/move` to `composio` for each app it should serve
+`catalog_serve_connect_native_composio` then turned the source `healthy`
+and made Composio serve Google Calendar, Google Meet and Slack (its list but
+what Connect serves; [catalog runbook](connector-catalog.md#what-serves-now)).
+Another app: `POST .../integrations/<id>/move` to `composio`
 ([catalog runbook](connector-catalog.md#per-environment-data-operations)).
 GitHub is Macro's own row. Tests: `core/src/serving/test.rs`,
 `integration_catalog/src/fake/service_test.rs` and

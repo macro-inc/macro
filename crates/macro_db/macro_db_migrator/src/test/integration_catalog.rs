@@ -4,7 +4,8 @@
 //! serves in prod, every Pipedream row deprecated), every connection keeps a
 //! row through its own source, agents pinned to a re-keyed Connect id follow
 //! it, the seed takes no lock beyond reads on existing tables but the agent
-//! pins it rewrites, and it is quick.
+//! pins it rewrites, and it is quick. Then the later migration narrowing what
+//! serves to Connect, GitHub and Composio's list, and its down migration.
 
 use super::{EMPTY_PUBLIC_SCHEMA, MACRO_DB_MIGRATIONS};
 use sqlx::{PgPool, migrate::Migrator};
@@ -13,6 +14,9 @@ use std::collections::BTreeSet;
 use std::time::{Duration, Instant};
 
 const INTEGRATION_CATALOG: i64 = 20261210231201;
+/// `catalog_serve_connect_native_composio`, which narrows what the seed
+/// serves; the seed's tests run the migrations before it.
+const SERVE_ONLY: i64 = 20261211173401;
 const MIGRATION: &str = include_str!(
     "../../../macro_db_client/migrations/20261210231201_create_integration_catalog.sql"
 );
@@ -27,6 +31,20 @@ fn migrator_before(version: i64) -> Migrator {
             MACRO_DB_MIGRATIONS
                 .iter()
                 .filter(|migration| migration.version < version)
+                .cloned()
+                .collect(),
+        ),
+        ..Migrator::DEFAULT
+    }
+}
+
+/// The migrations up to and including `version`, with their down migrations.
+fn migrator_through(version: i64) -> Migrator {
+    Migrator {
+        migrations: Cow::Owned(
+            MACRO_DB_MIGRATIONS
+                .iter()
+                .filter(|migration| migration.version <= version)
                 .cloned()
                 .collect(),
         ),
@@ -237,7 +255,7 @@ async fn a_fresh_database_gets_the_target_catalog(pool: PgPool) {
         .execute(&pool)
         .await
         .unwrap();
-    MACRO_DB_MIGRATIONS.run(&pool).await.unwrap();
+    migrator_before(SERVE_ONLY).run(&pool).await.unwrap();
     assert_target_state(&pool).await;
 }
 
@@ -246,7 +264,7 @@ async fn every_held_connection_keeps_a_row_through_its_source(pool: PgPool) {
     before_the_catalog(&pool).await;
 
     let started = Instant::now();
-    MACRO_DB_MIGRATIONS.run(&pool).await.unwrap();
+    migrator_before(SERVE_ONLY).run(&pool).await.unwrap();
     let took = started.elapsed();
     eprintln!("create_integration_catalog over production-shaped data: {took:?}");
     assert!(took < Duration::from_secs(10), "took {took:?}");
@@ -454,4 +472,40 @@ async fn the_seed_locks_no_existing_table_beyond_reading_it(pool: PgPool) {
     ] {
         assert!(read.contains(&table), "{table} not read: {read:?}");
     }
+}
+
+/// Over production-shaped data, the catalog then serves exactly Connect's
+/// apps, GitHub and the Composio apps Connect does not serve; nothing is
+/// deleted, every change is in the history, and the down migration restores
+/// what served before.
+#[sqlx::test(migrations = false)]
+async fn the_catalog_serves_only_connect_github_and_composios_list(pool: PgPool) {
+    before_the_catalog(&pool).await;
+    migrator_before(SERVE_ONLY).run(&pool).await.unwrap();
+    sqlx::raw_sql(include_str!("catalog_serve_only_before.sql"))
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let through = migrator_through(SERVE_ONLY);
+    through.run(&pool).await.unwrap();
+    // The assertions compare against a snapshot table the schema doesn't
+    // have, so they are a runtime fixture rather than checked macros.
+    sqlx::raw_sql(include_str!("catalog_serve_only_after.sql"))
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    through.undo(&pool, SERVE_ONLY - 1).await.unwrap();
+    sqlx::raw_sql(include_str!("catalog_serve_only_reverted.sql"))
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    // And forward again.
+    through.run(&pool).await.unwrap();
+    sqlx::raw_sql(include_str!("catalog_serve_only_after.sql"))
+        .execute(&pool)
+        .await
+        .unwrap();
 }

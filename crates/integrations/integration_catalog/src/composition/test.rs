@@ -159,29 +159,21 @@ async fn a_server_added_through_the_composed_services_is_usable(pool: PgPool) {
     migrator = "MACRO_DB_MIGRATIONS",
     fixtures(path = "../../../integrations/outbound/fixtures", scripts("users"))
 )]
-async fn the_catalog_lists_the_seeded_rows_with_each_sources_display_data(pool: PgPool) {
+async fn the_catalog_lists_what_serves(pool: PgPool) {
     use integrations_core::discovery::{Availability, ConnectorCatalogService};
 
     let (config, redis, auth_service) = setup();
     let composed = compose(config, pool, redis, auth_service).unwrap();
     let owner = MacroUserIdStr::parse_from_str(OWNER).unwrap();
 
-    // A vendor server is listed with its shipped name, description, icon
-    // and categories.
+    // The vendor servers of the built-in directory serve nothing, and with
+    // no Connect here nothing serves Airtable: it is not listed.
     let page = composed
         .catalog
         .search(&owner, Some("airtable"), None, None)
         .await
         .unwrap();
-    let airtable = page
-        .apps
-        .iter()
-        .find(|app| app.id.as_str() == "airtable_oauth")
-        .unwrap();
-    assert_eq!(airtable.name, "Airtable");
-    assert!(airtable.description.is_some());
-    assert!(airtable.icon_url.is_some());
-    assert!(!airtable.categories.is_empty());
+    assert!(page.apps.is_empty(), "{:?}", page.apps);
     // The account link's GitHub is in it, available.
     let github = composed
         .catalog
@@ -191,15 +183,14 @@ async fn the_catalog_lists_the_seeded_rows_with_each_sources_display_data(pool: 
         .unwrap();
     assert_eq!(github.app.name, "GitHub");
     assert_eq!(github.app.availability, Availability::Available);
-    // An app only Pipedream ever served is listed, unavailable.
+    // An app only Pipedream ever served is not listed to a user who holds
+    // no connection to it.
     let pipedream_only = composed
         .catalog
         .inspect(&owner, &ConnectorId::parse("gmail").unwrap())
         .await
         .unwrap();
-    if let Some(entry) = pipedream_only {
-        assert_eq!(entry.app.availability, Availability::Unavailable);
-    }
+    assert!(pipedream_only.is_none());
 
     // The routes' services are the connectors': a server added through
     // them is listed.
@@ -276,7 +267,7 @@ async fn the_catalog_answers_over_the_full_seed_without_hosted_sources(pool: PgP
     let owner = MacroUserIdStr::parse_from_str(OWNER).unwrap();
     let page = composed
         .catalog
-        .search(&owner, Some("airtable"), None, None)
+        .search(&owner, Some("github"), None, None)
         .await
         .unwrap();
     assert!(!page.apps.is_empty());
