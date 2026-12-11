@@ -937,7 +937,8 @@ the shimmer.
   **Your machines** (every machine you own, offline ones included, connected
   ones first, each with
   **Connected** or **Offline**, **Share**, **Options** and **Remove**),
-  **Teammates' machines**, **Built-in machines**, and **New machine**.
+  **Built-in machines**, and **New machine** (teammates' machines are not
+  listed).
   On the desktop app, **Machines** opens with a **This computer** card that sets
   up the bundled macrod daemon in one click: **Set up** detects installed agents,
   then **Set up <agent>** starts, pairs (auto-approved, no code) and creates a

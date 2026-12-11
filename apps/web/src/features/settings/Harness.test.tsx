@@ -64,10 +64,6 @@ vi.mock('./computers/primitives/team-computers', () => ({
   }),
 }));
 
-vi.mock('./components/teammate-runtimes-section', () => ({
-  TeammateRuntimesSection: () => null,
-}));
-
 vi.mock('@app/features/runtime-sharing/views/RuntimeShareDialog', () => ({
   RuntimeShareDialog: (props: { harness: { name: string } }) => (
     <div role="dialog" aria-label={`Share ${props.harness.name}`} />
