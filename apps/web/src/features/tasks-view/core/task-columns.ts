@@ -9,11 +9,33 @@ export type TaskColumnHostHides = {
   hideTaskAssignees?: boolean;
 };
 
+/**
+ * How a column of people draws them: their avatars alone, or the avatars and
+ * a name or a count.
+ */
+export type PersonCellVariant = 'avatar' | 'name';
+
+/** How a column of people chooses its variant. */
+export type PersonColumnRule = {
+  /** The narrowest the column shows names at, in CSS pixels. */
+  nameMinWidth: number;
+  /** The variant of an unmodified list, which sizes its columns in CSS. */
+  unmodified: PersonCellVariant;
+};
+
 /** One built-in column a person can show or hide. `hiddenBy` names the host prop that removes it. */
 export type TaskBuiltinColumn = ColumnSpec & {
   defaultShown: boolean;
   hiddenBy?: keyof TaskColumnHostHides;
+  /** Set for a column of people. */
+  people?: PersonColumnRule;
 };
+
+// The narrowest widths that show names, measured on a list row. Created by
+// fits its avatar and about six letters; Assignees fits a pill's padding, two
+// stacked avatars, "2 people" and the caret. Narrower, avatars alone.
+const CREATED_BY_NAME_MIN_WIDTH = 72;
+const ASSIGNEES_NAME_MIN_WIDTH = 120;
 
 /**
  * Every built-in column, in the default order. A new column is one entry here
@@ -43,6 +65,7 @@ export const TASK_BUILTIN_COLUMNS = [
     minWidth: 64,
     defaultShown: true,
     hiddenBy: 'hideTaskAssignees',
+    people: { nameMinWidth: ASSIGNEES_NAME_MIN_WIDTH, unmodified: 'name' },
   },
   {
     id: 'timestamp',
@@ -54,10 +77,12 @@ export const TASK_BUILTIN_COLUMNS = [
   {
     id: 'createdBy',
     label: 'Created by',
-    defaultWidth: 96,
+    defaultWidth: 136,
     // As wide as an unmodified list draws it, so its first resize leaves it be.
     minWidth: 32,
     defaultShown: true,
+    // An unmodified list has room for the avatar only, at the row's end.
+    people: { nameMinWidth: CREATED_BY_NAME_MIN_WIDTH, unmodified: 'avatar' },
   },
 ] as const satisfies readonly TaskBuiltinColumn[];
 
@@ -112,6 +137,18 @@ export function taskBuiltinColumns(
       defaultWidth: column.defaultWidth,
       minWidth: column.minWidth,
     }));
+}
+
+/**
+ * How a column of people draws them at `width`, its width in a list with a
+ * column layout. `undefined` is an unmodified list.
+ */
+export function personCellVariant(
+  rule: PersonColumnRule,
+  width: number | undefined
+): PersonCellVariant {
+  if (width === undefined) return rule.unmodified;
+  return width >= rule.nameMinWidth ? 'name' : 'avatar';
 }
 
 /** The columns an unmodified list shows, in order. */

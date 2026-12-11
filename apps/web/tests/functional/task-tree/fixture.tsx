@@ -20,6 +20,7 @@ import {
   task,
 } from '@app/features/tasks-view/tests/task-tree-source';
 import type { TasksViewState } from '@app/features/tasks-view/types';
+import { applyTheme } from '@app/features/theme/utils/themeUtils';
 import { AnalyticsContextProvider } from '@app/lib/analytics/analytics-context';
 import { PosthogProvider } from '@app/lib/analytics/posthog';
 import {
@@ -42,6 +43,7 @@ import type {
   SplitHandle,
   SplitManager,
 } from '@components/app/split-layout/layoutManager';
+import { EmailLinksContextProvider } from '@core/context/emailLinks';
 import { UserContextProvider } from '@core/context/user';
 import {
   attachGlobalDOMScope,
@@ -50,6 +52,7 @@ import {
 } from '@core/hotkey/hotkeys';
 import type { BlockOrchestrator } from '@core/orchestrator';
 import { fireAndForget } from '@core/util/fireAndForget';
+import type { TaskEntityWithProperties } from '@entity/types/entity';
 import type { NotificationSource } from '@notifications';
 import { PROPERTY_OPTION_IDS, SYSTEM_PROPERTY_IDS } from '@property/constants';
 import { TagSetsProvider } from '@property/tags/tag-sets-context';
@@ -59,7 +62,12 @@ import { MutationUndoProvider } from '@queries/undo';
 import { QueryClientProvider } from '@tanstack/solid-query';
 import { createMemo, createRoot, createSignal } from 'solid-js';
 import { render } from 'solid-js/web';
-import { ABSENT_PARENT, CUSTOM_PROPERTIES, STAGE_DESIGN } from './data';
+import {
+  ABSENT_PARENT,
+  CUSTOM_PROPERTIES,
+  STAGE_DESIGN,
+  TASK_PEOPLE,
+} from './data';
 
 // The spec serves the flags a URL stands for (`routeFixtureFlags` in
 // `flags.ts`): `?columns` is a person with the columns flag. `?layout=tree`
@@ -67,8 +75,10 @@ import { ABSENT_PARENT, CUSTOM_PROPERTIES, STAGE_DESIGN } from './data';
 // eight top-level tasks, `more-1` to `more-8`, for a drag over many rows.
 // `?layout=board` is the Status board, for a signed-in viewer who can edit
 // its cards. `?tasks=500` lists that many flat tasks instead, `task-1` to
-// `task-500`.
+// `task-500`. `?people` gives the tasks creators and assignees
+// (`TASK_PEOPLE`). `?theme=light` draws the light theme; dark is the default.
 const search = new URLSearchParams(location.search);
+applyTheme(search.get('theme') === 'light' ? 'Macro Light' : 'Macro Dark');
 const taskCount = Number(search.get('tasks'));
 
 // `parent` is at the Design stage, a value for the Stage column.
@@ -91,7 +101,7 @@ parent.properties = [
 
 // In the order the list layout shows them. The tree layout nests them:
 // parent > (child-two, child-one > grandchild), then orphan.
-const TASKS = [
+const FIXTURE_TASKS = [
   task('grandchild', 'child-one'),
   task('child-two', 'parent'),
   parent,
@@ -101,6 +111,34 @@ const TASKS = [
     task(`more-${index + 1}`)
   ),
 ];
+const TASKS = search.has('people')
+  ? FIXTURE_TASKS.map((shown): TaskEntityWithProperties => {
+      const people = TASK_PEOPLE[shown.id];
+      if (!people) return shown;
+      const assignees = boardProperty(SYSTEM_PROPERTY_IDS.ASSIGNEES, {
+        type: 'EntityReference',
+        value: people.assignees.map((id) => ({
+          entity_id: id,
+          entity_type: 'USER',
+        })),
+      });
+      return {
+        ...shown,
+        ownerId: people.creator,
+        properties: [
+          ...(shown.properties ?? []),
+          {
+            ...assignees,
+            definition: {
+              ...assignees.definition,
+              display_name: 'Assignees',
+              specific_entity_type: 'USER' as const,
+            },
+          },
+        ],
+      };
+    })
+  : FIXTURE_TASKS;
 const [tasks, setTasks] = createSignal(
   taskCount > 0
     ? Array.from({ length: taskCount }, (_, index) => task(`task-${index + 1}`))
@@ -278,50 +316,52 @@ function TaskTreeFixture() {
           <AnalyticsContextProvider>
             <PosthogProvider>
               <UserContextProvider>
-                <GlobalAppStateProvider
-                  notificationSource={notifications as NotificationSource}
-                  blockOrchestrator={{} as BlockOrchestrator}
-                >
-                  <SplitRouterProvider router={router}>
-                    <PaneScope pane={router.panes()[0]!}>
-                      <SplitLayoutContext.Provider
-                        value={{ manager: manager as SplitManager }}
-                      >
-                        <SplitPanelContext.Provider
-                          value={panel as SplitPanelContextType}
+                <EmailLinksContextProvider>
+                  <GlobalAppStateProvider
+                    notificationSource={notifications as NotificationSource}
+                    blockOrchestrator={{} as BlockOrchestrator}
+                  >
+                    <SplitRouterProvider router={router}>
+                      <PaneScope pane={router.panes()[0]!}>
+                        <SplitLayoutContext.Provider
+                          value={{ manager: manager as SplitManager }}
                         >
-                          <MutationUndoProvider>
-                            <TagSetsProvider tagSets={() => []}>
-                              <TasksViewProvider
-                                initialState={{
-                                  layout,
-                                  groupBy: 'status',
-                                  columns,
-                                }}
-                                sourceFactory={(_state, options) =>
-                                  layout === 'board'
-                                    ? boardSource()
-                                    : groupSource(tasks, options)
-                                }
-                              >
-                                <header class="flex items-center justify-end gap-2 p-2">
-                                  <TasksControls />
-                                </header>
-                                <CreateContextProvider
-                                  focusedPaneId={() => undefined}
+                          <SplitPanelContext.Provider
+                            value={panel as SplitPanelContextType}
+                          >
+                            <MutationUndoProvider>
+                              <TagSetsProvider tagSets={() => []}>
+                                <TasksViewProvider
+                                  initialState={{
+                                    layout,
+                                    groupBy: 'status',
+                                    columns,
+                                  }}
+                                  sourceFactory={(_state, options) =>
+                                    layout === 'board'
+                                      ? boardSource()
+                                      : groupSource(tasks, options)
+                                  }
                                 >
-                                  <ItemDndProvider>
-                                    <TasksContent />
-                                  </ItemDndProvider>
-                                </CreateContextProvider>
-                              </TasksViewProvider>
-                            </TagSetsProvider>
-                          </MutationUndoProvider>
-                        </SplitPanelContext.Provider>
-                      </SplitLayoutContext.Provider>
-                    </PaneScope>
-                  </SplitRouterProvider>
-                </GlobalAppStateProvider>
+                                  <header class="flex items-center justify-end gap-2 p-2">
+                                    <TasksControls />
+                                  </header>
+                                  <CreateContextProvider
+                                    focusedPaneId={() => undefined}
+                                  >
+                                    <ItemDndProvider>
+                                      <TasksContent />
+                                    </ItemDndProvider>
+                                  </CreateContextProvider>
+                                </TasksViewProvider>
+                              </TagSetsProvider>
+                            </MutationUndoProvider>
+                          </SplitPanelContext.Provider>
+                        </SplitLayoutContext.Provider>
+                      </PaneScope>
+                    </SplitRouterProvider>
+                  </GlobalAppStateProvider>
+                </EmailLinksContextProvider>
               </UserContextProvider>
             </PosthogProvider>
           </AnalyticsContextProvider>

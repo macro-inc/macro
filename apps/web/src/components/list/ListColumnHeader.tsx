@@ -89,6 +89,8 @@ export type ListColumnHeaderProps = {
   align?: 'start' | 'end';
   class?: string;
   narrowIcon?: JSX.Element;
+  /** Shows `narrowIcon` at every width, with the label in its tooltip. */
+  iconOnly?: boolean;
   onWidthChange?: (width: number) => void;
   /** Draws a resize handle on the side of the header that a resize moves. */
   resize?: ListColumnResize;
@@ -117,13 +119,24 @@ export function ListColumnHeader(props: ListColumnHeaderProps) {
       )}
     />
   );
+  const iconOnly = () => props.iconOnly && props.narrowIcon !== undefined;
   const label = () => (
     <>
-      <span class={props.narrowIcon ? '@max-[840px]/u-list:hidden' : undefined}>
-        {props.label}
-      </span>
+      <Show when={!iconOnly()}>
+        <span
+          class={props.narrowIcon ? '@max-[840px]/u-list:hidden' : undefined}
+        >
+          {props.label}
+        </span>
+      </Show>
       <Show when={props.narrowIcon}>
-        <span class="hidden @max-[840px]/u-list:inline-flex">
+        <span
+          class={
+            iconOnly()
+              ? 'inline-flex'
+              : 'hidden @max-[840px]/u-list:inline-flex'
+          }
+        >
           <Tooltip
             label={props.label}
             as="span"

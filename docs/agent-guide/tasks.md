@@ -874,6 +874,12 @@ loading, every control is as the other sections describe it.
   task property follows. More than 8 columns add a search field. A column
   switched on goes last. **Reset to default** is enabled once the columns
   differ from the default, and removes the stored layout.
+- Once the columns differ from the default, Created by and Assignees follow
+  their width. Created by shows the avatar and name from 72px (136px when
+  added) and the avatar alone below that; a cut-off name shows in full on
+  hover. Assignees shows avatars and a first name or a count from 120px, and
+  avatars alone below that. Each header shows its label or its icon to
+  match. An unmodified list keeps Created by as the avatar at the row's end.
 - The custom properties load when the menu first opens, not with the list.
 - The layout is stored on the device for the signed-in person
   (`macro:tasks:columns:v1:<user id>` in local storage) and is shared by all

@@ -27,6 +27,7 @@ import {
   Show,
 } from 'solid-js';
 import type {
+  PersonCellVariant,
   TaskBuiltinColumnId,
   TaskListColumn,
 } from '../../core/task-columns';
@@ -34,6 +35,7 @@ import {
   type DateBucketBoundaries,
   taskDueDateUrgency,
 } from '../../core/task-due-date';
+import { useTasksView } from '../../tasks-view-context';
 import type { TaskSortId } from '../../types';
 import {
   TASK_ASSIGNEES_COLUMN,
@@ -59,24 +61,25 @@ type IconComponent = Component<ComponentProps<'svg'>>;
 
 /**
  * A column's header, less its label and grid area, which come from the
- * column. `label` shows the label, and the icon once the list is narrow;
- * `icon` shows the icon at every width, with the label in a tooltip.
+ * column. It shows the label, and the icon once the list is narrow.
  */
-export type TaskColumnHeader =
-  | {
-      kind: 'label';
-      /** None for a custom column: it shows only in table mode, which never narrows. */
-      narrowIcon?: IconComponent;
-      /** The sort a click sets; a second click sets `reverseSortId`. */
-      sortId?: TaskSortId;
-      reverseSortId?: TaskSortId;
-      align?: 'end';
-      class?: string;
-    }
-  | { kind: 'icon'; icon: IconComponent; class?: string };
+export type TaskColumnHeader = {
+  /** None for a custom column: it shows only in table mode, which never narrows. */
+  narrowIcon?: IconComponent;
+  /** Shows `narrowIcon` at every width, with the label in a tooltip. */
+  iconOnly?: boolean;
+  /** The sort a click sets; a second click sets `reverseSortId`. */
+  sortId?: TaskSortId;
+  reverseSortId?: TaskSortId;
+  align?: 'end';
+  class?: string;
+};
 
 export type TaskColumnRenderer = {
-  header: TaskColumnHeader;
+  /** A column of people has a header for each of its variants. */
+  header:
+    | TaskColumnHeader
+    | { people: Record<PersonCellVariant, TaskColumnHeader> };
   /** The column's cell in a row, grid slot included. */
   Cell: Component<{ row: TaskCellRow }>;
 };
@@ -170,13 +173,18 @@ function PropertySlot(props: {
   column: string;
   /** The slot's grid area, for a column whose id is not a CSS name. */
   area?: string;
+  /** Draw the value as a narrow list does: people as avatars alone. */
+  avatarsOnly?: boolean;
   children: JSX.Element;
 }) {
   return (
     <Entity.Slot
       placement={props.area ?? props.column}
       data-column={props.column}
-      class="ms-2 flex items-center min-w-0 text-xs ph-no-capture @container/slot @max-[840px]/u-list:justify-center"
+      class={cn(
+        'ms-2 flex items-center min-w-0 text-xs ph-no-capture @container/slot @max-[840px]/u-list:justify-center',
+        props.avatarsOnly && 'task-avatars-only'
+      )}
     >
       {props.children}
     </Entity.Slot>
@@ -193,7 +201,6 @@ export const TASK_COLUMN_RENDERERS: Record<
 > = {
   dueDate: {
     header: {
-      kind: 'label',
       narrowIcon: CalendarIcon,
       sortId: 'due_date_earliest',
       reverseSortId: 'due_date_latest',
@@ -205,7 +212,7 @@ export const TASK_COLUMN_RENDERERS: Record<
     ),
   },
   initiative: {
-    header: { kind: 'label', narrowIcon: ProjectIcon },
+    header: { narrowIcon: ProjectIcon },
     Cell: (props) => (
       <PropertySlot column="initiative">
         <ListPropertyValue
@@ -218,23 +225,32 @@ export const TASK_COLUMN_RENDERERS: Record<
   },
   assignees: {
     header: {
-      kind: 'label',
-      narrowIcon: UsersIcon,
-      class: '@max-[840px]/u-list:justify-start @max-[840px]/u-list:pl-1',
+      people: {
+        name: {
+          narrowIcon: UsersIcon,
+          class: '@max-[840px]/u-list:justify-start @max-[840px]/u-list:pl-1',
+        },
+        avatar: { narrowIcon: UsersIcon, iconOnly: true },
+      },
     },
-    Cell: (props) => (
-      <PropertySlot column="assignees">
-        <ListPropertyValue
-          entityId={props.row.entity.id}
-          property={propertyOf(props.row, TASK_ASSIGNEES_COLUMN)}
-          onFilterByEntity={props.row.onFilterByAssignee}
-        />
-      </PropertySlot>
-    ),
+    Cell: (props) => {
+      const { columns } = useTasksView();
+      return (
+        <PropertySlot
+          column="assignees"
+          avatarsOnly={columns.personVariant('assignees') === 'avatar'}
+        >
+          <ListPropertyValue
+            entityId={props.row.entity.id}
+            property={propertyOf(props.row, TASK_ASSIGNEES_COLUMN)}
+            onFilterByEntity={props.row.onFilterByAssignee}
+          />
+        </PropertySlot>
+      );
+    },
   },
   timestamp: {
     header: {
-      kind: 'label',
       narrowIcon: ClockIcon,
       sortId: 'updated_at',
       align: 'end',
@@ -253,31 +269,56 @@ export const TASK_COLUMN_RENDERERS: Record<
     ),
   },
   createdBy: {
-    header: { kind: 'icon', icon: UserPlusIcon, class: 'task-creator-cell' },
-    Cell: (props) => (
-      <Entity.Slot
-        placement="createdBy"
-        data-column="createdBy"
-        class="task-creator-cell ms-2 flex items-center justify-end min-w-0 text-xs text-ink-muted ph-no-capture"
-      >
-        <OwnerLabel
-          ownerId={props.row.entity.ownerId}
-          viewerLabel="Me"
-          iconOnly
-          iconClass="@max-[840px]/u-list:size-5"
-        />
-      </Entity.Slot>
-    ),
+    header: {
+      people: {
+        name: { narrowIcon: UserPlusIcon, class: 'task-creator-cell' },
+        avatar: {
+          narrowIcon: UserPlusIcon,
+          iconOnly: true,
+          align: 'end',
+          class: 'task-creator-cell',
+        },
+      },
+    },
+    Cell: (props) => {
+      const { columns } = useTasksView();
+      const avatarOnly = () => columns.personVariant('createdBy') === 'avatar';
+      return (
+        <Entity.Slot
+          placement="createdBy"
+          data-column="createdBy"
+          class={cn(
+            'task-creator-cell ms-2 flex items-center min-w-0 text-xs text-ink-muted ph-no-capture',
+            avatarOnly() ? 'justify-end' : 'justify-start'
+          )}
+        >
+          <OwnerLabel
+            ownerId={props.row.entity.ownerId}
+            viewerLabel="Me"
+            iconOnly={avatarOnly()}
+            nameTooltip
+            iconClass="@max-[840px]/u-list:size-5"
+          />
+        </Entity.Slot>
+      );
+    },
   },
 };
 
-const CUSTOM_PROPERTY_HEADER: TaskColumnHeader = { kind: 'label' };
+const CUSTOM_PROPERTY_HEADER: TaskColumnHeader = {};
 
-/** A column's header: a built-in's own, or a plain label for a custom property. */
-export function taskColumnHeader(column: TaskListColumn): TaskColumnHeader {
-  return column.kind === 'property'
-    ? CUSTOM_PROPERTY_HEADER
-    : TASK_COLUMN_RENDERERS[column.id].header;
+/**
+ * A column's header: a built-in's own, the one for its variant in a column
+ * of people, or a plain label for a custom property.
+ */
+export function taskColumnHeader(
+  column: TaskListColumn,
+  personVariant: (id: string) => PersonCellVariant
+): TaskColumnHeader {
+  if (column.kind === 'property') return CUSTOM_PROPERTY_HEADER;
+
+  const header = TASK_COLUMN_RENDERERS[column.id].header;
+  return 'people' in header ? header.people[personVariant(column.id)] : header;
 }
 
 /**

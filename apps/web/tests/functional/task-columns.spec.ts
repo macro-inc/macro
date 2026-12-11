@@ -303,14 +303,15 @@ test('the column list loads when the menu first opens, and the device keeps the 
     'Team off',
   ];
   await expect.poll(() => columnSwitches(page)).toEqual(chosen);
-  // The list draws them in that order. The select column and Created by have no text.
+  // The list draws them in that order. The select column has no text, and
+  // Created by, now a column of its default width, shows its label.
   const chosenHeaders = [
     '',
     'Task',
     'Project',
     'Assignees',
     'Updated',
-    '',
+    'Created by',
     'Due date',
     'Stage',
   ];
@@ -633,5 +634,109 @@ test.describe('on a phone', () => {
     await expect(sheet.getByRole('switch')).toHaveCount(0);
     // A phone row has no columns, so nothing reads the property definitions.
     expect(reads.definitions).toBe(0);
+  });
+});
+
+test.describe('columns of people', () => {
+  const PEOPLE = { rows: LIST_ROWS };
+  const cell = (page: Page, taskId: string, column: string) =>
+    page.locator(`[id="row:${taskId}"] [data-column="${column}"]`);
+  const header = (page: Page, name: string) =>
+    page.getByRole('columnheader', { name, exact: true });
+  const resizeHandle = (page: Page, name: string) =>
+    page.getByRole('separator', { name: `Resize ${name}` });
+  /**
+   * The text a cell shows on screen, less avatars' initials; a screen
+   * reader's text is left out.
+   */
+  const shownText = (locator: Locator) =>
+    locator.evaluate((element) =>
+      [...element.querySelectorAll('span, div')]
+        .filter(
+          (part) =>
+            part.childElementCount === 0 &&
+            !part.closest('[data-slot="avatar"]') &&
+            part.getBoundingClientRect().width > 1
+        )
+        .map((part) => part.textContent?.trim())
+        .filter(Boolean)
+        .join(' ')
+    );
+
+  test('an unmodified list draws Created by as the avatar alone, and Assignees with names', async ({
+    page,
+  }) => {
+    await openFixture(page, `${COLUMNS_FLAG}&people`, PEOPLE);
+
+    await expect
+      .poll(() => shownText(cell(page, 'parent', 'createdBy')))
+      .toBe('');
+    await expect
+      .poll(() => shownText(cell(page, 'parent', 'assignees')))
+      .toContain('2 people');
+  });
+
+  test('Created by shows the name while its column has room, and the avatar alone after a drag narrows it', async ({
+    page,
+  }) => {
+    await openFixture(page, '?columns=5&people', PEOPLE);
+    const createdBy = header(page, 'Created by');
+
+    await expect
+      .poll(() => shownText(cell(page, 'orphan', 'createdBy')))
+      .not.toBe('');
+    await expect
+      .poll(() => shownText(cell(page, 'child-one', 'createdBy')))
+      .toBe('Me');
+    await expect.poll(() => shownText(createdBy)).toBe('Created by');
+
+    // A name the column cuts short shows in full on hover.
+    await cell(page, 'orphan', 'createdBy')
+      .getByText('robin.longname@example.com')
+      .hover();
+    await expect(page.getByRole('tooltip')).toHaveText(
+      'robin.longname@example.com'
+    );
+
+    // One drag from the default width to below the breakpoint.
+    const handle = resizeHandle(page, 'Created by');
+    const box = await handle.boundingBox();
+    const column = await createdBy.boundingBox();
+    if (!box || !column) throw new Error('the header is not laid out');
+    const onLeft = box.x < column.x + column.width / 2;
+    const y = box.y + box.height / 2;
+    await page.mouse.move(box.x + box.width / 2, y);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2 + (onLeft ? 90 : -90), y, {
+      steps: 12,
+    });
+    await page.mouse.up();
+
+    await expect(handle).toHaveAttribute('aria-valuenow', '46');
+    await expect
+      .poll(() => shownText(cell(page, 'orphan', 'createdBy')))
+      .toBe('');
+    await expect.poll(() => shownText(createdBy)).toBe('');
+  });
+
+  test('Assignees draws avatars alone once its column is narrower than its breakpoint', async ({
+    page,
+  }) => {
+    await openFixture(page, '?columns=5&people', PEOPLE);
+    const assignees = cell(page, 'parent', 'assignees');
+    await expect.poll(() => shownText(assignees)).toContain('2 people');
+
+    const handle = resizeHandle(page, 'Assignees');
+    await handle.focus();
+    // 152px less 5 steps of 8px.
+    for (let step = 0; step < 5; step += 1)
+      await page.keyboard.press('ArrowLeft');
+
+    await expect(handle).toHaveAttribute('aria-valuenow', '112');
+    await expect.poll(() => shownText(assignees)).toBe('');
+    await expect.poll(() => shownText(header(page, 'Assignees'))).toBe('');
+    await expect(
+      assignees.locator('[data-slot="avatar"]').filter({ visible: true })
+    ).toHaveCount(2);
   });
 });

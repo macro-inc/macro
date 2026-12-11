@@ -11,7 +11,6 @@ import {
   ListColumnHeader,
   type ListColumnHeaderProps,
   type ListColumnResize,
-  ListColumnResizeHandle,
 } from '@app/components/list/ListColumnHeader';
 import type { SortSelection } from '@app/features/soup';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
@@ -19,11 +18,9 @@ import { getScrollParentElement } from '@core/util/scrollParent';
 import { useStartDateEnabled } from '@property/hooks/useStartDateEnabled';
 import { createResizeObserver } from '@solid-primitives/resize-observer';
 import { DragDropProvider, DragOverlay } from '@thisbeyond/solid-dnd';
-import { Tooltip } from '@ui';
 import { cn } from '@ui/utils/classname';
-import { createSignal, For, onMount, Show } from 'solid-js';
+import { createMemo, createSignal, For, onMount, Show } from 'solid-js';
 import { Portal } from 'solid-js/web';
-import { match } from 'ts-pattern';
 import { searchKeepsTaskSort, taskSortDirection } from '../../constants';
 import type {
   TaskBuiltinColumnId,
@@ -35,7 +32,7 @@ import {
   TaskColumnHeaderMenu,
   type TaskColumnSort,
 } from './TaskColumnHeaderMenu';
-import { type TaskColumnHeader, taskColumnHeader } from './task-column-cells';
+import { taskColumnHeader } from './task-column-cells';
 import {
   taskColumnCssName,
   taskColumnMovingSide,
@@ -127,42 +124,6 @@ function SortableHeader(props: SortableHeaderProps) {
       reversed={sort.reversed()}
       onClick={sort.toggle()}
     />
-  );
-}
-
-/** A header that is an icon at every width, with its label in a tooltip. */
-function IconHeader(props: {
-  label: string;
-  area: string;
-  header: Extract<TaskColumnHeader, { kind: 'icon' }>;
-  resize?: ListColumnResize;
-  drag: ListColumnDrag;
-}) {
-  return (
-    <span
-      ref={(element) => props.drag.ref(element)}
-      role="columnheader"
-      aria-label={props.label}
-      data-column={props.area}
-      class={cn(
-        props.header.class,
-        'flex items-center justify-end',
-        props.resize ? 'relative self-stretch ps-2' : 'ms-2',
-        props.drag.dragging && 'opacity-40'
-      )}
-      style={{ 'grid-area': props.area }}
-      onMouseDown={(event) => props.drag.onMouseDown(event)}
-      on:keydown={(event) => props.drag.onKeyDown(event)}
-    >
-      <Tooltip label={props.label} as="span" tabIndex={0}>
-        <props.header.icon class="size-4" role="img" aria-label={props.label} />
-      </Tooltip>
-      <Show when={props.resize}>
-        {(resize) => (
-          <ListColumnResizeHandle label={props.label} {...resize()} />
-        )}
-      </Show>
-    </span>
   );
 }
 
@@ -354,10 +315,9 @@ export function TaskListHeader(props: {
     if (cell === 'content')
       return taskHeaderSort(view, { sortId: 'title' }).menu();
     const column = props.columns.find(({ id }) => id === cell);
-    const header = column && taskColumnHeader(column);
-    return header?.kind === 'label'
-      ? taskHeaderSort(view, header).menu()
-      : undefined;
+    const header =
+      column && taskColumnHeader(column, chosenColumns.personVariant);
+    return header && taskHeaderSort(view, header).menu();
   };
 
   return (
@@ -412,38 +372,36 @@ export function TaskListHeader(props: {
                 chosenColumns.enabled() ? columnHandle : undefined;
               const drag = columnDrag(column);
 
-              return match(taskColumnHeader(column))
-                .with({ kind: 'label' }, (header) => (
-                  <SortableHeader
-                    label={column.label}
-                    area={taskColumnCssName(column.id)}
-                    column={column.id}
-                    sortId={header.sortId}
-                    reverseSortId={header.reverseSortId}
-                    class={header.class}
-                    align={header.align}
-                    narrowIcon={
-                      header.narrowIcon && <header.narrowIcon class="size-4" />
-                    }
-                    onWidthChange={
-                      column.kind === 'builtin'
-                        ? props.onColumnWidthChange?.[column.id]
-                        : undefined
-                    }
-                    resize={resize()}
-                    drag={drag}
-                  />
-                ))
-                .with({ kind: 'icon' }, (header) => (
-                  <IconHeader
-                    label={column.label}
-                    area={column.id}
-                    header={header}
-                    resize={resize()}
-                    drag={drag}
-                  />
-                ))
-                .exhaustive();
+              // A column of people switches its header in place as its width
+              // crosses the breakpoint, so a resize drag keeps its handle.
+              const header = createMemo(() =>
+                taskColumnHeader(column, chosenColumns.personVariant)
+              );
+              const narrowIcon = () => {
+                const Icon = header().narrowIcon;
+                return Icon && <Icon class="size-4" />;
+              };
+
+              return (
+                <SortableHeader
+                  label={column.label}
+                  area={taskColumnCssName(column.id)}
+                  column={column.id}
+                  sortId={header().sortId}
+                  reverseSortId={header().reverseSortId}
+                  class={header().class}
+                  align={header().align}
+                  narrowIcon={narrowIcon()}
+                  iconOnly={header().iconOnly}
+                  onWidthChange={
+                    column.kind === 'builtin'
+                      ? props.onColumnWidthChange?.[column.id]
+                      : undefined
+                  }
+                  resize={resize()}
+                  drag={drag}
+                />
+              );
             }}
           </For>
         </div>

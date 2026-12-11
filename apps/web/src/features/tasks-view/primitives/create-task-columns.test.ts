@@ -1,7 +1,12 @@
 import type { ColumnLayout } from '@app/components/list/columns/column-layout';
 import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
 import type { PropertyDefinitionDomain } from '@property/types';
-import { type Accessor, createRoot, createSignal } from 'solid-js';
+import {
+  type Accessor,
+  createRenderEffect,
+  createRoot,
+  createSignal,
+} from 'solid-js';
 import { createStore } from 'solid-js/store';
 import { afterEach, expect, it } from 'vitest';
 import {
@@ -229,7 +234,7 @@ it('gives the other columns their widths on screen in the first resize of an unm
 
   // A width on screen is clamped like any other; Created by had none.
   expect(columns.shown().map((column) => column.width)).toEqual([
-    200, 64, 64, 56, 96,
+    200, 64, 64, 56, 136,
   ]);
   expect(state.columns).toBeUndefined();
 
@@ -248,6 +253,63 @@ it('gives the other columns their widths on screen in the first resize of an unm
     { id: 'createdBy' },
   ]);
   expect(columnWrites()).toBe(1);
+});
+
+it('draws Created by as an avatar and Assignees with names while the list is unmodified', () => {
+  const { columns } = setup();
+
+  expect(columns.personVariant('createdBy')).toBe('avatar');
+  expect(columns.personVariant('assignees')).toBe('name');
+  expect(columns.personVariant('dueDate')).toBe('avatar');
+});
+
+it('shows names in a column of people once it is as wide as its breakpoint', () => {
+  const { columns } = setup({
+    columns: [
+      { id: 'createdBy', width: 72 },
+      { id: 'assignees', width: 119 },
+    ],
+  });
+
+  expect(columns.personVariant('createdBy')).toBe('name');
+  expect(columns.personVariant('assignees')).toBe('avatar');
+
+  columns.setWidth('createdBy', 71);
+  columns.setWidth('assignees', 120);
+
+  expect(columns.personVariant('createdBy')).toBe('avatar');
+  expect(columns.personVariant('assignees')).toBe('name');
+});
+
+it('gives a column of people with no stored width the variant of its default width', () => {
+  const { columns } = setup({ columns: [{ id: 'createdBy' }] });
+
+  expect(columns.personVariant('createdBy')).toBe('name');
+});
+
+it('follows a previewed width, and changes only as it crosses the breakpoint', () => {
+  const { columns } = setup();
+  const variants: string[] = [];
+  createRoot((dispose) => {
+    disposers.push(dispose);
+    createRenderEffect(() => variants.push(columns.personVariant('createdBy')));
+  });
+  const drawn = {
+    dueDate: 144,
+    initiative: 136,
+    assignees: 152,
+    timestamp: 80,
+    createdBy: 32,
+  };
+
+  // The first resize of an unmodified list keeps Created by at its 32px.
+  columns.previewWidth('dueDate', 200, drawn);
+  columns.previewWidth('createdBy', 60, drawn);
+  columns.previewWidth('createdBy', 90, drawn);
+  columns.previewWidth('createdBy', 120, drawn);
+  columns.previewWidth('createdBy', 40, drawn);
+
+  expect(variants).toEqual(['avatar', 'name', 'avatar']);
 });
 
 it('ignores the widths on screen once the list is modified, and for a column it does not show', () => {

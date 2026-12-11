@@ -25,6 +25,8 @@ import {
 import {
   defaultTaskColumnIds,
   isTaskPropertyColumnId,
+  type PersonCellVariant,
+  personCellVariant,
   TASK_BUILTIN_COLUMNS,
   type TaskBuiltinColumn,
   type TaskColumn,
@@ -62,6 +64,12 @@ export type TaskColumns = {
     drawn?: ColumnWidths
   ) => void;
   move: (id: string, targetId: string, edge: 'before' | 'after') => void;
+  /**
+   * How the column of people `id` draws them, at its width on screen. It
+   * changes only as a width crosses the column's breakpoint, so a resize
+   * restyles the rows only then. `'avatar'` for a column of no people.
+   */
+  personVariant: (id: string) => PersonCellVariant;
   /** Removes the layout, so the list is unmodified again. */
   reset: () => void;
 };
@@ -97,7 +105,8 @@ export function createTaskColumns(options: {
     enabled: Accessor<boolean>
   ) => Accessor<PropertyDefinitionDomain[]>;
 }): TaskColumns {
-  const builtins = options.builtins ?? TASK_BUILTIN_COLUMNS;
+  const builtins: readonly TaskBuiltinColumn[] =
+    options.builtins ?? TASK_BUILTIN_COLUMNS;
   const defaultIds = defaultTaskColumnIds(builtins);
   const useDefinitions =
     options.useDefinitions ??
@@ -167,6 +176,27 @@ export function createTaskColumns(options: {
     return resolveColumnLayout(drawn, offered(), defaultIds);
   });
 
+  // A list draws each column at its layout width once a person chose the
+  // columns or drags a width; before that, CSS sizes them.
+  const personVariants = createMemo(
+    () => {
+      const columns = shown();
+      const sized = modified() || columns.some((column) => column.sized);
+      const variants: Record<string, PersonCellVariant> = {};
+      for (const builtin of builtins) {
+        if (!builtin.people) continue;
+        const width = sized
+          ? columns.find((column) => column.spec.id === builtin.id)?.width
+          : undefined;
+        variants[builtin.id] = personCellVariant(builtin.people, width);
+      }
+      return variants;
+    },
+    {},
+    { equals: deepEqual }
+  );
+  const personVariant = (id: string) => personVariants()[id] ?? 'avatar';
+
   // The first edit sets the layout. An edit that changes nothing sets none,
   // so it never makes a list modified.
   const edit = (change: LayoutEdit) => {
@@ -228,6 +258,7 @@ export function createTaskColumns(options: {
     setWidth,
     previewWidth,
     move,
+    personVariant,
     reset,
   };
 }

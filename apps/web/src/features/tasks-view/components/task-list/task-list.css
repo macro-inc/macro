@@ -88,6 +88,14 @@
   container-name: task-list-table;
 }
 
+/* Table mode: a column of people too narrow for names (`PropertySlot`'s
+   `avatarsOnly`) draws its value as a narrow list does. The cell takes the
+   list's container name too, so the value's own narrow-list rules
+   (`@max-[840px]/u-list:`) apply inside it: avatars, no text, no caret. */
+.task-list-table .task-avatars-only {
+  container-name: slot u-list;
+}
+
 /* A resize must follow the pointer, not ease after it. */
 .task-list-table .task-grid-row.task-grid-icon-creator {
   transition: none;
