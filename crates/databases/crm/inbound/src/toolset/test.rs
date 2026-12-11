@@ -51,6 +51,23 @@ fn a_domain_conflict_names_the_company_holding_it() {
     .description;
     assert!(description.contains("Example"), "{description}");
     assert!(description.contains(&holder.to_string()), "{description}");
+    assert!(
+        !description.to_lowercase().contains("remove"),
+        "{description}"
+    );
+}
+
+#[test]
+fn a_domain_held_out_of_sight_promises_no_restore() {
+    for error in [
+        CrmError::CompanyDomainTaken(None),
+        CrmError::CompanyAlreadyExistsForTeam,
+    ] {
+        let description = crm_error(error).description.to_lowercase();
+        for promise in ["archived", "restore"] {
+            assert!(!description.contains(promise), "{description}");
+        }
+    }
 }
 
 #[test]

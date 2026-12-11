@@ -321,8 +321,7 @@ export default {
     'Mail and new contacts from this domain go to this company.',
   companyDomainRemoveHelp:
     'Contacts and email history stay. New mail from this domain is no longer filed under this company.',
-  companyDomainTaken:
-    '{{company}} already has this domain. Remove it there first.',
+  companyDomainTaken: '{{company}} already has this domain.',
   companyDomainTakenHidden: 'A company you can’t see already has this domain.',
   companyDomainInvalid:
     'This domain can’t be added. Enter a company domain such as example.com; personal email providers can’t be added.',

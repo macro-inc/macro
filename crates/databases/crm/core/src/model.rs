@@ -637,8 +637,8 @@ pub enum CrmError {
     #[error("a crm company already exists for this domain")]
     CompanyAlreadyExistsForTeam,
     /// Another company of the team already tracks the domain being added.
-    /// `None` when the caller cannot see it (an archived company, for a
-    /// member).
+    /// `None` when the caller cannot see it: an archived company for a
+    /// member, or a teammate's private company for anyone.
     #[error("another crm company of the team already tracks this domain")]
     CompanyDomainTaken(Option<CompanyDomainHolder>),
     /// Removing a domain from a company whose email sync is off lets that

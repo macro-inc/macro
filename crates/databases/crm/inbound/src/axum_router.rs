@@ -508,7 +508,7 @@ impl IntoResponse for CrmHttpError {
             CrmError::CompanyAlreadyExistsForTeam => (
                 StatusCode::CONFLICT,
                 Json(ErrorResponse {
-                    message: "a crm company already exists for this domain; get it with GET /crm/companies/by-domain, which returns an archived company to team admins only".into(),
+                    message: "a crm company already exists for this domain; get it with GET /crm/companies/by-domain, which returns it only when the caller can see it".into(),
                 }),
             ),
             CrmError::ContactAlreadyExistsForCompany => (

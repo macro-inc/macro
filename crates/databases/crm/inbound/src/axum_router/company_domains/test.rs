@@ -17,7 +17,7 @@ use {
     macro_authorization_inbound::MacroAuthorizationState,
 };
 
-use super::{add_handler, remove_handler};
+use super::{CompanyDomainTakenResponse, add_handler, remove_handler};
 use crate::{
     axum_extractors::test::{
         FakeEntityAccessService, FakeJwtValidator, INTERNAL_KEY, TEAM_ID, USER_ID, VALID_TOKEN,
@@ -25,7 +25,9 @@ use crate::{
     },
     axum_router::CrmRouterState,
 };
-use crm_core::{companies_repo::CompaniesRepository, service::CrmServiceImpl};
+use crm_core::{
+    companies_repo::CompaniesRepository, model::CompanyDomainHolder, service::CrmServiceImpl,
+};
 use crm_outbound::{
     companies_repo::CompaniesRepositoryImpl, no_op_resolver::NoOpCompanyMetadataResolver,
 };
@@ -159,4 +161,27 @@ async fn company_domain_routes_need_edit_access_and_name_the_company_holding_a_d
     assert_eq!(status, StatusCode::OK);
     assert_eq!(body["domains"].as_array().map(Vec::len), Some(1));
     Ok(())
+}
+
+#[test]
+fn a_domain_conflict_promises_nothing_the_caller_cant_do() {
+    let hidden = CompanyDomainTakenResponse::from(None);
+    assert_eq!(hidden.company_id, None);
+    let message = hidden.message.to_lowercase();
+    for promise in ["archived", "restore", "admin"] {
+        assert!(!message.contains(promise), "{message}");
+    }
+
+    let named = CompanyDomainTakenResponse::from(Some(CompanyDomainHolder {
+        company_id: Uuid::now_v7(),
+        name: Some("Other".into()),
+        hidden: false,
+        private_owner: None,
+    }));
+    assert!(named.message.contains("Other"), "{}", named.message);
+    assert!(
+        !named.message.to_lowercase().contains("remove"),
+        "{}",
+        named.message
+    );
 }

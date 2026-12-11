@@ -237,16 +237,16 @@ pub(crate) fn crm_error_description(err: &CrmError) -> String {
         CrmError::BlocksConnectedMailbox(reason) => reason.to_string(),
         CrmError::CrmDisabledForTeam => "CRM is turned off for the caller's team".to_string(),
         CrmError::CompanyAlreadyExistsForTeam => {
-            "the team already tracks a company with that domain; find it with ListCompanies (search by the domain) and use its id. If it is not listed, it is archived and only a team admin can restore it".to_string()
+            "the team already tracks a company with that domain; find it with ListCompanies (search by the domain) and use its id. If it is not listed, a team admin or owner can search again with include_hidden; otherwise it is a company the caller can't see, and it can't be used here".to_string()
         }
         CrmError::CompanyDomainTaken(Some(holder)) => format!(
-            "the domain already belongs to another company of the team, {} (company id {}){}; remove it from that company first",
+            "the domain already belongs to another company of the team, {} (company id {}){}; a domain belongs to one company at a time",
             holder.name.as_deref().unwrap_or("unnamed"),
             holder.company_id,
             if holder.hidden { ", which is archived" } else { "" },
         ),
         CrmError::CompanyDomainTaken(None) => {
-            "the domain already belongs to an archived company of the team; only a team admin can restore it or remove the domain from it".to_string()
+            "the domain already belongs to a company of the team the caller can't see, so neither the domain nor an address at it can be used here".to_string()
         }
         CrmError::CompanyDomainAdminRequired => {
             "the company's email sync is off, so only a team admin or owner can remove its domains".to_string()

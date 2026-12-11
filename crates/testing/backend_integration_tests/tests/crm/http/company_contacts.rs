@@ -394,7 +394,7 @@ async fn private_company_manual_people_respect_reservation_and_creator(pool: PgP
     // The answer a member gets for an archived company's domain: it never
     // says that the holder is private, or whose it is.
     let expected = serde_json::json!({
-        "message": "an archived company in the team already tracks this domain; a team admin can restore it or remove the domain from it",
+        "message": "a company the caller can't see already has this domain",
         "companyId": null,
         "companyName": null,
     });
@@ -638,7 +638,7 @@ async fn a_team_person_takes_no_address_a_private_record_holds_and_learns_nothin
     assert_eq!(
         domain.1,
         serde_json::json!({
-            "message": "an archived company in the team already tracks this domain; a team admin can restore it or remove the domain from it",
+            "message": "a company the caller can't see already has this domain",
             "companyId": null,
             "companyName": null,
         })

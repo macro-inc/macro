@@ -86,9 +86,9 @@ impl CompanyDomainUpdate {
         match self {
             Self::Add(_) if holds => Ok(CompanyDomainEdit::Unchanged),
             Self::Add(_) => match &current.holder {
-                // A member learns that an archived company holds the domain,
-                // as company creation tells them, but not which one; a
-                // teammate's private company answers the same way.
+                // A member learns that a company they can't see holds the
+                // domain, as company creation tells them, but not which one;
+                // a teammate's private company answers the same way.
                 Some(holder)
                     if reserved_by_teammate(
                         holder.private_owner.as_ref().map(|owner| owner.as_ref()),

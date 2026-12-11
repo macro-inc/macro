@@ -45,7 +45,7 @@ impl From<Option<CompanyDomainHolder>> for CompanyDomainTakenResponse {
     fn from(holder: Option<CompanyDomainHolder>) -> Self {
         let Some(holder) = holder else {
             return Self {
-                message: "an archived company in the team already tracks this domain; a team admin can restore it or remove the domain from it".into(),
+                message: "a company the caller can't see already has this domain".into(),
                 company_id: None,
                 company_name: None,
             };
@@ -55,7 +55,7 @@ impl From<Option<CompanyDomainHolder>> for CompanyDomainTakenResponse {
         let archived = if holder.hidden { " (archived)" } else { "" };
         Self {
             message: format!(
-                "{name}{archived} already tracks this domain (crm company {}); remove the domain from it first",
+                "{name}{archived} already has this domain (crm company {})",
                 holder.company_id
             ),
             company_id: Some(holder.company_id),
