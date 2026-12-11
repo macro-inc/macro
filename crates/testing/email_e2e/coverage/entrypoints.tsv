@@ -60,7 +60,7 @@ http	DELETE /email/drafts/{id}	both		services/email_service/src/api/email/drafts
 http	DELETE /email/drafts/{id}/attachments/{attachment_id}	both		services/email_service/src/api/email/drafts.rs:31
 http	DELETE /email/drafts/{id}/forwarded-attachments/{attachment_id}	both		services/email_service/src/api/email/drafts.rs:39
 http	DELETE /email/filters/{id}	both		crates/email/email/inbound/src/axum/email_filter_router.rs:151
-http	DELETE /email/labels/{id}	both		services/email_service/src/api/email/labels.rs:19
+http	DELETE /email/labels/{id}	both		services/email_service/src/api/email/labels.rs:20
 http	DELETE /email/links/{link_id}	both		services/email_service/src/api/email/links.rs:16
 http	DELETE /email/links/{link_id}/calendar	both		services/email_service/src/api/email/links.rs:17
 http	DELETE /email/sync	both		services/email_service/src/api/email/sync.rs:9
@@ -97,7 +97,7 @@ http	GET /email/threads/{thread_id}/draft-reply/origins	both		services/email_ser
 http	GET /email/threads/{thread_id}/read-receipts	both		services/email_service/src/api.rs:139
 http	GET /health	both		services/email_service/src/api/health.rs:18
 http	GET /opens/{token}	both		services/email_service/src/api.rs:156
-http	PATCH /email/labels/{id}	both		services/email_service/src/api/email/labels.rs:19
+http	PATCH /email/labels/{id}	both		services/email_service/src/api/email/labels.rs:20
 http	PATCH /email/links/{link_id}/imap/settings	imap		services/email_service/src/api/imap.rs:28
 http	PATCH /email/messages/labels	both		services/email_service/src/api/email/messages.rs:21
 http	PATCH /email/settings	both		services/email_service/src/api/email/settings.rs:13
@@ -122,7 +122,8 @@ http	POST /email/drafts/{id}/forwarded-attachments	both		services/email_service/
 http	POST /email/drafts/{id}/resolve	both		crates/email/email/inbound/src/axum/draft_router.rs:41
 http	POST /email/drafts/{id}/transfer	both		services/email_service/src/api/email/drafts.rs:26
 http	POST /email/init	both		services/email_service/src/api/email.rs:55
-http	POST /email/labels	both		services/email_service/src/api/email/labels.rs:18
+http	POST /email/labels	both		services/email_service/src/api/email/labels.rs:19
+http	POST /email/labels/refresh	gmail		services/email_service/src/api/email/labels.rs:25
 http	POST /email/links/health-check	both		services/email_service/src/api/email/links.rs:15
 http	POST /email/links/imap	imap		services/email_service/src/api/imap.rs:27
 http	POST /email/links/imap/discover	imap		services/email_service/src/api/imap.rs:26
@@ -311,6 +312,7 @@ queue	crm-population.fifo:Contact	both	/operation=contact	crates/types/models/em
 queue	crm-population.fifo:PolicyPage	both	/operation=policy_page	crates/types/models/email_types/src/email/service/crm_population.rs:17
 queue	gmail-inbox-sync:DeleteMessage	gmail	/operation/delete_message	crates/types/models/email_types/src/gmail/inbox_sync.rs:67
 queue	gmail-inbox-sync:GmailMessage	gmail	/operation/gmail_message	crates/types/models/email_types/src/gmail/inbox_sync.rs:63
+queue	gmail-inbox-sync:LabelCatalog	gmail	/operation=label_catalog	crates/types/models/email_types/src/gmail/inbox_sync.rs:73
 queue	gmail-inbox-sync:UpdateLabels	gmail	/operation/update_labels	crates/types/models/email_types/src/gmail/inbox_sync.rs:69
 queue	gmail-inbox-sync:UpsertMessage	gmail	/operation/upsert_message	crates/types/models/email_types/src/gmail/inbox_sync.rs:65
 queue	gmail-ops:BlockSender	gmail	/operation/block_sender	crates/types/models/email_types/src/gmail/gmail_ops.rs:30

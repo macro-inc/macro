@@ -42,8 +42,14 @@ async fn missing_link_is_terminal_and_lookup_failure_is_retryable_before_prefixi
 async fn admission_checks_only_skip_the_operations_the_link_flags_disallow() {
     for active in [false, true] {
         for reauth in [false, true] {
-            for operation in std::iter::once(gmail_notification()).chain(fanned_out_operations()) {
-                let history = matches!(operation, InboxSyncOperation::GmailMessage(_));
+            for operation in [gmail_notification(), InboxSyncOperation::LabelCatalog]
+                .into_iter()
+                .chain(fanned_out_operations())
+            {
+                let history = matches!(
+                    operation,
+                    InboxSyncOperation::GmailMessage(_) | InboxSyncOperation::LabelCatalog
+                );
                 let (service, fake) = make_service(false);
                 {
                     let mut state = fake.0.lock().unwrap();

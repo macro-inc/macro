@@ -417,6 +417,8 @@ fn a_run_that_sends_nothing_is_refused_every_send_in_the_sdk() {
         "email.initUser",
         "email.patchSettings",
         "email.putDraftReplySettings",
+        // Reads Gmail's labels again for the inboxes the caller owns or manages.
+        "email.refreshLabels",
         // Owner-only folder preferences, like sync/settings above; no mail is sent.
         "email.updateImapMailboxSettings",
         "email.resyncLink",

@@ -76,6 +76,7 @@ export const REST: readonly Operation[] = [
   { id: 'POST /email/email/labels', kind: 'rest', scope: 'email' },
   { id: 'DELETE /email/email/labels/{}', kind: 'rest', scope: 'email' },
   { id: 'PATCH /email/email/labels/{}', kind: 'rest', scope: 'email' },
+  { id: 'POST /email/email/labels/refresh', kind: 'rest', scope: 'email' },
   ...IMAP_OPERATIONS.map(
     (id): Operation => ({
       id,

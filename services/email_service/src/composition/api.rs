@@ -493,6 +493,22 @@ pub(crate) async fn api_context(deps: ApiDependencies) -> anyhow::Result<ApiCont
             macro_event_broker.clone(),
             contacts_ingress,
         )),
+        label_catalog_look: Arc::new(
+            email_core::mailbox::label_catalog_look::LabelCatalogLookService {
+                inboxes: crate::outbound::label_catalog_look::LookedAtGmailInboxes(
+                    EmailPgRepo::new(
+                        db.clone(),
+                        Arc::new(entity_access_outbound::PgAccessRepository::new(db.clone())),
+                    ),
+                ),
+                window: crate::outbound::label_catalog_look::LabelCatalogLookWindow(
+                    redis_client.clone(),
+                ),
+                requests: crate::outbound::label_catalog_look::LabelCatalogLookQueue(
+                    sqs_client.as_ref().clone(),
+                ),
+            },
+        ),
         recent_inbox: Arc::new(email_core::recent_inbox::RecentInboxService::new(
             crate::outbound::recent_inbox::PgRecentInboxes(db.clone()),
             crate::outbound::recent_inbox::ProviderRecentInbox {

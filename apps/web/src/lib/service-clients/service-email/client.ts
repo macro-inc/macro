@@ -380,6 +380,8 @@ export const emailClient = {
       method: 'DELETE',
       headers: emailLinkHeaders(linkId),
     }),
+  refreshLabels: () =>
+    emailFetch<EmptyResponse>('/email/labels/refresh', { method: 'POST' }),
   settingsOperations: (linkId: string) =>
     emailFetch<MailboxSettingsOperation[]>('/email/settings/operations', {
       headers: emailLinkHeaders(linkId),

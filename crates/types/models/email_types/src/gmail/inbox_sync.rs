@@ -67,6 +67,10 @@ pub enum InboxSyncOperation {
     DeleteMessage(DeleteMessagePayload),
     // Operation to add/remove labels from a message
     UpdateLabels(UpdateLabelsPayload),
+    /// Someone is looking at the mailbox's labels: read Gmail's label list
+    /// again if its refresh window allows, for renames and new labels that no
+    /// push reports.
+    LabelCatalog,
 }
 
 #[derive(Debug, Deserialize, Serialize, Clone, PartialEq, Eq)]

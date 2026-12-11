@@ -306,6 +306,13 @@ pub trait InboxSyncCatalogRefresh: Send + Sync + 'static {
         labels: Vec<String>,
         every: std::time::Duration,
     ) -> BoxFuture<'_, anyhow::Result<()>>;
+    /// The Macro users `owner` delegated the mailbox to: their open tabs show
+    /// its labels too.
+    fn catalog_delegates<'a>(
+        &'a self,
+        link: Uuid,
+        owner: &'a str,
+    ) -> BoxFuture<'a, anyhow::Result<Vec<String>>>;
 }
 
 /// Contact publication without exposing transport request types.

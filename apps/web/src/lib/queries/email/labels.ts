@@ -5,8 +5,12 @@ import { normalizedCacheResultMetadata } from '@graphql-cache/exchange/normalize
 import { createLiveQuery } from '@graphql-cache/solid/create-live-query';
 import { WebsocketEvent } from '@macro-inc/collaboration/websocket';
 import { Telemetry, type TraceContext } from '@macro-inc/observability';
-import { queryAccountSession } from '@queries/auth/account-scope';
+import {
+  queryAccountSession,
+  queryAccountSessionPending,
+} from '@queries/auth/account-scope';
 import { ws } from '@service-connection/websocket';
+import { emailClient } from '@service-email/client';
 import type { ApiLabel } from '@service-email/generated/schemas/apiLabel';
 import {
   EmailUserLabelsDocument,
@@ -14,7 +18,13 @@ import {
 } from '@service-storage/graphql/generated/graphql';
 import { getGraphqlSoupClient } from '@service-storage/graphql-soup';
 import type { OperationResult, RequestPolicy } from '@urql/core';
-import { type Accessor, createMemo, createSignal, onCleanup } from 'solid-js';
+import {
+  type Accessor,
+  createEffect,
+  createMemo,
+  createSignal,
+  onCleanup,
+} from 'solid-js';
 
 export type EmailLabelCatalog = { labels: ApiLabel[] };
 
@@ -144,6 +154,47 @@ export function refreshEmailLabels(parent?: TraceContext): Promise<void> {
   return reader ? readAgain(reader, parent) : Promise.resolve();
 }
 
+/** When this tab last asked the server to read the mailboxes' own label
+ * lists again, by login session. */
+let lookedAt: { session: number; at: number } | undefined;
+
+/** Gmail reports neither a new label nor a rename, so a reader turning on, or
+ * the tab coming back with one on, asks the server to read each Gmail inbox's
+ * labels again, at most once per five minutes per tab and once a login is
+ * confirmed; the server reads an inbox at most once per five minutes whoever
+ * asks. A change found arrives as any other label change does. A failed ask
+ * is made again at the next look. */
+function lookAtLabels() {
+  if (queryAccountSessionPending()) return;
+  const session = queryAccountSession();
+  const now = Date.now();
+  if (lookedAt?.session === session && now - lookedAt.at < CATALOG_FRESH_MS)
+    return;
+  const asked = { session, at: now };
+  lookedAt = asked;
+  fireAndForget(
+    emailClient.refreshLabels().then((result) => {
+      if (result.isErr() && lookedAt === asked) lookedAt = undefined;
+    }),
+    'email.labels.look'
+  );
+}
+
+let returnInstalled = false;
+
+/** Mail keeps its readers on while it is open, and a label is usually renamed
+ * in Gmail's own tab or window, so coming back to this one is a look too. */
+function lookOnReturn() {
+  if (returnInstalled || typeof window === 'undefined') return;
+  returnInstalled = true;
+  const look = () => {
+    if (document.visibilityState === 'visible' && enabledReader())
+      lookAtLabels();
+  };
+  window.addEventListener('focus', look);
+  document.addEventListener('visibilitychange', look);
+}
+
 let reconnectInstalled = false;
 
 /** A change pushed while the gateway was down reaches no tab, so a reconnect
@@ -161,13 +212,18 @@ function readAgainOnReconnect() {
  * The mailbox labels of every inbox the person has connected, read live
  * through the GraphQL cache: a catalog read in any tab reaches every reader.
  * A reader that mounts within five minutes of a stored answer reads the cache
- * alone.
+ * alone. Turning a reader on, or coming back to the tab with one on, is someone
+ * looking at labels: the server is asked to read Gmail's own label lists again.
  */
 export function useEmailUserLabelsQuery(enabled: Accessor<boolean>) {
   readAgainOnReconnect();
+  lookOnReturn();
   // Callers derive `enabled` from what someone types, and every change of the
   // query's options sends the read again.
   const on = createMemo(() => enabled());
+  createEffect(() => {
+    if (on()) lookAtLabels();
+  });
   const query = createLiveQuery(
     EmailUserLabelsDocument,
     () => (on() ? ALL_LABELS : undefined),

@@ -38,6 +38,8 @@ pub mod imap_settings;
 /// Per-delivery Gmail inbox admission and reconciliation.
 pub mod inbox_sync;
 pub mod initialization;
+/// Asks inbox sync to read Gmail's label list again when someone looks at labels.
+pub mod label_catalog_look;
 pub mod label_rename;
 pub mod lifecycle;
 /// Link-maintenance queue decisions and reconnect notification selection.

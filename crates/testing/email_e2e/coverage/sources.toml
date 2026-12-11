@@ -234,6 +234,12 @@ providers = "gmail"
 reason = "It reads the Gmail send-as aliases; the app offers it for Gmail inboxes only."
 
 [[applies]]
+kind = "http"
+key = "POST /email/labels/refresh"
+providers = "gmail"
+reason = "It asks for a read of the Gmail label catalogs only; Outlook's category sync already runs every five minutes."
+
+[[applies]]
 kind = "queue"
 key = "link-manager:NotifyReauthRequired"
 providers = "gmail"

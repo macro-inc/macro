@@ -20,6 +20,43 @@ vi.mock('@service-connection/websocket', async () => ({
   },
 }));
 
+/** How many times a tab asked the server to read Gmail's label lists again,
+ * and whether the server refuses. */
+const looks = vi.hoisted(() => ({ count: 0, fails: false }));
+vi.mock('@service-email/client', async () => {
+  const { err, ok } = await import('neverthrow');
+  return {
+    emailClient: {
+      refreshLabels: async () => {
+        looks.count += 1;
+        return looks.fails ? err([]) : ok(undefined);
+      },
+    },
+  };
+});
+
+/** The tab's login session, which a new login leaves pending until it is
+ * confirmed. */
+const login = vi.hoisted(() => ({
+  set: (_: { epoch: number; pending: boolean }) => {},
+}));
+vi.mock('@queries/auth/account-scope', async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import('@queries/auth/account-scope')>();
+  const { createSignal } = await import('solid-js');
+  const [session, setSession] = createSignal({ epoch: 0, pending: false });
+  login.set = setSession;
+  return {
+    ...actual,
+    queryAccountSession: () => session().epoch,
+    queryAccountSessionPending: () => session().pending,
+  };
+});
+
+/** The clock, moved on past each test's look window. */
+const clock = vi.hoisted(() => ({ offset: 0 }));
+const LOOK_WINDOW_MS = 5 * 60 * 1000;
+
 /** The server's catalog, and how many of its next answers the cache cannot
  * store. */
 const server = { names: ['Clients'], unstored: 0, fails: false };
@@ -95,7 +132,13 @@ async function mount(enabled?: () => boolean) {
 const names = (reader: ReturnType<typeof useEmailUserLabelsQuery>) =>
   reader.data?.labels.map((label) => label.name);
 
+const realNow = Date.now.bind(Date);
+vi.spyOn(Date, 'now').mockImplementation(() => realNow() + clock.offset);
+
 beforeEach(async () => {
+  clock.offset += LOOK_WINDOW_MS + 1;
+  looks.count = 0;
+  looks.fails = false;
   server.names = ['Clients'];
   server.unstored = 0;
   server.fails = false;
@@ -181,6 +224,86 @@ describe('useEmailUserLabelsQuery', () => {
     expect(reads.map((read) => read.context.requestPolicy)).toEqual([
       'cache-and-network',
     ]);
+  });
+});
+
+describe('a look at labels', () => {
+  // When this fails, a label renamed or added in Gmail reaches Macro only
+  // when new mail arrives in that inbox.
+  it("asks the server to read Gmail's labels again when a reader turns on", async () => {
+    await mount();
+    expect(looks.count).toBe(1);
+  });
+
+  it('asks once per five minutes however many readers turn on', async () => {
+    await mount();
+    await mount();
+    expect(looks.count).toBe(1);
+
+    clock.offset += LOOK_WINDOW_MS + 1;
+    await mount();
+    expect(looks.count).toBe(2);
+  });
+
+  it('asks nothing while the reader is off, and asks once it turns on', async () => {
+    const [typed, setTyped] = createSignal('');
+    createRoot((dispose) => {
+      disposers.push(dispose);
+      useEmailUserLabelsQuery(() => typed().startsWith('label:'));
+    });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(looks.count).toBe(0);
+
+    setTyped('label:');
+    await vi.waitFor(() => expect(looks.count).toBe(1));
+  });
+
+  // When this fails, a label renamed in Gmail's own tab doesn't reach an open
+  // Mail tab until something mounts a new reader.
+  it('asks again when the tab comes back with a reader on, once per five minutes', async () => {
+    await mount();
+    window.dispatchEvent(new Event('focus'));
+    expect(looks.count).toBe(1);
+
+    clock.offset += LOOK_WINDOW_MS + 1;
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(looks.count).toBe(2);
+  });
+
+  it('asks nothing when the tab comes back with every reader off', async () => {
+    createRoot((dispose) => {
+      disposers.push(dispose);
+      useEmailUserLabelsQuery(() => false);
+    });
+    window.dispatchEvent(new Event('focus'));
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(looks.count).toBe(0);
+  });
+
+  it('waits for a new login to be confirmed before it asks', async () => {
+    login.set({ epoch: 1, pending: true });
+    createRoot((dispose) => {
+      disposers.push(dispose);
+      useEmailUserLabelsQuery(() => true);
+    });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(looks.count).toBe(0);
+
+    login.set({ epoch: 1, pending: false });
+    await vi.waitFor(() => expect(looks.count).toBe(1));
+  });
+
+  it('asks again at the next look after the server refused', async () => {
+    looks.fails = true;
+    await mount();
+    await vi.waitFor(() => expect(looks.count).toBe(1));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    looks.fails = false;
+    await mount();
+    expect(looks.count).toBe(2);
+    await mount();
+    expect(looks.count).toBe(2);
   });
 });
 

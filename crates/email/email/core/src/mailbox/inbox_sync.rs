@@ -22,6 +22,7 @@ pub use pending_labels::{
     MessageResyncRepository, PendingAroundRead, read_around as read_pending_around, resync_snapshot,
 };
 pub use ports::*;
+pub use stored_catalog::CATALOG_REFRESH_EVERY;
 pub use upsert_message::contacts::{CrmContactRecipient, crm_contact_requests};
 pub use upsert_message::contacts::{build_contact_connections, sent_recipient_contacts};
 pub use upsert_message::notifications::build_notification_recipients;
@@ -209,6 +210,9 @@ where
                 .map_err(|e| prefix_error_source(e, "remove_labels"))?;
             tracing::debug!("Successfully processed update labels operation");
         }
+        InboxSyncOperation::LabelCatalog => {
+            stored_catalog::refresh_if_due(ctx, &link).await;
+        }
     }
 
     Ok(())
@@ -223,7 +227,9 @@ where
 /// them.
 fn should_process(link: &Link, operation: &InboxSyncOperation) -> bool {
     match operation {
-        InboxSyncOperation::GmailMessage(_) => link.is_sync_active && !link.needs_reauth,
+        InboxSyncOperation::GmailMessage(_) | InboxSyncOperation::LabelCatalog => {
+            link.is_sync_active && !link.needs_reauth
+        }
         InboxSyncOperation::UpsertMessage(_)
         | InboxSyncOperation::DeleteMessage(_)
         | InboxSyncOperation::UpdateLabels(_) => link.is_sync_active,

@@ -311,13 +311,19 @@ focus to the row. A write that fails after the dialog closed shows a toast. Dele
 the emails. A failed write keeps the entered name for retry; an accepted change
 still syncing says so and offers **Refresh labels** to reload the catalog.
 Outlook category names cannot be renamed through its API. A Gmail label added,
-renamed or removed in Gmail itself reaches the label list in the owner's open
-tabs without a reload: the inbox sync that finds it (the next push that names a
-new label, or the first push after a five-minute catalog window) sends
-`refresh_email` (`label_catalog_updated`) to the inbox's owner, and the mounted
-label readers read the catalog again through the GraphQL cache, as they do
-after a gateway reconnect. Delegates see it at their next catalog read. An
-Outlook category added or removed in Outlook reaches the open tabs the same way,
+renamed or removed in Gmail itself reaches the label list in open tabs without
+a reload: the inbox sync that finds it (the next push that names a new label,
+or the first push or look after a five-minute catalog window) sends
+`refresh_email` (`label_catalog_updated`) to the inbox's owner and delegates,
+and the mounted label readers read the catalog again through the GraphQL cache,
+as they do after a gateway reconnect. Gmail pushes nothing for a rename or a
+new label, so a label reader turning on (opening Mail, the Labels dialog, a
+`label:` search suggestion), or the tab coming back with one on, is a look:
+once the login is confirmed, the tab calls `POST /email/labels/refresh` at most
+once per five minutes (again at the next look if it failed), and the server
+queues a `label_catalog` inbox-sync read for each Gmail inbox the person owns
+or manages whose window has passed, at most one per inbox per window
+(`label_catalog_look:{link}` in Redis, given back if the read can't be queued). An Outlook category added or removed in Outlook reaches the open tabs the same way,
 for the owner and delegates: the category sync (every five minutes) or the first
 message read carrying a new category queues a `label_catalog_changed`
 projection event, which sends `label_catalog_updated`.

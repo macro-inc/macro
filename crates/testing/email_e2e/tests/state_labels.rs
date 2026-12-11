@@ -829,6 +829,70 @@ async fn gmail_a_label_added_or_renamed_in_gmail_reaches_the_open_app() -> Resul
     stack.finish().await
 }
 
+/// The name Macro has stored for the inbox's Gmail label `provider_label`.
+async fn stored_label_name(inbox: &Inbox, provider_label: &str) -> Result<String, Report> {
+    let labels = inbox.get("/email/labels").await?.ok()?;
+    Ok(labels["labels"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|label| {
+            label["providerLabelId"] == provider_label
+                && label["linkId"] == inbox.link_id().to_string().as_str()
+        })
+        .and_then(|label| label["name"].as_str())
+        .unwrap_or_default()
+        .to_owned())
+}
+
+/// Looking at labels reads Gmail's labels again once the inbox's window has
+/// passed, so a label renamed in Gmail reaches Macro and the open app with no
+/// new mail; another look within the window reads Gmail nothing.
+///
+/// When this fails: a label renamed or added in Gmail keeps its old name, or
+/// stays missing, in Macro until new mail arrives in that inbox.
+#[tokio::test(flavor = "multi_thread")]
+async fn gmail_a_look_at_labels_finds_a_rename_no_mail_reports() -> Result<(), Report> {
+    let stack = Stack::start().await?;
+    let ada = stack.user("ada").await?;
+    let inbox = ada.link_gmail().await?;
+    let gmail = stack.gmail();
+    let label_reads = || {
+        gmail
+            .requests()
+            .iter()
+            .filter(|request| {
+                request.route == Some(Route::LabelsList)
+                    && request.mailbox.as_deref() == Some(inbox.email())
+            })
+            .count()
+    };
+    let label = stack.make_provider_label(&inbox, "Clients").await?;
+    stack.end_label_catalog_window(&inbox).await?;
+    sync_barrier(&inbox, "Before the rename").await?;
+    assert_eq!(stored_label_name(&inbox, &label).await?, "Clients");
+    let (pushes, reads) = (catalog_pushes(&stack, &inbox), label_reads());
+
+    // Gmail sends no push for a rename, and no mail arrives.
+    gmail.rename_label(inbox.email(), &label, "Customers")?;
+    stack.end_label_catalog_window(&inbox).await?;
+    let look = ada.post("/email/labels/refresh", None).await?;
+    assert_eq!(look.status, 202, "{}", look.text);
+    wait_for_catalog_pushes(&stack, &inbox, pushes + 1).await?;
+    assert_eq!(stored_label_name(&inbox, &label).await?, "Customers");
+    assert_eq!(label_reads(), reads + 1, "one look reads the labels once");
+
+    let look = ada.post("/email/labels/refresh", None).await?;
+    assert_eq!(look.status, 202, "{}", look.text);
+    sync_barrier(&inbox, "After the second look").await?;
+    assert_eq!(
+        label_reads(),
+        reads + 1,
+        "a look within the window read the labels again"
+    );
+    stack.finish().await
+}
+
 /// Makes the inbox's Outlook category sync due, as if its five minutes had
 /// passed, and waits until it has read Outlook's categories and the open app
 /// has been told of every change it stored.

@@ -17,6 +17,22 @@ use {
 };
 
 impl InboxSyncCatalogRefresh for InboxSyncEffects {
+    fn catalog_delegates<'a>(
+        &'a self,
+        link: Uuid,
+        owner: &'a str,
+    ) -> BoxFuture<'a, anyhow::Result<Vec<String>>> {
+        Box::pin(async move {
+            Ok(sqlx::query_scalar!(
+                "SELECT primary_macro_id FROM macro_user_links WHERE link_id = $1 AND child_macro_id = $2",
+                link,
+                owner
+            )
+            .fetch_all(&self.db)
+            .await?)
+        })
+    }
+
     fn claim_catalog_refresh(
         &self,
         link: Uuid,

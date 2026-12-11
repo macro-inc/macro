@@ -3320,6 +3320,64 @@ export const createLabel = async (
 };
 
 /**
+ * @summary Reads Gmail's label list again for each Gmail inbox the caller owns or is
+a delegate of, at most once per inbox per five minutes. Gmail reports
+neither a new label nor a rename, so without new mail they reach Macro only
+when someone looks at labels. The reads are queued and the response returns
+at once; changed labels arrive the way other label changes do.
+ */
+export type refreshLabelsResponse202 = {
+  data: EmptyResponse;
+  status: 202;
+};
+
+export type refreshLabelsResponse401 = {
+  data: ErrorResponse;
+  status: 401;
+};
+
+export type refreshLabelsResponse500 = {
+  data: ErrorResponse;
+  status: 500;
+};
+
+export type refreshLabelsResponseSuccess = refreshLabelsResponse202 & {
+  headers: Headers;
+};
+export type refreshLabelsResponseError = (
+  | refreshLabelsResponse401
+  | refreshLabelsResponse500
+) & {
+  headers: Headers;
+};
+
+export type refreshLabelsResponse =
+  | refreshLabelsResponseSuccess
+  | refreshLabelsResponseError;
+
+export const getRefreshLabelsUrl = () => {
+  return `/email/labels/refresh`;
+};
+
+export const refreshLabels = async (
+  options?: RequestInit
+): Promise<refreshLabelsResponse> => {
+  const res = await fetch(getRefreshLabelsUrl(), {
+    ...options,
+    method: 'POST',
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: refreshLabelsResponse['data'] = body ? JSON.parse(body) : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as refreshLabelsResponse;
+};
+
+/**
  * @summary Delete a label.
  */
 export type deleteLabelResponse204 = {

@@ -40,6 +40,7 @@ pub mod message_source;
 
 /// Forwarded-attachment persistence facts.
 pub mod forwarded_attachments;
+pub(crate) mod label_catalog_look;
 pub(crate) mod label_rename;
 pub mod mailbox_settings;
 /// Provider reads of a user's newest inbox messages.

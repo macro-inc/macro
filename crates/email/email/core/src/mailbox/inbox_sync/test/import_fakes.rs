@@ -24,6 +24,7 @@ pub(super) struct ImportState {
     pub catalog: Vec<service::label::Label>,
     /// Whether the mailbox's catalog refresh window has passed.
     pub catalog_refresh_due: bool,
+    pub catalog_delegates: Vec<String>,
     pub unlisted: Vec<String>,
     pub changes: Result<ChangeBatch, EmailApiError>,
     pub fetched: Result<Option<MessageWithCalendarParts>, EmailApiError>,
@@ -54,6 +55,7 @@ impl Default for ImportState {
             provider_catalog: Ok(vec![]),
             catalog: vec![],
             catalog_refresh_due: false,
+            catalog_delegates: Vec::new(),
             unlisted: Vec::new(),
             changes: Ok(ChangeBatch::new(
                 InboxChanges::default(),
@@ -421,6 +423,17 @@ impl InboxSyncContacts for Fake {
     }
 }
 impl InboxSyncCatalogRefresh for Fake {
+    fn catalog_delegates<'a>(
+        &'a self,
+        _: Uuid,
+        owner: &'a str,
+    ) -> BoxFuture<'a, anyhow::Result<Vec<String>>> {
+        Box::pin(async move {
+            self.io("catalog_delegates", owner)
+                .map_err(ConnectionSourceError::into_original)?;
+            Ok(self.0.lock().unwrap().import.catalog_delegates.clone())
+        })
+    }
     fn claim_catalog_refresh(
         &self,
         _: Uuid,

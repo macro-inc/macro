@@ -429,11 +429,101 @@ async fn a_refresh_that_changes_the_catalog_tells_the_owners_open_tabs() {
             "catalog",
             "labelled_messages",
             "upsert_catalog",
+            "catalog_delegates",
             "refresh_catalog",
             "changes",
             "accept"
         ]
     );
+}
+
+fn renamed_in_gmail(fake: &super::fakes::Fake) {
+    let mut s = fake.0.lock().unwrap();
+    s.import.history = Some("1".into());
+    s.import.catalog_refresh_due = true;
+    let old: email_types::service::label::Label = super::fakes::label("keep").into();
+    let mut renamed = old.clone();
+    renamed.name = Some("renamed".into());
+    s.import.catalog = vec![old];
+    s.import.provider_catalog = Ok(vec![renamed]);
+}
+
+fn catalog_viewers(calls: &[Call]) -> Vec<String> {
+    calls
+        .iter()
+        .filter_map(|call| match call {
+            Call::Import("refresh_catalog", viewer) => Some(viewer.as_str().unwrap().to_owned()),
+            _ => None,
+        })
+        .collect()
+}
+
+// When this fails, someone the owner delegated a Gmail inbox to sees a label
+// added or renamed in Gmail only after a reload.
+#[tokio::test]
+async fn a_catalog_change_tells_each_delegate_once_as_well_as_the_owner() {
+    let (svc, fake) = make_service(false);
+    renamed_in_gmail(&fake);
+    fake.0.lock().unwrap().import.catalog_delegates = vec![
+        "macro|delegate@example.com".into(),
+        "macro|owner@example.com".into(),
+    ];
+    assert!(matches!(
+        svc.process(Ok(input(gmail_notification()))).await,
+        InboxSyncDisposition::DoneDelete
+    ));
+    assert_eq!(
+        catalog_viewers(&fake.calls()),
+        vec!["macro|owner@example.com", "macro|delegate@example.com"]
+    );
+}
+
+// When this fails, a label added or renamed in Gmail reaches Macro only when
+// new mail arrives.
+#[tokio::test]
+async fn a_look_reads_gmails_catalog_only_when_its_window_has_passed() {
+    for due in [false, true] {
+        let (svc, fake) = make_service(false);
+        renamed_in_gmail(&fake);
+        fake.0.lock().unwrap().import.catalog_refresh_due = due;
+        assert!(matches!(
+            svc.process(Ok(input(InboxSyncOperation::LabelCatalog)))
+                .await,
+            InboxSyncDisposition::DoneDelete
+        ));
+        let expected = if due {
+            vec![
+                "claim_catalog_refresh",
+                "provider_catalog",
+                "catalog",
+                "labelled_messages",
+                "upsert_catalog",
+                "catalog_delegates",
+                "refresh_catalog",
+            ]
+        } else {
+            vec!["claim_catalog_refresh"]
+        };
+        assert_eq!(names(&fake.calls()), expected, "due: {due}");
+    }
+}
+
+#[tokio::test]
+async fn delegates_that_cannot_be_listed_still_leave_the_owner_told() {
+    let (svc, fake) = make_service(false);
+    renamed_in_gmail(&fake);
+    {
+        let mut s = fake.0.lock().unwrap();
+        s.import.catalog_delegates = vec!["macro|delegate@example.com".into()];
+        s.failures.push(("catalog_delegates", 1));
+    }
+    assert!(matches!(
+        svc.process(Ok(input(gmail_notification()))).await,
+        InboxSyncDisposition::DoneDelete
+    ));
+    let calls = fake.calls();
+    assert_eq!(catalog_viewers(&calls), vec!["macro|owner@example.com"]);
+    assert!(names(&calls).ends_with(&["changes", "accept"]));
 }
 
 #[tokio::test]

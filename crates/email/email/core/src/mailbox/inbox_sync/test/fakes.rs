@@ -449,6 +449,15 @@ impl MacroEventBroker for Fake {
 
 impl InboxSyncRefresher for Fake {
     async fn refresh(&self, owner: &str, event: InboxSyncRefresh) {
+        if let InboxSyncRefresh::LabelCatalog(link) = event {
+            assert_eq!(link, LINK);
+            self.step(
+                "refresh",
+                Call::Import("refresh_catalog", serde_json::json!(owner)),
+            )
+            .unwrap();
+            return;
+        }
         assert_eq!(
             owner,
             self.0
@@ -467,15 +476,7 @@ impl InboxSyncRefresher for Fake {
                     .unwrap();
                 return;
             }
-            InboxSyncRefresh::LabelCatalog(link) => {
-                assert_eq!(link, LINK);
-                self.step(
-                    "refresh",
-                    Call::Import("refresh_catalog", serde_json::Value::Null),
-                )
-                .unwrap();
-                return;
-            }
+            InboxSyncRefresh::LabelCatalog(_) => unreachable!(),
             InboxSyncRefresh::DeleteMessage(link) => {
                 assert_eq!(link, LINK);
                 true

@@ -195,13 +195,19 @@ also = [
 by = ["gateway refresh_email:UpsertMessage"]
 
 [F-019]  # Pick up a change made in the provider's own client (read, archive, star, trash, label)
-by = ["queue gmail-inbox-sync:UpdateLabels", "webhook outlook:change where /value/0/changeType=updated"]
+by = [
+  "queue gmail-inbox-sync:UpdateLabels",
+  "queue gmail-inbox-sync:LabelCatalog",
+  "webhook outlook:change where /value/0/changeType=updated",
+]
 gmail = ["provider gmail:history.list"]
 outlook = ["provider outlook:messages.delta"]
 also = [
   "gateway refresh_email:UpdateLabels",
   "gateway refresh_email:LabelCatalogUpdated",
+  "http POST /email/labels/refresh",
   "provider gmail:labels.get",
+  "provider gmail:labels.list",
 ]
 
 [F-020]  # Pick up a message deleted at the provider

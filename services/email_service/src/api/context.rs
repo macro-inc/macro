@@ -187,6 +187,13 @@ pub(crate) type GmailPushSvc = email_core::mailbox::gmail_push::GmailPushService
     crate::outbound::gmail_push::GmailPushNotifications,
 >;
 
+pub(crate) type LabelCatalogLookSvc =
+    email_core::mailbox::label_catalog_look::LabelCatalogLookService<
+        crate::outbound::label_catalog_look::LookedAtGmailInboxes,
+        crate::outbound::label_catalog_look::LabelCatalogLookWindow,
+        crate::outbound::label_catalog_look::LabelCatalogLookQueue,
+    >;
+
 pub(crate) type InvitationSvc = email_core::invitations::InvitationService<
     email_outbound::invitation_pg::InvitationPgRepository,
     calendar_events_core::invitations::CalendarInvitationResolver<PgCalendarRepository>,
@@ -238,6 +245,7 @@ pub(crate) struct ApiContext {
         >,
     >,
     pub inbox_health: Arc<crate::composition::InboxHealth>,
+    pub label_catalog_look: Arc<LabelCatalogLookSvc>,
     pub attachment_reads: Arc<AttachmentReadSvc>,
     pub message_sources: Arc<MessageSourceSvc>,
     pub message_labels: Arc<

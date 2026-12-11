@@ -3,6 +3,9 @@ use anyhow::Context;
 use std::time::Duration;
 use uuid::Uuid;
 
+#[cfg(test)]
+mod test;
+
 impl RedisClient {
     /// Claims a mailbox's label catalog refresh window with
     /// `SET label_catalog_refresh:{link_id} 1 NX PX every`: true for the one
@@ -30,6 +33,56 @@ impl RedisClient {
             .await
             .context("Failed to claim the label catalog refresh")?;
         Ok(claimed.is_some())
+    }
+
+    /// Reserves a look's request for a fresh read of the mailbox's Gmail
+    /// catalog: false while `label_catalog_refresh:{link_id}` says the catalog
+    /// was read within its window, otherwise
+    /// `SET label_catalog_look:{link_id} 1 NX PX every`, so one look per
+    /// window queues a read however many tabs and delegates are looking.
+    pub async fn reserve_label_catalog_look(
+        &self,
+        link_id: Uuid,
+        every: Duration,
+    ) -> anyhow::Result<bool> {
+        let mut con = self
+            .inner
+            .get_multiplexed_async_connection()
+            .await
+            .context("Failed to get a Redis connection for the label catalog look")?;
+        let read_recently: bool = redis::cmd("EXISTS")
+            .arg(format!("label_catalog_refresh:{link_id}"))
+            .query_async(&mut con)
+            .await
+            .context("Failed to read the label catalog refresh window")?;
+        if read_recently {
+            return Ok(false);
+        }
+        let reserved: Option<String> = redis::cmd("SET")
+            .arg(format!("label_catalog_look:{link_id}"))
+            .arg("1")
+            .arg("NX")
+            .arg("PX")
+            .arg(u64::try_from(every.as_millis()).unwrap_or(u64::MAX))
+            .query_async(&mut con)
+            .await
+            .context("Failed to reserve the label catalog look")?;
+        Ok(reserved.is_some())
+    }
+
+    /// Gives back a look's reservation whose read could not be queued.
+    pub async fn release_label_catalog_look(&self, link_id: Uuid) -> anyhow::Result<()> {
+        let mut con = self
+            .inner
+            .get_multiplexed_async_connection()
+            .await
+            .context("Failed to get a Redis connection for the label catalog look")?;
+        let _: () = redis::cmd("DEL")
+            .arg(format!("label_catalog_look:{link_id}"))
+            .query_async(&mut con)
+            .await
+            .context("Failed to release the label catalog look")?;
+        Ok(())
     }
 
     /// The label ids a fresh read of the mailbox's Gmail catalog lacked

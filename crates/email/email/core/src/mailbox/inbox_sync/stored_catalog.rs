@@ -199,16 +199,28 @@ where
 
 /// Open tabs read the catalog again, so a label added, renamed or removed in
 /// Gmail shows without a reload.
-async fn announce_catalog_change<L, R, G, Q, E: InboxSyncRefresher>(
-    ctx: &InboxSyncService<L, R, G, Q, E>,
-    link: &Link,
-) {
-    ctx.effects
-        .refresh(
-            link.macro_id.as_ref(),
-            InboxSyncRefresh::LabelCatalog(link.id),
-        )
-        .await;
+async fn announce_catalog_change<L, R, G, Q, E>(ctx: &InboxSyncService<L, R, G, Q, E>, link: &Link)
+where
+    E: InboxSyncCatalogRefresh + InboxSyncRefresher,
+{
+    let owner = link.macro_id.as_ref();
+    let delegates = ctx
+        .effects
+        .catalog_delegates(link.id, owner)
+        .await
+        .unwrap_or_else(|error| {
+            tracing::warn!(error = ?error, "could not list the mailbox's delegates; only the owner's tabs read its labels again");
+            Vec::new()
+        });
+    let delegates = delegates
+        .iter()
+        .map(String::as_str)
+        .filter(|delegate| *delegate != owner);
+    for viewer in std::iter::once(owner).chain(delegates) {
+        ctx.effects
+            .refresh(viewer, InboxSyncRefresh::LabelCatalog(link.id))
+            .await;
+    }
 }
 
 async fn refresh<L, R, G, Q, E>(

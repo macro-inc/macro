@@ -303,6 +303,9 @@ export const emailExcluded = [
   'listBackfillGmail',
   'patchSettings',
   'putDraftReplySettings',
+  // Mail asks for this as labels are looked at; changed labels reach SDK
+  // readers through the label list they already read.
+  'refreshLabels',
   'resyncLink',
 ] as const satisfies readonly (keyof EmailSdk)[];
 

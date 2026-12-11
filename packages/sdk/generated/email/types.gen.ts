@@ -4281,6 +4281,26 @@ export type CreateLabelResponses = {
 
 export type CreateLabelResponse2 = CreateLabelResponses[keyof CreateLabelResponses];
 
+export type RefreshLabelsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/email/labels/refresh';
+};
+
+export type RefreshLabelsErrors = {
+    401: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type RefreshLabelsError = RefreshLabelsErrors[keyof RefreshLabelsErrors];
+
+export type RefreshLabelsResponses = {
+    202: EmptyResponse;
+};
+
+export type RefreshLabelsResponse = RefreshLabelsResponses[keyof RefreshLabelsResponses];
+
 export type DeleteLabelData = {
     body?: never;
     path: {

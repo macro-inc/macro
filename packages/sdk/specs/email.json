@@ -2913,6 +2913,45 @@
         }
       }
     },
+    "/email/labels/refresh": {
+      "post": {
+        "tags": ["Labels"],
+        "summary": "Reads Gmail's label list again for each Gmail inbox the caller owns or is\na delegate of, at most once per inbox per five minutes. Gmail reports\nneither a new label nor a rename, so without new mail they reach Macro only\nwhen someone looks at labels. The reads are queued and the response returns\nat once; changed labels arrive the way other label changes do.",
+        "operationId": "refresh_labels",
+        "responses": {
+          "202": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmptyResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/email/labels/{id}": {
       "delete": {
         "tags": ["Labels"],

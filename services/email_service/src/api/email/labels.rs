@@ -1,5 +1,6 @@
 pub mod create;
 pub mod delete;
+pub mod refresh;
 pub mod rename;
 
 use axum::Router;
@@ -21,6 +22,7 @@ pub fn router(state: ApiContext) -> Router<ApiContext> {
             state.clone(),
             crate::api::middleware::link::attach_link_context,
         ))
+        .route("/refresh", post(refresh::handler))
         .merge(hex_list_labels_routes)
 }
 
