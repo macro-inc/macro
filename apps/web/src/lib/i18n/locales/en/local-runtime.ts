@@ -53,4 +53,23 @@ export default {
     'This agent’s access to Macro is out of date. Your next message restarts it with fresh access once it is idle.',
   staleCredentialHint:
     'Its Macro tools are refused until it restarts. While it is still busy, your message reaches it as it is.',
+  agentSetupTitle: 'Set up with your agent',
+  agentSetupDescription:
+    'Paste this prompt into Claude Code, Codex, Cursor, Windsurf, OpenCode, Antigravity, or Gemini CLI to install macrod, pair this machine, and connect your session.',
+  copyPrompt: 'Copy prompt',
+  promptCopied: 'Prompt copied',
+  copyPromptFailed: 'Could not copy prompt',
+  promptPlatformLabel: 'Target OS',
+  promptMethodLabel: 'Install method',
+  promptMethodInstaller: 'Installer script',
+  promptMethodNix: 'Nix',
+  promptMethodNixUnavailable: 'Nix modules are available on macOS and Linux',
+  promptInstructionsLabel: 'Custom instructions (optional)',
+  promptInstructionsPlaceholder: 'e.g. Workspace ~/work',
+  promptInstructionsHint:
+    'Appended to the prompt for a workspace folder, specific agent, or profile.',
+  promptPreviewLabel: 'Prompt preview',
+  expandPrompt: 'Expand',
+  collapsePrompt: 'Collapse',
+  orSetUpManually: 'Or set up manually',
 };
