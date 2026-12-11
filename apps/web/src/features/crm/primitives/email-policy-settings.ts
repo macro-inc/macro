@@ -6,7 +6,7 @@ import type { ResultError } from '@core/util/result';
 import { cacheSessionGeneration } from '@graphql-cache/session-generation';
 import type { Span } from '@macro-inc/observability';
 import { err, ok, Result } from 'neverthrow';
-import { type Accessor, onCleanup } from 'solid-js';
+import { type Accessor, createEffect, on, onCleanup } from 'solid-js';
 import { createStore } from 'solid-js/store';
 import { match } from 'ts-pattern';
 import type {
@@ -20,6 +20,7 @@ import type {
   EmailRuleSet,
   EmailRuleValidation,
 } from '../context/email-policy';
+import type { KeptValue } from '../context/settings-place';
 import {
   type EmailSharingMode,
   emailSharingMode,
@@ -98,13 +99,28 @@ const parseJson = Result.fromThrowable((json: string): unknown =>
   JSON.parse(json)
 );
 
-/** A decision is pinned when editing starts, not whenever a query refreshes. */
+/** A changed, unsaved edit, with the policy scope and version it started from. */
+export type KeptPolicyEdit = {
+  scope: string;
+  draft: string;
+  token?: EmailPolicyToken;
+};
+
+/**
+ * A decision is pinned when editing starts, not whenever a query refreshes.
+ * With `kept`, an unsaved edit outlives a remount: a new mount in the same
+ * scope resumes it against the version it started from, so a change made
+ * elsewhere meanwhile still reads as one.
+ */
 export function createEmailPolicySettings(
   source: EmailPolicySource,
   gate: Accessor<boolean>,
-  previewActive: Accessor<boolean> = () => false
+  previewActive: Accessor<boolean> = () => false,
+  kept?: KeptValue<KeptPolicyEdit>
 ) {
   const owner = source.scope();
+  const resumed =
+    owner && kept?.restored?.scope === owner ? kept.restored : undefined;
   let disposed = false;
   onCleanup(() => {
     disposed = true;
@@ -120,8 +136,9 @@ export function createEmailPolicySettings(
   const previewQuery = source.createPreview(previewActive);
   usePending('crm.email_policy.preview.load', () => previewQuery.isLoading);
   const [state, setState] = createStore<SettingsState>({
-    draft: '',
-    editing: false,
+    draft: resumed?.draft ?? '',
+    token: resumed?.token,
+    editing: !!resumed,
     busy: false,
     rewriting: false,
     writing: false,
@@ -134,6 +151,18 @@ export function createEmailPolicySettings(
     historyLoaded: false,
     revisionLoaded: false,
   });
+  // The rules an edit started from; an edit left as it started is not kept.
+  let started: string | undefined;
+  if (kept)
+    createEffect(
+      on(
+        (): KeptPolicyEdit | undefined =>
+          owner && state.editing && !state.saved && state.draft !== started
+            ? { scope: owner, draft: state.draft, token: state.token }
+            : undefined,
+        (edit) => kept.keep(edit)
+      )
+    );
   // The policy the last save replaced, which the view shows until it reads
   // the saved one again.
   let replaced: EmailPolicyToken | undefined;
@@ -191,8 +220,9 @@ export function createEmailPolicySettings(
     // starts from the current rules and token.
     if (state.editing && (!state.saved || deepEqual(view.token, replaced)))
       return;
+    started = JSON.stringify(view.rules ?? EMPTY_RULES, null, 2);
     setState({
-      draft: JSON.stringify(view.rules ?? EMPTY_RULES, null, 2),
+      draft: started,
       token: view.token ?? undefined,
       editing: true,
       conflict: false,

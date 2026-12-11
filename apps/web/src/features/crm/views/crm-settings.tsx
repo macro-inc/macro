@@ -20,11 +20,13 @@ import { Button, ConfirmDialog, cn, Tooltip } from '@ui';
 import { Skeleton } from '@ui/components/Skeleton';
 import { Spinner } from '@ui/components/Spinner';
 import {
+  createEffect,
   createMemo,
   createSignal,
   For,
   type JSX,
   Match,
+  on,
   Show,
   Suspense,
   Switch,
@@ -39,6 +41,7 @@ import {
 import { returnFocusTo } from '../components/return-focus';
 import { CrmStageIcon } from '../components/stage-icon';
 import { useCrmContext } from '../context/crm-context';
+import type { SettingsPlace } from '../context/settings-place';
 import { CRM_CURRENCIES, DEFAULT_CRM_CURRENCY } from '../core/team-config';
 import {
   MailboxRemovalSettings,
@@ -647,10 +650,19 @@ function NoTeamState() {
   );
 }
 
-function CrmContent(props: { onOpenThread?: () => void }) {
+type CrmSettingsProps = {
+  onOpenThread?: () => void;
+  /** Keeps the open page and an unsaved rules edit across a remount. */
+  place?: SettingsPlace;
+};
+
+function CrmContent(props: CrmSettingsProps) {
   const { accessState, retryAccess, MemberAccess } = useCrmContext();
   const teamQuery = useCurrentTeamQuery();
-  const [trashRemoval, setTrashRemoval] = createSignal<string>();
+  const kept = props.place?.slot<string>('crm.settings.trashRemoval');
+  const [trashRemoval, setTrashRemoval] = createSignal(kept?.restored);
+  if (kept)
+    createEffect(on(trashRemoval, (id) => kept.keep(id), { defer: true }));
 
   return (
     <Show when={teamQuery.data} fallback={<NoTeamState />}>
@@ -665,6 +677,7 @@ function CrmContent(props: { onOpenThread?: () => void }) {
       <Show when={!trashRemoval() || accessState() === 'denied'}>
         <CrmEmailPrivacySettings
           onOpenThread={props.onOpenThread}
+          place={props.place}
           renderOverview={(content) => (
             <SettingsPage
               title="CRM"
@@ -716,7 +729,7 @@ function CrmContent(props: { onOpenThread?: () => void }) {
   );
 }
 
-export function Crm(props: { onOpenThread?: () => void }) {
+export function Crm(props: CrmSettingsProps) {
   return (
     <Suspense
       fallback={
@@ -730,7 +743,7 @@ export function Crm(props: { onOpenThread?: () => void }) {
         </Skeleton.Root>
       }
     >
-      <CrmContent onOpenThread={props.onOpenThread} />
+      <CrmContent onOpenThread={props.onOpenThread} place={props.place} />
     </Suspense>
   );
 }

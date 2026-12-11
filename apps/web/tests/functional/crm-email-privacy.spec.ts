@@ -239,6 +239,48 @@ test('rule format shows the kind field and invalid rules without kind show a rea
   await expect(alert).not.toContainText('422');
 });
 
+test('a remount keeps the open rules editor, Rule format, and the unsaved draft', async ({
+  page,
+}) => {
+  await page.goto(`${fixture}?mode=rules&place=1`);
+  const remount = () =>
+    page
+      .getByRole('button', { name: 'Remount settings', exact: true })
+      .dispatchEvent('click');
+  const editorHeading = page.getByRole('heading', {
+    name: 'Edit sharing rules',
+    exact: true,
+  });
+  const rules = page.getByRole('textbox', { name: 'Sharing rules JSON' });
+  const draft =
+    '{"schema_version": 1, "include": [{"kind": "domain", "domain": "globex.example"}]}';
+
+  await page.getByRole('button', { name: 'Edit JSON', exact: true }).click();
+  await rules.fill(draft);
+  await remount();
+  await expect(editorHeading).toBeVisible();
+  await expect(rules).toHaveValue(draft);
+
+  await page.getByRole('button', { name: 'Rule format', exact: true }).click();
+  await remount();
+  await expect(
+    page.getByRole('heading', { name: 'Rule format', exact: true })
+  ).toBeVisible();
+  await page
+    .getByRole('button', { name: 'Edit sharing rules', exact: true })
+    .click();
+  await expect(rules).toHaveValue(draft);
+
+  await page.getByRole('button', { name: 'CRM', exact: true }).click();
+  await remount();
+  await expect(
+    page.getByRole('heading', { name: 'CRM', exact: true })
+  ).toBeVisible();
+  await page.getByRole('button', { name: 'Edit JSON', exact: true }).click();
+  await expect(rules).toHaveValue(/acme\.example/);
+  await expect(rules).not.toHaveValue(draft);
+});
+
 /** Opens the rules editor and Macro's instruction row under it. */
 async function openRewrite(page: Page) {
   await page.getByRole('button', { name: 'Edit JSON', exact: true }).click();

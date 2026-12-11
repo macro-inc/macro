@@ -13,12 +13,14 @@ import { Button, Dialog, Panel } from '@ui';
 import { Skeleton } from '@ui/components/Skeleton';
 import {
   batch,
+  createEffect,
   createMemo,
   createSignal,
   createUniqueId,
   For,
   type JSX,
   Match,
+  on,
   onCleanup,
   onMount,
   Show,
@@ -38,6 +40,7 @@ import { DialogEscape } from '../components/dialog-escape';
 import { RemovalConfirmDialog } from '../components/mailbox-removal';
 import { useCrmContext } from '../context/crm-context';
 import type { EmailPolicySource } from '../context/email-policy';
+import type { SettingsPlace } from '../context/settings-place';
 import {
   type EmailBlockScope,
   hasOwnSharedMailbox,
@@ -46,7 +49,10 @@ import {
   showMultiInboxList,
   visibleSharedInboxes,
 } from '../core/email-privacy';
-import { createEmailPolicySettings } from '../primitives/email-policy-settings';
+import {
+  createEmailPolicySettings,
+  type KeptPolicyEdit,
+} from '../primitives/email-policy-settings';
 import { createRemovalPrompt } from '../primitives/mailbox-removal';
 import {
   EmailPolicyNotices,
@@ -540,7 +546,11 @@ type PrivacySettingsProps = {
   /** Called before an archived company opens, so a host dialog can step aside. */
   onOpenCompany?: () => void;
   renderOverview?: (content: JSX.Element) => JSX.Element;
+  /** Keeps the open page and an unsaved rules edit across a remount. */
+  place?: SettingsPlace;
 };
+
+type PolicyPlace = { page: EmailPolicyPage; linkId?: string };
 
 function SelectiveEmailPrivacy(
   props: PrivacySettingsProps & {
@@ -565,7 +575,8 @@ function SelectiveEmailPrivacy(
   const settings = createEmailPolicySettings(
     props.policySource,
     () => !!flag().enabled,
-    () => props.page === 'preview'
+    () => props.page === 'preview',
+    props.place?.slot<KeptPolicyEdit>('crm.settings.policyEdit')
   );
   const privacySettings = () =>
     props.source.query.isSuccess ? props.source.query.data : undefined;
@@ -726,10 +737,27 @@ function SelectiveEmailPrivacy(
 export function CrmEmailPrivacySettings(props: PrivacySettingsProps) {
   const flag = useFeatureFlag(enableCrmSelectiveEmailContribution);
   const context = useCrmContext();
+  const kept = props.place?.slot<PolicyPlace>('crm.settings.policyPage');
+  const restored = kept?.restored;
   const [selectedLinkId, setSelectedLinkId] = createSignal<string | undefined>(
-    undefined
+    restored?.linkId
   );
-  const [page, setPage] = createSignal<EmailPolicyPage>('overview');
+  // A revision's rules load as it opens, so it comes back as History; the
+  // stopped notice describes a moment, so it comes back as the overview.
+  const [page, setPage] = createSignal<EmailPolicyPage>(
+    match(restored?.page)
+      .with('revision', () => 'history' as const)
+      .with('stopped', undefined, () => 'overview' as const)
+      .otherwise((page) => page)
+  );
+  if (kept)
+    createEffect(
+      on(
+        [page, selectedLinkId],
+        ([page, linkId]) => kept.keep({ page, linkId }),
+        { defer: true }
+      )
+    );
   const source = context.createEmailPrivacy();
   const policySource = context.createEmailPolicy(selectedLinkId);
   usePending('crm.email_policy.load', () => policySource.query.isLoading);

@@ -14,6 +14,10 @@ import type {
   EmailPolicySource,
   EmailPolicyView,
 } from '@app/features/crm/context/email-policy';
+import type {
+  KeptValue,
+  SettingsPlace,
+} from '@app/features/crm/context/settings-place';
 import type { EmailPrivacy } from '@app/features/crm/core/email-privacy';
 import { CompanySharingSection } from '@app/features/crm/views/company-sharing-section';
 import {
@@ -32,7 +36,7 @@ import type { CrmCompanyEntity } from '@entity';
 import { DEFAULT_THEMES } from '@theme/constants';
 import { applyTheme } from '@theme/utils/themeUtils';
 import { err, ok } from 'neverthrow';
-import { createSignal } from 'solid-js';
+import { createSignal, Show } from 'solid-js';
 import { render } from 'solid-js/web';
 
 type ModePreset = 'all' | 'rules' | 'off';
@@ -51,6 +55,20 @@ const removalCounts = params.get('removal') === '1';
 const initialAdmin = params.get('admin') !== '0';
 const initialHistory = params.get('history') !== '0';
 const stopBehavior = params.get('stop') ?? 'immediate';
+const keepsPlace = params.get('place') === '1';
+
+// Stands in for the settings route's split entry, which outlives its view.
+const entryState = new Map<string, unknown>();
+const place: SettingsPlace | undefined = keepsPlace
+  ? {
+      slot<T>(key: string): KeptValue<T> {
+        return {
+          restored: entryState.get(key) as T | undefined,
+          keep: (value) => entryState.set(key, value),
+        };
+      },
+    }
+  : undefined;
 
 /** Mailbox removal answers with its own result, not neverthrow's. */
 const removalOk = <T,>(value: T) => ({ ok: true as const, value });
@@ -444,6 +462,8 @@ function CrmEmailPrivacyFixture() {
     }),
   } as unknown as CrmContext;
 
+  // The route remounts its view when access is checked again.
+  const [mounted, setMounted] = createSignal(true);
   const renderContent = () => (
     <div
       class="h-screen w-screen bg-panel text-ink"
@@ -466,17 +486,29 @@ function CrmEmailPrivacyFixture() {
         <button type="button" onClick={() => settleStop?.(false)}>
           Reject stop
         </button>
+        <button
+          type="button"
+          onClick={() => {
+            setMounted(false);
+            setMounted(true);
+          }}
+        >
+          Remount settings
+        </button>
       </div>
-      <CrmEmailPrivacySettings
-        renderOverview={(overview) => (
-          <SettingsPage
-            title="CRM"
-            description="Manage email sharing and shape your team’s deal pipeline."
-          >
-            {overview}
-          </SettingsPage>
-        )}
-      />
+      <Show when={mounted()}>
+        <CrmEmailPrivacySettings
+          place={place}
+          renderOverview={(overview) => (
+            <SettingsPage
+              title="CRM"
+              description="Manage email sharing and shape your team’s deal pipeline."
+            >
+              {overview}
+            </SettingsPage>
+          )}
+        />
+      </Show>
     </div>
   );
 

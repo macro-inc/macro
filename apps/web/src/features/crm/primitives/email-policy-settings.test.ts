@@ -9,9 +9,13 @@ import type {
   EmailPolicyView,
   EmailRuleValidation,
 } from '../context/email-policy';
+import type { KeptValue } from '../context/settings-place';
 import { emailSharingMode } from '../core/email-policy';
 import { partitionBlockedDomains } from '../core/email-privacy';
-import { createEmailPolicySettings } from './email-policy-settings';
+import {
+  createEmailPolicySettings,
+  type KeptPolicyEdit,
+} from './email-policy-settings';
 
 const RULES = {
   schema_version: 1,
@@ -40,12 +44,17 @@ afterEach(() => {
   for (const dispose of cleanups.splice(0)) dispose();
 });
 
-function mount(gate = true) {
+function mount(
+  gate = true,
+  options: { kept?: KeptValue<KeptPolicyEdit>; scope?: string } = {}
+) {
   return createRoot((dispose) => {
     cleanups.push(dispose);
     const [view, setView] = createSignal(INITIAL);
     const [enabled, setEnabled] = createSignal(gate);
-    const [scope, setScope] = createSignal('account-session-team');
+    const [scope, setScope] = createSignal(
+      options.scope ?? 'account-session-team'
+    );
     const validate = vi.fn<EmailPolicySource['validate']>().mockResolvedValue(
       ok({
         rules: RULES,
@@ -100,7 +109,12 @@ function mount(gate = true) {
         .mockResolvedValue(ok(null)),
     };
     return {
-      settings: createEmailPolicySettings(source, enabled),
+      settings: createEmailPolicySettings(
+        source,
+        enabled,
+        undefined,
+        options.kept
+      ),
       source,
       validate,
       change,
@@ -648,6 +662,96 @@ describe('email sharing decisions', () => {
     expect(settings.state.preview).toBeNull();
     expect(settings.state.previewDraft).toBeUndefined();
     expect(settings.state.draft).toBe(JSON.stringify(RULES, null, 2));
+  });
+});
+
+/** A place that outlives each mount, as a split entry outlives its view. */
+function keptEdits() {
+  let stored: KeptPolicyEdit | undefined;
+  return {
+    stored: () => stored,
+    slot: (): KeptValue<KeptPolicyEdit> => ({
+      restored: stored,
+      keep: (edit) => {
+        stored = edit;
+      },
+    }),
+  };
+}
+
+describe('an unsaved edit across a remount', () => {
+  const DRAFT = '{"schema_version":1,"include":[]}';
+
+  it('resumes the unsaved draft where the next mount opens the editor', () => {
+    const place = keptEdits();
+    const first = mount(true, { kept: place.slot() });
+    first.settings.beginEdit();
+    first.settings.edit(DRAFT);
+    first.dispose();
+
+    const { settings } = mount(true, { kept: place.slot() });
+    settings.beginEdit();
+    expect(settings.state.editing).toBe(true);
+    expect(settings.state.draft).toBe(DRAFT);
+    expect(settings.canSave()).toBe(true);
+  });
+
+  it('still reads a change made elsewhere meanwhile as one', () => {
+    const place = keptEdits();
+    const first = mount(true, { kept: place.slot() });
+    first.settings.beginEdit();
+    first.settings.edit(DRAFT);
+    first.dispose();
+
+    const { settings, setView } = mount(true, { kept: place.slot() });
+    setView({
+      ...INITIAL,
+      token: { kind: 'legacy', fingerprint: 'elsewhere' },
+    });
+    settings.beginEdit();
+    expect(settings.state.draft).toBe(DRAFT);
+    expect(settings.stale()).toBe(true);
+    expect(settings.canSave()).toBe(false);
+  });
+
+  it('keeps no edit that was opened and left as it started', () => {
+    const place = keptEdits();
+    const first = mount(true, { kept: place.slot() });
+    first.settings.beginEdit();
+    expect(place.stored()).toBeUndefined();
+    first.settings.edit(DRAFT);
+    first.settings.edit(JSON.stringify(INITIAL.rules, null, 2));
+    expect(place.stored()).toBeUndefined();
+  });
+
+  it('starts over after a discarded or saved edit, and in another mailbox', async () => {
+    const place = keptEdits();
+    const discarded = mount(true, { kept: place.slot() });
+    discarded.settings.beginEdit();
+    discarded.settings.edit(DRAFT);
+    discarded.settings.discardEdit();
+    discarded.dispose();
+    expect(mount(true, { kept: place.slot() }).settings.state.editing).toBe(
+      false
+    );
+
+    const saved = mount(true, { kept: place.slot() });
+    saved.settings.beginEdit();
+    saved.settings.edit(DRAFT);
+    expect(await saved.settings.save()).toBe(true);
+    saved.dispose();
+    expect(place.stored()).toBeUndefined();
+
+    const other = mount(true, { kept: place.slot() });
+    other.settings.beginEdit();
+    other.settings.edit(DRAFT);
+    other.dispose();
+    const elsewhere = mount(true, {
+      kept: place.slot(),
+      scope: 'account-session-team-other-mailbox',
+    });
+    expect(elsewhere.settings.state.editing).toBe(false);
+    expect(place.stored()).toBeUndefined();
   });
 });
 
