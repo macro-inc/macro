@@ -101,7 +101,7 @@ export default {
   layoutList: 'List',
   layoutBoard: 'Board',
   layoutGantt: 'Gantt',
-  layoutTree: 'Tree',
+  showSubtasks: 'Show subtasks',
   searchOrder: 'Search order',
   taskDisplay: 'Task display',
   sortList: 'Sort list',

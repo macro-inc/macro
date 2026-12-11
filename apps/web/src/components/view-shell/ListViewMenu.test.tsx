@@ -113,6 +113,51 @@ function setup(options: { sort?: Sort; sortDisabledReason?: string } = {}) {
   return { layout, group, sort, panel: within(screen.getByRole('dialog')) };
 }
 
+/**
+ * The menu over one switch, a sort and columns. The switches array is rebuilt
+ * on every toggle, as a list view builds it from its state. `open` false
+ * mounts the menu closed and presses its button.
+ */
+function setupSwitch(options: { open: boolean }) {
+  const [subtasks, setSubtasks] = createSignal(false);
+  render(() => (
+    <ListViewMenu
+      open={options.open || undefined}
+      sort={{ value: 'updated', options: SORTS, onChange: () => {} }}
+      switches={[
+        {
+          id: 'subtasks',
+          label: 'Show subtasks',
+          checked: subtasks(),
+          onChange: setSubtasks,
+        },
+      ]}
+      columns={{
+        items: COLUMNS,
+        modified: false,
+        onToggle: () => {},
+        onReset: () => {},
+      }}
+    />
+  ));
+  if (!options.open) {
+    fireEvent.click(screen.getByRole('button', { name: 'Display' }));
+  }
+  const panel = within(screen.getByRole('dialog'));
+  /** The name of each switch of the panel, top to bottom. */
+  const switches = () =>
+    panel
+      .getAllByRole<HTMLInputElement>('switch')
+      .map((input) => input.parentElement?.textContent);
+  return { subtasks, panel, switches };
+}
+
+/** Whether `later` comes after `earlier` in reading order. */
+const follows = (later: Element, earlier: Element) =>
+  Boolean(
+    earlier.compareDocumentPosition(later) & Node.DOCUMENT_POSITION_FOLLOWING
+  );
+
 /** Opens the select named `name` from the keyboard and picks `option`. */
 async function choose(name: string, option: string) {
   const trigger = screen.getByRole('button', { name: new RegExp(name) });
@@ -229,6 +274,46 @@ it('shows why sorting is off when the sort is none of the options', () => {
   expect(panel.getByRole('button', { name: /Sort/ }).textContent).toContain(
     'Search order'
   );
+});
+
+it('draws a switch below the sort, above the columns', () => {
+  const { panel, switches } = setupSwitch({ open: true });
+
+  expect(switches()[0]).toBe('Show subtasks');
+  expect(
+    follows(
+      panel.getByRole('switch', { name: 'Show subtasks' }),
+      panel.getByRole('button', { name: /Sort/ })
+    )
+  ).toBe(true);
+});
+
+it('reports a press on a switch and keeps focus on it', () => {
+  const { subtasks, panel } = setupSwitch({ open: true });
+  const toggle = panel.getByRole<HTMLInputElement>('switch', {
+    name: 'Show subtasks',
+  });
+  toggle.focus();
+
+  fireEvent.click(toggle);
+
+  expect(subtasks()).toBe(true);
+  // The caller rebuilt its switches; the pressed one is still the same element.
+  expect(toggle.isConnected).toBe(true);
+  expect(toggle.checked).toBe(true);
+  expect(document.activeElement).toBe(toggle);
+
+  fireEvent.click(toggle);
+
+  expect(subtasks()).toBe(false);
+  expect(toggle.checked).toBe(false);
+});
+
+it('has no switch outside the columns unless the caller passes one', () => {
+  const { columns } = setupColumns();
+
+  expect(columns().map(([label]) => label)).not.toContain('Show subtasks');
+  expect(columns()).toHaveLength(COLUMNS.length);
 });
 
 it('lists the shown columns in their order, then the hidden ones by label', () => {
@@ -384,6 +469,23 @@ describe('on a touch device', () => {
     expect(sheet.getByText('Search order')).toBeTruthy();
     expect(sheet.queryByRole('radiogroup', { name: 'Sort' })).toBeNull();
     expect(sheet.queryByRole('radio', { name: 'Updated' })).toBeNull();
+  });
+
+  it('draws a switch below the sort rows, above the columns, and reports a press', () => {
+    const { subtasks, panel, switches } = setupSwitch({ open: false });
+    const toggle = panel.getByRole<HTMLInputElement>('switch', {
+      name: 'Show subtasks',
+    });
+
+    expect(switches()[0]).toBe('Show subtasks');
+    expect(follows(toggle, panel.getByRole('radio', { name: 'Created' }))).toBe(
+      true
+    );
+
+    fireEvent.click(toggle);
+
+    expect(subtasks()).toBe(true);
+    expect(toggle.checked).toBe(true);
   });
 
   /** Mounts the closed menu over a real column list and presses its button. */

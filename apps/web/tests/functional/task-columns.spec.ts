@@ -1,4 +1,4 @@
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Locator, type Page, test } from '@playwright/test';
 import type { PropertyCatalogDefinitionsWithOptionsQuery } from '../../src/lib/service-clients/service-storage/graphql/generated/graphql';
 import { CUSTOM_PROPERTIES } from './task-tree/data';
 import { routeFixtureFlags } from './task-tree/flags';
@@ -6,6 +6,7 @@ import { routeFixtureFlags } from './task-tree/flags';
 const fixture = '/tests/functional/task-tree/index.html';
 /** A signed-in person with the columns flag and no stored column layout. */
 const COLUMNS_FLAG = '?columns=0';
+const TREE_FLAG_OFF = { 'enable-task-tree': false };
 
 // The fixture's five tasks, in the order each layout shows them.
 const LIST_ROWS = ['grandchild', 'child-two', 'parent', 'orphan', 'child-one'];
@@ -40,8 +41,19 @@ const definitions: PropertyCatalogDefinitionsWithOptionsQuery = {
   },
 };
 
-/** Opens the fixture; the result counts the reads of the task property definitions. */
-async function openFixture(page: Page, search = '') {
+/**
+ * Opens the fixture with `flags` on top of the ones `search` stands for and
+ * waits for `rows`; the result counts the reads of the task property
+ * definitions.
+ */
+async function openFixture(
+  page: Page,
+  search = '',
+  {
+    rows = LIST_ROWS,
+    flags = {},
+  }: { rows?: string[]; flags?: Record<string, boolean> } = {}
+) {
   const reads = { definitions: 0 };
   await page.routeWebSocket('**', (socket) => socket.close());
   await page.route('https://**', (route) => route.abort());
@@ -58,9 +70,9 @@ async function openFixture(page: Page, search = '') {
       json: listsDefinitions ? { data: definitions } : {},
     });
   });
-  await routeFixtureFlags(page, search);
+  await routeFixtureFlags(page, search, flags);
   await page.goto(`${fixture}${search}`);
-  await expect.poll(() => taskRows(page)).toEqual(LIST_ROWS);
+  await expect.poll(() => taskRows(page)).toEqual(rows);
   return reads;
 }
 
@@ -82,12 +94,19 @@ async function openDisplayMenu(page: Page, press: 'click' | 'tap' = 'click') {
   return displayMenu(page);
 }
 
-// A layout tab and a column switch are hidden inputs under their labels, so a
-// person presses the label.
+// A layout tab and a switch are hidden inputs under their labels, so a person
+// presses the label.
 const layoutTab = (page: Page, name: string) =>
   displayMenu(page)
     .getByRole('radiogroup', { name: 'Layout' })
     .getByText(name, { exact: true });
+const subtasksSwitch = (page: Page) =>
+  displayMenu(page).getByRole('switch', { name: 'Show subtasks' });
+const subtasksLabel = (page: Page) =>
+  displayMenu(page).getByText('Show subtasks', { exact: true });
+/** How far down the page a control starts. */
+const topOf = async (control: Locator) =>
+  (await control.boundingBox())?.y ?? Number.NaN;
 const columnLabel = (page: Page, name: string) =>
   displayMenu(page)
     .getByRole('group', { name: 'Columns' })
@@ -105,6 +124,7 @@ async function choose(page: Page, select: RegExp, option: string) {
 /** Each column switch of the menu, top to bottom: its name, and `on` or `off`. */
 const columnSwitches = (page: Page) =>
   displayMenu(page)
+    .getByRole('group', { name: 'Columns' })
     .getByRole('switch')
     .evaluateAll((switches: HTMLInputElement[]) =>
       switches.map((input) => {
@@ -123,23 +143,19 @@ test('the Display button replaces the layout, Sort and Group buttons, and its me
   }
 
   const menu = await openDisplayMenu(page);
-  await layoutTab(page, 'Tree').click();
-  await expect.poll(() => taskRows(page)).toEqual(TREE_ROWS);
   await choose(page, /Group by/, 'Priority');
   await choose(page, /Sort/, 'Created');
 
-  // A board has no columns to choose.
+  // A board has no subtasks to nest and no columns to choose.
   await expect(menu.getByRole('switch').first()).toBeVisible();
   await layoutTab(page, 'Board').click();
   await expect(menu.getByRole('switch')).toHaveCount(0);
-  await layoutTab(page, 'Tree').click();
-  await expect(menu.getByRole('switch').first()).toBeVisible();
 
   // The menu shows the view's own settings: they are there when it reopens.
   await page.keyboard.press('Escape');
   await expect(menu).toHaveCount(0);
   await openDisplayMenu(page);
-  await expect(menu.getByRole('radio', { name: 'Tree' })).toBeChecked();
+  await expect(menu.getByRole('radio', { name: 'Board' })).toBeChecked();
   await expect(menu.getByRole('button', { name: /Group by/ })).toContainText(
     'Priority'
   );
@@ -149,6 +165,81 @@ test('the Display button replaces the layout, Sort and Group buttons, and its me
 
   await layoutTab(page, 'List').click();
   await expect.poll(() => taskRows(page)).toEqual(LIST_ROWS);
+  await expect(menu.getByRole('switch').first()).toBeVisible();
+});
+
+test('Show subtasks, below Sort, draws the list as the tree, and the layout has no Tree tab', async ({
+  page,
+}) => {
+  await openFixture(page, COLUMNS_FLAG);
+  const menu = await openDisplayMenu(page);
+  // List and Board: the fixture has no Gantt flag.
+  await expect(menu.getByRole('radio')).toHaveCount(2);
+  await expect(menu.getByRole('radio', { name: 'Tree' })).toHaveCount(0);
+  await expect(subtasksSwitch(page)).not.toBeChecked();
+  // Below Sort, above the columns.
+  const sortTop = await topOf(menu.getByRole('button', { name: /Sort/ }));
+  const subtasksTop = await topOf(subtasksLabel(page));
+  expect(subtasksTop).toBeGreaterThan(sortTop);
+  expect(await topOf(columnLabel(page, 'Due date'))).toBeGreaterThan(
+    subtasksTop
+  );
+
+  // From the keyboard: the switch keeps the focus through each press.
+  await subtasksSwitch(page).focus();
+  await page.keyboard.press('Space');
+  await expect.poll(() => taskRows(page)).toEqual(TREE_ROWS);
+  await expect(subtasksSwitch(page)).toBeChecked();
+  await expect(subtasksSwitch(page)).toBeFocused();
+  // The tree is the list with subtasks: List stays the chosen layout, and
+  // the columns stay.
+  await expect(menu.getByRole('radio', { name: 'List' })).toBeChecked();
+  await expect(menu.getByRole('switch', { name: 'Due date' })).toBeVisible();
+
+  await page.keyboard.press('Space');
+  await expect.poll(() => taskRows(page)).toEqual(LIST_ROWS);
+  await expect(subtasksSwitch(page)).not.toBeChecked();
+  await expect(subtasksSwitch(page)).toBeFocused();
+
+  // A board has no subtasks to nest: the switch goes, and comes back in List.
+  await subtasksLabel(page).click();
+  await expect.poll(() => taskRows(page)).toEqual(TREE_ROWS);
+  await layoutTab(page, 'Board').click();
+  await expect(subtasksSwitch(page)).toHaveCount(0);
+  await layoutTab(page, 'List').click();
+  await expect.poll(() => taskRows(page)).toEqual(LIST_ROWS);
+  await expect(subtasksSwitch(page)).not.toBeChecked();
+});
+
+test('a view stored as Tree opens with Show subtasks on and List chosen', async ({
+  page,
+}) => {
+  await openFixture(page, `${COLUMNS_FLAG}&layout=tree`, { rows: TREE_ROWS });
+  const menu = await openDisplayMenu(page);
+  await expect(subtasksSwitch(page)).toBeChecked();
+  await expect(menu.getByRole('radio', { name: 'List' })).toBeChecked();
+
+  await subtasksLabel(page).click();
+  await expect.poll(() => taskRows(page)).toEqual(LIST_ROWS);
+  await expect(subtasksSwitch(page)).not.toBeChecked();
+});
+
+test('without the Tree flag the menu has no Show subtasks switch, also for a view stored as Tree', async ({
+  page,
+}) => {
+  await openFixture(page, COLUMNS_FLAG, { flags: TREE_FLAG_OFF });
+  let menu = await openDisplayMenu(page);
+  await expect(menu.getByRole('switch', { name: 'Due date' })).toBeVisible();
+  await expect(subtasksSwitch(page)).toHaveCount(0);
+
+  // A stored Tree draws the flat list, with List chosen and no switch.
+  await openFixture(page, `${COLUMNS_FLAG}&layout=tree`, {
+    flags: TREE_FLAG_OFF,
+  });
+  menu = await openDisplayMenu(page);
+  await expect(menu.getByRole('radio', { name: 'List' })).toBeChecked();
+  await expect(menu.getByRole('switch', { name: 'Due date' })).toBeVisible();
+  await expect(subtasksSwitch(page)).toHaveCount(0);
 });
 
 test('the column list loads when the menu first opens, and the device keeps the chosen columns', async ({
@@ -299,6 +390,8 @@ test.describe('on a tablet', () => {
     await expect(
       sheet.getByRole('switch', { name: 'Due date' })
     ).not.toBeChecked();
+    // A touch device draws the flat list, so the sheet has no Show subtasks.
+    await expect(subtasksSwitch(page)).toHaveCount(0);
   });
 
   test('without the flag the filter drawer keeps Sort and Group', async ({

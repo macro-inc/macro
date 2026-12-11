@@ -10,6 +10,7 @@ import {
   Button,
   ButtonGroup,
   type ButtonSize,
+  cn,
   InputGroup,
   Popover,
   Select,
@@ -54,6 +55,14 @@ export type ListViewColumns<TId extends string> = {
   onReset: () => void;
 };
 
+/** One on/off setting of a list view: the caller owns the value. */
+export type ListViewSwitch = {
+  id: string;
+  label: string;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+};
+
 export type ListViewMenuProps<
   TLayout extends string,
   TGroup extends string,
@@ -64,6 +73,8 @@ export type ListViewMenuProps<
   group?: ListViewSelection<TGroup>;
   /** `disabledReason` disables the select and shows in place of its value. */
   sort?: ListViewSelection<TSort> & { disabledReason?: string };
+  /** On/off settings of the view, drawn below Sort. */
+  switches?: readonly ListViewSwitch[];
   columns?: ListViewColumns<TColumn>;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
@@ -219,31 +230,56 @@ function orderColumns<TId extends string>(
 }
 
 /**
- * One column: its name and its switch. A toggled row moves between the shown
- * and the hidden columns, and a browser drops focus from an element that
- * moves, so the row puts focus back on the pressed switch.
+ * One on/off row: a name and its switch. A toggled column moves between the
+ * shown and the hidden columns, and a browser drops focus from an element
+ * that moves, so the row puts focus back on the pressed switch.
  */
-function ColumnRow(props: {
+function SwitchRow(props: {
   label: string;
-  shown: boolean;
-  onToggle: () => void;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+  /** Draws the name like the label of a select beside it. */
+  muted?: boolean;
 }) {
   // Built once: ToggleSwitch reads `label` twice, and JSX in the prop would
   // build a second tooltip for the read that only tests it.
   const label = <TruncatedText text={props.label} />;
-  const toggle = () => {
+  const toggle = (checked: boolean) => {
     const focused = document.activeElement;
-    props.onToggle();
+    props.onChange(checked);
     if (focused instanceof HTMLElement && focused.isConnected) focused.focus();
   };
   return (
     <ToggleSwitch
       class="w-full py-1 touch:min-h-11 touch:px-3"
-      labelClass="order-first min-w-0 flex-1 text-sm"
+      labelClass={cn(
+        'order-first min-w-0 flex-1 text-sm',
+        props.muted && 'text-ink-muted'
+      )}
       label={label}
-      checked={props.shown}
+      checked={props.checked}
       onChange={toggle}
     />
+  );
+}
+
+function SwitchRows(props: {
+  switches: readonly ListViewSwitch[];
+  muted?: boolean;
+}) {
+  return (
+    // Keyed by id: the caller builds new items on every toggle, and the
+    // pressed switch must stay the same element to keep keyboard focus.
+    <Key each={props.switches} by="id">
+      {(item) => (
+        <SwitchRow
+          label={item().label}
+          checked={item().checked}
+          onChange={(checked) => item().onChange(checked)}
+          muted={props.muted}
+        />
+      )}
+    </Key>
   );
 }
 
@@ -277,7 +313,7 @@ function ColumnRows<TId extends string>(props: {
   return (
     // Keyed by id: the caller builds new items on every toggle, and the
     // toggled row moves. Its switch must stay the same element through both,
-    // or ColumnRow has nothing to put focus back on.
+    // or SwitchRow has nothing to put focus back on.
     <Key
       each={props.rows}
       by="id"
@@ -288,10 +324,10 @@ function ColumnRows<TId extends string>(props: {
       }
     >
       {(item) => (
-        <ColumnRow
+        <SwitchRow
           label={item().label}
-          shown={item().shown}
-          onToggle={() => props.onToggle(item().id)}
+          checked={item().shown}
+          onChange={() => props.onToggle(item().id)}
         />
       )}
     </Key>
@@ -382,7 +418,7 @@ function DisplayPopover<
             </Popover.Section>
           )}
         </Show>
-        <Show when={props.group || props.sort}>
+        <Show when={props.group || props.sort || props.switches?.length}>
           <Popover.Section class="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 [contain:inline-size]">
             <Show when={props.group}>
               {(group) => (
@@ -400,6 +436,11 @@ function DisplayPopover<
                   disabledReason={sort().disabledReason}
                 />
               )}
+            </Show>
+            <Show when={props.switches?.length}>
+              <div class="col-span-2 flex flex-col">
+                <SwitchRows switches={props.switches ?? []} muted />
+              </div>
             </Show>
           </Popover.Section>
         </Show>
@@ -563,6 +604,11 @@ function DisplaySheet<
                     disabledReason={sort().disabledReason}
                   />
                 )}
+              </Show>
+              <Show when={props.switches?.length}>
+                <MobileDrawer.Section class="shrink-0">
+                  <SwitchRows switches={props.switches ?? []} />
+                </MobileDrawer.Section>
               </Show>
               <Show when={props.columns}>
                 {(columns) => <SheetColumns columns={columns()} />}

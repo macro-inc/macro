@@ -854,12 +854,20 @@ teammate pane. **Filter** stays its own button. With the flag off or still
 loading, every control is as the other sections describe it.
 
 - Desktop: **Display** opens a popover named **Display options**. Its layout
-  tabs are List, Board, enabled Tree and enabled Gantt; **Group by** and
+  tabs are List, Board and enabled Gantt; **Group by** and
   **Sort** are selects with the options the old buttons had (a board offers
   its own groupings). During a text search Sort is disabled and reads
   **Search order**. `s` opens the menu, also during a search. A pane too
   narrow for the header hides the Display button before New or Search.
-- **Columns** shows in the List and Tree layouts only: one switch per column,
+- **Show subtasks** is a switch below Sort, in the List layout only and only
+  with the `enable-task-tree` flag. On, the list draws as the
+  [tree](#tree-layout): nesting, carets, thread lines and drag to another
+  parent. Off, it is the flat list. There is no Tree tab: List stays the
+  chosen tab while the tree draws. The switch stores the layout as `tree` or
+  `list`, so a Tree link or a saved Tree view opens with the switch on.
+  Choosing Board or Gantt and then List gives the flat list. Space toggles the
+  focused switch and the focus stays on it.
+- **Columns** shows in the List layout only, with Show subtasks on or off: one switch per column,
   the shown columns first in the list's order, then the hidden ones by name.
   The built-in columns are Due date, Project, Assignees, Updated and Created
   by; a host that hides Project or Assignees does not list it. Every custom
@@ -875,7 +883,8 @@ loading, every control is as the other sections describe it.
   and **Sort** as option lists, and no layout tabs. Tapping the chosen sort
   again reverses it, as in the drawer. The filter drawer then has
   no Sort or Group section. A tablet's sheet also has **Columns**; a phone's
-  does not, because phone rows have no columns.
+  does not, because phone rows have no columns. The sheet has no **Show
+  subtasks**: a touch device draws the flat list.
 
 The functional browser test mounts the real controls and task list over
 synthetic tasks, with the data source and HTTP replaced. Run from `apps/web`:
@@ -886,6 +895,10 @@ synthetic tasks, with the data source and HTTP replaced. Run from `apps/web`:
 Choose **Tree** in the **Task layout** group, after **Board**, to nest each
 subtask under its parent task. The same button is in a project's Tasks tab
 and in the CRM task lists (Sales Tasks and a record's Tasks tab).
+With `enable-task-columns` there is no Tree button or tab: turn on **Show
+subtasks** in the List layout of the
+[Display menu](#display-menu-and-columns). It draws the same tree and stores
+the same `tree` layout.
 Tree is the List layout with nesting: Filter, Sort, Group and search work as
 they do in List. Selecting Tree persists in `tasks.layout` or
 `projectTasks.layout`, and a saved view can store it.
@@ -894,7 +907,8 @@ Tree is desktop only, behind the PostHog `enable-task-tree` flag. The flag is
 on in development builds; `VITE_ENABLE_TASK_TREE=true` (or `false`) overrides
 it.
 
-- Flag off or still loading: there is no Tree button. A Tree URL
+- Flag off or still loading: there is no Tree button and no Show subtasks
+  switch. A Tree URL
   (`?s0.tasks.layout=tree`) or a saved Tree view shows List and keeps the
   stored layout, so enabling the flag restores Tree.
 - Touch: there is no Tree control. A Tree link shows List and replaces the
