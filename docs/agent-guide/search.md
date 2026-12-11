@@ -341,7 +341,11 @@ chats folds them too, leaving keyboard focus on the last best match. In Search
 H collapses whatever ArrowLeft would (a result's shown matches, the listed
 chats) before it means Remind me, which it still means where nothing is open;
 other list views keep H for tasks only. Other name matches start `More Results`. A search narrowed to one type
-by `type:` lists every match without folding. They match the query's words
+by `type:` lists every match without folding. Name matches hold at most 100
+channels (`LOCAL_CHANNEL_MATCH_LIMIT` in `soup/search/create-search-state.ts`),
+the ones the best matches would rank first, so one letter in thousands of
+channels lists one page; the search service's pages list the rest, and Search
+folds the chats among them that the name search matched too. They match the query's words
 only and follow `type:`; they are not listed while another operator narrows the
 search (a status, a tag, a channel, a sender), which name matches cannot be
 checked against. Featured documents, tasks, channels, chats and folders show
@@ -350,7 +354,7 @@ the same properties as the rows below them: local name matches carry none, so
 list shows as Soup rows by id, cache first (a folder by `projectIdSelf`, since
 `folderId` names its subfolders). The chats folded behind `N more chats` are
 read on their own once that row lists them, so the rows already read stay. Other list views (Home, Chat, Drive) still feature every name
-match under `Featured Results`, and read only their documents back.
+match (at most 100 channels) under `Featured Results`, and read only their documents back.
 
 Routines are found by name in a typed `Ctrl+K` **All** query, in touch Search's
 **All** name results, and in the desktop Search page's `Best Matches`. They

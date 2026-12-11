@@ -398,3 +398,87 @@ it("names a member's address on the name and service rows Search lists, not only
   );
   expect(service).toEqual(new Map([['roadmap', 'ana@example.com']]));
 });
+
+const POOL_VIEWER = 'macro|viewer@example.com';
+
+const poolChannel = (
+  id: string,
+  name: string,
+  channelType: ChannelEntity['channelType'] = 'private'
+): SoupSearchPoolEntry => ({
+  data: {
+    type: 'channel',
+    id,
+    name,
+    ownerId: POOL_VIEWER,
+    channelType,
+    participantIds: [POOL_VIEWER],
+  },
+});
+
+function searchPool(pool: SoupSearchPoolEntry[], search: string) {
+  const [text, setText] = createSignal('');
+  const { state, dispose } = createRoot((dispose) => ({
+    state: createSearchState({
+      surface: () => 'search',
+      text,
+      localPool: () => pool,
+      viewerId: () => POOL_VIEWER,
+      buildRequest: ({ query, matchType }) => ({
+        params: {},
+        body: { query, match_type: matchType },
+      }),
+    }),
+    dispose,
+  }));
+  setText(search);
+  vi.advanceTimersByTime(50);
+  const listed = state.localFuzzyResults().map((entity) => entity.id);
+  const channelMatchIds = state.localChannelMatchIds();
+  dispose();
+  return { listed, channelMatchIds };
+}
+
+it.each([250, 500])(
+  'lists one page of the %i channels a one-letter name search matches, keeping its best matches',
+  (count) => {
+    const pool = [
+      ...Array.from({ length: count }, (_, index) =>
+        poolChannel(`group-${index}`, `Group ${index}`)
+      ),
+      poolChannel('updates', 'Updates'),
+    ];
+
+    const { listed, channelMatchIds } = searchPool(pool, 'u');
+
+    // The ranking scores every name match alike and keeps the pool's order, so
+    // only how well its name matches keeps the last channel.
+    expect(listed).toEqual([
+      ...Array.from({ length: 99 }, (_, index) => `group-${index}`),
+      'updates',
+    ]);
+    expect(channelMatchIds).toHaveLength(count + 1);
+  }
+);
+
+it('keeps a DM whose person matches among the channels it lists', () => {
+  const pool = [
+    ...Array.from({ length: 150 }, (_, index) =>
+      poolChannel(`mobile-${index}`, `Mobile team ${index}`)
+    ),
+    poolChannel('dm-bob', 'Bob Miller', 'direct_message'),
+  ];
+
+  expect(searchPool(pool, 'm').listed).toContain('dm-bob');
+});
+
+it('keeps a channel before group chats whose names match as well', () => {
+  const pool = [
+    ...Array.from({ length: 120 }, (_, index) =>
+      poolChannel(`chat-${index}`, `Mia ${index}, Bob ${index}`)
+    ),
+    poolChannel('marketing', 'Marketing'),
+  ];
+
+  expect(searchPool(pool, 'm').listed).toContain('marketing');
+});

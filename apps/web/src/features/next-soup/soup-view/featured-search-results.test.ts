@@ -3,6 +3,7 @@ import type { WithSearch } from '@entity/types/search';
 import { expect, it } from 'vitest';
 import {
   featureSearchResults,
+  foldedChats,
   rankBestMatches,
   withFeaturedRowData,
 } from './featured-search-results';
@@ -200,4 +201,22 @@ it('puts the leading rows right after the featured ones', () => {
     entities: [{ id: 'c' }, { id: 'd' }, { id: 'a' }],
     featuredIds: ['c'],
   });
+});
+
+it('folds the chats among the other results that the name search matched past the ones it lists', () => {
+  const rows = [
+    { id: 'best' },
+    { id: 'kept' },
+    { id: 'notes' },
+    { id: 'past-the-page' },
+    { id: 'by-message' },
+  ];
+
+  expect(
+    foldedChats(rows, { best: ['best'], moreChats: ['kept'] }, [
+      'best',
+      'kept',
+      'past-the-page',
+    ])
+  ).toEqual(['kept', 'past-the-page']);
 });

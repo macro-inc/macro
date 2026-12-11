@@ -25,11 +25,18 @@ import { SERVICE_SEARCH_DEBOUNCE_MS } from './service-debounce';
 import {
   createSoupFreshSearch,
   nameFuzzySearchFilter,
+  orderByNameMatch,
   shownMemberAddress,
 } from './utils';
 
 const LOCAL_SEARCH_DEBOUNCE_MS = 20;
 const FEATURED_RESULT_COUNT = 3;
+/**
+ * The most channels a search lists by name: one page, the search service's
+ * page size. One letter can name thousands of a member's channels; the
+ * service's pages list the rest.
+ */
+const LOCAL_CHANNEL_MATCH_LIMIT = 100;
 /** A query whose results stay unreplaced this long counts as one search. */
 const SEARCH_SETTLE_MS = 1500;
 
@@ -65,6 +72,30 @@ export type CreateSearchStateOptions = {
    * finds one by another member's. */
   viewerId?: Accessor<string | undefined>;
 };
+
+/**
+ * The ranked matches with at most {@link LOCAL_CHANNEL_MATCH_LIMIT} channels,
+ * in the ranking's order. The ranking orders name matches by kind and
+ * recency, not by how well they match, so the channels kept are those Search
+ * would rank first among its best matches.
+ */
+function withChannelLimit<T extends { item: SoupSearchPoolEntry }>(
+  ranked: T[],
+  text: string
+): T[] {
+  const channels = ranked.filter(({ item }) => item.data.type === 'channel');
+  if (channels.length <= LOCAL_CHANNEL_MATCH_LIMIT) return ranked;
+
+  const kept = new Set(
+    orderByNameMatch(channels, ({ item }) => item.data, text).slice(
+      0,
+      LOCAL_CHANNEL_MATCH_LIMIT
+    )
+  );
+  return ranked.filter(
+    (result) => result.item.data.type !== 'channel' || kept.has(result)
+  );
+}
 
 export function soupSearchMatchType(query: string): SoupSearchMatchType {
   const trimmed = straightenQuotes(query).trim();
@@ -160,11 +191,28 @@ export function createSearchState(options: CreateSearchStateOptions) {
 
   const localPool = () => options.localPool?.() ?? [];
 
+  const localRanking = createMemo(() => {
+    const query = localText();
+    if (options.disableLocalSearch?.() || !query) return [];
+    return createSoupFreshSearch(options.viewerId?.())(localPool(), query);
+  });
+
+  const localChannelMatchIds = createMemo(
+    () =>
+      options.hideLocalResults?.()
+        ? []
+        : localRanking().flatMap(({ item }) =>
+            item.data.type === 'channel' ? [item.data.id] : []
+          ),
+    [],
+    { equals: arrayEquals }
+  );
+
   const localFuzzyPoolResults = createMemo((): WithSearch<EntityData>[] => {
     const query = localText();
     if (options.disableLocalSearch?.() || !query) return [];
     const viewerId = options.viewerId?.();
-    const ranked = createSoupFreshSearch(viewerId)(localPool(), query);
+    const ranked = withChannelLimit(localRanking(), query);
     const entities = ranked.map((result) => result.item.data);
     const named = new Map(
       nameFuzzySearchFilter(entities, query).map((entity) => [
@@ -345,6 +393,11 @@ export function createSearchState(options: CreateSearchStateOptions) {
     data,
     isSearching,
     localFuzzyResults,
+    /**
+     * Every channel the local search matched by name, the ones past
+     * {@link LOCAL_CHANNEL_MATCH_LIMIT} that it doesn't list included.
+     */
+    localChannelMatchIds,
     /** The trimmed text the local name matches were found with. */
     localSearchText: localText,
     serviceSearchResults,

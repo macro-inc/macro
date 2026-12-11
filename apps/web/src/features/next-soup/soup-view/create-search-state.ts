@@ -151,6 +151,7 @@ export const createSearchState = ({
     searchText,
     setSearchText,
     localFuzzyResults: search.localFuzzyResults,
+    localChannelMatchIds: search.localChannelMatchIds,
     localSearchText: search.localSearchText,
     refresh: search.refresh,
     isSearching: search.isSearching,

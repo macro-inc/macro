@@ -56,6 +56,7 @@ import {
 import { createSearchState } from '@app/features/next-soup/soup-view/create-search-state';
 import {
   featureSearchResults,
+  foldedChats,
   rankBestMatches,
   withFeaturedRowData,
 } from '@app/features/next-soup/soup-view/featured-search-results';
@@ -1601,14 +1602,14 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
         moreChats: [],
         shownChats: chatsNarrowed() ? [] : ranked.moreChats,
       };
+    const moreChats = foldedChats(
+      entities,
+      ranked,
+      search.localChannelMatchIds()
+    );
     return {
-      ...featureSearchResults(
-        entities,
-        ranked.best,
-        ranked.moreChats,
-        ranked.others
-      ),
-      moreChats: ranked.moreChats,
+      ...featureSearchResults(entities, ranked.best, moreChats, ranked.others),
+      moreChats,
       shownChats: [],
     };
   });

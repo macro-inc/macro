@@ -66,6 +66,85 @@ export function nameFuzzySearchFilter<TEntity extends EntityData>(
   );
 }
 
+const straightApostrophes = (text: string) =>
+  text.replace(/[\u2018\u2019]/g, "'");
+
+/**
+ * How well a name matches the typed text, best first: the whole name, its
+ * first word, the start of its first word, the start of a later word, inside
+ * a word, or neither (a loose fuzzy match).
+ */
+export function nameMatchLevel(name: string, text: string) {
+  const lowered = straightApostrophes(name.toLowerCase());
+  const query = straightApostrophes(text.trim().toLowerCase());
+  if (!query) return 5;
+  if (lowered === query) return 0;
+  const isWordCharacter = (char: string | undefined) =>
+    char !== undefined && /[\p{L}\p{M}\p{N}]/u.test(char);
+  if (lowered.startsWith(query))
+    return isWordCharacter(lowered[query.length]) ? 2 : 1;
+  let at = lowered.indexOf(query);
+  if (at === -1) return 5;
+  while (at !== -1) {
+    if (!isWordCharacter(lowered[at - 1])) return 3;
+    at = lowered.indexOf(query, at + 1);
+  }
+  return 4;
+}
+
+type NameMatchKind = 'direct-message' | 'channel' | 'item' | 'group-chat';
+
+function nameMatchKind(entity: EntityData): NameMatchKind {
+  if (entity.type !== 'channel') return 'item';
+  if (entity.channelType === 'direct_message') return 'direct-message';
+  if (entity.channelType === 'private' && isNamedForPeople(entity.name))
+    return 'group-chat';
+  return 'channel';
+}
+
+const NAME_MATCH_KIND_ORDER: Record<NameMatchKind, number> = {
+  'direct-message': 0,
+  channel: 0,
+  item: 1,
+  'group-chat': 2,
+};
+
+/**
+ * Name matches in the order Search ranks its best matches: one-to-one DMs
+ * whose person matches the text, then by how well the name matches (see
+ * {@link nameMatchLevel}), channels before documents and tasks before group
+ * chats, smaller group chats first. Ties keep the given order.
+ */
+export function orderByNameMatch<T>(
+  matches: readonly T[],
+  entityOf: (match: T) => EntityData,
+  text: string
+): T[] {
+  return matches
+    .map((match, index) => {
+      const entity = entityOf(match);
+      const kind = nameMatchKind(entity);
+      const level = nameMatchLevel(entity.name, text);
+      return {
+        match,
+        index,
+        kind,
+        level,
+        leads: kind === 'direct-message' && level <= 3,
+        members: kind === 'group-chat' ? entity.name.split(', ').length : 0,
+      };
+    })
+    .sort(
+      (a, b) =>
+        Number(b.leads) - Number(a.leads) ||
+        a.level - b.level ||
+        NAME_MATCH_KIND_ORDER[a.kind] - NAME_MATCH_KIND_ORDER[b.kind] ||
+        a.members - b.members ||
+        a.index - b.index
+    )
+    .map(({ match }) => match);
+}
+
 /** Ranks the local pool for a search; a word holding `@` also finds a
  * channel by the address of a member other than `viewerId`. */
 export const createSoupFreshSearch = (viewerId?: string) =>

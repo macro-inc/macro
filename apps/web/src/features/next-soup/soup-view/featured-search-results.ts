@@ -1,4 +1,4 @@
-import { isNamedForPeople } from '@app/features/channel/group-chat-name';
+import { orderByNameMatch } from '@app/features/soup/search/utils';
 import type { EntityData } from '@entity';
 import type { WithSearch } from '@entity/types/search';
 
@@ -59,49 +59,6 @@ export function featureSearchResults<T extends { id: string }>(
 /** The most name matches Search lists above the rest of its results. */
 const BEST_MATCH_COUNT = 3;
 
-const straightApostrophes = (text: string) =>
-  text.replace(/[\u2018\u2019]/g, "'");
-
-/**
- * How well a name matches the typed text, best first: the whole name, its
- * first word, the start of its first word, the start of a later word, inside
- * a word, or neither (a loose fuzzy match).
- */
-function nameMatchLevel(name: string, text: string) {
-  const lowered = straightApostrophes(name.toLowerCase());
-  const query = straightApostrophes(text.trim().toLowerCase());
-  if (!query) return 5;
-  if (lowered === query) return 0;
-  const isWordCharacter = (char: string | undefined) =>
-    char !== undefined && /[\p{L}\p{M}\p{N}]/u.test(char);
-  if (lowered.startsWith(query))
-    return isWordCharacter(lowered[query.length]) ? 2 : 1;
-  let at = lowered.indexOf(query);
-  if (at === -1) return 5;
-  while (at !== -1) {
-    if (!isWordCharacter(lowered[at - 1])) return 3;
-    at = lowered.indexOf(query, at + 1);
-  }
-  return 4;
-}
-
-type BestMatchKind = 'direct-message' | 'channel' | 'item' | 'group-chat';
-
-function bestMatchKind(entity: EntityData): BestMatchKind {
-  if (entity.type !== 'channel') return 'item';
-  if (entity.channelType === 'direct_message') return 'direct-message';
-  if (entity.channelType === 'private' && isNamedForPeople(entity.name))
-    return 'group-chat';
-  return 'channel';
-}
-
-const KIND_ORDER: Record<BestMatchKind, number> = {
-  'direct-message': 0,
-  channel: 0,
-  item: 1,
-  'group-chat': 2,
-};
-
 /**
  * Search's best matches among the local name matches: one-to-one DMs whose
  * person matches the text, then everything else by how well its name matches
@@ -116,35 +73,35 @@ export function rankBestMatches(
   local: readonly EntityData[],
   text: string
 ): { best: string[]; moreChats: string[]; others: string[] } {
-  const ranked = local
-    .map((entity, index) => {
-      const kind = bestMatchKind(entity);
-      const level = nameMatchLevel(entity.name, text);
-      return {
-        entity,
-        index,
-        kind,
-        level,
-        leads: kind === 'direct-message' && level <= 3,
-        members: kind === 'group-chat' ? entity.name.split(', ').length : 0,
-      };
-    })
-    .sort(
-      (a, b) =>
-        Number(b.leads) - Number(a.leads) ||
-        a.level - b.level ||
-        KIND_ORDER[a.kind] - KIND_ORDER[b.kind] ||
-        a.members - b.members ||
-        a.index - b.index
-    );
+  const ranked = orderByNameMatch(local, (entity) => entity, text);
   const rest = ranked.slice(BEST_MATCH_COUNT);
   return {
-    best: ranked.slice(0, BEST_MATCH_COUNT).map((match) => match.entity.id),
+    best: ranked.slice(0, BEST_MATCH_COUNT).map((entity) => entity.id),
     moreChats: rest
-      .filter((match) => match.entity.type === 'channel')
-      .map((match) => match.entity.id),
+      .filter((entity) => entity.type === 'channel')
+      .map((entity) => entity.id),
     others: rest
-      .filter((match) => match.entity.type !== 'channel')
-      .map((match) => match.entity.id),
+      .filter((entity) => entity.type !== 'channel')
+      .map((entity) => entity.id),
   };
+}
+
+/**
+ * The chats Search folds behind its best matches: its other name matches,
+ * then the chats among its other results that the name search matched past
+ * the most it lists by name, which the search service's pages bring in.
+ */
+export function foldedChats(
+  entities: readonly { id: string }[],
+  ranked: { best: readonly string[]; moreChats: readonly string[] },
+  channelMatchIds: readonly string[]
+): string[] {
+  const matched = new Set(channelMatchIds);
+  const placed = new Set([...ranked.best, ...ranked.moreChats]);
+  return [
+    ...ranked.moreChats,
+    ...entities
+      .filter((entity) => matched.has(entity.id) && !placed.has(entity.id))
+      .map((entity) => entity.id),
+  ];
 }
