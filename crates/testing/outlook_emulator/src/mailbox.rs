@@ -130,7 +130,8 @@ pub(crate) struct Message {
     pub(crate) id: String,
     pub(crate) conversation_id: String,
     pub(crate) folder_id: String,
-    /// Bumped on every change; the etag and change key are made from it.
+    /// Bumped on every change but one to read state alone; the etag and change
+    /// key are made from it.
     pub(crate) version: u64,
     /// The mailbox sequence number of its last change.
     pub(crate) changed_seq: u64,
@@ -565,13 +566,25 @@ impl Mailbox {
 
     /// Marks a message as changed, after mutating it.
     pub(crate) fn touch(&mut self, id: &str, now: DateTime<Utc>) {
+        self.record_update(id, Some(now));
+    }
+
+    /// Marks a message whose read state alone changed: Exchange lists and
+    /// notifies it like any change, but keeps its change key and ETag.
+    pub(crate) fn touch_read_state(&mut self, id: &str) {
+        self.record_update(id, None);
+    }
+
+    fn record_update(&mut self, id: &str, modified: Option<DateTime<Utc>>) {
         let seq = self.next_seq();
         let Some(message) = self.messages.get_mut(id) else {
             return;
         };
-        message.version += 1;
+        if let Some(now) = modified {
+            message.version += 1;
+            message.modified = now;
+        }
         message.changed_seq = seq;
-        message.modified = now;
         let message = message.clone();
         self.record(ChangeKind::Updated, &message);
     }

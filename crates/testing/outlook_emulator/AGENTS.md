@@ -25,7 +25,8 @@ accounts. Gmail is `crates/testing/gmail_emulator`. Design:
   400: add support rather than loosening this, or new queries pass silently.
 - `POST`/`PATCH` without a length answers 411, as Graph does.
 - It mirrors Graph quirks: attachment `size` exceeds the file length, written
-  subjects cut at 255 characters, paging links stay on the emulator's origin.
+  subjects cut at 255 characters, paging links stay on the emulator's origin,
+  and an owner's read-state change keeps the message's change key and ETag.
 - Event times take IANA zones only; a Windows zone name is 400.
 - Seeds don't create guest copies of a meeting: seed each mailbox's copy with
   the same `iCalUId` and `organizer`.

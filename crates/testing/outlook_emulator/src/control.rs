@@ -74,6 +74,19 @@ pub struct MessageChange {
     pub folder: Option<String>,
 }
 
+impl MessageChange {
+    fn only_read_state(&self) -> bool {
+        let Self {
+            read: _,
+            flagged,
+            categories,
+            body,
+            folder,
+        } = self;
+        flagged.is_none() && categories.is_none() && body.is_none() && folder.is_none()
+    }
+}
+
 /// A subscription, in brief.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct SubscriptionSummary {
@@ -160,6 +173,10 @@ impl OutlookEmulator {
                 Some(folder) => mailbox
                     .move_message(message_id, folder, now)
                     .map_err(|_| EmulatorError::UnknownFolder(folder.clone())),
+                None if change.only_read_state() => {
+                    mailbox.touch_read_state(message_id);
+                    Ok(())
+                }
                 None => {
                     mailbox.touch(message_id, now);
                     Ok(())

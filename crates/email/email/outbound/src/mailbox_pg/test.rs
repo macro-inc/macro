@@ -18,6 +18,7 @@ mod live_pass;
 mod lock_timeouts;
 mod no_mailbox;
 mod notified_reads;
+mod organization_rereads;
 mod outlook_import;
 mod outlook_subscriptions;
 mod poll_schedule;

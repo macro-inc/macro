@@ -177,6 +177,47 @@ async fn later_rounds_report_only_what_changed_since_the_checkpoint() {
 }
 
 #[tokio::test]
+async fn a_message_read_in_outlook_is_listed_but_keeps_its_change_key() {
+    let (emulator, api) = start(&seed_with_inbox(1)).await;
+    let token = token(&emulator, ADA);
+    let folders = folders(&api, &token).await;
+    let inbox = id("inbox");
+    let message = message_id(&emulator, ADA, "Message 000");
+    let read = || async {
+        api.message(&token, Uuid::now_v7(), &message, &folders)
+            .await
+            .unwrap()
+            .unwrap()
+    };
+    let (_, checkpoint) = round(&api, &token, &inbox, None).await;
+    let unread = read().await;
+
+    let mark_read = MessageChange {
+        read: Some(true),
+        ..MessageChange::default()
+    };
+    emulator
+        .update_message(ADA, message.as_str(), &mark_read)
+        .unwrap();
+
+    let (pages, checkpoint) = round(&api, &token, &inbox, Some(checkpoint)).await;
+    assert_eq!(pages[0].changed, vec![message.clone()]);
+    let marked = read().await;
+    assert!(marked.state.is_read);
+    assert_eq!(marked.version, unread.version);
+
+    let flag = MessageChange {
+        flagged: Some(true),
+        ..MessageChange::default()
+    };
+    emulator
+        .update_message(ADA, message.as_str(), &flag)
+        .unwrap();
+    round(&api, &token, &inbox, Some(checkpoint)).await;
+    assert_ne!(read().await.version, unread.version);
+}
+
+#[tokio::test]
 async fn an_expired_delta_token_is_an_outdated_cursor() {
     let (emulator, api) = start(&seed_with_inbox(2)).await;
     let token = token(&emulator, ADA);

@@ -1,8 +1,15 @@
 use super::*;
-use email_api_client_core::models::MailboxMessage;
+use email_api_client_core::models::{MailboxMessage, MailboxState};
 use email_core::mailbox::drafts::models::DraftCheckpoint;
 use email_core::models::label::LabelsGained;
 use email_db_client::labels::thread_gain;
+
+/// Whether the stored categories are the ones Outlook gave, in any order.
+fn same_categories(stored: &[String], read: &[String]) -> bool {
+    let stored: std::collections::BTreeSet<&str> = stored.iter().map(String::as_str).collect();
+    let read: std::collections::BTreeSet<&str> = read.iter().map(String::as_str).collect();
+    stored == read
+}
 
 impl PgMailboxSync {
     async fn ingest_snapshot(
@@ -71,9 +78,12 @@ impl PgMailboxSync {
         }
         let existing = sqlx::query!(
             r#"
-            SELECT id,thread_id,is_sent,is_draft,provider_version,
-                COALESCE((mailbox_state->>'in_trash')::boolean,false) AS "in_trash!",
-                COALESCE((mailbox_state->>'provider_missing')::boolean,false) AS "provider_missing!"
+            SELECT id,thread_id,is_sent,is_draft,provider_version,provider_folder_id,mailbox_state,
+                COALESCE((mailbox_state->>'provider_missing')::boolean,false) AS "provider_missing!",
+                ARRAY(
+                    SELECT l.provider_label_id FROM email_message_labels ml
+                    JOIN email_labels l ON l.id = ml.label_id WHERE ml.message_id = email_messages.id
+                ) AS "categories!"
             FROM email_messages
             WHERE link_id = $1 AND provider_id = $2 FOR UPDATE
         "#,
@@ -83,17 +93,34 @@ impl PgMailboxSync {
         .fetch_optional(&mut *tx)
         .await
         .map_err(db_error)?;
+        let deleting = sqlx::query_scalar!("SELECT resource_key FROM email_mailbox_settings_work WHERE link_id=$1 AND kind='delete_label' AND completed_revision<revision",lease.mailbox.link_id)
+            .fetch_all(&mut *tx).await.map_err(db_error)?;
+        let tags: Vec<String> = tags
+            .into_iter()
+            .filter(|tag| !deleting.contains(tag))
+            .collect();
         if let Some(existing) = &existing
             && version.is_some()
             && version == existing.provider_version
             && !existing.provider_missing
-            && existing.in_trash == state.in_trash
+            && existing.provider_folder_id.as_deref() == folder_id.as_ref().map(ProviderId::as_str)
+            && existing
+                .mailbox_state
+                .clone()
+                .and_then(|stored| serde_json::from_value::<MailboxState>(stored).ok())
+                .is_some_and(|stored| stored == state)
+            && same_categories(&existing.categories, &tags)
         {
             // The persisted version is the durable projection watermark, even
             // after its outbox row has been delivered and removed. Folder ancestry
             // can change derived trash state without changing the message ETag.
+            // Outlook keeps the ETag when only the read state changes, so the
+            // stored organization must match the read's as well.
             return tx.commit().await.map_err(db_error);
         }
+        let organization_only = existing.as_ref().is_some_and(|existing| {
+            version.is_some() && version == existing.provider_version && !existing.provider_missing
+        });
         if let Some(existing) = &existing {
             message.is_sent |= existing.is_sent;
         }
@@ -190,12 +217,6 @@ impl PgMailboxSync {
             .await
             .map_err(db_error)?
         };
-        let deleting = sqlx::query_scalar!("SELECT resource_key FROM email_mailbox_settings_work WHERE link_id=$1 AND kind='delete_label' AND completed_revision<revision",lease.mailbox.link_id)
-            .fetch_all(&mut *tx).await.map_err(db_error)?;
-        let tags: Vec<String> = tags
-            .into_iter()
-            .filter(|tag| !deleting.contains(tag))
-            .collect();
         let mut label_ids = Vec::with_capacity(tags.len());
         for tag in &tags {
             let label_id = sqlx::query_scalar!(r#"
@@ -310,6 +331,9 @@ impl PgMailboxSync {
         );
         let dedupe = if confirmed_send.is_some() {
             Some(format!("send/{}/{}", lease.mailbox.link_id, message_id))
+        } else if organization_only {
+            // The version's own event may already be projecting what it read.
+            None
         } else {
             version.map(|version| {
                 format!(

@@ -32,6 +32,9 @@ Implementation details hardened during review:
 - Graph message/attachment identifiers remain provider-specific storage facts;
   Macro identifiers and normalized mail state remain the public product contract.
   Folder ancestry changes trigger trash re-evaluation even with an unchanged ETag.
+  Exchange keeps a message's ETag when only its read state changes, so a read of
+  the stored ETag is skipped only when its folder, mailbox state and categories
+  match the stored ones too.
 - Import completion durably schedules attachment eligibility re-evaluation after
   all correspondence is ingested, including a repeated import or expired cursor.
 - Conditional organization writes preserve proven draft ETag transitions without
