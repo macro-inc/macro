@@ -57,6 +57,14 @@
   );
 }
 
+/* Tree layout: the ghost of a dragged task is faded, but its drop line keeps
+   its full color. So the fade is on the row's cells, and inside the content
+   cell on everything but the drop line's box. */
+.task-drop-ghost .task-grid-row > :not(.task-tree-content),
+.task-drop-ghost .task-tree-content > :not(.task-tree-drop-column) {
+  opacity: 0.5;
+}
+
 /* Other grid hosts hide Created By in medium containers. */
 @container u-list (max-width: 1220px) {
   .task-grid-row {
@@ -117,5 +125,14 @@
   .task-grid-row.task-grid-icon-creator,
   .task-grid-icon-creator .task-updated-cell {
     transition: none;
+  }
+}
+
+/* Tree layout: rows that glide pass over each other. A background hides the
+   row underneath, so two rows' text never shows at once. The layer is under
+   the utilities, so a row keeps its hover or selected color. */
+@layer components {
+  .soup-list-entity[data-flip-gliding] {
+    background-color: var(--color-panel);
   }
 }

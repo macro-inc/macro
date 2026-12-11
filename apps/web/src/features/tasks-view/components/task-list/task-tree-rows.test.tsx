@@ -99,6 +99,16 @@ let rowUnderPointer: Element | null = null;
 Object.defineProperty(document, 'elementFromPoint', {
   value: () => rowUnderPointer,
 });
+// Every row's indent columns start 100px in and are 28px wide.
+const COLUMNS = new DOMRect(100, 0, 28, 36);
+const measure = HTMLElement.prototype.getBoundingClientRect;
+vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(
+  function (this: HTMLElement) {
+    return this.hasAttribute('data-task-tree-column')
+      ? COLUMNS
+      : measure.call(this);
+  }
+);
 
 /** What the composer calls to save its task. */
 type CreateTask = typeof createTaskWithProperties;
@@ -132,7 +142,7 @@ function previewsOf(ids: string[]): ItemPreviewsQuery {
 }
 
 /** The service's answer to a saved Parent task: the property as stored. */
-function savedParentTask(parentId: string): SetEntityPropertyMutation {
+function savedParentTask(parentId: string | null): SetEntityPropertyMutation {
   return {
     setEntityProperty: {
       id: `assignment:${SYSTEM_PROPERTY_IDS.PARENT_TASK}`,
@@ -143,12 +153,19 @@ function savedParentTask(parentId: string): SetEntityPropertyMutation {
       specificEntityType: 'TASK',
       isSystem: true,
       isMetadata: false,
-      value: {
-        __typename: 'GraphqlEntityReferencePropertyValue',
-        references: [
-          { entityId: parentId, entityType: 'TASK', specificMessageId: null },
-        ],
-      },
+      value:
+        parentId === null
+          ? null
+          : {
+              __typename: 'GraphqlEntityReferencePropertyValue',
+              references: [
+                {
+                  entityId: parentId,
+                  entityType: 'TASK',
+                  specificMessageId: null,
+                },
+              ],
+            },
     },
   };
 }
@@ -158,7 +175,7 @@ function savedParentTask(parentId: string): SetEntityPropertyMutation {
 // the Parent task it is sent; every other request gets an empty answer.
 let nameLookups: string[] = [];
 let createTaskRequests: unknown[] = [];
-let parentTaskSaves: { taskId: string; parentId: string }[] = [];
+let parentTaskSaves: { taskId: string; parentId: string | null }[] = [];
 vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
   if (String(input).endsWith('/api/flags')) {
     return Response.json({ flags: { 'enable-task-tree': true } });
@@ -170,7 +187,12 @@ vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
   }
   const { operationName, variables } = JSON.parse(request);
   if (operationName === 'SetEntityProperty') {
-    const parentId = variables.input.value.entityReference.entityId;
+    // A cleared Parent task is saved as no value. A task whose fixture
+    // property holds a list of parents is saved as a list of one.
+    const { entityReference, multiEntityReference } =
+      variables.input.value ?? {};
+    const parentId =
+      (entityReference ?? multiEntityReference?.[0])?.entityId ?? null;
     parentTaskSaves.push({ taskId: variables.input.entityId, parentId });
     return Response.json({ data: savedParentTask(parentId) });
   }
@@ -408,23 +430,54 @@ async function mountTaskList(
     }),
     /**
      * Drags a task's row onto another task's row with the mouse and lets go
-     * there, as the app's drag sensor sees it.
+     * there, as the app's drag sensor sees it. The pointer is in the indent
+     * column `column`; without one it is right of every column. With `hold`
+     * the mouse button stays down.
      */
     drag: async (
       taskId: string,
       ontoTaskId: string,
-      held: { altKey?: true } = {}
+      held: { altKey?: true; column?: number; hold?: true } = {}
     ) => {
+      // By ID: a ghost of the task shows its name too.
       const rowOfTask = (id: string) =>
-        view.getByText(id, { selector: 'span' }).closest('[role="row"]');
+        view.container.querySelector(`[id="${rowOf(id)}"]`);
+      const at = {
+        clientX: COLUMNS.left + COLUMNS.width * (held.column ?? 20) + 1,
+        clientY: 50,
+      };
       if (held.altKey) fireEvent.keyDown(window, { key: 'Alt', altKey: true });
       fireEvent.mouseDown(rowOfTask(taskId)!, { button: 0 });
       rowUnderPointer = rowOfTask(ontoTaskId);
       // The drag starts once the pointer is 10px from where it went down.
-      fireEvent.mouseMove(window, { buttons: 1, clientX: 50, clientY: 50 });
-      fireEvent.mouseUp(window, { button: 0, clientX: 50, clientY: 50 });
+      fireEvent.mouseMove(window, { buttons: 1, ...at });
+      if (!held.hold) fireEvent.mouseUp(window, { button: 0, ...at });
       if (held.altKey) fireEvent.keyUp(window, { key: 'Alt' });
       await router.settled();
+    },
+    /** Top to bottom: each task row's ID, and each ghost as `ghost of <task>`. */
+    rowsAndGhosts: () =>
+      [
+        ...view.container.querySelectorAll<HTMLElement>(
+          '[role="row"][id^="row:"], [data-task-drop-ghost]'
+        ),
+      ].map((row) => row.id || `ghost of ${row.dataset.taskDropGhost}`),
+    /** The drop line: whether the drop moves a task, and the rows it runs down. */
+    dropLine: () => {
+      const parts = [
+        ...view.container.querySelectorAll<HTMLElement>(
+          '[data-task-drop-line]'
+        ),
+      ];
+      const rows = parts.map((part) => {
+        const row = part.closest<HTMLElement>(
+          '[role="row"], [data-task-drop-ghost]'
+        );
+        return row?.id || `ghost of ${row?.dataset.taskDropGhost}`;
+      });
+      return (
+        parts[0] && `${parts[0].dataset.taskDropLine} on ${rows.join(', ')}`
+      );
     },
     /** Changes the layout, as the layout switcher does. */
     showLayout: async (next: TasksViewState['layout']) => {
@@ -718,6 +771,98 @@ it('takes no dropped task in the list layout, and takes one after a switch to th
 
   await waitFor(() => expect(parentTaskSaves).not.toEqual([]));
   expect(parentTaskSaves).toEqual([{ taskId: 'other', parentId: 'parent' }]);
+});
+
+it('shows a ghost of the dragged task right under the row the pointer is on, not where the sort puts it', async () => {
+  // Sorted early, parent, child, late: `late` sorts after `child`.
+  const list = await mountTaskList(
+    [task('early'), task('parent'), task('child', 'parent'), task('late')],
+    'tree'
+  );
+
+  await list.drag('late', 'parent', { hold: true });
+  expect(list.rowsAndGhosts()).toEqual([
+    rowOf('early'),
+    rowOf('parent'),
+    'ghost of late',
+    rowOf('child'),
+    rowOf('late'),
+  ]);
+  expect(list.dropLine()).toBe('moves on ghost of late');
+  fireEvent.mouseUp(window, { button: 0 });
+
+  // In the first column of `parent`: a top-level task, after all of `parent`.
+  await list.drag('child', 'parent', { column: 0, hold: true });
+  expect(list.rowsAndGhosts()).toEqual([
+    rowOf('early'),
+    rowOf('parent'),
+    rowOf('child'),
+    'ghost of child',
+    rowOf('late'),
+  ]);
+});
+
+it('marks the dragged row, with no ghost, while a drop would change nothing', async () => {
+  const list = await mountTaskList(FAMILY, 'tree');
+
+  // Right of every column on its own subtask: it stays under its parent.
+  await list.drag('child', 'grandchild', { hold: true });
+
+  expect(list.rowsAndGhosts()).toEqual(FAMILY_ROWS.slice(1));
+  // The line runs down the dragged task and the subtask under it.
+  expect(list.dropLine()).toBe(
+    `stays on ${rowOf('child')}, ${rowOf('grandchild')}`
+  );
+});
+
+it('shows the subtasks of a dragged task under its ghost, with one line down all of them', async () => {
+  const list = await mountTaskList(FAMILY, 'tree');
+
+  await list.drag('child', 'other', { hold: true });
+
+  expect(list.rowsAndGhosts()).toEqual([
+    ...FAMILY_ROWS.slice(1),
+    'ghost of child',
+    'ghost of grandchild',
+  ]);
+  expect(list.dropLine()).toBe('moves on ghost of child, ghost of grandchild');
+  fireEvent.mouseUp(window, { button: 0 });
+
+  // Only the dragged task gets a new parent. Its subtask stays its subtask.
+  await waitFor(() =>
+    expect(parentTaskSaves).toEqual([{ taskId: 'child', parentId: 'other' }])
+  );
+});
+
+it('picks the new parent from the indent column under the pointer', async () => {
+  const list = await mountTaskList(FAMILY, 'tree');
+
+  // On grandchild's row: column 2 is its own, column 1 its parent's.
+  await list.drag('other', 'grandchild', { column: 2 });
+  await list.drag('other', 'grandchild', { column: 1 });
+
+  await waitFor(() =>
+    expect(parentTaskSaves).toEqual([
+      { taskId: 'other', parentId: 'child' },
+      { taskId: 'other', parentId: 'parent' },
+    ])
+  );
+});
+
+it('makes a subtask a top-level task when it is dropped in the first column', async () => {
+  const list = await mountTaskList(FAMILY, 'tree');
+
+  await list.drag('grandchild', 'child', { column: 0, hold: true });
+  expect(list.rowsAndGhosts()).toEqual([
+    ...FAMILY_ROWS.slice(1, 4),
+    'ghost of grandchild',
+    rowOf('other'),
+  ]);
+  fireEvent.mouseUp(window, { button: 0 });
+
+  await waitFor(() =>
+    expect(parentTaskSaves).toEqual([{ taskId: 'grandchild', parentId: null }])
+  );
 });
 
 it('draws the same columns in the header and in a row: the checkbox, the title, then the built-in columns', async () => {

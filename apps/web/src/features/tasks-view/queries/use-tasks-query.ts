@@ -110,7 +110,7 @@ export type TasksDataSourceItem = SoupRow<TaskEntityWithProperties>;
 /** Where a task row sits in the tree layout, within its own group. */
 export type TaskTreeRowMeta = Pick<
   TaskTreeEntry<TaskEntityWithProperties>,
-  'depth' | 'childCount' | 'detachedParentId'
+  'depth' | 'childCount' | 'detachedParentId' | 'ancestorIds'
 >;
 
 export type TasksDataSource = ListDataSource<TasksDataSourceItem> & {

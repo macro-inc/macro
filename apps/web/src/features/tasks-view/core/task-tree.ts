@@ -18,11 +18,19 @@ export function taskParentId(
   return getTaskReferencedEntityIds(task, SYSTEM_PROPERTY_IDS.PARENT_TASK)[0];
 }
 
-/** The value a save sends to make `parentId` a task's Parent task. */
-export function parentTaskValue(parentId: string): PropertyApiValues {
+/**
+ * The value a save sends to make `parentId` a task's Parent task, or to
+ * clear the Parent task when there is none.
+ */
+export function parentTaskValue(
+  parentId: string | undefined
+): PropertyApiValues {
   return {
     valueType: 'ENTITY',
-    refs: [{ entity_id: parentId, entity_type: 'TASK' }],
+    refs:
+      parentId === undefined
+        ? null
+        : [{ entity_id: parentId, entity_type: 'TASK' }],
   };
 }
 

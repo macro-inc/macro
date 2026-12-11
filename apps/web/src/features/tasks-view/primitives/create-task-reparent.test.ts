@@ -55,6 +55,16 @@ it('saves the new parent on every task in one save', async () => {
   );
 });
 
+it('clears the Parent task of every task when there is no new parent', async () => {
+  const { reparent, saves } = setup();
+
+  expect(await reparent([child], undefined)).toBe(true);
+
+  expect(saves[0].properties.map((item) => item.apiValues)).toEqual([
+    { valueType: 'ENTITY', refs: null },
+  ]);
+});
+
 it('saves onto the loaded Parent task row, or a placeholder when the task was loaded without it', async () => {
   const { reparent, saves } = setup();
 
@@ -82,6 +92,11 @@ it('resolves false and names the failure when the save is rejected', async () =>
   expect(await reparent([topLevel], 'new-parent')).toBe(false);
   expect(saves[0].failureMessage).toBe(
     t('entityActions.taskReparentError', { count: 1 })
+  );
+
+  expect(await reparent([child], undefined)).toBe(false);
+  expect(saves[1].failureMessage).toBe(
+    t('entityActions.taskUnparentError', { count: 1 })
   );
 });
 

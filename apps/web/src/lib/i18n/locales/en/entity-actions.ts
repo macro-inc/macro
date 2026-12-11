@@ -41,6 +41,10 @@ export default {
     one: 'Could not make the task a subtask. Try again.',
     other: 'Could not make all {{count}} tasks subtasks. Try again.',
   },
+  taskUnparentError: {
+    one: 'Could not make the task a top-level task. Try again.',
+    other: 'Could not make all {{count}} tasks top-level tasks. Try again.',
+  },
   notSpam: 'Not spam',
   restoreEmail: 'Restore',
   toastEmailRestoreRequested: 'Restore requested',

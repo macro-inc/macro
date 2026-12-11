@@ -58,6 +58,12 @@ import { createMemo, createRoot, createSignal } from 'solid-js';
 import { render } from 'solid-js/web';
 import { ABSENT_PARENT } from './data';
 
+// `?flag=off` is a person without the flag; `?layout=tree` is a stored Tree
+// layout, as a saved view or a link gives it; `?more=8` adds eight top-level
+// tasks, `more-1` to `more-8`, for a drag over many rows. `?layout=board` is
+// the Status board, for a signed-in viewer who can edit its cards.
+const search = new URLSearchParams(location.search);
+
 // In the order the list layout shows them. The tree layout nests them:
 // parent > (child-two, child-one > grandchild), then orphan.
 const TASKS = [
@@ -66,12 +72,32 @@ const TASKS = [
   task('parent'),
   task('orphan', ABSENT_PARENT),
   task('child-one', 'parent'),
+  ...Array.from({ length: Number(search.get('more') ?? 0) }, (_, index) =>
+    task(`more-${index + 1}`)
+  ),
 ];
+const [tasks, setTasks] = createSignal(TASKS);
 
-// `?flag=off` is a person without the flag; `?layout=tree` is a stored Tree
-// layout, as a saved view or a link gives it. `?layout=board` is the Status
-// board, for a signed-in viewer who can edit its cards.
-const search = new URLSearchParams(location.search);
+// The real list shows a saved Parent task at once, from its cache, while the
+// save is on its way. Here the list's source does, when the save is sent.
+const sendRequest = window.fetch;
+window.fetch = (input, init) => {
+  const body = typeof init?.body === 'string' ? init.body : '';
+  if (body.includes('SetEntityProperty')) {
+    const { entityId, value } = JSON.parse(body).variables.input;
+    // The fixture's Parent task holds a list, so a save sends a list of one.
+    const parentId: string | undefined = (
+      value?.entityReference ?? value?.multiEntityReference?.[0]
+    )?.entityId;
+    setTasks((shown) =>
+      shown.map((shownTask) =>
+        shownTask.id === entityId ? task(entityId, parentId) : shownTask
+      )
+    );
+  }
+  return sendRequest(input, init);
+};
+
 enableTaskTree.override = search.get('flag') !== 'off';
 const layoutParam = search.get('layout');
 const layout: TasksViewState['layout'] =
@@ -218,7 +244,7 @@ function TaskTreeFixture() {
                                 sourceFactory={(_state, options) =>
                                   layout === 'board'
                                     ? boardSource()
-                                    : groupSource(TASKS, options)
+                                    : groupSource(tasks, options)
                                 }
                               >
                                 <header class="flex items-center justify-end gap-2 p-2">

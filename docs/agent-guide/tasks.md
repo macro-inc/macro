@@ -887,11 +887,40 @@ What to check in Tree:
   expands and the task composer opens with that task as Parent task. The item
   is in every menu of a single task, in every layout; the **Add subtask**
   paragraph under [Task status icons](#task-status-icons) says where.
-- **Drag.** Drag a task onto another task to make it a subtask. The target
-  expands at the drop. A drag from a selection moves every selected task; a
-  selected subtask of a selected task stays under it. A drop on the task's own
-  subtask moves nothing, at any depth, when every task between them is
-  loaded. A drag with **Alt** held moves nothing.
+- **Drag.** Drag a task to give it another parent. The row under the pointer
+  and the indent column under the pointer pick the place: right of the row's
+  own column, a subtask of that row's task; in the row's column, a task
+  beside it, under the same parent; one column left for each level further
+  out; in the first column, a top-level task. That drop clears **Parent
+  task**. A drop changes only the parent. The sort order decides where the
+  task sits among its new siblings.
+- **Drop line and ghost.** While the drag is in the list, a faded copy of the
+  task (the ghost) shows right under the row the pointer is on, at the
+  task's new depth, with a vertical accent line at its left. It shows after
+  the rows there that are deeper than it, so the list still reads as a tree.
+  The ghost follows the pointer, not the sort order: the task takes its
+  sorted place only after the drop. The subtasks
+  that show under the task move with it: the ghost shows them under it, as
+  deep under the ghost as they are under the task, and the line runs down
+  the task and all of them at the task's new depth. While the drop would
+  change nothing, there is no ghost and the gray line runs down the dragged
+  task's own rows instead. That is so on the task's own row and on its
+  subtasks' rows, right of the task's own column. The pointer can be on the
+  ghost, a group header or the space under the rows: the last task row it
+  was on still counts. A drop outside the list, or **Esc**, moves nothing.
+- **Motion.** A ghost glides from one place to the next when the pointer
+  picks another place, and its content and line slide sideways when only the
+  depth changes. After a drop the ghost stays until the list shows the task
+  under its new parent. The task's rows then start where the ghost was and
+  glide to where the sort order puts them, and the rows around them glide to
+  their new places. A glide takes 120ms and changes only a transform. A move
+  during a glide leaves a row alone that is still on its way to the same
+  place, and starts a row whose place changed again from where it shows. A gliding
+  row has the panel's background, so a row it passes does not show through
+  it. Nothing glides for a person whose system asks for reduced motion.
+- **What moves.** The new parent expands at the drop. A drag from a selection
+  moves every selected task; a selected subtask of a selected task stays
+  under it. A drag with **Alt** held moves nothing and shows no line.
 
 Limits:
 
@@ -901,12 +930,22 @@ Limits:
   appear under it when the group loads more tasks.
 - A subtask whose parent is filtered out, or in another group, sits at the
   top level with its parent's name.
-- No drag moves a subtask back to the top level. Clear **Parent task** in the
-  task's Properties panel.
+- A subtask that sits at the top level with its parent's name keeps that
+  parent when it is dropped on its own row. Drop it in the first column of
+  another row to clear its parent.
+- A task's ghost shows under the pointer, also in another group than the
+  task's own. After the drop the task shows in its own group.
+- The ghost takes a row for the task and one for each row under it, so the
+  rows after it move down. The row the pointer is on is before the ghost and
+  stays where it is.
+- A ghost that is less deep than the row the pointer is on shows after the
+  rows under that row, which can be some rows down from the pointer.
+- Only task rows glide. A group header moves at once, and so does a row that
+  was outside the part of the list that is drawn.
 - The drop reads a task's parents from the loaded tasks only. When a task
-  between the dragged task and the target is filtered out or not loaded, a
-  drop on the dragged task's own subtask is accepted and stores a loop. Each
-  task in a loop then shows as a top-level row.
+  between the dragged task and the new parent is filtered out or not loaded,
+  the drag can make the task a subtask of its own subtask and store a loop.
+  Each task in a loop then shows as a top-level row.
 - A CRM record's Tasks tab nests rows and has carets, but takes no drop.
 
 The functional browser test mounts the real layout switcher and task list

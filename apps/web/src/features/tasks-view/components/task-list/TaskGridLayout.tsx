@@ -44,13 +44,18 @@ import {
   Switch,
 } from 'solid-js';
 import type { DateBucketBoundaries } from '../../core/task-due-date';
+import type { TaskDropLine } from '../../core/task-reparent';
 import {
   TASK_COLUMN_RENDERERS,
   type TaskCellRow,
   TaskDueDateValue,
   type TaskListColumn,
 } from './task-column-cells';
-import { taskListGridTemplate } from './task-grid-template';
+import {
+  taskContentFlipKey,
+  taskDropLineFlipKey,
+  taskListGridTemplate,
+} from './task-grid-template';
 
 type TaskGridLayoutProps = Omit<LayoutProps, 'entity'> & {
   entity: TaskEntityWithProperties;
@@ -70,6 +75,14 @@ type TaskGridLayoutProps = Omit<LayoutProps, 'entity'> & {
   onTreeToggle?: () => void;
   /** The thread lines the row draws in the tree layout. */
   treeRails?: TreeRowRails;
+  /** The part of a drop line the row draws while a task is dragged in the tree. */
+  treeDropLine?: TaskDropLine;
+  /**
+   * The key of the row that holds this layout in the tree layout's FLIP
+   * motion. With it the content and the drop line glide sideways when the
+   * row's depth changes.
+   */
+  treeFlipKey?: string;
 };
 
 /**
@@ -111,6 +124,47 @@ function TaskTreeRails(props: { rails: TreeRowRails; hasCaret: boolean }) {
         startsRail={props.rails.startsRail}
         geometry={taskTreeRailGeometry(props.hasCaret)}
       />
+    </div>
+  );
+}
+
+/**
+ * The tree layout's first indent column, at the start of a row's content. A
+ * drag reads from it where the columns start and how wide one is. It also
+ * holds the row's part of a drop line: a vertical line before the column of
+ * the dragged task's depth, gray while a drop changes nothing and the accent
+ * color when it moves the task. The line runs down the task's row and the
+ * rows under it. Like the thread lines, the box has no `left` and spans the
+ * row's whole height, so the parts on rows that touch join.
+ */
+function TaskTreeDropColumn(props: { line?: TaskDropLine; flipKey?: string }) {
+  return (
+    <div
+      class="task-tree-drop-column pointer-events-none absolute inset-y-0 w-(--task-tree-step)"
+      aria-hidden="true"
+      data-task-tree-column
+    >
+      <Show when={props.line}>
+        {(line) => (
+          <div
+            class={cn(
+              'absolute inset-y-0 w-0.5',
+              line().kind === 'moves' ? 'bg-accent' : 'bg-ink-placeholder',
+              line().starts && 'top-1 rounded-t-full',
+              line().ends && 'bottom-1 rounded-b-full'
+            )}
+            style={{
+              left: `calc(${line().depth} * var(--task-tree-step) - 0.25rem)`,
+            }}
+            data-task-drop-line={line().kind}
+            data-flip-key={
+              props.flipKey === undefined
+                ? undefined
+                : taskDropLineFlipKey(props.flipKey)
+            }
+          />
+        )}
+      </Show>
     </div>
   );
 }
@@ -177,6 +231,10 @@ function TaskTreeLead(props: {
 
 export function TaskGridLayout(props: TaskGridLayoutProps) {
   const entity = () => props.entity;
+  const contentFlipKey = () =>
+    props.treeFlipKey === undefined
+      ? undefined
+      : taskContentFlipKey(props.treeFlipKey);
 
   const propertyMap = createMemo(() => {
     const map = new Map<string, Property>();
@@ -298,7 +356,7 @@ export function TaskGridLayout(props: TaskGridLayoutProps) {
               data-column="content"
               ref={collapseController.setRow}
               class={cn(
-                'ph-no-capture min-w-0 font-medium',
+                'task-tree-content ph-no-capture min-w-0 font-medium',
                 !props.hideCheckbox && 'ms-2'
               )}
             >
@@ -310,11 +368,21 @@ export function TaskGridLayout(props: TaskGridLayoutProps) {
                   />
                 )}
               </Show>
+              <Show when={props.treeDepth !== undefined}>
+                <TaskTreeDropColumn
+                  line={props.treeDropLine}
+                  flipKey={props.treeFlipKey}
+                />
+              </Show>
               <PriorityCollapseOverflowSensor
                 controller={collapseController}
                 truncateAsLastResort
                 class="w-full min-w-0 overflow-hidden"
                 contentClass="flex min-w-full items-center gap-2"
+                contentRef={(element) => {
+                  const key = contentFlipKey();
+                  if (key) element.dataset.flipKey = key;
+                }}
               >
                 <Show
                   when={hasTaskTreeLead(props.treeDepth, props.treeExpanded)}
@@ -330,7 +398,12 @@ export function TaskGridLayout(props: TaskGridLayoutProps) {
                   entity={props.entity}
                   property="priority"
                 />
-                <div class="-mr-1 flex shrink-0 items-center touch:-mr-2">
+                {/* Status starts where the indent ends, so its position
+                    stands for the content's in the FLIP motion. */}
+                <div
+                  class="-mr-1 flex shrink-0 items-center touch:-mr-2"
+                  data-flip-probe={contentFlipKey()}
+                >
                   <TaskPropertyControl
                     entity={props.entity}
                     property="status"

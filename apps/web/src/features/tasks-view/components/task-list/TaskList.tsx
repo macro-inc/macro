@@ -71,6 +71,7 @@ import { TaskGroupHeader } from './TaskGroupHeader';
 import { TaskListContinuationRow } from './TaskListContinuationRow';
 import { TaskListEntity } from './TaskListEntity';
 import { TaskListHeader } from './TaskListHeader';
+import { useTaskParentDrop } from './task-parent-drop';
 import './task-list.css';
 import { ProjectAssignmentDialog } from '@app/features/projects/projects';
 import { treeRowRails } from '@app/util/tree';
@@ -151,11 +152,25 @@ export function TaskList(props: TaskListProps) {
     );
   /** A task row's place in the tree layout; none in the other layouts. */
   const treeMeta = (rowId: string) => source.treeMeta?.(rowId);
+  // Only the tree layout provides this.
+  const parentDrop = useTaskParentDrop();
+  /**
+   * The rows the list draws. While a task is dragged in the tree layout,
+   * they hold a ghost row where each task that a drop moves will show.
+   */
+  const shownRows = () => parentDrop?.rows() ?? source.items();
+  const treeDepth = (rowId: string) =>
+    parentDrop?.ghost(rowId)?.depth ?? treeMeta(rowId)?.depth;
+  /** Whether the task's subtasks show; undefined for a task without any. */
+  const treeExpanded = (rowId: string | undefined, taskId: string) =>
+    rowId !== undefined && treeMeta(rowId)?.childCount
+      ? isTaskExpanded(taskId)
+      : undefined;
   /** In the tree layout, the thread lines of each task row that shows, by row ID. */
   const treeRailsByRowId = createMemo(() => {
-    const taskRows = source.items().flatMap((row) => {
-      const meta = treeMeta(row.id);
-      return meta ? [{ id: row.id, depth: meta.depth }] : [];
+    const taskRows = shownRows().flatMap((row) => {
+      const depth = treeDepth(row.id);
+      return depth === undefined ? [] : [{ id: row.id, depth }];
     });
     const rails = treeRowRails(taskRows);
     return new Map(taskRows.map((row, index) => [row.id, rails[index]]));
@@ -492,7 +507,7 @@ export function TaskList(props: TaskListProps) {
       return;
     }
     const index = handle.findItemIndex(handle.scrollOffset);
-    const row = visibleRows()[index];
+    const row = shownRows()[index];
     scrollAnchor = row && {
       id: row.id,
       offset: handle.scrollOffset - handle.getItemOffset(index),
@@ -500,7 +515,7 @@ export function TaskList(props: TaskListProps) {
   }
   createEffect(
     on(
-      visibleRows,
+      shownRows,
       (rows) => {
         const handle = virtualizer();
         const anchor = scrollAnchor;
@@ -667,7 +682,7 @@ export function TaskList(props: TaskListProps) {
                   <ListViewport
                     ref={registerVirtualizer}
                     viewportRef={setViewport}
-                    items={visibleRows()}
+                    items={shownRows()}
                     isSticky={(row) => row.kind === 'group-header'}
                     focusedIndex={list.focus.index()}
                     scrollContainer={props.scrollContainer}
@@ -715,6 +730,32 @@ export function TaskList(props: TaskListProps) {
                             />
                           )}
                         </Match>
+                        <Match
+                          when={
+                            row.kind === 'entity' &&
+                            parentDrop?.ghost(row.id) !== undefined &&
+                            row
+                          }
+                        >
+                          {(ghostRow) => (
+                            <TaskListEntity
+                              ghost
+                              hideContentHits
+                              entity={ghostRow().entity}
+                              treeDepth={treeDepth(ghostRow().id)}
+                              treeRails={treeRailsByRowId().get(ghostRow().id)}
+                              treeExpanded={treeExpanded(
+                                parentDrop?.ghost(ghostRow().id)?.ofRowId,
+                                ghostRow().entity.id
+                              )}
+                              treeDropLine={parentDrop?.dropLine(ghostRow().id)}
+                              flipKey={ghostRow().id}
+                              columns={columns()}
+                              showProject={showTaskProject()}
+                              calendar={calendar}
+                            />
+                          )}
+                        </Match>
                         <Match when={row.kind === 'entity' && row}>
                           {(entityRow) => (
                             <SoupEntityContextMenu
@@ -743,10 +784,15 @@ export function TaskList(props: TaskListProps) {
                                 treeRails={treeRailsByRowId().get(
                                   entityRow().id
                                 )}
-                                treeExpanded={
-                                  treeMeta(entityRow().id)?.childCount
-                                    ? isTaskExpanded(entityRow().entity.id)
-                                    : undefined
+                                treeExpanded={treeExpanded(
+                                  entityRow().id,
+                                  entityRow().entity.id
+                                )}
+                                treeDropLine={parentDrop?.dropLine(
+                                  entityRow().id
+                                )}
+                                flipKey={
+                                  parentDrop ? entityRow().id : undefined
                                 }
                                 onTreeToggle={() => {
                                   // The rows under a collapsed task leave

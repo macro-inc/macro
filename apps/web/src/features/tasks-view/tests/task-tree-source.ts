@@ -1,7 +1,7 @@
 import { visibleTreeRows } from '@app/util/tree';
 import type { TaskEntityWithProperties } from '@entity/types/entity';
 import { PROPERTY_OPTION_IDS, SYSTEM_PROPERTY_IDS } from '@property/constants';
-import { createMemo } from 'solid-js';
+import { type Accessor, createMemo } from 'solid-js';
 import { buildTaskTree } from '../core/task-tree';
 import type {
   TasksDataSource,
@@ -31,22 +31,29 @@ export function task(id: string, parentId?: string): TaskEntityWithProperties {
  * The rows the tasks data source gives the list for one group of `tasks`:
  * tree order, tree positions and collapsed rows hidden in the tree layout,
  * input order in the others. Only loading from the service is left out.
+ * Give the tasks as an accessor to change them while the list shows.
  */
 export function groupSource(
-  tasks: TaskEntityWithProperties[],
+  tasksOrAccessor:
+    | TaskEntityWithProperties[]
+    | Accessor<TaskEntityWithProperties[]>,
   options: UseTasksDataSourceOptions,
   /** Loaded tasks of a second group, which is collapsed. */
   collapsedGroupTasks: TaskEntityWithProperties[] = []
 ): TasksDataSource {
+  const tasks =
+    typeof tasksOrAccessor === 'function'
+      ? tasksOrAccessor
+      : () => tasksOrAccessor;
   const entries = createMemo(() =>
-    options.tree?.() ? buildTaskTree(tasks) : undefined
+    options.tree?.() ? buildTaskTree(tasks()) : undefined
   );
   const header: TasksDataSourceItem = {
     kind: 'group-header',
     id: GROUP_ROW,
     groupId: GROUP,
     label: 'Not started',
-    count: tasks.length,
+    count: tasks().length,
   };
   const row = (
     entity: TaskEntityWithProperties,
@@ -75,7 +82,7 @@ export function groupSource(
       ? visibleTreeRows(tree, options.isTaskCollapsed ?? (() => false)).map(
           (entry) => entry.task
         )
-      : tasks;
+      : tasks();
     return [header, ...shown.map((task) => row(task)), ...collapsedGroup];
   });
   return {
@@ -83,7 +90,7 @@ export function groupSource(
     // Every loaded row, whatever is collapsed.
     boardRows: () => [
       header,
-      ...tasks.map((task) => row(task)),
+      ...tasks().map((task) => row(task)),
       ...collapsedGroup,
       ...collapsedGroupTasks.map((task) => row(task, COLLAPSED_GROUP)),
     ],

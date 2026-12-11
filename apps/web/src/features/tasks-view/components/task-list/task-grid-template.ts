@@ -120,3 +120,12 @@ export function taskListGridTemplate(
     ...columns.map((column) => column.id),
   ]);
 }
+
+/**
+ * The FLIP key (`createFlip`) of a task row's content, which shifts sideways
+ * with the row's depth in the tree layout. `rowKey` is the row's own key.
+ */
+export const taskContentFlipKey = (rowKey: string) => `${rowKey}:content`;
+
+/** The FLIP key of the part of a drop line that a task row draws. */
+export const taskDropLineFlipKey = (rowKey: string) => `${rowKey}:line`;

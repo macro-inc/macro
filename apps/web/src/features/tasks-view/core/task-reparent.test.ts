@@ -5,7 +5,13 @@ import type {
 import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
 import { describe, expect, it } from 'vitest';
 import { boardEntity, boardProperty } from '../tests/task-board-fixture';
-import { tasksToReparent } from './task-reparent';
+import {
+  type TaskDropRow,
+  taskDropLines,
+  taskDropPlace,
+  taskGhosts,
+  tasksToReparent,
+} from './task-reparent';
 
 function task(id: string, parentId?: string): TaskEntityWithProperties {
   if (!parentId) return boardEntity(id);
@@ -72,6 +78,18 @@ describe('tasksToReparent', () => {
     ]);
   });
 
+  it('moves a subtask to the top level, and leaves a top-level task there', () => {
+    expect(tasksToReparent([child], undefined, loaded)).toEqual([child]);
+    expect(tasksToReparent([other], undefined, loaded)).toEqual([]);
+    expect(tasksToReparent([grandchild, other], undefined, loaded)).toEqual([
+      grandchild,
+    ]);
+    // A dragged subtree keeps its shape: only its top task moves out.
+    expect(tasksToReparent([child, grandchild], undefined, loaded)).toEqual([
+      child,
+    ]);
+  });
+
   it('leaves out an entity that is not a task', () => {
     const note: EntityData = {
       type: 'document',
@@ -107,5 +125,188 @@ describe('tasksToReparent', () => {
       ['grandchild', grandchild],
     ]);
     expect(tasksToReparent([root], 'grandchild', withoutChild)).toEqual([root]);
+  });
+});
+
+describe('taskDropPlace', () => {
+  const child = task('child', 'root');
+  const other = task('other');
+  const dragging = (...tasks: TaskEntityWithProperties[]) =>
+    new Map(tasks.map((item) => [item.id, item]));
+  const GRANDCHILD_ROW = ['root', 'child', 'grandchild'];
+
+  it("picks the row as the parent from the column after the row's own", () => {
+    expect(taskDropPlace(GRANDCHILD_ROW, 3, dragging(other))).toEqual({
+      parentId: 'grandchild',
+      depth: 3,
+    });
+    expect(taskDropPlace(GRANDCHILD_ROW, 9, dragging(other))).toEqual({
+      parentId: 'grandchild',
+      depth: 3,
+    });
+  });
+
+  it("picks the parent of the row, or of an ancestor, in that task's column", () => {
+    expect(taskDropPlace(GRANDCHILD_ROW, 2, dragging(other))).toEqual({
+      parentId: 'child',
+      depth: 2,
+    });
+    expect(taskDropPlace(GRANDCHILD_ROW, 1, dragging(other))).toEqual({
+      parentId: 'root',
+      depth: 1,
+    });
+  });
+
+  it('picks the top level in the first column and left of it', () => {
+    const topLevel = { parentId: undefined, depth: 0 };
+    expect(taskDropPlace(GRANDCHILD_ROW, 0, dragging(other))).toEqual(topLevel);
+    expect(taskDropPlace(GRANDCHILD_ROW, -2, dragging(child))).toEqual(
+      topLevel
+    );
+  });
+
+  it('keeps a dragged task under its parent on its own row and on a row under it', () => {
+    const stays = { parentId: 'root', depth: 1 };
+    expect(taskDropPlace(['root', 'child'], 9, dragging(child))).toEqual(stays);
+    expect(taskDropPlace(GRANDCHILD_ROW, 9, dragging(child))).toEqual(stays);
+  });
+
+  it('keeps a dragged subtask whose parent has no row under that parent', () => {
+    const detached = task('detached', 'elsewhere');
+    expect(taskDropPlace(['detached'], 0, dragging(detached))).toEqual({
+      parentId: 'elsewhere',
+      depth: 0,
+    });
+  });
+});
+
+describe('taskGhosts', () => {
+  // One group: early, a > (a1 > a1x, a2), z. Then a second group with one task.
+  const ROWS: (TaskDropRow | undefined)[] = [
+    undefined,
+    { taskId: 'early', depth: 0 },
+    { taskId: 'a', depth: 0 },
+    { taskId: 'a1', depth: 1 },
+    { taskId: 'a1x', depth: 2 },
+    { taskId: 'a2', depth: 1 },
+    { taskId: 'z', depth: 0 },
+    undefined,
+    { taskId: 'far', depth: 0 },
+  ];
+  const indexOf = (taskId: string) =>
+    ROWS.findIndex((row) => row?.taskId === taskId);
+  /** Where the ghosts go for a drop on `hovered` at `depth`, without the rows they copy. */
+  const places = (taskIds: string[], hovered: string, depth: number) =>
+    taskGhosts(ROWS, taskIds, indexOf(hovered), depth).map(
+      ({ taskId, index, depth }) => ({ taskId, index, depth })
+    );
+
+  it('puts the ghost of a new subtask right under the hovered row, before its other subtasks', () => {
+    expect(places(['z'], 'a', 1)).toEqual([
+      { taskId: 'z', index: indexOf('a1'), depth: 1 },
+    ]);
+    expect(places(['early'], 'z', 1)).toEqual([
+      { taskId: 'early', index: indexOf('z') + 1, depth: 1 },
+    ]);
+  });
+
+  it('puts a ghost at the depth of the hovered row after the rows under that row', () => {
+    expect(places(['z'], 'a1', 1)).toEqual([
+      { taskId: 'z', index: indexOf('a2'), depth: 1 },
+    ]);
+    expect(places(['z'], 'a', 0)).toEqual([
+      { taskId: 'z', index: indexOf('z'), depth: 0 },
+    ]);
+  });
+
+  it('puts a ghost that is less deep than the hovered row after the rows it leaves behind', () => {
+    // The pointer is on `a1x`, in the first column: after all of `a`.
+    expect(places(['a2'], 'a1x', 0)).toEqual([
+      { taskId: 'a2', index: indexOf('z'), depth: 0 },
+    ]);
+    expect(places(['z'], 'a1x', 1)).toEqual([
+      { taskId: 'z', index: indexOf('a2'), depth: 1 },
+    ]);
+  });
+
+  it('keeps a ghost in the group of the hovered row', () => {
+    const groupEnd = indexOf('z') + 1;
+    expect(places(['early'], 'z', 0)).toEqual([
+      { taskId: 'early', index: groupEnd, depth: 0 },
+    ]);
+    expect(places(['a1'], 'far', 1)).toEqual([
+      { taskId: 'a1', index: ROWS.length, depth: 1 },
+    ]);
+  });
+
+  it('puts the ghosts of several tasks in one place, in the order of their rows', () => {
+    expect(places(['z', 'unlisted', 'early'], 'a', 1)).toEqual([
+      { taskId: 'early', index: indexOf('a1'), depth: 1 },
+      { taskId: 'z', index: indexOf('a1'), depth: 1 },
+      { taskId: 'unlisted', index: indexOf('a1'), depth: 1 },
+    ]);
+  });
+
+  it('takes the rows nested under a task along, as deep under the ghost as under the task', () => {
+    expect(taskGhosts(ROWS, ['a'], indexOf('z'), 1)).toEqual([
+      {
+        taskId: 'a',
+        index: indexOf('z') + 1,
+        depth: 1,
+        rowIndex: indexOf('a'),
+        subtasks: [
+          { rowIndex: indexOf('a1'), depth: 2 },
+          { rowIndex: indexOf('a1x'), depth: 3 },
+          { rowIndex: indexOf('a2'), depth: 2 },
+        ],
+      },
+    ]);
+    // `a1` leaves `a` with its own subtask, and `a2` stays behind.
+    expect(taskGhosts(ROWS, ['a1'], indexOf('early'), 0)).toEqual([
+      {
+        taskId: 'a1',
+        index: indexOf('a'),
+        depth: 0,
+        rowIndex: indexOf('a1'),
+        subtasks: [{ rowIndex: indexOf('a1x'), depth: 1 }],
+      },
+    ]);
+  });
+
+  it('gives a task without a row no row to copy', () => {
+    expect(taskGhosts(ROWS, ['unlisted'], indexOf('a'), 1)).toEqual([
+      {
+        taskId: 'unlisted',
+        index: indexOf('a1'),
+        depth: 1,
+        rowIndex: undefined,
+        subtasks: [],
+      },
+    ]);
+  });
+});
+
+describe('taskDropLines', () => {
+  // a > (a1 > a1x, a2), b
+  const ROWS = [0, 1, 2, 1, 0].map((depth) => ({ depth }));
+
+  it('runs a line down a task and every row nested under it, at the depth of the task', () => {
+    expect([...taskDropLines(ROWS, [0])]).toEqual([
+      [0, { depth: 0, starts: true, ends: false }],
+      [1, { depth: 0, starts: false, ends: false }],
+      [2, { depth: 0, starts: false, ends: false }],
+      [3, { depth: 0, starts: false, ends: true }],
+    ]);
+    expect([...taskDropLines(ROWS, [1])]).toEqual([
+      [1, { depth: 1, starts: true, ends: false }],
+      [2, { depth: 1, starts: false, ends: true }],
+    ]);
+  });
+
+  it('draws the whole line on the row of a task with nothing under it', () => {
+    expect([...taskDropLines(ROWS, [3, 4])]).toEqual([
+      [3, { depth: 1, starts: true, ends: true }],
+      [4, { depth: 0, starts: true, ends: true }],
+    ]);
   });
 });

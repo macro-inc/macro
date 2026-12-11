@@ -7,7 +7,8 @@ import { ABSENT_PARENT } from './task-tree/data';
 
 const fixture = '/tests/functional/task-tree/index.html';
 
-// The fixture's five tasks, in the order each layout shows them.
+// The fixture's five tasks, in the order each layout shows them. `?more=8`
+// adds eight top-level tasks under them, `more-1` to `more-8`.
 const LIST_ROWS = ['grandchild', 'child-two', 'parent', 'orphan', 'child-one'];
 const TREE_ROWS = [
   'parent 1',
@@ -154,6 +155,487 @@ const dueDateLeft = async (page: Page, taskId: string) =>
       .getByRole('button', { name: 'Due date' })
       .boundingBox()
   )?.x ?? 0;
+
+/** Top to bottom: each task row's task, and each ghost of a dragged task. */
+const rowsAndGhosts = (page: Page) =>
+  page
+    .locator('[role="row"][id^="row:"], [data-task-drop-ghost]')
+    .evaluateAll((rows) =>
+      rows.map((row) =>
+        row instanceof HTMLElement && row.dataset.taskDropGhost
+          ? `ghost of ${row.dataset.taskDropGhost}`
+          : row.id.slice('row:'.length)
+      )
+    );
+/**
+ * The drop line of the drag in progress. A dragged task with subtasks has
+ * one part on each of its rows.
+ */
+const dropLine = (page: Page) => page.locator('[data-task-drop-line]');
+const dropLineLeft = async (page: Page) =>
+  (await dropLine(page).first().boundingBox())?.x ?? 0;
+/** The drop line from its first part's top to its last part's bottom. */
+const dropLineSpan = (page: Page) =>
+  dropLine(page).evaluateAll((parts) => {
+    const boxes = parts.map((part) => part.getBoundingClientRect());
+    return {
+      top: boxes[0]?.top,
+      bottom: boxes.at(-1)?.bottom,
+      // No gap between one row's part and the next row's.
+      joined: boxes.every(
+        (box, index) => index === 0 || box.top === boxes[index - 1].bottom
+      ),
+      lefts: [...new Set(boxes.map((box) => box.left))],
+    };
+  });
+/** A row's first indent column: where the tree's columns start, and one's width. */
+const indentColumn = async (page: Page) => {
+  const column = await taskRow(page, 'parent')
+    .locator('[data-task-tree-column]')
+    .boundingBox();
+  if (!column) throw new Error('The row has no indent column');
+  return column;
+};
+
+/** Picks a task up by its name and holds it. */
+async function startDrag(page: Page, taskId: string) {
+  const name = await page.getByText(taskId, { exact: true }).boundingBox();
+  if (!name) throw new Error(`No row for ${taskId}`);
+  await page.mouse.move(name.x + 4, name.y + name.height / 2);
+  await page.mouse.down();
+  // A drag starts once the pointer is 10px from where it went down.
+  await page.mouse.move(name.x + 24, name.y + name.height / 2, { steps: 4 });
+}
+
+/** Waits until no row is gliding. */
+async function glidesEnd(page: Page) {
+  await page.waitForFunction(() =>
+    document.getAnimations().every((animation) => {
+      const target =
+        animation.effect instanceof KeyframeEffect
+          ? animation.effect.target
+          : null;
+      return !(target instanceof HTMLElement && target.dataset.flipKey);
+    })
+  );
+}
+
+/**
+ * Moves the held task onto a task's row, with the pointer in an indent
+ * column. One step jumps there without crossing the rows between.
+ */
+async function dragTo(page: Page, taskId: string, column: number, steps = 4) {
+  // A row that is still gliding is not yet where it will be.
+  await glidesEnd(page);
+  const row = await taskRow(page, taskId).boundingBox();
+  const { x, width } = await indentColumn(page);
+  if (!row) throw new Error(`No row for ${taskId}`);
+  await page.mouse.move(x + width * (column + 0.5), row.y + row.height / 2, {
+    steps,
+  });
+}
+
+declare global {
+  interface Window {
+    /** Each glide the page started: the element's FLIP key and its offset. */
+    taskTreeGlides?: string[];
+    /** The longest of those glides, in milliseconds. */
+    taskTreeLongestGlide?: number;
+    /** What `watchFrames` saw in the frames since the page opened. */
+    taskTreeFrames?: { mostGhosts: number; seeThroughGlides: number };
+  }
+}
+
+/**
+ * Notes each glide the list starts, as `<FLIP key> from <x>,<y>`: how far
+ * from its place the element starts. Call it before the page opens.
+ */
+async function recordGlides(page: Page) {
+  await page.addInitScript(() => {
+    const glides: string[] = [];
+    window.taskTreeGlides = glides;
+    const animate = Element.prototype.animate;
+    Element.prototype.animate = function (keyframes, options) {
+      const key = this instanceof HTMLElement ? this.dataset.flipKey : '';
+      const from = Array.isArray(keyframes) ? keyframes[0]?.transform : '';
+      const offset = /translate\((-?[\d.]+)px, (-?[\d.]+)px\)/.exec(
+        String(from)
+      );
+      if (key && offset) {
+        const duration =
+          typeof options === 'number' ? options : Number(options?.duration);
+        window.taskTreeLongestGlide = Math.max(
+          window.taskTreeLongestGlide ?? 0,
+          duration
+        );
+        glides.push(
+          `${key} from ${Math.round(Number(offset[1]))},${Math.round(Number(offset[2]))}`
+        );
+      }
+      return animate.call(this, keyframes, options);
+    };
+  });
+}
+/** The glides started since the last call. */
+const glides = (page: Page) =>
+  page.evaluate(() => window.taskTreeGlides?.splice(0) ?? []);
+
+/**
+ * Looks at the list in every frame the page draws: how many ghost rows show
+ * at once, and whether a gliding row lets the row under it show through.
+ * Call it before the page opens.
+ */
+async function watchFrames(page: Page) {
+  await page.addInitScript(() => {
+    const frames = { mostGhosts: 0, seeThroughGlides: 0 };
+    window.taskTreeFrames = frames;
+    const look = () => {
+      frames.mostGhosts = Math.max(
+        frames.mostGhosts,
+        document.querySelectorAll('[data-task-drop-ghost]').length
+      );
+      const rows = '[role="row"], [data-task-drop-ghost]';
+      for (const row of document.querySelectorAll(rows)) {
+        // A glide is started by script. A hover color is a CSS transition.
+        const glides = row
+          .getAnimations()
+          .some((animation) => !(animation instanceof CSSTransition));
+        const { backgroundColor } = getComputedStyle(row);
+        if (glides && backgroundColor === 'rgba(0, 0, 0, 0)') {
+          frames.seeThroughGlides++;
+        }
+      }
+      requestAnimationFrame(look);
+    };
+    requestAnimationFrame(look);
+  });
+}
+
+test('a drag in the tree shows a ghost under the row the pointer is on, with a line at the depth the pointer picks', async ({
+  page,
+}) => {
+  await openFixture(page, '?layout=tree');
+  await expect.poll(() => taskRows(page)).toEqual(TREE_ROWS);
+  const { width: step } = await indentColumn(page);
+  const TASKS = ['parent', 'child-two', 'child-one', 'grandchild', 'orphan'];
+
+  // Held over its own row: the drop changes nothing, and no ghost shows.
+  await startDrag(page, 'grandchild');
+  await expect(dropLine(page)).toHaveAttribute('data-task-drop-line', 'stays');
+  expect(await rowsAndGhosts(page)).toEqual(TASKS);
+  const ownDepthLeft = await dropLineLeft(page);
+  const stays = await dropLine(page).evaluate(
+    (line) => getComputedStyle(line).backgroundColor
+  );
+
+  // One column left: a subtask of `parent`. The ghost shows right under the
+  // row the pointer is on, not where the sort will put the task.
+  await dragTo(page, 'grandchild', 1);
+  await expect(dropLine(page)).toHaveAttribute('data-task-drop-line', 'moves');
+  const underParentsRows = [
+    ...TASKS.slice(0, 4),
+    'ghost of grandchild',
+    'orphan',
+  ];
+  expect(await rowsAndGhosts(page)).toEqual(underParentsRows);
+  await expect.poll(() => dropLineLeft(page)).toBe(ownDepthLeft - step);
+  await expect(dropLine(page)).not.toHaveCSS('background-color', stays);
+
+  // The first column, on any row: a top-level task. It is less deep than
+  // the rows under `child-two`, so the ghost shows after them.
+  await dragTo(page, 'child-two', 0);
+  // The line slides there, so its place is read once it has arrived.
+  await expect.poll(() => dropLineLeft(page)).toBe(ownDepthLeft - 2 * step);
+  expect(await rowsAndGhosts(page)).toEqual(underParentsRows);
+
+  // Right of every column on a row: a subtask of that row's task.
+  await dragTo(page, 'child-two', 8);
+  await expect
+    .poll(() => rowsAndGhosts(page))
+    .toEqual(['parent', 'child-two', 'ghost of grandchild', ...TASKS.slice(2)]);
+  await expect.poll(() => dropLineLeft(page)).toBe(ownDepthLeft);
+
+  await page.keyboard.press('Escape');
+  await expect(dropLine(page)).toHaveCount(0);
+  expect(await rowsAndGhosts(page)).toEqual(TASKS);
+});
+
+test('a subtask dropped in the first indent column becomes a top-level task', async ({
+  page,
+}) => {
+  await openFixture(page, '?layout=tree');
+  await expect.poll(() => taskRows(page)).toEqual(TREE_ROWS);
+  const saves: unknown[] = [];
+  page.on('request', (request) => {
+    const body = request.postDataJSON();
+    if (body?.operationName === 'SetEntityProperty') {
+      saves.push(body.variables.input);
+    }
+  });
+
+  await startDrag(page, 'grandchild');
+  await dragTo(page, 'child-two', 0);
+  await expect(dropLine(page)).toHaveAttribute('data-task-drop-line', 'moves');
+  expect(await rowsAndGhosts(page)).toEqual([
+    'parent',
+    'child-two',
+    'child-one',
+    'grandchild',
+    'ghost of grandchild',
+    'orphan',
+  ]);
+  await page.mouse.up();
+
+  // The save clears the task's Parent task.
+  await expect
+    .poll(() => saves)
+    .toEqual([
+      expect.objectContaining({ entityId: 'grandchild', value: null }),
+    ]);
+  await expect(dropLine(page)).toHaveCount(0);
+  // The list shows it at the top level. The sort order puts it first,
+  // although its ghost showed under the rows of `parent`.
+  await expect
+    .poll(() => taskRows(page))
+    .toEqual([
+      'grandchild 1',
+      'parent 1',
+      'child-two 2',
+      'child-one 2',
+      'orphan 1',
+    ]);
+});
+
+test("a dragged task's subtasks show under its ghost, and the drop line runs down all of them", async ({
+  page,
+}) => {
+  await openFixture(page, '?layout=tree');
+  await expect.poll(() => taskRows(page)).toEqual(TREE_ROWS);
+  const { x: columnsLeft, width: step } = await indentColumn(page);
+  const TASKS = ['parent', 'child-two', 'child-one', 'grandchild', 'orphan'];
+  const rowBox = async (taskId: string) => {
+    const box = await taskRow(page, taskId).boundingBox();
+    if (!box) throw new Error(`No row for ${taskId}`);
+    return box;
+  };
+
+  // Held over its own row: the gray line runs down the task and its subtask.
+  await startDrag(page, 'child-one');
+  await expect(dropLine(page)).toHaveCount(2);
+  await expect(dropLine(page).first()).toHaveAttribute(
+    'data-task-drop-line',
+    'stays'
+  );
+  const own = await rowBox('child-one');
+  const subtask = await rowBox('grandchild');
+  const stays = await dropLineSpan(page);
+  expect(stays.joined).toBe(true);
+  expect(stays.top).toBeGreaterThan(own.y);
+  expect(stays.bottom).toBeGreaterThan(subtask.y + subtask.height / 2);
+  expect(stays.bottom).toBeLessThan(subtask.y + subtask.height);
+
+  // On another task: the ghost is the task with its subtask one level
+  // deeper, and one accent line runs down both at the task's new depth.
+  await dragTo(page, 'orphan', 8);
+  await expect
+    .poll(() => rowsAndGhosts(page))
+    .toEqual([...TASKS, 'ghost of child-one', 'ghost of grandchild']);
+  await expect(dropLine(page)).toHaveCount(2);
+  await expect(dropLine(page).first()).toHaveAttribute(
+    'data-task-drop-line',
+    'moves'
+  );
+  const moves = await dropLineSpan(page);
+  expect(moves.joined).toBe(true);
+  expect(moves.lefts).toHaveLength(1);
+  // 0.25rem before the column of depth 1.
+  expect(moves.lefts[0]).toBe(columnsLeft + step - 4);
+  expect((moves.bottom ?? 0) - (moves.top ?? 0)).toBeGreaterThan(
+    own.height * 1.5
+  );
+
+  await page.keyboard.press('Escape');
+  await expect(dropLine(page)).toHaveCount(0);
+});
+
+test('the ghost glides to its next place, and a dropped task glides from its ghost to where it lands', async ({
+  page,
+}) => {
+  await recordGlides(page);
+  await openFixture(page, '?layout=tree');
+  await expect.poll(() => taskRows(page)).toEqual(TREE_ROWS);
+  const { width: step } = await indentColumn(page);
+  const rowHeight =
+    ((await taskRow(page, 'child-two').boundingBox())?.y ?? 0) -
+    ((await taskRow(page, 'parent').boundingBox())?.y ?? 0);
+  const GHOST = 'task-drop-ghost:child-one';
+
+  await startDrag(page, 'child-one');
+  await dragTo(page, 'orphan', 8);
+  await expect
+    .poll(() => rowsAndGhosts(page))
+    .toEqual([
+      'parent',
+      'child-two',
+      'child-one',
+      'grandchild',
+      'orphan',
+      'ghost of child-one',
+      'ghost of grandchild',
+    ]);
+  await glides(page);
+
+  // One column left on the same row: the ghost stays on its row and its
+  // content slides out one indent step.
+  await dragTo(page, 'orphan', 0, 1);
+  await expect
+    .poll(() => glides(page))
+    .toEqual(
+      expect.arrayContaining([
+        `${GHOST}:content from ${step},0`,
+        `task-drop-ghost:grandchild:content from ${step},0`,
+      ])
+    );
+
+  // Onto a task three rows up: the ghost glides up from where it was.
+  await dragTo(page, 'child-two', 8, 1);
+  await expect
+    .poll(() => rowsAndGhosts(page))
+    .toEqual([
+      'parent',
+      'child-two',
+      'ghost of child-one',
+      'ghost of grandchild',
+      'child-one',
+      'grandchild',
+      'orphan',
+    ]);
+  expect(await glides(page)).toEqual(
+    expect.arrayContaining([
+      `${GHOST} from 0,${3 * rowHeight}`,
+      `task-drop-ghost:grandchild from 0,${3 * rowHeight}`,
+      // The rows the ghost pushed down glide too.
+      `row:orphan from 0,${-2 * rowHeight}`,
+    ])
+  );
+
+  // Dropped under `orphan`: the task's rows start where the ghost was, two
+  // rows under where they land, and not at their own old place above it.
+  await dragTo(page, 'orphan', 8, 1);
+  await expect
+    .poll(() => rowsAndGhosts(page))
+    .toEqual([
+      'parent',
+      'child-two',
+      'child-one',
+      'grandchild',
+      'orphan',
+      'ghost of child-one',
+      'ghost of grandchild',
+    ]);
+  // Let go once the ghost is there: a row starts from where its ghost shows.
+  await glidesEnd(page);
+  await glides(page);
+  await page.mouse.up();
+  await expect
+    .poll(() => taskRows(page))
+    .toEqual([
+      'parent 1',
+      'child-two 2',
+      'orphan 1',
+      'child-one 2',
+      'grandchild 3',
+    ]);
+  expect(await glides(page)).toEqual(
+    expect.arrayContaining([
+      `row:child-one from 0,${2 * rowHeight}`,
+      `row:grandchild from 0,${2 * rowHeight}`,
+      `row:orphan from 0,${2 * rowHeight}`,
+    ])
+  );
+});
+
+test('fast moves over many rows keep one ghost under the pointer, and gliding rows never show through each other', async ({
+  page,
+}) => {
+  await recordGlides(page);
+  await watchFrames(page);
+  await openFixture(page, '?layout=tree&more=8');
+  await expect.poll(() => taskRows(page)).toHaveLength(13);
+  const { x: columnsLeft, width: step } = await indentColumn(page);
+  const first = await taskRow(page, 'parent').boundingBox();
+  const last = await taskRow(page, 'more-8').boundingBox();
+  if (!first || !last) throw new Error('The list has no rows');
+
+  // A task with a subtask, down and up the list twice, a few pixels at a
+  // time, with no wait for a glide to end.
+  await startDrag(page, 'child-one');
+  const pointerX = columnsLeft + step * 8;
+  for (let pass = 0; pass < 2; pass++) {
+    await page.mouse.move(pointerX, last.y + last.height, { steps: 40 });
+    await page.mouse.move(pointerX, first.y, { steps: 40 });
+  }
+  await dragTo(page, 'more-3', 8);
+
+  await expect
+    .poll(() => rowsAndGhosts(page))
+    .toEqual([
+      'parent',
+      'child-two',
+      'child-one',
+      'grandchild',
+      'orphan',
+      'more-1',
+      'more-2',
+      'more-3',
+      'ghost of child-one',
+      'ghost of grandchild',
+      'more-4',
+      'more-5',
+      'more-6',
+      'more-7',
+      'more-8',
+    ]);
+  await glidesEnd(page);
+  await expect(page.locator('[data-flip-gliding]')).toHaveCount(0);
+  expect(await page.evaluate(() => window.taskTreeFrames)).toEqual({
+    mostGhosts: 2,
+    seeThroughGlides: 0,
+  });
+  // Short enough to keep up with the pointer.
+  expect(
+    await page.evaluate(() => window.taskTreeLongestGlide)
+  ).toBeLessThanOrEqual(120);
+
+  await page.keyboard.press('Escape');
+  await expect(dropLine(page)).toHaveCount(0);
+});
+
+test('nothing glides for a person who prefers reduced motion', async ({
+  page,
+}) => {
+  await recordGlides(page);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await openFixture(page, '?layout=tree');
+  await expect.poll(() => taskRows(page)).toEqual(TREE_ROWS);
+
+  await startDrag(page, 'child-one');
+  await dragTo(page, 'orphan', 8);
+  await dragTo(page, 'orphan', 0, 1);
+  await dragTo(page, 'orphan', 8, 1);
+  await page.mouse.up();
+
+  await expect
+    .poll(() => taskRows(page))
+    .toEqual([
+      'parent 1',
+      'child-two 2',
+      'orphan 1',
+      'child-one 2',
+      'grandchild 3',
+    ]);
+  expect(await glides(page)).toEqual([]);
+});
 
 test('the Tree button nests subtasks, and List shows the flat rows again', async ({
   page,

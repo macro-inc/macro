@@ -41,9 +41,9 @@ function parentTaskProperty(task: TaskEntityWithProperties): Property {
 }
 
 /**
- * Makes tasks subtasks of another task. The caller decides which tasks may
- * move (`tasksToReparent`); this only saves. Call it in a component body: the
- * default save is a mutation hook.
+ * Makes tasks subtasks of another task, or top-level tasks. The caller
+ * decides which tasks may move (`tasksToReparent`); this only saves. Call it
+ * in a component body: the default save is a mutation hook.
  */
 export function createTaskReparent(
   save: Pick<
@@ -52,8 +52,9 @@ export function createTaskReparent(
   > = useBulkSaveEntityPropertiesMutation()
 ) {
   /**
-   * Saves `parentId` as the Parent task of every task in one save. Each row
-   * shows its new parent at once. The server updates Subtasks on both parents.
+   * Saves `parentId` as the Parent task of every task in one save, or clears
+   * their Parent task when there is none. Each row shows its new parent at
+   * once. The server updates Subtasks on both parents.
    *
    * Resolves true when the server took every task. It resolves false when
    * `tasks` is empty or the server rejected a task: each rejected row goes
@@ -62,7 +63,7 @@ export function createTaskReparent(
    */
   const reparent = async (
     tasks: readonly TaskEntityWithProperties[],
-    parentId: string
+    parentId: string | undefined
   ): Promise<boolean> => {
     if (tasks.length === 0) return false;
     const properties = tasks.map((task) => ({
@@ -73,7 +74,7 @@ export function createTaskReparent(
     }));
     const interaction = beginInteraction('task.reparent', {
       attributes: {
-        'task.parent_id': parentId,
+        ...(parentId !== undefined && { 'task.parent_id': parentId }),
         'task.ids': tasks.map((task) => task.id).join(','),
         'task.count': tasks.length,
       },
@@ -82,9 +83,12 @@ export function createTaskReparent(
       save.mutateAsync(
         {
           properties,
-          failureMessage: t('entityActions.taskReparentError', {
-            count: tasks.length,
-          }),
+          failureMessage: t(
+            parentId === undefined
+              ? 'entityActions.taskUnparentError'
+              : 'entityActions.taskReparentError',
+            { count: tasks.length }
+          ),
         },
         { trace: interaction.span }
       ),
