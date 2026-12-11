@@ -35,7 +35,10 @@ import {
 } from '@tanstack/solid-query';
 import { type Accessor, createMemo } from 'solid-js';
 import type { CompanyImporter } from '../context/crm-sources';
-import type { CompanyDomainChange } from '../core/company';
+import {
+  type CompanyDomainChange,
+  CompanyDomainTakenError,
+} from '../core/company';
 import { contactCompanySummary } from '../core/contact';
 import { isCompanyContactsQuery } from './company-contacts';
 import { responseToEntity } from './company-entity';
@@ -122,6 +125,32 @@ export function useCompanyQuery(
   return { query, company };
 }
 
+/**
+ * A create refused for its domain, as a {@link CompanyDomainTakenError} that
+ * names the company holding it when the person can see that company. The
+ * server gives every holder the same refusal, so the name comes from the
+ * by-domain lookup, which answers only for a company the person can see.
+ */
+async function namedDomainRefusal(
+  storage: CrmCreateDependencies['storage'],
+  domain: string | undefined,
+  error: unknown
+): Promise<unknown> {
+  if (!domain || !thrownResultErrorHasCode(error, 'CONFLICT')) return error;
+  return Telemetry.span('crm.company_create.domain_holder', async (span) => {
+    const found = await storage.getCompanyByDomain({ domain });
+    if (found.isErr()) {
+      span.setAttr('crm.domain_holder', 'unknown');
+      return error;
+    }
+    const holder = found.value.company;
+    span.setAttr('crm.domain_holder', holder ? 'visible' : 'hidden');
+    return new CompanyDomainTakenError(
+      holder ? holder.name?.trim() || domain : undefined
+    );
+  });
+}
+
 /** Creates a company and hands its Soup effects to the GraphQL cache. */
 export function useCreateCompanyMutation(
   deps: CrmCreateDependencies,
@@ -132,7 +161,11 @@ export function useCreateCompanyMutation(
       networkMode: 'always',
       onMutate: () => captureQueryAuthorization(),
       mutationFn: (input: { name: string; domain?: string }) =>
-        createGraphqlCrmCompany(input, allowQueue ? 'queue' : 'direct'),
+        createGraphqlCrmCompany(input, allowQueue ? 'queue' : 'direct').catch(
+          async (error: unknown) => {
+            throw await namedDomainRefusal(deps.storage, input.domain, error);
+          }
+        ),
       onSuccess: (record, _variables, canCache) => {
         if (record.queued) return;
         analytics.track('crm_company_created', { companyId: record.id });

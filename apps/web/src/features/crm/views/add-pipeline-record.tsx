@@ -36,9 +36,16 @@ import { canEditCell, titleColumn } from '../../database/core/table';
 import type { RecordCreation } from '../../database/primitives/record-actions';
 import { CompanySelect } from '../components/company-select';
 import { RecordSearch } from '../components/record-search';
+import { pasteNormalized } from '../components/record-value-editor';
 import { startingValues } from '../core/add-to-pipeline';
+import {
+  companyDomainOf,
+  companyDomainProblem,
+  MAX_COMPANY_DOMAIN_LENGTH,
+} from '../core/company';
 import type { PipelineRecordType, TrackedPipeline } from '../core/pipeline';
 import {
+  COMPANY_DOMAIN_HINT,
   contactCompany,
   type DomainCompany,
   newRecordChoice,
@@ -164,6 +171,8 @@ export function AddPipelineRecordDialog(
   const [newOption, setNewOption] = createSignal<string>();
   const [pending, setPending] = createSignal(false);
   const [error, setError] = createSignal<string>();
+  const [domainTried, setDomainTried] = createSignal(false);
+  const messageId = createUniqueId();
   const [dialog, setDialog] = createSignal<HTMLElement>();
   let fieldList: HTMLDivElement | undefined;
   const title = () => titleColumn(props.columns);
@@ -188,11 +197,19 @@ export function AddPipelineRecordDialog(
     const current = choice();
     return current?.kind === 'new-contact' ? current : undefined;
   };
+  /** What the new company's domain needs, once it is worth saying. */
+  const domainHint = () => {
+    const problem = companyDomainProblem(newCompany()?.domain ?? '');
+    return problem === 'invalid' || (problem && domainTried())
+      ? COMPANY_DOMAIN_HINT
+      : undefined;
+  };
   const suggestedCompany = () => {
     const match = contactCompany(newContact()?.email ?? '', domainCompanies());
     return companyOptions().find((company) => company.id === match?.id);
   };
   const changeChoice = (next: RecordChoice | undefined) => {
+    if (next?.kind !== 'new-company') setDomainTried(false);
     setChoice(next);
     setError(undefined);
   };
@@ -217,7 +234,7 @@ export function AddPipelineRecordDialog(
   async function savedRecordId(current: RecordChoice): Promise<string> {
     if (current.kind === 'existing') return current.record.id;
     if (current.kind === 'new-company') {
-      const domain = current.domain.trim().toLowerCase();
+      const domain = companyDomainOf(current.domain) ?? '';
       const { id } = await createCompany.mutateAsync({
         name: current.name.trim(),
         domain: domain || undefined,
@@ -302,6 +319,13 @@ export function AddPipelineRecordDialog(
       );
       return;
     }
+    if (
+      current.kind === 'new-company' &&
+      companyDomainProblem(current.domain)
+    ) {
+      setDomainTried(true);
+      return;
+    }
     const problem = recordChoiceProblem(current, domainCompanies());
     if (problem) {
       setError(problem);
@@ -379,6 +403,11 @@ export function AddPipelineRecordDialog(
               spellcheck={false}
               data-1p-ignore
               class="ph-no-capture w-full min-w-0 bg-transparent text-ink outline-none placeholder:text-ink-placeholder"
+              inputMode="url"
+              autocapitalize="off"
+              maxLength={MAX_COMPANY_DOMAIN_LENGTH}
+              aria-invalid={domainHint() ? true : undefined}
+              aria-describedby={domainHint() ? messageId : undefined}
               value={draft().domain}
               disabled={pending()}
               onInput={(event) =>
@@ -387,6 +416,20 @@ export function AddPipelineRecordDialog(
                   domain: event.currentTarget.value,
                 })
               }
+              onPaste={(event) =>
+                pasteNormalized(event, companyDomainOf, (domain) =>
+                  changeChoice({ ...draft(), domain })
+                )
+              }
+              onBlur={() => {
+                // Switching windows is not leaving the field.
+                if (!document.hasFocus()) return;
+                const domain = companyDomainOf(draft().domain);
+                if (domain && domain !== draft().domain)
+                  changeChoice({ ...draft(), domain });
+                else if (companyDomainProblem(draft().domain))
+                  setDomainTried(true);
+              }}
             />
           </NewRecordFields>
         )}
@@ -570,9 +613,9 @@ export function AddPipelineRecordDialog(
                     retry.
                   </p>
                 </Show>
-                <Show when={error()}>
+                <Show when={error() ?? domainHint()}>
                   {(message) => (
-                    <p role="alert" class="text-sm text-failure">
+                    <p id={messageId} role="alert" class="text-sm text-failure">
                       {message()}
                     </p>
                   )}
@@ -594,6 +637,7 @@ export function AddPipelineRecordDialog(
                   disabled={
                     !choice() ||
                     pending() ||
+                    !!domainHint() ||
                     props.requirementsLoading ||
                     props.requirementsError
                   }

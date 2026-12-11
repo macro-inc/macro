@@ -551,7 +551,15 @@ company instead of a company of their own; the company keeps its name and
 primary domain, and contacts already filed elsewhere stay where they are.
 Personal email providers are refused, and so is a domain another company of the
 team has: the message names that company, or says a company the person can't
-see has it.
+see has it. Creating a company at a taken domain says the same; the server
+refuses every holder alike, so the app names one only when
+`GET /crm/companies/by-domain` returns it. Every field where a company domain is
+typed (the domain editor, **New company** and a pipeline's new company) reads
+it as the CSV import does: a pasted website or email address becomes its bare
+domain (`https://www.acme.com/about` → `acme.com`), a character no domain has is
+marked as it is typed and an unfinished value once someone tries to save it or
+leaves the field. The domain editor's **Add** stays disabled until the value is
+a domain; the dialogs' create button is disabled while the value is marked.
 A teammate's private company answers as an archived company does for a member,
 with no name and no mention of privacy, even to admins and team owners.
 Each domain row, in Record details and the domain editor, has **Remove**, then

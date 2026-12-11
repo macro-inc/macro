@@ -1,5 +1,6 @@
 import { err, ok, type Result } from 'neverthrow';
 import { match } from 'ts-pattern';
+import { companyDomainOf } from './company';
 
 export type CompanyImportRow = { name: string; domain: string };
 
@@ -16,25 +17,12 @@ const MAX_COMPANY_IMPORT_ROWS = 10_000;
 // Our own export writes `Company` and `Domains`.
 const NAME_HEADERS = ['name', 'company', 'company name'];
 const DOMAIN_HEADERS = ['domain', 'domains', 'website'];
-const DOMAIN = /^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/;
 
 /** A CSV cell as typed, without the quote CSV exports put before formula characters. */
 export function importedText(value: string | undefined): string {
   const text = (value ?? '').trim();
   // Exports quote values that start with one after spaces too.
   return /^'\s*[=+\-@]/.test(text) ? text.slice(1).trim() : text;
-}
-
-/** The bare domain of a domain, URL, or email address. */
-export function importedDomain(value: string): string | undefined {
-  const host = value
-    .trim()
-    .toLowerCase()
-    .replace(/^[a-z][a-z0-9+.-]*:\/\//, '')
-    .replace(/^[^@/]*@/, '')
-    .replace(/^www\./, '')
-    .split(/[/?#:]/)[0];
-  return host && DOMAIN.test(host) ? host : undefined;
 }
 
 export function companyImportMessage(failure: CompanyImportFailure): string {
@@ -75,7 +63,7 @@ export function normalizeCompanyImport(
   for (const record of records) {
     const domain = importedText(record[domainHeader])
       .split(/[;,\s]+/)
-      .map(importedDomain)
+      .map(companyDomainOf)
       .find((domain) => domain !== undefined);
     if (!domain || seen.has(domain)) continue;
     seen.add(domain);

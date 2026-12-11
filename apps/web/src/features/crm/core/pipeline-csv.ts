@@ -13,7 +13,8 @@ import type {
   DatabaseCellValue,
   DatabaseViewColumn,
 } from '../../database/core/database-view';
-import { importedDomain, importedText } from './import-companies';
+import { companyDomainOf } from './company';
+import { importedText } from './import-companies';
 import type { Pipeline, PipelineRecordType } from './pipeline';
 import { runConcurrently } from './run-concurrently';
 
@@ -234,7 +235,7 @@ function recordKey(recordType: PipelineRecordType, text: string) {
   if (recordType === 'company')
     return text
       .split(/[;,\s]+/)
-      .map(importedDomain)
+      .map(companyDomainOf)
       .find((domain) => domain !== undefined);
   const email = text.toLowerCase();
   return EMAIL.test(email) ? email : undefined;

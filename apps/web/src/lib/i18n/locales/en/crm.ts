@@ -321,6 +321,7 @@ export default {
   copyCompanyWebsiteLink: 'Copy link to {{domain}}',
   copyLink: 'Copy link',
   companyDomainPlaceholder: 'example.com',
+  companyDomainEnter: 'Enter a valid domain like example.com',
   companyDomainAddHelp:
     'Mail and new contacts from this domain go to this company.',
   companyDomainRemoveHelp:

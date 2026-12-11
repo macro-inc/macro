@@ -1,7 +1,13 @@
 import { t } from '@app/lib/i18n';
 import { fireAndForget } from '@core/util/fireAndForget';
 import GlobeIcon from '@icon/system/regular/globe.svg';
-import { type CompanyDomainChange, companyWebsiteUrl } from '../core/company';
+import {
+  type CompanyDomainChange,
+  companyDomainOf,
+  companyDomainProblem,
+  companyWebsiteUrl,
+  MAX_COMPANY_DOMAIN_LENGTH,
+} from '../core/company';
 import { RecordValueList, RecordValuePill } from './contact-email-property';
 import { RecordValueEditor } from './record-value-editor';
 import { RecordValueRow } from './record-value-row';
@@ -86,6 +92,17 @@ function CompanyDomainEditor(props: {
         type: 'text',
         inputMode: 'url',
         help: t('crm.companyDomainAddHelp'),
+        maxLength: MAX_COMPANY_DOMAIN_LENGTH,
+        normalize: companyDomainOf,
+        problem: (draft) => {
+          const problem = companyDomainProblem(draft);
+          return problem
+            ? {
+                message: t('crm.companyDomainEnter'),
+                now: problem === 'invalid',
+              }
+            : undefined;
+        },
       }}
       listLabel={t('crm.domains')}
       saving={props.request.saving()}

@@ -1,11 +1,10 @@
+import { companyDomainOf } from './company';
 import type { Pipeline } from './pipeline';
 
-// Light client-side check for a bare domain like "acme.com"; the server
-// enforces the real rules (no scheme/path/@, not a generic email provider).
-const DOMAIN_PATTERN = /^[a-z0-9][a-z0-9.-]*\.[a-z]{2,}$/i;
 const EMAIL_PATTERN = /^[^\s@]+@([^\s@]+)$/;
 
-export const isCompanyDomain = (value: string) => DOMAIN_PATTERN.test(value);
+/** What a company domain field asks for when its value can't be saved. */
+export const COMPANY_DOMAIN_HINT = 'Enter a valid domain like acme.com';
 
 /** A company or contact someone can pick for a pipeline row. */
 export type RecordOption = { id: string; name: string; detail: string };
@@ -32,9 +31,8 @@ export function newRecordChoice(
 ): RecordChoice {
   const query = search.trim();
   if (recordType === 'company') {
-    const domain = query.toLowerCase();
-    if (!isCompanyDomain(domain))
-      return { kind: 'new-company', name: query, domain: '' };
+    const domain = companyDomainOf(query);
+    if (!domain) return { kind: 'new-company', name: query, domain: '' };
     const label = domain.split('.')[0];
     return {
       kind: 'new-company',
@@ -69,9 +67,9 @@ export function recordChoiceProblem(
       ? 'Enter a company name'
       : 'Enter a name';
   if (choice.kind === 'new-company')
-    return !choice.domain.trim() || isCompanyDomain(choice.domain.trim())
+    return !choice.domain.trim() || companyDomainOf(choice.domain)
       ? undefined
-      : 'Enter a valid domain like acme.com';
+      : COMPANY_DOMAIN_HINT;
   const email = choice.email.trim();
   const domain = EMAIL_PATTERN.exec(email)?.[1];
   if (!domain) return 'Enter an email like jane@acme.com';

@@ -1,10 +1,13 @@
+import { ThrownResultError } from '@core/util/result';
 import { cleanup, render } from '@solidjs/testing-library';
 import {
   QueryClient,
   QueryClientProvider,
   QueryObserver,
 } from '@tanstack/solid-query';
+import { err, ok } from 'neverthrow';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { CompanyDomainTakenError } from '../core/company';
 import type { CrmCreateDependencies } from './dependencies';
 
 const track = vi.hoisted(() => vi.fn());
@@ -37,11 +40,12 @@ import {
 } from './companies';
 import { crmKeys } from './keys';
 
-const storage = {};
+const storage = { getCompanyByDomain: vi.fn() };
 let client: QueryClient;
 
 beforeEach(() => {
   track.mockReset();
+  storage.getCompanyByDomain.mockReset();
   refreshGraphqlLists.mockClear();
   creates.company.mockReset();
   creates.contact.mockReset();
@@ -370,6 +374,79 @@ it('reports nothing when creation fails', async () => {
   ).rejects.toBeDefined();
 
   expect(track).not.toHaveBeenCalled();
+});
+
+const domainTaken = () =>
+  new ThrownResultError([
+    { code: 'CONFLICT', message: 'a crm company already exists' },
+  ]);
+
+async function refusal(promise: Promise<unknown>) {
+  return promise.then(
+    () => undefined,
+    (error: unknown) => error
+  );
+}
+
+it('names the company that already has a new company’s domain when the person can see it', async () => {
+  creates.company.mockRejectedValue(domainTaken());
+  storage.getCompanyByDomain.mockResolvedValue(
+    ok({ company: { id: 'globex', name: 'Globex' } })
+  );
+  const mutations = mount();
+
+  const error = await refusal(
+    mutations.company.mutateAsync({ name: 'Globex 2', domain: 'globex.com' })
+  );
+
+  expect(error).toBeInstanceOf(CompanyDomainTakenError);
+  expect(error).toMatchObject({ holder: 'Globex' });
+  expect(storage.getCompanyByDomain).toHaveBeenCalledWith({
+    domain: 'globex.com',
+  });
+});
+
+it('names no company when the one with the domain is hidden from the person', async () => {
+  creates.company.mockRejectedValue(domainTaken());
+  storage.getCompanyByDomain.mockResolvedValue(ok({ company: null }));
+  const mutations = mount();
+
+  const error = await refusal(
+    mutations.company.mutateAsync({ name: 'Globex', domain: 'globex.com' })
+  );
+
+  expect(error).toBeInstanceOf(CompanyDomainTakenError);
+  expect(error).toMatchObject({ holder: undefined });
+});
+
+it('looks up no holder for a refusal that is not about a taken domain', async () => {
+  const forbidden = new ThrownResultError([
+    { code: 'FORBIDDEN', message: 'crm disabled' },
+  ]);
+  creates.company.mockRejectedValueOnce(forbidden);
+  creates.company.mockRejectedValueOnce(domainTaken());
+  const mutations = mount();
+
+  await expect(
+    mutations.company.mutateAsync({ name: 'Globex', domain: 'globex.com' })
+  ).rejects.toBe(forbidden);
+  await expect(
+    mutations.company.mutateAsync({ name: 'Globex' })
+  ).rejects.toBeInstanceOf(ThrownResultError);
+  expect(storage.getCompanyByDomain).not.toHaveBeenCalled();
+});
+
+it('keeps the server’s refusal when the domain’s company cannot be looked up', async () => {
+  const taken = domainTaken();
+  creates.company.mockRejectedValue(taken);
+  storage.getCompanyByDomain.mockResolvedValue(
+    err([{ code: 'NETWORK_ERROR', message: 'offline' }])
+  );
+  const mutations = mount();
+
+  await expect(
+    mutations.company.mutateAsync({ name: 'Globex', domain: 'globex.com' })
+  ).rejects.toBe(taken);
 });
 
 it("refreshes the details of the renamed company's contacts only", async () => {

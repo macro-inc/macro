@@ -14,7 +14,7 @@ import { insertGraphqlCrmPipelineRows } from '@service-storage/graphql-crm-edits
 import { v7 as uuidv7 } from 'uuid';
 import { missingOptionLabels } from '../../database/core/cell-ops';
 import type { PipelineTransfer } from '../context/pipelines';
-import { importedDomain } from '../core/import-companies';
+import { companyDomainOf } from '../core/company';
 import type { Pipeline } from '../core/pipeline';
 import {
   importContactPhones,
@@ -98,7 +98,7 @@ export function createPipelineTransfer(
     // A failed lookup is not a missing contact; creating one could duplicate it.
     if (found.isErr()) return undefined;
     if (found.value.contact) return found.value.contact.id;
-    const domain = importedDomain(record.key);
+    const domain = companyDomainOf(record.key);
     if (!domain) return undefined;
     const company = await companyId(
       domains,
