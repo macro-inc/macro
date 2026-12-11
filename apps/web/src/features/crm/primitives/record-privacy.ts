@@ -38,15 +38,15 @@ export function privacyRefusalMessage(refusal: PrivacyRefusal): string {
 
 /**
  * A record's Team / Just me control. Nothing is read until its menu opens,
- * and each open reads again. A refused change says why, and a viewer the
- * server says can't make records private loses the control.
+ * and each open reads again. A refused change says why and keeps the control:
+ * the server also answers off when its flag check times out, so one off answer
+ * doesn't mean private records are off for the viewer.
  */
 export function createRecordPrivacyControl(
   deps: RecordPrivacyDependencies,
   record: Accessor<{ kind: RecordPrivacyKind; id: string }>
 ) {
   const [open, setOpen] = createSignal(false);
-  const [unavailable, setUnavailable] = createSignal(false);
   const source = deps.createSource(record, open);
 
   const state = createMemo((): RecordPrivacyMenuState => {
@@ -55,7 +55,6 @@ export function createRecordPrivacyControl(
     if (source.failed()) return { kind: 'error' };
     return { kind: 'loading' };
   });
-  const shown = () => !unavailable() && source.answer()?.authoring !== false;
 
   /** Why `visibility` can't be chosen now, if it can't. */
   function refusal(visibility: RecordPrivacy): PrivacyRefusal | undefined {
@@ -76,10 +75,9 @@ export function createRecordPrivacyControl(
       .with({ kind: 'refused' }, ({ refusal }) =>
         deps.feedback.failure(privacyRefusalMessage(refusal))
       )
-      .with({ kind: 'unavailable' }, () => {
-        setUnavailable(true);
-        deps.feedback.failure(t('crmRecord.privacyUnavailable'));
-      })
+      .with({ kind: 'unavailable' }, () =>
+        deps.feedback.failure(t('crmRecord.privacyUnavailable'))
+      )
       .with({ kind: 'busy' }, () =>
         deps.feedback.failure(t('crmRecord.privacyBusy'))
       )
@@ -95,7 +93,6 @@ export function createRecordPrivacyControl(
     record,
     open,
     setOpen,
-    shown,
     state,
     pending: deps.commands.pending,
     refusal,

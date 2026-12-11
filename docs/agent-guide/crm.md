@@ -261,8 +261,9 @@ whether the person is private apart from their company), and older servers omit
 them (read as Team, and as private only through the company).
 With the flag on, **Who can see this** beside **Archive** reads the visibility
 route only when its menu opens, disables a refused choice with the reason mapped
-from `eligibility`, and maps refused writes by `code` (`private_records_unavailable`
-removes the control; 503 asks to try again). The person's company picker marks
+from `eligibility` (a read answering `authoring: false` carries none), and maps
+refused writes by `code` (`private_records_unavailable` says so and keeps the
+control, since a failed flag check answers it too; 503 asks to try again). The person's company picker marks
 private companies (`private` on CRM company search items; Soup GraphQL rows
 also resolve `private`, which the web selects only once every server serves
 it, since a server without a selected field refuses the whole Soup document)

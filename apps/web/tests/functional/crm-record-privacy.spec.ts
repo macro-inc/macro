@@ -246,21 +246,31 @@ for (const { put, message } of [
   });
 }
 
-test('a change refused because private records are off for the viewer removes the control', async ({
-  page,
-}) => {
-  await openRecord(page, { extra: { put: 'private_records_unavailable' } });
-  await control(page).click();
-  await page
-    .getByRole('menu', { name: 'Who can see this' })
-    .getByRole('menuitemradio', { name: 'Just me' })
-    .click();
-  await expect(output(page, 'feedback-log')).toHaveText(
-    'Private records aren’t available to you'
-  );
-  await expect(control(page)).toHaveCount(0);
-  await expect(badge(page, 'Team')).toBeVisible();
-});
+for (const authoring of ['1', '0'] as const) {
+  test(`a change refused because private records are off for the viewer says so and keeps the control (read authoring=${authoring})`, async ({
+    page,
+  }) => {
+    await openRecord(page, {
+      extra: { put: 'private_records_unavailable', authoring },
+    });
+    await control(page).click();
+    await page
+      .getByRole('menu', { name: 'Who can see this' })
+      .getByRole('menuitemradio', { name: 'Just me' })
+      .click();
+    await expect(output(page, 'feedback-log')).toHaveText(
+      'Private records aren’t available to you'
+    );
+    await expect(control(page)).toBeVisible();
+    await expect(badge(page, 'Team')).toBeVisible();
+    await control(page).click();
+    await expect(
+      page
+        .getByRole('menu', { name: 'Who can see this' })
+        .getByRole('menuitemradio', { name: 'Just me' })
+    ).toBeVisible();
+  });
+}
 
 function companySaves(page: Page) {
   return page.evaluate(

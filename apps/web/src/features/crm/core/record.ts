@@ -53,6 +53,19 @@ export type CrmRecordRef = {
 /** The record a merged company or contact went into. */
 export type CrmMergeSurvivor = Pick<CrmRecordRef, 'type' | 'id'>;
 
+/**
+ * A record's name in its breadcrumb: its read's name, else the name it was
+ * opened with. A failed read with no name to show may mean the record was
+ * made private or removed, so the opened-with name goes with it.
+ */
+export function recordTrailName(
+  record: CrmRecordRef,
+  read: { name: string | null | undefined; isError: boolean }
+): string {
+  const generic = record.type === 'company' ? 'Company' : 'Contact';
+  return read.name ?? (read.isError ? generic : record.name || generic);
+}
+
 /** Tabs of a CRM record, in display order per record type. */
 export const COMPANY_SECTIONS = [
   'overview',

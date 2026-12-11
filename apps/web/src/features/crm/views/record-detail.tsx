@@ -37,6 +37,7 @@ import {
   type CrmMergeSurvivor,
   type CrmRecordRef,
   type CrmRecordSection,
+  recordTrailName,
 } from '../core/record';
 import { Company } from './company-detail';
 import { Contact } from './contact-detail';
@@ -47,16 +48,21 @@ import { useCompanyQuery, useContactQuery } from './use-crm';
 const recordKey = (record: CrmRecordRef) => `${record.type}:${record.id}`;
 
 export function createRecordName(record: CrmRecordRef): () => string {
-  const fallback =
-    record.name || (record.type === 'company' ? 'Company' : 'Contact');
   if (record.type === 'company') {
-    const { company } = useCompanyQuery(() => record.id);
-    return () => company()?.name ?? fallback;
+    const { query, company } = useCompanyQuery(() => record.id);
+    return () =>
+      recordTrailName(record, {
+        name: company()?.name,
+        isError: query.isError,
+      });
   }
   const query = useContactQuery(() => record.id);
   return () => {
     const contact = query.data;
-    return contact?.name ?? contact?.email ?? fallback;
+    return recordTrailName(record, {
+      name: contact?.name ?? contact?.email,
+      isError: query.isError,
+    });
   };
 }
 

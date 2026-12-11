@@ -88,7 +88,6 @@ describe('createRecordPrivacyControl', () => {
     control.setOpen(true);
     await control.choose('private');
     expect(failures).toHaveLength(1);
-    expect(control.shown()).toBe(true);
   });
 
   it('asks to try again when another change held the lock', async () => {
@@ -102,21 +101,28 @@ describe('createRecordPrivacyControl', () => {
     expect(failures).toHaveLength(1);
   });
 
-  it('removes the control when private records are off for the viewer', async () => {
-    const { control } = harness(
+  it('says private records are unavailable and still offers the next change', async () => {
+    const { control, changes, failures } = harness(
       { visibility: 'team', authoring: true },
       { failure: { kind: 'unavailable' } }
     );
     control.setOpen(true);
     await control.choose('private');
-    expect(control.shown()).toBe(false);
+    await control.choose('private');
+    expect(changes).toEqual(['private', 'private']);
+    expect(failures).toHaveLength(2);
   });
 
-  it('hides the control from a viewer who cannot change visibility', () => {
-    const { control } = harness({ visibility: 'team', authoring: false });
-    expect(control.shown()).toBe(true);
+  it('offers both choices when a read answers that the viewer cannot change visibility', async () => {
+    const { control, changes } = harness({
+      visibility: 'team',
+      authoring: false,
+    });
     control.setOpen(true);
-    expect(control.shown()).toBe(false);
+    expect(control.state()).toMatchObject({ kind: 'ready' });
+    expect(control.refusal('private')).toBeUndefined();
+    await control.choose('private');
+    expect(changes).toEqual(['private']);
   });
 
   it('leaves a missing record to the record view', async () => {

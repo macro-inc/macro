@@ -71,92 +71,90 @@ function RecordPrivacyMenu(props: {
 }) {
   const label = () => t('crmRecord.privacyMenu');
   return (
-    <Show when={props.controller.shown()}>
-      <Dropdown
-        open={props.controller.open()}
-        onOpenChange={(open) => {
-          if (!open || !props.controller.pending())
-            props.controller.setOpen(open);
-        }}
+    <Dropdown
+      open={props.controller.open()}
+      onOpenChange={(open) => {
+        if (!open || !props.controller.pending())
+          props.controller.setOpen(open);
+      }}
+    >
+      <Dropdown.Trigger
+        variant="secondary"
+        size="xs"
+        class="shrink-0 focus-visible:ring-2 focus-visible:ring-accent/20 touch:min-h-6 touch:min-w-11 touch:my-2.5 touch:before:absolute touch:before:-inset-x-px touch:before:top-1/2 touch:before:h-11 touch:before:-translate-y-1/2 touch:before:content-['']"
+        aria-label={label()}
+        tooltip={label()}
+        // Not `disabled` while saving, which would drop the focus the closing
+        // menu returns here; opening waits for the save instead.
+        aria-busy={props.controller.pending() || undefined}
+        aria-disabled={props.controller.pending() || undefined}
+        data-disabled={props.controller.pending() ? '' : undefined}
       >
-        <Dropdown.Trigger
-          variant="secondary"
-          size="xs"
-          class="shrink-0 focus-visible:ring-2 focus-visible:ring-accent/20 touch:min-h-6 touch:min-w-11 touch:my-2.5 touch:before:absolute touch:before:-inset-x-px touch:before:top-1/2 touch:before:h-11 touch:before:-translate-y-1/2 touch:before:content-['']"
-          aria-label={label()}
-          tooltip={label()}
-          // Not `disabled` while saving, which would drop the focus the closing
-          // menu returns here; opening waits for the save instead.
-          aria-busy={props.controller.pending() || undefined}
-          aria-disabled={props.controller.pending() || undefined}
-          data-disabled={props.controller.pending() ? '' : undefined}
-        >
+        <Switch>
+          <Match when={props.controller.pending()}>
+            <Spinner decorative class="size-3 mobile:size-4" />
+          </Match>
+          <Match when={props.private}>
+            <LockIcon class="size-3 mobile:size-4" />
+          </Match>
+          <Match when={!props.private}>
+            <UsersIcon class="size-3 mobile:size-4" />
+          </Match>
+        </Switch>
+      </Dropdown.Trigger>
+      <Dropdown.Content
+        class="min-w-56 max-w-80 touch:max-w-[calc(100vw-32px)]"
+        aria-label={label()}
+      >
+        <Dropdown.Group>
           <Switch>
-            <Match when={props.controller.pending()}>
-              <Spinner decorative class="size-3 mobile:size-4" />
+            <Match when={props.controller.state().kind === 'loading'}>
+              <Skeleton.Root
+                label={t('crmRecord.privacyLoading')}
+                class="flex flex-col gap-2 px-2 py-1.5"
+              >
+                <Skeleton.Line size="sm" width={96} />
+                <Skeleton.Line size="sm" width={112} />
+              </Skeleton.Root>
             </Match>
-            <Match when={props.private}>
-              <LockIcon class="size-3 mobile:size-4" />
+            <Match when={props.controller.state().kind === 'error'}>
+              <Dropdown.Item
+                closeOnSelect={false}
+                onSelect={props.controller.retry}
+              >
+                <ArrowCounterClockwiseIcon class="size-4 shrink-0" />
+                {t('crmRecord.privacyLoadFailed')}
+              </Dropdown.Item>
             </Match>
-            <Match when={!props.private}>
-              <UsersIcon class="size-3 mobile:size-4" />
+            <Match
+              when={(() => {
+                const state = props.controller.state();
+                return state.kind === 'ready' ? state.answer : undefined;
+              })()}
+            >
+              {(answer) => (
+                <>
+                  <PrivacyChoice
+                    controller={props.controller}
+                    answer={answer()}
+                    visibility="team"
+                    icon={<UsersIcon class="size-4 shrink-0" />}
+                    label={t('crmRecord.teamVisibility')}
+                  />
+                  <PrivacyChoice
+                    controller={props.controller}
+                    answer={answer()}
+                    visibility="private"
+                    icon={<LockIcon class="size-4 shrink-0" />}
+                    label={t('crmRecord.privateVisibility')}
+                  />
+                </>
+              )}
             </Match>
           </Switch>
-        </Dropdown.Trigger>
-        <Dropdown.Content
-          class="min-w-56 max-w-80 touch:max-w-[calc(100vw-32px)]"
-          aria-label={label()}
-        >
-          <Dropdown.Group>
-            <Switch>
-              <Match when={props.controller.state().kind === 'loading'}>
-                <Skeleton.Root
-                  label={t('crmRecord.privacyLoading')}
-                  class="flex flex-col gap-2 px-2 py-1.5"
-                >
-                  <Skeleton.Line size="sm" width={96} />
-                  <Skeleton.Line size="sm" width={112} />
-                </Skeleton.Root>
-              </Match>
-              <Match when={props.controller.state().kind === 'error'}>
-                <Dropdown.Item
-                  closeOnSelect={false}
-                  onSelect={props.controller.retry}
-                >
-                  <ArrowCounterClockwiseIcon class="size-4 shrink-0" />
-                  {t('crmRecord.privacyLoadFailed')}
-                </Dropdown.Item>
-              </Match>
-              <Match
-                when={(() => {
-                  const state = props.controller.state();
-                  return state.kind === 'ready' ? state.answer : undefined;
-                })()}
-              >
-                {(answer) => (
-                  <>
-                    <PrivacyChoice
-                      controller={props.controller}
-                      answer={answer()}
-                      visibility="team"
-                      icon={<UsersIcon class="size-4 shrink-0" />}
-                      label={t('crmRecord.teamVisibility')}
-                    />
-                    <PrivacyChoice
-                      controller={props.controller}
-                      answer={answer()}
-                      visibility="private"
-                      icon={<LockIcon class="size-4 shrink-0" />}
-                      label={t('crmRecord.privateVisibility')}
-                    />
-                  </>
-                )}
-              </Match>
-            </Switch>
-          </Dropdown.Group>
-        </Dropdown.Content>
-      </Dropdown>
-    </Show>
+        </Dropdown.Group>
+      </Dropdown.Content>
+    </Dropdown>
   );
 }
 
