@@ -16,6 +16,8 @@ const SEED: &str = "migration:create_integration_catalog";
 const SERVE_ONLY: &str = "migration:catalog_serve_connect_native_composio";
 /// The migration after it: Composio serves only Slack.
 const SLACK_ONLY: &str = "migration:catalog_composio_serves_only_slack";
+/// Then Composio serves Meta Ads too.
+const META_ADS: &str = "migration:catalog_composio_serves_meta_ads";
 
 // The ids the seed's sources declare (each source crate's `ID`).
 const NATIVE: SourceId = SourceId::new("native");
@@ -73,7 +75,7 @@ async fn the_migrated_catalog_is_the_target_state(pool: PgPool) {
     for row in table.rows() {
         *counts.entry((row.source, row.status)).or_default() += 1;
         assert!(
-            [SEED, SERVE_ONLY, SLACK_ONLY].contains(&row.status_set_by.as_str()),
+            [SEED, SERVE_ONLY, SLACK_ONLY, META_ADS].contains(&row.status_set_by.as_str()),
             "{}",
             row.status_set_by
         );
@@ -107,7 +109,8 @@ async fn the_migrated_catalog_is_the_target_state(pool: PgPool) {
     let github = table.serving(&app("github")).unwrap();
     assert_eq!(github.source, NATIVE);
 
-    // What serves: Connect's apps, GitHub on native, and Slack on Composio. No vendor server of the directory, no Nango or
+    // What serves: Connect's apps, GitHub on native, and Slack and Meta Ads
+    // on Composio. No vendor server of the directory, no Nango or
     // Pipedream app.
     let serving: BTreeSet<(SourceId, &str)> = table
         .rows()
@@ -118,7 +121,11 @@ async fn the_migrated_catalog_is_the_target_state(pool: PgPool) {
         .collect();
     assert_eq!(
         serving,
-        BTreeSet::from([(NATIVE, "github"), (COMPOSIO, "slack"),])
+        BTreeSet::from([
+            (NATIVE, "github"),
+            (COMPOSIO, "meta_ads"),
+            (COMPOSIO, "slack"),
+        ])
     );
 
     // Every insert is in the history.
@@ -129,8 +136,8 @@ async fn the_migrated_catalog_is_the_target_state(pool: PgPool) {
     .fetch_one(&pool)
     .await
     .unwrap();
-    // The seed had one Composio row (Slack); the later migration added
-    // the rest of Composio's list.
+    // The seed had one Composio row (Slack); the later migrations added
+    // the rest of Composio's list and Meta Ads.
     let added = table
         .rows()
         .iter()

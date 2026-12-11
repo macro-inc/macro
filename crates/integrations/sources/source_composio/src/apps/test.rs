@@ -238,6 +238,41 @@ async fn a_toolkit_is_listed_under_macros_app_id() {
     assert_eq!(drive.toolkit.as_str(), "googledrive");
 }
 
+/// Meta Ads' toolkit (`metaads`) is Macro's `meta_ads`, named "Meta Ads"
+/// with Composio's logo, and offered as MCP tools and its API under the
+/// toolkit's slug.
+#[tokio::test]
+async fn meta_ads_is_listed_with_its_name_and_logo() {
+    let logo = "https://logos.composio.dev/api/metaads";
+    let vendor = Arc::new(Configs {
+        configs: vec![AuthConfig {
+            logo: Some(logo.to_owned()),
+            ..config("ac_meta", "metaads")
+        }],
+        ..Configs::default()
+    });
+    let catalog = catalog(vendor);
+
+    let apps = catalog.apps().await;
+    assert_eq!(slugs(&apps), ["meta_ads"]);
+    let meta = &apps[&app("meta_ads")];
+    assert_eq!(meta.name, "Meta Ads");
+    assert_eq!(meta.toolkit.as_str(), "metaads");
+    assert_eq!(toolkit_of_slug("meta_ads").unwrap().as_str(), "metaads");
+
+    let listed = catalog.source_apps().await;
+    let [source_app] = listed.as_slice() else {
+        panic!("one app expected, got {listed:?}");
+    };
+    assert_eq!(source_app.id.as_str(), "metaads");
+    assert_eq!(source_app.name.as_deref(), Some("Meta Ads"));
+    assert_eq!(source_app.icon.as_str(), logo);
+    assert_eq!(
+        source_app.endpoints,
+        [EndpointName::mcp(), EndpointName::api()].into()
+    );
+}
+
 #[tokio::test]
 async fn a_toolkit_that_is_not_an_app_id_is_skipped() {
     let vendor = Arc::new(Configs {

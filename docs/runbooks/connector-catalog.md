@@ -130,10 +130,12 @@ listed, but to users who hold a connection to it (rule above). Its down migratio
 changed, unless an operator changed them since. Then
 `catalog_composio_serves_only_slack` stopped Composio's Google Calendar and
 Google Meet rows (`deprecating`): Google is Connect's Google app and Macro's
-own sign-in. What serves: Connect's apps, GitHub on `native`, Slack on
-`composio`. Tests: `macro_db_migrator`'s
-`the_catalog_serves_only_connect_github_and_composios_list` and
-`composio_then_serves_only_slack`.
+own sign-in. Then `catalog_composio_serves_meta_ads` added a healthy
+`composio` row for Meta Ads (`meta_ads`, toolkit `metaads`). What serves:
+Connect's apps, GitHub on `native`, Slack and Meta Ads on `composio`. Tests:
+`macro_db_migrator`'s
+`the_catalog_serves_only_connect_github_and_composios_list`,
+`composio_then_serves_only_slack` and `composio_then_serves_meta_ads`.
 
 ## Per-environment data operations
 

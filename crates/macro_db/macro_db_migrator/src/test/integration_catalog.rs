@@ -19,6 +19,8 @@ const INTEGRATION_CATALOG: i64 = 20261210231201;
 const SERVE_ONLY: i64 = 20261211173401;
 /// `catalog_composio_serves_only_slack`, which then narrows Composio to Slack.
 const SLACK_ONLY: i64 = 20261211175234;
+/// `catalog_composio_serves_meta_ads`, which has Composio serve Meta Ads.
+const META_ADS: i64 = 20261211190139;
 const MIGRATION: &str = include_str!(
     "../../../macro_db_client/migrations/20261210231201_create_integration_catalog.sql"
 );
@@ -532,6 +534,32 @@ async fn composio_then_serves_only_slack(pool: PgPool) {
 
     through.undo(&pool, SLACK_ONLY - 1).await.unwrap();
     sqlx::raw_sql(include_str!("catalog_slack_only_reverted.sql"))
+        .execute(&pool)
+        .await
+        .unwrap();
+}
+
+/// Then Composio serves Meta Ads beside what served before, through a row
+/// it adds and records; the down migration stops it again (deprecating, not
+/// deleted).
+#[sqlx::test(migrations = false)]
+async fn composio_then_serves_meta_ads(pool: PgPool) {
+    before_the_catalog(&pool).await;
+    migrator_before(META_ADS).run(&pool).await.unwrap();
+    sqlx::raw_sql(include_str!("catalog_meta_ads_before.sql"))
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let through = migrator_through(META_ADS);
+    through.run(&pool).await.unwrap();
+    sqlx::raw_sql(include_str!("catalog_meta_ads_after.sql"))
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    through.undo(&pool, META_ADS - 1).await.unwrap();
+    sqlx::raw_sql(include_str!("catalog_meta_ads_reverted.sql"))
         .execute(&pool)
         .await
         .unwrap();

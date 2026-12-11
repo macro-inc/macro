@@ -4,7 +4,7 @@ The outbound plumbing the sources share, for the source crates and `integration_
 
 ## Map
 
-- `app_metadata`: `ShippedMetadata`: display metadata Macro ships (`native_apps.json`: every `mcp_overlays` vendor server and GitHub; `pipedream_apps.json`: the Pipedream directory snapshot). Move or edit entries, never derive serving from them.
+- `app_metadata`: `ShippedMetadata`: display metadata Macro ships (`native_apps.json`: every `mcp_overlays` vendor server, GitHub, and the apps a hosted source aliases that no snapshot has, such as Composio's Meta Ads; `pipedream_apps.json`: the Pipedream directory snapshot). Move or edit entries, never derive serving from them.
 - `audit`: `TracingAuditSink`: one `connectors::audit` event per call.
 - `redirects`: A vendor redirect on a proxied API call (a pre-signed URL): no Authorization or DPoP, at most 5 hops, https only, through `guarded_http`.
 - `guarded_http`: SSRF-guarded HTTP for MCP servers (`McpHttp`), over `public_address::guarded`.

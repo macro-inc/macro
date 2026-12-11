@@ -1821,6 +1821,15 @@
       "Marketing"
     ]
   },
+  "meta_ads": {
+    "name": "Meta Ads",
+    "description": "Manages ad campaigns, ad sets, ads and their performance across Facebook and Instagram.",
+    "icon_url": "https://logos.composio.dev/api/metaads",
+    "categories": [
+      "Marketing",
+      "Social Media"
+    ]
+  },
   "microsoft_teams": {
     "name": "Microsoft Teams",
     "description": "Chat, meetings and channels for teams in Microsoft 365.",

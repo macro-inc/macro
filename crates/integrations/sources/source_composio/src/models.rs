@@ -196,4 +196,5 @@ pub const TOOLKIT_APPS: &[(&str, &str)] = &[
     ("googlesheets", "google_sheets"),
     ("googledocs", "google_docs"),
     ("googlemeet", "google_meet"),
+    ("metaads", "meta_ads"),
 ];
