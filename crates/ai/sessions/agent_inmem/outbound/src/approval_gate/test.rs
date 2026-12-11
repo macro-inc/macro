@@ -345,7 +345,13 @@ async fn subagent_tools_require_owner_approval_for_non_owner_and_auto_allow_for_
             assert_eq!(held.tool_name, tool);
             shared_rig
                 .approvals
-                .answer(shared_rig.session, held.id, ApprovalAnswer::Deny, &owner())
+                .answer(
+                    shared_rig.session,
+                    held.id,
+                    ApprovalAnswer::Deny,
+                    &owner(),
+                    true,
+                )
                 .await
                 .unwrap();
         };

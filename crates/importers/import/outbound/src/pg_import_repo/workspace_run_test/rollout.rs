@@ -199,7 +199,9 @@ async fn asana_waits_on_its_rollout_and_other_trackers_do_not(pool: PgPool) {
     assert_eq!(asana.reads.load(Ordering::SeqCst), 0);
     assert_eq!(linear.reads.load(Ordering::SeqCst), 1);
     assert_eq!(
-        ImportSource::Asana.rollout_flag(),
+        ImportSource::Asana
+            .rollout_flag()
+            .map(feature_flags_core::Flag::key),
         Some("enable-asana-import")
     );
 }

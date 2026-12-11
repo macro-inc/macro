@@ -345,7 +345,7 @@ async fn a_session_kept_at_its_idle_timeout_is_tried_again_until_it_releases() {
 #[tokio::test]
 async fn with_the_kill_switch_on_a_kept_session_is_tried_once_and_its_worker_retires() {
     let flags = feature_flags_core::FlagSnapshot::new([(
-        crate::service::IDLE_RELEASE_NO_RETRY_FLAG.to_owned(),
+        crate::service::IDLE_RELEASE_NO_RETRY_FLAG.into(),
         feature_flags_core::FlagValue::Boolean(true),
     )]);
     let ((service, repo, containers, _announcer, _runtimes), mut signals) =

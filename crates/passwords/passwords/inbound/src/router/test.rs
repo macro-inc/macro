@@ -66,16 +66,6 @@ impl MacroAuthorizationService for Authorization {
         Ok(Some(self.authorize("session").await?))
     }
 }
-struct Disabled;
-#[async_trait::async_trait]
-impl Availability for Disabled {
-    async fn require_enabled(&self, _: &Actor) -> Result<(), Error> {
-        self.require_provider()
-    }
-    fn require_provider(&self) -> Result<(), Error> {
-        Err(Error::Unavailable)
-    }
-}
 fn flagged_app(
     actor_result: Result<feature_flags_core::FlagSnapshot, String>,
     configured: bool,

@@ -38,7 +38,9 @@ async fn an_import_without_a_rollout_flag_is_on_even_when_flags_cannot_load() {
 #[tokio::test]
 async fn clickup_waits_on_its_flag() {
     assert_eq!(
-        ImportSource::Clickup.rollout_flag(),
+        ImportSource::Clickup
+            .rollout_flag()
+            .map(feature_flags_core::Flag::key),
         Some("enable-clickup-import")
     );
     assert!(!ImportsOff.enabled_for(&user(), ImportSource::Clickup).await);
@@ -77,7 +79,10 @@ async fn clickup_waits_on_its_flag() {
 #[tokio::test]
 async fn google_drive_waits_on_its_flag() {
     let drive = ImportSource::GoogleDrive;
-    assert_eq!(drive.rollout_flag(), Some("enable-google-drive-import"));
+    assert_eq!(
+        drive.rollout_flag().map(feature_flags_core::Flag::key),
+        Some("enable-google-drive-import")
+    );
 
     assert!(
         FlaggedImports(flags(true))
