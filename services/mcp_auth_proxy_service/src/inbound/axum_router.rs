@@ -20,6 +20,7 @@ use macro_auth::middleware::decode_jwt::JwtValidationArgs;
 use serde::Deserialize;
 use tower_http::cors::{AllowOrigin, CorsLayer};
 
+use super::browser::{BrowserContext, SEC_FETCH_SITE};
 use crate::domain::{
     browser_binding::BrowserBinding,
     models::{
@@ -35,10 +36,6 @@ use crate::domain::{
     },
     sign_in_budgets::CallerNetwork,
 };
-
-/// Fetch metadata header naming how the request's initiator relates to this
-/// origin; browsers set it on every request.
-const SEC_FETCH_SITE: HeaderName = HeaderName::from_static("sec-fetch-site");
 
 /// The header the load balancer appends each caller's address to.
 const X_FORWARDED_FOR: HeaderName = HeaderName::from_static("x-forwarded-for");
@@ -304,9 +301,20 @@ async fn authorization_response<I: InflightAuthStore + 'static>(
 async fn authorize<I: InflightAuthStore + 'static>(
     State(auth_proxy): State<McpAuthProxyServiceImpl<I>>,
     jar: CookieJar,
+    headers: HeaderMap,
     RawQuery(query): RawQuery,
     Query(params): Query<AuthorizeRequest>,
 ) -> Response {
+    let browser_context = BrowserContext::from_headers(&headers, browser_binding(&jar).is_some());
+    tracing::info!(
+        client_id = %params.client_id,
+        sign_in = ?params.sign_in,
+        user_agent = browser_context.user_agent.as_deref(),
+        fetch_dest = browser_context.fetch_dest.as_deref(),
+        fetch_site = browser_context.fetch_site.as_deref(),
+        has_binding_cookie = browser_context.has_binding_cookie,
+        "MCP authorize page requested"
+    );
     if params.sign_in.is_none() {
         let offers_manual_delivery = auth_proxy.allows_manual_delivery(&params.redirect_uri);
         return sign_in_choice(
@@ -353,8 +361,14 @@ async fn submit_consent<I: InflightAuthStore + 'static>(
     axum::Form(submission): axum::Form<ConsentSubmission>,
 ) -> Response {
     let Some(browser) = form_browser(&jar, &headers, &submission.consent_token) else {
+        let browser_context =
+            BrowserContext::from_headers(&headers, browser_binding(&jar).is_some());
         tracing::warn!(
             client_id = %submission.request.client_id,
+            user_agent = browser_context.user_agent.as_deref(),
+            fetch_dest = browser_context.fetch_dest.as_deref(),
+            fetch_site = browser_context.fetch_site.as_deref(),
+            has_binding_cookie = browser_context.has_binding_cookie,
             "consent form submission could not be verified"
         );
         return (
@@ -497,9 +511,18 @@ fn email_sign_in_error_response(error: EmailSignInError) -> Response {
 async fn show_email_sign_in<I: InflightAuthStore + 'static>(
     State(auth_proxy): State<McpAuthProxyServiceImpl<I>>,
     jar: CookieJar,
+    headers: HeaderMap,
     Query(query): Query<EmailSignInQuery>,
 ) -> Response {
     let Some(browser) = browser_binding(&jar) else {
+        let browser_context = BrowserContext::from_headers(&headers, false);
+        tracing::warn!(
+            session_id = %query.session,
+            user_agent = browser_context.user_agent.as_deref(),
+            fetch_dest = browser_context.fetch_dest.as_deref(),
+            fetch_site = browser_context.fetch_site.as_deref(),
+            "email sign-in page opened without the browser binding cookie"
+        );
         return email_sign_in_error_response(EmailSignInError::DifferentBrowser);
     };
 
@@ -507,7 +530,10 @@ async fn show_email_sign_in<I: InflightAuthStore + 'static>(
         .check_email_sign_in(&query.session, &browser)
         .await
     {
-        Ok(()) => email_sign_in_page(&query.session, &browser, None, None),
+        Ok(()) => {
+            tracing::info!(session_id = %query.session, "showing the email sign-in form");
+            email_sign_in_page(&query.session, &browser, None, None)
+        }
         Err(error) => email_sign_in_error_response(error),
     }
 }
@@ -537,8 +563,14 @@ async fn submit_email_sign_in<I: InflightAuthStore + 'static>(
 ) -> Response {
     let caller = caller_network(&headers, client_ip);
     let Some(browser) = form_browser(&jar, &headers, &submission.form_token) else {
+        let browser_context =
+            BrowserContext::from_headers(&headers, browser_binding(&jar).is_some());
         tracing::warn!(
             session_id = %submission.session,
+            user_agent = browser_context.user_agent.as_deref(),
+            fetch_dest = browser_context.fetch_dest.as_deref(),
+            fetch_site = browser_context.fetch_site.as_deref(),
+            has_binding_cookie = browser_context.has_binding_cookie,
             "email sign-in submission could not be verified"
         );
         return (
@@ -561,9 +593,13 @@ async fn submit_email_sign_in<I: InflightAuthStore + 'static>(
                 .verify_email_code(&session, &email, &code, &browser)
                 .await
             {
-                Ok(delivery) => delivery_response(&delivery, Redirect::to),
+                Ok(delivery) => {
+                    tracing::info!(session_id = %session, "email sign-in code redeemed");
+                    delivery_response(&delivery, Redirect::to)
+                }
                 Err(error) => match email_code_refusal(&error) {
                     Some(refusal) => {
+                        tracing::warn!(session_id = %session, refusal, "email sign-in code refused");
                         email_sign_in_page(&session, &browser, Some(&email), Some(refusal))
                     }
                     None => email_sign_in_error_response(error),
@@ -575,6 +611,7 @@ async fn submit_email_sign_in<I: InflightAuthStore + 'static>(
             .await
         {
             Ok(EmailSignInStep::EnterCode) => {
+                tracing::info!(session_id = %session, "sent an email sign-in code");
                 email_sign_in_page(&session, &browser, Some(&email), None)
             }
             Ok(EmailSignInStep::Sso(url)) => (
@@ -583,7 +620,10 @@ async fn submit_email_sign_in<I: InflightAuthStore + 'static>(
             )
                 .into_response(),
             Err(error) => match email_code_refusal(&error) {
-                Some(refusal) => email_sign_in_page(&session, &browser, None, Some(refusal)),
+                Some(refusal) => {
+                    tracing::warn!(session_id = %session, refusal, "email sign-in code request refused");
+                    email_sign_in_page(&session, &browser, None, Some(refusal))
+                }
                 None => email_sign_in_error_response(error),
             },
         },
@@ -653,8 +693,17 @@ fn start_authorization_error_response(error: StartAuthorizationError) -> Respons
 async fn oauth_callback<I: InflightAuthStore + 'static>(
     State(auth_proxy): State<McpAuthProxyServiceImpl<I>>,
     jar: CookieJar,
+    headers: HeaderMap,
     Query(params): Query<CallbackRequest>,
 ) -> Response {
+    let browser_context = BrowserContext::from_headers(&headers, browser_binding(&jar).is_some());
+    tracing::info!(
+        user_agent = browser_context.user_agent.as_deref(),
+        fetch_dest = browser_context.fetch_dest.as_deref(),
+        fetch_site = browser_context.fetch_site.as_deref(),
+        has_binding_cookie = browser_context.has_binding_cookie,
+        "upstream sign-in returned to the broker"
+    );
     match auth_proxy
         .complete_callback(params, browser_binding(&jar))
         .await
