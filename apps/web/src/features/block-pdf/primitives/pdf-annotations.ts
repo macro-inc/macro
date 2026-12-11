@@ -267,7 +267,9 @@ export function createPdfAnnotations(documentId: Accessor<string>) {
   };
 
   return {
-    anchors: () => anchorsResource(),
+    // `latest` keeps the current anchors during a refetch; reading the resource
+    // itself re-suspends the PDF view, which resets its scroll after a comment.
+    anchors: () => anchorsResource.latest,
     anchorThread,
     highlightsByPage,
     highlightsByUuid,

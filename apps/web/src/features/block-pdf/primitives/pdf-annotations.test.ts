@@ -3,13 +3,15 @@ import type { DeleteUnthreadedAnchorResponse } from '@service-storage/generated/
 import type { EditAnchorResponse } from '@service-storage/generated/schemas/editAnchorResponse';
 import type { MessageListItem } from '@service-storage/messages';
 import { waitFor } from '@solidjs/testing-library';
-import { createRoot } from 'solid-js';
+import { children, createRoot, Suspense } from 'solid-js';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { IHighlight } from '../model/Highlight';
 import { createPdfAnnotations, type PdfAnnotations } from './pdf-annotations';
 
 const annotationQueries = vi.hoisted(() => ({
-  getPdfAnchors: vi.fn(async (_documentId: string) => []),
+  getPdfAnchors: vi.fn(
+    async (_documentId: string): Promise<CreateUnthreadedAnchorResponse[]> => []
+  ),
 }));
 
 const messageRoots = vi.hoisted(() => ({
@@ -340,6 +342,49 @@ describe('createPdfAnnotations on the message API', () => {
     expect(annotations.highlightsByUuid()['new-highlight']?.hasTempThread).toBe(
       false
     );
+    dispose();
+  });
+
+  it('keeps the PDF view on screen while anchors refetch after a comment', async () => {
+    const { annotations, dispose } = setup('document-1');
+    await waitForAnchors(annotations);
+    annotations.commands.applyCreatedAnchor(
+      createServerPlaceable('placeable-1', { rootId: 'root-1' })
+    );
+    const boundary = createRoot((disposeBoundary) => ({
+      view: children(() =>
+        Suspense({
+          fallback: 'loading',
+          get children() {
+            return annotations
+              .anchors()
+              ?.map((anchor) => anchor.uuid)
+              .join(',');
+          },
+        })
+      ),
+      disposeBoundary,
+    }));
+    expect(boundary.view()).toBe('placeable-1');
+
+    let finishRefetch = (_anchors: CreateUnthreadedAnchorResponse[]) => {};
+    annotationQueries.getPdfAnchors.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finishRefetch = resolve;
+        })
+    );
+    const refetched = annotations.commands.refetchAnchors();
+    expect(boundary.view()).toBe('placeable-1');
+
+    finishRefetch([
+      createServerPlaceable('placeable-1', { rootId: 'root-1' }),
+      createServerPlaceable('placeable-2', { rootId: 'root-2' }),
+    ]);
+    await refetched;
+    expect(boundary.view()).toBe('placeable-1,placeable-2');
+
+    boundary.disposeBoundary();
     dispose();
   });
 
