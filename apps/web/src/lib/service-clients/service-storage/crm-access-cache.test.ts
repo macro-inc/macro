@@ -6,6 +6,7 @@ import {
 } from '@graphql-cache/authority';
 import { createNoopCacheHost } from '@graphql-cache/host/noop-host';
 import { cacheSessionGeneration } from '@graphql-cache/session-generation';
+import { teamKeys } from '@queries/team/keys';
 import { onlineManager } from '@tanstack/solid-query';
 import { err, ok } from 'neverthrow';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -14,16 +15,27 @@ const mocks = vi.hoisted(() => ({
   auth: vi.fn(),
   proof: vi.fn(),
   retire: vi.fn(),
+  retireUnshown: vi.fn(),
+  readAgain: vi.fn(),
   refetch: vi.fn(),
   cancel: vi.fn(),
+  shownTeam: vi.fn(),
 }));
 vi.mock('@queries/auth/user-info', () => ({
   fetchUserInfo: mocks.auth,
 }));
 vi.mock('./client', () => ({ dssFetch: mocks.proof }));
 vi.mock('@queries/client', () => ({
-  queryPersistence: { retire: mocks.retire },
-  queryClient: { refetchQueries: mocks.refetch, cancelQueries: mocks.cancel },
+  queryPersistence: {
+    retire: mocks.retire,
+    retireUnshown: mocks.retireUnshown,
+    readAgain: mocks.readAgain,
+  },
+  queryClient: {
+    refetchQueries: mocks.refetch,
+    cancelQueries: mocks.cancel,
+    getQueryData: mocks.shownTeam,
+  },
 }));
 vi.mock('@core/constant/servers', () => ({
   SERVER_HOSTS: {
@@ -129,6 +141,15 @@ beforeEach(() => {
   mocks.retire.mockResolvedValue(undefined);
   mocks.refetch.mockResolvedValue(undefined);
   mocks.cancel.mockResolvedValue(undefined);
+  mocks.retireUnshown.mockReset().mockReturnValue({
+    shown: [],
+    retired: 0,
+    pruned: Promise.resolve(),
+  });
+  mocks.readAgain
+    .mockReset()
+    .mockResolvedValue({ kept: 0, refused: 0, retired: 0 });
+  mocks.shownTeam.mockReset().mockReturnValue(undefined);
 });
 afterEach(async () => {
   crmAccessAuthority.setSession(undefined);
@@ -314,6 +335,57 @@ it('keeps the owner privacy controls through a denial, as an account change does
   setCrmAccessSession('another-viewer');
   await cacheSessionGeneration.settled();
   expect(mocks.retire.mock.calls[0][0](privacy)).toBe(true);
+});
+
+it('reads shown views again when disk pruning fails in a visibility retirement', async () => {
+  owner(`${TEAM}:allowed`, 0);
+  mocks.proof.mockResolvedValue(allowed(0));
+  setCrmAccessSession('viewer');
+  await crmAccessAuthority.refresh();
+  const shown = [{ queryHash: 'shown' }];
+  const pruned = Promise.reject(new Error('IndexedDB unavailable'));
+  pruned.catch(() => {});
+  mocks.retireUnshown.mockReturnValue({ shown, retired: 0, pruned });
+  mocks.refetch.mockClear();
+
+  mocks.proof.mockResolvedValue(allowed(1));
+  await expect(crmAccessAuthority.refresh()).rejects.toThrow(
+    'IndexedDB unavailable'
+  );
+  await vi.waitFor(() =>
+    expect(mocks.readAgain).toHaveBeenCalledWith(shown, 15_000)
+  );
+  expect(mocks.refetch).not.toHaveBeenCalled();
+});
+
+it('keeps the shown team through a denial in it, but not through a change of team', async () => {
+  await boot();
+  const OTHER = '00000000-0000-4000-8000-000000000002';
+  const team = (id: string) => ({ team: { id } });
+  const keys = [
+    teamKeys.currentTeam.queryKey,
+    teamKeys.detail(TEAM).queryKey,
+    teamKeys.detail(OTHER).queryKey,
+  ];
+  const retired = () => keys.map((key) => mocks.retire.mock.lastCall?.[0](key));
+
+  mocks.shownTeam.mockReturnValue(team(TEAM));
+  mocks.proof.mockResolvedValue(ok({ team_id: TEAM, allowed: false }));
+  await crmAccessAuthority.refresh();
+  expect(retired()).toEqual([false, false, true]);
+
+  // Accepting an invite reads the new team before its proof arrives.
+  mocks.shownTeam.mockReturnValue(team(OTHER));
+  mocks.proof.mockResolvedValue(
+    ok({ team_id: OTHER, allowed: true, visibility_revision: 0 })
+  );
+  await crmAccessAuthority.refresh();
+  expect(retired()).toEqual([true, true, true]);
+
+  mocks.proof.mockResolvedValue(ok({ team_id: OTHER, allowed: false }));
+  await crmAccessAuthority.refresh();
+  expect(retired()).toEqual([false, true, false]);
+  expect(mocks.retire).toHaveBeenCalledTimes(3);
 });
 
 it.each(['pending', 'failed'] as const)(
@@ -665,6 +737,8 @@ it('coalesces visibility-revision signal bursts past an older in-flight proof an
   await crmAccessAuthority.refresh();
   mocks.proof.mockClear();
   mocks.retire.mockClear();
+  mocks.retireUnshown.mockClear();
+  mocks.refetch.mockClear();
 
   const firstProofStarted = Promise.withResolvers<void>();
   const firstProofReply = Promise.withResolvers<ReturnType<typeof allowed>>();
@@ -705,7 +779,10 @@ it('coalesces visibility-revision signal bursts past an older in-flight proof an
     expect(crmAccessAuthority.snapshot()?.visibilityRevision).toBe(2)
   );
   expect(mocks.proof).toHaveBeenCalledTimes(2);
-  expect(mocks.retire).toHaveBeenCalledOnce();
+  expect(mocks.retireUnshown).toHaveBeenCalledOnce();
+  expect(mocks.retire).not.toHaveBeenCalled();
+  await vi.waitFor(() => expect(mocks.readAgain).toHaveBeenCalledOnce());
+  expect(mocks.refetch).not.toHaveBeenCalled();
 
   // A lagging 3s signal header carrying rev 1 does not start a redundant proof.
   expect(startsProof(() => respondWithRev('1'))).toBe(false);

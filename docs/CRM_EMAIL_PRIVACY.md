@@ -162,6 +162,12 @@ Owner privacy query families (`emailPrivacy`, `emailConsent`,
 `emailPolicyRevision`, `emailPolicyPreview`) survive CRM-access retirement.
 They remain authorized without CRM viewing access, so the settings editor keeps
 its draft during revalidation. Account/session retirement still clears them.
+A teammate's visibility change (a higher revision, same team, still allowed)
+retires only what nothing shows: shown queries keep their data while they are
+read again, so open views stay mounted, and a refused read drops its data so the
+view says once that the record is unavailable. A denial or a team change still
+retires shown queries too, keeping only these families, the signed-in identity
+and, for a denial in the shown team, that team's queries.
 Company and contact rule labels do not fetch previews while access is denied;
 the member's own thread labels remain available. Preview commands preserve their
 server outcome across retirement but re-read instead of publishing stale counts.

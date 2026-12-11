@@ -1008,7 +1008,7 @@ function revisionClient(
   return { authority, retire };
 }
 
-it('retires permission snapshots across windows and in network-only sessions when visibilityRevision advances', async () => {
+it('re-reads visible snapshots across windows and in network-only sessions when visibilityRevision advances', async () => {
   const host = sharedOwner(`${team}:allowed`, 0);
   const firstFetch = vi.fn(async () => ({
     policy: `${team}:allowed`,
@@ -1037,8 +1037,8 @@ it('retires permission snapshots across windows and in network-only sessions whe
   });
   await first.authority.refresh();
   const genAfterLoss = first.authority.snapshot()?.generation;
-  expect(first.retire).toHaveBeenCalledWith('permission', genAfterLoss);
-  expect(second.retire).toHaveBeenCalledWith('permission', genAfterLoss);
+  expect(first.retire).toHaveBeenCalledWith('visibility', genAfterLoss);
+  expect(second.retire).toHaveBeenCalledWith('visibility', genAfterLoss);
   expect(second.authority.snapshot()?.visibilityRevision).toBe(1);
 
   const netFetch = vi.fn(async () => ({
@@ -1069,7 +1069,42 @@ it('retires permission snapshots across windows and in network-only sessions whe
   expect(networkOnly.snapshot()?.visibilityRevision).toBe(2);
   expect(networkOnly.snapshot()?.generation).not.toBe(netGen1);
   expect(netRetire).toHaveBeenCalledWith(
-    'permission',
+    'visibility',
     networkOnly.snapshot()?.generation
+  );
+});
+
+it('upgrades a failed visibility retirement when a denial follows', async () => {
+  const fetchProof = vi.fn(
+    async (): Promise<CrmAccessProof> => ({
+      policy: `${team}:allowed`,
+      visibilityRevision: 0,
+    })
+  );
+  const retire = vi.fn(async () => {});
+  const authority = createCrmAccessAuthority({ fetchProof, retire });
+  authority.setSession('viewer');
+  await authority.refresh();
+  retire.mockClear();
+
+  retire.mockRejectedValueOnce(new Error('prune failed'));
+  fetchProof.mockResolvedValue({
+    policy: `${team}:allowed`,
+    visibilityRevision: 1,
+  });
+  await authority.refresh().catch(() => {});
+  expect(retire).toHaveBeenLastCalledWith(
+    'visibility',
+    authority.snapshot()?.generation
+  );
+
+  fetchProof.mockResolvedValue({
+    policy: `${team}:denied`,
+    visibilityRevision: null,
+  });
+  await authority.refresh().catch(() => {});
+  expect(retire).toHaveBeenLastCalledWith(
+    'permission',
+    authority.snapshot()?.generation
   );
 });

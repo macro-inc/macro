@@ -72,6 +72,7 @@ import { createNotificationSource } from '@notifications';
 import { authKeys } from '@queries/auth/keys';
 import type { UserInfoData } from '@queries/auth/user-info';
 import { staticChannelDirectory } from '@queries/channel/directory';
+import { retiredByCrmDenial } from '@queries/crm-cache-scope';
 import { setupQueryPersistence } from '@queries/persistence';
 import type { storageServiceClient } from '@service-storage/client';
 import type { CrmRecordVisibilityErrorCode } from '@service-storage/crm-errors';
@@ -495,6 +496,18 @@ function CrmRecordUnavailableFixture() {
     setRefetchSettledCount((count) => count + 1);
   };
 
+  // A teammate changed who can see some record: the retirement a member's
+  // tab runs, as crm-access-cache runs it for that scope.
+  const retireForVisibility = async () => {
+    const persistence = setupQueryPersistence({ queryClient, scopes: [] });
+    await queryClient.cancelQueries();
+    const { shown, pruned } = persistence.retireUnshown(retiredByCrmDenial);
+    await pruned;
+    await persistence.readAgain(shown, 15_000);
+    persistence.dispose();
+    setRefetchSettledCount((count) => count + 1);
+  };
+
   const reopenRecord = () => {
     setRecordShown(false);
     setRecordShown(true);
@@ -875,6 +888,14 @@ function CrmRecordUnavailableFixture() {
                         onClick={() => fireAndForget(retireCache(), 'crm')}
                       >
                         Retire cache
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          fireAndForget(retireForVisibility(), 'crm')
+                        }
+                      >
+                        Visibility change
                       </button>
                       <button type="button" onClick={answerWrites}>
                         Answer write

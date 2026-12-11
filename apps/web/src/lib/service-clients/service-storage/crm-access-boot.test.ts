@@ -7,15 +7,27 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   retire: vi.fn(),
+  retireUnshown: vi.fn(),
+  readAgain: vi.fn(),
   sweep: vi.fn(),
   refetch: vi.fn(),
   cancel: vi.fn(),
+  shownTeam: vi.fn(),
 }));
 vi.mock('@queries/auth/user-info', () => ({ fetchUserInfo: vi.fn() }));
 vi.mock('./client', () => ({ dssFetch: vi.fn() }));
 vi.mock('@queries/client', () => ({
-  queryPersistence: { retire: mocks.retire, pruneExcluded: mocks.sweep },
-  queryClient: { refetchQueries: mocks.refetch, cancelQueries: mocks.cancel },
+  queryPersistence: {
+    retire: mocks.retire,
+    retireUnshown: mocks.retireUnshown,
+    readAgain: mocks.readAgain,
+    pruneExcluded: mocks.sweep,
+  },
+  queryClient: {
+    refetchQueries: mocks.refetch,
+    cancelQueries: mocks.cancel,
+    getQueryData: mocks.shownTeam,
+  },
 }));
 vi.mock('@core/constant/servers', () => ({
   SERVER_HOSTS: { 'document-storage-service': 'http://localhost/dss' },
@@ -33,6 +45,15 @@ beforeEach(() => {
   mocks.sweep.mockReset().mockResolvedValue(undefined);
   mocks.refetch.mockReset().mockResolvedValue(undefined);
   mocks.cancel.mockReset().mockResolvedValue(undefined);
+  mocks.retireUnshown.mockReset().mockReturnValue({
+    shown: [],
+    retired: 0,
+    pruned: Promise.resolve(),
+  });
+  mocks.readAgain
+    .mockReset()
+    .mockResolvedValue({ kept: 0, refused: 0, retired: 0 });
+  mocks.shownTeam.mockReset().mockReturnValue(undefined);
 });
 afterEach(() => vi.unstubAllGlobals());
 

@@ -41,7 +41,7 @@ export function useCurrentTeamAgents(when?: Accessor<boolean>) {
   const team = useCurrentTeamQuery(enabled);
   // No team (null) has no agents; the query stays off without an id.
   const { query, agents } = useEnabledTeamAgents(
-    () => team.data?.team.id ?? '',
+    () => (queryReadyGate(team) ? (team.data?.team.id ?? '') : ''),
     enabled
   );
   return { enabled, team, query, agents };
