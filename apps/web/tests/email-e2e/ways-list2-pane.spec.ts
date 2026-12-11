@@ -1,14 +1,15 @@
 // Other ways to use the reading pane: Shift+V shows and hides it, the
 // divider between list and thread drags, and Enter or a click on the row the
-// pane already shows hands the keyboard to the thread. The pane is the page's
+// pane already shows hands the keyboard to the thread, and E over another row
+// marks that row done while the thread keeps the keyboard. The pane is the page's
 // own, so the mailbox's provider decides nothing: Gmail alone.
 
 import type { Page } from '@playwright/test';
 import { loadAppSteadily } from './harness/drafts';
 import { expect, test } from './harness/fixtures';
 import { focusedRowId, openThreadId, rowIds } from './harness/list';
-import { deliverThreads, listShows, row } from './harness/ways-list2';
-import { did } from './ledger/record';
+import { deliverThreads, held, listShows, row } from './harness/ways-list2';
+import { confirmed, did } from './ledger/record';
 
 /** Whether the keyboard's focus is inside the reading pane. */
 function focusInPane(page: Page): Promise<boolean> {
@@ -119,5 +120,39 @@ test.describe('other ways to use the reading pane, in a Gmail inbox', () => {
     ).toHaveAttribute('aria-pressed', 'false');
     await expect(pane).toHaveCount(0);
     await listShows(page, Object.values(ids));
+  });
+
+  // When this fails, E with the pointer over another row marks the thread
+  // the pane shows done, not the row under the pointer.
+  test('E over another row marks that row done while the thread has the keyboard', async ({
+    page,
+    mailbox,
+  }) => {
+    const ids = await deliverThreads(mailbox, ['Alpha', 'Bravo', 'Charlie']);
+    const pane = page.getByRole('region', { name: 'Reading pane' });
+    const subjectOf = (id: string | undefined) =>
+      Object.entries(ids).find(([, threadId]) => threadId === id)?.[0] ?? '';
+
+    await page.setViewportSize({ width: 1600, height: 900 });
+    await mailbox.open();
+    await listShows(page, Object.values(ids));
+    await page.keyboard.press('Shift+V');
+    await expect(pane).toBeVisible();
+    const [shown, hovered, other] = await rowIds(page);
+
+    await row(page, shown).click();
+    await expect.poll(() => focusInPane(page)).toBe(true);
+    await row(page, hovered).hover();
+    await expect.poll(() => focusedRowId(page)).toBe(hovered);
+    await page.keyboard.press('e');
+    did('AL-921');
+
+    await listShows(page, [shown, other]);
+    expect(openThreadId(page)).toBe(shown);
+    await expect
+      .poll(async () => (await held(mailbox, subjectOf(hovered)))?.inInbox)
+      .toBe(false);
+    confirmed('F-071');
+    expect((await held(mailbox, subjectOf(shown)))?.inInbox).toBe(true);
   });
 });

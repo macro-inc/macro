@@ -339,6 +339,7 @@ AL-410	The same break as AL-021: the Focus choice is written by the facet writer
 AL-411	a right-click on a row opens no menu
 AL-412	The list's keyboard navigation in EmailList.tsx no longer opens the row under the cursor in the reading pane (followInPane); an action's move still follows.
 AL-413	pressing Enter or clicking the row the reading pane shows does not move the focus into the pane
+AL-921	The E interceptor in EmailList.tsx returns false, so E over another row beside the reading pane marks the open thread done and the hovered row stays in the inbox.
 AL-414	The Undo button in the Moved to Trash notice (make-delete-action.ts) dismisses the notice and returns before handle.undo().
 AL-501	The Copy subject button after a thread's subject copies nothing: handleCopy in copy-subject-button.tsx returns false instead of calling onCopy.
 AL-502	scrolling to the top of a long thread does not load its older messages

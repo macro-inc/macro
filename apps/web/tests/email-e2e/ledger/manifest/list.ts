@@ -642,6 +642,14 @@ export const list = {
       source: ['src/features/email-view/components/EmailList.tsx'],
     },
     {
+      id: 'AL-921',
+      surface: 'SL-27',
+      fn: ['F-071'],
+      action: 'mark done the row under the pointer beside the reading pane',
+      trigger: 'hotkey e over another row while the thread has the keyboard',
+      source: ['src/features/email-view/components/EmailList.tsx'],
+    },
+    {
       id: 'AL-038',
       surface: 'SL-21',
       fn: ['F-033'],
