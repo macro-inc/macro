@@ -2,7 +2,6 @@ import { t } from '@app/lib/i18n';
 import { thrownResultErrorHasCode } from '@core/util/result';
 import { match } from 'ts-pattern';
 import type { PermissionKind, PermissionState } from '../core/model';
-import type { ExceptionChoice } from '../core/policy-table';
 
 /** An action row's name: Read, Write, Send, Delete. */
 export function kindLabel(kind: PermissionKind): string {
@@ -20,19 +19,6 @@ export function stateLabel(state: PermissionState): string {
     .with('ask', () => t('agentPermissions.stateAsk'))
     .with('deny', () => t('agentPermissions.stateDeny'))
     .exhaustive();
-}
-
-/** An exception menu item: a state, or "Use default (Allow)". */
-export function choiceLabel(
-  choice: ExceptionChoice,
-  defaultState: PermissionState
-): string {
-  if (choice === 'default') {
-    return t('agentPermissions.useDefault', {
-      state: stateLabel(defaultState),
-    });
-  }
-  return stateLabel(choice);
 }
 
 /** A failed policy save, in words: the API's refusal when it gave one. */

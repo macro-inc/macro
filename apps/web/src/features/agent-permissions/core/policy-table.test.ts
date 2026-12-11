@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   applyUpdate,
-  exceptionChoices,
+  exceptionChoice,
   exceptionTarget,
   exceptionUpdate,
   filterEntityOptions,
@@ -126,10 +126,14 @@ describe('permissionTable', () => {
   });
 });
 
-describe('exceptionChoices', () => {
-  it('offers the other states and then the default', () => {
-    expect(exceptionChoices('allow')).toEqual(['ask', 'deny', 'default']);
-    expect(exceptionChoices('ask')).toEqual(['allow', 'deny', 'default']);
+describe('exceptionChoice', () => {
+  it('keeps a state other than the default', () => {
+    expect(exceptionChoice('deny', 'allow')).toBe('deny');
+    expect(exceptionChoice('allow', 'ask')).toBe('allow');
+  });
+
+  it('follows the default when the picked state is the default', () => {
+    expect(exceptionChoice('ask', 'ask')).toBe('default');
   });
 });
 

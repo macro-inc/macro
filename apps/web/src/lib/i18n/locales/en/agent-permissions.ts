@@ -19,8 +19,6 @@ export default {
   stateAllow: 'Allow',
   stateAsk: 'Ask',
   stateDeny: 'Deny',
-  useDefault: 'Use default ({{state}})',
-  choosePermission: 'Choose permission',
   exceptionCount: { one: '{{count}} exception', other: '{{count}} exceptions' },
   exceptionsTitle: '{{kind}} exceptions',
   addException: 'Add exception',

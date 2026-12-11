@@ -7,7 +7,6 @@
 
 import {
   PERMISSION_KINDS,
-  PERMISSION_STATES,
   type PermissionKind,
   type PermissionState,
   type PermissionTarget,
@@ -168,17 +167,15 @@ export function permissionTable(
 }
 
 /**
- * The choices an exception's menu offers under a `defaultState` default: the
- * other states, then "Use default (<default>)" (design: Ask, Deny, Use
- * default (Allow)).
+ * What picking `state` on an exception's toggle means under a `defaultState`
+ * default: the same state as the default drops the exception, so the entity
+ * follows the default again.
  */
-export function exceptionChoices(
+export function exceptionChoice(
+  state: PermissionState,
   defaultState: PermissionState
-): ExceptionChoice[] {
-  return [
-    ...PERMISSION_STATES.filter((state) => state !== defaultState),
-    'default',
-  ];
+): ExceptionChoice {
+  return state === defaultState ? 'default' : state;
 }
 
 /** Entities matching `search` by label or name, in their order. */

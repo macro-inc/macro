@@ -2,24 +2,23 @@ import { t } from '@app/lib/i18n';
 import CaretRightIcon from '@icon/system/regular/caret-right.svg';
 import { cn } from '@ui';
 import { createSignal, For, type JSX, Show } from 'solid-js';
-import {
-  PERMISSION_STATES,
-  type PermissionKind,
-  type PermissionState,
-  type PermissionTarget,
+import type {
+  PermissionKind,
+  PermissionState,
+  PermissionTarget,
 } from '../core/model';
 import {
   type EntityOption,
   type ExceptionChoice,
-  exceptionChoices,
+  exceptionChoice,
   exceptionTarget,
   type KindException,
   type KindRow,
 } from '../core/policy-table';
 import { EntityIcon } from './entity-icon';
 import { EntityPicker } from './entity-picker';
-import { PermissionSelect } from './permission-select';
-import { choiceLabel, kindLabel, stateLabel } from './settings-wording';
+import { PermissionToggle } from './permission-toggle';
+import { kindLabel } from './settings-wording';
 
 type PendingException = { kind: PermissionKind } & EntityOption;
 
@@ -27,8 +26,9 @@ type PendingException = { kind: PermissionKind } & EntityOption;
  * Design 10's "Action defaults and entity exceptions": one accordion row per
  * action with its default, and inside it the action's exceptions by entity.
  * Which rows are open and an exception being added are this table's own
- * state; every saved choice goes out through the callbacks. Below 480px of
- * its container the rows stack: the name, then a full-width menu.
+ * state; every saved choice goes out through the callbacks. Each row keeps
+ * its Allow / Ask / Deny toggle on its own line at any width; the name
+ * truncates first.
  */
 export function PermissionTable(props: {
   rows: readonly KindRow[];
@@ -48,9 +48,13 @@ export function PermissionTable(props: {
 
   return (
     <div class="@container flex flex-col">
-      <div class="flex h-8.5 items-center border-b border-edge-muted text-[13px] leading-4 text-ink-muted @max-[480px]:hidden">
-        <span class="min-w-0 flex-1">{t('agentPermissions.columnAction')}</span>
-        <span class="w-44 shrink-0">{t('agentPermissions.columnDefault')}</span>
+      <div class="flex h-8.5 items-center gap-3 border-b border-edge-muted text-[13px] leading-4 text-ink-muted">
+        <span class="min-w-0 flex-1 truncate">
+          {t('agentPermissions.columnAction')}
+        </span>
+        <span class="w-44 shrink-0 truncate">
+          {t('agentPermissions.columnDefault')}
+        </span>
       </div>
       <For each={props.rows}>
         {(row, index) => (
@@ -101,7 +105,7 @@ function KindRowLine(props: {
   const label = () => kindLabel(props.row.kind);
   const panelId = () => `agent-permissions-${props.row.kind}`;
   return (
-    <div class="flex min-h-12 flex-wrap items-center gap-x-3 gap-y-2 py-2">
+    <div class="flex min-h-12 items-center gap-3 py-2">
       <button
         type="button"
         class="flex min-w-0 flex-1 items-center gap-2.5 text-left outline-none keyboard:focus-visible:ring-2 keyboard:focus-visible:ring-edge-muted rounded-md"
@@ -115,27 +119,20 @@ function KindRowLine(props: {
             props.open && 'rotate-90'
           )}
         />
-        <span class="text-sm font-medium text-ink">{label()}</span>
+        <span class="truncate text-sm font-medium text-ink">{label()}</span>
         <Show when={props.row.exceptions.length > 0}>
-          <span class="ml-1 text-xs text-ink-muted">
+          <span class="ml-1 truncate text-xs text-ink-muted">
             {t('agentPermissions.exceptionCount', {
               count: props.row.exceptions.length,
             })}
           </span>
         </Show>
       </button>
-      <PermissionSelect
+      <PermissionToggle
         label={t('agentPermissions.defaultLabel', { kind: label() })}
-        options={PERMISSION_STATES.map((state) => ({
-          id: state,
-          name: stateLabel(state),
-        }))}
         value={props.row.defaultState}
         disabled={props.disabled}
-        onChange={(id) => {
-          const state = PERMISSION_STATES.find((known) => known === id);
-          if (state) props.onSetDefault(state);
-        }}
+        onChange={props.onSetDefault}
       />
     </div>
   );
@@ -154,13 +151,8 @@ function KindExceptions(props: {
     props.row.options.filter(
       (option) => option.entity !== props.pending?.entity
     );
-  const choices = () =>
-    exceptionChoices(props.row.defaultState).map((choice) => ({
-      id: choice,
-      name: choiceLabel(choice, props.row.defaultState),
-    }));
-  const parseChoice = (id: string) =>
-    exceptionChoices(props.row.defaultState).find((choice) => choice === id);
+  const choice = (state: PermissionState) =>
+    exceptionChoice(state, props.row.defaultState);
   const following = () => props.row.followingDefault - (props.pending ? 1 : 0);
 
   return (
@@ -183,23 +175,19 @@ function KindExceptions(props: {
       <For each={props.row.exceptions}>
         {(exception) => (
           <ExceptionLine exception={exception}>
-            <PermissionSelect
+            <PermissionToggle
               label={t('agentPermissions.exceptionLabel', {
                 entity: exceptionName(exception),
                 kind: kind(),
               })}
-              options={choices()}
               value={exception.state}
               disabled={props.disabled}
-              onChange={(id) => {
-                const choice = parseChoice(id);
-                if (choice) {
-                  props.onSetException(
-                    exceptionTarget(props.row.kind, exception),
-                    choice
-                  );
-                }
-              }}
+              onChange={(state) =>
+                props.onSetException(
+                  exceptionTarget(props.row.kind, exception),
+                  choice(state)
+                )
+              }
             />
           </ExceptionLine>
         )}
@@ -214,19 +202,14 @@ function KindExceptions(props: {
               state: props.row.defaultState,
             }}
           >
-            <PermissionSelect
+            <PermissionToggle
               label={t('agentPermissions.exceptionLabel', {
                 entity: added().label,
                 kind: kind(),
               })}
-              options={choices()}
               value={undefined}
-              placeholder={t('agentPermissions.choosePermission')}
               disabled={props.disabled}
-              onChange={(id) => {
-                const choice = parseChoice(id);
-                if (choice) props.onPendingChoice(choice);
-              }}
+              onChange={(state) => props.onPendingChoice(choice(state))}
             />
           </ExceptionLine>
         )}
@@ -256,7 +239,7 @@ function ExceptionLine(props: {
   children: JSX.Element;
 }) {
   return (
-    <div class="flex min-h-12 flex-wrap items-center gap-x-3 gap-y-2 py-1.5">
+    <div class="flex min-h-12 items-center gap-3 py-1.5">
       <div class="flex min-w-0 flex-1 items-center gap-3">
         <EntityIcon entity={props.exception.entity} />
         <div class="flex min-w-0 flex-col">
