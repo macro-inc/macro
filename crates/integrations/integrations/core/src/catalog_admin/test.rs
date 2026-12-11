@@ -208,7 +208,7 @@ fn written(writer: &Recorder) -> Vec<CatalogChange> {
 /// The rows of the one change written.
 fn only_rows(writer: &Recorder) -> Vec<IntegrationRow> {
     match written(writer).as_slice() {
-        [CatalogChange::Rows(rows)] => rows.clone(),
+        [CatalogChange::Rows { rows, .. }] => rows.clone(),
         other => panic!("one rows change: {other:?}"),
     }
 }
@@ -664,4 +664,51 @@ fn naming_an_app_another_change_raced_is_refused_as_changed() {
         matches!(raced, Err(CatalogAdminError::Changed)),
         "{raced:?}"
     );
+}
+
+/// Connections reference `integration_apps`: a change putting rows for an
+/// integration the catalog names nowhere names it (by its id where its
+/// source has no name), never a product, and never one already named.
+#[test]
+fn putting_an_unnamed_integration_names_it() {
+    let writer = Arc::new(Recorder::default());
+    let table = CatalogTable::new(
+        [DIRECT, HOSTED, BROKER]
+            .into_iter()
+            .map(SourceState::healthy),
+        vec![row("linear", HOSTED)],
+    )
+    .unwrap()
+    .with_apps([IntegrationApp::named(app("linear"), "Linear")]);
+    let admin: Admin = CatalogAdmin::new(
+        Arc::new(SourceSet::new(sources()).unwrap()),
+        Arc::clone(&writer) as Arc<dyn CatalogWriter>,
+        Arc::new(table),
+    );
+
+    block_on(admin.put_rows(
+        vec![
+            row("linear", BROKER).with_status(ServingStatus::Deprecating),
+            IntegrationRow::healthy(app("google"), HOSTED, source_app("google")),
+            drive(ServingStatus::Healthy),
+        ],
+        &note(),
+    ))
+    .unwrap();
+
+    let changes = written(&writer);
+    let [CatalogChange::Rows { new_apps, .. }] = changes.as_slice() else {
+        panic!("one rows change");
+    };
+    let named: Vec<(&str, &str, &str)> = new_apps
+        .iter()
+        .map(|named| {
+            (
+                named.id.as_str(),
+                named.name.as_str(),
+                named.set_by.as_str(),
+            )
+        })
+        .collect();
+    assert_eq!(named, [("google", "google", "operator")]);
 }

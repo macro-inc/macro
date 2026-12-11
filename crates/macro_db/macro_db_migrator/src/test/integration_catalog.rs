@@ -7,7 +7,8 @@
 //! pins it rewrites, and it is quick. Then the later migrations changing what
 //! serves, each with its down migration, and the split of the catalog into
 //! integration_sources and integration_apps, which code from before it still
-//! reads and writes through the view `integrations`.
+//! reads and writes through the view `integrations`. Last, the connection
+//! stores keyed by integration, which code from before it still writes.
 //!
 //! The tests of the migrations before the split query `integrations` while it
 //! is still the table; the checked macros see today's schema, where it is a
@@ -34,6 +35,9 @@ const SLACKBOT: i64 = 20261211193951;
 /// `integration_sources` behind a view of the old name and adds
 /// `integration_apps`.
 const SPLIT: i64 = 20261211225537;
+/// `connection_stores_keyed_by_integration`, which gives every connection
+/// store an `integration_id` referencing `integration_apps`.
+const CONNECTION_KEYS: i64 = 20261211233119;
 const MIGRATION: &str = include_str!(
     "../../../macro_db_client/migrations/20261210231201_create_integration_catalog.sql"
 );
@@ -641,6 +645,47 @@ async fn the_catalog_splits_into_integrations_and_their_sources(pool: PgPool) {
 
     through.run(&pool).await.unwrap();
     sqlx::raw_sql(include_str!("catalog_split_after.sql"))
+        .execute(&pool)
+        .await
+        .unwrap();
+}
+
+/// Over production-shaped connections in every store, keying them by
+/// integration names each one's integration (NULL for a product or a key no
+/// catalog row names), references integration_apps, keeps code from before
+/// it writing (its trigger names the integration) and refuses a product; the
+/// down migration drops it all, and it runs again.
+#[sqlx::test(migrations = false)]
+async fn connection_stores_are_keyed_by_integration(pool: PgPool) {
+    before_the_catalog(&pool).await;
+    migrator_before(CONNECTION_KEYS).run(&pool).await.unwrap();
+    sqlx::raw_sql(include_str!("connection_keys_before.sql"))
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let through = migrator_through(CONNECTION_KEYS);
+    through.run(&pool).await.unwrap();
+    sqlx::raw_sql(include_str!("connection_keys_after.sql"))
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let mut transaction = pool.begin().await.unwrap();
+    sqlx::raw_sql(include_str!("connection_keys_old_code.sql"))
+        .execute(&mut *transaction)
+        .await
+        .unwrap();
+    transaction.rollback().await.unwrap();
+
+    through.undo(&pool, CONNECTION_KEYS - 1).await.unwrap();
+    sqlx::raw_sql(include_str!("connection_keys_reverted.sql"))
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    through.run(&pool).await.unwrap();
+    sqlx::raw_sql(include_str!("connection_keys_after.sql"))
         .execute(&pool)
         .await
         .unwrap();

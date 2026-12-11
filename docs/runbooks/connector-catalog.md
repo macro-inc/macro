@@ -174,6 +174,27 @@ history and renames everything back. Test: `macro_db_migrator`'s
 `the_catalog_splits_into_integrations_and_their_sources`, which also runs the
 statements code from before the split runs against the view.
 
+## Connections keyed by integration
+
+`connection_stores_keyed_by_integration` gave every per-source connection
+store an `integration_id` referencing `integration_apps.id`, so no
+connection can name a product: `connector_connections` and
+`connector_grants` (from the `macro_connect` row whose `source_app` is the
+provider), `composio_connections` and `nango_connections` (the `app_slug`
+if it is an app, else the source's row for it: older Composio code stored
+toolkit slugs), `pipedream_mcp_connections` (the `pipedream` row for the
+slug, else the slug), `github_links` (always `github`), and
+`mcp_overlays.app_slug` for the built-in vendor servers. Servers users add
+by URL have no integration. The column is nullable and a trigger
+(`set_connection_integration_id`) fills it from the store's own key when a
+writer leaves it out, so code from before it writes unchanged; a connection
+to a product, or a key no catalog row names, is NULL until the contract
+migration re-keys or drops it and makes the column `NOT NULL`. A `PUT
+.../integrations` row for an integration with no app adds its
+`integration_apps` row (named from its source, else its id; kind `app` in
+the history), so new connections to it can be stored. Test:
+`macro_db_migrator`'s `connection_stores_are_keyed_by_integration`.
+
 ## Per-environment data operations
 
 Each is a write-path change (curl examples below), never a flag or SQL.

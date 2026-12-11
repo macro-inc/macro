@@ -242,6 +242,7 @@ impl Source<()> for Listing {
                         .map(|name| EndpointName::parse(name).unwrap()),
                     integrations_core::serving::fixture::icon(id),
                 )
+                .named((*id == "acme_cloud").then(|| "Acme Cloud".to_owned()))
             })
             .collect())
     }
@@ -283,7 +284,10 @@ fn admin(pool: &PgPool) -> CatalogAdmin<(), PgCatalogStore> {
         listing(PIPEDREAM, vec![("linear", &["api", "mcp"])]),
         listing(NATIVE, vec![("linear", &["mcp"])]),
         listing(MACRO_CONNECT, vec![("linear", &["api", "mcp"])]),
-        listing(NANGO, vec![("linear", &["api", "mcp"])]),
+        listing(
+            NANGO,
+            vec![("linear", &["api", "mcp"]), ("acme_cloud", &["mcp"])],
+        ),
     ])
     .unwrap();
     CatalogAdmin::new(Arc::new(sources), Arc::new(writer(pool)), store(pool))
@@ -294,6 +298,67 @@ fn note(reason: &str) -> ChangeNote {
         set_by: "operator@test".to_owned(),
         reason: reason.to_owned(),
     }
+}
+
+/// Connections reference `integration_apps`, so putting a row for an
+/// integration the catalog names nowhere names it in the same change, from
+/// its source's name, recorded once.
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_new_integration_is_named_with_its_first_row(pool: PgPool) {
+    let admin = admin(&pool);
+    let acme = app("acme_cloud");
+    let row = IntegrationRow::healthy(acme.clone(), NANGO, source_app("acme_cloud"));
+    admin
+        .put_rows(vec![row.clone()], &note("Acme on Nango"))
+        .await
+        .unwrap();
+    admin
+        .put_rows(
+            vec![row.with_status(ServingStatus::Degraded)],
+            &note("Acme degraded"),
+        )
+        .await
+        .unwrap();
+
+    let table = store(&pool).read().await.unwrap();
+    let named = table.app(&acme).unwrap();
+    assert_eq!(
+        (named.name.as_str(), named.set_by.as_str()),
+        ("Acme Cloud", "operator@test")
+    );
+    let recorded: Vec<String> = sqlx::query_scalar!(
+        r#"SELECT reason FROM integration_catalog_history
+           WHERE kind = 'app' AND integration_id = 'acme_cloud'"#
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(recorded, ["Acme on Nango"]);
+
+    // A connection to it can be stored.
+    sqlx::query!(
+        "INSERT INTO macro_user (id, username, email, stripe_customer_id)
+         VALUES ('019a0000-0000-7000-8000-0000000000ba', 'acme', 'acme@example.com', 'cus_acme')"
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query!(
+        r#"INSERT INTO "User" (id, email, macro_user_id)
+           VALUES ('macro|acme@example.com', 'acme@example.com', '019a0000-0000-7000-8000-0000000000ba')"#
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let keyed = sqlx::query_scalar!(
+        "INSERT INTO nango_connections (user_id, app_slug, server_name, integration_key, connection_id)
+         VALUES ('macro|acme@example.com', 'acme_cloud', 'Acme', 'acme_cloud', 'conn_1')
+         RETURNING integration_id"
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(keyed.as_deref(), Some("acme_cloud"));
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
@@ -373,7 +438,7 @@ async fn the_index_refuses_a_second_serving_row(pool: PgPool) {
     // second serving row beside Connect's.
     let error = writer(&pool)
         .write(
-            CatalogChange::Rows(vec![IntegrationRow::healthy(
+            rows_change(vec![IntegrationRow::healthy(
                 app("linear"),
                 NANGO,
                 source_app("linear"),
@@ -407,7 +472,7 @@ async fn a_product_and_its_parent_are_written_in_one_change(pool: PgPool) {
     // database checks `part_of` at commit.
     writer(&pool)
         .write(
-            CatalogChange::Rows(vec![
+            rows_change(vec![
                 IntegrationRow::healthy(app("acme_drive"), NANGO, source_app("acme/drive"))
                     .with_status(ServingStatus::Deprecating)
                     .part_of(app("acme")),
@@ -430,7 +495,7 @@ async fn a_product_and_its_parent_are_written_in_one_change(pool: PgPool) {
     // A parent with no row on the source is refused, whole.
     let refused = writer(&pool)
         .write(
-            CatalogChange::Rows(vec![
+            rows_change(vec![
                 IntegrationRow::healthy(app("other_drive"), NANGO, source_app("other/drive"))
                     .with_status(ServingStatus::Deprecating)
                     .part_of(app("other")),
@@ -593,7 +658,7 @@ async fn a_change_checked_against_stale_tables_is_refused(pool: PgPool) {
 
     let refused = writer
         .write(
-            CatalogChange::Rows(vec![degraded(&checked)]),
+            rows_change(vec![degraded(&checked)]),
             Some(&checked),
             "operator@test",
             "second",
@@ -617,7 +682,7 @@ async fn a_change_checked_against_stale_tables_is_refused(pool: PgPool) {
     let current = store(&pool).read().await.unwrap();
     writer
         .write(
-            CatalogChange::Rows(vec![degraded(&current)]),
+            rows_change(vec![degraded(&current)]),
             Some(&current),
             "operator@test",
             "second",
@@ -756,4 +821,12 @@ async fn an_app_is_written_with_its_history_and_found_by_its_words(pool: PgPool)
             .downcast_current_context::<CatalogChanged>()
             .is_some()
     );
+}
+
+/// A change putting `rows` and naming no new integration.
+fn rows_change(rows: Vec<IntegrationRow>) -> CatalogChange {
+    CatalogChange::Rows {
+        rows,
+        new_apps: Vec::new(),
+    }
 }

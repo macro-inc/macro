@@ -147,7 +147,15 @@ pub enum CatalogChange {
     /// Insert or replace rows, all at once: moving an integration is its old
     /// row going deprecating and its new row coming in healthy, in that
     /// order (the one-serving-row index refuses the other).
-    Rows(Vec<crate::serving::IntegrationRow>),
+    Rows {
+        /// The rows, in order.
+        rows: Vec<crate::serving::IntegrationRow>,
+        /// What users call each integration the rows name that the catalog
+        /// names nowhere yet (never a product): connections reference
+        /// `integration_apps`, so an integration without a row there can't
+        /// be connected. Inserted first, never replacing a row.
+        new_apps: Vec<crate::serving::IntegrationApp>,
+    },
     /// Insert or replace what users call an integration.
     App(crate::serving::IntegrationApp),
 }

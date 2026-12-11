@@ -401,7 +401,7 @@ async fn an_integration_outage_is_written_as_its_row() {
 
     assert_eq!(status, StatusCode::NO_CONTENT);
     let changes = harness.changes();
-    let [(CatalogChange::Rows(rows), set_by, _)] = changes.as_slice() else {
+    let [(CatalogChange::Rows { rows, .. }, set_by, _)] = changes.as_slice() else {
         panic!("one change of rows: {changes:?}");
     };
     assert_eq!(set_by, "oncall");

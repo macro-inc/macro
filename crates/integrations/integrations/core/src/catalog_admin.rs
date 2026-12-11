@@ -236,10 +236,10 @@ impl<S: Send + Sync + 'static, St: CatalogStore> CatalogAdmin<S, St> {
             })
             .collect();
         let table = self.table().await?;
-        self.check(&table, &rows).await?;
+        let new_apps = self.check(&table, &rows, &note.set_by).await?;
         self.writer
             .write(
-                CatalogChange::Rows(rows),
+                CatalogChange::Rows { rows, new_apps },
                 Some(&table),
                 &note.set_by,
                 &note.reason,
@@ -301,10 +301,10 @@ impl<S: Send + Sync + 'static, St: CatalogStore> CatalogAdmin<S, St> {
             })
             .collect();
 
-        self.check(&table, &rows).await?;
+        let new_apps = self.check(&table, &rows, &note.set_by).await?;
         self.writer
             .write(
-                CatalogChange::Rows(rows),
+                CatalogChange::Rows { rows, new_apps },
                 Some(&table),
                 &note.set_by,
                 &note.reason,
@@ -357,11 +357,14 @@ impl<S: Send + Sync + 'static, St: CatalogStore> CatalogAdmin<S, St> {
     }
 
     /// Every check on `rows` against `table`, the tables before the change.
+    /// Answers what users call each integration the rows name that the
+    /// catalog names nowhere yet, by `set_by` (see `new_apps`).
     async fn check(
         &self,
         table: &CatalogTable,
         rows: &[IntegrationRow],
-    ) -> Result<(), CatalogAdminError> {
+        set_by: &str,
+    ) -> Result<Vec<IntegrationApp>, CatalogAdminError> {
         // Each involved source's catalog, read once: the rows' and the
         // serving rows they replace.
         let mut listings: HashMap<SourceId, Vec<SourceApp>> = HashMap::new();
@@ -435,8 +438,46 @@ impl<S: Send + Sync + 'static, St: CatalogStore> CatalogAdmin<S, St> {
                 });
             }
         }
-        Ok(())
+        Ok(new_apps(table, &after, rows, set_by, |row| {
+            listed(row.source, &row.source_app).and_then(|app| app.name.clone())
+        }))
     }
+}
+
+/// What users call each integration `rows` name that `before` names
+/// nowhere and that is not a product in `after`: the first of its rows'
+/// source names that is a valid name, else its id. Connections reference
+/// `integration_apps`, so an integration put on a source gets its row there
+/// in the same change.
+fn new_apps(
+    before: &CatalogTable,
+    after: &CatalogTable,
+    rows: &[IntegrationRow],
+    set_by: &str,
+    source_name: impl Fn(&IntegrationRow) -> Option<String>,
+) -> Vec<IntegrationApp> {
+    let unnamed: BTreeSet<&ConnectorId> = rows
+        .iter()
+        .map(|row| &row.integration)
+        .filter(|integration| {
+            before.app(integration).is_none() && after.part_of(integration).is_none()
+        })
+        .collect();
+    unnamed
+        .into_iter()
+        .map(|integration| {
+            let name = rows
+                .iter()
+                .filter(|row| row.integration == *integration)
+                .filter_map(&source_name)
+                .find(|name| !name.is_empty() && name.trim() == name)
+                .unwrap_or_else(|| integration.as_str().to_owned());
+            IntegrationApp {
+                set_by: set_by.to_owned(),
+                ..IntegrationApp::named(integration.clone(), &name)
+            }
+        })
+        .collect()
 }
 
 /// The row of `integration` whose own status serves new connections,

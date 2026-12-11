@@ -343,10 +343,13 @@ impl CatalogWriter for PgCatalogWriter {
                 tracing::Span::current().record("kind", "source");
                 write_source(&mut transaction, source, status, user_copy, set_by, reason).await?;
             }
-            CatalogChange::Rows(rows) => {
+            CatalogChange::Rows { rows, new_apps } => {
                 let span = tracing::Span::current();
                 span.record("kind", "integration");
                 span.record("rows", rows.len());
+                for app in new_apps {
+                    add_app(&mut transaction, app, set_by, reason).await?;
+                }
                 write_rows(&mut transaction, rows, set_by, reason).await?;
             }
             CatalogChange::App(app) => {
@@ -498,6 +501,47 @@ async fn write_rows(
         .await
         .map_err(Report::new)?;
     }
+    Ok(())
+}
+
+/// Insert an `integration_apps` row unless the integration has one, with its
+/// history (kind `app`, no source) when it is inserted.
+async fn add_app(
+    transaction: &mut sqlx::PgConnection,
+    app: IntegrationApp,
+    set_by: &str,
+    reason: &str,
+) -> Result<(), Report> {
+    let added = sqlx::query_scalar!(
+        r#"INSERT INTO integration_apps (id, name, description, icon_url, set_by)
+           VALUES ($1, $2, $3, $4, $5)
+           ON CONFLICT (id) DO NOTHING
+           RETURNING to_jsonb(integration_apps) - 'search' AS "row!""#,
+        app.id.as_str(),
+        app.name,
+        app.description,
+        app.icon.as_ref().map(Icon::as_str),
+        set_by,
+    )
+    .fetch_optional(&mut *transaction)
+    .await
+    .map_err(Report::new)?;
+    let Some(after) = added else {
+        return Ok(());
+    };
+
+    sqlx::query!(
+        "INSERT INTO integration_catalog_history
+             (set_by, reason, kind, integration_id, after)
+         VALUES ($1, $2, 'app', $3, $4)",
+        set_by,
+        reason,
+        app.id.as_str(),
+        after,
+    )
+    .execute(&mut *transaction)
+    .await
+    .map_err(Report::new)?;
     Ok(())
 }
 
