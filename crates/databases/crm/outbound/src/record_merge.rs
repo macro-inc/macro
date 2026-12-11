@@ -102,6 +102,8 @@ pub struct PgRecordMergeRepository<Databases> {
     databases: Arc<Databases>,
     #[cfg(test)]
     after_sharing_lock: Option<Arc<crate::companies_repo::ContactWriteGate>>,
+    #[cfg(test)]
+    after_record_lock: Option<Arc<crate::companies_repo::ContactWriteGate>>,
 }
 
 impl<Databases> PgRecordMergeRepository<Databases> {
@@ -113,6 +115,8 @@ impl<Databases> PgRecordMergeRepository<Databases> {
             databases,
             #[cfg(test)]
             after_sharing_lock: None,
+            #[cfg(test)]
+            after_record_lock: None,
         }
     }
 
@@ -122,6 +126,15 @@ impl<Databases> PgRecordMergeRepository<Databases> {
         gate: Arc<crate::companies_repo::ContactWriteGate>,
     ) -> Self {
         self.after_sharing_lock = Some(gate);
+        self
+    }
+
+    #[cfg(test)]
+    pub(crate) fn with_after_record_lock(
+        mut self,
+        gate: Arc<crate::companies_repo::ContactWriteGate>,
+    ) -> Self {
+        self.after_record_lock = Some(gate);
         self
     }
 }
@@ -1587,6 +1600,11 @@ where
         let actor = scope.actor.as_ref();
         let state =
             CompaniesRepositoryImpl::lock_company_merge(&mut *tx, team, actor, targets).await?;
+        #[cfg(test)]
+        if let Some(gate) = &self.after_record_lock {
+            gate.entered.notify_one();
+            gate.resume.notified().await;
+        }
         let facts = company_facts(&mut *tx, team, targets, state, true).await?;
         #[cfg(test)]
         if let Some(gate) = &self.after_sharing_lock {

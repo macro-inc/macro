@@ -27,6 +27,88 @@ pub(crate) struct MemberRules {
 }
 
 impl CompaniesRepositoryImpl {
+    /// Before a company merge locks its records, lock the members owning, then
+    /// the consents holding, the active rules that name one of `sources` or a
+    /// person filed under one of `companies`. A departure locks its membership
+    /// and its shared inboxes' consents before releasing the member's private
+    /// records, and a person they keep private can be filed under a company
+    /// the merge locks.
+    pub(crate) async fn lock_rules_naming_company_merge(
+        conn: &mut PgConnection,
+        team: Uuid,
+        sources: &[Uuid],
+        companies: &[Uuid],
+    ) -> Result<(), MergeError> {
+        // Both start from the rules' references (`crm_email_rule_companies_source`,
+        // `crm_email_rule_contacts_source`), then probe revisions and consent by PK.
+        sqlx::query!(
+            r#"WITH named AS MATERIALIZED (
+                   SELECT rc.team_id, rc.user_id, rc.revision
+                   FROM crm_email_rule_companies rc
+                   WHERE rc.company_id = ANY($2) AND rc.team_id = $1
+                   UNION
+                   SELECT rp.team_id, rp.user_id, rp.revision
+                   FROM crm_email_rule_contacts rp
+                   WHERE rp.contact_id = ANY(ARRAY(
+                       SELECT ct.id
+                       FROM (SELECT id, team_id FROM crm_contacts WHERE company_id = ANY($3) OFFSET 0) ct
+                       WHERE ct.team_id = $1
+                   ))
+                     AND rp.team_id = $1
+               )
+               SELECT tu.user_id FROM team_user tu
+               WHERE tu.team_id = $1 AND tu.user_id IN (
+                   SELECT c.user_id
+                   FROM named n
+                   JOIN crm_email_rule_revisions r
+                     ON r.team_id = n.team_id AND r.user_id = n.user_id AND r.revision = n.revision
+                   JOIN crm_email_consent c
+                     ON c.team_id = r.team_id AND c.link_id = r.link_id
+                    AND c.user_id = r.user_id AND c.active_rule_revision = r.revision
+               )
+               ORDER BY tu.user_id
+               FOR KEY SHARE OF tu"#,
+            team,
+            sources,
+            companies,
+        )
+        .fetch_all(&mut *conn)
+        .await
+        .map_err(db)?;
+        sqlx::query!(
+            r#"WITH named AS MATERIALIZED (
+                   SELECT rc.team_id, rc.user_id, rc.revision
+                   FROM crm_email_rule_companies rc
+                   WHERE rc.company_id = ANY($2) AND rc.team_id = $1
+                   UNION
+                   SELECT rp.team_id, rp.user_id, rp.revision
+                   FROM crm_email_rule_contacts rp
+                   WHERE rp.contact_id = ANY(ARRAY(
+                       SELECT ct.id
+                       FROM (SELECT id, team_id FROM crm_contacts WHERE company_id = ANY($3) OFFSET 0) ct
+                       WHERE ct.team_id = $1
+                   ))
+                     AND rp.team_id = $1
+               )
+               SELECT c.link_id
+               FROM named n
+               JOIN crm_email_rule_revisions r
+                 ON r.team_id = n.team_id AND r.user_id = n.user_id AND r.revision = n.revision
+               JOIN crm_email_consent c
+                 ON c.team_id = r.team_id AND c.link_id = r.link_id
+                AND c.user_id = r.user_id AND c.active_rule_revision = r.revision
+               ORDER BY c.link_id
+               FOR UPDATE OF c"#,
+            team,
+            sources,
+            companies,
+        )
+        .fetch_all(&mut *conn)
+        .await
+        .map_err(db)?;
+        Ok(())
+    }
+
     /// Mailboxes whose active rules name one of `companies`, in PK order. With
     /// `lock`, their consent rows are locked until commit.
     pub(crate) async fn rules_naming_companies(

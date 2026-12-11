@@ -94,8 +94,9 @@ impl CompaniesRepositoryImpl {
     /// locks, the guard for domains that newly stop syncing, every domain's
     /// lock in order (the companies' domains and the domains of every address
     /// held by people who share one across the companies, whose people merges
-    /// run in the same commit), the team, then the companies and their people,
-    /// each in id order. Returns the companies' state, read under those locks.
+    /// run in the same commit), the team, the members and consents of the
+    /// rules naming them, then the companies and their people, each in id
+    /// order. Returns the companies' state, read under those locks.
     #[tracing::instrument(name = "crm.merge.lock_companies", skip_all, fields(team_id = %team, companies = targets.all_sorted().len()), err)]
     pub(crate) async fn lock_company_merge(
         conn: &mut PgConnection,
@@ -143,6 +144,7 @@ impl CompaniesRepositoryImpl {
 
         // The companies were found in the team above; lock exactly them.
         let ids = targets.all_sorted();
+        Self::lock_rules_naming_company_merge(&mut *conn, team, targets.sources(), &ids).await?;
         let locked = sqlx::query_scalar!(
             "SELECT id FROM crm_companies WHERE id = ANY($1) ORDER BY id FOR UPDATE",
             &ids,

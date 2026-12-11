@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH named AS MATERIALIZED (\n                   SELECT rc.team_id, rc.user_id, rc.revision\n                   FROM crm_email_rule_companies rc\n                   WHERE rc.company_id = ANY($2) AND rc.team_id = $1\n                   UNION\n                   SELECT rp.team_id, rp.user_id, rp.revision\n                   FROM crm_email_rule_contacts rp\n                   WHERE rp.contact_id = ANY(ARRAY(\n                       SELECT ct.id\n                       FROM (SELECT id, team_id FROM crm_contacts WHERE company_id = ANY($3) OFFSET 0) ct\n                       WHERE ct.team_id = $1\n                   ))\n                     AND rp.team_id = $1\n               )\n               SELECT tu.user_id FROM team_user tu\n               WHERE tu.team_id = $1 AND tu.user_id IN (\n                   SELECT c.user_id\n                   FROM named n\n                   JOIN crm_email_rule_revisions r\n                     ON r.team_id = n.team_id AND r.user_id = n.user_id AND r.revision = n.revision\n                   JOIN crm_email_consent c\n                     ON c.team_id = r.team_id AND c.link_id = r.link_id\n                    AND c.user_id = r.user_id AND c.active_rule_revision = r.revision\n               )\n               ORDER BY tu.user_id\n               FOR KEY SHARE OF tu",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "user_id",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray",
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "06eb5e5ffc6cea3ffd40ee541040058181b4a2bace9632b373e897a5f39c902b"
+}

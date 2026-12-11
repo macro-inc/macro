@@ -657,10 +657,13 @@ attribution restores as unknown. A private copy whose owner is no longer a membe
 because they left or deleted their account, comes back Team, as their live records
 did when they left. The restore share-locks the owners' `team_user` rows before
 inserting, so a concurrent leave waits for the restore and then converts what it
-restored, or the restore waits for the leave. A merge key-share-locks the
-`team_user` rows of the teammates whose rules it rewrites before their consent,
-so a leave, which deletes that row and then cascades into the consent, waits for
-the merge. A person's snapshot also keeps
+restored, or the restore waits for the leave. Before it locks any company or
+person, a merge key-share-locks the `team_user` rows of the teammates whose rules
+name the merged records or the people filed under them, then locks those rules'
+consents, shared inboxes' included. A leave deletes that row, locks the shared
+inboxes the member delegates, then makes their private records Team; one of those
+can be a person filed under a company the merge locks, so the leave waits for the
+merge instead of deadlocking with it. A person's snapshot also keeps
 their company's visibility: a person removed from a private company that is no
 longer in CRM, by its id or a merge, stays in the Trash instead of returning as
 a Team-visible person without a company.
@@ -780,7 +783,10 @@ records and then the team's previews). `team_user_05_enqueue_promoted_member_crm
 sorts ahead of it among the `BEFORE DELETE` triggers and, in one pass ordered by
 `id`, locks the member's own links `FOR KEY SHARE` and the shared inboxes they
 delegate `FOR NO KEY UPDATE`, then those inboxes' `'shared'` consent rows. The
-`AFTER DELETE` revocation then finds them already held.
+`AFTER DELETE` revocation then finds them already held. A company merge, under
+the exclusive privacy lock, takes the `team_user` rows of the rules' owners and
+then those rules' consents (`'shared'` included) before any company or person,
+so it never holds a record a departure's release is waiting for.
 
 Fenced record teardown (`depopulate_orphaned_link_in_team` and
 `depopulate_departed_member_link_in_team`) acquires `email_links(link) FOR NO KEY UPDATE`
@@ -788,7 +794,8 @@ and verifies queued token / departure state + inactive consent in a fresh snapsh
 without holding a row lock on `crm_email_consent` across `crm_companies FOR UPDATE`
 (while unconditional link-deletion `depopulate_link_in_team` leaves `email_links`
 unlocked so mid-teardown policy activation does not block), preventing lock cycles
-with `record_merge` (`crm_companies FOR UPDATE` -> `crm_email_consent FOR UPDATE`).
+with `record_merge` (`team_user FOR KEY SHARE` -> `crm_email_consent FOR UPDATE` ->
+`crm_companies FOR UPDATE`).
 
 The initial rollout is internal only. It depends on the full cache retirement and
 generation contract, including a store build for native clients. Older installed
