@@ -1,4 +1,4 @@
-/** Wire and persistence schemas for the account manager capability. */
+/** Wire schemas for the account manager capability. */
 import { ACCOUNT_MANAGER_SCOPES } from '@macro-inc/sdk';
 import { z } from 'zod';
 import { MacroUserId } from '../../context/user-id.ts';
@@ -32,11 +32,12 @@ export const ManagedAccountGrantSchema = z.object({
   requestedBy: GrantRoleSchema,
   createdAt: z.string(),
   expiresAt: z.string().nullable(),
+  /** When the grant became active ("active since"). */
   claimedAt: z.string().nullable(),
   lastUsedAt: z.string().nullable(),
   /** What the grant reaches: the scopes asked for while pending, the scopes approved from then on. */
   scopes: z.array(AccountManagerScopeSchema),
-  /** True when this teammate holds the claimed token for this grant and can call `managedMacro`. */
+  /** True when Macro says the grant is active and you are its manager: `managedMacro` works. */
   ready: z.boolean(),
   /**
    * True when access you claimed has expired (30 days from approval, or a week
@@ -47,32 +48,22 @@ export const ManagedAccountGrantSchema = z.object({
 });
 export type ManagedAccountGrant = z.infer<typeof ManagedAccountGrantSchema>;
 
-/** One locally stored managed account, with opaque ids only: never its token. */
+/** One managed account this process has confirmed active, by opaque ids. */
 export const ManagedAccountSummarySchema = z.object({
   person: MacroUserId,
   grantId: z.string().min(1),
-  claimedAt: z.string(),
+  /** When the grant became active ("active since"). */
+  claimedAt: z.string().nullable(),
 });
 export type ManagedAccountSummary = z.infer<typeof ManagedAccountSummarySchema>;
 
-/** Result of revoking a grant and dropping its locally stored token. */
+/** Result of revoking a grant. */
 export const RevokedGrantSchema = z.object({
   person: MacroUserId,
   grantId: z.string().min(1),
   status: z.literal('revoked'),
-  tokenRemoved: z.boolean(),
 });
 export type RevokedGrant = z.infer<typeof RevokedGrantSchema>;
-
-/** Persisted record for one claimed managed-account token, readable only by the agent's own process. */
-export const StoredTokenSchema = z.object({
-  version: z.literal(1),
-  grantId: z.string().min(1),
-  person: MacroUserId,
-  token: z.string().min(1),
-  claimedAt: z.string(),
-});
-export type StoredToken = z.infer<typeof StoredTokenSchema>;
 
 /** Addresses a grant by the person whose account it covers, or by the grant id from a DM card. */
 export type GrantTarget =

@@ -164,7 +164,7 @@ export type AccountManagerGrant = {
      */
     approvedAt?: string | null;
     /**
-     * When the manager claimed the credential.
+     * When the grant became active ("active since").
      */
     claimedAt?: string | null;
     /**
@@ -172,8 +172,8 @@ export type AccountManagerGrant = {
      */
     createdAt: string;
     /**
-     * When this stops being usable: a pending request's or an unclaimed
-     * approval's window, or active access's absolute expiry.
+     * When this stops being usable: a pending request's (or a legacy
+     * unaccepted approval's) window, or active access's absolute expiry.
      */
     expiresAt?: string | null;
     /**
@@ -5767,20 +5767,6 @@ export type ClaimPairingRequest = {
      * The claim credential returned when the pairing was created.
      */
     device_secret: string;
-};
-
-/**
- * The credential, returned only by the claim that issued it.
- */
-export type ClaimedAccountManagerToken = {
-    /**
-     * The grant, now active.
-     */
-    grant: AccountManagerGrant;
-    /**
-     * The secret. Shown only once.
-     */
-    token: string;
 };
 
 /**
@@ -32179,6 +32165,34 @@ export type GetAccountManagerGrantResponses = {
 
 export type GetAccountManagerGrantResponse = GetAccountManagerGrantResponses[keyof GetAccountManagerGrantResponses];
 
+export type AcceptAccountManagerGrantData = {
+    body?: never;
+    path: {
+        /**
+         * Grant id.
+         */
+        id: string;
+    };
+    query?: never;
+    url: '/account-managers/{id}/accept';
+};
+
+export type AcceptAccountManagerGrantErrors = {
+    401: ErrorResponse;
+    403: ErrorResponse;
+    404: ErrorResponse;
+    409: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type AcceptAccountManagerGrantError = AcceptAccountManagerGrantErrors[keyof AcceptAccountManagerGrantErrors];
+
+export type AcceptAccountManagerGrantResponses = {
+    200: AccountManagerGrant;
+};
+
+export type AcceptAccountManagerGrantResponse = AcceptAccountManagerGrantResponses[keyof AcceptAccountManagerGrantResponses];
+
 export type ListAccountManagerActivityData = {
     body?: never;
     path: {
@@ -32300,34 +32314,6 @@ export type SetAccountManagerScopesResponses = {
 };
 
 export type SetAccountManagerScopesResponse = SetAccountManagerScopesResponses[keyof SetAccountManagerScopesResponses];
-
-export type ClaimAccountManagerTokenData = {
-    body?: never;
-    path: {
-        /**
-         * Grant id.
-         */
-        id: string;
-    };
-    query?: never;
-    url: '/account-managers/{id}/token';
-};
-
-export type ClaimAccountManagerTokenErrors = {
-    401: ErrorResponse;
-    403: ErrorResponse;
-    404: ErrorResponse;
-    409: ErrorResponse;
-    500: ErrorResponse;
-};
-
-export type ClaimAccountManagerTokenError = ClaimAccountManagerTokenErrors[keyof ClaimAccountManagerTokenErrors];
-
-export type ClaimAccountManagerTokenResponses = {
-    200: ClaimedAccountManagerToken;
-};
-
-export type ClaimAccountManagerTokenResponse = ClaimAccountManagerTokenResponses[keyof ClaimAccountManagerTokenResponses];
 
 export type AgentApprovalsAgentRequestData = {
     body: AgentApprovalRequestBody;

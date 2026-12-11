@@ -183,28 +183,38 @@ fn authorization_errors_remain_clone_and_copy() {
 /// changes that.
 #[test]
 fn an_account_manager_credential_is_never_the_person() {
-    let mut user = user_authentication();
+    let user = user_authentication();
     assert_eq!(
         user.attribution(),
         crate::models::CredentialAttribution::Person
     );
 
-    user.origin =
-        crate::models::CredentialOrigin::AccountManager(crate::models::AccountManagerCredential {
-            grant_id: Uuid::from_u128(9),
-            manager_user_id: MacroUserIdStr::try_from("macro|agent@example.com".to_string())
-                .expect("valid Macro user id"),
-            scopes: crate::models::ScopeSet::ALL,
-        });
-    assert_eq!(
-        user.attribution(),
-        crate::models::CredentialAttribution::AccountManager
-    );
+    for via in [
+        crate::models::AccountManagerVia::Delegated,
+        crate::models::AccountManagerVia::LegacyKey,
+    ] {
+        let mut user = user_authentication();
+        user.origin = crate::models::CredentialOrigin::AccountManager(
+            crate::models::AccountManagerCredential {
+                grant_id: Uuid::from_u128(9),
+                manager_user_id: MacroUserIdStr::try_from("macro|agent@example.com".to_string())
+                    .expect("valid Macro user id"),
+                via,
+                scopes: crate::models::ScopeSet::ALL,
+            },
+        );
+        assert_eq!(
+            user.attribution(),
+            crate::models::CredentialAttribution::AccountManager,
+            "{via:?}"
+        );
 
-    user.artifact_id = Some(Uuid::from_u128(10));
-    user.routine_id = Some(Uuid::from_u128(11));
-    assert_eq!(
-        user.attribution(),
-        crate::models::CredentialAttribution::AccountManager
-    );
+        user.artifact_id = Some(Uuid::from_u128(10));
+        user.routine_id = Some(Uuid::from_u128(11));
+        assert_eq!(
+            user.attribution(),
+            crate::models::CredentialAttribution::AccountManager,
+            "{via:?}"
+        );
+    }
 }

@@ -1,23 +1,28 @@
 /**
- * Agent-side account manager runtime: requests, inspects, approves, claims,
+ * Agent-side account manager runtime: requests, inspects, approves, accepts,
  * revokes, and proxies Macro SDK calls for managed accounts.
  *
- * Claimed tokens never leave the agent's own process: they are persisted only
- * in `TokenStore` (`state/run/account-manager/tokens`, hidden from sandboxed
- * children and gitignored), never returned to scripts or the LLM, never logged,
- * and scrubbed from response headers, non-binary proxy responses, and errors.
+ * The process holds no managed-account token. Macro lets this agent's own
+ * account act for a person through an active grant: the proxy sends the
+ * agent's own user API key plus `x-macro-account-manager-grant: <grant id>`.
+ * Readiness is what Macro says (the grant is active and this agent is its
+ * manager), remembered in memory only as a `person → grantId` cache that
+ * `status`, `request`, `approve` and `claim` fill and a confirmed end clears.
  *
- * All per-person grant mutations (`request`, `status`, `approve`, `claim`,
+ * The agent's key never reaches a script: the proxy drops any key or grant
+ * header a script sends, and scrubs the key from response headers, non-binary
+ * bodies, and errors.
+ *
+ * All per-person grant operations (`request`, `status`, `approve`, `claim`,
  * `decline`, `revoke`, and 401 verification) are serialized per person so
- * concurrent operations cannot clobber or delete a newer token.
+ * concurrent operations cannot clobber a newer cache entry.
  */
-import type { Clock } from '@macro-inc/muppet/utilities/time';
-import { isoText } from '@macro-inc/muppet/utilities/time';
 import { match } from 'ts-pattern';
 import type { Trace, TraceSpan } from '../../agent/trace.ts';
 import type { Hosts } from '../../context/addresses.ts';
 import { errorClass } from '../../context/log.ts';
 import {
+  accountManagerGrantHeader,
   credentialDeliveryHeader,
   isAccountManagerTokenClaim,
   keyHeader,
@@ -26,11 +31,10 @@ import {
 import { maskSecrets } from '../../redaction/index.ts';
 import {
   expiredHeader,
-  missingTokenHeader,
+  missingGrantHeader,
   revokedHeader,
   scopeRefusalHeader,
 } from './config.ts';
-import type { TokenStore } from './store.ts';
 import {
   type AccountManagerScope,
   AccountManagerScopeSchema,
@@ -42,7 +46,6 @@ import {
   type ManagedAccountGrant,
   type ManagedAccountSummary,
   type RevokedGrant,
-  type StoredToken,
 } from './wire.ts';
 
 /** Snapshot of a grant read from Macro's account-managers API. */
@@ -54,6 +57,7 @@ export type GrantSnapshot = {
   readonly requestedBy: GrantRole;
   readonly createdAt: string;
   readonly expiresAt: string | null;
+  /** When the grant became active ("active since"). */
   readonly claimedAt: string | null;
   readonly lastUsedAt: string | null;
   readonly scopes: readonly AccountManagerScope[];
@@ -61,6 +65,8 @@ export type GrantSnapshot = {
 
 /** Thin backend port over `@macro-inc/sdk`'s `macro.accountManagers`. */
 export type AccountManagerBackend = {
+  /** This agent's own Macro user id. */
+  readonly me: () => Promise<string>;
   /** Asks to manage `person`; without `scopes`, Macro's default (everything but `mail_send`). */
   readonly askToManage: (
     person: string,
@@ -68,19 +74,21 @@ export type AccountManagerBackend = {
   ) => Promise<GrantSnapshot>;
   readonly between: (person: string) => Promise<GrantSnapshot | undefined>;
   readonly byId: (grantId: string) => Promise<GrantSnapshot | undefined>;
+  /** Approves a person's request: the grant is active at once. */
   readonly approve: (grantId: string) => Promise<void>;
   readonly decline: (grantId: string) => Promise<void>;
-  /** Claims and returns the one-time token directly without a second round-trip. */
-  readonly claimToken: (grantId: string) => Promise<string>;
+  /** Activates a legacy grant approved before approval activated grants (`approved`). */
+  readonly accept: (grantId: string) => Promise<void>;
   readonly revoke: (grantId: string) => Promise<'revoked' | 'already_ended'>;
 };
 
-/** One line in the account-manager log: opaque ids and outcomes only, never a token. */
+/** One line in the account-manager log: opaque ids and outcomes only, never a key. */
 export type AccountManagerLogEntry = {
   readonly op:
+    | 'cleanup'
     | 'request'
     | 'status'
-    | 'approve_and_claim'
+    | 'approve'
     | 'claim'
     | 'decline'
     | 'revoke'
@@ -93,9 +101,14 @@ export type AccountManagerLogEntry = {
   readonly error?: string;
 };
 
-/** Headers dropped before forwarding a managed-account request upstream (mirrors `relay.ts`). */
+/**
+ * Headers dropped before forwarding a managed-account request upstream
+ * (mirrors `relay.ts`): a script's key or grant header never goes on, only
+ * the agent's own key and the grant this process resolved.
+ */
 const droppedHeaders = new Set([
   keyHeader,
+  accountManagerGrantHeader,
   'authorization',
   'cookie',
   'host',
@@ -118,28 +131,26 @@ const strippedResponseHeaders = new Set([
   'content-length',
   'transfer-encoding',
 ]);
-const tokenReplacement = '…[redacted ACCOUNT_MANAGER_TOKEN]';
+const keyReplacement = '…[redacted MACRO_API_KEY]';
 /** ASCII-only mask for HTTP header values, which Fetch `Headers` restricts to ByteString (<= 0xFF). */
-const headerTokenReplacement = '[redacted ACCOUNT_MANAGER_TOKEN]';
+const headerKeyReplacement = '[redacted MACRO_API_KEY]';
 /** Matches Macro user API keys (`mak_` + 16+ hex/token chars), even without a secret label. */
 const macroApiKeyPattern = /\bmak_[A-Za-z0-9_-]{16,}\b/g;
 
-/** Replaces literal `token` (if given) and any `mak_...` key shape in `text`. */
+/** Replaces literal `key` (if given) and any `mak_...` key shape in `text`. */
 export const scrubToken = (
   text: string,
-  token?: string,
-  replacement: string = tokenReplacement
+  key?: string,
+  replacement: string = keyReplacement
 ): string => {
   const withoutKnown =
-    token === undefined || token === ''
-      ? text
-      : text.split(token).join(replacement);
+    key === undefined || key === '' ? text : text.split(key).join(replacement);
   return withoutKnown.replace(macroApiKeyPattern, replacement);
 };
 
-/** Scrubs known tokens, unlabelled `mak_` keys, and general secret shapes from error text. */
-export const scrubErrorText = (text: string, token?: string): string =>
-  maskSecrets(scrubToken(text, token)).value;
+/** Scrubs a known key, unlabelled `mak_` keys, and general secret shapes from error text. */
+export const scrubErrorText = (text: string, key?: string): string =>
+  maskSecrets(scrubToken(text, key)).value;
 
 /** Whether a content-type is opaque binary that should stream untouched (headers are still scrubbed). */
 const isBinaryContentType = (contentType: string): boolean => {
@@ -164,31 +175,31 @@ const isBinaryContentType = (contentType: string): boolean => {
   );
 };
 
-/** Copies upstream response headers without transport framing headers and scrubs any token echoes. */
-const scrubbedResponseHeaders = (upstream: Headers, token: string): Headers => {
+/** Copies upstream response headers without transport framing headers and scrubs any key echoes. */
+const scrubbedResponseHeaders = (upstream: Headers, key: string): Headers => {
   const out = new Headers();
   for (const [name, value] of upstream) {
     if (strippedResponseHeaders.has(name.toLowerCase())) continue;
-    out.append(name, scrubToken(value, token, headerTokenReplacement));
+    out.append(name, scrubToken(value, key, headerKeyReplacement));
   }
   return out;
 };
 
-/** Whether a grant status is terminal and any locally stored token for it is stale. */
+/** Whether a grant status is terminal: the grant no longer lets this agent act. */
 const isTerminal = (status: GrantStatus): boolean =>
   status === 'declined' || status === 'revoked' || status === 'expired';
 
 /**
- * Claimed access that expired (30 days from approval, or a week unused). Unlike
- * a revocation it isn't over: once the person renews it, the same token works
- * again, so its stored token is kept.
+ * Active access that expired (30 days from approval, or a week unused). Unlike
+ * a revocation it isn't over: once the person renews it, the same grant works
+ * again.
  */
 const isLapsedAccess = (grant: GrantSnapshot): boolean =>
   grant.status === 'expired' && grant.claimedAt !== null;
 
 /** What the person does to bring lapsed access back. */
 const renewHint = (person: string): string =>
-  `Ask ${person} to renew it in Macro (Settings → Account Managers, or Renew on the account manager card in your DM); the stored token works again once they do. Access lasts 30 days from approval and stops after a week unused.`;
+  `Ask ${person} to renew it in Macro (Settings → Account Managers, or Renew on the account manager card in your DM); your access works again once they do. Access lasts 30 days from approval and stops after a week unused.`;
 
 /** Whether any path segment could climb out of the target service's own base URL. */
 const hasPathTraversal = (segments: readonly string[]): boolean =>
@@ -231,9 +242,15 @@ const scopeRefusalMessage = (
   return `This needs the ${names} scope, which ${person} hasn't granted you. Ask them to add it in Settings → Account Managers, or request it with requestAccountAccess({ person: '${person}', scopes: [...] }), listing every scope you need: the new grant replaces the current one once they approve.`;
 };
 
-const safeError = (error: unknown, token?: string): Error => {
+const safeError = (error: unknown, key?: string): Error => {
   const raw = error instanceof Error ? error.message : String(error);
-  return new Error(scrubErrorText(raw, token));
+  return new Error(scrubErrorText(raw, key));
+};
+
+/** One managed account this process knows is active: ids only. */
+type Active = {
+  readonly grantId: string;
+  readonly claimedAt: string | null;
 };
 
 export type AccountManagerRuntime = {
@@ -247,7 +264,8 @@ export type AccountManagerRuntime = {
     parent?: string
   ) => Promise<ManagedAccountGrant | null>;
   readonly list: () => Promise<readonly ManagedAccountSummary[]>;
-  readonly hasToken: (person: string) => Promise<boolean>;
+  /** Whether Macro lets this agent act for `person` now (an active grant it manages). */
+  readonly ready: (person: string) => Promise<boolean>;
   readonly approve: (
     target: GrantTarget,
     parent?: string
@@ -264,7 +282,7 @@ export type AccountManagerRuntime = {
     target: GrantTarget,
     parent?: string
   ) => Promise<RevokedGrant>;
-  /** Proxies a Macro SDK HTTP request for `person` using the stored token in this process. */
+  /** Proxies a Macro SDK HTTP request for `person` with the agent's own key and the grant id. */
   readonly proxy: (input: {
     readonly person: string;
     readonly service: string;
@@ -276,23 +294,22 @@ export type AccountManagerRuntime = {
 
 export const accountManagerRuntime = ({
   backend,
-  store,
+  apiKey,
   hosts,
   send,
-  clock,
   trace,
   log,
 }: {
   readonly backend: AccountManagerBackend;
-  readonly store: TokenStore;
+  /** The agent's own Macro user API key, read in the agent's process only. */
+  readonly apiKey: () => Promise<string>;
   readonly hosts: () => Promise<Hosts>;
   readonly send: (request: Request) => Promise<Response>;
-  readonly clock: Pick<Clock, 'now'>;
   readonly trace: Trace;
   readonly log: (entry: AccountManagerLogEntry) => void;
 }): AccountManagerRuntime => {
-  // Per-person async queue so claim, revoke, status, and 401 verification
-  // never race to overwrite or delete a newer token.
+  // Per-person async queue so grant reads, writes, and 401 verification never
+  // race to overwrite or clear a newer cache entry.
   const personLocks = new Map<string, Promise<unknown>>();
   const withPersonLock = <Value>(
     person: string,
@@ -311,111 +328,57 @@ export const accountManagerRuntime = ({
     return next;
   };
 
-  // Agent-only memory buffer for a one-time token whose `store.put` failed
-  // transiently, so a retry persists it without calling `claimToken` again.
-  const pendingPersist = new Map<string, StoredToken>();
+  let self: Promise<string> | undefined;
+  const me = (): Promise<string> => {
+    self ??= backend.me().catch((error: unknown) => {
+      self = undefined;
+      throw error;
+    });
+    return self;
+  };
 
-  const clearPending = (person: string, onlyGrantId?: string): boolean => {
-    const current = pendingPersist.get(person);
+  /** Person → the active grant this agent manages them by, as Macro last said. */
+  const active = new Map<string, Active>();
+
+  const forget = (person: string, onlyGrantId?: string): boolean => {
+    const current = active.get(person);
     if (current === undefined) return false;
     if (onlyGrantId !== undefined && current.grantId !== onlyGrantId)
       return false;
-    pendingPersist.delete(person);
+    active.delete(person);
     return true;
   };
 
-  const pendingByGrantId = (grantId: string): StoredToken | undefined => {
-    for (const record of pendingPersist.values())
-      if (record.grantId === grantId) return record;
+  const personOfCached = (grantId: string): string | undefined => {
+    for (const [person, entry] of active)
+      if (entry.grantId === grantId) return person;
     return undefined;
   };
 
-  /** Reads the stored token from disk, or from the pending-persist buffer if disk write failed earlier. */
-  const heldToken = async (person: string): Promise<StoredToken | undefined> =>
-    (await store.get(person)) ?? pendingPersist.get(person);
-
-  /** Syncs local store against a grant snapshot and returns whether this process holds a usable token for it. */
+  /** Syncs the cache with a grant snapshot; true when the grant lets this agent act now. */
   const readyFor = async (grant: GrantSnapshot): Promise<boolean> => {
-    const stored = await heldToken(grant.managedUserId);
-    if (isLapsedAccess(grant)) return false;
     if (isTerminal(grant.status)) {
-      if (stored !== undefined && stored.grantId === grant.id) {
-        await store.remove(grant.managedUserId, grant.id);
-        clearPending(grant.managedUserId, grant.id);
-      }
+      forget(grant.managedUserId, grant.id);
       return false;
     }
-    return grant.status === 'active' && stored?.grantId === grant.id;
+    if (grant.status !== 'active') return false;
+    if (grant.managerUserId !== (await me())) return false;
+    active.set(grant.managedUserId, {
+      grantId: grant.id,
+      claimedAt: grant.claimedAt,
+    });
+    return true;
   };
 
-  /**
-   * Claims the one-time token for an approved grant (or retries persisting a
-   * previously claimed token held in agent-only memory) and stores it under the
-   * person's lock. Checks that no newer active grant superseded this one before
-   * writing, and never returns the token.
-   */
-  const claimAndStoreLocked = async (
-    grant: GrantSnapshot,
-    op: 'approve_and_claim' | 'claim'
-  ): Promise<ManagedAccountGrant> => {
-    const managedPerson = checkPerson(grant.managedUserId);
-    let token: string | undefined;
-    try {
-      const pending = pendingPersist.get(managedPerson);
-      let record: StoredToken;
-      if (pending !== undefined && pending.grantId === grant.id) {
-        token = pending.token;
-        record = pending;
-      } else {
-        // Confirm this grant is still current before consuming its one-time token.
-        const latest = await backend
-          .between(managedPerson)
-          .catch(() => undefined);
-        if (
-          latest !== undefined &&
-          latest.id !== grant.id &&
-          latest.status === 'active'
-        )
-          throw new Error(
-            `grant ${grant.id} for ${managedPerson} was superseded by newer active grant ${latest.id}`
-          );
-        token = await backend.claimToken(grant.id);
-        const claimedAt = isoText(clock.now());
-        record = {
-          version: 1,
-          grantId: grant.id,
-          person: managedPerson,
-          token,
-          claimedAt,
-        };
-        pendingPersist.set(managedPerson, record);
-      }
-
-      await store.put(record);
-      clearPending(managedPerson, grant.id);
-
-      const refreshed = await backend.byId(grant.id).catch(() => undefined);
-      const active: GrantSnapshot =
-        refreshed === undefined
-          ? { ...grant, status: 'active', claimedAt: record.claimedAt }
-          : { ...refreshed, status: 'active' };
-      log({
-        op,
-        person: active.managedUserId,
-        grantId: active.id,
-        status: active.status,
-        outcome: 'claimed',
-      });
-      return toView(active, true);
-    } catch (error) {
-      log({
-        op,
-        grantId: grant.id,
-        outcome: 'failed',
-        error: errorClass(error),
-      });
-      throw safeError(error, token);
-    }
+  /** The active grant for `person`: from the cache, else from Macro. */
+  const grantFor = async (person: string): Promise<Active | undefined> => {
+    const cached = active.get(person);
+    if (cached !== undefined) return cached;
+    return withPersonLock(person, async () => {
+      const grant = await backend.between(person);
+      if (grant === undefined) return undefined;
+      return (await readyFor(grant)) ? active.get(person) : undefined;
+    });
   };
 
   /** Runs `work` under the lock of the person addressed by `target`, re-reading the grant inside the lock. */
@@ -435,18 +398,63 @@ export const accountManagerRuntime = ({
         return work(checked, grant);
       });
     const initial = await backend.byId(checked.grantId);
-    const local =
-      initial === undefined
-        ? ((await store.getByGrantId(checked.grantId)) ??
-          pendingByGrantId(checked.grantId))
-        : undefined;
-    const person = initial?.managedUserId ?? local?.person;
+    const person = initial?.managedUserId ?? personOfCached(checked.grantId);
     if (person === undefined) return work(checked, undefined);
     return withPersonLock(person, async () => {
       // Re-read inside the person lock so decisions use post-lock state.
       const fresh = await backend.byId(checked.grantId);
       return work(checked, fresh);
     });
+  };
+
+  /** Re-reads a grant after a change, falling back to what the change implies. */
+  const refreshed = async (
+    grant: GrantSnapshot,
+    implied: GrantStatus
+  ): Promise<GrantSnapshot> =>
+    (await backend.byId(grant.id).catch(() => undefined)) ?? {
+      ...grant,
+      status: implied,
+    };
+
+  /** Turns an active grant into a ready view, refusing one this agent doesn't manage. */
+  const readyView = async (
+    grant: GrantSnapshot,
+    op: 'approve' | 'claim',
+    outcome: string
+  ): Promise<ManagedAccountGrant> => {
+    if (!(await readyFor(grant)))
+      throw new Error(
+        `grant ${grant.id} is ${grant.status}, but it doesn't let you act for ${grant.managedUserId}`
+      );
+    log({
+      op,
+      person: grant.managedUserId,
+      grantId: grant.id,
+      status: grant.status,
+      outcome,
+    });
+    return toView(grant, true);
+  };
+
+  /** Activates a legacy `approved` grant (`accept`) and returns it ready. */
+  const acceptLocked = async (
+    grant: GrantSnapshot,
+    op: 'approve' | 'claim'
+  ): Promise<ManagedAccountGrant> => {
+    try {
+      await backend.accept(grant.id);
+    } catch (error) {
+      log({
+        op,
+        person: grant.managedUserId,
+        grantId: grant.id,
+        outcome: 'accept_failed',
+        error: errorClass(error),
+      });
+      throw safeError(error);
+    }
+    return readyView(await refreshed(grant, 'active'), op, 'accepted');
   };
 
   const request = (
@@ -497,9 +505,10 @@ export const accountManagerRuntime = ({
         try {
           return await withTargetLocked(target, async (checked, grant) => {
             if (grant === undefined) {
-              if ('person' in checked) {
-                await store.remove(checked.person);
-                clearPending(checked.person);
+              if ('person' in checked) forget(checked.person);
+              else {
+                const person = personOfCached(checked.grantId);
+                if (person !== undefined) forget(person, checked.grantId);
               }
               span.set('account_manager.status', 'none');
               return null;
@@ -547,7 +556,7 @@ export const accountManagerRuntime = ({
                 await backend.approve(grant.id);
               } catch (error) {
                 log({
-                  op: 'approve_and_claim',
+                  op: 'approve',
                   person: grant.managedUserId,
                   grantId: grant.id,
                   outcome: 'approve_failed',
@@ -555,33 +564,14 @@ export const accountManagerRuntime = ({
                 });
                 throw safeError(error);
               }
-              return claimAndStoreLocked(
-                { ...grant, status: 'approved' },
-                'approve_and_claim'
-              );
+              const approved = await refreshed(grant, 'active');
+              // A server from before approval activated grants leaves it `approved`.
+              if (approved.status === 'approved')
+                return acceptLocked(approved, 'approve');
+              return readyView(approved, 'approve', 'approved');
             })
-            .with('approved', () =>
-              claimAndStoreLocked(grant, 'approve_and_claim')
-            )
-            .with('active', async () => {
-              const pending = pendingPersist.get(grant.managedUserId);
-              if (pending !== undefined && pending.grantId === grant.id)
-                return claimAndStoreLocked(grant, 'approve_and_claim');
-              const ready = await readyFor(grant);
-              if (ready) {
-                log({
-                  op: 'approve_and_claim',
-                  person: grant.managedUserId,
-                  grantId: grant.id,
-                  status: 'active',
-                  outcome: 'already_claimed',
-                });
-                return toView(grant, true);
-              }
-              throw new Error(
-                `grant ${grant.id} for ${grant.managedUserId} is already active on Macro, but its one-time token is not stored here; revoke it and request access again`
-              );
-            })
+            .with('approved', () => acceptLocked(grant, 'approve'))
+            .with('active', () => readyView(grant, 'approve', 'already_active'))
             .with('declined', 'revoked', 'expired', async (ended) => {
               await readyFor(grant);
               throw new Error(
@@ -605,35 +595,15 @@ export const accountManagerRuntime = ({
             throw new Error('no account-manager grant found');
           span.set('account_manager.grant_id', grant.id);
           return match(grant.status)
-            .with('approved', () => claimAndStoreLocked(grant, 'claim'))
-            .with('active', async () => {
-              // If an earlier claim succeeded on Macro but `store.put` failed,
-              // retry persisting the buffered one-time token without re-claiming.
-              const pending = pendingPersist.get(grant.managedUserId);
-              if (pending !== undefined && pending.grantId === grant.id)
-                return claimAndStoreLocked(grant, 'claim');
-              const ready = await readyFor(grant);
-              if (ready) {
-                log({
-                  op: 'claim',
-                  person: grant.managedUserId,
-                  grantId: grant.id,
-                  status: 'active',
-                  outcome: 'already_claimed',
-                });
-                return toView(grant, true);
-              }
-              throw new Error(
-                `grant ${grant.id} for ${grant.managedUserId} is already active on Macro, but its one-time token is not stored here; revoke it and request access again`
-              );
-            })
+            .with('approved', () => acceptLocked(grant, 'claim'))
+            .with('active', () => readyView(grant, 'claim', 'already_active'))
             .with('pending', async () => {
               if (grant.requestedBy === 'managed')
                 throw new Error(
-                  `${grant.managedUserId} asked you to manage their account (grant ${grant.id}); call approveAccountAccess to approve and claim it`
+                  `${grant.managedUserId} asked you to manage their account (grant ${grant.id}); call approveAccountAccess to approve it`
                 );
               throw new Error(
-                `waiting for ${grant.managedUserId} to approve your request (grant ${grant.id}) before the token can be claimed`
+                `waiting for ${grant.managedUserId} to approve your request (grant ${grant.id})`
               );
             })
             .with('declined', 'revoked', 'expired', async (ended) => {
@@ -643,7 +613,7 @@ export const accountManagerRuntime = ({
                   `your access to ${grant.managedUserId}'s account (grant ${grant.id}) expired. ${renewHint(grant.managedUserId)}`
                 );
               throw new Error(
-                `this account-manager grant for ${grant.managedUserId} is ${ended} and cannot be claimed`
+                `this account-manager grant for ${grant.managedUserId} is ${ended} and cannot be used`
               );
             })
             .exhaustive();
@@ -672,15 +642,8 @@ export const accountManagerRuntime = ({
             );
           try {
             await backend.decline(grant.id);
-            await store.removeByGrantId(grant.id);
-            clearPending(grant.managedUserId, grant.id);
-            const refreshed = await backend
-              .byId(grant.id)
-              .catch(() => undefined);
-            const declined: GrantSnapshot = refreshed ?? {
-              ...grant,
-              status: 'declined',
-            };
+            forget(grant.managedUserId, grant.id);
+            const declined = await refreshed(grant, 'declined');
             log({
               op: 'decline',
               person: declined.managedUserId,
@@ -711,21 +674,27 @@ export const accountManagerRuntime = ({
       'account_manager.revoke',
       async (span) =>
         withTargetLocked(target, async (checked, grant) => {
-          const local =
+          const cachedPerson =
             'person' in checked
-              ? await heldToken(checked.person)
-              : ((await store.getByGrantId(checked.grantId)) ??
-                pendingByGrantId(checked.grantId));
+              ? checked.person
+              : personOfCached(checked.grantId);
+          const cached =
+            cachedPerson === undefined ? undefined : active.get(cachedPerson);
+          const local =
+            cached !== undefined &&
+            ('person' in checked || cached.grantId === checked.grantId)
+              ? cached
+              : undefined;
 
           if (grant === undefined && local === undefined)
             throw new Error('no account-manager grant found');
 
           const person = checkPerson(
-            grant?.managedUserId ?? local?.person ?? ''
+            grant?.managedUserId ?? cachedPerson ?? ''
           );
           // When revoking by person, a newer pending grant returned by `between`
-          // can shadow an older active grant whose token is still stored locally:
-          // revoke both so active access is never left behind.
+          // can shadow an older active grant this process uses: revoke both so
+          // active access is never left behind.
           const grantIds: string[] = [];
           if (grant !== undefined) grantIds.push(grant.id);
           if (local !== undefined && !grantIds.includes(local.grantId))
@@ -738,18 +707,12 @@ export const accountManagerRuntime = ({
           span.set('account_manager.grant_id', primaryGrantId);
 
           try {
-            let lastOutcome: 'revoked' | 'already_ended' | 'dropped_local' =
-              grant === undefined ? 'dropped_local' : 'revoked';
-            let tokenRemoved = false;
+            let lastOutcome: 'revoked' | 'already_ended' | 'forgot_local' =
+              grant === undefined ? 'forgot_local' : 'revoked';
             for (const id of grantIds) {
-              if (grant !== undefined) {
-                lastOutcome = await backend.revoke(id);
-              }
-              const removedDisk =
-                (await store.removeByGrantId(id)) ||
-                (await store.remove(person, id));
-              const removedPending = clearPending(person, id);
-              if (removedDisk || removedPending) tokenRemoved = true;
+              // Macro no longer knows the grant: forget it here only.
+              if (grant !== undefined) lastOutcome = await backend.revoke(id);
+              forget(person, id);
             }
             log({
               op: 'revoke',
@@ -758,12 +721,7 @@ export const accountManagerRuntime = ({
               status: 'revoked',
               outcome: lastOutcome,
             });
-            return {
-              person,
-              grantId: primaryGrantId,
-              status: 'revoked',
-              tokenRemoved,
-            };
+            return { person, grantId: primaryGrantId, status: 'revoked' };
           } catch (error) {
             log({
               op: 'revoke',
@@ -781,9 +739,9 @@ export const accountManagerRuntime = ({
   const forwardScrubbed = async (
     incoming: Request,
     upstream: Response,
-    token: string
+    key: string
   ): Promise<Response> => {
-    const responseHeaders = scrubbedResponseHeaders(upstream.headers, token);
+    const responseHeaders = scrubbedResponseHeaders(upstream.headers, key);
     const isNullBody =
       incoming.method === 'HEAD' ||
       upstream.status === 204 ||
@@ -802,7 +760,7 @@ export const accountManagerRuntime = ({
         statusText: upstream.statusText,
         headers: responseHeaders,
       });
-    const body = scrubToken(await upstream.text(), token);
+    const body = scrubToken(await upstream.text(), key);
     return new Response(body, {
       status: upstream.status,
       statusText: upstream.statusText,
@@ -818,33 +776,37 @@ export const accountManagerRuntime = ({
   const answerUpstream = ({
     incoming,
     upstream,
-    stored,
+    person,
+    grantId,
+    key,
     service,
     span,
   }: {
     readonly incoming: Request;
     readonly upstream: Response;
-    readonly stored: StoredToken;
+    readonly person: string;
+    readonly grantId: string;
+    readonly key: string;
     readonly service: string;
     readonly span: TraceSpan;
   }): Promise<Response> | Response => {
     const needed = refusedScopes(upstream);
     if (needed.length === 0) {
       span.set('account_manager.outcome', 'ok');
-      return forwardScrubbed(incoming, upstream, stored.token);
+      return forwardScrubbed(incoming, upstream, key);
     }
 
     span.set('account_manager.outcome', 'scope_refused');
     span.set('account_manager.scope_refused', needed.join(','));
     log({
       op: 'proxy',
-      person: stored.person,
-      grantId: stored.grantId,
+      person,
+      grantId,
       service,
       outcome: 'scope_refused',
     });
     return Response.json(
-      { message: scopeRefusalMessage(stored.person, needed) },
+      { message: scopeRefusalMessage(person, needed) },
       { status: 403, headers: { [scopeRefusalHeader]: needed.join(',') } }
     );
   };
@@ -852,24 +814,22 @@ export const accountManagerRuntime = ({
   /**
    * Why Macro refused a managed call with 401, checked against the grant under
    * the person's lock: still `active` (an operation-level 401, or a status
-   * lookup that failed), `expired` (kept: renewal revives the token), or
-   * `revoked` (the stored token is dropped).
+   * lookup that failed), `expired` (renewal revives it), or `ended`. Expired
+   * and ended grants leave the cache.
    */
   const settleUnauthorized = (
     person: string,
     grantId: string
-  ): Promise<'active' | 'expired' | 'revoked'> =>
+  ): Promise<'active' | 'expired' | 'ended'> =>
     withPersonLock(person, async () => {
       try {
         const grant = await backend.byId(grantId);
         if (grant !== undefined && grant.status === 'active') return 'active';
+        forget(person, grantId);
         if (grant !== undefined && isLapsedAccess(grant)) return 'expired';
-        await store.remove(person, grantId);
-        clearPending(person, grantId);
-        return 'revoked';
+        return 'ended';
       } catch {
-        // Transient status lookup failure: preserve the token rather than
-        // permanently losing an active one-time credential.
+        // Transient lookup failure: keep the cache; the next call re-checks.
         return 'active';
       }
     });
@@ -925,22 +885,34 @@ export const accountManagerRuntime = ({
             { status: 404 }
           );
         span.set('account_manager.service', service);
-        const stored = await heldToken(checked);
-        if (stored === undefined) {
-          span.set('account_manager.outcome', 'missing_token');
+        const resolved = await grantFor(checked).catch(() => undefined);
+        if (resolved === undefined) {
+          const latest = await backend.between(checked).catch(() => undefined);
+          if (latest !== undefined && isLapsedAccess(latest)) {
+            span.set('account_manager.outcome', 'expired');
+            return Response.json(
+              {
+                message: `Your access to ${checked}'s Macro account expired. ${renewHint(checked)}`,
+              },
+              { status: 401, headers: { [expiredHeader]: '1' } }
+            );
+          }
+          span.set('account_manager.outcome', 'no_active_grant');
           return Response.json(
             {
-              message: `No stored account-manager access for ${checked}. Check accountAccessStatus or ask them with requestAccountAccess.`,
+              message: `You have no active account-manager access to ${checked}. Check accountAccessStatus or ask them with requestAccountAccess.`,
             },
-            { status: 401, headers: { [missingTokenHeader]: '1' } }
+            { status: 401, headers: { [missingGrantHeader]: '1' } }
           );
         }
-        span.set('account_manager.grant_id', stored.grantId);
+        span.set('account_manager.grant_id', resolved.grantId);
+        const key = await apiKey();
         const headers = new Headers();
         for (const [name, value] of incoming.headers)
           if (!droppedHeaders.has(name) && !name.startsWith(botHeaderPrefix))
             headers.set(name, value);
-        headers.set(keyHeader, stored.token);
+        headers.set(keyHeader, key);
+        headers.set(accountManagerGrantHeader, resolved.grantId);
         const hasBody = incoming.method !== 'GET' && incoming.method !== 'HEAD';
         const upstreamUrl = `${found[1].replace(/\/+$/, '')}/${rest.join('/')}${search}`;
         let upstream: Response;
@@ -958,7 +930,7 @@ export const accountManagerRuntime = ({
           log({
             op: 'proxy',
             person: checked,
-            grantId: stored.grantId,
+            grantId: resolved.grantId,
             service,
             outcome: 'unreachable',
             error: errorClass(error),
@@ -971,17 +943,17 @@ export const accountManagerRuntime = ({
           );
         }
         span.set('http.response.status_code', upstream.status);
-        // Verify with the account-managers API before dropping on 401: some
-        // downstream endpoints return 401 for operation-level authorization
-        // even while the managed account's grant is still active.
+        // Re-check the grant before forgetting it on 401: some downstream
+        // endpoints return 401 for operation-level authorization even while
+        // the grant is still active.
         if (upstream.status === 401) {
-          const ended = await settleUnauthorized(checked, stored.grantId);
+          const ended = await settleUnauthorized(checked, resolved.grantId);
           if (ended === 'expired') {
             span.set('account_manager.outcome', 'expired_401');
             log({
               op: 'proxy',
               person: checked,
-              grantId: stored.grantId,
+              grantId: resolved.grantId,
               service,
               outcome: 'expired_401',
             });
@@ -992,18 +964,18 @@ export const accountManagerRuntime = ({
               { status: 401, headers: { [expiredHeader]: '1' } }
             );
           }
-          if (ended === 'revoked') {
-            span.set('account_manager.outcome', 'revoked_401');
+          if (ended === 'ended') {
+            span.set('account_manager.outcome', 'ended_401');
             log({
               op: 'proxy',
               person: checked,
-              grantId: stored.grantId,
+              grantId: resolved.grantId,
               service,
-              outcome: 'revoked_401',
+              outcome: 'ended_401',
             });
             return Response.json(
               {
-                message: `Access to ${checked}'s Macro account was revoked or is no longer valid. The stored token has been removed; ask them with requestAccountAccess if you still need access.`,
+                message: `Access to ${checked}'s Macro account was revoked or has ended. Ask them with requestAccountAccess if you still need access.`,
               },
               { status: 401, headers: { [revokedHeader]: '1' } }
             );
@@ -1012,16 +984,18 @@ export const accountManagerRuntime = ({
           log({
             op: 'proxy',
             person: checked,
-            grantId: stored.grantId,
+            grantId: resolved.grantId,
             service,
             outcome: 'upstream_401',
           });
-          return forwardScrubbed(incoming, upstream, stored.token);
+          return forwardScrubbed(incoming, upstream, key);
         }
         return answerUpstream({
           incoming,
           upstream,
-          stored,
+          person: checked,
+          grantId: resolved.grantId,
+          key,
           service,
           span,
         });
@@ -1032,24 +1006,16 @@ export const accountManagerRuntime = ({
   return {
     request,
     status,
-    list: async () => {
-      const persisted = await store.list();
-      const seen = new Set(persisted.map(({ person }) => person));
-      const combined = [...persisted];
-      for (const record of pendingPersist.values()) {
-        if (seen.has(record.person)) continue;
-        combined.push({
-          person: record.person,
-          grantId: record.grantId,
-          claimedAt: record.claimedAt,
-        });
-      }
-      return combined.sort((left, right) =>
-        left.person.localeCompare(right.person)
-      );
-    },
-    hasToken: async (person) =>
-      (await heldToken(checkPerson(person))) !== undefined,
+    list: async () =>
+      [...active.entries()]
+        .map(([person, { grantId, claimedAt }]) => ({
+          person: checkPerson(person),
+          grantId,
+          claimedAt,
+        }))
+        .sort((left, right) => left.person.localeCompare(right.person)),
+    ready: async (person) =>
+      (await grantFor(checkPerson(person))) !== undefined,
     approve,
     claim,
     decline,

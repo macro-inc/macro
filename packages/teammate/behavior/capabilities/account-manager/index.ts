@@ -1,9 +1,9 @@
 /**
- * Account manager: requesting, inspecting, approving/claiming, using, and
- * revoking delegated access to a person's Macro account. Claimed tokens live
- * only in the agent's running process and are never returned to scripts or the
- * model; `managedMacro` returns a Macro SDK client that proxies calls through
- * that process.
+ * Account manager: requesting, inspecting, approving, using, and revoking
+ * delegated access to a person's Macro account. No token exists: Macro lets
+ * the agent's own account act for theirs through an active grant. Only the
+ * agent's running process sends its key and the grant; `managedMacro` returns
+ * a Macro SDK client that proxies calls through that process.
  */
 import { behavior } from '@macro-inc/muppet/core/behavior';
 import { module } from '@macro-inc/muppet/core/capability';
@@ -44,9 +44,8 @@ type Needs = Pick<AccountManagerContext, 'accountManager'>;
  * fewer or more scopes than you asked for. Asking again while your request is
  * pending changes its scopes; once access is active, a new request replaces
  * the grant when approved, so list every scope you need. Returns the grant's
- * current status and `scopes` (`pending`, `approved`, or `active` with
- * `ready`); never returns a token. Once they approve, call
- * `claimAccountAccess` to claim and store the token.
+ * current status and `scopes` (`pending`, or `active` with `ready`). Once
+ * they approve, the grant is active and `managedMacro` works.
  */
 export const requestAccountAccess = async (
   needs: Needs,
@@ -68,7 +67,8 @@ export const requestAccountAccess = async (
  * one specific grant by `grantId` (from an `<m-account-manager-request>` DM
  * card). Returns `null` when no grant exists. `scopes` lists what the grant
  * reaches (asked for while pending, approved from then on). `ready: true`
- * means you hold the claimed token and can call `managedMacro`.
+ * means Macro says the grant is active and you are its manager: you can call
+ * `managedMacro`.
  */
 export const accountAccessStatus = async (
   needs: Needs,
@@ -77,8 +77,9 @@ export const accountAccessStatus = async (
   needs.accountManager.status(checkTarget(target));
 
 /**
- * Lists the Macro accounts you currently hold a claimed account-manager token
- * for (`person`, `grantId`, `claimedAt`), never the tokens themselves.
+ * Lists the Macro accounts your running process has confirmed you manage
+ * since it started (`person`, `grantId`, `claimedAt` = active since). It is a
+ * memory, not Macro's list: check one person with `accountAccessStatus`.
  */
 export const listManagedAccounts = async (
   needs: Needs
@@ -86,9 +87,8 @@ export const listManagedAccounts = async (
 
 /**
  * Approves a person-initiated request (`requestedBy: 'managed'`, from their
- * Access tab or an `<m-account-manager-request>` DM card) and claims the
- * one-time token in one step, storing it privately in your running process.
- * Returns the active grant with `ready: true`, never the token.
+ * Access tab or an `<m-account-manager-request>` DM card). The grant is active
+ * at once. Returns it with `ready: true`.
  */
 export const approveAccountAccess = async (
   needs: Needs,
@@ -97,10 +97,9 @@ export const approveAccountAccess = async (
   needs.accountManager.approve(checkTarget(target));
 
 /**
- * Claims the one-time token for a grant the person approved (`status:
- * 'approved'`), storing it privately in your running process. Idempotent when
- * you already claimed and stored that grant's token. Returns the active grant
- * with `ready: true`, never the token.
+ * Makes sure a grant the person approved lets you act: activates one approved
+ * before approval activated grants (`status: 'approved'`), and confirms an
+ * `active` one. Idempotent. Returns the active grant with `ready: true`.
  */
 export const claimAccountAccess = async (
   needs: Needs,
@@ -119,8 +118,8 @@ export const declineAccountAccess = async (
   needs.accountManager.decline(checkTarget(target));
 
 /**
- * Revokes an account-manager grant (or withdraws your open request) and drops
- * any locally stored token for it. Safe to repeat if already revoked.
+ * Revokes an account-manager grant (or withdraws your open request). Safe to
+ * repeat if already revoked.
  */
 export const revokeAccountAccess = async (
   needs: Needs,
@@ -129,13 +128,12 @@ export const revokeAccountAccess = async (
 
 /**
  * Returns a Macro SDK client (`Macro`) that acts in `person`'s Macro account
- * (`macro|...`). Your running process holds and attaches the claimed token on
- * each request; your script never sees it. If access was revoked (HTTP 401),
- * the stored token is dropped automatically and the call throws a clear error.
- * A call outside the grant's scopes throws an error (HTTP 403) naming the
- * scope it needs; the access itself stays.
- * If access expired (HTTP 401 saying so), the token is kept: ask the person to
- * renew it in Macro, and it works again.
+ * (`macro|...`). Your running process sends your own key and the grant on each
+ * request; your script never sees the key. If access was revoked or ended
+ * (HTTP 401), the call throws a clear error. A call outside the grant's scopes
+ * throws an error (HTTP 403) naming the scope it needs; the access itself
+ * stays. If access expired (HTTP 401 saying so), ask the person to renew it in
+ * Macro, and it works again.
  * Always tell people plainly whose Macro account you acted in.
  */
 export const managedMacro = async (
@@ -146,7 +144,7 @@ export const managedMacro = async (
 export const accountManagerModule = module({
   name: 'accountManager',
   summary:
-    "Request, inspect, approve/claim, use (`managedMacro`), and revoke delegated access to a person's Macro account without ever seeing the token.",
+    "Request, inspect, approve, use (`managedMacro`), and revoke delegated access to a person's Macro account.",
   docs: fill(docs),
   file: import.meta.path,
   functions: {

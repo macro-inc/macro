@@ -218,6 +218,12 @@ function formatTime(timestamp: string) {
   }).format(new Date(timestamp));
 }
 
+function formatDate(timestamp: string) {
+  return new Intl.DateTimeFormat(formatLocale(), {
+    dateStyle: 'medium',
+  }).format(new Date(timestamp));
+}
+
 function grantExpiry(grant: AccountManagerGrant) {
   if (isLapsedAccess(grant)) return t('accountManager.settingsExpired');
 
@@ -231,8 +237,12 @@ function grantExpiry(grant: AccountManagerGrant) {
 }
 
 function grantDetail(grant: AccountManagerGrant) {
+  // Only grants approved before approval activated them at once are still
+  // `approved`: their agent never started.
   if (grant.status === 'approved') {
-    return t('accountManager.settingsAwaitingClaim');
+    return t('accountManager.settingsAwaitingStart', {
+      name: managerName(grant),
+    });
   }
 
   if (grant.lastUsedAt) {
@@ -241,9 +251,10 @@ function grantDetail(grant: AccountManagerGrant) {
     });
   }
 
+  // `claimedAt` is when the grant became active.
   if (grant.claimedAt) {
     return t('accountManager.settingsGranted', {
-      time: formatTime(grant.claimedAt),
+      date: formatDate(grant.claimedAt),
     });
   }
 

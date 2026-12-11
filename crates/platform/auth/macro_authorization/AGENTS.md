@@ -16,10 +16,13 @@ an entity is an entity-access receipt in the calling domain, not this crate. Lay
   `is_program_run`; sign-in routes answer `PROGRAM_SIGN_IN_REFUSAL`. Routes
   that only ask a program to confirm use `is_agent_run`, which leaves owner
   routine steps alone. The program header alone never holds.
-- An account manager's credential is `CredentialAttribution::AccountManager`
-  whatever else it carries: never `Person`, so both `is_program_run` and
-  `is_agent_run` count it. `request_is_program` resolves a user API key once
-  and keeps the answer on the request for the route.
+- An account manager is the managed account with origin `AccountManager`
+  and attribution `AccountManager` (never `Person`: both `is_program_run` and
+  `is_agent_run` count it), via the agent's own user API key plus
+  `ACCOUNT_MANAGER_GRANT_HEADER` (delegated; `request_is_program` says program
+  with no lookup) or a legacy manager key. Key on the origin, never the
+  header; a grant the key can't act through is 401, never the key's own
+  account. Code reading the key raw must refuse the header.
 - A routine step running as its owner signs only `routine_id`: never test
   `agent_id` alone for "is this a person". An artifact's page signs
   `artifact_id`, which `attribution()` reads first as `Artifact`; both
@@ -31,9 +34,9 @@ an entity is an entity-access receipt in the calling domain, not this crate. Lay
   on anything that outlasts a manager's revocation (webhooks, public links,
   access grants, invites, devices, connectors, bots, owner routines), moves
   money, or can't be undone: 403 by origin. Other routes serve a manager.
-- A manager credential resolves only while its grant is active, unexpired,
-  used in 7 days and the agent shares a team with the person (`find_key_owner`);
-  it is held to its grant's scopes ([`inbound`](inbound/AGENTS.md)).
+- A manager credential (either kind) is held to its grant's scopes
+  ([`inbound`](inbound/AGENTS.md)); the grant conditions sit in one lookup
+  ([`outbound`](outbound/AGENTS.md)).
 - Read the credential only via `macro_auth::credential::request_credential`;
   conflicting explicit ones are 400 (an ambient cookie isn't one).
 - A valid principal the policy refuses is 403, not 401.
@@ -41,6 +44,3 @@ an entity is an entity-access receipt in the calling domain, not this crate. Lay
   user id (an email) or its hash.
 - Bot and user-API-key authorizers are required (`No*Authorizer` opts out);
   MacroDB services wire the `Pg*` ones.
-- Layer `rewrite_program_json` inside compression (it reads handler JSON).
-- `mark_harness_token_used` writes at most once a minute, skipping a locked
-  row; never a per-request `UPDATE`.

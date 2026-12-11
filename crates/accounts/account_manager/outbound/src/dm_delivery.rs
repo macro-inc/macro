@@ -124,7 +124,7 @@ where
     ) -> Result<(), rootcause::Report> {
         let link = format!("{}/app/account-manager/{grant_id}", self.app_url.as_ref());
         let content = format!(
-            "{}\n\nAccess approved. The manager can reveal the token once at {link}",
+            "{}\n\nAccess approved. The manager now acts for this account by delegation, holding no token of its own for it; see or end it at {link}",
             card(grant_id),
         );
 

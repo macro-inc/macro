@@ -21,6 +21,15 @@ export const keyHeader = 'x-macro-user-api-key';
  */
 export const credentialDeliveryHeader = 'x-macro-credential-delivery';
 
+/**
+ * The header naming the account-manager grant a request acts through. The
+ * grant id isn't secret (every DM card carries it), so the relay drops it
+ * from every script's call: a script acts only as the agent, never as a
+ * person the agent manages. Only the account-manager proxy in the agent's own
+ * process sets it.
+ */
+export const accountManagerGrantHeader = 'x-macro-account-manager-grant';
+
 /** Headers that say who is calling: the script's are dropped, and only the agent's key goes on. */
 const dropped = new Set([
   keyHeader,
@@ -34,6 +43,7 @@ const dropped = new Set([
   'transfer-encoding',
   'content-length',
   credentialDeliveryHeader,
+  accountManagerGrantHeader,
 ]);
 const botHeaders = 'x-macro-bot-';
 
@@ -79,6 +89,7 @@ const decodedSegment = (segment: string): string | undefined => {
  * Whether a request targets the one-time account-manager token claim endpoint
  * (`POST .../account-managers/<id>/token`). Shared by the main relay and the
  * managed-account proxy so scripts can never retrieve a raw `mak_` token directly.
+ * Macro answers 410 there now; kept until legacy manager keys are retired.
  */
 export const isAccountManagerTokenClaim = (
   method: string,

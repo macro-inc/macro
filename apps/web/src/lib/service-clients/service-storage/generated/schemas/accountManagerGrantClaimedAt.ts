@@ -6,6 +6,6 @@
  */
 
 /**
- * When the manager claimed the credential.
+ * When the grant became active ("active since").
  */
 export type AccountManagerGrantClaimedAt = string | null;

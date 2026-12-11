@@ -126,6 +126,30 @@ pub struct AccountManagerCredential {
     /// What the grant reaches. Every request outside it is refused where the
     /// credential is verified.
     pub scopes: ScopeSet,
+    /// How the manager presented it.
+    pub via: AccountManagerVia,
+}
+
+/// How an account manager's request authenticated. Either way it is the same
+/// [`CredentialOrigin::AccountManager`], so every refusal and redaction that
+/// holds for one holds for the other.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum AccountManagerVia {
+    /// The agent's own user API key beside the grant id
+    /// (`x-macro-account-manager-grant`).
+    Delegated,
+    /// A `mak_` key issued for the grant itself, from before delegation.
+    LegacyKey,
+}
+
+impl AccountManagerVia {
+    /// The span attribute value (`account_manager.via`).
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Delegated => "delegated",
+            Self::LegacyKey => "legacy_key",
+        }
+    }
 }
 
 /// The access scope selected for a bot-authorized request.

@@ -131,8 +131,12 @@ where
             post(respond_to_account_manager_request_handler::<S, Auth, E>),
         )
         .route(
+            "/{id}/accept",
+            post(accept_account_manager_grant_handler::<S, Auth, E>),
+        )
+        .route(
             "/{id}/token",
-            post(claim_account_manager_token_handler::<S, Auth, E>),
+            post(claim_account_manager_token_handler::<S, Auth>),
         )
         .route(
             "/{id}/scopes",
@@ -145,11 +149,11 @@ where
         .with_state(state)
 }
 
-/// Who manages an account is a person's decision, and a claimed token is a
-/// lasting credential for the managed account, so an agent's program
-/// ([`is_program_run`]: a credential signed for an agent or a routine run, or
-/// the code-mode header) can't ask, approve or claim. An agent account asks
-/// and claims with its own key, which signs no agent.
+/// Who manages an account is a person's decision, and an active grant lets
+/// another account act in this one, so an agent's program ([`is_program_run`]:
+/// a credential signed for an agent or a routine run, or the code-mode header)
+/// can't ask, approve or accept. An agent account asks and accepts with its
+/// own key, which signs no agent.
 fn refuse_program(
     user: &MacroUserAuthentication,
     headers: &HeaderMap,
@@ -163,7 +167,7 @@ fn refuse_program(
             "refused an account manager change to a program"
         );
         return Err(AccountManagerError::Forbidden(
-            "An agent's program cannot ask for, approve or claim an account manager. A person approves from the card in their DM or in Settings, Account Managers; an agent account asks and claims with its own API key.",
+            "An agent's program cannot ask for, approve or accept an account manager. A person approves from the card in their DM or in Settings, Account Managers; an agent account asks and accepts with its own API key.",
         ));
     }
     Ok(())
@@ -263,15 +267,9 @@ pub struct AccountManagerPair {
     pub grant: Option<AccountManagerGrant>,
 }
 
-/// The credential, returned only by the claim that issued it.
-#[derive(Serialize, utoipa::ToSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct ClaimedAccountManagerToken {
-    /// The grant, now active.
-    pub grant: AccountManagerGrant,
-    /// The secret. Shown only once.
-    pub token: String,
-}
+/// What `POST /account-managers/{id}/token` answers now that managers act by
+/// delegation.
+pub const TOKEN_GONE: &str = "Account managers no longer get a token: an approved grant is active at once, and the manager acts for the account with its own API key and the grant id (the x-macro-account-manager-grant header, or asManaged() in the SDK). Update the agent or SDK.";
 
 /// Path params addressing a grant.
 #[derive(Debug, Deserialize, utoipa::IntoParams)]
@@ -618,16 +616,17 @@ where
     Ok(Json(grant))
 }
 
-/// Issue the credential to the manager. Works once. A POST, so link previews
-/// and crawlers can't use it up.
+/// Activate a grant approved before approval activated grants (a legacy
+/// `approved` row), without issuing a key. Only the manager accepts, with its
+/// own key.
 #[utoipa::path(
     post,
     tag = "account-managers",
-    operation_id = "claim_account_manager_token",
-    path = "/account-managers/{id}/token",
+    operation_id = "accept_account_manager_grant",
+    path = "/account-managers/{id}/accept",
     params(AccountManagerGrantParams),
     responses(
-        (status = 200, body = ClaimedAccountManagerToken),
+        (status = 200, body = AccountManagerGrant),
         (status = 401, body = ErrorResponse),
         (status = 403, body = ErrorResponse),
         (status = 404, body = ErrorResponse),
@@ -636,30 +635,44 @@ where
     )
 )]
 #[tracing::instrument(err, skip_all)]
-pub async fn claim_account_manager_token_handler<S, Auth, E>(
+pub async fn accept_account_manager_grant_handler<S, Auth, E>(
     State(state): State<AccountManagerRouterState<S, Auth, E>>,
     user: MacroAuthorizationExtractor<Auth, AccountHolderOrInternal>,
     headers: HeaderMap,
     Path(params): Path<AccountManagerGrantParams>,
-) -> Result<Json<ClaimedAccountManagerToken>, AccountManagerApiError>
+) -> Result<Json<AccountManagerGrant>, AccountManagerApiError>
 where
     S: AccountManagerService,
     Auth: MacroAuthorizationService,
     E: EntityAccessService,
 {
     refuse_program(&user.authorization.user, &headers, Some(params.id))?;
-    let claimed = state
+    let grant = state
         .service
-        .claim(
+        .accept(
             &user.authorization.user.macro_user_id,
             actor_credential(&user.authorization.user),
             params.id,
         )
         .await?;
-    Ok(Json(ClaimedAccountManagerToken {
-        grant: claimed.grant,
-        token: claimed.key.expose().to_string(),
-    }))
+    Ok(Json(grant))
+}
+
+/// Gone: account managers act by delegation and no longer get a token. An
+/// approved grant is active at once; a legacy approval is accepted with
+/// `POST /account-managers/{id}/accept`. Left out of the OpenAPI document so
+/// SDKs drop it; still routed so an old agent learns why.
+#[tracing::instrument(err, skip_all)]
+pub async fn claim_account_manager_token_handler<S, Auth>(
+    _user: MacroAuthorizationExtractor<Auth, AccountHolderOrInternal>,
+    Path(params): Path<AccountManagerGrantParams>,
+) -> Result<Json<AccountManagerGrant>, AccountManagerApiError>
+where
+    S: AccountManagerService,
+    Auth: MacroAuthorizationService,
+{
+    tracing::info!(grant_id = %params.id, "refused a token claim: managers act by delegation");
+    Err(AccountManagerError::Gone(TOKEN_GONE).into())
 }
 
 /// Change what an approved or active grant reaches. Only the managed account,
@@ -900,6 +913,7 @@ impl IntoResponse for AccountManagerApiError {
             AccountManagerError::RateLimited(_) => StatusCode::TOO_MANY_REQUESTS,
             AccountManagerError::Conflict(_) => StatusCode::CONFLICT,
             AccountManagerError::BadRequest(_) => StatusCode::BAD_REQUEST,
+            AccountManagerError::Gone(_) => StatusCode::GONE,
             AccountManagerError::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
         };
 

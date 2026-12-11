@@ -21,12 +21,12 @@ import type { AccountManagerScope } from './accountManagerScope';
 export interface AccountManagerGrant {
   /** When the request was approved. */
   approvedAt?: AccountManagerGrantApprovedAt;
-  /** When the manager claimed the credential. */
+  /** When the grant became active ("active since"). */
   claimedAt?: AccountManagerGrantClaimedAt;
   /** When the request was made. */
   createdAt: string;
-  /** When this stops being usable: a pending request's or an unclaimed
-approval's window, or active access's absolute expiry. */
+  /** When this stops being usable: a pending request's (or a legacy
+unaccepted approval's) window, or active access's absolute expiry. */
   expiresAt?: AccountManagerGrantExpiresAt;
   /** Grant id. */
   id: string;

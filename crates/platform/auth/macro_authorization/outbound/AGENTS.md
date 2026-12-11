@@ -14,5 +14,10 @@ The outbound adapters behind the core's ports: storage, queues and external clie
 
 - `mark_account_manager_grant_used` records the grant's `firstUsed` event in
   the same statement, only for the request that finds `last_used_at` unset;
-  `find_key_owner` refuses a grant whose managed person's team turned
+  `find_owner` refuses a grant whose managed person's team turned
   account managers off.
+- Both manager credentials resolve through one `find_owner` query (`pg_user_api_key_authorization.rs`): every
+  grant condition (active, unexpired, used in 7 days, same team, team switch
+  on) sits once in its outer `WHERE`, so it holds for both.
+- `mark_harness_token_used` writes at most once a minute and skips a locked
+  row; never make it a per-request `UPDATE`.

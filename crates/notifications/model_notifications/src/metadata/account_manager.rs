@@ -12,9 +12,9 @@ use {
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum AccountManagerNoticeStage {
-    /// The request was approved; the agent can now claim access.
+    /// The request was approved: the agent now acts for the account.
     Approved,
-    /// The agent claimed access to the account.
+    /// The agent accepted an approval from before approval granted access.
     Claimed,
     /// The agent acted on the account for the first time.
     FirstUsed,
@@ -71,10 +71,9 @@ impl NotificationTitle for AccountManagerNoticeMetadata {
 
     fn format_body(&self, _sender_id: Option<MacroUserIdStr<'_>>) -> Result<String, Report> {
         Ok(match self.stage {
-            AccountManagerNoticeStage::Approved => {
-                "It can claim access once. Review or revoke it in Settings, Account Managers."
-            }
-            AccountManagerNoticeStage::Claimed | AccountManagerNoticeStage::FirstUsed => {
+            AccountManagerNoticeStage::Approved
+            | AccountManagerNoticeStage::Claimed
+            | AccountManagerNoticeStage::FirstUsed => {
                 "See what it does, or revoke it, in Settings, Account Managers."
             }
         }

@@ -88,6 +88,10 @@ async fn read(bearer: &str, code_execution: bool) -> String {
     if code_execution {
         request = request.header(macro_authorization_inbound::CODE_EXECUTION_HEADER, "1");
     }
+    send(request).await
+}
+
+async fn send(request: axum::http::request::Builder) -> String {
     let response = router()
         .oneshot(request.body(Body::empty()).unwrap())
         .await
@@ -189,4 +193,59 @@ async fn an_account_manager_never_reads_a_sign_in_code(db: sqlx::PgPool) {
 
     let body = read_with_api_key(db, OWN_KEY).await;
     assert!(body.contains("482913"), "{body}");
+}
+
+const AGENT_KEY: &str = "mak_sign_in_email_agent";
+const DELEGATED_GRANT: Uuid = Uuid::from_u128(0xd1);
+
+/// The owner and agent of [`insert_manager_grant`], the agent's own API key
+/// `AGENT_KEY`, and an active grant (no manager key) it acts through by
+/// delegation, `DELEGATED_GRANT`, in place of the legacy grant (a pair has at
+/// most one active grant).
+async fn insert_delegated_grant(db: &sqlx::PgPool) {
+    insert_manager_grant(db).await;
+    sqlx::raw_sql(&format!(
+        r#"
+        DELETE FROM account_manager_grants;
+        INSERT INTO "UserApiKey" (id, name, user_id, hash) VALUES
+            (gen_random_uuid(), 'agent key', 'macro|agent@example.com', sha256('{AGENT_KEY}'::bytea));
+        INSERT INTO account_manager_grants
+            (id, managed_user_id, manager_user_id, requested_by, status, key_hash,
+             claimed_at)
+        VALUES
+            ('{DELEGATED_GRANT}', 'macro|owner@example.com', 'macro|agent@example.com',
+             'manager', 'active', NULL, now());
+        "#
+    ))
+    .execute(db)
+    .await
+    .unwrap();
+}
+
+/// An agent acting for a person by delegation (its own key plus a grant it
+/// holds) is a program: it never reads a sign-in code, exactly like a legacy
+/// manager key.
+#[sqlx::test(migrator = "macro_db_migrator::MACRO_DB_MIGRATIONS")]
+async fn a_delegated_request_never_reads_a_sign_in_code(db: sqlx::PgPool) {
+    insert_delegated_grant(&db).await;
+
+    let response = router_with(db)
+        .oneshot(
+            Request::get("/email/messages/m1")
+                .header(macro_authorization_inbound::USER_API_KEY_HEADER, AGENT_KEY)
+                .header(
+                    macro_auth::credential::ACCOUNT_MANAGER_GRANT_HEADER,
+                    DELEGATED_GRANT.to_string(),
+                )
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let body = String::from_utf8_lossy(&body);
+    assert!(!body.contains("482913"), "{body}");
+    assert!(body.contains("\"db_id\":\"m1\""), "{body}");
 }

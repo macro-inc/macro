@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT managed_user_id, manager_user_id\n            FROM account_manager_grants\n            WHERE id = $1\n              AND status = 'approved'\n              AND expires_at > $2\n            FOR UPDATE\n            ",
+  "query": "\n            SELECT managed_user_id, manager_user_id\n            FROM account_manager_grants\n            WHERE id = $1\n              AND status = $2\n              AND expires_at > $3\n            FOR UPDATE\n            ",
   "describe": {
     "columns": [
       {
@@ -17,6 +17,7 @@
     "parameters": {
       "Left": [
         "Uuid",
+        "Text",
         "Timestamptz"
       ]
     },
@@ -25,5 +26,5 @@
       false
     ]
   },
-  "hash": "0e97264a176e4801556d7a49b7ca25849f455a0db1ef6e0ea7af834af3ba3e98"
+  "hash": "7312fef511231e9f036422ec613fd3bcb69cc029a55f3e7e2084241c10fa0d09"
 }

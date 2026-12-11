@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import {
+  accountManagerGrantHeader,
   constantTimeEqual,
   relayHandler,
   relayRefusalHeader,
@@ -100,6 +101,22 @@ describe('relayHandler: the gate', () => {
     );
     expect(response.status).toBe(401);
     expect(response.headers.get(relayRefusalHeader)).toBe('1');
+  });
+
+  test("drops a script's account-manager grant header, so it acts only as the agent", async () => {
+    const macro = upstream();
+    const response = await handler(macro.fetch)(
+      new Request('http://127.0.0.1:1/storage/documents', {
+        headers: {
+          'x-macro-user-api-key': capability,
+          [accountManagerGrantHeader]: 'grant-of-someone-else',
+        },
+      })
+    );
+    expect(response.status).toBe(201);
+    expect(macro.seen).toHaveLength(1);
+    expect(macro.seen[0]?.headers.get(accountManagerGrantHeader)).toBeNull();
+    expect(macro.seen[0]?.headers.get('x-macro-user-api-key')).toBe(apiKey);
   });
 
   test('refuses direct account-manager token claims from scripts', async () => {

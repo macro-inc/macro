@@ -1,11 +1,9 @@
 import { formatLocale, t } from '@app/lib/i18n';
-import { CredentialField } from '@channel/Bots/CredentialField';
 import { useUserId } from '@core/context/user';
 import { getDisplayName, getShownEmail, tryMacroId } from '@core/user';
 import { fireAndForget } from '@core/util/fireAndForget';
 import {
   useAccountManagerGrantQuery,
-  useClaimAccountManagerTokenMutation,
   useRenewAccountManagerGrantMutation,
   useRespondToAccountManagerRequestMutation,
   useRevokeAccountManagerGrantMutation,
@@ -13,7 +11,7 @@ import {
 import type { AccountManagerGrant } from '@service-storage/generated/schemas/accountManagerGrant';
 import type { AccountManagerProfile } from '@service-storage/generated/schemas/accountManagerProfile';
 import type { AccountManagerScope } from '@service-storage/generated/schemas/accountManagerScope';
-import { Button, Dialog, Panel } from '@ui';
+import { Button } from '@ui';
 import { Skeleton } from '@ui/components/Skeleton';
 import { createSignal, Show, Suspense } from 'solid-js';
 import { match, P } from 'ts-pattern';
@@ -55,10 +53,8 @@ export function AccountManagerCard(props: { grantId: string }) {
 function GrantContent(props: { grant: AccountManagerGrant }) {
   const userId = useUserId();
   const [confirming, setConfirming] = createSignal(false);
-  const [token, setToken] = createSignal<string>();
   const [failed, setFailed] = createSignal(false);
   const respond = useRespondToAccountManagerRequestMutation();
-  const claim = useClaimAccountManagerTokenMutation();
   const revoke = useRevokeAccountManagerGrantMutation();
   const renew = useRenewAccountManagerGrantMutation();
 
@@ -87,8 +83,7 @@ function GrantContent(props: { grant: AccountManagerGrant }) {
   const expiryDate = () => formatDate(props.grant.expiresAt);
   const accessUntil = () => formatDate(accessEndsAt(props.grant));
   const lapsed = () => isLapsedAccess(props.grant);
-  const busy = () =>
-    respond.isPending || claim.isPending || revoke.isPending || renew.isPending;
+  const busy = () => respond.isPending || revoke.isPending || renew.isPending;
 
   const title = () => {
     const name = otherName();
@@ -153,12 +148,6 @@ function GrantContent(props: { grant: AccountManagerGrant }) {
       setConfirming(false);
     });
 
-  const reveal = () =>
-    run(async () => {
-      const claimed = await claim.mutateAsync({ id: props.grant.id });
-      setToken(claimed.token);
-    });
-
   return (
     <>
       <span class="truncate text-sm font-medium text-ink">{title()}</span>
@@ -215,16 +204,6 @@ function GrantContent(props: { grant: AccountManagerGrant }) {
             }
           >
             {t('accountManager.withdraw')}
-          </Button>
-        </Show>
-        <Show when={props.grant.status === 'approved' && isManager()}>
-          <Button
-            size="sm"
-            variant="secondary"
-            disabled={busy()}
-            onClick={reveal}
-          >
-            {t('accountManager.revealToken')}
           </Button>
         </Show>
         <Show when={props.grant.status === 'active'}>
@@ -294,38 +273,6 @@ function GrantContent(props: { grant: AccountManagerGrant }) {
           onClose={() => setConfirming(false)}
         />
       </Show>
-
-      <Dialog
-        open={token() !== undefined}
-        onOpenChange={(open) => !open && setToken(undefined)}
-      >
-        <Panel depth={2} class="rounded-xl text-ink">
-          <Panel.Header class="gap-1 px-2">
-            <Dialog.Title as="span" class="m-0 p-0 text-sm font-medium">
-              {t('accountManager.tokenTitle')}
-            </Dialog.Title>
-          </Panel.Header>
-          <Panel.Body class="flex flex-col gap-3 p-3">
-            <CredentialField
-              label={t('accountManager.tokenLabel')}
-              value={token() ?? ''}
-              help={t('accountManager.tokenHelp')}
-            />
-            <div class="rounded-lg border border-alert/30 bg-alert-bg px-3 py-2.5 text-xs text-alert-ink">
-              {t('accountManager.tokenWarning')}
-            </div>
-            <div class="flex justify-end pt-2">
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => setToken(undefined)}
-              >
-                {t('accountManager.done')}
-              </Button>
-            </div>
-          </Panel.Body>
-        </Panel>
-      </Dialog>
     </>
   );
 }

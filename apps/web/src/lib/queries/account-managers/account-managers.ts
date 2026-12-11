@@ -180,16 +180,6 @@ export function useSetAccountManagerScopesMutation() {
   }));
 }
 
-export function useClaimAccountManagerTokenMutation() {
-  return useMutation(() => ({
-    // The result holds the secret, so the cache must not keep it.
-    gcTime: 0,
-    mutationFn: (vars: { id: string }) =>
-      throwOnErr(() => storageServiceClient.claimAccountManagerToken(vars)),
-    onSuccess: (claimed) => storeGrant(claimed.grant),
-  }));
-}
-
 export function useRenewAccountManagerGrantMutation() {
   return useMutation(() => ({
     mutationFn: (vars: { id: string }) =>

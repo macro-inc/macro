@@ -1653,8 +1653,36 @@ impl macro_authorization_core::ports::UserApiKeyAuthorizationRepo for KeyOwners 
                         "macro|manager@example.com",
                     )
                     .unwrap(),
+                    via: macro_authorization_core::models::AccountManagerVia::LegacyKey,
                     scopes: macro_authorization_core::models::ScopeSet::ALL,
                 }
+            }),
+        }))
+    }
+    async fn find_delegated_owner(
+        &self,
+        key: &str,
+        grant_id: uuid::Uuid,
+    ) -> Result<Option<macro_authorization_core::models::ResolvedApiKeyUser>, Self::Err> {
+        // The agent's own key delegates to the person: MCP must never get here.
+        if key != "fixture-user-key" || !self.0.load(std::sync::atomic::Ordering::SeqCst) {
+            return Ok(None);
+        }
+        Ok(Some(macro_authorization_core::models::ResolvedApiKeyUser {
+            macro_user_id: macro_user_id::user_id::MacroUserIdStr::parse_from_str(
+                "macro|person@example.com",
+            )
+            .unwrap(),
+            fusion_user_id: "person-fusion".into(),
+            organization_id: None,
+            account_manager: Some(macro_authorization_core::models::AccountManagerCredential {
+                grant_id,
+                manager_user_id: macro_user_id::user_id::MacroUserIdStr::parse_from_str(
+                    "macro|agent@example.com",
+                )
+                .unwrap(),
+                via: macro_authorization_core::models::AccountManagerVia::Delegated,
+                scopes: macro_authorization_core::models::ScopeSet::ALL,
             }),
         }))
     }
@@ -1720,6 +1748,30 @@ async fn user_key_authenticates_its_owner_rejects_managed_keys_and_honors_revoca
         .await
         .unwrap();
     assert_eq!(managed.status(), StatusCode::UNAUTHORIZED);
+    // The agent's own key naming a grant means the person: MCP refuses it
+    // rather than act as the agent, with or without a bearer beside it.
+    for bearer in [false, true] {
+        let mut request = Request::builder()
+            .uri("/mcp/mcp")
+            .header("x-macro-user-api-key", "fixture-user-key")
+            .header(
+                "x-macro-account-manager-grant",
+                "0193b2a4-7c1e-7d3a-9f00-000000000001",
+            );
+        if bearer {
+            request = request.header(header::AUTHORIZATION, "Bearer anything");
+        }
+        let delegated = app
+            .clone()
+            .oneshot(request.body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(
+            delegated.status(),
+            StatusCode::BAD_REQUEST,
+            "bearer {bearer}"
+        );
+    }
     active.store(false, Ordering::SeqCst);
     let response = app
         .oneshot(

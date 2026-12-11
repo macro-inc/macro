@@ -185,6 +185,8 @@ export function stepsOf(declaration: ts.ClassDeclaration) {
   for (const member of declaration.members) {
     if (!isPublicMember(member) || hasModifier(member, ts.ModifierFlags.Static))
       continue;
+    // An excluded member (a method returning a new client) leads nowhere.
+    if (excludedReason(member)) continue;
     if (
       ts.isPropertyDeclaration(member) &&
       hasModifier(member, ts.ModifierFlags.Readonly)

@@ -380,7 +380,7 @@ const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
       leaveCall
     `,
     confirmed: `
-      respondToAccountManagerRequest resolveChannelAccessRequest accessRequestsResolve
+      respondToAccountManagerRequest acceptAccountManagerGrant resolveChannelAccessRequest accessRequestsResolve
       approveHarnessPairing claimHarnessPairing agentApprovalsAgentUse
     `,
     submitted: 'submitFormResponse',
@@ -401,7 +401,7 @@ const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
     `,
     labeled: 'setChannelLabel',
     marked: 'setEmailFollowup externalChatRead',
-    ran: 'claimAccountManagerToken startTimer',
+    ran: 'startTimer',
     stopped: 'stopTimer',
     scheduled: 'planTime',
     moved: 'updatePlannedSession',

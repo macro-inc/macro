@@ -2,7 +2,6 @@
 
 use chrono::{DateTime, Utc};
 use macro_user_id::user_id::MacroUserIdStr;
-use user_api_key_core::models::UserApiKey;
 use uuid::Uuid;
 
 use crate::models::{
@@ -92,24 +91,25 @@ pub trait AccountManagerRepo: Send + Sync + 'static {
     ) -> impl Future<Output = Result<Option<AccountManagerGrant>, Self::Err>> + Send;
 
     /// Resolve an unexpired pending request, recording `approved` or
-    /// `declined`; an approval stores `scopes` and is stamped `now`.
+    /// `declined`. Approving stores `scopes` and activates it at `now` until
+    /// `access_expires_at`, revoking (as `replaced`) the pair's earlier active
+    /// grant in the same transaction; declining ends it.
     fn respond(
         &self,
         id: Uuid,
         decision: AccountManagerDecision,
         scopes: ScopeSet,
-        claim_expires_at: DateTime<Utc>,
+        access_expires_at: DateTime<Utc>,
         now: DateTime<Utc>,
         actor: &AccountManagerActor<'_>,
     ) -> impl Future<Output = Result<Option<AccountManagerGrant>, Self::Err>> + Send;
 
-    /// Activate an unclaimed, unexpired approval with this credential hash,
-    /// until `access_expires_at`, revoking any earlier active grant for the
-    /// same pair. Records `claimed`, and `replaced` on each grant it revoked.
-    fn claim(
+    /// Activate a legacy, unexpired `approved` grant at `now` until
+    /// `access_expires_at`, without a key, revoking (as `replaced`) the pair's
+    /// earlier active grant in the same transaction. Records `claimed`.
+    fn accept(
         &self,
         id: Uuid,
-        key_hash: &[u8; 32],
         access_expires_at: DateTime<Utc>,
         now: DateTime<Utc>,
         actor: &AccountManagerActor<'_>,
@@ -242,15 +242,6 @@ pub trait AccountManagerDelivery: Send + Sync + 'static {
     ) -> impl Future<Output = Result<(), rootcause::Report>> + Send;
 }
 
-/// A credential freshly claimed, shown only this once.
-#[derive(Debug, Clone)]
-pub struct ClaimedCredential {
-    /// The grant, now active.
-    pub grant: AccountManagerGrant,
-    /// The secret. Its `Debug` output is redacted.
-    pub key: UserApiKey,
-}
-
 /// Inbound service port: the account manager API used by drivers (HTTP).
 pub trait AccountManagerService: Send + Sync + 'static {
     /// Ask `counterparty` for a grant in which the caller takes `caller_role`,
@@ -291,7 +282,9 @@ pub trait AccountManagerService: Send + Sync + 'static {
     /// Approve or decline a request the caller didn't make. The managed side
     /// may approve other `scopes` than requested; the manager approves the
     /// requested ones, so `scopes` must be `None` or equal to them. A person
-    /// approves only from a [`CallerSignIn::PersonalSession`].
+    /// approves only from a [`CallerSignIn::PersonalSession`]. Approval
+    /// activates the grant: the manager then acts by delegation, with its own
+    /// API key and the grant id.
     fn respond(
         &self,
         caller: &MacroUserIdStr<'static>,
@@ -302,13 +295,14 @@ pub trait AccountManagerService: Send + Sync + 'static {
         sign_in: CallerSignIn,
     ) -> impl Future<Output = Result<AccountManagerGrant, AccountManagerError>> + Send;
 
-    /// Issue the credential to the manager. Works once.
-    fn claim(
+    /// The manager accepts a legacy `approved` grant (approved before
+    /// approval activated grants), activating it without a key.
+    fn accept(
         &self,
         caller: &MacroUserIdStr<'static>,
         credential: ActorCredential,
         id: Uuid,
-    ) -> impl Future<Output = Result<ClaimedCredential, AccountManagerError>> + Send;
+    ) -> impl Future<Output = Result<AccountManagerGrant, AccountManagerError>> + Send;
 
     /// Change what an approved or active grant reaches. Only the managed
     /// side may, narrowing or widening, from a [`CallerSignIn::PersonalSession`];

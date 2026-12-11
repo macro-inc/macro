@@ -14,7 +14,9 @@ use macro_authorization_core::ports::MacroAuthorizationService;
 
 /// Whether a request is a program's ([`is_program_run`]): the code-mode
 /// runtime's header, a Macro API JWT signed for an agent, a routine run or
-/// an artifact's page, or an account manager's credential.
+/// an artifact's page, or an account manager's credential: a legacy manager
+/// key, or an agent's own key acting by delegation (the account manager
+/// grant header beside it).
 ///
 /// This reads the request's credential once, through the cached
 /// [`macro_auth::credential::request_credential`] the route's own
@@ -35,9 +37,17 @@ pub async fn request_is_program<Svc: MacroAuthorizationService>(
         return (request, true);
     }
     let (mut parts, body) = request.into_parts();
-    let credential = macro_auth::credential::request_credential(&mut parts)
-        .ok()
-        .map(|credential| credential.kind);
+    let credential = match macro_auth::credential::request_credential(&mut parts) {
+        // An agent acting for a managed account by delegation is a program
+        // whatever its grant, decided with no lookup: an invalid grant is
+        // refused by the route, and the agent's own key never answers here.
+        Ok(macro_auth::credential::RequestCredential {
+            account_manager_grant: Some(_),
+            ..
+        }) => return (Request::from_parts(parts, body), true),
+        Ok(credential) => Some(credential.kind),
+        Err(_) => None,
+    };
     let program = match credential {
         Some(macro_auth::credential::CredentialKind::UserToken { token, .. }) => authorization
             .service

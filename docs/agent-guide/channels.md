@@ -657,15 +657,20 @@ in the DM (`<m-account-manager-request>{"id":"<grant>"}</...>`).
   confirmation with a checkbox per scope, pre-checked with the requested ones:
   the person may approve any non-empty set; a manager approving a person's
   request sees them disabled. The side that asked gets **Withdraw**.
-- Approval posts a second card with a one-time link to
-  `/app/account-manager/<grant>`. **Reveal token** on either surface works once,
-  only for the manager, and shows the token in a dialog.
-- Requests and unclaimed approvals expire after 7 days. Settings → Account
-  Managers lists each grant's scopes, with **Edit access** (the same checklist,
-  `PATCH /account-managers/{id}/scopes`) and **Revoke**, and also lists **Past access** (each ended
-  grant: how it ended, by whom, when; `GET /account-managers/history`) and, per
-  grant, an **Activity** list of the requests its token made
-  (`GET /account-managers/{grant}/activity`). Both page with **Load more**.
+- Approval makes the access active at once (no token is issued or shown) and
+  posts a second card linking to `/app/account-manager/<grant>`. The agent acts
+  for the person with its own API key plus an `x-macro-account-manager-grant`
+  header. A grant left `approved` from before this change reads "Approved.
+  Waiting for <agent> to start" and offers no action.
+- Requests expire after 7 days. Active access lasts 30 days from approval and
+  stops after a week unused; the person renews it (Settings → Account Managers,
+  or **Renew** on the card). Settings → Account Managers lists each grant's
+  scopes, with **Edit access** (the same checklist, `PATCH
+  /account-managers/{id}/scopes`) and **Revoke**, and also lists **Past
+  access** (each ended grant: how it ended, by whom, when; `GET
+  /account-managers/history`) and, per grant, an **Activity** list of the
+  requests the manager made (`GET /account-managers/{grant}/activity`). Both
+  page with **Load more**.
 - While a manager is active, the sidebar rail (above Settings) shows the
   agent's avatar, and the phone settings sheet a "Managed by <agent>" pill
   under the account; both open Settings → Account Managers.
@@ -673,7 +678,7 @@ in the DM (`<m-account-manager-request>{"id":"<grant>"}</...>`).
   **Allow account managers** switch (`PUT /account-managers/team`; turning it
   off asks first and ends every grant on the team) and the team's managed
   accounts.
-- Messages the manager sends with the token show the managed account as sender,
+- Messages the manager sends for the person show the managed account as sender,
   with a `from <agent>` line (`triggered_by`).
 - In a DM with an agent teammate there is no button and no card: the teammate
   sidebar's Access pane has one **Account manager** row instead, read from

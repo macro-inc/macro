@@ -227,6 +227,7 @@ mod creation_by_programs {
                                     "macro|agent@example.com".to_owned(),
                                 )
                                 .unwrap(),
+                                via: macro_authorization_core::models::AccountManagerVia::LegacyKey,
                                 scopes: macro_authorization_core::models::ScopeSet::ALL,
                             },
                         );

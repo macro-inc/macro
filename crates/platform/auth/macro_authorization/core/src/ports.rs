@@ -81,6 +81,16 @@ pub trait UserApiKeyAuthorizationRepo: Clone + Send + Sync + 'static {
         api_key: &str,
     ) -> impl Future<Output = Result<Option<ResolvedApiKeyUser>, Self::Err>> + Send;
 
+    /// Resolve the account a delegated request acts for: `api_key` is a key
+    /// of the grant's manager (`"UserApiKey"`, any of its keys), and the grant
+    /// is active. `None` for anything else, so a request never falls back to
+    /// the key's own account.
+    fn find_delegated_owner(
+        &self,
+        api_key: &str,
+        grant_id: Uuid,
+    ) -> impl Future<Output = Result<Option<ResolvedApiKeyUser>, Self::Err>> + Send;
+
     /// Record that an account manager credential was just used.
     fn mark_account_manager_grant_used(
         &self,
@@ -102,6 +112,19 @@ pub trait UserApiKeyAuthorizer: Clone + Send + Sync + 'static {
         api_key: &str,
     ) -> impl Future<Output = Result<AuthorizedUserApiKey, Report<MacroAuthorizationError>>> + Send;
 
+    /// Authorize an agent's user API key acting through an account manager
+    /// grant, and return the managed account it acts as, with its
+    /// [`AuthorizedUserApiKey::account_manager`] set. Refused unless the
+    /// authorizer supports delegation.
+    fn authorize_delegated_user_api_key(
+        &self,
+        _api_key: &str,
+        _grant_id: Uuid,
+    ) -> impl Future<Output = Result<AuthorizedUserApiKey, Report<MacroAuthorizationError>>> + Send
+    {
+        async { Err(Report::new(MacroAuthorizationError::InvalidCredentials)) }
+    }
+
     /// Queue one manager request for its grant's activity record, without
     /// waiting ([`UserApiKeyAuthorizationRepo::record_account_manager_request`]).
     /// Nothing is kept by default.
@@ -116,6 +139,14 @@ impl UserApiKeyAuthorizer for NoUserApiKeyAuthorizer {
     async fn authorize_user_api_key(
         &self,
         _api_key: &str,
+    ) -> Result<AuthorizedUserApiKey, Report<MacroAuthorizationError>> {
+        Err(Report::new(MacroAuthorizationError::InvalidCredentials))
+    }
+
+    async fn authorize_delegated_user_api_key(
+        &self,
+        _api_key: &str,
+        _grant_id: Uuid,
     ) -> Result<AuthorizedUserApiKey, Report<MacroAuthorizationError>> {
         Err(Report::new(MacroAuthorizationError::InvalidCredentials))
     }
@@ -277,6 +308,20 @@ pub trait MacroAuthorizationService: Clone + Send + Sync + 'static {
     fn authorize_user_api_key(
         &self,
         _api_key: &str,
+    ) -> impl Future<Output = Result<AuthorizedUserApiKey, Report<MacroAuthorizationError>>> + Send
+    {
+        async { Err(Report::new(MacroAuthorizationError::InvalidCredentials)) }
+    }
+
+    /// Authorize an agent's user API key acting for a managed account through
+    /// an account manager grant (`x-macro-account-manager-grant`).
+    ///
+    /// Services reject delegation unless they explicitly provide a user API
+    /// key authorizer.
+    fn authorize_delegated_user_api_key(
+        &self,
+        _api_key: &str,
+        _grant_id: Uuid,
     ) -> impl Future<Output = Result<AuthorizedUserApiKey, Report<MacroAuthorizationError>>> + Send
     {
         async { Err(Report::new(MacroAuthorizationError::InvalidCredentials)) }

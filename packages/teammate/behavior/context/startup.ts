@@ -200,7 +200,8 @@ export const hiding = (
     workspace,
     // Pin every ancestor along state/run/account-manager so a sandboxed child
     // cannot rename a parent directory to move the tmpfs mount aside and
-    // uncover newly written tokens on the host filesystem.
+    // uncover what the agent's process keeps there (legacy token files, until
+    // the process deletes them at startup).
     '--bind',
     state,
     state,

@@ -1,8 +1,5 @@
 use super::*;
-use account_manager_core::{
-    models::{AccountManagerDecision, AccountManagerRole, CallerSignIn},
-    ports::ClaimedCredential,
-};
+use account_manager_core::models::{AccountManagerDecision, AccountManagerRole, CallerSignIn};
 use axum::{body::Body, http::Request};
 use rootcause::Report;
 use std::sync::Mutex;
@@ -273,12 +270,12 @@ impl AccountManagerService for Reached {
         self.2.lock().unwrap().push(scopes);
         self.signed_in(sign_in)
     }
-    async fn claim(
+    async fn accept(
         &self,
         _: &MacroUserIdStr<'static>,
         _: ActorCredential,
         _: Uuid,
-    ) -> Result<ClaimedCredential, AccountManagerError> {
+    ) -> Result<AccountManagerGrant, AccountManagerError> {
         self.reached()
     }
     async fn renew(
@@ -363,6 +360,7 @@ impl UserApiKeyAuthorizer for ApiKeys {
             MANAGER_KEY => Some(AccountManagerCredential {
                 grant_id: Uuid::nil(),
                 manager_user_id: MacroUserIdStr::parse_from_str("macro|agent@example.com").unwrap(),
+                via: macro_authorization_core::models::AccountManagerVia::LegacyKey,
                 scopes: macro_authorization_core::models::ScopeSet::ALL,
             }),
             _ => return Err(Report::new(MacroAuthorizationError::InvalidCredentials)),
@@ -464,15 +462,15 @@ fn requests_with(
             "respond",
             post(format!("/{grant}/response"), r#"{"decision": "approve"}"#),
         ),
-        ("claim", post(format!("/{grant}/token"), "")),
+        ("accept", post(format!("/{grant}/accept"), "")),
     ]
 }
 
-/// Approving a manager hands an outside account a lasting credential for
-/// this one, and claiming returns that credential: only a person does either,
-/// whatever the program's credential or the code-mode header says.
+/// Approving or accepting a manager lets an outside account act in this one:
+/// only a person (or the agent account's own key) does either, whatever the
+/// program's credential or the code-mode header says.
 #[tokio::test]
-async fn a_program_cannot_request_approve_or_claim_a_manager() {
+async fn a_program_cannot_request_approve_or_accept_a_manager() {
     for (program, bearer, code_execution) in [
         ("an agent run", format!("agent:{PERSON}"), false),
         (
@@ -497,7 +495,7 @@ async fn a_program_cannot_request_approve_or_claim_a_manager() {
                 .await
                 .unwrap();
             assert!(
-                String::from_utf8_lossy(&body).contains("cannot ask for, approve or claim"),
+                String::from_utf8_lossy(&body).contains("cannot ask for, approve or accept"),
                 "{program} {route}"
             );
         }
@@ -543,7 +541,8 @@ async fn the_service_hears_whether_the_caller_is_in_their_own_session() {
         ),
     ] {
         for (route, request) in requests_with(header.clone(), false) {
-            if route == "claim" {
+            // Accepting is the agent's side: no sign-in to report.
+            if route == "accept" {
                 continue;
             }
             let service = Arc::new(Reached::default());
@@ -668,6 +667,31 @@ async fn a_pair_needs_a_user_id() {
 
     assert_eq!(response.status(), axum::http::StatusCode::BAD_REQUEST);
     assert_eq!(service.0.load(Ordering::SeqCst), 0);
+}
+
+/// Managers act by delegation now: the old claim route answers 410 to anyone
+/// it authenticates, and never reaches the service.
+#[tokio::test]
+async fn claiming_a_token_is_gone() {
+    for bearer in [PERSON.to_owned(), format!("agent:{PERSON}")] {
+        let service = Arc::new(Reached::default());
+        let request = Request::post(format!("/{}/token", Uuid::now_v7()))
+            .header("authorization", format!("Bearer {bearer}"))
+            .body(Body::empty())
+            .unwrap();
+
+        let response = router(service.clone()).oneshot(request).await.unwrap();
+
+        assert_eq!(response.status(), axum::http::StatusCode::GONE, "{bearer}");
+        assert_eq!(service.0.load(Ordering::SeqCst), 0, "{bearer}");
+        let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        assert!(
+            String::from_utf8_lossy(&body).contains("act by delegation")
+                || String::from_utf8_lossy(&body).contains("acts for the account")
+        );
+    }
 }
 
 fn patch_scopes(credential: (&str, String), body: &'static str) -> Request<Body> {

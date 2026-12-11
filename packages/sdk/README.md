@@ -84,16 +84,26 @@ the other side approves. An agent account can't be managed.
 ```ts
 // As the agent, ask to manage a person's account:
 const grant = await macro.accountManagers.askToManage(person);
-// Once the person approves, the agent gets the token, once:
-const token = await grant.claimToken();
+// Once the person approves, the grant is active. Act for them with your own
+// API key plus the grant (no token is issued):
+const asPerson = grant.asManaged();
 ```
 
-An agent's program (ExecuteCode, a routine) can't ask, approve or claim: those return 403,
+An agent's program (ExecuteCode, a routine) can't ask, approve or accept: those return 403,
 so an agent account uses its own API key. A person can ask instead, with
-`macro.accountManagers.askToBeManagedBy(agent)`. Only the
-manager can claim, so the agent approves and claims with its own client, using the grant id
-from the card in the DM: `macro.accountManagers.byId(id)`, or the newest grant
-between it and the person, in any status: `macro.accountManagers.between(person)`.
+`macro.accountManagers.askToBeManagedBy(agent)`, and the agent approves with its own
+client, using the grant id from the card in the DM: `macro.accountManagers.byId(id)`, or
+the newest grant between it and the person, in any status:
+`macro.accountManagers.between(person)`. Approval activates the grant at once.
+
+`asManaged()` returns a client with the same options and API key that also sends
+`x-macro-account-manager-grant: <grant id>`; it throws for bot auth or a bearer token.
+Requests through it act as the managed account, limited to the grant's scopes and
+never reaching its managers, API keys and other credentials, sign-in, or deleting the
+account, until either side calls `grant.revoke()` or the managed account revokes it in
+Settings → Account Managers (then they fail with 401). Revoking the agent's API key ends
+its delegation too. A grant approved before delegation (status `approved`) is activated
+with `grant.accept()`.
 
 A grant reaches only its scopes: `mail_read`, `mail_send`, `documents`, `tasks`,
 `channels`, `calendar` and `databases`. Ask for what the work needs with
@@ -101,11 +111,6 @@ A grant reaches only its scopes: `mail_read`, `mail_send`, `documents`, `tasks`,
 again while the request is pending changes its scopes. The person chooses the scopes
 when approving and can change them later in Settings → Account Managers. A call
 outside them answers 403 with the scope it needed in `x-macro-account-manager-scope`.
-
-The token is an API key for the managed account, limited to the grant's scopes and
-never reaching its managers, API keys and other credentials, sign-in, or deleting
-the account. It lasts until either side calls `grant.revoke()`, or the managed
-account revokes it in Settings → Account Managers.
 
 #### Bot token
 

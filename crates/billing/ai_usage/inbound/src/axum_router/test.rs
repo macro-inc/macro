@@ -298,6 +298,7 @@ impl MacroAuthorizationService for FakeAuthService {
                         "macro|manager@example.com".to_owned(),
                     )
                     .unwrap(),
+                    via: macro_authorization_core::models::AccountManagerVia::LegacyKey,
                     scopes: macro_authorization_core::models::ScopeSet::ALL,
                 }),
             })

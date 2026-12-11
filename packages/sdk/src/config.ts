@@ -97,13 +97,22 @@ export type BotScope = 'user' | 'team';
  *   `x-macro-user-api-key`. Not prefix-checked, so keys that predate the
  *   `mak_` prefix work here.
  *
+ * `accountManagerGrant` (with `apiKey` only) acts for the account a grant
+ * lets this key's account manage: sent as `x-macro-account-manager-grant`.
+ * Get such a client from `AccountManagerGrant.asManaged()`.
+ *
  * A bot uses an `mbot_` token as `x-macro-bot-token` plus
  * `x-macro-bot-scope`, defaulting to `user` when `requestedAs` is set and
  * `team` otherwise.
  */
 export type MacroAuth =
   | { type: 'user'; token: TokenSource; apiKey?: never }
-  | { type: 'user'; apiKey: string; token?: never }
+  | {
+      type: 'user';
+      apiKey: string;
+      token?: never;
+      accountManagerGrant?: string;
+    }
   | { type: 'bot'; token: TokenSource; scope?: BotScope };
 
 /** Options passed to `new Macro(opts)` and stored on `MacroClient`. */

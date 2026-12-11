@@ -119,6 +119,7 @@ impl MacroAuthorizationService for FakeAuthorizationService {
                     .expect("valid id")
                     .into_owned(),
                 scopes: ScopeSet::of(&[scope]),
+                via: macro_authorization_core::models::AccountManagerVia::LegacyKey,
             }),
         })
     }

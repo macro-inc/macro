@@ -6,10 +6,12 @@ mod test;
 use model_user::UserContext;
 use rootcause::Report;
 use tracing::Level;
+use uuid::Uuid;
 
 use super::{
     models::{
-        AccountManagerRequest, AuthorizedUserApiKey, MacroAuthorizationError, ResolvedApiKeyUser,
+        AccountManagerRequest, AccountManagerVia, AuthorizedUserApiKey, MacroAuthorizationError,
+        ResolvedApiKeyUser,
     },
     ports::{UserApiKeyAuthorizationRepo, UserApiKeyAuthorizer},
 };
@@ -34,7 +36,10 @@ where
     #[tracing::instrument(
         err(level = Level::DEBUG),
         skip_all,
-        fields(account_manager_grant_id = tracing::field::Empty)
+        fields(
+            account_manager_grant_id = tracing::field::Empty,
+            account_manager.via = tracing::field::Empty,
+        )
     )]
     async fn authorize_user_api_key(
         &self,
@@ -47,11 +52,61 @@ where
             .map_err(|error| repository_error(error, "find key owner"))?
             .ok_or_else(|| Report::new(MacroAuthorizationError::InvalidCredentials))?;
 
+        self.authorized(owner).await
+    }
+
+    #[tracing::instrument(
+        err(level = Level::DEBUG),
+        skip_all,
+        fields(
+            account_manager_grant_id = %grant_id,
+            account_manager.via = tracing::field::Empty,
+        )
+    )]
+    async fn authorize_delegated_user_api_key(
+        &self,
+        api_key: &str,
+        grant_id: Uuid,
+    ) -> Result<AuthorizedUserApiKey, Report<MacroAuthorizationError>> {
+        // A key with no such active grant of its own is refused, never
+        // authenticated as the key's own account.
+        let owner = self
+            .repo
+            .find_delegated_owner(api_key, grant_id)
+            .await
+            .map_err(|error| repository_error(error, "find delegated owner"))?
+            .filter(|owner| {
+                owner.account_manager.as_ref().is_some_and(|manager| {
+                    manager.grant_id == grant_id && manager.via == AccountManagerVia::Delegated
+                })
+            })
+            .ok_or_else(|| Report::new(MacroAuthorizationError::InvalidCredentials))?;
+
+        self.authorized(owner).await
+    }
+
+    /// Both credential kinds land here: a legacy manager key and a delegated
+    /// request each queue their per-request record.
+    fn record_account_manager_request(&self, request: AccountManagerRequest) {
+        self.repo.record_account_manager_request(request);
+    }
+}
+
+impl<R> UserApiKeyAuthorizerService<R>
+where
+    R: UserApiKeyAuthorizationRepo,
+{
+    async fn authorized(
+        &self,
+        owner: ResolvedApiKeyUser,
+    ) -> Result<AuthorizedUserApiKey, Report<MacroAuthorizationError>> {
         if let Some(manager) = &owner.account_manager {
-            tracing::Span::current().record(
+            let span = tracing::Span::current();
+            span.record(
                 "account_manager_grant_id",
                 tracing::field::display(manager.grant_id),
             );
+            span.record("account_manager.via", manager.via.as_str());
             self.repo
                 .mark_account_manager_grant_used(manager.grant_id)
                 .await
@@ -62,10 +117,6 @@ where
             account_manager: owner.account_manager.clone(),
             user_context: user_context(owner),
         })
-    }
-
-    fn record_account_manager_request(&self, request: AccountManagerRequest) {
-        self.repo.record_account_manager_request(request);
     }
 }
 

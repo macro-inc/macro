@@ -19,3 +19,4 @@ The inbound adapters: HTTP routes, AI tools, workers and listeners that drive th
   (`user_api_key.rs`): grant and manager agent id on the span, and the route
   template, method and status queued through `macro_tower_layers::ResponseHooks`
   to a batching writer. Never write it inline on the request path.
+- Layer `rewrite_program_json` inside compression (it reads handler JSON).

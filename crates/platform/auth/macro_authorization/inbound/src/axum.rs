@@ -60,7 +60,9 @@ pub use policy::{
 };
 pub use program::{CODE_EXECUTION_HEADER, PROGRAM_SIGN_IN_REFUSAL, is_agent_run, is_program_run};
 pub use program_json::{request_is_program, rewrite_program_json};
-pub use user_api_key::{ACCOUNT_MANAGER_SCOPE_REFUSED_ATTRIBUTE, USER_API_KEY_HEADER};
+pub use user_api_key::{
+    ACCOUNT_MANAGER_GRANT_HEADER, ACCOUNT_MANAGER_SCOPE_REFUSED_ATTRIBUTE, USER_API_KEY_HEADER,
+};
 
 /// What a manager's credential hears on a route no grant reaches: anything
 /// `NotAccountManager` refuses outright is one, and the scope check refuses

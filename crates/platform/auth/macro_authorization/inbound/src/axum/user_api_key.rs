@@ -28,9 +28,19 @@ pub use macro_auth::credential::USER_API_KEY_HEADER;
 /// request.
 pub const ACCOUNT_MANAGER_SCOPE_REFUSED_ATTRIBUTE: &str = "account_manager.scope_refused";
 
+/// Header naming the account manager grant a user API key acts through.
+pub use macro_auth::credential::ACCOUNT_MANAGER_GRANT_HEADER;
+
+/// Authenticate a user API key, or, with an account manager grant
+/// (`account_manager_grant`, from [`ACCOUNT_MANAGER_GRANT_HEADER`]), the
+/// managed account an agent's key acts for. Both a delegated key and a legacy
+/// manager key become the same [`CredentialOrigin::AccountManager`], so every
+/// refusal and redaction keyed on it applies to both. A grant the key can't
+/// act through is 401, never the key's own account.
 pub(super) async fn authorize_user_api_key_request<S, Svc>(
     parts: &Parts,
     state: &S,
+    account_manager_grant: Option<uuid::Uuid>,
 ) -> Result<MacroUserAuthentication, MacroAuthorizationRejection>
 where
     MacroAuthorizationState<Svc>: FromRef<S>,
@@ -38,13 +48,22 @@ where
 {
     let api_key = user_api_key(&parts.headers)?;
     let authorization = MacroAuthorizationState::<Svc>::from_ref(state);
-    let authorized = match ResolvedUserApiKey::cached(parts, &api_key) {
-        Some(authorized) => authorized,
-        None => authorization
+    let authorized = match account_manager_grant {
+        // A delegated request is never answered from a cached resolution:
+        // that would be the agent's own key, not the grant it acts through.
+        Some(grant_id) => authorization
             .service
-            .authorize_user_api_key(&api_key)
+            .authorize_delegated_user_api_key(&api_key, grant_id)
             .await
             .map_err(user_api_key_authorization_rejection)?,
+        None => match ResolvedUserApiKey::cached(parts, &api_key) {
+            Some(authorized) => authorized,
+            None => authorization
+                .service
+                .authorize_user_api_key(&api_key)
+                .await
+                .map_err(user_api_key_authorization_rejection)?,
+        },
     };
 
     let origin = match authorized.account_manager {

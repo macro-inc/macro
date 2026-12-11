@@ -18,14 +18,15 @@ const DAY: Duration = Duration::from_secs(24 * 60 * 60);
 /// How long a request can wait for a response.
 pub const RESPONSE_WINDOW: Duration = Duration::from_secs(7 * DAY.as_secs());
 
-/// How long an approval can wait for the manager to claim its credential.
+/// How long a legacy approval (from before approval activated grants) can
+/// wait for the manager to accept it.
 pub const CLAIM_WINDOW: Duration = DAY;
 
 /// How long access lasts from its approval, or from its latest renewal.
 pub const ACCESS_WINDOW: Duration = Duration::from_secs(30 * DAY.as_secs());
 
 /// How long active access may go unused before it stops working. Mirrored by
-/// the `interval '7 days'` in `macro_authorization`'s `find_key_owner`.
+/// the `interval '7 days'` in `macro_authorization`'s `find_owner`.
 pub const IDLE_WINDOW: Duration = Duration::from_secs(7 * DAY.as_secs());
 
 /// The window [`REQUESTS_PER_WINDOW`] counts over.
@@ -81,15 +82,16 @@ pub enum AccountManagerRole {
 pub enum AccountManagerGrantStatus {
     /// Waiting for the side that didn't ask.
     Pending,
-    /// Approved, with the credential not yet claimed.
+    /// Approved before approval activated grants, and not yet accepted by
+    /// the manager. Only such legacy rows are ever `approved`.
     Approved,
     /// The side that didn't ask said no.
     Declined,
-    /// The credential is claimed and works.
+    /// The manager acts for the account.
     Active,
-    /// Withdrawn, or the credential no longer works.
+    /// Withdrawn, or replaced by a newer grant for the pair.
     Revoked,
-    /// Nobody responded or claimed in time.
+    /// Nobody responded (or accepted a legacy approval) in time.
     Expired,
 }
 
@@ -109,8 +111,8 @@ pub struct AccountManagerGrant {
     pub requested_by: AccountManagerRole,
     /// Lifecycle status.
     pub status: AccountManagerGrantStatus,
-    /// When this stops being usable: a pending request's or an unclaimed
-    /// approval's window, or active access's absolute expiry.
+    /// When this stops being usable: a pending request's (or a legacy
+    /// unaccepted approval's) window, or active access's absolute expiry.
     pub expires_at: Option<DateTime<Utc>>,
     /// When active access stops working if nobody uses it first; `null`
     /// unless the grant is active.
@@ -121,7 +123,7 @@ pub struct AccountManagerGrant {
     pub approved_at: Option<DateTime<Utc>>,
     /// When the managed account last renewed the access.
     pub renewed_at: Option<DateTime<Utc>>,
-    /// When the manager claimed the credential.
+    /// When the grant became active ("active since").
     pub claimed_at: Option<DateTime<Utc>>,
     /// When the credential was last used, to the minute.
     pub last_used_at: Option<DateTime<Utc>>,
@@ -486,12 +488,15 @@ pub enum AccountManagerError {
     /// The caller is part of the grant but it isn't theirs to do this to.
     #[error("{0}")]
     Forbidden(&'static str),
-    /// The grant has moved on, for example it expired or was already claimed.
+    /// The grant has moved on, for example it expired or was already active.
     #[error("{0}")]
     Conflict(&'static str),
     /// The request was invalid.
     #[error("{0}")]
     BadRequest(&'static str),
+    /// The operation no longer exists.
+    #[error("{0}")]
+    Gone(&'static str),
     /// Too many requests; try again later.
     #[error("{0}")]
     RateLimited(&'static str),

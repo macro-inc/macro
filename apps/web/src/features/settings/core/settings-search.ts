@@ -440,7 +440,7 @@ const SETTINGS: Setting[] = [
   {
     tab: 'Account Managers',
     title: 'See and revoke the agents managing your account',
-    keywords: 'agent manager token access revoke',
+    keywords: 'agent manager access revoke',
   },
   {
     tab: 'Account Managers',

@@ -875,6 +875,7 @@ async fn only_user_api_key_searches_draw_on_the_allowance() {
             "macro|manager@example.com".to_string(),
         )
         .unwrap(),
+        via: macro_authorization_core::models::AccountManagerVia::LegacyKey,
         scopes: macro_authorization_core::models::ScopeSet::ALL,
     }));
 
@@ -1781,6 +1782,7 @@ fn an_account_manager_searches_only_the_kinds_its_grant_reaches() {
         )
         .unwrap(),
         scopes: ScopeSet::of(&[AccountManagerScope::Documents]),
+        via: macro_authorization_core::models::AccountManagerVia::LegacyKey,
     }));
     let person = caller(CredentialOrigin::UserApiKey);
 

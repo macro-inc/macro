@@ -81,19 +81,32 @@ async fn open(repo: &PgAccountManagerRepo, expires_at: DateTime<Utc>) -> OpenedR
     .unwrap()
 }
 
-async fn approve(repo: &PgAccountManagerRepo, id: Uuid) {
-    let now = Utc::now();
+async fn approve(repo: &PgAccountManagerRepo, id: Uuid) -> AccountManagerGrant {
     repo.respond(
         id,
         AccountManagerDecision::Approve,
         ScopeSet::DEFAULT_REQUEST,
-        now + Duration::days(7),
-        now,
+        Utc::now() + Duration::days(30),
+        Utc::now(),
         &by_person(),
     )
     .await
     .unwrap()
+    .unwrap()
+}
+
+/// A grant approved before approval activated grants: `approved`, with an
+/// unaccepted window, and no key.
+async fn legacy_approval(pool: &PgPool, repo: &PgAccountManagerRepo) -> Uuid {
+    let grant = open(repo, Utc::now() + Duration::days(7)).await.grant;
+    sqlx::query!(
+        "UPDATE account_manager_grants SET status = 'approved' WHERE id = $1",
+        grant.id,
+    )
+    .execute(pool)
+    .await
     .unwrap();
+    grant.id
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
@@ -148,7 +161,7 @@ async fn a_lapsed_request_cannot_be_approved(pool: PgPool) {
             grant.id,
             AccountManagerDecision::Approve,
             ScopeSet::DEFAULT_REQUEST,
-            now,
+            now + Duration::days(30),
             now,
             &by_person(),
         )
@@ -159,16 +172,136 @@ async fn a_lapsed_request_cannot_be_approved(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn a_claim_works_once_and_replaces_the_pairs_earlier_credential(pool: PgPool) {
+async fn approval_activates_once_with_no_key_and_replaces_the_pairs_earlier_grant(pool: PgPool) {
     seed_users(&pool).await;
-    let repo = PgAccountManagerRepo::new(pool);
+    let repo = PgAccountManagerRepo::new(pool.clone());
 
     let earlier = open(&repo, Utc::now() + Duration::days(7)).await.grant;
-    approve(&repo, earlier.id).await;
-    let active = repo
-        .claim(
+    let active = approve(&repo, earlier.id).await;
+    assert_eq!(active.status, AccountManagerGrantStatus::Active);
+    // An active grant's `expires_at` is its access expiry.
+    assert!(active.expires_at.is_some());
+    assert!(active.claimed_at.is_some());
+    assert!(
+        repo.respond(
             earlier.id,
-            &[1; 32],
+            AccountManagerDecision::Approve,
+            ScopeSet::DEFAULT_REQUEST,
+            Utc::now() + Duration::days(30),
+            Utc::now(),
+            &by_person(),
+        )
+        .await
+        .unwrap()
+        .is_none()
+    );
+    let hash = sqlx::query_scalar!(
+        "SELECT key_hash FROM account_manager_grants WHERE id = $1",
+        earlier.id,
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(hash.is_none());
+
+    let later = open(&repo, Utc::now() + Duration::days(7)).await.grant;
+    approve(&repo, later.id).await;
+
+    let replaced = repo.get(earlier.id).await.unwrap().unwrap();
+    assert_eq!(replaced.status, AccountManagerGrantStatus::Revoked);
+    let current = repo.get(later.id).await.unwrap().unwrap();
+    assert_eq!(current.status, AccountManagerGrantStatus::Active);
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn declining_ends_a_request_without_activating_it(pool: PgPool) {
+    seed_users(&pool).await;
+    let repo = PgAccountManagerRepo::new(pool);
+    let grant = open(&repo, Utc::now() + Duration::days(7)).await.grant;
+
+    let declined = repo
+        .respond(
+            grant.id,
+            AccountManagerDecision::Decline,
+            ScopeSet::DEFAULT_REQUEST,
+            Utc::now() + Duration::days(30),
+            Utc::now(),
+            &by_person(),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+
+    assert_eq!(declined.status, AccountManagerGrantStatus::Declined);
+    assert_eq!(declined.claimed_at, None);
+    assert!(
+        repo.accept(
+            grant.id,
+            Utc::now() + Duration::days(30),
+            Utc::now(),
+            &by_agent()
+        )
+        .await
+        .unwrap()
+        .is_none()
+    );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn racing_approvals_activate_exactly_once(pool: PgPool) {
+    seed_users(&pool).await;
+    let repo = PgAccountManagerRepo::new(pool.clone());
+    let grant = open(&repo, Utc::now() + Duration::days(7)).await.grant;
+
+    let now = Utc::now();
+    let actor = by_person();
+    let (first, second) = tokio::join!(
+        repo.respond(
+            grant.id,
+            AccountManagerDecision::Approve,
+            ScopeSet::DEFAULT_REQUEST,
+            now + Duration::days(30),
+            now,
+            &actor,
+        ),
+        repo.respond(
+            grant.id,
+            AccountManagerDecision::Approve,
+            ScopeSet::DEFAULT_REQUEST,
+            now + Duration::days(30),
+            now,
+            &actor,
+        ),
+    );
+
+    assert!(first.unwrap().is_some() != second.unwrap().is_some());
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_legacy_approval_is_accepted_once_and_replaces_the_active_grant(pool: PgPool) {
+    seed_users(&pool).await;
+    let repo = PgAccountManagerRepo::new(pool.clone());
+    let earlier = open(&repo, Utc::now() + Duration::days(7)).await.grant;
+    approve(&repo, earlier.id).await;
+    let legacy = legacy_approval(&pool, &repo).await;
+
+    // A pending request is not a legacy approval.
+    let pending = open(&repo, Utc::now() + Duration::days(7)).await.grant;
+    assert!(
+        repo.accept(
+            pending.id,
+            Utc::now() + Duration::days(30),
+            Utc::now(),
+            &by_agent()
+        )
+        .await
+        .unwrap()
+        .is_none()
+    );
+
+    let accepted = repo
+        .accept(
+            legacy,
             Utc::now() + Duration::days(30),
             Utc::now(),
             &by_agent(),
@@ -176,85 +309,96 @@ async fn a_claim_works_once_and_replaces_the_pairs_earlier_credential(pool: PgPo
         .await
         .unwrap()
         .unwrap();
-    assert_eq!(active.status, AccountManagerGrantStatus::Active);
+    assert_eq!(accepted.status, AccountManagerGrantStatus::Active);
+    assert!(accepted.expires_at.is_some());
     assert!(
-        repo.claim(
-            earlier.id,
-            &[2; 32],
+        repo.accept(
+            legacy,
             Utc::now() + Duration::days(30),
             Utc::now(),
-            &by_agent(),
+            &by_agent()
         )
         .await
         .unwrap()
         .is_none()
     );
-
-    let later = open(&repo, Utc::now() + Duration::days(7)).await.grant;
-    approve(&repo, later.id).await;
-
-    // Approving alone leaves the earlier credential working until the claim.
-    let before_claim = repo.get(earlier.id).await.unwrap().unwrap();
-    assert_eq!(before_claim.status, AccountManagerGrantStatus::Active);
-
-    repo.claim(
-        later.id,
-        &[3; 32],
-        Utc::now() + Duration::days(30),
-        Utc::now(),
-        &by_agent(),
-    )
-    .await
-    .unwrap()
-    .unwrap();
-
     let replaced = repo.get(earlier.id).await.unwrap().unwrap();
     assert_eq!(replaced.status, AccountManagerGrantStatus::Revoked);
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn racing_claims_issue_exactly_one_credential(pool: PgPool) {
+async fn a_lapsed_legacy_approval_cannot_be_accepted(pool: PgPool) {
     seed_users(&pool).await;
     let repo = PgAccountManagerRepo::new(pool.clone());
-    let grant = open(&repo, Utc::now() + Duration::days(7)).await.grant;
-    approve(&repo, grant.id).await;
-
-    let now = Utc::now();
-    let actor = by_agent();
-    let (first, second) = tokio::join!(
-        repo.claim(grant.id, &[5; 32], now + Duration::days(30), now, &actor),
-        repo.claim(grant.id, &[6; 32], now + Duration::days(30), now, &actor),
-    );
-    let first = first.unwrap();
-    let second = second.unwrap();
-
-    assert!(first.is_some() != second.is_some());
-    let expected: &[u8] = if first.is_some() { &[5; 32] } else { &[6; 32] };
-    let stored = sqlx::query_scalar!(
-        "SELECT key_hash FROM account_manager_grants WHERE id = $1",
-        grant.id,
+    let legacy = legacy_approval(&pool, &repo).await;
+    sqlx::query!(
+        "UPDATE account_manager_grants SET expires_at = now() - interval '1 minute' WHERE id = $1",
+        legacy,
     )
-    .fetch_one(&pool)
+    .execute(&pool)
     .await
     .unwrap();
-    assert_eq!(stored.as_deref(), Some(expected));
+
+    assert!(
+        repo.accept(
+            legacy,
+            Utc::now() + Duration::days(30),
+            Utc::now(),
+            &by_agent()
+        )
+        .await
+        .unwrap()
+        .is_none()
+    );
+}
+
+/// Only an active grant may hold a (legacy) key; an active grant need not.
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn only_an_active_grant_holds_a_key(pool: PgPool) {
+    seed_users(&pool).await;
+    sqlx::query!(
+        r#"
+        INSERT INTO account_manager_grants
+            (id, managed_user_id, manager_user_id, requested_by, status)
+        VALUES ($1, $2, $3, 'manager', 'active')
+        "#,
+        Uuid::now_v7(),
+        PERSON,
+        AGENT,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let revoked_with_key = sqlx::query!(
+        r#"
+        INSERT INTO account_manager_grants
+            (id, managed_user_id, manager_user_id, requested_by, status, key_hash)
+        VALUES ($1, $2, $3, 'manager', 'revoked', $4)
+        "#,
+        Uuid::now_v7(),
+        PERSON,
+        AGENT,
+        &[7_u8; 32][..],
+    )
+    .execute(&pool)
+    .await;
+    assert!(revoked_with_key.is_err());
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn revoking_clears_the_credential_hash_and_list_hides_it(pool: PgPool) {
+async fn revoking_clears_a_legacy_key_and_list_hides_it(pool: PgPool) {
     seed_users(&pool).await;
     let repo = PgAccountManagerRepo::new(pool.clone());
     let grant = open(&repo, Utc::now() + Duration::days(7)).await.grant;
     approve(&repo, grant.id).await;
-    repo.claim(
+    sqlx::query!(
+        "UPDATE account_manager_grants SET key_hash = $2 WHERE id = $1",
         grant.id,
-        &[4; 32],
-        Utc::now() + Duration::days(30),
-        Utc::now(),
-        &by_agent(),
+        &[4_u8; 32][..],
     )
+    .execute(&pool)
     .await
-    .unwrap()
     .unwrap();
     assert_eq!(repo.list_for_managed(&user(PERSON)).await.unwrap().len(), 1);
 
@@ -402,16 +546,6 @@ async fn each_lifecycle_change_records_an_event_with_its_actor(pool: PgPool) {
 
     let grant = open(&repo, Utc::now() + Duration::days(7)).await.grant;
     approve(&repo, grant.id).await;
-    repo.claim(
-        grant.id,
-        &[7; 32],
-        Utc::now() + Duration::days(30),
-        Utc::now(),
-        &by_agent(),
-    )
-    .await
-    .unwrap()
-    .unwrap();
     repo.revoke(grant.id, Some(&by_person()))
         .await
         .unwrap()
@@ -429,7 +563,6 @@ async fn each_lifecycle_change_records_an_event_with_its_actor(pool: PgPool) {
         vec![
             kind("requested", "user_api_key"),
             kind("approved", "session"),
-            kind("claimed", "user_api_key"),
             kind("revoked", "session"),
         ]
     );
@@ -449,7 +582,7 @@ async fn each_lifecycle_change_records_an_event_with_its_actor(pool: PgPool) {
     .fetch_all(&pool)
     .await
     .unwrap();
-    assert_eq!(roles, ["manager", "managed", "manager", "managed"]);
+    assert_eq!(roles, ["manager", "managed", "managed"]);
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
@@ -459,16 +592,6 @@ async fn renewing_records_renewed_with_its_actor(pool: PgPool) {
     let grant = open(&repo, Utc::now() + Duration::days(7)).await.grant;
     approve(&repo, grant.id).await;
     let now = Utc::now();
-    repo.claim(
-        grant.id,
-        &[9; 32],
-        now + Duration::days(30),
-        now,
-        &by_agent(),
-    )
-    .await
-    .unwrap()
-    .unwrap();
 
     repo.renew(grant.id, now + Duration::days(30), now, &by_person())
         .await
@@ -547,41 +670,20 @@ async fn a_lapsed_request_records_expired_with_no_actor(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn a_newer_claim_records_replaced_on_the_earlier_grant(pool: PgPool) {
+async fn a_newer_approval_records_replaced_on_the_earlier_grant(pool: PgPool) {
     seed_users(&pool).await;
     let repo = PgAccountManagerRepo::new(pool.clone());
     let earlier = open(&repo, Utc::now() + Duration::days(7)).await.grant;
     approve(&repo, earlier.id).await;
-    repo.claim(
-        earlier.id,
-        &[1; 32],
-        Utc::now() + Duration::days(30),
-        Utc::now(),
-        &by_agent(),
-    )
-    .await
-    .unwrap()
-    .unwrap();
     let later = open(&repo, Utc::now() + Duration::days(7)).await.grant;
     approve(&repo, later.id).await;
-
-    repo.claim(
-        later.id,
-        &[2; 32],
-        Utc::now() + Duration::days(30),
-        Utc::now(),
-        &by_agent(),
-    )
-    .await
-    .unwrap()
-    .unwrap();
 
     let events = kinds(&pool, earlier.id).await;
     assert_eq!(
         events.last(),
         Some(&(
             "replaced".to_string(),
-            "user_api_key".to_string(),
+            "session".to_string(),
             Some(later.id)
         ))
     );
@@ -717,16 +819,6 @@ async fn seed_team(pool: &PgPool) -> Uuid {
 async fn active_grant(repo: &PgAccountManagerRepo) -> Uuid {
     let grant = open(repo, Utc::now() + Duration::days(7)).await.grant;
     approve(repo, grant.id).await;
-    repo.claim(
-        grant.id,
-        &[9; 32],
-        Utc::now() + Duration::days(30),
-        Utc::now(),
-        &by_agent(),
-    )
-    .await
-    .unwrap()
-    .unwrap();
     grant.id
 }
 
@@ -816,7 +908,7 @@ async fn a_person_on_no_team_may_be_managed(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn approvals_and_claims_wait_to_be_told_once(pool: PgPool) {
+async fn approvals_wait_to_be_told_once(pool: PgPool) {
     seed_users(&pool).await;
     sqlx::query!(
         r#"INSERT INTO macro_user_info (macro_user_id, first_name, last_name)
@@ -835,22 +927,14 @@ async fn approvals_and_claims_wait_to_be_told_once(pool: PgPool) {
             .iter()
             .map(|notice| (notice.grant_id, notice.kind))
             .collect::<Vec<_>>(),
-        [
-            (grant, AccountManagerNoticeKind::Approved),
-            (grant, AccountManagerNoticeKind::Claimed),
-        ]
+        // Approval activates the grant: there is no separate claim to tell.
+        [(grant, AccountManagerNoticeKind::Approved)]
     );
     assert_eq!(notices[0].managed_user_id.as_ref(), PERSON);
     assert_eq!(notices[0].manager_user_id.as_ref(), AGENT);
     assert_eq!(notices[0].manager_name.as_deref(), Some("Helper Bot"));
 
-    assert_eq!(repo.unnotified(1).await.unwrap().len(), 1);
-
     repo.mark_notified(notices[0].event_id).await.unwrap();
-    let left = repo.unnotified(10).await.unwrap();
-    assert_eq!(left.len(), 1);
-    assert_eq!(left[0].kind, AccountManagerNoticeKind::Claimed);
-    repo.mark_notified(left[0].event_id).await.unwrap();
     assert!(repo.unnotified(10).await.unwrap().is_empty());
 }
 
@@ -879,22 +963,21 @@ async fn approval_is_stamped_and_claimed_access_carries_its_deadlines(pool: PgPo
     seed_users(&pool).await;
     let repo = PgAccountManagerRepo::new(pool);
     let grant = open(&repo, Utc::now() + Duration::days(7)).await.grant;
-    approve(&repo, grant.id).await;
-    let approved = repo.get(grant.id).await.unwrap().unwrap();
-    assert!(approved.approved_at.is_some());
 
     let access_expires_at = Utc::now() + Duration::days(30);
     let claimed = repo
-        .claim(
+        .respond(
             grant.id,
-            &[7; 32],
+            AccountManagerDecision::Approve,
+            ScopeSet::DEFAULT_REQUEST,
             access_expires_at,
             Utc::now(),
-            &by_agent(),
+            &by_person(),
         )
         .await
         .unwrap()
         .unwrap();
+    assert!(claimed.approved_at.is_some());
 
     assert_eq!(claimed.status, AccountManagerGrantStatus::Active);
     assert_eq!(
@@ -921,13 +1004,14 @@ async fn renewing_extends_only_active_access(pool: PgPool) {
         .is_none(),
         "a pending request isn't renewable"
     );
-    approve(&repo, grant.id).await;
-    repo.claim(
+    // Approved with access that has already lapsed.
+    repo.respond(
         grant.id,
-        &[8; 32],
+        AccountManagerDecision::Approve,
+        ScopeSet::DEFAULT_REQUEST,
         Utc::now() - Duration::days(1),
         Utc::now(),
-        &by_agent(),
+        &by_person(),
     )
     .await
     .unwrap()
@@ -1236,7 +1320,7 @@ async fn a_grant_stores_and_reads_its_scopes(pool: PgPool) {
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn only_approved_or_active_scopes_change(pool: PgPool) {
     seed_users(&pool).await;
-    let repo = PgAccountManagerRepo::new(pool);
+    let repo = PgAccountManagerRepo::new(pool.clone());
     let pending = open(&repo, Utc::now() + Duration::days(7)).await.grant;
     let narrower = ScopeSet::of(&[AccountManagerScope::Documents]);
 
@@ -1247,7 +1331,15 @@ async fn only_approved_or_active_scopes_change(pool: PgPool) {
             .is_none()
     );
 
-    approve(&repo, pending.id).await;
+    // A legacy approval (from before approval activated grants) whose
+    // window has lapsed.
+    sqlx::query!(
+        "UPDATE account_manager_grants SET status = 'approved' WHERE id = $1",
+        pending.id,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
     let later = Utc::now() + Duration::days(8);
     assert!(
         repo.set_scopes(pending.id, narrower, later)

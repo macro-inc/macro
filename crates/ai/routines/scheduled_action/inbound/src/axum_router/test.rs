@@ -186,6 +186,7 @@ impl MacroAuthorizationService for FakeAuth {
             "mak_manager" => Some(macro_authorization_core::models::AccountManagerCredential {
                 grant_id: macro_uuid::Uuid::nil(),
                 manager_user_id: MacroUserIdStr::try_from("macro|agent@example.com").unwrap(),
+                via: macro_authorization_core::models::AccountManagerVia::LegacyKey,
                 scopes: macro_authorization_core::models::ScopeSet::ALL,
             }),
             _ => return Err(Report::new(MacroAuthorizationError::InvalidCredentials)),

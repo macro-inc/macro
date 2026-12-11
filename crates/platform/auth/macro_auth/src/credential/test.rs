@@ -254,3 +254,117 @@ fn access_token_sources_are_the_first_bearer_and_the_last_cookie() {
         Some("one")
     );
 }
+
+const GRANT: &str = "0193b2a4-7c1e-7d3a-9f00-000000000001";
+const OTHER_GRANT: &str = "0193b2a4-7c1e-7d3a-9f00-000000000002";
+
+#[test]
+fn an_account_manager_grant_travels_only_beside_a_user_api_key() {
+    let delegated = credential(
+        "/x",
+        &[
+            (USER_API_KEY_HEADER, "mak_agent"),
+            (ACCOUNT_MANAGER_GRANT_HEADER, GRANT),
+        ],
+    )
+    .unwrap();
+    assert_eq!(delegated.kind, CredentialKind::UserApiKey);
+    assert_eq!(
+        delegated.account_manager_grant,
+        Some(uuid::Uuid::parse_str(GRANT).unwrap())
+    );
+    // An ambient cookie beside the key and grant still loses to the key.
+    let scoped_cookie = cookie("scoped");
+    assert_eq!(
+        credential(
+            "/x",
+            &[
+                (USER_API_KEY_HEADER, "mak_agent"),
+                (ACCOUNT_MANAGER_GRANT_HEADER, GRANT),
+                ("cookie", &scoped_cookie),
+            ],
+        )
+        .unwrap()
+        .account_manager_grant,
+        Some(uuid::Uuid::parse_str(GRANT).unwrap())
+    );
+    assert_eq!(
+        credential("/x", &[(USER_API_KEY_HEADER, "mak_agent")])
+            .unwrap()
+            .account_manager_grant,
+        None
+    );
+
+    for headers in [
+        vec![(ACCOUNT_MANAGER_GRANT_HEADER, GRANT)],
+        vec![
+            ("authorization", "Bearer one"),
+            (ACCOUNT_MANAGER_GRANT_HEADER, GRANT),
+        ],
+        vec![
+            ("cookie", &scoped_cookie),
+            (ACCOUNT_MANAGER_GRANT_HEADER, GRANT),
+        ],
+        vec![
+            (BOT_TOKEN_HEADER, "bot"),
+            (ACCOUNT_MANAGER_GRANT_HEADER, GRANT),
+        ],
+        vec![
+            (HARNESS_TOKEN_HEADER, "harness"),
+            (ACCOUNT_MANAGER_GRANT_HEADER, GRANT),
+        ],
+        vec![
+            (INTERNAL_API_KEY_HEADER, "internal"),
+            (ACCOUNT_MANAGER_GRANT_HEADER, GRANT),
+        ],
+    ] {
+        assert_eq!(
+            kind("/x", &headers),
+            Err(CredentialError::AccountManagerGrantWithoutUserApiKey),
+            "{headers:?}"
+        );
+    }
+}
+
+#[test]
+fn a_malformed_or_conflicting_account_manager_grant_is_refused() {
+    for value in ["", "not-a-uuid", "mak_secret"] {
+        assert_eq!(
+            kind(
+                "/x",
+                &[
+                    (USER_API_KEY_HEADER, "mak_agent"),
+                    (ACCOUNT_MANAGER_GRANT_HEADER, value)
+                ]
+            ),
+            Err(CredentialError::MalformedAccountManagerGrant),
+            "{value}"
+        );
+    }
+    assert_eq!(
+        kind(
+            "/x",
+            &[
+                (USER_API_KEY_HEADER, "mak_agent"),
+                (ACCOUNT_MANAGER_GRANT_HEADER, GRANT),
+                (ACCOUNT_MANAGER_GRANT_HEADER, OTHER_GRANT),
+            ]
+        ),
+        Err(CredentialError::Conflicting)
+    );
+    assert_eq!(
+        kind(
+            "/x",
+            &[
+                (USER_API_KEY_HEADER, "mak_agent"),
+                (ACCOUNT_MANAGER_GRANT_HEADER, GRANT),
+                (ACCOUNT_MANAGER_GRANT_HEADER, GRANT),
+            ]
+        ),
+        Ok(CredentialKind::UserApiKey)
+    );
+    assert_eq!(
+        CredentialError::AccountManagerGrantWithoutUserApiKey.code(),
+        "account_manager_grant_without_user_api_key"
+    );
+}

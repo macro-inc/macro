@@ -117,9 +117,9 @@ test.each<[string, ToolCall, RegExp]>([
     /raw ports|only reads Macro/,
   ],
   [
-    'calling macro.accountManagers.byId().claimToken via SDK',
+    'calling macro.accountManagers.byId().accept via SDK',
     script(
-      "export const main = async ({ context }: Script) => { const m = await context.macro(); return m.accountManagers.byId('g1').claimToken(); };"
+      "export const main = async ({ context }: Script) => { const m = await context.macro(); return m.accountManagers.byId('g1').accept(); };"
     ),
     /raw ports|only reads Macro/,
   ],
@@ -131,9 +131,9 @@ test.each<[string, ToolCall, RegExp]>([
     /only reads Macro/,
   ],
   [
-    'calling claimToken on a handle via SDK',
+    'calling accept on a handle via SDK',
     script(
-      "export const main = async ({ context }: Script) => { const m = await context.macro(); return m.harnesses.byId('h1').claimToken(); };"
+      "export const main = async ({ context }: Script) => { const m = await context.macro(); return m.harnesses.byId('h1').accept(); };"
     ),
     /only reads Macro/,
   ],

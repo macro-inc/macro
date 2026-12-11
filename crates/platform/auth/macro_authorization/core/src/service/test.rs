@@ -99,6 +99,18 @@ impl UserApiKeyAuthorizer for FakeUserApiKeyAuthorizer {
             })
             .map_err(Report::new)
     }
+
+    async fn authorize_delegated_user_api_key(
+        &self,
+        api_key: &str,
+        grant_id: uuid::Uuid,
+    ) -> Result<AuthorizedUserApiKey, Report<MacroAuthorizationError>> {
+        self.calls
+            .lock()
+            .expect("calls lock poisoned")
+            .push(format!("{api_key} via {grant_id}"));
+        Err(Report::new(MacroAuthorizationError::InvalidCredentials))
+    }
 }
 
 impl BotAuthorizer for FakeBotAuthorizer {
@@ -585,5 +597,53 @@ async fn authorize_identity_keeps_verified_agent_and_owner() {
     assert_eq!(
         service.authorize("signed-token").await.unwrap().user_id,
         identity.user_id
+    );
+}
+
+#[tokio::test]
+async fn authorize_delegated_user_api_key_delegates_the_key_and_grant() {
+    let authorizer = FakeUserApiKeyAuthorizer::new(Ok(api_key_user_context()));
+    let service = MacroAuthorizationServiceImpl::new(
+        FakeJwtValidator {
+            result: Err(MacroAuthorizationError::InvalidCredentials),
+        },
+        internal_auth_config(None),
+        NoBotAuthorizer,
+        authorizer.clone(),
+    );
+    let grant_id = uuid::Uuid::now_v7();
+
+    let error = service
+        .authorize_delegated_user_api_key("mak_secret", grant_id)
+        .await
+        .unwrap_err();
+
+    assert_eq!(
+        error.current_context(),
+        &MacroAuthorizationError::InvalidCredentials
+    );
+    assert_eq!(
+        authorizer.calls(),
+        vec![format!("mak_secret via {grant_id}")]
+    );
+}
+
+#[tokio::test]
+async fn delegation_is_refused_without_a_user_api_key_authorizer() {
+    let error = service_with_internal_auth(None)
+        .authorize_delegated_user_api_key("mak_secret", uuid::Uuid::now_v7())
+        .await
+        .unwrap_err();
+    assert_eq!(
+        error.current_context(),
+        &MacroAuthorizationError::InvalidCredentials
+    );
+    let error = DefaultRejectingAuthorizationService
+        .authorize_delegated_user_api_key("mak_secret", uuid::Uuid::now_v7())
+        .await
+        .unwrap_err();
+    assert_eq!(
+        error.current_context(),
+        &MacroAuthorizationError::InvalidCredentials
     );
 }

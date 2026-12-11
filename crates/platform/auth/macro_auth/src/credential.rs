@@ -28,6 +28,10 @@ pub use crate::constant::INTERNAL_API_KEY_HEADER;
 pub const USER_TOKEN_QUERY_KEY: &str = "macro-api-token";
 /// The header a user's API key travels in.
 pub const USER_API_KEY_HEADER: &str = "x-macro-user-api-key";
+/// The header naming the account manager grant a user API key acts through:
+/// the key's account (the agent) acts for the grant's managed account. Valid
+/// only beside [`USER_API_KEY_HEADER`].
+pub const ACCOUNT_MANAGER_GRANT_HEADER: &str = "x-macro-account-manager-grant";
 /// The header a bot token travels in.
 pub const BOT_TOKEN_HEADER: &str = "x-macro-bot-token";
 /// The header a harness token travels in.
@@ -93,6 +97,10 @@ pub struct RequestCredential {
     /// Every distinct user token the request carries, from every source,
     /// the authenticating one included.
     pub user_tokens: Vec<String>,
+    /// The account manager grant a [`CredentialKind::UserApiKey`] acts
+    /// through ([`ACCOUNT_MANAGER_GRANT_HEADER`]); `None` for every other
+    /// kind, which may not carry one.
+    pub account_manager_grant: Option<uuid::Uuid>,
 }
 
 impl std::fmt::Debug for CredentialKind {
@@ -118,6 +126,7 @@ impl std::fmt::Debug for RequestCredential {
             .debug_struct("RequestCredential")
             .field("kind", &self.kind)
             .field("user_tokens", &self.user_tokens.len())
+            .field("account_manager_grant", &self.account_manager_grant)
             .finish()
     }
 }
@@ -133,6 +142,13 @@ pub enum CredentialError {
     /// carries a token can't be told.
     #[error("unreadable_query")]
     UnreadableQuery,
+    /// An account manager grant header beside anything but a user API key,
+    /// so there is no agent key for it to act through.
+    #[error("account_manager_grant_without_user_api_key")]
+    AccountManagerGrantWithoutUserApiKey,
+    /// An account manager grant header that isn't one grant id.
+    #[error("malformed_account_manager_grant")]
+    MalformedAccountManagerGrant,
 }
 
 impl CredentialError {
@@ -141,6 +157,10 @@ impl CredentialError {
         match self {
             Self::Conflicting => "conflicting_credentials",
             Self::UnreadableQuery => "unreadable_query",
+            Self::AccountManagerGrantWithoutUserApiKey => {
+                "account_manager_grant_without_user_api_key"
+            }
+            Self::MalformedAccountManagerGrant => "malformed_account_manager_grant",
         }
     }
 }
@@ -318,7 +338,40 @@ fn credential(
         (None, 1) => kinds.remove(0),
         _ => return Err(CredentialError::Conflicting),
     };
-    Ok(RequestCredential { kind, user_tokens })
+    let account_manager_grant = account_manager_grant(headers)?;
+    if account_manager_grant.is_some() && kind != CredentialKind::UserApiKey {
+        return Err(CredentialError::AccountManagerGrantWithoutUserApiKey);
+    }
+    Ok(RequestCredential {
+        kind,
+        user_tokens,
+        account_manager_grant,
+    })
+}
+
+/// The one grant id in [`ACCOUNT_MANAGER_GRANT_HEADER`], if the header is
+/// present. Repeats of one value are one; different values, or a value that
+/// isn't a UUID, are refused rather than ignored, so a request never acts
+/// as the agent when its caller meant the person.
+fn account_manager_grant(headers: &HeaderMap) -> Result<Option<uuid::Uuid>, CredentialError> {
+    let mut grants = headers
+        .get_all(ACCOUNT_MANAGER_GRANT_HEADER)
+        .iter()
+        .map(|value| {
+            value
+                .to_str()
+                .ok()
+                .and_then(|value| uuid::Uuid::try_parse(value.trim()).ok())
+                .ok_or(CredentialError::MalformedAccountManagerGrant)
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    grants.sort();
+    grants.dedup();
+    match grants.as_slice() {
+        [] => Ok(None),
+        [grant] => Ok(Some(*grant)),
+        _ => Err(CredentialError::Conflicting),
+    }
 }
 
 /// The token of an `Authorization: Bearer` value, its scheme in any case.

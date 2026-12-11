@@ -70,7 +70,6 @@ import type { ChannelAccessRequest } from './generated/schemas/channelAccessRequ
 import type { ChannelAccessRequestState } from './generated/schemas/channelAccessRequestState';
 import type { ChannelJoinCodeResponse } from './generated/schemas/channelJoinCodeResponse';
 import { ChannelType } from './generated/schemas/channelType';
-import type { ClaimedAccountManagerToken } from './generated/schemas/claimedAccountManagerToken';
 import type { ClaudeMode } from './generated/schemas/claudeMode';
 import {
   type CloudStorageItemType,
@@ -1048,13 +1047,6 @@ export const storageServiceClient = {
     return await dssFetch<AccountManagerGrant>(
       `/account-managers/${encodeURIComponent(args.id)}/scopes`,
       { method: 'PATCH', body: JSON.stringify({ scopes: args.scopes }) }
-    );
-  },
-
-  async claimAccountManagerToken(args: { id: string }) {
-    return await dssFetch<ClaimedAccountManagerToken>(
-      `/account-managers/${encodeURIComponent(args.id)}/token`,
-      { method: 'POST' }
     );
   },
 

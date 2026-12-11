@@ -22,7 +22,6 @@ const mocks = vi.hoisted(() => ({
   viewer: '',
   getGrant: vi.fn(),
   respond: vi.fn(),
-  claim: vi.fn(),
   revoke: vi.fn(),
   setScopes: vi.fn(),
   renew: vi.fn(),
@@ -37,7 +36,6 @@ vi.mock('@service-storage/client', () => ({
   storageServiceClient: {
     getAccountManagerGrant: mocks.getGrant,
     respondToAccountManagerRequest: mocks.respond,
-    claimAccountManagerToken: mocks.claim,
     revokeAccountManagerGrant: mocks.revoke,
     setAccountManagerScopes: mocks.setScopes,
     renewAccountManagerGrant: mocks.renew,
@@ -225,27 +223,20 @@ describe('AccountManagerCard', () => {
     expect(screen.queryByRole('button', { name: 'Approve' })).toBeNull();
   });
 
-  it('only the manager is offered the token', async () => {
+  it('a legacy approved grant waits for the agent to start', async () => {
     await showCard(MANAGED, grant('approved', 'manager'));
 
-    await screen.findByText(/^Expires .* unless the token is revealed$/);
-
-    expect(screen.queryByRole('button', { name: 'Reveal token' })).toBeNull();
+    await screen.findByText(/^Approved\. Waiting for .+ to start$/);
+    await screen.findByText(/^Expires /);
+    expect(screen.queryAllByRole('button')).toEqual([]);
   });
 
-  it('reveals the token once to the manager', async () => {
+  it('shows no token', async () => {
     await showCard(MANAGER, grant('approved', 'manager'));
-    mocks.claim.mockResolvedValue(
-      ok({ grant: grant('active', 'manager'), token: 'mak_secret' })
-    );
 
-    fireEvent.click(
-      await screen.findByRole('button', { name: 'Reveal token' })
-    );
-
-    await screen.findByDisplayValue('mak_secret');
-    expect(mocks.claim).toHaveBeenCalledTimes(1);
-    expect(screen.queryByRole('button', { name: 'Reveal token' })).toBeNull();
+    await screen.findByText(/^Approved\. Waiting for you to start managing /);
+    expect(screen.queryAllByRole('button')).toEqual([]);
+    expect(screen.queryByText(/token/i)).toBeNull();
   });
 
   it.each(['declined', 'revoked', 'expired'])(

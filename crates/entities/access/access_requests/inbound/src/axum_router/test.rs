@@ -81,6 +81,7 @@ impl MacroAuthorizationService for FakeAuthorization {
                 grant_id: Uuid::nil(),
                 manager_user_id: MacroUserIdStr::try_from("macro|agent@example.com".to_owned())
                     .unwrap(),
+                via: macro_authorization_core::models::AccountManagerVia::LegacyKey,
                 scopes: macro_authorization_core::models::ScopeSet::ALL,
             }),
         })

@@ -563,6 +563,87 @@
         }
       }
     },
+    "/account-managers/{id}/accept": {
+      "post": {
+        "tags": ["account-managers"],
+        "summary": "Activate a grant approved before approval activated grants (a legacy\n`approved` row), without issuing a key. Only the manager accepts, with its\nown key.",
+        "operationId": "accept_account_manager_grant",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Grant id.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountManagerGrant"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/account-managers/{id}/activity": {
       "get": {
         "tags": ["account-managers"],
@@ -880,87 +961,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/account-managers/{id}/token": {
-      "post": {
-        "tags": ["account-managers"],
-        "summary": "Issue the credential to the manager. Works once. A POST, so link previews\nand crawlers can't use it up.",
-        "operationId": "claim_account_manager_token",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "description": "Grant id.",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ClaimedAccountManagerToken"
                 }
               }
             }
@@ -39179,7 +39179,7 @@
           "claimedAt": {
             "type": ["string", "null"],
             "format": "date-time",
-            "description": "When the manager claimed the credential."
+            "description": "When the grant became active (\"active since\")."
           },
           "createdAt": {
             "type": "string",
@@ -39189,7 +39189,7 @@
           "expiresAt": {
             "type": ["string", "null"],
             "format": "date-time",
-            "description": "When this stops being usable: a pending request's or an unclaimed\napproval's window, or active access's absolute expiry."
+            "description": "When this stops being usable: a pending request's (or a legacy\nunaccepted approval's) window, or active access's absolute expiry."
           },
           "id": {
             "type": "string",
@@ -47256,21 +47256,6 @@
           "device_secret": {
             "type": "string",
             "description": "The claim credential returned when the pairing was created."
-          }
-        }
-      },
-      "ClaimedAccountManagerToken": {
-        "type": "object",
-        "description": "The credential, returned only by the claim that issued it.",
-        "required": ["grant", "token"],
-        "properties": {
-          "grant": {
-            "$ref": "#/components/schemas/AccountManagerGrant",
-            "description": "The grant, now active."
-          },
-          "token": {
-            "type": "string",
-            "description": "The secret. Shown only once."
           }
         }
       },

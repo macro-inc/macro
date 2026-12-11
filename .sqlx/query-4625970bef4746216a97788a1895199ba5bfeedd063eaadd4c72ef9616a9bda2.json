@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT g.id, g.managed_user_id, g.manager_user_id, g.requested_by, g.status,\n                g.expires_at, g.created_at, g.claimed_at, g.last_used_at\n            FROM team_user tu\n            JOIN account_manager_grants g ON g.managed_user_id = tu.user_id\n            WHERE tu.team_id = $1\n              AND g.status IN ('approved', 'active')\n            ORDER BY g.id DESC\n            LIMIT $2\n            ",
+  "query": "\n                    UPDATE account_manager_grants\n                    SET status = 'declined', expires_at = NULL\n                    WHERE id = $1\n                      AND status = 'pending'\n                      AND expires_at > $2\n                    RETURNING id, managed_user_id, manager_user_id, requested_by, status,\n                        expires_at, created_at, claimed_at, last_used_at, approved_at,\n                        access_expires_at, renewed_at, scopes\n                    ",
   "describe": {
     "columns": [
       {
@@ -47,12 +47,32 @@
         "ordinal": 8,
         "name": "last_used_at",
         "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 9,
+        "name": "approved_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 10,
+        "name": "access_expires_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 11,
+        "name": "renewed_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 12,
+        "name": "scopes",
+        "type_info": "TextArray"
       }
     ],
     "parameters": {
       "Left": [
         "Uuid",
-        "Int8"
+        "Timestamptz"
       ]
     },
     "nullable": [
@@ -64,8 +84,12 @@
       true,
       false,
       true,
-      true
+      true,
+      true,
+      true,
+      true,
+      false
     ]
   },
-  "hash": "8ac3a7ff8e71440ee3bfcc4b7d0fdae3d481c37f18efa1984b464e4ca8c66e97"
+  "hash": "4625970bef4746216a97788a1895199ba5bfeedd063eaadd4c72ef9616a9bda2"
 }

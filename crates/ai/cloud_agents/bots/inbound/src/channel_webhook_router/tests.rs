@@ -796,6 +796,7 @@ impl UserApiKeyAuthorizer for TestUserApiKeyAuthorizer {
             MANAGER_KEY => Some(macro_authorization_core::models::AccountManagerCredential {
                 grant_id: Uuid::nil(),
                 manager_user_id: MacroUserIdStr::parse_from_str("macro|agent@example.com").unwrap(),
+                via: macro_authorization_core::models::AccountManagerVia::LegacyKey,
                 scopes: macro_authorization_core::models::ScopeSet::ALL,
             }),
             _ => return Err(Report::new(MacroAuthorizationError::InvalidCredentials)),

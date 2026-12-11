@@ -1,19 +1,18 @@
 /**
- * The account manager area's context: in the agent's own process, holds the
- * private token store, serves `/local/account-manager/...` on the relay, and
- * talks directly to Macro with the agent's own API key; in a script's process,
- * talks to that route through the relay without ever touching a managed token.
- * The only file of the area that touches `node:crypto` or `fetch`.
+ * The account manager area's context: in the agent's own process, serves
+ * `/local/account-manager/...` on the relay and talks directly to Macro with
+ * the agent's own API key (acting for a managed person by naming the grant);
+ * in a script's process, talks to that route through the relay without ever
+ * touching the agent's key. The only file of the area that touches `fetch`.
  */
-import { createHash } from 'node:crypto';
 import { behavior, type ContextOf } from '@macro-inc/muppet/core/behavior';
 import {
   type AccountManagerGrant,
   Macro,
   type MacroOpts,
 } from '@macro-inc/sdk';
-import type { KnownSecret } from '../../agent/pi/scrub.ts';
-import type { Base } from '../../context/index.ts';
+import { type Base, macroKey } from '../../context/index.ts';
+import { errorClass } from '../../context/log.ts';
 import { keyHeader } from '../../context/relay.ts';
 import {
   type AccountManagerPorts,
@@ -21,18 +20,19 @@ import {
   accountManagerHandler,
   createManagedMacro,
 } from './bridge.ts';
-import { logStream, owner, routeName, tokensDirectory } from './config.ts';
+import {
+  legacyTokensDirectory,
+  logStream,
+  owner,
+  routeName,
+} from './config.ts';
 import {
   type AccountManagerBackend,
   type AccountManagerLogEntry,
   accountManagerRuntime,
   type GrantSnapshot,
 } from './runtime.ts';
-import { type TokenStore, tokenStore } from './store.ts';
 import { SdkApiErrorSchema } from './wire.ts';
-
-const sha256 = (value: string): string =>
-  createHash('sha256').update(value).digest('hex');
 
 const statusOf = (error: unknown): number | undefined => {
   const parsed = SdkApiErrorSchema.safeParse(error);
@@ -81,6 +81,7 @@ const snapshotOf = async (
 export const sdkAccountManagerBackend = (
   macro: () => Promise<Macro>
 ): AccountManagerBackend => ({
+  me: async () => (await (await macro()).users.me()).id,
   askToManage: async (person, scopes) => {
     const client = await macro();
     return snapshotOf(
@@ -113,9 +114,9 @@ export const sdkAccountManagerBackend = (
     const client = await macro();
     await client.accountManagers.byId(grantId).decline();
   },
-  claimToken: async (grantId) => {
+  accept: async (grantId) => {
     const client = await macro();
-    return client.accountManagers.byId(grantId).claimToken();
+    await client.accountManagers.byId(grantId).accept();
   },
   revoke: async (grantId) => {
     const client = await macro();
@@ -129,27 +130,17 @@ export const sdkAccountManagerBackend = (
   },
 });
 
-/** The private directory holding claimed tokens under `state/run/account-manager/tokens`. */
-export const tokensDirectoryOf = ({
+/**
+ * Deletes `state/run/account-manager/tokens`, where runtimes before delegation
+ * kept claimed tokens. The process holds no token now. `state/run` is never
+ * committed, so this is a runtime cleanup, not a brain migration.
+ */
+export const removeLegacyTokens = ({
+  disk,
   state,
   join,
-}: Pick<Base, 'state' | 'join'>): string =>
-  join(state.run(owner), tokensDirectory);
-
-/** Builds the agent-side token store for `base`. */
-const makeStore = (base: Base): TokenStore =>
-  tokenStore({
-    disk: base.disk,
-    directory: tokensDirectoryOf(base),
-    join: base.join,
-    hash: sha256,
-  });
-
-/** Every claimed account-manager token held by this process, for transcript scrubbing (`heldSecrets`). */
-export const accountManagerSecrets = async (
-  base: Base
-): Promise<readonly KnownSecret[]> =>
-  base.side.kind === 'agent' ? makeStore(base).secrets() : [];
+}: Pick<Base, 'disk' | 'state' | 'join'>): Promise<void> =>
+  disk.remove(join(state.run(owner), legacyTokensDirectory));
 
 const makeMacro = (opts: MacroOpts): Macro => new Macro(opts);
 
@@ -174,13 +165,19 @@ const makePorts = (
   const log = (entry: AccountManagerLogEntry) => {
     base.log.event(logStream, entry).catch(() => undefined);
   };
-  const store = makeStore(base);
+  const cleanUp = async (): Promise<void> => {
+    try {
+      await removeLegacyTokens(base);
+    } catch (error) {
+      log({ op: 'cleanup', outcome: 'failed', error: errorClass(error) });
+    }
+  };
+  void cleanUp();
   const runtime = accountManagerRuntime({
     backend: sdkAccountManagerBackend(base.macro),
-    store,
+    apiKey: () => base.credentials.get(macroKey),
     hosts: side.hosts,
     send: (request) => fetch(request),
-    clock: base.clock,
     trace: base.trace,
     log,
   });
@@ -194,11 +191,11 @@ const makePorts = (
       claim: (target) => runtime.claim(target),
       decline: (target) => runtime.decline(target),
       revoke: (target) => runtime.revoke(target),
-      hasToken: (person) => runtime.hasToken(person),
+      ready: (person) => runtime.ready(person),
       macroFor: (person) =>
         createManagedMacro({
           person,
-          hasToken: runtime.hasToken,
+          ready: runtime.ready,
           relay: base.relay,
           webAppUrl,
           makeMacro,

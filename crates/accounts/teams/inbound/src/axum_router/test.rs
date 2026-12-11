@@ -927,6 +927,7 @@ impl MacroAuthorizationService for FakeAuthorizationService {
                 manager_user_id: MacroUserIdStr::parse_from_str("macro|manager@example.com")
                     .expect("valid Macro user id")
                     .into_owned(),
+                via: macro_authorization_core::models::AccountManagerVia::LegacyKey,
                 scopes: macro_authorization_core::models::ScopeSet::ALL,
             }),
             _ => return Err(Report::new(MacroAuthorizationError::InvalidCredentials)),

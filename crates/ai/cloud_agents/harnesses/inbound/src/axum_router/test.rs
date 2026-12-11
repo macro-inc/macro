@@ -116,6 +116,7 @@ mod approve_pairing_route {
                 MANAGER_KEY => Some(AccountManagerCredential {
                     grant_id: uuid::Uuid::nil(),
                     manager_user_id: MacroUserIdStr::try_from("macro|agent@example.com").unwrap(),
+                    via: macro_authorization_core::models::AccountManagerVia::LegacyKey,
                     scopes: macro_authorization_core::models::ScopeSet::ALL,
                 }),
                 _ => return Err(Report::new(MacroAuthorizationError::InvalidCredentials)),

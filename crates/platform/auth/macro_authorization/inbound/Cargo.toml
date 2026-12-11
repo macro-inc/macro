@@ -8,6 +8,7 @@ version = "0.1.0"
 local_auth = ["dep:macro_env_var"]
 
 [dependencies]
+uuid = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
 account_manager_scope = { workspace = true, default-features = false }
 axum = { workspace = true }
@@ -40,4 +41,3 @@ serde_json = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt"] }
 tower = { workspace = true, features = ["util"] }
 tracing-subscriber = { workspace = true }
-uuid = { workspace = true }

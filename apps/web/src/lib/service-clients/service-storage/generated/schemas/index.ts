@@ -710,7 +710,6 @@ export * from './chatProjectId';
 export * from './chatTokenCount';
 export * from './chatType';
 export * from './chatUpdatedAt';
-export * from './claimedAccountManagerToken';
 export * from './claimedPairing';
 export * from './claimPairingRequest';
 export * from './claudeMode';

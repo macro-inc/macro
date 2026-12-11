@@ -68,6 +68,56 @@ fn is_requester(grant: &AccountManagerGrant, user: &MacroUserIdStr<'_>) -> bool 
     grant.role_of(user) == Some(grant.requested_by)
 }
 
+impl FakeRepo {
+    /// Activate an unexpired grant in `from`, revoking the pair's earlier
+    /// active grant, as the SQL does in one transaction.
+    fn activate(
+        &self,
+        id: Uuid,
+        from: AccountManagerGrantStatus,
+        scopes: Option<ScopeSet>,
+        access_expires_at: DateTime<Utc>,
+        now: DateTime<Utc>,
+    ) -> Option<AccountManagerGrant> {
+        let mut grants = self.grants.lock().unwrap();
+        let pair = grants
+            .iter()
+            .find(|grant| {
+                grant.id == id
+                    && grant.status == from
+                    && grant.expires_at.is_some_and(|expires_at| expires_at > now)
+            })
+            .map(|grant| (grant.managed_user_id.clone(), grant.manager_user_id.clone()))?;
+        for grant in grants.iter_mut() {
+            if grant.status == AccountManagerGrantStatus::Active
+                && grant.managed_user_id == pair.0
+                && grant.manager_user_id == pair.1
+            {
+                grant.status = AccountManagerGrantStatus::Revoked;
+            }
+        }
+        let grant = grants.iter_mut().find(|grant| grant.id == id)?;
+        grant.status = AccountManagerGrantStatus::Active;
+        // An active grant's `expires_at` is its access expiry.
+        grant.expires_at = Some(access_expires_at);
+        grant.approved_at = grant.approved_at.or(Some(now));
+        grant.claimed_at = Some(now);
+        if let Some(scopes) = scopes {
+            grant.scopes = scopes;
+        }
+        Some(grant.clone())
+    }
+
+    /// Put a grant in the legacy `approved` state, as rows approved before
+    /// approval activated grants are.
+    fn approve_legacy(&self, id: Uuid) {
+        let mut grants = self.grants.lock().unwrap();
+        let grant = grants.iter_mut().find(|grant| grant.id == id).unwrap();
+        grant.status = AccountManagerGrantStatus::Approved;
+        grant.expires_at = Some(Utc::now() + Duration::days(1));
+    }
+}
+
 impl AccountManagerRepo for FakeRepo {
     type Err = FakeError;
 
@@ -230,53 +280,48 @@ impl AccountManagerRepo for FakeRepo {
         id: Uuid,
         decision: AccountManagerDecision,
         scopes: ScopeSet,
-        claim_expires_at: DateTime<Utc>,
-        now: DateTime<Utc>,
-        _actor: &AccountManagerActor<'_>,
-    ) -> Result<Option<AccountManagerGrant>, FakeError> {
-        let mut grants = self.grants.lock().unwrap();
-        let Some(grant) = grants.iter_mut().find(|grant| {
-            grant.id == id
-                && grant.status == AccountManagerGrantStatus::Pending
-                && grant.expires_at.is_some_and(|expires_at| expires_at > now)
-        }) else {
-            return Ok(None);
-        };
-        match decision {
-            AccountManagerDecision::Approve => {
-                grant.status = AccountManagerGrantStatus::Approved;
-                grant.expires_at = Some(claim_expires_at);
-                grant.scopes = scopes;
-                grant.approved_at = Some(now);
-            }
-            AccountManagerDecision::Decline => {
-                grant.status = AccountManagerGrantStatus::Declined;
-                grant.expires_at = None;
-            }
-        }
-        Ok(Some(grant.clone()))
-    }
-
-    async fn claim(
-        &self,
-        id: Uuid,
-        _key_hash: &[u8; 32],
         access_expires_at: DateTime<Utc>,
         now: DateTime<Utc>,
         _actor: &AccountManagerActor<'_>,
     ) -> Result<Option<AccountManagerGrant>, FakeError> {
-        let mut grants = self.grants.lock().unwrap();
-        let Some(grant) = grants.iter_mut().find(|grant| {
-            grant.id == id
-                && grant.status == AccountManagerGrantStatus::Approved
-                && grant.expires_at.is_some_and(|expires_at| expires_at > now)
-        }) else {
-            return Ok(None);
-        };
-        grant.status = AccountManagerGrantStatus::Active;
-        grant.expires_at = Some(access_expires_at);
-        grant.claimed_at = Some(now);
-        Ok(Some(grant.clone()))
+        match decision {
+            AccountManagerDecision::Approve => Ok(self.activate(
+                id,
+                AccountManagerGrantStatus::Pending,
+                Some(scopes),
+                access_expires_at,
+                now,
+            )),
+            AccountManagerDecision::Decline => {
+                let mut grants = self.grants.lock().unwrap();
+                let Some(grant) = grants.iter_mut().find(|grant| {
+                    grant.id == id
+                        && grant.status == AccountManagerGrantStatus::Pending
+                        && grant.expires_at.is_some_and(|expires_at| expires_at > now)
+                }) else {
+                    return Ok(None);
+                };
+                grant.status = AccountManagerGrantStatus::Declined;
+                grant.expires_at = None;
+                Ok(Some(grant.clone()))
+            }
+        }
+    }
+
+    async fn accept(
+        &self,
+        id: Uuid,
+        access_expires_at: DateTime<Utc>,
+        now: DateTime<Utc>,
+        _actor: &AccountManagerActor<'_>,
+    ) -> Result<Option<AccountManagerGrant>, FakeError> {
+        Ok(self.activate(
+            id,
+            AccountManagerGrantStatus::Approved,
+            None,
+            access_expires_at,
+            now,
+        ))
     }
 
     async fn set_scopes(
@@ -456,6 +501,8 @@ impl AccountManagerRepo for FakeRepo {
     }
 }
 
+/// A delivered post: the DM's two accounts and the message kind.
+
 #[derive(Clone, Default)]
 struct FakeNotifier {
     /// Grant ids that fail to send.
@@ -558,6 +605,16 @@ const KEY: CallerSignIn = CallerSignIn::Other;
 
 /// How each side signs in in the normal flow: the person in the app, the
 /// agent with its API key.
+/// How `user` signs in in the normal flow: a person in the app, an agent with
+/// its API key.
+fn signs_in(user: &str) -> CallerSignIn {
+    if user.starts_with("macro|person") {
+        SESSION
+    } else {
+        KEY
+    }
+}
+
 fn sign_in(role: AccountManagerRole) -> CallerSignIn {
     match role {
         AccountManagerRole::Managed => SESSION,
@@ -810,12 +867,74 @@ async fn an_expired_request_cannot_be_approved_and_reads_as_expired() {
 }
 
 #[tokio::test]
-async fn approval_posts_the_link_to_the_manager_and_only_the_manager_can_claim_once() {
-    let (service, _, delivery) = service();
-    let grant = service
+async fn approval_activates_the_grant_in_either_direction_and_tells_the_other_side() {
+    for (asker, responder, role) in [
+        (AGENT, PERSON, AccountManagerRole::Manager),
+        (PERSON, AGENT, AccountManagerRole::Managed),
+    ] {
+        let (service, _, delivery) = service();
+        let grant = service
+            .request(
+                &user(asker),
+                ActorCredential::Session,
+                &user(responder),
+                role,
+                None,
+                sign_in(role),
+            )
+            .await
+            .unwrap();
+
+        let approved = service
+            .respond(
+                &user(responder),
+                ActorCredential::Session,
+                grant.id,
+                AccountManagerDecision::Approve,
+                None,
+                signs_in(responder),
+            )
+            .await
+            .unwrap();
+
+        assert_eq!(
+            approved.status,
+            AccountManagerGrantStatus::Active,
+            "{asker}"
+        );
+        // An active grant's `expires_at` is its access expiry.
+        assert!(approved.expires_at.is_some(), "{asker}");
+        assert!(approved.claimed_at.is_some(), "{asker}");
+        assert_eq!(
+            delivery.posts.lock().unwrap().last().unwrap(),
+            &(responder.to_string(), asker.to_string(), "approval")
+        );
+        // Already active: nothing left to approve or accept.
+        let again = service
+            .respond(
+                &user(responder),
+                ActorCredential::Session,
+                grant.id,
+                AccountManagerDecision::Approve,
+                None,
+                signs_in(responder),
+            )
+            .await;
+        assert!(matches!(again, Err(AccountManagerError::Conflict(_))));
+        let accept = service
+            .accept(&user(AGENT), ActorCredential::UserApiKey, grant.id)
+            .await;
+        assert!(matches!(accept, Err(AccountManagerError::Conflict(_))));
+    }
+}
+
+#[tokio::test]
+async fn approval_revokes_the_pairs_earlier_active_grant() {
+    let (service, repo, _) = service();
+    let first = service
         .request(
             &user(AGENT),
-            ActorCredential::Session,
+            ActorCredential::UserApiKey,
             &user(PERSON),
             AccountManagerRole::Manager,
             None,
@@ -827,44 +946,14 @@ async fn approval_posts_the_link_to_the_manager_and_only_the_manager_can_claim_o
         .respond(
             &user(PERSON),
             ActorCredential::Session,
-            grant.id,
+            first.id,
             AccountManagerDecision::Approve,
             None,
             SESSION,
         )
         .await
         .unwrap();
-
-    assert_eq!(
-        delivery.posts.lock().unwrap().last().unwrap(),
-        &(PERSON.to_string(), AGENT.to_string(), "approval")
-    );
-
-    let by_managed = service
-        .claim(&user(PERSON), ActorCredential::Session, grant.id)
-        .await;
-    let by_stranger = service
-        .claim(&user(AGENT_2), ActorCredential::Session, grant.id)
-        .await;
-    let claimed = service
-        .claim(&user(AGENT), ActorCredential::Session, grant.id)
-        .await
-        .unwrap();
-    let again = service
-        .claim(&user(AGENT), ActorCredential::Session, grant.id)
-        .await;
-
-    assert!(matches!(by_managed, Err(AccountManagerError::Forbidden(_))));
-    assert!(matches!(by_stranger, Err(AccountManagerError::NotFound)));
-    assert_eq!(claimed.grant.status, AccountManagerGrantStatus::Active);
-    assert!(claimed.key.expose().starts_with("mak_"));
-    assert!(matches!(again, Err(AccountManagerError::Conflict(_))));
-}
-
-#[tokio::test]
-async fn a_declined_request_cannot_be_claimed() {
-    let (service, _, _) = service();
-    let grant = service
+    let second = service
         .request(
             &user(PERSON),
             ActorCredential::Session,
@@ -878,6 +967,81 @@ async fn a_declined_request_cannot_be_claimed() {
     service
         .respond(
             &user(AGENT),
+            ActorCredential::UserApiKey,
+            second.id,
+            AccountManagerDecision::Approve,
+            None,
+            KEY,
+        )
+        .await
+        .unwrap();
+
+    let first = repo.get(first.id).await.unwrap().unwrap();
+    let second = repo.get(second.id).await.unwrap().unwrap();
+    assert_eq!(first.status, AccountManagerGrantStatus::Revoked);
+    assert_eq!(second.status, AccountManagerGrantStatus::Active);
+}
+
+#[tokio::test]
+async fn only_the_manager_accepts_a_legacy_approval_once() {
+    let (service, repo, _) = service();
+    let grant = service
+        .request(
+            &user(AGENT),
+            ActorCredential::UserApiKey,
+            &user(PERSON),
+            AccountManagerRole::Manager,
+            None,
+            KEY,
+        )
+        .await
+        .unwrap();
+    repo.approve_legacy(grant.id);
+
+    let by_managed = service
+        .accept(&user(PERSON), ActorCredential::UserApiKey, grant.id)
+        .await;
+    let by_stranger = service
+        .accept(&user(AGENT_2), ActorCredential::UserApiKey, grant.id)
+        .await;
+    let accepted = service
+        .accept(&user(AGENT), ActorCredential::UserApiKey, grant.id)
+        .await
+        .unwrap();
+    let again = service
+        .accept(&user(AGENT), ActorCredential::UserApiKey, grant.id)
+        .await;
+
+    assert!(matches!(by_managed, Err(AccountManagerError::Forbidden(_))));
+    assert!(matches!(by_stranger, Err(AccountManagerError::NotFound)));
+    assert_eq!(accepted.status, AccountManagerGrantStatus::Active);
+    assert!(accepted.claimed_at.is_some());
+    assert!(matches!(again, Err(AccountManagerError::Conflict(_))));
+}
+
+#[tokio::test]
+async fn a_pending_or_declined_request_cannot_be_accepted() {
+    let (service, _, _) = service();
+    let grant = service
+        .request(
+            &user(PERSON),
+            ActorCredential::Session,
+            &user(AGENT),
+            AccountManagerRole::Managed,
+            None,
+            SESSION,
+        )
+        .await
+        .unwrap();
+
+    let pending = service
+        .accept(&user(AGENT), ActorCredential::UserApiKey, grant.id)
+        .await;
+    assert!(matches!(pending, Err(AccountManagerError::Conflict(_))));
+
+    service
+        .respond(
+            &user(AGENT),
             ActorCredential::Session,
             grant.id,
             AccountManagerDecision::Decline,
@@ -886,12 +1050,10 @@ async fn a_declined_request_cannot_be_claimed() {
         )
         .await
         .unwrap();
-
-    let claim = service
-        .claim(&user(AGENT), ActorCredential::Session, grant.id)
+    let declined = service
+        .accept(&user(AGENT), ActorCredential::UserApiKey, grant.id)
         .await;
-
-    assert!(matches!(claim, Err(AccountManagerError::Conflict(_))));
+    assert!(matches!(declined, Err(AccountManagerError::Conflict(_))));
 }
 
 #[tokio::test]
@@ -922,11 +1084,7 @@ async fn a_failed_approval_message_does_not_undo_the_approval() {
         .await
         .unwrap();
 
-    assert_eq!(approved.status, AccountManagerGrantStatus::Approved);
-    service
-        .claim(&user(AGENT), ActorCredential::Session, grant.id)
-        .await
-        .unwrap();
+    assert_eq!(approved.status, AccountManagerGrantStatus::Active);
 }
 
 #[tokio::test]
@@ -1216,7 +1374,7 @@ async fn a_notice_that_fails_is_retried_and_does_not_hold_up_the_others() {
 }
 
 #[tokio::test]
-async fn a_team_that_turned_account_managers_off_refuses_asking_approving_and_claiming() {
+async fn a_team_that_turned_account_managers_off_refuses_asking_approving_and_accepting() {
     let (service, repo, _) = service();
     let pending = service
         .request(
@@ -1240,17 +1398,7 @@ async fn a_team_that_turned_account_managers_off_refuses_asking_approving_and_cl
         )
         .await
         .unwrap();
-    service
-        .respond(
-            &user(PERSON),
-            ActorCredential::Session,
-            approved.id,
-            AccountManagerDecision::Approve,
-            None,
-            SESSION,
-        )
-        .await
-        .unwrap();
+    repo.approve_legacy(approved.id);
     repo.team_off.lock().unwrap().insert(PERSON.to_string());
 
     let ask = service
@@ -1281,11 +1429,11 @@ async fn a_team_that_turned_account_managers_off_refuses_asking_approving_and_cl
         approve,
         Err(AccountManagerError::Forbidden(TEAM_DISABLED))
     ));
-    let claim = service
-        .claim(&user(AGENT_2), ActorCredential::UserApiKey, approved.id)
+    let accept = service
+        .accept(&user(AGENT_2), ActorCredential::UserApiKey, approved.id)
         .await;
     assert!(matches!(
-        claim,
+        accept,
         Err(AccountManagerError::Forbidden(TEAM_DISABLED))
     ));
 
@@ -1389,7 +1537,7 @@ async fn active_grant() -> (TestService, FakeRepo, AccountManagerGrant) {
         )
         .await
         .unwrap();
-    service
+    let approved = service
         .respond(
             &user(PERSON),
             ActorCredential::Session,
@@ -1400,15 +1548,11 @@ async fn active_grant() -> (TestService, FakeRepo, AccountManagerGrant) {
         )
         .await
         .unwrap();
-    let claimed = service
-        .claim(&user(AGENT), ActorCredential::UserApiKey, grant.id)
-        .await
-        .unwrap();
-    (service, repo, claimed.grant)
+    (service, repo, approved)
 }
 
 #[tokio::test]
-async fn an_approval_waits_a_day_for_its_claim() {
+async fn approval_activates_access_for_thirty_days() {
     let (service, _, _) = service();
     let grant = service
         .request(
@@ -1434,12 +1578,13 @@ async fn an_approval_waits_a_day_for_its_claim() {
         .await
         .unwrap();
 
+    assert_eq!(approved.status, AccountManagerGrantStatus::Active);
     let window = approved.expires_at.unwrap() - approved.approved_at.unwrap();
-    assert_eq!(window, Duration::hours(24));
+    assert_eq!(window, Duration::days(30));
 }
 
 #[tokio::test]
-async fn claimed_access_lasts_thirty_days_from_approval_and_carries_an_idle_deadline() {
+async fn active_access_lasts_thirty_days_from_approval_and_carries_an_idle_deadline() {
     let (_, _, grant) = active_grant().await;
 
     assert_eq!(grant.status, AccountManagerGrantStatus::Active);
@@ -1539,7 +1684,7 @@ async fn renewing_needs_the_persons_session_and_a_shared_team() {
 }
 
 #[tokio::test]
-async fn a_lapsed_unclaimed_approval_drops_off_the_list() {
+async fn a_lapsed_unaccepted_legacy_approval_drops_off_the_list() {
     let (service, repo, _) = service();
     let grant = service
         .request(
@@ -1552,17 +1697,7 @@ async fn a_lapsed_unclaimed_approval_drops_off_the_list() {
         )
         .await
         .unwrap();
-    service
-        .respond(
-            &user(PERSON),
-            ActorCredential::Session,
-            grant.id,
-            AccountManagerDecision::Approve,
-            None,
-            SESSION,
-        )
-        .await
-        .unwrap();
+    repo.approve_legacy(grant.id);
     repo.expire(grant.id);
 
     let listed = service.list_managers(&user(PERSON)).await.unwrap();
@@ -1774,7 +1909,8 @@ async fn the_agent_accepts_a_persons_request_with_its_own_key() {
         .await
         .unwrap();
 
-    assert_eq!(accepted.status, AccountManagerGrantStatus::Approved);
+    // Approval activates the grant; the agent acts by delegation from here.
+    assert_eq!(accepted.status, AccountManagerGrantStatus::Active);
 }
 
 #[tokio::test]
@@ -1850,7 +1986,7 @@ async fn approval_is_refused_and_the_request_ended_once_the_pair_parts() {
 }
 
 #[tokio::test]
-async fn claiming_is_refused_and_the_approval_ended_once_the_pair_parts() {
+async fn accepting_is_refused_and_the_legacy_approval_ended_once_the_pair_parts() {
     let (service, repo, _) = service();
     let grant = service
         .request(
@@ -1863,25 +1999,15 @@ async fn claiming_is_refused_and_the_approval_ended_once_the_pair_parts() {
         )
         .await
         .unwrap();
-    service
-        .respond(
-            &user(PERSON),
-            ActorCredential::Session,
-            grant.id,
-            AccountManagerDecision::Approve,
-            None,
-            SESSION,
-        )
-        .await
-        .unwrap();
+    repo.approve_legacy(grant.id);
     repo.part(AGENT, PERSON);
 
-    let claimed = service
-        .claim(&user(AGENT), ActorCredential::UserApiKey, grant.id)
+    let accepted = service
+        .accept(&user(AGENT), ActorCredential::UserApiKey, grant.id)
         .await;
 
     assert!(matches!(
-        claimed,
+        accepted,
         Err(AccountManagerError::Forbidden(NOT_TEAMMATES))
     ));
     assert_eq!(repo.status(grant.id), AccountManagerGrantStatus::Revoked);
@@ -1910,10 +2036,6 @@ async fn an_active_grant_reads_as_revoked_once_the_pair_parts() {
             None,
             SESSION,
         )
-        .await
-        .unwrap();
-    service
-        .claim(&user(AGENT), ActorCredential::UserApiKey, grant.id)
         .await
         .unwrap();
     repo.part(AGENT, PERSON);

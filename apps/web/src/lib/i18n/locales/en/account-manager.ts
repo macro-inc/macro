@@ -1,4 +1,4 @@
-/** Account manager requests in DMs, the token page, and the settings tab. */
+/** Account manager requests in DMs, the request page, and the settings tab. */
 export default {
   requestAction: 'Account manager',
   requestDialogTitle: 'Account manager',
@@ -7,7 +7,7 @@ export default {
     '{{name}} will be able to read and organize your mail (not send it), and use your documents, tasks, channels, calendar, and databases, for 30 days, or until a week goes by unused. Change, renew or revoke it in Settings → Account Managers.',
   askToManage: 'Ask to manage {{name}}’s account',
   askToManageWarning:
-    'If {{name}} approves, this account gets a token for theirs, limited to the access they choose.',
+    'If {{name}} approves, this account can act in theirs, limited to the access they choose.',
   requestSent: 'Request sent',
   requestFailed: 'Couldn’t send the request',
   cancel: 'Cancel',
@@ -16,8 +16,9 @@ export default {
   cardTitleManager: '{{name}} wants you to manage their account',
   cardOwnRequestManaged: 'You asked {{name}} to manage your account',
   cardOwnRequestManager: 'You asked to manage {{name}}’s account',
-  cardApprovedManaged: '{{name}} can now reveal a token for your account',
-  cardApprovedManager: 'You can reveal your token for {{name}}’s account',
+  cardApprovedManaged: 'Approved. Waiting for {{name}} to start',
+  cardApprovedManager:
+    'Approved. Waiting for you to start managing {{name}}’s account',
   cardActiveManaged: '{{name}} manages your account',
   cardActiveManager: 'You manage {{name}}’s account',
   cardDeclined: 'This request was declined',
@@ -36,21 +37,20 @@ export default {
   /** A teammate's Access pane, when it doesn't manage the viewer's account. */
   rowNone: 'Doesn’t manage your account',
   request: 'Ask',
-  cardExpires: 'Expires {{date}} unless the token is revealed',
+  cardExpires: 'Expires {{date}}',
 
   approve: 'Approve',
   decline: 'Decline',
   withdraw: 'Withdraw',
   renew: 'Renew',
   renewFailed: 'Couldn’t renew access',
-  revealToken: 'Reveal token',
   actionFailed: 'Something went wrong. Try again.',
 
   confirmTitle: 'Approve account manager',
   confirmManaged:
-    '{{name}} will get a token for your account that reaches only what you check below, never your AI chats, CRM, calls, settings, API keys, or sign-in. It lasts 30 days, or until a week goes by unused; change, renew or revoke it in Settings → Account Managers.',
+    '{{name}} will be able to act in your account, reaching only what you check below, never your AI chats, CRM, calls, settings, API keys, or sign-in. It lasts 30 days, or until a week goes by unused; change, renew or revoke it in Settings → Account Managers.',
   confirmManager:
-    'You’ll get a token for {{name}}’s account that reaches only what they asked for.',
+    'You’ll be able to act in {{name}}’s account, reaching only what they asked for.',
 
   scopesLegend: 'What it can use',
   scopesRequired: 'Choose at least one.',
@@ -79,23 +79,16 @@ export default {
   identityCreatorLabel: 'Created by',
   identityCreatorGone: 'Unknown',
 
-  tokenTitle: 'Your token',
-  tokenLabel: 'SDK token',
-  tokenHelp: 'Shown only once',
-  tokenWarning:
-    'Save this token now. It can’t be shown again; if you lose it, request access again.',
-  done: 'Done',
-
   pageTitle: 'Account manager access',
   settingsTitle: 'Account Managers',
   settingsDescription:
-    'Agent accounts that can act in your account, each limited to the access you gave it. Access lasts 30 days and stops after a week unused; renew it to keep it going. Revoking stops their token immediately; anything they already created stays.',
+    'Agent accounts that can act in your account, each limited to the access you gave it. Access lasts 30 days and stops after a week unused; renew it to keep it going. Revoking stops their access immediately; anything they already created stays.',
   settingsEmpty: 'No one manages your account.',
   settingsLoadFailed: 'Couldn’t load account managers.',
-  settingsGranted: 'Token revealed {{time}}',
+  settingsGranted: 'Active since {{date}}',
   settingsLastUsed: 'Last used {{time}}',
   settingsNeverUsed: 'Not used yet',
-  settingsAwaitingClaim: 'Approved. Token not revealed yet.',
+  settingsAwaitingStart: 'Approved. Waiting for {{name}} to start.',
   editAccess: 'Edit access',
   editAccessDescription:
     'What {{name}} can use in your account. Changes apply to its next request.',
@@ -122,7 +115,7 @@ export default {
   endedDeclinedByAgent: 'Declined by the agent {{time}}',
   endedDeclined: 'Declined {{time}}',
   endedExpired: 'Expired {{time}}',
-  endedReplaced: 'Replaced by a newer token {{time}}',
+  endedReplaced: 'Replaced by a newer grant {{time}}',
 
   activityShow: 'Activity',
   activityHide: 'Hide activity',
@@ -146,5 +139,5 @@ export default {
   /** A team member's account, managed by an agent account. */
   teamManagedBy: 'managed by {{name}}',
   teamStatusActive: 'Active',
-  teamStatusApproved: 'Approved, token not revealed',
+  teamStatusApproved: 'Approved, not started',
 };

@@ -5,19 +5,17 @@ mod test;
 
 use chrono::Utc;
 use macro_user_id::user_id::MacroUserIdStr;
-use user_api_key_core::models::UserApiKey;
 use uuid::Uuid;
 
 use crate::models::{
     ACCESS_WINDOW, AccountManagerActor, AccountManagerDecision, AccountManagerError,
     AccountManagerGrant, AccountManagerGrantEvent, AccountManagerGrantStatus,
-    AccountManagerRequestRecord, AccountManagerRole, ActorCredential, CLAIM_WINDOW, CallerSignIn,
-    HistoryCursor, HistoryPage, MAX_HISTORY_PAGE, NOTICE_BATCH, REQUEST_WINDOW, RESPONSE_WINDOW,
-    ScopeSet, TEAM_DISABLED, TeamAccountManagers, TeamAdmin,
+    AccountManagerRequestRecord, AccountManagerRole, ActorCredential, CallerSignIn, HistoryCursor,
+    HistoryPage, MAX_HISTORY_PAGE, NOTICE_BATCH, REQUEST_WINDOW, RESPONSE_WINDOW, ScopeSet,
+    TEAM_DISABLED, TeamAccountManagers, TeamAdmin,
 };
 use crate::ports::{
     AccountManagerDelivery, AccountManagerNotifier, AccountManagerRepo, AccountManagerService,
-    ClaimedCredential,
 };
 
 /// One page from rows fetched with one more than the page holds.
@@ -444,7 +442,7 @@ where
                 id,
                 decision,
                 scopes,
-                now + CLAIM_WINDOW,
+                now + ACCESS_WINDOW,
                 now,
                 &AccountManagerActor {
                     user_id: caller,
@@ -463,8 +461,8 @@ where
                 AccountManagerRole::Managed => &responded.manager_user_id,
                 AccountManagerRole::Manager => &responded.managed_user_id,
             };
-            // The approval stands without the message: the card already shows
-            // it, and the manager can still claim from there.
+            // The approval stands without the message: the grant is already
+            // active, and the card shows it.
             if let Err(error) = self.delivery.deliver_approval(caller, recipient, id).await {
                 tracing::warn!(error = ?error, grant_id = %id, "could not post the approval");
             }
@@ -474,35 +472,32 @@ where
     }
 
     #[tracing::instrument(err, skip(self, caller))]
-    async fn claim(
+    async fn accept(
         &self,
         caller: &MacroUserIdStr<'static>,
         credential: ActorCredential,
         id: Uuid,
-    ) -> Result<ClaimedCredential, AccountManagerError> {
+    ) -> Result<AccountManagerGrant, AccountManagerError> {
         let (grant, role) = self.load(caller, id).await?;
         if role != AccountManagerRole::Manager {
             return Err(AccountManagerError::Forbidden(
-                "only the manager can claim this token",
+                "only the manager can accept this access",
             ));
         }
         self.require_team_allows(&grant.managed_user_id).await?;
 
-        // The pair may have parted between approval and claim.
-        let (grant, ended) = self.settle(grant).await?;
+        // The pair may have parted since the approval.
+        let (_, ended) = self.settle(grant.clone()).await?;
         if ended {
             return Err(AccountManagerError::Forbidden(NOT_TEAMMATES));
         }
 
         let now = Utc::now();
-        // Access runs from the approval, so a late claim doesn't stretch it.
+        // Access runs from the approval, so a late accept doesn't stretch it.
         let access_expires_at = grant.approved_at.unwrap_or(now) + ACCESS_WINDOW;
-        let key = UserApiKey::generate();
-        let grant = self
-            .repo
-            .claim(
+        self.repo
+            .accept(
                 id,
-                &key.hash(),
                 access_expires_at,
                 now,
                 &AccountManagerActor {
@@ -512,12 +507,10 @@ where
             )
             .await
             .map_err(internal)?
+            .map(|grant| grant.at(now))
             .ok_or(AccountManagerError::Conflict(
-                "this token link has already been used or expired",
-            ))?
-            .at(now);
-
-        Ok(ClaimedCredential { grant, key })
+                "this access is not waiting to be accepted: it is already active, ended or expired",
+            ))
     }
 
     #[tracing::instrument(err, skip(self, caller))]

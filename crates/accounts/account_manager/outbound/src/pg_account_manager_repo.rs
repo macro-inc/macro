@@ -33,6 +33,14 @@ pub struct PgAccountManagerRepo {
     pool: PgPool,
 }
 
+/// How a grant becomes active: a pending request approved with its scopes
+/// (recorded `approved`), or a legacy approval accepted with the scopes it
+/// already has (recorded `claimed`).
+enum Activation {
+    Approval(ScopeSet),
+    LegacyAccept,
+}
+
 impl PgAccountManagerRepo {
     /// Create a repository over the MacroDB pool.
     pub fn new(pool: PgPool) -> Self {
@@ -270,6 +278,108 @@ impl TryFrom<NoticeRow> for AccountManagerNotice {
 
 fn grant(row: Option<GrantRow>) -> Result<Option<AccountManagerGrant>, PgAccountManagerRepoError> {
     row.map(AccountManagerGrant::try_from).transpose()
+}
+
+impl PgAccountManagerRepo {
+    /// Activate an unexpired grant in status `from` (`pending` on approval,
+    /// `approved` for a legacy row the manager accepts), revoking the pair's
+    /// earlier active grant in the same transaction. No key is stored: the
+    /// manager acts with its own key and the grant id.
+    /// Activate grant `id` from status `from` until `access_expires_at`,
+    /// revoking the pair's earlier active grant in the same transaction. Its
+    /// history says a newer grant replaced the earlier one, not that anyone
+    /// revoked it; the activation itself records `kind`.
+    async fn activate(
+        &self,
+        id: Uuid,
+        activation: Activation,
+        access_expires_at: DateTime<Utc>,
+        now: DateTime<Utc>,
+        actor: &AccountManagerActor<'_>,
+    ) -> Result<Option<AccountManagerGrant>, PgAccountManagerRepoError> {
+        let (from, scope_names, kind) = match activation {
+            Activation::Approval(scopes) => (
+                "pending",
+                Some(scopes.names()),
+                AccountManagerEventKind::Approved,
+            ),
+            Activation::LegacyAccept => ("approved", None, AccountManagerEventKind::Claimed),
+        };
+        let mut tx = self.pool.begin().await?;
+
+        // Taking the row first means a concurrent response or accept waits,
+        // then finds it no longer in `from`.
+        let activatable = sqlx::query!(
+            r#"
+            SELECT managed_user_id, manager_user_id
+            FROM account_manager_grants
+            WHERE id = $1
+              AND status = $2
+              AND expires_at > $3
+            FOR UPDATE
+            "#,
+            id,
+            from,
+            now,
+        )
+        .fetch_optional(&mut *tx)
+        .await?;
+
+        let Some(pair) = activatable else {
+            return Ok(None);
+        };
+
+        let replaced = sqlx::query_scalar!(
+            r#"
+            UPDATE account_manager_grants
+            SET status = 'revoked', key_hash = NULL
+            WHERE managed_user_id = $1
+              AND manager_user_id = $2
+              AND status = 'active'
+            RETURNING id
+            "#,
+            pair.managed_user_id,
+            pair.manager_user_id,
+        )
+        .fetch_all(&mut *tx)
+        .await?;
+        record_events(
+            &mut tx,
+            &replaced,
+            AccountManagerEventKind::Replaced,
+            Some(actor),
+            Some(id),
+        )
+        .await?;
+
+        let row = sqlx::query_as!(
+            GrantRow,
+            r#"
+            UPDATE account_manager_grants
+            SET status = 'active',
+                expires_at = NULL,
+                approved_at = COALESCE(approved_at, $2),
+                claimed_at = $2,
+                access_expires_at = $3,
+                scopes = COALESCE($4, scopes)
+            WHERE id = $1
+            RETURNING id, managed_user_id, manager_user_id, requested_by, status, expires_at,
+                created_at, claimed_at, last_used_at, approved_at, access_expires_at, renewed_at,
+                scopes
+            "#,
+            id,
+            now,
+            access_expires_at,
+            scope_names.as_deref() as Option<&[&str]>,
+        )
+        .fetch_one(&mut *tx)
+        .await?;
+        record_events(&mut tx, &[id], kind, Some(actor), None).await?;
+
+        tx.commit().await?;
+
+        grant(Some(row))
+    }
 }
 
 impl AccountManagerRepo for PgAccountManagerRepo {
@@ -604,144 +714,66 @@ impl AccountManagerRepo for PgAccountManagerRepo {
         id: Uuid,
         decision: AccountManagerDecision,
         scopes: ScopeSet,
-        claim_expires_at: DateTime<Utc>,
-        now: DateTime<Utc>,
-        actor: &AccountManagerActor<'_>,
-    ) -> Result<Option<AccountManagerGrant>, Self::Err> {
-        let scope_names = scopes.names();
-        let (status, expires_at, kind) = match decision {
-            AccountManagerDecision::Approve => (
-                AccountManagerGrantStatus::Approved,
-                Some(claim_expires_at),
-                AccountManagerEventKind::Approved,
-            ),
-            AccountManagerDecision::Decline => (
-                AccountManagerGrantStatus::Declined,
-                None,
-                AccountManagerEventKind::Declined,
-            ),
-        };
-        let mut tx = self.pool.begin().await?;
-        let row = sqlx::query_as!(
-            GrantRow,
-            r#"
-            UPDATE account_manager_grants
-            SET status = $2,
-                expires_at = $3,
-                approved_at = CASE WHEN $2 = 'approved' THEN $4 END,
-                scopes = $5
-            WHERE id = $1
-              AND status = 'pending'
-              AND expires_at > $4
-            RETURNING id, managed_user_id, manager_user_id, requested_by, status, expires_at,
-                created_at, claimed_at, last_used_at, approved_at, access_expires_at, renewed_at,
-                scopes
-            "#,
-            id,
-            status.to_string(),
-            expires_at,
-            now,
-            &scope_names as &[&str],
-        )
-        .fetch_optional(&mut *tx)
-        .await?;
-        if row.is_some() {
-            record_events(&mut tx, &[id], kind, Some(actor), None).await?;
-        }
-        tx.commit().await?;
-
-        grant(row)
-    }
-
-    async fn claim(
-        &self,
-        id: Uuid,
-        key_hash: &[u8; 32],
         access_expires_at: DateTime<Utc>,
         now: DateTime<Utc>,
         actor: &AccountManagerActor<'_>,
     ) -> Result<Option<AccountManagerGrant>, Self::Err> {
-        let mut tx = self.pool.begin().await?;
+        match decision {
+            AccountManagerDecision::Approve => {
+                self.activate(
+                    id,
+                    Activation::Approval(scopes),
+                    access_expires_at,
+                    now,
+                    actor,
+                )
+                .await
+            }
+            AccountManagerDecision::Decline => {
+                let mut tx = self.pool.begin().await?;
+                let row = sqlx::query_as!(
+                    GrantRow,
+                    r#"
+                    UPDATE account_manager_grants
+                    SET status = 'declined', expires_at = NULL
+                    WHERE id = $1
+                      AND status = 'pending'
+                      AND expires_at > $2
+                    RETURNING id, managed_user_id, manager_user_id, requested_by, status,
+                        expires_at, created_at, claimed_at, last_used_at, approved_at,
+                        access_expires_at, renewed_at, scopes
+                    "#,
+                    id,
+                    now,
+                )
+                .fetch_optional(&mut *tx)
+                .await?;
+                if row.is_some() {
+                    record_events(
+                        &mut tx,
+                        &[id],
+                        AccountManagerEventKind::Declined,
+                        Some(actor),
+                        None,
+                    )
+                    .await?;
+                }
+                tx.commit().await?;
 
-        // Taking the row first means a concurrent claim waits, then finds it
-        // no longer approved.
-        let claimable = sqlx::query!(
-            r#"
-            SELECT managed_user_id, manager_user_id
-            FROM account_manager_grants
-            WHERE id = $1
-              AND status = 'approved'
-              AND expires_at > $2
-            FOR UPDATE
-            "#,
-            id,
-            now,
-        )
-        .fetch_optional(&mut *tx)
-        .await?;
+                grant(row)
+            }
+        }
+    }
 
-        let Some(pair) = claimable else {
-            return Ok(None);
-        };
-
-        // The pair's earlier credential stops working; its history says a
-        // newer claim replaced it, not that anyone revoked it.
-        let replaced = sqlx::query_scalar!(
-            r#"
-            UPDATE account_manager_grants
-            SET status = 'revoked', key_hash = NULL
-            WHERE managed_user_id = $1
-              AND manager_user_id = $2
-              AND status = 'active'
-            RETURNING id
-            "#,
-            pair.managed_user_id,
-            pair.manager_user_id,
-        )
-        .fetch_all(&mut *tx)
-        .await?;
-        record_events(
-            &mut tx,
-            &replaced,
-            AccountManagerEventKind::Replaced,
-            Some(actor),
-            Some(id),
-        )
-        .await?;
-
-        let row = sqlx::query_as!(
-            GrantRow,
-            r#"
-            UPDATE account_manager_grants
-            SET status = 'active',
-                key_hash = $2,
-                expires_at = NULL,
-                claimed_at = $3,
-                access_expires_at = $4
-            WHERE id = $1
-            RETURNING id, managed_user_id, manager_user_id, requested_by, status, expires_at,
-                created_at, claimed_at, last_used_at, approved_at, access_expires_at, renewed_at,
-                scopes
-            "#,
-            id,
-            &key_hash[..],
-            now,
-            access_expires_at,
-        )
-        .fetch_one(&mut *tx)
-        .await?;
-        record_events(
-            &mut tx,
-            &[id],
-            AccountManagerEventKind::Claimed,
-            Some(actor),
-            None,
-        )
-        .await?;
-
-        tx.commit().await?;
-
-        grant(Some(row))
+    async fn accept(
+        &self,
+        id: Uuid,
+        access_expires_at: DateTime<Utc>,
+        now: DateTime<Utc>,
+        actor: &AccountManagerActor<'_>,
+    ) -> Result<Option<AccountManagerGrant>, Self::Err> {
+        self.activate(id, Activation::LegacyAccept, access_expires_at, now, actor)
+            .await
     }
 
     async fn set_scopes(

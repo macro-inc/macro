@@ -32,6 +32,8 @@ import { withSearchLimit } from './concurrency';
 
 const USER_API_KEY_HEADER = 'x-macro-user-api-key';
 
+const ACCOUNT_MANAGER_GRANT_HEADER = 'x-macro-account-manager-grant';
+
 const USER_API_KEY_PREFIX = 'mak_';
 
 const BOT_TOKEN_PREFIX = 'mbot_';
@@ -85,14 +87,23 @@ export async function requestAuthHeaders(
       }
       return headers;
     })
-    .with({ type: 'user', apiKey: P.string }, ({ apiKey }) => {
-      if (apiKey.startsWith(BOT_TOKEN_PREFIX)) {
-        throw new Error(
-          "bot token passed as a user credential. Use auth: { type: 'bot', token } or MACRO_BOT_TOKEN.",
-        );
-      }
-      return [[USER_API_KEY_HEADER, apiKey] as const];
-    })
+    .with(
+      { type: 'user', apiKey: P.string },
+      ({ apiKey, accountManagerGrant }) => {
+        if (apiKey.startsWith(BOT_TOKEN_PREFIX)) {
+          throw new Error(
+            "bot token passed as a user credential. Use auth: { type: 'bot', token } or MACRO_BOT_TOKEN.",
+          );
+        }
+        const headers: Array<readonly [string, string]> = [
+          [USER_API_KEY_HEADER, apiKey],
+        ];
+        if (accountManagerGrant) {
+          headers.push([ACCOUNT_MANAGER_GRANT_HEADER, accountManagerGrant]);
+        }
+        return headers;
+      },
+    )
     .with({ type: 'user' }, async ({ token }) => {
       const pair = userCredentialHeader(await resolveToken(token));
       return [pair];
@@ -140,6 +151,9 @@ export class MacroClient {
   /** Resolved authentication config (distinct from `auth`, the auth-service SDK). */
   readonly authConfig: MacroAuth;
 
+  /** The options this client was built from, so a derived client keeps them. */
+  readonly opts: MacroOpts;
+
   /** Resolved service base urls: env defaults, then the local-stack portmap,
    * then `opts.hosts` overrides. */
   readonly hosts: Record<ServiceName, string>;
@@ -168,6 +182,7 @@ export class MacroClient {
       envWebUrl ??
       localPortmap?.webAppUrl ??
       WEB_APP_URLS[env];
+    this.opts = opts;
     this.authConfig = resolveAuth(opts);
     this.requestedAs = opts.requestedAs;
     this.traceContext = opts.traceContext === true;
@@ -416,6 +431,26 @@ function resolveAuth(opts: MacroOpts): MacroAuth {
         );
       }),
   };
+}
+
+/**
+ * The auth of a client acting for the account `grantId` lets this client's
+ * account manage: the same user API key, plus the grant. Only a user API key
+ * can act through a grant, so bot auth and bearer tokens throw.
+ */
+export function accountManagerAuth(auth: MacroAuth, grantId: string): MacroAuth {
+  const apiKey = match(auth)
+    .with({ type: 'user', apiKey: P.string }, ({ apiKey }) => apiKey)
+    .with(
+      { type: 'user', token: P.string.startsWith(USER_API_KEY_PREFIX) },
+      ({ token }) => token,
+    )
+    .otherwise(() => {
+      throw new Error(
+        "asManaged() needs the manager's own user API key (auth: { type: 'user', apiKey } or a mak_ MACRO_API_KEY); bot auth and bearer tokens can't act for a managed account.",
+      );
+    });
+  return { type: 'user', apiKey, accountManagerGrant: grantId };
 }
 
 export type { ServiceName };

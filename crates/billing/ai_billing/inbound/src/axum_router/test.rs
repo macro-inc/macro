@@ -264,6 +264,7 @@ mod account_manager {
                 MANAGER_KEY => Some(AccountManagerCredential {
                     grant_id: Default::default(),
                     manager_user_id: MacroUserIdStr::try_from("macro|agent@example.com").unwrap(),
+                    via: macro_authorization_core::models::AccountManagerVia::LegacyKey,
                     scopes: macro_authorization_core::models::ScopeSet::ALL,
                 }),
                 _ => return Err(Report::new(MacroAuthorizationError::InvalidCredentials)),

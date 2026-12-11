@@ -248,6 +248,7 @@ mod principals {
                     )
                     .unwrap()
                     .into_owned(),
+                    via: macro_authorization_core::models::AccountManagerVia::LegacyKey,
                     scopes: macro_authorization_core::models::ScopeSet::ALL,
                 }),
                 _ => return Err(Report::new(MacroAuthorizationError::InvalidCredentials)),

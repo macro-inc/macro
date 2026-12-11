@@ -11,7 +11,9 @@ use sqlx::PgPool;
 use thiserror::Error;
 
 use macro_authorization_core::{
-    models::{AccountManagerCredential, AccountManagerRequest, ResolvedApiKeyUser},
+    models::{
+        AccountManagerCredential, AccountManagerRequest, AccountManagerVia, ResolvedApiKeyUser,
+    },
     ports::UserApiKeyAuthorizationRepo,
 };
 
@@ -63,24 +65,32 @@ struct ApiKeyUserRow {
     organization_id: Option<i32>,
     account_manager_grant_id: Option<uuid::Uuid>,
     manager_user_id: Option<String>,
+    delegated: bool,
     scopes: Option<Vec<String>>,
 }
 
-impl TryFrom<ApiKeyUserRow> for ResolvedApiKeyUser {
-    type Error = PgUserApiKeyAuthorizationRepoError;
-
-    fn try_from(row: ApiKeyUserRow) -> Result<Self, Self::Error> {
+impl ApiKeyUserRow {
+    /// The resolved user, with its grant (if any) presented as the branch of
+    /// [`PgUserApiKeyAuthorizationRepo::find_owner`] that matched it.
+    fn resolve(self) -> Result<ResolvedApiKeyUser, PgUserApiKeyAuthorizationRepoError> {
+        let row = self;
         let macro_user_id = MacroUserIdStr::try_from(row.id)
             .map_err(|_| PgUserApiKeyAuthorizationRepoError::InvalidUserIdentity)?;
         let fusion_user_id = row
             .fusion_user_id
             .ok_or(PgUserApiKeyAuthorizationRepoError::InvalidUserIdentity)?
             .to_string();
+        let via = if row.delegated {
+            AccountManagerVia::Delegated
+        } else {
+            AccountManagerVia::LegacyKey
+        };
         let account_manager = match (row.account_manager_grant_id, row.manager_user_id) {
             (Some(grant_id), Some(manager_user_id)) => Some(AccountManagerCredential {
                 grant_id,
                 manager_user_id: MacroUserIdStr::try_from(manager_user_id)
                     .map_err(|_| PgUserApiKeyAuthorizationRepoError::InvalidUserIdentity)?,
+                via,
                 // Names this build doesn't know are dropped: a rollback never
                 // widens a grant.
                 scopes: ScopeSet::from_names_lossy(row.scopes.unwrap_or_default()),
@@ -88,7 +98,7 @@ impl TryFrom<ApiKeyUserRow> for ResolvedApiKeyUser {
             _ => None,
         };
 
-        Ok(Self {
+        Ok(ResolvedApiKeyUser {
             macro_user_id,
             fusion_user_id,
             organization_id: row.organization_id,
@@ -97,29 +107,57 @@ impl TryFrom<ApiKeyUserRow> for ResolvedApiKeyUser {
     }
 }
 
-impl UserApiKeyAuthorizationRepo for PgUserApiKeyAuthorizationRepo {
-    type Err = PgUserApiKeyAuthorizationRepoError;
-
-    async fn find_key_owner(&self, api_key: &str) -> Result<Option<ResolvedApiKeyUser>, Self::Err> {
-        // A manager's credential stops at its absolute expiry and after 7 days
-        // unused (`account_manager_core::models::IDLE_WINDOW`), counted from
-        // the latest of its claim, last use and renewal. A claim written by
-        // code from before expiry has no expiry: it gets the default 30 days
-        // (`ACCESS_WINDOW`) from the claim, as the migration gave older ones.
+impl PgUserApiKeyAuthorizationRepo {
+    /// The one lookup behind both ways a user API key authenticates.
+    ///
+    /// Without `grant_id`: the key's own account, or the managed account of
+    /// the grant whose legacy manager key it is. With `grant_id`: the managed
+    /// account of that grant, when the key belongs to the grant's manager
+    /// (any key of the agent account; a key of anyone else, the managed person
+    /// included, finds nothing).
+    ///
+    /// Both grant branches only pick candidate grant ids; every condition a
+    /// grant must meet to act sits once in the outer `WHERE`, so it holds for
+    /// a legacy key and a delegated request alike: it is active, unexpired
+    /// and used within 7 days (`account_manager_core::models::IDLE_WINDOW`,
+    /// counted from the latest of claim, last use and renewal; a claim from
+    /// before expiry gets `ACCESS_WINDOW` from the claim), the agent is a
+    /// teammate on a team the person is on, and no team of the person turned
+    /// account managers off. Add new grant predicates there, never to one
+    /// branch.
+    async fn find_owner(
+        &self,
+        api_key: &str,
+        grant_id: Option<uuid::Uuid>,
+    ) -> Result<Option<ResolvedApiKeyUser>, PgUserApiKeyAuthorizationRepoError> {
         let key_hash = hash_user_api_key(api_key);
         let row = sqlx::query_as!(
             ApiKeyUserRow,
             r#"
+            WITH candidate AS (
+                SELECT g.id, false AS delegated
+                FROM account_manager_grants g
+                WHERE $2::uuid IS NULL
+                  AND g.key_hash = $1
+                UNION ALL
+                SELECT g.id, true AS delegated
+                FROM account_manager_grants g
+                JOIN "UserApiKey" k ON k.user_id = g.manager_user_id
+                WHERE g.id = $2
+                  AND k.hash = $1
+            )
             SELECT
                 u.id AS "id!",
                 u.macro_user_id AS "fusion_user_id?",
                 u."organizationId" AS "organization_id?",
                 NULL::uuid AS "account_manager_grant_id?",
                 NULL::text AS "manager_user_id?",
+                false AS "delegated!",
                 NULL::text[] AS "scopes?"
             FROM "UserApiKey" k
             JOIN "User" u ON u.id = k.user_id
-            WHERE k.hash = $1
+            WHERE $2::uuid IS NULL
+              AND k.hash = $1
             UNION ALL
             SELECT
                 u.id,
@@ -127,11 +165,12 @@ impl UserApiKeyAuthorizationRepo for PgUserApiKeyAuthorizationRepo {
                 u."organizationId",
                 g.id,
                 g.manager_user_id,
+                c.delegated,
                 g.scopes
-            FROM account_manager_grants g
+            FROM candidate c
+            JOIN account_manager_grants g ON g.id = c.id
             JOIN "User" u ON u.id = g.managed_user_id
-            WHERE g.key_hash = $1
-              AND g.status = 'active'
+            WHERE g.status = 'active'
               AND COALESCE(g.access_expires_at, g.claimed_at + interval '30 days') > now()
               AND GREATEST(g.claimed_at, g.last_used_at, g.renewed_at)
                   > now() - interval '7 days'
@@ -159,11 +198,28 @@ impl UserApiKeyAuthorizationRepo for PgUserApiKeyAuthorizationRepo {
               )
             "#,
             &key_hash[..],
+            grant_id,
         )
         .fetch_optional(&self.pool)
         .await?;
 
-        row.map(ResolvedApiKeyUser::try_from).transpose()
+        row.map(ApiKeyUserRow::resolve).transpose()
+    }
+}
+
+impl UserApiKeyAuthorizationRepo for PgUserApiKeyAuthorizationRepo {
+    type Err = PgUserApiKeyAuthorizationRepoError;
+
+    async fn find_key_owner(&self, api_key: &str) -> Result<Option<ResolvedApiKeyUser>, Self::Err> {
+        self.find_owner(api_key, None).await
+    }
+
+    async fn find_delegated_owner(
+        &self,
+        api_key: &str,
+        grant_id: uuid::Uuid,
+    ) -> Result<Option<ResolvedApiKeyUser>, Self::Err> {
+        self.find_owner(api_key, Some(grant_id)).await
     }
 
     async fn mark_account_manager_grant_used(&self, grant_id: uuid::Uuid) -> Result<(), Self::Err> {

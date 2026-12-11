@@ -120,6 +120,7 @@ fn an_account_manager_cannot_decide_a_review() {
                     "agent@example.com",
                 )
                 .unwrap(),
+                via: macro_authorization_core::models::AccountManagerVia::LegacyKey,
                 scopes: macro_authorization_core::models::ScopeSet::ALL,
             },
         ),

@@ -67,3 +67,66 @@ describe('requestedAs', () => {
     );
   });
 });
+
+describe('account manager delegation', () => {
+  const grant = '0193b2a4-7c1e-7d3a-9f00-000000000001';
+
+  test('an apiKey with a grant sends the key and the grant', async () => {
+    expect(
+      await requestAuthHeaders({
+        type: 'user',
+        apiKey: 'mak_agent',
+        accountManagerGrant: grant,
+      }),
+    ).toEqual([
+      ['x-macro-user-api-key', 'mak_agent'],
+      ['x-macro-account-manager-grant', grant],
+    ]);
+  });
+
+  test('asManaged keeps the key and adds the grant to every request', async () => {
+    const seen: Headers[] = [];
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = (async (
+      input: Request | string | URL,
+      init?: RequestInit,
+    ) => {
+      seen.push(new Request(input, init).headers);
+      return new Response('{}', {
+        headers: { 'content-type': 'application/json' },
+      });
+    }) as typeof fetch;
+    try {
+      const agent = new Macro({
+        env: 'dev',
+        auth: { type: 'user', apiKey: 'mak_agent' },
+      });
+      const managed = agent.accountManagers.byId(grant).asManaged();
+      await managed.myPrincipalId().catch(() => undefined);
+      await managed._client.fetchAs('https://example.invalid/file');
+    } finally {
+      globalThis.fetch = realFetch;
+    }
+    expect(seen.length).toBeGreaterThanOrEqual(2);
+    for (const headers of seen) {
+      expect(headers.get('x-macro-user-api-key')).toBe('mak_agent');
+      expect(headers.get('x-macro-account-manager-grant')).toBe(grant);
+    }
+  });
+
+  test('asManaged accepts a mak_ token', () => {
+    const agent = new Macro({ env: 'dev', token: 'mak_agent' });
+    expect(() => agent.accountManagers.byId(grant).asManaged()).not.toThrow();
+  });
+
+  test('asManaged throws for a bot or a bearer token', () => {
+    for (const macro of [
+      new Macro({ env: 'dev', auth: { type: 'bot', token: 'mbot_x' } }),
+      new Macro({ env: 'dev', token: 'eyJhbGciOi.jwt' }),
+    ]) {
+      expect(() => macro.accountManagers.byId(grant).asManaged()).toThrow(
+        "asManaged() needs the manager's own user API key",
+      );
+    }
+  });
+});

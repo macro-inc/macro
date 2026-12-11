@@ -1,10 +1,12 @@
 /**
- * Relay bridge between the agent's own process (which holds claimed account-manager
- * tokens) and capability scripts (which never hold them).
+ * Relay bridge between the agent's own process (which holds the agent's Macro
+ * key and resolves account-manager grants) and capability scripts (which hold
+ * neither).
  *
  * Control routes live at `/local/account-manager/<route>` (POST JSON).
  * Managed Macro SDK traffic flows through `/local/account-manager/as/<person>/<service>/<rest>`,
- * where the agent's own process swaps the relay capability for the managed account's stored token.
+ * where the agent's own process swaps the relay capability for the agent's
+ * own key plus the grant that lets it act for that person.
  */
 import type { Macro, MacroOpts } from '@macro-inc/sdk';
 import { match } from 'ts-pattern';
@@ -40,7 +42,7 @@ export type AccountManagerPorts = {
   readonly claim: (target: GrantTarget) => Promise<ManagedAccountGrant>;
   readonly decline: (target: GrantTarget) => Promise<ManagedAccountGrant>;
   readonly revoke: (target: GrantTarget) => Promise<RevokedGrant>;
-  readonly hasToken: (person: string) => Promise<boolean>;
+  readonly ready: (person: string) => Promise<boolean>;
   readonly macroFor: (person: string) => Promise<Macro>;
 };
 
@@ -173,7 +175,7 @@ export const accountManagerHandler =
           const parsed = z.object({ person: MacroUserId }).parse(body);
           return json(200, {
             ok: true,
-            ready: await runtime.hasToken(parsed.person),
+            ready: await runtime.ready(parsed.person),
           });
         })
         .exhaustive();
@@ -207,13 +209,13 @@ const ReadyAnswer = z.object({
 /** Builds a `Macro` SDK client pointing at the agent relay's managed-account proxy for `person`. */
 export const createManagedMacro = async ({
   person,
-  hasToken,
+  ready,
   relay,
   webAppUrl,
   makeMacro,
 }: {
   readonly person: string;
-  readonly hasToken: (person: string) => Promise<boolean>;
+  readonly ready: (person: string) => Promise<boolean>;
   readonly relay: () => Promise<{
     readonly url: string;
     readonly token: string;
@@ -222,9 +224,9 @@ export const createManagedMacro = async ({
   readonly makeMacro: (opts: MacroOpts) => Macro;
 }): Promise<Macro> => {
   const checked = checkPerson(person);
-  if (!(await hasToken(checked)))
+  if (!(await ready(checked)))
     throw new Error(
-      `no stored account-manager access for ${checked}: check accountAccessStatus or ask them with requestAccountAccess`
+      `no active account-manager access for ${checked}: check accountAccessStatus or ask them with requestAccountAccess`
     );
   const [{ url, token }, app] = await Promise.all([relay(), webAppUrl()]);
   return makeMacro({
@@ -235,7 +237,7 @@ export const createManagedMacro = async ({
   });
 };
 
-/** Script-side client: calls the agent's process over the relay; never holds any managed token. */
+/** Script-side client: calls the agent's process over the relay; never holds the agent's key. */
 export const accountManagerClient = ({
   relay,
   webAppUrl,
@@ -285,7 +287,7 @@ export const accountManagerClient = ({
       return parsed.data;
     });
 
-  const hasToken = (person: string): Promise<boolean> =>
+  const ready = (person: string): Promise<boolean> =>
     call('ready', { person: checkPerson(person) }, ReadyAnswer).then(
       ({ ready }) => ready
     );
@@ -308,8 +310,8 @@ export const accountManagerClient = ({
       call('decline', target, GrantAnswer).then(({ grant }) => grant),
     revoke: (target) =>
       call('revoke', target, RevokedAnswer).then(({ revoked }) => revoked),
-    hasToken,
+    ready,
     macroFor: (person) =>
-      createManagedMacro({ person, hasToken, relay, webAppUrl, makeMacro }),
+      createManagedMacro({ person, ready, relay, webAppUrl, makeMacro }),
   };
 };

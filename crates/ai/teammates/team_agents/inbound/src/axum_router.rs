@@ -14,7 +14,7 @@ use axum::{
     routing::{delete, get, patch, post},
 };
 use hosted_runtimes_core::models::PurchaseRefusalCode;
-use macro_authorization_inbound::USER_API_KEY_HEADER;
+use macro_authorization_inbound::{ACCOUNT_MANAGER_GRANT_HEADER, USER_API_KEY_HEADER};
 use macro_user_id::cowlike::CowLike;
 use macro_user_id::user_id::MacroUserIdStr;
 use model_error_response::ErrorResponse;
@@ -307,6 +307,13 @@ where
     Eas: EntityAccessService,
     Auth: MacroAuthorizationService,
 {
+    // A delegated request acts for a managed person, never as the agent whose
+    // key it carries: refuse it rather than report that key online for them.
+    if headers.contains_key(ACCOUNT_MANAGER_GRANT_HEADER) {
+        return Err(TeamAgentApiError(TeamAgentError::Forbidden(
+            "an account manager's delegated request cannot report an agent online",
+        )));
+    }
     // The API key the report authenticated with, which the extractor has
     // already verified is this agent's; another credential carries none.
     let presented_key = headers
