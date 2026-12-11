@@ -91,10 +91,12 @@ export function createContactDirectoryWindow(
     /** Lets a first page read the server when the cache has not answered in
      * this long; see `ContactDirectoryRequest.localBudgetMs`. */
     localBudgetMs?: number;
-    /** Members of the viewer's team, for server pages to list the ones a
-     * typed search names among their first rows. */
+    /** Members of the viewer's team, for unranked first pages (server, or
+     * an older native host's Mail page) to list the ones a typed search names
+     * among their first rows. */
     teammates?: Accessor<ReadonlySet<string>>;
-    /** Frequently emailed recipient IDs for server-fallback `emailRecipient` pages. */
+    /** Frequently emailed recipient IDs, read by ID for unranked
+     * `emailRecipient` first pages: server fallback and older native hosts. */
     emailRecipients?: Accessor<readonly string[]>;
   } = {}
 ) {

@@ -43,7 +43,8 @@ export function createContactRecipientSource(
   input: RecipientSourceInput,
   isSecondaryInbox: (id: string) => boolean,
   reader: typeof readContactDirectory = readContactDirectory,
-  /** Members of the viewer's team, to rank a page the server did not. */
+  /** Members of the viewer's team, to rank a first page the server or an
+   * older native host did not. */
   teammates?: Accessor<ReadonlySet<string>>,
   options?: {
     affinityProfile?: PeopleSearch['affinityProfile'];

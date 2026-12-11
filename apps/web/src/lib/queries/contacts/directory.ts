@@ -4,6 +4,10 @@ import {
 } from '@core/constant/featureFlags';
 import type { IUser } from '@core/user/types';
 import { normalizeNameText, startsWordsOf } from '@core/util/name-match-score';
+import {
+  readRecordsByKeys,
+  selectRecords,
+} from '@graphql-cache/exchange/record-selection';
 import type { CacheHost } from '@graphql-cache/host/types';
 import {
   PEOPLE_MIN_POLICY_VERSION,
@@ -12,9 +16,15 @@ import {
   type PeopleSearchResult,
 } from '@graphql-cache/people/generated';
 import type { PeopleCache } from '@graphql-cache/people/host';
-import { isStaleHydrationScopeError } from '@graphql-cache/protocol';
+import {
+  isStaleHydrationScopeError,
+  MAX_RECORD_SELECTION_PAGE_SIZE,
+} from '@graphql-cache/protocol';
 import { type Span, Telemetry } from '@macro-inc/observability';
-import type { ContactDirectoryFieldsFragment } from '@service-storage/graphql/generated/graphql';
+import {
+  type ContactDirectoryFieldsFragment,
+  ContactDirectoryFieldsFragmentDoc,
+} from '@service-storage/graphql/generated/graphql';
 import {
   fetchContactDirectoryByIds,
   fetchContactDirectoryPage,
@@ -28,6 +38,7 @@ import {
   ContactDirectoryScopeError,
   readContactCacheScope,
 } from './cache-scope';
+import { contactRecordKey } from './contact-key';
 import { canonicalContactUserId } from './contact-user-id';
 import {
   knownPeoplePolicy,
@@ -102,16 +113,18 @@ export type ContactDirectoryRequest = {
    * server page reads the teammates a typed search names, up to 500 of them,
    * and lists them among the first rows. */
   teammates?: readonly string[];
-  /** Frequently emailed recipients (ordered by descending frecency) for
-   * server-fallback pages when an `affinityProfile` is set and the local cache
-   * is unavailable. */
+  /** Frequently emailed recipients (ordered by descending frecency), read by
+   * ID for the first page of a typed search when an `affinityProfile` is set
+   * and the page comes from the server or from a host before people policy 9,
+   * neither of which ranks by correspondence. */
   emailRecipients?: readonly string[];
 };
 export type ContactDirectoryPage = {
   users: IUser[];
   people?: RankedPerson[];
-  /** On the first server page of a typed search: the listed people the text
-   * names, who lead `users`. `exactLocalPart` (when `matchLocalPart` is true) by
+  /** On the first page of a typed search that the server, or a host before
+   * people policy 9 answering a Mail search, did not rank: the listed people
+   * the text names, who lead `users`. `exactLocalPart` (when `matchLocalPart` is true) by
    * exact address local part; `exact` by whole name, first name or address;
    * `wordStart` by a word of their name starting with each typed word, or by
    * their address/local part starting with the typed text; `contains` by
@@ -148,6 +161,32 @@ export function contactToUser(contact: ContactDirectoryFieldsFragment): IUser {
     email: contact.email,
     name: contact.name ?? (contact.email.split('@')[0] || contact.email),
   };
+}
+
+const CONTACT_SELECTION = selectRecords(ContactDirectoryFieldsFragmentDoc);
+
+/** The directory's people among canonical `ids`, read from the cache by key,
+ * in the order the cache answers. A record keyed for someone else, or a
+ * context-only stub, is not a contact. */
+export async function readCachedContacts(
+  host: Pick<CacheHost, 'readRecordsByKeys'>,
+  viewer: string,
+  ids: readonly string[],
+  options: Parameters<typeof readRecordsByKeys>[3] = {}
+): Promise<IUser[]> {
+  const keysById = new Map(ids.map((id) => [id, contactRecordKey(viewer, id)]));
+  const selected = await readRecordsByKeys(
+    host,
+    CONTACT_SELECTION,
+    [...keysById.values()],
+    options
+  );
+  return selected.records.flatMap(({ recordKey, record }) =>
+    keysById.get(record.userId) === recordKey &&
+    recordKey === `GraphqlContact:${record.id}`
+      ? [contactToUser(record)]
+      : []
+  );
 }
 
 /** Interactive suggestions read the local indexed projection; incomplete
@@ -589,6 +628,8 @@ async function readLocalWindow(
       nowMs: Date.now(),
       cursor: request.cursor?.after,
     });
+  const named = cachedNamedRead(host, { viewer, request, policy, span });
+  named.start(knownPeoplePolicy(people));
   let result: Awaited<ReturnType<typeof people.search>>;
   try {
     result = await span.span('contacts.read_cached_window', () =>
@@ -604,10 +645,15 @@ async function readLocalWindow(
     throw error;
   }
   signal.throwIfAborted();
+  const correspondents = await awaitCachedNamed(
+    named.forPage(result),
+    signal,
+    span
+  );
   await assertContactCacheScope(host, viewer, generation, signal);
 
   // Native hosts (desktop, iOS, Android) keep an older policy until their next
-  // app release; its windows differ only in order, so they stay local.
+  // app release; its windows stay local, and a Mail first page is ranked here.
   if (
     result.kind !== 'page' ||
     result.policyVersion < PEOPLE_MIN_POLICY_VERSION ||
@@ -621,7 +667,7 @@ async function readLocalWindow(
     throw new Error('Contact response exceeds its window');
 
   const sync = localSync(viewer, generation, result.people.length);
-  return {
+  const page: ContactDirectoryPage = {
     users: result.people.map((person) => ({
       id: person.userId,
       name: person.name,
@@ -647,6 +693,183 @@ async function readLocalWindow(
         }
       : null,
   };
+  return correspondents
+    ? listCorrespondentsFirst(page, correspondents, { request, policy, span })
+    : page;
+}
+
+/** A host before people policy 9 ranks a Mail window by name tier and
+ * address alone: it reads no sent-mail correspondence and no address local
+ * part. So its first page of a typed Mail search is ranked as a server page
+ * is, by who the text names and how the viewer corresponds with them; a host
+ * on policy 9 ranks by both itself and its page is left as it comes. */
+function ranksWithoutCorrespondence(
+  policyVersion: number,
+  typed: TypedText,
+  request: ContactDirectoryRequest,
+  policy: ContactPeoplePolicy
+): boolean {
+  return (
+    policy.affinityProfile != null &&
+    policyVersion >= PEOPLE_MIN_POLICY_VERSION &&
+    policyVersion < UNIFIED_PEOPLE_POLICY_VERSION &&
+    !request.cursor &&
+    !!typed.text
+  );
+}
+
+/** The most people an older host's first Mail page reads by key, in two
+ * keyed reads: the server path's capped lookup, then the rest of the scored
+ * recipients and teammates it leaves out, which the server path finds by name
+ * instead. */
+const MAX_LOCAL_NAMED_LOOKUP = 2 * MAX_RECORD_SELECTION_PAGE_SIZE;
+
+/** The IDs an older host's first Mail page reads by key, in keyed-read
+ * batches: the server path's lookup first, so a cap drops the same people. */
+function selectLocalNamedLookupIds(
+  typed: TypedText,
+  policy: ContactPeoplePolicy,
+  emailRecipients: readonly string[] | undefined,
+  teammates: readonly string[] | undefined
+): string[][] {
+  const ids = new Set(
+    selectNamedLookupIds(typed, policy, emailRecipients, teammates)
+  );
+  if (!typed.identity) {
+    for (const raw of [...(emailRecipients ?? []), ...(teammates ?? [])]) {
+      if (ids.size >= MAX_LOCAL_NAMED_LOOKUP) break;
+      const supported = canonicalContactUserId(raw);
+      if (supported) ids.add(supported);
+    }
+  }
+  const all = [...ids];
+  const batches: string[][] = [];
+  for (let at = 0; at < all.length; at += MAX_RECORD_SELECTION_PAGE_SIZE)
+    batches.push(all.slice(at, at + MAX_RECORD_SELECTION_PAGE_SIZE));
+  return batches;
+}
+
+/** What the keyed read of who a typed Mail search names came to. */
+type CachedNamed =
+  | { state: 'answered'; users: IUser[] }
+  | { state: 'failed' }
+  | { state: 'late' };
+
+/** The scored recipients and teammates a typed search may name, read from the
+ * local cache by key. The window of a host that cannot rank them may list
+ * them on a later page or, named only by an address local part, not at all.
+ * Never rejects: a failure is an outcome. */
+async function readCachedNamedPeople(
+  host: Pick<CacheHost, 'readRecordsByKeys'>,
+  typed: TypedText,
+  {
+    viewer,
+    request,
+    policy,
+    span,
+  }: Pick<WindowInput, 'viewer' | 'request' | 'policy' | 'span'>
+): Promise<CachedNamed> {
+  const batches = selectLocalNamedLookupIds(
+    typed,
+    policy,
+    request.emailRecipients,
+    request.teammates
+  );
+  if (!batches.length) return { state: 'answered', users: [] };
+  return span.span('contacts.read_cached_named', async (read) => {
+    read.setAttr('contacts.lookup_count', batches.flat().length);
+    read.setAttr('contacts.batch_count', batches.length);
+    try {
+      const found = await Promise.all(
+        batches.map((ids) =>
+          readCachedContacts(host, viewer, ids, { priority: 'typed-search' })
+        )
+      );
+      const users = found.flat();
+      read.setAttr('contacts.result_count', users.length);
+      return { state: 'answered', users };
+    } catch (error) {
+      read.error(error);
+      return { state: 'failed' };
+    }
+  });
+}
+
+/** Starts the keyed read at most once, as soon as a host policy says its page
+ * will not rank by correspondence: the policy the host answered before, so
+ * the read runs beside the search, or the policy of the search's own answer. */
+function cachedNamedRead(
+  host: Pick<CacheHost, 'readRecordsByKeys'>,
+  input: Pick<WindowInput, 'viewer' | 'request' | 'policy' | 'span'>
+) {
+  const typed = typedText(input.request.query);
+  let read: Promise<CachedNamed> | undefined;
+  const ranks = (policyVersion: number | undefined) =>
+    policyVersion !== undefined &&
+    ranksWithoutCorrespondence(
+      policyVersion,
+      typed,
+      input.request,
+      input.policy
+    );
+  return {
+    start(policyVersion: number | undefined): void {
+      if (ranks(policyVersion))
+        read ??= readCachedNamedPeople(host, typed, input);
+    },
+    /** For the page the host answered, the read, or undefined when its policy
+     * ranks by correspondence itself. */
+    forPage(
+      result: Awaited<ReturnType<PeopleCache['search']>>
+    ): Promise<CachedNamed> | undefined {
+      if (result.kind !== 'page' || !ranks(result.policyVersion))
+        return undefined;
+      read ??= readCachedNamedPeople(host, typed, input);
+      return read;
+    },
+  };
+}
+
+/** The people the keyed read found, waiting at most `NAMED_READ_BUDGET_MS`
+ * once the host's own page is in, as a server page waits for its reads. A
+ * read that fails or is late costs the page those people only: its own rows
+ * are still ranked. */
+async function awaitCachedNamed(
+  read: Promise<CachedNamed> | undefined,
+  signal: AbortSignal,
+  span: Span
+): Promise<IUser[] | undefined> {
+  if (!read) return undefined;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<CachedNamed>((resolve) => {
+    timer = setTimeout(() => resolve({ state: 'late' }), NAMED_READ_BUDGET_MS);
+  });
+  const outcome = await Promise.race([read, late]);
+  clearTimeout(timer);
+  signal.throwIfAborted();
+  span.setAttr('contacts.cached_named_read', outcome.state);
+  return outcome.state === 'answered' ? outcome.users : [];
+}
+
+/** Lists the people a typed search names first on an older host's page,
+ * with `named` set so the list ranks them as it ranks a server page. */
+function listCorrespondentsFirst(
+  page: ContactDirectoryPage,
+  correspondents: IUser[],
+  { request, policy, span }: Pick<WindowInput, 'request' | 'policy' | 'span'>
+): ContactDirectoryPage {
+  const excluded = new Set(policy.excluded.map((id) => id.toLowerCase()));
+  const { users, named } = listNamedFirst(typedText(request.query), policy, {
+    exact: [],
+    named: [],
+    lookedUp: correspondents.filter(
+      (user) => !excluded.has(user.id.toLowerCase())
+    ),
+    page: page.users,
+  });
+  span.setAttr('contacts.named_exact_count', named.exact.length);
+  span.setAttr('contacts.named_word_start_count', named.wordStart.length);
+  return { ...page, users, named };
 }
 
 /** A server page that remembers, on itself and on its continuation, that it

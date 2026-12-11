@@ -36,7 +36,8 @@ type ListedPages = {
   first: IUser[];
   firstReadIn: number;
   later: LaterRow[];
-  /** Who the first page's text names, when the server answered it. */
+  /** Who the first page's text names, when the server or an older native
+   * host answered it unranked. */
   named: ContactDirectoryPage['named'];
 };
 
@@ -62,7 +63,8 @@ function rereadFirstPage(
 type WorkingRelationships = {
   /** Latest direct-message activity per person the viewer has a DM with. */
   directMessages: ReadonlyMap<string, DateValue>;
-  /** Sent-mail correspondence scores (for unified `affinityProfile` server fallback). */
+  /** Sent-mail correspondence scores, for unified `affinityProfile` pages
+   * ranked here: server fallback and older native hosts. */
   emailScores: ReadonlyMap<string, number>;
   teammates: ReadonlySet<string>;
   affinityProfile: 'general' | 'email' | 'command' | undefined;
@@ -105,7 +107,8 @@ export function blendedPeopleFrecencyMs(
 }
 
 /**
- * Orders the first server page as the local ranking orders the same people.
+ * Orders the first server page, or the first Mail page of a native host on a
+ * people policy before 9, as the local ranking orders the same people.
  * When `affinityProfile` is set: exact full-address identity matches lead,
  * followed by strong matches across relationship bands — active collaborators
  * (`blended > 0`) by pure blended frecency, quiet teammates (guaranteed above
@@ -216,9 +219,11 @@ export function createContactDirectoryList(
   enabled: Accessor<boolean> = () => true,
   options: NonNullable<WindowParameters[3]> & {
     eligible?: (user: IUser) => boolean;
-    /** Latest direct-message activity per person, to order server pages. */
+    /** Latest direct-message activity per person, to order unranked first
+     * pages (server, or an older native host's Mail page). */
     directMessages?: Accessor<ReadonlyMap<string, DateValue>>;
-    /** Sent-mail correspondence scores, to order `emailRecipient` server pages. */
+    /** Sent-mail correspondence scores, to order unranked `emailRecipient`
+     * first pages (server, or an older native host's). */
     emailScores?: Accessor<ReadonlyMap<string, number>>;
   } = {}
 ) {
@@ -254,8 +259,9 @@ export function createContactDirectoryList(
     ]);
   };
   let listed: ListedPages | undefined;
-  // The server does not rank its pages. Only the first is ordered here: later
-  // pages are listed below it, and never move rows already shown.
+  // The server does not rank its pages, nor does an older native host rank a
+  // Mail page by correspondence. Only the first is ordered here: later pages
+  // are listed below it, and never move rows already shown.
   const firstPage = (pages: ListedPages) =>
     pages.named
       ? orderServerPage(pages.first, pages.named, {
@@ -311,8 +317,9 @@ export function createContactDirectoryList(
       listed = rereadFirstPage(listed, page, fresh, generation);
     }
 
-    // A server's first page also lists the people its text names, however
-    // many, so the bound applies to what is listed, not to each page.
+    // An unranked first page (server, or an older native host's Mail page)
+    // also lists the people its text names, however many, so the bound
+    // applies to what is listed, not to each page.
     const users = [
       ...firstPage(listed),
       ...listed.later.map((row) => row.user),

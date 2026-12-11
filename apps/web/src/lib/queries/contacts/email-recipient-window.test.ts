@@ -1,11 +1,14 @@
 import type { IUser } from '@core/user/types';
 import type { DateValue } from '@core/util/date';
+import type { PeopleCache } from '@graphql-cache/people/host';
+import { unsupportedContactSync } from '@graphql-cache/people/test-support';
 import { parseCacheRevision } from '@graphql-cache/protocol';
 import { QueryClient, QueryClientProvider } from '@tanstack/solid-query';
 import { createComponent, createRoot, createSignal } from 'solid-js';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { emailRecipientScoresQueryOptions } from '../email/recipient-scores';
-import type { ContactDirectoryPage, readContactDirectory } from './directory';
+import { contactRecordKey } from './contact-key';
+import { type ContactDirectoryPage, readContactDirectory } from './directory';
 import type { ContactWindowHost } from './directory-query';
 import { createContactRecipientSource } from './recipient-window';
 
@@ -457,4 +460,328 @@ it('refreshes recipient scores on demand without background polling once staleTi
   expect(options.retryOnMount).toBe(false);
   expect(options.retry).toBe(false);
   expect('refetchInterval' in options).toBe(false);
+});
+
+it('lists the people a Mail search names by how recently they were emailed on a native host before policy 9', async () => {
+  const NOW = 1_796_000_000_000;
+  const DAY = 86_400_000;
+  const GENERATION = '00000000-0000-4000-8000-000000000001';
+  const principal = 'macro|wyates@newco.example.com';
+  const occasional = 'macro|ann.yates@example.com';
+  const person = (email: string, name: string) => ({
+    recordKey: contactRecordKey(VIEWER, `macro|${email}`),
+    userId: `macro|${email}`,
+    name,
+    email,
+    lastInteractionMs: null,
+    directMessage: null,
+    matchRank: 2,
+    score: 0,
+    timestampMs: 0,
+  });
+  // A policy 5-8 host answers in name tier, then address order: the person
+  // the viewer emails most sorts after a directory's worth of namesakes.
+  const hostPages: Record<string, ReturnType<typeof person>[]> = {
+    yates: [
+      person('aaron.yates@example.com', 'Aaron Yates'),
+      person('abigail.yates@example.com', 'Abigail Yates'),
+      person('ann.yates@example.com', 'Ann Yates'),
+    ],
+    wy: [
+      person('aaron.wyatt@example.com', 'Aaron Wyatt'),
+      person('abby.wylie@example.com', 'Abby Wylie'),
+    ],
+  };
+  const cached = new Map(
+    [
+      [principal, 'Walter Yates'],
+      [occasional, 'Ann Yates'],
+    ].map(([id, name]) => {
+      const recordKey = contactRecordKey(VIEWER, id);
+      return [
+        recordKey,
+        {
+          __typename: 'GraphqlContact' as const,
+          id: recordKey.replace('GraphqlContact:', ''),
+          userId: id,
+          email: id.replace('macro|', ''),
+          name,
+        },
+      ];
+    })
+  );
+  const host: ContactWindowHost = {
+    clientId: 'native-policy-8',
+    currentStorageGeneration: async () => GENERATION,
+    readQuery: async () => ({ kind: 'hit', data: { user: { id: VIEWER } } }),
+    readRecordsByKeys: async ({ keys }) => ({
+      revision: parseCacheRevision('0'),
+      records: keys.flatMap((recordKey) => {
+        const record = cached.get(recordKey);
+        return record ? [{ recordKey, record }] : [];
+      }),
+    }),
+    people: {
+      ...unsupportedContactSync,
+      search: async (request) => ({
+        kind: 'page',
+        policyVersion: 8,
+        people: hostPages[request.query] ?? [],
+        truncated: false,
+        nextCursor: null,
+      }),
+      readSql: vi.fn<PeopleCache['readSql']>(),
+      resolveReferences: vi.fn<PeopleCache['resolveReferences']>(),
+      context: vi.fn<PeopleCache['context']>(),
+      update: vi.fn<PeopleCache['update']>(),
+    },
+    onCacheChanged: () => () => {},
+    onCacheGenerationChanged: () => () => {},
+  };
+  const run = async (query: string) => {
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    let dispose!: () => void;
+    let source!: ReturnType<typeof createContactRecipientSource>;
+    createRoot((cleanup) => {
+      dispose = cleanup;
+      const [search] = createSignal(query);
+      const [enabled] = createSignal(true);
+      function Harness() {
+        source = createContactRecipientSource(
+          () => ({ userId: VIEWER, host }),
+          {
+            search,
+            enabled,
+            selfId: () => VIEWER,
+            includeSelf: () => false,
+          },
+          () => false,
+          readContactDirectory,
+          undefined,
+          {
+            affinityProfile: 'email',
+            matchLocalPart: true,
+            excludeAutomated: true,
+            // Least recent first: the keyed read answers in this order, so
+            // only ranking by correspondence lists the principal first.
+            emailScores: () =>
+              new Map([
+                [occasional, NOW - 60 * DAY],
+                [principal, NOW - DAY],
+              ]),
+          }
+        );
+        return null;
+      }
+      createComponent(QueryClientProvider, {
+        client: queryClient,
+        get children() {
+          return createComponent(Harness, {});
+        },
+      });
+    });
+    await flush();
+    const emails = source.items().map((item) => item.data.email);
+    dispose();
+    queryClient.clear();
+    return emails;
+  };
+
+  expect(await run('yates')).toEqual([
+    'wyates@newco.example.com',
+    'ann.yates@example.com',
+    'aaron.yates@example.com',
+    'abigail.yates@example.com',
+  ]);
+  // Named only by the start of the address, which this host cannot match.
+  expect(await run('wy')).toEqual([
+    'wyates@newco.example.com',
+    'aaron.wyatt@example.com',
+    'abby.wylie@example.com',
+  ]);
+});
+
+it('keeps the keyed reads of an older native host bounded as scored recipients grow and ignores unrelated writes', async () => {
+  const results: Array<{
+    n: number;
+    keyedReads: number;
+    largestKeySet: number;
+    keys: number;
+    recordsReturned: number;
+    rendered: number;
+    keyedReadsAfterUnrelatedWrite: number;
+    keyedReadsAfterPersonWrite: number;
+  }> = [];
+  for (const n of [500, 1_000, 2_000]) {
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const fake = makeFakeHost();
+    const scored = Array.from(
+      { length: n },
+      (_, index) => `macro|scored${index}@example.com`
+    );
+    // Every other scored recipient is named by the search; the rest are not.
+    const names = new Map(
+      scored.map((id, index) => [
+        contactRecordKey(VIEWER, id),
+        { id, name: index % 2 ? `Colin Scored ${index}` : `Pat ${index}` },
+      ])
+    );
+    let keyedReads = 0;
+    let largestKeySet = 0;
+    let keys = 0;
+    let recordsReturned = 0;
+    const host: ContactWindowHost = {
+      ...fake.host,
+      readQuery: async () => ({ kind: 'hit', data: { user: { id: VIEWER } } }),
+      readRecordsByKeys: async ({ keys: requested }) => {
+        keyedReads++;
+        largestKeySet = Math.max(largestKeySet, requested.length);
+        keys += requested.length;
+        const records = requested.flatMap((recordKey) => {
+          const person = names.get(recordKey);
+          return person
+            ? [
+                {
+                  recordKey,
+                  record: {
+                    __typename: 'GraphqlContact' as const,
+                    id: recordKey.replace('GraphqlContact:', ''),
+                    userId: person.id,
+                    email: person.id.replace('macro|', ''),
+                    name: person.name,
+                  },
+                },
+              ]
+            : [];
+        });
+        recordsReturned += records.length;
+        return { revision: parseCacheRevision('0'), records };
+      },
+      people: {
+        ...unsupportedContactSync,
+        search: async (request) => ({
+          kind: 'page',
+          policyVersion: 8,
+          people: Array.from({ length: request.limit }, (_, index) => ({
+            recordKey: contactRecordKey(
+              VIEWER,
+              `macro|colleague${index}@example.com`
+            ),
+            userId: `macro|colleague${index}@example.com`,
+            name: `Colleague ${index}`,
+            email: `colleague${index}@example.com`,
+            lastInteractionMs: null,
+            directMessage: null,
+            matchRank: 2,
+            score: 0,
+            timestampMs: 0,
+          })),
+          truncated: true,
+          nextCursor: 'next',
+        }),
+        readSql: vi.fn<PeopleCache['readSql']>(),
+        resolveReferences: vi.fn<PeopleCache['resolveReferences']>(),
+        context: vi.fn<PeopleCache['context']>(),
+        update: vi.fn<PeopleCache['update']>(),
+      },
+    };
+    const scores = new Map(
+      scored.map((id, index) => [id, 1_796_000_000_000 - index * 1_000])
+    );
+    let dispose!: () => void;
+    let source!: ReturnType<typeof createContactRecipientSource>;
+    createRoot((cleanup) => {
+      dispose = cleanup;
+      const [search] = createSignal('col');
+      const [enabled] = createSignal(true);
+      function Harness() {
+        source = createContactRecipientSource(
+          () => ({ userId: VIEWER, host }),
+          {
+            search,
+            enabled,
+            selfId: () => VIEWER,
+            includeSelf: () => false,
+          },
+          () => false,
+          readContactDirectory,
+          undefined,
+          {
+            affinityProfile: 'email',
+            matchLocalPart: true,
+            excludeAutomated: true,
+            emailScores: () => scores,
+          }
+        );
+        return null;
+      }
+      createComponent(QueryClientProvider, {
+        client: queryClient,
+        get children() {
+          return createComponent(Harness, {});
+        },
+      });
+    });
+    await flush();
+    const initial = keyedReads;
+    const initialKeys = keys;
+    const initialRecords = recordsReturned;
+    const rendered = source.items().length;
+    fake.emit({ searchBuckets: ['document'], typenames: ['Document'] });
+    await flush();
+    const afterUnrelated = keyedReads - initial;
+    fake.emit({ searchBuckets: ['person'], typenames: ['GraphqlContact'] });
+    await flush();
+    results.push({
+      n,
+      keyedReads: initial,
+      largestKeySet,
+      keys: initialKeys,
+      recordsReturned: initialRecords,
+      rendered,
+      keyedReadsAfterUnrelatedWrite: afterUnrelated,
+      keyedReadsAfterPersonWrite: keyedReads - initial - afterUnrelated,
+    });
+    dispose();
+    queryClient.clear();
+  }
+  // Each keyed read takes at most 500 IDs, and a first page at most two:
+  // past 1,000 scored recipients the work stays flat. The page lists the
+  // ones the search names with the host's 50 rows, up to the 500-row cap.
+  expect(results).toEqual([
+    {
+      n: 500,
+      keyedReads: 1,
+      largestKeySet: 500,
+      keys: 500,
+      recordsReturned: 500,
+      rendered: 300,
+      keyedReadsAfterUnrelatedWrite: 0,
+      keyedReadsAfterPersonWrite: 1,
+    },
+    {
+      n: 1_000,
+      keyedReads: 2,
+      largestKeySet: 500,
+      keys: 1_000,
+      recordsReturned: 1_000,
+      rendered: 500,
+      keyedReadsAfterUnrelatedWrite: 0,
+      keyedReadsAfterPersonWrite: 2,
+    },
+    {
+      n: 2_000,
+      keyedReads: 2,
+      largestKeySet: 500,
+      keys: 1_000,
+      recordsReturned: 1_000,
+      rendered: 500,
+      keyedReadsAfterUnrelatedWrite: 0,
+      keyedReadsAfterPersonWrite: 2,
+    },
+  ]);
 });

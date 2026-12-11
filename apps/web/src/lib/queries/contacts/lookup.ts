@@ -1,9 +1,5 @@
 import { emailToMacroId, tryMacroId } from '@core/user/macroId';
 import type { IUser } from '@core/user/types';
-import {
-  readRecordsByKeys,
-  selectRecords,
-} from '@graphql-cache/exchange/record-selection';
 import type { CacheHost } from '@graphql-cache/host/types';
 import { captureContactWriteScope } from '@graphql-cache/people/sync';
 import {
@@ -15,7 +11,6 @@ import { Telemetry } from '@macro-inc/observability';
 import {
   ContactDirectoryByUserIdsDocument,
   ContactDirectoryByUserIdsWithListsDocument,
-  ContactDirectoryFieldsFragmentDoc,
 } from '@service-storage/graphql/generated/graphql';
 import { fetchContactDirectoryByIds } from '@service-storage/graphql-contacts';
 import { CombinedError } from '@urql/core';
@@ -26,7 +21,7 @@ import {
   readContactCacheScope,
 } from './cache-scope';
 import { contactRecordKey } from './contact-key';
-import { contactToUser } from './directory';
+import { contactToUser, readCachedContacts } from './directory';
 import { contactListsSelected } from './lists';
 
 export const MAX_CONTACT_LOOKUP = 500;
@@ -50,7 +45,6 @@ export type ContactResolution = {
   source: 'server' | 'cache' | 'empty';
   offline: boolean;
 };
-const SELECTION = selectRecords(ContactDirectoryFieldsFragmentDoc);
 // The cache stores what the lookup selected, so the hydrated document always
 // matches the one fetched.
 const LOOKUP = {
@@ -123,19 +117,9 @@ export async function resolveContactDirectory(
       try {
         const generation = await readContactCacheScope(host, viewer, signal);
         if (generation) {
-          const selected = await readRecordsByKeys(host, SELECTION, [
-            ...keysById.values(),
-          ]);
+          const users = await readCachedContacts(host, viewer, ids);
           await assertContactCacheScope(host, viewer, generation, signal);
-          cached = {
-            generation,
-            users: selected.records.flatMap(({ recordKey, record }) =>
-              keysById.get(record.userId) === recordKey &&
-              recordKey === `GraphqlContact:${record.id}`
-                ? [contactToUser(record)]
-                : []
-            ),
-          };
+          cached = { generation, users };
         }
       } catch (error) {
         if (signal.aborted || error instanceof ContactDirectoryScopeError)
