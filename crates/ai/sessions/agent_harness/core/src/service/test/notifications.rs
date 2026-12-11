@@ -831,7 +831,9 @@ async fn owner_session_answered(
     id: AgentSessionId,
     reply: &str,
 ) -> ContainerMock {
-    let open = service.execute(id, HarnessCommand::Open(open_command()));
+    // An in-process chat: a wake's prompter does not depend on the runtime,
+    // and a chat opens for its non-staff owner.
+    let open = service.execute(id, HarnessCommand::Open(chat_open_command()));
     let drive = async {
         containers.first_spawned().await;
         let container = containers.container(id).unwrap();
@@ -1646,4 +1648,34 @@ async fn recover_notifications_blocked_worker_does_not_stall_subsequent_ticks() 
 
     complete_handshake(&containers.container(blocked).unwrap()).await;
     blocked_open.await.unwrap();
+}
+
+/// A wake drains through the queue without its staff gate: a sandboxed coder
+/// session owned outside Macro staff must still not have its sandbox brought
+/// back to answer one.
+#[tokio::test]
+async fn a_wake_never_resumes_a_coder_session_owned_outside_staff() {
+    let outbox = Arc::new(Outbox::default());
+    let ((service, repo, containers, _, _), _turns) = harness_with_outbox(outbox.clone());
+    let id =
+        disconnected_session_owned_by(&repo, &containers, model_owner::Owner::User(sender())).await;
+    event(&outbox, id, Uuid::now_v7(), true).await;
+
+    let _ = service.recover_notifications().await;
+    // Serialized behind the wake's dispatch on the session's worker.
+    let _ = service
+        .execute(id, HarnessCommand::DrainNotifications)
+        .await;
+
+    assert_eq!(containers.resumed(), 0);
+    assert_eq!(containers.spawned(), 1, "only the original sandbox");
+    // Settled once, not released to be claimed and refused on every tick.
+    assert_eq!(
+        outbox.completed.lock().unwrap().as_slice(),
+        &[NotificationOutcome::Noop]
+    );
+    assert!(
+        outbox.pending_sessions(None).await.unwrap().is_empty(),
+        "the wake is no longer pending"
+    );
 }

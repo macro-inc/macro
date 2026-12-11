@@ -101,7 +101,9 @@ pub fn open_command() -> OpenSession {
             parent: MessageParent::Channel(macro_uuid::generate_uuid_v7()),
             thread_id,
             message_id: thread_id,
-            sender: sender(),
+            // Staff: the runtime is a sandboxed coder, which opens only for
+            // Macro staff whatever the bot's id.
+            sender: staff_sender(),
             content: "@claude fix the failing test".to_owned(),
             attachments: vec![],
             context: Some(trigger()),
@@ -804,6 +806,8 @@ pub fn chat_open_command() -> OpenSession {
     let mut command = open_command();
     command.runtime.kind = AgentKind::InMemory;
     command.runtime.harness = "macro-inmem".to_owned();
+    // An in-process chat opens for anyone, so the sender is not staff.
+    mention_origin_mut(&mut command).sender = sender();
     command
 }
 

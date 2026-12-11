@@ -78,12 +78,18 @@ where
     Notifier: AgentSessionNotifier,
 {
     /// Restore the runtime transport without starting a new invocation.
-    async fn reconnect(&self, session_id: AgentSessionId) -> Result<AgentSession> {
+    ///
+    /// Every resume (a prompt to a disconnected session, notification
+    /// recovery, a runtime's dial) comes through here, so the sandboxed
+    /// coder's staff gate is asked here, before its sandbox is brought back:
+    /// the backstop behind the earlier refusals at dispatch and recovery.
+    pub(super) async fn reconnect(&self, session_id: AgentSessionId) -> Result<AgentSession> {
         let session = self.sessions.get_session(session_id).await?;
+        let kind = AgentKind::for_session(session.bot_id, &session.harness)?;
+        super::admission::hold_coder_to_staff(kind, session.bot_id, session.owner_id.as_user())?;
         let permission_policy = self
             .permission_policy_for_session(session_id, session.bot_id)
             .await?;
-        let kind = AgentKind::for_session(session.bot_id, &session.harness)?;
         if kind.is_managed() {
             let container = self.containers.resume(session_id).await?;
             let mcp_servers = self
@@ -433,6 +439,24 @@ where
             let Some(batch) = store.claim_for_wake(session_id, hold).await? else {
                 return Ok(());
             };
+            // A sandboxed coder session whose owner is outside staff can never
+            // be resumed for them, so its events are settled here, once, not
+            // released to be claimed and refused again on every recovery tick.
+            // A failed read is left to recovery, which releases the batch.
+            let refused = self
+                .sessions
+                .get_session(session_id)
+                .await
+                .is_ok_and(|session| matches!(super::admission::coder_refused(&session), Ok(true)));
+            if refused {
+                store
+                    .complete(
+                        batch.lease_id,
+                        agent_session_core::notifications::NotificationOutcome::Noop,
+                    )
+                    .await?;
+                continue;
+            }
             match self.recover_batch(session_id, &batch).await? {
                 NotificationRecovery::Completed => continue,
                 NotificationRecovery::Running => return Ok(()),

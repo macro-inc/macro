@@ -35,6 +35,12 @@ async fn assignment_instructions_reach_system_and_prompt_only_runtimes() {
         let mut command = assignment_open_command();
         command.runtime.kind = kind;
         command.runtime.harness = harness.to_owned();
+        if let (AgentKind::SandboxedCoder, SessionOrigin::TaskAssignment(origin)) =
+            (kind, &mut command.origin)
+        {
+            // The sandboxed coder opens only for Macro staff.
+            origin.actor = staff_sender();
+        }
         let id = AgentSessionId::new();
         session_with_a_running_turn(&service, &containers, id, command).await;
 

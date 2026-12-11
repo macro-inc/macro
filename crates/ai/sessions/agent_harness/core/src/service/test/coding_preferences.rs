@@ -37,7 +37,7 @@ fn assignment_command(kind: AgentKind, harness: &str) -> OpenSession {
         trigger_origin: trigger_context::TriggerOrigin::Unknown,
         parent: MessageParent::parse("document", "task-1").unwrap(),
         discussion_id: macro_uuid::generate_uuid_v7(),
-        actor: sender(),
+        actor: staff_sender(),
         prompt: "Private assignment instructions".to_owned(),
         context: None,
     });
@@ -70,7 +70,7 @@ async fn a_coding_assignment_with_tasks_ends_with_the_tasks_workflow() {
     let bench = harness();
     bench
         .1
-        .set_user_coding_preferences(&sender(), TASKS)
+        .set_user_coding_preferences(&staff_sender(), TASKS)
         .await
         .unwrap();
 
@@ -91,7 +91,7 @@ async fn a_coding_mention_with_pull_requests_and_no_instructions_gets_only_that_
     let bench = harness();
     bench
         .1
-        .set_user_coding_preferences(&sender(), PULL_REQUESTS)
+        .set_user_coding_preferences(&staff_sender(), PULL_REQUESTS)
         .await
         .unwrap();
 
@@ -105,7 +105,7 @@ async fn a_coding_assignment_with_both_puts_tasks_before_pull_requests() {
     let bench = harness();
     bench
         .1
-        .set_user_coding_preferences(&sender(), BOTH)
+        .set_user_coding_preferences(&staff_sender(), BOTH)
         .await
         .unwrap();
 
@@ -144,7 +144,7 @@ async fn chat_sessions_never_get_the_workflows() {
     let bench = harness();
     bench
         .1
-        .set_user_coding_preferences(&sender(), BOTH)
+        .set_user_coding_preferences(&staff_sender(), BOTH)
         .await
         .unwrap();
 
@@ -162,7 +162,7 @@ async fn a_persona_that_chose_chat_never_gets_the_workflows() {
     let (bench, _signals) = harness_with_coding_choice(false);
     bench
         .1
-        .set_user_coding_preferences(&sender(), BOTH)
+        .set_user_coding_preferences(&staff_sender(), BOTH)
         .await
         .unwrap();
 

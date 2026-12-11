@@ -396,12 +396,10 @@ where
             runtime
         };
 
-        self.admit_open(
-            bot_id,
-            runtime.kind.harness_slug().unwrap_or(&runtime.harness),
-            &actor,
-        )
-        .await?;
+        // Gate on the runtime this open spawns below, not on the bot id: a
+        // deployment's configured coder bot is a sandboxed coder whatever its
+        // id, and must not open one without the staff and quota checks.
+        self.admit_open(runtime.kind, bot_id, &actor).await?;
 
         // Asked before anything exists for the session: a row whose spawn is
         // bound to fail would be marked disconnected and leave the thread

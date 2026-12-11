@@ -512,14 +512,16 @@ where
         // The size is remembered as the owner's preference, so this is a
         // person's operation: asked first, before anything is closed.
         let owner = session.owner_user()?;
+        let kind = AgentKind::for_session(session.bot_id, &session.harness)?;
+        // A restart resumes the sandbox: a coder session owned outside staff
+        // is neither resized nor brought back, nor its size remembered.
+        super::admission::hold_coder_to_staff(kind, session.bot_id, Some(owner))?;
         let effect = self.containers.resize_effect(session.sandbox_size, size);
         // Only a sandboxed coder has a sandbox to act on: a Cursor session
         // runs in Cursor's cloud, the in-memory bot has no sandbox, and an
         // external bot provisions its own. For all three, the size is only
         // recorded below as a preference.
-        if AgentKind::for_session(session.bot_id, &session.harness)? == AgentKind::SandboxedCoder
-            && effect != SandboxResizeEffect::NoOp
-        {
+        if kind == AgentKind::SandboxedCoder && effect != SandboxResizeEffect::NoOp {
             if effect == SandboxResizeEffect::Restart {
                 self.sessions.close_session(session_id).await?;
             }

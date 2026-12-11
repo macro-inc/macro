@@ -160,14 +160,8 @@ async fn disconnected_session(
     repo: &InMemoryAgentSessionRepo,
     containers: &MockContainerManager,
 ) -> AgentSessionId {
-    let command = open_command();
-    let origin = mention_origin(&command);
-    disconnected_session_owned_by(
-        repo,
-        containers,
-        model_owner::Owner::User(origin.sender.clone()),
-    )
-    .await
+    // Staff: the coder's sandbox is brought back only for Macro staff.
+    disconnected_session_owned_by(repo, containers, model_owner::Owner::User(staff_sender())).await
 }
 
 /// [`disconnected_session`] for an arbitrary owner: the in-memory repo stores
@@ -654,7 +648,9 @@ async fn forward_to_a_live_session_reuses_the_transport() {
     let ((service, repo, containers, announcer, _runtimes), mut turns) =
         harness_with_signals(PromptContextMock::default(), composer.clone());
     let id = AgentSessionId::new();
-    let container = live_session(&service, &containers, id).await;
+    // An in-process chat, so its owner need not be staff and the follow-up
+    // comes from someone else.
+    let container = live_session_of(&service, &containers, id, chat_open_command()).await;
     turns.settled(id).await;
 
     service
@@ -1185,7 +1181,16 @@ async fn live_session(
     containers: &MockContainerManager,
     id: AgentSessionId,
 ) -> ContainerMock {
-    let open = service.execute(id, HarnessCommand::Open(open_command()));
+    live_session_of(service, containers, id, open_command()).await
+}
+
+async fn live_session_of(
+    service: &TestHarness,
+    containers: &MockContainerManager,
+    id: AgentSessionId,
+    command: OpenSession,
+) -> ContainerMock {
+    let open = service.execute(id, HarnessCommand::Open(command));
     let drive = async {
         containers.first_spawned().await;
         let container = containers
@@ -2927,7 +2932,7 @@ async fn an_announce_whose_bot_does_not_own_the_session_is_dropped() {
 #[tokio::test]
 async fn open_spawns_at_the_users_default_size() {
     let (service, repo, containers, _announcer, _runtimes) = harness();
-    repo.set_user_sandbox_size(&sender(), SandboxSize::Small)
+    repo.set_user_sandbox_size(&staff_sender(), SandboxSize::Small)
         .await
         .expect("the user default should persist");
     let command = open_command();
@@ -3112,6 +3117,133 @@ async fn open_managed_session_refuses_a_bot_owner() {
     assert!(containers.spawn_sizes().is_empty());
 }
 
+/// A sandboxed coder session opened outside Macro staff before the open gate
+/// existed keeps its row, but its sandbox is never brought back for it.
+async fn coder_session_owned_outside_staff(
+    repo: &InMemoryAgentSessionRepo,
+    containers: &MockContainerManager,
+) -> AgentSessionId {
+    disconnected_session_owned_by(repo, containers, model_owner::Owner::User(sender())).await
+}
+
+#[tokio::test]
+async fn a_coder_session_owned_outside_staff_is_not_resumed_for_a_prompt() {
+    let (service, repo, containers, _announcer, _runtimes) = harness();
+    let id = coder_session_owned_outside_staff(&repo, &containers).await;
+
+    // A staff prompter passes the queue gate: the owner is what is refused.
+    let result = service
+        .execute(
+            id,
+            HarnessCommand::Deliver(forward_message("continue after reconnecting")),
+        )
+        .await;
+
+    assert!(
+        matches!(
+            result,
+            Err(HarnessError::Session(AgentSessionError::Forbidden))
+        ),
+        "unexpected result: {result:?}"
+    );
+    assert_eq!(containers.resumed(), 0);
+    assert_eq!(containers.spawned(), 1, "only the original sandbox");
+    assert!(
+        repo.list_queued_actions(id).await.unwrap().is_empty(),
+        "refused, not queued to be refused again at every dispatch"
+    );
+}
+
+#[tokio::test]
+async fn a_coder_session_owned_by_a_team_or_a_bot_is_never_resumed() {
+    for owner in [
+        model_owner::Owner::Team(Uuid::from_u128(0x7EA3)),
+        model_owner::Owner::Bot(BotId::TEST_A),
+    ] {
+        let (service, repo, containers, _announcer, _runtimes) = harness();
+        let id = disconnected_session_owned_by(&repo, &containers, owner.clone()).await;
+
+        // A prompt left waiting from before the gate is refused when it
+        // would dispatch, and dropped rather than put back.
+        repo.replace_queued_actions(
+            id,
+            &[StoredQueuedAction {
+                action_id: AgentActionId::mint(),
+                action: AgentAction::prompt("still waiting"),
+                actor: Some(staff_sender()),
+                created_at: chrono::Utc::now(),
+                announce: None,
+                announced_message_id: None,
+                context: None,
+                client: None,
+                prompter: agent_session_core::model::PrompterKind::User,
+            }],
+        )
+        .await
+        .expect("persist a waiting prompt");
+        let _ = service.execute(id, HarnessCommand::DispatchWaiting).await;
+
+        // A new staff prompt is refused when it arrives, never queued.
+        let result = service
+            .execute(id, HarnessCommand::Deliver(forward_message("continue")))
+            .await;
+        assert!(
+            matches!(
+                result,
+                Err(HarnessError::Session(AgentSessionError::Forbidden))
+            ),
+            "{owner:?}: unexpected result: {result:?}"
+        );
+
+        assert!(
+            repo.list_queued_actions(id).await.unwrap().is_empty(),
+            "{owner:?}"
+        );
+        // Every resume path meets the same check in `reconnect` itself.
+        let resumed = service.inner.reconnect(id).await;
+        assert!(
+            matches!(
+                resumed,
+                Err(HarnessError::Session(AgentSessionError::Forbidden))
+            ),
+            "{owner:?}: unexpected result: {:?}",
+            resumed.map(|session| session.id)
+        );
+        assert_eq!(containers.resumed(), 0, "{owner:?}");
+        assert_eq!(
+            containers.spawned(),
+            1,
+            "{owner:?}: only the original sandbox"
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_coder_session_owned_outside_staff_is_neither_resized_nor_resumed() {
+    // Large resizes in place, Small restarts (and would resume) the sandbox.
+    for size in [SandboxSize::Large, SandboxSize::Small] {
+        let (service, repo, containers, _announcer, _runtimes) = harness();
+        let id = coder_session_owned_outside_staff(&repo, &containers).await;
+
+        let error = service
+            .set_sandbox_size(id, size)
+            .await
+            .expect_err("a coder session owned outside staff is not resized");
+
+        assert!(
+            matches!(error, AgentSessionError::Forbidden),
+            "{size}: unexpected error: {error:?}"
+        );
+        assert!(containers.resizes().is_empty(), "{size}");
+        assert_eq!(containers.resumed(), 0, "{size}");
+        assert_eq!(
+            repo.get(id).await.expect("session").sandbox_size,
+            SandboxSize::Default,
+            "{size}"
+        );
+    }
+}
+
 #[tokio::test]
 async fn set_sandbox_size_refuses_a_session_not_owned_by_a_user() {
     let (service, repo, containers, _announcer, _runtimes) = harness();
@@ -3155,7 +3287,7 @@ async fn set_sandbox_size_hot_resizes_and_updates_the_user_default() {
         SandboxSize::Large
     );
     assert_eq!(
-        repo.user_sandbox_size(&sender())
+        repo.user_sandbox_size(&staff_sender())
             .await
             .expect("user default"),
         SandboxSize::Large
@@ -3466,7 +3598,7 @@ mod lifecycle_events {
         };
         assert_eq!(settled.identity.session_id, id);
         // The mention's sender prompted the session and owns it: once each.
-        assert_eq!(settled.identity.audience, vec![sender()]);
+        assert_eq!(settled.identity.audience, vec![staff_sender()]);
     }
 
     #[tokio::test]
@@ -3478,7 +3610,7 @@ mod lifecycle_events {
             matches!(
                 notified.as_slice(),
                 [PlannedNotification::Settled(notify)]
-                    if notify.recipients == vec![sender()]
+                    if notify.recipients == vec![staff_sender()]
                         && notify.metadata.session.session_id == id.as_uuid()
             ),
             "one settled notification for the owner: {notified:#?}"

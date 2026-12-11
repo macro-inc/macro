@@ -451,8 +451,11 @@ where
             self.ensure_hydrated(session_id).await?;
         }
         match &command {
+            // The runtime the command carries, an early refusal only: `open`
+            // may adopt a conversation's pinned runtime instead, and its
+            // `admit_open` is the gate that decides.
             HarnessCommand::Open(open)
-                if AgentKind::of(open.bot_id) == AgentKind::SandboxedCoder
+                if open.runtime.kind == AgentKind::SandboxedCoder
                     && !is_macro_staff(open.origin.actor()) =>
             {
                 return Err(AgentSessionError::Forbidden.into());
@@ -478,10 +481,21 @@ where
                 if session.is_archived() {
                     return Err(AgentSessionError::Archived(session_id).into());
                 }
-                if AgentKind::of(session.bot_id) == AgentKind::SandboxedCoder
-                    && !actor.as_ref().is_some_and(is_macro_staff)
+                let kind = AgentKind::of(session.bot_id);
+                if kind == AgentKind::SandboxedCoder && !actor.as_ref().is_some_and(is_macro_staff)
                 {
                     return Err(AgentSessionError::Forbidden.into());
+                }
+                // A turn its owner may never run again is refused here, not
+                // queued to be refused at every later dispatch.
+                if let HarnessCommand::Deliver(DeliverAction { action, .. }) = &command
+                    && action.occupies_turn()
+                {
+                    super::admission::hold_coder_to_staff(
+                        kind,
+                        session.bot_id,
+                        session.owner_id.as_user(),
+                    )?;
                 }
             }
             HarnessCommand::DrainNotifications

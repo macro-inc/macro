@@ -19,8 +19,8 @@ credentials → `crates/ai/teammates/agent_egress`; ACP wire protocol →
 
 - A session's commands run one at a time on its worker
   (`core/src/service/queue.rs`): keep deduplication and state changes there.
-- Every open path calls `admit_open` (`core/src/service/admission.rs`) before
-  egress, row or container: it holds the sandboxed coder to Macro staff.
+- `admit_open` (open, with the kind it spawns) and `hold_coder_to_staff`
+  (resume, resize) hold the sandboxed coder to Macro staff (`admission.rs`).
 - `outbound/src/egress.rs` lists MCP servers only through
   `connectors::McpConnectionsService`; never filter by source, flag or `enabled`.
 - Never record a session token: spans carry only whether one was presented and

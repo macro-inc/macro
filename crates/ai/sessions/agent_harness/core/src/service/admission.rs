@@ -80,18 +80,23 @@ where
         Err(AgentSessionError::NoRuntimeAccess(reason).into())
     }
 
-    /// Why a prompt may not run on the session's registered runtime, or
-    /// `None` when it may (or the session runs elsewhere).
+    /// Why a queued turn may not run on the session's runtime, or `None` when
+    /// it may. A sandboxed coder session whose owner is outside staff never
+    /// runs again ([`hold_coder_to_staff`]), so its waiting turns are refused
+    /// and dropped rather than put back to be refused at every dispatch.
     pub(super) async fn runtime_refusal(
         &self,
         session_id: AgentSessionId,
         action: &AgentAction,
         actor: Option<&MacroUserIdStr<'static>>,
     ) -> Result<Option<String>> {
+        let session = self.sessions.get_session(session_id).await?;
+        if coder_refused(&session)? {
+            return Ok(Some(CODER_STAFF_ONLY.to_owned()));
+        }
         if !matches!(action, AgentAction::Prompt(_)) {
             return Ok(None);
         }
-        let session = self.sessions.get_session(session_id).await?;
         if AgentKind::for_session(session.bot_id, &session.harness)? != AgentKind::External {
             return Ok(None);
         }
@@ -211,7 +216,13 @@ where
     /// Check waiting work without consuming it. Unavailability leaves it for
     /// the next ordinary queue-driving event, not an immediate retry loop.
     pub(super) async fn revalidate_queue(&self, session_id: AgentSessionId) -> Result<()> {
-        if let Err(error) = self.admit_session_id(session_id).await {
+        let session = self.sessions.get_session(session_id).await?;
+        // Never funded: each waiting turn is refused at dispatch instead
+        // (`runtime_refusal`), and dropped.
+        if coder_refused(&session)? {
+            return Ok(());
+        }
+        if let Err(error) = self.admit_session(&session).await {
             self.reject_waiting_on_denial(session_id, &error).await?;
             return Err(error);
         }
@@ -310,31 +321,58 @@ where
         .await;
     }
 
-    /// Whether `owner` may open a session of `bot`, checked on every open path
-    /// (mention, task assignment, create menu, API, routine, warm row) before
-    /// an egress token is minted, a row is written or a container is asked
-    /// for. The sandboxed coder is Macro staff's only, as its queue and
-    /// delivery gates are: refused before quota, so a refusal spends nothing.
+    /// Whether `owner` may open a session of `bot` served by `kind`, checked
+    /// on every open path (mention, task assignment, create menu, API,
+    /// routine, warm row) before an egress token is minted, a row is written
+    /// or a container is asked for. `kind` is the runtime the open path will
+    /// spawn, never one re-derived from the bot id, so the check and the
+    /// container cannot disagree. The sandboxed coder is Macro staff's only,
+    /// as its queue and delivery gates are: refused before quota, so a refusal
+    /// spends nothing.
     pub(super) async fn admit_open(
         &self,
+        kind: AgentKind,
         bot: BotId,
-        harness: &str,
         owner: &MacroUserIdStr<'static>,
     ) -> Result<()> {
-        let kind = AgentKind::for_session(bot, harness)?;
-        if kind == AgentKind::SandboxedCoder && !is_macro_staff(owner) {
-            tracing::warn!(
-                bot_id = %bot,
-                "refusing a sandboxed coder session to an owner outside Macro staff"
-            );
-            return Err(AgentSessionError::Forbidden.into());
-        }
+        hold_coder_to_staff(kind, bot, Some(owner))?;
         if !macro_funded(kind) {
             return Ok(());
         }
         self.admit_agent_session(bot, owner).await
     }
 }
+
+/// The sandboxed coder runs a sandbox Macro provisions, on Macro credits, for
+/// Macro staff only. Asked wherever one of its sandboxes is created or brought
+/// back (open, resume, resize) before any container call, so a session opened
+/// outside staff before this gate existed keeps its row but never runs again.
+/// A session with no user owner is refused too.
+pub(super) fn hold_coder_to_staff(
+    kind: AgentKind,
+    bot: BotId,
+    owner: Option<&MacroUserIdStr<'_>>,
+) -> Result<()> {
+    if kind == AgentKind::SandboxedCoder && !owner.is_some_and(is_macro_staff) {
+        tracing::warn!(
+            bot_id = %bot,
+            "refusing a sandboxed coder session to an owner outside Macro staff"
+        );
+        return Err(AgentSessionError::Forbidden.into());
+    }
+    Ok(())
+}
+
+/// Whether [`hold_coder_to_staff`] refuses an open session to its owner: a
+/// sandboxed coder session owned outside staff, which never runs again.
+pub(super) fn coder_refused(session: &AgentSession) -> Result<bool> {
+    let kind = AgentKind::for_session(session.bot_id, &session.harness)?;
+    Ok(hold_coder_to_staff(kind, session.bot_id, session.owner_id.as_user()).is_err())
+}
+
+/// Why a prompt to a sandboxed coder session owned outside staff is refused.
+const CODER_STAFF_ONLY: &str =
+    "This coding agent runs only for Macro staff, so this session cannot run again.";
 
 /// Seeds [`refusal_message_id`], so a redelivered refusal finds its message.
 const REFUSAL_MESSAGE_NAMESPACE: macro_uuid::Uuid =

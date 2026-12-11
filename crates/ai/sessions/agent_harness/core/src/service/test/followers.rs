@@ -112,7 +112,7 @@ async fn a_typed_prompt_records_its_tab_on_the_turn() {
 /// which Soup reports to every viewer as `ownerFollows`, reaches clients the same way.
 #[tokio::test]
 async fn a_direct_prompt_follows_the_session_before_its_turn_publishes_an_update() {
-    for prompter in [sender(), other_person()] {
+    for prompter in [staff_sender(), other_person()] {
         let ((service, repo, containers, _announcer, _runtimes), mut turns) =
             harness_with_signals(PromptContextMock::default(), PromptComposerMock::default());
         let id = AgentSessionId::new();
@@ -122,7 +122,7 @@ async fn a_direct_prompt_follows_the_session_before_its_turn_publishes_an_update
         let owner = repo.get(id).await.expect("the opened session").owner_id;
         assert_eq!(
             owner,
-            model_owner::Owner::User(sender()),
+            model_owner::Owner::User(staff_sender()),
             "the opening mention's sender owns the session"
         );
         let before = turns.published.followers_at_updates(id).len();
