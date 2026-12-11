@@ -194,6 +194,9 @@ export function namesMatch(name: string | undefined, value: string): boolean {
 /**
  * One record for `value` among `records`, else why not. Several matches are
  * narrowed to the one whose name is exactly the value, never guessed between.
+ * A person or company is narrowed only by a full name (two words or more):
+ * "Alice" alone stays ambiguous even when one person is named just "Alice",
+ * since the rules show only the record id.
  */
 function pickRecord(
   kind: RecordRuleKind,
@@ -205,6 +208,8 @@ function pickRecord(
   );
   if (unique.length === 0) return err({ kind: 'not_found', rule: kind, value });
   if (unique.length === 1) return ok(unique[0].id);
+  if (kind !== 'thread' && value.trim().split(/\s+/).length < 2)
+    return err({ kind: 'ambiguous', rule: kind, value });
   const exact = unique.filter((record) => sameText(record.name, value));
   if (exact.length === 1) return ok(exact[0].id);
   return err({ kind: 'ambiguous', rule: kind, value });

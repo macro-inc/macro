@@ -142,6 +142,10 @@ function Editor(props: PageProps) {
   const [field, setField] = createSignal<HTMLTextAreaElement>();
   const mailbox = () => props.settings.policy()?.mailbox_email;
   const backTarget = () => (props.multiInbox ? 'mode' : 'overview');
+  const leave = () => {
+    props.settings.discardEdit();
+    props.go(backTarget());
+  };
   return (
     <SettingsPage
       title={t('crm.policyEditorTitle')}
@@ -152,7 +156,7 @@ function Editor(props: PageProps) {
             })
           : t('crm.policyEditorDescription')
       }
-      onBack={() => props.go(backTarget())}
+      onBack={leave}
       backLabel={props.multiInbox ? t('crm.policySharingOptions') : 'CRM'}
       showTitleInSheet
     >
@@ -189,7 +193,7 @@ function Editor(props: PageProps) {
         <p class="text-sm text-ink-muted">{t('crm.policySaveEffect')}</p>
       </SettingsSection>
       <div class="flex flex-wrap justify-end gap-2">
-        <Button variant="ghost" onClick={() => props.go(backTarget())}>
+        <Button variant="ghost" onClick={leave}>
           {t('common.cancel')}
         </Button>
         <Show when={props.settings.canAuthor()}>

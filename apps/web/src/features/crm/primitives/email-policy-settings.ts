@@ -135,6 +135,9 @@ export function createEmailPolicySettings(
   // The policy the last save replaced, which the view shows until it reads
   // the saved one again.
   let replaced: EmailPolicyToken | undefined;
+  // Counts discarded edits, so a rewrite started in one never lands in, or
+  // unlocks, the next.
+  let discarded = 0;
 
   // The view reads a write's result before the write's own response returns,
   // and keeps the policy a save replaced when its refresh fails. Neither is a
@@ -194,6 +197,28 @@ export function createEmailPolicySettings(
       error: undefined,
       validation: undefined,
       saved: false,
+      reviewed: undefined,
+    });
+  }
+
+  /**
+   * Leaving the editor by Cancel or Back drops its unsaved draft, so opening
+   * it again starts from the current rules. Moving to the editor's preview or
+   * rule format keeps the draft, and a saved edit stays as `beginEdit` leaves
+   * it.
+   */
+  function discardEdit() {
+    if (!current() || state.busy || state.saved) return;
+    discarded += 1;
+    setState({
+      editing: false,
+      draft: '',
+      token: undefined,
+      rewriting: false,
+      conflict: false,
+      error: undefined,
+      validation: undefined,
+      canonicalized: false,
       reviewed: undefined,
     });
   }
@@ -320,14 +345,23 @@ export function createEmailPolicySettings(
     const operation = startUiOperation('crm.email_policy.rewrite', {
       attributes: { 'crm.mailbox.id': policy()?.link_id ?? '' },
     });
+    const edit = discarded;
+    const live = () => current() && discarded === edit;
     setState('rewriting', true);
     let result: Result<void, RuleRewriteError>;
     try {
       result = await operation.run(() =>
-        rewriteDecision(instruction, draft, rules, replaceDraft, operation.span)
+        rewriteDecision(
+          instruction,
+          draft,
+          rules,
+          replaceDraft,
+          live,
+          operation.span
+        )
       );
     } finally {
-      if (current()) setState('rewriting', false);
+      if (live()) setState('rewriting', false);
     }
     if (result.isErr())
       operation.span.setAttr('crm.rule.rewrite_error', result.error.kind);
@@ -342,15 +376,16 @@ export function createEmailPolicySettings(
     draft: string,
     rules: EmailRuleSet,
     replaceDraft: (draft: string) => boolean,
+    live: () => boolean,
     parent: Span
   ): Promise<Result<void, RuleRewriteError>> {
     const rewritten = await source.rewrite({ instruction, rules, parent });
-    if (!current()) return err({ kind: 'stale' });
+    if (!live()) return err({ kind: 'stale' });
     if (rewritten.isErr()) return err(rewritten.error);
     const validated = await parent.span('crm.email_policy.validate', () =>
       source.validate(JSON.stringify(rewritten.value))
     );
-    if (!current()) return err({ kind: 'stale' });
+    if (!live()) return err({ kind: 'stale' });
     // The editor takes edits again before the rewrite is typed into it.
     setState('rewriting', false);
     if (validated.isErr())
@@ -620,6 +655,7 @@ export function createEmailPolicySettings(
     canSave,
     stale,
     beginEdit,
+    discardEdit,
     edit,
     save,
     rewrite,

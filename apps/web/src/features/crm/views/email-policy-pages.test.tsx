@@ -238,6 +238,52 @@ describe('EmailPolicyPages mode selection', () => {
   });
 });
 
+describe('EmailPolicyPages editor', () => {
+  const SELECTED: EmailPolicyView = {
+    authoring_available: true,
+    enabled: true,
+    mode: 'selected',
+    effect: '',
+    link_id: 'link-1',
+    mailbox_email: 'owner@example.com',
+    rules: RULES,
+    revision: 1,
+    token: { kind: 'legacy', fingerprint: 'first' },
+  };
+  const UNSAVED = '{"schema_version":1,"include":[]}';
+
+  function editRules() {
+    const rendered = renderModePage(SELECTED, 'editor');
+    rendered.settings.beginEdit();
+    fireEvent.input(
+      screen.getByRole('textbox', { name: 'Sharing rules JSON' }),
+      { target: { value: UNSAVED } }
+    );
+    expect(rendered.settings.state.draft).toBe(UNSAVED);
+    return rendered;
+  }
+
+  for (const exit of ['Cancel', 'CRM']) {
+    it(`drops the unsaved draft when leaving by ${exit}, so reopening starts from the saved rules`, () => {
+      const { go, settings } = editRules();
+      fireEvent.click(screen.getByRole('button', { name: exit }));
+      expect(go).toHaveBeenCalledWith('overview');
+      settings.beginEdit();
+      expect(settings.state.draft).toBe(JSON.stringify(RULES, null, 2));
+    });
+  }
+
+  it('keeps the unsaved draft across Preview counts and Rule format', () => {
+    const { go, settings } = editRules();
+    fireEvent.click(screen.getByRole('button', { name: 'Preview counts' }));
+    expect(go).toHaveBeenCalledWith('preview');
+    fireEvent.click(screen.getByRole('button', { name: 'Rule format' }));
+    expect(go).toHaveBeenCalledWith('format');
+    settings.beginEdit();
+    expect(settings.state.draft).toBe(UNSAVED);
+  });
+});
+
 describe('EmailPolicyPages after sharing stops', () => {
   const stopped = (owner_kind: 'member' | 'shared') =>
     renderModePage(

@@ -90,7 +90,59 @@ describe('applyRuleRewrite', () => {
     });
   });
 
-  it('refuses a name that matches several records unless exactly one has that name', async () => {
+  it('refuses a one-word name that matches several records, even when one record has exactly that name', async () => {
+    const lookup = lookupOf({
+      'contact:Alice': [
+        { id: 'contact-alice', name: 'Alice' },
+        { id: 'contact-alice-mills', name: 'Alice Mills' },
+        { id: 'contact-alice-deng', name: 'Alice Deng' },
+      ],
+      'contact:Jean-Luc': [
+        { id: 'contact-jean-luc', name: 'Jean-Luc' },
+        { id: 'contact-jean-luc-moreau', name: 'Jean-Luc Moreau' },
+      ],
+      'company:Globex': [
+        { id: 'company-globex', name: 'Globex' },
+        { id: 'company-globex-labs', name: 'Globex Labs' },
+      ],
+    });
+    for (const [kind, value] of [
+      ['contact', 'Alice'],
+      ['contact', 'Jean-Luc'],
+      ['company', 'Globex'],
+    ] as const) {
+      const result = await applyRuleRewrite(
+        CURRENT,
+        reply({ add: [{ kind, value }] }),
+        lookup
+      );
+      expect(result._unsafeUnwrapErr()).toEqual({
+        kind: 'ambiguous',
+        rule: kind,
+        value,
+      });
+    }
+  });
+
+  it('picks the one thread whose subject is exactly a one-word search', async () => {
+    const lookup = lookupOf({
+      'thread:Invoice': [
+        { id: 'thread-invoice', name: 'Invoice' },
+        { id: 'thread-invoice-may', name: 'Invoice for May' },
+      ],
+    });
+    const result = await applyRuleRewrite(
+      CURRENT,
+      reply({ add: [{ kind: 'thread', value: 'Invoice' }] }),
+      lookup
+    );
+    expect(result._unsafeUnwrap().include).toContainEqual({
+      kind: 'thread',
+      thread_id: 'thread-invoice',
+    });
+  });
+
+  it('refuses a name that matches several records unless exactly one has that full name', async () => {
     const lookup = lookupOf({
       'contact:Sam': [
         { id: 'contact-sam', name: 'Sam Rivera' },

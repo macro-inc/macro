@@ -159,6 +159,63 @@ describe('email sharing decisions', () => {
     expect(settings.canSave()).toBe(false);
   });
 
+  it('drops an unsaved draft on discard, so the next edit starts from the current rules', () => {
+    const { settings } = mount();
+    settings.beginEdit();
+    settings.edit('{"schema_version":1,"include":[]}');
+    settings.beginEdit();
+    expect(settings.state.draft).toBe('{"schema_version":1,"include":[]}');
+
+    settings.discardEdit();
+    expect(settings.state.editing).toBe(false);
+    settings.beginEdit();
+    expect(settings.state.draft).toBe(JSON.stringify(INITIAL.rules, null, 2));
+    expect(settings.state.token).toEqual(INITIAL.token);
+  });
+
+  it('keeps a saved edit when leaving the editor', async () => {
+    const { settings } = mount();
+    settings.beginEdit();
+    settings.edit('{"schema_version":1,"include":[]}');
+    expect(await settings.save()).toBe(true);
+    const saved = settings.state.draft;
+
+    settings.discardEdit();
+    expect(settings.state.saved).toBe(true);
+    expect(settings.state.editing).toBe(true);
+    expect(settings.state.draft).toBe(saved);
+  });
+
+  it('keeps a preview run current when an unchanged draft is discarded', async () => {
+    const { settings, source } = mount();
+    const preview = {
+      preview_id: 'run',
+      context_id: 'context',
+      created_at: '2026-01-01T00:00:00Z',
+      expires_at: '2026-01-01T00:05:00Z',
+      status: 'complete' as const,
+      scanned_threads: 1,
+      counts: {
+        current: 1,
+        proposed: 1,
+        added: 0,
+        removed: 0,
+        retained: 1,
+        denied: 0,
+      },
+    };
+    vi.mocked(source.preview).mockResolvedValue(ok(null));
+    vi.mocked(source.startPreview).mockResolvedValue(ok(preview));
+    settings.beginEdit();
+    await settings.inspectPreview();
+    await settings.startPreview();
+    expect(settings.state.previewDraft).toBe(settings.state.draft);
+
+    settings.discardEdit();
+    settings.beginEdit();
+    expect(settings.state.previewDraft).toBe(settings.state.draft);
+  });
+
   it('starts a new edit from the current rules after a saved one', async () => {
     const { settings, setView } = mount();
     settings.beginEdit();
@@ -666,6 +723,45 @@ describe('rewriting the rules with Macro', () => {
     expect(replaceDraft).not.toHaveBeenCalled();
     expect(settings.state.draft).toBe(before);
     expect(settings.canSave()).toBe(true);
+  });
+
+  it('unlocks the editor on discard and drops the rewrite that returns later', async () => {
+    const { settings, validate, rewrite } = mount();
+    type Answer = Awaited<ReturnType<EmailPolicySource['rewrite']>>;
+    const answers: ((value: Answer) => void)[] = [];
+    rewrite.mockImplementation(
+      () =>
+        new Promise<Answer>((resolve) => {
+          answers.push(resolve);
+        })
+    );
+    validate.mockResolvedValue(
+      ok({
+        rules: REWRITTEN,
+        effect: '',
+        broad_rule_indices: [],
+        inactive_rule_indices: [],
+      })
+    );
+    settings.beginEdit();
+    const replaceDraft = typeInto(settings);
+
+    const cancelled = settings.rewrite('Also share Globex', replaceDraft);
+    settings.discardEdit();
+    expect(settings.state.rewriting).toBe(false);
+    settings.beginEdit();
+    expect(settings.state.draft).toBe(JSON.stringify(INITIAL.rules, null, 2));
+
+    const next = settings.rewrite('Also share Initech', replaceDraft);
+    answers[0](ok(REWRITTEN));
+    expect((await cancelled)._unsafeUnwrapErr()).toEqual({ kind: 'stale' });
+    expect(replaceDraft).not.toHaveBeenCalled();
+    expect(settings.state.rewriting).toBe(true);
+
+    answers[1](ok(REWRITTEN));
+    expect((await next).isOk()).toBe(true);
+    expect(replaceDraft).toHaveBeenCalledOnce();
+    expect(settings.state.rewriting).toBe(false);
   });
 
   it('asks Macro nothing while the draft is not a rule set', async () => {
