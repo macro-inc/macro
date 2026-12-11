@@ -57,7 +57,8 @@ steps) records the execution, then:
    `permission.status = "declined"`;
 6. only then is a credential minted and the program run (`SdkRunner`). The
    credential carries the signed `permission_gated` claim (services refuse a
-   Document-family handle of the wrong type for such runs), and the run gets
+   Document-family handle of the wrong type for such runs, and a request on
+   a document that names no handle of it), and the run gets
    the analyzer's method set as `approved_methods`: the runtime backstop
    audits every SDK call against it, never blocking, and the gate records
    what it saw (`audit_called`, `audit_unapproved`, `audit_unwatched` on

@@ -265,8 +265,12 @@ permission-gated. Without it nothing below happens. With it:
   `ProgramExecutor::execute_program_audited` returns it.
 - **The handle a request went through.** Requests to SDK hosts made during
   a call on a handle carry `x-macro-sdk-receiver: <Class>;id=<id>` (the
-  owner's for a sub-object), so a backend can refuse a handle whose class
-  isn't what its id really is (`agent_permissions_inbound::handle_check`).
+  owner's for a sub-object, the document's for a `DocumentVersion`), so a
+  backend can refuse a handle whose class isn't what its id really is
+  (`agent_permissions_inbound::handle_check`). That check refuses a gated
+  request on a document without the header naming that document, so every
+  SDK call reaching a `/documents/{document_id}` route must go through a
+  handle with that id.
 - **No code from strings, no prototype changes.** `Function`, `eval` and the
   async and generator function constructors throw, and the built-in
   prototypes (not `Error`'s: SDK errors set their own `name`) are frozen.

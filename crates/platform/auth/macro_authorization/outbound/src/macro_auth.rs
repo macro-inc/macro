@@ -44,11 +44,28 @@ impl JwtValidator for MacroAuthJwtValidator {
     }
 
     fn permission_gated(&self, jwt: &str) -> bool {
-        matches!(
-            decode_jwt::handler(&self.jwt_validation_args, jwt),
-            Ok(JwtToken::MacroApiToken(token)) if token.permission_gated == Some(true)
-        )
+        claims_permission_gated(jwt)
+            && matches!(
+                decode_jwt::handler(&self.jwt_validation_args, jwt),
+                Ok(JwtToken::MacroApiToken(token)) if token.permission_gated == Some(true)
+            )
     }
+}
+
+/// The one claim [`claims_permission_gated`] reads.
+#[derive(serde::Deserialize)]
+struct PermissionGatedClaim {
+    #[serde(default)]
+    permission_gated: Option<bool>,
+}
+
+/// Whether `jwt`'s payload claims `permission_gated`, read without checking
+/// its signature. Layers that ask on every request (a person's session never
+/// claims it) skip a second signature check and its error log this way; a
+/// token that claims it is then verified in full, so a forged claim is no.
+fn claims_permission_gated(jwt: &str) -> bool {
+    jsonwebtoken::dangerous::insecure_decode::<PermissionGatedClaim>(jwt)
+        .is_ok_and(|token| token.claims.permission_gated == Some(true))
 }
 
 fn identity_from_token(token: JwtToken) -> ValidatedCredential {

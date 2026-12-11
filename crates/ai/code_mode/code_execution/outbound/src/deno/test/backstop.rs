@@ -182,6 +182,54 @@ async fn a_gated_run_records_each_call_by_its_key_and_reports_unapproved_ones() 
     service.shutdown().await;
 }
 
+/// The receiver header on the first request whose target contains `path`.
+fn receiver_on(seen: &[String], path: &str) -> Option<String> {
+    let request = seen.iter().find(|head| {
+        head.split(' ')
+            .nth(1)
+            .is_some_and(|target| target.contains(path))
+    })?;
+    receiver_of(std::slice::from_ref(request), "")
+}
+
+/// Every request a gated program makes on a document names a handle with
+/// that document's id, which the backend requires: a version (numbered
+/// within its document) through its document, a canvas through its owner,
+/// an artifact as itself.
+#[tokio::test]
+#[ignore = "requires pinned Deno runtime"]
+async fn every_document_request_names_its_documents_handle() {
+    let (_root, service) = setup(Limits::default()).await;
+    let (host, seen) = recording_server().await;
+    let source = r#"
+export async function main({ macro }) {
+  const quiet = (promise) => promise.then(() => true, () => false);
+  await quiet(macro.documents.byId("doc-1").version(3).read());
+  await quiet(macro.tasks.byId("task-1").version(4).read());
+  await quiet(macro.documents.byId("canvas-1").canvas().scene());
+  await quiet(macro.artifacts.byId("artifact-1").rename("renamed"));
+  return { data: null };
+}
+"#;
+    let (outcome, _audit) =
+        run_gated(&service, source, Some(&[]), gated_environment(&host, None)).await;
+    assert!(matches!(outcome, Outcome::Succeeded { .. }), "{outcome:?}");
+    let seen = seen.lock().unwrap().clone();
+    for (path, receiver) in [
+        ("/documents/doc-1/3", "Document;id=doc-1"),
+        ("/documents/task-1/4", "Task;id=task-1"),
+        ("/documents/canvas-1/canvas/scene", "Document;id=canvas-1"),
+        ("/documents/artifact-1", "Artifact;id=artifact-1"),
+    ] {
+        assert_eq!(
+            receiver_on(&seen, path).as_deref(),
+            Some(receiver),
+            "{path}: {seen:#?}"
+        );
+    }
+    service.shutdown().await;
+}
+
 /// A run without an approved set has no backstop: no audit, and its
 /// requests name no handle.
 #[tokio::test]

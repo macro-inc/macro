@@ -40,11 +40,10 @@ resolution and tighten-only in `core/src/resolve.rs`. The HTTP API is
   repoints by reference and deletes the left policy if nothing else uses it.
 - Macro has two bot ids; `MACRO_AI_BOT_ID` resolves through
   `MACRO_NEW_BOT_ID`'s row.
-- `agent_permissions_inbound::handle_check` (mounted on DSS's `/documents`) refuses a
-  permission-gated run's request through a `Document`/`Task`/`Spreadsheet`
-  handle whose class isn't the document's real type (GRAMMAR Q4; switch
-  `agent_permissions_core::handle::HANDLE_TYPE_POLICY`). It trusts only the signed
-  `permission_gated` claim, never the handle header alone.
+- `agent_permissions_inbound::handle_check` (on DSS's `/documents`) refuses a
+  gated run's `{document_id}` request unless it names a document-family
+  handle with that id whose class is the document's real type (GRAMMAR Q4,
+  `HANDLE_TYPE_POLICY`). It trusts only the signed `permission_gated` claim.
 - Targets are stored as `(target_type, target)` text keyed on catalog names:
   an SDK rename orphans a method entry, and the renamed method falls back to
   its entity × kind and kind entries (what to do instead is open).

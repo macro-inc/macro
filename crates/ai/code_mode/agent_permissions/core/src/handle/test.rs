@@ -88,3 +88,31 @@ fn the_refusal_names_the_right_selector() {
     );
     assert!(message.contains("macro.tasks.byId(id)"), "{message}");
 }
+
+/// An `Artifact` handle is a `Document` one: it passes on an artifact (a
+/// plain document) and is refused on a task. Other classes are no document
+/// handle.
+#[tokio::test]
+async fn an_artifact_handle_is_a_document_handle() {
+    assert_eq!(
+        DocumentClass::of_handle("Artifact"),
+        Some(DocumentClass::Document)
+    );
+    assert_eq!(DocumentClass::of_handle("Task"), Some(DocumentClass::Task));
+    assert_eq!(DocumentClass::of_handle("Project"), None);
+    assert_eq!(
+        DocumentClass::of(Some("artifact"), false),
+        DocumentClass::Document
+    );
+    assert_eq!(
+        check(Some(DocumentClass::Document), "Artifact").await,
+        Ok(())
+    );
+    assert_eq!(
+        check(Some(DocumentClass::Task), "Artifact").await,
+        Err(HandleMismatch {
+            handle: DocumentClass::Document,
+            real: DocumentClass::Task
+        })
+    );
+}

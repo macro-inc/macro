@@ -2,9 +2,10 @@
 //! `Document` handle on a task, and reports `Document.delete`, so a person
 //! who denied `Task.delete` would not be protected. For permission-gated
 //! runs the policy applies to the entity a handle's id really is: a request
-//! made through a document-family handle (`Document`, `Task`, `Spreadsheet`)
-//! whose class isn't the document's real type is refused, naming the right
-//! handle (GRAMMAR.md Q4, "backend refuses the mismatched handle").
+//! made through a document-family handle (`Document`, `Task`, `Spreadsheet`,
+//! and `Artifact`, a `Document`) whose class isn't the document's real type
+//! is refused, naming the right handle (GRAMMAR.md Q4, "backend refuses the
+//! mismatched handle").
 //!
 //! The switch is [`HANDLE_TYPE_POLICY`].
 
@@ -47,6 +48,16 @@ impl DocumentClass {
             (true, _) => Self::Task,
             (false, Some("spreadsheet")) => Self::Spreadsheet,
             _ => Self::Document,
+        }
+    }
+
+    /// The document class an SDK handle class stands for: the family's own
+    /// classes, and `Artifact`, a `Document` subclass whose document methods
+    /// act on any document. `None` for a class outside the family.
+    pub fn of_handle(class: &str) -> Option<Self> {
+        match class {
+            "Artifact" => Some(Self::Document),
+            class => class.parse().ok(),
         }
     }
 
@@ -116,7 +127,7 @@ pub async fn check_handle<K: DocumentKinds>(
     if policy == HandleTypePolicy::Allow {
         return Ok(Ok(()));
     }
-    let Ok(handle) = handle.parse::<DocumentClass>() else {
+    let Some(handle) = DocumentClass::of_handle(handle) else {
         return Ok(Ok(()));
     };
     Ok(match kinds.class_of(document_id).await? {

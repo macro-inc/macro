@@ -148,13 +148,28 @@ export function installBackstop({kinds, approved, emit, context}) {
     return undefined;
   };
 
-  // Run `call` as a call through `handle`, so its requests carry the
-  // handle's class and id.
-  const through = (handle, call) => {
+  // The class and id a backend compares for `handle`: its own, or, for a
+  // handle numbered within its document (`DocumentVersion`), that
+  // document's handle, whose id its requests' paths name.
+  const named = (handle) => {
     const self = handle?.self;
-    const id = self !== null && typeof self === "object" ? getOwnPropertyDescriptor(self, "id")?.value : undefined;
-    if (typeof id !== "string" || !HANDLE_ID.test(id)) return call();
-    return current.run({receiver: handle.receiver, id}, call);
+    if (self === null || typeof self !== "object") return undefined;
+    const id = getOwnPropertyDescriptor(self, "id")?.value;
+    if (typeof id === "string" && HANDLE_ID.test(id)) return {receiver: handle.receiver, id};
+    const document = getOwnPropertyDescriptor(self, "document")?.value;
+    const receiver = receiversOf(document).find(isClass);
+    const documentId = receiver ? getOwnPropertyDescriptor(document, "id")?.value : undefined;
+    if (typeof documentId === "string" && HANDLE_ID.test(documentId)) return {receiver, id: documentId};
+    return undefined;
+  };
+
+  // Run `call` as a call through `handle`, so its requests carry the
+  // handle's class and id. A gated run's request on a document without them
+  // is refused, so every document handle must name itself here.
+  const through = (handle, call) => {
+    const context = named(handle);
+    if (!context) return call();
+    return current.run(context, call);
   };
 
   const wrappedHolders = new Map();
