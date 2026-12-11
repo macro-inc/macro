@@ -18,7 +18,11 @@ pub struct ThreadParams {
     pub thread_id: String,
 }
 
-/// Validates the thread exists and inserts EmailThreadPermission into req context
+/// Validates the thread exists and inserts EmailThreadPermission into req context.
+///
+/// It runs, and may write the thread's share permission, before the handler
+/// authenticates, so only routes reachable by internal callers alone may use
+/// it.
 pub async fn handler(
     State(db): State<PgPool>,
     Path(ThreadParams { thread_id }): Path<ThreadParams>,
@@ -41,6 +45,8 @@ pub async fn insert_thread_share_permissions(
     db: &Pool<Postgres>,
     thread_id: &str,
 ) -> anyhow::Result<EmailThreadPermission> {
+    let thread_uuid = macro_uuid::string_to_uuid(thread_id).context("invalid thread id")?;
+
     // Ensure permissions don't already exist
     let permission =
         macro_db_client::share_permission::get::get_email_thread_permission(db, thread_id)
@@ -91,7 +97,7 @@ pub async fn insert_thread_share_permissions(
     // insert entity_access row for owner
     entity_access_db_utils::insert_entity_access_row(
         &mut tx,
-        &macro_uuid::string_to_uuid(thread_id).unwrap(),
+        &thread_uuid,
         EntityType::EmailThread,
         owner_id.as_ref(),
         entity_access_db_utils::EntityAccessSourceType::User,
@@ -104,3 +110,6 @@ pub async fn insert_thread_share_permissions(
 
     Ok(permission)
 }
+
+#[cfg(test)]
+mod test;

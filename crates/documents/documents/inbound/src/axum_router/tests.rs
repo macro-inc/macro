@@ -172,6 +172,8 @@ struct FakeDocumentService {
     upload_url: Mutex<Option<String>>,
     /// The file type documents report; PDF when unset.
     file_type: Mutex<Option<FileType>>,
+    /// Whether every document id is missing.
+    documents_missing: Mutex<bool>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -266,6 +268,9 @@ impl DocumentService for FakeDocumentService {
             .lock()
             .expect("internal get calls lock poisoned")
             .push(document_id.to_string());
+        if *self.documents_missing.lock().unwrap() {
+            return Err(DocumentError::NotFound(document_id.to_string()));
+        }
 
         Ok(DocumentBasic {
             document_id: document_id.to_string(),
@@ -1967,7 +1972,6 @@ async fn create_routes_reject_callers_that_cannot_create_before_reading_the_body
         "/create_task",
         "/create_snippet",
         "/create_skill",
-        "/copy-source/copy",
         "/upload?fileName=notes.txt",
     ] {
         for authenticate in callers {
@@ -1987,6 +1991,31 @@ async fn create_routes_reject_callers_that_cannot_create_before_reading_the_body
             assert!(document_service.create_calls().is_empty());
             assert!(document_service.copy_calls().is_empty());
         }
+    }
+
+    // Copy checks access to the source first, so a missing source and one the
+    // caller can't open answer alike; a bot with no acting user fails there.
+    let copy_rejections: [(Authenticate, StatusCode, &str); 2] = [
+        (with_team_bot, StatusCode::FORBIDDEN, "forbidden"),
+        (
+            with_user_bot_without_acting_user,
+            StatusCode::UNAUTHORIZED,
+            "bot user scope requires an acting user",
+        ),
+    ];
+    for (authenticate, status, message) in copy_rejections {
+        let (router, document_service, _access_service, _authorization_service) = test_router();
+        let request = authenticate(
+            Request::post("/copy-source/copy").header("content-type", "application/json"),
+        )
+        .body(Body::from("not json"))
+        .expect("request should build");
+
+        assert_eq!(
+            send(&router, request).await,
+            (status, json!({ "message": message }))
+        );
+        assert!(document_service.copy_calls().is_empty());
     }
 }
 
@@ -2575,4 +2604,125 @@ async fn an_account_manager_edits_a_document_but_opens_no_public_link() {
     let (status, _) = send(&router, edit(false, public)).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(*documents.edit_calls.lock().unwrap(), [true, false, true]);
+}
+
+/// What a caller gets for `request` on a missing document, next to what it
+/// gets on an existing document it has no access to.
+async fn missing_and_private(
+    request: impl Fn() -> Request<Body>,
+) -> (
+    (StatusCode, axum::body::Bytes),
+    (StatusCode, axum::body::Bytes),
+) {
+    async fn answer(router: &Router, request: Request<Body>) -> (StatusCode, axum::body::Bytes) {
+        let response = router.clone().oneshot(request).await.unwrap();
+        let status = response.status();
+        let body = response
+            .into_body()
+            .collect()
+            .await
+            .expect("response body should collect")
+            .to_bytes();
+        (status, body)
+    }
+
+    // A missing document has no grants either.
+    let (router, documents, access, _) = test_router();
+    *documents.documents_missing.lock().unwrap() = true;
+    access.deny_document_access();
+    let missing = answer(&router, request()).await;
+
+    let (router, documents, access, _) = test_router();
+    *documents.document_owner.lock().unwrap() =
+        Some(Owner::from_principal_str("macro|different-owner@example.com").unwrap());
+    access.deny_document_access();
+    let private = answer(&router, request()).await;
+
+    (missing, private)
+}
+
+#[tokio::test]
+async fn a_missing_document_answers_like_one_the_caller_cannot_open() {
+    let callers: [(&str, Authenticate); 4] = [
+        ("anonymous", |builder| builder),
+        ("signed in", with_jwt),
+        ("bad credential", |builder| {
+            builder.header("authorization", "Bearer not-a-valid-token")
+        }),
+        ("bot", with_user_bot),
+    ];
+    for (caller, authenticate) in callers {
+        let (missing, private) = missing_and_private(|| {
+            authenticate(Request::get("/probe-document/text-content"))
+                .body(Body::empty())
+                .unwrap()
+        })
+        .await;
+        assert!(missing.0.is_client_error(), "{caller}: {missing:?}");
+        assert_ne!(missing.0, StatusCode::NOT_FOUND, "{caller}");
+        if caller != "bot" {
+            assert_eq!(missing, private, "{caller}");
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_missing_document_is_not_found_for_internal_callers() {
+    let (router, documents, _access, _) = test_router();
+    *documents.documents_missing.lock().unwrap() = true;
+    let request = with_internal_caller(Request::get("/probe-document/text-content"))
+        .body(Body::empty())
+        .unwrap();
+    assert_eq!(send_status(&router, request).await, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn copying_a_missing_document_answers_like_one_the_caller_cannot_open() {
+    let (missing, private) = missing_and_private(|| {
+        with_jwt(Request::post("/probe-document/copy").header("content-type", "application/json"))
+            .body(Body::from(json!({ "documentName": "copy" }).to_string()))
+            .unwrap()
+    })
+    .await;
+    assert_eq!(missing, private);
+    assert_eq!(missing.0, StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+async fn snapshot_upload_checks_the_document_only_for_internal_callers() {
+    let (missing, private) = missing_and_private(|| {
+        with_jwt(Request::put("/probe-document/snapshot"))
+            .body(Body::from("snapshot bytes"))
+            .unwrap()
+    })
+    .await;
+    assert_eq!(missing, private);
+    assert_eq!(missing.0, StatusCode::FORBIDDEN);
+
+    let (router, documents, _access, _) = test_router();
+    *documents.documents_missing.lock().unwrap() = true;
+    let request = Request::put("/probe-document/snapshot")
+        .header(INTERNAL_API_KEY_HEADER, STANDARD_INTERNAL_KEY)
+        .body(Body::from("snapshot bytes"))
+        .unwrap();
+    assert_eq!(send_status(&router, request).await, StatusCode::NOT_FOUND);
+    assert!(documents.upload_snapshot_calls().is_empty());
+}
+
+#[cfg(feature = "ai_tools")]
+#[tokio::test]
+async fn commenting_on_a_missing_document_answers_like_one_the_caller_cannot_open() {
+    let (missing, private) = missing_and_private(|| {
+        with_jwt(
+            Request::post("/probe-document/comments/text")
+                .header("content-type", "application/json"),
+        )
+        .body(Body::from(
+            json!({ "quote": "some text", "content": "a comment" }).to_string(),
+        ))
+        .unwrap()
+    })
+    .await;
+    assert_eq!(missing, private);
+    assert_eq!(missing.0, StatusCode::FORBIDDEN);
 }

@@ -364,7 +364,7 @@ fn api_router(
         .nest(ITEMS_PATH, items_router(state.clone()))
         .nest(
             "/threads",
-            threads::router(state.clone()).layer(axum::middleware::from_fn(
+            threads::router().layer(axum::middleware::from_fn(
                 macro_middleware::connection_drop_prevention_handler,
             )),
         )

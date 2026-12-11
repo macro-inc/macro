@@ -48,8 +48,10 @@ pub async fn copy_document_handler<
     Auth: MacroAuthorizationService,
     Adapters: DocumentAdapters,
 >(
-    CreationPrincipalExtractor { principal, .. }: CreationPrincipalExtractor<Auth>,
+    // Access first: it answers a missing document and a private one alike,
+    // and this route's stricter credential check must not run before it.
     access: DocumentAccessExtractor<ViewAccessLevel, Svc, Auth>,
+    CreationPrincipalExtractor { principal, .. }: CreationPrincipalExtractor<Auth>,
     State(state): State<DocumentRouterState<T, Svc, Auth, Adapters>>,
     document_context: Extension<DocumentBasic>,
     Path(Params { document_id }): Path<Params>,

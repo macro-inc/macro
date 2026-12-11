@@ -42,7 +42,33 @@ pub(in crate::cloud_storage::document) async fn get_basic_document(
     Ok(result)
 }
 
-/// Validates the document exists and inserts DocumentBasic into req context
+/// Finds the requested document: `Ok(None)` when no document has this id, or
+/// the error response for a failed lookup. For a middleware that decides
+/// itself how to answer a missing document (see [`not_found_response`]).
+pub async fn find_basic_document(
+    db: &Pool<Postgres>,
+    document_id: &str,
+) -> Result<Option<DocumentBasic>, Response> {
+    match get_basic_document(db, document_id).await {
+        Ok(document) => Ok(Some(document)),
+        Err((StatusCode::NOT_FOUND, _)) => Ok(None),
+        Err((status_code, msg)) => Err(error_handler(&msg, status_code)),
+    }
+}
+
+/// The 404 [`handler`] answers for a document id with no document.
+pub fn not_found_response(document_id: &str) -> Response {
+    error_handler(
+        &format!("document with id \"{}\" was not found", document_id),
+        StatusCode::NOT_FOUND,
+    )
+}
+
+/// Validates the document exists and inserts DocumentBasic into req context.
+///
+/// It answers 404 for a missing document to any caller, before the handler
+/// authenticates, so only routes reachable by internal callers alone may use
+/// it.
 pub async fn handler(
     State(db): State<PgPool>,
     Path(Params { document_id }): Path<Params>,

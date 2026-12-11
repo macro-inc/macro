@@ -394,7 +394,134 @@ async fn deleted_document_allows_owner_but_rejects_non_owner() {
             "only owner can access deleted resource"
         ))
     ));
-    assert!(non_owner_state.entity_access.calls().is_empty());
+    assert_eq!(non_owner_state.entity_access.calls().len(), 1);
+}
+
+#[tokio::test]
+async fn deleted_document_without_access_answers_like_a_private_one() {
+    let state = TestState::new(None);
+    let deleted = extract::<ViewAccessLevel>(request(Some("valid"), document(true)), &state).await;
+    let private = extract::<ViewAccessLevel>(request(Some("valid"), document(false)), &state).await;
+
+    assert!(matches!(deleted, Err(ExtractorError::Unauthorized)));
+    assert!(matches!(private, Err(ExtractorError::Unauthorized)));
+
+    let anonymous = extract::<ViewAccessLevel>(request(None, document(true)), &state).await;
+    assert!(matches!(anonymous, Err(ExtractorError::Unauthorized)));
+}
+
+/// The response a caller gets for `request`'s credential on an id with no
+/// document, next to the one it gets for an existing document it can't open.
+async fn missing_and_private_responses(
+    request: impl Fn() -> Request<Body>,
+    state: &TestState,
+) -> ((StatusCode, Vec<u8>), (StatusCode, Vec<u8>)) {
+    async fn read(response: axum::response::Response) -> (StatusCode, Vec<u8>) {
+        let status = response.status();
+        let body = to_bytes(response.into_body(), usize::MAX)
+            .await
+            .expect("response body should be readable");
+        (status, body.to_vec())
+    }
+
+    let (mut parts, _) = request().into_parts();
+    let missing = match missing_document::<_, FakeEntityAccessService, FakeAuthorizationService>(
+        &mut parts,
+        state,
+        "no-such-document",
+    )
+    .await
+    {
+        MissingDocument::Reject(error) => error.into_response(),
+        MissingDocument::RevealToInternal => panic!("only internal callers learn it is missing"),
+    };
+    let private = extract::<ViewAccessLevel>(request(), state)
+        .await
+        .expect_err("the caller has no access to the existing document")
+        .into_response();
+    (read(missing).await, read(private).await)
+}
+
+#[tokio::test]
+async fn missing_document_answers_anonymous_callers_like_a_private_one() {
+    let state = TestState::new(None);
+    let (missing, private) =
+        missing_and_private_responses(|| request(None, document(false)), &state).await;
+
+    assert_eq!(missing, private);
+    assert_eq!(missing.0, StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+async fn missing_document_answers_signed_in_callers_like_a_private_one() {
+    let state = TestState::new(None);
+    let (missing, private) =
+        missing_and_private_responses(|| request(Some("valid"), document(false)), &state).await;
+
+    assert_eq!(missing, private);
+    let calls = state.entity_access.calls();
+    assert_eq!(calls.len(), 2, "both paths ask the access service");
+    assert_eq!(calls[0].entity_id, "no-such-document");
+    assert_eq!(calls[0].user_id.as_deref(), Some(USER_ID));
+}
+
+#[tokio::test]
+async fn missing_document_answers_rejected_credentials_like_a_private_one() {
+    let state = TestState::new(None);
+    for token in ["expired", "forged"] {
+        let (missing, private) =
+            missing_and_private_responses(|| request(Some(token), document(false)), &state).await;
+        assert_eq!(missing, private, "token {token}");
+    }
+    assert!(state.entity_access.calls().is_empty());
+}
+
+#[tokio::test]
+async fn missing_document_answers_bots_like_a_private_one() {
+    let state = TestState::new(None);
+    let (missing, private) = missing_and_private_responses(
+        || bot_request(BotScope::Team, VALID_BOT_TOKEN, document(false)),
+        &state,
+    )
+    .await;
+
+    assert_eq!(missing, private);
+    assert_eq!(state.entity_access.bot_calls().len(), 2);
+}
+
+/// A missing id answers an account manager as a plain document it can't
+/// open: refused by scope without `documents`, denied access with it.
+#[tokio::test]
+async fn missing_document_answers_account_managers_like_a_private_one() {
+    let mut private = document(false);
+    private.owner = Owner::from_principal_str(USER_ID).expect("owner id should be valid");
+    for (key, status) in [
+        ("mak_documents", StatusCode::UNAUTHORIZED),
+        ("mak_tasks", StatusCode::FORBIDDEN),
+    ] {
+        let state = TestState::new(None);
+        let (missing, private) =
+            missing_and_private_responses(|| manager_request(key, private.clone()), &state).await;
+
+        assert_eq!(missing, private, "{key}");
+        assert_eq!(missing.0, status, "{key}");
+    }
+}
+
+#[tokio::test]
+async fn missing_document_is_revealed_to_internal_callers() {
+    let state = TestState::new(None);
+    let (mut parts, _) =
+        internal_request(INTERNAL_API_KEY_HEADER, None, None, document(false)).into_parts();
+    let outcome = missing_document::<_, FakeEntityAccessService, FakeAuthorizationService>(
+        &mut parts,
+        &state,
+        "no-such-document",
+    )
+    .await;
+
+    assert!(matches!(outcome, MissingDocument::RevealToInternal));
+    assert!(state.entity_access.calls().is_empty());
 }
 
 async fn assert_internal_act_as_uses_acl(

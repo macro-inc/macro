@@ -112,8 +112,8 @@ impl<B: MacroEventBroker> EntityLifecycleService for DssEntityLifecycleAdapter<B
         entity: &Entity<'static>,
         policy: UpdateSharePermissionRequestV2,
     ) -> Result<Vec<Entity<'static>>, LifecycleError> {
-        // Threads get their share-permission row lazily; mirror the REST
-        // middleware's get-or-create so a first-time share succeeds. The
+        // Threads get their share-permission row lazily; get-or-create it as
+        // the REST thread edit does, so a first-time share succeeds. The
         // caller has already proven Owner access, so the thread exists.
         let permission =
             macro_middleware::cloud_storage::thread::ensure_thread_exists::insert_thread_share_permissions(

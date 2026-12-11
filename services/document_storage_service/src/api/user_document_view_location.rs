@@ -24,6 +24,6 @@ pub fn router(state: ApiContext) -> Router<ApiContext> {
         )
         .layer(axum::middleware::from_fn_with_state(
             state,
-            macro_middleware::cloud_storage::document::ensure_document_exists::handler,
+            crate::api::middleware::ensure_document_exists::handler,
         ))
 }

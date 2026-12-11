@@ -39,7 +39,7 @@ mod utils;
 pub fn router(state: ApiContext) -> Router<ApiContext> {
     let ensure_document_exists_middleware = axum::middleware::from_fn_with_state(
         state.clone(),
-        macro_middleware::cloud_storage::document::ensure_document_exists::handler,
+        crate::api::middleware::ensure_document_exists::handler,
     );
 
     Router::new()

@@ -6,15 +6,11 @@ use crate::api::context::ApiContext;
 use axum::Router;
 use axum::routing::{get, patch};
 
-pub fn router(state: ApiContext) -> Router<ApiContext> {
+pub fn router() -> Router<ApiContext> {
     Router::new()
-        .route(
-            "/{thread_id}",
-            patch(edit_thread::edit_thread_handler).layer(axum::middleware::from_fn_with_state(
-                state,
-                macro_middleware::cloud_storage::thread::ensure_thread_exists::handler,
-            )),
-        )
+        // No ensure_thread_exists: it would run, and write, before the handler
+        // authenticates. The handler creates the share permission itself.
+        .route("/{thread_id}", patch(edit_thread::edit_thread_handler))
         .route(
             "/{thread_id}/channel-shares",
             get(get_thread_channel_shares::handler),

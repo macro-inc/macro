@@ -25,6 +25,7 @@ use super::{ExtractorError, RequiredPermission, bot::generate_bot_entity_access_
 use entity_access_core::{
     models::{
         AccessLevel, Entity, EntityAccessAuth, EntityAccessReceipt, EntityPermission, EntityType,
+        ViewAccessLevel,
     },
     ports::EntityAccessService,
 };
@@ -146,13 +147,6 @@ where
             });
         }
 
-        // Deleted items are only accessible by owner
-        if document_context.deleted_at.is_some() {
-            return Err(ExtractorError::UnauthorizedWithMessage(
-                "only owner can access deleted resource",
-            ));
-        }
-
         let access_level = match service
             .get_access_level(
                 macro_user_id.as_deref(),
@@ -165,6 +159,14 @@ where
             Some(access_level) => access_level,
             None => return Err(ExtractorError::Unauthorized),
         };
+
+        // Deleted items are only accessible by owner. Checked after access so
+        // a caller with none can't tell a deleted document from a private one.
+        if document_context.deleted_at.is_some() {
+            return Err(ExtractorError::UnauthorizedWithMessage(
+                "only owner can access deleted resource",
+            ));
+        }
 
         let permission = EntityPermission::AccessLevel { access_level };
         Ok(Self {
@@ -181,4 +183,96 @@ where
             _marker: PhantomData,
         })
     }
+}
+
+/// How to answer a request for a document id that has no document.
+#[derive(Debug)]
+pub enum MissingDocument {
+    /// An internal service called: say the document doesn't exist.
+    RevealToInternal,
+    /// Anyone else gets the rejection [`DocumentAccessExtractor`] gives a
+    /// caller with no access to a document that exists, so a missing id and a
+    /// private one answer alike.
+    Reject(ExtractorError),
+}
+
+/// Authenticates the request and decides how to answer it for `document_id`,
+/// which has no document. Run it where a route finds the document missing,
+/// in place of a "not found" answer, so a caller without credentials (or
+/// without access) can't learn which ids exist.
+///
+/// It reads the credential and asks the access service exactly as
+/// [`DocumentAccessExtractor`] does, so a rejected credential, a bot, a
+/// signed-in user and an anonymous caller each get the answer, and spend
+/// about the time, that a document they can't open would cost them.
+#[tracing::instrument(skip(state, parts))]
+pub async fn missing_document<S, Svc, Auth>(
+    parts: &mut Parts,
+    state: &S,
+    document_id: &str,
+) -> MissingDocument
+where
+    Arc<Svc>: FromRef<S>,
+    Svc: EntityAccessService,
+    MacroAuthorizationState<Auth>: FromRef<S>,
+    Auth: MacroAuthorizationService,
+    S: Send + Sync + 'static,
+{
+    let service = <Arc<Svc>>::from_ref(state);
+
+    let authorization =
+        match OptionalMacroAuthorizationExtractor::<Auth, AnyPrincipal>::from_request_parts(
+            parts, state,
+        )
+        .await
+        {
+            Ok(authorization) => authorization.authorization,
+            Err(rejection) => return MissingDocument::Reject(rejection.into()),
+        };
+
+    // Held to the scope of a plain document, the commonest kind, so an
+    // account manager can't tell a missing id from one.
+    if let Err(refusal) = super::account_manager::refuse_out_of_scope(
+        authorization.as_ref(),
+        super::account_manager::document_scopes(None),
+    ) {
+        return MissingDocument::Reject(refusal);
+    }
+
+    if let Some(MacroAuthorization::Bot(authentication)) = &authorization {
+        let rejection = generate_bot_entity_access_receipt::<ViewAccessLevel>(
+            service.as_ref(),
+            authentication,
+            document_id,
+            EntityType::Document,
+        )
+        .await
+        .err()
+        .unwrap_or(ExtractorError::Unauthorized);
+        return MissingDocument::Reject(rejection);
+    }
+
+    if authorization
+        .as_ref()
+        .is_some_and(MacroAuthorization::is_internal)
+    {
+        return MissingDocument::RevealToInternal;
+    }
+
+    let macro_user_id = authorization
+        .as_ref()
+        .and_then(MacroAuthorization::acting_user)
+        .map(|user| user.macro_user_id.clone());
+
+    // Grants can outlive a purged document; with no document there is no
+    // access either way, but the lookup keeps the answer and its timing the
+    // same as for a private document.
+    let rejection = match service
+        .get_access_level(macro_user_id.as_deref(), document_id, EntityType::Document)
+        .await
+    {
+        Ok(_) => ExtractorError::Unauthorized,
+        Err(error) => ExtractorError::from(error),
+    };
+    MissingDocument::Reject(rejection)
 }

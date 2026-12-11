@@ -3,18 +3,18 @@ use crate::api::context::{AuthorizationService, EntityAccessService};
 use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use axum::{Extension, Json, extract};
+use axum::{Json, extract};
 use entity_access_core::models::EntityPermission;
 use entity_access_inbound::axum_extractors::ProjectBodyAccessLevelExtractorV2;
 use entity_access_inbound::axum_extractors::ThreadAccessLevelExtractor;
 use macro_db_client::share_permission::edit::edit_thread_permission;
+use macro_middleware::cloud_storage::thread::ensure_thread_exists::insert_thread_share_permissions;
 use permissions_types::share_permission::access_level::{
     AccessLevel, EditAccessLevel, OwnerAccessLevel,
 };
 use shared_types::response::{
     ErrorResponse, GenericErrorResponse, GenericSuccessResponse, SuccessResponse,
 };
-use shared_types::thread::EmailThreadPermission;
 use {
     macro_authorization_inbound::MacroAuthorizationExtractor,
     macro_authorization_inbound::UserOrInternal,
@@ -60,7 +60,6 @@ pub async fn edit_thread_handler(
     >,
     State(ctx): State<ApiContext>,
     user: MacroAuthorizationExtractor<AuthorizationService, UserOrInternal>,
-    thread_context: Extension<EmailThreadPermission>,
     extract::Path(ThreadParams { thread_id }): extract::Path<ThreadParams>,
     project: ProjectBodyAccessLevelExtractorV2<
         EditAccessLevel,
@@ -120,6 +119,30 @@ pub async fn edit_thread_handler(
     }
 
     if let Some(share_permission) = req.share_permission {
+        let thread_uuid = macro_uuid::string_to_uuid(&thread_id).map_err(|_| {
+            (
+                StatusCode::BAD_REQUEST,
+                Json(ErrorResponse {
+                    message: "invalid thread id".into(),
+                }),
+            )
+                .into_response()
+        })?;
+        // Synced threads get their share permission on first share; only an
+        // owner, authorized above, gets this far.
+        let thread_context = insert_thread_share_permissions(&ctx.db, &thread_id)
+            .await
+            .map_err(|e| {
+                tracing::error!(error=?e, "unable to ensure thread share permissions");
+                (
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    Json(ErrorResponse {
+                        message: "unable to edit thread".into(),
+                    }),
+                )
+                    .into_response()
+            })?;
+
         let mut tx = ctx.db.begin().await.map_err(|e| {
             tracing::error!(error=?e, "unable to edit thread");
             (
@@ -133,7 +156,7 @@ pub async fn edit_thread_handler(
 
         edit_thread_permission(
             &mut tx,
-            &macro_uuid::string_to_uuid(&thread_id).unwrap(),
+            &thread_uuid,
             &thread_context.share_permission_id,
             &share_permission,
         )

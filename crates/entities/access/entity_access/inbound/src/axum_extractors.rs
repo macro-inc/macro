@@ -36,7 +36,7 @@ pub use call::{CallAccessLevelExtractor, CallWithChannelIdAccessLevelExtractor};
 pub use channel::ChannelAccessLevelExtractor;
 pub use chat::ChatAccessLevelExtractor;
 pub use database::DatabaseAccessLevelExtractor;
-pub use document::DocumentAccessExtractor;
+pub use document::{DocumentAccessExtractor, MissingDocument, missing_document};
 pub use entity_body::EntityBodyAccessLevelExtractor;
 pub use entity_permission::EntityPermissionExtractor;
 pub use foreign_entity::ForeignEntityAccessLevelExtractor;
