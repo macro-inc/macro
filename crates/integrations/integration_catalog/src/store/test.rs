@@ -7,6 +7,7 @@ use integrations_core::source::{
     RemoveMode, Source, SourceConnection, SourceInfo, SourceSet, UserId,
 };
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
+use rootcause::report;
 use std::collections::HashMap;
 
 const SEED: &str = "migration:create_integration_catalog";
@@ -478,15 +479,46 @@ async fn a_read_is_reused_for_a_minute(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn a_source_this_process_does_not_register_fails_the_read(pool: PgPool) {
+async fn a_source_this_process_does_not_register_is_left_out_of_the_read(pool: PgPool) {
+    // A process without Composio's key: the seed still names it.
     let without_composio = [NATIVE, CUSTOM, MACRO_CONNECT, NANGO, PIPEDREAM];
 
-    assert!(
-        PgCatalogStore::new(pool, without_composio)
-            .read()
-            .await
-            .is_err()
+    let table = PgCatalogStore::new(pool.clone(), without_composio)
+        .read()
+        .await
+        .unwrap();
+
+    assert!(table.sources().all(|source| source.source != COMPOSIO));
+    assert!(table.rows().iter().all(|row| row.source != COMPOSIO));
+    // Every other source keeps its rows.
+    let full = store(&pool).read().await.unwrap();
+    assert_eq!(
+        table.rows().len(),
+        full.rows()
+            .iter()
+            .filter(|row| row.source != COMPOSIO)
+            .count()
     );
+    assert!(full.rows().iter().any(|row| row.source == COMPOSIO));
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_process_with_only_the_always_built_sources_reads_the_seed(pool: PgPool) {
+    // A stack without Doppler: no connector, Nango or Composio.
+    let table = PgCatalogStore::new(pool, [NATIVE, CUSTOM, PIPEDREAM])
+        .read()
+        .await
+        .unwrap();
+
+    let sources: BTreeSet<SourceId> = table.sources().map(|source| source.source).collect();
+    assert_eq!(sources, BTreeSet::from([NATIVE, CUSTOM, PIPEDREAM]));
+    assert!(
+        table
+            .rows()
+            .iter()
+            .all(|row| [NATIVE, CUSTOM, PIPEDREAM].contains(&row.source))
+    );
+    assert!(table.rows().iter().any(|row| row.source == NATIVE));
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]

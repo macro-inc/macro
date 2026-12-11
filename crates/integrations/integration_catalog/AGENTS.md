@@ -12,7 +12,8 @@ Postgres, and has the services' fake for other crates' tests.
   sources: each one `Registered` with its capabilities into one
   `SourceSet`; `Composed` holds the services, `catalog_admin`, `audit`,
   `vendor_routes()` and `start()`), `store` (`PgCatalogStore`, `PgCatalogWriter`; both take the
-  registered source ids and fail on a `sources.id` none declares),
+  registered source ids and leave out, logged once, the rows of a
+  `sources.id` none declares: a source without credentials here),
   `fake` (`FakeConnectors`, feature `test-fakes`), `tooling/catalog_seed.py`
   (generates the catalog seed migration from the repo and Connect's registry
   at a pinned revision, plus the prod-enabled fixture the migrator test

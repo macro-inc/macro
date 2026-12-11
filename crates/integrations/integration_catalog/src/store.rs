@@ -10,7 +10,7 @@ use integrations_core::serving::{
     CatalogTable, EndpointName, IntegrationRow, ServingStatus, SourceAppId, SourceState,
 };
 use integrations_core::source::SourceId;
-use rootcause::{Report, report};
+use rootcause::Report;
 use sqlx::PgPool;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -34,8 +34,8 @@ pub struct PgCatalogStore {
 
 impl PgCatalogStore {
     /// The tables in `pool`, each read reused for a minute. `sources` are
-    /// the ids this process registered: a row naming any other fails the
-    /// read.
+    /// the ids this process registered: rows naming any other are left out
+    /// (logged once).
     pub fn new(pool: PgPool, sources: impl IntoIterator<Item = SourceId>) -> Self {
         Self::with_ttl(pool, sources, CATALOG_TTL)
     }
@@ -93,17 +93,33 @@ impl KnownSources {
         Self(sources.into_iter().collect())
     }
 
-    /// `id` as a registered source; an id no source here declares fails,
-    /// loudly: the catalog names a source this process can't serve.
-    fn parse(&self, id: &str) -> Result<SourceId, Report> {
-        self.0
-            .iter()
-            .copied()
-            .find(|source| source.as_str() == id)
-            .ok_or_else(|| {
-                tracing::error!(source = %id, "the catalog names a source this process does not register");
-                report!("the catalog names source `{id}`, which this process does not register")
-            })
+    /// `id` as a registered source, or `None` when no source here declares
+    /// it (a source whose credentials this process lacks).
+    fn parse(&self, id: &str) -> Option<SourceId> {
+        self.0.iter().copied().find(|source| source.as_str() == id)
+    }
+}
+
+/// The unregistered sources already logged by this process.
+static LOGGED_UNREGISTERED: std::sync::Mutex<BTreeSet<String>> =
+    std::sync::Mutex::new(BTreeSet::new());
+
+/// Logs, once per process for each, the stored sources this process has no
+/// handler for: their rows are left out of its catalog.
+fn log_unregistered(unregistered: &BTreeSet<String>) {
+    let mut logged = LOGGED_UNREGISTERED
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let new: Vec<&str> = unregistered
+        .iter()
+        .filter(|id| logged.insert((*id).clone()))
+        .map(String::as_str)
+        .collect();
+    if !new.is_empty() {
+        tracing::warn!(
+            sources = ?new,
+            "the catalog names sources this process registers no handler for (no credentials); their rows are left out of its catalog"
+        );
     }
 }
 
@@ -128,11 +144,23 @@ async fn load_tables(
     .await
     .map_err(Report::new)?;
 
+    // A source this process has no handler for is left out with its rows,
+    // never a failed read: the seed names every source, a process builds
+    // only those it has credentials for.
+    let mut unregistered = BTreeSet::new();
+    let mut known_or_skip = |id: &str| {
+        let parsed = known.parse(id);
+        if parsed.is_none() {
+            unregistered.insert(id.to_owned());
+        }
+        parsed
+    };
     let sources = sources
         .into_iter()
-        .map(|row| {
+        .filter_map(|row| Some((known_or_skip(&row.id)?, row)))
+        .map(|(source, row)| {
             Ok(SourceState {
-                source: known.parse(&row.id)?,
+                source,
                 status: row.status.parse().map_err(Report::new)?,
                 user_copy: row.user_copy,
                 status_since: row.status_since,
@@ -142,11 +170,12 @@ async fn load_tables(
         .collect::<Result<Vec<_>, Report>>()?;
     let rows = rows
         .into_iter()
-        .map(|row| {
+        .filter_map(|row| Some((known_or_skip(&row.source)?, row)))
+        .map(|(source, row)| {
             integration_row(
+                source,
                 DbRow {
                     integration_id: row.integration_id,
-                    source: row.source,
                     source_app: row.source_app,
                     status: row.status,
                     user_copy: row.user_copy,
@@ -155,10 +184,12 @@ async fn load_tables(
                     status_since: row.status_since,
                     status_set_by: row.status_set_by,
                 },
-                known,
             )
         })
         .collect::<Result<Vec<_>, Report>>()?;
+    if !unregistered.is_empty() {
+        log_unregistered(&unregistered);
+    }
 
     let table = CatalogTable::new(sources, rows)
         .inspect_err(|error| {
@@ -189,7 +220,6 @@ impl CatalogStore for PgCatalogStore {
 /// An `integrations` row as stored.
 struct DbRow {
     integration_id: String,
-    source: String,
     source_app: String,
     status: String,
     user_copy: Option<String>,
@@ -199,9 +229,10 @@ struct DbRow {
     status_set_by: String,
 }
 
-/// A stored row as the domain reads it. The table's checks admit only
-/// valid values; a row that still fails fails the read, loudly.
-fn integration_row(row: DbRow, known: &KnownSources) -> Result<IntegrationRow, Report> {
+/// A stored row of registered `source` as the domain reads it. The table's
+/// checks admit only valid values; a row that still fails fails the read,
+/// loudly.
+fn integration_row(source: SourceId, row: DbRow) -> Result<IntegrationRow, Report> {
     let endpoints: BTreeMap<String, String> =
         serde_json::from_value(row.endpoints).map_err(Report::new)?;
     let endpoints = endpoints
@@ -215,7 +246,7 @@ fn integration_row(row: DbRow, known: &KnownSources) -> Result<IntegrationRow, R
         .collect::<Result<BTreeMap<_, _>, Report>>()?;
     Ok(IntegrationRow {
         integration: ConnectorId::parse(&row.integration_id).map_err(Report::new)?,
-        source: known.parse(&row.source)?,
+        source,
         source_app: SourceAppId::parse(&row.source_app).map_err(Report::new)?,
         status: row.status.parse().map_err(Report::new)?,
         user_copy: row.user_copy,

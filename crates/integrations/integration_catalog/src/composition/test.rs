@@ -42,20 +42,6 @@ fn setup() -> (CatalogConfig, Arc<redis::Client>, UnreachableAuthService) {
     (config, redis, UnreachableAuthService)
 }
 
-/// The seeded catalog without the rows of sources `setup` leaves
-/// unconfigured (Nango, Composio, the connector service): a process
-/// refuses a catalog naming a source it does not register.
-async fn only_configured_sources(pool: &PgPool) {
-    // Products first: they reference their parent's row.
-    for sql in [
-        "DELETE FROM integrations WHERE source IN ('nango', 'composio', 'macro_connect') AND part_of IS NOT NULL",
-        "DELETE FROM integrations WHERE source IN ('nango', 'composio', 'macro_connect')",
-        "DELETE FROM sources WHERE id IN ('nango', 'composio', 'macro_connect')",
-    ] {
-        sqlx::query(sql).execute(pool).await.unwrap();
-    }
-}
-
 /// The authentication service, unreachable: every call fails.
 struct UnreachableAuthService;
 
@@ -143,7 +129,6 @@ impl AccountLinks for UnreachableAuthService {
     fixtures(path = "../../../integrations/outbound/fixtures", scripts("users"))
 )]
 async fn a_server_added_through_the_composed_services_is_usable(pool: PgPool) {
-    only_configured_sources(&pool).await;
     let connectors = connectors(pool);
     let owner = MacroUserIdStr::parse_from_str(OWNER).unwrap();
     let wiki = ServerUrl::parse(WIKI).unwrap();
@@ -177,7 +162,6 @@ async fn a_server_added_through_the_composed_services_is_usable(pool: PgPool) {
 async fn the_catalog_lists_the_seeded_rows_with_each_sources_display_data(pool: PgPool) {
     use integrations_core::discovery::{Availability, ConnectorCatalogService};
 
-    only_configured_sources(&pool).await;
     let (config, redis, auth_service) = setup();
     let composed = compose(config, pool, redis, auth_service).unwrap();
     let owner = MacroUserIdStr::parse_from_str(OWNER).unwrap();
@@ -254,4 +238,46 @@ async fn composio_builds_with_only_its_key(pool: PgPool) {
     });
 
     assert!(compose(config, pool, redis, auth_service).is_ok());
+}
+
+/// A stack without Doppler builds no connector, Nango or Composio, while the
+/// seed names them: the catalog route's table and the catalog still answer,
+/// without those sources.
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../integrations/outbound/fixtures", scripts("users"))
+)]
+async fn the_catalog_answers_over_the_full_seed_without_hosted_sources(pool: PgPool) {
+    use integrations_core::discovery::ConnectorCatalogService;
+
+    let seeded: Vec<String> = sqlx::query_scalar!("SELECT id FROM sources ORDER BY id")
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+    assert!(seeded.iter().any(|id| id == "nango"));
+    assert!(seeded.iter().any(|id| id == "composio"));
+    assert!(seeded.iter().any(|id| id == "macro_connect"));
+    let (config, redis, auth_service) = setup();
+    let composed = compose(config, pool, redis, auth_service).unwrap();
+
+    let table = composed.catalog_admin.table().await.unwrap();
+    let sources: Vec<&str> = table
+        .sources()
+        .map(|source| source.source.as_str())
+        .collect();
+    assert_eq!(sources, ["custom", "native", "pipedream"]);
+    assert!(
+        table
+            .rows()
+            .iter()
+            .all(|row| ["custom", "native", "pipedream"].contains(&row.source.as_str()))
+    );
+
+    let owner = MacroUserIdStr::parse_from_str(OWNER).unwrap();
+    let page = composed
+        .catalog
+        .search(&owner, Some("airtable"), None, None)
+        .await
+        .unwrap();
+    assert!(!page.apps.is_empty());
 }

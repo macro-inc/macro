@@ -13,6 +13,7 @@ use crate::config::CatalogConfig;
 use crate::store::{PgCatalogStore, PgCatalogWriter};
 use authentication_service_rpc::{AccountLinks, ProviderTokens};
 use integrations_core::catalog_admin::{CatalogAdmin, CatalogAdminService};
+use integrations_core::ports::CatalogStore;
 use integrations_core::served::AuditSink;
 use integrations_core::source::{Registered, SourceId, SourceSet};
 use integrations_outbound::app_metadata::ShippedMetadata;
@@ -73,6 +74,9 @@ pub struct Composed {
     connector_login_check: Option<ConnectorLoginCheck>,
     /// The public keys to publish as the connector's client.
     client_jwks: Option<ClientJwks>,
+    /// The catalog tables, read once at start so the sources they name
+    /// that this process has no handler for are logged at deploy.
+    startup_catalog: Arc<PgCatalogStore>,
 }
 
 impl Composed {
@@ -89,10 +93,21 @@ impl Composed {
         )
     }
 
-    /// Start what runs beside the services: one real signed login to the
-    /// connector with this process's own client key, so a key or JWKS
-    /// mistake shows at deploy. It never fails startup.
+    /// Start what runs beside the services: one read of the catalog tables,
+    /// which logs the sources they name that this process has no handler
+    /// for, and one real signed login to the connector with this process's
+    /// own client key, so a key or JWKS mistake shows at deploy. It never
+    /// fails startup.
     pub fn start(&self) {
+        let catalog = Arc::clone(&self.startup_catalog);
+        tokio::spawn(
+            async move {
+                if let Err(error) = catalog.read().await {
+                    tracing::warn!(error = ?error, "the catalog tables could not be read at start");
+                }
+            }
+            .instrument(tracing::info_span!("connectors.catalog.startup_read")),
+        );
         if let Some(check) = self.connector_login_check.clone() {
             tokio::spawn(
                 async move {
@@ -232,8 +247,9 @@ pub fn compose<Auth: ProviderTokens + AccountLinks>(
     let catalog_admin: Arc<dyn CatalogAdminService> = Arc::new(CatalogAdmin::new(
         admin_sources,
         Arc::new(PgCatalogWriter::new(pool.clone(), ids.clone())),
-        PgCatalogStore::uncached(pool, ids),
+        PgCatalogStore::uncached(pool.clone(), ids.clone()),
     ));
+    let startup_catalog = Arc::new(PgCatalogStore::uncached(pool, ids));
 
     Ok(Composed {
         catalog: connectors.clone(),
@@ -244,5 +260,6 @@ pub fn compose<Auth: ProviderTokens + AccountLinks>(
         connector_events,
         connector_login_check,
         client_jwks: config.client_jwks,
+        startup_catalog,
     })
 }

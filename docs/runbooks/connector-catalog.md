@@ -35,6 +35,10 @@ record it in `integration_catalog_history`. Code:
   `healthy` or `degraded`. New connections go there. An integration has at
   most one row in `healthy` or `degraded` (`integrations_one_serving`, and
   the write path). Rows are never deleted.
+- **A source this process has no handler for** (no credentials, such as
+  `nango` without `NANGO_SECRET_KEY`): its `sources` row and its rows are
+  left out of that process's catalog, and logged once (warn, "registers no
+  handler for"); the read and the routes still answer.
 
 An existing connection always resolves through its own source's row,
 whatever that row's status: changing the catalog never makes a connection
