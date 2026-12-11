@@ -284,8 +284,9 @@ fn active(accounts: &[&str]) -> Option<HashMap<String, AccountStatus>> {
     )
 }
 
-/// Every app has an icon: the toolkit's logo where Composio lists one, else
-/// a monogram of its name.
+/// Every app has an icon: the one Macro ships for the app (Notion's own,
+/// over Composio's logo), else the toolkit's logo, else a monogram of its
+/// name.
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn every_app_has_its_logo_or_a_monogram(pool: PgPool) {
     let composio = source(pool, Arc::default());
@@ -299,7 +300,7 @@ async fn every_app_has_its_logo_or_a_monogram(pool: PgPool) {
     assert_eq!(icons.len(), 2);
     assert_eq!(
         icons[1],
-        ("notion", "https://logos.composio.dev/api/notion")
+        ("notion", "https://www.notion.com/front-static/logo-ios.png")
     );
     assert_eq!(
         apps[0].icon,

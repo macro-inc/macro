@@ -17,7 +17,7 @@
 use crate::models::{AuthConfig, ComposioApp, TOOLKIT_APPS};
 use crate::source::ComposioVendor;
 use integrations_core::models::ConnectorId;
-use integrations_core::serving::{EndpointName, SourceApp, SourceAppId};
+use integrations_core::serving::{EndpointName, Icon, SourceApp, SourceAppId};
 use integrations_outbound::app_metadata::ShippedMetadata;
 use integrations_outbound::hosted_apps::{AppsCache, CacheRead, MacroAppIds, bounded};
 use integrations_outbound::icons;
@@ -115,8 +115,15 @@ impl ComposioAppCatalog {
                 tracing::warn!(app = %app, toolkit = config.toolkit.as_str(), "two Composio toolkits name one app; using the first");
                 continue;
             }
-            let name = self.shipped.app(&app).name;
-            let icon = icons::vendor_or_monogram(config.logo.as_deref(), &name);
+            let shipped = self.shipped.app(&app);
+            let name = shipped.name;
+            // The app's own icon: Macro's shipped one, else the toolkit's
+            // logo from Composio (which can be Composio's own wordmark tile).
+            let shipped_icon = shipped
+                .icon_url
+                .as_deref()
+                .filter(|url| Icon::parse(url).is_ok());
+            let icon = icons::vendor_or_monogram(shipped_icon.or(config.logo.as_deref()), &name);
             apps.insert(
                 app.clone(),
                 ComposioApp {

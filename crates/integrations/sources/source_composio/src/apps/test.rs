@@ -259,11 +259,17 @@ async fn a_toolkit_is_listed_under_macros_app_id() {
 }
 
 /// Meta Ads' toolkit (`metaads`) is Macro's `meta_ads`, named "Meta Ads"
-/// with Composio's logo, and offered as MCP tools and its API under the
-/// toolkit's slug.
+/// with Meta's own icon (not Composio's wordmark tile), and offered as MCP
+/// tools and its API under the toolkit's slug.
 #[tokio::test]
 async fn meta_ads_is_listed_with_its_name_and_logo() {
     let logo = "https://logos.composio.dev/api/metaads";
+    let meta_icon = ShippedMetadata::load()
+        .unwrap()
+        .app(&app("meta_ads"))
+        .icon_url
+        .unwrap();
+    assert!(!meta_icon.contains("composio"), "{meta_icon}");
     let vendor = Arc::new(Configs {
         configs: vec![AuthConfig {
             logo: Some(logo.to_owned()),
@@ -286,10 +292,35 @@ async fn meta_ads_is_listed_with_its_name_and_logo() {
     };
     assert_eq!(source_app.id.as_str(), "metaads");
     assert_eq!(source_app.name.as_deref(), Some("Meta Ads"));
-    assert_eq!(source_app.icon.as_str(), logo);
+    assert_eq!(source_app.icon.as_str(), meta_icon);
     assert_eq!(
         source_app.endpoints,
         [EndpointName::mcp(), EndpointName::api()].into()
+    );
+}
+
+/// An app Macro ships an icon for shows that icon; one it ships none for
+/// shows the toolkit's logo from Composio.
+#[tokio::test]
+async fn the_shipped_icon_wins_over_composios_logo() {
+    let with_logo = |id: &str, toolkit: &str| AuthConfig {
+        logo: Some(format!("https://logos.composio.dev/api/{toolkit}")),
+        ..config(id, toolkit)
+    };
+    let vendor = Arc::new(Configs {
+        configs: vec![
+            with_logo("ac_slack", "slack"),
+            with_logo("ac_acme", "acmewidgets"),
+        ],
+        ..Configs::default()
+    });
+    let apps = catalog(vendor).apps().await;
+
+    let slack = ShippedMetadata::load().unwrap().app(&app("slack")).icon_url;
+    assert_eq!(Some(apps[&app("slack")].icon.as_str()), slack.as_deref());
+    assert_eq!(
+        apps[&app("acmewidgets")].icon.as_str(),
+        "https://logos.composio.dev/api/acmewidgets"
     );
 }
 

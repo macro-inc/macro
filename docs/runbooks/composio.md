@@ -101,7 +101,10 @@ first: the seed already wrote rows for the toolkits Composio served then
   Macro app id that is the same without `_` and `-` (`MacroAppIds`,
   `outbound/src/hosted_apps.rs`), else the slug itself (add a
   `TOOLKIT_APPS` entry if it should be an existing app). A slug that can't
-  be an app id is skipped and logged.
+  be an app id is skipped and logged. Its icon is the app's own: the
+  `icon_url` Macro ships for that app id (`native_apps.json`), else the
+  toolkit's logo from Composio (for some toolkits a wordmark tile Composio
+  draws, as for Meta Ads), else a monogram.
 - Off: put its row `deprecating` (connections keep working, nudged to
   reconnect through the serving row) or `deprecated` (they must reconnect),
   through the same route. New connections stop at once; nothing is deleted.

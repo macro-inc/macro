@@ -18,6 +18,8 @@ const SERVE_ONLY: &str = "migration:catalog_serve_connect_native_composio";
 const SLACK_ONLY: &str = "migration:catalog_composio_serves_only_slack";
 /// Then Composio serves Meta Ads too.
 const META_ADS: &str = "migration:catalog_composio_serves_meta_ads";
+/// Then Composio's Slack row names its `slackbot` toolkit.
+const SLACKBOT: &str = "migration:catalog_composio_slack_is_slackbot";
 
 // The ids the seed's sources declare (each source crate's `ID`).
 const NATIVE: SourceId = SourceId::new("native");
@@ -75,7 +77,8 @@ async fn the_migrated_catalog_is_the_target_state(pool: PgPool) {
     for row in table.rows() {
         *counts.entry((row.source, row.status)).or_default() += 1;
         assert!(
-            [SEED, SERVE_ONLY, SLACK_ONLY, META_ADS].contains(&row.status_set_by.as_str()),
+            [SEED, SERVE_ONLY, SLACK_ONLY, META_ADS, SLACKBOT]
+                .contains(&row.status_set_by.as_str()),
             "{}",
             row.status_set_by
         );

@@ -25,8 +25,8 @@ pub struct ComposioApp {
     pub toolkit: ComposioId,
     /// The display name a new connection gets.
     pub name: String,
-    /// Its icon: the toolkit's logo from Composio, else a monogram of its
-    /// name.
+    /// Its icon: the app's icon Macro ships, else the toolkit's logo from
+    /// Composio, else a monogram of its name.
     pub icon: Icon,
 }
 
