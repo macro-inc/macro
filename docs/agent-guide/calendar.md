@@ -1160,7 +1160,9 @@ persistent prompt (`CalendarTimeZonePrompt`, globe icon) offers **Use
 changes. The grid keeps the device's zone. A new event's composer starts in the
 person's zone: a slot picked on the grid keeps its moment and its clock times
 are rewritten in that zone, and the zone control names the place beside the
-abbreviation (`New York (EST)`) whenever it is not the device's zone. New
+abbreviation (`New York (EST)`) whenever it is not the device's zone. The
+control and Command K's event draft re-read the device's zone when it changes
+(`createDeviceTimeZone`), so the place appears or goes as the device moves. New
 routine schedules and routine drafts default to the same zone. With the flag
 off nothing here shows and every default stays the device's. To see the
 prompt, emulate another device zone (CDP `Emulation.setTimezoneOverride`) in
