@@ -207,7 +207,9 @@ fn option_membership_predicate(group: &MembershipGroup<Uuid>, entity_id_sql: &st
     let definition = group.first.property_definition_id;
     // A system Status option also matches its catalog copies.
     let matches = if definition == SystemPropertyKey::STATUS_UUID {
-        format!("task_status_value_matches(ep_prop.values, ARRAY[{options}]::uuid[])")
+        format!(
+            "(ep_prop.values->'value' ?| ARRAY[{options}]::text[] OR ep_prop.status_source_option_id = ANY(ARRAY[{options}]::uuid[]))"
+        )
     } else {
         format!("ep_prop.values->'value' ?| ARRAY[{options}]::text[]")
     };

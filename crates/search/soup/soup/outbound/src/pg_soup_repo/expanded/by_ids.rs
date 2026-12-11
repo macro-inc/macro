@@ -97,11 +97,11 @@ async fn expanded_soup_by_ids_hydrated<'a>(
                             ELSE '[]'::jsonb
                         END
                     ) AS status_option_id
-                ) || task_status_source_option_ids(ep_status.values) as "status_option_ids!: Vec<Uuid>",
+                ) || ARRAY_REMOVE(ARRAY[ep_status.status_source_option_id], NULL) as "status_option_ids!: Vec<Uuid>",
                 uh."updatedAt"::timestamptz as "viewed_at",
                 CASE
                     WHEN dt.sub_type = 'task'
-                        AND task_status_is_completed(ep_status.values)
+                        AND ep_status.status_option_group = 'completed'
                     THEN true
                     WHEN dt.sub_type = 'task'
                     THEN false

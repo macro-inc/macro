@@ -1,9 +1,15 @@
-//! Status read from option categories and the legacy write's catalog lookup,
-//! with a personal catalog that copies, renames and reorders system options.
+//! Status read from its stored group and source, the writes that store them,
+//! and the legacy write's catalog lookup, with a personal catalog that copies,
+//! renames and reorders system options.
 
 use super::properties_pg_repo::PropertiesPgRepo;
+use super::status_facts::{self, StatusFacts};
+use super::{entity_property_queries, property_option_queries};
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
+use properties_core::model::EntityPropertyOptionUpdate;
 use properties_core::ports::PropertiesRepo;
+use properties_types::EntityType;
+use properties_types::service::property_value::PropertyValue;
 use sqlx::PgPool;
 use system_properties_core::model::{StatusOption, SystemPropertyKey};
 use uuid::Uuid;
@@ -67,20 +73,33 @@ async fn owned_option(
     Ok(id)
 }
 
+/// Writes a task's Status through the shared single-value write.
 async fn set_status(pool: &PgPool, task: &str, option: Uuid) -> anyhow::Result<()> {
-    sqlx::query!(
-        "INSERT INTO entity_properties (id, entity_id, entity_type, property_definition_id, values)
-         VALUES ($1, $2, 'TASK', $3, $4)
-         ON CONFLICT (entity_id, entity_type, property_definition_id)
-         DO UPDATE SET values = EXCLUDED.values",
-        Uuid::now_v7(),
+    entity_property_queries::upsert_entity_property(
+        pool,
         task,
+        EntityType::Task,
         SystemPropertyKey::STATUS_UUID,
-        serde_json::json!({"type": "SelectOption", "value": [option]}),
+        Some(PropertyValue::SelectOption(vec![option])),
     )
-    .execute(pool)
     .await?;
     Ok(())
+}
+
+/// The task's stored Status facts.
+async fn stored_facts(pool: &PgPool, task: &str) -> anyhow::Result<StatusFacts> {
+    let row = sqlx::query!(
+        "SELECT status_option_group, status_source_option_id FROM entity_properties
+         WHERE entity_id = $1 AND property_definition_id = $2",
+        task,
+        SystemPropertyKey::STATUS_UUID,
+    )
+    .fetch_one(pool)
+    .await?;
+    Ok(StatusFacts {
+        group: row.status_option_group,
+        source_option_id: row.status_source_option_id,
+    })
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
@@ -102,14 +121,8 @@ async fn a_catalog_option_reads_by_its_category(pool: PgPool) -> anyhow::Result<
     ] {
         set_status(&pool, &task, option).await?;
         assert_eq!(repo.task_status_is_closed(&task).await?, closed);
-        let read_completed = sqlx::query_scalar!(
-            r#"SELECT task_status_is_completed(values) AS "completed!"
-               FROM entity_properties WHERE entity_id = $1"#,
-            task
-        )
-        .fetch_one(&pool)
-        .await?;
-        assert_eq!(read_completed, completed);
+        let stored = stored_facts(&pool, &task).await?;
+        assert_eq!(stored.group.as_deref() == Some("completed"), completed);
     }
     Ok(())
 }
@@ -196,23 +209,108 @@ async fn a_system_option_filter_matches_its_copies(pool: PgPool) -> anyhow::Resu
         (StatusOption::IN_PROGRESS_UUID, doing, false),
     ] {
         set_status(&pool, &task, selected).await?;
-        let row = sqlx::query!(
-            r#"SELECT task_status_value_matches(values, ARRAY[$2]::uuid[]) AS "matches!",
-                   task_status_source_option_ids(values) AS "sources!"
+        // The predicate the Soup and frecency Status filters use.
+        let row_matches = sqlx::query_scalar!(
+            r#"SELECT COALESCE(values->'value' ? $2::text OR status_source_option_id = $3, FALSE) AS "matches!"
                FROM entity_properties WHERE entity_id = $1"#,
             task,
+            filter.to_string(),
             filter,
         )
         .fetch_one(&pool)
         .await?;
-        assert_eq!(row.matches, matches, "{selected} against {filter}");
-        let sources = if selected == doing {
-            vec![StatusOption::IN_PROGRESS_UUID]
-        } else {
-            Vec::new()
-        };
-        assert_eq!(row.sources, sources);
+        assert_eq!(row_matches, matches, "{selected} against {filter}");
+        let source = (selected == doing).then_some(StatusOption::IN_PROGRESS_UUID);
+        assert_eq!(stored_facts(&pool, &task).await?.source_option_id, source);
     }
+
+    // Changing an option's source refreshes the values that hold it.
+    set_status(&pool, &task, custom).await?;
+    let mut tx = pool.begin().await?;
+    sqlx::query!(
+        "UPDATE property_options SET source_option_id = $2, option_group = 'completed' WHERE id = $1",
+        custom,
+        StatusOption::IN_REVIEW_UUID,
+    )
+    .execute(&mut *tx)
+    .await?;
+    status_facts::refresh_option_status_facts(&mut tx, custom).await?;
+    tx.commit().await?;
+    assert_eq!(
+        stored_facts(&pool, &task).await?,
+        StatusFacts {
+            group: Some("completed".to_owned()),
+            source_option_id: Some(StatusOption::IN_REVIEW_UUID),
+        }
+    );
+    Ok(())
+}
+
+/// Every Rust Status write stores the facts itself: no trigger computes them.
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn rust_status_writes_store_their_facts(pool: PgPool) -> anyhow::Result<()> {
+    let task = personal_task(&pool, OWNER).await?;
+    let doing = copy_option(
+        &pool,
+        "Doing",
+        "started",
+        1,
+        Some(StatusOption::IN_PROGRESS_UUID),
+    )
+    .await?;
+    let shipped = copy_option(&pool, "Shipped", "completed", 2, None).await?;
+    let started = StatusFacts {
+        group: Some("started".to_owned()),
+        source_option_id: Some(StatusOption::IN_PROGRESS_UUID),
+    };
+    let completed = StatusFacts {
+        group: Some("completed".to_owned()),
+        source_option_id: None,
+    };
+
+    set_status(&pool, &task, doing).await?;
+    assert_eq!(stored_facts(&pool, &task).await?, started);
+
+    // The bulk cell write.
+    let mut tx = pool.begin().await?;
+    entity_property_queries::set_entity_values_in_transaction(
+        &mut tx,
+        EntityType::Task,
+        SystemPropertyKey::STATUS_UUID,
+        &[(
+            task.clone(),
+            Some(PropertyValue::SelectOption(vec![shipped])),
+        )],
+    )
+    .await?;
+    tx.commit().await?;
+    assert_eq!(stored_facts(&pool, &task).await?, completed);
+
+    // The option-list write.
+    entity_property_queries::bulk_update_entity_property_options(
+        &pool,
+        &task,
+        EntityType::Task,
+        &[EntityPropertyOptionUpdate {
+            property_definition_id: SystemPropertyKey::STATUS_UUID,
+            add_option_ids: vec![doing],
+            remove_option_ids: vec![shipped],
+        }],
+    )
+    .await?;
+    assert_eq!(stored_facts(&pool, &task).await?, started);
+
+    // Deleting the selected option empties the facts with the value.
+    property_option_queries::delete_property_option(&pool, SystemPropertyKey::STATUS_UUID, doing)
+        .await?;
+    assert_eq!(stored_facts(&pool, &task).await?, StatusFacts::default());
+
+    // The legacy write stores the mapped option's facts.
+    let mut conn = pool.acquire().await?;
+    let mapped =
+        status_facts::task_catalog_status_option(&mut conn, &task, StatusOption::COMPLETED_UUID)
+            .await?;
+    assert_eq!(mapped.id, shipped);
     Ok(())
 }
 

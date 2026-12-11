@@ -126,7 +126,7 @@ fn build_task_include_cbm_atm_nc_clause(entity_id_sql: &str) -> String {
               AND dt.sub_type = 'task'
               AND d.owner = $1
               AND ep_assignees.values->'value' @> jsonb_build_array(jsonb_build_object('entity_id', $1))
-              AND NOT task_status_is_completed(ep_status.values)
+              AND ep_status.status_option_group IS DISTINCT FROM 'completed'
         )"#
     )
 }
@@ -305,7 +305,9 @@ fn property_literal_predicate(literal: &PropertiesLiteral) -> String {
         PropertyMatchValue::SelectOption(option_id)
             if property_definition_id.to_string() == STATUS_PROPERTY_ID =>
         {
-            format!("task_status_value_matches(ep_prop.values, ARRAY['{option_id}']::uuid[])")
+            format!(
+                "(ep_prop.values->'value' ? '{option_id}' OR ep_prop.status_source_option_id = '{option_id}')"
+            )
         }
         PropertyMatchValue::SelectOption(option_id) => {
             format!("ep_prop.values->'value' ? '{option_id}'")
@@ -318,13 +320,20 @@ fn property_literal_predicate(literal: &PropertiesLiteral) -> String {
         Some(et) => format!("AND ep_prop.entity_type = '{et}'"),
         None => String::new(),
     };
+    // Fenced so the probe stays per candidate: the Status predicate's OR on
+    // an unindexed column could otherwise plan as a semi-join over every
+    // Status row (see Soup's `per_candidate_property_exists`).
     format!(
         r#"EXISTS (
-            SELECT 1 FROM entity_properties ep_prop
-            WHERE ep_prop.entity_id = fa.entity_id
-            {entity_type_clause}
-            AND ep_prop.property_definition_id = '{property_definition_id}'
-            AND {value_predicate}
+            SELECT 1 FROM (
+                SELECT ep_prop.values, ep_prop.status_source_option_id
+                FROM entity_properties ep_prop
+                WHERE ep_prop.entity_id = fa.entity_id
+                {entity_type_clause}
+                AND ep_prop.property_definition_id = '{property_definition_id}'
+                OFFSET 0
+            ) ep_prop
+            WHERE {value_predicate}
         )"#
     )
 }

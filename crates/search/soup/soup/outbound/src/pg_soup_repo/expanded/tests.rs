@@ -4982,6 +4982,98 @@ async fn test_property_filter_by_status_completed(db: Pool<Postgres>) -> anyhow:
     Ok(())
 }
 
+// A built-in Status filter also matches the catalog copies of that status.
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(
+        path = "../../../../../../../macro_db/macro_db_client/fixtures",
+        scripts("soup_items_with_properties")
+    )
+)]
+async fn test_property_filter_by_status_matches_catalog_copies(
+    db: Pool<Postgres>,
+) -> anyhow::Result<()> {
+    use item_filters::ast::properties::{
+        PropertiesLiteral, PropertyEntityType, PropertyMatchValue,
+    };
+
+    let doc_a = Uuid::parse_str("11111111-aaaa-aaaa-aaaa-aaaaaaaaaaaa")?;
+    let doc_b = Uuid::parse_str("11111111-bbbb-bbbb-bbbb-bbbbbbbbbbbb")?;
+    // The fixture's only user.
+    let user = sqlx::query_scalar!(r#"SELECT id FROM "User""#)
+        .fetch_one(&db)
+        .await?;
+    // Doc A holds the built-in Completed; doc B a personal copy of it.
+    let shipped = Uuid::now_v7();
+    sqlx::query!(
+        "INSERT INTO property_options
+            (id, property_definition_id, display_order, string_value, option_group,
+             owner_user_id, source_option_id)
+         VALUES ($1, '00000001-0000-0000-0000-000000000002', 4, 'Shipped', 'completed',
+                 $2, '00000001-0000-0000-0002-000000000004')",
+        shipped,
+        user,
+    )
+    .execute(&db)
+    .await?;
+    sqlx::query!(
+        // With the facts a Rust Status write stores.
+        "INSERT INTO entity_properties
+            (id, entity_id, entity_type, property_definition_id, values,
+             status_option_group, status_source_option_id)
+         VALUES ($1, $2, 'DOCUMENT', '00000001-0000-0000-0000-000000000002',
+                 jsonb_build_object('type', 'SelectOption', 'value', jsonb_build_array($3::text)),
+                 'completed', '00000001-0000-0000-0002-000000000004')",
+        Uuid::now_v7(),
+        doc_b.to_string(),
+        shipped.to_string(),
+    )
+    .execute(&db)
+    .await?;
+
+    let documents_with = |option: &str| {
+        let filters = EntityFilterAst {
+            properties_filter: Some(Arc::new(Expr::Literal(PropertiesLiteral {
+                property_definition_id: Uuid::parse_str("00000001-0000-0000-0000-000000000002")
+                    .unwrap(),
+                entity_type: Some(PropertyEntityType::Document),
+                value: PropertyMatchValue::SelectOption(Uuid::parse_str(option).unwrap()),
+            }))),
+            ..mock_empty_ast()
+        };
+        let db = db.clone();
+        let user = user.clone();
+        async move {
+            let items =
+                dyn_fetch(&db, &user, 100, SimpleSortMethod::UpdatedAt, filters, false).await?;
+            anyhow::Ok(
+                items
+                    .iter()
+                    .filter_map(|item| match item {
+                        SoupItem::Document(d) => Some(d.id),
+                        _ => None,
+                    })
+                    .collect::<HashSet<_>>(),
+            )
+        }
+    };
+
+    assert_eq!(
+        documents_with("00000001-0000-0000-0002-000000000004").await?,
+        HashSet::from([doc_a, doc_b])
+    );
+    assert_eq!(
+        documents_with(&shipped.to_string()).await?,
+        HashSet::from([doc_b])
+    );
+    assert!(
+        documents_with("00000001-0000-0000-0002-000000000005")
+            .await?
+            .is_empty()
+    );
+    Ok(())
+}
+
 // Test AND-ing multiple property filters (Priority = Low AND Status = Completed)
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",

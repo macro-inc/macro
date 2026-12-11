@@ -1,0 +1,20 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO entity_properties (\n                id, entity_id, entity_type, property_definition_id, values,\n                status_option_group, status_source_option_id\n            )\n            SELECT \n                u.id,\n                u.entity_id,\n                u.entity_type::property_entity_type,\n                u.property_definition_id,\n                u.values,\n                u.option_group,\n                u.source_option_id\n            FROM UNNEST(\n                $1::UUID[],\n                $2::TEXT[],\n                $3::TEXT[],\n                $4::UUID[],\n                $5::JSONB[],\n                $6::TEXT[],\n                $7::UUID[]\n            ) AS u(id, entity_id, entity_type, property_definition_id, values, option_group, source_option_id)\n            ON CONFLICT (entity_id, entity_type, property_definition_id)\n            DO UPDATE SET \n                values = EXCLUDED.values,\n                status_option_group = EXCLUDED.status_option_group,\n                status_source_option_id = EXCLUDED.status_source_option_id,\n                updated_at = NOW()\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "TextArray",
+        "TextArray",
+        "UuidArray",
+        "JsonbArray",
+        "TextArray",
+        "UuidArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "e863b950d6429bcfec0003335114703300de0beeb414db8558fd81953f2b2bba"
+}

@@ -434,16 +434,16 @@ pub trait PropertiesRepo: Send + Sync + 'static {
         property_definition_id: Uuid,
     ) -> impl Future<Output = Result<Option<PropertyValue>, Self::Err>> + Send;
 
-    /// `task_catalog_status_option`: the task's own catalog option for a
-    /// Status option outside its catalog, else `option_id`'s own row.
+    /// The task's own catalog option for a Status option outside its
+    /// catalog, else `option_id`'s own row.
     fn task_catalog_status_option(
         &self,
         task_id: &str,
         option_id: Uuid,
     ) -> impl Future<Output = Result<PropertyOption, Self::Err>> + Send;
 
-    /// Whether a task's Status option is in the completed or canceled
-    /// category. A task without Status is open.
+    /// Whether a task's stored Status group is completed or canceled. A task
+    /// without Status is open.
     fn task_status_is_closed(
         &self,
         task_id: &str,

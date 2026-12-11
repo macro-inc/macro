@@ -876,3 +876,31 @@ async fn a_status_update_stamps_the_row_with_its_time(pool: Pool<Postgres>) -> a
     );
     Ok(())
 }
+
+/// The legacy Status write and the task copy store the Status facts
+/// themselves: no trigger computes them.
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn status_writes_store_their_facts(pool: Pool<Postgres>) -> anyhow::Result<()> {
+    let repo = PgSystemPropertiesRepository::new(pool.clone());
+    repo.bulk_upsert_properties(vec![PropertyRow::null_value(
+        "task-facts",
+        EntityType::Task,
+        SystemPropertyKey::Status.uuid(),
+    )])
+    .await?;
+    repo.update_task_status("task-facts", StatusOption::Canceled)
+        .await?;
+    repo.copy_task_properties("task-facts", "task-facts-copy")
+        .await?;
+    for task in ["task-facts", "task-facts-copy"] {
+        let group = sqlx::query_scalar!(
+            "SELECT status_option_group FROM entity_properties WHERE entity_id = $1 AND property_definition_id = $2",
+            task,
+            SystemPropertyKey::STATUS_UUID,
+        )
+        .fetch_one(&pool)
+        .await?;
+        assert_eq!(group.as_deref(), Some("canceled"), "{task}");
+    }
+    Ok(())
+}

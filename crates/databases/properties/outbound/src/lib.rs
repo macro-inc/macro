@@ -32,6 +32,7 @@ pub mod query_error;
 pub mod record_merge;
 /// The values a record deleted for good held itself.
 pub mod record_removal;
+pub mod status_facts;
 pub mod tag_promotion_queries;
 #[cfg(test)]
 mod tag_promotion_test;

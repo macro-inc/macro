@@ -87,7 +87,7 @@ pub async fn get_pins(db: Pool<Postgres>, user_id: &str) -> anyhow::Result<Vec<P
             pi.pin_index as "pin_index",
             CASE 
                 WHEN dt.sub_type = 'task' 
-                    AND task_status_is_completed(ep_status.values)
+                    AND ep_status.status_option_group = 'completed'
                 THEN true 
                 WHEN dt.sub_type = 'task'
                 THEN false

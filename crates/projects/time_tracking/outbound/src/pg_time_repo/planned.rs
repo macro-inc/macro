@@ -499,7 +499,7 @@ impl PlannedSessionRepository for PgTimeTrackingRepository {
             WHERE entity_id = $1
               AND entity_type = 'TASK'
               AND property_definition_id = $2
-              AND task_status_is_closed(values)
+              AND status_option_group IN ('completed', 'canceled')
             FOR SHARE
             "#,
             task_id,

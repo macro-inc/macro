@@ -783,8 +783,8 @@ impl IndexedEntityProperty {
 fn flatten_property_for_index(
     property_definition_id: Uuid,
     values: Option<serde_json::Value>,
-    status_categories: Vec<String>,
-    status_source_option_ids: Vec<Uuid>,
+    status_option_group: Option<String>,
+    status_source_option_id: Option<Uuid>,
 ) -> Option<IndexedEntityProperty> {
     let value = values?;
     if value.is_null() {
@@ -803,7 +803,7 @@ fn flatten_property_for_index(
     };
     let mut property = IndexedEntityProperty {
         definition_id: property_definition_id.to_string(),
-        status_categories,
+        status_categories: status_option_group.into_iter().collect(),
         ..Default::default()
     };
     match parsed {
@@ -812,7 +812,7 @@ fn flatten_property_for_index(
         PropertyValue::SelectOption(ids) => {
             property.values = ids
                 .into_iter()
-                .chain(status_source_option_ids)
+                .chain(status_source_option_id)
                 .map(|id| id.to_string())
                 .collect();
         }
@@ -849,8 +849,8 @@ pub async fn get_entity_properties_for_index(
         SELECT
             property_definition_id,
             values as "values: serde_json::Value",
-            task_status_categories(values) AS "status_categories!",
-            task_status_source_option_ids(values) AS "status_source_option_ids!"
+            status_option_group,
+            status_source_option_id
         FROM entity_properties
         WHERE entity_id = $1
           AND entity_type = $2
@@ -867,8 +867,8 @@ pub async fn get_entity_properties_for_index(
             flatten_property_for_index(
                 row.property_definition_id,
                 row.values,
-                row.status_categories,
-                row.status_source_option_ids,
+                row.status_option_group,
+                row.status_source_option_id,
             )
         })
         .collect())
@@ -971,8 +971,8 @@ pub async fn get_entity_properties_for_index_batch(
             entity_id,
             property_definition_id,
             values as "values: serde_json::Value",
-            task_status_categories(values) AS "status_categories!",
-            task_status_source_option_ids(values) AS "status_source_option_ids!"
+            status_option_group,
+            status_source_option_id
         FROM entity_properties
         WHERE entity_id = ANY($1)
           AND entity_type = $2
@@ -988,8 +988,8 @@ pub async fn get_entity_properties_for_index_batch(
         let Some(property) = flatten_property_for_index(
             row.property_definition_id,
             row.values,
-            row.status_categories,
-            row.status_source_option_ids,
+            row.status_option_group,
+            row.status_source_option_id,
         ) else {
             continue;
         };

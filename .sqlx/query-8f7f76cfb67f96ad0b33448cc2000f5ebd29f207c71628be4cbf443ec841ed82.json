@@ -1,0 +1,41 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO entity_properties (\n                id, entity_id, entity_type, property_definition_id, values,\n                status_option_group, status_source_option_id\n            )\n            SELECT cell.id, cell.entity_id, $3, $4, cell.value, cell.option_group, cell.source_option_id\n            FROM UNNEST($1::uuid[], $2::text[], $5::jsonb[], $6::text[], $7::uuid[])\n                AS cell(id, entity_id, value, option_group, source_option_id)\n            WHERE NOT EXISTS (\n                SELECT 1 FROM entity_properties stored\n                WHERE stored.entity_id = cell.entity_id\n                  AND stored.entity_type = $3\n                  AND stored.property_definition_id = $4\n            )\n            ON CONFLICT (entity_id, entity_type, property_definition_id)\n            DO UPDATE SET\n                values = EXCLUDED.values,\n                status_option_group = EXCLUDED.status_option_group,\n                status_source_option_id = EXCLUDED.status_source_option_id,\n                updated_at = NOW()\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "TextArray",
+        {
+          "Custom": {
+            "name": "property_entity_type",
+            "kind": {
+              "Enum": [
+                "CHANNEL",
+                "CHAT",
+                "DOCUMENT",
+                "PROJECT",
+                "THREAD",
+                "USER",
+                "COMPANY",
+                "TASK",
+                "CALL_RECORD",
+                "CALENDAR_EVENT",
+                "INITIATIVE",
+                "CONTACT",
+                "DATABASE_ROW"
+              ]
+            }
+          }
+        },
+        "Uuid",
+        "JsonbArray",
+        "TextArray",
+        "UuidArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "8f7f76cfb67f96ad0b33448cc2000f5ebd29f207c71628be4cbf443ec841ed82"
+}

@@ -82,40 +82,16 @@ pub async fn get_property_option(
     Ok(row.map(TryInto::try_into).transpose()?)
 }
 
-/// The option a Status write stores on a task: `task_catalog_status_option`'s
-/// choice, read by its key in the same statement.
+/// The option a Status write stores on a task
+/// ([`super::status_facts::task_catalog_status_option`]).
 #[tracing::instrument(skip(pool), err)]
 pub async fn get_task_catalog_status_option(
     pool: &Pool<Postgres>,
     task_id: &str,
     option_id: Uuid,
 ) -> anyhow::Result<PropertyOption> {
-    let row = sqlx::query_as!(
-        db::PropertyOption,
-        r#"
-        SELECT
-            id,
-            property_definition_id,
-            display_order,
-            number_value,
-            string_value,
-            color,
-            option_group,
-            owner_user_id,
-            owner_team_id,
-            source_option_id,
-            created_at,
-            updated_at
-        FROM property_options
-        WHERE id = (SELECT task_catalog_status_option($1, $2))
-        "#,
-        task_id,
-        option_id,
-    )
-    .fetch_one(pool)
-    .await?;
-
-    Ok(row.try_into()?)
+    let mut conn = pool.acquire().await?;
+    Ok(super::status_facts::task_catalog_status_option(&mut conn, task_id, option_id).await?)
 }
 
 /// Gets all property options for a property definition, ordered for display.
@@ -633,6 +609,11 @@ pub(crate) async fn delete_options_in_tx(
     )
     .fetch_all(&mut **tx)
     .await?;
+    // A stripped Status value no longer selects the option its facts name.
+    if property_definition_id == system_properties_core::model::SystemPropertyKey::STATUS_UUID {
+        let ids: Vec<Uuid> = rows.iter().map(|row| row.id).collect();
+        super::status_facts::refresh_status_facts(tx, &ids).await?;
+    }
     let mutations = rows
         .into_iter()
         .map(EntityPropertyMutationRow::into_snapshot)

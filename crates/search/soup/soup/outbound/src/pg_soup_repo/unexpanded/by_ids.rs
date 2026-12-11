@@ -72,7 +72,7 @@ pub async fn unexpanded_soup_by_ids<'a>(
                 d."updatedAt"::timestamptz as "sort_ts!",
                 CASE
                     WHEN dt.sub_type = 'task'
-                        AND task_status_is_completed(ep_status.values)
+                        AND ep_status.status_option_group = 'completed'
                     THEN true
                     WHEN dt.sub_type = 'task'
                     THEN false

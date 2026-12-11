@@ -1,0 +1,34 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT scope_kind AS \"scope_kind!\", user_id, team_id\n        FROM task_catalog_bindings WHERE document_id = $1\n        UNION ALL\n        SELECT initial.scope_kind AS \"scope_kind!\", initial.user_id, initial.team_id\n        FROM initial_task_catalog_scope($1) initial\n        WHERE NOT EXISTS (SELECT 1 FROM task_catalog_bindings WHERE document_id = $1)\n        LIMIT 1\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "scope_kind!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "user_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "team_id",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "550a906fbfa285e9f9856172166b12f62064a5de79716078aeb423a539d4612a"
+}

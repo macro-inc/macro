@@ -73,11 +73,10 @@ pub async fn unexpanded_generic_cursor_soup(
                     WHEN 'created_at'  THEN d."createdAt"
                     ELSE d."updatedAt"
                 END::timestamptz as "sort_ts!",
-                -- A task's Status, 'null' without one; completion is read
-                -- for the page only, after the LIMIT.
+                -- A task's stored Status group, '' without one.
                 CASE WHEN dt.sub_type = 'task'
-                    THEN COALESCE(ep_status.values, 'null'::jsonb)
-                END as "status_values",
+                    THEN COALESCE(ep_status.status_option_group, '')
+                END as "status_group",
                 d."deletedAt"::timestamptz as "deleted_at",
                 NULL::uuid as "initiative_id"
             FROM "Document" d
@@ -137,7 +136,7 @@ pub async fn unexpanded_generic_cursor_soup(
                     WHEN 'created_at'  THEN c."createdAt"
                     ELSE c."updatedAt"
                 END::timestamptz as "sort_ts!",
-                NULL::jsonb as "status_values",
+                NULL::text as "status_group",
                 c."deletedAt"::timestamptz as "deleted_at",
                 NULL::uuid as "initiative_id"
             FROM "Chat" c
@@ -177,7 +176,7 @@ pub async fn unexpanded_generic_cursor_soup(
                     WHEN 'created_at'  THEN p."createdAt"
                     ELSE p."updatedAt"
                 END::timestamptz as "sort_ts!",
-                NULL::jsonb as "status_values",
+                NULL::text as "status_group",
                 p."deletedAt"::timestamptz as "deleted_at",
                 p.initiative_id as "initiative_id"
             FROM "Project" p
@@ -193,8 +192,8 @@ pub async fn unexpanded_generic_cursor_soup(
         )
         SELECT
             page.*,
-            CASE WHEN page.status_values IS NOT NULL
-                THEN task_status_is_completed(page.status_values)
+            CASE WHEN page.status_group IS NOT NULL
+                THEN page.status_group = 'completed'
             END as "is_completed"
         FROM (
             SELECT *

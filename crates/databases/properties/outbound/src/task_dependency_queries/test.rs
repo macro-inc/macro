@@ -8,7 +8,11 @@ static JSON_BRIDGE_MIGRATIONS: std::sync::LazyLock<sqlx::migrate::Migrator> =
         migrations: std::borrow::Cow::Owned(
             MACRO_DB_MIGRATIONS
                 .iter()
-                .filter(|migration| migration.version < 20261207172409)
+                // The stored Status facts' columns, which every writer sets,
+                // deploy ahead of the code that writes them.
+                .filter(|migration| {
+                    migration.version < 20261207172409 || migration.version == 20261211213101
+                })
                 .cloned()
                 .collect(),
         ),

@@ -159,7 +159,7 @@ impl VectorStore<DIMS> for PgTaskVectorDb {
                     WHERE ep.entity_id = e.document_id
                       AND ep.entity_type = 'TASK'
                       AND ep.property_definition_id = $8
-                      AND task_status_is_closed(ep.values)
+                      AND ep.status_option_group IN ('completed', 'canceled')
                   )
                 GROUP BY e.document_id, e.search_key, e.content, e.embedding
             ),
@@ -375,7 +375,7 @@ impl TaskMatchRepo for PgTaskMatchRepo {
                 WHERE ep.entity_id = d.id
                   AND ep.entity_type = 'TASK'
                   AND ep.property_definition_id = $2
-                  AND task_status_is_closed(ep.values)
+                  AND ep.status_option_group IN ('completed', 'canceled')
               )
             ORDER BY m.vector_score DESC, m.created_at DESC
             LIMIT 10

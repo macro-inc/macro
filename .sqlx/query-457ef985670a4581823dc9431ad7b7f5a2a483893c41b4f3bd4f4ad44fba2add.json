@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE entity_properties ep\n        SET status_option_group = fact.option_group,\n            status_source_option_id = fact.source_option_id\n        FROM UNNEST($1::uuid[], $2::text[], $3::uuid[])\n            AS fact(id, option_group, source_option_id)\n        WHERE ep.id = fact.id\n          AND (ep.status_option_group, ep.status_source_option_id)\n              IS DISTINCT FROM (fact.option_group, fact.source_option_id)\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "TextArray",
+        "UuidArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "457ef985670a4581823dc9431ad7b7f5a2a483893c41b4f3bd4f4ad44fba2add"
+}

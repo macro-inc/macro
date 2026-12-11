@@ -76,7 +76,7 @@ async fn get_sub_documents(
             subtype.sub_type AS "sub_type?: DocumentSubType",
             CASE
                 WHEN subtype.sub_type = 'task'
-                    AND task_status_is_completed(status.values)
+                    AND status.status_option_group = 'completed'
                 THEN true
                 WHEN subtype.sub_type = 'task' THEN false
                 ELSE NULL

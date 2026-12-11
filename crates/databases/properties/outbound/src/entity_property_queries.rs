@@ -11,6 +11,8 @@ use std::collections::HashMap;
 use uuid::Uuid;
 
 use super::query_error::PropertyQueryError;
+use super::status_facts;
+use system_properties_core::model::SystemPropertyKey;
 
 use properties_core::error::InvalidStoredPropertyValue;
 use properties_core::model::{
@@ -174,13 +176,21 @@ pub async fn set_entity_values_in_transaction(
         }
     }
     if !set.is_empty() {
+        let facts =
+            status_facts::status_facts(&mut *tx, property_definition_id, stored.iter().map(Some))
+                .await?;
+        let (groups, sources) = status_facts::columns(&facts);
         // Updating the cells already there first keeps the insert, and the
         // checks its triggers run per row, to the cells that are new.
         changed += sqlx::query!(
             r#"
             UPDATE entity_properties
-            SET values = cell.value, updated_at = NOW()
-            FROM UNNEST($1::text[], $2::jsonb[]) AS cell(entity_id, value)
+            SET values = cell.value,
+                status_option_group = cell.option_group,
+                status_source_option_id = cell.source_option_id,
+                updated_at = NOW()
+            FROM UNNEST($1::text[], $2::jsonb[], $5::text[], $6::uuid[])
+                AS cell(entity_id, value, option_group, source_option_id)
             WHERE entity_properties.entity_type = $3
               AND entity_properties.property_definition_id = $4
               AND entity_properties.entity_id = cell.entity_id
@@ -190,15 +200,21 @@ pub async fn set_entity_values_in_transaction(
             &stored,
             entity_type as EntityType,
             property_definition_id,
+            &groups as &[Option<String>],
+            &sources as &[Option<Uuid>],
         )
         .execute(&mut *tx)
         .await?
         .rows_affected();
         changed += sqlx::query!(
             r#"
-            INSERT INTO entity_properties (id, entity_id, entity_type, property_definition_id, values)
-            SELECT cell.id, cell.entity_id, $3, $4, cell.value
-            FROM UNNEST($1::uuid[], $2::text[], $5::jsonb[]) AS cell(id, entity_id, value)
+            INSERT INTO entity_properties (
+                id, entity_id, entity_type, property_definition_id, values,
+                status_option_group, status_source_option_id
+            )
+            SELECT cell.id, cell.entity_id, $3, $4, cell.value, cell.option_group, cell.source_option_id
+            FROM UNNEST($1::uuid[], $2::text[], $5::jsonb[], $6::text[], $7::uuid[])
+                AS cell(id, entity_id, value, option_group, source_option_id)
             WHERE NOT EXISTS (
                 SELECT 1 FROM entity_properties stored
                 WHERE stored.entity_id = cell.entity_id
@@ -206,13 +222,19 @@ pub async fn set_entity_values_in_transaction(
                   AND stored.property_definition_id = $4
             )
             ON CONFLICT (entity_id, entity_type, property_definition_id)
-            DO UPDATE SET values = EXCLUDED.values, updated_at = NOW()
+            DO UPDATE SET
+                values = EXCLUDED.values,
+                status_option_group = EXCLUDED.status_option_group,
+                status_source_option_id = EXCLUDED.status_source_option_id,
+                updated_at = NOW()
             "#,
             &ids,
             &set,
             entity_type as EntityType,
             property_definition_id,
             &stored,
+            &groups as &[Option<String>],
+            &sources as &[Option<Uuid>],
         )
         .execute(&mut *tx)
         .await?
@@ -427,6 +449,9 @@ where
         "upserting entity property"
     );
 
+    let facts =
+        status_facts::status_facts_of(&mut *tx, property_definition_id, Some(&value_json)).await?;
+
     // The locks above make this fresh statement snapshot authoritative.
     let row = sqlx::query_as!(
         EntityPropertyMutationRow,
@@ -435,11 +460,16 @@ where
             SELECT values FROM entity_properties
             WHERE entity_id = $2 AND entity_type = $3 AND property_definition_id = $4
         )
-        INSERT INTO entity_properties (id, entity_id, entity_type, property_definition_id, values)
-        VALUES ($1, $2, $3, $4, $5)
+        INSERT INTO entity_properties (
+            id, entity_id, entity_type, property_definition_id, values,
+            status_option_group, status_source_option_id
+        )
+        VALUES ($1, $2, $3, $4, $5, $6, $7)
         ON CONFLICT (entity_id, entity_type, property_definition_id)
         DO UPDATE SET
             values = EXCLUDED.values,
+            status_option_group = EXCLUDED.status_option_group,
+            status_source_option_id = EXCLUDED.status_source_option_id,
             updated_at = NOW()
         RETURNING
             id,
@@ -455,7 +485,9 @@ where
         entity_id,
         entity_type as EntityType,
         property_definition_id,
-        value_json
+        value_json,
+        facts.group,
+        facts.source_option_id,
     )
     .fetch_one(&mut *tx)
     .await?;
@@ -485,6 +517,19 @@ pub async fn add_entity_property_option(
         &[option_id],
     )
     .await?;
+    if property_definition_id == SystemPropertyKey::STATUS_UUID {
+        let snapshot = mutate_entity_property_in_transaction::<anyhow::Error>(
+            &mut tx,
+            entity_id,
+            entity_type,
+            property_definition_id,
+            // Status is single-select: adding an option selects it.
+            |_| Ok(Some(PropertyValue::SelectOption(vec![option_id]))),
+        )
+        .await?;
+        tx.commit().await?;
+        return Ok(snapshot);
+    }
     let id = macro_uuid::generate_uuid_v7();
 
     let row = sqlx::query_as!(
@@ -548,6 +593,28 @@ pub async fn remove_entity_property_option(
     property_definition_id: Uuid,
     option_id: Uuid,
 ) -> anyhow::Result<Option<EntityPropertyMutationSnapshot>> {
+    if property_definition_id == SystemPropertyKey::STATUS_UUID {
+        let mut tx = pool.begin().await?;
+        let current =
+            lock_entity_property(&mut tx, entity_id, entity_type, property_definition_id).await?;
+        let Some(mut selected) = stored_select_options(current.as_ref()) else {
+            return Ok(None);
+        };
+        if !selected.contains(&option_id) {
+            return Ok(None);
+        }
+        selected.retain(|selected| *selected != option_id);
+        let snapshot = write_locked_entity_property::<anyhow::Error>(
+            &mut tx,
+            entity_id,
+            entity_type,
+            property_definition_id,
+            Some(PropertyValue::SelectOption(selected)),
+        )
+        .await?;
+        tx.commit().await?;
+        return Ok(Some(snapshot));
+    }
     let row = sqlx::query_as!(
         EntityPropertyMutationRow,
         r#"
@@ -691,11 +758,20 @@ pub async fn bulk_update_entity_property_options(
                 "type": "SelectOption",
                 "value": final_ids,
             });
+            let facts = status_facts::status_facts_of(
+                &mut *tx,
+                update.property_definition_id,
+                Some(&value_json),
+            )
+            .await?;
             let row = sqlx::query_as!(
                 EntityPropertyMutationRow,
                 r#"
                 UPDATE entity_properties
-                SET values = $4, updated_at = NOW()
+                SET values = $4,
+                    status_option_group = $5,
+                    status_source_option_id = $6,
+                    updated_at = NOW()
                 WHERE entity_id = $1 AND entity_type = $2 AND property_definition_id = $3
                 RETURNING
                     id,
@@ -711,6 +787,8 @@ pub async fn bulk_update_entity_property_options(
                 entity_type as EntityType,
                 update.property_definition_id,
                 value_json,
+                facts.group,
+                facts.source_option_id,
             )
             .fetch_one(&mut *tx)
             .await?;
@@ -732,6 +810,24 @@ pub async fn bulk_update_entity_property_options(
 
     tx.commit().await?;
     Ok(selections)
+}
+
+/// The option ids of a stored select value; `None` for any other value.
+/// Status option edits are made in Rust, so the write stores the result's
+/// facts ([`status_facts`]); other definitions edit in SQL.
+fn stored_select_options(value: Option<&serde_json::Value>) -> Option<Vec<Uuid>> {
+    let value = value?;
+    if value.get("type")?.as_str()? != "SelectOption" {
+        return None;
+    }
+    Some(
+        value
+            .get("value")?
+            .as_array()?
+            .iter()
+            .filter_map(|id| id.as_str()?.parse().ok())
+            .collect(),
+    )
 }
 
 /// Apply an add/remove delta to a stored option-id list, keeping the order of

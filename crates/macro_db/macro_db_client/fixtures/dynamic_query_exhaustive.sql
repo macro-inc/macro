@@ -312,4 +312,12 @@ VALUES
   ('bb000001-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'document', 'macro|user-1@test.com', 5, 10.0, '2024-01-01 10:00:00', '[]'::jsonb),
   ('cc000001-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'chat', 'macro|user-1@test.com', 3, 8.0, '2024-01-08 10:00:00', '[]'::jsonb);
 
+-- Triggers are off: store the Status facts the Rust writers would.
+UPDATE public."entity_properties" ep
+SET status_option_group = option.option_group,
+    status_source_option_id = option.source_option_id
+FROM public."property_options" option
+WHERE ep.property_definition_id = '00000001-0000-0000-0000-000000000002'
+  AND option.id::text = ep.values->'value'->>0;
+
 SET session_replication_role = 'origin';

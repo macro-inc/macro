@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT id FROM entity_properties\n        WHERE property_definition_id = '00000001-0000-0000-0000-000000000002'\n          AND values->'value' ? $1\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "445507436ca07ffc01f2c6d6c748b4412e9c1b336cb9b63c75571d897e769e2d"
+}

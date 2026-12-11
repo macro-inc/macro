@@ -1,12 +1,17 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            UPDATE entity_properties\n            SET values = cell.value, updated_at = NOW()\n            FROM UNNEST($1::text[], $2::jsonb[]) AS cell(entity_id, value)\n            WHERE entity_properties.entity_type = $3\n              AND entity_properties.property_definition_id = $4\n              AND entity_properties.entity_id = cell.entity_id\n              AND entity_properties.values IS DISTINCT FROM cell.value\n            ",
+  "query": "\n        SELECT status_option_group IN ('completed', 'canceled') AS \"closed!\"\n        FROM entity_properties\n        WHERE entity_id = $1 AND entity_type = $2 AND property_definition_id = $3\n          AND status_option_group IS NOT NULL\n        ",
   "describe": {
-    "columns": [],
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "closed!",
+        "type_info": "Bool"
+      }
+    ],
     "parameters": {
       "Left": [
-        "TextArray",
-        "JsonbArray",
+        "Text",
         {
           "Custom": {
             "name": "property_entity_type",
@@ -32,7 +37,9 @@
         "Uuid"
       ]
     },
-    "nullable": []
+    "nullable": [
+      null
+    ]
   },
-  "hash": "4af6a0999eb209c36f581a632a63b15bae8de290de2c2d1e81ef6620ce6211ea"
+  "hash": "b2c4922fb5bf23d909cc30df436890ceb8713378e58bcdb4e37f557796af9b89"
 }

@@ -53,13 +53,15 @@ fn status_exists(entity_type: &str, options: &[Uuid]) -> String {
     probe(
         entity_type,
         STATUS,
-        &format!("task_status_value_matches(ep_prop.values, ARRAY[{options}]::uuid[])"),
+        &format!(
+            "(ep_prop.values->'value' ?| ARRAY[{options}]::text[] OR ep_prop.status_source_option_id = ANY(ARRAY[{options}]::uuid[]))"
+        ),
     )
 }
 
 fn probe(entity_type: &str, definition: Uuid, predicate: &str) -> String {
     squash(&format!(
-        "EXISTS ( SELECT 1 FROM ( SELECT ep_prop.values FROM entity_properties ep_prop WHERE ep_prop.entity_id = d.id {entity_type} AND ep_prop.property_definition_id = '{definition}' OFFSET 0 ) ep_prop WHERE {predicate} OFFSET 0 )"
+        "EXISTS ( SELECT 1 FROM ( SELECT ep_prop.values, ep_prop.status_source_option_id FROM entity_properties ep_prop WHERE ep_prop.entity_id = d.id {entity_type} AND ep_prop.property_definition_id = '{definition}' OFFSET 0 ) ep_prop WHERE {predicate} OFFSET 0 )"
     ))
 }
 

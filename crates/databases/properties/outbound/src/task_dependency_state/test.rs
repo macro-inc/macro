@@ -43,9 +43,22 @@ async fn seed(pool: &PgPool) -> anyhow::Result<(Uuid, Uuid, Uuid)> {
     Ok((team, a, b))
 }
 
+/// Writes a task's Status the way the Rust writers do: with its stored facts.
 async fn set_status(pool: &PgPool, task: Uuid, status: StatusOption) -> Result<(), sqlx::Error> {
     let value = serde_json::json!({"type":"SelectOption", "value":[status.uuid()]});
-    sqlx::query!("UPDATE entity_properties SET values = $1 WHERE entity_id = $2 AND entity_type = 'TASK' AND property_definition_id = $3", value, task.to_string(), SystemPropertyKey::STATUS_UUID).execute(pool).await?;
+    let facts =
+        crate::status_facts::status_facts_of(pool, SystemPropertyKey::STATUS_UUID, Some(&value))
+            .await?;
+    sqlx::query!(
+        "UPDATE entity_properties SET values = $1, status_option_group = $4, status_source_option_id = $5 WHERE entity_id = $2 AND entity_type = 'TASK' AND property_definition_id = $3",
+        value,
+        task.to_string(),
+        SystemPropertyKey::STATUS_UUID,
+        facts.group,
+        facts.source_option_id,
+    )
+    .execute(pool)
+    .await?;
     Ok(())
 }
 
@@ -900,9 +913,7 @@ async fn task_settings_borrowed_transaction_rolls_back_and_commits(
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn completion_category_predicate_extends_the_locked_guard(
-    pool: PgPool,
-) -> anyhow::Result<()> {
+async fn completed_group_extends_the_locked_guard(pool: PgPool) -> anyhow::Result<()> {
     let (team, task, blocker) = seed(&pool).await?;
     sqlx::query!(
         "UPDATE team SET prevent_completing_blocked_tasks = TRUE WHERE id = $1",
@@ -913,15 +924,11 @@ async fn completion_category_predicate_extends_the_locked_guard(
     set_status(&pool, task, StatusOption::Canceled).await?;
     set_status(&pool, task, StatusOption::InProgress).await?;
 
-    // Simulate category metadata recognizing another terminal option without
-    // replacing the policy resolver or its admission/serialization protocol.
+    // Another option in the completed group is a completion too: the guard
+    // reads the stored group, not a fixed list of options.
     sqlx::query!(
-        r#"CREATE OR REPLACE FUNCTION task_status_is_completed(status_value JSONB)
-        RETURNS BOOLEAN LANGUAGE SQL IMMUTABLE PARALLEL SAFE AS $$
-            SELECT COALESCE(status_value->'value' ?| ARRAY[
-                '00000001-0000-0000-0002-000000000004',
-                '00000001-0000-0000-0002-000000000005'], FALSE)
-        $$"#
+        "UPDATE property_options SET option_group = 'completed' WHERE id = $1",
+        StatusOption::CANCELED_UUID
     )
     .execute(&pool)
     .await?;

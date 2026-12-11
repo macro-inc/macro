@@ -2,9 +2,9 @@
 //! system option, by its constant id or its name (agent tools, the SDK and
 //! REST, integrations, imports, "mark complete").
 //!
-//! The SQL function `task_catalog_status_option` swaps such an option for the
-//! task's own catalog option: its copy (`source_option_id`), else the first in
-//! display order with the same category. Tasks still on the system catalog
+//! `properties_outbound::status_facts::task_catalog_status_option` swaps such
+//! an option for the task's own catalog option: its copy (`source_option_id`),
+//! else the first in display order with the same group. Tasks still on the system catalog
 //! keep the option. Each use is counted by caller kind, without user ids, so
 //! this path can be deleted once nothing calls it.
 

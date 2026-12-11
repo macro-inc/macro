@@ -94,4 +94,12 @@ VALUES
 ON CONFLICT (id) DO NOTHING;
 
 -- Re-enable foreign key constraints
+-- Triggers are off: store the Status facts the Rust writers would.
+UPDATE public."entity_properties" ep
+SET status_option_group = option.option_group,
+    status_source_option_id = option.source_option_id
+FROM public."property_options" option
+WHERE ep.property_definition_id = '00000001-0000-0000-0000-000000000002'
+  AND option.id::text = ep.values->'value'->>0;
+
 SET session_replication_role = 'origin';

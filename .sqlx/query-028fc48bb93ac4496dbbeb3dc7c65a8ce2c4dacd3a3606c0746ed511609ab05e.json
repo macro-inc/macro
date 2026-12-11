@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT\n            property_definition_id,\n            values as \"values: serde_json::Value\",\n            task_status_categories(values) AS \"status_categories!\",\n            task_status_source_option_ids(values) AS \"status_source_option_ids!\"\n        FROM entity_properties\n        WHERE entity_id = $1\n          AND entity_type = $2\n        ",
+  "query": "\n        SELECT\n            property_definition_id,\n            values as \"values: serde_json::Value\",\n            status_option_group,\n            status_source_option_id\n        FROM entity_properties\n        WHERE entity_id = $1\n          AND entity_type = $2\n        ",
   "describe": {
     "columns": [
       {
@@ -15,13 +15,13 @@
       },
       {
         "ordinal": 2,
-        "name": "status_categories!",
-        "type_info": "TextArray"
+        "name": "status_option_group",
+        "type_info": "Text"
       },
       {
         "ordinal": 3,
-        "name": "status_source_option_ids!",
-        "type_info": "UuidArray"
+        "name": "status_source_option_id",
+        "type_info": "Uuid"
       }
     ],
     "parameters": {
@@ -54,9 +54,9 @@
     "nullable": [
       false,
       true,
-      null,
-      null
+      true,
+      true
     ]
   },
-  "hash": "5f84d799a81bb578c78fe0b2c45eb78dbfb05e2876b63508d1060ab404e06ef7"
+  "hash": "028fc48bb93ac4496dbbeb3dc7c65a8ce2c4dacd3a3606c0746ed511609ab05e"
 }

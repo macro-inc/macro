@@ -711,13 +711,13 @@ static DOCUMENT_DETAIL_CLAUSE: &str = r#"
                         ELSE '[]'::jsonb
                     END
                 ) AS status_option_id
-            ) || task_status_source_option_ids(ep_status.values) as "status_option_ids",
+            ) || ARRAY_REMOVE(ARRAY[ep_status.status_source_option_id], NULL) as "status_option_ids",
             uh."updatedAt"::timestamptz as "viewed_at",
             t.sort_ts as "sort_ts",
             t.sort_key as "sort_key",
             CASE
                 WHEN dt.sub_type = 'task'
-                    AND $6 = ANY(task_status_categories(ep_status.values))
+                    AND ep_status.status_option_group = $6
                 THEN true
                 WHEN dt.sub_type = 'task'
                 THEN false
@@ -890,13 +890,13 @@ static GROUPED_DOCUMENT_DETAIL_CLAUSE: &str = r#"
                         ELSE '[]'::jsonb
                     END
                 ) AS status_option_id
-            ) || task_status_source_option_ids(ep_status.values) as "status_option_ids",
+            ) || ARRAY_REMOVE(ARRAY[ep_status.status_source_option_id], NULL) as "status_option_ids",
             uh."updatedAt"::timestamptz as "viewed_at",
             gi.sort_ts as "sort_ts",
             gi.sort_key as "sort_key",
             CASE
                 WHEN dt.sub_type = 'task'
-                    AND $6 = ANY(task_status_categories(ep_status.values))
+                    AND ep_status.status_option_group = $6
                 THEN true
                 WHEN dt.sub_type = 'task'
                 THEN false
@@ -1391,7 +1391,7 @@ fn build_task_include_cbm_atm_nc_clause() -> String {
         dt.sub_type = 'task'
         AND d.owner = $1
         AND ep_assignees.values->'value' @> jsonb_build_array(jsonb_build_object('entity_id', $1))
-        AND NOT task_status_is_completed(ep_status.values)
+        AND ep_status.status_option_group IS DISTINCT FROM 'completed'
     )"#
     .to_owned()
 }
@@ -2097,7 +2097,9 @@ fn property_literal_predicate(
         PropertyMatchValue::SelectOption(option_id)
             if *property_definition_id == SystemPropertyKey::STATUS_UUID =>
         {
-            format!("task_status_value_matches(ep_prop.values, ARRAY['{option_id}']::uuid[])")
+            format!(
+                "(ep_prop.values->'value' ?| ARRAY['{option_id}']::text[] OR ep_prop.status_source_option_id = ANY(ARRAY['{option_id}']::uuid[]))"
+            )
         }
         PropertyMatchValue::SelectOption(option_id) => {
             format!("ep_prop.values->'value' ? '{option_id}'")
@@ -2179,7 +2181,7 @@ fn per_candidate_property_exists(
     format!(
         r#"EXISTS (
             SELECT 1 FROM (
-                SELECT ep_prop.values FROM entity_properties ep_prop
+                SELECT ep_prop.values, ep_prop.status_source_option_id FROM entity_properties ep_prop
                 WHERE ep_prop.entity_id = {entity_id_sql}
                 {entity_type_clause}
                 AND ep_prop.property_definition_id = '{property_definition_id}'

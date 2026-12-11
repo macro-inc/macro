@@ -8,6 +8,7 @@ use uuid::Uuid;
 
 use crate::map_sqlx_error;
 use macro_uuid::generate_uuid_v7;
+use properties_outbound::status_facts;
 use system_properties_core::model::StatusOption;
 use system_properties_core::{
     model::{PropertyRow, SystemPropertyError, SystemPropertyKey},
@@ -50,26 +51,36 @@ impl SystemPropertiesRepository for PgSystemPropertiesRepository {
             .collect();
         let property_ids: Vec<Uuid> = rows.iter().map(|r| r.property_definition_id()).collect();
         let values: Vec<serde_json::Value> = rows.iter().map(|r| r.values().clone()).collect();
+        let (groups, sources) = stored_status_facts(&self.pool, &property_ids, &values).await?;
 
         sqlx::query!(
             r#"
-            INSERT INTO entity_properties (id, entity_id, entity_type, property_definition_id, values)
+            INSERT INTO entity_properties (
+                id, entity_id, entity_type, property_definition_id, values,
+                status_option_group, status_source_option_id
+            )
             SELECT 
                 u.id,
                 u.entity_id,
                 u.entity_type::property_entity_type,
                 u.property_definition_id,
-                u.values
+                u.values,
+                u.option_group,
+                u.source_option_id
             FROM UNNEST(
                 $1::UUID[],
                 $2::TEXT[],
                 $3::TEXT[],
                 $4::UUID[],
-                $5::JSONB[]
-            ) AS u(id, entity_id, entity_type, property_definition_id, values)
+                $5::JSONB[],
+                $6::TEXT[],
+                $7::UUID[]
+            ) AS u(id, entity_id, entity_type, property_definition_id, values, option_group, source_option_id)
             ON CONFLICT (entity_id, entity_type, property_definition_id)
             DO UPDATE SET 
                 values = EXCLUDED.values,
+                status_option_group = EXCLUDED.status_option_group,
+                status_source_option_id = EXCLUDED.status_source_option_id,
                 updated_at = NOW()
             "#,
             &ids,
@@ -77,6 +88,8 @@ impl SystemPropertiesRepository for PgSystemPropertiesRepository {
             &entity_types,
             &property_ids,
             &values,
+            &groups as &[Option<String>],
+            &sources as &[Option<Uuid>],
         )
         .execute(&self.pool)
         .await.map_err(map_sqlx_error)?;
@@ -106,23 +119,31 @@ impl SystemPropertiesRepository for PgSystemPropertiesRepository {
             .collect();
         let property_ids: Vec<Uuid> = rows.iter().map(|r| r.property_definition_id()).collect();
         let values: Vec<serde_json::Value> = rows.iter().map(|r| r.values().clone()).collect();
+        let (groups, sources) = stored_status_facts(&self.pool, &property_ids, &values).await?;
 
         sqlx::query!(
             r#"
-            INSERT INTO entity_properties (id, entity_id, entity_type, property_definition_id, values)
+            INSERT INTO entity_properties (
+                id, entity_id, entity_type, property_definition_id, values,
+                status_option_group, status_source_option_id
+            )
             SELECT
                 u.id,
                 u.entity_id,
                 u.entity_type::property_entity_type,
                 u.property_definition_id,
-                u.values
+                u.values,
+                u.option_group,
+                u.source_option_id
             FROM UNNEST(
                 $1::UUID[],
                 $2::TEXT[],
                 $3::TEXT[],
                 $4::UUID[],
-                $5::JSONB[]
-            ) AS u(id, entity_id, entity_type, property_definition_id, values)
+                $5::JSONB[],
+                $6::TEXT[],
+                $7::UUID[]
+            ) AS u(id, entity_id, entity_type, property_definition_id, values, option_group, source_option_id)
             ON CONFLICT (entity_id, entity_type, property_definition_id)
             DO NOTHING
             "#,
@@ -131,6 +152,8 @@ impl SystemPropertiesRepository for PgSystemPropertiesRepository {
             &entity_types,
             &property_ids,
             &values,
+            &groups as &[Option<String>],
+            &sources as &[Option<Uuid>],
         )
         .execute(&self.pool)
         .await.map_err(map_sqlx_error)?;
@@ -163,7 +186,7 @@ impl SystemPropertiesRepository for PgSystemPropertiesRepository {
         // no time entries).
         let source_properties = sqlx::query!(
             r#"
-            SELECT property_definition_id, values
+            SELECT property_definition_id, values, status_option_group, status_source_option_id
             FROM entity_properties
             WHERE entity_id = $1
               AND entity_type = 'TASK'
@@ -198,31 +221,51 @@ impl SystemPropertiesRepository for PgSystemPropertiesRepository {
                 .iter()
                 .map(|r| r.values.clone().unwrap_or(serde_json::Value::Null))
                 .collect();
+            // The copy selects the same Status option, so it has the same facts.
+            let groups: Vec<Option<String>> = source_properties
+                .iter()
+                .map(|r| r.status_option_group.clone())
+                .collect();
+            let sources: Vec<Option<Uuid>> = source_properties
+                .iter()
+                .map(|r| r.status_source_option_id)
+                .collect();
 
             sqlx::query!(
                 r#"
-                INSERT INTO entity_properties (id, entity_id, entity_type, property_definition_id, values)
+                INSERT INTO entity_properties (
+                    id, entity_id, entity_type, property_definition_id, values,
+                    status_option_group, status_source_option_id
+                )
                 SELECT 
                     u.id,
                     u.entity_id,
                     'TASK'::property_entity_type,
                     u.property_definition_id,
-                    u.values
+                    u.values,
+                    u.option_group,
+                    u.source_option_id
                 FROM UNNEST(
                     $1::UUID[],
                     $2::TEXT[],
                     $3::UUID[],
-                    $4::JSONB[]
-                ) AS u(id, entity_id, property_definition_id, values)
+                    $4::JSONB[],
+                    $5::TEXT[],
+                    $6::UUID[]
+                ) AS u(id, entity_id, property_definition_id, values, option_group, source_option_id)
                 ON CONFLICT (entity_id, entity_type, property_definition_id)
                 DO UPDATE SET 
                     values = EXCLUDED.values,
+                    status_option_group = EXCLUDED.status_option_group,
+                    status_source_option_id = EXCLUDED.status_source_option_id,
                     updated_at = NOW()
                 "#,
                 &ids,
                 &entity_ids as &[&str],
                 &property_ids,
                 &values,
+                &groups as &[Option<String>],
+                &sources as &[Option<Uuid>],
             )
             .execute(&self.pool)
             .await.map_err(map_sqlx_error)?;
@@ -273,22 +316,28 @@ impl SystemPropertiesRepository for PgSystemPropertiesRepository {
     ) -> Result<(), SystemPropertyError> {
         // The task's own catalog option replaces the system one (deprecated
         // legacy write, see `legacy_status_write`).
+        let mut conn = self.pool.acquire().await.map_err(map_sqlx_error)?;
+        let option = status_facts::task_catalog_status_option(&mut conn, task_id, status.uuid())
+            .await
+            .map_err(map_sqlx_error)?;
+        let facts = status_facts::StatusFacts::of(&option);
         sqlx::query!(
             r#"
             UPDATE entity_properties
-            SET values = jsonb_build_object(
-                    'type', 'SelectOption',
-                    'value', jsonb_build_array(task_catalog_status_option($1, $2))
-                ),
+            SET values = jsonb_build_object('type', 'SelectOption', 'value', jsonb_build_array($2::text)),
+                status_option_group = $4,
+                status_source_option_id = $5,
                 updated_at = NOW()
             WHERE entity_id = $1
             AND property_definition_id = $3
             "#,
             task_id,
-            status.uuid(),
+            option.id.to_string(),
             SystemPropertyKey::Status.uuid(),
+            facts.group,
+            facts.source_option_id,
         )
-        .execute(&self.pool)
+        .execute(&mut *conn)
         .await
         .map_err(map_sqlx_error)?;
 
@@ -362,4 +411,33 @@ impl SystemPropertiesRepository for PgSystemPropertiesRepository {
             .map(|row| (row.entity_id, row.project_id))
             .collect())
     }
+}
+
+/// The stored Status facts of each row's value, as the two column arrays an
+/// insert binds: empty for every definition but Status.
+async fn stored_status_facts(
+    pool: &sqlx::PgPool,
+    property_ids: &[Uuid],
+    values: &[serde_json::Value],
+) -> Result<(Vec<Option<String>>, Vec<Option<Uuid>>), SystemPropertyError> {
+    let mut facts = vec![status_facts::StatusFacts::default(); values.len()];
+    let status_rows: Vec<usize> = property_ids
+        .iter()
+        .enumerate()
+        .filter(|(_, id)| **id == SystemPropertyKey::Status.uuid())
+        .map(|(index, _)| index)
+        .collect();
+    if !status_rows.is_empty() {
+        let found = status_facts::status_facts(
+            pool,
+            SystemPropertyKey::Status.uuid(),
+            status_rows.iter().map(|index| Some(&values[*index])),
+        )
+        .await
+        .map_err(map_sqlx_error)?;
+        for (index, fact) in status_rows.into_iter().zip(found) {
+            facts[index] = fact;
+        }
+    }
+    Ok(status_facts::columns(&facts))
 }

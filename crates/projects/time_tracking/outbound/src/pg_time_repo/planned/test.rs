@@ -757,11 +757,15 @@ async fn set_status(pool: &PgPool, task_id: &str, option: Uuid, at: DateTime<Utc
     sqlx::query!(
         r#"
         INSERT INTO entity_properties
-            (id, entity_id, entity_type, property_definition_id, values, updated_at)
+            (id, entity_id, entity_type, property_definition_id, values, updated_at,
+             status_option_group)
         VALUES ($1, $2, 'TASK', $3,
-                jsonb_build_object('type', 'SelectOption', 'value', jsonb_build_array($4::text)), $5)
+                jsonb_build_object('type', 'SelectOption', 'value', jsonb_build_array($4::text)), $5,
+                -- The group a Rust Status write stores with the value.
+                (SELECT option_group FROM property_options WHERE id = $4::uuid))
         ON CONFLICT (entity_id, entity_type, property_definition_id)
-        DO UPDATE SET values = EXCLUDED.values, updated_at = EXCLUDED.updated_at
+        DO UPDATE SET values = EXCLUDED.values, updated_at = EXCLUDED.updated_at,
+            status_option_group = EXCLUDED.status_option_group
         "#,
         Uuid::now_v7(),
         task_id,
