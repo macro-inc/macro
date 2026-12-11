@@ -18,6 +18,7 @@ import './synthetics';
 
 // Declared here first.
 import './goalert';
+import './log-pipelines';
 import './monitors/agent-browser-proxies';
 import './monitors/agent-model-call-traces';
 import { agentSessionsDashboard } from './monitors/agent-sessions';
@@ -26,6 +27,7 @@ import './monitors/ai-providers';
 import './monitors/calls';
 import './monitors/computer-capacity';
 import './monitors/computers';
+import './monitors/deployments';
 import './monitors/event-streams';
 import './monitors/firecracker';
 import './monitors/graphql-soup';
@@ -48,6 +50,7 @@ import './monitors/storage-pool';
 import './monitors/stripe-inbox';
 import { teammateSkillsDashboard } from './monitors/teammate-skills';
 import './monitors/teammate-traces';
+import './monitors/translation';
 import './monitors/whatsapp-session';
 import { notificationRetentionDashboard } from './monitors/notification-retention';
 import { searchFreshnessDashboard } from './monitors/search-freshness';

@@ -187,8 +187,8 @@ from Actions needs these scopes on it: `monitors_read`, `monitors_write`,
 `monitors_downtime`, `dashboards_read`, `dashboards_write`, `synthetics_read`,
 `synthetics_write`, `apm_read`, `apm_generate_metrics`,
 `apm_retention_filter_read`, `apm_retention_filter_write`, `logs_read_config`,
-`logs_generate_metrics`, `create_webhooks`, `integrations_read` and
-`manage_integrations`. A local `pulumi up` with an unscoped key needs none of
+`logs_generate_metrics`, `logs_write_pipelines`, `create_webhooks`,
+`integrations_read` and `manage_integrations`. A local `pulumi up` with an unscoped key needs none of
 this.
 
 ## Where transcription is most likely to be wrong
@@ -536,3 +536,26 @@ round; and IMAP sends whose outcome has stayed Unknown for over an hour. Counts 
 mailboxes, and only env is a metric dimension. They are code-only resources,
 not deployed by this PR. See the
 [mailbox worker architecture](../../../docs/architecture/email-backend.md#imap-integration).
+
+## Deployment and translation coverage
+
+`monitors/deployments.ts` adds two event monitors on the AWS integration's ECS
+events: any service whose deployment fails and is rolled back by the circuit
+breaker, per cluster and service. The prod one notifies without paging; the dev
+one (clusters named `*dev*`) notifies no one. Deploys don't wait for the
+rollout (`continueBeforeSteadyState`), so this is the only signal that a
+release did not ship.
+
+`monitors/translation.ts` adds four span-based metrics and two non-paging prod
+monitors on agent-harness-service's `translation.translate` server-side
+failures and its `lexical.text_mask` calls to lexical-service. Each fires when
+an hour's failures pass 25% of its requests plus 10 (warning at 10%). There is
+no baseline yet; span-based metrics count from deploy onward.
+
+`log-pipelines.ts` declares one log pipeline that files lexical-service stderr
+lines (console errors, stack traces, Bun's fatal errors) as `error`. Expect the
+per-service error-log anomaly monitor to fire once for lexical-service after
+deploy, until its baseline adapts.
+
+The authenticated preview must add only these 9 resources (4 monitors, 4
+span-based metrics, 1 log pipeline) for this change.

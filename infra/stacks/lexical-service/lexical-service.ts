@@ -5,6 +5,7 @@ import {
   DATADOG_API_KEY,
   DEFAULT_CONTINUE_BEFORE_STEADY_STATE,
   EcsDeploymentFailureAlarm,
+  imageVersion,
   withTelemetry,
   ServiceTargetGroup,
 } from '../../packages/resources';
@@ -209,7 +210,9 @@ export class LexicalService extends pulumi.ComponentResource {
                   apikey: DATADOG_API_KEY,
                   dd_service: 'lexical-service',
                   dd_source: 'fargate',
-                  dd_tags: `project:lexical-service, env:${stack}`,
+                  // `version` names the build that wrote each log: the
+                  // image digest prefix other services report (imageVersion).
+                  dd_tags: pulumi.interpolate`project:lexical-service, env:${stack}, version:${image.image.imageUri.apply(imageVersion)}`,
                   provider: 'ecs',
                 },
               },
