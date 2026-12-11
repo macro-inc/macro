@@ -119,6 +119,9 @@ members = [
   "crates/ai/sessions/agent_changes/core",
   "crates/ai/sessions/agent_changes/inbound",
   "crates/ai/sessions/agent_changes/outbound",
+  "crates/ai/sessions/agent_egress/core",
+  "crates/ai/sessions/agent_egress/inbound",
+  "crates/ai/sessions/agent_egress/outbound",
   "crates/ai/sessions/agent_harness/core",
   "crates/ai/sessions/agent_harness/inbound",
   "crates/ai/sessions/agent_harness/outbound",
@@ -154,9 +157,6 @@ members = [
   "crates/ai/teammates/agent_approvals/inbound",
   "crates/ai/teammates/agent_approvals/outbound",
   "crates/ai/teammates/agent_credentials",
-  "crates/ai/teammates/agent_egress/core",
-  "crates/ai/teammates/agent_egress/inbound",
-  "crates/ai/teammates/agent_egress/outbound",
   "crates/ai/teammates/agent_git/core",
   "crates/ai/teammates/agent_git/inbound",
   "crates/ai/teammates/agent_git/outbound",
@@ -1059,9 +1059,9 @@ agent_correlation_core = { path = "crates/platform/telemetry/agent_correlation/c
 agent_correlation_inbound = { path = "crates/platform/telemetry/agent_correlation/inbound", default-features = false }
 agent_correlation_outbound = { path = "crates/platform/telemetry/agent_correlation/outbound", default-features = false }
 agent_credentials = { path = "crates/ai/teammates/agent_credentials" }
-agent_egress_core = { path = "crates/ai/teammates/agent_egress/core", default-features = false }
-agent_egress_inbound = { path = "crates/ai/teammates/agent_egress/inbound", default-features = false }
-agent_egress_outbound = { path = "crates/ai/teammates/agent_egress/outbound", default-features = false }
+agent_egress_core = { path = "crates/ai/sessions/agent_egress/core", default-features = false }
+agent_egress_inbound = { path = "crates/ai/sessions/agent_egress/inbound", default-features = false }
+agent_egress_outbound = { path = "crates/ai/sessions/agent_egress/outbound", default-features = false }
 agent_fold_core = { path = "crates/ai/folds/agent_fold/core", default-features = false }
 agent_fold_inbound = { path = "crates/ai/folds/agent_fold/inbound", default-features = false }
 agent_git_core = { path = "crates/ai/teammates/agent_git/core", default-features = false }

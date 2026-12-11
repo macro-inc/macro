@@ -2,7 +2,7 @@
 
 Agent sessions' orchestrator: sandbox containers, coding-agent runtimes, trigger
 routing and ACP relay. Session state → `crates/ai/sessions/agent_session`; egress
-credentials → `crates/ai/teammates/agent_egress`; ACP wire protocol →
+credentials → `crates/ai/sessions/agent_egress`; ACP wire protocol →
 `crates/ai/sessions/agent_runtime_protocol`. Layers: [`core`](core/AGENTS.md), [`inbound`](inbound/AGENTS.md), [`outbound`](outbound/AGENTS.md).
 
 ## Recipes

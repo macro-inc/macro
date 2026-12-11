@@ -5,9 +5,9 @@
 AI and agents, in one group with eight subgroups:
 
 - `primitives/`: the LLM loop (`agent_loop`), the AI tool registry and toolsets, attachments, embeddings, image generation, yes/no classification (`jev_classifier`), the shown-text check, memory, MCP toolsets, universal input, dictation and web search.
-- `sessions/`: agent sessions and their realtime fan-out, the harness that runs agents, prompts, previews, changes, triggers, the runtime protocol and dynamic UI.
+- `sessions/`: agent sessions and their realtime fan-out, the harness that runs agents, the egress proxy for their tool calls, prompts, previews, changes, triggers, the runtime protocol and dynamic UI.
 - `folds/`: the transcript folds (`agent_fold` and its wasm build, `claude_fold`, `codex_fold`).
-- `teammates/`: agent teammates with their Macro computers (`team_agents`, `teammates_control`, `hosted_runtimes`, `harnessd`, the `macrod` daemon and its installers), mail, credentials, API keys, egress, git workspaces and the brain gateway.
+- `teammates/`: agent teammates with their Macro computers (`team_agents`, `teammates_control`, `hosted_runtimes`, `harnessd`, the `macrod` daemon and its installers), mail, credentials, API keys, git workspaces and the brain gateway.
 - `code_mode/`: code mode, code execution and its assets, skills and system skills.
 - `routines/`: routines, routine programs and scheduled actions.
 - `suggestions/`: suggestions and the hidden sessions that write them.
@@ -113,6 +113,10 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`sessions/agent_changes/core`](sessions/agent_changes/core/) (package `agent_changes_core`) | Part of `agent_changes`: the domain: models, ports and services. No I/O. |
 | [`sessions/agent_changes/inbound`](sessions/agent_changes/inbound/) (package `agent_changes_inbound`) | Part of `agent_changes`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
 | [`sessions/agent_changes/outbound`](sessions/agent_changes/outbound/) (package `agent_changes_outbound`) | Part of `agent_changes`: the outbound adapters behind the core's ports: storage, queues and external clients. |
+| [`sessions/agent_egress`](sessions/agent_egress/AGENTS.md) | Part of agent sessions: the egress proxy for agent sessions' MCP tool calls and upstream credentials, the security boundary for sandboxed coding agents. |
+| [`sessions/agent_egress/core`](sessions/agent_egress/core/AGENTS.md) (package `agent_egress_core`) | Part of `agent_egress`: the domain: models, ports and services. No I/O. |
+| [`sessions/agent_egress/inbound`](sessions/agent_egress/inbound/AGENTS.md) (package `agent_egress_inbound`) | Part of `agent_egress`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
+| [`sessions/agent_egress/outbound`](sessions/agent_egress/outbound/AGENTS.md) (package `agent_egress_outbound`) | Part of `agent_egress`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`sessions/agent_harness`](sessions/agent_harness/AGENTS.md) | Part of agent sessions: orchestrates sandboxed coding-agent sessions end to end — provisioning containers, speaking to each coding-agent runtime (Cursor, Codex), routing … |
 | [`sessions/agent_harness/container/sidecar`](sessions/agent_harness/container/sidecar/AGENTS.md) |  |
 | [`sessions/agent_harness/core`](sessions/agent_harness/core/AGENTS.md) (package `agent_harness_core`) | Part of `agent_harness`: the domain: models, ports and services. No I/O. |
@@ -160,10 +164,6 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`teammates/agent_approvals/inbound`](teammates/agent_approvals/inbound/) |  |
 | [`teammates/agent_approvals/outbound`](teammates/agent_approvals/outbound/) |  |
 | [`teammates/agent_credentials`](teammates/agent_credentials/AGENTS.md) | Validated bootstrap credentials shared by agent git, team-agent provisioning and the standalone brain gateway, and the agent teammates rollout for agent accounts. |
-| [`teammates/agent_egress`](teammates/agent_egress/AGENTS.md) | Part of agent sessions: the security boundary for sandboxed coding agents. |
-| [`teammates/agent_egress/core`](teammates/agent_egress/core/AGENTS.md) (package `agent_egress_core`) | Part of `agent_egress`: the domain: models, ports and services. No I/O. |
-| [`teammates/agent_egress/inbound`](teammates/agent_egress/inbound/AGENTS.md) (package `agent_egress_inbound`) | Part of `agent_egress`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
-| [`teammates/agent_egress/outbound`](teammates/agent_egress/outbound/AGENTS.md) (package `agent_egress_outbound`) | Part of `agent_egress`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`teammates/agent_git`](teammates/agent_git/AGENTS.md) | Agent teammates (`docs/design/agent-teammates.md`, "The repo"): exactly one bare git repo per agent user, served over smart HTTP behind Macro auth, plus the internal … |
 | [`teammates/agent_git/core`](teammates/agent_git/core/AGENTS.md) (package `agent_git_core`) | Part of `agent_git`: the domain: models, ports and services. No I/O. |
 | [`teammates/agent_git/inbound`](teammates/agent_git/inbound/AGENTS.md) (package `agent_git_inbound`) | Part of `agent_git`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
