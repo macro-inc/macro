@@ -1,7 +1,8 @@
+import type { ResolvedColumn } from '@app/components/list/columns/column-layout';
 import { SYSTEM_PROPERTY_IDS } from '@property/constants';
 import { DataType } from '@service-storage/generated/schemas/dataType';
 import { EntityType } from '@service-storage/generated/schemas/entityType';
-import type { TaskBuiltinColumnId } from '../../core/task-columns';
+import type { TaskListColumn } from '../../core/task-columns';
 
 export type TaskGridColumnId =
   | 'indicator'
@@ -106,19 +107,66 @@ export function taskGridTemplate(
   };
 }
 
+/** A column id as a CSS name: a custom column's id has a colon. */
+export function taskColumnCssName(id: string) {
+  return id.replace(/[^\w-]/g, '-');
+}
+
+const columnWidthVariable = (id: string) =>
+  `--task-column-${taskColumnCssName(id)}`;
+
+/**
+ * Each shown column's width as a CSS variable, for the list root in table
+ * mode. Rows and the header read them, so a new width restyles the root only.
+ */
+export function taskColumnWidthVariables(
+  columns: readonly ResolvedColumn[]
+): Record<string, string> {
+  return Object.fromEntries(
+    columns.map((column) => [
+      columnWidthVariable(column.spec.id),
+      `${column.width}px`,
+    ])
+  );
+}
+
+const TABLE_TITLE_TRACK = 'minmax(16rem, 1fr)';
+
 /**
  * A task list's grid: the checkbox unless the row hides it, the title, then
  * the list's columns. Status and Priority are edited beside the title.
+ *
+ * In table mode a person chose the columns: each track is the width the list
+ * root sets, and the title keeps at least 16rem. A custom column has no other
+ * width, so it reads the root's in either mode.
  */
 export function taskListGridTemplate(
-  columns: readonly { id: TaskBuiltinColumnId }[],
-  checkbox = true
+  columns: readonly TaskListColumn[],
+  options: { checkbox?: boolean; table?: boolean } = {}
 ) {
-  return taskGridTemplate([
-    ...(checkbox ? (['indicator'] as const) : []),
-    'content',
-    ...columns.map((column) => column.id),
-  ]);
+  const checkbox = options.checkbox !== false;
+  const title = options.table ? TABLE_TITLE_TRACK : COLUMN_WIDTHS.content;
+  const tracks = columns.map((column) =>
+    options.table || column.kind === 'property'
+      ? `var(${columnWidthVariable(column.id)})`
+      : COLUMN_WIDTHS[column.id]
+  );
+  const areas = columns.map((column) =>
+    column.kind === 'property' ? taskColumnCssName(column.id) : column.id
+  );
+
+  return {
+    'grid-template-columns': [
+      ...(checkbox ? [COLUMN_WIDTHS.indicator] : []),
+      title,
+      ...tracks,
+    ].join(' '),
+    'grid-template-areas': `"${[
+      ...(checkbox ? ['indicator'] : []),
+      'content',
+      ...areas,
+    ].join(' ')}"`,
+  };
 }
 
 /**

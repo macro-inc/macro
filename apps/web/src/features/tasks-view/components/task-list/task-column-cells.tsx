@@ -11,6 +11,7 @@ import UserPlusIcon from '@icon/system/regular/user-plus.svg';
 import UsersIcon from '@icon/system/regular/users.svg';
 import { ListPropertyValue } from '@property/component/ListPropertyValue';
 import { usePropertiesContext } from '@property/context/PropertiesContext';
+import { propertyFromPendingDefinition } from '@property/core/pending-properties';
 import { startDueEditorFor } from '@property/editors/popover/start-due-editor-for';
 import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
 import type { Property } from '@property/types';
@@ -18,10 +19,16 @@ import { isDateProperty } from '@property/utils';
 import { formatStartDueCompact, startDueOf } from '@property/utils/start-due';
 import type { SoupProperty } from '@service-storage/generated/schemas/soupProperty';
 import { cn } from '@ui/utils/classname';
-import { type Component, type ComponentProps, type JSX, Show } from 'solid-js';
+import {
+  type Component,
+  type ComponentProps,
+  createMemo,
+  type JSX,
+  Show,
+} from 'solid-js';
 import type {
-  TASK_BUILTIN_COLUMNS,
   TaskBuiltinColumnId,
+  TaskListColumn,
 } from '../../core/task-columns';
 import {
   type DateBucketBoundaries,
@@ -33,10 +40,8 @@ import {
   TASK_DUE_DATE_COLUMN,
   TASK_PROJECT_COLUMN,
   type TaskGridColumn,
+  taskColumnCssName,
 } from './task-grid-template';
-
-/** A built-in column as a task list draws it: its entry in the registry. */
-export type TaskListColumn = (typeof TASK_BUILTIN_COLUMNS)[number];
 
 /** What a task row gives each of its cells. Every field is live. */
 export type TaskCellRow = {
@@ -60,7 +65,8 @@ type IconComponent = Component<ComponentProps<'svg'>>;
 export type TaskColumnHeader =
   | {
       kind: 'label';
-      narrowIcon: IconComponent;
+      /** None for a custom column: it shows only in table mode, which never narrows. */
+      narrowIcon?: IconComponent;
       /** The sort a click sets; a second click sets `reverseSortId`. */
       sortId?: TaskSortId;
       reverseSortId?: TaskSortId;
@@ -161,12 +167,14 @@ export function TaskDueDateValue(props: { row: TaskCellRow }) {
 
 /** The grid slot of a cell that shows one property's value. */
 function PropertySlot(props: {
-  column: TaskBuiltinColumnId;
+  column: string;
+  /** The slot's grid area, for a column whose id is not a CSS name. */
+  area?: string;
   children: JSX.Element;
 }) {
   return (
     <Entity.Slot
-      placement={props.column}
+      placement={props.area ?? props.column}
       data-column={props.column}
       class="ms-2 flex items-center min-w-0 text-xs ph-no-capture @container/slot @max-[840px]/u-list:justify-center"
     >
@@ -262,3 +270,67 @@ export const TASK_COLUMN_RENDERERS: Record<
     ),
   },
 };
+
+const CUSTOM_PROPERTY_HEADER: TaskColumnHeader = { kind: 'label' };
+
+/** A column's header: a built-in's own, or a plain label for a custom property. */
+export function taskColumnHeader(column: TaskListColumn): TaskColumnHeader {
+  return column.kind === 'property'
+    ? CUSTOM_PROPERTY_HEADER
+    : TASK_COLUMN_RENDERERS[column.id].header;
+}
+
+/**
+ * The cell of a custom property column, the same for every one: the task's
+ * value, or an empty one made from the definition, so the editor opens and
+ * the first save creates the value.
+ */
+function CustomPropertyCell(props: {
+  column: Extract<TaskListColumn, { kind: 'property' }>;
+  row: TaskCellRow;
+}) {
+  const property = createMemo(() => {
+    const definition = props.column.definition;
+    const stored = props.row.properties.get(definition.id);
+    if (!stored) return propertyFromPendingDefinition(definition);
+
+    // A row's copy of a custom property has no options, so a select would
+    // show option ids, and names the system as its owner.
+    return {
+      ...stored,
+      options: stored.options ?? definition.options,
+      owner: definition.owner,
+    };
+  });
+
+  return (
+    <PropertySlot
+      column={props.column.id}
+      area={taskColumnCssName(props.column.id)}
+    >
+      <Show when={property()}>
+        {(shown) => (
+          <ListPropertyValue
+            entityId={props.row.entity.id}
+            property={shown()}
+          />
+        )}
+      </Show>
+    </PropertySlot>
+  );
+}
+
+/** A column's cell in a row, grid slot included. */
+export function TaskColumnCell(props: {
+  column: TaskListColumn;
+  row: TaskCellRow;
+}) {
+  // A cell is made for one column and never handed another.
+  const column = props.column;
+  if (column.kind === 'property') {
+    return <CustomPropertyCell column={column} row={props.row} />;
+  }
+
+  const Cell = TASK_COLUMN_RENDERERS[column.id].Cell;
+  return <Cell row={props.row} />;
+}

@@ -9,15 +9,14 @@ import { cn } from '@ui/utils/classname';
 import { For } from 'solid-js';
 import { match } from 'ts-pattern';
 import { searchKeepsTaskSort } from '../../constants';
-import type { TaskBuiltinColumnId } from '../../core/task-columns';
+import type {
+  TaskBuiltinColumnId,
+  TaskListColumn,
+} from '../../core/task-columns';
 import { useTasksView } from '../../tasks-view-context';
 import type { TaskSortId } from '../../types';
-import {
-  TASK_COLUMN_RENDERERS,
-  type TaskColumnHeader,
-  type TaskListColumn,
-} from './task-column-cells';
-import { taskListGridTemplate } from './task-grid-template';
+import { type TaskColumnHeader, taskColumnHeader } from './task-column-cells';
+import { taskColumnCssName, taskListGridTemplate } from './task-grid-template';
 
 type SortableHeaderProps = Omit<
   ListColumnHeaderProps,
@@ -98,6 +97,8 @@ function IconHeader(props: {
 
 export function TaskListHeader(props: {
   columns: readonly TaskListColumn[];
+  /** A person chose the columns: each takes its width from the list root. */
+  tableMode: boolean;
   /** Called with a header's width, for the columns it names. An icon header reports none. */
   onColumnWidthChange?: Partial<
     Record<TaskBuiltinColumnId, (width: number) => void>
@@ -111,7 +112,7 @@ export function TaskListHeader(props: {
         'task-grid-row task-grid-icon-creator grid h-10 w-full shrink-0 items-center gap-2 px-3 text-xs font-medium text-ink-extra-muted',
         startDateEnabled() && 'task-grid-dates'
       )}
-      style={taskListGridTemplate(props.columns)}
+      style={taskListGridTemplate(props.columns, { table: props.tableMode })}
     >
       <span
         role="columnheader"
@@ -126,18 +127,24 @@ export function TaskListHeader(props: {
       />
       <For each={props.columns}>
         {(column) =>
-          match(TASK_COLUMN_RENDERERS[column.id].header)
+          match(taskColumnHeader(column))
             .with({ kind: 'label' }, (header) => (
               <SortableHeader
                 label={column.label}
-                area={column.id}
+                area={taskColumnCssName(column.id)}
                 column={column.id}
                 sortId={header.sortId}
                 reverseSortId={header.reverseSortId}
                 class={header.class}
                 align={header.align}
-                narrowIcon={<header.narrowIcon class="size-4" />}
-                onWidthChange={props.onColumnWidthChange?.[column.id]}
+                narrowIcon={
+                  header.narrowIcon && <header.narrowIcon class="size-4" />
+                }
+                onWidthChange={
+                  column.kind === 'builtin'
+                    ? props.onColumnWidthChange?.[column.id]
+                    : undefined
+                }
               />
             ))
             .with({ kind: 'icon' }, (header) => (

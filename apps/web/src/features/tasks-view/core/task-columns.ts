@@ -74,6 +74,18 @@ export type TaskColumn = ColumnSpec &
     | { kind: 'property'; definition: PropertyDefinitionDomain }
   );
 
+/** A column a task list has a renderer for: a custom property, or a built-in of `TASK_BUILTIN_COLUMNS`. */
+export type TaskListColumn =
+  | Extract<TaskColumn, { kind: 'property' }>
+  | (Extract<TaskColumn, { kind: 'builtin' }> & { id: TaskBuiltinColumnId });
+
+export function isTaskListColumn(column: TaskColumn): column is TaskListColumn {
+  return (
+    column.kind === 'property' ||
+    TASK_BUILTIN_COLUMNS.some((builtin) => builtin.id === column.id)
+  );
+}
+
 /** The column id of a custom property. */
 export function taskPropertyColumnId(
   definitionId: string

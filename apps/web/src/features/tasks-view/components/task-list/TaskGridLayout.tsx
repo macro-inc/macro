@@ -43,13 +43,13 @@ import {
   Suspense,
   Switch,
 } from 'solid-js';
+import type { TaskListColumn } from '../../core/task-columns';
 import type { DateBucketBoundaries } from '../../core/task-due-date';
 import type { TaskDropLine } from '../../core/task-reparent';
 import {
-  TASK_COLUMN_RENDERERS,
   type TaskCellRow,
+  TaskColumnCell,
   TaskDueDateValue,
-  type TaskListColumn,
 } from './task-column-cells';
 import {
   taskContentFlipKey,
@@ -68,6 +68,8 @@ type TaskGridLayoutProps = Omit<LayoutProps, 'entity'> & {
   dependencyLoad?: TaskDependencyLoad;
   /** The list's columns after the title, in order. */
   columns: readonly TaskListColumn[];
+  /** A person chose the columns: each takes its width from the list root. */
+  tableMode: boolean;
   /** The row's depth in the tree layout, 0 at the top; none in other layouts. */
   treeDepth?: number;
   /** Whether the row's subtasks show; none for a row without subtasks. */
@@ -324,7 +326,10 @@ export function TaskGridLayout(props: TaskGridLayoutProps) {
               startDateEnabled() && 'task-grid-dates',
               'gap-2 grid grid-rows-[1fr]'
             )}
-            style={taskListGridTemplate(props.columns, !props.hideCheckbox)}
+            style={taskListGridTemplate(props.columns, {
+              checkbox: !props.hideCheckbox,
+              table: props.tableMode,
+            })}
           >
             <Show when={!props.hideCheckbox}>
               <Entity.Slot
@@ -462,10 +467,7 @@ export function TaskGridLayout(props: TaskGridLayoutProps) {
             </Entity.Slot>
 
             <For each={props.columns}>
-              {(column) => {
-                const Cell = TASK_COLUMN_RENDERERS[column.id].Cell;
-                return <Cell row={row} />;
-              }}
+              {(column) => <TaskColumnCell column={column} row={row} />}
             </For>
           </Entity.Layout>
         </Match>

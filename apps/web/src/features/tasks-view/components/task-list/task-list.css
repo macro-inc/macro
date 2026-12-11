@@ -65,6 +65,20 @@
   opacity: 0.5;
 }
 
+/* Table mode: a person chose the columns, so each keeps the width the list
+   root sets in `--task-column-<id>`, however narrow the list is. The root
+   stops being the `u-list` container, so no narrow-list rule applies: not the
+   icon collapse at 840px or the hiding at 600px below, and not the cells' own
+   `u-list` classes. */
+.task-list-table {
+  container-name: task-list-table;
+}
+
+/* A resize must follow the pointer, not ease after it. */
+.task-list-table .task-grid-row.task-grid-icon-creator {
+  transition: none;
+}
+
 /* Other grid hosts hide Created By in medium containers. */
 @container u-list (max-width: 1220px) {
   .task-grid-row {

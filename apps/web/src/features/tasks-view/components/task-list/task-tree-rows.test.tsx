@@ -1,4 +1,5 @@
 import 'fake-indexeddb/auto';
+import type { ColumnLayout } from '@app/components/list/columns/column-layout';
 import type { createTaskWithProperties } from '@app/features/block-md/util/taskComposerProperties';
 import { AnalyticsContextProvider } from '@app/lib/analytics/analytics-context';
 import { PosthogProvider } from '@app/lib/analytics/posthog';
@@ -23,6 +24,10 @@ import type {
   SplitHandle,
   SplitManager,
 } from '@components/app/split-layout/layoutManager';
+import {
+  enableTaskColumns,
+  isFeatureEnabled,
+} from '@core/constant/featureFlags';
 import { UserContextProvider } from '@core/context/user';
 import {
   attachGlobalDOMScope,
@@ -35,16 +40,28 @@ import type { TaskEntityWithProperties } from '@entity/types/entity';
 import type { NotificationSource } from '@notifications';
 import { SYSTEM_PROPERTY_IDS } from '@property/constants';
 import { TagSetsProvider } from '@property/tags/tag-sets-context';
+import { authKeys } from '@queries/auth/keys';
 import { queryClient } from '@queries/client';
 import { MutationUndoProvider } from '@queries/undo';
 import type {
   ItemPreviewsQuery,
+  PropertyCatalogDefinitionsWithOptionsQuery,
   SetEntityPropertyMutation,
 } from '@service-storage/graphql/generated/graphql';
-import { fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@solidjs/testing-library';
 import { QueryClientProvider } from '@tanstack/solid-query';
 import { createRoot } from 'solid-js';
 import { afterAll, afterEach, expect, it, vi } from 'vitest';
+import {
+  isTaskListColumn,
+  taskPropertyColumnId,
+} from '../../core/task-columns';
 import { TasksContent } from '../../tasks-content';
 import {
   type TasksViewContext,
@@ -52,6 +69,7 @@ import {
   type TasksViewProviderProps,
   useTasksView,
 } from '../../tasks-view-context';
+import { boardEntity } from '../../tests/task-board-fixture';
 import {
   GROUP_ROW,
   groupSource,
@@ -59,6 +77,7 @@ import {
   task,
 } from '../../tests/task-tree-source';
 import type { TaskCreateOptions, TasksViewState } from '../../types';
+import { taskListGridTemplate } from './task-grid-template';
 
 // Exercise the same flag source as a local stack.
 vi.hoisted(() => {
@@ -170,15 +189,86 @@ function savedParentTask(parentId: string | null): SetEntityPropertyMutation {
   };
 }
 
+const STAGE = '01a0cf92-3101-7e21-9a20-6e21058d20e1';
+const STAGE_DESIGN = '01a0cf92-3101-7e21-9a20-6e21058d20e2';
+const STAGE_COLUMN = taskPropertyColumnId(STAGE);
+
+/** The service's property definitions: one custom select, Stage. */
+const DEFINITIONS: PropertyCatalogDefinitionsWithOptionsQuery = {
+  user: {
+    id: 'viewer',
+    propertyDefinitions: [
+      {
+        __typename: 'GraphqlPropertyDefinition',
+        id: STAGE,
+        displayName: 'Stage',
+        dataType: 'SELECT_STRING',
+        isMultiSelect: false,
+        specificEntityType: null,
+        isSystem: false,
+        isMetadata: false,
+        createdAt: '2026-01-01T00:00:00Z',
+        updatedAt: '2026-01-01T00:00:00Z',
+        owner: { scope: 'USER', principalId: 'viewer' },
+        options: [
+          {
+            __typename: 'GraphqlPropertyOption',
+            id: STAGE_DESIGN,
+            propertyDefinitionId: STAGE,
+            displayOrder: 0,
+            color: null,
+            createdAt: '2026-01-01T00:00:00Z',
+            updatedAt: '2026-01-01T00:00:00Z',
+            value: {
+              __typename: 'GraphqlStringPropertyOptionValue',
+              stringValue: 'Design',
+            },
+          },
+        ],
+      },
+    ],
+  },
+};
+
+/**
+ * A task whose Stage is Design, as a list row carries a custom property: the
+ * option's id without its label, and the system as its owner.
+ */
+const STAGED = boardEntity('staged', [
+  {
+    id: `assignment:${STAGE}`,
+    definition: {
+      id: STAGE,
+      display_name: 'Stage',
+      data_type: 'SELECT_STRING',
+      is_multi_select: false,
+      specific_entity_type: null,
+      is_metadata: false,
+      is_system: false,
+      owner: { scope: 'system' },
+      created_at: '2026-01-01T00:00:00Z',
+      updated_at: '2026-01-01T00:00:00Z',
+    },
+    value: { type: 'SelectOption', value: [STAGE_DESIGN] },
+  },
+]);
+
 // Only the network is replaced. A name lookup gets the names of both parents
-// a test can ask for, the service refuses to create a task, and it stores
-// the Parent task it is sent; every other request gets an empty answer.
+// a test can ask for, the service refuses to create a task, it stores the
+// Parent task it is sent, and it lists the property definitions; every other
+// request gets an empty answer.
 let nameLookups: string[] = [];
 let createTaskRequests: unknown[] = [];
 let parentTaskSaves: { taskId: string; parentId: string | null }[] = [];
+let taskColumnsFlag = false;
 vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
   if (String(input).endsWith('/api/flags')) {
-    return Response.json({ flags: { 'enable-task-tree': true } });
+    return Response.json({
+      flags: {
+        'enable-task-tree': true,
+        'enable-task-columns': taskColumnsFlag,
+      },
+    });
   }
   const request = String(init?.body ?? '{}');
   if (String(input).endsWith('/documents/create_task')) {
@@ -196,6 +286,9 @@ vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
     parentTaskSaves.push({ taskId: variables.input.entityId, parentId });
     return Response.json({ data: savedParentTask(parentId) });
   }
+  if (operationName === 'PropertyCatalogDefinitionsWithOptions') {
+    return Response.json({ data: DEFINITIONS });
+  }
   if (operationName !== 'ItemPreviews') return Response.json({});
   nameLookups.push(request);
   return Response.json({ data: previewsOf(['parent', OUTSIDE_PARENT]) });
@@ -210,14 +303,29 @@ afterAll(() => {
   scrollTo.mockRestore();
 });
 
+/**
+ * Flips the task columns flag in flagPig. The app asks flagPig again on a
+ * window focus; a focus during an earlier ask joins that ask, so ask until
+ * the answer is the new one.
+ */
+async function setTaskColumnsFlag(on: boolean) {
+  taskColumnsFlag = on;
+  await waitFor(() => {
+    window.dispatchEvent(new Event('focus'));
+    expect(isFeatureEnabled(enableTaskColumns)).toBe(on);
+  });
+}
+
 let unmount = () => {};
-afterEach(() => {
+afterEach(async () => {
   unmount();
   unmount = () => {};
   nameLookups = [];
   createTaskRequests = [];
   parentTaskSaves = [];
   rowUnderPointer = null;
+  await setTaskColumnsFlag(false);
+  queryClient.removeQueries({ queryKey: authKeys.userInfo.queryKey });
   setActiveScope('global');
 });
 
@@ -418,13 +526,65 @@ async function mountTaskList(
       await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
     },
     popovers: () => popovers,
+    /** The column controller, as the Display menu and a header drag use it. */
+    chosenColumns: tasksView.columns,
+    /** Sets the stored column layout, as a restored one arrives. */
+    storeColumns: (layout: ColumnLayout) =>
+      tasksView.setState('columns', layout),
+    /** The grid a header and a row would get for the columns the list drew. */
+    gridTemplate: (table: boolean) =>
+      taskListGridTemplate(
+        tasksView.columns
+          .shown()
+          .flatMap(({ spec }) => (isTaskListColumn(spec) ? [spec] : [])),
+        { table }
+      ),
+    row: (taskId: string) => rows().find((row) => row.id === rowOf(taskId))!,
+    /**
+     * Records every DOM change in the list from now on. `stop` gives each
+     * as where it happened: the list root, or the column of the cell it
+     * built, removed or changed inside; `null` for any other place, such as
+     * a row.
+     */
+    watchChanges: () => {
+      const records: MutationRecord[] = [];
+      const observer = new MutationObserver((batch) => records.push(...batch));
+      observer.observe(grid, {
+        subtree: true,
+        childList: true,
+        attributes: true,
+      });
+      const cellOf = (node: Node) =>
+        (node instanceof Element ? node : node.parentElement)
+          ?.closest('[data-column]')
+          ?.getAttribute('data-column') ?? null;
+      return {
+        stop: () => {
+          records.push(...observer.takeRecords());
+          observer.disconnect();
+          return {
+            attributes: records
+              .filter((record) => record.type === 'attributes')
+              .map((record) => ({
+                on: record.target === grid ? 'list' : cellOf(record.target),
+                name: record.attributeName,
+              })),
+            built: records.flatMap((record) =>
+              [...record.addedNodes, ...record.removedNodes].map(
+                (node) => cellOf(node) ?? cellOf(record.target)
+              )
+            ),
+          };
+        },
+      };
+    },
     /** The column each cell names, in the header and in a task's row. */
     columns: (taskId: string) => ({
       header: view.getAllByRole('columnheader').map(columnOf),
       row: Array.from(
         rows()
-          .find((row) => row.id === rowOf(taskId))!
-          .querySelectorAll('[data-column]'),
+          .find((row) => row.id === rowOf(taskId))
+          ?.querySelectorAll('[data-column]') ?? [],
         columnOf
       ),
     }),
@@ -865,20 +1025,36 @@ it('makes a subtask a top-level task when it is dropped in the first column', as
   );
 });
 
-it('draws the same columns in the header and in a row: the checkbox, the title, then the built-in columns', async () => {
-  const list = await mountTaskList([task('only')], 'list');
+it.each([
+  ['off', false],
+  ['on', true],
+])(
+  'draws an unmodified list as it always has, with the task columns flag %s: the checkbox, the title, then the built-in columns on the same grid',
+  async (_name, flag) => {
+    await setTaskColumnsFlag(flag);
+    const list = await mountTaskList([task('only')], 'list');
 
-  const columns = [
-    'indicator',
-    'content',
-    'dueDate',
-    'initiative',
-    'assignees',
-    'timestamp',
-    'createdBy',
-  ];
-  expect(list.columns('only')).toEqual({ header: columns, row: columns });
-});
+    const columns = [
+      'indicator',
+      'content',
+      'dueDate',
+      'initiative',
+      'assignees',
+      'timestamp',
+      'createdBy',
+    ];
+    expect(list.columns('only')).toEqual({ header: columns, row: columns });
+    expect(list.chosenColumns.enabled()).toBe(flag);
+    expect(list.chosenColumns.modified()).toBe(false);
+    // The grid as it was before a person could choose columns.
+    expect(list.gridTemplate(false)).toEqual({
+      'grid-template-columns':
+        '1rem minmax(0, 100%) var(--task-col-due-date, 8.5rem) var(--task-col-initiative, 8rem) var(--task-col-assignees, 7rem) var(--task-col-timestamp, 5rem) var(--task-col-created-by, 7rem)',
+      'grid-template-areas':
+        '"indicator content dueDate initiative assignees timestamp createdBy"',
+    });
+  }
+);
 
 it('leaves out the Project and Assignees columns a host hides, in the header and the rows', async () => {
   const list = await mountTaskList([task('only')], 'list', {
@@ -888,4 +1064,102 @@ it('leaves out the Project and Assignees columns a host hides, in the header and
 
   const columns = ['indicator', 'content', 'dueDate', 'timestamp', 'createdBy'];
   expect(list.columns('only')).toEqual({ header: columns, row: columns });
+});
+
+/** A signed-in viewer: the property definitions are read only for one. */
+function signIn() {
+  queryClient.setQueryData(authKeys.userInfo.queryKey, {
+    id: 'macro|viewer@example.com',
+    authenticated: true,
+  });
+}
+
+it("draws the chosen columns in their order, a custom property among them under its name and with its option's label", async () => {
+  await setTaskColumnsFlag(true);
+  signIn();
+  const list = await mountTaskList([STAGED, task('plain')], 'list');
+
+  list.storeColumns([
+    { id: 'assignees' },
+    { id: STAGE_COLUMN },
+    { id: 'dueDate' },
+  ]);
+
+  const columns = [
+    'indicator',
+    'content',
+    'assignees',
+    STAGE_COLUMN,
+    'dueDate',
+  ];
+  await waitFor(() =>
+    expect(list.columns('staged')).toEqual({ header: columns, row: columns })
+  );
+  expect(list.columns('plain').row).toEqual(columns);
+  expect(list.view.getByRole('columnheader', { name: 'Stage' })).toBe(
+    list.view.getAllByRole('columnheader')[3]
+  );
+  const stageCell = (taskId: string, name: string) =>
+    within(list.row(taskId)).queryByRole('button', { name });
+  expect(stageCell('staged', 'Stage: Design')).not.toBeNull();
+  // A task without the value still has the cell, empty, to set it from.
+  expect(stageCell('plain', 'Stage')).not.toBeNull();
+  expect(list.gridTemplate(true)).toEqual({
+    'grid-template-columns': `1rem minmax(16rem, 1fr) var(--task-column-assignees) var(--task-column-property-${STAGE}) var(--task-column-dueDate)`,
+    'grid-template-areas': `"indicator content assignees property-${STAGE} dueDate"`,
+  });
+});
+
+it('redraws no row and no cell for a width preview: only the list root changes', async () => {
+  await setTaskColumnsFlag(true);
+  const list = await mountTaskList(FAMILY, 'tree');
+  list.storeColumns([{ id: 'dueDate' }, { id: 'assignees' }]);
+  await waitFor(() =>
+    expect(list.columns('parent').row).toEqual([
+      'indicator',
+      'content',
+      'dueDate',
+      'assignees',
+    ])
+  );
+
+  const changes = list.watchChanges();
+  list.chosenColumns.previewWidth('dueDate', 200);
+  list.chosenColumns.previewWidth('dueDate', 240);
+
+  expect(list.chosenColumns.shown().map((column) => column.width)).toEqual([
+    240, 152,
+  ]);
+  expect(changes.stop()).toEqual({
+    attributes: [
+      { on: 'list', name: 'style' },
+      { on: 'list', name: 'style' },
+    ],
+    built: [],
+  });
+});
+
+it("builds only the new column's cells when one more column shows, and rebuilds no row", async () => {
+  await setTaskColumnsFlag(true);
+  signIn();
+  const list = await mountTaskList([STAGED, task('plain')], 'list');
+  list.storeColumns([{ id: 'dueDate' }, { id: 'assignees' }]);
+  await waitFor(() => expect(list.columns('staged').row).toHaveLength(4));
+  const rowsBefore = [list.row('staged'), list.row('plain')];
+
+  // The definitions load for this column, which gives the list every
+  // built-in column again as a new object.
+  const changes = list.watchChanges();
+  list.storeColumns([
+    { id: 'dueDate' },
+    { id: 'assignees' },
+    { id: STAGE_COLUMN },
+  ]);
+  await waitFor(() =>
+    expect(list.columns('staged').row).toContain(STAGE_COLUMN)
+  );
+
+  expect(new Set(changes.stop().built)).toEqual(new Set([STAGE_COLUMN]));
+  expect([list.row('staged'), list.row('plain')]).toEqual(rowsBefore);
+  expect(list.row('staged')).toBe(rowsBefore[0]);
 });

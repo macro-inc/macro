@@ -42,10 +42,10 @@ import {
   Switch,
   useContext,
 } from 'solid-js';
+import type { TaskListColumn } from '../../core/task-columns';
 import type { DateBucketBoundaries } from '../../core/task-due-date';
 import type { TaskDropLine } from '../../core/task-reparent';
 import { hasTaskTreeLead, TaskGridLayout } from './TaskGridLayout';
-import type { TaskListColumn } from './task-column-cells';
 import { useTaskParentDrop } from './task-parent-drop';
 
 type TaskListEntityProps = Omit<BaseListEntityProps, 'entity'> & {
@@ -55,6 +55,8 @@ type TaskListEntityProps = Omit<BaseListEntityProps, 'entity'> & {
   showUnrollNotifications?: boolean;
   /** The list's columns after the title, in order. */
   columns: readonly TaskListColumn[];
+  /** A person chose the columns: each takes its width from the list root. */
+  tableMode: boolean;
   /** Show a phone row's Project with its other properties. */
   showProject?: boolean;
   referencePropertyIds?: readonly string[];
@@ -157,6 +159,7 @@ export function TaskListEntity(props: TaskListEntityProps) {
     chars: chars(),
     onProjectClick: props.onProjectClick,
     columns: props.columns,
+    tableMode: props.tableMode,
     showProject: props.showProject,
     referencePropertyIds: props.referencePropertyIds,
     dependencyLoad: props.dependencyLoad,

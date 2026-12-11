@@ -41,6 +41,7 @@ import { PROPERTY_OPTION_IDS, SYSTEM_PROPERTY_IDS } from '@property';
 import { useBulkSaveEntityPropertiesMutation } from '@queries/properties/entity';
 import { EntityType } from '@service-properties/generated/schemas/entityType';
 import { Button, EmptyStatePanel } from '@ui';
+import deepEqual from 'fast-deep-equal';
 import {
   createEffect,
   createMemo,
@@ -53,10 +54,7 @@ import {
   Switch,
 } from 'solid-js';
 import type { VirtualizerHandle } from 'virtua/solid';
-import {
-  TASK_BUILTIN_COLUMNS,
-  type TaskColumnHostHides,
-} from '../../core/task-columns';
+import { isTaskListColumn, type TaskListColumn } from '../../core/task-columns';
 import {
   createTasksListEntryStorage,
   DEFAULT_TASKS_LIST_STATE,
@@ -71,6 +69,7 @@ import { TaskGroupHeader } from './TaskGroupHeader';
 import { TaskListContinuationRow } from './TaskListContinuationRow';
 import { TaskListEntity } from './TaskListEntity';
 import { TaskListHeader } from './TaskListHeader';
+import { taskColumnWidthVariables } from './task-grid-template';
 import { useTaskParentDrop } from './task-parent-drop';
 import './task-list.css';
 import { ProjectAssignmentDialog } from '@app/features/projects/projects';
@@ -120,7 +119,7 @@ export function TaskList(props: TaskListProps) {
     state,
     calendar,
     showTaskProject,
-    showTaskAssignees,
+    columns: chosenColumns,
     setState,
     source,
     list,
@@ -279,18 +278,34 @@ export function TaskList(props: TaskListProps) {
   );
 
   const visibleRows = source.items;
-  // The built-in columns less the ones the host hides: one list for the
-  // header and every row.
-  const columns = createMemo(() => {
-    // Every hide, so a new one in the registry fails type-check here.
-    const hides: Required<TaskColumnHostHides> = {
-      hideTaskProject: !showTaskProject(),
-      hideTaskAssignees: !showTaskAssignees(),
-    };
-    return TASK_BUILTIN_COLUMNS.filter(
-      (column) => !('hiddenBy' in column && hides[column.hiddenBy])
-    );
-  });
+  // The columns to draw, resolved once for the header and every row. A
+  // column keeps its object while nothing about it changes, and the list
+  // its array, so a new width redraws no row and one more column builds
+  // only that column's cells.
+  const columns = createMemo<readonly TaskListColumn[]>((drawn) => {
+    const next = chosenColumns
+      .shown()
+      .flatMap(({ spec }) => (isTaskListColumn(spec) ? [spec] : []))
+      .map(
+        (column) =>
+          drawn.find(
+            (kept) => kept.id === column.id && deepEqual(kept, column)
+          ) ?? column
+      );
+    const unchanged =
+      next.length === drawn.length &&
+      next.every((column, index) => column === drawn[index]);
+    return unchanged ? drawn : next;
+  }, []);
+  // Table mode: a person chose the columns, or is dragging a width. Each
+  // column then has the width the root sets below, at every list width.
+  // Phone rows have no columns.
+  const tableMode = createMemo(
+    () =>
+      !isMobile() &&
+      (chosenColumns.modified() ||
+        chosenColumns.shown().some((column) => column.sized))
+  );
   // The checkbox and the title come before the columns.
   const columnCount = () => columns().length + 2;
   const headerWidthChange = { timestamp: setTimestampHeaderWidth };
@@ -559,12 +574,16 @@ export function TaskList(props: TaskListProps) {
         classList={{
           'size-full': !props.scrollContainer,
           'overflow-hidden': !props.scrollContainer,
+          'task-list-table': tableMode(),
         }}
         style={{
           '--task-updated-header-width':
             timestampHeaderWidth() === undefined
               ? undefined
               : `${timestampHeaderWidth()}px`,
+          ...(tableMode()
+            ? taskColumnWidthVariables(chosenColumns.shown())
+            : undefined),
         }}
       >
         <Show
@@ -583,12 +602,18 @@ export function TaskList(props: TaskListProps) {
         </Show>
         <div
           class="flex min-h-0 min-w-0 flex-col px-2 @min-[640px]/u-list:px-3 mobile:px-1"
-          classList={{ 'size-full': !props.scrollContainer }}
+          classList={{
+            'size-full': !props.scrollContainer,
+            // Table mode renames the root's container, so the wide padding
+            // above needs the new name.
+            '@min-[640px]/task-list-table:px-3': tableMode(),
+          }}
         >
           <ListLayoutProvider ref={grid}>
             <Show when={!isMobile() && !isTouchDevice()}>
               <TaskListHeader
                 columns={columns()}
+                tableMode={tableMode()}
                 onColumnWidthChange={headerWidthChange}
               />
             </Show>
@@ -694,6 +719,7 @@ export function TaskList(props: TaskListProps) {
                         <Show when={isTouchDevice() && !isMobile()}>
                           <TaskListHeader
                             columns={columns()}
+                            tableMode={tableMode()}
                             onColumnWidthChange={headerWidthChange}
                           />
                         </Show>
@@ -751,6 +777,7 @@ export function TaskList(props: TaskListProps) {
                               treeDropLine={parentDrop?.dropLine(ghostRow().id)}
                               flipKey={ghostRow().id}
                               columns={columns()}
+                              tableMode={tableMode()}
                               showProject={showTaskProject()}
                               calendar={calendar}
                             />
@@ -806,6 +833,7 @@ export function TaskList(props: TaskListProps) {
                                   );
                                 }}
                                 columns={columns()}
+                                tableMode={tableMode()}
                                 showProject={showTaskProject()}
                                 calendar={calendar}
                                 rowId={entityRow().id}
