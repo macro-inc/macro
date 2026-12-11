@@ -48,7 +48,7 @@ export class CallRecordNamespace {
   }
 
   /**
-   * Preview these calls in input order; missing records are omitted.
+   * Preview these calls in input order; calls missing or hidden from you are omitted.
    *
    * @readonly
    */

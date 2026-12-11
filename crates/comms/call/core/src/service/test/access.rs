@@ -16,6 +16,9 @@ pub(super) struct TeamAccessService {
     pub(super) teams: HashMap<String, Uuid>,
     pub(super) fail_lookup: bool,
     pub(super) channel_users: Vec<MacroUserIdStr<'static>>,
+    /// Call permissions by call id: `Some` grants that level, `None` refuses
+    /// access. A call not listed fails its lookup.
+    pub(super) call_levels: HashMap<String, Option<AccessLevel>>,
 }
 
 impl EntityAccessService for TeamAccessService {
@@ -80,13 +83,19 @@ impl EntityAccessService for TeamAccessService {
     async fn get_entity_permission(
         &self,
         _user_id: Option<&MacroUserId<Lowercase<'_>>>,
-        _entity_id: &str,
-        _entity_type: EntityType,
+        entity_id: &str,
+        entity_type: EntityType,
         _user_org_id: Option<i64>,
     ) -> Result<EntityPermission, AccessError> {
-        Err(AccessError::internal(
-            "entity access service not configured",
-        ))
+        match (entity_type, self.call_levels.get(entity_id)) {
+            (EntityType::Call, Some(Some(access_level))) => Ok(EntityPermission::AccessLevel {
+                access_level: *access_level,
+            }),
+            (EntityType::Call, Some(None)) => Err(AccessError::Unauthorized),
+            _ => Err(AccessError::internal(
+                "entity access service not configured",
+            )),
+        }
     }
 
     async fn get_crm_entity_permission_with_team(

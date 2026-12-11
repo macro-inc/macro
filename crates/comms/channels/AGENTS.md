@@ -13,10 +13,13 @@ method. Layers: [`core`](core/AGENTS.md), [`inbound`](inbound/AGENTS.md), [`outb
 
 ## Gotchas
 
-- Batch channel previews parse canonical UUIDs and query at most 500 IDs per
-  statement under a timeout; keep the UUID column uncast and membership EXISTS
-  fenced so generic plans probe only the requested channel and user keys.
-
+- Batch channel previews take at most 100 IDs (400 above), parse canonical
+  UUIDs and query at most 500 IDs per statement under a timeout; keep the UUID
+  column uncast and membership EXISTS fenced so generic plans probe only the
+  requested channel and user keys. `has_access` follows the channel list and
+  entity access's `get_channel_role` (a team channel's team members get
+  ViewOnly), not `GET /channels/{id}`; a row without it returns `no_access`
+  with no name (a DM's name lists its members).
 - Every message write goes through this crate's domain service; don't add a
   parallel message path elsewhere.
 - Channel deletion is authorized only in `ChannelServiceImpl::delete_channel`,

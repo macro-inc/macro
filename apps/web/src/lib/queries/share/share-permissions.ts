@@ -81,16 +81,30 @@ export function sharePermissionsQueryOptions(
   });
 }
 
+/** The most channel ids one `POST /channels/preview` request may carry. */
+const CHANNEL_PREVIEW_BATCH_SIZE = 100;
+
+/** Previews channels in requests the server accepts, in the ids' order. */
+async function fetchChannelPreviews(channelIds: readonly string[]) {
+  const batches: string[][] = [];
+  for (let at = 0; at < channelIds.length; at += CHANNEL_PREVIEW_BATCH_SIZE) {
+    batches.push(channelIds.slice(at, at + CHANNEL_PREVIEW_BATCH_SIZE));
+  }
+  const responses = await Promise.all(
+    batches.map((batch) =>
+      throwOnErr(() =>
+        storageServiceClient.getBatchChannelPreviews({ channel_ids: batch })
+      )
+    )
+  );
+  return { previews: responses.flatMap((response) => response.previews) };
+}
+
 /** Names of the channels an item is shared with, for the Share dialog roster. */
 export function shareChannelNamesQueryOptions(channelIds: readonly string[]) {
   return queryOptions({
     queryKey: sharePermissionKeys.channelNames(channelIds).queryKey,
-    queryFn: () =>
-      throwOnErr(() =>
-        storageServiceClient.getBatchChannelPreviews({
-          channel_ids: [...channelIds],
-        })
-      ),
+    queryFn: () => fetchChannelPreviews(channelIds),
     enabled: channelIds.length > 0,
     staleTime: SHARE_PERMISSIONS_STALE_TIME,
   });

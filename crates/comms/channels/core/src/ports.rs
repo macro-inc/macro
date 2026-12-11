@@ -255,7 +255,9 @@ pub trait ChannelRepo: Send + Sync + 'static {
     ) -> impl Future<Output = Result<ChannelMetadata, Self::Err>> + Send;
 
     /// Batch fetch channel preview rows for the requested ids, computing
-    /// per-channel access for the given viewer.
+    /// per-channel access for the given viewer as entity access's channel
+    /// role does: public channels, active participants, and members of a
+    /// team channel's team.
     fn batch_get_channel_previews(
         &self,
         channel_ids: &[String],
@@ -506,7 +508,9 @@ pub trait ChannelService: Send + Sync + 'static {
         }
     }
 
-    /// Batch fetch channel previews for the requested ids.
+    /// Batch fetch channel previews for the requested ids. A channel the
+    /// viewer may not view comes back as [`ChannelPreview::NoAccess`] with
+    /// only its id.
     fn batch_get_channel_previews(
         &self,
         _viewer_user_id: MacroUserIdStr<'static>,

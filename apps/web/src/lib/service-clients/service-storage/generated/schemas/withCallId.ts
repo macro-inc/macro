@@ -6,8 +6,8 @@
  */
 
 /**
- * Wrapper carrying just a call id. Used by the [`CallRecordPreview::DoesNotExist`]
-variant.
+ * Wrapper carrying just a call id. Used by the [`CallRecordPreview::NoAccess`]
+and [`CallRecordPreview::DoesNotExist`] variants.
  */
 export interface WithCallId {
   /** The call identifier. */

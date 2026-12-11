@@ -7035,10 +7035,11 @@ export const meetingUpdateResponse = zod
   );
 
 /**
- * Batch-fetches lightweight previews for a list of call ids. Mirrors the
-`POST /documents/preview` endpoint: no per-id access checks, duplicate
-ids are deduplicated server-side, and missing ids come back as
-`CallRecordPreview::DoesNotExist` rather than producing an error.
+ * Batch-fetches lightweight previews for a list of call ids. Each call
+answers as `GET /call/record/{call_id}` would for the caller: one they may
+view previews in full; one they may not, and a missing one, come back as
+`CallRecordPreview::DoesNotExist` with only the id. Duplicate ids are
+deduplicated server-side.
  * @summary Handler for `POST /call/record/preview`.
  */
 export const getBatchCallRecordPreviewBody = zod
@@ -7093,14 +7094,29 @@ export const getBatchCallRecordPreviewResponse = zod
                 })
               )
               .describe(
-                'The call exists (in either the active or archived table).'
+                'The call exists (in either the active or archived table) and the\ncaller may view it.'
               ),
             zod
               .object({
                 callId: zod.uuid().describe('The call identifier.'),
               })
               .describe(
-                'Wrapper carrying just a call id. Used by the [`CallRecordPreview::DoesNotExist`]\nvariant.'
+                'Wrapper carrying just a call id. Used by the [`CallRecordPreview::NoAccess`]\nand [`CallRecordPreview::DoesNotExist`] variants.'
+              )
+              .and(
+                zod.object({
+                  type: zod.enum(['no_access']),
+                })
+              )
+              .describe(
+                'The call exists, but the caller may not view it. Not returned yet.'
+              ),
+            zod
+              .object({
+                callId: zod.uuid().describe('The call identifier.'),
+              })
+              .describe(
+                'Wrapper carrying just a call id. Used by the [`CallRecordPreview::NoAccess`]\nand [`CallRecordPreview::DoesNotExist`] variants.'
               )
               .and(
                 zod.object({
@@ -7108,11 +7124,11 @@ export const getBatchCallRecordPreviewResponse = zod
                 })
               )
               .describe(
-                'No call with this id exists in either the active or archived tables.'
+                'No call with this id exists, or the caller may not view it.'
               ),
           ])
           .describe(
-            'Lightweight preview of a call record, returned by the batch preview endpoint.\n\nEach requested id resolves to one of two outcomes: the call exists\n(`Exists`) or it does not (`DoesNotExist`). The endpoint does not perform\naccess checks, so there is no separate \"not authorized\" variant.'
+            'Lightweight preview of a call record, returned by the batch preview endpoint.\n\nEach requested id resolves to `Exists` when the caller may view the call\n(as `GET \/call\/record\/{call_id}` decides), and otherwise to\n`DoesNotExist` with only the id, whether the call is missing or hidden.\n`NoAccess` is reserved for hidden calls once every supported client\nhandles it; the service does not return it yet.'
           )
       )
       .describe('One entry per deduplicated input id.'),
@@ -9265,9 +9281,16 @@ export const deleteEntityMentionResponse = zod
 /**
  * @summary Handler for `POST /channels/preview`.
  */
+export const getBatchChannelPreviewBodyChannelIdsMax = 100;
+
 export const getBatchChannelPreviewBody = zod
   .object({
-    channel_ids: zod.array(zod.string()).describe('Channel ids to look up.'),
+    channel_ids: zod
+      .array(zod.string())
+      .max(getBatchChannelPreviewBodyChannelIdsMax)
+      .describe(
+        'Channel ids to look up, at most 100 (`MAX_BATCH_CHANNEL_IDS`).'
+      ),
   })
   .describe('Request for a batched channel preview lookup.');
 

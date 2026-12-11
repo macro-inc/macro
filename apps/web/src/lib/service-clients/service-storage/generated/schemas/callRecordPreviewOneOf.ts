@@ -8,7 +8,8 @@ import type { CallRecordPreviewData } from './callRecordPreviewData';
 import type { CallRecordPreviewOneOfAllOf } from './callRecordPreviewOneOfAllOf';
 
 /**
- * The call exists (in either the active or archived table).
+ * The call exists (in either the active or archived table) and the
+caller may view it.
  */
 export type CallRecordPreviewOneOf = CallRecordPreviewData &
   CallRecordPreviewOneOfAllOf;

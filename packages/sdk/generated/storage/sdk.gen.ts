@@ -914,10 +914,11 @@ export class Sdk extends HeyApiClient {
     /**
      * Handler for `POST /call/record/preview`.
      *
-     * Batch-fetches lightweight previews for a list of call ids. Mirrors the
-     * `POST /documents/preview` endpoint: no per-id access checks, duplicate
-     * ids are deduplicated server-side, and missing ids come back as
-     * `CallRecordPreview::DoesNotExist` rather than producing an error.
+     * Batch-fetches lightweight previews for a list of call ids. Each call
+     * answers as `GET /call/record/{call_id}` would for the caller: one they may
+     * view previews in full; one they may not, and a missing one, come back as
+     * `CallRecordPreview::DoesNotExist` with only the id. Duplicate ids are
+     * deduplicated server-side.
      */
     public getBatchCallRecordPreview<ThrowOnError extends boolean = false>(options: Options<GetBatchCallRecordPreviewData, ThrowOnError>): RequestResult<GetBatchCallRecordPreviewResponses, GetBatchCallRecordPreviewErrors, ThrowOnError> {
         return (options.client ?? this.client).post<GetBatchCallRecordPreviewResponses, GetBatchCallRecordPreviewErrors, ThrowOnError>({

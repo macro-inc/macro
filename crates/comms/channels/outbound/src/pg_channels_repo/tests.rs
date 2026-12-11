@@ -1,9 +1,10 @@
 use crate::pg_channels_repo::PgChannelsRepo;
 use channels_core::ThreadId;
 use channels_core::models::{
-    AttachmentEntityReference, BotId, BotSenderProfile, ChannelType, ChannelWithParticipants,
-    CreateChannelRequest, CreateChannelType, CreateEntityMentionOptions, GetChannelsParams,
-    GetChannelsRequest, GetThreadReplyRowsRequest, ParticipantRole, PatchChannelRequest,
+    AttachmentEntityReference, BotId, BotSenderProfile, ChannelPreviewRow, ChannelType,
+    ChannelWithParticipants, CreateChannelRequest, CreateChannelType, CreateEntityMentionOptions,
+    GetChannelsParams, GetChannelsRequest, GetThreadReplyRowsRequest, ParticipantRole,
+    PatchChannelRequest,
 };
 use channels_core::ports::{ChannelListRepo, ChannelRepo};
 use chrono::{DateTime, Utc};
@@ -2699,6 +2700,75 @@ async fn batch_preview_returns_existing_public_channel(pool: Pool<Postgres>) -> 
     assert_eq!(rows.len(), 1);
     assert_eq!(rows[0].info.id, CH1);
     assert!(rows[0].has_access);
+    Ok(())
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../fixtures", scripts("channels_repo"))
+)]
+async fn batch_preview_access_follows_channel_roles(pool: Pool<Postgres>) -> anyhow::Result<()> {
+    const PRIVATE: Uuid = Uuid::from_u128(0x00000000_0000_0000_0000_000000000c92);
+    const DM: Uuid = Uuid::from_u128(0x00000000_0000_0000_0000_000000000c93);
+    for (id, channel_type) in [(PRIVATE, "private"), (DM, "direct_message")] {
+        sqlx::query(
+            "INSERT INTO comms_channels (id, name, channel_type, owner_id, created_at, updated_at)
+             VALUES ($1, NULL, $2::comms_channel_type, $3, now(), now())",
+        )
+        .bind(id)
+        .bind(channel_type)
+        .bind(USER_A)
+        .execute(&pool)
+        .await?;
+        sqlx::query(
+            "INSERT INTO comms_channel_participants (channel_id, user_id, role, joined_at)
+             VALUES ($1, $2, 'owner', now())",
+        )
+        .bind(id)
+        .bind(USER_A)
+        .execute(&pool)
+        .await?;
+    }
+    let repo = repo(pool);
+    let access = |rows: Vec<ChannelPreviewRow>| {
+        rows.into_iter()
+            .map(|row| (row.info.id, row.has_access))
+            .collect::<std::collections::HashMap<_, _>>()
+    };
+    let ids = [
+        CH1.to_string(),
+        PRIVATE.to_string(),
+        DM.to_string(),
+        TEAM_B_AUTO.to_string(),
+        TEAM_A_AUTO_LEFT.to_string(),
+    ];
+
+    // Participants see their private channel and DM.
+    let owner = access(repo.batch_get_channel_previews(&ids, USER_A, None).await?);
+    assert_eq!(owner[&PRIVATE], true);
+    assert_eq!(owner[&DM], true);
+
+    // An outsider sees only the public channel.
+    let outsider = access(repo.batch_get_channel_previews(&ids, USER_C, None).await?);
+    assert_eq!(outsider[&CH1], true);
+    assert_eq!(outsider[&PRIVATE], false);
+    assert_eq!(outsider[&DM], false);
+    assert_eq!(outsider[&TEAM_B_AUTO], false);
+    assert_eq!(outsider[&TEAM_A_AUTO_LEFT], false);
+
+    // A team member who never joined (or left) a team channel still views it.
+    let team_b = access(
+        repo.batch_get_channel_previews(&ids, NON_MEMBER, None)
+            .await?,
+    );
+    assert_eq!(team_b[&TEAM_B_AUTO], true);
+    assert_eq!(team_b[&TEAM_A_AUTO_LEFT], false);
+    let team_a = access(
+        repo.batch_get_channel_previews(&ids, LEFT_USER, None)
+            .await?,
+    );
+    assert_eq!(team_a[&TEAM_A_AUTO_LEFT], true);
+    assert_eq!(team_a[&PRIVATE], false);
     Ok(())
 }
 

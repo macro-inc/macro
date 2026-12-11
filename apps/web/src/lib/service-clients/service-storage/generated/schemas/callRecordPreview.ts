@@ -6,14 +6,18 @@
  */
 import type { CallRecordPreviewOneOf } from './callRecordPreviewOneOf';
 import type { CallRecordPreviewOneOfFour } from './callRecordPreviewOneOfFour';
+import type { CallRecordPreviewOneOfSeven } from './callRecordPreviewOneOfSeven';
 
 /**
  * Lightweight preview of a call record, returned by the batch preview endpoint.
 
-Each requested id resolves to one of two outcomes: the call exists
-(`Exists`) or it does not (`DoesNotExist`). The endpoint does not perform
-access checks, so there is no separate "not authorized" variant.
+Each requested id resolves to `Exists` when the caller may view the call
+(as `GET /call/record/{call_id}` decides), and otherwise to
+`DoesNotExist` with only the id, whether the call is missing or hidden.
+`NoAccess` is reserved for hidden calls once every supported client
+handles it; the service does not return it yet.
  */
 export type CallRecordPreview =
   | CallRecordPreviewOneOf
-  | CallRecordPreviewOneOfFour;
+  | CallRecordPreviewOneOfFour
+  | CallRecordPreviewOneOfSeven;

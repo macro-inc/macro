@@ -929,11 +929,16 @@ impl ChannelInfo {
     }
 }
 
+/// Most channel ids one `POST /channels/preview` request may carry; the
+/// handler refuses a longer list with a 400 before any lookup.
+pub const MAX_BATCH_CHANNEL_IDS: usize = 100;
+
 /// Request for a batched channel preview lookup.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
 pub struct GetBatchChannelPreviewRequest {
-    /// Channel ids to look up.
+    /// Channel ids to look up, at most 100 (`MAX_BATCH_CHANNEL_IDS`).
+    #[cfg_attr(feature = "schema", schema(max_items = 100))]
     pub channel_ids: Vec<String>,
 }
 
@@ -1303,7 +1308,8 @@ pub struct ChannelPreviewRow {
     pub profile_picture_id: Option<Uuid>,
     /// Channel info.
     pub info: ChannelInfo,
-    /// Whether the viewer can access the channel.
+    /// Whether the viewer may view the channel (public, an active
+    /// participant, or a member of a team channel's team).
     pub has_access: bool,
 }
 

@@ -1078,10 +1078,11 @@ pub async fn toggle_share_with_team_handler<
 
 /// Handler for `POST /call/record/preview`.
 ///
-/// Batch-fetches lightweight previews for a list of call ids. Mirrors the
-/// `POST /documents/preview` endpoint: no per-id access checks, duplicate
-/// ids are deduplicated server-side, and missing ids come back as
-/// `CallRecordPreview::DoesNotExist` rather than producing an error.
+/// Batch-fetches lightweight previews for a list of call ids. Each call
+/// answers as `GET /call/record/{call_id}` would for the caller: one they may
+/// view previews in full; one they may not, and a missing one, come back as
+/// `CallRecordPreview::DoesNotExist` with only the id. Duplicate ids are
+/// deduplicated server-side.
 #[utoipa::path(
     post,
     operation_id = "get_batch_call_record_preview",

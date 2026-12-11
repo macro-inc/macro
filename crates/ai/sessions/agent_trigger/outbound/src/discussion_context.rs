@@ -200,7 +200,8 @@ impl<Channels: ChannelRepo, Calls: CallRepository> ParentNames
                     .map_err(unknown)?;
                 match previews.into_iter().next() {
                     Some(CallRecordPreview::Exists(call)) => call.custom_name.or(call.channel_name),
-                    Some(CallRecordPreview::DoesNotExist(_)) | None => None,
+                    Some(CallRecordPreview::NoAccess(_) | CallRecordPreview::DoesNotExist(_))
+                    | None => None,
                 }
             }
         };

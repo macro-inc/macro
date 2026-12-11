@@ -579,7 +579,8 @@ pub trait CallRepository: Send + Sync + 'static {
     /// in the order supplied. Ids that resolve to a row (in either `calls`
     /// or `call_records`) come back as [`CallRecordPreview::Exists`]; ids
     /// that match neither come back as [`CallRecordPreview::DoesNotExist`].
-    /// No access checks are performed.
+    /// No access checks are performed: callers decide what each caller may
+    /// see (see [`CallService::get_batch_call_record_previews`]).
     ///
     /// `user_id` is used solely to resolve channel display names (e.g. the
     /// "other participant" in a DM) and is not used for authorization.
@@ -1377,13 +1378,14 @@ pub trait CallService: Send + Sync + 'static {
         request: EditCallTranscriptRequest,
     ) -> impl Future<Output = Result<(), CallError>> + Send;
 
-    /// Batch-fetch lightweight previews for a list of call ids.
+    /// Batch-fetch lightweight previews for a list of call ids, as `user_id`
+    /// may see them.
     ///
-    /// Mirrors the `POST /documents/preview` endpoint in
-    /// `document_storage_service`: no per-id access checks, duplicate ids
-    /// are deduplicated, and the response preserves the deduplicated input
-    /// order. `user_id` is passed through to the repository solely for
-    /// channel-name resolution.
+    /// A call `user_id` may view (as `GET /call/record/{call_id}` decides)
+    /// previews in full; one they may not comes back as
+    /// [`CallRecordPreview::DoesNotExist`] with only its id, like a missing
+    /// one. Duplicate ids are deduplicated, and the response
+    /// preserves the deduplicated input order.
     fn get_batch_call_record_previews<'a>(
         &self,
         request: GetBatchCallRecordPreviewRequest,

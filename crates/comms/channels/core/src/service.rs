@@ -1128,7 +1128,7 @@ where
         Ok(metadata)
     }
 
-    #[tracing::instrument(err, skip(self, channel_ids))]
+    #[tracing::instrument(err, skip_all, fields(channel_id_count = channel_ids.len()))]
     async fn batch_get_channel_previews(
         &self,
         viewer_user_id: MacroUserIdStr<'static>,
@@ -1147,6 +1147,15 @@ where
         for row in rows {
             let channel_id_str = row.info.id.to_string();
             found.insert(channel_id_str.clone());
+            // A channel the viewer may not view keeps only its id: no name
+            // (a direct message's name lists its participants), type or
+            // picture.
+            if !row.has_access {
+                previews.push(ChannelPreview::NoAccess(WithChannelId {
+                    channel_id: channel_id_str,
+                }));
+                continue;
+            }
             let channel_type = row.info.channel_type;
             let channel_name = self
                 .repo
@@ -1154,7 +1163,7 @@ where
                 .await
                 .map_err(anyhow::Error::from)?;
             previews.push(ChannelPreview::Access(ChannelPreviewData {
-                profile_picture_id: row.has_access.then_some(row.profile_picture_id).flatten(),
+                profile_picture_id: row.profile_picture_id,
                 channel_id: channel_id_str,
                 channel_name,
                 channel_type,

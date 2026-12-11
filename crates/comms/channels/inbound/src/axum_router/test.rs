@@ -2007,3 +2007,101 @@ async fn an_account_manager_cannot_add_channel_participants() {
         assert_eq!(response.status(), expected, "{credential}");
     }
 }
+
+// --- Batch preview tests ---
+
+/// Records the size of each preview batch it is asked for.
+#[derive(Default)]
+struct PreviewService {
+    batches: Arc<Mutex<Vec<usize>>>,
+}
+
+impl ChannelService for PreviewService {
+    async fn set_channel_picture(
+        &self,
+        _access: ChannelPictureAccess,
+        _picture_id: Option<uuid::Uuid>,
+    ) -> Result<(), ChannelMutationErr> {
+        unimplemented!("picture mutation is not used by this fixture")
+    }
+
+    async fn get_channel_attachments(
+        &self,
+        _channel_id: ChannelId,
+        _query: Query<Uuid, CreatedAt, ()>,
+        _limit: u16,
+        _attachment_type: Option<channels_core::models::ChannelAttachmentType>,
+    ) -> Result<ChannelAttachmentsPage, ChannelMessagesErr> {
+        unimplemented!("attachments are not used by this fixture")
+    }
+
+    async fn get_channel_participants(
+        &self,
+        _channel_id: ChannelId,
+    ) -> Result<Vec<ChannelParticipant>, ChannelMessagesErr> {
+        unimplemented!("participants are not used by this fixture")
+    }
+
+    async fn get_attachment_references(
+        &self,
+        _entity_type: String,
+        _entity_id: String,
+        _user_id: String,
+    ) -> Result<Vec<channels_core::models::AttachmentEntityReference>, ChannelMessagesErr> {
+        unimplemented!("attachment references are not used by this fixture")
+    }
+
+    async fn get_user_display_names(
+        &self,
+        _user_ids: Vec<MacroUserIdStr<'static>>,
+    ) -> Result<std::collections::HashMap<MacroUserIdStr<'static>, String>, ChannelMessagesErr>
+    {
+        unimplemented!("display names are not used by this fixture")
+    }
+
+    async fn batch_get_channel_previews(
+        &self,
+        _viewer_user_id: MacroUserIdStr<'static>,
+        _org_id: Option<i64>,
+        channel_ids: Vec<String>,
+    ) -> Result<Vec<ChannelPreview>, ChannelMessagesErr> {
+        self.batches.lock().unwrap().push(channel_ids.len());
+        Ok(vec![])
+    }
+}
+
+fn preview_request(count: usize) -> Request<Body> {
+    let channel_ids: Vec<String> = (0..count).map(|_| Uuid::new_v4().to_string()).collect();
+    Request::post("/preview")
+        .header("content-type", "application/json")
+        .body(Body::from(
+            serde_json::json!({ "channel_ids": channel_ids }).to_string(),
+        ))
+        .unwrap()
+}
+
+#[tokio::test]
+async fn batch_preview_refuses_more_than_the_cap_before_any_lookup() {
+    let service = PreviewService::default();
+    let batches = service.batches.clone();
+    let router = channels_router(ChannelsRouterState::new(
+        service,
+        TestAccessService::allow(),
+        authorization_state(),
+    ))
+    .layer(axum::middleware::map_request(attach_bearer));
+
+    let at_cap = router
+        .clone()
+        .oneshot(preview_request(MAX_BATCH_CHANNEL_IDS))
+        .await
+        .unwrap();
+    assert_eq!(at_cap.status(), StatusCode::OK);
+
+    let over_cap = router
+        .oneshot(preview_request(MAX_BATCH_CHANNEL_IDS + 1))
+        .await
+        .unwrap();
+    assert_eq!(over_cap.status(), StatusCode::BAD_REQUEST);
+    assert_eq!(*batches.lock().unwrap(), vec![MAX_BATCH_CHANNEL_IDS]);
+}

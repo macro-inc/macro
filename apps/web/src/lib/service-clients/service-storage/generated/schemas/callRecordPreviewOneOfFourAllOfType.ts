@@ -10,5 +10,5 @@ export type CallRecordPreviewOneOfFourAllOfType =
 
 // eslint-disable-next-line @typescript-eslint/no-redeclare
 export const CallRecordPreviewOneOfFourAllOfType = {
-  does_not_exist: 'does_not_exist',
+  no_access: 'no_access',
 } as const;

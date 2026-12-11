@@ -9,7 +9,7 @@ import type { CallRecordPreviewOneOfFourAllOf } from './callRecordPreviewOneOfFo
 import type { WithCallId } from './withCallId';
 
 /**
- * No call with this id exists in either the active or archived tables.
+ * The call exists, but the caller may not view it. Not returned yet.
  */
 export type CallRecordPreviewOneOfFour = WithCallId &
   CallRecordPreviewOneOfFourAllOf;

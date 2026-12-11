@@ -27,7 +27,7 @@ LiveKit calls. Keep start/join/leave policy in `core/src/`.
   `call_recording_parts`, so readers without `?part=` keep working.
 - A call's discussion is fixed in `call_entities.discussion` at creation
   (`docs/design/call-chat-in-channel.md`).
-- Decline stops ringing on every device through shared call state. Bot
+- Decline stops ringing on every device via shared call state. Bot
   identities are `bot|<uuid>`; webhooks never write bot attendance.
 - Send call-ID-only gateway invalidations to current grantees after committed
   attendance changes, including partial reconciliation. Refresh live records
@@ -38,12 +38,12 @@ LiveKit calls. Keep start/join/leave policy in `core/src/`.
 - A channel-less call is standalone (never team-shared) unless imported
   (`CallRecord::imported`, `team_shareable`, `list_reach`). Imports are not in
   `call_records`, so call search (`get_accessible_call_ids` and search
-  backfill) omits them; making imports searchable requires updating both.
+  backfill) omits them; searchable imports need both updated.
+- `POST /call/record/preview` checks view per id; hidden calls look missing.
 - `GET /call/{channel_id}` is the legacy get-or-create; new callers use
   `POST /call/{channel_id}` and `POST /call/record/{call_id}/join` (never
   creates). Accept bodyless joins sent with a JSON content type.
 
 ## Checks
 
-- Run `cargo test -p 'call_[cio]*'` (`SQLX_OFFLINE` unset) and
-  `just -f crates/comms/call/justfile check`.
+- `cargo test -p 'call_[cio]*'` (`SQLX_OFFLINE` unset), `just -f crates/comms/call/justfile check`.

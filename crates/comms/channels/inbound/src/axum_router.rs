@@ -27,8 +27,8 @@ pub use channels_core::models::{
     CreateChannelRequest, CreateChannelResponse, CreateEntityMentionRequest,
     CreateEntityMentionResponse, DeleteEntityMentionResponse, GetBatchChannelPreviewRequest,
     GetBatchChannelPreviewResponse, GetOrCreateChannelResponse, GetOrCreateDmRequest,
-    GetOrCreatePrivateRequest, PatchChannelRequest, RemoveParticipantsRequest,
-    ShareWithChannelRequest, WithChannelId,
+    GetOrCreatePrivateRequest, MAX_BATCH_CHANNEL_IDS, PatchChannelRequest,
+    RemoveParticipantsRequest, ShareWithChannelRequest, WithChannelId,
 };
 use channels_core::ports::{ChannelMessagesErr, ChannelMutationErr, ChannelService};
 use chrono::{DateTime, Utc};
@@ -1050,7 +1050,7 @@ pub async fn get_channel_participants_handler<
     request_body = GetBatchChannelPreviewRequest,
     responses(
         (status = 200, body = GetBatchChannelPreviewResponse),
-        (status = 400, body = ErrorResponse),
+        (status = 400, body = ErrorResponse, description = "channel_ids exceeds MAX_BATCH_CHANNEL_IDS"),
         (status = 401, body = ErrorResponse),
         (status = 500, body = ErrorResponse),
     )
@@ -1065,6 +1065,11 @@ pub async fn get_batch_channel_preview_handler<
     user: MacroAuthorizationExtractor<Auth, UserOrInternal>,
     Json(req): Json<GetBatchChannelPreviewRequest>,
 ) -> Result<Json<GetBatchChannelPreviewResponse>, ChannelsHandlerErr> {
+    if req.channel_ids.len() > MAX_BATCH_CHANNEL_IDS {
+        return Err(ChannelsHandlerErr::BadRequest(
+            "channel_ids exceeds maximum batch size of 100",
+        ));
+    }
     let user = &user.authorization.user;
     let org_id = user.user_context.organization_id.map(i64::from);
     let previews = state

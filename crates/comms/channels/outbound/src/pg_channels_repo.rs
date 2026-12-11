@@ -2786,6 +2786,9 @@ impl ChannelRepo for PgChannelsRepo {
         channel_ids.sort_unstable();
         channel_ids.dedup();
         let mut rows = Vec::new();
+        // `has_access` follows entity access's channel role rules
+        // (`get_channel_role`): public channels, active participants, and
+        // members of a team channel's team (view only).
         // Bound each lookup while retaining complete results for larger callers.
         // The EXISTS fence keeps generic plans from hashing all viewer memberships.
         for ids in channel_ids.chunks(500) {
@@ -2805,12 +2808,17 @@ impl ChannelRepo for PgChannelsRepo {
                 c.team_id,
                 CASE WHEN (
                     c.channel_type = 'public'
-                    OR
-                    (c.channel_type IN ('private', 'direct_message', 'team') AND EXISTS (
+                    OR EXISTS (
                         SELECT 1 FROM comms_channel_participants cp
                         WHERE cp.channel_id = c.id
                         AND cp.user_id = $2
                         AND cp.left_at IS NULL
+                        OFFSET 0
+                    )
+                    OR (c.channel_type = 'team' AND EXISTS (
+                        SELECT 1 FROM team_user tu
+                        WHERE tu.team_id = c.team_id
+                        AND tu.user_id = $2
                         OFFSET 0
                     ))
                 ) THEN true ELSE false END AS "has_access!: bool"

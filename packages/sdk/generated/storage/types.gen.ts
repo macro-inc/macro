@@ -4024,12 +4024,16 @@ export type CallRecordParticipant = {
 /**
  * Lightweight preview of a call record, returned by the batch preview endpoint.
  *
- * Each requested id resolves to one of two outcomes: the call exists
- * (`Exists`) or it does not (`DoesNotExist`). The endpoint does not perform
- * access checks, so there is no separate "not authorized" variant.
+ * Each requested id resolves to `Exists` when the caller may view the call
+ * (as `GET /call/record/{call_id}` decides), and otherwise to
+ * `DoesNotExist` with only the id, whether the call is missing or hidden.
+ * `NoAccess` is reserved for hidden calls once every supported client
+ * handles it; the service does not return it yet.
  */
 export type CallRecordPreview = (CallRecordPreviewData & {
     type: 'exists';
+}) | (WithCallId & {
+    type: 'no_access';
 }) | (WithCallId & {
     type: 'does_not_exist';
 });
@@ -15379,7 +15383,7 @@ export type GetBatchCallRecordPreviewResponse = {
  */
 export type GetBatchChannelPreviewRequest = {
     /**
-     * Channel ids to look up.
+     * Channel ids to look up, at most 100 (`MAX_BATCH_CHANNEL_IDS`).
      */
     channel_ids: Array<string>;
 };
@@ -31767,8 +31771,8 @@ export type WhatsAppPairingState = 'waiting' | 'qr' | 'passkey' | 'success' | 'e
 export type Widget = 'short' | 'paragraph' | 'datetime' | 'date' | 'url' | 'file' | 'choice' | 'dropdown' | 'checkboxes';
 
 /**
- * Wrapper carrying just a call id. Used by the [`CallRecordPreview::DoesNotExist`]
- * variant.
+ * Wrapper carrying just a call id. Used by the [`CallRecordPreview::NoAccess`]
+ * and [`CallRecordPreview::DoesNotExist`] variants.
  */
 export type WithCallId = {
     /**
@@ -35458,6 +35462,9 @@ export type GetBatchChannelPreviewData = {
 };
 
 export type GetBatchChannelPreviewErrors = {
+    /**
+     * channel_ids exceeds MAX_BATCH_CHANNEL_IDS
+     */
     400: ErrorResponse;
     401: ErrorResponse;
     500: ErrorResponse;

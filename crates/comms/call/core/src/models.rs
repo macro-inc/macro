@@ -992,20 +992,35 @@ pub struct DeletedCallRecordStorageKeys {
 
 /// Lightweight preview of a call record, returned by the batch preview endpoint.
 ///
-/// Each requested id resolves to one of two outcomes: the call exists
-/// (`Exists`) or it does not (`DoesNotExist`). The endpoint does not perform
-/// access checks, so there is no separate "not authorized" variant.
+/// Each requested id resolves to `Exists` when the caller may view the call
+/// (as `GET /call/record/{call_id}` decides), and otherwise to
+/// `DoesNotExist` with only the id, whether the call is missing or hidden.
+/// `NoAccess` is reserved for hidden calls once every supported client
+/// handles it; the service does not return it yet.
 #[derive(Debug, Clone, serde::Serialize, utoipa::ToSchema)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum CallRecordPreview {
-    /// The call exists (in either the active or archived table).
+    /// The call exists (in either the active or archived table) and the
+    /// caller may view it.
     Exists(CallRecordPreviewData),
-    /// No call with this id exists in either the active or archived tables.
+    /// The call exists, but the caller may not view it. Not returned yet.
+    NoAccess(WithCallId),
+    /// No call with this id exists, or the caller may not view it.
     DoesNotExist(WithCallId),
 }
 
-/// Wrapper carrying just a call id. Used by the [`CallRecordPreview::DoesNotExist`]
-/// variant.
+impl CallRecordPreview {
+    /// The call id this preview answers for.
+    pub fn call_id(&self) -> Uuid {
+        match self {
+            Self::Exists(data) => data.call_id,
+            Self::NoAccess(with_id) | Self::DoesNotExist(with_id) => with_id.call_id,
+        }
+    }
+}
+
+/// Wrapper carrying just a call id. Used by the [`CallRecordPreview::NoAccess`]
+/// and [`CallRecordPreview::DoesNotExist`] variants.
 #[derive(Debug, Clone, serde::Serialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct WithCallId {

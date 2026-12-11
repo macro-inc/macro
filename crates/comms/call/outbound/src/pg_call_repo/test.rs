@@ -1713,7 +1713,7 @@ async fn batch_get_call_record_previews_deduplicates_input(
         .iter()
         .map(|p| match p {
             CallRecordPreview::Exists(d) => d.call_id,
-            CallRecordPreview::DoesNotExist(w) => w.call_id,
+            CallRecordPreview::NoAccess(w) | CallRecordPreview::DoesNotExist(w) => w.call_id,
         })
         .collect();
     assert_eq!(

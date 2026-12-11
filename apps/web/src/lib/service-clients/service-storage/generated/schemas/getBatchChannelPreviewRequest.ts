@@ -9,6 +9,9 @@
  * Request for a batched channel preview lookup.
  */
 export interface GetBatchChannelPreviewRequest {
-  /** Channel ids to look up. */
+  /**
+   * Channel ids to look up, at most 100 (`MAX_BATCH_CHANNEL_IDS`).
+   * @maxItems 100
+   */
   channel_ids: string[];
 }
