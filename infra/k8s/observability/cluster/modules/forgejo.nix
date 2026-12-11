@@ -202,6 +202,7 @@ let
       noDataState ? "OK",
       summary,
       description,
+      annotations ? { },
     }:
     {
       inherit uid title for;
@@ -255,8 +256,14 @@ let
         severity = "critical";
         pages = "false";
       };
-      annotations = { inherit summary description; };
+      annotations = {
+        inherit summary description;
+      }
+      // annotations;
     };
+  limits = import ../../../../stacks/observability/nixos/grafana-provisioning/telemetry-limits.nix {
+    inherit lib;
+  };
   value = "{{ with $values.B }}{{ printf \"%.0f\" .Value }}{{ end }}";
   pvc = ''namespace="${namespace}",persistentvolumeclaim="${claimName}"'';
   ruleGroup = {
@@ -293,15 +300,16 @@ let
         # (modules/forgejo-runners/); each runner or Namespace launcher pod
         # runs one job, so jobs minus those containers running
         # (cAdvisor, which sees a container only once it started: a Pending
-        # pod counts as waiting) is the jobs waiting. Above 0 for 10 minutes
-        # stands in for "a job has waited 10 minutes": a queue that keeps
-        # moving but never empties fires it too, which still means jobs wait
-        # for capacity.
-        expr = ''sum(max by (scaledObject) (keda_scaler_metrics_value{job="${kedaJob}",namespace="forgejo-runners",scaledObject=~"forgejo-runner|forgejo-runner-namespace",type="scaledjob"})) - (count(container_start_time_seconds{job="cadvisor",namespace="forgejo-runners",container=~"runner|launcher"}) or vector(0))'';
+        # pod counts as waiting) is the jobs waiting, per backend
+        # (telemetry-limits.nix). Above 0 for 10 minutes stands in for "a
+        # job has waited 10 minutes": a queue that keeps moving but never
+        # empties fires it too, which still means jobs wait for capacity.
+        expr = limits.runnerJobsWaiting;
         condition = "$B > 0";
         for = "10m";
-        summary = "${value} Forgejo Actions jobs have been waiting for a runner for over 10 minutes.";
-        description = "KEDA has seen more waiting and running jobs than runner pods running for 10 minutes. The ci node group may be at its maximum or unable to add nodes (cluster-autoscaler logs in kube-system), runner pods may be Pending or failing (kubectl -n forgejo-runners get pods,events), or the runners can't reach Forgejo.";
+        summary = "${value} Forgejo Actions jobs have been waiting for a {{ $labels.scaledObject }} runner for over 10 minutes.";
+        description = "KEDA has seen more waiting and running jobs for this backend (ScaledJob {{ $labels.scaledObject }}: forgejo-runner for the cluster's labels, forgejo-runner-namespace for Namespace's) than its runner pods running, for 10 minutes. The linked panel (Telemetry limits, \"Jobs waiting for a runner, by backend\") shows each backend's queue, its pods and KEDA's errors. The ci node group may be at its maximum or unable to add nodes (cluster-autoscaler logs in kube-system), runner pods may be Pending or failing (kubectl -n forgejo-runners get pods,events), or the runners can't reach Forgejo.";
+        annotations = limits.panelAnnotations "runnersWaiting";
       })
       (rule {
         uid = "forgejo-keda-scaler-errors";
@@ -310,21 +318,22 @@ let
         condition = "$B > 0";
         for = "10m";
         summary = "KEDA's Forgejo scaler failed ${value} times in 10 minutes.";
+        annotations = limits.panelAnnotations "runnersErrors";
         description = "No runners start while KEDA can't read the queue. Usually the API token (forgejo/keda-token, the ClusterTriggerAuthentication `forgejo`) is missing, expired or revoked, or Forgejo is down. kubectl -n keda logs deploy/keda-operator.";
       })
     ]
     # Only once SSH goes over the tailnet (`ssh.tailnet.enable`, README
     # "Tailnet"): before that the proxy doesn't exist and this would always fire.
     ++ lib.optional cfg.ssh.tailnet.enable (rule {
-        uid = "forgejo-ssh-proxy-down";
-        title = "Forgejo SSH tailnet proxy down";
-        # cAdvisor sees the proxy's container only while it runs.
-        expr = ''count(container_start_time_seconds{job="cadvisor",namespace="${config.macro.tailscale.namespace}",container="tailscale",pod=~"ts-${sshService}-.*"}) or vector(0)'';
-        condition = "$B < 1";
-        for = "5m";
-        summary = "The Tailscale proxy for Forgejo's SSH (${cfg.ssh.tailnet.hostname} in ${config.macro.tailscale.tailnet}) has not run for 5 minutes.";
-        description = "Git over SSH (${cfg.ssh.hostname}) resolves to this proxy's tailnet address: it is down. kubectl -n ${config.macro.tailscale.namespace} get pods,events; kubectl -n ${config.macro.tailscale.namespace} logs deploy/operator; the operator's OAuth client (observability/k8s/tailscale-operator) may be revoked or the tailnet policy may no longer let it own ${cfg.ssh.tailnet.tag}.";
-      });
+      uid = "forgejo-ssh-proxy-down";
+      title = "Forgejo SSH tailnet proxy down";
+      # cAdvisor sees the proxy's container only while it runs.
+      expr = ''count(container_start_time_seconds{job="cadvisor",namespace="${config.macro.tailscale.namespace}",container="tailscale",pod=~"ts-${sshService}-.*"}) or vector(0)'';
+      condition = "$B < 1";
+      for = "5m";
+      summary = "The Tailscale proxy for Forgejo's SSH (${cfg.ssh.tailnet.hostname} in ${config.macro.tailscale.tailnet}) has not run for 5 minutes.";
+      description = "Git over SSH (${cfg.ssh.hostname}) resolves to this proxy's tailnet address: it is down. kubectl -n ${config.macro.tailscale.namespace} get pods,events; kubectl -n ${config.macro.tailscale.namespace} logs deploy/operator; the operator's OAuth client (observability/k8s/tailscale-operator) may be revoked or the tailnet policy may no longer let it own ${cfg.ssh.tailnet.tag}.";
+    });
   };
 
   # The node Alloy scrapes Forgejo's /metrics (bearer token) and the KEDA

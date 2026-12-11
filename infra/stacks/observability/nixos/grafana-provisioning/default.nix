@@ -160,6 +160,14 @@ in
         dashboard = (import ./error-tracking.nix { inherit lib; }).dashboard;
       }
     ])
+    # Who pushed the observability cluster into a limit; the cluster's limit
+    # alerts link its panels.
+    (provider "macro-telemetry-limits" [
+      {
+        name = "telemetry-limits.json";
+        dashboard = (import ./telemetry-limits.nix { inherit lib; }).dashboard;
+      }
+    ])
     # Grafana's own speed, from its metrics and request log.
     (provider "macro-grafana" [
       {

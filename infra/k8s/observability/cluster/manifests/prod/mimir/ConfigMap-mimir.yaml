@@ -18,6 +18,7 @@ data:
           region: "us-east-2"
     compactor:
       data_dir: "/data/compactor"
+    cost_attribution_registry_path: "/usage-metrics"
     ingester:
       ring:
         replication_factor: 3
@@ -27,6 +28,12 @@ data:
         grpc_compression: "snappy"
     limits:
       compactor_blocks_retention_period: "30d"
+      cost_attribution_trackers:
+        by-job:
+          internal: true
+          labels:
+            - input: "job"
+              output: "attributed_job"
       enabled_promql_experimental_functions: "ts_of_first_over_time,ts_of_last_over_time"
       ingestion_burst_size: 750000
       ingestion_rate: 75000

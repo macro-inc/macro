@@ -26,7 +26,7 @@ spec:
     metadata:
       annotations:
         checksum/config: 1a6898a961e0789abacb8110313db492de460f1776e9b919af580944c4039a63
-        checksum/provisioning: 3dcd627dfc791c2a647e73afeaac3019377fc445b4579c0c64e080d41bb3abf9
+        checksum/provisioning: 18b354bc5fe9c4b8d916022e6e4bd5f64b8cddd9699722d3f5fe09824a060fa8
         checksum/sc-dashboard-provider-config: e70bf6a851099d385178a76de9757bb0bef8299da6d8443602590e44f05fdf24
         kubectl.kubernetes.io/default-container: grafana
       labels:
@@ -234,6 +234,9 @@ spec:
             - mountPath: /etc/grafana/dashboards/macro-slo
               name: grafana-dashboards-macro-slo
               readOnly: true
+            - mountPath: /etc/grafana/dashboards/macro-telemetry-limits
+              name: grafana-dashboards-macro-telemetry-limits
+              readOnly: true
             - mountPath: /etc/grafana/provisioning/datasources
               name: grafana-datasources
               readOnly: true
@@ -380,6 +383,9 @@ spec:
         - configMap:
             name: grafana-dashboards-macro-slo
           name: grafana-dashboards-macro-slo
+        - configMap:
+            name: grafana-dashboards-macro-telemetry-limits
+          name: grafana-dashboards-macro-telemetry-limits
         - configMap:
             name: grafana-datasources
           name: grafana-datasources

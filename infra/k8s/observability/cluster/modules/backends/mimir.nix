@@ -90,6 +90,14 @@ let
     compactor.data_dir = "${data}/compactor";
     activity_tracker.filepath = "${data}/metrics-activity.log";
 
+    # Cost attribution: series and samples counted by a label of the series
+    # (`limits.cost_attribution_trackers`), so a series limit names the job
+    # that reached it (grafana-provisioning/telemetry-limits.nix). Mimir runs
+    # it only with a registry path; its trackers are `internal`, so their
+    # metrics are on /metrics, which the node Alloy already scrapes, and the
+    # path serves nothing.
+    cost_attribution_registry_path = "/usage-metrics";
+
     # Each sample goes to all three ingesters, two of them in other zones, and
     # Mimir sends them uncompressed by default: about 10 times the bytes the
     # senders' snappy remote write took in, most of the cluster's cross-zone
@@ -144,6 +152,22 @@ let
       # their next block cut, so a backfill shows in queries older than 12 h
       # only after two or three hours.
       out_of_order_time_window = "30d";
+      # Active series (cortex_ingester_attributed_active_series), received
+      # and refused samples (cortex_distributor_received_attributed_samples_total,
+      # cortex_discarded_attributed_samples_total, with `reason`) by the
+      # series' `job`, as `attributed_job`: the scrape sets `job` itself.
+      # About as many series as jobs, per ingester and distributor; past
+      # max_cost_attribution_cardinality (2,000 jobs) all count as
+      # __overflow__. Experimental in Mimir.
+      cost_attribution_trackers.by-job = {
+        labels = [
+          {
+            input = "job";
+            output = "attributed_job";
+          }
+        ];
+        internal = true;
+      };
     };
   };
 
