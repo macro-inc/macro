@@ -247,7 +247,7 @@ impl CompaniesRepositoryImpl {
             .collect())
     }
 
-    /// The records with a discussion.
+    /// The records with a discussion that still has a message.
     async fn discussions_of(
         conn: &mut PgConnection,
         companies: &[Uuid],
@@ -257,10 +257,12 @@ impl CompaniesRepositoryImpl {
             r#"SELECT
                    (SELECT count(*) FROM UNNEST($1::uuid[]) AS company(id)
                     WHERE EXISTS (SELECT 1 FROM comms_messages m
-                                  WHERE m.crm_company_message_parent_id = company.id))
+                                  WHERE m.crm_company_message_parent_id = company.id
+                                    AND m.deleted_at IS NULL))
                  + (SELECT count(*) FROM UNNEST($2::uuid[]) AS contact(id)
                     WHERE EXISTS (SELECT 1 FROM comms_messages m
-                                  WHERE m.crm_contact_message_parent_id = contact.id))
+                                  WHERE m.crm_contact_message_parent_id = contact.id
+                                    AND m.deleted_at IS NULL))
                AS "n!""#,
             companies,
             contacts,

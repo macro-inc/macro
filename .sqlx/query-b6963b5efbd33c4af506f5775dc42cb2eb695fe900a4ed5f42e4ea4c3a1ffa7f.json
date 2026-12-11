@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT\n                   (SELECT count(*) FROM UNNEST($1::uuid[]) AS company(id)\n                    WHERE EXISTS (SELECT 1 FROM comms_messages m\n                                  WHERE m.crm_company_message_parent_id = company.id\n                                    AND m.deleted_at IS NULL))\n                 + (SELECT count(*) FROM UNNEST($2::uuid[]) AS contact(id)\n                    WHERE EXISTS (SELECT 1 FROM comms_messages m\n                                  WHERE m.crm_contact_message_parent_id = contact.id\n                                    AND m.deleted_at IS NULL))\n               AS \"n!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "n!",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "b6963b5efbd33c4af506f5775dc42cb2eb695fe900a4ed5f42e4ea4c3a1ffa7f"
+}

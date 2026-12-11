@@ -465,6 +465,28 @@ async fn a_deletion_keeps_its_records_discussions_in_the_trash_and_a_restore_bri
     assert_eq!((state(&pool).await, discussions(&pool).await), before);
 }
 
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures("fixtures/mailbox_removal.sql")
+)]
+async fn a_preview_counts_a_discussion_only_while_one_of_its_messages_is_left(pool: PgPool) {
+    let repo = CompaniesRepositoryImpl::new(pool.clone());
+    let records = companies(&[company(0x10)]);
+    sqlx::query!(
+        "UPDATE comms_messages SET deleted_at = now() WHERE id = $1",
+        COMPANY_NOTE
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let set = repo.deletion_set(&scope(ADMIN), &records).await.unwrap();
+    assert_eq!(set.discussions, 0);
+
+    add_reply_with_a_mention(&pool).await;
+    let set = repo.deletion_set(&scope(ADMIN), &records).await.unwrap();
+    assert_eq!(set.discussions, 1);
+}
+
 #[cfg(feature = "trash_purge")]
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
