@@ -14,6 +14,12 @@ import { QueryClientProvider } from '@tanstack/solid-query';
 import { createSignal, Show } from 'solid-js';
 import { render } from 'solid-js/web';
 
+// The composer around the fields discards itself on an Escape that reaches it.
+window.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape')
+    document.documentElement.dataset.escapeReachedPage = 'true';
+});
+
 function CalendarComposerTimesFixture() {
   document.documentElement.dataset.touchDevice = String(isTouchDevice());
   const params = new URLSearchParams(window.location.search);
@@ -69,6 +75,7 @@ function CalendarComposerTimesFixture() {
         <div class="flex items-center gap-3 text-xs text-ink-muted">
           <output data-testid="range-start">{composer.state().start}</output>
           <output data-testid="range-end">{composer.state().end}</output>
+          <output data-testid="time-zone">{composer.timeZone()}</output>
           <button
             type="button"
             disabled={!composer.canSave()}

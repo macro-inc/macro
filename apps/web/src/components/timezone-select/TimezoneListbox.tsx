@@ -1,14 +1,15 @@
 import CheckIcon from '@icon/system/regular/check.svg';
 import type { CollectionNode } from '@kobalte/core';
-import { Combobox } from '@kobalte/core/combobox';
+import { Combobox, useComboboxContext } from '@kobalte/core/combobox';
 import { Dropdown } from '@ui';
-import { type Accessor, Show } from 'solid-js';
+import { type Accessor, createEffect, on, Show } from 'solid-js';
 import { Virtualizer, type VirtualizerHandle } from 'virtua/solid';
 import type { TimezoneOption } from './types';
 
 const ITEM_HEIGHT = 32;
 
 export function TimezoneListbox() {
+  const combobox = useComboboxContext();
   let handle: VirtualizerHandle | undefined;
   // Kobalte hands back the collection after applying its filter, so scroll
   // targeting must index the filtered list, not the original options.
@@ -27,6 +28,19 @@ export function TimezoneListbox() {
     >
       {(items) => {
         visibleItems = items;
+        // Typing highlights the first match, so Enter picks it. Kobalte filters,
+        // then clears the highlight after onInputChange, so set it after that.
+        createEffect(
+          on(items, () =>
+            queueMicrotask(() => {
+              if (!combobox.isOpen() || !combobox.inputValue()?.trim()) return;
+              const list = combobox.listState();
+              list
+                .selectionManager()
+                .setFocusedKey(list.collection().getFirstKey());
+            })
+          )
+        );
         return (
           <Virtualizer
             ref={(h) => {

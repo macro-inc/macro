@@ -202,3 +202,93 @@ test.describe('phone keyboard', () => {
     );
   });
 });
+
+test.describe('time zone picker', () => {
+  test.use({
+    viewport: { width: 1280, height: 800 },
+    hasTouch: false,
+    locale: 'en-US',
+    timezoneId: 'UTC',
+  });
+
+  const trigger = (page: Page) =>
+    page.getByRole('button', { name: 'Time zone', exact: true });
+  const highlighted = (page: Page) =>
+    page.locator('[role="option"][data-highlighted]');
+
+  async function searchFor(page: Page, query: string) {
+    await openFixture(page, {
+      surface: 'desktop',
+      start: '2026-12-09T10:00',
+      end: '2026-12-09T11:00',
+    });
+    await trigger(page).focus();
+    await page.keyboard.press('Enter');
+    await expect(
+      page.getByRole('combobox', { name: 'Search timezones' })
+    ).toBeFocused();
+    await page.keyboard.type(query);
+  }
+
+  test('typing highlights the first match and Enter picks it', async ({
+    page,
+  }) => {
+    await searchFor(page, 'New York');
+    await expect(highlighted(page)).toHaveAttribute(
+      'data-key',
+      'America/New_York'
+    );
+    await page.keyboard.press('Enter');
+    await expect(page.getByTestId('time-zone')).toHaveText('America/New_York');
+    await expect(page.getByRole('listbox')).toHaveCount(0);
+    await expect(trigger(page)).toBeFocused();
+  });
+
+  test('the arrows move the highlight and Enter picks the moved one', async ({
+    page,
+  }) => {
+    await searchFor(page, 'Indiana');
+    const options = page.getByRole('option');
+    const first = await options.first().getAttribute('data-key');
+    const second = await options.nth(1).getAttribute('data-key');
+    await expect(highlighted(page)).toHaveAttribute('data-key', first ?? '');
+    await page.keyboard.press('ArrowDown');
+    await expect(highlighted(page)).toHaveAttribute('data-key', second ?? '');
+    await page.keyboard.press('ArrowUp');
+    await expect(highlighted(page)).toHaveAttribute('data-key', first ?? '');
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Enter');
+    await expect(page.getByTestId('time-zone')).toHaveText(second ?? '');
+  });
+
+  test('Escape closes without changing the zone and returns to the trigger', async ({
+    page,
+  }) => {
+    await searchFor(page, 'Tokyo');
+    const zone = await page.getByTestId('time-zone').textContent();
+    await expect(highlighted(page)).toHaveAttribute('data-key', 'Asia/Tokyo');
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('listbox')).toHaveCount(0);
+    await expect(page.getByTestId('time-zone')).toHaveText(zone ?? '');
+    await expect(trigger(page)).toBeFocused();
+    await expect(page.locator('html')).not.toHaveAttribute(
+      'data-escape-reached-page',
+      'true'
+    );
+  });
+
+  test('a trailing space, as phone keyboards add after a word, still matches', async ({
+    page,
+  }) => {
+    await searchFor(page, 'Tokyo ');
+    await expect(highlighted(page)).toHaveAttribute('data-key', 'Asia/Tokyo');
+    await page.keyboard.press('Enter');
+    await expect(page.getByTestId('time-zone')).toHaveText('Asia/Tokyo');
+  });
+
+  test('a pointer still picks any match', async ({ page }) => {
+    await searchFor(page, 'Tokyo');
+    await page.getByRole('option', { name: /Asia\/Tokyo/ }).click();
+    await expect(page.getByTestId('time-zone')).toHaveText('Asia/Tokyo');
+  });
+});

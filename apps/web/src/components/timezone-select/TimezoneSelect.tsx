@@ -59,12 +59,12 @@ export function TimezoneSelect(props: {
     optionsWithCurrent().find((option) => option.value === props.value) ?? null;
   const triggerLabel = () =>
     props.selectionLabel ?? selected()?.label ?? props.value.replace(/_/g, ' ');
+  const matches = (option: TimezoneOption, query: string) =>
+    option.label.toLowerCase().includes(query.trim().toLowerCase());
   const hasMatches = () => {
-    const query = search().trim().toLowerCase();
-    if (!query) return optionsWithCurrent().length > 0;
-    return optionsWithCurrent().some((option) =>
-      option.label.toLowerCase().includes(query)
-    );
+    const query = search();
+    if (!query.trim()) return optionsWithCurrent().length > 0;
+    return optionsWithCurrent().some((option) => matches(option, query));
   };
 
   return (
@@ -84,11 +84,12 @@ export function TimezoneSelect(props: {
         setOpen(nextOpen);
         if (!nextOpen) setSearch('');
       }}
+      defaultFilter={matches}
       optionValue="value"
       optionTextValue="label"
       // Empty so Kobalte does not seed the search box with the selected zone's
       // text on open — our own trigger shows the selection; the box is for
-      // filtering, which still runs on `optionTextValue`.
+      // filtering, which runs on `matches`.
       optionLabel={() => ''}
       virtualized
       allowsEmptyCollection
