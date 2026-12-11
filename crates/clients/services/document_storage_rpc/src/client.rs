@@ -137,6 +137,7 @@ impl Cleanup for DocumentStorageRpcClient {
     async fn initialize_starter_docs(
         &self,
         acting_user: &MacroUserIdStr<'_>,
+        id_seed: Uuid,
     ) -> Result<Option<StarterGuide>, Self::Error> {
         let reply = self
             .cleanup
@@ -145,6 +146,7 @@ impl Cleanup for DocumentStorageRpcClient {
                 STARTER_DOCS_TIMEOUT,
                 proto::InitializeStarterDocsRequest {
                     acting_user: Some(acting_user.into()),
+                    id_seed: Some(id_seed.to_string()),
                 },
             )
             .await?;

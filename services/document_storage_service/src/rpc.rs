@@ -297,11 +297,12 @@ impl Cleanup for DssCleanup {
     async fn initialize_starter_docs(
         &self,
         acting_user: &MacroUserIdStr<'_>,
+        id_seed: Uuid,
     ) -> Result<Option<StarterGuide>, Self::Error> {
         let user = acting_user.clone().into_owned();
         let state = self.state.clone();
         self.run(async move {
-            let id = starter_docs::initialize_for_user(&state, &user)
+            let id = starter_docs::initialize_for_user(&state, &user, id_seed)
                 .await
                 .map_err(|_| {
                     ErrorResponse::new(

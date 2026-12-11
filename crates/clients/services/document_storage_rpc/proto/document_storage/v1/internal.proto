@@ -51,6 +51,11 @@ message DeleteTeamPasswordsRequest {
 
 message InitializeStarterDocsRequest {
   MacroUser acting_user = 1;
+  // A random UUID the caller makes once per signup and repeats on every retry.
+  // The starter documents' ids derive from it, so a retry finds the documents
+  // an earlier attempt made, and nobody can work an id out from the account.
+  // A caller that sends none gets a fresh seed for this call alone.
+  optional string id_seed = 2;
 }
 
 message StarterGuide {

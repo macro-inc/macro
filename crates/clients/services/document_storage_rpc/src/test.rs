@@ -594,6 +594,7 @@ fn all_ten_unified_items() -> Vec<UnifiedSearchResponseItem> {
 struct FakeDss {
     cleanup_calls: AtomicUsize,
     search_calls: AtomicUsize,
+    starter_doc_id_seeds: std::sync::Mutex<Vec<Uuid>>,
 }
 
 impl FakeDss {
@@ -601,6 +602,7 @@ impl FakeDss {
         Self {
             cleanup_calls: AtomicUsize::new(0),
             search_calls: AtomicUsize::new(0),
+            starter_doc_id_seeds: std::sync::Mutex::default(),
         }
     }
 }
@@ -645,9 +647,11 @@ impl Cleanup for FakeDss {
     async fn initialize_starter_docs(
         &self,
         acting_user: &MacroUserIdStr<'_>,
+        id_seed: Uuid,
     ) -> Result<Option<StarterGuide>, Self::Error> {
         self.cleanup_calls.fetch_add(1, Ordering::SeqCst);
         assert_eq!(acting_user.as_ref(), "macro|user@example.com");
+        self.starter_doc_id_seeds.lock().unwrap().push(id_seed);
         Ok(Some(StarterGuide {
             document_id: ID_1,
             document_name: "Macro how to guide".into(),
@@ -1001,7 +1005,10 @@ async fn cleanup_rpcs_round_trip_and_map_domain_errors_for_authentication_servic
         }
     ));
 
-    let guide = client.initialize_starter_docs(&user_id()).await.unwrap();
+    let guide = client
+        .initialize_starter_docs(&user_id(), ID_2)
+        .await
+        .unwrap();
     assert_eq!(
         guide,
         Some(StarterGuide {
@@ -1010,6 +1017,35 @@ async fn cleanup_rpcs_round_trip_and_map_domain_errors_for_authentication_servic
         })
     );
     assert_eq!(backend.cleanup_calls.load(Ordering::SeqCst), 7);
+    assert_eq!(*backend.starter_doc_id_seeds.lock().unwrap(), vec![ID_2]);
+}
+
+/// A caller from before `id_seed` still gets starter documents, each call
+/// under a fresh random seed; a malformed seed is refused.
+#[tokio::test]
+async fn starter_docs_without_an_id_seed_get_a_fresh_one() {
+    let (channel, backend) = connect(Some(AUTH_PEER)).await;
+    let mut raw = proto::cleanup_client::CleanupClient::new(channel);
+    let request = |id_seed: Option<&str>| proto::InitializeStarterDocsRequest {
+        acting_user: Some(proto::MacroUser {
+            id: "macro|user@example.com".into(),
+        }),
+        id_seed: id_seed.map(str::to_owned),
+    };
+
+    for _ in 0..2 {
+        raw.initialize_starter_docs(request(None)).await.unwrap();
+    }
+    let malformed = raw
+        .initialize_starter_docs(request(Some("not-a-uuid")))
+        .await
+        .unwrap_err();
+
+    assert_eq!(malformed.code(), tonic::Code::InvalidArgument);
+    let seeds = backend.starter_doc_id_seeds.lock().unwrap().clone();
+    assert_eq!(seeds.len(), 2);
+    assert_ne!(seeds[0], seeds[1]);
+    assert!(seeds.iter().all(|seed| seed.get_version_num() == 4));
 }
 
 #[tokio::test]
@@ -1135,7 +1171,7 @@ async fn unauthorized_spiffe_peers_are_denied_before_handlers_run() {
             .await
             .unwrap_err(),
         harness_client
-            .initialize_starter_docs(&user_id())
+            .initialize_starter_docs(&user_id(), ID_2)
             .await
             .unwrap_err(),
     ] {

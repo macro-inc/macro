@@ -3877,7 +3877,6 @@ export * from './starterDatabase';
 export * from './starterDatabaseDatabaseId';
 export * from './starterDatabaseTableId';
 export * from './starterDatabaseViewId';
-export * from './starterDocumentsResponse';
 export * from './starterTask';
 export * from './starterTaskTaskTemplateId';
 export * from './startTimerRequest';

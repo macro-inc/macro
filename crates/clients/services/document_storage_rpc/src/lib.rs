@@ -125,9 +125,14 @@ pub trait Cleanup: Send + Sync + 'static {
     ) -> impl Future<Output = Result<(), Self::Error>> + Send;
 
     /// Seed the acting user's starter documents. Send this call only once.
+    ///
+    /// The documents' ids derive from `id_seed`: make it random once per
+    /// signup and pass the same seed to every retry, so a retry finds the
+    /// documents an earlier attempt made. Never derive it from the user.
     fn initialize_starter_docs(
         &self,
         acting_user: &MacroUserIdStr<'_>,
+        id_seed: Uuid,
     ) -> impl Future<Output = Result<Option<StarterGuide>, Self::Error>> + Send;
 }
 

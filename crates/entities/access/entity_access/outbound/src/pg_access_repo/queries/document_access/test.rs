@@ -67,7 +67,23 @@ async fn insert_link_shared_document(
     link_share: Option<&str>,
     link_share_access_level: Option<&str>,
 ) -> anyhow::Result<Uuid> {
-    let document_id = Uuid::new_v4();
+    insert_link_shared_document_with_id(
+        pool,
+        Uuid::new_v4(),
+        owner,
+        link_share,
+        link_share_access_level,
+    )
+    .await
+}
+
+async fn insert_link_shared_document_with_id(
+    pool: &PgPool,
+    document_id: Uuid,
+    owner: &str,
+    link_share: Option<&str>,
+    link_share_access_level: Option<&str>,
+) -> anyhow::Result<Uuid> {
     let document_id_string = document_id.to_string();
     let share_permission_id = Uuid::new_v4().to_string();
 
@@ -298,6 +314,141 @@ async fn another_sources_owner_grant_is_ignored(pool: PgPool) -> anyhow::Result<
     let access = get_document_access(&pool, &document_id, &source_ids, None).await?;
 
     assert_eq!(access, Some(AccessLevel::View));
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------
+// Documents whose ids anyone can work out get nothing from a link share
+// ---------------------------------------------------------------------------
+
+/// The names starter documents were created under while their ids came from
+/// [`legacy_starter_id`].
+const LEGACY_STARTER_NAMES: [&str; 4] = [
+    "Macro how to guide",
+    "Intro to tasks",
+    "Advanced task features",
+    "How we use tasks at Macro",
+];
+
+/// The id a starter document took from its owner's id before starter ids were
+/// random: anyone who knows the owner can work it out.
+fn legacy_starter_id(owner: &str, name: &str) -> Uuid {
+    const NAMESPACE: Uuid = Uuid::from_u128(0x3d1c5f86_9e4b_45d2_a7c8_6b0e2f9a1d47);
+    Uuid::new_v5(&NAMESPACE, format!("{owner}:{name}").as_bytes())
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_public_link_opens_no_document_whose_id_is_guessable(pool: PgPool) -> anyhow::Result<()> {
+    insert_user(&pool, OWNER_WITHOUT_TEAM).await?;
+    let stranger = user(STRANGER);
+    let sources = SourceIds(vec![STRANGER.to_string()]);
+    for name in LEGACY_STARTER_NAMES {
+        let document_id = insert_link_shared_document_with_id(
+            &pool,
+            legacy_starter_id(OWNER_WITHOUT_TEAM, name),
+            OWNER_WITHOUT_TEAM,
+            Some("PUBLIC"),
+            Some("edit"),
+        )
+        .await?;
+        let attachment =
+            insert_discussion_attachment_document(&pool, OWNER_WITHOUT_TEAM, document_id).await?;
+        for id in [document_id, attachment] {
+            assert_eq!(
+                get_document_access(&pool, &id, &SourceIds(vec![]), None).await?,
+                None,
+                "{name}: anonymous"
+            );
+            assert_eq!(
+                get_document_access(&pool, &id, &sources, Some(&stranger)).await?,
+                None,
+                "{name}: signed in"
+            );
+        }
+    }
+    Ok(())
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_team_link_opens_no_document_whose_id_is_guessable(pool: PgPool) -> anyhow::Result<()> {
+    let owner_team_id = Uuid::new_v4();
+    insert_user(&pool, OWNER_WITH_TEAM).await?;
+    add_owner_to_team(&pool, OWNER_WITH_TEAM, owner_team_id).await?;
+    let document_id = insert_link_shared_document_with_id(
+        &pool,
+        legacy_starter_id(OWNER_WITH_TEAM, "Intro to tasks"),
+        OWNER_WITH_TEAM,
+        Some("TEAM"),
+        Some("edit"),
+    )
+    .await?;
+    let teammate = user("macro|teammate@team.test");
+    let sources = SourceIds(vec![
+        "macro|teammate@team.test".to_string(),
+        owner_team_id.to_string(),
+    ]);
+
+    let access = get_document_access(&pool, &document_id, &sources, Some(&teammate)).await?;
+    let relationship =
+        get_document_relationship_access(&pool, &document_id, &sources, &teammate).await?;
+
+    assert_eq!(access, None);
+    assert_eq!(relationship, None);
+    Ok(())
+}
+
+/// Only the link share is set aside: the owner and the people it was shared
+/// with keep their access.
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_guessable_document_keeps_its_owner_and_grants(pool: PgPool) -> anyhow::Result<()> {
+    insert_user(&pool, OWNER_WITHOUT_TEAM).await?;
+    let document_id = insert_link_shared_document_with_id(
+        &pool,
+        legacy_starter_id(OWNER_WITHOUT_TEAM, "Macro how to guide"),
+        OWNER_WITHOUT_TEAM,
+        Some("PUBLIC"),
+        Some("edit"),
+    )
+    .await?;
+    insert_document_entity_access(&pool, document_id, OWNER_WITHOUT_TEAM, AccessLevel::Owner)
+        .await?;
+    insert_document_entity_access(&pool, document_id, STRANGER, AccessLevel::Comment).await?;
+
+    assert_eq!(
+        access_as(&pool, &document_id, OWNER_WITHOUT_TEAM).await,
+        Some(AccessLevel::Owner)
+    );
+    assert_eq!(
+        access_as(&pool, &document_id, STRANGER).await,
+        Some(AccessLevel::Comment)
+    );
+    Ok(())
+}
+
+/// A version-5 id is guessable only when it is a starter id of the document's
+/// own owner.
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_version_5_id_from_anything_else_keeps_its_link(pool: PgPool) -> anyhow::Result<()> {
+    insert_user(&pool, OWNER_WITHOUT_TEAM).await?;
+    let other_namespace = Uuid::new_v5(
+        &Uuid::now_v7(),
+        format!("{OWNER_WITHOUT_TEAM}:Macro how to guide").as_bytes(),
+    );
+    let other_name = legacy_starter_id(OWNER_WITHOUT_TEAM, "Meeting notes");
+    for document_id in [other_namespace, other_name] {
+        insert_link_shared_document_with_id(
+            &pool,
+            document_id,
+            OWNER_WITHOUT_TEAM,
+            Some("PUBLIC"),
+            Some("view"),
+        )
+        .await?;
+        assert_eq!(
+            get_document_access(&pool, &document_id, &SourceIds(vec![]), None).await?,
+            Some(AccessLevel::View)
+        );
+    }
     Ok(())
 }
 
@@ -711,6 +862,35 @@ async fn explain_team_link_matches_access_level(pool: PgPool) -> anyhow::Result<
             owner_team_id: id
         } if *id == owner_team_id
     )));
+    Ok(())
+}
+
+#[cfg(feature = "explain_binary")]
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn explain_lists_no_link_on_a_guessable_document(pool: PgPool) -> anyhow::Result<()> {
+    let owner_team_id = Uuid::new_v4();
+    insert_user(&pool, OWNER_WITH_TEAM).await?;
+    add_owner_to_team(&pool, OWNER_WITH_TEAM, owner_team_id).await?;
+    let requester = user("macro|teammate@team.test");
+    let sources = SourceIds(vec![
+        "macro|teammate@team.test".to_string(),
+        owner_team_id.to_string(),
+    ]);
+    for (name, link_share) in [("Macro how to guide", "PUBLIC"), ("Intro to tasks", "TEAM")] {
+        let document_id = insert_link_shared_document_with_id(
+            &pool,
+            legacy_starter_id(OWNER_WITH_TEAM, name),
+            OWNER_WITH_TEAM,
+            Some(link_share),
+            Some("edit"),
+        )
+        .await?;
+
+        let grants =
+            explain_document_access(&pool, &document_id, &sources, Some(&*requester)).await?;
+
+        assert_eq!(grants, vec![], "{link_share}");
+    }
     Ok(())
 }
 

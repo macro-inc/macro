@@ -755,6 +755,69 @@ async fn discussion_delivery_context_reads_document_assignees_and_thread_authors
     assert_eq!(context.participants, vec![USER]);
 }
 
+/// A mention on a document whose id anyone can work out from its owner grants
+/// nothing through the document's link share, unlike any other document.
+#[cfg(feature = "delivery")]
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_mention_grants_no_link_access_on_a_guessable_document(pool: PgPool) {
+    use crate::pg_discussion_context::PgDiscussionContext;
+    use entity_access_core::models::AccessLevel;
+    use messages_core::delivery::{DiscussionContextReader, DiscussionMentionSharing};
+    const MENTIONED: &str = "macro|mentioned@example.com";
+    setup(&pool).await;
+    let guessable = Uuid::new_v5(
+        &Uuid::from_u128(0x3d1c5f86_9e4b_45d2_a7c8_6b0e2f9a1d47),
+        format!("{USER}:Macro how to guide").as_bytes(),
+    );
+    let ordinary = Uuid::now_v7();
+    for document in [guessable, ordinary] {
+        let share = Uuid::now_v7().to_string();
+        sqlx::query!(
+            r#"WITH document AS (
+                INSERT INTO "Document" (id, name, owner, "fileType") VALUES ($1, 'guide', $2, 'md')
+            ), share AS (
+                INSERT INTO "SharePermission" (id, "linkShare", "linkShareAccessLevel")
+                VALUES ($3, 'PUBLIC', 'edit')
+            )
+            INSERT INTO "DocumentPermission" ("documentId", "sharePermissionId") VALUES ($1, $3)"#,
+            document.to_string(),
+            USER,
+            share,
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+    let reader = PgDiscussionContext(pool.clone());
+    let link_access = async |document: Uuid| {
+        reader
+            .context(
+                &MessageParent::parse("document", &document.to_string()).unwrap(),
+                Uuid::now_v7(),
+            )
+            .await
+            .unwrap()
+            .link_share_access
+    };
+    assert_eq!(link_access(guessable).await, None);
+    assert_eq!(link_access(ordinary).await, Some(AccessLevel::Edit));
+
+    for document in [guessable, ordinary] {
+        reader
+            .grant(document, vec![MENTIONED.to_owned()], AccessLevel::Edit)
+            .await
+            .unwrap();
+    }
+    let granted = sqlx::query_scalar!(
+        "SELECT entity_id::text AS \"entity_id!\" FROM entity_access WHERE source_id = $1",
+        MENTIONED
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(granted, vec![ordinary.to_string()]);
+}
+
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn a_mark_identifies_one_live_discussion_per_document(pool: PgPool) {
     setup(&pool).await;

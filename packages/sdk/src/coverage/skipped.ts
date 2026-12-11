@@ -515,7 +515,6 @@ export const storageExcluded = [
   'guestCallChatReactMessage',
   'guestCallChatRead',
   'guestCallChatReadThread',
-  'handler',
   'healthHandler',
   'ingestTranscript',
   'initializeUserDocuments',

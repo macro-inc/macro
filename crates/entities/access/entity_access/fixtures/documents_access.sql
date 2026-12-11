@@ -35,6 +35,15 @@
 --   24 view grant, no document row                                view
 --   25 nothing at all                                             none
 --   26 stranger's document, no grant                              none
+--   27 discussion attachment on guide-stranger (guessable parent) none
+-- Version-5 ids (the test names them), four of them starter ids anyone can work
+-- out from the owner (`document_id_is_guessable`):
+--   guide-stranger   stranger's guide, public edit link           none
+--   tasks-teammate   teammate's tasks intro, team edit link       none
+--   tasks-stranger   stranger's tasks intro, public view link
+--                    and an edit grant                             edit
+--   guide-viewer     own guide, owner grant, public edit link     owner
+--   other-namespace  not a starter id, public comment link        comment
 -- Legacy (non-UUID) ids:
 --   legacy-owned   the viewer owns it                             owner
 --   legacy-public  public view link                               view
@@ -186,3 +195,38 @@ INSERT INTO comms_attachments (id, message_id, entity_type, entity_id) VALUES
     ('f2000000-0000-0000-0000-000000000020', 'f1000000-0000-0000-0000-000000000020', 'document', 'd0000000-0000-0000-0000-000000000020'),
     ('f2000000-0000-0000-0000-000000000021', 'f1000000-0000-0000-0000-000000000021', 'document', 'd0000000-0000-0000-0000-000000000021'),
     ('f2000000-0000-0000-0000-000000000023', 'f1000000-0000-0000-0000-000000000023', 'document', 'd0000000-0000-0000-0000-000000000023');
+
+-- Version-5 ids. The first four are starter ids, UUIDv5 in namespace
+-- 3d1c5f86-9e4b-45d2-a7c8-6b0e2f9a1d47 over "<owner>:<name>"; the last is
+-- the stranger's guide name in another namespace.
+INSERT INTO "Document" (id, name, owner) VALUES
+    ('3ae66fcc-31c7-5884-9064-d933389aedf1', 'Macro how to guide', 'macro|stranger@batch.test'),
+    ('09b3d258-cc80-5173-802c-26ba63e0b18e', 'Intro to tasks',     'macro|teammate@batch.test'),
+    ('5aae14a8-7774-511e-aab3-7a7d5b44e6e2', 'Intro to tasks',     'macro|stranger@batch.test'),
+    ('d4f3b76e-f7c2-5e56-be36-7981d9d54000', 'Macro how to guide', 'macro|viewer@batch.test'),
+    ('5b649451-0d58-5143-868c-c5dba8ee1a44', 'Macro how to guide', 'macro|stranger@batch.test'),
+    ('d0000000-0000-0000-0000-000000000027', 'On guessable parent', 'macro|stranger@batch.test');
+
+INSERT INTO entity_access (entity_id, entity_type, source_id, source_type, access_level) VALUES
+    ('5aae14a8-7774-511e-aab3-7a7d5b44e6e2', 'document', 'macro|viewer@batch.test', 'user', 'edit'),
+    ('d4f3b76e-f7c2-5e56-be36-7981d9d54000', 'document', 'macro|viewer@batch.test', 'user', 'owner');
+
+INSERT INTO "SharePermission" (id, "linkShare", "linkShareAccessLevel") VALUES
+    ('share-guide-stranger',  'PUBLIC', 'edit'),
+    ('share-tasks-teammate',  'TEAM',   'edit'),
+    ('share-tasks-stranger',  'PUBLIC', 'view'),
+    ('share-guide-viewer',    'PUBLIC', 'edit'),
+    ('share-other-namespace', 'PUBLIC', 'comment');
+
+INSERT INTO "DocumentPermission" ("documentId", "sharePermissionId") VALUES
+    ('3ae66fcc-31c7-5884-9064-d933389aedf1', 'share-guide-stranger'),
+    ('09b3d258-cc80-5173-802c-26ba63e0b18e', 'share-tasks-teammate'),
+    ('5aae14a8-7774-511e-aab3-7a7d5b44e6e2', 'share-tasks-stranger'),
+    ('d4f3b76e-f7c2-5e56-be36-7981d9d54000', 'share-guide-viewer'),
+    ('5b649451-0d58-5143-868c-c5dba8ee1a44', 'share-other-namespace');
+
+INSERT INTO comms_messages (id, sender_id, content, parent_entity_type, parent_entity_id, thread_id, deleted_at) VALUES
+    ('f1000000-0000-0000-0000-000000000027', 'macro|stranger@batch.test', 'file', 'document', '3ae66fcc-31c7-5884-9064-d933389aedf1', NULL, NULL);
+
+INSERT INTO comms_attachments (id, message_id, entity_type, entity_id) VALUES
+    ('f2000000-0000-0000-0000-000000000027', 'f1000000-0000-0000-0000-000000000027', 'document', 'd0000000-0000-0000-0000-000000000027');

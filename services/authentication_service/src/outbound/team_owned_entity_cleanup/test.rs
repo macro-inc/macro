@@ -53,6 +53,7 @@ impl Cleanup for FakeDssCleanup {
     async fn initialize_starter_docs(
         &self,
         _acting_user: &MacroUserIdStr<'_>,
+        _id_seed: Uuid,
     ) -> Result<Option<StarterGuide>, Self::Error> {
         Ok(None)
     }

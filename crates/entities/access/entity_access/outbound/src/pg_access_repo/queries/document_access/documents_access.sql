@@ -29,10 +29,11 @@ CROSS JOIN LATERAL (
           AND source_id = ANY($2)
 
         UNION ALL
-        -- Source 2: document link share permission
+        -- Source 2: document link share permission, unless the id is one
+        -- anyone can work out (`document_id_is_guessable`)
         SELECT share_permission."linkShareAccessLevel"
         FROM (
-            SELECT owner FROM "Document" WHERE id = requested.document_id OFFSET 0
+            SELECT id, owner FROM "Document" WHERE id = requested.document_id OFFSET 0
         ) document
         CROSS JOIN LATERAL (
             SELECT "sharePermissionId" FROM "DocumentPermission"
@@ -43,6 +44,7 @@ CROSS JOIN LATERAL (
             WHERE id = document_permission."sharePermissionId" OFFSET 0
         ) share_permission
         WHERE share_permission."linkShareAccessLevel" IS NOT NULL
+          AND document_id_is_guessable(document.id, document.owner) IS NOT TRUE
           AND (
               share_permission."linkShare" = 'PUBLIC'
               OR (
@@ -140,6 +142,7 @@ CROSS JOIN LATERAL (
                   )
                   OR (
                       sp."linkShareAccessLevel" IS NOT NULL
+                      AND document_id_is_guessable(parent_doc.id, parent_doc.owner) IS NOT TRUE
                       AND (
                           sp."linkShare" = 'PUBLIC'
                           OR (

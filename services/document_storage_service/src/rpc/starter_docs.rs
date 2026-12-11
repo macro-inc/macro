@@ -25,8 +25,9 @@ use {
 
 use crate::api::context::ApiContext;
 
-/// Also the name `get_starter_docs` resolves the guide by, so the two stay in
-/// sync from one definition.
+#[cfg(test)]
+mod test;
+
 pub(crate) const HOW_TO_GUIDE_NAME: &str = "Macro how to guide";
 const HOW_TO_GUIDE_TEMPLATE: &str = include_str!("../api/documents/template/macro_how_to_guide.md");
 
@@ -66,17 +67,16 @@ const STARTER_DOCS_INITIALIZED_MESSAGE_TYPE: &str = "starter_docs_initialized";
 const DOCS_TAG_LABEL: &str = "docs";
 const DOCS_TAG_COLOR: &str = "#0091FF";
 
-const STARTER_DOC_ID_NAMESPACE: uuid::Uuid =
-    uuid::Uuid::from_u128(0x3d1c_5f86_9e4b_45d2_a7c8_6b0e_2f9a_1d47);
-
-/// Deterministic id for one of a user's starter documents (UUIDv5 over the
-/// user id and document name). Every retry computes the same id, so the
-/// primary key dedupes creation instead of seeding duplicates.
-pub(crate) fn starter_doc_id(user_id: &MacroUserIdStr<'_>, document_name: &str) -> uuid::Uuid {
-    uuid::Uuid::new_v5(
-        &STARTER_DOC_ID_NAMESPACE,
-        format!("{}:{document_name}", user_id.as_ref()).as_bytes(),
-    )
+/// The id of one of a signup's starter documents: UUIDv5 over the document
+/// name in the namespace of the signup's random `id_seed`. Every retry passes
+/// the same seed and computes the same id, so the primary key dedupes creation
+/// instead of seeding duplicates.
+///
+/// Never derive an id from the user: anyone who knows the user could then
+/// work it out. Ids once did (see the SQL function
+/// `document_id_is_guessable`), and those documents grant no link access.
+fn starter_doc_id(id_seed: &uuid::Uuid, document_name: &str) -> uuid::Uuid {
+    uuid::Uuid::new_v5(id_seed, document_name.as_bytes())
 }
 
 async fn resolve_docs_tag(
@@ -126,10 +126,12 @@ pub(crate) struct IncompleteStarterDocs;
 
 /// Initialize starter docs for `user_id`, loading their `organization_id` from
 /// MacroDB so bot/favorite access receipts preserve exact organization parity.
+/// Their ids derive from `id_seed` ([`starter_doc_id`]).
 #[tracing::instrument(skip_all)]
 pub(crate) async fn initialize_for_user(
     state: &ApiContext,
     user_id: &MacroUserIdStr<'_>,
+    id_seed: uuid::Uuid,
 ) -> Result<uuid::Uuid, IncompleteStarterDocs> {
     tracing::info!("initialize starter docs");
 
@@ -149,9 +151,9 @@ pub(crate) async fn initialize_for_user(
 
     let task_ids: Vec<String> = STARTER_TASKS
         .iter()
-        .map(|task| starter_doc_id(user_id, task.name).to_string())
+        .map(|task| starter_doc_id(&id_seed, task.name).to_string())
         .collect();
-    let guide_id = starter_doc_id(user_id, HOW_TO_GUIDE_NAME).to_string();
+    let guide_id = starter_doc_id(&id_seed, HOW_TO_GUIDE_NAME).to_string();
 
     let docs_tag = resolve_docs_tag(state, user_id).await;
     let mut incomplete = docs_tag.is_none();
@@ -210,7 +212,7 @@ pub(crate) async fn initialize_for_user(
     let mut documents: Vec<_> = STARTER_TASKS
         .iter()
         .map(|task| {
-            let id = starter_doc_id(user_id, task.name);
+            let id = starter_doc_id(&id_seed, task.name);
             (
                 id,
                 NewMarkdownTextDocument {
@@ -249,7 +251,7 @@ pub(crate) async fn initialize_for_user(
             )
         })
         .collect();
-    let guide_uuid = starter_doc_id(user_id, HOW_TO_GUIDE_NAME);
+    let guide_uuid = starter_doc_id(&id_seed, HOW_TO_GUIDE_NAME);
     if docs_tag.is_some() {
         documents.push((
             guide_uuid,

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT d.name, d.owner, d.\"fileType\" AS file_type,\n                    (SELECT sp.\"linkShareAccessLevel\"::\"AccessLevel\" FROM \"DocumentPermission\" dp\n                        JOIN \"SharePermission\" sp ON sp.id = dp.\"sharePermissionId\"\n                        WHERE dp.\"documentId\" = d.id AND sp.\"linkShare\" IN ('PUBLIC', 'TEAM')) AS \"link_share_access: AccessLevel\",\n                    EXISTS (SELECT 1 FROM document_sub_type s WHERE s.document_id = d.id AND s.sub_type = 'task') AS \"is_task!\"\n                    FROM \"Document\" d WHERE d.id = $1 AND d.\"deletedAt\" IS NULL",
+  "query": "SELECT d.name, d.owner, d.\"fileType\" AS file_type,\n                    (SELECT sp.\"linkShareAccessLevel\"::\"AccessLevel\" FROM \"DocumentPermission\" dp\n                        JOIN \"SharePermission\" sp ON sp.id = dp.\"sharePermissionId\"\n                        WHERE dp.\"documentId\" = d.id AND sp.\"linkShare\" IN ('PUBLIC', 'TEAM')\n                            AND document_id_is_guessable(d.id, d.owner) IS NOT TRUE) AS \"link_share_access: AccessLevel\",\n                    EXISTS (SELECT 1 FROM document_sub_type s WHERE s.document_id = d.id AND s.sub_type = 'task') AS \"is_task!\"\n                    FROM \"Document\" d WHERE d.id = $1 AND d.\"deletedAt\" IS NULL",
   "describe": {
     "columns": [
       {
@@ -54,5 +54,5 @@
       null
     ]
   },
-  "hash": "2ab0532413543abb226189fae098f94fe187021dd046ccc0953ed87aa6bc1d5f"
+  "hash": "5ba617ab8f62ae512689495373985944f36894441ad99f1bdb73913b3eb37099"
 }

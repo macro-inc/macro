@@ -30,13 +30,14 @@ Family guide: [`entity_access`](../AGENTS.md).
   (`queries/document_access/documents_access.sql`) and must answer each one as
   `get_document_access` does: change their sources together, and extend
   `test/documents_access.rs` and its fixture, which compare the two.
+- A document link share (public or team) grants nothing when
+  `document_id_is_guessable(id, owner)`; every link-share source keeps that.
 - `EntityAudienceLookup::get_entity_audiences` resolves many entities' users at
   once: kinds whose users are exactly their `entity_access` grants go through
   one grouped lookup (`queries/entity_audiences.rs`: grants, then team and
   channel members once per distinct source). CRM audiences always read current
   membership; other kinds and single ids use the cached per-entity
-  `get_users_by_entity`. Keep it in step with
-  `get_entity_users`.
+  `get_users_by_entity`. Keep it in step with `get_entity_users`.
 - `get_user_source_ids` is cached for 10 s per process and concurrent misses
   for one user share one query through `single_flight`. A failure then arrives
   as `Arc<sqlx::Error>`; `anyhow_access_error` classifies both forms, so route

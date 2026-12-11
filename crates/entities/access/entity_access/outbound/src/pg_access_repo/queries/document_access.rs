@@ -17,6 +17,11 @@ use sqlx::PgPool;
 use std::{collections::HashMap, str::FromStr};
 
 /// Get the highest access level a user has for a document.
+///
+/// A link share (public or team) grants nothing on a document whose id anyone
+/// can work out without being given it (the SQL function
+/// `document_id_is_guessable`): holding such an id is no evidence that the
+/// owner shared the link.
 #[tracing::instrument(err, skip(pool, source_ids, user_id))]
 pub async fn get_document_access(
     pool: &PgPool,
@@ -70,6 +75,12 @@ async fn document_access(
             WHERE share_permission."linkShare" = 'PUBLIC'
               AND share_permission."linkShareAccessLevel" IS NOT NULL
               AND document_permission."documentId" = $1
+              AND NOT EXISTS (
+                  SELECT 1
+                  FROM "Document" document
+                  WHERE document.id = document_permission."documentId"
+                    AND document_id_is_guessable(document.id, document.owner)
+              )
             "#,
             &document_id.to_string()
         )
@@ -116,7 +127,8 @@ async fn document_access(
             AND source_id = ANY($2)
 
             UNION ALL
-            -- Source 2: document link share permission
+            -- Source 2: document link share permission, unless the id is one
+            -- anyone can work out (`document_id_is_guessable`)
             SELECT
                 share_permission."linkShareAccessLevel"::text AS access_level
             FROM "Document" document
@@ -126,6 +138,7 @@ async fn document_access(
               ON share_permission.id = document_permission."sharePermissionId"
             WHERE document.id = $3
               AND share_permission."linkShareAccessLevel" IS NOT NULL
+              AND document_id_is_guessable(document.id, document.owner) IS NOT TRUE
               AND (
                   (share_permission."linkShare" = 'PUBLIC' AND $5::boolean)
                   OR (
@@ -209,6 +222,7 @@ async fn document_access(
                   )
                   OR (
                       sp."linkShareAccessLevel" IS NOT NULL
+                      AND document_id_is_guessable(parent_doc.id, parent_doc.owner) IS NOT TRUE
                       AND (
                           (sp."linkShare" = 'PUBLIC' AND $5::boolean)
                           OR (
@@ -331,6 +345,12 @@ async fn explain_document_link_shares(
         WHERE share_permission."linkShare" = 'PUBLIC'
           AND share_permission."linkShareAccessLevel" IS NOT NULL
           AND document_permission."documentId" = $1
+          AND NOT EXISTS (
+              SELECT 1
+              FROM "Document" document
+              WHERE document.id = document_permission."documentId"
+                AND document_id_is_guessable(document.id, document.owner)
+          )
         "#,
         &document_id_str
     )
@@ -368,6 +388,7 @@ async fn explain_document_link_shares(
         WHERE document.id = $1
           AND share_permission."linkShare" = 'TEAM'
           AND share_permission."linkShareAccessLevel" IS NOT NULL
+          AND document_id_is_guessable(document.id, document.owner) IS NOT TRUE
         "#,
         &document_id_str,
         &source_ids.0,

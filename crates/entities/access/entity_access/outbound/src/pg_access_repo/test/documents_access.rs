@@ -19,11 +19,28 @@ fn document(n: u8) -> String {
     format!("d0000000-0000-0000-0000-{n:012}")
 }
 
+/// The starter documents' version-5 ids in the fixture.
+const GUIDE_STRANGER: &str = "3ae66fcc-31c7-5884-9064-d933389aedf1";
+const TASKS_TEAMMATE: &str = "09b3d258-cc80-5173-802c-26ba63e0b18e";
+const TASKS_STRANGER: &str = "5aae14a8-7774-511e-aab3-7a7d5b44e6e2";
+const GUIDE_VIEWER: &str = "d4f3b76e-f7c2-5e56-be36-7981d9d54000";
+/// A version-5 id the stranger's guide name gives in another namespace.
+const OTHER_NAMESPACE: &str = "5b649451-0d58-5143-868c-c5dba8ee1a44";
+const VERSION_5_IDS: [&str; 5] = [
+    GUIDE_STRANGER,
+    TASKS_TEAMMATE,
+    TASKS_STRANGER,
+    GUIDE_VIEWER,
+    OTHER_NAMESPACE,
+];
+
 /// Every fixture document, out of order, plus a repeated id and an uppercase
 /// spelling of one: each spelling gets its own answer, as it would one at a time.
 fn requested_ids() -> Vec<String> {
-    let mut ids: Vec<String> = (1..=26).rev().map(document).collect();
+    let mut ids: Vec<String> = (1..=27).rev().map(document).collect();
+    ids.extend(VERSION_5_IDS.map(String::from));
     ids.extend(["legacy-owned", "legacy-public", "legacy-missing"].map(String::from));
+    ids.push(GUIDE_STRANGER.to_uppercase());
     ids.push(document(2));
     ids.push(document(3).to_uppercase());
     ids
@@ -103,11 +120,76 @@ async fn batch_reaches_every_source(pool: PgPool) -> anyhow::Result<()> {
     .into_iter()
     .map(|(n, level)| (document(n), level))
     .collect();
+    expected.insert(TASKS_STRANGER.into(), AccessLevel::Edit);
+    expected.insert(GUIDE_VIEWER.into(), AccessLevel::Owner);
+    expected.insert(OTHER_NAMESPACE.into(), AccessLevel::Comment);
     expected.insert("legacy-owned".into(), AccessLevel::Owner);
     expected.insert("legacy-public".into(), AccessLevel::View);
     expected.insert(document(3).to_uppercase(), AccessLevel::Edit);
 
     assert_eq!(levels, expected);
+    Ok(())
+}
+
+/// The fixture's starter ids are the ones their owners' ids give, and the
+/// other namespace's id is not.
+#[test]
+fn fixture_starter_ids_follow_from_their_owners() {
+    const NAMESPACE: Uuid = Uuid::from_u128(0x3d1c5f86_9e4b_45d2_a7c8_6b0e2f9a1d47);
+    let starter = |owner: &str, name: &str| {
+        Uuid::new_v5(&NAMESPACE, format!("{owner}:{name}").as_bytes()).to_string()
+    };
+    assert_eq!(starter(STRANGER, "Macro how to guide"), GUIDE_STRANGER);
+    assert_eq!(starter(TEAMMATE, "Intro to tasks"), TASKS_TEAMMATE);
+    assert_eq!(starter(STRANGER, "Intro to tasks"), TASKS_STRANGER);
+    assert_eq!(starter(VIEWER, "Macro how to guide"), GUIDE_VIEWER);
+    assert_eq!(
+        Uuid::new_v5(
+            &Uuid::NAMESPACE_DNS,
+            format!("{STRANGER}:Macro how to guide").as_bytes()
+        )
+        .to_string(),
+        OTHER_NAMESPACE
+    );
+}
+
+/// No one reaches a starter document through its link, signed in or not,
+/// while a version-5 id that is no starter id keeps its link.
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../../fixtures", scripts("documents_access"))
+)]
+async fn starter_ids_get_nothing_from_their_links(pool: PgPool) -> anyhow::Result<()> {
+    let repo = PgAccessRepository::new(pool);
+    let reached_by_link = [
+        GUIDE_STRANGER.to_owned(),
+        GUIDE_STRANGER.to_uppercase(),
+        TASKS_TEAMMATE.to_owned(),
+        TASKS_STRANGER.to_owned(),
+        GUIDE_VIEWER.to_owned(),
+        document(27),
+    ];
+
+    let mut anonymous = BTreeMap::new();
+    for id in reached_by_link.iter().chain([&OTHER_NAMESPACE.to_owned()]) {
+        if let Some(level) = repo.get_document_access(id, None).await? {
+            anonymous.insert(id.clone(), level);
+        }
+    }
+    assert_eq!(
+        anonymous,
+        BTreeMap::from([(OTHER_NAMESPACE.to_owned(), AccessLevel::Comment)])
+    );
+
+    let outsider: BTreeMap<_, _> = repo
+        .get_documents_access(&requested_ids(), &user_id(OUTSIDER))
+        .await?
+        .into_iter()
+        .collect();
+    for id in &reached_by_link {
+        assert_eq!(outsider.get(id), None, "{id}");
+    }
+    assert_eq!(outsider.get(OTHER_NAMESPACE), Some(&AccessLevel::Comment));
     Ok(())
 }
 

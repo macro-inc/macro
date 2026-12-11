@@ -443,7 +443,6 @@ impl Modify for StableTags {
 
         // documents
         documents::get_user_documents::get_user_documents_handler,
-        documents::get_starter_docs::handler,
         documents_inbound::axum_router::get_document::get_document_handler,
         documents_inbound::axum_router::appearance::set_appearance,
         documents_inbound::axum_router::get_document_by_team_slug::get_document_by_team_slug_handler,
@@ -1079,7 +1078,6 @@ impl Modify for StableTags {
             EditDocumentResponse, // Edit document
             UserDocumentsResponse,
             GetDocumentsResponse, // Get user documents
-            documents::get_starter_docs::StarterDocumentsResponse, // Get starter documents
             GetDocumentProcessingResult,
             GetDocumentProcessingResultResponse, // Document processing result
             GetDocumentKeyResponseData,

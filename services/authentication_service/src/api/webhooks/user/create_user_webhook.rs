@@ -842,6 +842,9 @@ pub(in crate::api) async fn mark_sso_signup_as_agent(ctx: &ApiContext, email: &s
 }
 
 /// Seed the starter documents with retries.
+///
+/// Their ids derive from one random seed every attempt shares: a retry finds
+/// what an earlier attempt made, and nobody can work an id out from the user.
 async fn initialize_starter_docs_with_retries(
     client: &document_storage_rpc::client::DocumentStorageRpcClient,
     user_id: &MacroUserIdStr<'_>,
@@ -849,8 +852,11 @@ async fn initialize_starter_docs_with_retries(
     use document_storage_rpc::Cleanup as _;
     const MAX_ATTEMPTS: u32 = 3;
     const RETRY_DELAY_SECS: u64 = 2;
+    // A secret, not an id: version 4 is all random, where version 7 would
+    // carry the signup time.
+    let id_seed = uuid::Uuid::new_v4();
     for attempt in 1..=MAX_ATTEMPTS {
-        match client.initialize_starter_docs(user_id).await {
+        match client.initialize_starter_docs(user_id, id_seed).await {
             Ok(_) => {
                 tracing::info!(attempt, "initialized starter docs");
                 return;

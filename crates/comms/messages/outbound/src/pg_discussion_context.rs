@@ -200,7 +200,8 @@ impl DiscussionContextReader for PgDiscussionContext {
                 let row = sqlx::query!(r#"SELECT d.name, d.owner, d."fileType" AS file_type,
                     (SELECT sp."linkShareAccessLevel"::"AccessLevel" FROM "DocumentPermission" dp
                         JOIN "SharePermission" sp ON sp.id = dp."sharePermissionId"
-                        WHERE dp."documentId" = d.id AND sp."linkShare" IN ('PUBLIC', 'TEAM')) AS "link_share_access: AccessLevel",
+                        WHERE dp."documentId" = d.id AND sp."linkShare" IN ('PUBLIC', 'TEAM')
+                            AND document_id_is_guessable(d.id, d.owner) IS NOT TRUE) AS "link_share_access: AccessLevel",
                     EXISTS (SELECT 1 FROM document_sub_type s WHERE s.document_id = d.id AND s.sub_type = 'task') AS "is_task!"
                     FROM "Document" d WHERE d.id = $1 AND d."deletedAt" IS NULL"#, parent.entity_id())
                     .fetch_one(&self.0).await?;
@@ -253,7 +254,8 @@ impl messages_core::delivery::DiscussionMentionSharing for PgDiscussionContext {
             WHERE EXISTS (SELECT 1 FROM "DocumentPermission" dp JOIN "SharePermission" sp ON sp.id = dp."sharePermissionId"
                 JOIN "Document" d ON d.id = dp."documentId"
                 WHERE dp."documentId" = $1::uuid::text AND sp."linkShare" IN ('PUBLIC', 'TEAM')
-                    AND sp."linkShareAccessLevel"::"AccessLevel" = $3 AND d."deletedAt" IS NULL)
+                    AND sp."linkShareAccessLevel"::"AccessLevel" = $3 AND d."deletedAt" IS NULL
+                    AND document_id_is_guessable(d.id, d.owner) IS NOT TRUE)
             ON CONFLICT (entity_id, entity_type, source_id, source_type) WHERE granted_from_project_id IS NULL DO NOTHING"#,
             document, &users, AccessLevel::from(level) as _).execute(&self.0).await?;
         Ok(())

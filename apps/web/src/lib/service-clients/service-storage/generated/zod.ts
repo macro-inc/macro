@@ -33893,17 +33893,6 @@ export const getDocumentByTeamSlugResponse = zod.object({
 });
 
 /**
- * @summary Resolves the current user's starter documents.
- */
-export const handlerResponse = zod
-  .object({
-    how_to_guide_id: zod
-      .string()
-      .describe('Id of the user\'s \"Macro how to guide\".'),
-  })
-  .describe('The deterministic starter document ids for the current user.');
-
-/**
  * @summary Lists the built-in system skills. System skills are static, code-defined
 AI instructions (see the `system_skills` crate); they surface in the
 skills menu and AI skill tools like user skills, but have no document

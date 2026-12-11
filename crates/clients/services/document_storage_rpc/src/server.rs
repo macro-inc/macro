@@ -12,6 +12,7 @@ use macro_rpc::convert::ConversionError;
 use macro_rpc::error::{error_status, invalid_argument};
 use macro_rpc::server::ServerBuilder;
 use tonic::{Request, Response, Status};
+use uuid::Uuid;
 
 use crate::caller;
 use crate::convert;
@@ -92,11 +93,17 @@ impl<T: Cleanup<Error = ErrorResponse>> proto::cleanup_server::Cleanup for Adapt
         &self,
         request: Request<proto::InitializeStarterDocsRequest>,
     ) -> Result<Response<proto::InitializeStarterDocsResponse>, Status> {
-        let user = convert::macro_user(request.into_inner().acting_user, "acting_user")
-            .map_err(malformed)?;
+        let request = request.into_inner();
+        let user = convert::macro_user(request.acting_user, "acting_user").map_err(malformed)?;
+        // A caller from before `id_seed` sends none: a fresh random seed still
+        // gives ids nobody can work out, though a retry of that call would
+        // seed a second set.
+        let id_seed = convert::optional_uuid(request.id_seed, "id_seed")
+            .map_err(malformed)?
+            .unwrap_or_else(Uuid::new_v4);
         let guide = self
             .inner
-            .initialize_starter_docs(&user)
+            .initialize_starter_docs(&user, id_seed)
             .await
             .map_err(status)?;
         Ok(Response::new(proto::InitializeStarterDocsResponse {
