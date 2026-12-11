@@ -7,12 +7,14 @@ version = "0.1.0"
 
 [features]
 default = ["inbound", "outbound"]
-inbound = ["dep:ai_toolset", "dep:askama", "dep:axum", "dep:axum-extra", "dep:macro_auth", "dep:macro_authorization_core", "dep:macro_authorization_inbound", "dep:macro_user_id", "dep:tower", "dep:tower-http"]
+inbound = ["dep:ai_toolset", "dep:askama", "dep:axum", "dep:axum-extra", "dep:ip_extractor", "dep:macro_auth", "dep:macro_authorization_core", "dep:macro_authorization_inbound", "dep:macro_user_id", "dep:tower", "dep:tower-http"]
 outbound = [
   "dep:chrono",
   "dep:fusionauth",
   "dep:macro_kms",
   "dep:macro_tower_layers",
+  "dep:rate_limit_core",
+  "dep:rootcause",
   "dep:shared_types",
   "dep:reqwest",
   "dep:sqlx",
@@ -30,13 +32,16 @@ base64 = { workspace = true }
 bot_id = { workspace = true }
 chrono = { workspace = true, optional = true }
 fusionauth = { workspace = true, optional = true }
+ip_extractor = { workspace = true, optional = true }
 macro_auth = { workspace = true, optional = true }
 macro_tower_layers = { workspace = true, optional = true }
 macro_user_id = { workspace = true, optional = true }
 shared_types = { workspace = true, default-features = true, optional = true }
 rand = { workspace = true }
+rate_limit_core = { workspace = true, optional = true }
 redis = { workspace = true, features = ["aio", "tokio-comp"] }
 reqwest = { workspace = true, optional = true }
+rootcause = { workspace = true, optional = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 strum = { workspace = true }

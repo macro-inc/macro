@@ -10,3 +10,5 @@ pub mod postgres;
 pub mod redis;
 /// Postgres store of record that falls back to Redis during the cutover.
 pub mod redis_cutover;
+/// Sign-in budgets counted in the shared rate limit store.
+pub mod sign_in_budgets;

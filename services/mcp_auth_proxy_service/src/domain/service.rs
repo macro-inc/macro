@@ -24,10 +24,11 @@ use super::{
     },
     ports::{
         ClientRegistrationStore, EmailCodeError, EmailCodeProvider, MacroApiTokenMinter,
-        OAuthProvider, RefreshTokenBindingStore, UpstreamGrantError,
+        OAuthProvider, RefreshTokenBindingStore, SignInBudgets, UpstreamGrantError,
     },
     redirect_uri::{RedirectTrust, RedirectUriPolicy},
     resource::{McpResource, McpResources},
+    sign_in_budgets::{CallerNetwork, SignInBudgetOutcome, code_request_budgets},
 };
 
 pub(crate) const PENDING_AUTH_TTL: Duration = Duration::from_secs(10 * 60);
@@ -93,12 +94,14 @@ pub trait McpAuthProxyService: Clone + Send + Sync + 'static {
         browser: &BrowserBinding,
     ) -> impl Future<Output = Result<(), EmailSignInError>> + Send;
     /// Emails a sign-in code for a session, or names the single sign-on the
-    /// address needs instead.
+    /// address needs instead, provided `caller` and the session have code
+    /// requests left.
     fn request_email_code(
         &self,
         session_id: &str,
         email: &str,
         browser: &BrowserBinding,
+        caller: CallerNetwork,
     ) -> impl Future<Output = Result<EmailSignInStep, EmailSignInError>> + Send;
     /// Redeems an emailed code and completes the session. A wrong code leaves
     /// the session live, so the user can try again.
@@ -177,6 +180,8 @@ pub struct McpAuthProxyServiceDeps<I> {
     pub oauth_provider: Arc<dyn OAuthProvider>,
     /// Sends and redeems emailed sign-in codes.
     pub email_codes: Arc<dyn EmailCodeProvider>,
+    /// Counts each caller's code requests, which the upstream cannot.
+    pub sign_in_budgets: Arc<dyn SignInBudgets>,
     /// The MCP servers tokens may be issued for.
     pub resources: McpResources,
     /// Mints the tokens of the resources that call Macro's APIs directly.
@@ -191,8 +196,10 @@ pub struct McpAuthProxyServiceImpl<I> {
     access_token_clients: AccessTokenClients,
     oauth_provider: Arc<dyn OAuthProvider>,
     email_codes: Arc<dyn EmailCodeProvider>,
+    sign_in_budgets: Arc<dyn SignInBudgets>,
     redirect_uri_policy: RedirectUriPolicy,
     public_url: String,
+    served_path: String,
     resources: McpResources,
     macro_api_tokens: Arc<dyn MacroApiTokenMinter>,
 }
@@ -206,8 +213,10 @@ impl<I> Clone for McpAuthProxyServiceImpl<I> {
             access_token_clients: self.access_token_clients.clone(),
             oauth_provider: Arc::clone(&self.oauth_provider),
             email_codes: Arc::clone(&self.email_codes),
+            sign_in_budgets: Arc::clone(&self.sign_in_budgets),
             redirect_uri_policy: self.redirect_uri_policy.clone(),
             public_url: self.public_url.clone(),
+            served_path: self.served_path.clone(),
             resources: self.resources.clone(),
             macro_api_tokens: Arc::clone(&self.macro_api_tokens),
         }
@@ -219,7 +228,7 @@ where
     I: InflightAuthStore + 'static,
 {
     /// Creates a new auth proxy service backed by an upstream OAuth provider.
-    pub fn new(deps: McpAuthProxyServiceDeps<I>) -> Self {
+    pub fn new(deps: McpAuthProxyServiceDeps<I>) -> Result<Self, InvalidPublicUrl> {
         let McpAuthProxyServiceDeps {
             public_url,
             redirect_uri_policy,
@@ -228,11 +237,21 @@ where
             refresh_token_bindings,
             oauth_provider,
             email_codes,
+            sign_in_budgets,
             resources,
             macro_api_tokens,
         } = deps;
+        let parsed = url::Url::parse(&public_url)
+            .map_err(|source| InvalidPublicUrl::Unparseable(public_url.clone(), source))?;
+        if parsed.cannot_be_a_base() {
+            return Err(InvalidPublicUrl::NotABase(public_url));
+        }
+        let served_path = parsed.path().trim_end_matches('/').to_owned();
+        // Endpoints are named by appending to the public URL, so a trailing
+        // slash would name paths (`//authorize`) the router does not serve.
+        let public_url = public_url.trim_end_matches('/').to_owned();
 
-        Self {
+        Ok(Self {
             inflight_auth,
             access_token_clients: AccessTokenClients::new(
                 Arc::clone(&refresh_token_bindings),
@@ -242,11 +261,20 @@ where
             refresh_token_bindings,
             oauth_provider,
             email_codes,
+            sign_in_budgets,
             redirect_uri_policy,
             public_url,
+            served_path,
             resources,
             macro_api_tokens,
-        }
+        })
+    }
+
+    /// The path the broker's endpoints sit under: its public URL's, without a
+    /// trailing slash, so empty at an origin's root. Discovery metadata names
+    /// them there and nowhere else.
+    pub fn served_path(&self) -> &str {
+        &self.served_path
     }
 
     /// Issues the broker code for upstream tokens and returns the client
@@ -873,20 +901,35 @@ where
         Ok(())
     }
 
+    /// The upstream sees the broker as the caller and counts per address, so
+    /// the caller's own requests are counted here before any is passed on.
     #[tracing::instrument(
         name = "mcp_oauth.email_sign_in.request_code",
         skip_all,
         err(level = "warn"),
-        fields(%session_id, client_id = tracing::field::Empty)
+        fields(%session_id, client_id = tracing::field::Empty, budget = tracing::field::Empty)
     )]
     async fn request_email_code(
         &self,
         session_id: &str,
         email: &str,
         browser: &BrowserBinding,
+        caller: CallerNetwork,
     ) -> Result<EmailSignInStep, EmailSignInError> {
         let pending = self.email_sign_in_session(session_id, browser).await?;
-        tracing::Span::current().record("client_id", pending.client_id.as_str());
+        let span = tracing::Span::current();
+        span.record("client_id", pending.client_id.as_str());
+
+        let outcome = self
+            .sign_in_budgets
+            .spend(&code_request_budgets(caller, session_id))
+            .await
+            .map_err(EmailSignInError::SignInBudgets)?;
+        if outcome == SignInBudgetOutcome::Exhausted {
+            span.record("budget", "exhausted");
+            return Err(EmailSignInError::TooManyCodeRequests);
+        }
+        span.record("budget", "spent");
 
         match self.email_codes.request_code(email.trim()).await? {
             EmailCodeRequest::Sent => Ok(EmailSignInStep::EnterCode),
@@ -1124,6 +1167,17 @@ pub enum StartAuthorizationError {
     ManualDeliveryUnavailable,
 }
 
+/// The broker's public URL names no path to serve its endpoints under.
+#[derive(Debug, thiserror::Error)]
+pub enum InvalidPublicUrl {
+    /// The URL does not parse.
+    #[error("MCP broker public URL {0:?} is not a URL")]
+    Unparseable(String, #[source] url::ParseError),
+    /// The URL has no hierarchical path, as `mailto:` ones do not.
+    #[error("MCP broker public URL {0:?} has no path to serve under")]
+    NotABase(String),
+}
+
 /// Errors returned while signing in with an emailed code.
 #[derive(Debug, thiserror::Error)]
 pub enum EmailSignInError {
@@ -1134,6 +1188,14 @@ pub enum EmailSignInError {
     /// flow.
     #[error("authorization was started in a different browser")]
     DifferentBrowser,
+    /// The caller's network or this session has asked for as many codes as
+    /// it may for now.
+    #[error("too many sign-in codes requested")]
+    TooManyCodeRequests,
+    /// The code request budgets could not be counted, so no code was asked
+    /// for.
+    #[error("failed to count sign-in code requests")]
+    SignInBudgets(#[source] anyhow::Error),
     /// The upstream refused or failed the step.
     #[error(transparent)]
     EmailCode(#[from] EmailCodeError),

@@ -25,6 +25,7 @@ use mcp_auth_proxy::{
         postgres::PostgresAuthStore,
         redis::{RedisClientRegistry, RedisInflightAuth},
         redis_cutover::{RedisCutoverAuthStore, backfill_from_redis},
+        sign_in_budgets::RateLimitedSignInBudgets,
     },
 };
 use rmcp::transport::streamable_http_server::{
@@ -228,6 +229,11 @@ async fn build_auth_proxy(
     let redis_client = redis::Client::open(config.redis_uri.as_ref().to_owned())
         .context("failed to initialize redis client for MCP auth proxy")?;
     let legacy_clients = Arc::new(RedisClientRegistry::new(redis_client.clone()));
+    let sign_in_budgets = RateLimitedSignInBudgets::new(rate_limit_core::RateLimitServiceImpl {
+        repo: rate_limit_outbound::redis::RedisRateLimitAdapter {
+            redis: redis_client.clone(),
+        },
+    });
     let macro_api_tokens = macro_api_tokens::SignedMacroApiTokens {
         signer: agent_egress_outbound::macro_mcp::MacroApiTokenSigner::new(
             db.clone(),
@@ -269,9 +275,10 @@ async fn build_auth_proxy(
         refresh_token_bindings: store,
         oauth_provider: Arc::new(auth_provider),
         email_codes: Arc::new(email_codes),
+        sign_in_budgets: Arc::new(sign_in_budgets),
         resources,
         macro_api_tokens: Arc::new(macro_api_tokens),
-    });
+    })?;
     Ok((auth_proxy, backfill))
 }
 

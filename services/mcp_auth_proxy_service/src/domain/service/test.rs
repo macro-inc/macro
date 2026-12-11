@@ -1505,3 +1505,21 @@ async fn a_refresh_with_an_unrecognized_resource_gets_the_upstream_access_token(
 
     assert_eq!(response.access_token.as_str(), REFRESHED_ACCESS_TOKEN);
 }
+
+/// The broker's endpoints sit under its public URL's path, which the
+/// discovery metadata names.
+#[test]
+fn the_broker_serves_under_its_public_url_path() {
+    for (public_url, served_path) in [
+        ("https://mcp.macro.com", ""),
+        ("https://mcp.macro.com/", ""),
+        ("http://localhost:8085/mcp", "/mcp"),
+        ("http://localhost:8085/mcp/", "/mcp"),
+    ] {
+        assert_eq!(
+            Harness::with_public_url(public_url).service.served_path(),
+            served_path,
+            "{public_url}"
+        );
+    }
+}

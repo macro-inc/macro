@@ -16,6 +16,8 @@ pub mod redirect_uri;
 pub mod resource;
 /// Domain service for the MCP OAuth broker.
 pub mod service;
+/// How many sign-in codes one caller may have the broker email.
+pub mod sign_in_budgets;
 
 /// Revocable user API key authentication for the MCP transport.
 #[cfg(feature = "inbound")]

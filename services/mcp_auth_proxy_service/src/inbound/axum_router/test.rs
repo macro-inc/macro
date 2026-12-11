@@ -650,6 +650,20 @@ impl EmailSignIn {
     async fn start(redirect_uri: &str) -> Self {
         let harness = Harness::new();
         let client_id = register_client(&harness, redirect_uri).await;
+        let flow = Self::begin(harness, client_id, redirect_uri).await;
+        assert_eq!(
+            flow.session,
+            flow.harness.inflight.only_pending_session_id()
+        );
+        flow
+    }
+
+    /// Starts another sign-in for the same client on the same broker.
+    async fn again(self) -> Self {
+        Self::begin(self.harness, self.client_id, LOOPBACK_REDIRECT_URI).await
+    }
+
+    async fn begin(harness: Harness, client_id: String, redirect_uri: &str) -> Self {
         let authorize = send(
             &harness,
             get_page(
@@ -659,11 +673,12 @@ impl EmailSignIn {
         )
         .await;
         assert_eq!(authorize.status, StatusCode::TEMPORARY_REDIRECT);
-        let session = harness.inflight.only_pending_session_id();
-        assert_eq!(
-            authorize.location.as_deref(),
-            Some(format!("email-sign-in?session={session}").as_str()),
-        );
+        let session = authorize
+            .location
+            .as_deref()
+            .and_then(|location| location.strip_prefix("email-sign-in?session="))
+            .expect("authorize redirects to the email form")
+            .to_owned();
         let cookie = cookie_pair(
             &authorize
                 .set_cookie
@@ -706,6 +721,135 @@ impl EmailSignIn {
         )
         .await
     }
+
+    /// Asks for a code as the load balancer forwards a request whose
+    /// `X-Forwarded-For` it set to `forwarded_for`.
+    async fn ask_for_code_from(&self, forwarded_for: &str) -> Response {
+        let mut request = post_form(
+            "/email-sign-in",
+            &self.cookie,
+            self.form(EMAIL_ADDRESS, None),
+        );
+        request.headers_mut().insert(
+            "x-forwarded-for",
+            forwarded_for.parse().expect("header value"),
+        );
+        send(&self.harness, request).await
+    }
+}
+
+const TOO_MANY_CODES: &str = "Too many sign-in codes were asked for";
+
+/// The upstream sees only the broker, so a sign-in asks for a few codes (a
+/// mistyped address or two) and then no more.
+#[tokio::test]
+async fn one_sign_in_asks_for_a_few_codes_at_most() {
+    let flow = EmailSignIn::start(LOOPBACK_REDIRECT_URI).await;
+    for _ in 0..3 {
+        let sent = flow.ask_for_code_from("203.0.113.7").await;
+        assert_eq!(sent.status, StatusCode::OK);
+        assert!(!sent.body.contains(TOO_MANY_CODES), "{}", sent.body);
+    }
+
+    let refused = flow.ask_for_code_from("203.0.113.7").await;
+
+    assert_eq!(refused.status, StatusCode::OK, "the form explains");
+    assert!(refused.body.contains(TOO_MANY_CODES), "{}", refused.body);
+    assert_eq!(flow.harness.email_codes.requested().len(), 3);
+    assert!(
+        flow.harness.inflight.has_pending(),
+        "the code already sent still works"
+    );
+}
+
+/// Starting a new sign-in for every address does not reset the count: a
+/// network gets a few codes, whoever it asks for them for, and only the
+/// address the load balancer appended counts.
+#[tokio::test]
+async fn one_network_asks_for_a_few_codes_across_sign_ins() {
+    let mut flow = EmailSignIn::start(LOOPBACK_REDIRECT_URI).await;
+    for _ in 0..5 {
+        let sent = flow.ask_for_code_from("203.0.113.7").await;
+        assert!(!sent.body.contains(TOO_MANY_CODES), "{}", sent.body);
+        flow = flow.again().await;
+    }
+
+    let refused = flow.ask_for_code_from("198.51.100.9, 203.0.113.7").await;
+    assert!(refused.body.contains(TOO_MANY_CODES), "{}", refused.body);
+    assert_eq!(flow.harness.email_codes.requested().len(), 5);
+
+    let elsewhere = flow.ask_for_code_from("203.0.113.7, 198.51.100.9").await;
+    assert!(
+        !elsewhere.body.contains(TOO_MANY_CODES),
+        "{}",
+        elsewhere.body
+    );
+    assert_eq!(flow.harness.email_codes.requested().len(), 6);
+}
+
+/// Requests from one IPv6 subscriber share a budget, whichever address in
+/// its /64 each comes from.
+#[tokio::test]
+async fn an_ipv6_subscriber_cannot_rotate_addresses_for_more_codes() {
+    let mut flow = EmailSignIn::start(LOOPBACK_REDIRECT_URI).await;
+    for host in 1..=5 {
+        flow.ask_for_code_from(&format!("2001:db8:1:2::{host}"))
+            .await;
+        flow = flow.again().await;
+    }
+
+    let refused = flow.ask_for_code_from("2001:db8:1:2:ffff::1").await;
+
+    assert!(refused.body.contains(TOO_MANY_CODES), "{}", refused.body);
+    assert_eq!(flow.harness.email_codes.requested().len(), 5);
+}
+
+/// A caller cannot name its own network: when a request brings an
+/// `X-Forwarded-For` line of its own beside the load balancer's, it counts
+/// with every other request whose network is unknown.
+#[tokio::test]
+async fn an_extra_forwarded_for_line_does_not_name_a_new_network() {
+    let mut flow = EmailSignIn::start(LOOPBACK_REDIRECT_URI).await;
+    for host in 1..=6 {
+        let mut request = post_form(
+            "/email-sign-in",
+            &flow.cookie,
+            flow.form(EMAIL_ADDRESS, None),
+        );
+        let headers = request.headers_mut();
+        headers.append(
+            "x-forwarded-for",
+            format!("198.51.100.{host}").parse().expect("header value"),
+        );
+        headers.append(
+            "x-forwarded-for",
+            format!("192.0.2.{host}").parse().expect("header value"),
+        );
+        let response = send(&flow.harness, request).await;
+        assert_eq!(
+            response.body.contains(TOO_MANY_CODES),
+            host == 6,
+            "request {host}: {}",
+            response.body
+        );
+        flow = flow.again().await;
+    }
+    assert_eq!(flow.harness.email_codes.requested().len(), 5);
+
+    let sent = flow.ask_for_code_from("203.0.113.7").await;
+    assert!(!sent.body.contains(TOO_MANY_CODES), "{}", sent.body);
+}
+
+/// A code request that cannot be counted is not passed on.
+#[tokio::test]
+async fn an_uncounted_code_request_sends_no_code() {
+    let flow = EmailSignIn::start(LOOPBACK_REDIRECT_URI).await;
+    flow.harness.sign_in_budgets.break_store();
+
+    let response = flow.ask_for_code_from("203.0.113.7").await;
+
+    assert_eq!(response.status, StatusCode::SERVICE_UNAVAILABLE);
+    assert!(flow.harness.email_codes.requested().is_empty());
 }
 
 /// The whole email flow over HTTP: the page, a mistyped code that costs
@@ -1497,7 +1641,6 @@ fn sample_app() -> Router {
     mount_at_root_and_prefix(
         Router::new()
             .route("/health", get(ok))
-            .route("/oauth/callback", get(ok))
             .route("/.well-known/oauth-protected-resource", get(ok))
             .route("/.well-known/oauth-protected-resource/mcp", get(ok))
             .route("/mcp", get(ok)),
@@ -1548,8 +1691,6 @@ async fn existing_paths_stay_and_are_also_served_under_the_prefix() {
     for path in [
         "/health",
         "/mcp/health",
-        "/oauth/callback",
-        "/mcp/oauth/callback",
         "/.well-known/oauth-protected-resource",
         "/.well-known/oauth-protected-resource/mcp",
         "/mcp/.well-known/oauth-protected-resource",
@@ -1623,6 +1764,128 @@ async fn mounted_mcp_preserves_process_readiness_and_bearer_protection() {
         ("/mcp/mcp", StatusCode::UNAUTHORIZED),
     ] {
         assert_eq!(get_status(app.clone(), path).await, expected, "{path}");
+    }
+}
+
+/// Every broker route, with a method it answers.
+const BROKER_ROUTES: [(&str, &str); 6] = [
+    ("GET", "/authorize"),
+    ("GET", "/email-sign-in"),
+    ("POST", "/register"),
+    ("GET", "/oauth/callback"),
+    ("POST", "/token"),
+    ("POST", "/revoke"),
+];
+
+fn mounted_broker(public_url: &str) -> Router {
+    super::mounted_mcp_router(
+        None,
+        Harness::with_public_url(public_url).service,
+        JwtValidationArgs::new_testing(),
+        Router::new().route("/", get(ok)),
+    )
+}
+
+/// The status and body `app` answers `method path` with, sent as a program
+/// when `as_program`.
+async fn answer(app: &Router, method: &str, path: &str, as_program: bool) -> (StatusCode, String) {
+    let mut request = Request::builder().method(method).uri(path);
+    if as_program {
+        request = request.header(macro_authorization_inbound::CODE_EXECUTION_HEADER, "1");
+    }
+    let request = request.body(Body::empty()).expect("request should build");
+    let response = app.clone().oneshot(request).await.expect("router responds");
+    let status = response.status();
+    let body = axum::body::to_bytes(response.into_body(), BODY_LIMIT)
+        .await
+        .expect("body should be readable");
+    (status, String::from_utf8_lossy(&body).into_owned())
+}
+
+/// Whether the broker itself answered `method path`, told apart by the
+/// refusal it alone gives a program.
+async fn broker_answers(app: &Router, method: &str, path: &str) -> bool {
+    let (status, body) = answer(app, method, path, true).await;
+    status == StatusCode::FORBIDDEN
+        && body.contains(macro_authorization_inbound::PROGRAM_SIGN_IN_REFUSAL)
+}
+
+/// A rule in front of the broker covers its paths once: they are served
+/// under the public URL's path, the one the metadata names, and no other.
+/// On the other mount a broker path is answered exactly as a path nothing
+/// serves is.
+#[tokio::test]
+async fn broker_routes_are_served_only_under_the_public_url() {
+    for (public_url, served, unserved) in [
+        ("https://mcp.macro.com", "", "/mcp"),
+        ("http://localhost:8085/mcp", "/mcp", ""),
+    ] {
+        let app = mounted_broker(public_url);
+        for (method, route) in BROKER_ROUTES {
+            assert!(
+                broker_answers(&app, method, &format!("{served}{route}")).await,
+                "{public_url}: {method} {served}{route}"
+            );
+            let nothing = answer(&app, method, &format!("{unserved}/no-such-route"), false).await;
+            assert_ne!(
+                nothing.0,
+                StatusCode::OK,
+                "{public_url}: {method} {unserved}"
+            );
+            for as_program in [false, true] {
+                assert_eq!(
+                    answer(&app, method, &format!("{unserved}{route}"), as_program).await,
+                    nothing,
+                    "{public_url}: {method} {unserved}{route}, as a program: {as_program}"
+                );
+            }
+        }
+    }
+}
+
+/// Discovery stays on both mounts, and every endpoint it names is served.
+#[tokio::test]
+async fn discovery_names_the_endpoints_the_broker_serves() {
+    for public_url in [
+        "https://mcp.macro.com",
+        "https://mcp.macro.com/",
+        "http://localhost:8085/mcp",
+        "http://localhost:8085/mcp/",
+    ] {
+        let app = mounted_broker(public_url);
+        for metadata_path in [
+            "/.well-known/oauth-authorization-server",
+            "/mcp/.well-known/oauth-authorization-server",
+        ] {
+            let response = app
+                .clone()
+                .oneshot(Request::get(metadata_path).body(Body::empty()).unwrap())
+                .await
+                .unwrap();
+            assert_eq!(
+                response.status(),
+                StatusCode::OK,
+                "{public_url}{metadata_path}"
+            );
+            let body = axum::body::to_bytes(response.into_body(), BODY_LIMIT)
+                .await
+                .unwrap();
+            let metadata: serde_json::Value = serde_json::from_slice(&body).unwrap();
+            for (endpoint, method) in [
+                ("authorization_endpoint", "GET"),
+                ("token_endpoint", "POST"),
+                ("registration_endpoint", "POST"),
+                ("revocation_endpoint", "POST"),
+            ] {
+                let url = url::Url::parse(metadata[endpoint].as_str().expect(endpoint))
+                    .expect("endpoint is a URL");
+                assert!(
+                    broker_answers(&app, method, url.path()).await,
+                    "{public_url}: {endpoint} {}",
+                    url.path()
+                );
+            }
+        }
     }
 }
 

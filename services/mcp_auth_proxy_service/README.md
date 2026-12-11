@@ -29,6 +29,16 @@ with `Referrer-Policy: no-referrer`, so FusionAuth sees no client origin and
 third-party clients need no entry in the FusionAuth origin list. Whether a
 client may sign in is decided only by its redirect URI.
 
+## Where the broker is served
+
+`/authorize`, `email-sign-in`, `/register`, `/oauth/callback`, `/token` and
+`/revoke` are served only under the public URL's path (the origin's root in dev
+and prod, `/mcp` locally): the discovery metadata names them there and nowhere
+else. A second mount would be a second set of paths for every rule in front of
+the broker to cover. Discovery metadata and the MCP transport stay on both the
+root and the `/mcp` prefix, since clients look for them beside the transport and
+at the path the bearer challenge names.
+
 ## How a user signs in
 
 `/authorize` first shows every client's user a chooser, because the client cannot
@@ -44,6 +54,16 @@ the same `/authorize` request with `sign_in` added.
   domain is sent to its provider instead, on the same pending flow. The form is
   tied to the browser like the consent form, and a mistyped code leaves the flow
   pending: only a redeemed code consumes it.
+
+  The form asks for codes server to server, so the authentication service and
+  the edge in front of it see the broker's address, never the caller's, and
+  their limits count only the address a code goes to. The broker counts the
+  caller itself before it asks (`domain/sign_in_budgets.rs`): a few codes per
+  network in ten minutes and a day (an IPv6 caller's network is its /64), and a
+  few per pending flow. The caller is the address the load balancer appends to
+  `X-Forwarded-For`; a request with more than one `X-Forwarded-For` line, or
+  none usable, counts in one budget shared by all such requests. A request the
+  budgets refuse, or cannot count, sends no code.
 - **Password** goes to FusionAuth's own login page. Accounts created by an emailed
   code have only a random password, so this is for accounts that set one, such as
   shared review accounts that cannot pass Google's challenges.

@@ -21,14 +21,15 @@ use crate::domain::{
         ClientRegistrationStore, EmailCodeError, EmailCodeProvider, EmailCodeRequestFuture,
         EmailCodeTokensFuture, GrantRevokedFuture, MacroApiTokenMinter, MintedAccessToken,
         MintedAccessTokenFuture, OAuthProvider, RefreshTokenBindingFuture,
-        RefreshTokenBindingStore, RegisteredClientFuture, StoreWriteFuture, UpstreamGrantError,
-        UpstreamRevocationFuture, UpstreamTokensFuture,
+        RefreshTokenBindingStore, RegisteredClientFuture, SignInBudgets, SignInBudgetsFuture,
+        StoreWriteFuture, UpstreamGrantError, UpstreamRevocationFuture, UpstreamTokensFuture,
     },
     redirect_uri::RedirectUriPolicy,
     resource::McpResources,
     service::{
         InflightAuthStore, McpAuthProxyService, McpAuthProxyServiceDeps, McpAuthProxyServiceImpl,
     },
+    sign_in_budgets::{SignInBudget, SignInBudgetOutcome, SignInBudgetScope},
 };
 
 /// Access token the fake upstream provider returns for a code exchange.
@@ -455,6 +456,56 @@ impl EmailCodeProvider for FakeEmailCodes {
     }
 }
 
+/// Sign-in budgets counted in memory: each scope and window is one counter
+/// that never lapses, which no test outlives.
+#[derive(Default)]
+pub struct FakeSignInBudgets {
+    spent: Mutex<HashMap<(String, Duration), u16>>,
+    broken: std::sync::atomic::AtomicBool,
+}
+
+impl FakeSignInBudgets {
+    /// Makes every later count fail, as an unreachable store would.
+    pub fn break_store(&self) {
+        self.broken.store(true, std::sync::atomic::Ordering::SeqCst);
+    }
+}
+
+fn scope_key(scope: &SignInBudgetScope) -> String {
+    match scope {
+        SignInBudgetScope::Network(network) => format!("network:{network}"),
+        SignInBudgetScope::Session(session_id) => format!("session:{session_id}"),
+    }
+}
+
+impl SignInBudgets for FakeSignInBudgets {
+    fn spend<'a>(&'a self, budgets: &'a [SignInBudget]) -> SignInBudgetsFuture<'a> {
+        Box::pin(async move {
+            if self.broken.load(std::sync::atomic::Ordering::SeqCst) {
+                anyhow::bail!("sign-in budget store unreachable");
+            }
+            let mut spent = self.spent.lock().expect("spent lock");
+            let keys: Vec<_> = budgets
+                .iter()
+                .map(|budget| (scope_key(&budget.scope), budget.limit.window))
+                .collect();
+            let exhausted = budgets.iter().zip(&keys).any(|(budget, key)| {
+                spent.get(key).copied().unwrap_or_default() >= budget.limit.max
+            });
+            if exhausted {
+                return Ok(SignInBudgetOutcome::Exhausted);
+            }
+            for key in keys {
+                *spent.entry(key).or_default() += 1;
+            }
+            Ok(SignInBudgetOutcome::Spent)
+        })
+    }
+}
+
+/// Public URL of the broker the harness builds, served at an origin's root.
+pub const PUBLIC_URL: &str = "https://mcp.macro.com";
+
 /// A broker service wired to in-memory stores, trusting only `claude.ai` for
 /// `https` redirect URIs.
 pub struct Harness {
@@ -468,6 +519,8 @@ pub struct Harness {
     pub provider: Arc<FakeOAuthProvider>,
     /// The email code provider the service was built with.
     pub email_codes: Arc<FakeEmailCodes>,
+    /// The code request budgets the service was built with.
+    pub sign_in_budgets: Arc<FakeSignInBudgets>,
     /// The secret cookie of the browser the tests drive flows from.
     pub browser: BrowserBinding,
 }
@@ -480,21 +533,33 @@ impl Harness {
 
     /// Builds a harness over a specific fake upstream provider.
     pub fn with_provider(provider: FakeOAuthProvider) -> Self {
+        Self::build(provider, PUBLIC_URL)
+    }
+
+    /// Builds a harness for a broker whose public URL is `public_url`.
+    pub fn with_public_url(public_url: &str) -> Self {
+        Self::build(FakeOAuthProvider::new(), public_url)
+    }
+
+    fn build(provider: FakeOAuthProvider, public_url: &str) -> Self {
         let inflight = Arc::new(FakeInflightAuth::default());
         let registry = Arc::new(FakeClientRegistry::default());
         let provider = Arc::new(provider);
         let email_codes = Arc::new(FakeEmailCodes::default());
+        let sign_in_budgets = Arc::new(FakeSignInBudgets::default());
         let service = McpAuthProxyServiceImpl::new(McpAuthProxyServiceDeps {
-            public_url: "https://mcp.macro.com".to_owned(),
+            public_url: public_url.to_owned(),
             redirect_uri_policy: RedirectUriPolicy::new(["claude.ai", "chatgpt.com"]),
             inflight_auth: Arc::clone(&inflight),
             client_registrations: Arc::clone(&registry) as Arc<dyn ClientRegistrationStore>,
             refresh_token_bindings: Arc::clone(&registry) as Arc<dyn RefreshTokenBindingStore>,
             oauth_provider: Arc::clone(&provider) as Arc<dyn OAuthProvider>,
             email_codes: Arc::clone(&email_codes) as Arc<dyn EmailCodeProvider>,
+            sign_in_budgets: Arc::clone(&sign_in_budgets) as Arc<dyn SignInBudgets>,
             resources: McpResources::new(HARNESS_RESOURCE.to_owned(), CHATGPT_RESOURCE.to_owned()),
             macro_api_tokens: Arc::new(FakeMacroApiTokens),
-        });
+        })
+        .expect("test public URL parses");
 
         Self {
             service,
@@ -502,6 +567,7 @@ impl Harness {
             registry,
             provider,
             email_codes,
+            sign_in_budgets,
             browser: BrowserBinding::generate(),
         }
     }
