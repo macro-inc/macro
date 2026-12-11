@@ -125,12 +125,11 @@ test('an answered hold says how it ended', async ({ page }) => {
   }
 });
 
-test('a blocked program lists what was denied and links to settings', async ({
+test('a blocked program sums up what was denied and links to settings', async ({
   page,
 }) => {
   const card = await open(page, 'blocked');
-  await expect(card.locator('[data-method="Task.delete"]')).toBeVisible();
-  await expect(card.locator('[data-method="channels.send"]')).toBeVisible();
+  await expect(card.locator('[data-method]')).toHaveCount(0);
   await card.getByRole('button', { name: 'Edit permissions' }).click();
   expect((await calls(page)).at(-1)).toBe('edit-permissions');
 });

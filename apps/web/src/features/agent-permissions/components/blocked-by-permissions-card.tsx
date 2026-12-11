@@ -3,14 +3,13 @@ import ProhibitIcon from '@icon/system/regular/prohibit.svg';
 import { Button, Card, Item } from '@ui';
 import { Show } from 'solid-js';
 import type { ResolvedMethod } from '../core/model';
-import { MethodList } from './method-list';
 import { RichText } from './rich-text';
 import { blockedBody } from './wording';
 
 /**
  * A program the agent's permissions refused before it ran, because SDK
- * methods it calls are set to Deny: what it could have done, each denied
- * method, and the way to change it.
+ * methods it calls are set to Deny: one sentence summing up what it couldn't
+ * do, and the way to change it. The denied methods aren't listed one by one.
  */
 export function BlockedByPermissionsCard(props: {
   agent: string;
@@ -37,9 +36,6 @@ export function BlockedByPermissionsCard(props: {
             <Card.Description class="leading-5 [overflow-wrap:anywhere]">
               <RichText segments={blockedBody(props.agent, props.methods)} />
             </Card.Description>
-            <div class="mt-1">
-              <MethodList methods={props.methods} />
-            </div>
           </Item.Content>
         </Item>
       </Card.Header>
