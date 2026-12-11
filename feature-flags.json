@@ -77,7 +77,7 @@
   "enable-crm-member-access-changes": {"description": "The server requires this same remote flag before accepting writes.", "default": true},
   "enable-crm-merge": {"description": "The server requires this same remote flag before merging.", "default": true},
   "enable-crm-multi-inbox": {"description": "Members can opt in secondary mailboxes and admins can enroll shared inboxes for CRM; mailboxes already enrolled stay readable and can be stopped when off.", "default": false},
-  "enable-crm-phone-numbers": {"description": "Off in every environment until all servers preserve phone rows during merges and cleanup.", "default": true},
+  "enable-crm-phone-numbers": {"description": "On for everyone, dev and prod, since 2026-12-11; the server requires this same remote flag before phone writes.", "default": true},
   "enable-crm-pipelines": {"description": "Declared from PostHog; not read by code.", "default": true},
   "enable-crm-private-records": {"description": "Internal rollout only. Lets a member make CRM companies and people they added private, or Team again. On in dev; keep off in prod until making a record private retires teammates' caches in batches.", "default": false},
   "enable-crm-record-deletion": {"description": "Internal rollout only. Delete for CRM companies and people on their pages, in row menus and for a selection. On in dev; widen in PostHog after the dev walk.", "default": true, "dev": true},

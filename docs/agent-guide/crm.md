@@ -1172,7 +1172,7 @@ Use **Add deal** or **Add contact** to correct and add a refused entry, includin
 second deal for a company whose valid entry was imported. Reimporting skips records
 already present in the pipeline.
 
-Contact CSV imports reserve Phone, Phone number, Mobile, Mobile phone, Work phone, and Telephone (case-insensitive) for the person's numbers. Commas or semicolons separate multiple values; include country codes. Invalid numbers, by the phone field's rule, are left out while the person and valid numbers are kept, and the preview counts them as invalid phone numbers. These columns do not create pipeline fields. Both browser and agent CSV imports append numbers to existing people. The external CRM record import currently receives no phone values.
+Contact CSV imports reserve Phone, Phone number, Mobile, Mobile phone, Work phone, and Telephone (case-insensitive) for the person's numbers. Commas or semicolons separate multiple values; include country codes. Invalid numbers, by the phone field's rule, are left out while the person and valid numbers are kept, and the preview counts them as invalid phone numbers. Numbers past ten in one row are left out the same way and counted separately. These columns do not create pipeline fields. Both browser and agent CSV imports append numbers to existing people. The external CRM record import currently receives no phone values.
 
 Agent CSV imports report ambiguous contact emails as unresolved records with an
 actionable reason and continue the valid rows. They never create another contact
@@ -1751,14 +1751,14 @@ the pushed row and its name must disappear and stay absent after a fresh respons
 
 ### Phone rollout
 
-`enable-crm-phone-numbers` starts off in deployed environments. The local IMAP
-lab profile enables it for verification. The app hides phone
-controls while off; web and agent CSV imports keep phone columns as ordinary
-pipeline fields. The customer help page (`apps/docs/product/crm.mdx`) leaves
-phone numbers out until the flag reaches customers; that rollout puts back its
-**Add phone** and CSV phone column passages and the phone number in its
-live-update example (`git log -S "Add phone" -- apps/docs/product/crm.mdx`
-finds the commit that removed them).
+`enable-crm-phone-numbers` is on for everyone in dev and production since
+2026-12-11, and local stacks have it on (`default: true` in
+`feature-flags.json`). The app hides phone controls while off; web and agent
+CSV imports keep phone columns as ordinary pipeline fields. The customer help
+page (`apps/docs/product/crm.mdx`)
+describes phone numbers: its **Add phone** and CSV phone column passages and
+the phone number in its live-update example. Turning the flag off for customers
+takes those out of the page again.
 Backend replace, append, and CSV phone writes evaluate the same key using the
 stable service context `crm-phone-numbers`, failing closed on a missing flag.
 A failed read is tried once more. If that fails too, the write is refused with
@@ -1770,8 +1770,8 @@ app shows the same try-again message, never the lost-record one. Configure that
 context along with the intended frontend audience.
 This gate is independent of CRM access checks.
 
-Enable only after every running server, including agent CSV hosts and all
-merge/teardown consumers, understands phone storage. Once enabled, this version
-is the rollback floor: disabling the flag stops new writes but does not make
+It was enabled once every running server, including agent CSV hosts and all
+merge/teardown consumers, understood phone storage. Release v2026.12.10.2 is
+the rollback floor: disabling the flag stops new writes but does not make
 older binaries safe for stored numbers. A write admitted before disabling may
 finish. No database compatibility trigger is used.

@@ -626,7 +626,7 @@ export const enableCrmMerge = defineFlag({
   key: 'enable-crm-merge',
 });
 
-// Off in every environment until all servers preserve phone rows during merges and cleanup.
+// On for everyone, dev and prod, since 2026-12-11; the server requires this same remote flag before phone writes.
 export const enableCrmPhoneNumbers = defineFlag({
   key: 'enable-crm-phone-numbers',
 });
