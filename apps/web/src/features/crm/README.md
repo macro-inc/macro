@@ -366,21 +366,26 @@ cache doesn't hold: `queries/remote-edits.ts` reads one again when the patch
 differs from it (a person's `updatedAt`, a company's name, logo, domains, email
 sync or archive state), so the editing device's own echo reads nothing but lookups
 that found no one. An archive
-sends viewers who lose the record a Soup deletion: the normalized cache drops its
-rows, and `remote-edits.ts` reads the open record and Team lists holding it again,
-which fail and show it unavailable. A restore patch reads a refused record again.
+or a change to Private sends viewers who lose the record a Soup deletion: the
+normalized cache drops its rows, a person leaves the Team lists holding them in
+place, and `remote-edits.ts` reads the open record again, which fails and shows
+it unavailable. A restore patch reads a refused record again.
 A visible person's patch, or one for a company the viewer didn't hold as visible,
 reads again every address lookup that found no one: a lookup matches any of the
 person's addresses, while a patch names only the primary one (a company's none).
 Past `MAX_PEOPLE_TOLD` people a company's archive or restore patches only the
 company: open people of it and its Team list read again when their archive state
 differs or their read failed, and open People lists read again on its archive.
-CRM views (`createAppCrmContext`) and open person cards' address lookups
-(`useCrmContactByEmailQuery` in `record-adapter.ts`) hold it through
-`holdRemoteCrmEdits`, one reader per query client, so a card keeps its lookup
-current with no CRM view open. A change made while neither was open reaches no
-reader, so a card reads its lookup again each time it opens, as a record view
-does (`refreshRecordWhenShown`). A Team list whose read
+The first CRM view (`createAppCrmContext`) or person card's address lookup
+(`useCrmContactByEmailQuery` in `record-adapter.ts`) starts it through
+`keepCrmReadsCurrent`, one reader per query client for the client's life, so a
+card keeps its lookup current with no CRM view open, and a record the viewer
+lost is dropped from the cache if no view shows it when the removal arrives,
+so opening it again reads the server before showing anything; a view that
+shows it reads it again and says it is unavailable. A change made before any of
+them opened, or while the client was offline, reaches no reader, so a card
+reads its lookup again each time it opens, as a record view does
+(`refreshRecordWhenShown`). A Team list whose read
 failed shows loading, not its failure, while it is read again, never lends
 its rows to a new search as placeholder rows, and keeps its failure when an
 edit patches its rows (`patchCompanyContacts` writes them with

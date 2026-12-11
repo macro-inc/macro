@@ -13,6 +13,7 @@ import {
   companyContactsRow,
   companyContactsRows,
   isCompanyContactsQuery,
+  patchCompanyContacts,
 } from './company-contacts';
 import { crmKeys } from './keys';
 
@@ -101,9 +102,7 @@ function holdsRemovedContact(id: string) {
     (query.queryKey[0] === 'crm' &&
       query.queryKey[1] === 'contactByEmail' &&
       isRecord(query.state.data) &&
-      query.state.data.id === id) ||
-    (isCompanyContactsQuery(query.queryKey) &&
-      companyContactsRow(query.state.data, id) !== undefined);
+      query.state.data.id === id);
 }
 
 /** A person's detail or address lookup holding someone at `companyId`. */
@@ -195,7 +194,9 @@ function personShowsOldName(patch: CrmCompanyPatch) {
  * Reads again the open people and companies, and Team lists, that another
  * device's edit, archive or restore changed. The editing device's own reads
  * already hold the edit, so its echo reads nothing. A record the viewer can
- * no longer see fails its read and shows as unavailable.
+ * no longer see fails its read and shows as unavailable; its copies nothing
+ * shows are dropped, and a person leaves the Team lists that held them in
+ * place.
  */
 export function readRemoteCrmEdits(client: QueryClient) {
   return async (patches: CrmRecordPatches) => {
@@ -203,6 +204,16 @@ export function readRemoteCrmEdits(client: QueryClient) {
       const data = client.getQueryData(crmKeys.company(id).queryKey);
       return isRecord<CrmCompanyResponse>(data) ? data.hidden : undefined;
     };
+    const removedPeople = new Set(patches.removedContactIds);
+    if (removedPeople.size > 0) {
+      patchCompanyContacts(client, (contact) =>
+        removedPeople.has(contact.id) ? undefined : contact
+      );
+    }
+    const removed = [
+      ...patches.removedContactIds.map((id) => holdsRemovedContact(id)),
+      ...patches.removedCompanyIds.map((id) => holdsRemovedCompany(id)),
+    ];
     const changed = [
       ...patches.contacts.map((patch) => heldBefore(patch)),
       ...patches.companies.map((patch) => companyDiffers(patch)),
@@ -216,21 +227,30 @@ export function readRemoteCrmEdits(client: QueryClient) {
       )
         ? [lookupFoundNoOne]
         : []),
-      ...patches.removedContactIds.map((id) => holdsRemovedContact(id)),
-      ...patches.removedCompanyIds.map((id) => holdsRemovedCompany(id)),
+      ...removed,
     ];
     if (changed.length === 0) return;
+    // Opening it again must ask the server first, not show its old copy.
+    client.removeQueries({
+      predicate: (query) =>
+        !query.isActive() && removed.some((holds) => holds(query)),
+    });
     await client.invalidateQueries({
       predicate: (query) => changed.some((differs) => differs(query)),
     });
   };
 }
 
+const keptCurrent = new WeakSet<QueryClient>();
+
 /**
- * Keeps `client`'s open CRM reads current with another device's edits until
- * the returned release runs. CRM views and person cards hold one shared
- * reader, so whichever closes first leaves it running for the rest.
+ * Keeps `client`'s CRM reads current with another device's edits from the
+ * first CRM view or person card that reads through it, for as long as the
+ * client lives: a copy left once they close is read again when it shows, and
+ * one of a record the viewer lost is dropped before it can show.
  */
-export function holdRemoteCrmEdits(client: QueryClient): () => void {
-  return registerCrmRecordReader(client, readRemoteCrmEdits(client));
+export function keepCrmReadsCurrent(client: QueryClient): void {
+  if (keptCurrent.has(client)) return;
+  keptCurrent.add(client);
+  registerCrmRecordReader(client, readRemoteCrmEdits(client));
 }

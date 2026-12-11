@@ -12,9 +12,10 @@ import {
   type QueryKey,
   QueryObserver,
 } from '@tanstack/solid-query';
-import { expect, it, onTestFinished } from 'vitest';
+import { expect, it, onTestFinished, vi } from 'vitest';
+import { companyContactsRows } from './company-contacts';
 import { crmKeys } from './keys';
-import { holdRemoteCrmEdits, readRemoteCrmEdits } from './remote-edits';
+import { keepCrmReadsCurrent, readRemoteCrmEdits } from './remote-edits';
 
 const BEFORE = '2026-12-10T10:00:00.000000Z';
 const AFTER = '2026-12-10T10:05:00.123456+00:00';
@@ -108,6 +109,23 @@ function teamList(...contacts: CrmContactResponse[]) {
 
 function invalidated(client: QueryClient, key: QueryKey): boolean {
   return client.getQueryState(key)?.isInvalidated ?? false;
+}
+
+function dropped(client: QueryClient, key: QueryKey): boolean {
+  return client.getQueryState(key) === undefined;
+}
+
+/** Shows `key` as an open view would, reading `data` again on each fetch. */
+function open(client: QueryClient, key: QueryKey, data: unknown) {
+  const read = vi.fn(async () => data);
+  client.setQueryData(key, data);
+  const observer = new QueryObserver(client, {
+    queryKey: key,
+    queryFn: read,
+    staleTime: Number.POSITIVE_INFINITY,
+  });
+  onTestFinished(observer.subscribe(() => {}));
+  return read;
 }
 
 it('reads a person again when another device changed their own fields', async () => {
@@ -210,7 +228,7 @@ it('reads a company again only when a field it shows changed', async () => {
   }
 });
 
-it('reads again what holds a person or company the viewer can no longer see', async () => {
+it('drops what holds a person or company the viewer can no longer see while nothing shows it', async () => {
   const client = new QueryClient();
   const personDetail = crmKeys.contact(person.id).queryKey;
   const lookup = crmKeys.contactByEmail(
@@ -226,9 +244,13 @@ it('reads again what holds a person or company the viewer can no longer see', as
 
   await readRemoteCrmEdits(client)(patches({ removedContactIds: [person.id] }));
 
-  expect(invalidated(client, personDetail)).toBe(true);
-  expect(invalidated(client, lookup)).toBe(true);
-  expect(invalidated(client, teamListKey('company-1'))).toBe(true);
+  expect(dropped(client, personDetail)).toBe(true);
+  expect(dropped(client, lookup)).toBe(true);
+  expect(
+    companyContactsRows(client.getQueryData(teamListKey('company-1')))
+  ).toEqual([]);
+  expect(invalidated(client, teamListKey('company-1'))).toBe(false);
+  expect(dropped(client, companyDetail)).toBe(false);
   expect(invalidated(client, companyDetail)).toBe(false);
   expect(invalidated(client, teamListKey('company-2'))).toBe(false);
 
@@ -236,8 +258,42 @@ it('reads again what holds a person or company the viewer can no longer see', as
     patches({ removedCompanyIds: [company.id] })
   );
 
-  expect(invalidated(client, companyDetail)).toBe(true);
+  expect(dropped(client, companyDetail)).toBe(true);
+  expect(dropped(client, teamListKey('company-2'))).toBe(false);
   expect(invalidated(client, teamListKey('company-2'))).toBe(false);
+});
+
+it('takes a person the viewer can no longer see out of an open Team list without reading it', async () => {
+  const client = new QueryClient();
+  const colleague = { ...person, id: 'contact-2', email: 'other@example.com' };
+  const readList = open(
+    client,
+    teamListKey('company-1'),
+    teamList(person, colleague)
+  );
+
+  await readRemoteCrmEdits(client)(patches({ removedContactIds: [person.id] }));
+
+  expect(readList).not.toHaveBeenCalled();
+  expect(invalidated(client, teamListKey('company-1'))).toBe(false);
+  expect(
+    companyContactsRows(client.getQueryData(teamListKey('company-1')))
+  ).toEqual([colleague]);
+});
+
+it('reads an open record the viewer can no longer see again in place and drops its copies nothing shows', async () => {
+  const client = new QueryClient();
+  const companyDetail = crmKeys.company(company.id).queryKey;
+  const readCompany = open(client, companyDetail, company);
+  client.setQueryData(teamListKey(company.id), teamList(person));
+
+  await readRemoteCrmEdits(client)(
+    patches({ removedCompanyIds: [company.id] })
+  );
+
+  expect(readCompany).toHaveBeenCalledOnce();
+  expect(dropped(client, companyDetail)).toBe(false);
+  expect(dropped(client, teamListKey(company.id))).toBe(true);
 });
 
 it('reads a refused person or company again once a restore shows it', async () => {
@@ -305,7 +361,7 @@ it('reads the open people of a company the viewer can no longer see', async () =
   const client = new QueryClient();
   const personDetail = crmKeys.contact(person.id).queryKey;
   const otherDetail = crmKeys.contact('contact-2').queryKey;
-  client.setQueryData(personDetail, person);
+  const readPerson = open(client, personDetail, person);
   client.setQueryData(otherDetail, {
     ...person,
     id: 'contact-2',
@@ -316,7 +372,8 @@ it('reads the open people of a company the viewer can no longer see', async () =
     patches({ removedCompanyIds: [company.id] })
   );
 
-  expect(invalidated(client, personDetail)).toBe(true);
+  expect(readPerson).toHaveBeenCalledOnce();
+  expect(dropped(client, otherDetail)).toBe(false);
   expect(invalidated(client, otherDetail)).toBe(false);
 });
 
@@ -540,12 +597,9 @@ it('reads address lookups that found no one again once a person is restored, at 
   expect(invalidated(client, found)).toBe(false);
 });
 
-it('keeps an open card or view current until the last of them closes', async () => {
+it('drops the copy of a record the viewer lost once every view of it closed, so opening it reads the server first', async () => {
   const client = new QueryClient();
-  const lookup = crmKeys.contactByEmail(
-    'team-1',
-    'person@example.com'
-  ).queryKey;
+  const detail = crmKeys.contact(person.id).queryKey;
   const archive: SoupUpdatesSubscription['soupUpdates'] = [
     {
       __typename: 'GraphqlCacheDeletion',
@@ -553,21 +607,13 @@ it('keeps an open card or view current until the last of them closes', async () 
       entityId: person.id,
     },
   ];
-  const readsAfterArchive = async () => {
-    client.setQueryData(lookup, person);
-    await revalidateCrmRecordsForSoupUpdates(archive);
-    return invalidated(client, lookup);
-  };
+  client.setQueryData(detail, person);
 
-  const releaseCard = holdRemoteCrmEdits(client);
-  onTestFinished(releaseCard);
-  expect(await readsAfterArchive()).toBe(true);
+  await revalidateCrmRecordsForSoupUpdates(archive);
+  expect(dropped(client, detail)).toBe(false);
 
-  const releaseView = holdRemoteCrmEdits(client);
-  onTestFinished(releaseView);
-  releaseCard();
-  expect(await readsAfterArchive()).toBe(true);
-
-  releaseView();
-  expect(await readsAfterArchive()).toBe(false);
+  keepCrmReadsCurrent(client);
+  keepCrmReadsCurrent(client);
+  await revalidateCrmRecordsForSoupUpdates(archive);
+  expect(dropped(client, detail)).toBe(true);
 });

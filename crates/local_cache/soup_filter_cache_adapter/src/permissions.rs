@@ -136,10 +136,11 @@ pub async fn transition_crm_authority_with_revision<S: Storage>(
     policy: String,
     visibility_revision: Option<u64>,
 ) -> Result<AuthorityTransition, EngineError<S::Error>> {
-    // Account changes already reset the engine transactionally. Denial, loss of
-    // the prior team scope, or a monotonic same-team visibility-loss advance
-    // clears copied content the same way; initial non-denied proofs, zero
-    // baselines on legacy snapshots, and same-team regrants preserve it.
+    // Account changes already reset the engine transactionally. Denial or loss
+    // of the prior team scope clears copied content the same way; initial
+    // non-denied proofs and same-team regrants preserve it. A same-team
+    // visibility advance only records its revision: the records that went
+    // private leave through their own Soup deletions.
     let previous = engine.current_authority(identity).await?;
     let previous_team = previous
         .policy
@@ -170,15 +171,8 @@ pub async fn transition_crm_authority_with_revision<S: Storage>(
     } else {
         None
     };
-    let visibility_lost = same_team_allowed
-        && match (previous.visibility_revision, effective_revision) {
-            (Some(prev_rev), Some(next_rev)) => next_rev > prev_rev,
-            (None, Some(next_rev)) => previous.ready && next_rev > 0,
-            _ => false,
-        };
-    let clear = policy.ends_with(":denied")
-        || previous_team.is_some_and(|team| Some(team) != next_team)
-        || visibility_lost;
+    let clear =
+        policy.ends_with(":denied") || previous_team.is_some_and(|team| Some(team) != next_team);
     // Only a clear advances the revision; a legacy closed marker forces one.
     let revision = engine.current_revision();
     let result = engine

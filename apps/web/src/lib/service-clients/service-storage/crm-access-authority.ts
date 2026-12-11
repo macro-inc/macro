@@ -2,7 +2,6 @@ import { fireAndForget } from '@core/util/fireAndForget';
 import { isTauri } from '@core/util/platform';
 import { sleep } from '@core/util/sleep';
 import {
-  authorityClearedStorage,
   type CacheAuthority,
   type CacheAuthorityHost,
   StaleCacheAuthorityError,
@@ -12,18 +11,7 @@ import { Telemetry } from '@macro-inc/observability';
 import { createSignal } from 'solid-js';
 
 export type CrmAccessState = 'pending' | 'allowed' | 'denied' | 'error';
-/**
- * What a cache retirement drops. `visibility`: the same account and team,
- * still allowed, with storage to clear (a record's visibility moved), so shown
- * queries are read again in place; `permission`: a denial or a team change;
- * `session`: an account change.
- */
-export type CrmRetirementScope = 'visibility' | 'permission' | 'session';
-const RETIREMENT_STRENGTH: Record<CrmRetirementScope, number> = {
-  visibility: 0,
-  permission: 1,
-  session: 2,
-};
+export type CrmRetirementScope = 'permission' | 'session';
 /** What the first owner observation retires; `none` is a decision, not a gap. */
 export type CrmInitialRetirement = CrmRetirementScope | 'none';
 export type CrmAccessProof = {
@@ -122,16 +110,9 @@ function memoryAuthority(
         ? (visibilityRevision ??
           (sameTeamAllowed ? (state.visibilityRevision ?? null) : null))
         : null;
-      const visibilityLost =
-        sameTeamAllowed &&
-        effectiveRevision != null &&
-        (state.visibilityRevision != null
-          ? effectiveRevision > state.visibilityRevision
-          : state.ready && effectiveRevision > 0);
       const changed =
         (state.policy != null && state.policy !== policy) ||
-        (policy.endsWith(':denied') && state.policy !== policy) ||
-        visibilityLost;
+        (policy.endsWith(':denied') && state.policy !== policy);
       const stateChanged =
         changed ||
         !state.ready ||
@@ -245,24 +226,16 @@ export function createCrmAccessAuthority(options: Options) {
       previous?.policy != null &&
       previous.policy !== 'none' &&
       previous.policy.split(':')[0] !== next.policy?.split(':')[0];
-    const visibilityCleared = authorityClearedStorage(previous, next);
     const scope = accountChanged
       ? 'session'
       : teamChanged || next.policy?.endsWith(':denied')
         ? 'permission'
-        : visibilityCleared
-          ? 'visibility'
-          : undefined;
+        : undefined;
     retire(scope, next.generation);
   }
   function retire(scope: CrmRetirementScope | undefined, generation: string) {
     initialized = true;
-    if (
-      !requiredRetirement ||
-      (scope &&
-        RETIREMENT_STRENGTH[scope] > RETIREMENT_STRENGTH[requiredRetirement])
-    )
-      requiredRetirement = scope;
+    if (scope === 'session' || !requiredRetirement) requiredRetirement = scope;
     const attempt = Symbol();
     retirementAttempt = attempt;
     // Fence responses synchronously, before any local cleanup awaits.

@@ -3971,6 +3971,23 @@ impl<S: PredicateIndexStorage> Engine<S> {
         Ok(self.revisioned(affected))
     }
 
+    /// [`Self::delete_keys_with_projection_changes`] for records the server
+    /// reported deleted (a cache deletion in a mutation or subscription), which
+    /// are also fenced from sync runs, as an invalidation is: a page read before
+    /// the deletion must not write them back.
+    pub async fn delete_reported_keys(
+        &mut self,
+        keys: &[EntityKey<'static>],
+        projections: Vec<ProjectionMutation>,
+    ) -> Result<Revisioned<BTreeSet<OpId>>, EngineError<S::Error>> {
+        let deleted = self
+            .delete_keys_with_projection_changes(keys, projections)
+            .await?;
+        self.sync_fence
+            .fence(without_metadata(keys).iter().cloned());
+        Ok(deleted)
+    }
+
     /// Reconcile server-page membership and local candidates at one engine revision.
     pub async fn reconcile_predicate_index(
         &mut self,

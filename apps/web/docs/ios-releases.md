@@ -244,8 +244,10 @@ directions:
 - Newer web bundles pass `includeVisibilityRevision: true` and accept a missing
   `visibilityRevision`: older installed binaries ignore the extra Tauri command
   argument and keep downloaded rows until their next full clear or store
-  upgrade, while newer hosts and browser WASM workers retire cached records on
-  strictly higher revisions immediately.
+  upgrade. Binaries that still clear on a higher revision in the same team
+  reload their cache-backed views once per change until they update; current hosts and
+  browser WASM workers record it and keep their rows, which Soup deletions
+  prune.
 
 This does not raise `min-native-build.json` or require an App Store or Google
 Play release; use `skip-ios-update` and `skip-android-update` for this

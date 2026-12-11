@@ -148,7 +148,7 @@ fn a_run_begun_before_a_visibility_revision_advance_writes_nothing_after_it() {
         .await
         .unwrap();
 
-        // A teammate makes a CRM record private while policy remains team-a:allowed.
+        // An older host clears on a visibility advance while policy remains team-a:allowed.
         let after = engine
             .transition_authority_with_revision(
                 "session",

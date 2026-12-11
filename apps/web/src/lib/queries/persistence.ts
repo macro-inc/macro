@@ -3,11 +3,8 @@ import {
   parsedDurationToMilliseconds,
 } from '@core/util/dateSearch/dateParser';
 import { fireAndForget } from '@core/util/fireAndForget';
-import { isAccessRequestError } from '@core/util/request-error';
 import {
-  hashKey,
   notifyManager,
-  onlineManager,
   type Query,
   type QueryClient,
   type QueryKey,
@@ -45,12 +42,6 @@ export type PersistScope = Readonly<{
   outlivesQuery?: boolean;
 }>;
 
-export type ReadAgainCounts = {
-  kept: number;
-  refused: number;
-  retired: number;
-};
-
 export type QueryPersistence = {
   /** Restore this query without starting or waiting for its network request. */
   restoreQuery: (queryKey: QueryKey) => Promise<void>;
@@ -58,27 +49,6 @@ export type QueryPersistence = {
   clear: () => Promise<number>;
   /** Retire selected server snapshots from memory and disk, fencing pending restores. */
   retire: (matches: (key: QueryKey) => boolean) => Promise<void>;
-  /**
-   * For a viewer who may still read: retire the selected snapshots nothing
-   * shows, and return the shown ones, which stay on screen until `readAgain`.
-   * Their disk entries go now, and they are not written again until then.
-   * `shown` is known at once; `pruned` settles when the disk is.
-   */
-  retireUnshown: (matches: (key: QueryKey) => boolean) => {
-    shown: readonly Query[];
-    retired: number;
-    pruned: Promise<void>;
-  };
-  /**
-   * Read every active query again, `shown` ones in place. Of `shown`, a
-   * refused read drops its data but keeps the refusal, so the view says it is
-   * unavailable once; a read that does not answer within `timeoutMs`, or
-   * offline, is retired.
-   */
-  readAgain: (
-    shown: readonly Query[],
-    timeoutMs: number
-  ) => Promise<ReadAgainCounts>;
   /**
    * Remove from disk what the permission policy excludes now, leaving memory
    * alone: another window may have written it after this profile was pruned.
@@ -264,7 +234,6 @@ export function setupQueryPersistence(
   // Set by dispose(): its stores are closed, so a later clear has nothing to do.
   let released = false;
   const retiring = new Map<(key: QueryKey) => boolean, object>();
-  const holding = new Map<string, QueryKey>();
   let retirement = Promise.resolve();
   const isRetiring = (key: QueryKey) =>
     [...retiring.keys()].some((matches) => matches(key));
@@ -286,7 +255,6 @@ export function setupQueryPersistence(
           !disposed &&
           !clearing &&
           !isRetiring(query.queryKey) &&
-          !holding.has(query.queryHash) &&
           !exclude?.(query.queryKey) &&
           capturedGeneration === generation &&
           queryClient.getQueryCache().get(query.queryHash) === query
@@ -338,13 +306,7 @@ export function setupQueryPersistence(
     const scope = findScope(query.queryKey);
     if (!scope) return;
 
-    if (
-      disposed ||
-      clearing ||
-      isRetiring(query.queryKey) ||
-      holding.has(query.queryHash)
-    )
-      return;
+    if (disposed || clearing || isRetiring(query.queryKey)) return;
 
     if (type === 'added') {
       fireAndForget(restore(query, scope), 'query-persistence');
@@ -369,28 +331,10 @@ export function setupQueryPersistence(
     );
   }
 
-  async function retire(matches: (key: QueryKey) => boolean) {
-    restores = new WeakMap();
-    retiring.set(matches, {});
-    for (const [hash, key] of holding) if (matches(key)) holding.delete(hash);
-    clearQueryMemory(queryClient, matches);
-    // Finish earlier puts before pruning, while matching new writes and restores
-    // stay fenced. This also removes entries that were never loaded this session.
-    // A failed prune leaves this scope quarantined; a later retirement or
-    // flush retries it without blocking fresh in-memory query results.
-    await pruneRetired();
-  }
-
   return {
     restoreQuery(queryKey) {
       const scope = findScope(queryKey);
-      if (
-        disposed ||
-        clearing ||
-        isRetiring(queryKey) ||
-        holding.has(hashKey(queryKey)) ||
-        !scope
-      )
+      if (disposed || clearing || isRetiring(queryKey) || !scope)
         return Promise.resolve();
       // Building a missing query emits `added`, starting the same restore that
       // an observer would start, without issuing a request or needing a queryFn.
@@ -399,76 +343,15 @@ export function setupQueryPersistence(
         .build(queryClient, { queryKey });
       return restore(query, scope);
     },
-    retire,
-    retireUnshown(matches) {
-      const matched = queryClient
-        .getQueryCache()
-        .getAll()
-        .filter((query) => matches(query.queryKey));
-      const shown = matched.filter((query) => query.isActive());
-      for (const query of shown) {
-        const scope = findScope(query.queryKey);
-        if (!scope) continue;
-        holding.set(query.queryHash, query.queryKey);
-        scope.store.remove(query.queryHash);
-      }
-      const kept = new Set(shown.map((query) => query.queryHash));
-      const pruned = retire((key) => matches(key) && !kept.has(hashKey(key)));
-      return { shown, retired: matched.length - shown.length, pruned };
-    },
-    async readAgain(shown, timeoutMs) {
-      const updates = new Map(
-        shown.map((query) => [query, query.state.dataUpdateCount])
-      );
-      if (onlineManager.isOnline()) {
-        let timer: ReturnType<typeof setTimeout> | undefined;
-        await Promise.race([
-          queryClient.refetchQueries({ type: 'active' }),
-          new Promise<void>((resolve) => {
-            timer = setTimeout(resolve, timeoutMs);
-          }),
-        ]);
-        clearTimeout(timer);
-      }
-      const counts = { kept: 0, refused: 0, retired: 0 };
-      const unanswered = new Set<string>();
-      for (const query of shown) {
-        const { status, fetchStatus, dataUpdateCount, error } = query.state;
-        if (
-          status === 'success' &&
-          dataUpdateCount > (updates.get(query) ?? dataUpdateCount)
-        ) {
-          counts.kept += 1;
-          if (holding.delete(query.queryHash)) {
-            const scope = findScope(query.queryKey);
-            if (scope && !isRetiring(query.queryKey))
-              handleUpdate(scope, query);
-          }
-        } else if (
-          // Cancelling a read still running would put the old data back.
-          fetchStatus === 'idle' &&
-          error instanceof Error &&
-          isAccessRequestError(error)
-        ) {
-          counts.refused += 1;
-          holding.delete(query.queryHash);
-          query.setState({ data: undefined });
-          findScope(query.queryKey)?.store.remove(query.queryHash);
-        } else unanswered.add(query.queryHash);
-      }
-      counts.retired = unanswered.size;
-      if (unanswered.size > 0) {
-        const pruned = retire((key) => unanswered.has(hashKey(key)));
-        fireAndForget(
-          queryClient.refetchQueries({
-            type: 'active',
-            predicate: (query) => unanswered.has(query.queryHash),
-          }),
-          'query-persistence'
-        );
-        await pruned;
-      }
-      return counts;
+    async retire(matches) {
+      restores = new WeakMap();
+      retiring.set(matches, {});
+      clearQueryMemory(queryClient, matches);
+      // Finish earlier puts before pruning, while matching new writes and restores
+      // stay fenced. This also removes entries that were never loaded this session.
+      // A failed prune leaves this scope quarantined; a later retirement or
+      // flush retries it without blocking fresh in-memory query results.
+      await pruneRetired();
     },
     async pruneExcluded() {
       if (!exclude) return;
@@ -483,7 +366,6 @@ export function setupQueryPersistence(
       generation += 1;
       clearing = true;
       restores = new WeakMap();
-      holding.clear();
       // Clear memory synchronously; removed-query events cannot race the reset.
       clearQueryMemory(queryClient);
       try {

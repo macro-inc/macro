@@ -62,7 +62,7 @@ import {
 } from '@service-storage/graphql-soup';
 import { useNavigate } from '@solidjs/router';
 import { useQueryClient } from '@tanstack/solid-query';
-import { createMemo, onCleanup } from 'solid-js';
+import { createMemo } from 'solid-js';
 import { createTagFacetContext } from '../soup';
 import { createCrmActivityFilters } from './activity-filters-adapter';
 import { createCrmActivityState } from './activity-state-adapter';
@@ -135,7 +135,7 @@ import {
   readRecordPrivacy,
 } from './queries/record-privacy';
 import { withReadyGate } from './queries/record-ready-gate';
-import { holdRemoteCrmEdits } from './queries/remote-edits';
+import { keepCrmReadsCurrent } from './queries/remote-edits';
 import { usePersonalCrmViews, useTeamCrmViews } from './queries/saved-views';
 import { usePatchTeamCrmSettingsMutation } from './queries/settings-commands';
 import {
@@ -235,7 +235,7 @@ export function createAppCrmContext(): CrmContext {
     feedback: toast,
     hasLiveCache: hasGraphqlCacheHost,
   };
-  onCleanup(holdRemoteCrmEdits(deps.client));
+  keepCrmReadsCurrent(deps.client);
   const userId = useUserId();
   const multiInboxFlag = useFeatureFlag(enableCrmMultiInbox);
   const sameLinkIds = (

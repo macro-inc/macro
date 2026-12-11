@@ -326,6 +326,39 @@ fn records_the_host_invalidates_keep_their_state_against_the_run_begun_before() 
 }
 
 #[test]
+fn records_the_server_reports_deleted_stay_deleted_against_the_run_begun_before() {
+    block_on(async {
+        let mut engine = Engine::new(InMemoryStorage::new());
+        let mut seed = start(&mut engine, &mail_plan()).await;
+        run_stream(&mut engine, &mut seed, &ndjson(&[mail_page(0, &[1, 2])]))
+            .await
+            .unwrap();
+        let mut run = start(&mut engine, &mail_plan()).await;
+        engine
+            .delete_reported_keys(&[thread_key(1)], Vec::new())
+            .await
+            .unwrap();
+
+        // A page read before the deletion.
+        run_stream(
+            &mut engine,
+            &mut run,
+            &ndjson(&[
+                mail_page(0, &[1, 2]),
+                lane_done("email-older", 1, 2),
+                end("complete"),
+            ]),
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            present(&engine, &[thread_key(1), thread_key(2)]).await,
+            [false, true]
+        );
+    });
+}
+
+#[test]
 fn records_a_rest_edit_fences_keep_their_state_against_the_run_begun_before() {
     block_on(async {
         let mut engine = seeded().await;

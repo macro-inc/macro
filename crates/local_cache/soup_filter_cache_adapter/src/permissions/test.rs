@@ -901,7 +901,7 @@ fn a_denial_clears_an_already_loaded_team_activity_feed_including_merge_names() 
 }
 
 #[test]
-fn same_team_visibility_revision_advance_clears_projections_and_keeps_commands_while_deduping_and_rejecting_regressions()
+fn same_team_visibility_revision_advance_keeps_the_cache_and_generation_while_deduping_and_rejecting_regressions()
  {
     block_on(async {
         let mut engine = Engine::new(InMemoryStorage::new());
@@ -959,8 +959,9 @@ fn same_team_visibility_revision_advance_clears_projections_and_keeps_commands_w
             ReadResult::Hit { .. }
         ));
 
-        // Advancing visibility_revision on the same team clears projections,
-        // rotates generation, rejects late pre-clear snapshots, and preserves queued mutations.
+        // Advancing visibility_revision on the same team records it and keeps
+        // the cache, the generation and every open read: the records that went
+        // private leave through their own Soup deletions.
         let advanced = transition_crm_authority_with_revision(
             &mut engine,
             "profile",
@@ -970,27 +971,20 @@ fn same_team_visibility_revision_advance_clears_projections_and_keeps_commands_w
         )
         .await
         .unwrap();
-        assert!(advanced.changed);
-        assert_ne!(advanced.authority.generation, allowed.authority.generation);
+        assert!(!advanced.changed);
+        assert_eq!(advanced.authority.generation, allowed.authority.generation);
         assert_eq!(advanced.authority.visibility_revision, Some(1));
-        assert!(advanced.affected_ops.contains(&7));
+        assert!(advanced.affected_ops.is_empty());
         assert!(matches!(
             engine
                 .read_query(Some(7), THREAD_QUERY, None, &Default::default())
                 .await
                 .unwrap(),
-            ReadResult::Miss
+            ReadResult::Hit { .. }
         ));
-        // Late response stamped with the pre-clear generation fails snapshot_is_current.
-        assert!(
-            !engine
-                .snapshot_is_current(Some(allowed.authority.generation))
-                .await
-                .unwrap()
-        );
         assert!(
             engine
-                .snapshot_is_current(Some(advanced.authority.generation))
+                .snapshot_is_current(Some(allowed.authority.generation))
                 .await
                 .unwrap()
         );
@@ -1072,8 +1066,7 @@ fn same_team_visibility_revision_advance_clears_projections_and_keeps_commands_w
 }
 
 #[test]
-fn legacy_ready_snapshots_keep_storage_at_revision_zero_and_clear_when_upgraded_into_nonzero_revision()
- {
+fn legacy_ready_snapshots_keep_storage_when_upgraded_into_any_revision() {
     block_on(async {
         // 1. Legacy ready snapshot (visibility_revision: None) -> Some(0) preserves storage and generation.
         let mut engine_zero = Engine::new(InMemoryStorage::new());
@@ -1118,7 +1111,7 @@ fn legacy_ready_snapshots_keep_storage_at_revision_zero_and_clear_when_upgraded_
             ReadResult::Hit { .. }
         ));
 
-        // 2. Legacy ready snapshot (visibility_revision: None) -> Some(3) clears storage.
+        // 2. Legacy ready snapshot (visibility_revision: None) -> Some(3) keeps storage too.
         let mut engine_nonzero = Engine::new(InMemoryStorage::new());
         let g1 = engine_nonzero.current_authority("profile").await.unwrap();
         let legacy_nonzero = transition_crm_authority(
@@ -1140,7 +1133,7 @@ fn legacy_ready_snapshots_keep_storage_at_revision_zero_and_clear_when_upgraded_
             )
             .await
             .unwrap();
-        let retired = transition_crm_authority_with_revision(
+        let recorded = transition_crm_authority_with_revision(
             &mut engine_nonzero,
             "profile",
             legacy_nonzero.authority.generation,
@@ -1149,18 +1142,18 @@ fn legacy_ready_snapshots_keep_storage_at_revision_zero_and_clear_when_upgraded_
         )
         .await
         .unwrap();
-        assert!(retired.changed);
-        assert_ne!(
-            retired.authority.generation,
+        assert!(!recorded.changed);
+        assert_eq!(
+            recorded.authority.generation,
             legacy_nonzero.authority.generation
         );
-        assert_eq!(retired.authority.visibility_revision, Some(3));
+        assert_eq!(recorded.authority.visibility_revision, Some(3));
         assert!(matches!(
             engine_nonzero
                 .read_query(None, THREAD_QUERY, None, &Default::default())
                 .await
                 .unwrap(),
-            ReadResult::Miss
+            ReadResult::Hit { .. }
         ));
     });
 }

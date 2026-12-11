@@ -3,6 +3,7 @@ import {
   type CrmContext,
   CrmProvider,
 } from '@app/features/crm/context/crm-context';
+import type { MailboxRemovalSource } from '@app/features/crm/context/crm-sources';
 import type { CrmContact } from '@app/features/crm/core/contact';
 import type {
   CompanySection,
@@ -23,6 +24,7 @@ import {
   readRecordPrivacy,
 } from '@app/features/crm/queries/record-privacy';
 import { withReadyGate } from '@app/features/crm/queries/record-ready-gate';
+import { keepCrmReadsCurrent } from '@app/features/crm/queries/remote-edits';
 import { ShareCrmRecord } from '@app/features/crm/share-record-adapter';
 import { Company } from '@app/features/crm/views/company-detail';
 import { Contact } from '@app/features/crm/views/contact-detail';
@@ -72,8 +74,8 @@ import { createNotificationSource } from '@notifications';
 import { authKeys } from '@queries/auth/keys';
 import type { UserInfoData } from '@queries/auth/user-info';
 import { staticChannelDirectory } from '@queries/channel/directory';
-import { retiredByCrmDenial } from '@queries/crm-cache-scope';
 import { setupQueryPersistence } from '@queries/persistence';
+import { revalidateCrmRecordsForSoupUpdates } from '@queries/soup/graphql/crm-record-revalidation';
 import type { storageServiceClient } from '@service-storage/client';
 import type { CrmRecordVisibilityErrorCode } from '@service-storage/crm-errors';
 import type { CrmCompanyResponse } from '@service-storage/generated/schemas/crmCompanyResponse';
@@ -496,18 +498,6 @@ function CrmRecordUnavailableFixture() {
     setRefetchSettledCount((count) => count + 1);
   };
 
-  // A teammate changed who can see some record: the retirement a member's
-  // tab runs, as crm-access-cache runs it for that scope.
-  const retireForVisibility = async () => {
-    const persistence = setupQueryPersistence({ queryClient, scopes: [] });
-    await queryClient.cancelQueries();
-    const { shown, pruned } = persistence.retireUnshown(retiredByCrmDenial);
-    await pruned;
-    await persistence.readAgain(shown, 15_000);
-    persistence.dispose();
-    setRefetchSettledCount((count) => count + 1);
-  };
-
   const reopenRecord = () => {
     setRecordShown(false);
     setRecordShown(true);
@@ -592,6 +582,27 @@ function CrmRecordUnavailableFixture() {
   const queryDeps: CrmRecordDependencies = {
     storage,
     client: queryClient,
+  };
+  keepCrmReadsCurrent(queryClient);
+
+  // A teammate made a record private: the server refuses it from now on when
+  // it is this one, and its Soup removal reaches this viewer.
+  const teammateHides = async (which: 'this' | 'another') => {
+    if (which === 'this') nextBehavior = 'UNAUTHORIZED';
+    const shown =
+      initialRecord === 'company' ? SAMPLE_COMPANY.id : SAMPLE_CONTACT.id;
+    await revalidateCrmRecordsForSoupUpdates([
+      {
+        __typename: 'GraphqlCacheDeletion',
+        graphqlTypeName:
+          initialRecord === 'company'
+            ? 'GraphqlSoupCrmCompany'
+            : 'GraphqlSoupCrmContact',
+        entityId:
+          which === 'this' ? shown : '00000000-0000-4000-8000-00000000beef',
+      },
+    ]);
+    setRefetchSettledCount((count) => count + 1);
   };
 
   const setHidden = async (kind: RecordKind, hidden: boolean) => {
@@ -760,6 +771,9 @@ function CrmRecordUnavailableFixture() {
       createRecordPrivacySource(queryDeps, record, enabled),
     changeRecordPrivacy: () => createRecordPrivacyCommands(queryDeps),
     readRecordPrivacy: (record) => readRecordPrivacy(queryDeps, record),
+    // Deleting a record isn't under test: its button stays hidden.
+    recordDeletion: () => ({ enabled: false, loading: false }),
+    createMailboxRemoval: () => ({}) as MailboxRemovalSource,
     createNavigation: () => ({
       leaveDeleted: async () => {},
       splitId: undefined,
@@ -889,14 +903,6 @@ function CrmRecordUnavailableFixture() {
                       >
                         Retire cache
                       </button>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          fireAndForget(retireForVisibility(), 'crm')
-                        }
-                      >
-                        Visibility change
-                      </button>
                       <button type="button" onClick={answerWrites}>
                         Answer write
                       </button>
@@ -963,6 +969,39 @@ function CrmRecordUnavailableFixture() {
                         onClick={() => setSection('overview')}
                       >
                         Switch to overview
+                      </button>
+                    </div>
+                    {/* Off screen so a phone's bar still leaves the record tappable. */}
+                    <div class="sr-only">
+                      <button
+                        type="button"
+                        onClick={() => setRecordShown((shown) => !shown)}
+                      >
+                        Close or open record
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          fireAndForget(teammateHides('this'), 'crm')
+                        }
+                      >
+                        Teammate hides this record
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          fireAndForget(teammateHides('another'), 'crm')
+                        }
+                      >
+                        Teammate hides another record
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          nextBehavior = 'hold';
+                        }}
+                      >
+                        Hold reads
                       </button>
                     </div>
                     <output data-testid="read-count" class="sr-only">

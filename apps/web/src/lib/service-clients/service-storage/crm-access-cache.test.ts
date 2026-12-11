@@ -15,8 +15,6 @@ const mocks = vi.hoisted(() => ({
   auth: vi.fn(),
   proof: vi.fn(),
   retire: vi.fn(),
-  retireUnshown: vi.fn(),
-  readAgain: vi.fn(),
   refetch: vi.fn(),
   cancel: vi.fn(),
   shownTeam: vi.fn(),
@@ -26,11 +24,7 @@ vi.mock('@queries/auth/user-info', () => ({
 }));
 vi.mock('./client', () => ({ dssFetch: mocks.proof }));
 vi.mock('@queries/client', () => ({
-  queryPersistence: {
-    retire: mocks.retire,
-    retireUnshown: mocks.retireUnshown,
-    readAgain: mocks.readAgain,
-  },
+  queryPersistence: { retire: mocks.retire },
   queryClient: {
     refetchQueries: mocks.refetch,
     cancelQueries: mocks.cancel,
@@ -91,16 +85,9 @@ function owner(
         ? (nextRev ??
           (sameTeamAllowed ? (state.visibilityRevision ?? null) : null))
         : null;
-      const visibilityLost =
-        sameTeamAllowed &&
-        effectiveRev != null &&
-        (state.visibilityRevision != null
-          ? effectiveRev > state.visibilityRevision
-          : state.ready && effectiveRev > 0);
       const generationChanged =
-        (state.policy !== policy &&
-          (state.policy !== null || policy.endsWith(':denied'))) ||
-        visibilityLost;
+        state.policy !== policy &&
+        (state.policy !== null || policy.endsWith(':denied'));
       const stateChanged =
         generationChanged ||
         !state.ready ||
@@ -141,14 +128,6 @@ beforeEach(() => {
   mocks.retire.mockResolvedValue(undefined);
   mocks.refetch.mockResolvedValue(undefined);
   mocks.cancel.mockResolvedValue(undefined);
-  mocks.retireUnshown.mockReset().mockReturnValue({
-    shown: [],
-    retired: 0,
-    pruned: Promise.resolve(),
-  });
-  mocks.readAgain
-    .mockReset()
-    .mockResolvedValue({ kept: 0, refused: 0, retired: 0 });
   mocks.shownTeam.mockReset().mockReturnValue(undefined);
 });
 afterEach(async () => {
@@ -335,27 +314,6 @@ it('keeps the owner privacy controls through a denial, as an account change does
   setCrmAccessSession('another-viewer');
   await cacheSessionGeneration.settled();
   expect(mocks.retire.mock.calls[0][0](privacy)).toBe(true);
-});
-
-it('reads shown views again when disk pruning fails in a visibility retirement', async () => {
-  owner(`${TEAM}:allowed`, 0);
-  mocks.proof.mockResolvedValue(allowed(0));
-  setCrmAccessSession('viewer');
-  await crmAccessAuthority.refresh();
-  const shown = [{ queryHash: 'shown' }];
-  const pruned = Promise.reject(new Error('IndexedDB unavailable'));
-  pruned.catch(() => {});
-  mocks.retireUnshown.mockReturnValue({ shown, retired: 0, pruned });
-  mocks.refetch.mockClear();
-
-  mocks.proof.mockResolvedValue(allowed(1));
-  await expect(crmAccessAuthority.refresh()).rejects.toThrow(
-    'IndexedDB unavailable'
-  );
-  await vi.waitFor(() =>
-    expect(mocks.readAgain).toHaveBeenCalledWith(shown, 15_000)
-  );
-  expect(mocks.refetch).not.toHaveBeenCalled();
 });
 
 it('keeps the shown team through a denial in it, but not through a change of team', async () => {
@@ -737,8 +695,8 @@ it('coalesces visibility-revision signal bursts past an older in-flight proof an
   await crmAccessAuthority.refresh();
   mocks.proof.mockClear();
   mocks.retire.mockClear();
-  mocks.retireUnshown.mockClear();
   mocks.refetch.mockClear();
+  mocks.cancel.mockClear();
 
   const firstProofStarted = Promise.withResolvers<void>();
   const firstProofReply = Promise.withResolvers<ReturnType<typeof allowed>>();
@@ -779,10 +737,12 @@ it('coalesces visibility-revision signal bursts past an older in-flight proof an
     expect(crmAccessAuthority.snapshot()?.visibilityRevision).toBe(2)
   );
   expect(mocks.proof).toHaveBeenCalledTimes(2);
-  expect(mocks.retireUnshown).toHaveBeenCalledOnce();
+  // A teammate's visibility change touches no cache: records that went
+  // private leave through their own Soup deletions.
   expect(mocks.retire).not.toHaveBeenCalled();
-  await vi.waitFor(() => expect(mocks.readAgain).toHaveBeenCalledOnce());
+  expect(mocks.cancel).not.toHaveBeenCalled();
   expect(mocks.refetch).not.toHaveBeenCalled();
+  expect(cacheSessionGeneration.state().paused).toBe(false);
 
   // A lagging 3s signal header carrying rev 1 does not start a redundant proof.
   expect(startsProof(() => respondWithRev('1'))).toBe(false);

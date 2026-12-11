@@ -39,19 +39,6 @@ export function rememberGeneration(authority: CacheAuthority): void {
 
 export const startupAuthorityHint = readGenerationMirror();
 
-function revisionRetiredHint(
-  hint: CacheAuthority,
-  owner: CacheAuthority
-): boolean {
-  const ownerRevision = owner.visibilityRevision ?? null;
-  const hintRevision = hint.visibilityRevision ?? null;
-  if (ownerRevision === null || ownerRevision === hintRevision) return false;
-  return !(
-    hintRevision === null &&
-    (hint.generation === owner.generation || ownerRevision === 0)
-  );
-}
-
 /**
  * What the first owner observation of a page retires. `hint` is the mirror the
  * page read as it started.
@@ -97,7 +84,6 @@ export function initialCacheRetirement(
   }
   if (hint.policy !== owner.policy && !filledSince(hint.policy))
     return 'permission';
-  if (revisionRetiredHint(hint, owner)) return 'permission';
   // The same account/team/access status may have gone denied then allowed
   // while starting. Its in-memory responses remain visible under the access
   // held now; only possible staleness remains. Copied writes still retain their

@@ -942,8 +942,7 @@ unchanged. Failed mutations are not retained in a DLQ.
 
 ## CRM access denial
 
-A proven denial, a change away from a known team, or a higher visibility
-revision for a member still allowed clears all cached content in one
+A proven denial or change away from a known team clears all cached content in one
 `Durability::Durable` transaction with the new authority marker. It reuses the
 schema-reset clearing machinery: records, derived tables and sync lanes go;
 identity metadata and queued commands stay. Queued overlays retire without
@@ -953,6 +952,14 @@ source text becomes an empty overlay, so a corrupted copy cannot leave the cache
 half-closed.
 The request, retry state and authored recovery metadata remain dispatchable.
 
+A higher visibility revision for a member still allowed clears nothing: the
+owner records it and keeps the generation, and the records a teammate made
+private leave through their own Soup deletions, as an unshared document does
+(`docs/CRM_EMAIL_PRIVACY.md`). A reported deletion (`Engine::delete_reported_keys`)
+fences its records from sync runs in the same step, as an invalidation does, so
+a page read before it can't write them back; a lane's own pruning doesn't. Older
+native binaries still clear on it until a store update.
+
 The owner publishes the committed authority to every window. A window with a
 prior authority snapshot announces a storage reset that preserves the queue, restarting backfill and
 other reset listeners without interrupting claimed writes. Page-side session
@@ -960,12 +967,7 @@ and response-generation fences remain. TanStack snapshots retire except for
 the owner's privacy controls and the signed-in identity, which is read again in
 place so signed-in routes stay mounted; unknown query families retire. A denial
 within the shown team also keeps the team, read again in place; a change of team
-retires it. A record's visibility change for a viewer still allowed in the same
-team (`visibility` scope) retires only what nothing shows: shown queries keep
-their data while they are read again, with their disk entries removed and not
-written until they answer; a refused read drops its data and keeps the refusal
-(the view shows unavailable once), and a read that does not answer retires as
-before. A denial upgrades an outstanding visibility retirement. A same-team regrant
+retires it. A same-team regrant
 keeps records fetched while denied. Switching or leaving a known team clears
 them; joining a team from `none` preserves them. Activity feeds also discard their pushed rows,
 whose payloads can contain CRM merge names outside the query cache. Older native binaries retain selective retirement

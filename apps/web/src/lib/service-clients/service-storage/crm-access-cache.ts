@@ -17,13 +17,11 @@ import { type Span, Telemetry } from '@macro-inc/observability';
 import { fetchUserInfo } from '@queries/auth/user-info';
 import { queryClient, queryPersistence } from '@queries/client';
 import {
-  retiredByCrmDenial,
   retiredByCrmDenialIn,
   retiredByCrmTeamChange,
 } from '@queries/crm-cache-scope';
 import { teamKeys } from '@queries/team/keys';
 import type { TeamWithMembers } from '@service-auth/generated/schemas/teamWithMembers';
-import type { Query } from '@tanstack/query-core';
 import { focusManager, onlineManager } from '@tanstack/solid-query';
 import { dssFetch } from './client';
 import {
@@ -145,14 +143,11 @@ function retireVisibleSnapshots(
   });
 }
 
-const READ_AGAIN_TIMEOUT_MS = 15_000;
-
 async function retireUnder(
   span: Span,
   scope: CrmRetirementScope | undefined,
   generation: string
 ) {
-  let shown: readonly Query[] | undefined;
   try {
     await cacheSessionGeneration.transition(async () => {
       // Cancel every pre-transition query; mutations retain their real server outcome.
@@ -162,15 +157,8 @@ async function retireUnder(
       // CRM references can appear in any query family, so every snapshot
       // goes, as after an account change; a denial keeps only the owner's
       // privacy controls, the signed-in identity and, in the same team, the
-      // team. A visibility change keeps what is on screen until it is read
-      // again.
-      if (scope === 'visibility') {
-        const unshown = queryPersistence.retireUnshown(retiredByCrmDenial);
-        shown = unshown.shown;
-        span.setAttr('crm.access.shown', unshown.shown.length);
-        span.setAttr('crm.access.retired_unshown', unshown.retired);
-        await span.span('crm.access.retire_unshown', () => unshown.pruned);
-      } else if (scope)
+      // team.
+      if (scope)
         await span.span('crm.access.retire_persisted', () =>
           queryPersistence.retire(
             scope === 'session' ? () => true : permissionRetirement()
@@ -180,23 +168,11 @@ async function retireUnder(
   } finally {
     // Failed disk pruning remains quarantined, but fresh server reads can still
     // replace the retired memory snapshot once this transition has unpaused.
-    if (cacheSessionGeneration.isCurrent(generation)) {
-      const kept = shown;
+    if (cacheSessionGeneration.isCurrent(generation))
       fireAndForget(
-        kept
-          ? span.span('crm.access.read_again', async (read) => {
-              const counts = await queryPersistence.readAgain(
-                kept,
-                READ_AGAIN_TIMEOUT_MS
-              );
-              read.setAttr('crm.access.kept', counts.kept);
-              read.setAttr('crm.access.refused', counts.refused);
-              read.setAttr('crm.access.retired', counts.retired);
-            })
-          : queryClient.refetchQueries({ type: 'active' }),
+        queryClient.refetchQueries({ type: 'active' }),
         'crm.access.refetch'
       );
-    }
   }
 }
 

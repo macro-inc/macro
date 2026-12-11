@@ -494,6 +494,80 @@ for (const {
         await expect(page.getByRole('alert')).toContainText(message);
         expect(await reads(page)).toBe(before + 2);
       });
+
+      test(`${device} ${record} page stays in place while a teammate makes another record private`, async ({
+        page,
+      }) => {
+        await page.goto(`${fixture}?record=${record}&phase=loaded&history=0`);
+        const title = page.getByRole('textbox', { name: titleLabel });
+        await expect(title).toHaveValue(loadedName);
+        await title.evaluate((element) =>
+          Object.assign(window, { keptTitle: element })
+        );
+        const before = await reads(page);
+        const settled = page.getByTestId('refetch-settled');
+        const frames = Number(await settled.textContent());
+
+        await page
+          .getByRole('button', { name: 'Teammate hides another record' })
+          .dispatchEvent('click');
+        await expect(settled).toHaveText(`${frames + 1}`);
+
+        expect(await reads(page)).toBe(before);
+        await expect(title).toHaveValue(loadedName);
+        expect(
+          await page.evaluate(
+            () =>
+              (window as unknown as { keptTitle: Element }).keptTitle
+                .isConnected
+          )
+        ).toBe(true);
+      });
+
+      test(`${device} ${record} page left open turns unavailable in place when a teammate makes it private`, async ({
+        page,
+      }) => {
+        await page.goto(`${fixture}?record=${record}&phase=loaded&history=0`);
+        const title = page.getByRole('textbox', { name: titleLabel });
+        await expect(title).toHaveValue(loadedName);
+
+        await page
+          .getByRole('button', { name: 'Teammate hides this record' })
+          .dispatchEvent('click');
+        await expect(page.getByRole('alert')).toContainText(message);
+        await expect(title).toHaveCount(0);
+      });
+
+      test(`${device} ${record} page a teammate made private while it was closed opens unavailable without its old copy`, async ({
+        page,
+      }) => {
+        await page.goto(`${fixture}?record=${record}&phase=loaded&history=0`);
+        const title = page.getByRole('textbox', { name: titleLabel });
+        await expect(title).toHaveValue(loadedName);
+        const toggle = page.getByRole('button', {
+          name: 'Close or open record',
+        });
+        await toggle.dispatchEvent('click');
+        await expect(title).toHaveCount(0);
+        const settled = page.getByTestId('refetch-settled');
+        const frames = Number(await settled.textContent());
+        const before = await reads(page);
+        await page
+          .getByRole('button', { name: 'Teammate hides this record' })
+          .dispatchEvent('click');
+        await expect(settled).toHaveText(`${frames + 1}`);
+        expect(await reads(page)).toBe(before);
+        await page
+          .getByRole('button', { name: 'Hold reads' })
+          .dispatchEvent('click');
+
+        await toggle.dispatchEvent('click');
+        await expect.poll(() => reads(page)).toBe(before + 1);
+        await expect(title).toHaveCount(0);
+        await page.getByRole('button', { name: 'Fail read' }).click();
+        await expect(page.getByRole('alert')).toContainText(message);
+        await expect(title).toHaveCount(0);
+      });
     });
   }
 

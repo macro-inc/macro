@@ -56,15 +56,15 @@ export function authorityClearedStorage(
     team(previous.policy) !== team(next.policy)
   )
     return true;
-  if (
+  // Older native binaries still clear on a same-team visibility advance;
+  // current owners keep the generation for it.
+  return (
     previous.ready &&
     previous.account === next.account &&
     previous.policy != null &&
     previous.policy === next.policy &&
     next.policy.endsWith(':allowed')
-  )
-    return true;
-  return false;
+  );
 }
 
 function completesSameSlotObservation(

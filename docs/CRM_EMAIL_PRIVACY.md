@@ -57,8 +57,8 @@ lookup runs alongside the handler, with a 200 ms lookup-future budget and a 250 
 signal budget including waits, after authentication extraction. Failure, timeout, or expiration before the
 handler finishes omits the headers; clients treat a missing hint as unknown.
 A changed access hint or a strictly higher `x-macro-crm-visibility-revision`
-triggers a fresh authority read (with burst coalescing) before the client changes
-its cache policy; a memoized hint with a lower revision cannot roll back a newer
+triggers a fresh authority read (with burst coalescing); a memoized hint with a
+lower revision cannot roll back a newer
 observed revision or restore access after a newer denied proof.
 The timeout bounds waiting for the Rust future, not PostgreSQL execution: SQLx
 connection recovery can continue after cancellation. The authority query joins
@@ -135,24 +135,36 @@ load once, from its source identity with fresh credentials. This includes direct
 binary reads outside active TanStack queries. It does not replay an old presigned
 URL, reload an already-open editor, or retry indefinitely through further changes.
 
-A proven denial, a change away from a known team, or an advance in an allowed
-member's `visibility_revision` (incremented atomically whenever a previously
-Team-visible CRM record loses team visibility, such as moving a Team contact
-under a private company or making a Team record private, for every member but
-the one who made the change, who keeps the record) clears the
-owner's normalized cache as an account change does, in the same transaction that
-records the new authority:
-every record, list, projection and Quick Access row goes, so independently
-accessible mail, documents or database data come back through fresh authorized
-reads, and any in-flight sync run started under the prior generation is
-superseded. Queued writes stay, without their copied responses. A cleanup an earlier
-build began and an interruption left is finished the same way before cached
-content is returned. Initial allowed/team-less proofs and legacy ready snapshots
-upgrading at `visibility_revision = 0` preserve legacy offline data and the
-existing generation; legacy ready snapshots upgrading onto a team with
-`visibility_revision > 0` clear once to retire pre-upgrade rows. Lower revisions
-from stale proofs are rejected as stale authority, and missing revisions during a
-temporary backend rollback preserve the last recorded revision. Normalized
+A proven denial or a change away from a known team clears the owner's
+normalized cache as an account change does, in the same transaction that
+records the new authority: every record, list, projection and Quick Access row
+goes, so independently accessible mail, documents or database data come back
+through fresh authorized reads, and any in-flight sync run started under the
+prior generation is superseded. Queued writes stay, without their copied
+responses. A cleanup an earlier build began and an interruption left is
+finished the same way before cached content is returned.
+
+An advance in an allowed member's `visibility_revision` (incremented atomically
+whenever a previously Team-visible CRM record loses team visibility, such as
+moving a Team contact under a private company or making a Team record private,
+for every member but the one who made the change, who keeps the record) clears
+nothing: the owner records the revision and keeps its generation, so open views
+stay as they are. As when a document is unshared, the records that went private
+leave through their own Soup deletions, which the server sends to everyone who
+lost them (below): rows leave open lists in place (open People lists read
+again when a company goes, as on an archive), a record left open reads again
+and shows that it is unavailable, and closed CRM reads of it are dropped, so
+opening it reads the server before showing anything. The cache owner fences
+each deleted record from sync runs as it deletes it, so a page read before the
+deletion can't write it back. A
+client that misses a deletion (offline, asleep or reconnecting when it went
+out, or a failed delivery) keeps the record in its local store:
+no sync lane reconciles CRM membership yet, unlike `documents-ids` for
+documents. Native binaries built before this rule still clear on the advance,
+until they update. Initial allowed or team-less proofs, and legacy ready
+snapshots upgrading into a revision, keep their data and generation. Lower revisions from stale proofs are rejected as stale
+authority, and missing revisions during a temporary backend rollback preserve
+the last recorded revision. Normalized
 email-thread storage and native-mobile Soup persistence remain available until
 proven denial. The legacy TanStack `email-threads` scope remains disabled, as on
 main; it is retained only to remove snapshots saved by earlier versions.
@@ -162,12 +174,9 @@ Owner privacy query families (`emailPrivacy`, `emailConsent`,
 `emailPolicyRevision`, `emailPolicyPreview`) survive CRM-access retirement.
 They remain authorized without CRM viewing access, so the settings editor keeps
 its draft during revalidation. Account/session retirement still clears them.
-A teammate's visibility change (a higher revision, same team, still allowed)
-retires only what nothing shows: shown queries keep their data while they are
-read again, so open views stay mounted, and a refused read drops its data so the
-view says once that the record is unavailable. A denial or a team change still
-retires shown queries too, keeping only these families, the signed-in identity
-and, for a denial in the shown team, that team's queries.
+A denial or a team change retires shown queries too, keeping only these
+families, the signed-in identity and, for a denial in the shown team, that
+team's queries.
 Company and contact rule labels do not fetch previews while access is denied;
 the member's own thread labels remain available. Preview commands preserve their
 server outcome across retirement but re-read instead of publishing stale counts.
@@ -521,9 +530,8 @@ removals, live email-rule discovery, personal and team event/webhook audiences,
 team activity feeds, attention candidate gating, newly added CRM entity-reference
 properties and database and pipeline cells (an undo may put back what a cell
 held), GraphQL `soupUpdates` hydration (which omits inaccessible CRM
-`Updated` records without disclosing private IDs), and persisted local cache
-`visibility_revision` retirement all enforce private-record and private-parent
-ownership.
+`Updated` records without disclosing private IDs) all enforce private-record
+and private-parent ownership.
 The visibility domain service reads current membership, ownership and contribution
 source facts from the primary. Creator attribution or sole contribution supplies
 eligibility; another person's retained contribution or privately owned child vetoes

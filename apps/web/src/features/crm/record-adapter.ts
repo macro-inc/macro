@@ -27,7 +27,7 @@ import { crmMailboxRemovalClient } from '@service-storage/crm-mailbox-removal';
 import { hasGraphqlCacheHost } from '@service-storage/graphql-soup';
 import { useQuery, useQueryClient } from '@tanstack/solid-query';
 import { errAsync, type ResultAsync } from 'neverthrow';
-import { type Accessor, createMemo, onCleanup } from 'solid-js';
+import { type Accessor, createMemo } from 'solid-js';
 import { match } from 'ts-pattern';
 import { useCanUseCrm } from './can-use-crm';
 import type { CrmRecordTarget } from './core/record';
@@ -52,7 +52,7 @@ import {
   companyMentionQueryOptions,
   crmMentionLookup,
 } from './queries/mention-lookup';
-import { holdRemoteCrmEdits } from './queries/remote-edits';
+import { keepCrmReadsCurrent } from './queries/remote-edits';
 import { createRecordDeletionPermission } from './queries/team-config';
 
 /** CRM record capabilities used by app-wide entity actions and user cards. */
@@ -113,7 +113,7 @@ export function useCrmContactByEmailQuery(
   const client = useQueryClient();
   // A teammate's archive or restore reaches the lookup only through this
   // reader; no CRM view need be open while a person card is.
-  onCleanup(holdRemoteCrmEdits(client));
+  keepCrmReadsCurrent(client);
   return createContactByEmailQuery(
     { storage: storageServiceClient, client },
     teamId,

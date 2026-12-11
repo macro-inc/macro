@@ -54,16 +54,9 @@ function sharedOwner(
         ? (nextRev ??
           (sameTeamAllowed ? (state.visibilityRevision ?? null) : null))
         : null;
-      const visibilityLost =
-        sameTeamAllowed &&
-        effectiveRev != null &&
-        (state.visibilityRevision != null
-          ? effectiveRev > state.visibilityRevision
-          : state.ready && effectiveRev > 0);
       const newGeneration =
         (state.policy !== null && state.policy !== next) ||
-        (next.endsWith(':denied') && state.policy !== next) ||
-        visibilityLost;
+        (next.endsWith(':denied') && state.policy !== next);
       const stateChanged =
         newGeneration ||
         !state.ready ||
@@ -1008,7 +1001,7 @@ function revisionClient(
   return { authority, retire };
 }
 
-it('re-reads visible snapshots across windows and in network-only sessions when visibilityRevision advances', async () => {
+it('records a visibilityRevision advance across windows and in network-only sessions without retiring anything', async () => {
   const host = sharedOwner(`${team}:allowed`, 0);
   const firstFetch = vi.fn(async () => ({
     policy: `${team}:allowed`,
@@ -1035,10 +1028,11 @@ it('re-reads visible snapshots across windows and in network-only sessions when 
     policy: `${team}:allowed`,
     visibilityRevision: 1,
   });
+  const generation = first.authority.snapshot()?.generation;
   await first.authority.refresh();
-  const genAfterLoss = first.authority.snapshot()?.generation;
-  expect(first.retire).toHaveBeenCalledWith('visibility', genAfterLoss);
-  expect(second.retire).toHaveBeenCalledWith('visibility', genAfterLoss);
+  expect(first.authority.snapshot()?.generation).toBe(generation);
+  expect(first.retire).not.toHaveBeenCalled();
+  expect(second.retire).not.toHaveBeenCalled();
   expect(second.authority.snapshot()?.visibilityRevision).toBe(1);
 
   const netFetch = vi.fn(async () => ({
@@ -1067,44 +1061,6 @@ it('re-reads visible snapshots across windows and in network-only sessions when 
   await networkOnly.refresh();
   expect(netFetch).toHaveBeenCalledTimes(3);
   expect(networkOnly.snapshot()?.visibilityRevision).toBe(2);
-  expect(networkOnly.snapshot()?.generation).not.toBe(netGen1);
-  expect(netRetire).toHaveBeenCalledWith(
-    'visibility',
-    networkOnly.snapshot()?.generation
-  );
-});
-
-it('upgrades a failed visibility retirement when a denial follows', async () => {
-  const fetchProof = vi.fn(
-    async (): Promise<CrmAccessProof> => ({
-      policy: `${team}:allowed`,
-      visibilityRevision: 0,
-    })
-  );
-  const retire = vi.fn(async () => {});
-  const authority = createCrmAccessAuthority({ fetchProof, retire });
-  authority.setSession('viewer');
-  await authority.refresh();
-  retire.mockClear();
-
-  retire.mockRejectedValueOnce(new Error('prune failed'));
-  fetchProof.mockResolvedValue({
-    policy: `${team}:allowed`,
-    visibilityRevision: 1,
-  });
-  await authority.refresh().catch(() => {});
-  expect(retire).toHaveBeenLastCalledWith(
-    'visibility',
-    authority.snapshot()?.generation
-  );
-
-  fetchProof.mockResolvedValue({
-    policy: `${team}:denied`,
-    visibilityRevision: null,
-  });
-  await authority.refresh().catch(() => {});
-  expect(retire).toHaveBeenLastCalledWith(
-    'permission',
-    authority.snapshot()?.generation
-  );
+  expect(networkOnly.snapshot()?.generation).toBe(netGen1);
+  expect(netRetire).not.toHaveBeenCalled();
 });

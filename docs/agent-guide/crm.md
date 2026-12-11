@@ -230,9 +230,9 @@ per row without stopping unrelated rows. Company and people lists, single-compan
 contact rosters, search, associations, call linking, pipeline entry checks, admin
 company and contact merges, email-privacy and blocked-domain lists, personal and
 team event/webhook audiences, team activity and attention feeds, newly added CRM
-entity-reference properties, GraphQL `soupUpdates` hydrations, and persisted
-local-cache `visibility_revision` retirement enforce private company, private
-contact, and private-parent ownership with no admin or team-owner bypass.
+entity-reference properties, and GraphQL `soupUpdates` hydrations enforce
+private company, private contact, and private-parent ownership with no admin or
+team-owner bypass.
 `GET` and `PUT /crm/companies/{id}/visibility` and `/crm/contacts/{id}/visibility`
 (SDK `visibility()` and `setVisibility(to)`) read and change whether a record is
 Team or Private. Anyone who can read the record reads its visibility; only a
@@ -1694,11 +1694,13 @@ frames and cached reads never wait for it. A transient failure retains the last
 proven policy, so offline caches remain available until a proven access change.
 Missing hints alone do not change the policy. The first
 allowed or team-less proof (and a legacy ready snapshot upgrading at
-`visibility_revision = 0`) preserves existing offline content. On updated engines,
-a proven denial, a change away from a known team, or an advance in an allowed
-member's `visibility_revision` (such as a teammate moving a Team person under
-their private company or making a Team record private; the member who makes
-the change keeps the record, so their own revision does not move) clears the device's cached
+`visibility_revision = 0`) preserves existing offline content. An advance in an
+allowed member's `visibility_revision` (such as a teammate moving a Team person
+under their private company or making a Team record private) clears nothing: the
+server sends each member who lost a record a Soup deletion, which drops it from
+the device and its open lists, as for an unshared document; native binaries
+built before this still clear on it until they update. A proven denial or a
+change away from a known team clears the device's cached
 content the way an account change does, in one step: records, lists, mail, calendar and Quick Access come
 back from the server under the access the person holds now, so what the clear
 dropped is not available offline until it has been fetched again. The owner's own

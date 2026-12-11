@@ -1953,7 +1953,7 @@ impl EngineHandle {
         let keys: Vec<EntityKey<'static>> =
             keys.into_iter().map(|key| EntityKey(key.into())).collect();
         let affected = engine
-            .delete_keys_with_projection_changes(&keys, projections)
+            .delete_reported_keys(&keys, projections)
             .await
             .map_err(|e| e.to_string())?;
         // Every field of each.

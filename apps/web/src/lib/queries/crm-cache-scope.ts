@@ -28,10 +28,10 @@ export function retiredByCrmTeamChange(key: readonly unknown[]): boolean {
 }
 
 /**
- * Whether a CRM denial or a record's visibility change within the same team
- * retires this query: as a team change, but the team stays too. It is
- * membership, not record content, and is read again in place; retiring it
- * would swap every view gated on the team for its fallback while it reloads.
+ * Whether a CRM denial within the same team retires this query: as a team
+ * change, but the team stays too. It is membership, not record content, and
+ * is read again in place; retiring it would swap every view gated on the team
+ * for its fallback while it reloads.
  */
 export function retiredByCrmDenial(key: readonly unknown[]): boolean {
   return !partialMatchKey(key, teamKeys._def) && retiredByCrmTeamChange(key);

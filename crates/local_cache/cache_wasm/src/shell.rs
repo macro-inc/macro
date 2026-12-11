@@ -3463,7 +3463,7 @@ impl CacheEngine {
                 keys.into_iter().map(|key| EntityKey(key.into())).collect();
             let result = state
                 .engine_mut()?
-                .delete_keys_with_projection_changes(&keys, projections)
+                .delete_reported_keys(&keys, projections)
                 .await;
             let affected = state.engine_result(result)?;
             to_js(&JsAffectedOperationsResult {

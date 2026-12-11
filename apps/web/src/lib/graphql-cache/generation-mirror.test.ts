@@ -195,18 +195,6 @@ it.each([
     { ...granted, ready: false },
     'permission',
   ],
-  [
-    'an older visibility revision on the same allowed team',
-    { ...granted, visibilityRevision: 1 },
-    { ...granted, generation: OTHER_GENERATION, visibilityRevision: 2 },
-    'permission',
-  ],
-  [
-    'a legacy mirror without a visibility revision after the team recorded visibility losses',
-    granted,
-    { ...granted, generation: OTHER_GENERATION, visibilityRevision: 1 },
-    'permission',
-  ],
 ] as const)(
   'still retires when the mirror names %s',
   (_case, hint, owner, scope) => {
@@ -214,8 +202,25 @@ it.each([
   }
 );
 
-it('retires nothing when a legacy mirror adopts baseline visibility revision 0', () => {
-  expect(
-    initialCacheRetirement(granted, { ...granted, visibilityRevision: 0 })
-  ).toBeUndefined();
-});
+it.each([
+  [
+    'an older visibility revision on the same allowed team',
+    { ...granted, visibilityRevision: 1 },
+    { ...granted, generation: OTHER_GENERATION, visibilityRevision: 2 },
+  ],
+  [
+    'a legacy mirror without a visibility revision',
+    granted,
+    { ...granted, generation: OTHER_GENERATION, visibilityRevision: 1 },
+  ],
+  [
+    'a legacy mirror before baseline visibility revision 0',
+    granted,
+    { ...granted, visibilityRevision: 0 },
+  ],
+] as const)(
+  'retires nothing when the mirror names %s: records that went private leave through their own deletions',
+  (_case, hint, owner) => {
+    expect(initialCacheRetirement(hint, owner)).toBeUndefined();
+  }
+);
