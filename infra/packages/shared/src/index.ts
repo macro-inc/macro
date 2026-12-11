@@ -61,6 +61,7 @@ export { getMacroNotify } from './macro_notify';
 export { getSearchEventQueue } from './search_event_queue';
 export { getLinkManagerQueue } from './link_manager_queue';
 export { getBackfillQueue } from './backfill_queue';
+export { FILE_HOST_RESPONSE_FUNCTION } from './file_host_response';
 export { DopplerEcsEnvironment } from './doppler_environment';
 export {
   getAiToolsInfra,

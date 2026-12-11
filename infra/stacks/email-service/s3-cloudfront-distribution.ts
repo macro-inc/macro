@@ -3,6 +3,7 @@ import * as pulumi from '@pulumi/pulumi';
 import type * as tls from '@pulumi/tls';
 import {
   BASE_DOMAIN,
+  FILE_HOST_RESPONSE_FUNCTION,
   MACRO_SUBDOMAIN_CERT,
   stack,
 } from '../../packages/shared';
@@ -78,6 +79,19 @@ export const getCloudfrontDistribution = ({
 
   const responseHeadersPolicyId = responseHeadersPolicy.id;
 
+  // A sender chooses each attachment's content type: only passive media
+  // opens inline. Inline images in mail load through <img>, which ignores
+  // what this sets.
+  const fileResponse = new aws.cloudfront.Function(
+    `${BASE_NAME}-file-response-${stack}`,
+    {
+      name: `email-attachments-file-response-${stack}`,
+      runtime: 'cloudfront-js-2.0',
+      code: FILE_HOST_RESPONSE_FUNCTION,
+      publish: true,
+    }
+  );
+
   const originAccessControl = new aws.cloudfront.OriginAccessControl(
     `cf-dist-s3-origin-access-control-${stack}`,
     {
@@ -123,6 +137,9 @@ export const getCloudfrontDistribution = ({
         viewerProtocolPolicy: 'https-only',
         trustedKeyGroups: [cloudFrontKeyGroup.id],
         responseHeadersPolicyId,
+        functionAssociations: [
+          { eventType: 'viewer-response', functionArn: fileResponse.arn },
+        ],
         forwardedValues: {
           queryString: false,
           cookies: {

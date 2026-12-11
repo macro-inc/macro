@@ -3,6 +3,7 @@ import * as pulumi from '@pulumi/pulumi';
 import * as tls from '@pulumi/tls';
 import {
   BASE_DOMAIN,
+  FILE_HOST_RESPONSE_FUNCTION,
   MACRO_SUBDOMAIN_CERT,
   stack,
 } from '../../packages/shared';
@@ -173,6 +174,20 @@ export const getCloudfrontDistribution = ({
 
   const responseHeadersPolicyId = responseHeadersPolicy.id;
 
+  // Uploads choose their own content type: only passive media opens inline.
+  const fileResponse = new aws.cloudfront.Function(
+    `${BASE_NAME}-file-response-${stack}`,
+    {
+      name: `location-file-response-${stack}`,
+      runtime: 'cloudfront-js-2.0',
+      code: FILE_HOST_RESPONSE_FUNCTION,
+      publish: true,
+    }
+  );
+  const functionAssociations = [
+    { eventType: 'viewer-response', functionArn: fileResponse.arn },
+  ];
+
   const originAccessControl = new aws.cloudfront.OriginAccessControl(
     `cf-dist-s3-origin-access-control-${stack}`,
     {
@@ -217,6 +232,7 @@ export const getCloudfrontDistribution = ({
         cachePolicyId: cachePolicy.id,
         originRequestPolicyId,
         responseHeadersPolicyId,
+        functionAssociations,
       },
       orderedCacheBehaviors: [
         {
@@ -230,6 +246,7 @@ export const getCloudfrontDistribution = ({
           cachePolicyId: cachePolicy.id,
           originRequestPolicyId,
           responseHeadersPolicyId,
+          functionAssociations,
         },
       ],
       enabled: true,

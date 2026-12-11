@@ -40,6 +40,7 @@ storage and Redis; runtime code is `services/email_service`. See the
   (`MACRO_SUBDOMAIN_CERT`) with wildcard CORS (`ResponseHeadersPolicy`), so Tauri's
   `platformFetch` fetches signed URLs in its existing `https://*.macro.com` scope with no
   native release.
+- Every behavior runs the shared `FILE_HOST_RESPONSE_FUNCTION`: only passive media inline.
 - After deploying the alias, set Doppler `EMAIL_SERVICE_CLOUDFRONT_DISTRIBUTION_URL`
   (`email-service`) to `https://email-attachments[-dev].macro.com` (no trailing slash) and
   roll the ECS tasks so `APP_SECRETS_JSON` picks it up.
