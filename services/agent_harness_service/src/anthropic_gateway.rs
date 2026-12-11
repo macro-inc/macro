@@ -14,7 +14,7 @@ use std::pin::Pin;
 use std::sync::Arc;
 use std::time::Duration;
 
-use agent_egress_core::model::SessionToken;
+use agent_egress_core::model::{SessionToken, is_macro_staff};
 use axum::{
     Json, Router,
     body::{Body, to_bytes},
@@ -417,10 +417,17 @@ async fn forward<Sessions: AgentSessionRepo, Computers: BotComputers>(
             .map_err(|_| Rejection::permission("this session's owner cannot spend Macro credits"))?
             .clone();
         // The sandboxed coder runs in a sandbox Macro provisions, on Macro
-        // credits. Otherwise the computer is the gate: the rollout limits
-        // selling computers, not using them, so a teammate outside it, or
-        // anyone once it is off, still runs Claude on a team computer.
-        if !in_a_macro_sandbox(&session) {
+        // credits, for Macro staff only: the harness refuses anyone else when
+        // the session opens, and a token from a session opened before that
+        // check is refused here. Otherwise the computer is the gate: the
+        // rollout limits selling computers, not using them, so a teammate
+        // outside it, or anyone once it is off, still runs Claude on a team
+        // computer.
+        if in_a_macro_sandbox(&session) {
+            if !is_macro_staff(&owner) {
+                return Err(Rejection::SANDBOX_OUTSIDE_STAFF);
+            }
+        } else {
             let computer = state
                 .computers
                 .computer_for(session.bot_id)
@@ -946,6 +953,18 @@ impl Rejection {
         refusal: None,
         message: std::borrow::Cow::Borrowed(
             "Macro's Anthropic gateway serves only sessions on a Macro computer",
+        ),
+    };
+
+    /// The sandboxed coder's session is owned by someone outside Macro staff.
+    const SANDBOX_OUTSIDE_STAFF: Self = Self {
+        status: StatusCode::FORBIDDEN,
+        kind: "permission_error",
+        outcome: "sandbox_outside_staff",
+        retry_after_seconds: None,
+        refusal: None,
+        message: std::borrow::Cow::Borrowed(
+            "Macro's sandboxed coder serves only sessions owned by Macro staff",
         ),
     };
 

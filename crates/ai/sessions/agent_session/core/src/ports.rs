@@ -193,8 +193,10 @@ pub enum ManagedPersonaError {
 /// Ownership policy lives in the domain: private personas belong to their
 /// owner, team personas are available to team members, selected-channel
 /// personas are available to anyone who can `@` them in a shared channel,
-/// and managed system bots (the deployment's own coders) are available to
-/// everyone, exactly as they are when mentioned in a channel. Every rule is
+/// and managed system bots (the deployment's own coders) are selectable by
+/// everyone, exactly as they are when mentioned in a channel; the harness's
+/// open admission still refuses the sandboxed coder to anyone outside Macro
+/// staff, on this path as on a mention. Every rule is
 /// about a person, so an owner that is not a user selects nothing.
 ///
 /// A persona whose runtime its operator runs is authorized by those same

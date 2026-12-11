@@ -295,10 +295,8 @@ async fn a_session_off_a_macro_computer_is_refused_before_anthropic_is_called() 
 #[tokio::test]
 async fn a_sandboxed_coder_session_is_forwarded_on_its_token_as_api_key() {
     let (upstream_url, seen) = fake_anthropic().await;
-    let mut session = test_agent_session(AgentSessionId::new());
-    session.bot_id = bot_id::MACRO_CODER_BOT_ID;
-    session.harness = "opencode".into();
-    let (app, session, usage) = gateway_for(&upstream_url, None, session).await;
+    let (app, session, usage) =
+        gateway_for(&upstream_url, None, sandboxed_coder_session(STAFF)).await;
 
     let response = app
         .oneshot(
@@ -321,6 +319,65 @@ async fn a_sandboxed_coder_session_is_forwarded_on_its_token_as_api_key() {
     assert_eq!(events.len(), 1);
     assert_eq!(events[0].model, "claude-haiku-4-5");
     assert_eq!(&events[0].user, session.owner_user().unwrap());
+}
+
+/// A Macro staff member: the owner of a sandboxed coder session the gateway
+/// serves, and the brain routes' teammate creator.
+const STAFF: &str = "macro|admin@macro.com";
+
+fn sandboxed_coder_session(owner: &'static str) -> AgentSession {
+    let mut session = test_agent_session(AgentSessionId::new());
+    session.bot_id = bot_id::MACRO_CODER_BOT_ID;
+    session.harness = "opencode".into();
+    session.owner_id = model_owner::Owner::User(
+        macro_user_id::user_id::MacroUserIdStr::parse_from_str(owner).unwrap(),
+    );
+    session
+}
+
+/// The sandboxed coder is Macro staff's only: a session of it owned by anyone
+/// else is refused on both endpoints before Anthropic is called or anything
+/// is recorded, whichever way its token is sent.
+#[tokio::test]
+async fn a_sandboxed_coder_session_owned_outside_staff_is_refused() {
+    for path in [
+        "/anthropic/v1/messages",
+        "/anthropic/v1/messages/count_tokens",
+    ] {
+        for header in ["x-api-key", "authorization"] {
+            let (upstream_url, seen) = fake_anthropic().await;
+            let (app, _session, usage) = gateway_for(
+                &upstream_url,
+                Some(COMPUTER),
+                sandboxed_coder_session("macro|owner@example.com"),
+            )
+            .await;
+            let value = match header {
+                "authorization" => "Bearer session-secret",
+                _ => "session-secret",
+            };
+
+            let response = app
+                .oneshot(
+                    HttpRequest::post(path)
+                        .header(header, value)
+                        .body(Body::from(
+                            r#"{"model":"claude-haiku-4-5","max_tokens":16,"messages":[]}"#,
+                        ))
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+
+            assert_eq!(response.status(), StatusCode::FORBIDDEN, "{path} {header}");
+            let body: serde_json::Value =
+                serde_json::from_slice(&to_bytes(response.into_body(), usize::MAX).await.unwrap())
+                    .unwrap();
+            assert_eq!(body["error"]["type"], "permission_error");
+            assert!(seen.lock().unwrap().is_empty(), "{path} {header}");
+            assert!(usage.0.lock().unwrap().is_empty(), "{path} {header}");
+        }
+    }
 }
 
 /// A token in `x-api-key` opens nothing a bearer would not: off a computer and
@@ -689,7 +746,7 @@ mod brain_route {
     };
 
     const AGENT: &str = "macro|sam-rivera-abc123@agents.macro.invalid";
-    const CREATOR: &str = "macro|admin@macro.com";
+    const CREATOR: &str = STAFF;
     const TEAM: uuid::Uuid = uuid::Uuid::from_u128(0x0193_a1b2_0000_7000_8000_0000_0000_00aa);
 
     /// Knows exactly one agent key.

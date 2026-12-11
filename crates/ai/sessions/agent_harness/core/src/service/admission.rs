@@ -310,13 +310,26 @@ where
         .await;
     }
 
+    /// Whether `owner` may open a session of `bot`, checked on every open path
+    /// (mention, task assignment, create menu, API, routine, warm row) before
+    /// an egress token is minted, a row is written or a container is asked
+    /// for. The sandboxed coder is Macro staff's only, as its queue and
+    /// delivery gates are: refused before quota, so a refusal spends nothing.
     pub(super) async fn admit_open(
         &self,
         bot: BotId,
         harness: &str,
         owner: &MacroUserIdStr<'static>,
     ) -> Result<()> {
-        if !macro_funded(AgentKind::for_session(bot, harness)?) {
+        let kind = AgentKind::for_session(bot, harness)?;
+        if kind == AgentKind::SandboxedCoder && !is_macro_staff(owner) {
+            tracing::warn!(
+                bot_id = %bot,
+                "refusing a sandboxed coder session to an owner outside Macro staff"
+            );
+            return Err(AgentSessionError::Forbidden.into());
+        }
+        if !macro_funded(kind) {
             return Ok(());
         }
         self.admit_agent_session(bot, owner).await

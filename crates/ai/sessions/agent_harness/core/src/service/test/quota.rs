@@ -233,6 +233,41 @@ async fn unauthorized_open_never_consults_billing() {
 }
 
 #[tokio::test]
+async fn a_managed_sandboxed_coder_open_is_refused_outside_staff_before_anything_exists() {
+    use agent_session_core::ports::SelectedManagedPersona;
+    // Quota would refuse too: the staff gate must answer first, so a
+    // refused owner is never sent to billing.
+    let (service, repo, admission) = bench(Some(denied()));
+    let id = AgentSessionId::new();
+    let result = service
+        .open_managed_session(OpenManagedSession {
+            billing: Default::default(),
+            origin: trigger_context::TriggerOrigin::Unknown,
+            id: Some(id),
+            owner: Owner::User(sender()),
+            repo_url: None,
+            repo_branch: None,
+            instructions: None,
+            model: None,
+            prompt: Some(FirstPrompt::text("run the tests")),
+            profile: Some(SelectedManagedPersona {
+                bot_id: bot_id::MACRO_CODER_BOT_ID,
+                profile: None,
+            }),
+            source: agent_session_core::model::SessionSource::User,
+            visibility: agent_session_core::model::SessionVisibility::Listed,
+        })
+        .await;
+    assert!(
+        matches!(result, Err(AgentSessionError::Forbidden)),
+        "unexpected result: {result:?}"
+    );
+    assert!(repo.get(id).await.is_err(), "no session row is created");
+    assert!(admission.calls.lock().unwrap().is_empty());
+    assert_no_provisioning(&service);
+}
+
+#[tokio::test]
 async fn managed_open_checks_quota_before_provisioning_without_an_initial_prompt() {
     use agent_session_core::ports::SelectedManagedPersona;
     for failure in [denied(), AiAdmissionError::Unavailable] {
@@ -245,7 +280,7 @@ async fn managed_open_checks_quota_before_provisioning_without_an_initial_prompt
                 billing: Default::default(),
                 origin: trigger_context::TriggerOrigin::Unknown,
                 id: Some(id),
-                owner: Owner::User(sender()),
+                owner: Owner::User(staff_sender()),
                 repo_url: None,
                 repo_branch: None,
                 instructions: None,
@@ -999,7 +1034,7 @@ async fn an_allowance_refusal_is_not_an_error_span_but_an_unreachable_check_is()
                 billing: Default::default(),
                 origin: trigger_context::TriggerOrigin::Unknown,
                 id: Some(AgentSessionId::new()),
-                owner: Owner::User(sender()),
+                owner: Owner::User(staff_sender()),
                 repo_url: None,
                 repo_branch: None,
                 instructions: None,
