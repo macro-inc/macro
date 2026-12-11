@@ -65,7 +65,7 @@ impl IntoResponse for GetExistingUsersError {
             (status = 500, body = ErrorResponse),
         ),
     )]
-#[tracing::instrument(skip(ctx, _internal_authorization))]
+#[tracing::instrument(skip_all, fields(user_count = user_ids.len()))]
 pub async fn handler(
     State(ctx): State<ApiContext>,
     _internal_authorization: MacroAuthorizationExtractor<AuthorizationService, InternalOnly>,

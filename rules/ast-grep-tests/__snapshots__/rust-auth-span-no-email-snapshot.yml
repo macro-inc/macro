@@ -1,0 +1,77 @@
+id: rust-auth-span-no-email
+snapshots:
+  ? |
+    #[tracing::instrument(skip(ctx), fields(user_id = %authorization.authorization.user.macro_user_id))]
+    async fn handler() {}
+  : labels:
+    - source: '#[tracing::instrument(skip(ctx), fields(user_id = %authorization.authorization.user.macro_user_id))]'
+      style: primary
+      start: 0
+      end: 100
+  ? |
+    #[tracing::instrument(skip(ctx), fields(user_id = user_context.authorization.user.user_context.user_id))]
+    async fn handler() {}
+  : labels:
+    - source: '#[tracing::instrument(skip(ctx), fields(user_id = user_context.authorization.user.user_context.user_id))]'
+      style: primary
+      start: 0
+      end: 105
+  ? |
+    #[tracing::instrument(skip(ctx, req), fields(client_ip=%ip_context, email=%req.email), err)]
+    async fn handler() {}
+  : labels:
+    - source: '#[tracing::instrument(skip(ctx, req), fields(client_ip=%ip_context, email=%req.email), err)]'
+      style: primary
+      start: 0
+      end: 92
+  ? |
+    #[tracing::instrument(skip(ctx, req), fields(email = %req.email), err)]
+    async fn handler() {}
+  : labels:
+    - source: '#[tracing::instrument(skip(ctx, req), fields(email = %req.email), err)]'
+      style: primary
+      start: 0
+      end: 71
+  ? |
+    #[tracing::instrument(skip(ctx, req), fields(username = ?req.event.user.username))]
+    async fn handler() {}
+  : labels:
+    - source: '#[tracing::instrument(skip(ctx, req), fields(username = ?req.event.user.username))]'
+      style: primary
+      start: 0
+      end: 83
+  ? |
+    fn f() { error!(error = ?e, user_id = %user.macro_user_id, "failed"); }
+  : labels:
+    - source: error!(error = ?e, user_id = %user.macro_user_id, "failed")
+      style: primary
+      start: 9
+      end: 68
+  ? |
+    fn f() { tracing::error!(email = %req.email, "invalid email"); }
+  : labels:
+    - source: tracing::error!(email = %req.email, "invalid email")
+      style: primary
+      start: 9
+      end: 61
+  ? |
+    fn f() { tracing::error!(email = email, email_without_alias = email_without_alias, "rate_limit_exceeded"); }
+  : labels:
+    - source: tracing::error!(email = email, email_without_alias = email_without_alias, "rate_limit_exceeded")
+      style: primary
+      start: 9
+      end: 105
+  ? |
+    fn f() { tracing::error!(error = ?e, email, "unable to get user id by email"); }
+  : labels:
+    - source: tracing::error!(error = ?e, email, "unable to get user id by email")
+      style: primary
+      start: 9
+      end: 77
+  ? |
+    fn f() { tracing::error!(error = ?e, user_id = %authorization.authorization.user.user_context.user_id, "failed"); }
+  : labels:
+    - source: tracing::error!(error = ?e, user_id = %authorization.authorization.user.user_context.user_id, "failed")
+      style: primary
+      start: 9
+      end: 112

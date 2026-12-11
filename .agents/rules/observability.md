@@ -40,7 +40,8 @@ same change, frontend and backend; a gap is a defect, like a missing test. The
 - Record the IDs you search by and sizes as fields. Never record prompts,
   message content, tokens, secrets, or personal data. `#[tracing::instrument]`
   records unskipped arguments by `Debug`, and a `MacroUserId` is an email: skip
-  it or use `skip_all` with explicit `fields`.
+  it or use `skip_all` with explicit `fields` (ast-grep `rust-auth-span-no-email`
+  guards the authentication service).
 - A background loop opens one span per round, never one around the loop.
 - Work that outlives the request links to or parents on the span that started
   it; DataLoader batches spawn with `tokio::spawn(batch.in_current_span())`

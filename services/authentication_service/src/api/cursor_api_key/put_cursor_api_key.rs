@@ -39,7 +39,7 @@ pub struct PutCursorApiKeyRequest {
 )]
 // `req` is skipped: it is the key itself, and an instrumented span field would
 // write a live credential into every trace.
-#[tracing::instrument(skip(ctx, user_context, req), err, fields(user_id = %user_context.authorization.macro_user_id))]
+#[tracing::instrument(skip(ctx, user_context, req), err, fields(fusionauth_user_id = %user_context.authorization.user_context.fusion_user_id))]
 pub async fn handler(
     State(ctx): State<ApiContext>,
     user_context: MacroAuthorizationExtractor<AuthorizationService, UserOnly>,

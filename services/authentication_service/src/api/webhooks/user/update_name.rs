@@ -30,7 +30,7 @@ async fn process(
     update_user_name(&db, &user_id, first_name, last_name)
         .await
         .map_err(|e| {
-            tracing::error!(error=?e, user_id, "failed to update user name");
+            tracing::error!(error=?e, "failed to update user name");
             (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()).into_response()
         })?;
 

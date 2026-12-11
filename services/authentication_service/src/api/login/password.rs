@@ -28,7 +28,7 @@ use tower_cookies::Cookies;
             (status = 500, body=ErrorResponse),
         )
     )]
-#[tracing::instrument(skip(ctx, req, ip_context), fields(email=%req.email, client_ip=%ip_context), err(Debug))]
+#[tracing::instrument(skip(ctx, req, ip_context), fields(client_ip=%ip_context), err(Debug))]
 pub async fn handler(
     State(ctx): State<ApiContext>,
     ip_context: ClientIp,
@@ -36,7 +36,7 @@ pub async fn handler(
     extract::Json(req): extract::Json<PasswordRequest>,
 ) -> Result<Response, Response> {
     if !email_validator::is_valid_email(&req.email) {
-        tracing::error!(email=%req.email, "invalid email");
+        tracing::error!("invalid email");
         return Err((
             StatusCode::BAD_REQUEST,
             Json(ErrorResponse {

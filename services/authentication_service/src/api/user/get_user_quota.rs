@@ -25,7 +25,7 @@ use shared_types::response::ErrorResponse;
             (status = 500, body=ErrorResponse),
         ),
     )]
-#[tracing::instrument(skip(ctx, db_permissions), fields(user_id=?db_permissions.authorization.authorization.user.user_context.user_id))]
+#[tracing::instrument(skip(ctx, db_permissions), fields(fusionauth_user_id = %db_permissions.authorization.authorization.user.user_context.fusion_user_id))]
 pub async fn handler(
     State(ctx): State<ApiContext>,
     db_permissions: DbPermissionsExtractor,
@@ -42,7 +42,7 @@ pub async fn handler(
 
     let user_id = MacroUserId::parse_from_str(&user_context.user_id)
         .map_err(|e| {
-            tracing::error!(error=?e, user_id=?user_context.user_id, "unable to parse user id");
+            tracing::error!(error=?e, "unable to parse user id");
             (
                 StatusCode::INTERNAL_SERVER_ERROR,
                 Json(ErrorResponse {
@@ -56,7 +56,7 @@ pub async fn handler(
     let quota = macro_db_client::user_quota::get_user_quota(&ctx.db, &user_id)
         .await
         .map_err(|e| {
-            tracing::error!(error=?e, user_id=?user_context.user_id, "unable to get user quota");
+            tracing::error!(error=?e, "unable to get user quota");
             (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()).into_response()
         })?;
 

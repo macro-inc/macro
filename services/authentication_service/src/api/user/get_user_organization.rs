@@ -71,7 +71,7 @@ impl IntoResponse for GetUserOrganizationResponse {
             (status = 500, body=ErrorResponse),
         ),
     )]
-#[tracing::instrument(skip(ctx, user_context), err, fields(user_id=?user_context.authorization.user.user_context.user_id))]
+#[tracing::instrument(skip(ctx, user_context), err, fields(fusionauth_user_id = %user_context.authorization.user.user_context.fusion_user_id))]
 pub async fn handler(
     State(ctx): State<ApiContext>,
     user_context: MacroAuthorizationExtractor<AuthorizationService, UserOrInternal>,

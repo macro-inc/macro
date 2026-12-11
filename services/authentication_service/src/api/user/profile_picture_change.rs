@@ -93,14 +93,12 @@ pub(super) fn picture_changed_metadata(
 /// Publishes `user.picture_changed`. The picture is already saved, so a
 /// failure is logged and never fails the request.
 pub(super) fn publish_picture_changed(ctx: &ApiContext, metadata: UserPictureChangedMetadata) {
-    let user_id = metadata.user_id.to_string();
     let file_id = metadata.file_id.clone();
     let removed = metadata.url.is_none();
     let event = UserMacroEvent::picture_changed(metadata);
     if let Err(error) = ctx.event_broker.send_event(&event) {
         tracing::warn!(
             error = ?error,
-            user_id = %user_id,
             file_id = ?file_id,
             removed,
             "failed to publish user picture changed event"

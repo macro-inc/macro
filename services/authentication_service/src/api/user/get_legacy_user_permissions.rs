@@ -98,7 +98,7 @@ impl IntoResponse for GetLegacyUserPermissionsError {
             (status = 500, body=ErrorResponse),
         )
     )]
-#[tracing::instrument(skip(ctx, db_permissions), err, fields(user_id=%db_permissions.authorization.authorization.user.user_context.user_id))]
+#[tracing::instrument(skip(ctx, db_permissions), err, fields(fusionauth_user_id = %db_permissions.authorization.authorization.user.user_context.fusion_user_id))]
 pub async fn handler(
     State(ctx): State<ApiContext>,
     db_permissions: DbPermissionsExtractor,

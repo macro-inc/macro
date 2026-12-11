@@ -63,10 +63,10 @@ pub async fn handler(
 ) -> Result<Response, Response> {
     let email = req.email.to_lowercase();
 
-    tracing::trace!(email, "populating user");
+    tracing::trace!("populating user");
 
     let response = populate_jwt_for_email(&ctx.db, &email).await.map_err(|e| {
-        tracing::error!(email, "failed to get user info");
+        tracing::error!(error=?e, "failed to get user info");
         (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()).into_response()
     })?;
 

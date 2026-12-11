@@ -125,7 +125,7 @@ pub fn router(state: ApiContext) -> Router<ApiContext> {
         (status = 500, body = ErrorResponse),
     )
 )]
-#[tracing::instrument(skip(ctx), fields(email=%req.email), err(level = Level::INFO))]
+#[tracing::instrument(skip(ctx, req), err(level = Level::INFO))]
 pub async fn handler(
     State(ctx): State<ApiContext>,
     extract::Json(req): extract::Json<SendMobileWelcomeEmailRequest>,

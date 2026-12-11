@@ -46,7 +46,7 @@ where
         .map_err(|error| {
             tracing::error!(
                 error = ?error,
-                user_id = %authorization.authorization.user.user_context.user_id,
+                fusionauth_user_id = %authorization.authorization.user.user_context.fusion_user_id,
                 "unable to get user permissions"
             );
             (

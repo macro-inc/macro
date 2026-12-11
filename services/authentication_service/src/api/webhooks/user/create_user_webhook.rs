@@ -126,9 +126,8 @@ fn signup_requested_agent(user: &FusionAuthWebhookUser) -> bool {
     fields(
         event_id = %req.event.id,
         event_type = %req.event.event_type,
-        email = %req.event.user.email,
         fusionauth_user_id = %req.event.user.id,
-        username = ?req.event.user.username,
+        has_username = req.event.user.username.is_some(),
         verified = req.event.user.verified,
         ip_address = %req.event.info.ip_address,
     )
@@ -234,7 +233,7 @@ where
 
 #[tracing::instrument(
     skip(ctx, req),
-    fields(email = %req.event.user.email, fusionauth_user_id = %req.event.user.id),
+    fields(fusionauth_user_id = %req.event.user.id),
     err
 )]
 async fn verify_user_email_webhook(
@@ -259,7 +258,7 @@ async fn verify_user_email_webhook(
 
 #[tracing::instrument(
     skip(ctx, req),
-    fields(email = %req.event.user.email, fusionauth_user_id = %req.event.user.id),
+    fields(fusionauth_user_id = %req.event.user.id),
     err
 )]
 async fn create_user_webhook_complete(
@@ -303,10 +302,8 @@ async fn create_user_webhook_complete(
 #[tracing::instrument(
     skip(ctx, req),
     fields(
-        email = %req.event.user.email,
         fusionauth_user_id = %req.event.user.id,
         ip_address = %req.event.info.ip_address,
-        user_id = tracing::field::Empty,
         organization_id = tracing::field::Empty,
         is_agent = tracing::field::Empty,
         email_code_signup = created_by_email_code(req.event.user.data.as_ref()),
@@ -431,7 +428,6 @@ async fn create_user_webhook(
     )
     .await?;
 
-    span.record("user_id", user_id.as_str());
     if let Some(organization_id) = organization_id {
         span.record("organization_id", organization_id);
     }
@@ -826,11 +822,11 @@ pub(in crate::api) async fn revert_unconfirmed_agent(ctx: &ApiContext, user_id: 
         .await
     {
         Ok(true) => {
-            tracing::warn!(user_id, "reverted unconfirmed agent account to a person");
+            tracing::warn!("reverted unconfirmed agent account to a person");
             spawn_human_signup_content(ctx, user_id, email);
         }
         Ok(false) => {}
-        Err(e) => tracing::error!(error=?e, user_id, "unable to revert unconfirmed agent account"),
+        Err(e) => tracing::error!(error=?e, "unable to revert unconfirmed agent account"),
     }
 }
 
@@ -838,10 +834,10 @@ pub(in crate::api) async fn revert_unconfirmed_agent(ctx: &ApiContext, user_id: 
 /// page. FusionAuth creates the account before the sign-in returns, and its
 /// webhook cannot see the sign-in's state, so the flag is set here. A failure
 /// here must not block signing in.
-pub(in crate::api) async fn mark_sso_signup_as_agent(ctx: &ApiContext, user_id: &str, email: &str) {
+pub(in crate::api) async fn mark_sso_signup_as_agent(ctx: &ApiContext, email: &str) {
     match macro_db_client::user::mark_agent::mark_agent(&ctx.db, email).await {
-        Ok(()) => tracing::info!(user_id, "marked new SSO account as an agent"),
-        Err(e) => tracing::error!(error=?e, user_id, "unable to mark new SSO account as an agent"),
+        Ok(()) => tracing::info!("marked new SSO account as an agent"),
+        Err(e) => tracing::error!(error=?e, "unable to mark new SSO account as an agent"),
     }
 }
 

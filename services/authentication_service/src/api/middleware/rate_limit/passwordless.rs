@@ -52,7 +52,7 @@ pub(in crate::api) async fn handler(
     let email = parsed_body.email.to_lowercase();
 
     if !email_validator::is_valid_email(&email) {
-        tracing::error!(email=%email, "invalid email");
+        tracing::error!("invalid email");
         return Err((StatusCode::BAD_REQUEST, "invalid email").into_response());
     }
 
@@ -87,8 +87,6 @@ pub(in crate::api) async fn handler(
 
     if count >= RATE_LIMIT_CONFIG.passwordless.0 {
         tracing::error!(
-            email = email,
-            email_without_alias = email_without_alias,
             rate_limit = RATE_LIMIT_CONFIG.passwordless.0,
             count = count,
             rate_limit = "minute",
@@ -137,8 +135,6 @@ pub(in crate::api) async fn handler(
 
     if daily_count >= RATE_LIMIT_CONFIG.passwordless_daily.0 {
         tracing::error!(
-            email = email,
-            email_without_alias = email_without_alias,
             rate_limit = RATE_LIMIT_CONFIG.passwordless_daily.0,
             daily_count = daily_count,
             rate_limit = "daily",

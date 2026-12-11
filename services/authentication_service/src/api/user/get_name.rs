@@ -35,11 +35,11 @@ pub async fn handler(
         &ctx.db,
         &authorization.authorization.user.user_context.fusion_user_id,
     )
-        .await
-        .map_err(|e| {
-            tracing::error!(error=?e, user_id = %authorization.authorization.user.user_context.user_id, "failed to update user name");
-            (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()).into_response()
-        })?;
+    .await
+    .map_err(|e| {
+        tracing::error!(error=?e, "failed to update user name");
+        (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()).into_response()
+    })?;
     // This name's id is the account's uuid, so the caller's own id says
     // which address to show.
     let caller = authorization

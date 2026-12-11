@@ -22,7 +22,7 @@ use crate::api::context::{ApiContext, AuthorizationService};
             (status = 500, body=String),
         )
     )]
-#[tracing::instrument(skip(ctx, authorization), fields(user_id=%authorization.authorization.user.user_context.user_id))]
+#[tracing::instrument(skip(ctx, authorization), fields(fusionauth_user_id = %authorization.authorization.user.user_context.fusion_user_id))]
 pub async fn handler(
     State(ctx): State<ApiContext>,
     authorization: MacroAuthorizationExtractor<AuthorizationService, UserOrInternal>,

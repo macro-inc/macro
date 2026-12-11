@@ -56,7 +56,7 @@ pub async fn handler(
     )
     .await
     .map_err(|e| {
-        tracing::error!(error=?e, user_id = %authorization.authorization.user.user_context.user_id, "failed to update user profile picture");
+        tracing::error!(error=?e, "failed to update user profile picture");
         (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()).into_response()
     })?;
     publish_picture_changed(

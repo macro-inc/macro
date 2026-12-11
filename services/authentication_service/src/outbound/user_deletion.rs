@@ -81,7 +81,7 @@ impl<T: TeamService<stripe_sdk_types::StripeSdk>, O: OnboardingRepo, C: ContactL
         })
     }
 
-    #[tracing::instrument(skip(self, base, user), fields(user = %user), err)]
+    #[tracing::instrument(skip(self, base, user), err)]
     async fn delete_owned(
         &self,
         base: &str,
@@ -131,7 +131,7 @@ impl<T: TeamService<stripe_sdk_types::StripeSdk>, O: OnboardingRepo, C: ContactL
         Ok(())
     }
 
-    #[tracing::instrument(skip(self, user), fields(user = %user), err)]
+    #[tracing::instrument(skip(self, user), err)]
     async fn leave_teams(&self, user: &MacroUserIdStr<'static>) -> Result<(), Report> {
         self.teams
             .remove_user_from_all_teams(user)
@@ -141,7 +141,7 @@ impl<T: TeamService<stripe_sdk_types::StripeSdk>, O: OnboardingRepo, C: ContactL
         Ok(())
     }
 
-    #[tracing::instrument(skip(self, user), fields(user = %user), err)]
+    #[tracing::instrument(skip(self, user), err)]
     async fn delete_items(&self, user: &MacroUserIdStr<'static>) -> Result<(), Report> {
         self.documents
             .delete_user_items(user)
@@ -151,7 +151,7 @@ impl<T: TeamService<stripe_sdk_types::StripeSdk>, O: OnboardingRepo, C: ContactL
         Ok(())
     }
 
-    #[tracing::instrument(skip(self, user), fields(user = %user), err)]
+    #[tracing::instrument(skip(self, user), err)]
     async fn delete_onboarding(&self, user: &MacroUserIdStr<'static>) -> Result<(), Report> {
         self.onboarding
             .delete_row(user)
@@ -170,7 +170,7 @@ impl<T: TeamService<stripe_sdk_types::StripeSdk>, O: OnboardingRepo, C: ContactL
         Ok(())
     }
 
-    #[tracing::instrument(skip(self, user), fields(user = %user), err)]
+    #[tracing::instrument(skip(self, user), err)]
     async fn delete_profile(
         &self,
         user: &MacroUserIdStr<'static>,

@@ -1,0 +1,17 @@
+id: rust-auth-span-no-email
+language: rust
+severity: error
+message: Keep email addresses off authentication spans and logs; record the FusionAuth user id instead.
+note: |-
+  A `MacroUserId` (`macro|<address>`) and a request's `email` are personal
+  data, and spans and logs leave the service for the trace and log stores.
+  Record `fusionauth_user_id` (an opaque id) where one is in hand, or nothing.
+  See `.agents/rules/observability.md`.
+files:
+  - services/authentication_service/**
+rule:
+  any:
+    - kind: attribute_item
+      regex: '^#\[(tracing::)?instrument\b[\s\S]*(\b(email|email_without_alias|username|user_ids)\s*=|=\s*[%?]?[\w.]*\.email\b|\buser\.macro_user_id\b|\buser_context\.user_id\b)'
+    - kind: macro_invocation
+      regex: '^(tracing::)?(trace|debug|info|warn|error|event|span|info_span|debug_span|trace_span|warn_span|error_span)!\([\s\S]*([(,]\s*[%?]?(email|email_without_alias|username|user_ids)\s*[,)=]|=\s*[%?]?[\w.]*\.email\b|\buser\.macro_user_id\b|\buser_context\.user_id\b)'

@@ -1,0 +1,47 @@
+id: rust-auth-span-no-email
+valid:
+  - |
+    #[tracing::instrument(skip(ctx, req), fields(client_ip = %ip_context, fusionauth_user_id = tracing::field::Empty), err)]
+    async fn handler() {}
+  - |
+    #[tracing::instrument(skip(ctx, authorization), fields(fusionauth_user_id = %authorization.authorization.user.user_context.fusion_user_id))]
+    async fn handler() {}
+  - |
+    #[tracing::instrument(skip_all, fields(email_code_signup = created_by_email_code(data)))]
+    async fn handler() {}
+  - |
+    fn f() { tracing::error!("invalid email"); }
+  - |
+    fn f() { tracing::error!(error = ?e, "unable to get user id by email"); }
+  - |
+    fn f() { tracing::error!(macro_user_id = %macro_user_id, "unable to confirm signup"); }
+  - |
+    fn f() { tracing::error!(error=?e, "unable to handle user.email.verified"); }
+  - |
+    fn f() { tracing::warn!(existing_macro_user_id = %existing.macro_user_id, "rejecting signup"); }
+invalid:
+  - |
+    #[tracing::instrument(skip(ctx, req), fields(email = %req.email), err)]
+    async fn handler() {}
+  - |
+    #[tracing::instrument(skip(ctx, req), fields(client_ip=%ip_context, email=%req.email), err)]
+    async fn handler() {}
+  - |
+    #[tracing::instrument(skip(ctx), fields(user_id = %authorization.authorization.user.macro_user_id))]
+    async fn handler() {}
+  - |
+    #[tracing::instrument(skip(ctx), fields(user_id = user_context.authorization.user.user_context.user_id))]
+    async fn handler() {}
+  - |
+    #[tracing::instrument(skip(ctx, req), fields(username = ?req.event.user.username))]
+    async fn handler() {}
+  - |
+    fn f() { tracing::error!(email = %req.email, "invalid email"); }
+  - |
+    fn f() { tracing::error!(error = ?e, email, "unable to get user id by email"); }
+  - |
+    fn f() { tracing::error!(email = email, email_without_alias = email_without_alias, "rate_limit_exceeded"); }
+  - |
+    fn f() { tracing::error!(error = ?e, user_id = %authorization.authorization.user.user_context.user_id, "failed"); }
+  - |
+    fn f() { error!(error = ?e, user_id = %user.macro_user_id, "failed"); }

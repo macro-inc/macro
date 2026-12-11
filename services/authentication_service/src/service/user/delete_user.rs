@@ -85,26 +85,26 @@ pub async fn delete_user_data(
     // Two stored profiles whose ids differ only in case share one canonical
     // id, and deleting it removes both rows, so each canonical id runs once.
     let mut deleted = HashSet::new();
-    for user in users {
+    for (profile, user) in users.iter().enumerate() {
         if !deleted.insert(user.as_ref()) {
             continue;
         }
         gateway.delete_scheduled_actions(user).await?;
-        tracing::info!(%user, "deleted scheduled actions");
+        tracing::info!(profile, "deleted scheduled actions");
         gateway.delete_agent_sessions(user).await?;
-        tracing::info!(%user, "deleted agent sessions");
+        tracing::info!(profile, "deleted agent sessions");
         gateway.delete_agent_mailbox(user).await?;
         tracing::info!("deleted agent mailbox");
         gateway.leave_teams(user).await?;
-        tracing::info!(%user, "left and cleaned up teams");
+        tracing::info!(profile, "left and cleaned up teams");
         gateway.delete_items(user).await?;
-        tracing::info!(%user, "deleted documents, chats, and projects");
+        tracing::info!(profile, "deleted documents, chats, and projects");
         gateway.delete_onboarding(user).await?;
-        tracing::info!(%user, "deleted onboarding state");
+        tracing::info!(profile, "deleted onboarding state");
         gateway.delete_contacts(user).await?;
-        tracing::info!(%user, "queued contacts deletion");
+        tracing::info!(profile, "queued contacts deletion");
         gateway.delete_profile(user, account).await?;
-        tracing::info!(%user, "deleted user profile");
+        tracing::info!(profile, "deleted user profile");
     }
     gateway.delete_billing_customer(account).await?;
     tracing::info!("deleted billing customer");

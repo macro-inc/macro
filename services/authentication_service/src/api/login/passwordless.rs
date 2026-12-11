@@ -36,7 +36,15 @@ use shared_types::authentication::login::{
             (status = 500, body=String),
         )
     )]
-#[tracing::instrument(skip(ctx, req, headers, ip_context), fields(email=%req.email, client_ip=%ip_context), err(Debug))]
+#[tracing::instrument(
+    skip(ctx, req, headers, ip_context),
+    fields(
+        client_ip = %ip_context,
+        fusionauth_user_id = tracing::field::Empty,
+        created_user = tracing::field::Empty,
+    ),
+    err(Debug)
+)]
 pub async fn handler(
     State(ctx): State<ApiContext>,
     headers: HeaderMap,
@@ -46,7 +54,7 @@ pub async fn handler(
     tracing::info!("passwordless_login_request");
 
     if !email_validator::is_valid_email(&req.email) {
-        tracing::error!(email=%req.email, "invalid email");
+        tracing::error!("invalid email");
         return Err((StatusCode::BAD_REQUEST, "invalid email").into_response());
     }
 
@@ -81,7 +89,7 @@ pub async fn handler(
     )
     .await
     .map_err(|e| {
-        tracing::error!(error=?e, email=%lowercase_email, "unable to get blocked email");
+        tracing::error!(error=?e, "unable to get blocked email");
         (
             StatusCode::INTERNAL_SERVER_ERROR,
             "unable to get blocked email",
@@ -90,7 +98,7 @@ pub async fn handler(
     })?;
 
     if !blocked_email.is_empty() {
-        tracing::warn!(email=%lowercase_email, "email is blocked");
+        tracing::warn!("email is blocked");
         return Err((StatusCode::FORBIDDEN, "unable to login").into_response());
     }
 
@@ -98,7 +106,10 @@ pub async fn handler(
     // We may have a user that has linked an email but they don't have a FusionAuth user to handle
     // sending the passwordless login.
     match ctx.auth_client.get_user_id_by_email(&lowercase_email).await {
-        Ok(_) => {
+        Ok(fusionauth_user_id) => {
+            let span = tracing::Span::current();
+            span.record("fusionauth_user_id", fusionauth_user_id.as_str());
+            span.record("created_user", false);
             if !req.is_agent {
                 revert_unconfirmed_agent(
                     &ctx,
@@ -110,7 +121,7 @@ pub async fn handler(
         }
         Err(e) => match e {
             FusionAuthClientError::UserDoesNotExist => {
-                tracing::trace!(email=%lowercase_email, "user does not exist, we need to create user");
+                tracing::trace!("user does not exist, we need to create user");
                 ctx.signup_policy
                         .authorize_public_email(&lowercase_email)
                         .map_err(|denial| {
@@ -139,14 +150,17 @@ pub async fn handler(
                     )
                     .await
                     .map_err(|e| {
-                        tracing::error!(error=?e, email=%lowercase_email, "unable to create user");
+                        tracing::error!(error=?e, "unable to create user");
                         (StatusCode::INTERNAL_SERVER_ERROR, "unable to create user").into_response()
                     })?;
 
-                tracing::trace!(fusionauth_user_id, "created new fusionauth user");
+                let span = tracing::Span::current();
+                span.record("fusionauth_user_id", fusionauth_user_id.as_str());
+                span.record("created_user", true);
+                tracing::trace!("created new fusionauth user");
             }
             _ => {
-                tracing::error!(error=?e, email=%lowercase_email, "unable to get user id");
+                tracing::error!(error=?e, "unable to get user id");
                 return Err((StatusCode::INTERNAL_SERVER_ERROR).into_response());
             }
         },
@@ -175,8 +189,9 @@ pub async fn handler(
     // Save the passwordless login code to the users email to tie the code to an account
     ctx.macro_cache_client
         .set_passwordless_login_code(&lowercase_email, &code)
-        .await.map_err(|e| {
-            tracing::error!(error=?e, email=%lowercase_email, "unable to set passwordless login code");
+        .await
+        .map_err(|e| {
+            tracing::error!(error=?e, "unable to set passwordless login code");
             (
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "unable to set passwordless login code",

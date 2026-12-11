@@ -71,7 +71,7 @@ fn error(status: StatusCode, message: &str) -> (StatusCode, Json<ErrorResponse<'
     name = "agent.setup",
     skip_all,
     fields(
-        user_id = %authorization.authorization.user.macro_user_id,
+        fusionauth_user_id = %authorization.authorization.user.user_context.fusion_user_id,
         rotate = params.rotate,
         joined_team_id,
         token_issued = tracing::field::Empty,

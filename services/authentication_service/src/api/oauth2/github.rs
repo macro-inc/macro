@@ -84,7 +84,7 @@ impl IntoResponse for GithubOAuthSuccess {
 }
 
 /// Links the users github to an existing fusionauth account
-#[tracing::instrument(skip(ctx), err)]
+#[tracing::instrument(skip(ctx, code), err)]
 async fn link_user(
     ctx: &ApiContext,
     link_id: &uuid::Uuid,

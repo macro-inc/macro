@@ -170,7 +170,7 @@ pub async fn handler(
     let agent_signup = state.as_ref().is_some_and(|state| state.is_agent);
     if let Ok(user_id) = decoded_user_id.as_ref() {
         if just_signed_up && agent_signup {
-            mark_sso_signup_as_agent(&ctx, user_id.as_ref(), user_id.email_str()).await;
+            mark_sso_signup_as_agent(&ctx, user_id.email_str()).await;
         }
         // A provider just verified this address, so a person is signing in,
         // unless they came through the agent signup page.

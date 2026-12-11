@@ -29,7 +29,7 @@ use shared_types::response::{ErrorResponse, GenericSuccessResponse};
             (status = 500, body=ErrorResponse),
         )
     )]
-#[tracing::instrument(skip(ctx, authorization, jwt_session, cookies), fields(user_id=%authorization.authorization.user.user_context.user_id))]
+#[tracing::instrument(skip(ctx, authorization, jwt_session, cookies), fields(fusionauth_user_id = %authorization.authorization.user.user_context.fusion_user_id))]
 pub async fn handler(
     State(ctx): State<ApiContext>,
     authorization: MacroAuthorizationExtractor<AuthorizationService, AccountHolderOrInternal>,
@@ -71,7 +71,7 @@ pub async fn handler(
         .get_user_id_by_email(&email)
         .await
         .map_err(|e| {
-            tracing::error!(error=?e, email, "unable to get user id by email");
+            tracing::error!(error=?e, "unable to get user id by email");
             (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()).into_response()
         })?;
 
@@ -79,7 +79,7 @@ pub async fn handler(
         .delete_user(&fusion_auth_user_id)
         .await
         .map_err(|e| {
-            tracing::error!(error=?e, user_id, fusion_auth_user_id, email, "unable to delete user");
+            tracing::error!(error=?e, fusion_auth_user_id, "unable to delete user");
             (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()).into_response()
         })?;
 

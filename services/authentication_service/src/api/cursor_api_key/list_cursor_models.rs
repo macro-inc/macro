@@ -57,7 +57,7 @@ pub struct CursorModelsResponse {
         (status = 502, body = shared_types::response::ErrorResponse),
     )
 )]
-#[tracing::instrument(skip(ctx, user_context), err, fields(user_id = %user_context.authorization.macro_user_id))]
+#[tracing::instrument(skip(ctx, user_context), err, fields(fusionauth_user_id = %user_context.authorization.user_context.fusion_user_id))]
 pub async fn handler(
     State(ctx): State<ApiContext>,
     user_context: MacroAuthorizationExtractor<AuthorizationService, UserOnly>,

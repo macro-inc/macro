@@ -26,7 +26,6 @@ use sqs_client::email::LinkManagerMessage;
     fields(
         event_id = %req.event.id,
         event_type = %req.event.event_type,
-        email = %req.event.user.email,
         fusionauth_user_id = %req.event.user.id,
     )
 )]
@@ -142,7 +141,6 @@ pub async fn handler(
     fields(
         fusionauth_user_id = %fusionauth_user_id,
         stripe_customer_id = ?macro_user.stripe_customer_id,
-        user_ids = ?user_ids,
         profile_count = user_ids.len(),
     ),
     err
@@ -190,10 +188,10 @@ async fn delete_user(
                     .await
                 {
                     Ok(_) => {
-                        tracing::info!(user_id, "enqueued user profile removal from search");
+                        tracing::info!("enqueued user profile removal from search");
                     }
                     Err(e) => {
-                        tracing::error!(error=?e, user_id, "unable to send delete user message to search event queue");
+                        tracing::error!(error=?e, "unable to send delete user message to search event queue");
                     }
                 }
             }
@@ -220,13 +218,13 @@ async fn delete_user(
 
     // Lookups are best-effort: a profile whose info cannot be loaded still has
     // its durable data deleted below, but skips the cache/channel/notification
-    // cleanup, so record which ones were skipped.
+    // cleanup, so log each skip.
     let user_infos: Vec<UserInfo> = user_info_results
         .into_iter()
-        .filter_map(|(user_id, result)| {
+        .filter_map(|(_, result)| {
             result
                 .inspect_err(|e| {
-                    tracing::error!(error=?e, user_id, "unable to load user info; skipping channel and notification cleanup for this profile");
+                    tracing::error!(error=?e, "unable to load user info; skipping channel and notification cleanup for this profile");
                 })
                 .ok()
         })
@@ -244,9 +242,9 @@ async fn delete_user(
             async move {
                 for user_id in user_ids {
                     match redis_client.delete_user(&user_id).await {
-                        Ok(_) => tracing::info!(user_id, "deleted user session from cache"),
+                        Ok(_) => tracing::info!("deleted user session from cache"),
                         Err(e) => {
-                            tracing::error!(error=?e, user_id, "unable to delete user from redis");
+                            tracing::error!(error=?e, "unable to delete user from redis");
                         }
                     }
                 }
@@ -271,14 +269,14 @@ async fn delete_user(
                                 .delete_all_user_notifications(macro_user_id)
                                 .await
                             {
-                                Ok(_) => tracing::info!(user_id, "deleted user notifications"),
+                                Ok(_) => tracing::info!("deleted user notifications"),
                                 Err(e) => {
-                                    tracing::error!(error=?e, user_id, "unable to delete user notifications");
+                                    tracing::error!(error=?e, "unable to delete user notifications");
                                 }
                             }
                         }
                         Err(e) => {
-                            tracing::error!(error=?e, user_id, "unable to parse user id for notification cleanup");
+                            tracing::error!(error=?e, "unable to parse user id for notification cleanup");
                         }
                     }
                 }

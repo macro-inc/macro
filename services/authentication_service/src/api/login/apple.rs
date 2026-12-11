@@ -28,7 +28,7 @@ use shared_types::{
             (status = 500, body=ErrorResponse),
         )
     )]
-#[tracing::instrument(skip(ctx, cookies))]
+#[tracing::instrument(skip(ctx, cookies, req))]
 pub async fn handler(
     State(ctx): State<ApiContext>,
     cookies: Cookies,
