@@ -11,9 +11,9 @@ metadata:
     app.kubernetes.io/instance: forgejo
     app.kubernetes.io/managed-by: Helm
     app.kubernetes.io/name: forgejo
-    app.kubernetes.io/version: 17.0.2-macro.38.1-b212699bb566
+    app.kubernetes.io/version: 17.0.2-macro.50.1-48a701b7a29e
     helm.sh/chart: forgejo-17.3.3
-    version: 17.0.2-macro.38.1-b212699bb566
+    version: 17.0.2-macro.50.1-48a701b7a29e
   name: forgejo-ssh
   namespace: forgejo
 spec:
