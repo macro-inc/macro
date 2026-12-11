@@ -47,6 +47,20 @@ mod test;
 /// Purpose of sealed media locators (see `PgWhatsAppStore::seal`).
 const LOCATOR_PURPOSE: &str = "media-locator";
 
+/// Device OS name reported in WhatsApp's `DeviceProps` at pairing time so
+/// linked sessions appear as `macro-whatsapp` under WhatsApp → Linked devices
+/// instead of whatsmeow's default `"whatsmeow"`.
+pub const DEVICE_OS_NAME: &str = "macro-whatsapp";
+
+/// Device OS version paired with [`DEVICE_OS_NAME`].
+pub const DEVICE_OS_VERSION: [u32; 3] = [1, 0, 0];
+
+/// Configures whatsmeow's process-global device identity so newly paired
+/// sessions register as [`DEVICE_OS_NAME`].
+pub fn configure_device_identity() {
+    whatsmeow::store::set_os_info(DEVICE_OS_NAME, DEVICE_OS_VERSION);
+}
+
 fn internal(error: impl std::error::Error + Send + Sync + 'static) -> SessionError {
     SessionError::Internal(rootcause::Report::new(error).into_dynamic())
 }
@@ -74,6 +88,7 @@ impl<KeyService: Kms + 'static> WhatsmeowConnector<KeyService> {
         media_base_url: Option<String>,
         send_timeout: Duration,
     ) -> Result<Self, reqwest::Error> {
+        configure_device_identity();
         Ok(WhatsmeowConnector {
             pool,
             data_keys,

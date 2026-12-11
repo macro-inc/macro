@@ -53,7 +53,12 @@ logout) and fences memberships and send intents.
 ## Pairing
 
 DSS `connect` creates or reuses the person's account (`pairing`, generation +1)
-and a five-minute `whatsapp_pairing` row, then signals. The replica reports QR
+and a five-minute `whatsapp_pairing` row, then signals. The session service
+sets whatsmeow's linked-device OS name to `macro-whatsapp`
+(`whatsmeow::store::set_os_info("macro-whatsapp", [1, 0, 0])`) at startup so
+new pairings appear as `macro-whatsapp` under WhatsApp → Linked devices instead
+of whatsmeow's default `"whatsmeow"` (existing linked devices keep the name
+recorded at pairing time until re-paired). The replica reports QR
 or pairing codes with `update_pairing`; the browser polls `GET pairing/{id}`.
 `Success` connects the account only if the identity matches a reconnect's
 expected identity and belongs to no other person. Cancel and expiry end the
