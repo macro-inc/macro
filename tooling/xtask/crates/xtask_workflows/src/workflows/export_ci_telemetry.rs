@@ -92,6 +92,7 @@ const UNOBSERVED_PR_WORKFLOWS: &[&str] = &[
     "CI Gate Reminder",
     "CLA",
     "Cleanup Preview",
+    "Dependabot Auto-Merge",
     "PR Privacy Check",
     "Pull Request",
 ];

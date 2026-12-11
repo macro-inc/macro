@@ -1,0 +1,235 @@
+# Dependabot v2 configuration.
+#
+# Routine version updates are grouped into weekly minor/patch PRs after a 7-day
+# cooldown so newly published packages settle before landing. Major bumps stay
+# ungrouped for individual review and are never auto-merged. Security updates
+# bypass the cooldown and open immediately.
+#
+# Labels include `run-ci` so `PR CI` runs automatically on opened PRs where CI can
+# pass without a manual follow-up (root `bun` and `github-actions` omit `run-ci`).
+# `apps/web/tauri` is omitted because its two lockfiles (`Cargo.lock` and
+# `desktop-cef/Cargo.lock`) must stay in lockstep with `src-tauri` and Nix
+# offline vendoring (`check_tauri_lockfiles.yml`).
+version: 2
+updates:
+  - package-ecosystem: "cargo"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "06:00"
+      timezone: "UTC"
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 10
+    labels:
+      - "dependencies"
+      - "run-ci"
+    ignore:
+      # Kept in cross-ecosystem lockstep across Cargo.lock, bun.lock, and
+      # services/sync_service/package-lock.json (see services/sync_service/AGENTS.md).
+      - dependency-name: "loro*"
+    groups:
+      cargo-minor-patch:
+        applies-to: version-updates
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
+
+  - package-ecosystem: "cargo"
+    directory: "/tooling/mj"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "06:00"
+      timezone: "UTC"
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 5
+    labels:
+      - "dependencies"
+      - "run-ci"
+    ignore:
+      # Kept in lockstep with the root Cargo.lock by
+      # `checks/checks/python/mj_opentelemetry_version.py`.
+      - dependency-name: "opentelemetry*"
+    groups:
+      mj-minor-patch:
+        applies-to: version-updates
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
+
+  - package-ecosystem: "cargo"
+    directories:
+      - "/crates/ai/sessions/agent_harness/container/sidecar"
+      - "/services/coding_agent_service/container/sidecar"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "06:00"
+      timezone: "UTC"
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 5
+    labels:
+      - "dependencies"
+      - "run-ci"
+    groups:
+      sidecar-minor-patch:
+        applies-to: version-updates
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
+
+  # Root bun.lock updates omit `run-ci`: any bump requires refreshing the fixed-output
+  # Nix derivation hash via `tooling/scripts/update-node-modules-hash.sh` (and
+  # `tooling/scripts/starter-agent-lock.sh` if `packages/teammate` changed) before
+  # running PR CI, avoiding wasted 45-minute macOS Nix builds on hash mismatches.
+  - package-ecosystem: "bun"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "06:00"
+      timezone: "UTC"
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 10
+    labels:
+      - "dependencies"
+    ignore:
+      # Kept in cross-ecosystem lockstep across Cargo.lock, bun.lock, and
+      # services/sync_service/package-lock.json (see services/sync_service/AGENTS.md).
+      - dependency-name: "loro-crdt"
+      # Kept in lockstep with crates/types/primitives/phone_number/Cargo.toml by
+      # `checks/checks/python/phone_metadata_version.py`.
+      - dependency-name: "libphonenumber-js"
+    groups:
+      bun-production-minor-patch:
+        applies-to: version-updates
+        dependency-type: "production"
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
+      bun-development-minor-patch:
+        applies-to: version-updates
+        dependency-type: "development"
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
+
+  - package-ecosystem: "bun"
+    directories:
+      - "/infra"
+      - "/services/analytics_proxy_service"
+      - "/services/cla_service"
+      - "/services/websocket_service"
+      - "/apps/docs"
+      - "/packages/captcha-vision-lab"
+      - "/tooling/releases"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "06:00"
+      timezone: "UTC"
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 5
+    labels:
+      - "dependencies"
+      - "run-ci"
+    groups:
+      bun-standalone-minor-patch:
+        applies-to: version-updates
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
+
+  # Standalone manifests locked with `package-lock.json` (`npm ci`).
+  - package-ecosystem: "npm"
+    directories:
+      - "/services/sync_service"
+      - "/nix/macro-box/claude-agent-acp"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "06:00"
+      timezone: "UTC"
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 5
+    labels:
+      - "dependencies"
+      - "run-ci"
+    ignore:
+      # Kept in cross-ecosystem lockstep across Cargo.lock, bun.lock, and
+      # services/sync_service/package-lock.json (see services/sync_service/AGENTS.md).
+      - dependency-name: "loro-crdt"
+    groups:
+      npm-minor-patch:
+        applies-to: version-updates
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
+
+  - package-ecosystem: "pip"
+    directory: "/services/transcription_service"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "06:00"
+      timezone: "UTC"
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 5
+    labels:
+      - "dependencies"
+      - "run-ci"
+    groups:
+      pip-minor-patch:
+        applies-to: version-updates
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
+
+  # Workflow files are generated from `tooling/xtask/crates/xtask_workflows/actions.lock`.
+  # Dependabot PRs here omit `run-ci` and are excluded from auto-merge: they surface
+  # available action updates for maintainers to apply via `actions.lock` +
+  # `cargo x workflows` (`Generated workflows / check-workflows` blocks direct edits).
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "06:00"
+      timezone: "UTC"
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 5
+    labels:
+      - "dependencies"
+    groups:
+      github-actions-minor-patch:
+        applies-to: version-updates
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"

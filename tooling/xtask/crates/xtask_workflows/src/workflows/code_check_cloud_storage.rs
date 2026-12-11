@@ -316,7 +316,8 @@ fn with_check_env(job: Job) -> Job {
 /// changed. Runs beside `check`/`test` instead of inside `path-check`, where
 /// computing the bin list compiled an xtask from scratch on every PR. A cheap
 /// path filter gates it; the xtask then picks the exact binaries. Skipped on
-/// fork pull requests, which get no `DOPPLER_TOKEN`.
+/// fork pull requests and Dependabot pull requests, which get no
+/// `DOPPLER_TOKEN`.
 fn doppler_config() -> Job {
     steps::gated_job(&PATH_CHECK.outputs.should_run)
         .timeout_minutes(20u32)
@@ -327,7 +328,12 @@ fn doppler_config() -> Job {
                 .read()
                 .is_set()
                 .and(PATH_CHECK.outputs.doppler_candidates.read().is_set())
-                .and(steps::same_repository_context()),
+                .and(steps::same_repository_context())
+                .and(
+                    github()
+                        .event::<Str>("pull_request.user.login")
+                        .ne("dependabot[bot]"),
+                ),
         )
         .runs_on(runners::Runner::RustCi.with_cache_tag(vars::CI_CACHE_TAG))
         .add_env(("CARGO_TARGET_REBUILD_ALL", rebuild_all_reason()))

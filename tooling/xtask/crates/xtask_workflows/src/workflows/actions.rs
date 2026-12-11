@@ -1061,6 +1061,139 @@ impl From<DenolandSetupDeno> for Step<Use> {
     }
 }
 
+/// `dependabot/fetch-metadata` v2.5.0: Extract information from about the dependency being updated by a Dependabot-generated PR
+#[must_use]
+pub struct DependabotFetchMetadata(Step<Use>);
+
+impl DependabotFetchMetadata {
+    /// A step named `name` that runs `dependabot/fetch-metadata@21025c705c08248db411dc16f3619e6b5f9ea21a`.
+    pub fn new(name: &str) -> Self {
+        let step = Step::new(name).uses("dependabot", "fetch-metadata", "21025c705c08248db411dc16f3619e6b5f9ea21a");
+        Self(step)
+    }
+
+    /// If true, then populate the `alert-state`, `ghsa-id` and `cvss` outputs
+    pub fn alert_lookup(self, value: impl ToString) -> Self {
+        self.with("alert-lookup", value)
+    }
+
+    /// If true, then populate the `compatibility-score` output
+    pub fn compat_lookup(self, value: impl ToString) -> Self {
+        self.with("compat-lookup", value)
+    }
+
+    /// The GITHUB_TOKEN secret
+    ///
+    /// Default: `${{ github.token }}`.
+    pub fn github_token(self, value: impl ToString) -> Self {
+        self.with("github-token", value)
+    }
+
+    /// If true, the action will not expect Dependabot commits to be verified. This should be set as `true` in GHES environments
+    ///
+    /// Default: `false`.
+    pub fn skip_commit_verification(self, value: impl ToString) -> Self {
+        self.with("skip-commit-verification", value)
+    }
+
+    /// If true, the action will not validate the user or the commit verification status
+    ///
+    /// Default: `false`.
+    pub fn skip_verification(self, value: impl ToString) -> Self {
+        self.with("skip-verification", value)
+    }
+
+    /// Output `dependency-names` of the step with id `step`: A comma-separated list of all package names updated.
+    pub const fn dependency_names_output(step: &'static str) -> StepOutput<Str> {
+        StepOutput::new(step, "dependency-names")
+    }
+
+    /// Output `dependency-type` of the step with id `step`: The type of dependency has determined this PR to be, e.g. "direct:production".
+    pub const fn dependency_type_output(step: &'static str) -> StepOutput<Str> {
+        StepOutput::new(step, "dependency-type")
+    }
+
+    /// Output `update-type` of the step with id `step`: The highest semver change being made by this PR, e.g. "version-update:semver-major"
+    pub const fn update_type_output(step: &'static str) -> StepOutput<Str> {
+        StepOutput::new(step, "update-type")
+    }
+
+    /// Output `updated-dependencies-json` of the step with id `step`: A JSON string containing the full information about each updated Dependency.
+    pub const fn updated_dependencies_json_output(step: &'static str) -> StepOutput<Str> {
+        StepOutput::new(step, "updated-dependencies-json")
+    }
+
+    /// Output `directory` of the step with id `step`: The `directory` configuration that was used by dependabot for this updated Dependency.
+    pub const fn directory_output(step: &'static str) -> StepOutput<Str> {
+        StepOutput::new(step, "directory")
+    }
+
+    /// Output `package-ecosystem` of the step with id `step`: The `package-ecosystem` configuration that was used by dependabot for this updated Dependency.
+    pub const fn package_ecosystem_output(step: &'static str) -> StepOutput<Str> {
+        StepOutput::new(step, "package-ecosystem")
+    }
+
+    /// Output `target-branch` of the step with id `step`: The `target-branch` configuration that was used by dependabot for this updated Dependency.
+    pub const fn target_branch_output(step: &'static str) -> StepOutput<Str> {
+        StepOutput::new(step, "target-branch")
+    }
+
+    /// Output `previous-version` of the step with id `step`: The version that this PR updates the dependency from.
+    pub const fn previous_version_output(step: &'static str) -> StepOutput<Str> {
+        StepOutput::new(step, "previous-version")
+    }
+
+    /// Output `new-version` of the step with id `step`: The version that this PR updates the dependency to.
+    pub const fn new_version_output(step: &'static str) -> StepOutput<Str> {
+        StepOutput::new(step, "new-version")
+    }
+
+    /// Output `alert-state` of the step with id `step`: If this PR is associated with a security alert and `alert-lookup` is `true`, this contains the current state of that alert (OPEN, FIXED or DISMISSED).
+    pub const fn alert_state_output(step: &'static str) -> StepOutput<Str> {
+        StepOutput::new(step, "alert-state")
+    }
+
+    /// Output `ghsa-id` of the step with id `step`: If this PR is associated with a security alert and `alert-lookup` is `true`, this contains the GHSA-ID of that alert.
+    pub const fn ghsa_id_output(step: &'static str) -> StepOutput<Str> {
+        StepOutput::new(step, "ghsa-id")
+    }
+
+    /// Output `cvss` of the step with id `step`: If this PR is associated with a security alert and `alert-lookup` is `true`, this contains the CVSS value of that alert (otherwise it contains 0).
+    pub const fn cvss_output(step: &'static str) -> StepOutput<Str> {
+        StepOutput::new(step, "cvss")
+    }
+
+    /// Output `compatibility-score` of the step with id `step`: If this PR has a known compatibility score and `compat-lookup` is `true`, this contains the compatibility score (otherwise it contains 0).
+    pub const fn compatibility_score_output(step: &'static str) -> StepOutput<Str> {
+        StepOutput::new(step, "compatibility-score")
+    }
+
+    /// Output `maintainer-changes` of the step with id `step`: Whether or not the the body of this PR contains the phrase "Maintainer changes" which is an indicator of whether or not any maintainers have changed.
+    pub const fn maintainer_changes_output(step: &'static str) -> StepOutput<Str> {
+        StepOutput::new(step, "maintainer-changes")
+    }
+
+    /// Output `dependency-group` of the step with id `step`: The dependency group that the PR is associated with (otherwise it is an empty string).
+    pub const fn dependency_group_output(step: &'static str) -> StepOutput<Str> {
+        StepOutput::new(step, "dependency-group")
+    }
+
+    /// The step, to set its id, condition or env.
+    pub fn step(self) -> Step<Use> {
+        self.0
+    }
+
+    fn with(self, name: &str, value: impl ToString) -> Self {
+        Self(self.0.add_with(Input::default().add(name, value.to_string())))
+    }
+}
+
+impl From<DependabotFetchMetadata> for Step<Use> {
+    fn from(action: DependabotFetchMetadata) -> Self {
+        action.step()
+    }
+}
+
 /// `docker/setup-buildx-action` v3.12.0: Set up Docker Buildx
 #[must_use]
 pub struct DockerSetupBuildxAction(Step<Use>);

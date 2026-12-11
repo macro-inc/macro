@@ -16,6 +16,7 @@ actions/setup-python                              6d4fd22b20465ccc0f7354476588e8
 actions/upload-artifact                           ea165f8d65b6e75b540449e92b4886f43607fa02  v4.6.2
 aws-actions/configure-aws-credentials             e7f100cf4c008499ea8adda475de1042d6975c7b  v6.2.0
 denoland/setup-deno                               22d081ff2d3a40755e97629de92e3bcbfa7cf2ed  v2.0.5
+dependabot/fetch-metadata                         21025c705c08248db411dc16f3619e6b5f9ea21a  v2.5.0
 docker/setup-buildx-action                        8d2750c68a42422c14e847fe6c8ac0403b4cbd6f  v3.12.0
 dorny/paths-filter                                d1c1ffe0248fe513906c8e24db8ea791d46f8590  v3.0.3
 google-github-actions/auth                        7c6bc770dae815cd3e89ee6cdf493a5fab2cc093  v3.0.0

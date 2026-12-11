@@ -33,6 +33,10 @@ rules:
       - ci-gate-label.yml
       # pull_request_target: the CLA check must run on fork PRs; checks out nothing.
       - cla.yml
+      # pull_request_target: gated on pull_request.user.login == dependabot[bot]
+      # and same-repo head, enables squash auto-merge for non-major updates;
+      # checks out nothing.
+      - dependabot-auto-merge.yml
       # workflow_run after Deploy on Push: reads the deploy runs through the API
       # and alerts; checks out nothing.
       - dev-deploy-alert.yml

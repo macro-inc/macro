@@ -1,0 +1,37 @@
+# DO NOT EDIT — regenerate with `cargo x workflows` (from the repository root).
+# Source: tooling/xtask/crates/xtask_workflows/src/workflows/dependabot_auto_merge.rs
+name: Dependabot Auto-Merge
+on:
+  pull_request_target:
+    types:
+      - opened
+      - synchronize
+      - reopened
+    branches:
+      - main
+jobs:
+  auto-merge:
+    if: github.event.pull_request.user.login == 'dependabot[bot]' && github.event.pull_request.head.repo.full_name == github.repository
+    name: Enable auto-merge for safe Dependabot updates
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    timeout-minutes: 5
+    steps:
+      - id: metadata
+        name: Fetch Dependabot metadata
+        uses: dependabot/fetch-metadata@21025c705c08248db411dc16f3619e6b5f9ea21a
+      - name: Enable squash auto-merge
+        if: (steps.metadata.outputs.update-type == 'version-update:semver-patch' || steps.metadata.outputs.update-type == 'version-update:semver-minor') && steps.metadata.outputs.maintainer-changes != 'true' && (steps.metadata.outputs.package-ecosystem != 'github_actions' && steps.metadata.outputs.package-ecosystem != 'github-actions') && !(steps.metadata.outputs.package-ecosystem == 'bun' && steps.metadata.outputs.directory == '/')
+        run: |
+          set -euo pipefail
+          if [ -n "$(gh pr view "$PR_URL" --json autoMergeRequest --jq '.autoMergeRequest // empty')" ]; then
+            echo "Auto-merge is already enabled for $PR_URL"
+            exit 0
+          fi
+          gh pr merge --auto --squash "$PR_URL"
+        shell: bash
+        env:
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          GH_TOKEN: ${{ github.token }}

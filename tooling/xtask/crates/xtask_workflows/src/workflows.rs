@@ -59,6 +59,7 @@ mod code_check_repository;
 mod code_check_transcription;
 pub mod composite;
 mod connectors_e2e;
+mod dependabot_auto_merge;
 mod deploy_ai_editing_worker;
 mod deploy_all_services;
 mod deploy_analytics_proxy_dev;
@@ -331,6 +332,11 @@ pub(crate) const WORKFLOWS: &[WorkflowFile] = &[
         slug: "cargo_deny_advisories",
         file_name: "cargo_deny_advisories.yml",
         render_yaml: || render_gh_workflow(cargo_deny_advisories::cargo_deny_advisories)(),
+    },
+    WorkflowFile {
+        slug: "dependabot_auto_merge",
+        file_name: "dependabot-auto-merge.yml",
+        render_yaml: || render_gh_workflow(dependabot_auto_merge::dependabot_auto_merge)(),
     },
     WorkflowFile {
         slug: "posthog_flag_drift",
