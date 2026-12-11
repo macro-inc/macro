@@ -11,10 +11,15 @@ import {
 import { cn } from '@ui';
 import { type JSX, onCleanup, onMount } from 'solid-js';
 
+const VIEWPORT_PADDING = 8;
+const ROW_INSET = 16;
+
 type HoverActionsProps = {
   class?: string;
   children: JSX.Element;
   persistentVisible?: boolean;
+  /** The width the toolbar may use: the channel scroll area less its margins. */
+  onAvailableWidth?: (width: number) => void;
   /**
    * 'straddle' (default) centers the toolbar on the row's top edge — fine
    * for header rows, whose right side is empty. 'above' places it fully
@@ -30,6 +35,22 @@ export function HoverActions(props: HoverActionsProps) {
   onMount(() => {
     const row = toolbar.closest<HTMLElement>('[data-message]');
     const viewport = toolbar.closest<HTMLElement>('[data-channel-scroll]');
+
+    // Hosts without a channel scroll area leave the toolbar to its CSS
+    // position, `right-4` of the row, so the row is what bounds it.
+    const bound = viewport ?? row;
+    if (bound) {
+      const reportWidth = () =>
+        props.onAvailableWidth?.(
+          viewport
+            ? viewport.clientWidth - VIEWPORT_PADDING * 2
+            : bound.clientWidth - ROW_INSET * 2
+        );
+      reportWidth();
+      const boundObserver = new ResizeObserver(reportWidth);
+      boundObserver.observe(bound);
+      onCleanup(() => boundObserver.disconnect());
+    }
     if (!row || !viewport) return;
 
     let revision = 0;
@@ -41,11 +62,15 @@ export function HoverActions(props: HoverActionsProps) {
           offset(() =>
             props.position === 'above' ? 0 : -toolbar.offsetHeight / 2
           ),
-          flip({ boundary: viewport, padding: 8 }),
-          shift({ boundary: viewport, padding: 8, crossAxis: true }),
+          flip({ boundary: viewport, padding: VIEWPORT_PADDING }),
+          shift({
+            boundary: viewport,
+            padding: VIEWPORT_PADDING,
+            crossAxis: true,
+          }),
           size({
             boundary: viewport,
-            padding: 8,
+            padding: VIEWPORT_PADDING,
             apply({ availableWidth, elements }) {
               if (current !== revision) return;
               elements.floating.style.maxWidth = `${Math.max(0, availableWidth)}px`;

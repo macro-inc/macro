@@ -1,4 +1,5 @@
 import { useTranslation } from '@app/features/message-translation/message-translation';
+import { t } from '@app/lib/i18n';
 import { recordEmojiUsage } from '@core/component/Emoji/emojiUsage';
 import type {
   MessageActionEvent,
@@ -8,19 +9,22 @@ import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { fireAndForget } from '@core/util/fireAndForget';
 import ReplyIcon from '@icon/system/regular/arrow-bend-up-left.svg';
 import CopyIcon from '@icon/system/regular/copy.svg';
+import DotsThree from '@icon/system/regular/dots-three.svg';
 import LinkIcon from '@icon/system/regular/link.svg';
 import TaskIcon from '@icon/system/regular/list-checks.svg';
 import EditIcon from '@icon/system/regular/pencil-simple.svg';
 import AddEmojiIcon from '@icon/system/regular/smiley.svg';
 import StarIcon from '@icon/system/regular/sparkle.svg';
 import TrashIcon from '@icon/system/regular/trash.svg';
-import { CopyButton, cn, Toolbar } from '@ui';
+import { CopyButton, cn, Dropdown, Toolbar } from '@ui';
 import {
   type Component,
+  createMemo,
   createSignal,
   For,
   type JSX,
   onCleanup,
+  onMount,
   Show,
 } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
@@ -35,6 +39,11 @@ import {
 } from './context';
 import { EmojiReactionPopover } from './EmojiReactionPopover';
 import { HoverActions } from './HoverActions';
+import {
+  fitHoverMenuLevel,
+  hoverMenuLayout,
+  type OverflowableActionId,
+} from './hover-menu-layout';
 import { renderIcon } from './render-icon';
 import { Timestamp } from './Timestamp';
 
@@ -107,9 +116,16 @@ function ActionMenuContent(props: ActionMenuProps) {
   let selectedReplyText: string | undefined;
   let renderedReplyText: string | undefined;
 
+  const [moreMenuOpen, setMoreMenuOpen] = createSignal(false);
+  // Held past the menu's close until focus is back on its trigger, so the
+  // toolbar can't unmount (pointer elsewhere) and strand focus on the page.
+  const [moreMenuHeld, setMoreMenuHeld] = createSignal(false);
+  const syncPersistent = () =>
+    actionMenuVisibility.setPersistent(emojiMenuOpen() || moreMenuHeld());
+
   const handleEmojiMenuOpenChange = (isOpen: boolean) => {
     setEmojiMenuOpen(isOpen);
-    actionMenuVisibility.setPersistent(isOpen);
+    syncPersistent();
   };
 
   onCleanup(() => actionMenuVisibility.setPersistent(false));
@@ -130,13 +146,17 @@ function ActionMenuContent(props: ActionMenuProps) {
   const composeActions: ActionItem[] = [
     {
       id: 'create-task',
-      label: 'Task',
+      get label() {
+        return t('messageActions.task');
+      },
       icon: TaskIcon,
       onClick: actions?.onCreateTask,
     },
     {
       id: 'chat',
-      label: 'Chat with Agent',
+      get label() {
+        return t('messageActions.chatWithAgent');
+      },
       icon: StarIcon,
       onClick: actions?.onChat,
     },
@@ -144,35 +164,45 @@ function ActionMenuContent(props: ActionMenuProps) {
   const otherActions: ActionItem[] = [
     {
       id: 'reply',
-      label: 'Reply',
+      get label() {
+        return t('messageActions.reply');
+      },
       icon: ReplyIcon,
       onClick: actions?.onReply,
       iconClass: 'size-4',
     },
     {
       id: 'copy-link',
-      label: 'Copy Link',
+      get label() {
+        return t('messageActions.copyLink');
+      },
       icon: LinkIcon,
       onClick: actions?.onCopyLink,
       iconClass: 'size-4',
     },
     {
       id: 'copy-message-text',
-      label: 'Copy Text',
+      get label() {
+        return t('messageActions.copyText');
+      },
       icon: CopyIcon,
       onClick: actions?.onCopyMessageText,
       iconClass: 'size-4',
     },
     {
       id: 'edit',
-      label: 'Edit',
+      get label() {
+        return t('messageActions.edit');
+      },
       icon: EditIcon,
       onClick: actions?.onEdit,
       iconClass: 'size-4',
     },
     {
       id: 'delete',
-      label: 'Delete',
+      get label() {
+        return t('messageActions.delete');
+      },
       icon: TrashIcon,
       onClick: actions?.onDelete,
       destructive: true,
@@ -185,27 +215,69 @@ function ActionMenuContent(props: ActionMenuProps) {
   const visibleOther = otherActions.filter((item) => item.onClick);
   const visibleActions = [...visibleCompose, ...visibleOther];
 
+  const [level, setLevel] = createSignal(0);
+  const layout = createMemo(() =>
+    hoverMenuLayout(level(), QUICK_REACTION_EMOJIS.length)
+  );
+  const inMenu = (action: ActionItem) =>
+    layout().overflow.has(action.id as OverflowableActionId);
+  const toolbarCompose = () => visibleCompose.filter((a) => !inMenu(a));
+  const toolbarOther = () => visibleOther.filter((a) => !inMenu(a));
+  const menuActions = () => visibleActions.filter(inMenu);
+
+  let toolbarRef: HTMLDivElement | undefined;
+  let availableWidth = Number.POSITIVE_INFINITY;
+  // Steps up one level at a time until the toolbar's own content width fits
+  // the room it has. Setting a signal outside an effect updates the DOM
+  // synchronously, so this settles before the browser paints.
+  const fitToolbar = () => {
+    const toolbar = toolbarRef;
+    if (!toolbar?.isConnected) return;
+    // Probing re-renders the buttons, which would close an open menu and
+    // drop keyboard focus from a toolbar button.
+    if (moreMenuHeld() || toolbar.contains(document.activeElement)) return;
+    setLevel(
+      fitHoverMenuLevel((candidate) => {
+        setLevel(candidate);
+        return toolbar.scrollWidth;
+      }, availableWidth)
+    );
+  };
+  onMount(() => {
+    if (!toolbarRef) return;
+    const observer = new ResizeObserver(fitToolbar);
+    observer.observe(toolbarRef);
+    onCleanup(() => observer.disconnect());
+  });
+
   return (
     <Show when={hasReactAction() || visibleActions.length > 0}>
       <HoverActions
         class={props.class}
-        persistentVisible={emojiMenuOpen()}
+        persistentVisible={emojiMenuOpen() || moreMenuHeld()}
+        onAvailableWidth={(width) => {
+          availableWidth = width;
+          queueMicrotask(fitToolbar);
+        }}
         // Grouped rows (the ones carrying the toolbar timestamp) have text at
         // the very top; float the toolbar fully above so it never covers it.
         position={props.showTimestamp ? 'above' : 'straddle'}
       >
         <Toolbar
+          ref={toolbarRef}
           size="icon-sm"
-          class="max-w-full flex-wrap"
+          class="max-w-full flex-nowrap"
           onClick={(event) => event.stopPropagation()}
         >
-          <Show when={showTimestamp()}>
+          <Show when={showTimestamp() && layout().timestamp}>
             <Timestamp class="px-1.5 whitespace-nowrap" />
             <Toolbar.Divider />
           </Show>
           <Show when={hasReactAction()}>
             <Toolbar.Group>
-              <For each={QUICK_REACTION_EMOJIS}>
+              <For
+                each={QUICK_REACTION_EMOJIS.slice(0, layout().quickReactions)}
+              >
                 {(emoji) => (
                   <Toolbar.Button
                     onClick={(event) => {
@@ -241,9 +313,9 @@ function ActionMenuContent(props: ActionMenuProps) {
             </Show>
           </Show>
 
-          <Show when={visibleCompose.length > 0}>
+          <Show when={toolbarCompose().length > 0}>
             <Toolbar.Group>
-              <For each={visibleCompose}>
+              <For each={toolbarCompose()}>
                 {(action) => (
                   <ActionButton
                     action={action}
@@ -258,12 +330,17 @@ function ActionMenuContent(props: ActionMenuProps) {
               </For>
             </Toolbar.Group>
           </Show>
-          <Show when={visibleCompose.length > 0 && visibleOther.length > 0}>
+          <Show
+            when={
+              toolbarCompose().length > 0 &&
+              (visibleOther.length > 0 || menuActions().length > 0)
+            }
+          >
             <Toolbar.Divider />
           </Show>
-          <Show when={visibleOther.length > 0}>
+          <Show when={visibleOther.length > 0 || menuActions().length > 0}>
             <Toolbar.Group>
-              <For each={visibleOther}>
+              <For each={toolbarOther()}>
                 {(action) => (
                   <ActionButton
                     action={action}
@@ -319,6 +396,57 @@ function ActionMenuContent(props: ActionMenuProps) {
                   />
                 )}
               </For>
+              <Show when={menuActions().length > 0}>
+                <Dropdown
+                  onOpenChange={(isOpen) => {
+                    setMoreMenuOpen(isOpen);
+                    if (isOpen) setMoreMenuHeld(true);
+                    syncPersistent();
+                  }}
+                >
+                  <Dropdown.Trigger
+                    aria-label={t('messageActions.moreActions')}
+                    tooltip={{
+                      content: t('messageActions.moreActions'),
+                      disabled: moreMenuOpen(),
+                    }}
+                    size="icon-sm"
+                    variant="ghost"
+                    data-message-action="more"
+                  >
+                    <DotsThree class="size-4 pointer-events-none" />
+                  </Dropdown.Trigger>
+                  <Dropdown.Content
+                    onCloseAutoFocus={() =>
+                      queueMicrotask(() => {
+                        setMoreMenuHeld(false);
+                        syncPersistent();
+                      })
+                    }
+                  >
+                    <For each={menuActions()}>
+                      {(action) => (
+                        <Dropdown.Item
+                          class={
+                            action.destructive ? 'text-failure-ink' : undefined
+                          }
+                          onSelect={() => {
+                            fireAndForget(
+                              action.onClick?.({ message: message() }),
+                              'channel-message-actions'
+                            );
+                          }}
+                        >
+                          <span class="flex size-5 shrink-0 items-center justify-center">
+                            {renderIcon(action.icon, 'size-4')}
+                          </span>
+                          {action.label}
+                        </Dropdown.Item>
+                      )}
+                    </For>
+                  </Dropdown.Content>
+                </Dropdown>
+              </Show>
             </Toolbar.Group>
           </Show>
         </Toolbar>

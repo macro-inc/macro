@@ -4,6 +4,12 @@ export default {
   openInChannel: 'Open in channel',
   copyText: 'Copy text',
   copyLink: 'Copy link',
+  moreActions: 'More actions',
+  task: 'Task',
+  chatWithAgent: 'Chat with Agent',
+  reply: 'Reply',
+  edit: 'Edit',
+  delete: 'Delete',
   copyTextFailed: 'Failed to copy message',
   copyLinkFailed: 'Failed to copy link',
 };
