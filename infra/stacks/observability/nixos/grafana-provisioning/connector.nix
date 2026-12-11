@@ -37,7 +37,11 @@
 # warning/critical bands and the absolute ones as critical; dev has the
 # absolute ones as warnings, which email the team (alerting.nix routes
 # `environment=dev`). Prod criticals hold for 2 minutes before firing.
-# Criticals notify GoAlert; those with `pages = true` page.
+# Criticals notify GoAlert; those with `pages = true` page. Every connector
+# signal rides its Alloy sidecar and Grafana can't read the connect
+# account's CloudWatch, so no rule pages on missing telemetry:
+# connector-no-data is a prod warning, and the running-tasks rule counts
+# only while some task still reports.
 #
 # The `dd-` rules port Connect's Datadog monitors (the connect repo's
 # infra/monitoring/connector-service.ts, never deployed; Datadog is off for
@@ -137,6 +141,22 @@ let
   runningTasks =
     env: "count(count by (aws_ecs_task_arn) (last_over_time(${taskMetric}${sel env ""}[2m])))";
   ecsTask = expr: ''label_replace(${expr}, "task", "$1", "aws_ecs_task_arn", ".*/(.{8}).*")'';
+  # Tasks whose task metrics are new in the last 5 minutes: a deploy, a
+  # scale-up or a crashed task replaced (as apm/service.nix's Tasks panel).
+  # It reads the sidecar too, so a deploy whose tasks lost the sidecar shows
+  # no start, only the telemetry gap after it.
+  tasksStarted =
+    env:
+    let
+      tasks = offset: "count by (aws_ecs_task_arn) (${taskMetric}${sel env ""}${offset})";
+    in
+    "count(${tasks ""} unless ${tasks " offset 5m"})";
+  # 1 while the connector sends no metrics (`connector.events.pending`,
+  # reported every export by every task) but did in the day before: the
+  # sidecar or the path to Grafana is gone, or every task is.
+  telemetryGap =
+    env: lookback:
+    "vector(1) unless on () count(last_over_time(${pending}${sel env ""}[2m])) and on () count(last_over_time(${pending}${sel env ""}[${lookback}]))";
 
   dash = "/d/${uid}";
 
@@ -612,9 +632,12 @@ let
           (cell 8 8 (
             withId 28 (
               series "Running tasks"
-                "Tasks whose sidecar reported task metrics in the last 2 minutes. A task whose sidecar can't reach Grafana doesn't count. Alerts: dd-connector-task-count (pages under 2)."
+                "Tasks whose Alloy sidecar reported task metrics in the last 2 minutes, and tasks that started (new in 5 minutes). A task without a sidecar, or whose sidecar can't reach Grafana, doesn't count: when this drops to nothing with no task starting first, suspect the sidecar or the task definition before the tasks (the Telemetry gap annotation marks it). Alerts: dd-connector-task-count (pages under 2 while telemetry still arrives), connector-no-data (no telemetry at all)."
                 "short"
-                [ (target "A" "running" (runningTasks e)) ]
+                [
+                  (target "A" "running" (runningTasks e))
+                  (target "B" "started" (tasksStarted e))
+                ]
             )
           ))
         ]
@@ -649,6 +672,46 @@ let
       }
     ];
     templating.list = [ c.envVariable ];
+    # Connect deploys from its own repo, which reports no deploy jobs to
+    # Grafana, so deploys show as their tasks starting; a telemetry gap marks
+    # the time the connector sent nothing (a deploy that dropped the sidecar
+    # shows as a gap with no start before it).
+    annotations.list = [
+      {
+        builtIn = 1;
+        datasource = {
+          type = "grafana";
+          uid = "-- Grafana --";
+        };
+        enable = true;
+        hide = true;
+        iconColor = "rgba(0, 211, 255, 1)";
+        name = "Annotations & Alerts";
+        type = "dashboard";
+      }
+      {
+        name = "Tasks started";
+        enable = true;
+        iconColor = "#8F3BB8";
+        datasource = l.prometheus;
+        expr = tasksStarted e;
+        step = "1m";
+        titleFormat = "Connector tasks started (deploy, scale-up or replaced task)";
+        textFormat = "";
+        useValueForTime = false;
+      }
+      {
+        name = "Telemetry gap";
+        enable = true;
+        iconColor = "#E02F44";
+        datasource = l.prometheus;
+        expr = telemetryGap e "1d";
+        step = "1m";
+        titleFormat = "No connector telemetry: sidecar, task definition or ingest path (tasks may be running)";
+        textFormat = "";
+        useValueForTime = false;
+      }
+    ];
     panels = map softShare (layout rows);
   };
 
@@ -703,7 +766,9 @@ let
       };
       annotations = {
         summary = alert.title;
-        inherit (alert) description;
+        # What fired, its likely cause and where in Grafana to confirm it,
+        # for the rule's environment.
+        description = alert.description environment;
         panel_url = ''{{ reReplaceAll "/$" "" externalURL }}${dash}?var-env=${environment}&viewPanel=${toString alert.panelId}'';
         __dashboardUid__ = uid;
         __panelId__ = toString alert.panelId;
@@ -748,7 +813,8 @@ let
       ];
     };
 
-  # Prod: critical past `critical`, and warning in the band below it when the
+  # Prod: critical past `critical` (a warning instead with
+  # `prodSeverity = "warning"`), and warning in the band below it when the
   # alert has `warning`. Dev: one warning past `devWarning` (default
   # `critical`), for alerts with `dev = true`. Past is `comparator`, `>`
   # unless the alert says `<`.
@@ -762,7 +828,7 @@ let
     [
       (rule alert {
         environment = "prod";
-        severity = "critical";
+        severity = alert.prodSeverity or "critical";
         condition = "is_number($B) && $B ${past} ${num alert.critical}";
       })
     ]
@@ -792,6 +858,29 @@ let
     in
     "(${inc part}) / (${inc ""}) and on (${by}) (${inc part}) >= ${toString min}";
 
+  # ---- Alert text ----
+  #
+  # Each description says what fired, its likely cause, and where in Grafana
+  # to confirm it (a panel, the Logs or Traces dashboard, a query), so a
+  # cause is confirmed without AWS access. The relay posts the first 300
+  # characters to Macro Alerts: what and cause come first.
+  #
+  # A rule with no series (noDataState OK) still expands its annotations,
+  # with no `$values.B`, and humanize/humanizePercentage fail on that nil
+  # (Grafana logs a template expansion error and keeps the raw template), so
+  # the value is printed only when there is one, as the cluster's rules do
+  # (infra/k8s/observability/cluster/modules/grafana.nix `share`).
+  valueB = fn: "{{ with $values.B }}{{ ${fn} .Value }}{{ end }}";
+  pctB = valueB "humanizePercentage";
+  numB = valueB "humanize";
+  # Grafana paths in the rule's environment.
+  panelAt = env: id: "${dash}?var-env=${env}&viewPanel=${toString id}";
+  logsAt = env: extra: "/d/${c.uids.logs}?var-env=${env}${extra}";
+  errorLogs = env: logsAt env "&var-level=error";
+  tracesAt = env: "/d/${c.uids.traces}?var-env=${env}";
+  # TraceQL for the service's spans in `env` (Explore, Tempo).
+  traceql = env: extra: c.spans env extra;
+
   alerts = [
     {
       uid = "connector-oauth-5xx";
@@ -803,7 +892,9 @@ let
       expr = shareOver 600 "endpoint" answers '',endpoint!="proxy"'' serverErrors 5;
       warning = 0.01;
       critical = 0.05;
-      description = "{{ $labels.endpoint }}: {{ humanizePercentage $values.B.Value }} of its answers in 10 minutes were the service's own failure (server_error, unavailable, temporarily_unavailable; proxy is left out, its vendor failures have their own alert). Its logs (`connector.oauth`, outcome and status) and error traces are on the dashboard.";
+      description =
+        env:
+        "{{ $labels.endpoint }}: ${pctB} of its answers in 10 minutes were the service's own failure (server_error, unavailable, temporarily_unavailable). Likely: something the endpoint needs is down (the database, KMS signing, the vault) or the last deploy broke it. Confirm: KMS and vault failures (${panelAt env 21}, ${panelAt env 30}), error lines in ${errorLogs env}, and error traces in ${tracesAt env} (TraceQL ${traceql env " && status=error"}); a Tasks started annotation just before the rise points at the deploy.";
     }
     {
       uid = "connector-proxy-upstream-5xx";
@@ -813,7 +904,9 @@ let
       expr = shareOver 900 "app" proxyRequests "" '',outcome="upstream_5xx"'' 10;
       warning = 0.05;
       critical = 0.2;
-      description = "{{ $labels.app }}: {{ humanizePercentage $values.B.Value }} of proxied requests in 15 minutes got a 5xx from the vendor. Usually the vendor's outage; check its status page before the connector.";
+      description =
+        env:
+        "{{ $labels.app }}: ${pctB} of proxied requests in 15 minutes got a 5xx from the vendor. Likely: the vendor's outage, not the connector. Confirm: only this app rises on ${panelAt env 11} (one vendor, not every app) and the vendor's status page; the connector's own failures would show as server_error on ${panelAt env 5}.";
     }
     {
       # Datadog's connector-refresh-failures: failed over refreshes plus 10,
@@ -832,7 +925,9 @@ let
       expr = env: refreshFailureRate env "30m";
       warning = 0.1;
       critical = 0.2;
-      description = "{{ $labels.app }}: {{ humanizePercentage $values.B.Value }} of token refreshes failed in 30 minutes (not revoked: the vendor errored, timed out or answered something unreadable). Usually the vendor is down or rate-limiting; a rotated or wrong client secret also shows here. Connections stop working once their access tokens expire.";
+      description =
+        env:
+        "{{ $labels.app }}: ${pctB} of token refreshes failed in 30 minutes (not revoked: the vendor errored, timed out or answered something unreadable). Likely: the vendor is down or rate-limiting; a rotated or wrong client secret fails every refresh of the app. Confirm: the failing refresh traces in ${tracesAt env} (TraceQL ${traceql env " && name=\"connector.refresh\" && status=error"}) carry the vendor's answer; ${panelAt env 16} shows whether one app or all fail. Connections stop working once their access tokens expire.";
     }
     {
       uid = "connector-events-gave-up";
@@ -842,7 +937,9 @@ let
       expr = env: sumIncrease env "15m" "" deliveries '',outcome="gave_up"'';
       critical = 0;
       dev = true;
-      description = "{{ humanize $values.B.Value }} security events (SETs) were dropped in 15 minutes after their last retry: a receiver never heard of a revocation or change. Its logs name the receiver.";
+      description =
+        env:
+        "${numB} security events (SETs) were dropped in 15 minutes after their last retry: a receiver never heard of a revocation or change. Likely: the receiver (Macro) was down or rejected them for longer than the retries. Confirm: the delivery traces in ${tracesAt env} (TraceQL ${traceql env " && name=\"connector.events.deliver_due\""}) and ${errorLogs env} name the receiver and its answer.";
     }
     {
       uid = "connector-events-backlog";
@@ -853,7 +950,9 @@ let
       expr = env: "min_over_time(max(${pending}${sel env ""})[15m:1m])";
       warning = 100;
       critical = 1000;
-      description = "At least {{ humanize $values.B.Value }} security events stayed undelivered for 15 minutes. Check delivery outcomes and the receivers' answers.";
+      description =
+        env:
+        "At least ${numB} security events stayed undelivered for 15 minutes. Likely: the receiver is failing (deliveries retry) or the deliver_events round is failing (nothing is tried). Confirm: retry and gave_up on ${panelAt env 18} mean the receiver; no deliveries at all plus deliver_events on ${panelAt env 31} mean the round (usually the database).";
     }
     {
       uid = "connector-vault-failures";
@@ -863,7 +962,9 @@ let
       expr = env: sumIncrease env "10m" "op" vaultFailures "";
       critical = 0;
       dev = true;
-      description = "{{ humanize $values.B.Value }} vault {{ $labels.op }} failures in 10 minutes: stored credentials can't be sealed or opened, so connects or calls fail.";
+      description =
+        env:
+        "${numB} vault {{ $labels.op }} failures in 10 minutes: stored credentials can't be sealed or opened, so connects or calls fail. Likely: KMS (throttling, an outage, or a key policy or role change). Confirm: the KMS error lines on ${panelAt env 30} say which; ${errorLogs env}&var-search=sealed shows each.";
     }
     {
       uid = "connector-kms-failures";
@@ -873,7 +974,9 @@ let
       expr = env: sumIncrease env "10m" "" kmsFailures "";
       critical = 0;
       dev = true;
-      description = "{{ humanize $values.B.Value }} KMS signing failures in 10 minutes: the connector can't sign tokens, so OAuth answers fail.";
+      description =
+        env:
+        "${numB} KMS signing failures in 10 minutes: the connector can't sign tokens, so OAuth answers fail. Likely: KMS throttling or an outage, or the task role lost kms:Sign on the key. Confirm: the failing spans' errors in ${tracesAt env} (TraceQL ${traceql env " && name=\"connector.signer.sign\" && status=error"}); AccessDenied means the role or key policy, throttling or 5xx means KMS.";
     }
     # ---- Ported from Connect's Datadog monitors ----
     {
@@ -891,7 +994,9 @@ let
       expr = env: privateApi5xx env "10m";
       warning = 0.02;
       critical = 0.05;
-      description = "{{ humanizePercentage $values.B.Value }} of private API requests (the agent harness and document storage) answered 5xx in 10 minutes. 503 is `Unavailable`: KMS, the database or a vendor that is down. The 5xx by endpoint panel splits it.";
+      description =
+        env:
+        "${pctB} of private API requests (the agent harness and document storage) answered 5xx in 10 minutes. Likely: 503 `Unavailable` from KMS, the database or a vendor that is down, or the last deploy. Confirm: ${panelAt env 33} splits it by endpoint; error traces in ${tracesAt env} (TraceQL ${traceql env " && span.http.response.status_code >= 500"}) show which dependency failed; KMS on ${panelAt env 30}.";
     }
     {
       # Datadog's log-based metric over the same two lines, summed over 5
@@ -906,7 +1011,9 @@ let
       expr = env: "sum(count_over_time(${logs env} ${kmsLines} [5m]))";
       critical = 0;
       pages = true;
-      description = "{{ humanize $values.B.Value }} vault KMS failures in 5 minutes: a credential could not be sealed or opened. Throttling or a KMS outage fails calls with 503; a refusal (key policy, role, encryption context) makes the connection read as needing reauth. Expected while a grant cut runbook is in progress.";
+      description =
+        env:
+        "${numB} vault KMS failures in 5 minutes: a credential could not be sealed or opened. Likely: KMS throttling or an outage (calls fail with 503), or a refusal (key policy, role, encryption context; the connection reads as needing reauth). Expected while a grant cut runbook is in progress. Confirm: ${panelAt env 30} groups the lines by message; ${errorLogs env}&var-search=sealed shows each line's KMS error.";
     }
     {
       # Datadog: the job's failures summed per 2 minutes, the least of the
@@ -924,7 +1031,9 @@ let
       reducer = "count";
       expr = env: roundFailures env "2m";
       critical = 4;
-      description = "Every {{ $labels.round_job }} round for 10 minutes returned an error, so that job is doing nothing (refresh_due: tokens expire unrefreshed; deliver_events: Macro misses connection changes). Usually the database.";
+      description =
+        env:
+        "Every {{ $labels.round_job }} round for 10 minutes returned an error, so that job is doing nothing (refresh_due: tokens expire unrefreshed; deliver_events: Macro misses connection changes). Likely: the database (unreachable, a rotated password, a failing query). Confirm: the failed rounds' `error` field in ${errorLogs env}&var-search=scheduled%20round%20failed, and db_check_failed or db_secret_unreadable lines next to them.";
     }
     {
       # Datadog read `connector.events.deliver_due`'s `failed` per minute,
@@ -940,14 +1049,18 @@ let
       expr =
         env: "min_over_time((${sumIncrease env "2m" "" deliveries '',outcome=~"retry|gave_up"''})[5m:1m])";
       critical = 0;
-      description = "Event deliveries failed in every minute for 5 minutes (non-2xx, timeout or connection refused). Events wait in the outbox and are retried; after the last attempt they are given up (connector-events-gave-up).";
+      description =
+        env:
+        "Event deliveries failed in every minute for 5 minutes (non-2xx, timeout or connection refused); they wait in the outbox and are retried, then given up (connector-events-gave-up). Likely: the receiver (Macro) is down or rejecting them. Confirm: the delivery traces in ${tracesAt env} (TraceQL ${traceql env " && name=\"connector.events.deliver_due\""}) and ${errorLogs env} show the receiver's answer.";
     }
     {
-      # aws.ecs.service.running (CloudWatch, the connect account) becomes
-      # the tasks whose sidecar sent task metrics in the last 2 minutes, at
-      # most over 10 minutes, so a sidecar that can't reach Grafana also
-      # counts as a missing task. 0 when none report, once the service has
-      # reported in the last week.
+      # aws.ecs.service.running (CloudWatch, the connect account; Grafana's
+      # `cloudwatch` datasource reads Macro's account only) becomes the
+      # tasks whose sidecar sent task metrics in the last 2 minutes, the most
+      # in 10 minutes. It has a point only while some task reports, so a
+      # telemetry gap (every sidecar gone, as when a deploy dropped the
+      # sidecar from the task definition while ECS ran 2 of 2) is not paged
+      # as an outage: connector-no-data reports it, without paging.
       uid = "dd-connector-task-count";
       # Datadog fired on the first evaluation past the threshold.
       for = "0s";
@@ -955,28 +1068,33 @@ let
       panelId = 28;
       window = 600;
       comparator = "<";
-      expr =
-        env:
-        "max_over_time((${runningTasks env} or vector(0))[10m:1m]) and on () count(last_over_time(${taskMetric}${sel env ""}[7d]))";
+      expr = env: "max_over_time(${runningTasks env}[10m:1m])";
       critical = 2;
       pages = true;
-      description = "Fewer than 2 connector tasks ran for 10 minutes ({{ humanize $values.B.Value }} at most). One task left serves everything with no spare; none means the private API and the hosted pages are down. Check the service's events and the last deploy; if the tasks run, check their Alloy sidecars.";
+      description =
+        env:
+        "Only ${numB} connector task(s) reported for 10 minutes while the service still sends telemetry: one task left serves everything with no spare. Likely: a task crash-looping or failing its health check, often after a deploy. Confirm: ${panelAt env 28} (running and started tasks; a Tasks started annotation marks the deploy) and the stopped task's last lines in ${errorLogs env}. If its sidecar alone is broken the task may run; no telemetry at all is connector-no-data.";
     }
     {
       uid = "connector-no-data";
-      title = "No telemetry from the connector";
-      panelId = 19;
+      title = "No telemetry from the connector (tasks may be fine)";
+      panelId = 28;
       window = 600;
       # 1 when the connector sent metrics in the last week but none in 10
       # minutes; nothing otherwise, so it stays quiet before its first data
       # and once it has been gone a week. `connector.events.pending` is
-      # reported every export by every task, traffic or not.
+      # reported every export by every task, traffic or not. A warning, not
+      # paged: every connector signal (metrics, logs, traces) rides the
+      # sidecar, so this can't tell a down service from lost telemetry.
       expr =
         env:
         "vector(1) unless on () count(last_over_time(${pending}${sel env ""}[10m])) and on () count(last_over_time(${pending}${sel env ""}[7d]))";
       critical = 0;
+      prodSeverity = "warning";
       dev = true;
-      description = "connector-service has sent no metrics for 10 minutes. Either its tasks are down or the path to Grafana is (its Alloy sidecar, the PrivateLink endpoint, the private ingest NLB, the bearer token).";
+      description =
+        env:
+        "Telemetry missing: connector-service sent no metrics, logs or traces for 10 minutes; its tasks may be running fine. Likely: the running task definition lost its Alloy sidecar or its OTLP export config (a deploy from a stale branch), or the PrivateLink path to Grafana broke (endpoint, private ingest NLB, bearer token). Confirm: the Telemetry gap annotation on ${panelAt env 28} marks when it stopped; tasks started by a deploy without the sidecar never show, so a gap that starts at a Connect deploy, with no Tasks started mark, means the task definition (check its containers); a gap with no deploy means the ingest path.";
     }
   ];
 in
@@ -1000,6 +1118,17 @@ in
     name = "Connector";
     folder = "Macro";
     interval = "1m";
-    rules = lib.concatMap rulesOf alerts;
+    rules =
+      let
+        rules = lib.concatMap rulesOf alerts;
+        # Bare `$values.B.Value` fails to expand while a rule has no series
+        # (see valueB above).
+        bare = lib.filter (r: lib.hasInfix "$values.B.Value" r.annotations.description) rules;
+      in
+      assert lib.assertMsg (bare == [ ])
+        "connector.nix: use valueB, not a bare $values.B.Value, in ${
+          lib.concatMapStringsSep ", " (r: r.uid) bare
+        }";
+      rules;
   };
 }

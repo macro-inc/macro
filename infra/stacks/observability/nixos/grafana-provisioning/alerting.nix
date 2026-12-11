@@ -614,6 +614,9 @@ in
             "errors-new-dev"
             "errors-spike-prod"
             "errors-spike-dev"
+            # The connector's prod no-telemetry rule, a warning since a
+            # telemetry gap paged as an outage (connector.nix).
+            "connector-no-data-crit"
           ]
           ++
             lib.concatMap
