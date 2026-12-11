@@ -3364,8 +3364,14 @@ jobs:
         run: |
           set -euo pipefail
 
-          nix develop --command bun apps/web/scripts/desktop-release.mjs manifest \
-            release-artifacts "$RELEASE_TAG" "$RELEASE_REPOSITORY"
+          # desktop-release.mjs needs only bun. The full dev shell is many gigabytes of
+          # toolchains: building it fills the hosted runner's disk and fails the feed for
+          # every platform.
+          release_script() {
+            nix shell --inputs-from . nixpkgs#bun --command bun apps/web/scripts/desktop-release.mjs "$@"
+          }
+
+          release_script manifest release-artifacts "$RELEASE_TAG" "$RELEASE_REPOSITORY"
 
           # Refuse to overwrite release assets: the manifest may already reference them.
           # A failed publication can be resumed if every existing asset has identical bytes.
@@ -3394,8 +3400,7 @@ jobs:
             if jq -e '.assets | any(.name == "latest.json")' "$work_dir/channel.json" >/dev/null; then
               gh release download desktop-stable --repo "$RELEASE_REPOSITORY" --pattern latest.json --dir "$work_dir"
               result=0
-              nix develop --command bun apps/web/scripts/desktop-release.mjs newer \
-                release-artifacts/latest.json "$work_dir/latest.json" || result=$?
+              release_script newer release-artifacts/latest.json "$work_dir/latest.json" || result=$?
               if [ "$result" -eq 2 ]; then
                 candidate_version=$(jq -er '.version' release-artifacts/latest.json)
                 current_version=$(jq -er '.version' "$work_dir/latest.json")
