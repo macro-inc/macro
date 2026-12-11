@@ -2,15 +2,17 @@
 // open list shows a message that arrives without a reload, the Notifications
 // inbox lists it and opens its thread, the "New email" switch in Settings
 // is kept by the service, and the Mail badge lights only for mail that
-// arrived while that switch was on.
+// arrived while that switch was on, and goes out without a reload when that
+// mail is read in Gmail or Outlook.
 
 import type { Locator, Page, Request } from '@playwright/test';
 import { loadAppSteadily } from './harness/drafts';
 import { expect, type Mailbox, test } from './harness/fixtures';
 import { streamedSyncFinished } from './harness/front';
-import { focusRow } from './harness/list';
+import { focusRow, seenRequests, sentOperations } from './harness/list';
 import { localStackAddresses } from './harness/local-stack';
 import { anInbox, PROVIDERS } from './harness/providers';
+import { changeAtProvider } from './harness/sync';
 import { row } from './harness/ways-organise';
 import { confirmed, did, saw } from './ledger/record';
 
@@ -250,6 +252,46 @@ for (const provider of PROVIDERS) {
       await expect(list.getByRole('row').nth(0)).toContainText(
         'Dinner instead'
       );
+    });
+
+    // When this fails, mail read in Gmail or Outlook keeps the Mail badge
+    // lit in Macro: the read reaches the thread, but the open page never
+    // counts its unread notifications again, so the badge stays until the
+    // mail is read again in Macro or the page reloads.
+    test('reading announced mail at the provider puts the Mail badge out without a reload', async ({
+      page,
+      mailbox,
+    }) => {
+      const badge = page.locator('[data-sidebar-next-item="mail"]');
+      const delivered = await mailbox.deliver({
+        from: 'Linus <linus@example.com>',
+        subject: 'Dinner instead',
+        text: 'Seven at the pier.',
+      });
+      const announced = await mailbox.synced('Dinner instead');
+      await expect
+        .poll(async () =>
+          (await notifications(mailbox)).map(
+            (each) => `${each.notification_event_type} ${each.entity_id}`
+          )
+        )
+        .toContain(`new_email ${announced.id}`);
+      const sent = sentOperations(page);
+      await mailbox.open();
+      await expect(badge).toHaveAttribute('data-unread');
+      saw('STX-032');
+      expect((await mailbox.synced('Dinner instead')).isRead).toBe(false);
+
+      await changeAtProvider(mailbox, delivered.id, { read: true });
+
+      await expect
+        .poll(async () => (await mailbox.synced('Dinner instead')).isRead, {
+          timeout: 60_000,
+        })
+        .toBe(true);
+      await expect(badge).not.toHaveAttribute('data-unread');
+      saw('STX-032');
+      expect(seenRequests(sent)).toEqual([]);
     });
 
     // When this fails, new mail is not announced in the Notifications inbox,
