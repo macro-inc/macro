@@ -1,3 +1,4 @@
+import { exportedPdfDownloadSource } from '@block-pdf/queries/pdf-download';
 import type { BlockName } from '@core/block';
 import { fileTypeToResolvedBlockName } from '@core/constant/allBlocks';
 import {
@@ -39,10 +40,10 @@ function documentDownloadSource(
         'fig',
         () => storedDocumentDownloadSource(id)
       )
+      .with('pdf', () => exportedPdfDownloadSource(id, name))
       // Markdown, canvas and spreadsheet content lives in the sync service and
-      // exports from the open editor; a PDF's download bakes in the markup and
-      // comments its open viewer has loaded.
-      .with('md', 'canvas', 'spreadsheet', 'pdf', () => undefined)
+      // exports from the open editor.
+      .with('md', 'canvas', 'spreadsheet', () => undefined)
       .with(
         'write',
         'call',

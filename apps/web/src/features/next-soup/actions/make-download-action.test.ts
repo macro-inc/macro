@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   save: vi.fn(),
   exportDocument: vi.fn(),
+  exportPdf: vi.fn(),
   fetch: vi.fn(),
   success: vi.fn(),
   failure: vi.fn(),
@@ -26,6 +27,9 @@ vi.mock('@service-connection/websocket', () => ({
 vi.mock('@filesystem/download', () => ({ downloadFile: mocks.save }));
 vi.mock('@service-storage/util/downloadExportedDocument', () => ({
   downloadExportedDocument: mocks.exportDocument,
+}));
+vi.mock('@block-pdf/websocket/export', () => ({
+  exportPdf: mocks.exportPdf,
 }));
 vi.mock('@core/util/platformFetch', () => ({ platformFetch: mocks.fetch }));
 vi.mock('@core/component/Toast/Toast', () => ({
@@ -66,11 +70,12 @@ describe('download type gating', () => {
     'ai',
     'fig',
     'docx',
+    'pdf',
   ])('offers stored or exported %s files', (fileType) => {
     expect(makeDownloadAction().canExecute(documentRow(fileType))).toBe(true);
   });
 
-  it.each(['md', 'pdf', 'canvas', 'spreadsheet', undefined])(
+  it.each(['md', 'canvas', 'spreadsheet', undefined])(
     'leaves %s documents to their open editor or viewer',
     (fileType) => {
       expect(makeDownloadAction().canExecute(documentRow(fileType))).toBe(
@@ -102,6 +107,41 @@ describe('download type gating', () => {
   });
 });
 
+const mockStoredFile = (fileType: string, name: string, body: string) => {
+  const metadata = vi
+    .spyOn(storageServiceClient, 'getDocumentMetadata')
+    .mockResolvedValue(
+      ok({
+        documentMetadata: {
+          documentId: 'doc-1',
+          documentName: name,
+          documentVersionId: 7,
+          fileType,
+          owner: 'macro|owner@macro.com',
+        },
+        userAccessLevel: 'view',
+      })
+    );
+  const location = vi
+    .spyOn(storageServiceClient, 'getDocumentLocation')
+    .mockResolvedValue(
+      ok({
+        data: {
+          type: 'presignedUrl',
+          presignedUrl: 'https://files.example/doc-1/7',
+          content: { state: 'ready' },
+          metadata: {
+            documentId: 'doc-1',
+            documentName: name,
+            owner: 'macro|owner@macro.com',
+          },
+        },
+      })
+    );
+  mocks.fetch.mockResolvedValue(new Response(body));
+  return { metadata, location };
+};
+
 describe('download by id', () => {
   it("saves a Word document's server export under the editor's filename", async () => {
     mocks.exportDocument.mockResolvedValue(new Uint8Array([1, 2, 3]));
@@ -117,39 +157,7 @@ describe('download by id', () => {
   });
 
   it('saves the latest stored version under its stored name', async () => {
-    const metadata = vi
-      .spyOn(storageServiceClient, 'getDocumentMetadata')
-      .mockResolvedValue(
-        ok({
-          documentMetadata: {
-            documentId: 'doc-1',
-            documentName: 'Diagram',
-            documentVersionId: 7,
-            fileType: 'png',
-            owner: 'macro|owner@macro.com',
-          },
-          userAccessLevel: 'view',
-        })
-      );
-    const location = vi
-      .spyOn(storageServiceClient, 'getDocumentLocation')
-      .mockResolvedValue(
-        ok({
-          data: {
-            type: 'presignedUrl',
-            presignedUrl: 'https://files.example/doc-1/7',
-            content: { state: 'ready' },
-            metadata: {
-              documentId: 'doc-1',
-              documentName: 'Diagram',
-              owner: 'macro|owner@macro.com',
-            },
-          },
-        })
-      );
-    mocks.fetch.mockResolvedValue(
-      new Response('image', { headers: { 'Content-Type': 'image/png' } })
-    );
+    const { metadata, location } = mockStoredFile('png', 'Diagram', 'image');
 
     await makeDownloadAction().execute([documentRow('png', 'Old name')]);
 
@@ -161,6 +169,34 @@ describe('download by id', () => {
     expect(mocks.fetch.mock.calls[0][0]).toBe('https://files.example/doc-1/7');
     expect(savedFile().name).toBe('Diagram.png');
     expect(savedFile().size).toBe(5);
+  });
+
+  it("saves a PDF's export with its markup under the viewer's filename", async () => {
+    mocks.exportPdf.mockResolvedValue(
+      new File(['%PDF-marked'], 'Plan.pdf', { type: 'application/pdf' })
+    );
+
+    await makeDownloadAction().execute([documentRow('pdf')]);
+
+    expect(mocks.exportPdf).toHaveBeenCalledWith({
+      documentId: 'doc-1',
+      fileName: 'Plan.pdf',
+    });
+    expect(savedFile().name).toBe('Plan.pdf');
+    expect(savedFile().size).toBe(11);
+  });
+
+  it('saves the stored PDF when its export fails', async () => {
+    mocks.exportPdf.mockRejectedValue(undefined);
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    mockStoredFile('pdf', 'Plan', '%PDF');
+
+    await makeDownloadAction().execute([documentRow('pdf')]);
+
+    expect(mocks.fetch.mock.calls[0][0]).toBe('https://files.example/doc-1/7');
+    expect(savedFile().name).toBe('Plan.pdf');
+    expect(savedFile().size).toBe(4);
+    expect(mocks.failure).not.toHaveBeenCalled();
   });
 
   it('reports a failed export without saving anything', async () => {
