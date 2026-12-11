@@ -38,7 +38,6 @@ import type {
   SplitHandle,
   SplitManager,
 } from '@components/app/split-layout/layoutManager';
-import { enableTaskTree } from '@core/constant/featureFlags';
 import { UserContextProvider } from '@core/context/user';
 import {
   attachGlobalDOMScope,
@@ -58,10 +57,10 @@ import { createMemo, createRoot, createSignal } from 'solid-js';
 import { render } from 'solid-js/web';
 import { ABSENT_PARENT } from './data';
 
-// `?flag=off` is a person without the flag; `?layout=tree` is a stored Tree
-// layout, as a saved view or a link gives it; `?more=8` adds eight top-level
-// tasks, `more-1` to `more-8`, for a drag over many rows. `?layout=board` is
-// the Status board, for a signed-in viewer who can edit its cards.
+// `?layout=tree` is a stored Tree layout, as a saved view or a link gives
+// it; `?more=8` adds eight top-level tasks, `more-1` to `more-8`, for a drag
+// over many rows. `?layout=board` is the Status board, for a signed-in viewer
+// who can edit its cards.
 const search = new URLSearchParams(location.search);
 
 // In the order the list layout shows them. The tree layout nests them:
@@ -98,7 +97,6 @@ window.fetch = (input, init) => {
   return sendRequest(input, init);
 };
 
-enableTaskTree.override = search.get('flag') !== 'off';
 const layoutParam = search.get('layout');
 const layout: TasksViewState['layout'] =
   layoutParam === 'tree' || layoutParam === 'board' ? layoutParam : 'list';

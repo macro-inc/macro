@@ -3,6 +3,7 @@ import type {
   ItemPreviewsQuery,
   PropertyCatalogDefinitionsWithOptionsQuery,
 } from '../../src/lib/service-clients/service-storage/graphql/generated/graphql';
+import { routeFlagPig } from '../flagpig-fake';
 import { ABSENT_PARENT } from './task-tree/data';
 
 const fixture = '/tests/functional/task-tree/index.html';
@@ -95,7 +96,11 @@ const statusDefinition: PropertyCatalogDefinitionsWithOptionsQuery = {
   },
 };
 
-async function openFixture(page: Page, search = '') {
+async function openFixture(
+  page: Page,
+  search = '',
+  flags: Record<string, boolean> = {}
+) {
   await page.routeWebSocket('**', (socket) => socket.close());
   await page.route('https://**', (route) => route.abort());
   await page.route('**/__macro_dev/**', (route) => route.abort());
@@ -118,6 +123,7 @@ async function openFixture(page: Page, search = '') {
         }[operationName as string] ?? {},
     });
   });
+  if (Object.keys(flags).length > 0) await routeFlagPig(page, flags);
   await page.goto(`${fixture}${search}`);
 }
 
@@ -723,7 +729,7 @@ test("the tree indents only a row's caret, Priority and name", async ({
 test('without the flag there is no Tree button, and a stored Tree layout shows the list', async ({
   page,
 }) => {
-  await openFixture(page, '?flag=off&layout=tree');
+  await openFixture(page, '?layout=tree', { 'enable-task-tree': false });
   await expect.poll(() => taskRows(page)).toEqual(LIST_ROWS);
   await expect(layoutButton(page, 'Board')).toBeVisible();
   await expect(layoutButton(page, 'Tree')).toHaveCount(0);
