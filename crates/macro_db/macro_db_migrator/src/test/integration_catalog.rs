@@ -17,6 +17,8 @@ const INTEGRATION_CATALOG: i64 = 20261210231201;
 /// `catalog_serve_connect_native_composio`, which narrows what the seed
 /// serves; the seed's tests run the migrations before it.
 const SERVE_ONLY: i64 = 20261211173401;
+/// `catalog_composio_serves_only_slack`, which then narrows Composio to Slack.
+const SLACK_ONLY: i64 = 20261211175234;
 const MIGRATION: &str = include_str!(
     "../../../macro_db_client/migrations/20261210231201_create_integration_catalog.sql"
 );
@@ -505,6 +507,31 @@ async fn the_catalog_serves_only_connect_github_and_composios_list(pool: PgPool)
     // And forward again.
     through.run(&pool).await.unwrap();
     sqlx::raw_sql(include_str!("catalog_serve_only_after.sql"))
+        .execute(&pool)
+        .await
+        .unwrap();
+}
+
+/// Then Composio serves only Slack: Google Calendar and Meet stop
+/// (deprecating, nothing deleted), and the down migration serves them again.
+#[sqlx::test(migrations = false)]
+async fn composio_then_serves_only_slack(pool: PgPool) {
+    before_the_catalog(&pool).await;
+    migrator_before(SERVE_ONLY).run(&pool).await.unwrap();
+    sqlx::raw_sql(include_str!("catalog_serve_only_before.sql"))
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let through = migrator_through(SLACK_ONLY);
+    through.run(&pool).await.unwrap();
+    sqlx::raw_sql(include_str!("catalog_slack_only_after.sql"))
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    through.undo(&pool, SLACK_ONLY - 1).await.unwrap();
+    sqlx::raw_sql(include_str!("catalog_slack_only_reverted.sql"))
         .execute(&pool)
         .await
         .unwrap();

@@ -127,8 +127,13 @@ but GitHub's), Nango's and Pipedream's. Their connections keep working
 Gmail/Google Calendar sign-in and IMAP mail connections are linked outside
 this catalog and have no rows. An integration nothing serves is no longer
 listed, but to users who hold a connection to it (rule above). Its down migration restores the rows and source it
-changed, unless an operator changed them since. Test:
-`macro_db_migrator`'s `the_catalog_serves_only_connect_github_and_composios_list`.
+changed, unless an operator changed them since. Then
+`catalog_composio_serves_only_slack` stopped Composio's Google Calendar and
+Google Meet rows (`deprecating`): Google is Connect's Google app and Macro's
+own sign-in. What serves: Connect's apps, GitHub on `native`, Slack on
+`composio`. Tests: `macro_db_migrator`'s
+`the_catalog_serves_only_connect_github_and_composios_list` and
+`composio_then_serves_only_slack`.
 
 ## Per-environment data operations
 

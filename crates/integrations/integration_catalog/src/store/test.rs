@@ -14,6 +14,8 @@ const SEED: &str = "migration:create_integration_catalog";
 /// The later migration that narrows what serves to Connect, GitHub and
 /// Composio's list.
 const SERVE_ONLY: &str = "migration:catalog_serve_connect_native_composio";
+/// The migration after it: Composio serves only Slack.
+const SLACK_ONLY: &str = "migration:catalog_composio_serves_only_slack";
 
 // The ids the seed's sources declare (each source crate's `ID`).
 const NATIVE: SourceId = SourceId::new("native");
@@ -71,7 +73,7 @@ async fn the_migrated_catalog_is_the_target_state(pool: PgPool) {
     for row in table.rows() {
         *counts.entry((row.source, row.status)).or_default() += 1;
         assert!(
-            [SEED, SERVE_ONLY].contains(&row.status_set_by.as_str()),
+            [SEED, SERVE_ONLY, SLACK_ONLY].contains(&row.status_set_by.as_str()),
             "{}",
             row.status_set_by
         );
@@ -105,8 +107,7 @@ async fn the_migrated_catalog_is_the_target_state(pool: PgPool) {
     let github = table.serving(&app("github")).unwrap();
     assert_eq!(github.source, NATIVE);
 
-    // What serves: Connect's apps, GitHub on native, and Composio's list but
-    // what Connect serves. No vendor server of the directory, no Nango or
+    // What serves: Connect's apps, GitHub on native, and Slack on Composio. No vendor server of the directory, no Nango or
     // Pipedream app.
     let serving: BTreeSet<(SourceId, &str)> = table
         .rows()
@@ -117,12 +118,7 @@ async fn the_migrated_catalog_is_the_target_state(pool: PgPool) {
         .collect();
     assert_eq!(
         serving,
-        BTreeSet::from([
-            (NATIVE, "github"),
-            (COMPOSIO, "google_calendar"),
-            (COMPOSIO, "google_meet"),
-            (COMPOSIO, "slack"),
-        ])
+        BTreeSet::from([(NATIVE, "github"), (COMPOSIO, "slack"),])
     );
 
     // Every insert is in the history.
