@@ -25,8 +25,7 @@ use std::{collections::HashMap, fmt, future::Future, num::NonZeroU64, time::Dura
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Flag {
     key: &'static str,
-    /// The file's `dev` value: what hosted dev reads when the source doesn't
-    /// list the flag.
+    /// The file's `dev` value: what hosted dev reads instead of the source.
     dev: Option<bool>,
 }
 
@@ -36,17 +35,9 @@ impl Flag {
         self.key
     }
 
-    /// The value hosted dev reads when the source doesn't list the flag, if
-    /// the file sets one.
+    /// The value hosted dev reads instead of the source, if the file sets one.
     pub const fn dev(self) -> Option<bool> {
         self.dev
-    }
-
-    /// A flag the file doesn't declare, for this crate's tests and consumer
-    /// fakes only (feature `test-utils`).
-    #[cfg(any(test, feature = "test-utils"))]
-    pub const fn undeclared(key: &'static str) -> Self {
-        Self { key, dev: None }
     }
 }
 
@@ -63,7 +54,7 @@ impl fmt::Display for Flag {
     }
 }
 
-/// What a hosted-dev read answers for an unlisted flag with a `dev` value.
+/// What a hosted-dev read answers for a flag with a `dev` value.
 static DEV_ON: FlagValue = FlagValue::Boolean(true);
 static DEV_OFF: FlagValue = FlagValue::Boolean(false);
 
@@ -82,11 +73,11 @@ pub enum FlagValue {
 /// evaluation or network requests. Missing keys are distinct from failed
 /// loads: only a successful load produces a snapshot. A key the source didn't
 /// list is missing. A snapshot [for hosted dev](Self::in_hosted_dev) answers a
-/// missing flag's `dev` value instead.
+/// flag's `dev` value, when it has one, instead of the source.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct FlagSnapshot {
     flags: HashMap<String, FlagValue>,
-    /// Whether a missing flag reads its `dev` value (hosted dev).
+    /// Whether a flag with a `dev` value reads it instead (hosted dev).
     hosted_dev: bool,
 }
 
@@ -101,9 +92,8 @@ impl FlagSnapshot {
     }
 
     /// This snapshot read as hosted dev (`Environment::Develop`) reads flags:
-    /// a flag the source didn't list (PostHog has no such flag) reads its
-    /// `dev` value from `feature-flags.json`, if it has one. A flag the source
-    /// listed, on or off, reads the source's answer.
+    /// a flag with a `dev` value in `feature-flags.json` reads it, whatever the
+    /// source answered; a flag without one reads the source's answer.
     #[must_use]
     pub fn in_hosted_dev(mut self) -> Self {
         self.hosted_dev = true;
@@ -131,14 +121,10 @@ impl FlagSnapshot {
 
     /// Read a flag, preserving the distinction between disabled and missing.
     pub fn get(&self, flag: Flag) -> Option<&FlagValue> {
-        if let Some(value) = self.flags.get(flag.key) {
-            return Some(value);
-        }
-
         match flag.dev {
             Some(true) if self.hosted_dev => Some(&DEV_ON),
             Some(false) if self.hosted_dev => Some(&DEV_OFF),
-            _ => None,
+            _ => self.flags.get(flag.key),
         }
     }
 

@@ -25,8 +25,9 @@ Which flag gates which feature lives at the call site. Layers: [`core`](core/AGE
   source picks PostHog or flagPig there, nowhere else; flagPig only in local.
 - Reads take a `Flag`; `core/build.rs` generates one const per key in
   `feature-flags.json` (`feature_flags_core::flags`), so an undeclared read
-  doesn't compile. Never add a `&str` read or a public `Flag` constructor;
-  `Flag::undeclared` stays behind `test-utils`. Each const carries its `dev`
-  value, which readers in hosted dev answer only for a flag PostHog doesn't
-  list at all; PostHog's answer, on or off, wins (`FlagSnapshot::in_hosted_dev`).
-  Nothing embeds or reads the file at run time.
+  doesn't compile. Never add a `&str` read or any other `Flag` constructor,
+  tests included: tests read declared consts, and a missing flag is a declared
+  one the snapshot doesn't list. Each const carries its `dev` value, which
+  readers in hosted dev answer whatever PostHog says
+  (`FlagSnapshot::in_hosted_dev`), as the web app's development builds do;
+  a flag without one asks PostHog. Nothing embeds or reads the file at run time.

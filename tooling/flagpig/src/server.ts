@@ -55,13 +55,13 @@ export function createHandler(options: ServerOptions): (request: Request) => Pro
     if (path === '/healthz' && method === 'GET') return json({ ok: true });
 
     if (path === '/api/flags' && method === 'GET') {
-      // `?detail=1` (the dashboard, the CLI) adds each flag's source, default
+      // `?detail=1` (the dashboard, the CLI) adds each flag's source, local value
       // and description.
       const detail = url.searchParams.get('detail') === '1';
       const flags = Object.fromEntries(
         Object.entries(store.flags()).map(([key, flag]) => {
-          const { default: on, description } = store.declared[key];
-          return [key, detail ? { ...flag, default: on, description } : flag.enabled];
+          const { local, description } = store.declared[key];
+          return [key, detail ? { ...flag, local, description } : flag.enabled];
         })
       );
       return json({ flags });

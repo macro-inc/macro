@@ -183,6 +183,7 @@ check	native-check-label.yml	rerun	Re-run the native check
 check	observability_aws.yml	validate	Render and validate
 check	observability_cluster.yml	check-manifests	Check rendered manifests
 check	observability_image.yml	build-image	Build observability image
+check	posthog_flag_drift.yml	compare	Compare PostHog's flags with feature-flags.json
 check	pr-ci.yml	start	Start
 check	pr-ci.yml	cloud-storage/path-check	Cloud Storage / path-check
 check	pr-ci.yml	cloud-storage/check	Cloud Storage / check

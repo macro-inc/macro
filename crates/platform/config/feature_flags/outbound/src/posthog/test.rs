@@ -1,5 +1,4 @@
 use super::*;
-use feature_flags_core::Flag;
 use serde_json::{Value, json};
 use wiremock::{
     Mock, MockServer, ResponseTemplate,
@@ -41,16 +40,16 @@ async fn loads_once_per_user_and_reads_a_stable_snapshot() {
             "person_properties": {"environment": "prod"},
         })))
         .respond_with(ResponseTemplate::new(200).set_body_json(healthy(json!({
-            "code": {"key": "code", "enabled": true},
-            "off": {"key": "off", "enabled": false, "variant": "old"},
-            "layout": {"key": "layout", "enabled": true, "variant": "compact"}
+            "enable-gantt": {"key": "enable-gantt", "enabled": true},
+            "enable-forms": {"key": "enable-forms", "enabled": false, "variant": "old"},
+            "enable-email-render-cache": {"key": "enable-email-render-cache", "enabled": true, "variant": "test"}
         }))))
         .expect(1)
         .mount(&server)
         .await;
     Mock::given(body_partial_json(json!({"distinct_id": bob.as_ref()})))
         .respond_with(ResponseTemplate::new(200).set_body_json(healthy(json!({
-            "code": {"key": "code", "enabled": false}
+            "enable-gantt": {"key": "enable-gantt", "enabled": false}
         }))))
         .expect(1)
         .mount(&server)
@@ -59,21 +58,24 @@ async fn loads_once_per_user_and_reads_a_stable_snapshot() {
     let provider = loader(&server);
     let snapshot = provider.load(&alice).await.unwrap();
     let bob_snapshot = provider.clone().load(&bob).await.unwrap();
-    assert!(!bob_snapshot.is_enabled(Flag::undeclared("code")));
+    assert!(!bob_snapshot.is_enabled(feature_flags_core::flags::ENABLE_GANTT));
     for _ in 0..3 {
-        assert!(snapshot.is_enabled(Flag::undeclared("code")));
-        assert!(snapshot.is_enabled(Flag::undeclared("layout")));
+        assert!(snapshot.is_enabled(feature_flags_core::flags::ENABLE_GANTT));
+        assert!(snapshot.is_enabled(feature_flags_core::flags::ENABLE_EMAIL_RENDER_CACHE));
         assert_eq!(
-            snapshot.variant(Flag::undeclared("layout")),
-            Some("compact")
+            snapshot.variant(feature_flags_core::flags::ENABLE_EMAIL_RENDER_CACHE),
+            Some("test")
         );
         assert_eq!(
-            snapshot.get(Flag::undeclared("off")),
+            snapshot.get(feature_flags_core::flags::ENABLE_FORMS),
             Some(&FlagValue::Boolean(false))
         );
-        assert_eq!(snapshot.variant(Flag::undeclared("off")), None);
-        assert!(!snapshot.is_enabled(Flag::undeclared("missing")));
-        assert_eq!(snapshot.get(Flag::undeclared("missing")), None);
+        assert_eq!(
+            snapshot.variant(feature_flags_core::flags::ENABLE_FORMS),
+            None
+        );
+        assert!(!snapshot.is_enabled(feature_flags_core::flags::COMPOSIO));
+        assert_eq!(snapshot.get(feature_flags_core::flags::COMPOSIO), None);
     }
     assert_eq!(server.received_requests().await.unwrap().len(), 2);
 }
@@ -86,14 +88,14 @@ async fn a_dev_only_flag_stays_off_in_prod_for_the_same_user() {
         json!({"person_properties": {"environment": "dev"}}),
     ))
     .respond_with(ResponseTemplate::new(200).set_body_json(healthy(json!({
-        "dev-only": {"key": "dev-only", "enabled": true}
+        "enable-git-blame": {"key": "enable-git-blame", "enabled": true}
     }))))
     .with_priority(1)
     .mount(&server)
     .await;
     Mock::given(method("POST"))
         .respond_with(ResponseTemplate::new(200).set_body_json(healthy(json!({
-            "dev-only": {"key": "dev-only", "enabled": false}
+            "enable-git-blame": {"key": "enable-git-blame", "enabled": false}
         }))))
         .mount(&server)
         .await;
@@ -109,8 +111,8 @@ async fn a_dev_only_flag_stays_off_in_prod_for_the_same_user() {
         .load(&user())
         .await
         .unwrap();
-    assert!(!prod.is_enabled(Flag::undeclared("dev-only")));
-    assert!(dev.is_enabled(Flag::undeclared("dev-only")));
+    assert!(!prod.is_enabled(feature_flags_core::flags::ENABLE_GIT_BLAME));
+    assert!(dev.is_enabled(feature_flags_core::flags::ENABLE_GIT_BLAME));
 }
 
 #[test]
@@ -138,12 +140,12 @@ async fn accepts_an_explicitly_healthy_empty_snapshot() {
 async fn rejects_incomplete_quota_and_provider_errors() {
     let responses = [
         json!({"flags": {}, "errorsWhileComputingFlags": true}),
-        json!({"flags": {"code": {"key": "code", "enabled": true}}, "errorsWhileComputingFlags": true}),
+        json!({"flags": {"enable-gantt": {"key": "enable-gantt", "enabled": true}}, "errorsWhileComputingFlags": true}),
         json!({"flags": {}, "errorsWhileComputingFlags": false, "quotaLimited": ["feature_flags"]}),
         json!({"flags": {}, "errorsWhileComputingFlags": false, "quotaLimited": ["database"]}),
         json!({"flags": {}, "errorsWhileComputingFlags": false, "error": "sensitive-value"}),
         json!({"flags": {}, "errorsWhileComputingFlags": false, "errors": ["sensitive-value"]}),
-        healthy(json!({"code": {"key": "code", "enabled": false, "failed": true}})),
+        healthy(json!({"enable-gantt": {"key": "enable-gantt", "enabled": false, "failed": true}})),
     ];
     for response in responses {
         let server = MockServer::start().await;
@@ -172,13 +174,13 @@ async fn rejects_malformed_success_without_leaking_body_values() {
         json!({"flags": {}, "errorsWhileComputingFlags": "sensitive-value"}),
         json!({"flags": {}, "errorsWhileComputingFlags": false, "quotaLimited": true}),
         json!({"flags": {}, "errorsWhileComputingFlags": false, "quotaLimited": null}),
-        healthy(json!({"code": {"enabled": true}})),
-        healthy(json!({"code": {"key": "code"}})),
-        healthy(json!({"code": {"key": "different", "enabled": true}})),
-        healthy(json!({"code": {"key": "code", "enabled": "sensitive-value"}})),
-        healthy(json!({"code": {"key": "code", "enabled": true, "variant": 1}})),
-        healthy(json!({"code": {"key": "code", "enabled": true, "variant": ""}})),
-        healthy(json!({"code": {"key": "code", "enabled": false, "failed": null}})),
+        healthy(json!({"enable-gantt": {"enabled": true}})),
+        healthy(json!({"enable-gantt": {"key": "enable-gantt"}})),
+        healthy(json!({"enable-gantt": {"key": "enable-forms", "enabled": true}})),
+        healthy(json!({"enable-gantt": {"key": "enable-gantt", "enabled": "sensitive-value"}})),
+        healthy(json!({"enable-gantt": {"key": "enable-gantt", "enabled": true, "variant": 1}})),
+        healthy(json!({"enable-gantt": {"key": "enable-gantt", "enabled": true, "variant": ""}})),
+        healthy(json!({"enable-gantt": {"key": "enable-gantt", "enabled": false, "failed": null}})),
     ];
     for response in responses {
         let server = MockServer::start().await;

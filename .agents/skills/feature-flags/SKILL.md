@@ -5,8 +5,10 @@ description: Add, read, or remove a feature flag in the web app (`defineFlag`, P
 
 # Feature flags
 
-**Declare first.** `feature-flags.json` at the repository root lists every
-PostHog key the code reads (section 2). An undeclared flag doesn't compile
+**One way to make a flag: in `feature-flags.json` and in PostHog, with the
+same key, in the same change** (section 2); one way to delete it: from both
+(section 6). The file's keys and PostHog's flags (project 299018) are equal
+at all times: CI and an hourly run on `main` check it. An undeclared flag doesn't compile
 in either runtime: Rust reads take a `Flag`, and the only flags are the consts
 generated from the file (`feature_flags_core::flags`); web reads take a
 `FlagKey` (`keyof` the file). There is no runtime check; production asks
@@ -47,45 +49,68 @@ toggle).
 Ask before assuming. If the user said "flag it" and did not mention PostHog,
 prefer remote and confirm.
 
-## 2. Declare and define it
+## 2. Make it: the file and PostHog, in one change
 
-First declare the key in `feature-flags.json` (sorted, one line per flag):
+1. Declare the key in `feature-flags.json` (sorted, one line per flag):
 
-```json
-"enable-foo": {"description": "What turning it on does.", "default": true, "dev": true},
-```
+   ```json
+   "enable-foo": {"description": "What turning it on does.", "local": true, "dev": true},
+   ```
 
-- `description`: one sentence, what on means. Never whether or where code
-  reads it: `checks/checks/python/feature_flag_readers.py` derives that from
-  the code and fails on such a claim.
-- `default`: its value on a fresh local stack (flagPig seeds it on every
-  start). Usually `true` for a feature being built, so local stacks see it.
-- `dev` (optional): a hosted-dev value, read two ways:
-  - **Web:** deployed development-mode builds (hosted dev, previews, the Vite
-    dev server against hosted dev) read it instead of asking PostHog, whatever
-    PostHog says.
-  - **Services** (`Environment::Develop`): a fallback. A flag PostHog's answer
-    doesn't include at all (no such PostHog flag) reads `dev`; once PostHog
-    has the flag, its answer, on or off, wins.
+   - `description`: one sentence, what on means. Never whether or where code
+     reads it: `checks/checks/python/feature_flag_readers.py` derives that
+     from the code and fails on such a claim.
+   - `local`: the value flagPig serves on a local stack (it seeds it on every
+     start). Usually `true` for a feature being built, so local stacks see it.
+   - `dev` (optional): the value hosted dev reads instead of PostHog, the same
+     in the web app's development-mode builds (hosted dev, previews, the Vite
+     dev server against hosted dev) and in services (`Environment::Develop`).
+     Without it, hosted dev asks PostHog. Production never reads it; local
+     stacks read `local` from flagPig.
 
-  Leave it out to follow PostHog there. Prod and local stacks never read it.
+2. Create the PostHog flag with the same key in project 299018, off
+   (`"active": false`), in the same change. An agent uses the API with the
+   admin key in `~/.config/posthog/personal-api-key` (never print it, never
+   commit it); a person can use PostHog's UI. flagPig never talks to PostHog.
 
-A remote `defineFlag` key not in the file is a type error (`FlagKey`, from
-`apps/web/src/lib/feature-flags/declared.ts`, a type over the file: the bundle
-carries no list of flags; development-mode builds carry only the `dev` values,
-trimmed by the `featureFlagDevValues` Vite plugin, and production none), and so
-is a Rust read of one: there is no `feature_flags_core::flags` const for it
-(section 5). Nothing writes the file to PostHog; create the PostHog flag
-yourself (section 4), off until rollout. PostHog's flags and the file's keys
-must match exactly: `checks/checks/python/posthog_feature_flags.py` (in `just
-check` and CI) fails on a declared key PostHog lacks and on a PostHog flag
-(active or not, not deleted) the file doesn't declare. Locally it needs the
-PostHog key (a logged-in Doppler CLI or `DOPPLER_TOKEN` is enough), else it
-prints one `skipped:` line. `feature_flag_readers.py` (same places) fails on a
-declared key no code reads (a Rust `feature_flags_core::flags::<KEY>`, a web
-`key: '<key>'` or `FlagKey`-typed `'<key>'`, outside tests), so declare a key in
-the change that reads it. Its `UNREAD` list holds the PostHog flags no code
-reads yet, waiting for deletion; it only shrinks.
+   ```sh
+   jq -n --arg key enable-foo --arg name "What turning it on does." \
+     '{key: $key, name: $name, active: false,
+       filters: {groups: [{properties: [], rollout_percentage: 0}]}}' |
+     curl -sS --fail-with-body -X POST \
+       -H "Authorization: Bearer $(cat ~/.config/posthog/personal-api-key)" \
+       -H 'Content-Type: application/json' --data-binary @- \
+       https://us.posthog.com/api/projects/299018/feature_flags/ | jq '{id, key, active}'
+   ```
+
+   Rolling it out (turning it on, adding conditions) is a separate step:
+   ask which rollout the user wants, and never change a production rollout
+   without explicit permission.
+
+3. Read it in the same change (section 3 or 5), and run
+   `python3 checks/checks/python/posthog_feature_flags.py`: it must pass.
+
+The checks:
+
+- A key not in the file doesn't compile: a remote `defineFlag` key is a type
+  error (`FlagKey`, from `apps/web/src/lib/feature-flags/declared.ts`, a type
+  over the file: the bundle carries no list of flags; development-mode builds
+  carry only the `dev` values, trimmed by the `featureFlagDevValues` Vite
+  plugin, and production none), and a Rust read has no
+  `feature_flags_core::flags` const (section 5). Asserting a string into a
+  flag type (`as FlagKey`, `as RemoteFlag`) is refused by ast-grep
+  (`ts/tsx-feature-flag-keys-never-asserted`).
+- `checks/checks/python/posthog_feature_flags.py` (in `just check`, every
+  PR's CI gate, and the hourly `PostHog flag drift` workflow on `main`, which
+  posts to Macro Alerts) fails on a declared key PostHog lacks and on a
+  PostHog flag (active, inactive or archived, not deleted) the file doesn't
+  declare. Locally it needs the PostHog key (a logged-in Doppler CLI or
+  `DOPPLER_TOKEN` is enough), else it prints one `skipped:` line.
+- `feature_flag_readers.py` (same places as the PR check) fails on a declared
+  key no code reads (a Rust `feature_flags_core::flags::<KEY>`, a web
+  `key: '<key>'` or `FlagKey`-typed `'<key>'`, outside tests). Its `UNREAD`
+  list holds the PostHog flags no code reads yet, waiting for deletion; it
+  only shrinks.
 
 Then add one `defineFlag` next to its neighbors. Do not add `ENABLE_*_FLAG` /
 `_OVERRIDE` / `ENABLE_*()` triples or a raw PostHog string at the call site.
@@ -94,9 +119,9 @@ Then add one `defineFlag` next to its neighbors. Do not add `ENABLE_*_FLAG` /
   `disable-foo`). Export the object in matching camelCase
   (`enableFoo`). Nothing else: a remote flag has no `env`, `default`,
   `onInDev` or `LOCAL_ONLY` value. To have it on in hosted dev, set `dev:
-  true` in `feature-flags.json` (always on for the web; for services only
-  until PostHog has the flag) or give the PostHog flag an `environment = dev`
-  condition (section 4); locally it takes the file's `default`.
+  true` in `feature-flags.json` (web and services alike) or give the PostHog
+  flag an `environment = dev` condition (section 4); locally it takes the
+  file's `local` value.
 - Env-only: `env` is the name after `VITE_`, e.g. `'ENABLE_BAR'` →
   `VITE_ENABLE_BAR` (declare it in `src/vite-env.d.ts`); `default` is used when
   it is unset (`DEV_MODE_ENV` for on in development builds).
@@ -133,9 +158,9 @@ Every build honours the override for anyone who has the localStorage key.
 its gate must not open without the permission.
 
 The PostHog MCP (in the repo's MCP config) can look up existing flags and
-their rollout. Don't create or change a PostHog flag without asking which
-project and rollout the user wants, and never change a production rollout
-without explicit permission.
+their rollout. Create a new flag off, as section 2 says; don't change a
+flag's rollout without asking which rollout the user wants, and never change
+a production rollout without explicit permission.
 
 ## 3. Read it
 
@@ -156,9 +181,10 @@ the same read. Compose flags in the wrapper (a sub-feature that requires its
 parent feature), not on the flag object.
 
 `useFeatureFlag` / `ShowFeatureFlag` take a `RemoteFlag`. Passing an env-only
-flag is a type error. Every key-taking read (`defineFlag`, the source's
-`read` / `peek` / `payload`) takes a `FlagKey`, so a raw string read must be
-a declared key too.
+flag is a type error. Every key-taking read (`defineFlag`, every
+`FeatureFlagSource`'s `read` / `peek` / `payload`, the PostHog and flagPig
+adapters included) takes a `FlagKey`, so a raw string read must be a declared
+key too. Tests use declared keys as well.
 
 Tests: a unit test that needs a flag on mocks `isFeatureEnabled` for that key
 (`.test.ts`), or, in a `.test.tsx`, stubs `VITE_FEATURE_FLAGS_SOURCE=flagpig`
@@ -199,9 +225,9 @@ backend (`crates/platform/config/feature_flags`) both send `prod`, `dev`, or `lo
 stacks); a web build in any other mode sends `unknown`. Put the condition in
 the same release-condition set as the user IDs, as a person property: cohort
 and group conditions ignore this override. flagPig never reads
-PostHog: a local stack runs on the file's defaults and local edits. Drift
-between PostHog and the file is caught by the CI check
-(`checks/checks/python/posthog_feature_flags.py`).
+PostHog: a local stack runs on the file's `local` values and local edits.
+Drift between PostHog and the file fails `checks/checks/python/posthog_feature_flags.py`
+in CI and in the hourly drift run on `main`.
 
 ## 5. Backend
 
@@ -222,11 +248,12 @@ between PostHog and the file is caught by the CI check
   `feature_flags_core::flags::ENABLE_FOO`), so an undeclared key is a compile
   error, and Cargo rebuilds when the file changes. A feature may alias one
   (`pub const FOO_FLAG: Flag = flags::ENABLE_FOO;`). Each const carries its
-  `dev` value, which the reader answers in hosted dev only for a flag
-  PostHog doesn't list (PostHog's answer wins when it has one); the file is
+  `dev` value, which the reader answers in hosted dev instead of PostHog, as
+  the web app does (a flag without one asks PostHog); the file is
   never embedded or read at run time. Test fakes building a snapshot key it with
-  `flag.key()`; `Flag::undeclared` (feature `test-utils`) is for tests of
-  the flag crate's own adapters only.
+  `flag.key()`. There is no way to make an undeclared `Flag`, in tests
+  either: tests read declared consts, and a missing flag is a declared one
+  the snapshot doesn't list.
 - **The source is config, not code.** `FEATURE_FLAGS_SOURCE`, a field of
   the service's own `MacroConfig` (the flag crate reads no environment),
   picks it: `posthog` (unset; dev and prod, origin `service_urls::PosthogUrl`)
@@ -235,7 +262,7 @@ between PostHog and the file is caught by the CI check
   branch on `Environment` to turn a flag on, and never add a
   `*_LOCAL_ROLLOUT` switch.
 - **Locally, flags live in flagPig** (`tooling/flagpig`), shared by the web
-  and every service, seeded from `feature-flags.json`'s defaults: flip them
+  and every service, seeded from `feature-flags.json`'s `local` values: flip them
   with `just flagpig` (section 7) or its dashboard (the stack's startup
   summary prints the URL). It serves only declared flags; an undeclared read
   doesn't compile. No local bypass in code. Details: the Feature flags section of
@@ -258,13 +285,27 @@ between PostHog and the file is caught by the CI check
   `refresh.or(its_own_interval)`. Unset in dev and prod; local stacks set
   `FEATURE_FLAGS_REFRESH_SECS=2`.
 
-## 6. Remove it
+## 6. Remove it: the file and PostHog, in one change
 
 When a flag is fully rolled out, delete the `defineFlag`, every reader, the
-off path and its `feature-flags.json` entry in the same change, and say which
-PostHog flag must be deleted: until it is, the PostHog flag check fails. Take
-the key off `feature_flag_readers.py`'s `UNREAD` if it is there. A
-rolled-out flag still hides its feature when the flag request fails or is
+off path and its `feature-flags.json` entry (and its line in
+`feature_flag_readers.py`'s `UNREAD`, if it is there) in one change, and
+delete the PostHog flag with the same key when that change merges (before,
+every other PR's PostHog check fails; after, the drift run alerts until both
+are gone). An agent deletes it with the admin key:
+
+```sh
+key=enable-foo
+auth="Authorization: Bearer $(cat ~/.config/posthog/personal-api-key)"
+api=https://us.posthog.com/api/projects/299018/feature_flags
+id=$(curl -sS --fail-with-body -H "$auth" "$api/?search=$key" |
+  jq -r --arg key "$key" '.results[] | select(.key == $key) | .id')
+curl -sS --fail-with-body -X PATCH -H "$auth" -H 'Content-Type: application/json' \
+  --data '{"deleted": true}' "$api/$id/" | jq '{id, key, deleted}'
+```
+
+(An archived flag doesn't show in `search`; find its id in PostHog's UI.)
+A rolled-out flag still hides its feature when the flag request fails or is
 blocked, so remove it soon after rollout.
 
 ## 7. Read and flip flags on a local stack (agents)
@@ -272,13 +313,13 @@ blocked, so remove it soon after rollout.
 Use `just flagpig` from the repository root (inside `nix develop`), never the
 dashboard: every command is non-interactive, takes `--instance <name>` and
 `--json`, and exits 0 done, 1 refused (undeclared flag),
-2 usage, 3 flagPig not answering (is the stack up?). To add a flag, declare it
-in `feature-flags.json` (a running stack picks it up on its next start).
+2 usage, 3 flagPig not answering (is the stack up?). To add a flag, make it
+as section 2 says (a running stack picks it up on its next start).
 
 ```sh
-just flagpig --json get enable-foo        # {"key","enabled","source","default","description"}
+just flagpig --json get enable-foo        # {"key","enabled","source","local","description"}
 just flagpig set enable-foo on            # your value wins until unset or a fresh state file
-just flagpig unset enable-foo             # back to feature-flags.json's default
+just flagpig unset enable-foo             # back to feature-flags.json's local value
 just flagpig list                         # every flag; add --json to parse
 just flagpig status                       # health and counts
 just flagpig url                          # the dashboard, to give a person
@@ -286,10 +327,10 @@ just flagpig url                          # the dashboard, to give a person
 
 | Command | Does |
 | --- | --- |
-| `list` | every declared flag: value, source (`local` edit or `declared` default), default |
+| `list` | every declared flag: value, source (`local` edit or `declared` value), its `local` value |
 | `get <key>` | one declared flag |
-| `set <key> on\|off` | a local value, which wins over the declared default |
-| `unset <key>` | drop the local value: back to the declared default |
+| `set <key> on\|off` | a local edit, which wins over the declared `local` value |
+| `unset <key>` | drop the local edit: back to the declared `local` value |
 | `status` | health, counts by source |
 | `url` | the dashboard URL (works with the stack down) |
 

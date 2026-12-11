@@ -18,7 +18,7 @@ import feature_flag_readers  # noqa: E402
 
 
 def declare(*keys: str, description: str = "Foo.") -> dict:
-    return {key: {"description": description, "default": False} for key in keys}
+    return {key: {"description": description, "local": False} for key in keys}
 
 
 class Problems(unittest.TestCase):

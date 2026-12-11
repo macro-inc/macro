@@ -17,13 +17,13 @@ beforeEach(() => {
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
 const declared: Declarations = {
-  'connect-v2': { description: 'C.', default: false },
-  'enable-a': { description: 'A.', default: true, dev: true },
-  'enable-b': { description: 'B.', default: false },
+  'connect-v2': { description: 'C.', local: false },
+  'enable-a': { description: 'A.', local: true, dev: true },
+  'enable-b': { description: 'B.', local: false },
 };
 
 describe('declared flags', () => {
-  test('serve their defaults; a local edit wins and survives a reload', () => {
+  test('serve their local values; a local edit wins and survives a reload', () => {
     const store = new Store(statePath, declared);
     expect(store.flags()).toEqual({
       'connect-v2': { enabled: false, source: 'declared' },
@@ -34,7 +34,7 @@ describe('declared flags', () => {
     expect(new Store(statePath, declared).get('enable-b')).toEqual({ enabled: true, source: 'local' });
   });
 
-  test('unset goes back to the declared default', () => {
+  test('unset goes back to the declared local value', () => {
     const store = new Store(statePath, declared);
     store.set('enable-a', false);
     expect(store.unset('enable-a')).toEqual({ enabled: true, source: 'declared' });
@@ -47,7 +47,7 @@ describe('declared flags', () => {
     expect(() => store.unset('enable-undeclared')).toThrow('not declared');
     expect(store.get('enable-undeclared')).toBeUndefined();
     store.set('enable-b', true);
-    const fewer = new Store(statePath, { 'enable-a': { description: 'A.', default: true } });
+    const fewer = new Store(statePath, { 'enable-a': { description: 'A.', local: true } });
     expect(fewer.flags()).toEqual({ 'enable-a': { enabled: true, source: 'declared' } });
   });
 
@@ -96,7 +96,7 @@ describe('HTTP API', () => {
     expect((await call('GET', '/api/flags?detail=1')).body.flags['enable-a']).toEqual({
       enabled: true,
       source: 'declared',
-      default: true,
+      local: true,
       description: 'A.',
     });
   });

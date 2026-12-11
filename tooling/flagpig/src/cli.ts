@@ -6,10 +6,10 @@
 // 2 usage error, 3 flagPig not answering.
 
 export const USAGE = `usage: flagpig [--json] <command>
-  list                     every declared flag: value, source, default
+  list                     every declared flag: value, source, local value
   get <key>                one flag (exit 1 if it isn't declared)
-  set <key> on|off         set a local value (wins over the declared default)
-  unset <key>              drop the local value: back to the declared default
+  set <key> on|off         set a local value (wins over the declared local value)
+  unset <key>              drop the local value: back to the declared local value
   status                   health and counts
   url                      the dashboard's URL`;
 
@@ -63,7 +63,7 @@ export function parse(args: string[]): Command {
 }
 
 type Json = Record<string, unknown>;
-type FlagDetail = { enabled: boolean; source: string; default?: boolean; description?: string };
+type FlagDetail = { enabled: boolean; source: string; local?: boolean; description?: string };
 
 async function call(base: string, method: string, path: string, body?: unknown): Promise<Json> {
   const response = await fetch(new URL(path, base), {
@@ -96,7 +96,7 @@ export async function run(
       const data = await flags(base);
       const width = Math.max(4, ...Object.keys(data.flags).map((key) => key.length));
       const lines = Object.entries(data.flags).map(
-        ([key, f]) => `${key.padEnd(width)}  ${onOffText(f.enabled).padEnd(3)}  ${f.source.padEnd(8)}  default ${onOffText(f.default)}`
+        ([key, f]) => `${key.padEnd(width)}  ${onOffText(f.enabled).padEnd(3)}  ${f.source.padEnd(8)}  local ${onOffText(f.local)}`
       );
       return { json: data, text: lines.join('\n') };
     }
@@ -104,7 +104,7 @@ export async function run(
       const found = (await flags(base)).flags[command.key];
       if (!found) throw new CliError(`${command.key} is not declared in feature-flags.json`, EXIT.refused);
       const json = { key: command.key, ...found };
-      return { json, text: `${command.key} ${onOffText(found.enabled)} (${found.source}; default ${onOffText(found.default)})` };
+      return { json, text: `${command.key} ${onOffText(found.enabled)} (${found.source}; local ${onOffText(found.local)})` };
     }
     case 'set': {
       const json = await call(base, 'PUT', flag(command.key), { enabled: command.enabled });

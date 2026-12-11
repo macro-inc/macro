@@ -1,10 +1,10 @@
 // The repository's declared flags (`feature-flags.json` at the root): every
-// PostHog key the code reads, its description and its local default.
+// PostHog key, its description and its local value.
 // `just check` validates the file's shape, so this only parses it.
 
 import { readFileSync } from 'node:fs';
 
-export type Declaration = { description: string; default: boolean; dev?: boolean };
+export type Declaration = { description: string; local: boolean; dev?: boolean };
 
 export type Declarations = Record<string, Declaration>;
 

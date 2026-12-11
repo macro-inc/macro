@@ -1,0 +1,21 @@
+id: tsx-feature-flag-keys-never-asserted
+valid:
+  - |
+    const flag: FlagKey = 'enable-gantt';
+  - |
+    defineFlag({ key: 'enable-gantt' });
+  - |
+    const value = input as string;
+  - |
+    const store = this.get(key) as Flag;
+invalid:
+  - |
+    featureFlagSource().read(key as FlagKey);
+  - |
+    const flag = { key: 'enable-made-up' } as RemoteFlag;
+  - |
+    const key = name as unknown as FlagKey;
+  - |
+    const source = fake as FeatureFlagSource;
+  - |
+    const key = name as keyof typeof declared;

@@ -7,7 +7,7 @@ use wiremock::{
 
 const PROJECT_KEY: &str = "test-project-key";
 const SECRET_KEY: &str = "test-secret-key";
-const FLAG: Flag = Flag::undeclared("enable-rollout");
+const FLAG: Flag = feature_flags_core::flags::ENABLE_GANTT;
 const TIMEOUT: Duration = Duration::from_secs(2);
 
 /// posthog-python's `test_simple_flag_consistency`: whether
@@ -330,7 +330,7 @@ async fn inactive_deleted_and_absent_flags_read_off() {
 async fn other_flags_are_neither_read_nor_returned() {
     let server = serving(json!([
         rollout(100),
-        {"key": "someone-elses", "active": true, "filters": {"multivariate": {"variants": []}}},
+        {"key": "enable-forms", "active": true, "filters": {"multivariate": {"variants": []}}},
         {"key": "unreadable", "active": "maybe"},
     ]))
     .await;
@@ -338,7 +338,7 @@ async fn other_flags_are_neither_read_nor_returned() {
 
     let snapshot = flags.load(&user("ada@staff.example")).await.unwrap();
     assert!(snapshot.is_enabled(FLAG));
-    assert_eq!(snapshot.get(Flag::undeclared("someone-elses")), None);
+    assert_eq!(snapshot.get(feature_flags_core::flags::ENABLE_FORMS), None);
 }
 
 #[test]

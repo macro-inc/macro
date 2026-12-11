@@ -1,9 +1,9 @@
 use super::*;
 use crate::{Flag, FlagValue};
 
-const CODE: Flag = Flag::undeclared("code");
-const LAYOUT: Flag = Flag::undeclared("layout");
-const MISSING: Flag = Flag::undeclared("missing");
+const CODE: Flag = crate::flags::ENABLE_GANTT;
+const LAYOUT: Flag = crate::flags::ENABLE_EMAIL_RENDER_CACHE;
+const MISSING: Flag = crate::flags::COMPOSIO;
 
 #[tokio::test]
 async fn user_results_are_isolated_and_snapshots_remain_stable() {
@@ -13,14 +13,14 @@ async fn user_results_are_isolated_and_snapshots_remain_stable() {
     flags.set(
         alice.clone(),
         Ok(FlagSnapshot::new([
-            ("code".into(), FlagValue::Boolean(true)),
-            ("layout".into(), FlagValue::Variant("compact".into())),
+            (CODE.into(), FlagValue::Boolean(true)),
+            (LAYOUT.into(), FlagValue::Variant("test".into())),
         ])),
     );
     flags.set(
         bob.clone(),
         Ok(FlagSnapshot::new([(
-            "code".into(),
+            CODE.into(),
             FlagValue::Boolean(false),
         )])),
     );
@@ -29,7 +29,7 @@ async fn user_results_are_isolated_and_snapshots_remain_stable() {
     let bob_snapshot = flags.load(&bob).await.unwrap();
     assert!(snapshot.is_enabled(CODE));
     assert!(snapshot.is_enabled(LAYOUT));
-    assert_eq!(snapshot.variant(LAYOUT), Some("compact"));
+    assert_eq!(snapshot.variant(LAYOUT), Some("test"));
     assert!(!bob_snapshot.is_enabled(CODE));
     assert_eq!(bob_snapshot.get(CODE), Some(&FlagValue::Boolean(false)));
     assert_eq!(bob_snapshot.variant(CODE), None);

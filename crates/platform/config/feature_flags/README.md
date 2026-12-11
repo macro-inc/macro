@@ -5,7 +5,7 @@ synchronously. Consumers depend on `FeatureFlags`; composition roots select an
 outbound adapter. A variant counts as enabled. Missing flags read `false`/`None`;
 a failed load returns `Err`, leaving fallback policy to the caller.
 
-Tests enable the `test-utils` feature on `feature_flags_core` to use the in-memory loader.
+Tests enable the `test-utils` feature on `feature_flags_core` to use the in-memory loader (`fake`).
 
 ```rust
 use feature_flags_core::{FeatureFlags, FlagSnapshot, FlagValue, flags};
@@ -28,7 +28,8 @@ assert_eq!(snapshot.get(flags::ENABLE_TIME_TRACKING), None);
 ## Declared flags
 
 Every flag is declared in the repository's `feature-flags.json`
-(description, local default, optional hosted-dev fallback; flagPig seeds it).
+(description, `local` value that flagPig serves on a local stack, optional
+hosted-dev `dev` value).
 Reads take a `Flag` (`FlagSnapshot::is_enabled`, `variant`, `get`,
 `DefaultOffFlag::key`, `LocalFeatureFlags::new`), and the only `Flag`s are
 the consts in `feature_flags_core::flags`, which `core/build.rs` generates
@@ -41,16 +42,14 @@ a key that isn't kebab-case, an empty description, an unknown field).
 A const holds only its key and `dev` value, so a binary contains the flags it
 reads, never the file. In hosted dev (`Environment::Develop`) the readers
 (`FeatureFlagsClient`, `LocalFeatureFlags`) mark each snapshot
-`in_hosted_dev`, and `dev` is a fallback: a flag PostHog's answer doesn't
-include at all (no such PostHog flag) reads its `dev` value; a flag PostHog
-answers, on or off, reads PostHog's answer. So turning a flag off in PostHog
-turns it off for hosted dev's services. (The web app's development builds
-differ: there `dev` wins over PostHog; see the `feature-flags` skill.) Local
-stacks and production never read `dev`.
+`in_hosted_dev`: a flag with a `dev` value reads it, whatever PostHog
+answers, and a flag without one reads PostHog's answer, the same rule as the
+web app's development builds. Local stacks (flagPig) and production never
+read `dev`.
 
-Fakes and tests build snapshots keyed by `flag.key()`. `Flag::undeclared`
-(feature `test-utils`) makes a flag the file doesn't declare, for this
-crate's adapter tests; consumers use the declared consts.
+Fakes and tests build snapshots keyed by `flag.key()` and read the declared
+consts, never made-up keys; a missing flag is a declared flag the snapshot
+doesn't list. There is no way to make a `Flag` the file doesn't declare.
 
 Pass the authenticated user identifier used by frontend PostHog identification.
 Do not substitute an email address, derive a new ID, or share one user's snapshot

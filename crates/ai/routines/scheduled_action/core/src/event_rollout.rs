@@ -81,9 +81,8 @@ impl EventRoutineRollout for EventRoutinesOff {
 }
 
 /// Reads [`EVENT_ROUTINES_FLAG`], [`EMAIL_LABELED_FLAG`] and
-/// [`TASK_DATE_TRIGGERS_FLAG`] for each owner. In hosted dev the trigger
-/// flags read on while PostHog has no such flag (their `dev` value in
-/// `feature-flags.json`); once PostHog has one, PostHog decides.
+/// [`TASK_DATE_TRIGGERS_FLAG`] for each owner. In hosted dev a flag with a
+/// `dev` value in `feature-flags.json` reads it; the rest ask PostHog.
 #[derive(Debug, Clone)]
 pub struct FlaggedEventRoutines<F> {
     flags: F,

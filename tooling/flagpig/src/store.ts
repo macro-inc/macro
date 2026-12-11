@@ -1,11 +1,11 @@
 // flagPig's state: the declared flags (feature-flags.json), each at its
-// declared default unless set locally. Only local edits are persisted, as
+// declared local value unless edited. Only local edits are persisted, as
 // JSON at one path, written on every change.
 
 import { readFileSync, renameSync, writeFileSync } from 'node:fs';
 import type { Declarations } from './declared';
 
-/** Where a flag's value came from: a local edit (dashboard/CLI) wins over the declared default. */
+/** Where a flag's value came from: a local edit (dashboard/CLI) wins over the declared local value. */
 export type FlagSource = 'declared' | 'local';
 
 export type Flag = { enabled: boolean; source: FlagSource };
@@ -108,7 +108,7 @@ export class Store {
     if (!declaration) return undefined;
     return key in this.local
       ? { enabled: this.local[key], source: 'local' }
-      : { enabled: declaration.default, source: 'declared' };
+      : { enabled: declaration.local, source: 'declared' };
   }
 
   /** Set a declared flag locally; throws {@link UndeclaredFlagError} for any other key. */
@@ -124,7 +124,7 @@ export class Store {
     this.save();
   }
 
-  /** Drop a local edit: the flag goes back to its declared default. */
+  /** Drop a local edit: the flag goes back to its declared local value. */
   unset(key: string): Flag {
     this.require(key);
     delete this.local[key];

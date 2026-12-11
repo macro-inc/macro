@@ -18,7 +18,7 @@ type PostHogFlags = {
 /** Flags from posthog-js, which the analytics module starts in deployed builds. */
 export function createPostHogFlagSource(
   posthog: PostHogFlags
-): FeatureFlagSource<string> {
+): FeatureFlagSource {
   // PostHog only reports flags once `/flags` answers, but it already serves
   // the flags it cached on the previous visit. Starting from that cache means
   // returning users paint flagged UI once, not flags-off first and then again

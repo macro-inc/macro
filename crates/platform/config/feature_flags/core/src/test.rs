@@ -1,12 +1,14 @@
 use super::*;
 
-const ON: Flag = Flag::undeclared("on");
-const UNLISTED: Flag = Flag::undeclared("unlisted");
-const LAYOUT: Flag = Flag::undeclared("layout");
+/// Declared flags without a `dev` value, so every environment reads the
+/// source for them.
+const ON: Flag = flags::ENABLE_GANTT;
+const UNLISTED: Flag = flags::COMPOSIO;
+const LAYOUT: Flag = flags::ENABLE_EMAIL_RENDER_CACHE;
 
 #[test]
 fn a_snapshot_reads_an_unlisted_key_as_missing() {
-    let snapshot = FlagSnapshot::new([("on".to_owned(), FlagValue::Boolean(true))]);
+    let snapshot = FlagSnapshot::new([(ON.key().to_owned(), FlagValue::Boolean(true))]);
 
     assert!(snapshot.is_enabled(ON));
     assert_eq!(snapshot.get(UNLISTED), None);
@@ -15,10 +17,11 @@ fn a_snapshot_reads_an_unlisted_key_as_missing() {
 
 #[test]
 fn a_variant_is_enabled_and_readable() {
-    let snapshot = FlagSnapshot::new([("layout".to_owned(), FlagValue::Variant("compact".into()))]);
+    let snapshot =
+        FlagSnapshot::new([(LAYOUT.key().to_owned(), FlagValue::Variant("test".into()))]);
 
     assert!(snapshot.is_enabled(LAYOUT));
-    assert_eq!(snapshot.variant(LAYOUT), Some("compact"));
+    assert_eq!(snapshot.variant(LAYOUT), Some("test"));
     assert_eq!(snapshot.variant(UNLISTED), None);
 }
 
@@ -46,10 +49,10 @@ fn the_generated_consts_carry_the_files_key_and_dev_value() {
 }
 
 #[test]
-fn hosted_dev_reads_the_sources_answer_and_dev_values_only_for_missing_flags() {
+fn hosted_dev_reads_dev_values_over_the_source_and_the_source_for_the_rest() {
     let snapshot = answer().in_hosted_dev();
 
-    assert!(!snapshot.is_enabled(flags::ENABLE_ACTIVITY_FEED));
+    assert!(snapshot.is_enabled(flags::ENABLE_ACTIVITY_FEED));
     assert!(snapshot.is_enabled(flags::COMPOSIO));
     assert!(
         FlagSnapshot::default()

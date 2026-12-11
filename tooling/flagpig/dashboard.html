@@ -208,16 +208,16 @@
       li.innerHTML = `<span class="key"></span><span class="badge ${flag.source}">${flag.source}</span>
         <span class="state">${flag.enabled ? 'on' : 'off'}</span>
         <span style="display:flex;gap:6px;align-items:center"><button class="switch" role="switch"></button>
-        <button class="icon reset" title="Back to the declared default" aria-label="Reset ${key}" ${flag.source === 'local' ? '' : 'hidden'}><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 12a9 9 0 1 0 2.6-6.4M3 4v5h5"/></svg></button></span>`;
+        <button class="icon reset" title="Back to the declared local value" aria-label="Reset ${key}" ${flag.source === 'local' ? '' : 'hidden'}><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 12a9 9 0 1 0 2.6-6.4M3 4v5h5"/></svg></button></span>`;
       li.querySelector('.key').textContent = key;
       if (flag.description) {
         const desc = document.createElement('span');
         desc.className = 'desc';
-        desc.textContent = `${flag.description} Default ${flag.default ? 'on' : 'off'}.`;
+        desc.textContent = `${flag.description} Local value ${flag.local ? 'on' : 'off'}.`;
         li.querySelector('.key').append(desc);
       }
       li.querySelector('.reset').addEventListener('click', () =>
-        act(() => call('POST', `api/flags/${encodeURIComponent(key)}/reset`), (r) => `${key} back to its default, ${r.enabled ? 'on' : 'off'}`));
+        act(() => call('POST', `api/flags/${encodeURIComponent(key)}/reset`), (r) => `${key} back to its local value, ${r.enabled ? 'on' : 'off'}`));
       const toggle = li.querySelector('.switch');
       toggle.setAttribute('aria-checked', String(flag.enabled));
       toggle.setAttribute('aria-label', key);

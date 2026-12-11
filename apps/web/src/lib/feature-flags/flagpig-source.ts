@@ -6,6 +6,7 @@ import { fireAndForget } from '@core/util/fireAndForget';
 import { ResultAsync } from 'neverthrow';
 import { createSignal, startTransition } from 'solid-js';
 import { z } from 'zod';
+import type { FlagKey } from './declared';
 import type { FeatureFlagSource } from './source';
 
 /** How often the app asks flagPig again while open, besides on focus. */
@@ -80,7 +81,7 @@ function watchWindow(refresh: () => void): void {
  */
 export function createFlagPigFlagSource(
   options: FlagPigOptions
-): FeatureFlagSource<string> {
+): FeatureFlagSource {
   const fetchFn =
     options.fetch ?? ((url: string, init: RequestInit) => fetch(url, init));
   const [answer, setAnswer, restored] = makePersistedState(
@@ -142,7 +143,7 @@ export function createFlagPigFlagSource(
   ask();
   (options.watch ?? watchWindow)(ask);
 
-  const read = (key: string) => {
+  const read = (key: FlagKey) => {
     const current = answer();
     if (!current) return undefined;
     return Object.hasOwn(current.flags, key) ? current.flags[key] : false;

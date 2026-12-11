@@ -92,7 +92,7 @@ fn without_a_posthog_key_only_flagpig_reads_flags() {
 }
 
 #[test]
-fn hosted_dev_reads_posthogs_answer_when_posthog_answers() {
+fn hosted_dev_reads_the_dev_value_over_posthogs_answer() {
     let posthog_off = FlagSnapshot::new([(
         feature_flags_core::flags::ENABLE_TASK_TREE.key().to_owned(),
         feature_flags_core::FlagValue::Boolean(false),
@@ -100,14 +100,23 @@ fn hosted_dev_reads_posthogs_answer_when_posthog_answers() {
 
     let read = apply(hosted_dev(Environment::Develop), posthog_off);
 
-    assert!(!read.is_enabled(feature_flags_core::flags::ENABLE_TASK_TREE));
+    assert!(read.is_enabled(feature_flags_core::flags::ENABLE_TASK_TREE));
 }
 
 #[test]
-fn hosted_dev_reads_the_dev_value_of_a_flag_posthog_lacks() {
-    let read = apply(hosted_dev(Environment::Develop), FlagSnapshot::default());
+fn hosted_dev_reads_posthog_for_a_flag_without_a_dev_value() {
+    let posthog_on = FlagSnapshot::new([(
+        feature_flags_core::flags::ENABLE_GANTT.key().to_owned(),
+        feature_flags_core::FlagValue::Boolean(true),
+    )]);
 
-    assert!(read.is_enabled(feature_flags_core::flags::ENABLE_TASK_TREE));
+    let read = apply(hosted_dev(Environment::Develop), posthog_on);
+
+    assert!(read.is_enabled(feature_flags_core::flags::ENABLE_GANTT));
+    assert!(
+        !apply(hosted_dev(Environment::Develop), FlagSnapshot::default())
+            .is_enabled(feature_flags_core::flags::ENABLE_GANTT)
+    );
 }
 
 #[test]

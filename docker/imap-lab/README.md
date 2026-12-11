@@ -48,7 +48,7 @@ This explicit local profile starts Dovecot on the instance's services network,
 and relays submission to a dedicated Mailpit. The connection enrollment, Outlook
 and CRM phone flags (`enable-imap-connections`, `enable-outlook`,
 `enable-crm-phone-numbers`) come from the stack's flagPig like every other flag:
-their declared defaults in `feature-flags.json` are on (`just flagpig list`
+their declared `local` values in `feature-flags.json` are on (`just flagpig list`
 shows them).
 The ordinary application Mailpit retains its authentication settings for sign-up
 mail. No other local stack needs to turn on the profile.

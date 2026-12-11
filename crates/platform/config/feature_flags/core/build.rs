@@ -1,11 +1,11 @@
 //! Generates `feature_flags_core::flags`: one `Flag` const per key declared in
 //! the repository's `feature-flags.json`, so reading an undeclared flag is a
-//! compile error. Each const carries only its key and hosted-dev fallback; a
+//! compile error. Each const carries only its key and hosted-dev value; a
 //! binary holds the consts it uses, never the whole file.
 //!
 //! It also refuses a malformed file: keys sorted and unique, each a kebab-case
 //! key whose const name is unique, each entry exactly `description`
-//! (nonempty), `default` (bool) and optionally `dev` (bool).
+//! (nonempty), `local` (bool) and optionally `dev` (bool).
 
 use serde::Deserialize;
 use serde::de::{Deserializer, MapAccess, Visitor};
@@ -20,7 +20,7 @@ const DECLARATIONS: &str = "../../../../../feature-flags.json";
 struct Declaration {
     description: String,
     #[expect(dead_code, reason = "flagPig's value; checked for shape only")]
-    default: bool,
+    local: bool,
     dev: Option<bool>,
 }
 

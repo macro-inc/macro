@@ -12,7 +12,7 @@ type Declaration = { dev?: boolean };
  * (`{key: {dev}}` for the flags that declare one), which development-mode
  * builds read in place of PostHog, and nothing in a production build. Flag
  * keys are checked at compile time (`FlagKey`), so the bundle needs no list
- * of declared flags, descriptions or local defaults.
+ * of declared flags, descriptions or local values.
  */
 export function featureFlagDevValues(mode: string): Plugin {
   return {

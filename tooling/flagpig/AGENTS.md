@@ -29,15 +29,16 @@ instead of PostHog. Design and user guide: the Feature flags section of
 - The HTTP API is a contract with the Rust and web clients: change paths or
   response shapes in all three at once.
 - flagPig never talks to PostHog. Drift between PostHog and
-  `feature-flags.json` is caught by the CI check
-  (`checks/checks/python/posthog_feature_flags.py`), not here.
+  `feature-flags.json` is caught by `checks/checks/python/posthog_feature_flags.py`
+  (CI and the hourly `PostHog flag drift` run), not here. A new flag is
+  created in PostHog by hand or the API (the `feature-flags` skill).
 - flagPig serves exactly the flags in `feature-flags.json`: an undeclared
   key is a 404 (and a CLI error); there is no way to add one but the file.
 - `FLAGPIG_ON` / `FLAGPIG_OFF` (comma-separated declared keys) set flags as
   local values on every start. An undeclared key there stops flagPig.
 - The CLI's commands, exit codes and `--json` shapes are a contract with
   agents and the docs: change them with the skill and running-locally.
-- A local edit (dashboard/CLI) beats the declared default; only edits are
+- A local edit (dashboard/CLI) beats the declared local value; only edits are
   persisted.
 - A plain bun process on the host (no container): one per stack instance,
   reached by containers on `host.docker.internal` (so it binds 0.0.0.0:

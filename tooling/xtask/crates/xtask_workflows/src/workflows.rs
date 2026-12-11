@@ -100,6 +100,7 @@ mod observability_aws;
 mod observability_cluster;
 mod observability_image;
 mod path_validation;
+mod posthog_flag_drift;
 mod pr_ci;
 mod pr_privacy_check;
 mod publish_android_play;
@@ -330,6 +331,11 @@ pub(crate) const WORKFLOWS: &[WorkflowFile] = &[
         slug: "cargo_deny_advisories",
         file_name: "cargo_deny_advisories.yml",
         render_yaml: || render_gh_workflow(cargo_deny_advisories::cargo_deny_advisories)(),
+    },
+    WorkflowFile {
+        slug: "posthog_flag_drift",
+        file_name: "posthog_flag_drift.yml",
+        render_yaml: || render_gh_workflow(posthog_flag_drift::posthog_flag_drift)(),
     },
     WorkflowFile {
         slug: "cargo_workspace_dependency_check",

@@ -1,5 +1,4 @@
 use super::*;
-use feature_flags_core::Flag;
 use serde_json::{Value, json};
 use wiremock::{
     Mock, MockServer, ResponseTemplate,
@@ -28,7 +27,11 @@ async fn serve_flags(server: &MockServer, body: Value) {
 #[tokio::test]
 async fn reads_every_flag_the_same_for_users_and_services() {
     let server = MockServer::start().await;
-    serve_flags(&server, json!({"flags": {"on": true, "off": false}})).await;
+    serve_flags(
+        &server,
+        json!({"flags": {"enable-gantt": true, "enable-forms": false}}),
+    )
+    .await;
     let flags = loader(&server);
 
     let user_snapshot = flags.load(&user()).await.unwrap();
@@ -38,13 +41,13 @@ async fn reads_every_flag_the_same_for_users_and_services() {
         .unwrap();
 
     for snapshot in [user_snapshot, service_snapshot] {
-        assert!(snapshot.is_enabled(Flag::undeclared("on")));
+        assert!(snapshot.is_enabled(feature_flags_core::flags::ENABLE_GANTT));
         assert_eq!(
-            snapshot.get(Flag::undeclared("off")),
+            snapshot.get(feature_flags_core::flags::ENABLE_FORMS),
             Some(&FlagValue::Boolean(false))
         );
         assert_eq!(
-            snapshot.get(Flag::undeclared("unknown")),
+            snapshot.get(feature_flags_core::flags::COMPOSIO),
             None,
             "a key flagPig doesn't list is missing"
         );
@@ -55,17 +58,17 @@ async fn reads_every_flag_the_same_for_users_and_services() {
 async fn a_flip_shows_on_the_next_load() {
     let server = MockServer::start().await;
     let flags = loader(&server);
-    serve_flags(&server, json!({"flags": {"enable-x": false}})).await;
+    serve_flags(&server, json!({"flags": {"enable-gantt": false}})).await;
     let before = flags.load(&user()).await.unwrap();
 
-    serve_flags(&server, json!({"flags": {"enable-x": true}})).await;
+    serve_flags(&server, json!({"flags": {"enable-gantt": true}})).await;
     let after = flags.load(&user()).await.unwrap();
 
     assert!(
-        !before.is_enabled(Flag::undeclared("enable-x")),
+        !before.is_enabled(feature_flags_core::flags::ENABLE_GANTT),
         "a snapshot keeps its answer"
     );
-    assert!(after.is_enabled(Flag::undeclared("enable-x")));
+    assert!(after.is_enabled(feature_flags_core::flags::ENABLE_GANTT));
 }
 
 #[tokio::test]

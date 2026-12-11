@@ -18,8 +18,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "checks" / "pyth
 import posthog_feature_flags  # noqa: E402
 
 DECLARED = {
-    "enable-foo": {"description": "Foo.", "default": True},
-    "enable-bar": {"description": "Bar.", "default": False},
+    "enable-foo": {"description": "Foo.", "local": True},
+    "enable-bar": {"description": "Bar.", "local": False},
 }
 
 

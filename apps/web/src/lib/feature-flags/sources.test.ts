@@ -2,7 +2,7 @@ import type { PersistenceStorage } from '@app/lib/persistence';
 import type { PostHog } from 'posthog-js';
 import { createMemo, createRoot } from 'solid-js';
 import { describe, expect, it } from 'vitest';
-import { declaredDevValue } from './declared';
+import { declaredDevValue, type FlagKey } from './declared';
 import { createFlagPigFlagSource } from './flagpig-source';
 import { createPostHogFlagSource } from './posthog-source';
 import {
@@ -26,7 +26,7 @@ function fakePostHog(options: { started?: boolean; cached?: string[] } = {}) {
       return answers.get(key);
     },
     getFeatureFlagPayload: (key: string) =>
-      key === 'enable-outage' ? 'outage-7' : undefined,
+      key === 'pipedream-outage-banner' ? 'outage-7' : undefined,
     onFeatureFlags: (next: FeatureFlagsCallback) => {
       callback = next;
       return () => {};
@@ -119,24 +119,24 @@ describe('PostHog flag source', () => {
     const { posthog, answer } = fakePostHog();
     const source = createPostHogFlagSource(posthog);
     const { enabled, dispose } = createRoot((dispose) => ({
-      enabled: createMemo(() => source.read('enable-foo')),
+      enabled: createMemo(() => source.read('enable-gantt')),
       dispose,
     }));
 
     expect(source.loaded()).toBe(false);
     expect(enabled()).toBeUndefined();
 
-    await answered(source, () => answer({ 'enable-foo': true }));
+    await answered(source, () => answer({ 'enable-gantt': true }));
     expect(source.loaded()).toBe(true);
     expect(enabled()).toBe(true);
 
-    await answered(source, () => answer({ 'enable-foo': false }));
+    await answered(source, () => answer({ 'enable-gantt': false }));
     expect(enabled()).toBe(false);
     dispose();
   });
 
   it('starts loaded from the flags PostHog cached on the last visit', () => {
-    const { posthog } = fakePostHog({ cached: ['enable-foo'] });
+    const { posthog } = fakePostHog({ cached: ['enable-gantt'] });
     expect(createPostHogFlagSource(posthog).loaded()).toBe(true);
   });
 
@@ -145,24 +145,24 @@ describe('PostHog flag source', () => {
     const source = createPostHogFlagSource(posthog);
     expect(source.loaded()).toBe(true);
     expect(source.unreachable()).toBe(true);
-    expect(source.read('enable-foo')).toBeUndefined();
+    expect(source.read('enable-gantt')).toBeUndefined();
   });
 
   it('marks an unreachable PostHog loaded and keeps its last answer', async () => {
     const { posthog, answer } = fakePostHog();
     const source = createPostHogFlagSource(posthog);
 
-    await answered(source, () => answer({ 'enable-foo': true }));
+    await answered(source, () => answer({ 'enable-gantt': true }));
     await answered(source, () => answer({}, true));
     expect(source.unreachable()).toBe(true);
     expect(source.loaded()).toBe(true);
-    expect(source.read('enable-foo')).toBe(true);
+    expect(source.read('enable-gantt')).toBe(true);
   });
 
   it('passes payloads through', () => {
     const { posthog } = fakePostHog();
     const source = createPostHogFlagSource(posthog);
-    expect(source.payload('enable-outage')).toBe('outage-7');
+    expect(source.payload('pipedream-outage-banner')).toBe('outage-7');
   });
 
   it('counts an exposure for a read but not for a peek', () => {
@@ -179,10 +179,10 @@ describe('PostHog flag source', () => {
 
 describe('flagPig flag source', () => {
   it('reads GET /api/flags and shows a flip on the next poll, without a reload', async () => {
-    const server = fakeFlagPig({ 'enable-foo': false });
+    const server = fakeFlagPig({ 'enable-gantt': false });
     const { source, refresh } = startFlagPig(server);
     const { enabled, dispose } = createRoot((dispose) => ({
-      enabled: createMemo(() => source.read('enable-foo')),
+      enabled: createMemo(() => source.read('enable-gantt')),
       dispose,
     }));
     expect(source.loaded()).toBe(false);
@@ -194,11 +194,11 @@ describe('flagPig flag source', () => {
     expect(source.loaded()).toBe(true);
     expect(enabled()).toBe(false);
 
-    server.flags.set('enable-foo', true);
+    server.flags.set('enable-gantt', true);
     refresh();
     await nextAnswer(source);
     expect(enabled()).toBe(true);
-    expect(source.payload('enable-foo')).toBeUndefined();
+    expect(source.payload('enable-gantt')).toBeUndefined();
     dispose();
   });
 
@@ -207,67 +207,66 @@ describe('flagPig flag source', () => {
     const { source } = startFlagPig(server);
     await nextAnswer(source);
 
-    expect(source.read('enable-new')).toBe(false);
+    expect(source.read('enable-forms')).toBe(false);
     expect(
       server.requests.filter((url) => url.includes('/api/flags/'))
     ).toHaveLength(0);
   });
 
   it('reads every flag off while flagPig is unreachable, and keeps a later answer through an outage', async () => {
-    const server = fakeFlagPig({ 'enable-foo': true });
+    const server = fakeFlagPig({ 'enable-gantt': true });
     server.setReachable(false);
     const { source, refresh } = startFlagPig(server);
 
     await nextAnswer(source);
     expect(source.loaded()).toBe(true);
     expect(source.unreachable()).toBe(true);
-    expect(source.read('enable-foo')).toBeUndefined();
+    expect(source.read('enable-gantt')).toBeUndefined();
 
     server.setReachable(true);
     refresh();
     await nextAnswer(source);
-    expect(source.read('enable-foo')).toBe(true);
+    expect(source.read('enable-gantt')).toBe(true);
 
     server.setReachable(false);
     refresh();
     await nextAnswer(source);
     expect(source.unreachable()).toBe(true);
-    expect(source.read('enable-foo')).toBe(true);
+    expect(source.read('enable-gantt')).toBe(true);
   });
 
   it('starts from the last answer it stored, then saves the new one', async () => {
-    const server = fakeFlagPig({ 'enable-foo': false });
+    const server = fakeFlagPig({ 'enable-gantt': false });
     const written: unknown[] = [];
     const { source } = startFlagPig(server, {
-      restore: () => ({ flags: { 'enable-foo': true } }),
+      restore: () => ({ flags: { 'enable-gantt': true } }),
       write: (answer) => written.push(answer),
     });
 
     expect(source.loaded()).toBe(true);
-    expect(source.read('enable-foo')).toBe(true);
+    expect(source.read('enable-gantt')).toBe(true);
 
     await nextAnswer(source);
-    expect(source.read('enable-foo')).toBe(false);
-    expect(written).toEqual([{ flags: { 'enable-foo': false } }]);
+    expect(source.read('enable-gantt')).toBe(false);
+    expect(written).toEqual([{ flags: { 'enable-gantt': false } }]);
   });
 });
 
 describe('declared dev values', () => {
   it('answer before PostHog for the flags that declare one', () => {
     const { posthog, answer } = fakePostHog();
-    const dev = (key: string) => (key === 'enable-slides' ? true : undefined);
+    const dev = (key: FlagKey) => (key === 'enable-slides' ? true : undefined);
     const source = withDeclaredDevValues(createPostHogFlagSource(posthog), dev);
 
     expect(source.read('enable-slides')).toBe(true);
-    expect(source.read('enable-other')).toBeUndefined();
-    answer({ 'enable-slides': false, 'enable-other': true });
+    expect(source.read('enable-git-blame')).toBeUndefined();
+    answer({ 'enable-slides': false, 'enable-git-blame': true });
     expect(source.read('enable-slides')).toBe(true);
-    expect(source.peek('enable-other')).toBe(true);
+    expect(source.peek('enable-git-blame')).toBe(true);
   });
 
   it('come from feature-flags.json', () => {
     expect(declaredDevValue('enable-slides')).toBe(true);
     expect(declaredDevValue('composio')).toBeUndefined();
-    expect(declaredDevValue('not-a-declared-flag')).toBeUndefined();
   });
 });

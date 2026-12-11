@@ -29,9 +29,10 @@ root. `python3 checks/run.py` verifies placement and boundaries.
 
 ## Read when relevant
 
-- **Backend & DB:** [Rust dev](docs/development/rust.md) · [Database dev](docs/development/database.md) · [New service](docs/guides/new-service.md) · [Rust CLI](docs/development/cli.md) · Skills: `database-core`, `collab-surface-core`, `review`, `feature-flags`, `instrumentation`
+- **Backend & DB:** [Rust dev](docs/development/rust.md) · [Database dev](docs/development/database.md) · [New service](docs/guides/new-service.md) · [Rust CLI](docs/development/cli.md) · Skills: `database-core`, `collab-surface-core`, `review`, `instrumentation`
 - **Frontend & Mobile:** [Web guide](apps/web/AGENTS.md) · [Web testing rule](.agents/rules/web/testing.md) · [iOS releases](apps/web/docs/ios-releases.md) · [Android dev](docs/development/android.md) · [Email renderer](packages/email-renderer/README.md) · Skills: `writing-typescript-unit-tests`, `perf-investigation`
 - **Local, Cloud & Browser:** [Running locally](docs/development/running-locally.md) · [Cursor Cloud](docs/development/cursor-cloud.md) · [App agent guide](docs/agent-guide/README.md) · [MCP servers](docs/development/mcp-servers.md) · Skills: `local-preview`, `agent-session-analysis`
+- **Feature flags:** add or delete one in `feature-flags.json` and PostHog together (`feature-flags` skill)
 - **CI, SDK & Infra:** [PR CI](docs/development/ci.md) (`run-ci` skill) · [SDK rule](.agents/rules/sdk.md) (`add-sdk-endpoint` skill) · [SDK release](packages/sdk/RELEASING.md) (`release-sdk` skill) · [Infrastructure](docs/development/infrastructure.md)
 
 ## Rules
@@ -99,5 +100,5 @@ stale, or the user gives reusable feedback (tell the user in one line):
 - Create a subdirectory `AGENTS.md` (with `ln -s AGENTS.md CLAUDE.md`) only when
   that directory has non-obvious invariants, boundaries, or gotchas — never
   boilerplate directory listings, PR logs, pixel specs, or runbooks.
-  `checks/checks/python/agents_md_guardrails.py` enforces symlink parity, links,
-  and size budgets across `CLAUDE.md`, `AGENTS.md`, and `.agents/rules/`.
+  `agents_md_guardrails.py` (in `checks/`) enforces their links, symlinks
+  and size budgets.

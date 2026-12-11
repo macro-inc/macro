@@ -6,10 +6,10 @@
 //! it and never branch on the environment for flags.
 //!
 //! Reads take a declared `Flag`, so the compiler refuses an undeclared key.
-//! In hosted dev (`Environment::Develop`) a flag PostHog doesn't list (no
-//! such PostHog flag) reads its `dev` value from `feature-flags.json`
-//! ([`FlagSnapshot::in_hosted_dev`]); a flag PostHog answers, on or off,
-//! reads PostHog's answer.
+//! In hosted dev (`Environment::Develop`) a flag with a `dev` value in
+//! `feature-flags.json` reads it, whatever PostHog answers
+//! ([`FlagSnapshot::in_hosted_dev`]); a flag without one reads PostHog's
+//! answer. Production never reads `dev` values.
 
 use crate::flagpig::FlagPigFeatureFlags;
 use crate::posthog::PostHogFeatureFlags;
@@ -303,7 +303,7 @@ impl FeatureFlags for LocalFeatureFlags {
     }
 }
 
-/// Whether a reader in `environment` falls back to the declared `dev` values.
+/// Whether a reader in `environment` reads the declared `dev` values.
 fn hosted_dev(environment: Environment) -> bool {
     matches!(environment, Environment::Develop)
 }

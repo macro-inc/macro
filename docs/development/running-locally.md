@@ -387,23 +387,24 @@ cohorts, per-user targeting or variants.
   API is on the stack's flagPig port too, `http://localhost:8486` on the
   default instance.
 - **Declared flags only:** `feature-flags.json` at the repository root
-  declares every PostHog key the code reads, with a description, its local
-  `default` and, for some, a `dev` value for hosted dev (development-mode web
-  builds read it instead of PostHog; services read it only for a flag PostHog
-  lacks). flagPig serves exactly those flags, each at its default until you
-  set it, and reads the file on start. A new flag goes in this file first:
-  an undeclared flag doesn't compile in either runtime (Rust reads take a
-  const generated from the file, web reads a declared key). `just check` and CI also fail when PostHog's flags and
-  the file's keys differ.
+  declares every PostHog flag, with a description, its `local` value and,
+  for some, a `dev` value that hosted dev (web and services alike) reads
+  instead of PostHog. flagPig serves exactly those flags, each at its `local`
+  value until you set it, and reads the file on start. A new flag goes in
+  this file and in PostHog in one change (the `feature-flags` skill): an
+  undeclared flag doesn't compile in either runtime (Rust reads take a const
+  generated from the file, web reads a declared key), and `just check`, CI
+  and an hourly run on `main` fail when PostHog's flags and the file's keys
+  differ.
 - **CLI** (for agents too: non-interactive, `--json` on every command):
   `just flagpig list | get <key> | set <key> on|off | unset <key> | status |
   url`, plus `--instance <name>` for a named stack. `unset` returns a flag to
-  its declared default. Exit codes: 0 done, 1 refused (undeclared flag),
+  its declared `local` value. Exit codes: 0 done, 1 refused (undeclared flag),
   2 usage, 3 flagPig not answering (stack down).
-- **No PostHog:** flagPig serves `feature-flags.json`'s defaults and your
-  local edits, nothing else; it never reads or writes PostHog. Drift between
-  PostHog and the file is caught by the `posthog_feature_flags.py` check (in
-  `just check` and CI).
+- **No PostHog:** flagPig serves `feature-flags.json`'s `local` values and
+  your local edits, nothing else; it never reads or writes PostHog. Drift
+  between PostHog and the file is caught by the `posthog_feature_flags.py`
+  check (in `just check`, CI and the hourly `PostHog flag drift` run).
 - State lives in `infra/local/generated/<instance>/flagpig.json` and survives
   restarts; delete it to start over. An edit to `feature-flags.json` reaches
   a running stack's flagPig on the next start.

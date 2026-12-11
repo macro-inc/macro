@@ -1,7 +1,7 @@
 // flagPig: the local stack's feature-flag server.
 //   FLAGPIG_STATE=./flagpig.json PORT=8486 bun tooling/flagpig/src/main.ts
 // Serves exactly the flags declared in feature-flags.json (FLAGPIG_DECLARED,
-// default the repository root's), each at its default unless set locally.
+// default the repository root's), each at its declared local value unless edited.
 // FLAGPIG_ON / FLAGPIG_OFF (comma-separated declared keys) set those flags on
 // or off on every start, as local values.
 

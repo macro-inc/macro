@@ -12,20 +12,19 @@ import { createPostHogFlagSource } from './posthog-source';
  * Reads are Solid signals: inside a reactive scope they re-run when an answer
  * changes, so a flip shows without a reload.
  *
- * The build's source takes only declared keys (`FlagKey`), so a read of an
- * undeclared key fails to compile; the PostHog and flagPig adapters take any
- * string (`FeatureFlagSource<string>`).
+ * Every source, the PostHog and flagPig adapters included, takes only
+ * declared keys (`FlagKey`), so a read of an undeclared key fails to compile.
  */
-export type FeatureFlagSource<Key extends string = FlagKey> = {
+export type FeatureFlagSource = {
   /** The flag's value, or `undefined` while the source has no answer for it. */
-  read(key: Key): boolean | undefined;
+  read(key: FlagKey): boolean | undefined;
   /**
    * `read` for a look that is not a use (devtools listing flags): PostHog
    * counts no exposure, so the user is not counted in the flag's experiment.
    */
-  peek(key: Key): boolean | undefined;
+  peek(key: FlagKey): boolean | undefined;
   /** The flag's PostHog payload; flagPig has none (on/off only). */
-  payload(key: Key): unknown;
+  payload(key: FlagKey): unknown;
   /**
    * Whether the source has answered, or given up (an unreachable source
    * counts as answered, every flag off). Until then a flag is loading, not off.
@@ -52,13 +51,14 @@ export function featureFlagSourceKind(
 /**
  * `source` with the declared `dev` values (`feature-flags.json`) answered
  * first: a development-mode build against PostHog (hosted dev, previews, the
- * Vite dev server on hosted dev) reads those flags from the file, as its old
- * build-time defaults did, and asks PostHog for the rest.
+ * Vite dev server on hosted dev) reads a flag's `dev` value when it has one,
+ * whatever PostHog says, and asks PostHog for the rest. Hosted dev's services
+ * read `dev` the same way (`FlagSnapshot::in_hosted_dev`).
  */
-export function withDeclaredDevValues<Key extends string>(
-  source: FeatureFlagSource<Key>,
-  devValue: (key: Key) => boolean | undefined = declaredDevValue
-): FeatureFlagSource<Key> {
+export function withDeclaredDevValues(
+  source: FeatureFlagSource,
+  devValue: (key: FlagKey) => boolean | undefined = declaredDevValue
+): FeatureFlagSource {
   return {
     ...source,
     read: (key) => devValue(key) ?? source.read(key),

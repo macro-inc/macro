@@ -1,0 +1,22 @@
+id: ts-feature-flag-keys-never-asserted
+language: typescript
+severity: error
+message: A flag key comes only from feature-flags.json; don't assert a string into a flag type (FlagKey, RemoteFlag, DefinedFlag, FeatureFlagSource). Declare the key and write it as a literal.
+note: |-
+  `FlagKey` is `keyof` feature-flags.json, so the compiler refuses an
+  undeclared key everywhere a flag is read. An assertion (`as FlagKey`,
+  `as unknown as RemoteFlag`, `<FlagKey>key`) switches that check off and
+  lets an undeclared flag reach PostHog. Declare the flag in
+  feature-flags.json and in PostHog (the feature-flags skill) instead.
+files:
+  - apps/web/src/**
+  - apps/web/tests/**
+  - apps/web/scripts/**
+  - packages/**
+rule:
+  any:
+    - pattern: $EXPR as $TYPE
+    - pattern: <$TYPE>$EXPR
+constraints:
+  TYPE:
+    regex: ^(FlagKey|RemoteFlag|DefinedFlag|FeatureFlagSource|keyof\s+typeof\s+declared)$
