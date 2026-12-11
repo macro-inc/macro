@@ -1,11 +1,10 @@
 import { openAddInboxFlow } from '@app/features/inbox/AddInboxFlow';
 import { AdminConsentRequiredDialog } from '@app/features/inbox/AdminConsentRequiredDialog';
-import { ShareInboxConflictDialog } from '@app/features/inbox/ShareInboxConflictDialog';
 import { onboardingPathWithStep } from '@app/features/onboarding/core/next-target';
 import { useAnalytics } from '@app/lib/analytics/analytics-context';
 import type { AppEvents } from '@app/lib/analytics/app-events';
 import { t } from '@app/lib/i18n';
-import { useFlow, usePending } from '@app/observability/flow';
+import { beginInteraction, useFlow, usePending } from '@app/observability/flow';
 import { defaultPage } from '@components/app/sidebar-next/default-page';
 import { updateUserAuth } from '@core/auth';
 import { redirectToEmailAuth } from '@core/auth/email';
@@ -25,13 +24,14 @@ import {
   markInboxLinkHandled,
   readInboxLinkReturn,
 } from '@core/email-link/return-layout';
+import { requestShareInboxConfirmation } from '@core/email-link/share-conflict';
 import { isMobile } from '@core/mobile/isMobile';
 import { isNativeMobilePlatform } from '@core/mobile/isNativeMobilePlatform';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { whenSettled } from '@core/util/whenSettled';
 import ArrowCounterClockwise from '@icon/system/regular/arrow-counter-clockwise.svg?component-solid';
 import EnvelopeIcon from '@icon/system/regular/envelope.svg';
-import { Telemetry } from '@macro-inc/observability';
+import { type Span, Telemetry } from '@macro-inc/observability';
 import { useEmailConnectionProviders } from '@queries/auth/outlook-link';
 import {
   invalidateAllAfterLogin,
@@ -56,6 +56,9 @@ import {
   Suspense,
   Switch,
 } from 'solid-js';
+
+const FINISH_FAILED_MESSAGE =
+  'Failed to finish connecting your account. Please try again from Settings.';
 
 type EmailAuthParams = {
   callbackPath: string;
@@ -350,20 +353,16 @@ function EmailLinkCallbackHandler(props: Pick<EmailAuthParams, 'successPath'>) {
   const analytics = useAnalytics();
   const flow = useFlow();
   const trackOutcome = (
-    outcome: AppEvents['email_link_callback_result']['outcome']
+    outcome: AppEvents['email_link_callback_result']['outcome'],
+    span: Span = flow.span
   ) => {
-    flow.span.setAttr('email.link.callback.outcome', outcome);
+    span.setAttr('email.link.callback.outcome', outcome);
     analytics.track('email_link_callback_result', { outcome });
   };
   let disposed = false;
   onCleanup(() => {
     disposed = true;
   });
-  const [conflict, setConflict] = createSignal<{
-    linkId: string;
-    emailAddress: string;
-    ownerEmail: string;
-  } | null>(null);
   const [adminConsent, setAdminConsent] = createSignal(false);
   // On returning from Microsoft, the signed-in identity may still be loading.
   const providers = useEmailConnectionProviders(adminConsent);
@@ -414,90 +413,120 @@ function EmailLinkCallbackHandler(props: Pick<EmailAuthParams, 'successPath'>) {
     navigate(postLinkFallbackRoute(), { replace: true });
   };
 
+  // Provisions the link and hands off, with the outcome on `span`: the
+  // callback's flow, or the Share answer's interaction.
+  const completeLink = async (
+    linkId: string,
+    forceShare: boolean,
+    span: Span
+  ) => {
+    const track = (
+      outcome: AppEvents['email_link_callback_result']['outcome']
+    ) => trackOutcome(outcome, span);
+    const initResult = await initEmailLink({ linkId, forceShare });
+    await initResult.match(
+      async (connectedLinkId) => {
+        // Pull the newly-provisioned link into the cache before leaving the
+        // callback so the inbox panel shows it immediately on return rather
+        // than flashing a stale list until its own refetch lands.
+        await query.refetch();
+        track(announceLinkedInbox(connectedLinkId, stashed?.addition));
+        navigateAfterLink();
+      },
+      async (err) => {
+        if (err.tag === 'AlreadyInitialized') {
+          track('already_initialized');
+          await query.refetch();
+          announceAlreadyConnected(stashed?.addition?.provider);
+          navigateAfterLink();
+          return;
+        }
+        // The mailbox is already connected by someone else. Hand off like any
+        // other outcome, then ask over the app whether to share it; Share
+        // retries with forceShare.
+        if (err.tag === 'SharedInboxConflict' && !forceShare) {
+          track('shared_inbox_conflict');
+          navigateAfterLink();
+          requestShareInboxConfirmation({
+            emailAddress: err.emailAddress,
+            ownerEmail: err.ownerEmail,
+            onShare: () => fireAndForget(shareInbox(linkId), 'email-auth'),
+          });
+          return;
+        }
+        if (err.tag === 'PaymentRequired') {
+          track('payment_required');
+          toast.failure(
+            'A professional subscription is required to add another inbox.'
+          );
+          navigateAfterLink();
+          return;
+        }
+        if (err.tag === 'InboxBeingRemoved') {
+          track('inbox_being_removed');
+          toast.failure(
+            'This inbox is still being removed. Try again in a few minutes.'
+          );
+          navigateAfterLink();
+          return;
+        }
+        if (err.tag === 'IdentityConflict') {
+          track('identity_conflict');
+          toast.failure(INBOX_IDENTITY_CONFLICT_MESSAGE);
+          navigateAfterLink();
+          return;
+        }
+        if (err.tag === 'Changed') {
+          track('changed');
+          toast.failure(INBOX_CHANGED_MESSAGE);
+          navigateAfterLink();
+          return;
+        }
+        if (err.tag === 'NoGmailGrant') {
+          track('no_gmail_grant');
+          toast.failure(
+            'Gmail access was not granted. Please allow all requested permissions and try again.'
+          );
+          navigateAfterLink();
+          return;
+        }
+        track('failed');
+        toast.failure('Failed to add inbox');
+        navigateAfterLink();
+      }
+    );
+  };
+
   // A task of the view flow, so the flow stays open until the outcome is on it.
-  const runInit = async (linkId: string, forceShare: boolean) => {
+  const runInit = async (linkId: string) => {
     try {
-      await flow.task('email.link.callback.init', async () => {
-        const initResult = await initEmailLink({ linkId, forceShare });
-        await initResult.match(
-          async (connectedLinkId) => {
-            // Pull the newly-provisioned link into the cache before leaving the
-            // callback so the inbox panel shows it immediately on return rather
-            // than flashing a stale list until its own refetch lands.
-            await query.refetch();
-            trackOutcome(
-              announceLinkedInbox(connectedLinkId, stashed?.addition)
-            );
-            navigateAfterLink();
-          },
-          async (err) => {
-            if (err.tag === 'AlreadyInitialized') {
-              trackOutcome('already_initialized');
-              await query.refetch();
-              announceAlreadyConnected(stashed?.addition?.provider);
-              navigateAfterLink();
-              return;
-            }
-            // The mailbox is already connected by someone else. Hold the callback open
-            // and let the user confirm sharing it before retrying with forceShare.
-            if (err.tag === 'SharedInboxConflict' && !forceShare) {
-              trackOutcome('shared_inbox_conflict');
-              setConflict({
-                linkId,
-                emailAddress: err.emailAddress,
-                ownerEmail: err.ownerEmail,
-              });
-              return;
-            }
-            if (err.tag === 'PaymentRequired') {
-              trackOutcome('payment_required');
-              toast.failure(
-                'A professional subscription is required to add another inbox.'
-              );
-              navigateAfterLink();
-              return;
-            }
-            if (err.tag === 'InboxBeingRemoved') {
-              trackOutcome('inbox_being_removed');
-              toast.failure(
-                'This inbox is still being removed. Try again in a few minutes.'
-              );
-              navigateAfterLink();
-              return;
-            }
-            if (err.tag === 'IdentityConflict') {
-              trackOutcome('identity_conflict');
-              toast.failure(INBOX_IDENTITY_CONFLICT_MESSAGE);
-              navigateAfterLink();
-              return;
-            }
-            if (err.tag === 'Changed') {
-              trackOutcome('changed');
-              toast.failure(INBOX_CHANGED_MESSAGE);
-              navigateAfterLink();
-              return;
-            }
-            if (err.tag === 'NoGmailGrant') {
-              trackOutcome('no_gmail_grant');
-              toast.failure(
-                'Gmail access was not granted. Please allow all requested permissions and try again.'
-              );
-              navigateAfterLink();
-              return;
-            }
-            trackOutcome('failed');
-            toast.failure('Failed to add inbox');
-            navigateAfterLink();
-          }
-        );
-      });
+      await flow.task('email.link.callback.init', () =>
+        completeLink(linkId, false, flow.span)
+      );
     } catch {
       trackOutcome('exception');
       if (disposed) return;
-      toast.failure(
-        'Failed to finish connecting your account. Please try again from Settings.'
-      );
+      toast.failure(FINISH_FAILED_MESSAGE);
       navigateAfterLink();
+    }
+  };
+
+  // Share is answered in the dialog over the app, after the callback has
+  // handed off, so it traces as an interaction of its own.
+  const shareInbox = async (linkId: string) => {
+    const interaction = beginInteraction('email.link.share_inbox', {
+      attributes: { 'email.link.id': linkId },
+    });
+    try {
+      await interaction.span.run(() =>
+        completeLink(linkId, true, interaction.span)
+      );
+    } catch (error) {
+      interaction.span.error(error);
+      trackOutcome('exception', interaction.span);
+      toast.failure(FINISH_FAILED_MESSAGE);
+    } finally {
+      interaction.end();
     }
   };
 
@@ -580,7 +609,7 @@ function EmailLinkCallbackHandler(props: Pick<EmailAuthParams, 'successPath'>) {
       return;
     }
 
-    fireAndForget(runInit(linkId, false), 'email-auth');
+    fireAndForget(runInit(linkId), 'email-auth');
   });
 
   return (
@@ -599,24 +628,6 @@ function EmailLinkCallbackHandler(props: Pick<EmailAuthParams, 'successPath'>) {
             navigateAfterLink();
           }}
         />
-      </Match>
-      <Match when={conflict()}>
-        {(c) => (
-          <ShareInboxConflictDialog
-            open
-            emailAddress={c().emailAddress}
-            ownerEmail={c().ownerEmail}
-            onCancel={() => {
-              setConflict(null);
-              if (!restoreLayoutBeforeConsent()) navigateToSuccess();
-            }}
-            onShare={() => {
-              const linkId = c().linkId;
-              setConflict(null);
-              fireAndForget(runInit(linkId, true), 'email-auth');
-            }}
-          />
-        )}
       </Match>
     </Switch>
   );

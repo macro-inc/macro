@@ -33,9 +33,6 @@ vi.mock('@app/features/inbox/AddInboxFlow', () => ({
 vi.mock('@app/features/inbox/AdminConsentRequiredDialog', () => ({
   AdminConsentRequiredDialog: () => null,
 }));
-vi.mock('@app/features/inbox/ShareInboxConflictDialog', () => ({
-  ShareInboxConflictDialog: () => null,
-}));
 vi.mock('@queries/auth/outlook-link', () => ({
   useEmailConnectionProviders: () => () => undefined,
 }));

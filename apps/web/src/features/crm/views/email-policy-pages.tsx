@@ -649,11 +649,15 @@ function ModePage(props: PageProps) {
 }
 
 function StoppedPage(props: PageProps) {
+  const sharedInbox = () => props.settings.policy()?.owner_kind === 'shared';
+  // A shared inbox is never the reader's own mailbox, whatever list it was
+  // opened from.
+  const namesMailbox = () => props.multiInbox || sharedInbox();
   return (
     <SettingsPage
       title={t('crm.policyStoppedTitle')}
       description={
-        props.multiInbox && props.settings.policy()?.mailbox_email
+        namesMailbox() && props.settings.policy()?.mailbox_email
           ? t('crm.policyStoppedMailboxDescription', {
               mailbox: props.settings.policy()?.mailbox_email ?? '',
             })
@@ -663,22 +667,38 @@ function StoppedPage(props: PageProps) {
       backLabel="CRM"
       showTitleInSheet
     >
-      <SettingsSection title={t('crm.privacyContributionTitle')}>
+      <SettingsSection
+        title={
+          sharedInbox()
+            ? t('crm.policyStoppedSharedSection')
+            : t('crm.privacyContributionTitle')
+        }
+      >
         <SettingsCard>
           <SettingsRow
             label={
               props.settings.policy()?.mailbox_email ?? t('crm.privacyConnect')
             }
-            description={policyStatusLabel(false, undefined, props.multiInbox)}
+            description={policyStatusLabel(false, undefined, namesMailbox())}
           />
         </SettingsCard>
-        <p class="text-sm text-ink-muted">{t('crm.policyRecordsRemain')}</p>
-        <p class="text-sm text-ink-muted">{t('crm.policyInboxConnected')}</p>
+        <p class="text-sm text-ink-muted">
+          {sharedInbox()
+            ? t('crm.policyRecordsRemainShared')
+            : t('crm.policyRecordsRemain')}
+        </p>
+        <p class="text-sm text-ink-muted">
+          {sharedInbox()
+            ? t('crm.policySharedInboxConnected')
+            : t('crm.policyInboxConnected')}
+        </p>
       </SettingsSection>
       <div class="flex flex-wrap items-center justify-end gap-3">
         <Show when={props.checking}>
           <p class="text-sm text-ink-muted" role="status">
-            {t('crm.removalChecking')}
+            {sharedInbox()
+              ? t('crm.removalCheckingShared')
+              : t('crm.removalChecking')}
           </p>
         </Show>
         <Button

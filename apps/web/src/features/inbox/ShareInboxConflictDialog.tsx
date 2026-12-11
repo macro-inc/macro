@@ -9,8 +9,7 @@ import { Show } from 'solid-js';
  * Confirmation step before promoting a mailbox another user already connected
  * into a shared inbox.
  */
-export function ShareInboxConflictDialog(props: {
-  open: boolean;
+function ShareInboxConflictDialog(props: {
   emailAddress: string;
   ownerEmail: string;
   onCancel: () => void;
@@ -18,7 +17,7 @@ export function ShareInboxConflictDialog(props: {
 }) {
   return (
     <Dialog
-      open={props.open}
+      open
       onOpenChange={(open) => {
         if (!open) props.onCancel();
       }}
@@ -53,15 +52,14 @@ export function ShareInboxConflictDialog(props: {
 
 /**
  * Renders conflicts raised via `requestShareInboxConfirmation` (native
- * add-inbox flow, which completes outside the web callback route). Mounted
- * once at the app root.
+ * add-inbox flow and the web callback after its hand-off). Mounted once at the
+ * app root, over whatever page is open.
  */
 export function GlobalShareInboxConflictDialog() {
   return (
     <Show when={shareInboxConflict()}>
       {(conflict) => (
         <ShareInboxConflictDialog
-          open
           emailAddress={conflict().emailAddress}
           ownerEmail={conflict().ownerEmail}
           onCancel={dismissShareInboxConfirmation}

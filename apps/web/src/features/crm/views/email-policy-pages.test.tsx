@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
 import { ok } from 'neverthrow';
 import { createSignal } from 'solid-js';
@@ -234,5 +235,51 @@ describe('EmailPolicyPages mode selection', () => {
       name: 'Stop sharing my emails',
     });
     expect(retryButton).toHaveProperty('disabled', false);
+  });
+});
+
+describe('EmailPolicyPages after sharing stops', () => {
+  const stopped = (owner_kind: 'member' | 'shared') =>
+    renderModePage(
+      {
+        authoring_available: true,
+        enabled: false,
+        mode: 'selected',
+        owner_kind,
+        effect: '',
+        link_id: 'link-1',
+        mailbox_email: 'inbox@example.com',
+        token: { kind: 'legacy', fingerprint: 'first' },
+      },
+      'stopped'
+    );
+
+  it('speaks of the shared inbox, not the reader’s own mailbox', () => {
+    stopped('shared');
+
+    expect(
+      screen.getByText(
+        t('crm.policyStoppedMailboxDescription', {
+          mailbox: 'inbox@example.com',
+        })
+      )
+    ).toBeTruthy();
+    expect(screen.getByText(t('crm.policyOffMailbox'))).toBeTruthy();
+    expect(screen.getByText(t('crm.policyStoppedSharedSection'))).toBeTruthy();
+    expect(screen.getByText(t('crm.policyRecordsRemainShared'))).toBeTruthy();
+    expect(screen.getByText(t('crm.policySharedInboxConnected'))).toBeTruthy();
+    expect(screen.queryByText(t('crm.privacyContributionTitle'))).toBeNull();
+    expect(screen.queryByText(t('crm.policyRecordsRemain'))).toBeNull();
+    expect(screen.queryByText(t('crm.policyInboxConnected'))).toBeNull();
+    expect(screen.queryByText(t('crm.policyStoppedDescription'))).toBeNull();
+  });
+
+  it('keeps speaking of the reader’s own mailbox', () => {
+    stopped('member');
+
+    expect(screen.getByText(t('crm.policyStoppedDescription'))).toBeTruthy();
+    expect(screen.getByText(t('crm.privacyContributionTitle'))).toBeTruthy();
+    expect(screen.getByText(t('crm.policyInboxConnected'))).toBeTruthy();
+    expect(screen.queryByText(t('crm.policySharedInboxConnected'))).toBeNull();
   });
 });

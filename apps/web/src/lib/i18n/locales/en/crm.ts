@@ -46,6 +46,8 @@ export default {
   policyPreview: 'Preview counts',
   policyRecordsRemain:
     'Changing or stopping sharing hides your ineligible email copies. When you stop, you can remove the companies and people only your mailbox added; everything else stays. A teammate’s eligible copy may still be visible.',
+  policyRecordsRemainShared:
+    'Stopping hides this inbox’s email copies. You can remove the companies and people only this inbox added; everything else stays. A teammate’s eligible copy may still be visible.',
   policyEffect:
     'A matching person or domain shares the whole thread, including past and future messages. Person and company rules follow their current addresses and domains. Your exclusions always apply.',
   policyEditorTitle: 'Edit sharing rules',
@@ -200,6 +202,8 @@ export default {
     '{{mailbox}} no longer contributes email to this team.',
   policyInboxConnected:
     'Your inbox stays connected. You can choose to share again later.',
+  policySharedInboxConnected:
+    'The inbox stays connected. You can share it again later.',
   policyBack: 'Back to CRM',
   policySettingsDescription:
     'Manage email sharing and shape your team’s deal pipeline.',
@@ -533,6 +537,7 @@ export default {
   privacyLoading: 'Loading email settings…',
   privacyRetry: 'Retry',
   privacyContributionTitle: 'Your email contribution',
+  policyStoppedSharedSection: 'Shared inbox',
   privacyConnect: 'No email connected',
   privacyConnectEmail: 'Connect email',
   privacyOn: 'Sharing on',
@@ -574,6 +579,7 @@ export default {
   removalFailed: 'Couldn’t remove these records. Try again.',
   removalCheckFailed: 'Couldn’t check what this mailbox added. Try again.',
   removalChecking: 'Checking what only your mailbox added…',
+  removalCheckingShared: 'Checking what only this inbox added…',
   removalUnavailable: 'This mailbox’s records can’t be removed any more.',
   sharedInboxesTitle: 'Shared inboxes',
   sharedInboxSummary: 'Shared inbox · {{status}}',

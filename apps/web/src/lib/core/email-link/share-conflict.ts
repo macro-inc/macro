@@ -7,9 +7,9 @@ export type ShareInboxConflictRequest = {
 };
 
 /**
- * Pending shared-inbox confirmation for link flows that complete outside the
- * `/inbox-link-callback` route (native add-inbox). The web callback route
- * renders its own dialog because closing it also navigates away.
+ * Pending shared-inbox confirmation, asked over the app: by the native
+ * add-inbox flow, and by the `/inbox-link-callback` route after it has handed
+ * off to the layout the person left, like its other outcomes.
  */
 const [shareInboxConflict, setShareInboxConflict] =
   createSignal<ShareInboxConflictRequest | null>(null);
