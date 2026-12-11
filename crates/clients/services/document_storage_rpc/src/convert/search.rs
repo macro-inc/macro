@@ -907,6 +907,7 @@ impl From<CrmCompanySearchResponseItem> for proto::CrmCompanySearchItem {
             created_at: Some(timestamp(value.created_at)),
             updated_at: Some(timestamp(value.updated_at)),
             domains: value.domains.into_iter().map(Into::into).collect(),
+            private: value.private,
         }
     }
 }
@@ -924,6 +925,7 @@ impl TryFrom<proto::CrmCompanySearchItem> for CrmCompanySearchResponseItem {
             icon_url: value.icon_url,
             custom_logo_file_id: optional_uuid(value.custom_logo_file_id, "custom_logo_file_id")?,
             hidden: value.hidden,
+            private: value.private,
             created_at: date_time(value.created_at, "created_at")?,
             updated_at: date_time(value.updated_at, "updated_at")?,
             domains: value

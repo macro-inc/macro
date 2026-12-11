@@ -23,6 +23,7 @@ export function responseToEntity(
     emailSync: response.emailSync,
     emailBlocked: response.emailBlocked,
     hidden: response.hidden,
+    private: response.private,
     domains: response.domains.map((d) => ({
       id: d.id,
       companyId: d.companyId,

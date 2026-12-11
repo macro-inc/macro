@@ -1,7 +1,6 @@
 import { t } from '@app/lib/i18n';
 import { usePending } from '@app/observability/flow';
 import { InlineTitleEditor } from '@core/component/InlineTitleEditor';
-import { ShareStatusBadge } from '@core/component/TopBar/ShareStatusBadge';
 import ContactIcon from '@icon/system/regular/address-book.svg';
 import { Avatar } from '@ui';
 import { Skeleton } from '@ui/components/Skeleton';
@@ -21,6 +20,8 @@ import {
 } from './contact-properties';
 import { ContactVisibilityButton } from './contact-visibility-button';
 import { ContactHeadingActions } from './record-actions';
+import { RecordPrivacyControl } from './record-privacy-menu';
+import { RecordVisibilityBadge } from './record-visibility-badge';
 import { useCompanyQuery, useSetContactNameMutation } from './use-crm';
 
 // Renames overwrite `crm_contacts.name`, which is already team-scoped —
@@ -108,14 +109,12 @@ export function ContactHeader(props: {
           </Show>
         </h1>
         <Show when={props.contact}>
-          <ShareStatusBadge
-            label={t('crmRecord.teamVisibility')}
-            tooltip={t(
-              props.contact && contactArchived(props.contact)
-                ? 'crmRecord.sharedWithAdmins'
-                : 'crmRecord.sharedWithTeam'
-            )}
-          />
+          {(contact) => (
+            <RecordVisibilityBadge
+              private={!!contact().private}
+              archived={contactArchived(contact())}
+            />
+          )}
         </Show>
         <Show when={props.contact}>
           {(contact) => (
@@ -165,6 +164,11 @@ export function ContactHeader(props: {
                     name: contact().name || (contact().email ?? ''),
                     detail: contact().email ?? '',
                   }}
+                />
+                <RecordPrivacyControl
+                  kind="contact"
+                  id={contact().id}
+                  private={!!contact().private}
                 />
                 <ContactVisibilityButton
                   contactId={contact().id}

@@ -8,4 +8,12 @@ import type { CrmContactDetailResponseAllOfCompany } from './crmContactDetailRes
 
 export type CrmContactDetailResponseAllOf = {
   company?: CrmContactDetailResponseAllOfCompany;
+  /** Whether the contact is private on its own, apart from its company.
+One private only through its company is the team's again once it
+leaves that company. Older servers omit it. */
+  ownPrivate?: boolean;
+  /** Whether the contact is private, on its own or under a private
+company: only its owner, the caller, reads it. Older servers omit
+it; clients then treat the contact as the team's. */
+  private?: boolean;
 };

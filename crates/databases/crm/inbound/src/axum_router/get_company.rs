@@ -75,6 +75,11 @@ pub struct CrmCompanyResponse {
     /// rows (the endpoint 404s for them); admin/owner callers see
     /// hidden companies so they can render the right toggle state.
     pub hidden: bool,
+    /// Whether the company is private: only its owner, the caller, reads
+    /// it. Older servers omit it; clients then treat the company as the
+    /// team's.
+    #[schema(required = false)]
+    pub private: bool,
     /// Earliest known interaction with this company.
     pub created_at: DateTime<Utc>,
     /// Most recent known interaction with this company.
@@ -98,6 +103,7 @@ impl From<CrmCompanyWithContacts> for CrmCompanyResponse {
             custom_logo_file_id,
             contacts,
             email_blocked,
+            private,
         } = record;
         Self {
             id: company.id,
@@ -109,6 +115,7 @@ impl From<CrmCompanyWithContacts> for CrmCompanyResponse {
             email_sync: company.email_sync,
             email_blocked,
             hidden: company.hidden,
+            private,
             created_at: company.created_at,
             updated_at: company.updated_at,
             domains: company.domains.into_iter().map(Into::into).collect(),

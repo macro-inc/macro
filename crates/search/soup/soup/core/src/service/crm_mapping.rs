@@ -23,6 +23,7 @@ pub(super) fn crm_company(c: CrmCompanyForSoup) -> SoupCrmCompany<()> {
         icon_url,
         custom_logo_file_id,
         viewed_at,
+        private,
     } = c;
     SoupCrmCompany {
         id: company.id,
@@ -33,6 +34,7 @@ pub(super) fn crm_company(c: CrmCompanyForSoup) -> SoupCrmCompany<()> {
         custom_logo_file_id,
         email_sync: company.email_sync,
         hidden: company.hidden,
+        private,
         created_at: company.created_at,
         updated_at: company.updated_at,
         viewed_at,
@@ -52,6 +54,7 @@ pub(super) fn crm_contact(value: CrmContactForSoup) -> SoupCrmContact<()> {
         name: contact.name,
         role: contact.role,
         hidden: contact.hidden,
+        private: value.private,
         first_interaction: contact.first_interaction,
         last_interaction: contact.last_interaction,
         created_at: contact.created_at,

@@ -477,6 +477,9 @@ export type CrmCompanyEntity = EntityBase & {
    * admin/owner team members can see `hidden: true` rows from the soup
    * endpoint. */
   hidden: boolean;
+  /** Whether only its owner, the viewer, sees the company. Undefined where
+   * the read doesn't carry it, as from older servers: the team's. */
+  private?: boolean;
   domains: CrmCompanyDomain[];
   /** CRM properties (Stage / Owner / Revenue + custom) attached to the
    * company. Populated by the soup queries; search results don't carry

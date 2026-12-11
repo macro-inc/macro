@@ -452,9 +452,10 @@ export function PropertyEntitySelector(props: EntityInputProps) {
   const filteredEntities = createMemo(() => {
     const term = search();
     const excludedIds = props.config.excludedIds?.();
-    const allEntities = entities().filter(
-      (entity) => !excludedIds?.has(entity.id)
-    );
+    const excludeEntity = props.config.excludeEntity;
+    const offered = (entity: CombinedEntity) =>
+      !excludedIds?.has(entity.id) && !excludeEntity?.(entity);
+    const allEntities = entities().filter(offered);
     const userId = currentUserId();
 
     // Keep explicit rosters bounded; query-backed pages grow only on request.
@@ -564,7 +565,7 @@ export function PropertyEntitySelector(props: EntityInputProps) {
     if (serverMatches.length > 0 || (needsEmailSearch() && term)) {
       const localIds = new Set(localResults.map((e) => e.id));
       const serverResults = serverMatches
-        .filter((entity) => !excludedIds?.has(entity.id))
+        .filter(offered)
         .filter((e) => !localIds.has(e.id))
         .filter(excludeFilter);
       return preserveOrderedWindow(

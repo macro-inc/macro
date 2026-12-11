@@ -43,6 +43,9 @@ pub struct SoupCrmCompany<T = ()> {
     /// Whether the company is hidden from CRM listings. Soup filters
     /// these out by default.
     pub hidden: bool,
+    /// Whether the company is private: only its owner, the viewer, sees it.
+    #[serde(default)]
+    pub private: bool,
     /// When the company was created.
     pub created_at: DateTime<Utc>,
     /// When the company was last updated.

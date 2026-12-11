@@ -28,6 +28,7 @@ struct ContactRow {
     role: Option<String>,
     phones: Vec<String>,
     hidden: bool,
+    private: bool,
     first_interaction: DateTime<Utc>,
     last_interaction: DateTime<Utc>,
     created_at: DateTime<Utc>,
@@ -176,6 +177,7 @@ impl CompaniesRepositoryImpl {
                 team_id: row.team_id,
                 company_name: row.company_name,
                 viewed_at: row.viewed_at,
+                private: row.private,
             })
             .collect())
     }

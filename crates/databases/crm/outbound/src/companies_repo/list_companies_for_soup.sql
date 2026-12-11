@@ -35,7 +35,7 @@ limited_companies AS (
         (
             SELECT
                 c.id, c.team_id, c.custom_name, c.custom_logo_file_id, c.email_sync, c.hidden,
-                c.first_interaction, c.last_interaction,
+                c.visibility, c.first_interaction, c.last_interaction,
                 CASE $4
                     WHEN 'created_at' THEN c.first_interaction
                     WHEN 'viewed_at' THEN uh."updatedAt"
@@ -76,7 +76,7 @@ limited_companies AS (
         (
             SELECT
                 c.id, c.team_id, c.custom_name, c.custom_logo_file_id, c.email_sync, c.hidden,
-                c.first_interaction, c.last_interaction,
+                c.visibility, c.first_interaction, c.last_interaction,
                 CASE $4
                     WHEN 'created_at' THEN c.first_interaction
                     WHEN 'viewed_at' THEN uh."updatedAt"
@@ -119,7 +119,7 @@ limited_companies AS (
             FROM (
                 SELECT
                     c.id, c.team_id, c.custom_name, c.custom_logo_file_id, c.email_sync, c.hidden,
-                    c.first_interaction, c.last_interaction,
+                    c.visibility, c.first_interaction, c.last_interaction,
                     CASE $4
                         WHEN 'created_at' THEN c.first_interaction
                         WHEN 'updated_at' THEN c.last_interaction
@@ -169,7 +169,7 @@ limited_companies AS (
         (
             SELECT
                 c.id, c.team_id, c.custom_name, c.custom_logo_file_id, c.email_sync, c.hidden,
-                c.first_interaction, c.last_interaction,
+                c.visibility, c.first_interaction, c.last_interaction,
                 c.last_interaction,
                 NULL::timestamptz
             FROM crm_companies c
@@ -201,7 +201,7 @@ limited_companies AS (
         (
             SELECT
                 c.id, c.team_id, c.custom_name, c.custom_logo_file_id, c.email_sync, c.hidden,
-                c.first_interaction, c.last_interaction,
+                c.visibility, c.first_interaction, c.last_interaction,
                 c.first_interaction,
                 NULL::timestamptz
             FROM crm_companies c
@@ -235,7 +235,7 @@ limited_companies AS (
         (
             SELECT
                 c.id, c.team_id, c.custom_name, c.custom_logo_file_id, c.email_sync, c.hidden,
-                c.first_interaction, c.last_interaction,
+                c.visibility, c.first_interaction, c.last_interaction,
                 NULL::timestamptz,
                 NULL::timestamptz
             FROM crm_companies c
@@ -275,6 +275,7 @@ SELECT
     lc.team_id           AS "company_team_id!",
     lc.email_sync        AS "company_email_sync!",
     lc.hidden            AS "company_hidden!",
+    lc.visibility = 'private' AS "company_private!",
     lc.first_interaction AS "company_created_at!",
     lc.last_interaction  AS "company_updated_at!",
     d.id                 AS "domain_id?",

@@ -17,6 +17,11 @@ import { useCompanyQuery } from '@app/features/crm/queries/companies';
 import { useContactQuery } from '@app/features/crm/queries/contacts';
 import type { CrmRecordDependencies } from '@app/features/crm/queries/dependencies';
 import { crmKeys } from '@app/features/crm/queries/keys';
+import {
+  createRecordPrivacyCommands,
+  createRecordPrivacySource,
+  readRecordPrivacy,
+} from '@app/features/crm/queries/record-privacy';
 import { withReadyGate } from '@app/features/crm/queries/record-ready-gate';
 import { ShareCrmRecord } from '@app/features/crm/share-record-adapter';
 import { Company } from '@app/features/crm/views/company-detail';
@@ -68,8 +73,12 @@ import { authKeys } from '@queries/auth/keys';
 import type { UserInfoData } from '@queries/auth/user-info';
 import { staticChannelDirectory } from '@queries/channel/directory';
 import type { storageServiceClient } from '@service-storage/client';
+import type { CrmRecordVisibilityErrorCode } from '@service-storage/crm-errors';
 import type { CrmCompanyResponse } from '@service-storage/generated/schemas/crmCompanyResponse';
 import type { CrmContactDetailResponse } from '@service-storage/generated/schemas/crmContactDetailResponse';
+import type { CrmRecordVisibility } from '@service-storage/generated/schemas/crmRecordVisibility';
+import type { CrmRecordVisibilityResponse } from '@service-storage/generated/schemas/crmRecordVisibilityResponse';
+import type { CrmRecordVisibilityResponseEligibility } from '@service-storage/generated/schemas/crmRecordVisibilityResponseEligibility';
 import { MemoryRouter, Route } from '@solidjs/router';
 import {
   QueryClient,
@@ -152,6 +161,14 @@ const SAMPLE_THREADS = [
   thread('thread-3', 'Contract draft', 15),
 ];
 
+// `pick=private` makes the company picker's one company private, for a
+// person without a company.
+const PICK_PRIVATE =
+  new URLSearchParams(window.location.search).get('pick') === 'private';
+// `leave=1` lets the person leave their company for a second, Team company.
+const LEAVE = new URLSearchParams(window.location.search).get('leave') === '1';
+const OTHER_COMPANY_ID = 'company-2';
+
 const companyItem: EntityItem = {
   kind: 'entity',
   bucket: 'crm_company',
@@ -166,11 +183,28 @@ const companyItem: EntityItem = {
     ownerId: SAMPLE_COMPANY.teamId,
     teamId: SAMPLE_COMPANY.teamId,
     hidden: false,
+    private: PICK_PRIVATE,
     domains: [],
   },
 };
 
-/** The company picker's list: the sample company, and nothing else. */
+const otherCompanyItem: EntityItem = {
+  ...companyItem,
+  id: OTHER_COMPANY_ID,
+  searchText: 'Other Co',
+  data: {
+    type: 'crm_company',
+    id: OTHER_COMPANY_ID,
+    name: 'Other Co',
+    ownerId: SAMPLE_COMPANY.teamId,
+    teamId: SAMPLE_COMPANY.teamId,
+    hidden: false,
+    private: false,
+    domains: [],
+  },
+};
+
+/** The company picker's list: the sample company, and with `leave=1` a second. */
 function useList(): QuickAccessList;
 function useList<B extends Bucket>(
   ...buckets: [B]
@@ -188,8 +222,14 @@ function useList(
   const companies =
     typeof options === 'object' && options.buckets.includes('crm_company');
   return {
-    items: () => (companies ? [companyItem] : []),
-    totalCount: () => (companies ? 1 : 0),
+    items: () => {
+      if (!companies) return [];
+      return LEAVE ? [companyItem, otherCompanyItem] : [companyItem];
+    },
+    totalCount: () => {
+      if (!companies) return 0;
+      return LEAVE ? 2 : 1;
+    },
     hasMore: () => false,
     isLoading: () => false,
     isLoadingMore: () => false,
@@ -344,10 +384,45 @@ function CrmRecordUnavailableFixture() {
   // A contact with no company, whose every company choice is refused and
   // counted.
   const refuseCompany = queryParams.get('company') === 'refused';
-  const companyFields = refuseCompany
-    ? { companyId: undefined, companyDomain: false }
-    : {};
+  const companyFields = (() => {
+    if (refuseCompany || PICK_PRIVATE)
+      return { companyId: undefined, companyDomain: false };
+    if (LEAVE) return { companyDomain: false, personalEmail: true };
+    return {};
+  })();
   const hiddenRecords = { company: false, contact: false };
+  // Private records: `privacy=on` turns them on for the viewer,
+  // `visibility=private` starts the record private, `eligibility` refuses Just
+  // me, `authoring=0` is a program's read, `put` refuses every change with that
+  // code, `companyPrivate=1` puts the person under a private company, and
+  // `ownPrivate=1` makes them private on their own too.
+  const privateRecords = queryParams.get('privacy') === 'on';
+  const privacy: { visibility: CrmRecordVisibility } = {
+    visibility:
+      queryParams.get('visibility') === 'private' ? 'private' : 'team',
+  };
+  const eligibility = queryParams.get(
+    'eligibility'
+  ) as CrmRecordVisibilityResponseEligibility | null;
+  const authoring = queryParams.get('authoring') !== '0';
+  const putRefusal = queryParams.get(
+    'put'
+  ) as CrmRecordVisibilityErrorCode | null;
+  const companyPrivate = queryParams.get('companyPrivate') === '1';
+  const ownPrivate = queryParams.get('ownPrivate') === '1';
+  const privacyCompanyFields = companyPrivate
+    ? {
+        company: {
+          id: SAMPLE_COMPANY.id,
+          name: SAMPLE_COMPANY.name,
+          hidden: false,
+          private: true,
+        },
+      }
+    : {};
+  const [privacyReads, setPrivacyReads] = createSignal(0);
+  const [privacyWrites, setPrivacyWrites] = createSignal(0);
+  const [feedbackLog, setFeedbackLog] = createSignal<string[]>([]);
 
   const [record] = createSignal<RecordKind>(initialRecord);
   const [section, setSection] = createSignal<CompanySection | ContactSection>(
@@ -427,14 +502,52 @@ function CrmRecordUnavailableFixture() {
   const storage = new Proxy<Partial<typeof storageServiceClient>>(
     {
       getCompany: () =>
-        readRecord({ ...SAMPLE_COMPANY, hidden: hiddenRecords.company }),
+        readRecord({
+          ...SAMPLE_COMPANY,
+          hidden: hiddenRecords.company,
+          private: privacy.visibility === 'private',
+        }),
       getContact: () =>
         readRecord({
           ...SAMPLE_CONTACT,
           ...editedFields,
           ...companyFields,
+          ...privacyCompanyFields,
           hidden: hiddenRecords.contact,
+          private:
+            privacy.visibility === 'private' || companyPrivate || ownPrivate,
+          ownPrivate: privacy.visibility === 'private' || ownPrivate,
         }),
+      getCrmRecordVisibility: async ({ kind, id }) => {
+        setPrivacyReads((count) => count + 1);
+        if (kind === 'company' && id === OTHER_COMPANY_ID)
+          return ok<CrmRecordVisibilityResponse>({
+            visibility: 'team',
+            authoring,
+            eligibility: 'eligible',
+          });
+        if (kind === 'company' && PICK_PRIVATE)
+          return ok<CrmRecordVisibilityResponse>({
+            visibility: 'private',
+            authoring,
+            eligibility: 'eligible',
+          });
+        const answer: CrmRecordVisibilityResponse = {
+          visibility: companyPrivate ? 'private' : privacy.visibility,
+          authoring,
+        };
+        if (authoring)
+          answer.eligibility = companyPrivate
+            ? 'inherited'
+            : (eligibility ?? 'eligible');
+        return ok(answer);
+      },
+      setCrmRecordVisibility: async ({ visibility }) => {
+        setPrivacyWrites((count) => count + 1);
+        if (putRefusal) return err([{ code: putRefusal, message: putRefusal }]);
+        privacy.visibility = visibility;
+        return ok({ visibility, authoring, eligibility: 'eligible' });
+      },
     },
     {
       get(target, prop, receiver) {
@@ -607,7 +720,15 @@ function CrmRecordUnavailableFixture() {
     openEmailComposer: () => undefined,
     openTaskComposer: () => undefined,
     openRecordChat: () => undefined,
-    feedback: { success: () => undefined, failure: () => undefined },
+    feedback: {
+      success: () => undefined,
+      failure: (message) => setFeedbackLog((prev) => [...prev, message]),
+    },
+    privateRecordsEnabled: () => () => privateRecords,
+    createRecordPrivacy: (record, enabled) =>
+      createRecordPrivacySource(queryDeps, record, enabled),
+    changeRecordPrivacy: () => createRecordPrivacyCommands(queryDeps),
+    readRecordPrivacy: (record) => readRecordPrivacy(queryDeps, record),
     createNavigation: () => ({
       splitId: undefined,
       openWithSplit: () => undefined,
@@ -640,7 +761,11 @@ function CrmRecordUnavailableFixture() {
         : {
             isPending: false,
             mutate: () => undefined,
-            mutateAsync: async () => SAMPLE_CONTACT as CrmContact,
+            mutateAsync: async () => {
+              const counted = window as Window & { companySaves?: number };
+              counted.companySaves = (counted.companySaves ?? 0) + 1;
+              return SAMPLE_CONTACT as CrmContact;
+            },
           },
     editContactPhones: () => ({
       isPending: false,
@@ -806,6 +931,15 @@ function CrmRecordUnavailableFixture() {
                     </output>
                     <output data-testid="open-log" class="sr-only">
                       {openLog().join('|')}
+                    </output>
+                    <output data-testid="privacy-reads" class="sr-only">
+                      {privacyReads()}
+                    </output>
+                    <output data-testid="privacy-writes" class="sr-only">
+                      {privacyWrites()}
+                    </output>
+                    <output data-testid="feedback-log" class="sr-only">
+                      {feedbackLog().join('|')}
                     </output>
                     <Show when={accessDenied}>
                       <RecordSplit active={recordSplitActive}>

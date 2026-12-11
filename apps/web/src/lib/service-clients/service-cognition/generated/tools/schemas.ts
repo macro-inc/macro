@@ -1789,6 +1789,7 @@ export const SearchToolResponse = z.object({
                   .union([z.string().uuid(), z.null()])
                   .optional(),
                 hidden: z.boolean(),
+                private: z.boolean().optional(),
                 createdAt: z.string().datetime({ offset: true }),
                 updatedAt: z.string().datetime({ offset: true }),
                 domains: z.array(

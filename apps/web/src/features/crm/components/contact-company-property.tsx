@@ -3,9 +3,12 @@ import { PickerSheet } from '@components/app/mobile/PickerSheet';
 import { CrmRecordIcon } from '@core/component/CrmRecordIcon';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { fireAndForget } from '@core/util/fireAndForget';
+import type { CrmCompanyEntity } from '@entity';
 import ArrowUpRightIcon from '@icon/system/regular/arrow-up-right.svg';
 import CaretDownIcon from '@icon/system/regular/caret-down.svg';
+import LockIcon from '@icon/system/regular/lock.svg';
 import { EditorPopover } from '@property/editors/popover/EditorPopover';
+import type { CombinedEntity } from '@property/editors/selectors/entityUtils';
 import { PropertyEntitySelector } from '@property/editors/selectors/PropertyEntitySelector';
 import { PropertyEmpty } from '@property/extractors/PropertyEmpty';
 import { propertyPillClasses } from '@property/extractors/property-pill-classes';
@@ -14,6 +17,20 @@ import { createSignal, onCleanup, Show, Suspense } from 'solid-js';
 import { contactPropertyTouchTarget } from './contact-property-styles';
 import { DialogEscape } from './dialog-escape';
 import { CrmListSkeleton } from './list-state';
+
+/** What a chosen company needs before the person moves under it. */
+export type CompanyMoveCheck =
+  | { kind: 'save' }
+  /** The move changes who sees the person: ask first. */
+  | { kind: 'confirm'; becomes: 'private' | 'team' }
+  /** The move would be refused; nothing is sent. */
+  | { kind: 'refused'; message: string };
+
+function companyOf(entity: CombinedEntity): CrmCompanyEntity | undefined {
+  return entity.kind === 'entity' && entity.data.type === 'crm_company'
+    ? entity.data
+    : undefined;
+}
 
 /**
  * A singleton company relation drawn like a task's Project: one split pill
@@ -42,10 +59,24 @@ export function ContactCompanyProperty(props: {
     onClick(event: MouseEvent): void;
   };
   errorMessage(error: unknown): string;
+  /** Companies the person can't move under, left out of the picker. */
+  excludeCompany?: (company: CrmCompanyEntity) => boolean;
+  /** Marks private companies in the picker. */
+  markPrivate?: boolean;
+  /** Checks a chosen company before the move is sent. */
+  checkMove?: (companyId: string) => Promise<CompanyMoveCheck>;
+  /** Removing the company shares the person with the team. */
+  removalShares?: boolean;
 }) {
   const [open, setOpen] = createSignal(false);
   const [draft, setDraft] = createSignal<string | null>(null);
   const [confirmingRemoval, setConfirmingRemoval] = createSignal(false);
+  const [confirmingMove, setConfirmingMove] = createSignal<string>();
+  // The dialogs keep their wording while they close: the drawer stays
+  // mounted, and a removal empties the cached company before it settles.
+  const [moveShares, setMoveShares] = createSignal(false);
+  const [removalWarns, setRemovalWarns] = createSignal(false);
+  const [moveError, setMoveError] = createSignal<string>();
   const [removalError, setRemovalError] = createSignal<string>();
   const [saving, setSaving] = createSignal(false);
   const [error, setError] = createSignal<string>();
@@ -78,6 +109,20 @@ export function ContactCompanyProperty(props: {
     setSaving(true);
     setError(undefined);
     try {
+      const check = (await props.checkMove?.(companyId)) ?? { kind: 'save' };
+      if (!active) return;
+      if (check.kind === 'refused') {
+        setError(check.message);
+        return;
+      }
+      // The question is its own dialog, as removal's is.
+      if (check.kind === 'confirm') {
+        setOpen(false);
+        setMoveError(undefined);
+        setMoveShares(check.becomes === 'team');
+        setConfirmingMove(companyId);
+        return;
+      }
       await props.save(companyId);
       if (active) {
         setOpen(false);
@@ -89,12 +134,27 @@ export function ContactCompanyProperty(props: {
       if (active) setSaving(false);
     }
   };
+  const move = async () => {
+    const companyId = confirmingMove();
+    if (!companyId || saving()) return;
+    setSaving(true);
+    setMoveError(undefined);
+    try {
+      await props.save(companyId);
+      if (active) setConfirmingMove(undefined);
+    } catch (cause) {
+      if (active) setMoveError(props.errorMessage(cause));
+    } finally {
+      if (active) setSaving(false);
+    }
+  };
   // The editor closes first: the confirmation is its own dialog, and a
   // rejection stays in it so the relation on screen is never ahead of the server.
   const confirmRemoval = () => {
     if (saving() || !removable()) return;
     setOpen(false);
     setRemovalError(undefined);
+    setRemovalWarns(!!props.removalShares);
     setConfirmingRemoval(true);
   };
   const remove = async () => {
@@ -154,7 +214,21 @@ export function ContactCompanyProperty(props: {
                 isMultiSelect: false,
                 placeholder: t('crm.searchCompanies'),
                 fillHeight: isTouchDevice(),
+                excludeEntity: (entity) => {
+                  const company = companyOf(entity);
+                  return !!company && !!props.excludeCompany?.(company);
+                },
               }}
+              rowAccessory={(entity) => (
+                <Show when={props.markPrivate && companyOf(entity)?.private}>
+                  <LockIcon
+                    class="size-3.5 shrink-0 text-ink-muted"
+                    role="img"
+                    aria-hidden={false}
+                    aria-label={t('crmRecord.privateCompany')}
+                  />
+                </Show>
+              )}
               selectedOptions={() => new Set(draft() ? [draft()!] : [])}
               setSelectedOptions={select}
               onCancel={() => changeOpen(false)}
@@ -390,6 +464,44 @@ export function ContactCompanyProperty(props: {
         </Show>
       </Show>
       <ConfirmDialog
+        open={!!confirmingMove()}
+        onOpenChange={(next) => {
+          if (next || saving()) return;
+          setConfirmingMove(undefined);
+          setMoveError(undefined);
+        }}
+        onCloseAutoFocus={(event) => {
+          if (isTouchDevice()) return;
+          event.preventDefault();
+          focusValue();
+        }}
+        title={t(
+          moveShares()
+            ? 'crmRecord.moveToTeamTitle'
+            : 'crmRecord.moveUnderPrivateTitle'
+        )}
+        confirmLabel={t('crmRecord.moveUnderPrivate')}
+        cancelLabel={t('crm.cancel')}
+        pending={saving()}
+        onConfirm={() => fireAndForget(move(), 'crm')}
+        body={
+          <>
+            {t(
+              moveShares()
+                ? 'crmRecord.moveToTeamBody'
+                : 'crmRecord.moveUnderPrivateBody'
+            )}
+            <Show when={moveError()}>
+              {(message) => (
+                <p role="alert" class="mt-3 text-failure">
+                  {message()}
+                </p>
+              )}
+            </Show>
+          </>
+        }
+      />
+      <ConfirmDialog
         open={confirmingRemoval()}
         onOpenChange={(next) => {
           setConfirmingRemoval(next);
@@ -409,6 +521,9 @@ export function ContactCompanyProperty(props: {
         body={
           <>
             {t('crm.removeCompanyBody')}
+            <Show when={removalWarns()}>
+              <p class="mt-3">{t('crmRecord.removeSharesWithTeam')}</p>
+            </Show>
             <Show when={removalError()}>
               {(message) => (
                 <p role="alert" class="mt-3 text-failure">

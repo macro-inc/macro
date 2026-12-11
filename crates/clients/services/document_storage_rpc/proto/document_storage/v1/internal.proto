@@ -681,6 +681,7 @@ message CrmCompanySearchItem {
   google.protobuf.Timestamp created_at = 9;
   google.protobuf.Timestamp updated_at = 10;
   repeated CrmCompanySearchDomain domains = 11;
+  bool private = 12;
 }
 
 // 9. CalendarEvent

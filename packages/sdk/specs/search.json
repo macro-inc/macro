@@ -1617,6 +1617,10 @@
             "type": ["string", "null"],
             "description": "`name` with matched spans wrapped in `<macro_em>…</macro_em>`."
           },
+          "private": {
+            "type": "boolean",
+            "description": "Whether the company is private: only its owner, the caller, sees it."
+          },
           "teamId": {
             "type": "string",
             "format": "uuid",

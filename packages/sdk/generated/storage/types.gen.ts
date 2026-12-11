@@ -8109,6 +8109,12 @@ export type CrmCompanyResponse = {
      */
     name?: string | null;
     /**
+     * Whether the company is private: only its owner, the caller, reads
+     * it. Older servers omit it; clients then treat the company as the
+     * team's.
+     */
+    private?: boolean;
+    /**
      * The id of the team that owns this company record.
      */
     teamId: string;
@@ -8140,6 +8146,11 @@ export type CrmContactCompanyResponse = {
      * The company's display name, if it has one.
      */
     name?: string | null;
+    /**
+     * Whether the company is private: only its owner, the caller, reads
+     * it. Older servers omit it.
+     */
+    private?: boolean;
 };
 
 /**
@@ -8148,6 +8159,18 @@ export type CrmContactCompanyResponse = {
  */
 export type CrmContactDetailResponse = CrmContactResponse & {
     company?: null | CrmContactCompanyResponse;
+    /**
+     * Whether the contact is private on its own, apart from its company.
+     * One private only through its company is the team's again once it
+     * leaves that company. Older servers omit it.
+     */
+    ownPrivate?: boolean;
+    /**
+     * Whether the contact is private, on its own or under a private
+     * company: only its owner, the caller, reads it. Older servers omit
+     * it; clients then treat the contact as the team's.
+     */
+    private?: boolean;
 };
 
 /**
@@ -26305,6 +26328,10 @@ export type SoupCrmCompanySoupPropertiesField = {
      */
     name?: string | null;
     /**
+     * Whether the company is private: only its owner, the viewer, sees it.
+     */
+    private?: boolean;
+    /**
      * The id of the team that owns this company record.
      */
     teamId: string;
@@ -26364,6 +26391,11 @@ export type SoupCrmContactSoupPropertiesField = {
      * Team-local display name, if known.
      */
     name?: string | null;
+    /**
+     * Whether the contact or parent company is private: only its owner,
+     * the viewer, sees it.
+     */
+    private?: boolean;
     /**
      * The person's role at their company, such as Owner; `None` when unset.
      */

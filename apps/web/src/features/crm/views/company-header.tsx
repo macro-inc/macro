@@ -1,7 +1,6 @@
 import { t } from '@app/lib/i18n';
 import { EntityIcon } from '@core/component/EntityIcon';
 import { InlineTitleEditor } from '@core/component/InlineTitleEditor';
-import { ShareStatusBadge } from '@core/component/TopBar/ShareStatusBadge';
 import type { CrmCompanyEntity } from '@entity';
 import { createResizeObserver } from '@solid-primitives/resize-observer';
 import { Button, Dropdown } from '@ui';
@@ -13,6 +12,8 @@ import { useCrmContext } from '../context/crm-context';
 import { CompanyDomainField } from './company-domain-field';
 import { CompanyVisibilityButton } from './company-visibility-button';
 import { CompanyHeadingActions } from './record-actions';
+import { RecordPrivacyControl } from './record-privacy-menu';
+import { RecordVisibilityBadge } from './record-visibility-badge';
 import { useSetCompanyNameMutation } from './use-crm';
 
 function Description(props: { text: string }) {
@@ -161,14 +162,12 @@ export function CompanyHeader(props: { company?: CrmCompanyEntity }) {
           </Show>
         </h1>
         <Show when={props.company}>
-          <ShareStatusBadge
-            label={t('crmRecord.teamVisibility')}
-            tooltip={t(
-              props.company?.hidden
-                ? 'crmRecord.sharedWithAdmins'
-                : 'crmRecord.sharedWithTeam'
-            )}
-          />
+          {(company) => (
+            <RecordVisibilityBadge
+              private={!!company().private}
+              archived={company().hidden}
+            />
+          )}
         </Show>
         <Show when={props.company}>
           {(company) => (
@@ -205,6 +204,11 @@ export function CompanyHeader(props: { company?: CrmCompanyEntity }) {
                   name: company().name,
                   detail: company().domains[0]?.domain ?? '',
                 }}
+              />
+              <RecordPrivacyControl
+                kind="company"
+                id={company().id}
+                private={!!company().private}
               />
               <CompanyVisibilityButton companyId={company().id} />
             </div>

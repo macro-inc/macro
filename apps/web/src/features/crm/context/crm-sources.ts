@@ -12,6 +12,12 @@ import type {
   TrashRemovalDetail,
 } from '../core/mailbox-removal';
 import type { CrmListConfig } from '../core/navigation';
+import type {
+  PrivacyChangeFailure,
+  RecordPrivacy,
+  RecordPrivacyAnswer,
+  RecordPrivacyKind,
+} from '../core/record-privacy';
 import type { CrmViewConfig } from '../core/saved-view';
 import type {
   CrmPermissions,
@@ -30,6 +36,26 @@ export type CrmQuery<T> = {
   readonly isError: boolean;
   refetch(): Promise<unknown>;
 };
+/** Who sees a record, read only while its control is open. */
+export type RecordPrivacySource = {
+  loading(): boolean;
+  failed(): boolean;
+  answer(): RecordPrivacyAnswer | undefined;
+  retry(): void;
+};
+
+/** Changes who sees a record and says why it didn't, when it didn't. */
+export type RecordPrivacyCommands = {
+  pending(): boolean;
+  change(
+    record: { kind: RecordPrivacyKind; id: string },
+    visibility: RecordPrivacy
+  ): Promise<
+    | { ok: true; answer: RecordPrivacyAnswer }
+    | { ok: false; failure: PrivacyChangeFailure }
+  >;
+};
+
 /** Creates many companies, refreshing CRM listings once at the end. */
 export type CompanyImporter = {
   /** `exists` when the team already tracks the domain. */

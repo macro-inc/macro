@@ -1935,6 +1935,7 @@ impl CompaniesRepositoryImpl {
                 c.team_id           AS "company_team_id!",
                 c.email_sync        AS "company_email_sync!",
                 c.hidden            AS "company_hidden!",
+                c.visibility = 'private' AS "company_private!",
                 (NOT c.email_sync OR EXISTS (
                     SELECT 1 FROM (
                         SELECT lower(d.domain) AS domain
@@ -2005,6 +2006,7 @@ impl CompaniesRepositoryImpl {
         let description = first.dir_description.clone();
         let custom_logo_file_id = first.custom_logo_file_id;
         let icon_url = company_logo_url(custom_logo_file_id, first.dir_icon_url.clone())?;
+        let private = first.company_private;
 
         let mut company = CrmCompany {
             id: first.company_id,
@@ -2037,6 +2039,7 @@ impl CompaniesRepositoryImpl {
             description,
             contacts: Vec::new(),
             email_blocked,
+            private,
         }))
     }
 }
@@ -4723,7 +4726,9 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
                 CASE WHEN co.team_id = ct.team_id THEN co.id END AS "summary_id?",
                 COALESCE(co.custom_name, primary_domain.name) AS "summary_name?",
                 primary_domain.domain AS "summary_domain?",
-                co.hidden AS "summary_hidden?"
+                co.hidden AS "summary_hidden?",
+                co.visibility = 'private' AS "summary_private?",
+                ct.visibility = 'private' AS "private!"
             FROM (
                 SELECT id, team_id, company_id, email, name, linkedin_url, role,
                        hidden, visibility, user_id,
@@ -4769,7 +4774,9 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
             name: row.summary_name,
             domain: row.summary_domain,
             hidden: row.summary_hidden.unwrap_or_default(),
+            private: row.summary_private.unwrap_or_default(),
         });
+        let private = row.private || company.as_ref().is_some_and(|company| company.private);
         Ok(Some(CrmContactDetail {
             contact: CrmContact {
                 id: row.id,
@@ -4788,6 +4795,8 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
                 company_domain_emails: row.company_domain_emails,
             },
             company,
+            private,
+            own_private: row.private,
         }))
     }
 

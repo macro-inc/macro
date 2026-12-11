@@ -16,6 +16,7 @@ pub(super) struct CompanySoupRow {
     pub(super) company_team_id: Uuid,
     pub(super) company_email_sync: bool,
     pub(super) company_hidden: bool,
+    pub(super) company_private: bool,
     pub(super) company_created_at: DateTime<Utc>,
     pub(super) company_updated_at: DateTime<Utc>,
     pub(super) domain_id: Option<Uuid>,
@@ -52,6 +53,7 @@ pub(super) fn fold_company_soup_rows(
                 icon_url: super::company_logo_url(row.custom_logo_file_id, row.dir_icon_url)?,
                 custom_logo_file_id: row.custom_logo_file_id,
                 viewed_at: row.viewed_at,
+                private: row.company_private,
             });
         }
         // LEFT JOIN gives an all-NULL domain row for companies with

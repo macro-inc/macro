@@ -33,7 +33,9 @@ import { createArtifactsClient } from './artifacts';
 import { createChannelLabelsClient } from './channel-labels';
 import {
   type CrmContactPhonesErrorCode,
+  type CrmRecordVisibilityErrorCode,
   crmContactPhonesRefusal,
+  crmRecordVisibilityRefusal,
   crmValidationError,
 } from './crm-errors';
 import { fetchDatabaseOps } from './databases';
@@ -105,6 +107,7 @@ import type { CrmContactDetailResponse } from './generated/schemas/crmContactDet
 import type { CrmContactResponse } from './generated/schemas/crmContactResponse';
 import type { CrmPreviews } from './generated/schemas/crmPreviews';
 import type { CrmPreviewsRequest } from './generated/schemas/crmPreviewsRequest';
+import type { CrmRecordVisibilityResponse } from './generated/schemas/crmRecordVisibilityResponse';
 import type { CrmStagesResponse } from './generated/schemas/crmStagesResponse';
 import type { CrmTeamSettingsResponse } from './generated/schemas/crmTeamSettingsResponse';
 import type { DeleteEntityMentionResponse } from './generated/schemas/deleteEntityMentionResponse';
@@ -179,6 +182,7 @@ import type { SetContactLinkedinRequest } from './generated/schemas/setContactLi
 import type { SetContactNameRequest } from './generated/schemas/setContactNameRequest';
 import type { SetContactPhonesRequest } from './generated/schemas/setContactPhonesRequest';
 import type { SetContactRoleRequest } from './generated/schemas/setContactRoleRequest';
+import type { SetCrmRecordVisibilityRequest } from './generated/schemas/setCrmRecordVisibilityRequest';
 import type { SetTeamAccountManagersBody } from './generated/schemas/setTeamAccountManagersBody';
 import type { SharePermissionV2 } from './generated/schemas/sharePermissionV2';
 import type { SkillDescriptionBody } from './generated/schemas/skillDescriptionBody';
@@ -241,6 +245,8 @@ function normalizeLocationResponseV3(response: LocationResponseV3) {
 const MINUTES_BEFORE_PRESIGNED_EXPIRES = 14;
 
 const dssHost = SERVER_HOSTS['document-storage-service'];
+
+const CRM_RECORD_PATHS = { company: 'companies', contact: 'contacts' } as const;
 const syncServiceWorkerHost = SYNC_SERVICE_HOSTS.worker;
 const syncOrigin =
   import.meta.env.MODE === 'development'
@@ -349,6 +355,12 @@ async function contactEditErrorHandler(response: Response) {
     };
   }
   return statusError(response.status);
+}
+
+async function recordVisibilityErrorHandler(response: Response) {
+  return (
+    (await crmRecordVisibilityRefusal(response)) ?? statusError(response.status)
+  );
 }
 
 async function contactPhonesErrorHandler(response: Response) {
@@ -2907,6 +2919,41 @@ export const storageServiceClient = {
       `/crm/contacts/${contactId}`,
       { method: 'GET', signal }
     );
+  },
+  async getCrmRecordVisibility({
+    kind,
+    id,
+    signal,
+  }: {
+    kind: 'company' | 'contact';
+    id: string;
+    signal?: AbortSignal;
+  }) {
+    return await fetchWithToken<
+      CrmRecordVisibilityResponse,
+      CrmRecordVisibilityErrorCode
+    >(`${dssHost}/crm/${CRM_RECORD_PATHS[kind]}/${id}/visibility`, {
+      method: 'GET',
+      signal,
+      errorResponseHandler: recordVisibilityErrorHandler,
+    });
+  },
+  async setCrmRecordVisibility({
+    kind,
+    id,
+    ...body
+  }: {
+    kind: 'company' | 'contact';
+    id: string;
+  } & SetCrmRecordVisibilityRequest) {
+    return await fetchWithToken<
+      CrmRecordVisibilityResponse,
+      CrmRecordVisibilityErrorCode
+    >(`${dssHost}/crm/${CRM_RECORD_PATHS[kind]}/${id}/visibility`, {
+      method: 'PUT',
+      body: JSON.stringify(body),
+      errorResponseHandler: recordVisibilityErrorHandler,
+    });
   },
   async getContactByEmail({
     email,

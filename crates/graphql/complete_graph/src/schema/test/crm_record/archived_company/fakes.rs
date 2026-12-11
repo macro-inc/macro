@@ -235,7 +235,12 @@ impl CrmMemberAccess for InMemoryCompaniesRepo {
 }
 
 impl EmailPrivacyRepository for InMemoryCompaniesRepo {
-    async fn email_consent(&self, _: Uuid, _: &str) -> Result<EmailContributionConsent, CrmError> {
+    async fn email_consent(
+        &self,
+        _: Uuid,
+        _: &str,
+        _: Option<Uuid>,
+    ) -> Result<EmailContributionConsent, CrmError> {
         unimplemented!()
     }
     async fn excluded_email_threads(

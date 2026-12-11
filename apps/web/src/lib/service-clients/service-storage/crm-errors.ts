@@ -35,3 +35,32 @@ export async function crmContactPhonesRefusal(response: Response) {
     }))
     .otherwise(() => undefined);
 }
+
+const RECORD_VISIBILITY_REFUSALS = [
+  'private_records_unavailable',
+  'inherited',
+  'shared_with_others',
+  'no_ownership_evidence',
+] as const;
+
+/**
+ * Why a change of who sees a CRM record was refused: the route's own code, or
+ * `record_busy` when another change held the team's privacy lock.
+ */
+export type CrmRecordVisibilityErrorCode =
+  | (typeof RECORD_VISIBILITY_REFUSALS)[number]
+  | 'record_busy';
+
+/** The coded refusal of a visibility read or change; other failures keep their status. */
+export async function crmRecordVisibilityRefusal(response: Response) {
+  if (response.status === 503)
+    return { code: 'record_busy' as const, message: 'try again' };
+  if (response.status !== 403 && response.status !== 409) return undefined;
+  const { body, message } = await errorBody(response);
+  return match(body)
+    .with({ code: P.union(...RECORD_VISIBILITY_REFUSALS) }, ({ code }) => ({
+      code,
+      message,
+    }))
+    .otherwise(() => undefined);
+}

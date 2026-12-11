@@ -1133,6 +1133,7 @@ fn company(id: Uuid, name: Option<&str>, domain: &str) -> CrmCompanyForSoup {
         icon_url: None,
         custom_logo_file_id: None,
         viewed_at: None,
+        private: false,
     }
 }
 

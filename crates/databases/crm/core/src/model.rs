@@ -28,6 +28,8 @@ pub struct CrmCompanyForSoup {
     /// soup `viewed_at` / `viewed_updated` sorts and the recently-viewed
     /// feed. `None` for sources that don't resolve view history (search).
     pub viewed_at: Option<DateTime<Utc>>,
+    /// Whether the company is private: only its owner, the caller, reads it.
+    pub private: bool,
 }
 
 /// A [`CrmCompany`] bundled with its directory display metadata
@@ -54,6 +56,8 @@ pub struct CrmCompanyWithContacts {
     pub contacts: Vec<CrmContact>,
     /// Whether a team domain exclusion or legacy company veto blocks its mail.
     pub email_blocked: bool,
+    /// Whether the company is private: only its owner, the caller, reads it.
+    pub private: bool,
 }
 
 /// A known external company tracked by a team (CRM-style record). A company
@@ -311,6 +315,8 @@ pub struct CrmCompanySummary {
     pub domain: Option<String>,
     /// Whether the company is hidden for the owning team
     pub hidden: bool,
+    /// Whether the company is private: only its owner, the caller, reads it
+    pub private: bool,
 }
 
 /// A contact with a summary of its company.
@@ -321,6 +327,13 @@ pub struct CrmContactDetail {
     /// Its company; `None` for a contact without one, or one the caller
     /// may not see
     pub company: Option<CrmCompanySummary>,
+    /// Whether the contact is private, on its own or under a private
+    /// company: only its owner, the caller, reads it
+    pub private: bool,
+    /// Whether the contact is private on its own, apart from its company.
+    /// A contact private only through its company is the team's again once
+    /// it leaves that company.
+    pub own_private: bool,
 }
 
 /// What a depopulate teardown actually removed. Every field is `false` on
@@ -705,4 +718,7 @@ pub struct CrmContactForSoup {
     pub company_name: Option<String>,
     /// When this viewer last opened this particular contact record.
     pub viewed_at: Option<DateTime<Utc>>,
+    /// Whether the contact is private, on its own or under a private
+    /// company: only its owner, the caller, reads it.
+    pub private: bool,
 }

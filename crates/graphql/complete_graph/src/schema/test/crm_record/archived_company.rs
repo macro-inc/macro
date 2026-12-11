@@ -326,6 +326,7 @@ fn test_company(index: usize, name: &str, hidden: bool) -> CrmCompanyForSoup {
         icon_url: None,
         custom_logo_file_id: None,
         viewed_at: None,
+        private: false,
     }
 }
 

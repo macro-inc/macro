@@ -25,6 +25,10 @@ pub struct SoupCrmContact<T = ()> {
     pub role: Option<String>,
     /// Whether the contact or parent company is hidden.
     pub hidden: bool,
+    /// Whether the contact or parent company is private: only its owner,
+    /// the viewer, sees it.
+    #[serde(default)]
+    pub private: bool,
     /// Earliest interaction for this team record.
     pub first_interaction: DateTime<Utc>,
     /// Latest interaction for this team record.

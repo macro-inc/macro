@@ -30,6 +30,9 @@ export type SoupCrmContactSoupPropertiesFieldAllOfTwo = {
   lastInteraction: string;
   /** Team-local display name, if known. */
   name?: SoupCrmContactSoupPropertiesFieldAllOfTwoName;
+  /** Whether the contact or parent company is private: only its owner,
+the viewer, sees it. */
+  private?: boolean;
   /** The person's role at their company, such as Owner; `None` when unset. */
   role?: SoupCrmContactSoupPropertiesFieldAllOfTwoRole;
   /** Team owning this record. */

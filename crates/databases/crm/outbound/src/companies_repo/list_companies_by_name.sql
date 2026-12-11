@@ -131,6 +131,7 @@ SELECT
     c.team_id            AS "company_team_id!",
     c.email_sync         AS "company_email_sync!",
     c.hidden             AS "company_hidden!",
+    c.visibility = 'private' AS "company_private!",
     c.first_interaction  AS "company_created_at!",
     c.last_interaction   AS "company_updated_at!",
     d.id                 AS "domain_id?",

@@ -1,0 +1,387 @@
+import { expect, type Page, test } from '@playwright/test';
+
+const fixture = '/tests/functional/crm-record-unavailable/index.html';
+
+test.beforeEach(async ({ page }) => {
+  await page.routeWebSocket('**', (socket) => socket.close());
+  await page.route('https://**', (route) => route.abort());
+  await page.route('**/__macro_dev/**', (route) => route.abort());
+  await page.route('**/dss/**', (route) => route.abort());
+});
+
+type Options = {
+  record?: 'company' | 'contact';
+  privacy?: 'on' | 'off';
+  touch?: boolean;
+  extra?: Record<string, string>;
+};
+
+async function openRecord(page: Page, options: Options = {}) {
+  const params = new URLSearchParams({
+    record: options.record ?? 'company',
+    phase: 'loaded',
+    privacy: options.privacy ?? 'on',
+    ...options.extra,
+  });
+  if (!options.touch) params.set('touch', '0');
+  await page.goto(`${fixture}?${params}`);
+  await expect(page.getByRole('heading').first()).toBeVisible();
+}
+
+const control = (page: Page) =>
+  page.getByRole('button', { name: 'Who can see this' });
+
+const badge = (page: Page, label: 'Team' | 'Just me') =>
+  page.locator('main, body').getByText(label, { exact: true }).first();
+
+const output = (page: Page, id: string) => page.getByTestId(id);
+
+for (const record of ['company', 'contact'] as const) {
+  test(`with private records off the ${record} says Team and offers no control`, async ({
+    page,
+  }) => {
+    await openRecord(page, { record, privacy: 'off' });
+    await expect(badge(page, 'Team')).toBeVisible();
+    await expect(control(page)).toHaveCount(0);
+    await expect(output(page, 'privacy-reads')).toHaveText('0');
+  });
+
+  test(`a private ${record} says Just me`, async ({ page }) => {
+    await openRecord(page, { record, extra: { visibility: 'private' } });
+    await expect(badge(page, 'Just me')).toBeVisible();
+  });
+
+  test(`keyboard: the ${record}'s menu reads who sees it only when opened, makes it private and returns focus`, async ({
+    page,
+  }) => {
+    await openRecord(page, { record });
+    await expect(badge(page, 'Team')).toBeVisible();
+    await expect(control(page)).toBeVisible();
+    await expect(output(page, 'privacy-reads')).toHaveText('0');
+
+    await control(page).focus();
+    await page.keyboard.press('Enter');
+    const menu = page.getByRole('menu', { name: 'Who can see this' });
+    const team = menu.getByRole('menuitemradio', { name: 'Team' });
+    const justMe = menu.getByRole('menuitemradio', { name: 'Just me' });
+    await expect(team).toHaveAttribute('aria-checked', 'true');
+    await expect(justMe).toHaveAttribute('aria-checked', 'false');
+    await expect(justMe).not.toHaveAttribute('aria-disabled', 'true');
+    await expect(output(page, 'privacy-reads')).toHaveText('1');
+
+    await page.keyboard.press('End');
+    await expect(justMe).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(menu).toBeHidden();
+    await expect(badge(page, 'Just me')).toBeVisible();
+    await expect(output(page, 'privacy-writes')).toHaveText('1');
+    await expect(control(page)).toBeFocused();
+
+    await page.keyboard.press('Enter');
+    await expect(justMe).toHaveAttribute('aria-checked', 'true');
+    await expect(output(page, 'privacy-reads')).toHaveText('2');
+    await page.keyboard.press('Escape');
+    await expect(menu).toBeHidden();
+    await expect(control(page)).toBeFocused();
+  });
+}
+
+test('a private company can be shared with the team again', async ({
+  page,
+}) => {
+  await openRecord(page, { extra: { visibility: 'private' } });
+  await control(page).click();
+  await page
+    .getByRole('menu', { name: 'Who can see this' })
+    .getByRole('menuitemradio', { name: 'Team' })
+    .click();
+  await expect(badge(page, 'Team')).toBeVisible();
+  await expect(output(page, 'privacy-writes')).toHaveText('1');
+});
+
+for (const { eligibility, reason } of [
+  {
+    eligibility: 'sharedWithOthers',
+    reason: 'Teammates’ email or private people are part of this record',
+  },
+  {
+    eligibility: 'noOwnershipEvidence',
+    reason:
+      'Only whoever added this record, or whose email it came from, can make it private',
+  },
+] as const) {
+  for (const touch of [false, true]) {
+    test(`${touch ? 'touch' : 'mouse'}: Just me refused for ${eligibility} is disabled with its reason and sends nothing`, async ({
+      page,
+    }) => {
+      if (touch) await page.setViewportSize({ width: 390, height: 844 });
+      await openRecord(page, { touch, extra: { eligibility } });
+      await control(page).click();
+      const justMe = page
+        .getByRole('menu', { name: 'Who can see this' })
+        .getByRole('menuitemradio', { name: 'Just me' });
+      await expect(justMe).toHaveAttribute('aria-disabled', 'true');
+      await expect(justMe).toHaveAccessibleDescription(reason);
+      if (touch) await expect(justMe.getByText(reason)).toBeVisible();
+      else {
+        await justMe.hover();
+        // The open menu hides the rest of the page from the accessibility
+        // tree, the portalled tooltip included.
+        await expect(page.locator('[role="tooltip"]')).toHaveText(reason);
+      }
+      // A disabled row takes the press without sending anything.
+      await justMe.click({ force: true });
+      await expect(output(page, 'privacy-writes')).toHaveText('0');
+      await expect(badge(page, 'Team')).toBeVisible();
+    });
+  }
+}
+
+test('a person under a private company says Just me, and their company decides', async ({
+  page,
+}) => {
+  await openRecord(page, {
+    record: 'contact',
+    extra: { companyPrivate: '1' },
+  });
+  await expect(badge(page, 'Just me')).toBeVisible();
+  await control(page).click();
+  const menu = page.getByRole('menu', { name: 'Who can see this' });
+  const team = menu.getByRole('menuitemradio', { name: 'Team' });
+  await expect(team).toHaveAttribute('aria-disabled', 'true');
+  await expect(team).toHaveAccessibleDescription(
+    'This person’s company decides who sees them'
+  );
+  await expect(
+    menu.getByRole('menuitemradio', { name: 'Just me' })
+  ).toHaveAttribute('aria-checked', 'true');
+  await team.click({ force: true });
+  await expect(output(page, 'privacy-writes')).toHaveText('0');
+});
+
+for (const { put, message } of [
+  {
+    put: 'shared_with_others',
+    message: 'Teammates’ email or private people are part of this record',
+  },
+  {
+    put: 'no_ownership_evidence',
+    message:
+      'Only whoever added this record, or whose email it came from, can make it private',
+  },
+  { put: 'record_busy', message: 'Another change is in progress. Try again.' },
+] as const) {
+  test(`a change refused with ${put} says why and keeps Team`, async ({
+    page,
+  }) => {
+    await openRecord(page, { extra: { put } });
+    await control(page).click();
+    await page
+      .getByRole('menu', { name: 'Who can see this' })
+      .getByRole('menuitemradio', { name: 'Just me' })
+      .click();
+    await expect(output(page, 'feedback-log')).toHaveText(message);
+    await expect(output(page, 'privacy-writes')).toHaveText('1');
+    await expect(badge(page, 'Team')).toBeVisible();
+    await expect(control(page)).toBeVisible();
+  });
+}
+
+test('a change refused because private records are off for the viewer removes the control', async ({
+  page,
+}) => {
+  await openRecord(page, { extra: { put: 'private_records_unavailable' } });
+  await control(page).click();
+  await page
+    .getByRole('menu', { name: 'Who can see this' })
+    .getByRole('menuitemradio', { name: 'Just me' })
+    .click();
+  await expect(output(page, 'feedback-log')).toHaveText(
+    'Private records aren’t available to you'
+  );
+  await expect(control(page)).toHaveCount(0);
+  await expect(badge(page, 'Team')).toBeVisible();
+});
+
+function companySaves(page: Page) {
+  return page.evaluate(
+    () => (window as Window & { companySaves?: number }).companySaves ?? 0
+  );
+}
+
+async function openCompanyPicker(page: Page, extra: Record<string, string>) {
+  await openRecord(page, {
+    record: 'contact',
+    extra: { pick: 'private', ...extra },
+  });
+  await page
+    .getByRole('button', { name: 'Add company' })
+    .filter({ hasText: 'No company' })
+    .click();
+  return page.getByRole('menu');
+}
+
+test('moving a person under a private company marks it and asks first', async ({
+  page,
+}) => {
+  const picker = await openCompanyPicker(page, {});
+  await expect(picker.getByRole('img', { name: 'Private' })).toBeVisible();
+  await picker.getByText('Example Co', { exact: true }).click();
+  const dialog = page.getByRole('dialog', {
+    name: 'Make this person private?',
+  });
+  await expect(dialog).toBeVisible();
+  expect(await companySaves(page)).toBe(0);
+
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(dialog).toBeHidden();
+  expect(await companySaves(page)).toBe(0);
+
+  await page
+    .getByRole('button', { name: 'Add company' })
+    .filter({ hasText: 'No company' })
+    .click();
+  await page.getByRole('menu').getByText('Example Co', { exact: true }).click();
+  await dialog.getByRole('button', { name: 'Move' }).click();
+  await expect(dialog).toBeHidden();
+  await expect.poll(() => companySaves(page)).toBe(1);
+});
+
+test('a person who can’t be private is told why before the move is sent', async ({
+  page,
+}) => {
+  const picker = await openCompanyPicker(page, {
+    eligibility: 'sharedWithOthers',
+  });
+  await picker.getByText('Example Co', { exact: true }).click();
+  await expect(picker.getByRole('alert')).toHaveText(
+    'Teammates’ email or private people are part of this record'
+  );
+  expect(await companySaves(page)).toBe(0);
+});
+
+test('with private records off the picker leaves a private company out', async ({
+  page,
+}) => {
+  const picker = await openCompanyPicker(page, { privacy: 'off' });
+  await expect(picker.getByRole('textbox')).toBeFocused();
+  await expect(picker.getByText('Example Co', { exact: true })).toHaveCount(0);
+});
+
+async function openLeavePicker(page: Page, extra: Record<string, string>) {
+  await openRecord(page, {
+    record: 'contact',
+    extra: { leave: '1', companyPrivate: '1', ...extra },
+  });
+  await page
+    .getByRole('region', { name: 'Record details' })
+    .getByRole('button', { name: 'Change contact company' })
+    .click();
+  return page.getByRole('menu');
+}
+
+test('moving a person out of the private company that hides them asks first', async ({
+  page,
+}) => {
+  const picker = await openLeavePicker(page, {});
+  await picker.getByText('Other Co', { exact: true }).click();
+  const dialog = page.getByRole('dialog', {
+    name: 'Share this person with your team?',
+  });
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText(
+    'Your team will see this person after the move.'
+  );
+  expect(await companySaves(page)).toBe(0);
+
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(dialog).toBeHidden();
+  expect(await companySaves(page)).toBe(0);
+
+  await page
+    .getByRole('region', { name: 'Record details' })
+    .getByRole('button', { name: 'Change contact company' })
+    .click();
+  await page.getByRole('menu').getByText('Other Co', { exact: true }).click();
+  await dialog.getByRole('button', { name: 'Move' }).click();
+  await expect(dialog).toBeHidden();
+  await expect.poll(() => companySaves(page)).toBe(1);
+});
+
+test('a person private on their own moves out of a private company without asking', async ({
+  page,
+}) => {
+  const picker = await openLeavePicker(page, { ownPrivate: '1' });
+  await picker.getByText('Other Co', { exact: true }).click();
+  await expect.poll(() => companySaves(page)).toBe(1);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+});
+
+test('removing the private company that hides a person says the team will see them', async ({
+  page,
+}) => {
+  const picker = await openLeavePicker(page, {});
+  await picker.getByRole('button', { name: 'Remove company' }).click();
+  const dialog = page.getByRole('dialog', {
+    name: 'Remove company from this contact?',
+  });
+  await expect(dialog).toContainText(
+    'Your team will see this person once it’s removed.'
+  );
+});
+
+test('removing a company from a person private on their own adds no warning', async ({
+  page,
+}) => {
+  const picker = await openLeavePicker(page, { ownPrivate: '1' });
+  await picker.getByRole('button', { name: 'Remove company' }).click();
+  const dialog = page.getByRole('dialog', {
+    name: 'Remove company from this contact?',
+  });
+  await expect(dialog).toBeVisible();
+  await expect(dialog).not.toContainText('Your team will see');
+});
+
+test('a program’s read refuses moving a person out of the private company that hides them', async ({
+  page,
+}) => {
+  const picker = await openLeavePicker(page, { authoring: '0' });
+  await picker.getByText('Other Co', { exact: true }).click();
+  await expect(picker.getByRole('alert')).toHaveText(
+    'Private records aren’t available to you'
+  );
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  expect(await companySaves(page)).toBe(0);
+});
+
+test('with private records off a person private on their own can still change company', async ({
+  page,
+}) => {
+  const picker = await openLeavePicker(page, {
+    privacy: 'off',
+    ownPrivate: '1',
+  });
+  await picker.getByText('Other Co', { exact: true }).click();
+  await expect.poll(() => companySaves(page)).toBe(1);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+});
+
+test('with private records off the company that hides a person is locked', async ({
+  page,
+}) => {
+  await openRecord(page, {
+    record: 'contact',
+    privacy: 'off',
+    extra: { leave: '1', companyPrivate: '1' },
+  });
+  await expect(
+    page
+      .getByRole('region', { name: 'Record details' })
+      .getByRole('button', { name: 'Open Example Co' })
+  ).toBeVisible();
+  await expect(
+    page
+      .getByRole('region', { name: 'Record details' })
+      .getByRole('button', { name: 'Change contact company' })
+  ).toHaveCount(0);
+});

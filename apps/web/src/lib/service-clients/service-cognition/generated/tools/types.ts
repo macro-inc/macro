@@ -7251,6 +7251,10 @@ export interface CrmCompanySearchResponseItem {
    */
   hidden: boolean;
   /**
+   * Whether the company is private: only its owner, the caller, sees it.
+   */
+  private?: boolean;
+  /**
    * When the company was created.
    */
   createdAt: string;

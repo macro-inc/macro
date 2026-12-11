@@ -99,6 +99,11 @@ impl<E: SoupEntityEdges> GraphqlSoupCrmContact<E> {
     pub(super) async fn hidden(&self) -> bool {
         self.0.hidden
     }
+    /// Whether the contact is private, on its own or under a private
+    /// company: only its owner, the viewer, sees it.
+    pub(super) async fn private(&self) -> bool {
+        self.0.private
+    }
     /// Earliest interaction with this contact on its owning team.
     pub(super) async fn first_interaction(&self) -> String {
         self.0.first_interaction.to_rfc3339()

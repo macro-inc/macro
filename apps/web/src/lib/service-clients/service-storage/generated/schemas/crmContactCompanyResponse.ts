@@ -21,4 +21,7 @@ hidden company. */
   id: string;
   /** The company's display name, if it has one. */
   name?: CrmContactCompanyResponseName;
+  /** Whether the company is private: only its owner, the caller, reads
+it. Older servers omit it. */
+  private?: boolean;
 }

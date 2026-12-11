@@ -91,6 +91,7 @@ fn company(id: u128, name: &str, domain: &str) -> crm_core::model::CrmCompanyFor
         icon_url: None,
         custom_logo_file_id: None,
         viewed_at: None,
+        private: false,
     }
 }
 

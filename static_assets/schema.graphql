@@ -11321,6 +11321,10 @@ type GraphqlSoupCrmCompany implements GraphqlSoupEntity {
 	"""
 	hidden: Boolean!
 	"""
+	Whether the company is private: only its owner, the viewer, sees it.
+	"""
+	private: Boolean!
+	"""
 	The created timestamp in RFC 3339 format.
 	"""
 	createdAt: String!
@@ -11441,6 +11445,11 @@ type GraphqlSoupCrmContact implements GraphqlSoupEntity {
 	Effective hidden state of the contact and its company.
 	"""
 	hidden: Boolean!
+	"""
+	Whether the contact is private, on its own or under a private
+	company: only its owner, the viewer, sees it.
+	"""
+	private: Boolean!
 	"""
 	Earliest interaction with this contact on its owning team.
 	"""

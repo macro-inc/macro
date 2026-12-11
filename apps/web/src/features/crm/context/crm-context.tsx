@@ -36,6 +36,10 @@ import type {
   CrmTaskRecord,
 } from '../core/record';
 import type {
+  RecordPrivacyAnswer,
+  RecordPrivacyKind,
+} from '../core/record-privacy';
+import type {
   CompanyContactsFilter,
   CompanyContactsSource,
   CompanyImporter,
@@ -54,6 +58,8 @@ import type {
   ListsSource,
   MailboxRemovalSource,
   PersonalViewsSource,
+  RecordPrivacyCommands,
+  RecordPrivacySource,
   TeamConfigSource,
   TeamSource,
   TeamViewsSource,
@@ -150,6 +156,18 @@ export type CrmContext = {
     ): void;
   };
   listsEnabled(): Accessor<boolean>;
+  /** Whether the viewer may make records private, or share them again. */
+  privateRecordsEnabled(): Accessor<boolean>;
+  createRecordPrivacy(
+    record: Accessor<{ kind: RecordPrivacyKind; id: string }>,
+    enabled: Accessor<boolean>
+  ): RecordPrivacySource;
+  changeRecordPrivacy(): RecordPrivacyCommands;
+  /** A fresh read of who sees a record, for a check before another change. */
+  readRecordPrivacy(record: {
+    kind: RecordPrivacyKind;
+    id: string;
+  }): Promise<RecordPrivacyAnswer>;
 
   feedback: { success(message: string): void; failure(message: string): void };
   /** `pageSize` threads a page; a preview asks for only what it shows. */

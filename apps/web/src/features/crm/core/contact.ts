@@ -37,6 +37,17 @@ export type CrmContact = {
    */
   company?: CrmContactCompany | null;
   hidden: boolean;
+  /**
+   * Whether only its owner, the viewer, sees the person, on their own or
+   * under a private company. Older servers and mutation responses omit it.
+   */
+  private?: boolean;
+  /**
+   * Whether the person is private on their own, apart from their company;
+   * one private only through their company is the team's again once they
+   * leave it. Older servers and mutation responses omit it.
+   */
+  ownPrivate?: boolean;
   firstInteraction: string;
   lastInteraction: string;
   createdAt: string;
@@ -50,6 +61,8 @@ export type CrmContactCompany = {
   /** The oldest domain, shown when the company has no name. */
   domain?: string | null;
   hidden: boolean;
+  /** Whether only its owner, the viewer, sees the company; older servers omit it. */
+  private?: boolean;
 };
 
 /** The company name a contact shows, as the company read would show it. */

@@ -50,6 +50,8 @@ export const crmKeys = createQueryKeys('crm', {
   // A company's Team list pages; the archive state and search follow the id.
   companyContacts: (companyId: string) => [companyId],
   contact: (contactId: string) => [contactId],
+  // Read only by the open Team / Just me control.
+  recordPrivacy: (kind: 'company' | 'contact', id: string) => [kind, id],
   contactByEmail: (teamId: string, email: string) => [teamId, email],
   quickAccessContacts: null,
   sharedMailboxes: (teamId: string | undefined) => [teamId],

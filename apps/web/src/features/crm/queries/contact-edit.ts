@@ -217,6 +217,12 @@ export function useSetContactCompanyMutation(deps: CrmRecordDependencies) {
               })
             : deps.storage.unlinkContactCompany({ contactId: contact.id })
         ),
+      // Moving under or out of a private company changes who sees the
+      // person, which the edit's response doesn't say.
+      onSuccess: (_moved, { contact }) =>
+        deps.client.invalidateQueries({
+          queryKey: crmKeys.contact(contact.id).queryKey,
+        }),
     }),
     () => deps.client
   );

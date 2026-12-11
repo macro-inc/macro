@@ -10095,6 +10095,12 @@ export const createCrmCompanyResponse = zod
       .describe(
         "Display name from the primary domain's directory entry, or\n`None` when unresolved."
       ),
+    private: zod
+      .boolean()
+      .optional()
+      .describe(
+        "Whether the company is private: only its owner, the caller, reads\nit. Older servers omit it; clients then treat the company as the\nteam's."
+      ),
     teamId: zod
       .uuid()
       .describe('The id of the team that owns this company record.'),
@@ -10295,6 +10301,12 @@ export const getCompanyByDomainResponse = zod
               .nullish()
               .describe(
                 "Display name from the primary domain's directory entry, or\n`None` when unresolved."
+              ),
+            private: zod
+              .boolean()
+              .optional()
+              .describe(
+                "Whether the company is private: only its owner, the caller, reads\nit. Older servers omit it; clients then treat the company as the\nteam's."
               ),
             teamId: zod
               .uuid()
@@ -10639,6 +10651,12 @@ export const getCompanyResponse = zod
       .nullish()
       .describe(
         "Display name from the primary domain's directory entry, or\n`None` when unresolved."
+      ),
+    private: zod
+      .boolean()
+      .optional()
+      .describe(
+        "Whether the company is private: only its owner, the caller, reads\nit. Older servers omit it; clients then treat the company as the\nteam's."
       ),
     teamId: zod
       .uuid()
@@ -11202,6 +11220,12 @@ export const addCrmCompanyDomainResponse = zod
       .describe(
         "Display name from the primary domain's directory entry, or\n`None` when unresolved."
       ),
+    private: zod
+      .boolean()
+      .optional()
+      .describe(
+        "Whether the company is private: only its owner, the caller, reads\nit. Older servers omit it; clients then treat the company as the\nteam's."
+      ),
     teamId: zod
       .uuid()
       .describe('The id of the team that owns this company record.'),
@@ -11392,6 +11416,12 @@ export const removeCrmCompanyDomainResponse = zod
       .nullish()
       .describe(
         "Display name from the primary domain's directory entry, or\n`None` when unresolved."
+      ),
+    private: zod
+      .boolean()
+      .optional()
+      .describe(
+        "Whether the company is private: only its owner, the caller, reads\nit. Older servers omit it; clients then treat the company as the\nteam's."
       ),
     teamId: zod
       .uuid()
@@ -12060,10 +12090,28 @@ export const getContactResponse = zod
                 .string()
                 .nullish()
                 .describe("The company's display name, if it has one."),
+              private: zod
+                .boolean()
+                .optional()
+                .describe(
+                  'Whether the company is private: only its owner, the caller, reads\nit. Older servers omit it.'
+                ),
             })
             .describe("The name and visibility of a contact's company."),
         ])
         .optional(),
+      ownPrivate: zod
+        .boolean()
+        .optional()
+        .describe(
+          "Whether the contact is private on its own, apart from its company.\nOne private only through its company is the team's again once it\nleaves that company. Older servers omit it."
+        ),
+      private: zod
+        .boolean()
+        .optional()
+        .describe(
+          "Whether the contact is private, on its own or under a private\ncompany: only its owner, the caller, reads it. Older servers omit\nit; clients then treat the contact as the team's."
+        ),
     })
   )
   .describe(
@@ -62399,6 +62447,12 @@ export const getItemsSoupResponse = zod
                       .describe(
                         "Display name from the primary domain's directory entry, or\n`None` when unresolved."
                       ),
+                    private: zod
+                      .boolean()
+                      .optional()
+                      .describe(
+                        'Whether the company is private: only its owner, the viewer, sees it.'
+                      ),
                     teamId: zod
                       .uuid()
                       .describe(
@@ -62730,6 +62784,12 @@ export const getItemsSoupResponse = zod
                       .string()
                       .nullish()
                       .describe('Team-local display name, if known.'),
+                    private: zod
+                      .boolean()
+                      .optional()
+                      .describe(
+                        'Whether the contact or parent company is private: only its owner,\nthe viewer, sees it.'
+                      ),
                     role: zod
                       .string()
                       .nullish()
@@ -68745,6 +68805,12 @@ export const postItemsSoupResponse = zod
                       .describe(
                         "Display name from the primary domain's directory entry, or\n`None` when unresolved."
                       ),
+                    private: zod
+                      .boolean()
+                      .optional()
+                      .describe(
+                        'Whether the company is private: only its owner, the viewer, sees it.'
+                      ),
                     teamId: zod
                       .uuid()
                       .describe(
@@ -69076,6 +69142,12 @@ export const postItemsSoupResponse = zod
                       .string()
                       .nullish()
                       .describe('Team-local display name, if known.'),
+                    private: zod
+                      .boolean()
+                      .optional()
+                      .describe(
+                        'Whether the contact or parent company is private: only its owner,\nthe viewer, sees it.'
+                      ),
                     role: zod
                       .string()
                       .nullish()
@@ -74419,6 +74491,12 @@ export const postItemsSoupAstResponse = zod
                       .describe(
                         "Display name from the primary domain's directory entry, or\n`None` when unresolved."
                       ),
+                    private: zod
+                      .boolean()
+                      .optional()
+                      .describe(
+                        'Whether the company is private: only its owner, the viewer, sees it.'
+                      ),
                     teamId: zod
                       .uuid()
                       .describe(
@@ -74750,6 +74828,12 @@ export const postItemsSoupAstResponse = zod
                       .string()
                       .nullish()
                       .describe('Team-local display name, if known.'),
+                    private: zod
+                      .boolean()
+                      .optional()
+                      .describe(
+                        'Whether the contact or parent company is private: only its owner,\nthe viewer, sees it.'
+                      ),
                     role: zod
                       .string()
                       .nullish()
@@ -80659,6 +80743,12 @@ export const postItemsSoupAstGroupedResponse = zod
                             .describe(
                               "Display name from the primary domain's directory entry, or\n`None` when unresolved."
                             ),
+                          private: zod
+                            .boolean()
+                            .optional()
+                            .describe(
+                              'Whether the company is private: only its owner, the viewer, sees it.'
+                            ),
                           teamId: zod
                             .uuid()
                             .describe(
@@ -80996,6 +81086,12 @@ export const postItemsSoupAstGroupedResponse = zod
                             .string()
                             .nullish()
                             .describe('Team-local display name, if known.'),
+                          private: zod
+                            .boolean()
+                            .optional()
+                            .describe(
+                              'Whether the contact or parent company is private: only its owner,\nthe viewer, sees it.'
+                            ),
                           role: zod
                             .string()
                             .nullish()
@@ -86319,6 +86415,12 @@ export const postItemsSoupAstGroupedResponse = zod
                             .describe(
                               "Display name from the primary domain's directory entry, or\n`None` when unresolved."
                             ),
+                          private: zod
+                            .boolean()
+                            .optional()
+                            .describe(
+                              'Whether the company is private: only its owner, the viewer, sees it.'
+                            ),
                           teamId: zod
                             .uuid()
                             .describe(
@@ -86656,6 +86758,12 @@ export const postItemsSoupAstGroupedResponse = zod
                             .string()
                             .nullish()
                             .describe('Team-local display name, if known.'),
+                          private: zod
+                            .boolean()
+                            .optional()
+                            .describe(
+                              'Whether the contact or parent company is private: only its owner,\nthe viewer, sees it.'
+                            ),
                           role: zod
                             .string()
                             .nullish()

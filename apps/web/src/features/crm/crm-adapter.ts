@@ -19,6 +19,7 @@ import {
   enableCrmLists,
   enableCrmMultiInbox,
   enableCrmPhoneNumbers,
+  enableCrmPrivateRecords,
 } from '@core/constant/featureFlags';
 import { useSettingsState } from '@core/constant/SettingsState';
 import { useUserId } from '@core/context/user';
@@ -127,6 +128,11 @@ import {
   useRecordFilesQuery,
   useRecordReferencesQuery,
 } from './queries/record-items';
+import {
+  createRecordPrivacyCommands,
+  createRecordPrivacySource,
+  readRecordPrivacy,
+} from './queries/record-privacy';
 import { withReadyGate } from './queries/record-ready-gate';
 import { holdRemoteCrmEdits } from './queries/remote-edits';
 import { usePersonalCrmViews, useTeamCrmViews } from './queries/saved-views';
@@ -377,6 +383,14 @@ export function createAppCrmContext(): CrmContext {
       const flag = useFeatureFlag(enableCrmLists);
       return () => flag().enabled;
     },
+    privateRecordsEnabled() {
+      const flag = useFeatureFlag(enableCrmPrivateRecords);
+      return () => flag().enabled;
+    },
+    createRecordPrivacy: (record, enabled) =>
+      createRecordPrivacySource(deps, record, enabled),
+    changeRecordPrivacy: () => createRecordPrivacyCommands(deps),
+    readRecordPrivacy: (record) => readRecordPrivacy(deps, record),
     createCompanyEmails: (record, scope, signal, pageSize) =>
       withRowNotifications(
         useCompanyEmailsQuery(

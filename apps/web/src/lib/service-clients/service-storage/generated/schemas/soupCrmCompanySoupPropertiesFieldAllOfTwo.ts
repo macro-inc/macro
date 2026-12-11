@@ -33,6 +33,8 @@ these out by default. */
   /** Display name from the primary domain's directory entry, or
 `None` when unresolved. */
   name?: SoupCrmCompanySoupPropertiesFieldAllOfTwoName;
+  /** Whether the company is private: only its owner, the viewer, sees it. */
+  private?: boolean;
   /** The id of the team that owns this company record. */
   teamId: string;
   /** When the company was last updated. */

@@ -251,6 +251,7 @@ fn soup_crm_company(id: Uuid) -> SoupItem<()> {
         custom_logo_file_id: None,
         email_sync: true,
         hidden: false,
+        private: false,
         created_at: Default::default(),
         updated_at: Default::default(),
         viewed_at: None,

@@ -239,8 +239,27 @@ an artifact's page, an account manager's credential, a code-mode request), an
 API key or SDK token, and an internal service get `private_records_unavailable`.
 The same goes for moving a person into or out of a private company, which
 changes their visibility too. A request that sets the
-visibility the record already has tells no one. The app has no Team/Private
-control yet.
+visibility the record already has tells no one.
+
+In the app, record headers show **Just me** for a private record (a person under
+a private company too) and **Team** otherwise; the REST company and contact
+details carry the effective `private` (the contact detail also `ownPrivate`,
+whether the person is private apart from their company), and older servers omit
+them (read as Team, and as private only through the company).
+With the flag on, **Who can see this** beside **Archive** reads the visibility
+route only when its menu opens, disables a refused choice with the reason mapped
+from `eligibility`, and maps refused writes by `code` (`private_records_unavailable`
+removes the control; 503 asks to try again). The person's company picker marks
+private companies (`private` on CRM company search items; Soup GraphQL rows
+also resolve `private`, which the web selects only once every server serves
+it, since a server without a selected field refuses the whole Soup document)
+and, before moving a Team person under one, reads both records' visibility: a
+refusal is shown without sending, otherwise it asks to confirm. Moving a person
+who is private only through their company to a Team company asks to confirm
+too, and removing that company says the team will see them. With the flag off
+it leaves private companies out for a Team person and locks the company of a
+person private only through their company. New companies and people start as
+Team.
 
 Verify company domain validation by creating a company with an allowed business
 domain, then adding a contact whose email matches it. Personal email provider

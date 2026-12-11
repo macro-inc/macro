@@ -35,6 +35,8 @@ export interface CrmCompanySearchResponseItem {
   name?: CrmCompanySearchResponseItemName;
   /** `name` with matched spans wrapped in `<macro_em>…</macro_em>`. */
   nameHighlighted?: CrmCompanySearchResponseItemNameHighlighted;
+  /** Whether the company is private: only its owner, the caller, sees it. */
+  private?: boolean;
   /** The id of the team that owns this company record. */
   teamId: string;
   /** When the company was last updated (the sort key). */

@@ -30,6 +30,16 @@ pub struct CrmContactDetailResponse {
     /// servers omit it; clients then read the company itself.
     #[schema(required = false)]
     pub company: Option<CrmContactCompanyResponse>,
+    /// Whether the contact is private, on its own or under a private
+    /// company: only its owner, the caller, reads it. Older servers omit
+    /// it; clients then treat the contact as the team's.
+    #[schema(required = false)]
+    pub private: bool,
+    /// Whether the contact is private on its own, apart from its company.
+    /// One private only through its company is the team's again once it
+    /// leaves that company. Older servers omit it.
+    #[schema(required = false)]
+    pub own_private: bool,
 }
 
 /// The name and visibility of a contact's company.
@@ -46,6 +56,10 @@ pub struct CrmContactCompanyResponse {
     /// Whether the company is hidden. Only admin/owner callers can see a
     /// hidden company.
     pub hidden: bool,
+    /// Whether the company is private: only its owner, the caller, reads
+    /// it. Older servers omit it.
+    #[schema(required = false)]
+    pub private: bool,
 }
 
 impl From<CrmCompanySummary> for CrmContactCompanyResponse {
@@ -55,6 +69,7 @@ impl From<CrmCompanySummary> for CrmContactCompanyResponse {
             name: company.name,
             domain: company.domain,
             hidden: company.hidden,
+            private: company.private,
         }
     }
 }
@@ -64,6 +79,8 @@ impl From<CrmContactDetail> for CrmContactDetailResponse {
         Self {
             contact: detail.contact.into(),
             company: detail.company.map(Into::into),
+            private: detail.private,
+            own_private: detail.own_private,
         }
     }
 }

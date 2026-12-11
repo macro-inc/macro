@@ -49,6 +49,10 @@ hidden companies so they can render the right toggle state. */
   /** Display name from the primary domain's directory entry, or
 `None` when unresolved. */
   name?: CrmCompanyResponseName;
+  /** Whether the company is private: only its owner, the caller, reads
+it. Older servers omit it; clients then treat the company as the
+team's. */
+  private?: boolean;
   /** The id of the team that owns this company record. */
   teamId: string;
   /** Most recent known interaction with this company. */

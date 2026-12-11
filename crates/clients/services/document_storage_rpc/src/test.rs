@@ -519,6 +519,7 @@ fn all_ten_unified_items() -> Vec<UnifiedSearchResponseItem> {
             icon_url: Some("https://example.com/logo.png".into()),
             custom_logo_file_id: Some(ID_3),
             hidden: false,
+            private: true,
             created_at: ts(1_700_000_000),
             updated_at: ts(1_700_000_100),
             domains: vec![CrmCompanySearchDomain {

@@ -3321,6 +3321,11 @@ where
         self.0.hidden
     }
 
+    /// Whether the company is private: only its owner, the viewer, sees it.
+    async fn private(&self) -> bool {
+        self.0.private
+    }
+
     /// The created timestamp in RFC 3339 format.
     async fn created_at(&self) -> String {
         self.0.created_at.to_rfc3339()

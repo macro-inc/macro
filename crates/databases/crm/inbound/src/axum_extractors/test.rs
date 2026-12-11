@@ -1411,8 +1411,11 @@ async fn contact_detail_http_contract_carries_the_company_summary(
             "name": "Example company",
             "domain": "example.com",
             "hidden": true,
+            "private": false,
         })
     );
+    assert_eq!(filed_body["private"], false);
+    assert_eq!(filed_body["ownPrivate"], false);
 
     assert_eq!(
         get(AccessLevel::View, filed.id).await?.status(),

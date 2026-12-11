@@ -905,6 +905,10 @@ export type CrmCompanySearchResponseItem = {
      */
     nameHighlighted?: string | null;
     /**
+     * Whether the company is private: only its owner, the caller, sees it.
+     */
+    private?: boolean;
+    /**
      * The id of the team that owns this company record.
      */
     teamId: string;

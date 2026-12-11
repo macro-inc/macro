@@ -270,6 +270,7 @@ impl CrmSearchRepository for CrmSearchRepositoryImpl {
                 c.team_id           AS "company_team_id!",
                 c.email_sync        AS "company_email_sync!",
                 c.hidden            AS "company_hidden!",
+                c.visibility = 'private' AS "company_private!",
                 c.first_interaction AS "company_created_at!",
                 c.last_interaction  AS "company_updated_at!",
                 d.id                AS "domain_id?",
@@ -334,6 +335,7 @@ impl CrmSearchRepository for CrmSearchRepositoryImpl {
                     // Search results aren't resolved against per-user view
                     // history; the soup listing path supplies viewed_at.
                     viewed_at: None,
+                    private: row.company_private,
                 });
             }
             // LEFT JOIN yields an all-NULL domain row for companies with

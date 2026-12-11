@@ -3,7 +3,10 @@ import { thrownResultErrorHasCode } from '@core/util/result';
 import { useSplitNavigationHandler } from '@core/util/useSplitNavigationHandler';
 import { For, Show } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
-import { ContactCompanyProperty } from '../components/contact-company-property';
+import {
+  type CompanyMoveCheck,
+  ContactCompanyProperty,
+} from '../components/contact-company-property';
 import {
   ContactEmailList,
   ContactEmailPill,
@@ -25,6 +28,7 @@ import {
   contactCompanySummary,
   contactEmails,
 } from '../core/contact';
+import { privacyRefusalMessage } from '../primitives/record-privacy';
 import { useCompanyQuery } from './use-crm';
 
 function editError(error: unknown): string {
@@ -223,6 +227,41 @@ export function ContactCompanyField(props: {
   });
   // Older servers omit the classification; the relation then stays read-only.
   const independent = () => props.contact.companyDomain === false;
+  const privateRecords = context.privateRecordsEnabled();
+  // Private only through a private company: leaving it makes the person the
+  // team's again, which needs private records on. An older server's detail
+  // doesn't say, so it counts as through the company.
+  const sharedOnLeaving = () =>
+    !!summary()?.private && props.contact.ownPrivate !== true;
+  const heldByPrivateCompany = () => !privateRecords() && sharedOnLeaving();
+  const checkMove = async (companyId: string): Promise<CompanyMoveCheck> => {
+    if (!privateRecords()) return { kind: 'save' };
+    if (props.contact.private && !sharedOnLeaving()) return { kind: 'save' };
+    const company = await context.readRecordPrivacy({
+      kind: 'company',
+      id: companyId,
+    });
+    const toPrivate = company.visibility === 'private';
+    if (props.contact.private) {
+      if (toPrivate) return { kind: 'save' };
+      if (!company.authoring)
+        return { kind: 'refused', message: t('crmRecord.privacyUnavailable') };
+      return { kind: 'confirm', becomes: 'team' };
+    }
+    if (!toPrivate) return { kind: 'save' };
+    const person = await context.readRecordPrivacy({
+      kind: 'contact',
+      id: props.contact.id,
+    });
+    if (!person.authoring)
+      return { kind: 'refused', message: t('crmRecord.privacyUnavailable') };
+    if (person.privateRefusal)
+      return {
+        kind: 'refused',
+        message: privacyRefusalMessage(person.privateRefusal),
+      };
+    return { kind: 'confirm', becomes: 'private' };
+  };
   return (
     <Show when={props.contact.id} keyed>
       {(_id) => (
@@ -230,14 +269,24 @@ export function ContactCompanyField(props: {
           surface={props.surface}
           editable={
             independent() &&
+            !heldByPrivateCompany() &&
             (props.contact.personalEmail === true || !props.contact.companyId)
           }
-          removable={independent()}
-          lockedReason={
-            props.contact.companyDomain
-              ? t('crm.contactCompanyLinkedByEmail')
+          removable={independent() && !heldByPrivateCompany()}
+          removalShares={privateRecords() && sharedOnLeaving()}
+          lockedReason={(() => {
+            if (props.contact.companyDomain)
+              return t('crm.contactCompanyLinkedByEmail');
+            if (heldByPrivateCompany()) return t('crmRecord.privacyInherited');
+            return undefined;
+          })()}
+          excludeCompany={
+            !privateRecords() && !props.contact.private
+              ? (company) => !!company.private
               : undefined
           }
+          markPrivate={privateRecords()}
+          checkMove={checkMove}
           companyId={props.contact.companyId}
           companyName={companyName()}
           errorMessage={editError}

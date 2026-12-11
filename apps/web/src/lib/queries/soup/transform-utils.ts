@@ -361,6 +361,7 @@ export const createSearchResponseItemMapper = (
             // consumers don't mistake it for a real `false`.
             emailSync: undefined,
             hidden: result.hidden,
+            private: result.private,
             createdAt: result.createdAt,
             updatedAt: result.updatedAt,
             sortTs: result.updatedAt,

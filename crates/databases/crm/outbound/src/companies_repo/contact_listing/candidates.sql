@@ -1,6 +1,7 @@
 WITH candidates AS (
     SELECT ct.id, ct.company_id, ct.email, ct.name, ct.linkedin_url, ct.role,
            (ct.hidden OR co.hidden IS TRUE) AS hidden,
+           (ct.visibility = 'private' OR co.visibility = 'private') IS TRUE AS private,
            ct.first_interaction, ct.last_interaction, ct.created_at, ct.updated_at,
            ct.team_id,
            CASE WHEN co.id IS NOT NULL
