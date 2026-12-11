@@ -99,7 +99,7 @@ import { useCurrentTeamQuery } from '@queries/team/teams';
 import { blockNameToItemType } from '@service-storage/client';
 import type { AccessLevel } from '@service-storage/generated/schemas/accessLevel';
 import type { LinkShare } from '@service-storage/generated/schemas/linkShare';
-import type { SharePermissionV2ChannelSharePermissions } from '@service-storage/generated/schemas/sharePermissionV2ChannelSharePermissions';
+import type { SharePermissionV2 } from '@service-storage/generated/schemas/sharePermissionV2';
 import { createCallback } from '@solid-primitives/rootless';
 import { useNavigate } from '@solidjs/router';
 import { useQuery, useQueryClient } from '@tanstack/solid-query';
@@ -725,7 +725,7 @@ interface MobileShareDrawerProps {
   hasDirectShares?: boolean;
   directPeopleIds?: readonly string[];
   userPermissions: Permissions;
-  recipients: SharePermissionV2ChannelSharePermissions | undefined;
+  recipients: SharePermissionV2['channelSharePermissions'] | undefined;
   channelNameMap: Map<string, { name: string; type: string }>;
   linkShare: LinkShare | null | undefined;
   linkShareAccessLevel: AccessLevel | null | undefined;

@@ -39,33 +39,33 @@ const GetWriterPartsResponse = z.object({
 const AnnotationsSvc = new Svc('Annotations Service')
   .use('fetchErrors', fetchErrorsSvc)
   .fn('getAnchors', {
-    description: schemas.getDocumentAnchorsParams.description!,
+    description: schemas.GetDocumentAnchorsParams.description!,
     args: {
-      documentId: schemas.getDocumentAnchorsParams.shape.document_id,
+      documentId: schemas.GetDocumentAnchorsParams.shape.document_id,
     },
-    result: schemas.getDocumentAnchorsResponse.shape,
+    result: schemas.GetDocumentAnchorsResponse.shape,
     throws: withFetchErrors(),
   })
   .fn('createAnchor', {
-    description: schemas.createAnchorParams.description!,
+    description: schemas.CreateAnchorParams.description!,
     args: {
-      documentId: schemas.createAnchorParams.shape.document_id,
-      body: schemas.createAnchorBody,
+      documentId: schemas.CreateAnchorParams.shape.document_id,
+      body: schemas.CreateAnchorBody,
     },
-    result: schemas.createAnchorResponse,
+    result: schemas.CreateAnchorResponse,
     throws: withFetchErrors(),
   })
   .fn('deleteAnchor', {
-    description: schemas.deleteAnchorBody.description!,
-    args: { body: schemas.deleteAnchorBody },
-    result: schemas.deleteAnchorResponse,
+    description: schemas.DeleteAnchorBody.description!,
+    args: { body: schemas.DeleteAnchorBody },
+    result: schemas.DeleteAnchorResponse,
     throws: withFetchErrors(),
     modifies: true,
   })
   .fn('editAnchor', {
-    description: schemas.editAnchorBody.description!,
-    args: { body: schemas.editAnchorBody },
-    result: schemas.editAnchorResponse,
+    description: schemas.EditAnchorBody.description!,
+    args: { body: schemas.EditAnchorBody },
+    result: schemas.EditAnchorResponse,
     throws: withFetchErrors(),
     modifies: true,
   });
@@ -79,56 +79,56 @@ const ProjectsSvc = new Svc('Projects Service')
       projectParentId: z.string(),
       sharePermission: z.null(),
     },
-    result: schemas.createProjectHandlerResponse.shape.data.shape,
+    result: schemas.CreateProjectHandlerResponse.shape.data.shape,
     modifies: true,
     throws: withFetchErrors(),
   })
   .fn('getProject', {
     description: 'Get a project',
-    args: schemas.getProjectHandlerParams.shape,
-    result: schemas.getProjectHandlerResponse.shape.data.shape,
+    args: schemas.GetProjectHandlerParams.shape,
+    result: schemas.GetProjectHandlerResponse.shape.data.shape,
     throws: withFetchErrors(),
   })
   .fn('getContent', {
     description: 'Get project content',
     args: { id: z.string() },
-    result: schemas.getProjectContentHandlerResponse.shape,
+    result: schemas.GetProjectContentHandlerResponse.shape,
     throws: withFetchErrors(),
   })
   .fn('getPermissions', {
     description:
-      schemas.getProjectPermissionsV2Params.description ??
+      schemas.GetProjectPermissionsV2Params.description ??
       'Get project permissions',
-    args: schemas.getProjectPermissionsV2Params.shape,
-    result: schemas.getProjectPermissionsV2Response.shape,
+    args: schemas.GetProjectPermissionsV2Params.shape,
+    result: schemas.GetProjectPermissionsV2Response.shape,
     throws: withFetchErrors(),
   })
   .fn('getUserAccessLevel', {
     description:
-      schemas.getProjectUserAccessLevelParams.description ??
+      schemas.GetProjectUserAccessLevelParams.description ??
       'Get project user access level',
-    args: schemas.getProjectUserAccessLevelParams.shape,
-    result: schemas.getProjectUserAccessLevelResponse,
+    args: schemas.GetProjectUserAccessLevelParams.shape,
+    result: schemas.GetProjectUserAccessLevelResponse,
     throws: withFetchErrors(),
   })
   .fn('getPreview', {
     description: 'Get project preview',
-    args: schemas.getBatchProjectPreviewBody.shape,
-    result: schemas.getBatchProjectPreviewResponse.shape,
+    args: schemas.GetBatchProjectPreviewBody.shape,
+    result: schemas.GetBatchProjectPreviewResponse.shape,
     throws: withFetchErrors(),
   })
   .fn('createUploadZipRequest', {
     description: 'Create a request id for uploading a zip file',
-    args: schemas.uploadExtractFolderHandlerBody.shape,
-    result: schemas.uploadExtractFolderHandlerResponse.shape.data.shape,
+    args: schemas.UploadExtractFolderHandlerBody.shape,
+    result: schemas.UploadExtractFolderHandlerResponse.shape.data.shape,
     throws: withFetchErrors(),
   })
   .fn('getUploadExtractStatus', {
     description: 'Get where a folder upload stands',
     args: {
-      requestId: schemas.getUploadExtractStatusHandlerParams.shape.request_id,
+      requestId: schemas.GetUploadExtractStatusHandlerParams.shape.request_id,
     },
-    result: schemas.getUploadExtractStatusHandlerResponse.shape.data.shape,
+    result: schemas.GetUploadExtractStatusHandlerResponse.shape.data.shape,
     throws: withFetchErrors(),
   });
 
@@ -136,27 +136,27 @@ const ViewsSvc = new Svc('Views Service')
   .use('fetchErrors', fetchErrorsSvc)
   .fn('getSavedViews', {
     description: 'Get the list of saved views',
-    result: schemas.getViewsHandlerResponse.shape,
+    result: schemas.GetViewsHandlerResponse.shape,
     throws: withFetchErrors(),
   })
   .fn('createSavedView', {
     description: 'Create a saved view',
-    args: schemas.createViewHandlerBody.shape,
+    args: schemas.CreateViewHandlerBody.shape,
     modifies: true,
-    result: schemas.createViewHandlerResponse.shape,
+    result: schemas.CreateViewHandlerResponse.shape,
     throws: withFetchErrors(),
   })
   .fn('excludeDefaultView', {
     description: 'exclude a default view',
-    args: schemas.excludeDefaultViewHandlerBody.shape,
+    args: schemas.ExcludeDefaultViewHandlerBody.shape,
     modifies: true,
     throws: withFetchErrors(),
   })
   .fn('patchView', {
     description: 'patch a view',
     args: {
-      ...schemas.patchViewHandlerParams.shape,
-      ...schemas.patchViewHandlerBody.shape,
+      ...schemas.PatchViewHandlerParams.shape,
+      ...schemas.PatchViewHandlerBody.shape,
     },
     modifies: true,
     throws: withFetchErrors(),
@@ -174,14 +174,14 @@ const PermissionsTokensSvc = new Svc('Permissions Tokens Service')
   .use('fetchErrors', fetchErrorsSvc)
   .fn('createPermissionToken', {
     description: 'creates a permission token for a document',
-    args: schemas.getDocumentPermissionsTokenParams.shape,
-    result: schemas.getDocumentPermissionsTokenResponse.shape,
+    args: schemas.GetDocumentPermissionsTokenParams.shape,
+    result: schemas.GetDocumentPermissionsTokenResponse.shape,
     throws: withFetchErrors(),
   })
   .fn('validatePermissionToken', {
     description: 'gets a permission token for a document',
-    args: schemas.validateDocumentPermissionsTokenBody.shape,
-    result: schemas.validateDocumentPermissionsTokenResponse.shape,
+    args: schemas.ValidateDocumentPermissionsTokenBody.shape,
+    result: schemas.ValidateDocumentPermissionsTokenResponse.shape,
     throws: withFetchErrors(),
   });
 
@@ -190,43 +190,43 @@ const CollabSurfacesSvc = new Svc('Collab Surfaces Service')
   .fn('ensure', {
     description:
       'idempotently ensures a collab surface exists (load-or-create) attached to a parent entity, with its sync-service session initialized',
-    args: schemas.ensureCollabSurfaceBody.extend(
-      schemas.ensureCollabSurfaceParams.shape
+    args: schemas.EnsureCollabSurfaceBody.extend(
+      schemas.EnsureCollabSurfaceParams.shape
     ).shape,
-    result: schemas.ensureCollabSurfaceResponse.shape,
+    result: schemas.EnsureCollabSurfaceResponse.shape,
     modifies: true,
     throws: withFetchErrors(),
   })
   .fn('get', {
     description: 'fetches a collab surface',
-    args: schemas.getCollabSurfaceParams.shape,
-    result: schemas.getCollabSurfaceResponse.shape,
+    args: schemas.GetCollabSurfaceParams.shape,
+    result: schemas.GetCollabSurfaceResponse.shape,
     throws: withFetchErrors(),
   })
   .fn('createToken', {
     description: 'mints a sync-service connection token for a collab surface',
-    args: schemas.createCollabSurfaceTokenParams.shape,
-    result: schemas.createCollabSurfaceTokenResponse.shape,
+    args: schemas.CreateCollabSurfaceTokenParams.shape,
+    result: schemas.CreateCollabSurfaceTokenResponse.shape,
     throws: withFetchErrors(),
   })
   .fn('delete', {
     description: 'soft-deletes a collab surface',
-    args: schemas.deleteCollabSurfaceParams.shape,
+    args: schemas.DeleteCollabSurfaceParams.shape,
     modifies: true,
     throws: withFetchErrors(),
   });
 
 export type GetDocumentPermissionsTokenResponse = z.infer<
-  typeof schemas.getDocumentPermissionsTokenResponse
+  typeof schemas.GetDocumentPermissionsTokenResponse
 >;
 export type ValidateDocumentPermissionsTokenResponse = z.infer<
-  typeof schemas.validateDocumentPermissionsTokenResponse
+  typeof schemas.ValidateDocumentPermissionsTokenResponse
 >;
 export type CollabSurfaceResponse = z.infer<
-  typeof schemas.getCollabSurfaceResponse
+  typeof schemas.GetCollabSurfaceResponse
 >;
 export type CollabSurfaceTokenResponse = z.infer<
-  typeof schemas.createCollabSurfaceTokenResponse
+  typeof schemas.CreateCollabSurfaceTokenResponse
 >;
 
 export const StorageService = new Svc('Document++ Storage Service API')
@@ -249,144 +249,144 @@ export const StorageService = new Svc('Document++ Storage Service API')
     throws: withFetchErrors(),
   })
   .fn('getUsersHistory', {
-    description: schemas.getHistoryHandlerResponse.description!,
+    description: schemas.GetHistoryHandlerResponse.description!,
     result: {
-      data: schemas.getHistoryHandlerResponse.shape.data,
+      data: schemas.GetHistoryHandlerResponse.shape.data,
     },
     throws: withFetchErrors(),
   })
   .fn('upsertItemToUserHistory', {
-    description: schemas.upsertHistoryHandlerResponse.description!,
+    description: schemas.UpsertHistoryHandlerResponse.description!,
     args: {
-      itemId: schemas.upsertHistoryHandlerParams.shape.item_id,
+      itemId: schemas.UpsertHistoryHandlerParams.shape.item_id,
       itemType: z.enum(ITEM_TYPES),
     },
-    result: schemas.upsertHistoryHandlerResponse.shape.data.shape,
+    result: schemas.UpsertHistoryHandlerResponse.shape.data.shape,
     modifies: true,
     access: { exclude: ['ai'] },
     throws: withFetchErrors(),
   })
   .fn('removeItemFromUserHistory', {
-    description: schemas.deleteHistoryHandlerResponse.description!,
+    description: schemas.DeleteHistoryHandlerResponse.description!,
     args: {
-      itemId: schemas.deleteHistoryHandlerParams.shape.item_id,
+      itemId: schemas.DeleteHistoryHandlerParams.shape.item_id,
       itemType: z.enum(ITEM_TYPES),
     },
-    result: schemas.deleteHistoryHandlerResponse.shape.data.shape,
+    result: schemas.DeleteHistoryHandlerResponse.shape.data.shape,
     modifies: true,
     access: { exclude: ['ai'] },
     throws: withFetchErrors(),
   })
   .fn('editDocument', {
-    description: schemas.editDocumentParams.description!,
+    description: schemas.EditDocumentParams.description!,
     args: {
-      documentId: schemas.editDocumentParams.shape.document_id,
-      ...schemas.editDocumentBody.shape,
+      documentId: schemas.EditDocumentParams.shape.document_id,
+      ...schemas.EditDocumentBody.shape,
     },
-    result: schemas.editDocumentResponse.shape.data.shape,
+    result: schemas.EditDocumentResponse.shape.data.shape,
     modifies: true,
     throws: withFetchErrors(),
   })
   .fn('getUserDocuments', {
-    description: schemas.getUserDocumentsHandlerResponse.description!,
-    args: schemas.getUserDocumentsHandlerQueryParams.shape,
+    description: schemas.GetUserDocumentsHandlerResponse.description!,
+    args: schemas.GetUserDocumentsHandlerQueryParams.shape,
     result:
-      schemas.getUserDocumentsHandlerResponse.shape.data.unwrap().options[1]
+      schemas.GetUserDocumentsHandlerResponse.shape.data.unwrap().options[1]
         .shape,
     throws: withFetchErrors(),
   })
   .fn('initializeUserDocuments', {
-    description: schemas.initializeUserDocumentsResponse.description ?? '',
+    description: schemas.InitializeUserDocumentsResponse.description ?? '',
     args: {},
-    result: schemas.initializeUserDocumentsResponse.shape,
+    result: schemas.InitializeUserDocumentsResponse.shape,
     throws: withFetchErrors(),
   })
   .fn('deleteDocument', {
-    description: schemas.deleteDocumentResponse.description!,
+    description: schemas.DeleteDocumentResponse.description!,
     args: {
-      documentId: schemas.deleteDocumentParams.shape.document_id,
+      documentId: schemas.DeleteDocumentParams.shape.document_id,
     },
-    result: schemas.deleteDocumentResponse.shape,
+    result: schemas.DeleteDocumentResponse.shape,
     modifies: true,
     access: { exclude: ['ai'] },
     throws: withFetchErrors(),
   })
   .fn('getPins', {
-    description: schemas.getPinsHandlerResponse.description!,
+    description: schemas.GetPinsHandlerResponse.description!,
     // The pins handler takes no query params: it always returns all pins.
     args: {},
-    result: schemas.getPinsHandlerResponse.shape.data.unwrap().options[1].shape,
+    result: schemas.GetPinsHandlerResponse.shape.data.unwrap().options[1].shape,
     throws: withFetchErrors(),
   })
   .fn('pinItem', {
-    description: schemas.addPinHandlerResponse.description!,
+    description: schemas.AddPinHandlerResponse.description!,
     args: {
       id: z.string().describe('ID of the item to pin'),
-      ...schemas.addPinHandlerBody.shape,
+      ...schemas.AddPinHandlerBody.shape,
     },
-    result: schemas.addPinHandlerResponse.shape.data.shape,
+    result: schemas.AddPinHandlerResponse.shape.data.shape,
     modifies: true,
     throws: withFetchErrors(),
   })
   .fn('removePin', {
-    description: schemas.removePinHandlerResponse.description!,
+    description: schemas.RemovePinHandlerResponse.description!,
     args: {
       id: z.string().describe('ID of the item to unpin'),
-      ...schemas.removePinHandlerBody.shape,
+      ...schemas.RemovePinHandlerBody.shape,
     },
-    result: schemas.removePinHandlerResponse.shape.data.shape,
+    result: schemas.RemovePinHandlerResponse.shape.data.shape,
     modifies: true,
     access: { exclude: ['ai'] },
     throws: withFetchErrors(),
   })
   .fn('reorderPins', {
-    description: schemas.reorderPinsHandlerResponse.description!,
+    description: schemas.ReorderPinsHandlerResponse.description!,
     args: {
-      pins: schemas.reorderPinsHandlerBody,
+      pins: schemas.ReorderPinsHandlerBody,
     },
-    result: schemas.reorderPinsHandlerResponse.shape.data.shape,
+    result: schemas.ReorderPinsHandlerResponse.shape.data.shape,
     modifies: true,
     throws: withFetchErrors(),
   })
   .fn('getDocumentMetadata', {
-    description: schemas.getDocumentVersionResponse.description!,
+    description: schemas.GetDocumentVersionResponse.description!,
     args: {
-      documentId: schemas.getDocumentVersionParams.shape.document_id,
+      documentId: schemas.GetDocumentVersionParams.shape.document_id,
       documentVersionId:
-        schemas.getDocumentVersionParams.shape.document_version_id.optional(),
+        schemas.GetDocumentVersionParams.shape.document_version_id.optional(),
     },
-    result: schemas.getDocumentVersionResponse.shape.data.shape,
+    result: schemas.GetDocumentVersionResponse.shape.data.shape,
     throws: withFetchErrors(),
   })
   .fn('getDocumentGithubPullRequests', {
     description: 'Get GitHub pull requests associated with a task document',
     args: {
-      documentId: schemas.getDocumentGithubPullRequestsParams.shape.document_id,
+      documentId: schemas.GetDocumentGithubPullRequestsParams.shape.document_id,
     },
-    result: schemas.getDocumentGithubPullRequestsResponse.shape,
+    result: schemas.GetDocumentGithubPullRequestsResponse.shape,
     throws: withFetchErrors(),
   })
   .fn('createDocument', {
-    description: schemas.createDocumentResponse.description!,
-    args: schemas.createDocumentBody.shape,
+    description: schemas.CreateDocumentResponse.description!,
+    args: schemas.CreateDocumentBody.shape,
     result: {
       metadata:
-        schemas.createDocumentResponse.shape.data._def.left.shape
+        schemas.CreateDocumentResponse.shape.data._def.left.shape
           .documentMetadata,
       presignedUrl:
-        schemas.createDocumentResponse.shape.data._def.left.shape.presignedUrl,
+        schemas.CreateDocumentResponse.shape.data._def.left.shape.presignedUrl,
       contentType:
-        schemas.createDocumentResponse.shape.data._def.right.shape.contentType,
+        schemas.CreateDocumentResponse.shape.data._def.right.shape.contentType,
       fileType:
-        schemas.createDocumentResponse.shape.data._def.right.shape.fileType,
+        schemas.CreateDocumentResponse.shape.data._def.right.shape.fileType,
     },
     modifies: true,
     throws: withFetchErrors('INVALID_RESPONSE'),
   })
   .fn('createPresentation', {
-    description: schemas.createPresentationBody.description!,
-    args: schemas.createPresentationBody.shape,
-    result: schemas.createPresentationResponse.shape,
+    description: schemas.CreatePresentationBody.description!,
+    args: schemas.CreatePresentationBody.shape,
+    result: schemas.CreatePresentationResponse.shape,
     modifies: true,
     throws: withFetchErrors(),
   })
@@ -399,20 +399,20 @@ export const StorageService = new Svc('Document++ Storage Service API')
     },
     result: {
       metadata:
-        schemas.createDocumentResponse.shape.data._def.left.shape
+        schemas.CreateDocumentResponse.shape.data._def.left.shape
           .documentMetadata,
     },
     modifies: true,
     throws: withFetchErrors('INVALID_RESPONSE'),
   })
   .fn('copyDocument', {
-    description: schemas.copyDocumentResponse.description!,
+    description: schemas.CopyDocumentResponse.description!,
     args: {
-      documentId: schemas.copyDocumentParams.shape.document_id,
-      ...schemas.copyDocumentQueryParams.shape,
-      ...schemas.copyDocumentBody.shape,
+      documentId: schemas.CopyDocumentParams.shape.document_id,
+      ...schemas.CopyDocumentQueryParams.shape,
+      ...schemas.CopyDocumentBody.shape,
     },
-    result: schemas.copyDocumentResponse.shape.data.shape.documentMetadata,
+    result: schemas.CopyDocumentResponse.shape.data.shape.documentMetadata,
     modifies: true,
     throws: withFetchErrors(),
   })
@@ -426,9 +426,9 @@ export const StorageService = new Svc('Document++ Storage Service API')
     throws: withFetchErrors(),
   })
   .fn('getDocumentProcessingResult', {
-    description: schemas.getDocumentProcessingResultParams.description!,
+    description: schemas.GetDocumentProcessingResultParams.description!,
     args: {
-      documentId: schemas.getDocumentProcessingResultParams.shape.document_id,
+      documentId: schemas.GetDocumentProcessingResultParams.shape.document_id,
       type: ProcessingResultTypeSchema,
     },
     result: {
@@ -438,10 +438,10 @@ export const StorageService = new Svc('Document++ Storage Service API')
     throws: withFetchErrors('INVALID_RESPONSE'),
   })
   .fn('getJobProcessingResult', {
-    description: schemas.jobProcessingResultHandlerResponse.description!,
+    description: schemas.JobProcessingResultHandlerResponse.description!,
     args: {
-      documentId: schemas.jobProcessingResultHandlerParams.shape.document_id,
-      jobId: schemas.jobProcessingResultHandlerParams.shape.job_id,
+      documentId: schemas.JobProcessingResultHandlerParams.shape.document_id,
+      jobId: schemas.JobProcessingResultHandlerParams.shape.job_id,
       type: ProcessingResultTypeSchema,
     },
     result: {
@@ -451,39 +451,39 @@ export const StorageService = new Svc('Document++ Storage Service API')
     throws: withFetchErrors('INVALID_RESPONSE'),
   })
   .fn('listDocuments', {
-    description: schemas.getDocumentListHandlerResponse.description!,
+    description: schemas.GetDocumentListHandlerResponse.description!,
     result: {
-      documents: schemas.getDocumentListHandlerResponse.shape.data,
+      documents: schemas.GetDocumentListHandlerResponse.shape.data,
     },
     throws: withFetchErrors(),
   })
   .fn('pdfSave', {
-    description: schemas.saveDocumentHandlerResponse.description!,
+    description: schemas.SaveDocumentHandlerResponse.description!,
     args: {
-      documentId: schemas.saveDocumentHandlerParams.shape.document_id,
+      documentId: schemas.SaveDocumentHandlerParams.shape.document_id,
       modificationData: PdfModificationDataOnServerSchema,
       sha: z.string(),
     },
     result:
-      schemas.saveDocumentHandlerResponse.shape.data.shape.documentMetadata
+      schemas.SaveDocumentHandlerResponse.shape.data.shape.documentMetadata
         .shape,
     modifies: true,
     throws: withFetchErrors('INVALID_RESPONSE', 'INVALID_DATA'),
   })
   .fn('simpleSave', {
-    description: schemas.simpleSaveResponse.description!,
+    description: schemas.SimpleSaveResponse.description!,
     args: {
-      documentId: schemas.simpleSaveParams.shape.document_id,
+      documentId: schemas.SimpleSaveParams.shape.document_id,
       file: z.instanceof(Blob),
     },
-    result: schemas.simpleSaveResponse.shape.data.shape.documentMetadata.shape,
+    result: schemas.SimpleSaveResponse.shape.data.shape.documentMetadata.shape,
     modifies: true,
     throws: withFetchErrors('INVALID_RESPONSE', 'INVALID_DATA'),
   })
   .fn('simpleSaveText', {
-    description: schemas.simpleSaveResponse.description!,
+    description: schemas.SimpleSaveResponse.description!,
     args: {
-      documentId: schemas.simpleSaveParams.shape.document_id,
+      documentId: schemas.SimpleSaveParams.shape.document_id,
       text: z.string(),
       mimeType: z
         .string()
@@ -492,16 +492,16 @@ export const StorageService = new Svc('Document++ Storage Service API')
           'The mime type of the text, like "text/plain" or "text/markdown"'
         ),
     },
-    result: schemas.simpleSaveResponse.shape.data.shape.documentMetadata.shape,
+    result: schemas.SimpleSaveResponse.shape.data.shape.documentMetadata.shape,
     modifies: true,
     throws: withFetchErrors('INVALID_RESPONSE', 'INVALID_DATA'),
   })
   .fn('getDocxFile', {
     description: 'Gets the metadata and part information for a docx file',
     args: {
-      documentId: schemas.getDocumentVersionParams.shape.document_id,
+      documentId: schemas.GetDocumentVersionParams.shape.document_id,
       documentVersionId:
-        schemas.getDocumentVersionParams.shape.document_version_id.optional(),
+        schemas.GetDocumentVersionParams.shape.document_version_id.optional(),
       withoutParts: z
         .boolean()
         .optional()
@@ -510,15 +510,15 @@ export const StorageService = new Svc('Document++ Storage Service API')
     result: {
       parts: GetWriterPartsResponse.shape.presignedUrls,
       metadata: z.object({
-        ...schemas.getDocumentVersionResponse.shape.data.shape.documentMetadata
+        ...schemas.GetDocumentVersionResponse.shape.data.shape.documentMetadata
           .shape,
         documentBom: nonNullShape(
-          schemas.getDocumentVersionResponse.shape.data.shape.documentMetadata
+          schemas.GetDocumentVersionResponse.shape.data.shape.documentMetadata
             .shape.documentBom
         ),
       }),
       userAccessLevel:
-        schemas.getDocumentVersionResponse.shape.data.shape.userAccessLevel.describe(
+        schemas.GetDocumentVersionResponse.shape.data.shape.userAccessLevel.describe(
           'The level of access the user currently has for this document'
         ),
       canEdit: z
@@ -531,9 +531,9 @@ export const StorageService = new Svc('Document++ Storage Service API')
     description:
       'Gets the access level, blob URL, and metadata for a binary document',
     args: {
-      documentId: schemas.getDocumentVersionParams.shape.document_id,
+      documentId: schemas.GetDocumentVersionParams.shape.document_id,
     },
-    result: schemas.getDocumentVersionResponse.shape.data.extend({
+    result: schemas.GetDocumentVersionResponse.shape.data.extend({
       blobUrl: z.string().describe('The presigned url of the binary blob'),
     }).shape,
     throws: withFetchErrors('INVALID_DOCUMENT'),
@@ -542,14 +542,14 @@ export const StorageService = new Svc('Document++ Storage Service API')
     description:
       'Gets the access level, text, and metadata for a non-binary (text) document',
     args: {
-      documentId: schemas.getDocumentVersionParams.shape.document_id,
+      documentId: schemas.GetDocumentVersionParams.shape.document_id,
     },
     result: {
       text: z.string().describe('The text of the document'),
       documentMetadata:
-        schemas.getDocumentVersionResponse.shape.data.shape.documentMetadata,
+        schemas.GetDocumentVersionResponse.shape.data.shape.documentMetadata,
       userAccessLevel:
-        schemas.getDocumentVersionResponse.shape.data.shape.userAccessLevel.describe(
+        schemas.GetDocumentVersionResponse.shape.data.shape.userAccessLevel.describe(
           'The level of access the user currently has for this document'
         ),
     },
@@ -569,10 +569,10 @@ export const StorageService = new Svc('Document++ Storage Service API')
     description: 'Get the presigned URL(s) for the document. aka location',
     args: {
       documentId:
-        schemas.getLocationHandlerParams.shape.document_id.describe(
+        schemas.GetLocationHandlerParams.shape.document_id.describe(
           `Document UUID`
         ),
-      versionId: schemas.getLocationHandlerQueryParams.shape.document_version_id
+      versionId: schemas.GetLocationHandlerQueryParams.shape.document_version_id
         .optional()
         .describe(`A specific document version id to get the location for.`),
     },
@@ -581,31 +581,31 @@ export const StorageService = new Svc('Document++ Storage Service API')
   })
   .fn('getDocumentPermissions', {
     description: 'Get the document share permissions',
-    args: schemas.getDocumentPermissionsV2Params.shape,
+    args: schemas.GetDocumentPermissionsV2Params.shape,
     result:
-      schemas.getDocumentPermissionsV2Response.shape.documentPermissions.shape,
+      schemas.GetDocumentPermissionsV2Response.shape.documentPermissions.shape,
     throws: withFetchErrors(),
   })
   .fn('getDocumentViewers', {
     description: 'Get the list of users who have viewed a given document',
-    args: schemas.getDocumentViewsHandlerParams.shape,
-    result: schemas.getDocumentViewsHandlerResponse.shape,
+    args: schemas.GetDocumentViewsHandlerParams.shape,
+    result: schemas.GetDocumentViewsHandlerResponse.shape,
     throws: withFetchErrors(),
   })
   .fn('getBatchDocumentPreviews', {
     description: 'Get a list of previews for a list of document',
-    args: schemas.getBatchPreviewHandlerBody.shape,
-    result: schemas.getBatchPreviewHandlerResponse.shape,
+    args: schemas.GetBatchPreviewHandlerBody.shape,
+    result: schemas.GetBatchPreviewHandlerResponse.shape,
     throws: withFetchErrors(),
   })
   .fn('upsertDocumentViewLocation', {
     description: 'Set the view location for a document',
     args: {
       documentId:
-        schemas.upsertUserDocumentViewLocationParams.shape.document_id,
-      location: schemas.upsertUserDocumentViewLocationBody.shape.location,
+        schemas.UpsertUserDocumentViewLocationParams.shape.document_id,
+      location: schemas.UpsertUserDocumentViewLocationBody.shape.location,
     },
-    result: schemas.upsertUserDocumentViewLocationResponse.shape,
+    result: schemas.UpsertUserDocumentViewLocationResponse.shape,
     modifies: true,
     throws: withFetchErrors(),
   })
@@ -613,24 +613,24 @@ export const StorageService = new Svc('Document++ Storage Service API')
     description: 'Delete the view location for a document',
     args: {
       documentId:
-        schemas.deleteUserDocumentViewLocationParams.shape.document_id,
+        schemas.DeleteUserDocumentViewLocationParams.shape.document_id,
     },
-    result: schemas.deleteUserDocumentViewLocationResponse.shape,
+    result: schemas.DeleteUserDocumentViewLocationResponse.shape,
     modifies: true,
     throws: withFetchErrors(),
   })
   .fn('getDeletedItems', {
     description: 'Get the list of deleted items',
-    args: schemas.recentlyDeletedQueryParams.shape,
-    result: schemas.recentlyDeletedResponse.shape.data.shape,
+    args: schemas.RecentlyDeletedQueryParams.shape,
+    result: schemas.RecentlyDeletedResponse.shape.data.shape,
     throws: withFetchErrors(),
   })
   .fn('exportDocument', {
     description: 'Export a document',
     args: {
-      documentId: schemas.exportDocumentParams.shape.document_id,
+      documentId: schemas.ExportDocumentParams.shape.document_id,
     },
-    result: schemas.exportDocumentResponse.shape,
+    result: schemas.ExportDocumentResponse.shape,
     throws: withFetchErrors(),
   })
   .use('annotations', AnnotationsSvc)

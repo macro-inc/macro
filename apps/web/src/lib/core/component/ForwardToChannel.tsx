@@ -29,7 +29,7 @@ import {
 } from '@service-storage/client';
 import type { AccessLevel } from '@service-storage/generated/schemas/accessLevel';
 import type { NewAttachment } from '@service-storage/generated/schemas/newAttachment';
-import type { SharePermissionV2ChannelSharePermissions } from '@service-storage/generated/schemas/sharePermissionV2ChannelSharePermissions';
+import type { SharePermissionV2 } from '@service-storage/generated/schemas/sharePermissionV2';
 import type { SimpleMention } from '@service-storage/generated/schemas/simpleMention';
 import { Button, cn, Hotkey } from '@ui';
 import { Result } from 'neverthrow';
@@ -164,7 +164,7 @@ interface ForwardToChannelProps {
       channelId: string,
       accessLevel: AccessLevel
     ) => void | boolean | Promise<void | boolean>;
-    channelSharePermissions?: SharePermissionV2ChannelSharePermissions;
+    channelSharePermissions?: SharePermissionV2['channelSharePermissions'];
     userPermissions: Permissions;
   };
   onSubmit?: () => void;

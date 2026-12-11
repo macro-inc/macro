@@ -188,8 +188,13 @@ const processService = async (
 			const kept: string[] = [];
 			for (const line of lines) {
 				const target = line.match(/^export \* from ['"]\.\/(.+)['"];$/);
-				const file = target
-					? Bun.file(path.join(generatedDir, "schemas", `${target[1]}.ts`))
+				const fileName = target
+					? target[1].endsWith(".ts")
+						? target[1]
+						: `${target[1]}.ts`
+					: null;
+				const file = fileName
+					? Bun.file(path.join(generatedDir, "schemas", fileName))
 					: null;
 				if (file && !(await file.exists())) continue;
 				kept.push(line);

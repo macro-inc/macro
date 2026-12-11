@@ -7,8 +7,6 @@ import { revalidateMailFolderLists } from '@queries/soup/graphql/mail-list-reval
 import { invalidateAllSoup } from '@queries/soup/normalized-cache';
 import { BackfillStatus } from '@service-email/generated/schemas/backfillStatus';
 import type { RefreshEmailEvent } from '@service-email/generated/schemas/refreshEmailEvent';
-import { RefreshEmailEventOneOfOneoneEvent } from '@service-email/generated/schemas/refreshEmailEventOneOfOneoneEvent';
-import { RefreshEmailEventOneOfOnethreeEvent } from '@service-email/generated/schemas/refreshEmailEventOneOfOnethreeEvent';
 import { leadingAndTrailing, throttle } from '@solid-primitives/scheduled';
 import { clearBackfillProgress, setBackfillProgress } from './backfill';
 import { emailKeys } from './keys';
@@ -97,7 +95,7 @@ export function handleRefreshEmail(payload: unknown): void {
 
   // The inbox's own photo finished uploading; refetch links to pick up the
   // newly-derived `photo_url`.
-  if (event.event === RefreshEmailEventOneOfOneoneEvent.photo_synced) {
+  if (event.event === 'photo_synced') {
     invalidateEmailLinks();
     return;
   }
@@ -127,7 +125,7 @@ export function handleRefreshEmail(payload: unknown): void {
   // progress UI and keep soup fresh (throttled, one event per batch). On
   // completion, drop the progress entry and settle the links row out of
   // `SYNCING` with a toast.
-  if (event.event === RefreshEmailEventOneOfOnethreeEvent.backfill_progress) {
+  if (event.event === 'backfill_progress') {
     throttledBackfillSoupRefresh();
     throttledFolderRefresh();
 

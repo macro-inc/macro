@@ -6,7 +6,7 @@ import {
 } from '@core/block';
 import { lazy } from '@core/util/lazy';
 import { fetchBinaryDocumentData } from '@queries/storage/binary-document';
-import type { GetDocumentResponseDataViewLocation } from '@service-storage/generated/schemas/getDocumentResponseDataViewLocation';
+import type { GetDocumentResponseData } from '@service-storage/generated/schemas/getDocumentResponseData';
 import { fetchBinary } from '@service-storage/util/fetchBinary';
 import { err, ok } from 'neverthrow';
 import type { PDFDocumentProxy } from 'pdfjs-dist/types/src/display/api';
@@ -68,5 +68,5 @@ export const definition = defineBlock({
 
 export type PdfBlockData = ExtractLoadType<(typeof definition)['load']> & {
   documentProxy: PDFDocumentProxy;
-  viewLocation?: GetDocumentResponseDataViewLocation;
+  viewLocation?: GetDocumentResponseData['viewLocation'];
 };

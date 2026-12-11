@@ -1,7 +1,10 @@
 import array
 import asyncio
+import importlib.metadata
 import logging
 import os
+import sys
+import types
 import uuid
 import warnings
 from collections import deque
@@ -30,16 +33,32 @@ from livekit.agents import (
 )
 from livekit.plugins import silero
 
-# `resemblyzer` imports `webrtcvad`, which currently emits a noisy setuptools
-# `pkg_resources` deprecation warning once per worker process. It is not
-# actionable for the agent, so keep production logs focused on runtime issues.
-warnings.filterwarnings(
-    "ignore",
-    message=r"pkg_resources is deprecated as an API.*",
-    category=UserWarning,
-    module=r"webrtcvad",
-)
-from resemblyzer import VoiceEncoder, preprocess_wav
+# `resemblyzer==0.1.4` imports `webrtcvad==2.0.10`, which calls
+# `pkg_resources.get_distribution("webrtcvad").version` at import time.
+# `setuptools>=82` removed `pkg_resources`, so temporarily expose a minimal
+# `importlib.metadata` shim for that import only and remove it afterwards so
+# later imports take their own `importlib` fallback cleanly.
+_installed_pkg_resources_shim = False
+with warnings.catch_warnings():
+    warnings.filterwarnings(
+        "ignore",
+        message=r"pkg_resources is deprecated as an API.*",
+        category=UserWarning,
+    )
+    try:
+        import pkg_resources  # noqa: F401
+    except ModuleNotFoundError:
+        _pkg_resources_shim = types.ModuleType("pkg_resources")
+        _pkg_resources_shim.get_distribution = lambda name: types.SimpleNamespace(
+            version=importlib.metadata.version(name)
+        )
+        sys.modules["pkg_resources"] = _pkg_resources_shim
+        _installed_pkg_resources_shim = True
+    try:
+        from resemblyzer import VoiceEncoder, preprocess_wav
+    finally:
+        if _installed_pkg_resources_shim:
+            sys.modules.pop("pkg_resources", None)
 
 load_dotenv()
 

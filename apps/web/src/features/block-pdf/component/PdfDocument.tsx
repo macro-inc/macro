@@ -4,7 +4,7 @@ import type { PortalScope } from '@core/component/ScopedPortal';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { useTauri } from '@macro/tauri';
 import { Telemetry } from '@macro-inc/observability';
-import type { GetDocumentResponseDataViewLocation } from '@service-storage/generated/schemas/getDocumentResponseDataViewLocation';
+import type { GetDocumentResponseData } from '@service-storage/generated/schemas/getDocumentResponseData';
 import { debounce, leading } from '@solid-primitives/scheduled';
 import { type BeforeLeaveEventArgs, useBeforeLeave } from '@solidjs/router';
 import type { PDFDocumentProxy } from 'pdfjs-dist/types/src/display/api';
@@ -63,7 +63,7 @@ export type PdfDocumentProps = {
   documentVersionId?: number;
   documentName: string;
   documentProxy?: PDFDocumentProxy;
-  viewLocation?: GetDocumentResponseDataViewLocation;
+  viewLocation?: GetDocumentResponseData['viewLocation'];
   modificationData?: unknown;
   isNested?: boolean;
   portalScope?: PortalScope;

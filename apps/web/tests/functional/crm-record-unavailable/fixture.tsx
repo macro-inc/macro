@@ -82,7 +82,6 @@ import type { CrmCompanyResponse } from '@service-storage/generated/schemas/crmC
 import type { CrmContactDetailResponse } from '@service-storage/generated/schemas/crmContactDetailResponse';
 import type { CrmRecordVisibility } from '@service-storage/generated/schemas/crmRecordVisibility';
 import type { CrmRecordVisibilityResponse } from '@service-storage/generated/schemas/crmRecordVisibilityResponse';
-import type { CrmRecordVisibilityResponseEligibility } from '@service-storage/generated/schemas/crmRecordVisibilityResponseEligibility';
 import { MemoryRouter, Route } from '@solidjs/router';
 import {
   QueryClient,
@@ -407,9 +406,9 @@ function CrmRecordUnavailableFixture() {
     visibility:
       queryParams.get('visibility') === 'private' ? 'private' : 'team',
   };
-  const eligibility = queryParams.get(
-    'eligibility'
-  ) as CrmRecordVisibilityResponseEligibility | null;
+  const eligibility = queryParams.get('eligibility') as
+    | CrmRecordVisibilityResponse['eligibility']
+    | null;
   const authoring = queryParams.get('authoring') !== '0';
   const putRefusal = queryParams.get(
     'put'

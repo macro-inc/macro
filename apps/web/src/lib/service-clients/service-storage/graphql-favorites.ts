@@ -10,8 +10,10 @@ import {
 import { type Client, createRequest, type OperationResult } from '@urql/core';
 import { v4 as uuidv4 } from 'uuid';
 import type { Favorite } from './generated/schemas/favorite';
-import type { FavoriteEntityType } from './generated/schemas/favoriteEntityType';
 import type { ReorderFavoritesRequest } from './generated/schemas/reorderFavoritesRequest';
+
+type FavoriteEntityType = Favorite['entityType'];
+
 import {
   type FavoriteFieldsFragment,
   FavoritesDocument,

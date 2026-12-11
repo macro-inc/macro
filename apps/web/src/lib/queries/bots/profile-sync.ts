@@ -1,5 +1,5 @@
 import { fireAndForget } from '@core/util/fireAndForget';
-import { getBotOwnerProfilesResponseItem } from '@service-storage/generated/zod';
+import { GetBotOwnerProfilesResponseItem } from '@service-storage/generated/zod';
 import { agentKeys } from '../agents/keys';
 import { channelKeys } from '../channel/keys';
 import { queryClient } from '../client';
@@ -17,7 +17,7 @@ export const BOT_PROFILE_CHANGED_EVENT = 'bot_profile_changed';
  * which of them hold the bot.
  */
 export function handleBotProfileChanged(payload: unknown): void {
-  const parsed = getBotOwnerProfilesResponseItem.safeParse(payload);
+  const parsed = GetBotOwnerProfilesResponseItem.safeParse(payload);
   if (!parsed.success) return;
   const profile = parsed.data;
 

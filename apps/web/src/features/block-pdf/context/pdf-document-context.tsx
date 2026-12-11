@@ -1,5 +1,5 @@
 import type { PortalScope } from '@core/component/ScopedPortal';
-import type { GetDocumentResponseDataViewLocation } from '@service-storage/generated/schemas/getDocumentResponseDataViewLocation';
+import type { GetDocumentResponseData } from '@service-storage/generated/schemas/getDocumentResponseData';
 import type { PDFDocumentProxy } from 'pdfjs-dist/types/src/display/api';
 import {
   type Accessor,
@@ -64,10 +64,10 @@ export type PdfDocumentContextValue = {
   };
   locationParams: Accessor<LocationSearchParams>;
   persistedViewLocation: Accessor<
-    GetDocumentResponseDataViewLocation | undefined
+    GetDocumentResponseData['viewLocation'] | undefined
   >;
   setPersistedViewLocation: (
-    location: GetDocumentResponseDataViewLocation | undefined
+    location: GetDocumentResponseData['viewLocation'] | undefined
   ) => void;
   shareLocation: Accessor<PdfShareLocation | undefined>;
   setShareLocation: (location: PdfShareLocation | undefined) => void;
@@ -114,7 +114,7 @@ export const PdfDocumentProvider: FlowComponent<PdfDocumentProviderProps> = (
   const markup = createPdfMarkup();
   const model = createPdfDocumentModel();
   const [persistedViewLocation, setPersistedViewLocation] =
-    createSignal<GetDocumentResponseDataViewLocation>();
+    createSignal<GetDocumentResponseData['viewLocation']>();
   const [shareLocation, setShareLocation] = createSignal<PdfShareLocation>();
   const [selectionMenuLocation, setSelectionMenuLocation] =
     createSignal<PdfSelectionMenuLocation | null>(null);

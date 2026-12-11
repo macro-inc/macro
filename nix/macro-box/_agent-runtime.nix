@@ -95,7 +95,7 @@ let
     '';
     outputHashMode = "recursive";
     outputHashAlgo = "sha256";
-    outputHash = "sha256-FLyqMIyCTPtmlqU0kAWvqPxHc1fnBpRI/6Z/NER7rTY=";
+    outputHash = "sha256-PPJQj4RFs+0vsSjwZkdtpU94fWG0xY2NrTWohETlyQc=";
   };
   # The teammate package must run on the muppet this image ships: one that
   # needs a higher muppet API than it has fails here, at evaluation,

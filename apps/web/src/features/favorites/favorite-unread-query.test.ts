@@ -3,7 +3,10 @@ import {
   recordedFirstPage,
   recordedIds,
 } from '@queries/soup/graphql/first-page-golden';
-import type { FavoriteEntityType } from '@service-storage/generated/schemas/favoriteEntityType';
+import type { Favorite } from '@service-storage/generated/schemas/favorite';
+
+type FavoriteEntityType = Favorite['entityType'];
+
 import { describe, expect, it } from 'vitest';
 import {
   favoriteEntityFields,

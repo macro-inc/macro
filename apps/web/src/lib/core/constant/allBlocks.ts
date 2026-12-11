@@ -8,8 +8,7 @@ import {
 } from '@core/block';
 import type { SubType } from '@entity';
 import type { ItemType } from '@service-storage/client';
-import type { BasicDocumentSubTypeProperty } from '@service-storage/generated/schemas';
-import type { BasicDocumentFileType } from '@service-storage/generated/schemas/basicDocumentFileType';
+import type { BasicDocument } from '@service-storage/generated/schemas/basicDocument';
 import {
   ENABLE_DOCX_TO_PDF,
   enableDocxEditor,
@@ -249,8 +248,8 @@ export type ItemLike = {
     | 'crm_company'
     | 'calendar_event'
     | 'database';
-  fileType?: BasicDocumentFileType;
-  subType?: SubType | BasicDocumentSubTypeProperty;
+  fileType?: BasicDocument['fileType'];
+  subType?: SubType | BasicDocument['subType'];
   name?: string;
 };
 

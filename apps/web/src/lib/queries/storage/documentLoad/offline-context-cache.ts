@@ -1,6 +1,6 @@
 import type { AccessLevel } from '@service-storage/generated/schemas/accessLevel';
 import type { DocumentMetadata } from '@service-storage/generated/schemas/documentMetadata';
-import { getDocumentVersionResponse } from '@service-storage/generated/zod';
+import { GetDocumentVersionResponse } from '@service-storage/generated/zod';
 import { z } from 'zod';
 import type { ClearablePerQueryPersistence } from '../../persistence/per-query-idb';
 import { documentLoadKeys } from './keys';
@@ -9,11 +9,11 @@ const BUSTER = 'sync-document-open-v1';
 const contextSchema = z.object({
   syncService: z.literal(true),
   documentMetadata:
-    getDocumentVersionResponse.shape.data.shape.documentMetadata.omit({
+    GetDocumentVersionResponse.shape.data.shape.documentMetadata.omit({
       documentBom: true,
       modificationData: true,
     }),
-  userAccessLevel: getDocumentVersionResponse.shape.data.shape.userAccessLevel,
+  userAccessLevel: GetDocumentVersionResponse.shape.data.shape.userAccessLevel,
 });
 
 /** Non-secret, last-authorized context for a ready sync-service document. */

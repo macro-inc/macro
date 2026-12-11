@@ -3,7 +3,7 @@ import type {
   ActionTrigger,
   AgentTask,
   EntityAppearance,
-  EventFilterProperty,
+  PropertySelector,
   RoutineStep,
   RoutineTask,
   RoutineTemplate,
@@ -381,7 +381,7 @@ export function templateDraftFor(args: {
   // A task property filter's values the viewer can't open are dropped; with
   // none left it must be picked again (empty would mean any value).
   const fillProperty = (
-    property: EventFilterProperty | null | undefined,
+    property: PropertySelector | null | undefined,
     filter: number
   ) => {
     if (!property?.values?.length) return property;

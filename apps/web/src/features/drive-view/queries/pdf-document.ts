@@ -3,14 +3,14 @@ import type { Span } from '@macro-inc/observability';
 import { loadDocumentFile } from '@queries/storage/binary-document';
 import type { AccessLevel } from '@service-storage/generated/schemas/accessLevel';
 import type { DocumentMetadata } from '@service-storage/generated/schemas/documentMetadata';
-import type { GetDocumentResponseDataViewLocation } from '@service-storage/generated/schemas/getDocumentResponseDataViewLocation';
+import type { GetDocumentResponseData } from '@service-storage/generated/schemas/getDocumentResponseData';
 import type { PDFDocumentProxy } from 'pdfjs-dist/types/src/display/api';
 
 export type PdfDocumentData = {
   documentMetadata: DocumentMetadata;
   userAccessLevel: AccessLevel;
   documentProxy: PDFDocumentProxy;
-  viewLocation?: GetDocumentResponseDataViewLocation;
+  viewLocation?: GetDocumentResponseData['viewLocation'];
 };
 
 /** Loads pdf.js and starts its worker, once for the page. */

@@ -7,7 +7,7 @@ import {
 } from '@queries/auth/account-scope';
 import { queryClient } from '@queries/client';
 import type { ForeignEntity } from '@service-storage/generated/schemas';
-import { getForeignEntityResponse } from '@service-storage/generated/zod';
+import { GetForeignEntityResponse } from '@service-storage/generated/zod';
 import { getGraphqlSoupCacheHost } from '@service-storage/graphql-soup';
 import { z } from 'zod';
 import { pullRequestMentionKeys, reviewsMergeabilityKeys } from './keys';
@@ -16,7 +16,7 @@ import {
   invalidateActivePrQuery,
 } from './pr-detail-sync';
 
-const pullRequestUpdatedSchema = getForeignEntityResponse.extend({
+const pullRequestUpdatedSchema = GetForeignEntityResponse.extend({
   metadata: z.record(z.string(), z.unknown()),
 });
 

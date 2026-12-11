@@ -35,7 +35,7 @@ import {
 import type { FilterGroup } from '@service-storage/generated/schemas/filterGroup';
 import type { FormLayout as WireFormLayout } from '@service-storage/generated/schemas/formLayout';
 import type { FormSection } from '@service-storage/generated/schemas/formSection';
-import { putFormLayoutBody } from '@service-storage/generated/zod';
+import { PutFormLayoutBody } from '@service-storage/generated/zod';
 import type { LoroDoc } from 'loro-crdt';
 import { errAsync, type ResultAsync } from 'neverthrow';
 import {
@@ -253,7 +253,7 @@ const NEWER_VERSION = 'This form was edited by a newer version of Macro.';
 const UNREADABLE = 'This form could not be opened.';
 
 type SectionSchema =
-  (typeof putFormLayoutBody.shape.sections.element.options)[number];
+  (typeof PutFormLayoutBody.shape.sections.element.options)[number];
 type GateSchema = Extract<SectionSchema, { shape: { rules: unknown } }>;
 
 function isGateSchema(section: SectionSchema): section is GateSchema {
@@ -261,7 +261,7 @@ function isGateSchema(section: SectionSchema): section is GateSchema {
 }
 
 const gateSchema =
-  putFormLayoutBody.shape.sections.element.options.find(isGateSchema);
+  PutFormLayoutBody.shape.sections.element.options.find(isGateSchema);
 if (!gateSchema) throw new Error('The form layout schema has no gate.');
 /** A gate's rules or a section's condition; the generated schema leaves nested groups unchecked. */
 const gateRules = gateSchema.shape.rules;
@@ -277,7 +277,7 @@ function isFilterGroup(value: unknown): value is FilterGroup {
 }
 
 function decodeSections(value: unknown): FormSection[] | undefined {
-  const parsed = putFormLayoutBody.safeParse(value);
+  const parsed = PutFormLayoutBody.safeParse(value);
   if (!parsed.success) return undefined;
   const sections: FormSection[] = [];
   for (const section of parsed.data.sections) {

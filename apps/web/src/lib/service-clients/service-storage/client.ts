@@ -146,8 +146,7 @@ import type { GithubPullRequestChangesResponse } from './generated/schemas/githu
 import type { GithubPullRequestFacets } from './generated/schemas/githubPullRequestFacets';
 import type { GithubPullRequestsResponse } from './generated/schemas/githubPullRequestsResponse';
 import type { GithubPullRequestTasksResponse } from './generated/schemas/githubPullRequestTasksResponse';
-import type { HarnessComputerId } from './generated/schemas/harnessComputerId';
-import type { HarnessTeamAgentUserId } from './generated/schemas/harnessTeamAgentUserId';
+import type { Harness as GeneratedHarness } from './generated/schemas/harness';
 import type { ImportPage } from './generated/schemas/importPage';
 import type { ImportProgress } from './generated/schemas/importProgress';
 import type { Item } from './generated/schemas/item';
@@ -210,7 +209,7 @@ import type { UserPinsResponse } from './generated/schemas/userPinsResponse';
 import type { UserViewsResponse } from './generated/schemas/userViewsResponse';
 import type { View } from './generated/schemas/view';
 import type { ViewsResponse } from './generated/schemas/viewsResponse';
-import { saveDocumentHandlerResponse } from './generated/zod';
+import { SaveDocumentHandlerResponse } from './generated/zod';
 import type { ItemType } from './itemType';
 
 export type { HistoryItemType, ItemType } from './itemType';
@@ -459,9 +458,9 @@ export type Harness = {
   connected: boolean;
   last_connected_at: string | null;
   /** Set when this is a team's Macro computer. */
-  computer_id?: HarnessComputerId;
+  computer_id?: GeneratedHarness['computer_id'];
   /** Set when that computer is an agent teammate's, which runs only its agent. */
-  team_agent_user_id?: HarnessTeamAgentUserId;
+  team_agent_user_id?: GeneratedHarness['team_agent_user_id'];
   /** How Claude Code on a Macro computer is paid for. */
   claude_mode?: ClaudeMode;
 };
@@ -2327,7 +2326,7 @@ export const storageServiceClient = {
     const { data } = result.value;
 
     const metadata =
-      saveDocumentHandlerResponse.shape.data.shape.documentMetadata.safeParse(
+      SaveDocumentHandlerResponse.shape.data.shape.documentMetadata.safeParse(
         data.documentMetadata
       );
     if (!metadata.success) {
@@ -2357,7 +2356,7 @@ export const storageServiceClient = {
     const { data } = result.value;
 
     const metadata =
-      saveDocumentHandlerResponse.shape.data.shape.documentMetadata.safeParse(
+      SaveDocumentHandlerResponse.shape.data.shape.documentMetadata.safeParse(
         data.documentMetadata
       );
     if (!metadata.success) {
@@ -2598,7 +2597,7 @@ export const storageServiceClient = {
     const { data } = result.value;
 
     const metadata =
-      saveDocumentHandlerResponse.shape.data.shape.documentMetadata.safeParse(
+      SaveDocumentHandlerResponse.shape.data.shape.documentMetadata.safeParse(
         data.documentMetadata
       );
     if (!metadata.success) {

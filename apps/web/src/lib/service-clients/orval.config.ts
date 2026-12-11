@@ -38,6 +38,8 @@ export default defineConfig({
     },
     input: {
       target: './service-cognition/openapi.json',
+      // Existing spec has duplicate operationId `get_state_handler`; match Orval v7 behavior.
+      unsafeDisableValidation: true,
     },
   },
   connectionGateway: {
@@ -100,7 +102,7 @@ export default defineConfig({
       mode: 'split',
       target: './service-organization/generated/zod.ts',
       schemas: './service-organization/generated/schemas',
-      biome: true,
+      formatter: 'biome',
       override: {
         useDates: false,
       },
@@ -116,7 +118,7 @@ export default defineConfig({
       target: './service-properties/generated/zod.ts',
       schemas: './service-properties/generated/schemas',
       indexFiles: false,
-      biome: true,
+      formatter: 'biome',
       override: {
         useDates: false,
       },
@@ -170,7 +172,7 @@ export default defineConfig({
       mode: 'split',
       target: './service-storage/generated/zod.ts',
       schemas: './service-storage/generated/schemas',
-      biome: true,
+      formatter: 'biome',
       override: {
         useDates: false,
       },
@@ -206,7 +208,7 @@ export default defineConfig({
   },
   syncService: {
     output: {
-      biome: true,
+      formatter: 'biome',
       // Keep the existing transport for binary payloads and permission tokens.
       // Generate shared HTTP models alongside the Bebop websocket schema.
       schemas: './service-sync/generated/http/schemas',
@@ -229,6 +231,8 @@ export default defineConfig({
     },
     input: {
       target: './service-unfurl/openapi.json',
+      // Existing spec has empty `responses` on `/proxy`; match Orval v7 behavior.
+      unsafeDisableValidation: true,
     },
   },
   agentHarnessService: {
