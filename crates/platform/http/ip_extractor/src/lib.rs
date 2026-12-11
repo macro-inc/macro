@@ -3,7 +3,11 @@
 //!
 //! Extraction priority:
 //! 1. `X-Forwarded-For` — uses the last (rightmost) IP in the chain,
-//!    which is the one added by the closest trusted proxy.
+//!    which is the one added by the closest trusted proxy. A request with
+//!    more than one `X-Forwarded-For` line is refused
+//!    ([`ClientIpError::MultipleForwardedFor`]): which line the proxy
+//!    extended is not certain, so any address read from it may be one the
+//!    caller wrote.
 //! 2. `ConnectInfo<SocketAddr>` — direct TCP peer address.
 
 #[cfg(test)]
@@ -23,7 +27,8 @@ use thiserror::Error;
 
 /// The best guess at what the originating IP of a client request is.
 ///
-/// Uses the last IP from the `X-Forwarded-For` header when present.
+/// Uses the last IP from the `X-Forwarded-For` header when present, and
+/// refuses a request that has more than one `X-Forwarded-For` line.
 /// Falls back to the direct connection IP for environments without
 /// a reverse proxy (e.g. local development).
 #[derive(Debug)]
@@ -67,6 +72,12 @@ pub enum ClientIpError {
     /// the axum server did not call into_make_service_with_conn_info
     #[error("Internal server err")]
     ExtensionErr(#[from] ExtensionRejection),
+    /// the request carried more than one `X-Forwarded-For` line. The load
+    /// balancer appends its address to one of them, and which one is not
+    /// certain, so no address in the request can be trusted. Browsers and
+    /// normal clients never send more than one line.
+    #[error("more than one X-Forwarded-For header")]
+    MultipleForwardedFor,
 }
 
 impl IntoResponse for ClientIpError {
@@ -75,6 +86,7 @@ impl IntoResponse for ClientIpError {
             ClientIpError::ParseErr(_addr_parse_error) => StatusCode::BAD_REQUEST,
             ClientIpError::InvalidAscii(_utf8_error) => StatusCode::BAD_REQUEST,
             ClientIpError::ExtensionErr(_extension_rejection) => StatusCode::INTERNAL_SERVER_ERROR,
+            ClientIpError::MultipleForwardedFor => StatusCode::BAD_REQUEST,
         };
         (code, self.to_string()).into_response()
     }
@@ -92,10 +104,11 @@ where
         parts: &mut axum::http::request::Parts,
         _state: &S,
     ) -> Result<Self, Self::Rejection> {
-        match parts.headers.get(X_FORWARDED_FOR_HEADER).map(parse_header) {
-            Some(Ok(ip)) => Ok(ClientIp::ForwardedFor(ip)),
-            Some(Err(e)) => Err(e),
-            None => {
+        let mut lines = parts.headers.get_all(X_FORWARDED_FOR_HEADER).iter();
+        match (lines.next(), lines.next()) {
+            (Some(_), Some(_)) => Err(ClientIpError::MultipleForwardedFor),
+            (Some(line), None) => Ok(ClientIp::ForwardedFor(parse_header(line)?)),
+            (None, _) => {
                 let conn: ConnectInfo<SocketAddr> = parts.extract().await?;
                 Ok(ClientIp::DirectIp(conn))
             }

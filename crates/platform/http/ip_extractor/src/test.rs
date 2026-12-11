@@ -213,6 +213,49 @@ async fn invalid_forwarded_address_returns_error() {
     assert!(matches!(err, ClientIpError::ParseErr(_)));
 }
 
+#[tokio::test]
+async fn more_than_one_forwarded_line_is_refused() {
+    // A caller's own line, then the line a load balancer may have extended.
+    // Whichever line it extended, the request must not pick its address.
+    for lines in [
+        ["198.51.100.7", "203.0.113.50"],
+        ["203.0.113.50", "198.51.100.7"],
+        ["198.51.100.7", "198.51.100.7, 203.0.113.50"],
+    ] {
+        let (mut parts, _body) = Request::builder()
+            .header("x-forwarded-for", lines[0])
+            .header("x-forwarded-for", lines[1])
+            .body(())
+            .unwrap()
+            .into_parts();
+        let addr = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(10, 0, 0, 2)), 9000);
+        parts.extensions.insert(ConnectInfo(addr));
+
+        let err = ClientIp::from_request_parts(&mut parts, &())
+            .await
+            .unwrap_err();
+        assert!(
+            matches!(err, ClientIpError::MultipleForwardedFor),
+            "{lines:?}: {err:?}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn more_than_one_forwarded_line_is_refused_before_parsing() {
+    let (mut parts, _body) = Request::builder()
+        .header("x-forwarded-for", "not-an-ip")
+        .header("x-forwarded-for", "203.0.113.50")
+        .body(())
+        .unwrap()
+        .into_parts();
+
+    let err = ClientIp::from_request_parts(&mut parts, &())
+        .await
+        .unwrap_err();
+    assert!(matches!(err, ClientIpError::MultipleForwardedFor));
+}
+
 // -- ClientIpError::into_response tests --
 
 #[test]
@@ -227,5 +270,11 @@ fn error_response_invalid_ascii_is_400() {
     #[expect(invalid_from_utf8)]
     let err = ClientIpError::InvalidAscii(std::str::from_utf8(b"\xff").unwrap_err());
     let response = err.into_response();
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+}
+
+#[test]
+fn error_response_multiple_forwarded_for_is_400() {
+    let response = ClientIpError::MultipleForwardedFor.into_response();
     assert_eq!(response.status(), StatusCode::BAD_REQUEST);
 }

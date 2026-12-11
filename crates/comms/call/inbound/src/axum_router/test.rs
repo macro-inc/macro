@@ -255,6 +255,17 @@ mod public_routes {
     }
 
     #[tokio::test]
+    async fn a_second_forwarded_for_line_is_refused_before_the_ip_budget() {
+        // The caller's own X-Forwarded-For line must not pick the address
+        // the per-IP budget counts, so the request is refused outright.
+        let mut req = request("GET", &format!("/join/{}", "a".repeat(64)));
+        req.headers_mut()
+            .append("x-forwarded-for", "198.51.100.7".parse().unwrap());
+        let response = untouched_service_router(true).oneshot(req).await.unwrap();
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    }
+
+    #[tokio::test]
     async fn leave_requires_a_bearer_token() {
         let response = untouched_service_router(true)
             .oneshot(request("POST", &format!("/join/{}/leave", "a".repeat(64))))

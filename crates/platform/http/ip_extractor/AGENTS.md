@@ -11,3 +11,10 @@ Extracts the client IP in Axum and centralizes precedence for forwarding headers
 ## Checks
 
 - `cargo test -p ip_extractor`
+
+## Gotchas
+
+- A request with more than one `X-Forwarded-For` line is refused
+  (`MultipleForwardedFor`, 400): which line the load balancer extended is not
+  certain, so no address in it can be trusted. A caller that must count such
+  a request instead extracts `Result<ClientIp, ClientIpError>`.
