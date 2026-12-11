@@ -2,6 +2,10 @@ import { loadNextChannelFindPage } from '@app/features/channel/Channel/channel-f
 import { type Accessor, createRoot, createSignal } from 'solid-js';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createFindBarController } from './createFindBarController';
+import {
+  type FindReplaceKeyEvent,
+  resolveOfficeFindReplaceKey,
+} from './officeFindReplace';
 
 const MATCHES: Record<string, string[]> = {
   fix: ['fix-1', 'fix-2', 'fix-3', 'fix-4'],
@@ -272,5 +276,100 @@ describe('createFindBarController', () => {
     controller.open();
     expect(navigated).toEqual(['fix-1', 'fix-2']);
     expect(controller.activeIndex()).toBe(2);
+  });
+});
+
+function keyEvent(
+  overrides: Partial<FindReplaceKeyEvent>
+): FindReplaceKeyEvent {
+  return {
+    key: '',
+    code: '',
+    metaKey: false,
+    ctrlKey: false,
+    altKey: false,
+    shiftKey: false,
+    isComposing: false,
+    ...overrides,
+  };
+}
+
+describe('resolveOfficeFindReplaceKey', () => {
+  it('routes Enter and Shift+Enter by field and ignores IME composition', () => {
+    expect(
+      resolveOfficeFindReplaceKey(keyEvent({ key: 'Enter' }), 'find')
+    ).toBe('next');
+    expect(
+      resolveOfficeFindReplaceKey(
+        keyEvent({ key: 'Enter', shiftKey: true }),
+        'find'
+      )
+    ).toBe('prev');
+    expect(
+      resolveOfficeFindReplaceKey(keyEvent({ key: 'Enter' }), 'replace')
+    ).toBe('replace');
+    expect(
+      resolveOfficeFindReplaceKey(keyEvent({ key: 'Enter' }), 'bar')
+    ).toBeUndefined();
+    expect(
+      resolveOfficeFindReplaceKey(
+        keyEvent({ key: 'Enter', isComposing: true }),
+        'find'
+      )
+    ).toBeUndefined();
+    expect(
+      resolveOfficeFindReplaceKey(
+        keyEvent({ key: 'Enter', isComposing: true }),
+        'replace'
+      )
+    ).toBeUndefined();
+    expect(
+      resolveOfficeFindReplaceKey(
+        keyEvent({ key: 'Enter', keyCode: 229 }),
+        'find'
+      )
+    ).toBeUndefined();
+    expect(
+      resolveOfficeFindReplaceKey(
+        keyEvent({ key: 'Escape', isComposing: true }),
+        'find'
+      )
+    ).toBeUndefined();
+    expect(
+      resolveOfficeFindReplaceKey(
+        keyEvent({ key: 'Escape', keyCode: 229 }),
+        'bar'
+      )
+    ).toBeUndefined();
+  });
+
+  it('handles Escape, Mod+F, and Mod+G while ignoring Alt-modified chords', () => {
+    expect(
+      resolveOfficeFindReplaceKey(keyEvent({ key: 'Escape' }), 'bar')
+    ).toBe('close');
+    expect(
+      resolveOfficeFindReplaceKey(
+        keyEvent({ code: 'KeyF', metaKey: true }),
+        'bar'
+      )
+    ).toBe('focus-find');
+    expect(
+      resolveOfficeFindReplaceKey(
+        keyEvent({ code: 'KeyF', ctrlKey: true, altKey: true }),
+        'bar'
+      )
+    ).toBeUndefined();
+    expect(
+      resolveOfficeFindReplaceKey(
+        keyEvent({ code: 'KeyG', ctrlKey: true }),
+        'find'
+      )
+    ).toBe('next');
+    expect(
+      resolveOfficeFindReplaceKey(
+        keyEvent({ code: 'KeyG', metaKey: true, shiftKey: true }),
+        'replace'
+      )
+    ).toBe('prev');
   });
 });

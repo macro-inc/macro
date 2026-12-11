@@ -3,12 +3,10 @@
  * reading order, each shown selected in its shape when visited.
  */
 
+import { OfficeFindReplaceBar } from '@core/component/OfficeFindReplaceBar';
 import { fireAndForget } from '@core/util/fireAndForget';
-import CaretDown from '@icon/system/regular/caret-down.svg';
-import CaretUp from '@icon/system/regular/caret-up.svg';
-import X from '@icon/system/regular/x.svg';
 import { Button } from '@ui/components/Button';
-import { createMemo, createSignal, onMount, Show } from 'solid-js';
+import { createMemo, createSignal } from 'solid-js';
 import {
   findInDeck,
   replaceAllOps,
@@ -34,7 +32,7 @@ export function FindReplace(props: {
   const [matchCase, setMatchCase] = createSignal(false);
   const [wholeWord, setWholeWord] = createSignal(false);
   const [current, setCurrent] = createSignal(-1);
-  let findInput!: HTMLInputElement;
+  let findInput: HTMLInputElement | undefined;
 
   const matches = createMemo(() => {
     const deck = props.session.outline();
@@ -45,8 +43,6 @@ export function FindReplace(props: {
         })
       : [];
   });
-
-  onMount(() => findInput.focus());
 
   /** Shows a match: its slide, its shape in text editing, the text selected. */
   async function reveal(match: TextMatch) {
@@ -69,8 +65,10 @@ export function FindReplace(props: {
       { paragraph: match.paragraph, offset: match.start },
       { paragraph: match.paragraph, offset: match.end }
     );
-    // Keep typing in the find field.
-    findInput.focus();
+    // Keep typing in the find field unless focus already moved inside the bar.
+    if (!document.activeElement?.closest('[data-find-bar]')) {
+      findInput?.focus();
+    }
   }
 
   /** The first match at or after the current slide, moving `direction`. */
@@ -94,6 +92,7 @@ export function FindReplace(props: {
   }
 
   async function replaceOne() {
+    if (props.readonly) return;
     const list = matches();
     const at = current();
     const match = list[at];
@@ -115,6 +114,7 @@ export function FindReplace(props: {
   }
 
   async function replaceAll() {
+    if (props.readonly) return;
     const list = matches();
     if (list.length === 0) return;
     props.editor.stopEditing();
@@ -122,133 +122,80 @@ export function FindReplace(props: {
     setCurrent(-1);
   }
 
-  const onKeyDown = (e: KeyboardEvent) => {
-    e.stopPropagation();
-    if (e.key === 'Escape') {
-      e.preventDefault();
-      props.onClose();
-    } else if (e.key === 'Enter') {
-      e.preventDefault();
-      step(e.shiftKey ? -1 : 1);
-    }
+  const status = () => {
+    if (!query()) return '';
+    if (matches().length === 0) return 'No results';
+    return `${current() < 0 ? '–' : current() + 1} of ${matches().length}`;
   };
 
   return (
-    <div
-      class="menu-surface absolute top-2 right-3 z-20 flex w-80 flex-col gap-1.5 p-2"
-      data-testid="pptx-find"
-      role="search"
-      onKeyDown={onKeyDown}
-      onPointerDown={(e) => e.stopPropagation()}
-    >
-      <div class="flex items-center gap-1">
-        <input
-          ref={findInput}
-          data-testid="pptx-find-input"
-          placeholder="Find"
-          aria-label="Find"
-          class="h-7 min-w-0 flex-1 rounded-md border border-edge-muted bg-input px-2 text-ink text-xs outline-none focus:border-accent"
-          value={query()}
-          onInput={(e) => {
-            setQuery(e.currentTarget.value);
-            setCurrent(-1);
-          }}
-        />
-        <span
-          class="w-14 text-right text-ink-muted text-xs tabular-nums"
-          data-testid="pptx-find-count"
-        >
-          {query()
-            ? matches().length === 0
-              ? 'No results'
-              : `${current() < 0 ? '–' : current() + 1} of ${matches().length}`
-            : ''}
-        </span>
-        <Button
-          aria-label="Previous"
-          tooltip="Previous"
-          size="icon-xs"
-          variant="ghost"
-          onClick={() => step(-1)}
-        >
-          <CaretUp class="size-3 touch:size-6 shrink-0 pointer-events-none" />
-        </Button>
-        <Button
-          aria-label="Next"
-          tooltip="Next"
-          size="icon-xs"
-          variant="ghost"
-          onClick={() => step(1)}
-        >
-          <CaretDown class="size-3 touch:size-6 shrink-0 pointer-events-none" />
-        </Button>
-        <Button
-          aria-label="Close"
-          tooltip="Close"
-          size="icon-xs"
-          variant="ghost"
-          onClick={props.onClose}
-        >
-          <X class="size-3 touch:size-6 shrink-0 pointer-events-none" />
-        </Button>
-      </div>
-      <Show when={props.replace && !props.readonly}>
-        <div class="flex items-center gap-1">
-          <input
-            data-testid="pptx-replace-input"
-            placeholder="Replace with"
-            aria-label="Replace with"
-            class="h-7 min-w-0 flex-1 rounded-md border border-edge-muted bg-input px-2 text-ink text-xs outline-none focus:border-accent"
-            value={replacement()}
-            onInput={(e) => setReplacement(e.currentTarget.value)}
-          />
-          <Button
-            size="xs"
-            variant="secondary"
-            disabled={matches().length === 0}
-            onClick={() => fireAndForget(replaceOne(), 'pptx-editor')}
-          >
-            Replace
-          </Button>
-          <Button
-            size="xs"
-            variant="secondary"
-            data-testid="pptx-replace-all"
-            disabled={matches().length === 0}
-            onClick={() => fireAndForget(replaceAll(), 'pptx-editor')}
-          >
-            All
-          </Button>
-        </div>
-      </Show>
-      <div class="flex items-center gap-1">
-        <Button
-          size="xs"
-          variant="ghost"
-          aria-pressed={matchCase()}
-          onClick={() => setMatchCase((v) => !v)}
-        >
-          Match case
-        </Button>
-        <Button
-          size="xs"
-          variant="ghost"
-          aria-pressed={wholeWord()}
-          onClick={() => setWholeWord((v) => !v)}
-        >
-          Whole words
-        </Button>
-        <span class="flex-1" />
-        <Show when={!props.replace && !props.readonly}>
+    <OfficeFindReplaceBar
+      floating
+      query={query()}
+      onQueryChange={(value) => {
+        setQuery(value);
+        setCurrent(-1);
+      }}
+      replacement={replacement()}
+      onReplacementChange={setReplacement}
+      status={status()}
+      canNavigate={matches().length > 0}
+      onPrev={() => step(-1)}
+      onNext={() => step(1)}
+      onClose={props.onClose}
+      canEdit={!props.readonly}
+      replacing={props.replace}
+      onToggleReplace={() => props.onReplaceMode(!props.replace)}
+      canReplace={matches().length > 0}
+      canReplaceAll={matches().length > 0}
+      onReplace={() => fireAndForget(replaceOne(), 'pptx-editor')}
+      onReplaceAll={() => fireAndForget(replaceAll(), 'pptx-editor')}
+      findInputRef={(el) => {
+        findInput = el;
+      }}
+      ariaLabel="Find and replace"
+      findPlaceholder="Find"
+      findAriaLabel="Find"
+      replacePlaceholder="Replace with"
+      prevLabel="Previous"
+      nextLabel="Next"
+      closeLabel="Close"
+      replaceAllButtonLabel="All"
+      testIds={{
+        root: 'pptx-find',
+        findInput: 'pptx-find-input',
+        status: 'pptx-find-count',
+        replaceInput: 'pptx-replace-input',
+        replaceAllButton: 'pptx-replace-all',
+      }}
+      options={
+        <>
           <Button
             size="xs"
             variant="ghost"
-            onClick={() => props.onReplaceMode(true)}
+            aria-pressed={matchCase()}
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => {
+              setMatchCase((v) => !v);
+              setCurrent(-1);
+            }}
           >
-            Replace…
+            Match case
           </Button>
-        </Show>
-      </div>
-    </div>
+          <Button
+            size="xs"
+            variant="ghost"
+            aria-pressed={wholeWord()}
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => {
+              setWholeWord((v) => !v);
+              setCurrent(-1);
+            }}
+          >
+            Whole words
+          </Button>
+        </>
+      }
+    />
   );
 }

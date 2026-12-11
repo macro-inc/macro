@@ -1,8 +1,4 @@
-import CaretDown from '@icon/system/regular/caret-down.svg';
-import CaretUp from '@icon/system/regular/caret-up.svg';
-import MagnifyingGlass from '@icon/system/regular/magnifying-glass.svg';
-import Swap from '@icon/system/regular/swap.svg';
-import X from '@icon/system/regular/x.svg';
+import { OfficeFindReplaceBar } from '@core/component/OfficeFindReplaceBar';
 import { Button } from '@ui/components/Button';
 import { createEffect, createSignal, on, Show } from 'solid-js';
 import type { FindOptions } from '../core/sheet-operations';
@@ -26,30 +22,15 @@ type SpreadsheetFindDialogProps = {
   onReplace: (all: boolean) => void;
 };
 
-/** Platform find shortcut (Cmd/Ctrl+F). */
-function isFindKey(event: KeyboardEvent) {
-  return (event.metaKey || event.ctrlKey) && event.code === 'KeyF';
-}
-
-/** Compact find bar (channel-style); expands for replace and search options. */
+/** Floating find-and-replace bar over the sheet grid. */
 export function SpreadsheetFindDialog(props: SpreadsheetFindDialogProps) {
   const [replacing, setReplacing] = createSignal(false);
-  let findInputRef: HTMLInputElement | undefined;
-
-  const focusFind = () => {
-    findInputRef?.focus();
-    findInputRef?.select();
-  };
 
   createEffect(
     on(
       () => props.open,
       (open) => {
-        if (!open) {
-          setReplacing(false);
-          return;
-        }
-        queueMicrotask(focusFind);
+        if (!open) setReplacing(false);
       }
     )
   );
@@ -68,171 +49,71 @@ export function SpreadsheetFindDialog(props: SpreadsheetFindDialogProps) {
 
   return (
     <Show when={props.open}>
-      <div
-        role="search"
-        aria-label="Find and replace"
-        class="absolute top-2 right-3 z-20 flex w-80 max-w-[calc(100%-1.5rem)] flex-col gap-1 rounded-md border border-edge bg-surface p-1 shadow-md focus-within:border-accent touch:top-[calc(var(--mobile-content-inset-top,0)+0.5rem)]"
-        onKeyDown={(event) => {
-          event.stopPropagation();
-          if (event.key === 'Escape') {
-            event.preventDefault();
-            close();
-            return;
-          }
-          // Stop the browser find dialog while the bar owns keyboard focus.
-          if (isFindKey(event)) {
-            event.preventDefault();
-            focusFind();
-          }
-        }}
-        onPointerDown={(event) => event.stopPropagation()}
-      >
-        <div class="flex items-center gap-1">
-          <Button
-            size="icon-sm"
-            variant="ghost"
-            aria-label="Search"
-            classList={{ '!text-accent': !!props.query.trim() }}
-            onClick={() => props.onFind()}
-          >
-            <MagnifyingGlass class="size-3.5 touch:size-6 shrink-0 pointer-events-none" />
-          </Button>
-          <input
-            ref={findInputRef}
-            type="text"
-            aria-label="Find in sheet"
-            placeholder="Find"
-            value={props.query}
-            spellcheck={false}
-            onInput={(e) => props.onQuery(e.currentTarget.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && !e.isComposing) {
-                e.preventDefault();
-                props.onFind(e.shiftKey);
-              } else if (isFindKey(e)) {
-                e.preventDefault();
-                focusFind();
-              }
-            }}
-            class="min-w-0 flex-1 border-0 bg-transparent px-1 text-sm text-ink placeholder:text-ink-placeholder outline-none focus:ring-0"
-          />
-          <span
-            role="status"
-            class="px-1 text-xs text-ink-muted tabular-nums whitespace-nowrap"
-            classList={{ invisible: !status() }}
-          >
-            {status() || '0/0'}
-            {props.notice ? ` · ${props.notice}` : ''}
-          </span>
-          <Button
-            size="icon-sm"
-            variant="ghost"
-            aria-label="Previous match"
-            disabled={!props.matchCount}
-            onClick={() => props.onFind(true)}
-          >
-            <CaretUp class="size-3.5 touch:size-6 shrink-0 pointer-events-none" />
-          </Button>
-          <Button
-            size="icon-sm"
-            variant="ghost"
-            aria-label="Next match"
-            disabled={!props.matchCount}
-            onClick={() => props.onFind()}
-          >
-            <CaretDown class="size-3.5 touch:size-6 shrink-0 pointer-events-none" />
-          </Button>
-          <Show when={!props.readonly}>
+      <OfficeFindReplaceBar
+        floating
+        query={props.query}
+        onQueryChange={props.onQuery}
+        replacement={props.replacement}
+        onReplacementChange={props.onReplacement}
+        status={status()}
+        notice={props.notice || undefined}
+        canNavigate={props.matchCount > 0}
+        onPrev={() => props.onFind(true)}
+        onNext={() => props.onFind()}
+        onClose={close}
+        canEdit={!props.readonly}
+        replacing={replacing()}
+        onToggleReplace={() => setReplacing((open) => !open)}
+        canReplace={props.matchIndex >= 0}
+        canReplaceAll={props.matchCount > 0}
+        onReplace={() => props.onReplace(false)}
+        onReplaceAll={() => props.onReplace(true)}
+        ariaLabel="Find and replace"
+        findPlaceholder="Find"
+        findAriaLabel="Find in sheet"
+        replacePlaceholder="Replace with"
+        prevLabel="Previous match"
+        nextLabel="Next match"
+        closeLabel="Close find bar"
+        replaceAllButtonLabel="All"
+        options={
+          <>
             <Button
-              aria-label={replacing() ? 'Hide replace' : 'Replace'}
-              tooltip={replacing() ? 'Hide replace' : 'Replace'}
-              size="icon-sm"
+              size="xs"
               variant="ghost"
-              aria-pressed={replacing()}
-              onClick={() => setReplacing((open) => !open)}
+              aria-pressed={props.options.matchCase}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() =>
+                props.onOptions({ matchCase: !props.options.matchCase })
+              }
             >
-              <Swap class="size-3.5 touch:size-6 shrink-0 pointer-events-none" />
+              Match case
             </Button>
-          </Show>
-          <Button
-            size="icon-sm"
-            variant="ghost"
-            aria-label="Close find bar"
-            onClick={close}
-          >
-            <X class="size-3.5 touch:size-6 shrink-0 pointer-events-none" />
-          </Button>
-        </div>
-        <Show when={replacing() && !props.readonly}>
-          <div class="flex flex-col gap-1.5 px-1 pb-1">
-            <div class="flex items-center gap-1">
-              <input
-                type="text"
-                aria-label="Replace with"
-                placeholder="Replace with"
-                value={props.replacement}
-                spellcheck={false}
-                onInput={(e) => props.onReplacement(e.currentTarget.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && !e.isComposing) {
-                    e.preventDefault();
-                    props.onReplace(false);
-                  }
-                }}
-                class="h-7 min-w-0 flex-1 rounded-md border border-edge-muted bg-input px-2 text-sm text-ink outline-none focus:border-accent"
-              />
-              <Button
-                size="sm"
-                variant="secondary"
-                disabled={props.matchIndex < 0}
-                onClick={() => props.onReplace(false)}
-              >
-                Replace
-              </Button>
-              <Button
-                size="sm"
-                variant="secondary"
-                disabled={!props.matchCount}
-                onClick={() => props.onReplace(true)}
-              >
-                All
-              </Button>
-            </div>
-            <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-muted">
-              <label class="flex items-center gap-1.5">
-                <input
-                  type="checkbox"
-                  checked={props.options.matchCase}
-                  onChange={(e) =>
-                    props.onOptions({ matchCase: e.currentTarget.checked })
-                  }
-                />
-                Match case
-              </label>
-              <label class="flex items-center gap-1.5">
-                <input
-                  type="checkbox"
-                  checked={props.options.entireCell}
-                  onChange={(e) =>
-                    props.onOptions({ entireCell: e.currentTarget.checked })
-                  }
-                />
-                Entire cell
-              </label>
-              <label class="flex items-center gap-1.5">
-                <input
-                  type="checkbox"
-                  checked={props.options.formulas}
-                  onChange={(e) =>
-                    props.onOptions({ formulas: e.currentTarget.checked })
-                  }
-                />
-                Formulas
-              </label>
-            </div>
-          </div>
-        </Show>
-      </div>
+            <Button
+              size="xs"
+              variant="ghost"
+              aria-pressed={props.options.entireCell}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() =>
+                props.onOptions({ entireCell: !props.options.entireCell })
+              }
+            >
+              Entire cell
+            </Button>
+            <Button
+              size="xs"
+              variant="ghost"
+              aria-pressed={props.options.formulas}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() =>
+                props.onOptions({ formulas: !props.options.formulas })
+              }
+            >
+              Formulas
+            </Button>
+          </>
+        }
+      />
     </Show>
   );
 }
