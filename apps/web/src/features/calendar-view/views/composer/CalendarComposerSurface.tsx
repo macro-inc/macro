@@ -4,7 +4,10 @@ import { useCalendarComposerHost } from '@app/features/calendar/context/calendar
 import { useCalendarSessionsFlag } from '@app/features/calendar/hooks/use-calendar-ui-flag';
 import type { CalendarComposerSession } from '@app/features/calendar/primitives/create-calendar-composer-session';
 import { createCalendarPanelPlacement } from '@app/features/calendar/primitives/create-calendar-panel-placement';
-import { resolveComposerReturnFocus } from '@app/features/calendar/utils/composer-focus';
+import {
+  leaveSurfaceByTab,
+  resolveComposerReturnFocus,
+} from '@app/features/calendar/utils/composer-focus';
 import {
   classifyOpenEventOutsidePress,
   handleOpenEventOutsidePress,
@@ -209,6 +212,16 @@ export function CalendarComposerSurface(props: { session: ComposerSession }) {
               'max-height': `${maxHeight()}px`,
             }}
             onOpenAutoFocus={(event) => event.preventDefault()}
+            onKeyDown={(event) => {
+              const surface = content();
+              if (!surface) return;
+              leaveSurfaceByTab(event, surface, () =>
+                resolveComposerReturnFocus(
+                  session.request.returnFocus,
+                  host.boundary()
+                )
+              );
+            }}
             onEscapeKeyDown={(event) => {
               event.preventDefault();
               close();

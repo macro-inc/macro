@@ -1,5 +1,33 @@
+import { focusAfterTrigger } from '@core/component/hover-card-keyboard';
 import { tabbable } from 'tabbable';
 import type { ComposerReturnFocus } from '../core/composer-session';
+
+/**
+ * Keeps a portaled surface (a details card, the composer) in the page's Tab
+ * order around `anchor`, what opened it: Shift+Tab from its start goes back
+ * to `anchor`, and Tab past its end goes on to what follows `anchor`. Dialogs
+ * and popups opened inside the surface keep their own Tab order.
+ */
+export function leaveSurfaceByTab(
+  event: KeyboardEvent,
+  surface: HTMLElement,
+  anchor: () => HTMLElement | undefined
+) {
+  if (event.key !== 'Tab' || event.defaultPrevented) return;
+  const controls = tabbable(surface).filter(
+    (control) =>
+      control.closest('[role="dialog"], [data-popper-positioner]') === surface
+  );
+  const atEdge = event.shiftKey
+    ? event.target === surface || event.target === controls[0]
+    : event.target === (controls.at(-1) ?? surface);
+  if (!atEdge) return;
+  const target = anchor();
+  if (!target) return;
+  if (event.shiftKey || !focusAfterTrigger(target, surface))
+    target.focus({ preventScroll: true });
+  if (!surface.contains(document.activeElement)) event.preventDefault();
+}
 
 /** Focuses the control after `from` in its composer form, where Tab would go. */
 export function focusNextComposerControl(from: HTMLElement): boolean {
@@ -41,6 +69,8 @@ export function isKeyboardActivation(event: Event): boolean {
 function isFocusableTarget(element: HTMLElement | undefined): boolean {
   return Boolean(
     element?.isConnected &&
+      element !== document.body &&
+      element !== document.documentElement &&
       !element.matches(':disabled') &&
       !element.closest('[inert]')
   );

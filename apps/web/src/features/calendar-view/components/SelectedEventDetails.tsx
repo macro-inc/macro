@@ -14,7 +14,10 @@ import {
   type CalendarTimeFormat,
   reminderCalendarIdOf,
 } from '@app/features/calendar/types';
-import { findCalendarEventChip } from '@app/features/calendar/utils/composer-focus';
+import {
+  findCalendarEventChip,
+  leaveSurfaceByTab,
+} from '@app/features/calendar/utils/composer-focus';
 import {
   canDeleteCalendarEvent,
   canEditCalendarEvent,
@@ -32,7 +35,6 @@ import { copyCalendarEventMention } from '@app/features/calendar-view/copy-event
 import { downloadCalendarEventIcs } from '@app/features/calendar-view/download-event-ics';
 import { t } from '@app/lib/i18n';
 import { MobileDrawer } from '@components/app/mobile/MobileDrawer';
-import { focusAfterTrigger } from '@core/component/hover-card-keyboard';
 import { toast } from '@core/component/Toast/Toast';
 import { isMobile } from '@core/mobile/isMobile';
 import { virtualKeyboardVisible } from '@core/mobile/virtualKeyboard';
@@ -70,7 +72,6 @@ import {
   Show,
   untrack,
 } from 'solid-js';
-import { tabbable } from 'tabbable';
 
 interface SelectedEventDetailsProps {
   boundary: HTMLElement;
@@ -599,29 +600,16 @@ function EventDetailsPopover(props: EventDetailsPopoverProps) {
   // what follows the event. Leaving it by focus keeps it open. Editors and
   // menus that open inside the card keep their own Tab order.
   const leaveCardByTab = (event: KeyboardEvent) => {
-    if (event.key !== 'Tab' || event.defaultPrevented) return;
     const card = content();
     if (!card) return;
-    const anchor =
+    leaveSurfaceByTab(event, card, () =>
       props.anchor.isConnected && !props.anchor.closest('[inert]')
         ? props.anchor
         : findCalendarEventChip(
             host?.boundary() ?? props.boundary,
             props.event.id
-          );
-    if (!anchor) return;
-    const controls = tabbable(card).filter(
-      (control) => control.closest('[role="dialog"]') === card
+          )
     );
-    if (event.shiftKey) {
-      if (event.target !== card && event.target !== controls[0]) return;
-      anchor.focus({ preventScroll: true });
-    } else {
-      if (event.target !== (controls.at(-1) ?? card)) return;
-      if (!focusAfterTrigger(anchor, card))
-        anchor.focus({ preventScroll: true });
-    }
-    if (!card.contains(document.activeElement)) event.preventDefault();
   };
   // Re-activating the already-open event chip by keyboard keeps the popover
   // mounted; move focus into the card again without remounting it.

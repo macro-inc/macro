@@ -202,7 +202,8 @@ including meetings in progress, rather than a separate unanswered-invitation lis
   opened the card (for a time off row, the absence's grid chip when the team
   overlay draws it).
   Shift+Tab from the card's start returns to the event, and Tab past its end
-  goes on to what follows the event; the card stays open.
+  goes on to what follows the event; the card stays open. The floating event
+  composer keeps the same Tab order around what opened it.
 - The phone Month day sheet gives the day button focus back only when it is
   dismissed, not when it gives way to an event's details, the composer or a task.
 - The event composer focuses its title on open, or itself when the title is
