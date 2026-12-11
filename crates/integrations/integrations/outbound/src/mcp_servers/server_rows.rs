@@ -304,7 +304,7 @@ impl<S: McpServerStore> McpConnection<McpServer> for StoredMcp<S> {
     /// expire; no bearer for a server added without signing in.
     async fn upstream(&self) -> Result<Upstream, Report> {
         let url = Url::parse(&self.record.url)?;
-        let access = server_access(&self.record, &self.http, self.store.clone()).await?;
+        let access = server_access(&self.record, &self.by, &self.http, self.store.clone()).await?;
         let bearer = match access {
             ServerAccess::Anonymous => None,
             ServerAccess::Bearer(token) => Some(token),
@@ -323,10 +323,10 @@ impl<S: McpServerStore> McpConnection<McpServer> for StoredMcp<S> {
 
 /// What a row's stored credentials hold, from what the row itself shows:
 /// no network call, so a refresh token the server has since revoked still
-/// reads as working until a dial or the proxy finds out. Dead is what the
-/// proxy would answer "authorization required" for without asking the
-/// server: a sign-in that never finished, or an expired token with no
-/// refresh token.
+/// reads as working until a dial or the proxy finds out (a refusal then drops
+/// the refresh token, see [`server_access`]). Dead is what the proxy would
+/// answer "authorization required" for without asking the server: a sign-in
+/// that never finished, or an expired token with no refresh token.
 pub fn grant(credentials: Option<&StoredCredentials>, now_epoch_secs: u64) -> GrantState {
     let Some(credentials) = credentials else {
         return GrantState::Missing;

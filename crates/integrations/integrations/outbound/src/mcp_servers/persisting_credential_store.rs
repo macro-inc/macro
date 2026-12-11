@@ -4,6 +4,7 @@
 
 use crate::mcp_servers::models::{McpServerRecord, StoredCredentials};
 use crate::mcp_servers::store::McpServerStore;
+use oauth2::TokenResponse as _;
 use rmcp::transport::auth::{AuthError, CredentialStore, InMemoryCredentialStore};
 use std::sync::Arc;
 
@@ -78,8 +79,57 @@ where
         Ok(())
     }
 
+    /// The server refused the refresh token (`invalid_grant`): drop it from
+    /// the row, so later calls answer "authorization required" without
+    /// asking the server again.
+    async fn on_refresh_token_rejected(
+        &self,
+        credentials: &StoredCredentials,
+    ) -> Result<(), AuthError> {
+        forget_refresh_token(&*self.server_store, &self.record, credentials)
+            .await
+            .map(|_| ())
+            .map_err(|error| AuthError::CredentialStoreError(format!("{error:?}")))
+    }
+
     async fn clear(&self) -> Result<(), AuthError> {
         // Session-local only: never drop the persisted credentials.
         self.inner.clear().await
     }
+}
+
+/// Drop the refresh token from `record`'s row when the row still holds the
+/// grant `refused` (the same client and refresh token), so the grant reads
+/// as dead ([`crate::mcp_servers::server_rows::grant`]) and no one refreshes
+/// it again. A row whose grant has since been replaced (a concurrent
+/// refresh rotated it, or the owner signed in again) is left alone. Whether
+/// the row was changed.
+pub(crate) async fn forget_refresh_token<S: McpServerStore>(
+    store: &S,
+    record: &McpServerRecord,
+    refused: &StoredCredentials,
+) -> Result<bool, S::Err> {
+    let Some(mut current) = store.load(&record.user_id, &record.url).await? else {
+        return Ok(false);
+    };
+    let Some(token) = current
+        .credentials
+        .as_mut()
+        .filter(|held| held.client_id == refused.client_id)
+        .and_then(|held| held.token_response.as_mut())
+    else {
+        return Ok(false);
+    };
+    let refused_secret = refused
+        .token_response
+        .as_ref()
+        .and_then(|refused| refused.refresh_token())
+        .map(|refresh| refresh.secret());
+    let held_secret = token.refresh_token().map(|refresh| refresh.secret());
+    if held_secret.is_none() || held_secret != refused_secret {
+        return Ok(false);
+    }
+    token.set_refresh_token(None);
+    store.save(&current).await?;
+    Ok(true)
 }

@@ -285,6 +285,20 @@ can trigger the flow monitor and need triage. Generic HTTP 401s, `invalid_grant`
 and routine expired grants do not by themselves trigger the client-rejection
 monitor. Recovery means the error count fell below threshold, not that a sign-in succeeded.
 
+A stored MCP server's token refresh (agent-harness-service) runs in an
+`mcp_oauth.refresh` span under `mcp_oauth.server_access`, with `source`,
+`source_app` (the server's host), `connection` and `owner` (opaque hashes),
+`client_kind` (`dynamic_registration` or `client_metadata_document`),
+`error_code`, `outcome` and `expired_for_secs`. A refusal of a client
+registered for one grant (`invalid_client` on a `dynamic_registration`
+client) or of a refresh token (`invalid_grant`) ends that grant: its refresh
+token is dropped, one warning "MCP OAuth refresh refused for good" is logged,
+and later calls answer "authorization required" without asking the server. A
+refusal of Macro's shared client (`client_metadata_document`) is still logged
+as an error and trips the client-rejection monitor. To tell one dead grant
+from an app-wide fault, count distinct `connection` values on
+`{ name = "mcp_oauth.refresh" && span.error_code = "invalid_client" }` in Tempo.
+
 After deploying a credential fix, verify the internal token lookup succeeds
 and a read-only MCP tool call works with the linked account. This stack needs
 its own explicitly approved manual deployment; merging the service fix does
