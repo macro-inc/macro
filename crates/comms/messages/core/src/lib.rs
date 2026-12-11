@@ -8,12 +8,16 @@ pub mod agent_hops;
 pub mod annotations;
 /// Common application boundary used by HTTP, agents, and channel adapters.
 pub mod api;
+/// Channel message reads for the search index.
+pub mod channel_message_search;
 /// Contextual notifications and permission-aware realtime delivery.
 pub mod delivery;
 /// A parent's live discussions with all of their replies.
 pub mod discussions;
 /// Independent delivery of committed facts.
 pub mod effects;
+/// Entity mentions recorded by messages and documents.
+pub mod entity_mentions;
 /// Transport-independent committed message facts.
 pub mod events;
 /// Bounded historical writes, isolated from live message effects.

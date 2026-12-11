@@ -8,10 +8,9 @@ use std::str::FromStr;
 
 use anyhow::Context;
 use clap::{Args, Subcommand};
-use comms_db_client::messages::create_message::CreateMessageOptions;
-use comms_db_client::messages::seed_message::SeedMessageOptions;
-use comms_db_client::model::SimpleMention;
 use macro_user_id::user_id::MacroUserIdStr;
+use messages_core::models::SimpleMention;
+use messages_outbound::seed::SeedMessageOptions;
 use serde::Deserialize;
 use shared_types::item::ShareableItemType;
 use uuid::Uuid;
@@ -103,14 +102,15 @@ impl ChannelMessageArgs {
 async fn create(args: CreateArgs, ctx: SeedCliContext) -> anyhow::Result<()> {
     tracing::info!("creating channel message");
 
-    let options = CreateMessageOptions {
+    let options = SeedMessageOptions {
+        message_id: None,
         channel_id: args.channel_id,
         sender_id: args.sender_id.as_ref().to_owned(),
         content: args.content,
         thread_id: args.thread_id,
     };
 
-    let message_id = ctx.db.create_message(options).await?;
+    let message_id = ctx.db.seed_message(options).await?;
     println!("Created message with id {message_id}");
 
     Ok(())
@@ -153,7 +153,7 @@ pub(crate) async fn seed_from_file_ref(ctx: &SeedCliContext, path: &Path) -> any
         let channel_id = row.channel_id;
 
         let options = SeedMessageOptions {
-            message_id: row.message_id,
+            message_id: Some(row.message_id),
             channel_id,
             sender_id: row.sender_id,
             content: row.content,

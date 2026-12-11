@@ -115,6 +115,8 @@ impl SearchAdapters for TestAdapters {
     type Correspondents = MemoryCorrespondentSource;
     type OperatorNames = <BasePgAdapters as SearchAdapters>::OperatorNames;
     type AgentSessions = <BasePgAdapters as SearchAdapters>::AgentSessions;
+    type Channels = <BasePgAdapters as SearchAdapters>::Channels;
+    type ChannelMessages = <BasePgAdapters as SearchAdapters>::ChannelMessages;
     type IndexError = <BasePgAdapters as SearchAdapters>::IndexError;
     type Content<'a> = <BasePgAdapters as SearchAdapters>::Content<'a>;
 
@@ -147,6 +149,14 @@ impl SearchAdapters for TestAdapters {
 
     fn agent_sessions(&self) -> Self::AgentSessions {
         self.base.agent_sessions()
+    }
+
+    fn channels(&self) -> Self::Channels {
+        self.base.channels()
+    }
+
+    fn channel_messages(&self) -> Self::ChannelMessages {
+        self.base.channel_messages()
     }
 
     fn content(&self) -> Self::Content<'_> {

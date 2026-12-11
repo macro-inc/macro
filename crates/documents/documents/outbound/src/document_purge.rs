@@ -6,18 +6,21 @@ use documents_core::{
         DocumentPurgeQueue, DocumentPurgeRepository, DocxPartReferences, PurgeTarget, PurgedRows,
     },
 };
+use messages_core::entity_mentions::EntityMentions;
 use model_owner::Owner;
 use std::sync::Arc;
 
 /// Existing document deletion queries behind the owning document boundary.
 pub struct LegacyDocumentPurgeRepository {
     pool: sqlx::PgPool,
+    mentions: Arc<dyn EntityMentions>,
 }
 
 impl LegacyDocumentPurgeRepository {
-    /// Compose from the application's database pool.
-    pub fn new(pool: sqlx::PgPool) -> Self {
-        Self { pool }
+    /// Compose from the application's database pool and the entity mention
+    /// store that forgets a purged document's outgoing mentions.
+    pub fn new(pool: sqlx::PgPool, mentions: Arc<dyn EntityMentions>) -> Self {
+        Self { pool, mentions }
     }
 }
 
@@ -53,11 +56,9 @@ impl DocumentPurgeRepository for LegacyDocumentPurgeRepository {
         macro_db_client::document::delete_document(&self.pool, document_id)
             .await
             .map_err(DocumentError::Internal)?;
-        comms_db_client::entity_mentions::delete_entity_mentions_by_source(
-            &self.pool,
-            vec![document_id.to_owned()],
-        )
-        .await
+        self.mentions
+            .delete_mentions_by_source(&[document_id.to_owned()])
+            .await
         .inspect_err(|error| {
             tracing::error!(?error, %document_id, "unable to delete outgoing document mentions");
         })

@@ -1,6 +1,6 @@
 use super::*;
 use channels_core::models::ChannelType;
-use comms_db_client::messages::get_channel_message::ChannelMessageInfo;
+use messages_core::channel_message_search::ChannelMessageInfo;
 
 #[test]
 fn imported_author_is_indexed_separately_from_content_and_identity() {

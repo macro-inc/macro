@@ -17,6 +17,8 @@ pub mod broker_events;
 pub mod channel_agents;
 /// The viewer-aware channel name port.
 pub mod channel_names;
+/// Channel reads for search and the search indexer.
+pub mod channel_search;
 /// Direct-message identity and batch commands.
 pub mod dm;
 #[cfg(feature = "entity_mutation")]

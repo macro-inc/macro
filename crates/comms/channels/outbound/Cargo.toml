@@ -29,6 +29,7 @@ sqlx = { workspace = true }
 static_file_service_client = { workspace = true }
 anyhow = { workspace = true }
 bot_id = { workspace = true }
+cached = { workspace = true }
 channel_sender = { workspace = true }
 chrono = { workspace = true }
 macro_user_id = { workspace = true, features = ["sqlx"] }

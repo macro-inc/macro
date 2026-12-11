@@ -11,6 +11,7 @@ broker = ["dep:macro_event_broker_core", "dep:macro_event_topics"]
 json-schema = ["dep:schemars", "message_parent/json-schema"]
 schema = [
   "channel_sender/schema",
+  "channel_types/schema",
   "dep:utoipa",
   "activity_core/schema",
   "message_parent/schema",
@@ -22,6 +23,7 @@ workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 activity_core = { workspace = true, default-features = false }
 async-trait = {workspace = true}
 bot_id = { workspace = true }
+channel_types = { workspace = true }
 channel_sender = { workspace = true }
 chrono = { workspace = true }
 entity_access_core = {workspace = true, default-features = false}

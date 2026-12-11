@@ -11,8 +11,10 @@ Part of Chat: the adapters behind the `channels` ports. The Postgres repository,
 - `notification_sender`: Notification adapter for channel notification side effects.
 - `pg_agent_creations`: Postgres adapter for what a bot created for a person's request.
 - `pg_channel_reference_share_permissions`: Postgres adapter for channel reference share-permission side effects.
+- `pg_channel_search`: Postgres reads search uses for channel existence, membership and history.
 - `pg_channels_repo`: Postgres repository for channels.
 - `pg_side_effect_context`: Postgres context adapter for channel side-effect policy.
+- `seed`: Raw channel inserts for seed tooling and tests; production writes go through the service.
 - `static_file_media_uploads`: Static-file adapter that reserves channel media uploads.
 - `static_file_pictures`: Static-file metadata adapter for channel pictures.
 

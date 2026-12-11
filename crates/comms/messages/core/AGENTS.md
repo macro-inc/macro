@@ -7,9 +7,11 @@ The domain: models, ports and services. No direct adapter I/O. Family guide: [`m
 - `agent_hops`: Agent-to-agent handoff counting for loop limits.
 - `annotations`: Existing PDF annotation use cases and authorization.
 - `api`: Common application boundary used by HTTP, agents, and channel adapters.
+- `channel_message_search`: Channel message reads for search indexing and enrichment.
 - `delivery`: Contextual notifications and permission-aware realtime delivery.
 - `discussions`: A parent's live discussions with all of their replies.
 - `effects`: Independent delivery of committed facts.
+- `entity_mentions`: The port recording and deleting what an entity's content mentions.
 - `events`: Transport-independent committed message facts.
 - `historical`: Bounded historical writes, isolated from live message effects.
 - `mentions`: Parent-independent mention identities.

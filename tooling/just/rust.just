@@ -131,7 +131,6 @@ setup_test_envs:
     echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/macro_db/macro_db_client/.env
     echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/email/email_db_client/.env
     echo "DATABASE_URL={{ DATABASE_URL }}" >> ./services/email_refresh_service/.env
-    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/comms/comms_db_client/.env
     echo "DATABASE_URL={{ DATABASE_URL }}" >> ./services/document_text_extractor_service/.env
     echo "DATABASE_URL={{ DATABASE_URL }}" >> ./services/organization_retention_service/.env
     echo "DATABASE_URL={{ DATABASE_URL }}" >> ./services/organization_retention_trigger_service/.env

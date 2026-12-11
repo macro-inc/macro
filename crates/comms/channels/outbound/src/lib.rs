@@ -18,10 +18,14 @@ pub mod notification_sender;
 pub mod pg_agent_creations;
 /// Postgres adapter for channel reference share-permission side effects.
 pub mod pg_channel_reference_share_permissions;
+/// Postgres channel reads for search and the search indexer.
+pub mod pg_channel_search;
 /// Postgres repository for channels.
 pub mod pg_channels_repo;
 /// Postgres context adapter for channel side-effect policy.
 pub mod pg_side_effect_context;
+/// Raw channel writers for seed data and tests.
+pub mod seed;
 /// Static-file adapter that reserves channel media uploads.
 pub mod static_file_media_uploads;
 /// Static-file metadata adapter for channel pictures.
