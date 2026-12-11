@@ -376,20 +376,28 @@ async fn deletes_and_cascades_remove_rows(pool: PgPool) -> Result<(), sqlx::Erro
 async fn id_changes_move_rows(pool: PgPool) -> Result<(), sqlx::Error> {
     let mut conn = pool.acquire().await?;
     insert_document(&mut conn, DOC, "2026-01-01 00:00:00").await?;
+    grant(&mut conn, "document", DOC, OWNER, "user").await?;
+    grant(&mut conn, "document", DOC_2, MEMBER, "user").await?;
+    assert_eq!(
+        rows(&mut conn, DOC).await?,
+        [row(OWNER, "document", Some("2026-01-01 00:00:00"), 1)]
+    );
+
+    // A committed task's id can't change: its task_catalog_bindings row, captured at the commit
+    // that makes it a task, pins the id. So the document becomes a task in the transaction that
+    // changes its id. entity_access does not follow the id, so the new id gets the new id's
+    // grants. The subtype follows through its ON UPDATE CASCADE.
+    let mut tx = conn.begin().await?;
     sqlx::query!(
         "INSERT INTO document_sub_type (document_id, sub_type) VALUES ($1, 'task')",
         DOC
     )
-    .execute(&mut *conn)
+    .execute(&mut *tx)
     .await?;
-    grant(&mut conn, "document", DOC, OWNER, "user").await?;
-    grant(&mut conn, "document", DOC_2, MEMBER, "user").await?;
-
-    // entity_access does not follow the id, so the new id gets the new id's grants. The subtype
-    // follows through its ON UPDATE CASCADE.
     sqlx::query!(r#"UPDATE "Document" SET id = $1 WHERE id = $2"#, DOC_2, DOC)
-        .execute(&mut *conn)
+        .execute(&mut *tx)
         .await?;
+    tx.commit().await?;
     assert_eq!(rows(&mut conn, DOC).await?, []);
     assert_eq!(
         rows(&mut conn, DOC_2).await?,
