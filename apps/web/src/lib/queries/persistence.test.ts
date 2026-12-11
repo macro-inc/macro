@@ -10,6 +10,7 @@ import { authKeys } from './auth/keys';
 import { calendarKeys } from './calendar/keys';
 import { channelKeys } from './channel/keys';
 import { retiredByCrmDenial } from './crm-cache-scope';
+import { queryReadyGate } from './gate';
 import { messageKeys } from './messages/keys';
 import { type PersistScope, setupQueryPersistence } from './persistence';
 import type {
@@ -984,6 +985,46 @@ it('keeps owner privacy controls through denial but clears them on account retir
   await persistence.retire(() => true);
   for (const key of controls)
     expect(queryClient.getQueryData(key)).toBeUndefined();
+  unsubscribe();
+  persistence.dispose();
+  queryClient.clear();
+});
+
+it('keeps the signed-in identity through denial but clears it on account retirement', async () => {
+  const store = createMockStore();
+  const queryClient = new QueryClient();
+  const persistence = setupQueryPersistence({
+    queryClient,
+    scopes: [createScope([], store)],
+  });
+  const viewer = { id: 'viewer', authenticated: true };
+  const readIdentity = vi.fn(async () => viewer);
+  const record = ['crm', 'company', 'now-private'];
+  queryClient.setQueryData(authKeys.userInfo.queryKey, viewer);
+  queryClient.setQueryData(record, { name: 'Now private' });
+  const identity = new QueryObserver(queryClient, {
+    queryKey: authKeys.userInfo.queryKey,
+    queryFn: readIdentity,
+    staleTime: Number.POSITIVE_INFINITY,
+  });
+  const unsubscribe = identity.subscribe(() => {});
+  const identityHash = queryClient
+    .getQueryCache()
+    .find({ queryKey: authKeys.userInfo.queryKey, exact: true })?.queryHash;
+
+  await persistence.retire(retiredByCrmDenial);
+  expect(queryReadyGate(identity.getCurrentResult())).toBe(true);
+  const reread = queryClient.refetchQueries({ type: 'active' });
+  expect(queryReadyGate(identity.getCurrentResult())).toBe(true);
+  await reread;
+  expect(readIdentity).toHaveBeenCalledOnce();
+  expect(identity.getCurrentResult().data).toEqual(viewer);
+  expect(queryClient.getQueryData(record)).toBeUndefined();
+  expect(store.entries.has(identityHash ?? '')).toBe(true);
+
+  await persistence.retire(() => true);
+  expect(queryReadyGate(identity.getCurrentResult())).toBe(false);
+  expect(store.entries.has(identityHash ?? '')).toBe(false);
   unsubscribe();
   persistence.dispose();
   queryClient.clear();

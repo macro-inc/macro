@@ -956,7 +956,8 @@ The owner publishes the committed authority to every window. A window with a
 prior authority snapshot announces a storage reset that preserves the queue, restarting backfill and
 other reset listeners without interrupting claimed writes. Page-side session
 and response-generation fences remain. TanStack snapshots retire except for
-the owner's privacy controls; unknown query families retire. A same-team regrant
+the owner's privacy controls and the signed-in identity, which is read again in
+place so signed-in routes stay mounted; unknown query families retire. A same-team regrant
 keeps records fetched while denied. Switching or leaving a known team clears
 them; joining a team from `none` preserves them. Activity feeds also discard their pushed rows,
 whose payloads can contain CRM merge names outside the query cache. Older native binaries retain selective retirement

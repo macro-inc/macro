@@ -151,7 +151,7 @@ async function retireUnder(
       );
       // CRM references can appear in any query family, so every snapshot
       // goes, as after an account change; a denial keeps only the owner's
-      // privacy controls.
+      // privacy controls and the signed-in identity.
       if (scope)
         await span.span('crm.access.retire_persisted', () =>
           queryPersistence.retire(
@@ -378,7 +378,7 @@ export function installCrmCacheHost(next: CacheHost | undefined) {
   const previous = crmAccessAuthority.snapshot();
   // A lost transport is not a new account or permission policy. Keep the
   // same-account baseline while the network owner verifies access again;
-  // otherwise its empty policy retires user-info and remounts every view.
+  // otherwise its empty policy retires every cached view's data.
   const detachedSameAccount =
     next === undefined &&
     previous?.account != null &&
