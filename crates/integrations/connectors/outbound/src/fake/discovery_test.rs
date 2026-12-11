@@ -223,7 +223,7 @@ async fn the_catalog_says_who_would_serve_each_app() {
         served(off),
         [
             ("linear".to_owned(), Provider::Pipedream),
-            ("notion".to_owned(), Provider::Custom),
+            ("notion".to_owned(), Provider::Macro),
         ]
     );
     assert_eq!(

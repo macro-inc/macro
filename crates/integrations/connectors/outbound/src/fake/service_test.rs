@@ -1029,10 +1029,36 @@ async fn the_listing_names_who_serves_each_connection_with_the_flag_off() {
         provider_in(&listing, &app_key("github")),
         Some(Provider::Macro)
     );
-    // The vendor's own server at its overlay is the app, dialed directly.
+    // A built-in directory app (a native row at its overlay) is Macro's: Macro
+    // runs the sign-in and holds the grant. Only a server added by URL is
+    // the user's own.
     assert_eq!(
         provider_in(&listing, &app_key("stripe")),
+        Some(Provider::Macro)
+    );
+    assert_eq!(
+        provider_in(&listing, &server_key("https://mcp.example.com/mcp")),
         Some(Provider::Custom)
+    );
+}
+
+#[tokio::test]
+async fn a_built_in_directory_connection_is_macros_with_the_flag_on_too() {
+    let world = World::new()
+        .holding(row(SourceKind::Native, server_key(STRIPE_SERVER)))
+        .holding(row(
+            SourceKind::Native,
+            server_key("https://mcp.example.com/mcp"),
+        ))
+        .flagged(&user());
+
+    let listing = world.connectors().list(&user()).await.unwrap();
+
+    // Flag on, the native row at Stripe's overlay lists as a server (rule
+    // 5), but the user connected it from the directory, not by its URL.
+    assert_eq!(
+        provider_in(&listing, &server_key(STRIPE_SERVER)),
+        Some(Provider::Macro)
     );
     assert_eq!(
         provider_in(&listing, &server_key("https://mcp.example.com/mcp")),
@@ -1094,7 +1120,8 @@ async fn served_by_follows_the_rules_for_apps_nobody_holds() {
         .unwrap();
 
     assert_eq!(off.get(&app("linear")), Some(&Provider::Pipedream));
-    assert_eq!(off.get(&app("stripe")), Some(&Provider::Custom));
+    // Overlaid: Macro's built-in directory, never a server added by URL.
+    assert_eq!(off.get(&app("stripe")), Some(&Provider::Macro));
     assert_eq!(off.get(&app("github")), Some(&Provider::Macro));
     assert_eq!(on.get(&app("linear")), Some(&Provider::Macro));
     assert_eq!(on.get(&app("stripe")), Some(&Provider::Macro));

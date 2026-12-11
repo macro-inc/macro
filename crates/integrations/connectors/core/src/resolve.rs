@@ -54,8 +54,8 @@
 
 use crate::catalog::{ComposioApps, ConnectorSupport, NangoApps, Overlays, preferred_source};
 use crate::models::{
-    ApiHandle, ConnectorId, ConnectorKey, McpConnections, McpHandle, Resolved, Sought, Status,
-    Surfaces,
+    ApiHandle, ConnectorId, ConnectorKey, McpConnections, McpHandle, Provider, Resolved, Sought,
+    Status, Surfaces,
 };
 use crate::ports::{GrantState, RolloutFlags, SourceConnection, SourceKind};
 use macro_user_id::user_id::MacroUserIdStr;
@@ -230,12 +230,13 @@ pub(crate) fn resolve<Server>(
             ));
         }
 
+        let provider = provider(&key, connection.source, overlays);
         resolved.push(Resolved {
             key,
             name: connection.name,
             status,
             surfaces,
-            provider: connection.source.provider(),
+            provider,
             mcp,
             needs_more_access: connection.grant == GrantState::NeedsScope,
         });
@@ -284,6 +285,20 @@ pub(crate) fn connect_app(
     match (flag, connector_serves_app, provider) {
         (ConnectV2Flag::On, false, Some(provider)) => provider.clone(),
         _ => app.clone(),
+    }
+}
+
+/// Who serves a counted connection through `source` to `key`. An app is
+/// [`SourceKind::app_provider`]: an overlaid app's native row is Macro's
+/// built-in directory, Macro's sign-in and grant. A server is the user's own,
+/// [`Provider::Custom`], unless it is at an overlay's address: with the flag
+/// on such a row is listed as a server (rule 5), but the user connected it
+/// from Macro's built-in directory, not by typing its URL, so it is Macro's.
+pub(crate) fn provider(key: &ConnectorKey, source: SourceKind, overlays: &Overlays) -> Provider {
+    match key {
+        ConnectorKey::App(_) => source.app_provider(),
+        ConnectorKey::Server(url) if overlays.apps_at(url).next().is_some() => Provider::Macro,
+        ConnectorKey::Server(_) => Provider::Custom,
     }
 }
 

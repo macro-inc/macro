@@ -291,8 +291,10 @@ pub enum AddedBy {
 /// counts is still the rules' alone (`resolve`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Provider {
-    /// Macro: anything Macro runs (its own integrations such as the GitHub
-    /// account link, and Macro Connect, its connector service).
+    /// Macro: anything Macro runs the sign-in for and holds the grant of, with
+    /// no third party: its own integrations such as the GitHub account link,
+    /// its built-in directory of vendors' MCP servers (the overlays), and
+    /// Macro Connect, its connector service.
     Macro,
     /// Nango Cloud: a third party keeps the grant and proxies the calls.
     Nango,
@@ -300,8 +302,8 @@ pub enum Provider {
     Pipedream,
     /// Composio: a third party keeps the grant and proxies the calls.
     Composio,
-    /// The app's or server's own MCP server, dialed directly: a server the
-    /// user added by URL, or a vendor's server Macro signs in to.
+    /// A server the user added by URL themselves. Never an app from Macro's
+    /// built-in directory, even though both are dialed directly.
     Custom,
 }
 

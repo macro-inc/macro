@@ -169,11 +169,16 @@ async fn the_list_shows_what_the_user_holds_and_who_serves_it() {
     assert_eq!(linear["target"], json!({"type": "app", "slug": "linear"}));
     assert_eq!(linear["source"], "pipedream");
 
-    // An overlaid app reads as the app, not as the server behind it.
+    // An overlaid app reads as the app, not as the server behind it, and as
+    // Macro's built-in directory, not a server the user added.
     let figma = harness.find("owner", "app/figma").await.unwrap();
     assert_eq!(figma["status"], "connected");
     assert_eq!(figma["api"], false);
-    assert_eq!(figma["source"], "custom");
+    assert_eq!(figma["source"], "macro");
+
+    // Only a server added by URL is the user's own.
+    let example = harness.find("owner", example.as_str()).await.unwrap();
+    assert_eq!(example["source"], "custom");
 
     let github = harness.find("owner", "app/github").await.unwrap();
     assert_eq!(github["status"], "needsReauth");

@@ -6,10 +6,11 @@
  */
 
 /**
- * Who provides a connection, for display: Macro (anything Macro runs, its
-own integrations and Macro Connect), a third party (Nango, Pipedream,
-Composio), which settings tells the user about, or a custom server the
-user added. Stable on the wire.
+ * Who provides a connection, for display: Macro (anything Macro runs the
+sign-in for: its own integrations, its built-in directory of vendors' MCP
+servers, and Macro Connect), a third party (Nango, Pipedream, Composio),
+which settings tells the user about, or a custom server the user added by
+URL. Stable on the wire.
  */
 export type ConnectorSource =
   (typeof ConnectorSource)[keyof typeof ConnectorSource];

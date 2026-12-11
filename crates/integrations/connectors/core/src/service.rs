@@ -784,7 +784,7 @@ impl<Runtime: McpRuntime> Connectors<Runtime> {
                         Status::NotConnected,
                         true,
                         surfaces,
-                        counted.provider(),
+                        counted.app_provider(),
                     ),
                 );
             }
@@ -1039,7 +1039,7 @@ impl<Runtime: McpRuntime> ConnectionManagementService for Connectors<Runtime> {
             .iter()
             .filter_map(|app| {
                 resolve::counted_source(app, rollout.flag, &overlays, &connector, &nango, &composio)
-                    .map(|source| (app.clone(), source.provider()))
+                    .map(|source| (app.clone(), source.app_provider()))
             })
             .collect())
     }

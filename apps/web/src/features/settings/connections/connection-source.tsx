@@ -6,9 +6,10 @@ import { Show } from 'solid-js';
 import { match } from 'ts-pattern';
 
 /**
- * Who provides a connection, as the server says: Macro (anything Macro
- * runs, Macro Connect included), a third party, or a custom server. `undefined` when the page
- * has no word yet.
+ * Who provides a connection, as the server says: Macro (anything Macro runs
+ * the sign-in for: its own integrations, its built-in app directory and Macro
+ * Connect), a third party, or a custom server the user added by URL. The page
+ * renders it as given and never second-guesses it.
  */
 export type ConnectionSource = ConnectorSource;
 
@@ -22,34 +23,17 @@ export type SourceSubject = {
 
 /**
  * The provider as the page names it: "Macro", a third party by its name,
- * "Custom" for a server the user added by URL (one with a `host`), or
- * "Direct" for a catalog app reached at its own vendor's server. An unknown
+ * or "Custom" for a server the user added by URL. An unknown
  * value (a source newer than this build) is shown as the server spells it.
  */
-export function sourceName(
-  source: ConnectionSource,
-  subject?: SourceSubject
-): string {
+export function sourceName(source: ConnectionSource): string {
   return match(source)
     .with('macro', () => 'Macro')
     .with('nango', () => 'Nango')
     .with('pipedream', () => 'Pipedream')
     .with('composio', () => 'Composio')
-    .with('custom', () =>
-      isAddedServer(subject)
-        ? t('settingsIntegrations.customSource')
-        : t('settingsIntegrations.directSource')
-    )
+    .with('custom', () => t('settingsIntegrations.customSource'))
     .exhaustive((unknown) => String(unknown));
-}
-
-/**
- * Whether a `custom` connection is a server the user added by URL. The
- * server says `custom` for those and for vendors' own servers Macro signs in
- * to; only a server added by URL has an address of its own.
- */
-function isAddedServer(subject: SourceSubject | undefined): boolean {
-  return subject?.host !== undefined;
 }
 
 /**
@@ -69,28 +53,18 @@ export function isThirdParty(
 
 /**
  * What the page tells the user about who handles a connection: for a third
- * party, that it, not Macro, stores and handles it; for a server the user
- * added by URL, that they added it themselves; for an app's own server, that
- * the connection goes straight to it. Nothing for Macro's own.
+ * party, that it, not Macro, stores and handles it; for a custom server,
+ * that the user added it themselves. Nothing for Macro's own.
  */
 export function sourceNotice(
   source: ConnectionSource,
   subject: SourceSubject
 ): { title: string; body: string } | undefined {
   if (source === 'custom') {
-    if (subject.host !== undefined) {
-      return {
-        title: t('settingsIntegrations.customTitle'),
-        body: t('settingsIntegrations.customBody', {
-          app: subject.app,
-          party: subject.host,
-        }),
-      };
-    }
-    const party = t('settingsIntegrations.appOwnServer', { app: subject.app });
+    const party = subject.host ?? subject.app;
     return {
-      title: t('settingsIntegrations.directTitle'),
-      body: t('settingsIntegrations.directBody', { app: subject.app, party }),
+      title: t('settingsIntegrations.customTitle'),
+      body: t('settingsIntegrations.customBody', { app: subject.app, party }),
     };
   }
   if (!isThirdParty(source)) return undefined;
@@ -114,9 +88,7 @@ export function sourceHint(
 ): string {
   const notice = sourceNotice(source, subject);
   if (notice) return `${notice.title}. ${notice.body}`;
-  return t('settingsIntegrations.servedBy', {
-    source: sourceName(source, subject),
-  });
+  return t('settingsIntegrations.servedBy', { source: sourceName(source) });
 }
 
 /** A plain pill naming a row's provider. Hover or focus says more. */
@@ -138,7 +110,7 @@ export function SourceBadge(props: {
             class="min-w-0 max-w-full truncate text-ink-muted"
             data-source={source()}
           >
-            {sourceName(source(), props.subject)}
+            {sourceName(source())}
           </Badge>
         </Tooltip>
       )}

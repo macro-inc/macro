@@ -29,12 +29,6 @@ export default {
   // The provider of a server the user added themselves (by URL), as the
   // Integrations list names it beside Macro and third parties
   customSource: 'Custom',
-  // The provider of a catalog app Macro connects to straight at the app's own
-  // server (not one the user added), as the Integrations list names it
-  directSource: 'Direct',
-  // Who handles a custom connection, when only its app is known ({{app}} is
-  // the app's name)
-  appOwnServer: '{{app}}’s own server',
   // The heading of the notice on a connection a third party manages
   // ({{party}} is that party: a service such as Nango, or a server's address)
   thirdPartyTitle: 'Managed by a third party ({{party}})',
@@ -47,13 +41,6 @@ export default {
   // its address)
   customBody:
     'You added this server yourself. Your {{app}} connection goes straight to {{party}}, not through Macro.',
-  // The heading of the notice on a catalog app Macro connects to at the
-  // app's own server
-  directTitle: 'Connects directly',
-  // The notice's text for a catalog app Macro connects to at the app's own
-  // server ({{party}} is that server, e.g. "Linear’s own server")
-  directBody:
-    'Your {{app}} connection goes straight to {{party}}, not through a third party.',
   // The title of the step before connecting an app a third party manages
   connectThirdPartyTitle: 'Connect {{app}}',
   // The button that goes on to connect, after that notice

@@ -13,14 +13,7 @@ describe('connection sources', () => {
     expect(sourceName('nango')).toBe('Nango');
     expect(sourceName('pipedream')).toBe('Pipedream');
     expect(sourceName('composio')).toBe('Composio');
-    expect(sourceName('custom', { app: 'Wiki', host: 'mcp.example.com' })).toBe(
-      'Custom'
-    );
-  });
-
-  it('name a catalog app reached at its own server Direct, never Custom', () => {
-    expect(sourceName('custom')).toBe('Direct');
-    expect(sourceName('custom', { app: 'Linear' })).toBe('Direct');
+    expect(sourceName('custom')).toBe('Custom');
   });
 
   it('count only third-party services as third parties', () => {
@@ -49,7 +42,7 @@ describe('connection sources', () => {
     expect(nango?.body).toContain('Nango');
   });
 
-  it('tell a custom server apart, naming its address or the app’s own server', () => {
+  it('tell a server added by URL apart, naming its address', () => {
     const server = sourceNotice('custom', {
       app: 'Wiki',
       host: 'mcp.example.com',
@@ -59,16 +52,17 @@ describe('connection sources', () => {
     );
     expect(server?.body).toContain('mcp.example.com');
     expect(server?.body).toContain('You added this server yourself');
+    expect(
+      sourceHint('custom', { app: 'Wiki', host: 'mcp.example.com' })
+    ).toContain('You added this server yourself');
   });
 
-  it('never tell a user they added a catalog app reached at its own server', () => {
-    const vendor = sourceNotice('custom', { app: 'Linear' });
-    expect(vendor?.body).toContain('Linear');
-    expect(vendor?.body).not.toContain('yourself');
-    expect(vendor?.title).not.toBe(
-      sourceNotice('custom', { app: 'Wiki', host: 'mcp.example.com' })?.title
-    );
-    expect(sourceHint('custom', { app: 'Linear' })).not.toContain('yourself');
+  it('render a built-in directory app as the server reports it: Macro, no notice', () => {
+    // The server reports `macro` for apps from Macro's built-in directory
+    // (Linear, Notion), whatever server they are reached at.
+    expect(sourceName('macro')).toBe('Macro');
+    expect(sourceNotice('macro', { app: 'Notion' })).toBeUndefined();
+    expect(sourceHint('macro', { app: 'Notion' })).not.toContain('yourself');
   });
 
   it('hint who serves Macro’s own, and the notice for the rest', () => {

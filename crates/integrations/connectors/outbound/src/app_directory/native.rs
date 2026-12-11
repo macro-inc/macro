@@ -81,9 +81,9 @@ impl ShippedMetadata {
                     products: Vec::new(),
                     surfaces: None,
                     availability: Availability::Available,
-                    // The vendor's own server, unless a directory says
+                    // Macro's built-in directory, unless a directory says
                     // otherwise.
-                    provider: Provider::Custom,
+                    provider: Provider::Macro,
                 };
                 Ok::<_, Report>((id, app))
             })
@@ -115,7 +115,7 @@ impl ShippedMetadata {
             products: Vec::new(),
             surfaces: None,
             availability: Availability::Available,
-            provider: Provider::Custom,
+            provider: Provider::Macro,
         })
     }
 }
@@ -170,8 +170,10 @@ where
             .chain(std::iter::once(&ConnectorId::github()))
             .map(|id| {
                 let app = NativeApp {
+                    // Overlaid apps and GitHub are both Macro's own: Macro
+                    // runs the sign-in and holds the grant.
                     app: CatalogApp {
-                        provider: native_provider(id),
+                        provider: Provider::Macro,
                         ..self.shipped.app(id)
                     },
                     hosted_lists_it: true,
@@ -186,15 +188,6 @@ where
                 .cmp(&(right.app.name.to_lowercase(), &right.app.id))
         });
         Ok(apps)
-    }
-}
-
-/// Who serves an app a native source connects: GitHub is Macro's own (the
-/// account link); any other is its vendor's own server.
-fn native_provider(app: &ConnectorId) -> Provider {
-    match *app == ConnectorId::github() {
-        true => Provider::Macro,
-        false => Provider::Custom,
     }
 }
 

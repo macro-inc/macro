@@ -34,10 +34,14 @@ pub enum SourceKind {
 }
 
 impl SourceKind {
-    /// Who a connection through this source is served by.
-    pub(crate) fn provider(self) -> Provider {
+    /// Who a connection through this source to an app is served by. A
+    /// native row that is an app is Macro's built-in directory (the vendor's
+    /// server at its overlay address, signed in to with Macro's own OAuth
+    /// client), so it is Macro's. A native row that is a server is the
+    /// resolver's to name (`resolve::provider`).
+    pub(crate) fn app_provider(self) -> Provider {
         match self {
-            Self::Native => Provider::Custom,
+            Self::Native => Provider::Macro,
             Self::GithubLink => Provider::Macro,
             Self::Pipedream => Provider::Pipedream,
             Self::ConnectV2 => Provider::Macro,
