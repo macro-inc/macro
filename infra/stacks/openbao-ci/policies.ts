@@ -4,9 +4,9 @@
 export const MAIN_ACCOUNT_ID = '569036502058';
 export const OPENBAO_ACCOUNT_ID = '169344408001';
 export const REGION = 'us-east-1';
-export const REPOSITORY = 'macro-inc/macro';
-/** `gh api repos/macro-inc/macro -q .id`; survives a rename or transfer. */
-export const REPOSITORY_ID = '1092407718';
+export const REPOSITORY = 'macro-inc/macro-internal';
+/** `gh api repos/macro-inc/macro-internal -q .id`; survives a rename or transfer. */
+export const REPOSITORY_ID = '1488978957';
 
 /** Every role here lives under this path. */
 export const ROLE_PATH = '/openbao-ci/';

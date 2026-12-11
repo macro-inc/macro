@@ -20,12 +20,12 @@ describe('deploy roles', () => {
     expect(deployTrustPolicy('dev').Statement[0].Condition).toEqual({
       StringEquals: {
         'token.actions.githubusercontent.com:aud': 'sts.amazonaws.com',
-        'token.actions.githubusercontent.com:repository_id': '1092407718',
+        'token.actions.githubusercontent.com:repository_id': '1488978957',
         'token.actions.githubusercontent.com:ref': 'refs/heads/main',
         'token.actions.githubusercontent.com:job_workflow_ref':
-          'macro-inc/macro/.github/workflows/deploy-openbao.yml@refs/heads/main',
+          'macro-inc/macro-internal/.github/workflows/deploy-openbao.yml@refs/heads/main',
         'token.actions.githubusercontent.com:sub':
-          'repo:macro-inc/macro:environment:openbao-dev',
+          'repo:macro-inc/macro-internal:environment:openbao-dev',
       },
     });
   });
@@ -65,13 +65,13 @@ describe('preview role', () => {
     expect(PREVIEW_TRUST_POLICY.Statement[0].Condition).toEqual({
       StringEquals: {
         'token.actions.githubusercontent.com:aud': 'sts.amazonaws.com',
-        'token.actions.githubusercontent.com:repository_id': '1092407718',
+        'token.actions.githubusercontent.com:repository_id': '1488978957',
       },
       StringLike: {
         'token.actions.githubusercontent.com:sub':
-          'repo:macro-inc/macro:ref:refs/heads/*',
+          'repo:macro-inc/macro-internal:ref:refs/heads/*',
         'token.actions.githubusercontent.com:job_workflow_ref':
-          'macro-inc/macro/.github/workflows/deploy-openbao.yml@refs/heads/*',
+          'macro-inc/macro-internal/.github/workflows/deploy-openbao.yml@refs/heads/*',
       },
     });
   });
