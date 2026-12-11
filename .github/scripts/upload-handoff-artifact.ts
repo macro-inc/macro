@@ -17,15 +17,26 @@ export type CommandResult = {
 	problem?: string;
 };
 
-/** Only the observed finalization timeout; unknown or mixed diagnostics fail closed. */
-export function retryableFinalizeFailure(result: CommandResult): boolean {
+/**
+ * The transient failures Namespace's artifact service was seen returning: a
+ * finalization timeout, and a request it refuses at once with an empty
+ * `Unknown` status (several upload jobs at a time for about half an hour).
+ * Both leave the attempt-scoped destination to a retry of the same bytes.
+ */
+const RETRYABLE_DIAGNOSTICS = new Set([
+	"Failed: failed to finalize upload (DeadlineExceeded).",
+	"Failed: rpc error: code = Unknown desc = unspecified message",
+]);
+
+/** Only the observed transient diagnostics; unknown or mixed ones fail closed. */
+export function retryableUploadFailure(result: CommandResult): boolean {
 	if (result.code !== 1 || result.problem || result.stdout.trim()) return false;
 	const lines = stripVTControlCharacters(result.stderr)
 		.split(/\r?\n/)
 		.map((line) => line.trim())
-		.filter(Boolean);
-	if (lines.shift() !== "Failed: failed to finalize upload (DeadlineExceeded).")
-		return false;
+		// The CLI frames its error between rules of `=`.
+		.filter((line) => line && !/^=+$/.test(line));
+	if (!RETRYABLE_DIAGNOSTICS.has(lines.shift() ?? "")) return false;
 	// These are the CLI's informational footer, never instructions to execute.
 	if (lines[0]?.startsWith("This was unexpected.")) {
 		if (
@@ -147,12 +158,12 @@ export async function uploadHandoff(
 		if (result.stderr) deps.log(result.stderr);
 		await assertUnchanged();
 		if (result.code === 0 && !result.problem) return;
-		if (attempt === ATTEMPTS || !retryableFinalizeFailure(result))
+		if (attempt === ATTEMPTS || !retryableUploadFailure(result))
 			throw new Error(
 				result.problem ?? `Handoff upload failed (exit ${result.code})`,
 			);
 		deps.log(
-			"Retrying identical handoff bytes after finalize DeadlineExceeded",
+			"Retrying identical handoff bytes after a transient upload failure",
 		);
 		await deps.wait(attempt * 5_000, signal);
 	}

@@ -7,7 +7,7 @@ import { join } from "node:path";
 import {
 	type CommandResult,
 	receipt,
-	retryableFinalizeFailure,
+	retryableUploadFailure,
 	runCommand,
 	uploadHandoff,
 } from "./upload-handoff-artifact";
@@ -53,17 +53,33 @@ function fixture(results: CommandResult[]) {
 describe("strict upload failure classifier", () => {
 	test("accepts observed diagnostic with official informational footer", () => {
 		expect(
-			retryableFinalizeFailure({
+			retryableUploadFailure({
 				...transient,
 				stderr: `${transient.stderr}\nThis was unexpected. Please reach out to our team at <support-address> and mention request ID\nsyntheticrequest.\n\nSee https://namespace.so/docs for more help.\nAgents: fetch https://namespace.so/docs/llms.txt. Look up the failing command under the CLI section.\n`,
 			}),
 		).toBe(true);
 		expect(
-			retryableFinalizeFailure({
+			retryableUploadFailure({
 				...transient,
 				stderr: `\x1b[31m${transient.stderr}\x1b[0m`,
 			}),
 		).toBe(true);
+	});
+	test("accepts the observed empty Unknown refusal in its banner", () => {
+		expect(
+			retryableUploadFailure({
+				...transient,
+				stderr:
+					"\n========================================\nFailed: rpc error: code = Unknown desc = unspecified message\n========================================\n\nSee https://namespace.so/docs for more help.\nAgents: fetch https://namespace.so/docs/llms.txt. Look up the failing command under the CLI section.\n\n",
+			}),
+		).toBe(true);
+		expect(
+			retryableUploadFailure({
+				...transient,
+				stderr:
+					"Failed: rpc error: code = Unknown desc = permission denied\n",
+			}),
+		).toBe(false);
 	});
 	for (const status of [
 		"PermissionDenied",
@@ -77,13 +93,13 @@ describe("strict upload failure classifier", () => {
 	]) {
 		test(`rejects ${status}`, () => {
 			expect(
-				retryableFinalizeFailure({
+				retryableUploadFailure({
 					...transient,
 					stderr: `Failed: failed to finalize upload (${status}).`,
 				}),
 			).toBe(false);
 			expect(
-				retryableFinalizeFailure({
+				retryableUploadFailure({
 					...transient,
 					stderr: `${transient.stderr}Failed: ${status}.`,
 				}),
@@ -102,7 +118,7 @@ describe("strict upload failure classifier", () => {
 			{ ...transient, code: 2 },
 			{ ...transient, problem: "cancelled" },
 		])
-			expect(retryableFinalizeFailure(result)).toBe(false);
+			expect(retryableUploadFailure(result)).toBe(false);
 	});
 });
 
@@ -316,6 +332,6 @@ describe("real child lifecycle (synthetic CLI only)", () => {
 			new AbortController().signal,
 		);
 		expect(result.problem).toBe("Upload output exceeded limit");
-		expect(retryableFinalizeFailure(result)).toBe(false);
+		expect(retryableUploadFailure(result)).toBe(false);
 	});
 });
