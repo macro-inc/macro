@@ -127,10 +127,10 @@ const subtasksLabel = (page: Page) =>
 /** How far down the page a control starts. */
 const topOf = async (control: Locator) =>
   (await control.boundingBox())?.y ?? Number.NaN;
-const columnLabel = (page: Page, name: string) =>
-  displayMenu(page)
-    .getByRole('group', { name: 'Columns' })
-    .getByText(name, { exact: true });
+const columnGroup = (page: Page) =>
+  displayMenu(page).getByRole('group', { name: 'Columns' });
+const columnPill = (page: Page, name: string) =>
+  columnGroup(page).getByRole('button', { name, exact: true });
 
 /** Chooses one option of the menu's Group by or Sort select. */
 async function choose(page: Page, select: RegExp, option: string) {
@@ -141,15 +141,15 @@ async function choose(page: Page, select: RegExp, option: string) {
   ).toContainText(option);
 }
 
-/** Each column switch of the menu, top to bottom: its name, and `on` or `off`. */
-const columnSwitches = (page: Page) =>
-  displayMenu(page)
-    .getByRole('group', { name: 'Columns' })
-    .getByRole('switch')
-    .evaluateAll((switches: HTMLInputElement[]) =>
-      switches.map((input) => {
-        const name = input.labels?.[0]?.textContent?.trim();
-        return `${name} ${input.checked ? 'on' : 'off'}`;
+/** Each column pill of the menu, in order: its name, and `on` or `off`. */
+const columnPills = (page: Page) =>
+  columnGroup(page)
+    .getByRole('button')
+    .evaluateAll((pills) =>
+      pills.map((pill) => {
+        const name = pill.textContent?.trim();
+        const shown = pill.getAttribute('aria-pressed') === 'true';
+        return `${name} ${shown ? 'on' : 'off'}`;
       })
     );
 
@@ -167,9 +167,11 @@ test('the Display button replaces the layout, Sort and Group buttons, and its me
   await choose(page, /Sort/, 'Created');
 
   // A board has no subtasks to nest and no columns to choose.
-  await expect(menu.getByRole('switch').first()).toBeVisible();
+  await expect(subtasksSwitch(page)).toBeVisible();
+  await expect(columnGroup(page)).toBeVisible();
   await layoutTab(page, 'Board').click();
-  await expect(menu.getByRole('switch')).toHaveCount(0);
+  await expect(subtasksSwitch(page)).toHaveCount(0);
+  await expect(columnGroup(page)).toHaveCount(0);
 
   // The menu shows the view's own settings: they are there when it reopens.
   await page.keyboard.press('Escape');
@@ -185,7 +187,7 @@ test('the Display button replaces the layout, Sort and Group buttons, and its me
 
   await layoutTab(page, 'List').click();
   await expect.poll(() => taskRows(page)).toEqual(LIST_ROWS);
-  await expect(menu.getByRole('switch').first()).toBeVisible();
+  await expect(columnGroup(page)).toBeVisible();
 });
 
 test('Show subtasks, below Sort, draws the list as the tree, and the layout has no Tree tab', async ({
@@ -201,7 +203,7 @@ test('Show subtasks, below Sort, draws the list as the tree, and the layout has 
   const sortTop = await topOf(menu.getByRole('button', { name: /Sort/ }));
   const subtasksTop = await topOf(subtasksLabel(page));
   expect(subtasksTop).toBeGreaterThan(sortTop);
-  expect(await topOf(columnLabel(page, 'Due date'))).toBeGreaterThan(
+  expect(await topOf(columnPill(page, 'Due date'))).toBeGreaterThan(
     subtasksTop
   );
 
@@ -214,7 +216,7 @@ test('Show subtasks, below Sort, draws the list as the tree, and the layout has 
   // The tree is the list with subtasks: List stays the chosen layout, and
   // the columns stay.
   await expect(menu.getByRole('radio', { name: 'List' })).toBeChecked();
-  await expect(menu.getByRole('switch', { name: 'Due date' })).toBeVisible();
+  await expect(columnPill(page, 'Due date')).toBeVisible();
 
   await page.keyboard.press('Space');
   await expect.poll(() => taskRows(page)).toEqual(LIST_ROWS);
@@ -249,7 +251,7 @@ test('without the Tree flag the menu has no Show subtasks switch, also for a vie
 }) => {
   await openFixture(page, COLUMNS_FLAG, { flags: TREE_FLAG_OFF });
   let menu = await openDisplayMenu(page);
-  await expect(menu.getByRole('switch', { name: 'Due date' })).toBeVisible();
+  await expect(columnPill(page, 'Due date')).toBeVisible();
   await expect(subtasksSwitch(page)).toHaveCount(0);
 
   // A stored Tree draws the flat list, with List chosen and no switch.
@@ -258,7 +260,7 @@ test('without the Tree flag the menu has no Show subtasks switch, also for a vie
   });
   menu = await openDisplayMenu(page);
   await expect(menu.getByRole('radio', { name: 'List' })).toBeChecked();
-  await expect(menu.getByRole('switch', { name: 'Due date' })).toBeVisible();
+  await expect(columnPill(page, 'Due date')).toBeVisible();
   await expect(subtasksSwitch(page)).toHaveCount(0);
 });
 
@@ -274,7 +276,7 @@ test('the column list loads when the menu first opens, and the device keeps the 
   const reset = menu.getByRole('button', { name: 'Reset to default' });
   // The built-in columns in the list's order, then the custom ones by name.
   await expect
-    .poll(() => columnSwitches(page))
+    .poll(() => columnPills(page))
     .toEqual([
       ...BUILTIN_COLUMNS.map((name) => `${name} on`),
       'Estimate off',
@@ -284,27 +286,24 @@ test('the column list loads when the menu first opens, and the device keeps the 
   expect(reads.definitions).toBe(1);
   await expect(reset).toBeDisabled();
 
-  await columnLabel(page, 'Due date').click();
-  await expect(
-    menu.getByRole('switch', { name: 'Due date' })
-  ).not.toBeChecked();
+  await columnPill(page, 'Due date').click();
+  await expect(columnPill(page, 'Due date')).toHaveAttribute(
+    'aria-pressed',
+    'false'
+  );
   await expect(reset).toBeEnabled();
-  // A column shown again goes last.
-  await columnLabel(page, 'Due date').click();
-  await columnLabel(page, 'Stage').click();
+  await columnPill(page, 'Due date').click();
+  await columnPill(page, 'Stage').click();
+  // Each pill keeps its place; only its state changes.
   const chosen = [
-    'Project on',
-    'Assignees on',
-    'Updated on',
-    'Created by on',
-    'Due date on',
-    'Stage on',
+    ...BUILTIN_COLUMNS.map((name) => `${name} on`),
     'Estimate off',
+    'Stage on',
     'Team off',
   ];
-  await expect.poll(() => columnSwitches(page)).toEqual(chosen);
-  // The list draws them in that order. The select column has no text, and
-  // Created by, now a column of its default width, shows its label.
+  await expect.poll(() => columnPills(page)).toEqual(chosen);
+  // A column shown again goes last in the list. The select column has no
+  // text, and Created by, now a column of its default width, shows its label.
   const chosenHeaders = [
     '',
     'Task',
@@ -321,11 +320,11 @@ test('the column list loads when the menu first opens, and the device keeps the 
   await expect.poll(() => taskRows(page)).toEqual(LIST_ROWS);
   expect(await columnHeaders(page)).toEqual(chosenHeaders);
   await openDisplayMenu(page);
-  await expect.poll(() => columnSwitches(page)).toEqual(chosen);
+  await expect.poll(() => columnPills(page)).toEqual(chosen);
 
   await reset.click();
   await expect
-    .poll(() => columnSwitches(page))
+    .poll(() => columnPills(page))
     .toEqual([
       ...BUILTIN_COLUMNS.map((name) => `${name} on`),
       'Estimate off',
@@ -380,7 +379,7 @@ test('a custom property shows as a column with its value, and dragging its heade
 }) => {
   await openFixture(page, COLUMNS_FLAG);
   await openDisplayMenu(page);
-  await columnLabel(page, 'Stage').click();
+  await columnPill(page, 'Stage').click();
   await page.keyboard.press('Escape');
 
   await expect(header(page, 'Stage')).toBeVisible();
@@ -592,10 +591,11 @@ test.describe('on a tablet', () => {
         .getByRole('radiogroup', { name: 'Sort' })
         .getByRole('radio', { name: 'Created' })
     ).toBeChecked();
-    await columnLabel(page, 'Due date').tap();
-    await expect(
-      sheet.getByRole('switch', { name: 'Due date' })
-    ).not.toBeChecked();
+    await columnPill(page, 'Due date').tap();
+    await expect(columnPill(page, 'Due date')).toHaveAttribute(
+      'aria-pressed',
+      'false'
+    );
     // A touch device draws the flat list, so the sheet has no Show subtasks.
     await expect(subtasksSwitch(page)).toHaveCount(0);
   });
@@ -631,7 +631,7 @@ test.describe('on a phone', () => {
       sheet.getByRole('radiogroup', { name: 'Group by' })
     ).toBeVisible();
     await expect(sheet.getByRole('radiogroup', { name: 'Sort' })).toBeVisible();
-    await expect(sheet.getByRole('switch')).toHaveCount(0);
+    await expect(columnGroup(page)).toHaveCount(0);
     // A phone row has no columns, so nothing reads the property definitions.
     expect(reads.definitions).toBe(0);
   });

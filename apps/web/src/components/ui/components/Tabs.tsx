@@ -103,6 +103,12 @@ export type TabsProps<T extends string> = {
   /** Show only icons, with each label as a tooltip; options without an icon keep their label. */
   iconOnly?: boolean;
   disabled?: boolean;
+  /**
+   * How keyboard focus shows on a desktop option. `ring` (the default) draws
+   * a ring. `border` recolors the option's own edge, and only for focus that
+   * came from the keyboard: for tabs a panel focuses as it opens.
+   */
+  focusIndicator?: 'ring' | 'border';
   /** Placement only (margins, width, alignment); never restyle the options. */
   class?: string;
   ref?: (element: HTMLElement) => void;
@@ -203,6 +209,7 @@ export function Tabs<T extends string>(props: TabsProps<T>) {
                   fullWidth={props.fullWidth ?? false}
                   choices={isChoice()}
                   filledChoices={props.variant === 'choices-filled'}
+                  focusIndicator={props.focusIndicator}
                 />
               )}
             </For>
@@ -261,6 +268,7 @@ export function Tabs<T extends string>(props: TabsProps<T>) {
                   iconOnly={props.iconOnly ?? false}
                   fullWidth={props.fullWidth ?? false}
                   joined
+                  focusIndicator={props.focusIndicator}
                 />
               )}
             </For>
@@ -386,6 +394,7 @@ function PillOption<T extends string>(props: {
   choices?: boolean;
   filledChoices?: boolean;
   ink?: boolean;
+  focusIndicator?: TabsProps<T>['focusIndicator'];
 }) {
   const [tooltipOpen, setTooltipOpen] = createSignal(false);
   const square = () => props.iconOnly && props.option.icon !== undefined;
@@ -401,7 +410,10 @@ function PillOption<T extends string>(props: {
           ? 'group/choice h-6 touch:h-11 border-transparent text-ink-muted'
           : pillStateClasses(props.joined ?? false, props.ink ?? false),
         props.filledChoices && 'h-7',
-        'shadow-none has-focus-visible:ring-2 has-focus-visible:ring-inset has-focus-visible:ring-edge-focus forced-colors:has-focus-visible:outline-2 forced-colors:has-focus-visible:outline-current forced-colors:has-focus-visible:-outline-offset-2',
+        'shadow-none forced-colors:has-focus-visible:outline-2 forced-colors:has-focus-visible:outline-current forced-colors:has-focus-visible:-outline-offset-2',
+        props.focusIndicator === 'border'
+          ? 'keyboard-focus:has-focus-visible:border-edge-focus'
+          : 'has-focus-visible:ring-2 has-focus-visible:ring-inset has-focus-visible:ring-edge-focus',
         'data-disabled:pointer-events-none data-disabled:opacity-50',
         !props.joined &&
           !props.choices &&

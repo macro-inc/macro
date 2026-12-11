@@ -1,9 +1,7 @@
-import { formatLocale, t } from '@app/lib/i18n';
+import { t } from '@app/lib/i18n';
 import { MobileDrawer } from '@components/app/mobile/MobileDrawer';
-import { PickerSheet } from '@components/app/mobile/PickerSheet';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { deepEqual } from '@core/util/compareUtils';
-import MagnifyingGlassIcon from '@icon/system/regular/magnifying-glass.svg';
 import DisplayIcon from '@icon/system/regular/sliders-horizontal.svg';
 import { Key } from '@solid-primitives/keyed';
 import {
@@ -11,7 +9,6 @@ import {
   ButtonGroup,
   type ButtonSize,
   cn,
-  InputGroup,
   Popover,
   Select,
   Tabs,
@@ -43,14 +40,13 @@ export type ListViewColumnItem<TId extends string> = {
 
 /** Which columns a list draws: the caller owns the layout and its default. */
 export type ListViewColumns<TId extends string> = {
-  /** Every column the list can draw, the shown ones in the order it draws them. */
+  /**
+   * Every column the list can draw, in an order a toggle doesn't change: each
+   * pill keeps its place and only turns on or off.
+   */
   items: readonly ListViewColumnItem<TId>[];
   /** Whether the columns differ from the default, which is when Reset can act. */
   modified: boolean;
-  /**
-   * Must change `items` before it returns. The toggled row moves, and the menu
-   * puts keyboard focus back on its switch right after this call.
-   */
   onToggle: (id: TId) => void;
   onReset: () => void;
 };
@@ -117,6 +113,7 @@ function LayoutTabs<TId extends string>(props: {
       aria-label={t('viewMenus.layout')}
       size="md"
       touch="grouped"
+      focusIndicator="border"
       value={props.selection.value}
       options={tabs()}
       onChange={props.selection.onChange}
@@ -141,7 +138,10 @@ function TruncatedText(props: { text: string }) {
   );
 }
 
-/** A label and its select, as two cells of the surrounding grid. */
+/**
+ * A label and its select, as two cells of the surrounding grid. The select
+ * fits its value and sits at the end of its row.
+ */
 function SelectionRow<TId extends string>(props: {
   label: string;
   selection: ListViewSelection<TId>;
@@ -179,7 +179,7 @@ function SelectionRow<TId extends string>(props: {
       )}
     >
       <Select.Label class="text-sm text-ink-muted">{props.label}</Select.Label>
-      <Select.Trigger>
+      <Select.Trigger class="w-auto max-w-full justify-self-end">
         {/* Select.Value draws nothing while no option is selected. */}
         <Show
           when={props.disabledReason}
@@ -206,33 +206,10 @@ function SelectionRow<TId extends string>(props: {
   );
 }
 
-/** Past this many columns, the Columns section gets a search field. */
-const COLUMN_SEARCH_THRESHOLD = 8;
-
-function hasColumnSearch<TId extends string>(columns: ListViewColumns<TId>) {
-  return columns.items.length > COLUMN_SEARCH_THRESHOLD;
-}
-
-/** The shown columns in their order, then the hidden ones by label. */
-function orderColumns<TId extends string>(
-  items: readonly ListViewColumnItem<TId>[]
-) {
-  const collator = new Intl.Collator(formatLocale(), {
-    numeric: true,
-    sensitivity: 'base',
-  });
-  return [
-    ...items.filter((item) => item.shown),
-    ...items
-      .filter((item) => !item.shown)
-      .sort((a, b) => collator.compare(a.label, b.label)),
-  ];
-}
-
 /**
- * One on/off row: a name and its switch. A toggled column moves between the
- * shown and the hidden columns, and a browser drops focus from an element
- * that moves, so the row puts focus back on the pressed switch.
+ * One on/off row: a name and its switch. A toggle can redraw the row, and a
+ * browser drops focus from an element it redraws, so the row puts focus back
+ * on the pressed switch.
  */
 function SwitchRow(props: {
   label: string;
@@ -283,51 +260,39 @@ function SwitchRows(props: {
   );
 }
 
-/**
- * The state of a Columns section, whichever form draws it: what the person
- * typed in the search, and the rows that leaves. The search text is not view
- * state: it resets when the menu closes.
- */
-function createColumnRows<TId extends string>(
-  columns: () => ListViewColumns<TId>
-) {
-  const [search, setSearch] = createSignal('');
-  const searchable = () => hasColumnSearch(columns());
-  const rows = createMemo(() => {
-    const ordered = orderColumns(columns().items);
-    const term = searchable() ? search().trim() : '';
-    if (!term) return ordered;
-    const locale = formatLocale();
-    const needle = term.toLocaleLowerCase(locale);
-    return ordered.filter((item) =>
-      item.label.toLocaleLowerCase(locale).includes(needle)
-    );
-  });
-  return { search, setSearch, searchable, rows };
+/** One column as a pill: outlined while hidden, filled while shown. */
+function ColumnPill(props: {
+  label: string;
+  shown: boolean;
+  onToggle: () => void;
+}) {
+  return (
+    <Button
+      type="button"
+      variant={props.shown ? 'accent' : 'outline'}
+      size="xs"
+      class="max-w-full"
+      aria-pressed={props.shown}
+      onClick={() => props.onToggle()}
+    >
+      <TruncatedText text={props.label} />
+    </Button>
+  );
 }
 
-function ColumnRows<TId extends string>(props: {
-  rows: readonly ListViewColumnItem<TId>[];
-  onToggle: (id: TId) => void;
+/** The columns as a wrapping set of pills, in the caller's order. */
+function ColumnPills<TId extends string>(props: {
+  columns: ListViewColumns<TId>;
 }) {
   return (
     // Keyed by id: the caller builds new items on every toggle, and the
-    // toggled row moves. Its switch must stay the same element through both,
-    // or SwitchRow has nothing to put focus back on.
-    <Key
-      each={props.rows}
-      by="id"
-      fallback={
-        <p class="py-1 text-sm text-ink-muted touch:px-3 touch:py-3">
-          {t('viewMenus.noResults')}
-        </p>
-      }
-    >
+    // pressed pill must stay the same element to keep keyboard focus.
+    <Key each={props.columns.items} by="id">
       {(item) => (
-        <SwitchRow
+        <ColumnPill
           label={item().label}
-          checked={item().shown}
-          onChange={() => props.onToggle(item().id)}
+          shown={item().shown}
+          onToggle={() => props.columns.onToggle(item().id)}
         />
       )}
     </Key>
@@ -338,48 +303,33 @@ function ColumnsSection<TId extends string>(props: {
   columns: ListViewColumns<TId>;
 }) {
   const headingId = createUniqueId();
-  const { search, setSearch, searchable, rows } = createColumnRows(
-    () => props.columns
-  );
-
   return (
-    <Popover.Section class="[contain:inline-size]">
-      <h3 id={headingId} class="text-sm text-ink-muted">
-        {t('viewMenus.columns')}
-      </h3>
-      <Show when={searchable()}>
-        <InputGroup>
-          <InputGroup.Input
-            type="search"
-            value={search()}
-            onInput={(event) => setSearch(event.currentTarget.value)}
-            placeholder={t('viewMenus.searchColumns')}
-            aria-label={t('viewMenus.searchColumnsLabel')}
-          />
-          <InputGroup.Addon align="inline-start">
-            <MagnifyingGlassIcon aria-hidden="true" />
-          </InputGroup.Addon>
-          <InputGroup.Addon align="inline-end">
-            <InputGroup.ClearButton />
-          </InputGroup.Addon>
-        </InputGroup>
-      </Show>
-      <div role="group" aria-labelledby={headingId} class="flex flex-col">
-        <ColumnRows
-          rows={rows()}
-          onToggle={(id) => props.columns.onToggle(id)}
-        />
-      </div>
-      <Button
-        variant="ghost"
-        size="sm"
-        class="self-start"
-        disabled={!props.columns.modified}
-        onClick={() => props.columns.onReset()}
-      >
-        {t('viewMenus.resetColumns')}
-      </Button>
-    </Popover.Section>
+    <>
+      <Popover.Section class="[contain:inline-size]">
+        <h3 id={headingId} class="text-sm text-ink-muted">
+          {t('viewMenus.columns')}
+        </h3>
+        <div
+          role="group"
+          aria-labelledby={headingId}
+          class="flex flex-wrap gap-1.5"
+        >
+          <ColumnPills columns={props.columns} />
+        </div>
+      </Popover.Section>
+      {/* The menu's footer: its own section, so the divider above it spans the menu. */}
+      <Popover.Section>
+        <Button
+          variant="ghost"
+          size="sm"
+          class="self-start"
+          disabled={!props.columns.modified}
+          onClick={() => props.columns.onReset()}
+        >
+          {t('viewMenus.resetColumns')}
+        </Button>
+      </Popover.Section>
+    </>
   );
 }
 
@@ -413,7 +363,8 @@ function DisplayPopover<
         </Popover.Title>
         <Show when={props.layout}>
           {(layout) => (
-            <Popover.Section>
+            // No divider under the tabs: they head the menu.
+            <Popover.Section class="border-b-0 pb-0">
               <LayoutTabs selection={layout()} />
             </Popover.Section>
           )}
@@ -496,28 +447,18 @@ function SheetColumns<TId extends string>(props: {
   columns: ListViewColumns<TId>;
 }) {
   const headingId = createUniqueId();
-  const { search, setSearch, searchable, rows } = createColumnRows(
-    () => props.columns
-  );
-
   return (
     <div class="flex shrink-0 flex-col">
       <MobileDrawer.Label id={headingId}>
         {t('viewMenus.columns')}
       </MobileDrawer.Label>
-      <Show when={searchable()}>
-        <PickerSheet.Search
-          label={t('viewMenus.searchColumnsLabel')}
-          value={search()}
-          onValueChange={setSearch}
-        />
-      </Show>
       <div class="flex flex-col gap-3">
-        <MobileDrawer.Section role="group" aria-labelledby={headingId}>
-          <ColumnRows
-            rows={rows()}
-            onToggle={(id) => props.columns.onToggle(id)}
-          />
+        <MobileDrawer.Section
+          role="group"
+          aria-labelledby={headingId}
+          class="flex flex-wrap gap-2 p-3"
+        >
+          <ColumnPills columns={props.columns} />
         </MobileDrawer.Section>
         <MobileDrawer.Section>
           <MobileDrawer.Item
@@ -543,10 +484,6 @@ function DisplaySheet<
   TColumn extends string,
 >(props: ListViewMenuProps<TLayout, TGroup, TSort, TColumn>) {
   const [trigger, setTrigger] = createSignal<HTMLButtonElement>();
-  // Typing in the search removes rows. A sheet that fits its rows would
-  // shrink with each key and move the field under the finger.
-  const fixedHeight = () =>
-    props.columns && hasColumnSearch(props.columns) ? 80 : undefined;
   return (
     <MobileDrawer
       side="bottom"
@@ -554,13 +491,6 @@ function DisplaySheet<
       onOpenChange={props.onOpenChange}
       restoreFocus
       finalFocusEl={trigger()}
-      // The sheet is opened to press rows, not to type. MobileDrawer leaves
-      // focus on a first control that is a text field, which the column
-      // search can be, and that raises the keyboard.
-      onInitialFocus={(event) => {
-        event.preventDefault();
-        if (event.target instanceof HTMLElement) event.target.focus();
-      }}
     >
       <MobileDrawer.Trigger
         as={props.grouped ? ButtonGroup.Button : Button}
@@ -577,7 +507,7 @@ function DisplaySheet<
       </MobileDrawer.Trigger>
       <MobileDrawer.Portal>
         <MobileDrawer.Overlay />
-        <MobileDrawer.Content targetHeight={fixedHeight()}>
+        <MobileDrawer.Content>
           {/* The sheet is not a segment of the button group around its trigger. */}
           <ButtonGroupBoundary>
             <MobileDrawer.Handle class="pb-1" />

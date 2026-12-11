@@ -110,23 +110,21 @@ export function TasksViewMenu(props: TasksViewMenuProps) {
       ? TASK_BOARD_GROUP_OPTIONS
       : taskGroupOptions(startDates());
 
-  // The Columns section: every column the list offers, the shown ones in the
-  // order it draws them. A board and a Gantt chart have no columns, and a
-  // phone row has none to choose. `columns.available()` starts the read of the
-  // task property definitions, so nothing asks for it before the menu first
-  // opens: a list loads without that read.
+  // The Columns section: every column the list offers, built-in then custom
+  // by name, so a toggle never moves a pill. A board and a Gantt chart have no
+  // columns, and a phone row has none to choose. `columns.available()` starts
+  // the read of the task property definitions, so nothing asks for it before
+  // the menu first opens: a list loads without that read.
   const columnItems = createMemo(() => {
     if (!columns.enabled() || isMobile() || !opened()) return undefined;
 
-    const shown = columns.shown().map((column) => column.spec);
-    const shownIds = new Set(shown.map((column) => column.id));
-    const hidden = columns
-      .available()
-      .filter((column) => !shownIds.has(column.id));
-    return [
-      ...shown.map(({ id, label }) => ({ id, label, shown: true })),
-      ...hidden.map(({ id, label }) => ({ id, label, shown: false })),
-    ];
+    const available = columns.available();
+    const shownIds = new Set(columns.shown().map((column) => column.spec.id));
+    return available.map(({ id, label }) => ({
+      id,
+      label,
+      shown: shownIds.has(id),
+    }));
   });
   const columnsSection = () => {
     const items = columnItems();

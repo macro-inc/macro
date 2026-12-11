@@ -349,7 +349,7 @@ export default defineDoc({
       id: 'value',
       title: 'Choosing a value',
       description:
-        'In forms and dialogs, `fullWidth` gives equal-width options and `size="sm"` matches compact rows.',
+        'In forms and dialogs, `fullWidth` gives equal-width options and `size="sm"` matches compact rows. Tabs that a panel focuses as it opens, such as a menu\'s layout tabs, take `focusIndicator="border"`: keyboard focus recolors the option\'s edge instead of drawing a ring, and a click shows no cue.',
       render: ValueDemo,
     },
     {

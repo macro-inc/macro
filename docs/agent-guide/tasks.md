@@ -859,6 +859,8 @@ loading, every control is as the other sections describe it.
   its own groupings). During a text search Sort is disabled and reads
   **Search order**. `s` opens the menu, also during a search. A pane too
   narrow for the header hides the Display button before New or Search.
+- **Group by** and **Sort** fit their value and sit at the right of their
+  row.
 - **Show subtasks** is a switch below Sort, in the List layout only and only
   with the `enable-task-tree` flag. On, the list draws as the
   [tree](#tree-layout): nesting, carets, thread lines and drag to another
@@ -867,13 +869,19 @@ loading, every control is as the other sections describe it.
   `list`, so a Tree link or a saved Tree view opens with the switch on.
   Choosing Board or Gantt and then List gives the flat list. Space toggles the
   focused switch and the focus stays on it.
-- **Columns** shows in the List layout only, with Show subtasks on or off: one switch per column,
-  the shown columns first in the list's order, then the hidden ones by name.
-  The built-in columns are Due date, Project, Assignees, Updated and Created
-  by; a host that hides Project or Assignees does not list it. Every custom
-  task property follows. More than 8 columns add a search field. A column
-  switched on goes last. **Reset to default** is enabled once the columns
-  differ from the default, and removes the stored layout.
+- **Columns** shows in the List layout only, with Show subtasks on or off:
+  one wrapping set of small pills, filled while a column is shown and
+  outlined while it is hidden. The pills keep one order, the built-in columns
+  then the custom ones by name, so a press only fills or empties its pill and
+  focus stays on it. The built-in columns are Due date, Project, Assignees,
+  Updated and Created by; a host that hides Project or Assignees does not list
+  it. Every custom task property follows. A column shown again goes last in
+  the list. **Reset to default** sits in the menu's footer, below a divider
+  that spans the menu. It is enabled once the columns differ from the default,
+  and removes the stored layout.
+- The layout tabs head the menu with no divider below them. Keyboard focus on
+  a tab recolors its edge rather than drawing a ring; a click shows no focus
+  cue. The Group by and Sort lists open one layer above the menu.
 - Once the columns differ from the default, Created by and Assignees follow
   their width. Created by shows the avatar and name from 72px (136px when
   added) and the avatar alone below that; a cut-off name shows in full on

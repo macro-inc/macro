@@ -94,8 +94,6 @@ export default {
   displayOptions: 'Display options',
   groupBy: 'Group by',
   columns: 'Columns',
-  searchColumns: 'Search columns…',
-  searchColumnsLabel: 'Search columns',
   resetColumns: 'Reset to default',
   resizeColumn: 'Resize {{label}}',
   sortAscending: 'Sort ascending',

@@ -3,7 +3,6 @@ import {
   fireEvent,
   render,
   screen,
-  waitFor,
   within,
 } from '@solidjs/testing-library';
 import { createSignal } from 'solid-js';
@@ -30,7 +29,6 @@ Object.defineProperty(window, 'matchMedia', {
 });
 
 // Imported after matchMedia is installed: isTouchDevice reads it at load.
-const { ButtonGroup } = await import('../ui/components/ButtonGroup');
 const { ListViewMenu } = await import('./ListViewMenu');
 
 /** isTouchDevice reads the pointer again on a resize. */
@@ -56,20 +54,12 @@ const SORTS: ListControlOption<Sort>[] = [
   { id: 'created', label: 'Created' },
 ];
 
-// Shown: Status then Assignee, in that order. Hidden: the rest.
+// In the list's own order, shown and hidden mixed.
 const COLUMNS: ListViewColumnItem<string>[] = [
   { id: 'status', label: 'Status', shown: true },
-  { id: 'assignee', label: 'Assignee', shown: true },
   { id: 'priority', label: 'Priority', shown: false },
+  { id: 'assignee', label: 'Assignee', shown: true },
   { id: 'due', label: 'Due date', shown: false },
-];
-const MANY_COLUMNS: ListViewColumnItem<string>[] = [
-  ...COLUMNS,
-  ...['Budget', 'Customer', 'Estimate', 'Region', 'Sprint'].map((label) => ({
-    id: label.toLowerCase(),
-    label,
-    shown: false,
-  })),
 ];
 
 beforeEach(() => {
@@ -168,16 +158,19 @@ async function choose(name: string, option: string) {
   fireEvent.click(item);
 }
 
+/** Each pill of the Columns group in order: its label and whether it's pressed. */
+function pillsIn(container: ReturnType<typeof within>) {
+  return within(container.getByRole('group', { name: 'Columns' }))
+    .getAllByRole('button')
+    .map((pill) => [pill.textContent, pill.getAttribute('aria-pressed')]);
+}
+
 /** Mounts the open menu with a Columns section over a real column list. */
-function setupColumns(
-  initial: ListViewColumnItem<string>[] = COLUMNS,
-  grouped = false
-) {
+function setupColumns(initial: ListViewColumnItem<string>[] = COLUMNS) {
   const [items, setItems] = createSignal(initial);
-  const menu = () => (
+  render(() => (
     <ListViewMenu
       open
-      grouped={grouped}
       columns={{
         items: items(),
         modified: items() !== initial,
@@ -190,15 +183,9 @@ function setupColumns(
         onReset: () => setItems(initial),
       }}
     />
-  );
-  render(() => (grouped ? <ButtonGroup>{menu()}</ButtonGroup> : menu()));
+  ));
   const panel = within(screen.getByRole('dialog'));
-  /** Each row top to bottom: its label and whether its switch is on. */
-  const columns = () =>
-    panel
-      .getAllByRole<HTMLInputElement>('switch')
-      .map((input) => [input.parentElement?.textContent, input.checked]);
-  return { panel, columns };
+  return { panel, columns: () => pillsIn(panel) };
 }
 
 it('changes the layout from its tabs', () => {
@@ -316,32 +303,35 @@ it('has no switch outside the columns unless the caller passes one', () => {
   expect(columns()).toHaveLength(COLUMNS.length);
 });
 
-it('lists the shown columns in their order, then the hidden ones by label', () => {
+it('lists the columns as pills in the order the caller gives', () => {
   const { columns } = setupColumns();
 
   expect(columns()).toEqual([
-    ['Status', true],
-    ['Assignee', true],
-    ['Due date', false],
-    ['Priority', false],
+    ['Status', 'true'],
+    ['Priority', 'false'],
+    ['Assignee', 'true'],
+    ['Due date', 'false'],
   ]);
 });
 
-it('toggles the column whose switch is pressed and keeps focus on it', () => {
+it('toggles the column whose pill is pressed in place, and keeps focus on it', () => {
   const { panel, columns } = setupColumns();
-  const assignee = panel.getByRole('switch', { name: 'Assignee' });
+  const assignee = panel.getByRole('button', { name: 'Assignee' });
+  const priority = panel.getByRole('button', { name: 'Priority' });
   assignee.focus();
 
   fireEvent.click(assignee);
+  expect(document.activeElement).toBe(assignee);
+  priority.focus();
+  fireEvent.click(priority);
 
   expect(columns()).toEqual([
-    ['Status', true],
-    ['Assignee', false],
-    ['Due date', false],
-    ['Priority', false],
+    ['Status', 'true'],
+    ['Priority', 'true'],
+    ['Assignee', 'false'],
+    ['Due date', 'false'],
   ]);
-  // The row moved to the hidden columns, and a moved element loses focus.
-  expect(document.activeElement).toBe(assignee);
+  expect(document.activeElement).toBe(priority);
 });
 
 it('enables Reset only while the columns are modified', () => {
@@ -349,42 +339,17 @@ it('enables Reset only while the columns are modified', () => {
   const reset = panel.getByRole('button', { name: 'Reset to default' });
   expect(reset).toHaveProperty('disabled', true);
 
-  fireEvent.click(panel.getByRole('switch', { name: 'Priority' }));
+  fireEvent.click(panel.getByRole('button', { name: 'Priority' }));
   expect(reset).toHaveProperty('disabled', false);
   fireEvent.click(reset);
 
   expect(columns()).toEqual([
-    ['Status', true],
-    ['Assignee', true],
-    ['Due date', false],
-    ['Priority', false],
+    ['Status', 'true'],
+    ['Priority', 'false'],
+    ['Assignee', 'true'],
+    ['Due date', 'false'],
   ]);
   expect(reset).toHaveProperty('disabled', true);
-});
-
-it('offers search only past 8 columns, and search narrows the rows', () => {
-  const eight = setupColumns(MANY_COLUMNS.slice(0, 8));
-  expect(eight.panel.queryByRole('searchbox')).toBeNull();
-  cleanup();
-
-  const { panel, columns } = setupColumns(MANY_COLUMNS);
-  expect(columns()).toHaveLength(9);
-
-  fireEvent.input(panel.getByRole('searchbox'), { target: { value: ' ST ' } });
-
-  expect(columns()).toEqual([
-    ['Status', true],
-    ['Customer', false],
-    ['Estimate', false],
-  ]);
-});
-
-// The header mounts the menu as a segment of a button group. The panel is
-// portaled out of that group, so its search field keeps its own frame.
-it('keeps the search field out of the button group that holds the trigger', () => {
-  const { panel } = setupColumns(MANY_COLUMNS, true);
-
-  expect(panel.getByRole('searchbox').closest('[data-grouped]')).toBeNull();
 });
 
 describe('on a touch device', () => {
@@ -489,14 +454,10 @@ describe('on a touch device', () => {
   });
 
   /** Mounts the closed menu over a real column list and presses its button. */
-  function openColumnsSheet(
-    initial: ListViewColumnItem<string>[] = COLUMNS,
-    grouped = false
-  ) {
+  function openColumnsSheet(initial: ListViewColumnItem<string>[] = COLUMNS) {
     const [items, setItems] = createSignal(initial);
-    const menu = () => (
+    render(() => (
       <ListViewMenu
-        grouped={grouped}
         columns={{
           items: items(),
           modified: items() !== initial,
@@ -509,80 +470,57 @@ describe('on a touch device', () => {
           onReset: () => setItems(initial),
         }}
       />
-    );
-    render(() => (grouped ? <ButtonGroup>{menu()}</ButtonGroup> : menu()));
+    ));
     fireEvent.click(screen.getByRole('button', { name: 'Display' }));
     const sheet = within(screen.getByRole('dialog'));
-    /** Each row top to bottom: its label and whether its switch is on. */
-    const columns = () =>
-      sheet
-        .getAllByRole<HTMLInputElement>('switch')
-        .map((input) => [input.parentElement?.textContent, input.checked]);
-    return { sheet, columns };
+    return { sheet, columns: () => pillsIn(sheet) };
   }
 
   it('has no Columns section unless the caller passes columns', () => {
     const { sheet } = openSheet();
 
     expect(sheet.queryByRole('group', { name: 'Columns' })).toBeNull();
-    expect(sheet.queryByRole('switch')).toBeNull();
+    expect(sheet.queryByRole('button', { name: 'Status' })).toBeNull();
   });
 
-  it('toggles the column whose switch is pressed, and Reset undoes it', () => {
+  it('toggles the column whose pill is pressed, and Reset undoes it', () => {
     const { sheet, columns } = openColumnsSheet();
     const reset = sheet.getByRole('button', { name: 'Reset to default' });
     expect(reset).toHaveProperty('disabled', true);
 
-    fireEvent.click(sheet.getByRole('switch', { name: 'Priority' }));
+    fireEvent.click(sheet.getByRole('button', { name: 'Priority' }));
 
     expect(columns()).toEqual([
-      ['Status', true],
-      ['Assignee', true],
-      ['Priority', true],
-      ['Due date', false],
+      ['Status', 'true'],
+      ['Priority', 'true'],
+      ['Assignee', 'true'],
+      ['Due date', 'false'],
     ]);
 
     fireEvent.click(reset);
 
     expect(columns()).toEqual([
-      ['Status', true],
-      ['Assignee', true],
-      ['Due date', false],
-      ['Priority', false],
+      ['Status', 'true'],
+      ['Priority', 'false'],
+      ['Assignee', 'true'],
+      ['Due date', 'false'],
     ]);
   });
 
-  it('narrows the columns from the search field', () => {
-    const { sheet, columns } = openColumnsSheet(MANY_COLUMNS);
-
-    fireEvent.input(sheet.getByRole('textbox', { name: 'Search columns' }), {
-      target: { value: 'st' },
-    });
-
+  it('shows the same pills as the popover, and keeps focus on a pressed one', () => {
+    const { sheet, columns } = openColumnsSheet();
     expect(columns()).toEqual([
-      ['Status', true],
-      ['Customer', false],
-      ['Estimate', false],
+      ['Status', 'true'],
+      ['Priority', 'false'],
+      ['Assignee', 'true'],
+      ['Due date', 'false'],
     ]);
-  });
+    const due = sheet.getByRole('button', { name: 'Due date' });
+    due.focus();
 
-  // The sheet is opened to press rows. A focused field raises the keyboard.
-  it('opens with focus on the sheet when the search field is its first control', async () => {
-    const { sheet } = openColumnsSheet(MANY_COLUMNS);
-    expect(sheet.getByRole('textbox', { name: 'Search columns' })).toBeTruthy();
+    fireEvent.click(due);
 
-    await waitFor(() =>
-      expect(document.activeElement).toBe(screen.getByRole('dialog'))
-    );
-  });
-
-  it('keeps the search field out of the button group that holds the trigger', () => {
-    const { sheet } = openColumnsSheet(MANY_COLUMNS, true);
-
-    expect(
-      sheet
-        .getByRole('textbox', { name: 'Search columns' })
-        .closest('[data-grouped]')
-    ).toBeNull();
+    expect(due.getAttribute('aria-pressed')).toBe('true');
+    expect(document.activeElement).toBe(due);
   });
 });
