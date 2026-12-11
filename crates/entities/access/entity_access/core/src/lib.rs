@@ -35,6 +35,9 @@ pub mod models;
 
 pub mod ports;
 
+/// Which found items a batch preview may describe to its caller.
+pub mod preview;
+
 pub mod service;
 
 pub mod telemetry;

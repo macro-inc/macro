@@ -299,7 +299,7 @@ async fn preview_preserves_found_and_missing_input_entries(
     let repo = test_repo(pool);
     let missing = "10000000-0000-0000-0000-000000000099".to_owned();
     let previews = repo
-        .batch_get_project_preview(&[CHILD_ID.to_owned(), missing.clone()])
+        .batch_get_project_preview(&[CHILD_ID.to_owned(), missing.clone()], None)
         .await?;
 
     match &previews[0] {
@@ -312,6 +312,38 @@ async fn preview_preserves_found_and_missing_input_entries(
     match &previews[1] {
         ProjectPreviewV2::DoesNotExist(project) => assert_eq!(project.id, missing),
         ProjectPreviewV2::Found(_) => panic!("missing project should not be found"),
+    }
+    Ok(())
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../fixtures", scripts("projects_test_data"))
+)]
+async fn trashed_project_previews_only_for_its_owner(pool: Pool<Postgres>) -> anyhow::Result<()> {
+    let repo = test_repo(pool);
+    let trashed = "10000000-0000-0000-0000-000000000004".to_owned();
+    let ids = [trashed.clone(), CHILD_ID.to_owned()];
+    let Owner::User(owner_id) = project_owner() else {
+        panic!("the fixture's projects belong to a user");
+    };
+    let other = MacroUserIdStr::try_from("macro|preview-other@example.com")?;
+
+    for viewer in [None, Some(other)] {
+        let previews = repo.batch_get_project_preview(&ids, viewer.clone()).await?;
+        assert!(
+            matches!(&previews[0], ProjectPreviewV2::DoesNotExist(project) if project.id == trashed),
+            "{viewer:?} must not see the trashed project"
+        );
+        assert!(matches!(&previews[1], ProjectPreviewV2::Found(project) if project.id == CHILD_ID));
+    }
+
+    let previews = repo.batch_get_project_preview(&ids, Some(owner_id)).await?;
+    match &previews[0] {
+        ProjectPreviewV2::Found(project) => {
+            assert_eq!(project.path, vec!["Root", "Deleted child"]);
+        }
+        ProjectPreviewV2::DoesNotExist(_) => panic!("the owner still sees its trashed project"),
     }
     Ok(())
 }

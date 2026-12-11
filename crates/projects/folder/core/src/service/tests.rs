@@ -706,10 +706,14 @@ async fn pending_projects_isolate_status_failures_and_root_mismatches() {
 async fn preview_deduplicates_ids_before_calling_repository() {
     let mut repo = MockProjectRepo::new();
     repo.expect_batch_get_project_preview()
-        .withf(|ids| {
-            ids.len() == 2 && ids.iter().any(|id| id == "one") && ids.iter().any(|id| id == "two")
+        .withf(|ids, viewer_id| {
+            ids.len() == 2
+                && ids.iter().any(|id| id == "one")
+                && ids.iter().any(|id| id == "two")
+                && viewer_id.as_ref().map(|viewer| viewer.as_ref())
+                    == Some("macro|owner@example.com")
         })
-        .return_once(|_| {
+        .return_once(|_, _| {
             Box::pin(async {
                 Ok(vec![ProjectPreviewV2::Found(ProjectPreviewData {
                     id: "one".to_string(),

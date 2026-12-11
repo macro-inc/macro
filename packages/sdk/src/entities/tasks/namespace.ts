@@ -105,8 +105,9 @@ export class TaskNamespace {
   }
 
   /**
-   * Names and state of many tasks in one request, in the order given. Tasks
-   * that no longer exist are left out.
+   * Names and state of many tasks, one request per 100 tasks, in the order
+   * given. Tasks that no longer exist or that the caller may not read are left
+   * out.
    *
    * @readonly
    */

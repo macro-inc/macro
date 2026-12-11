@@ -19144,6 +19144,16 @@
               }
             }
           },
+          "400": {
+            "description": "document_ids exceeds MAX_PREVIEW_IDS",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GenericErrorResponse"
+                }
+              }
+            }
+          },
           "401": {
             "description": "",
             "content": {
@@ -33736,6 +33746,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/GetBatchProjectPreviewResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "project_ids exceeds MAX_PREVIEW_IDS",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GenericErrorResponse"
                 }
               }
             }

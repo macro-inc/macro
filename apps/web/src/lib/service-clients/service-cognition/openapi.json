@@ -3182,6 +3182,16 @@
               }
             }
           },
+          "400": {
+            "description": "chat_ids exceeds MAX_PREVIEW_IDS",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
           "401": {
             "description": "",
             "content": {

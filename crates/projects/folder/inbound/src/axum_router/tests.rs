@@ -1,4 +1,5 @@
 use entity_access_core::models::TeamRole;
+use entity_access_core::preview::MAX_PREVIEW_IDS;
 use project_id::ProjectId;
 use std::{
     collections::HashMap,
@@ -30,7 +31,7 @@ use shared_types::{
     folder::{FileSystemNodeWithIds, UploadFolderRequest, UploadFolderResponseData},
     item::ItemWithUserAccessLevel,
     project::{
-        BasicProject, PendingProject, Project, ProjectPreview,
+        BasicProject, PendingProject, Project, ProjectPreview, ProjectPreviewData, WithProjectId,
         request::{CreateProjectRequest, PatchProjectRequestV2},
         response::GetProjectResponseData,
     },
@@ -367,12 +368,31 @@ impl ProjectService for FakeProjectService {
         Ok(vec![PROJECT_ID.to_string(), "project-child".to_string()])
     }
 
+    /// Previews only the one project this fake holds; any other id is missing.
     async fn get_batch_preview(
         &self,
         _actor: Option<MacroUserIdStr<'static>>,
-        _project_ids: Vec<String>,
+        project_ids: Vec<String>,
     ) -> Result<Vec<ProjectPreview>, ProjectError> {
-        Ok(Vec::new())
+        let project = self
+            .basic_project
+            .lock()
+            .expect("basic project lock poisoned")
+            .clone()
+            .ok();
+        Ok(project_ids
+            .into_iter()
+            .map(|id| match &project {
+                Some(project) if project.id == id => ProjectPreview::Access(ProjectPreviewData {
+                    id,
+                    name: project.name.clone(),
+                    owner: project.user_id.clone(),
+                    path: vec![PARENT_FOLDER.to_owned(), project.name.clone()],
+                    updated_at: None,
+                }),
+                _ => ProjectPreview::DoesNotExist(WithProjectId { id }),
+            })
+            .collect())
     }
 
     async fn internal_get_basic_project(
@@ -756,19 +776,161 @@ async fn required_route_rejects_missing_credentials() {
     assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
 }
 
-#[tokio::test]
-async fn preview_allows_anonymous_requests_with_exact_envelope() {
-    let request = Request::post("/preview")
+fn preview_request(authenticate: Authenticate) -> Request<Body> {
+    authenticate(Request::post("/preview"))
         .header("content-type", "application/json")
-        .body(Body::from(r#"{"projectIds":["project-1"]}"#))
-        .expect("valid request");
+        .body(Body::from(
+            json!({ "projectIds": [PROJECT_ID, "missing"] }).to_string(),
+        ))
+        .expect("valid request")
+}
+
+fn without_credential(builder: Builder) -> Builder {
+    builder
+}
+
+/// The folder the fake service puts above every project.
+const PARENT_FOLDER: &str = "Parent folder";
+
+/// The preview of the caller's own project, folders above it included.
+fn previewed(name: &str) -> Value {
+    json!({
+        "access": "access",
+        "id": PROJECT_ID,
+        "name": name,
+        "owner": USER_ID,
+        "path": [PARENT_FOLDER, name],
+        "updatedAt": null,
+    })
+}
+
+/// A public project's preview for a caller with no credential: the project alone.
+fn previewed_alone(name: &str) -> Value {
+    json!({
+        "access": "access",
+        "id": PROJECT_ID,
+        "name": name,
+        "owner": USER_ID,
+        "path": [name],
+        "updatedAt": null,
+    })
+}
+
+/// Each caller gets the project's preview only when it may read the project,
+/// and a caller with no credential can't tell a hidden project from a missing one.
+#[tokio::test]
+async fn preview_describes_only_projects_the_caller_may_read() {
+    let hidden = json!({ "access": "no_access", "id": PROJECT_ID });
+    let missing = json!({ "access": "does_not_exist", "id": "missing" });
+    let missing_hidden = json!({ "access": "no_access", "id": "missing" });
+    let cases: [(&str, Authenticate, &str, Option<AccessLevel>, Value); 8] = [
+        (
+            "anonymous, private",
+            without_credential,
+            "macro|other@example.com",
+            None,
+            json!([hidden, missing_hidden]),
+        ),
+        (
+            "anonymous, own id",
+            without_credential,
+            USER_ID,
+            None,
+            json!([hidden, missing_hidden]),
+        ),
+        (
+            "anonymous, public",
+            without_credential,
+            USER_ID,
+            Some(AccessLevel::View),
+            json!([previewed_alone("Project"), missing_hidden]),
+        ),
+        (
+            "user, not shared",
+            with_jwt,
+            "macro|other@example.com",
+            None,
+            json!([hidden, missing]),
+        ),
+        (
+            "user, shared",
+            with_jwt,
+            "macro|other@example.com",
+            Some(AccessLevel::View),
+            json!([
+                {
+                    "access": "access",
+                    "id": PROJECT_ID,
+                    "name": "Project",
+                    "owner": "macro|other@example.com",
+                    "path": [PARENT_FOLDER, "Project"],
+                    "updatedAt": null,
+                },
+                missing,
+            ]),
+        ),
+        (
+            "user, owner",
+            with_jwt,
+            USER_ID,
+            None,
+            json!([previewed("Project"), missing]),
+        ),
+        (
+            "internal for user, owner",
+            with_internal_user,
+            USER_ID,
+            None,
+            json!([previewed("Project"), missing]),
+        ),
+        (
+            "internal service",
+            with_internal_service,
+            "macro|other@example.com",
+            None,
+            json!([
+                {
+                    "access": "access",
+                    "id": PROJECT_ID,
+                    "name": "Project",
+                    "owner": "macro|other@example.com",
+                    "path": [PARENT_FOLDER, "Project"],
+                    "updatedAt": null,
+                },
+                missing,
+            ]),
+        ),
+    ];
+    for (case, authenticate, owner, access_level, expected) in cases {
+        let response = router(FakeProjectService::with_project(owner, false), access_level)
+            .oneshot(preview_request(authenticate))
+            .await
+            .expect("router should respond");
+
+        assert_eq!(response.status(), StatusCode::OK, "{case}");
+        assert_eq!(
+            json_body(response).await,
+            json!({ "previews": expected }),
+            "{case}"
+        );
+    }
+}
+
+/// A request naming more ids than one batch may is refused before any lookup.
+#[tokio::test]
+async fn preview_refuses_more_ids_than_one_batch_may_name() {
+    let project_ids: Vec<String> = (0..=MAX_PREVIEW_IDS).map(|i| format!("id-{i}")).collect();
     let response = router(FakeProjectService::with_project(USER_ID, false), None)
-        .oneshot(request)
+        .oneshot(
+            with_jwt(Request::post("/preview"))
+                .header("content-type", "application/json")
+                .body(Body::from(json!({ "projectIds": project_ids }).to_string()))
+                .expect("valid request"),
+        )
         .await
         .expect("router should respond");
 
-    assert_eq!(response.status(), StatusCode::OK);
-    assert_eq!(json_body(response).await, json!({ "previews": [] }));
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
 }
 
 #[tokio::test]

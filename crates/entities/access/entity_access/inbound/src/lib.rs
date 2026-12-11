@@ -6,3 +6,4 @@
 //! These modules contain adapters for incoming requests, such as Axum extractors.
 
 pub mod axum_extractors;
+pub mod preview;

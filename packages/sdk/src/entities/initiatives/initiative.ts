@@ -157,7 +157,8 @@ export class Initiative
 
   /**
    * Tasks in this initiative. For their names, pass them to
-   * `macro.tasks.summaries` (one request) instead of calling `name()` on each.
+   * `macro.tasks.summaries` (one request per 100 tasks) instead of calling
+   * `name()` on each.
    */
   readonly tasks = this.mappedField('taskIds', (ids) =>
     ids.map((id) => Task.byId(this.client, id)),

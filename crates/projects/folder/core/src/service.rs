@@ -1080,14 +1080,14 @@ where
 
     async fn get_batch_preview(
         &self,
-        _actor: Option<MacroUserIdStr<'static>>,
+        actor: Option<MacroUserIdStr<'static>>,
         project_ids: Vec<String>,
     ) -> Result<Vec<ProjectPreview>, ProjectError> {
         let unique_project_ids: HashSet<String> = project_ids.into_iter().collect();
         let project_ids: Vec<String> = unique_project_ids.into_iter().collect();
         let previews = self
             .repo
-            .batch_get_project_preview(&project_ids)
+            .batch_get_project_preview(&project_ids, actor)
             .await
             .map_err(|error| internal_error(error, "unable to get project previews"))?;
 

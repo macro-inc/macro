@@ -6,6 +6,7 @@ The domain: models, ports and services. No I/O. Family guide: [`entity_access`](
 
 - `models`: Domain models for entity access.
 - `ports`: Port definitions for entity access.
+- `preview`: Which found items a batch preview may describe (read policy, owner first).
 - `service`: Entity access service implementation.
 - `telemetry`: Trace facts about access checks, for callers to record on their own spans without threading them through every…
 - `explain`: Explain how a user can reach an entity.

@@ -5210,6 +5210,10 @@ export type GetBatchPreviewData = {
 };
 
 export type GetBatchPreviewErrors = {
+    /**
+     * chat_ids exceeds MAX_PREVIEW_IDS
+     */
+    400: string;
     401: string;
     500: string;
 };

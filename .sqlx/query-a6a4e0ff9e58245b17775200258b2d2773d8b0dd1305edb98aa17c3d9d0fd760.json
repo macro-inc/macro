@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT\n                c.id as chat_id,\n                c.name as chat_name,\n                c.\"userId\" as owner,\n                c.\"updatedAt\"::timestamptz as \"updated_at\"\n            FROM\n                \"Chat\" c\n            WHERE\n                c.\"id\" = ANY($1)\n        ",
+  "query": "\n            SELECT\n                c.id as chat_id,\n                c.name as chat_name,\n                c.\"userId\" as owner,\n                c.\"updatedAt\"::timestamptz as \"updated_at\"\n            FROM\n                \"Chat\" c\n            WHERE\n                c.\"id\" = ANY($1)\n                AND (c.\"deletedAt\" IS NULL OR c.\"userId\" = $2)\n        ",
   "describe": {
     "columns": [
       {
@@ -26,7 +26,8 @@
     ],
     "parameters": {
       "Left": [
-        "TextArray"
+        "TextArray",
+        "Text"
       ]
     },
     "nullable": [
@@ -36,5 +37,5 @@
       null
     ]
   },
-  "hash": "0a98076ae0ee8aa572e7a73b97a4c7fb8a88979a966df92c698b295b8e3e28e0"
+  "hash": "a6a4e0ff9e58245b17775200258b2d2773d8b0dd1305edb98aa17c3d9d0fd760"
 }

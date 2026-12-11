@@ -5,6 +5,7 @@ The inbound adapters: HTTP routes, AI tools, workers and listeners that drive th
 ## Map
 
 - `axum_extractors`: Axum extractors for entity access control.
+- `preview`: Maps a batch preview route's caller onto the core preview policy.
 
 ## Boundaries
 

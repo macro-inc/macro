@@ -3635,6 +3635,11 @@ export type getBatchPreviewResponse200 = {
   status: 200;
 };
 
+export type getBatchPreviewResponse400 = {
+  data: string;
+  status: 400;
+};
+
 export type getBatchPreviewResponse401 = {
   data: string;
   status: 401;
@@ -3649,6 +3654,7 @@ export type getBatchPreviewResponseSuccess = getBatchPreviewResponse200 & {
   headers: Headers;
 };
 export type getBatchPreviewResponseError = (
+  | getBatchPreviewResponse400
   | getBatchPreviewResponse401
   | getBatchPreviewResponse500
 ) & {

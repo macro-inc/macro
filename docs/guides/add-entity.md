@@ -160,6 +160,12 @@ Postgres repo.
   - Operations that touch two entities (assigning a task) need an edit receipt
     for both, from the same actor, and the domain checks each receipt's type.
   - Default team sharing must succeed when the creator has no team.
+  - A batch preview route names only items the caller may read: pass what it
+    found through `entity_access_core::preview::viewable_preview_ids` (caller
+    from `entity_access_inbound::preview::preview_viewer`) and answer
+    `no_access` for the rest, and for missing ids when there is no credential.
+    Refuse more than `MAX_PREVIEW_IDS` ids with a 400 before any lookup, and
+    hide trashed items from all but their owner.
 
 ## 5. Lifecycle: rename, trash, delete, favorites
 

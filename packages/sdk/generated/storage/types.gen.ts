@@ -39774,6 +39774,10 @@ export type GetBatchPreviewHandlerData = {
 };
 
 export type GetBatchPreviewHandlerErrors = {
+    /**
+     * document_ids exceeds MAX_PREVIEW_IDS
+     */
+    400: GenericErrorResponse;
     401: GenericErrorResponse;
     404: GenericErrorResponse;
     500: GenericErrorResponse;
@@ -46020,6 +46024,10 @@ export type GetBatchProjectPreviewData = {
 };
 
 export type GetBatchProjectPreviewErrors = {
+    /**
+     * project_ids exceeds MAX_PREVIEW_IDS
+     */
+    400: GenericErrorResponse;
     401: GenericErrorResponse;
     500: GenericErrorResponse;
 };

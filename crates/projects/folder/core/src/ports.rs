@@ -130,10 +130,13 @@ pub trait ProjectRepo: Send + Sync + 'static {
         team_id: uuid::Uuid,
     ) -> impl Future<Output = Result<bool, Self::Err>> + Send;
 
-    /// Get previews for the supplied project identifiers.
+    /// Get previews for the supplied project identifiers. A project in the
+    /// trash previews only to its owner, `viewer_id`; for anyone else it does
+    /// not exist. No other access rule applies.
     fn batch_get_project_preview(
         &self,
         project_ids: &[String],
+        viewer_id: Option<MacroUserIdStr<'static>>,
     ) -> impl Future<Output = Result<Vec<ProjectPreviewV2>, Self::Err>> + Send;
 
     /// Get the link-share preference of the team `owner` resolves to, per
@@ -606,7 +609,8 @@ pub trait ProjectService: Send + Sync + 'static {
         root_project_id: &ProjectId,
     ) -> impl Future<Output = Result<Vec<String>, ProjectError>> + Send;
 
-    /// Get project previews without applying per-project access filtering.
+    /// Get project previews without applying per-project access filtering;
+    /// the caller must hide those the viewer may not read.
     fn get_batch_preview(
         &self,
         actor: Option<MacroUserIdStr<'static>>,
