@@ -461,7 +461,6 @@ describe('phone Month presentation', () => {
         onCreate={create}
         onSelect={select}
         onOpenTask={() => {}}
-        ref={() => {}}
       />
     ));
     const title = await screen.findByRole('heading', {

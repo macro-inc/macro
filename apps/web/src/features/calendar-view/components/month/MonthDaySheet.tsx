@@ -36,7 +36,6 @@ export function MonthDaySheet(props: {
     keyboard?: boolean
   ) => void;
   onOpenTask: (task: CalendarTaskItem) => void;
-  ref: (element: HTMLDivElement) => void;
 }) {
   return (
     <MobileDrawer
@@ -52,7 +51,6 @@ export function MonthDaySheet(props: {
           aria-label={t('calendar.dayEvents')}
           maxHeight={80}
           targetHeight={50}
-          ref={props.ref}
         >
           <MobileDrawer.Handle class="pb-1" />
           <div class="flex shrink-0 items-center justify-between gap-3 px-6 pb-4">

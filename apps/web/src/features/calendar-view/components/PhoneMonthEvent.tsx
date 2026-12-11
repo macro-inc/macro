@@ -31,7 +31,6 @@ export function PhoneMonthEvent(props: {
   const location = () => calendarEventLocation(props.event);
   return (
     <button
-      data-calendar-month-event={props.event.id}
       type="button"
       class="flex min-h-11 w-full items-start gap-2 rounded-xl px-2.5 py-1 text-left text-sm text-ink hover:bg-hover"
       onClick={(event) =>

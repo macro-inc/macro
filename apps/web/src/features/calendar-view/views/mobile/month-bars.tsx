@@ -64,7 +64,6 @@ export function PhoneMonthBars(props: {
   }>({ open: false });
   const setOpen = (open: boolean) => setSheetState('open', open);
   let handledFocus: number | undefined;
-  const [sheet, setSheet] = createSignal<HTMLDivElement>();
   const today = createLocalToday();
   const currentMonth = () =>
     props.range?.view.currentStart ?? props.initialDate;
@@ -72,7 +71,7 @@ export function PhoneMonthBars(props: {
     phoneMonthRange(currentMonth(), props.weekStartsOn)
   );
   // An absence drawn on this month that began before it opens on its first
-  // day here, in the day sheet as in the effect that opens it.
+  // day here, in the month's selected day as in the effect that opens it.
   const focusDay = (target: CalendarFocusTarget) => {
     const start = range().start;
     return target.inPlace && target.date < start ? start : target.date;
@@ -186,21 +185,19 @@ export function PhoneMonthBars(props: {
       }
       return;
     }
-    openDaySheet(date);
-    const root = sheet();
+    month.pick(date);
     const event = month
       .events()
       .find(
         (item): item is CalendarEvent =>
           !isTaskDayItem(item) && item.id === calendarFocusTargetId(target)
       );
-    const row = Array.from(
-      root?.querySelectorAll<HTMLElement>('[data-calendar-month-event]') ?? []
-    ).find((element) => element.dataset.calendarMonthEvent === event?.id);
-    if (!event || !row?.isConnected) return;
+    // The details open on the day without the day sheet: a sheet closed as
+    // soon as it mounts stays stuck mid-transition over the calendar.
+    const anchor = dayButton(date) ?? card();
+    if (!event || !anchor) return;
     handledFocus = target.requestId;
-    row.scrollIntoView({ block: 'nearest' });
-    selectEvent(event, row, target.focus);
+    selectEvent(event, anchor, target.focus);
     props.onFocusHandled(target.requestId);
   });
   const createOnDay = () => {
@@ -251,7 +248,6 @@ export function PhoneMonthBars(props: {
         onCreate={createOnDay}
         onSelect={selectEvent}
         onOpenTask={openTask}
-        ref={setSheet}
       />
     </div>
   );

@@ -35,7 +35,7 @@ export function createPhoneMonth<T extends MonthEvent>(options: {
     visibleDays().some((day) => isSameLocalDate(day.date, date));
   const selected = () => {
     const focus = options.focusDate();
-    // A linked hidden-weekend event can still open in the day sheet.
+    // A linked hidden-weekend event can still open on its day.
     if (focus && days().some((day) => isSameLocalDate(day.date, focus)))
       return focus;
     const currentMonth = monthKey(options.month());

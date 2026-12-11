@@ -206,6 +206,8 @@ including meetings in progress, rather than a separate unanswered-invitation lis
   composer keeps the same Tab order around what opened it.
 - The phone Month day sheet gives the day button focus back only when it is
   dismissed, not when it gives way to an event's details, the composer or a task.
+  An event opened from outside the grid (Search, a notification, a link) opens
+  its details on its day without the day sheet.
 - The event composer focuses its title on open, or itself when the title is
   read-only (a guest's copy).
 - Closing the event composer with Escape, Cancel, or Close returns focus to the
