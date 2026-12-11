@@ -11,6 +11,11 @@ import {
   createRibbonTabsOnlyStorage,
   createRibbonTabsOnlyStore,
 } from '@core/component/OfficeRibbon/tabs-only';
+import {
+  PaneFrameContext,
+  SidePaneFrame,
+} from '@core/component/OfficeSidePane/frame';
+import { SheetPaneFrame } from '@core/component/OfficeSidePane/sheet';
 import { toast } from '@core/component/Toast/Toast';
 import { useShareModal } from '@core/component/TopBar/shareModal';
 import {
@@ -49,7 +54,6 @@ import {
   DesktopEditorLayout,
   EditorLayoutContext,
 } from './components/editor-layout';
-import { PaneFrameContext, SidePaneFrame } from './components/pane-controls';
 import { PptxSkeleton } from './components/pptx-skeleton';
 import {
   type PptxEditorContext,
@@ -78,7 +82,6 @@ import {
   presentationSyncExists,
 } from './queries/presentation-sync';
 import { PhoneEditorLayout } from './views/mobile/editor-layout';
-import { SheetPaneFrame } from './views/mobile/pane-sheet';
 import { MobilePptxHeader } from './views/mobile/pptx-header';
 import { PptxEditor } from './views/pptx-editor';
 import { PptxHeader } from './views/pptx-header';

@@ -2,6 +2,7 @@ import type { InputSnapshot } from '@channel/Input';
 import { buildPostMessageSendPayload } from '@channel/Input/message-payload';
 import { SplitHeaderRight } from '@components/app/split-layout/components/SplitHeader';
 import { StaticMarkdownContext } from '@core/component/LexicalMarkdown/component/core/StaticMarkdown';
+import { PaneShell } from '@core/component/OfficeSidePane/frame';
 import {
   useParamNavigationCount,
   useUrlParams,
@@ -13,7 +14,6 @@ import { useCanComment, useIsDocumentOwner } from '@core/signal/permissions';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { buildSimpleEntityUrl } from '@core/util/url';
 import ChatIcon from '@icon/system/regular/chat-circle.svg';
-import XIcon from '@icon/system/regular/x.svg';
 import {
   useMessageLink,
   useMessageRootsQuery,
@@ -207,9 +207,15 @@ export function SpreadsheetComments(props: {
       range: context.range,
     };
   };
+  const [panel, setPanel] = createSignal<HTMLElement>();
+  const closePanel = () => {
+    setOpen(false);
+    setPanel(undefined);
+  };
   const toggle = () => {
     closeCard();
-    setOpen(!open());
+    if (open()) closePanel();
+    else setOpen(true);
   };
   const selectionThreads = createMemo(() =>
     threads().filter(
@@ -311,13 +317,15 @@ export function SpreadsheetComments(props: {
   };
   // Tab changes invalidate the floating DOM anchor.
   createEffect(on(props.store.activeSheetId, closeCard, { defer: true }));
-  let panel: HTMLElement | undefined;
   createEffect(
-    on([request, open, target.messageId], ([value, visible, messageId]) => {
-      if (value.id && visible && messageId && panel) {
-        onCleanup(scrollToRenderedTarget(panel, messageId));
+    on(
+      [request, open, target.messageId, panel],
+      ([value, visible, messageId, element]) => {
+        if (value.id && visible && messageId && element) {
+          onCleanup(scrollToRenderedTarget(element, messageId));
+        }
       }
-    })
+    )
   );
   let openedRequest: ReturnType<typeof request> | undefined;
   let navigatedRequest: ReturnType<typeof request> | undefined;
@@ -377,23 +385,16 @@ export function SpreadsheetComments(props: {
           {props.children(location, comments)}
         </div>
         <Show when={open()}>
-          <aside
-            ref={panel}
-            aria-label="Spreadsheet comments"
-            class="absolute inset-0 z-30 flex flex-col bg-panel border-l border-edge-muted sm:static sm:w-96 sm:shrink-0"
+          <PaneShell
+            ref={setPanel}
+            title="Comments"
+            ariaLabel="Spreadsheet comments"
+            closeLabel="Close comments"
+            testId="spreadsheet-comments-pane"
+            width="wide"
+            onClose={closePanel}
           >
-            <div class="flex items-center justify-between border-b border-edge-muted px-4 py-2">
-              <h2 class="text-sm font-medium">Comments</h2>
-              <Button
-                size="sm"
-                variant="ghost"
-                aria-label="Close comments"
-                onClick={() => setOpen(false)}
-              >
-                <XIcon class="size-4" />
-              </Button>
-            </div>
-            <div class="min-h-0 flex-1 overflow-y-auto p-3">
+            <div class="p-3">
               <Show when={query.isPending}>
                 <Skeleton.List
                   label="Loading comments"
@@ -496,7 +497,7 @@ export function SpreadsheetComments(props: {
                 </div>
               </Suspense>
             </div>
-          </aside>
+          </PaneShell>
         </Show>
       </div>
       <Show when={card()}>

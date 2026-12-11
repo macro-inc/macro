@@ -6,6 +6,7 @@
  */
 
 import { PopoverItem } from '@core/component/OfficeRibbon/controls';
+import { PaneShell } from '@core/component/OfficeSidePane/frame';
 import type {
   CommentOutline,
   CommentReplyOutline,
@@ -31,7 +32,6 @@ import {
 } from 'solid-js';
 import { authorHue, initialsOf, relativeTime } from '../core/comments';
 import type { CommentsState } from '../primitives/create-comments';
-import { PaneShell } from './pane-controls';
 
 /** An author's colored circle with their initials. */
 function Avatar(props: { name: string; initials?: string; dim?: boolean }) {

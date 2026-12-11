@@ -11,6 +11,11 @@
 import '@fontsource-variable/inter';
 import '../../../src/index.css';
 import { applyTheme } from '@app/features/theme/utils/themeUtils';
+import {
+  PaneFrameContext,
+  SidePaneFrame,
+} from '@core/component/OfficeSidePane/frame';
+import { SheetPaneFrame } from '@core/component/OfficeSidePane/sheet';
 import { createGoogleFontSource } from '@core/fonts/google-source';
 import { attachGlobalDOMScope, useHotKeyRoot } from '@core/hotkey/hotkeys';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
@@ -29,10 +34,6 @@ import {
   DesktopEditorLayout,
   EditorLayoutContext,
 } from '../../../src/features/block-pptx/components/editor-layout';
-import {
-  PaneFrameContext,
-  SidePaneFrame,
-} from '../../../src/features/block-pptx/components/pane-controls';
 import { PptxSkeleton } from '../../../src/features/block-pptx/components/pptx-skeleton';
 import {
   type PptxEditorContext,
@@ -48,7 +49,6 @@ import {
   openWorkerPresentation,
 } from '../../../src/features/block-pptx/queries/presentation-engine';
 import { PhoneEditorLayout } from '../../../src/features/block-pptx/views/mobile/editor-layout';
-import { SheetPaneFrame } from '../../../src/features/block-pptx/views/mobile/pane-sheet';
 import { PptxEditor } from '../../../src/features/block-pptx/views/pptx-editor';
 import { type BenchOptions, type BenchTiming, benchDeck } from './bench';
 import { CollabFixture } from './collab-fixture';

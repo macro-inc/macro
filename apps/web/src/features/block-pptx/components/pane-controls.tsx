@@ -1,167 +1,19 @@
 /**
- * The building blocks of the editor's right-side panes: the pane shell
- * (title, close, tabs, scrolling body), collapsible sections, and the rows
- * every Format section lays out on one grid: a label column and a
- * fixed-width control column, with sliders filling the row between their
- * label and their number box.
+ * Presentation-specific rows for the right-side format panes: a label column
+ * and a fixed-width control column, with sliders filling the row between their
+ * label and their number box. The shared pane frame, shell, and collapsible
+ * groups live in `@core/component/OfficeSidePane`.
  */
 
 import { NumberField } from '@core/component/OfficeRibbon/controls';
 import CaretDown from '@icon/system/regular/caret-down.svg';
-import X from '@icon/system/regular/x.svg';
 import { Popover } from '@kobalte/core/popover';
 import { Telemetry } from '@macro-inc/observability';
-import { Button, Checkbox, Slider, Tabs } from '@ui';
+import { Checkbox, Slider, Tabs } from '@ui';
 import { Select, selectTriggerClasses } from '@ui/components/Select';
-import {
-  type Accessor,
-  type Component,
-  children,
-  createContext,
-  createSignal,
-  type JSX,
-  onCleanup,
-  Show,
-  useContext,
-} from 'solid-js';
-import { Dynamic } from 'solid-js/web';
+import { createSignal, type JSX, onCleanup, Show } from 'solid-js';
 import { type Swatch, swatchCss } from '../core/palette';
 import { ColorPicker } from './ribbon/color-picker';
-
-/** What a pane frame draws: a right-side pane's title, actions, tabs and body. */
-export interface PaneFrameProps {
-  title: string;
-  testId: string;
-  onClose: () => void;
-  /** Buttons beside the title (Comments' New). */
-  actions?: JSX.Element;
-  /** A row under the title: the Format pane's tabs, a pane's toolbar. */
-  tabs?: JSX.Element;
-  children: JSX.Element;
-}
-
-/** A pane docked right of the slide, as in PowerPoint (desktop and tablet). */
-export function SidePaneFrame(props: PaneFrameProps) {
-  return (
-    <aside
-      class="flex w-80 shrink-0 flex-col border-edge-muted border-l bg-panel"
-      data-testid={props.testId}
-      aria-label={props.title}
-    >
-      <div class="flex h-10 shrink-0 items-center justify-between gap-2 pr-2 pl-4">
-        <h2 class="min-w-0 flex-1 truncate font-semibold text-ink text-sm">
-          {props.title}
-        </h2>
-        {props.actions}
-        <Button
-          aria-label="Close"
-          tooltip="Close"
-          size="icon-sm"
-          variant="ghost"
-          onClick={() => props.onClose()}
-        >
-          <X class="size-4 shrink-0" />
-        </Button>
-      </div>
-      <Show when={props.tabs}>
-        <div class="shrink-0 border-edge-muted border-b px-3 pb-2">
-          {props.tabs}
-        </div>
-      </Show>
-      <div class="flex min-h-0 flex-1 flex-col overflow-y-auto">
-        {props.children}
-      </div>
-    </aside>
-  );
-}
-
-/**
- * How right-side panes are framed: docked beside the slide, or (on phones,
- * chosen by the block's entry) a bottom sheet.
- */
-export const PaneFrameContext = createContext<
-  Accessor<Component<PaneFrameProps>>
->(() => SidePaneFrame);
-
-/** A right-side pane: title, close button, optional tabs, scrolling body. */
-export function PaneShell(props: PaneFrameProps) {
-  const frame = useContext(PaneFrameContext);
-  const tabs = children(() => props.tabs);
-  const actions = children(() => props.actions);
-  return (
-    <Dynamic
-      component={frame()}
-      title={props.title}
-      testId={props.testId}
-      onClose={props.onClose}
-      actions={actions()}
-      tabs={tabs()}
-    >
-      {props.children}
-    </Dynamic>
-  );
-}
-
-/**
- * A collapsible section. A section that turns an effect on and off carries
- * its checkbox in the header, as Google Slides does.
- */
-export function PaneGroup(props: {
-  title: string;
-  testId?: string;
-  open?: boolean;
-  /** An on/off switch for what the section formats (Shadow, Glow…). */
-  toggle?: {
-    checked: boolean;
-    disabled?: boolean;
-    onChange: (checked: boolean) => void;
-  };
-  children: JSX.Element;
-}) {
-  // Follows `open` (an effect switched on unfolds its section) until the
-  // header is clicked.
-  const [toggled, setToggled] = createSignal<boolean>();
-  const open = () => toggled() ?? props.open ?? true;
-  return (
-    <section
-      class="border-edge-muted border-b px-4 py-2"
-      data-testid={props.testId}
-    >
-      <div class="flex h-8 items-center gap-2">
-        <button
-          type="button"
-          class="flex min-w-0 flex-1 items-center gap-1.5 text-left font-semibold text-ink text-xs"
-          aria-expanded={open()}
-          onClick={() => setToggled(!open())}
-        >
-          <CaretDown
-            class="size-3 shrink-0 text-ink-muted transition-transform"
-            classList={{ 'rotate-180': !open() }}
-          />
-          <span class="truncate">{props.title}</span>
-        </button>
-        <Show when={props.toggle}>
-          {(toggle) => (
-            <Checkbox
-              size="sm"
-              checked={toggle().checked}
-              disabled={toggle().disabled}
-              onChange={(checked: boolean) => toggle().onChange(checked)}
-            >
-              <Checkbox.Control />
-              <Checkbox.Label class="sr-only">
-                Show {props.title.toLowerCase()}
-              </Checkbox.Label>
-            </Checkbox>
-          )}
-        </Show>
-      </div>
-      <Show when={open()}>
-        <div class="flex flex-col gap-2 pt-1 pb-2">{props.children}</div>
-      </Show>
-    </section>
-  );
-}
 
 /** A label and its control, on the pane's two-column grid. */
 export function PaneRow(props: { label: string; children: JSX.Element }) {

@@ -6,6 +6,8 @@
  * does.
  */
 
+import { PaneShell } from '@core/component/OfficeSidePane/frame';
+import { PaneGroup } from '@core/component/OfficeSidePane/group';
 import type {
   BodyOutline,
   ParagraphFormatOutline,
@@ -39,10 +41,8 @@ import {
   PaneChoice,
   PaneColor,
   type PaneColors,
-  PaneGroup,
   PaneNumber,
   PaneSelect,
-  PaneShell,
 } from './pane-controls';
 import type { RibbonEnv } from './ribbon/ribbon';
 

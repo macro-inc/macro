@@ -5,6 +5,7 @@
  * dragging or the arrows reorder.
  */
 
+import { PaneShell } from '@core/component/OfficeSidePane/frame';
 import type { ShapeOutline, SlideOutline } from '@core/pptx-engine/types';
 import ArrowDown from '@icon/system/regular/arrow-down.svg';
 import ArrowUp from '@icon/system/regular/arrow-up.svg';
@@ -16,7 +17,6 @@ import { Button } from '@ui/components/Button';
 import { TruncatedText } from '@ui/components/Tooltip';
 import { cn } from '@ui/utils/classname';
 import { createSignal, For, Show } from 'solid-js';
-import { PaneShell } from './pane-controls';
 
 /** Where a shape sits: its siblings (bottom first) and its index among them. */
 export function siblingsOf(
