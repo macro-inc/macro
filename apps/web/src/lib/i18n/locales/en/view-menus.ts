@@ -4,6 +4,7 @@ export default {
   crmVisible: 'Visible',
   crmArchived: 'Archived',
   crmArchive: 'Archive',
+  crmDelete: 'Delete',
   crmRestore: 'Restore',
   // View tabs
   favorites: 'Favorites',

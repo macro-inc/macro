@@ -108,7 +108,10 @@ function confirmationBody(
  * The row the list moves to when the changed records leave it: the focused
  * row when it isn't one of them, else the nearest one after it, then before.
  */
-function rowOutside(soup: EntityActionListState, ids: ReadonlySet<string>) {
+export function rowOutside(
+  soup: EntityActionListState,
+  ids: ReadonlySet<string>
+) {
   const index = soup.focus.index();
   if (index < 0) return;
   const outside = (at: number) => {

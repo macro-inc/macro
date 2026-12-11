@@ -20,6 +20,7 @@ import {
   enableCrmMultiInbox,
   enableCrmPhoneNumbers,
   enableCrmPrivateRecords,
+  enableCrmRecordDeletion,
 } from '@core/constant/featureFlags';
 import { useSettingsState } from '@core/constant/SettingsState';
 import { useUserId } from '@core/context/user';
@@ -293,6 +294,7 @@ export function createAppCrmContext(): CrmContext {
   return {
     canAccess: crmAccessAuthority.allowed,
     phoneNumbers: useFeatureFlag(enableCrmPhoneNumbers),
+    recordDeletion: useFeatureFlag(enableCrmRecordDeletion),
     accessState: crmAccessState,
     retryAccess: crmAccessAuthority.refresh,
     createEmailPolicy: (linkId) => {

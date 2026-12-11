@@ -2,6 +2,8 @@ import type { Accessor } from 'solid-js';
 import type { CrmCompany } from '../core/company';
 import type { CrmContact } from '../core/contact';
 import type {
+  DeletionDone,
+  DeletionPreview,
   RemovalDone,
   RemovalPreview,
   RemovalResult,
@@ -129,8 +131,8 @@ export type TeamConfigSource = {
   update: CrmMutation<TeamCrmConfigPatch>;
 };
 /**
- * Removing what only one mailbox added, and the Trash it goes to. Each
- * `create*` read runs only while its `enabled` is true.
+ * Removing what only one mailbox added, deleting records, and the Trash they
+ * go to. Each `create*` read runs only while its `enabled` is true.
  */
 export type MailboxRemovalSource = {
   /** Every mailbox that shares or has shared with the team; admins only. */
@@ -147,6 +149,15 @@ export type MailboxRemovalSource = {
     preview: RemovalPreview;
     requestKey: string;
   }): Promise<RemovalResult<RemovalDone>>;
+  previewDeletion(
+    records: TrashRecord[]
+  ): Promise<RemovalResult<DeletionPreview>>;
+  /** Deletes what `previewDeletion` counted; `requestKey` stays the same for retries. */
+  deleteRecords(input: {
+    preview: DeletionPreview;
+    blockDomains: boolean;
+    requestKey: string;
+  }): Promise<RemovalResult<DeletionDone>>;
   /** Restores the records named, or every record of the removal. */
   restore(input: {
     removalId: string;

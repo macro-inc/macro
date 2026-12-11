@@ -1,3 +1,4 @@
+import { useOptionalSplitRouter } from '@app/lib/split-router/solid/context';
 import { globalSplitManager } from '@app/signal/splitLayout';
 import { useSplitLayout } from '@components/app/split-layout/layout';
 import type {
@@ -16,6 +17,7 @@ import { openEntityInSplitFromUnifiedList } from '../next-soup/utils';
 import type { CrmContext } from './context/crm-context';
 import type { CrmViewConfig } from './core/saved-view';
 import { crmRecordYieldContent } from './crm-hosted-content';
+import { leaveDeletedRecords } from './leave-deleted-records';
 import {
   CRM_VIEW_URL_PARAM,
   encodeCrmViewParam,
@@ -126,6 +128,7 @@ export function createAppCrmNavigation(): ReturnType<
 > {
   const layout = useSplitLayout();
   const panel = useSplitPanel();
+  const router = useOptionalSplitRouter();
   return {
     splitId: panel?.handle.id,
     openWithSplit: (target, options) => {
@@ -137,9 +140,6 @@ export function createAppCrmNavigation(): ReturnType<
         panel?.handle
       );
     },
-    showCompanies: () => {
-      layout.replaceOrInsertSplit({ type: 'component', id: 'companies' });
-    },
     openEntity: (entity, options) => {
       fireAndForget(
         openEntityInSplitFromUnifiedList(entity, {
@@ -148,6 +148,9 @@ export function createAppCrmNavigation(): ReturnType<
         }),
         'open-entity-in-split'
       );
+    },
+    leaveDeleted: async (deleted) => {
+      if (router) await leaveDeletedRecords(router, deleted);
     },
   };
 }

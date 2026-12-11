@@ -748,9 +748,9 @@ function CrmRecordUnavailableFixture() {
     changeRecordPrivacy: () => createRecordPrivacyCommands(queryDeps),
     readRecordPrivacy: (record) => readRecordPrivacy(queryDeps, record),
     createNavigation: () => ({
+      leaveDeleted: async () => {},
       splitId: undefined,
       openWithSplit: () => undefined,
-      showCompanies: () => undefined,
       openEntity: (entity, options) =>
         setOpenLog((prev) => [
           ...prev,

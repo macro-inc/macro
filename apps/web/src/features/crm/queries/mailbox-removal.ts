@@ -13,6 +13,7 @@ import {
 } from '@service-storage/crm-mailbox-removal';
 import { forgetRemovedCrmRecords } from '@service-storage/crm-record-merge';
 import {
+  deleteGraphqlCrmRecords,
   removeGraphqlCrmMailboxRecords,
   restoreGraphqlCrmTrashRecords,
 } from '@service-storage/graphql-crm-edits';
@@ -20,10 +21,12 @@ import { queryOptions, useQuery } from '@tanstack/solid-query';
 import type { Accessor } from 'solid-js';
 import { match } from 'ts-pattern';
 import type { MailboxRemovalSource } from '../context/crm-sources';
-import type {
-  RemovalRefusal,
-  TrashRemoval,
-  TrashRemovalDetail,
+import {
+  MAX_DELETE_RECORDS,
+  type RemovalRefusal,
+  type TrashRecord,
+  type TrashRemoval,
+  type TrashRemovalDetail,
 } from '../core/mailbox-removal';
 import { refreshCrmCreateLists } from './create-refresh';
 import type { CrmCreateDependencies } from './dependencies';
@@ -33,6 +36,7 @@ import { CRM_TEAM_SETTINGS_QUERY_KEY } from './team-config';
 
 export type RemovalEffects = {
   remove: typeof removeGraphqlCrmMailboxRecords;
+  delete: typeof deleteGraphqlCrmRecords;
   restore: typeof restoreGraphqlCrmTrashRecords;
   forgetRemoved: typeof forgetRemovedCrmRecords;
   invalidateContacts: typeof invalidateCachedCrmContacts;
@@ -41,6 +45,7 @@ export type RemovalEffects = {
 
 const removalEffects: RemovalEffects = {
   remove: removeGraphqlCrmMailboxRecords,
+  delete: deleteGraphqlCrmRecords,
   restore: restoreGraphqlCrmTrashRecords,
   forgetRemoved: forgetRemovedCrmRecords,
   invalidateContacts: invalidateCachedCrmContacts,
@@ -59,6 +64,7 @@ function refusalOf(code: string | undefined): RemovalRefusal {
   if (!isCrmRemovalErrorCode(code)) return 'failed';
   return match<CrmRemovalErrorCode, RemovalRefusal>(code)
     .with('removal_preview_stale', () => 'stale')
+    .with('deletion_too_large', () => 'too_large')
     .with('mailbox_still_sharing', () => 'still_sharing')
     .with(
       'mailbox_unavailable',
@@ -67,11 +73,14 @@ function refusalOf(code: string | undefined): RemovalRefusal {
       'crm_access_denied',
       () => 'unavailable'
     )
-    .with('removal_permission_required', () => 'permission')
+    .with(
+      'removal_permission_required',
+      'confirmation_required',
+      () => 'permission'
+    )
     .with('deletion_permission_required', () => 'deletion_permission')
     .with(
       'removal_request_reused',
-      'deletion_too_large',
       'invalid_request',
       'contended',
       'blocks_connected_mailbox',
@@ -92,6 +101,21 @@ function writeRefusal(error: unknown): RemovalRefusal {
     error instanceof ThrownResultError ? error.errors[0]?.code : undefined;
   if (!isCrmRemovalErrorCode(code)) return 'unconfirmed';
   return refusalOf(code);
+}
+
+/**
+ * The team's delete role is not what this page read: read it again so Delete
+ * and Restore turn off.
+ */
+function readDeleteRoleAgain(
+  deps: RemovalDependencies,
+  refusal: RemovalRefusal
+) {
+  if (refusal !== 'deletion_permission') return;
+  fireAndForget(
+    deps.client.invalidateQueries({ queryKey: CRM_TEAM_SETTINGS_QUERY_KEY }),
+    'crm'
+  );
 }
 
 function trashRemoval(removal: RecordRemoval): TrashRemoval {
@@ -198,6 +222,12 @@ type RemovedRecords = {
   removed: boolean;
   /** The removal may have stopped the mailbox's sharing. */
   sharingChanged: boolean;
+  /**
+   * A domain block may have gone or come back: an archived company's leaves
+   * the CRM with it, a deletion can add one, and a restore puts either back
+   * or lifts it.
+   */
+  blocksChanged: boolean;
 };
 
 /**
@@ -239,9 +269,11 @@ async function refreshAfterRemoval(
     crmKeys.sharedMailboxes._def,
     crmKeys.contactByEmail._def,
     crmKeys.quickAccessContacts.queryKey,
+    ...(records.sharingChanged || records.blocksChanged
+      ? [crmKeys.emailPrivacy._def]
+      : []),
     ...(records.sharingChanged
       ? [
-          crmKeys.emailPrivacy._def,
           crmKeys.emailConsent._def,
           crmKeys.emailPolicy._def,
           crmKeys.emailPolicyHistory._def,
@@ -272,6 +304,15 @@ async function refreshAfterRemoval(
     })
   );
 }
+
+const namedIds = (records: readonly TrashRecord[], type: TrashRecord['type']) =>
+  records.filter((record) => record.type === type).map(({ id }) => id);
+
+const graphqlRecord = (record: TrashRecord) => ({
+  id: record.id,
+  recordType:
+    record.type === 'company' ? ('COMPANY' as const) : ('CONTACT' as const),
+});
 
 function startsWith(queryKey: readonly unknown[], prefix: readonly unknown[]) {
   return prefix.every((part, index) => queryKey[index] === part);
@@ -394,6 +435,7 @@ export function createMailboxRemovalSource(
                   removed: true,
                   sharingChanged:
                     outcome.payload?.stoppedSharing ?? preview.mailbox.sharing,
+                  blocksChanged: preview.archivedCompanies > 0,
                 },
                 outcome,
                 refresh
@@ -411,6 +453,106 @@ export function createMailboxRemovalSource(
           },
         };
       }),
+    previewDeletion: (records) =>
+      Telemetry.span('crm.record_deletion.preview', async (span) => {
+        span.setAttr('crm.record_deletion.named', records.length);
+        if (records.length > MAX_DELETE_RECORDS) {
+          span.setAttr('crm.record_deletion.refusal', 'too_large');
+          return { ok: false, refusal: 'too_large' };
+        }
+        const result = await deps.removals.previewDeletion(records);
+        if (result.isErr()) {
+          const refusal = refusalOf(result.error[0]?.code);
+          span.setAttr('crm.record_deletion.refusal', refusal);
+          readDeleteRoleAgain(deps, refusal);
+          return { ok: false, refusal };
+        }
+        const preview = result.value;
+        span.setAttr('crm.record_deletion.companies', preview.companies);
+        span.setAttr('crm.record_deletion.contacts', preview.contacts);
+        return {
+          ok: true,
+          value: {
+            records,
+            companies: preview.companies,
+            contacts: preview.contacts,
+            pipelines: preview.pipelines,
+            discussions: preview.discussions,
+            domains: preview.domains,
+            syncedCompanies: preview.syncedCompanies,
+            revision: preview.revision,
+          },
+        };
+      }),
+    deleteRecords: ({ preview, blockDomains, requestKey }) =>
+      Telemetry.span('crm.record_deletion.delete', async (span) => {
+        span.setAttr('crm.record_deletion.named', preview.records.length);
+        span.setAttr('crm.record_deletion.block_domains', blockDomains);
+        const canCache = captureQueryAuthorization();
+        const outcome = await span
+          .span('crm.record_deletion.delete.save', (save) =>
+            effects.delete(
+              {
+                records: preview.records.map(graphqlRecord),
+                revision: preview.revision,
+                requestKey,
+                blockDomains,
+              },
+              save,
+              () => span.setAttr('crm.record_deletion.held', true)
+            )
+          )
+          .catch((error: unknown) => ({
+            refusal: writeRefusal(error),
+          }));
+        if ('refusal' in outcome) {
+          span.setAttr('crm.record_deletion.refusal', outcome.refusal);
+          readDeleteRoleAgain(deps, outcome.refusal);
+          return { ok: false, refusal: outcome.refusal };
+        }
+        // A queued write commits without its answer: the preview counted
+        // what the server deleted, as it refuses a deletion that differs.
+        const companies = outcome.payload?.companyIds ?? [];
+        const contacts = outcome.payload?.contactIds ?? [];
+        const removalId = outcome.payload?.removalId ?? null;
+        if (removalId) span.setAttr('crm.mailbox_removal.id', removalId);
+        const deleted = outcome.payload
+          ? { companies, contacts }
+          : {
+              companies: namedIds(preview.records, 'company'),
+              contacts: namedIds(preview.records, 'contact'),
+            };
+        const refresh = () => {
+          if (!canCache()) return;
+          fireAndForget(
+            span.span('crm.record_deletion.delete.refresh', (refresh) =>
+              refreshAfterRemoval(
+                deps,
+                effects,
+                {
+                  ...deleted,
+                  removed: true,
+                  sharingChanged: false,
+                  blocksChanged: true,
+                },
+                outcome,
+                refresh
+              )
+            ),
+            'crm'
+          );
+        };
+        return {
+          ok: true,
+          value: {
+            removalId,
+            companies: outcome.payload ? companies.length : preview.companies,
+            contacts: outcome.payload ? contacts.length : preview.contacts,
+            deleted,
+            refresh,
+          },
+        };
+      }),
     restore: ({ removalId, records }) =>
       Telemetry.span('crm.trash.restore', async (span) => {
         span.setAttr('crm.mailbox_removal.id', removalId);
@@ -422,10 +564,7 @@ export function createMailboxRemovalSource(
             effects.restore(
               {
                 removalId,
-                records: records?.map((record) => ({
-                  id: record.id,
-                  recordType: record.type === 'company' ? 'COMPANY' : 'CONTACT',
-                })),
+                records: records?.map(graphqlRecord),
               },
               save
             )
@@ -435,15 +574,7 @@ export function createMailboxRemovalSource(
           }));
         if ('refusal' in outcome) {
           span.setAttr('crm.trash.refusal', outcome.refusal);
-          // The team's delete role is not what this page read: read it again
-          // so Restore turns off.
-          if (outcome.refusal === 'deletion_permission')
-            fireAndForget(
-              deps.client.invalidateQueries({
-                queryKey: CRM_TEAM_SETTINGS_QUERY_KEY,
-              }),
-              'crm'
-            );
+          readDeleteRoleAgain(deps, outcome.refusal);
           return { ok: false, refusal: outcome.refusal };
         }
         const payload = outcome.payload;
@@ -456,7 +587,13 @@ export function createMailboxRemovalSource(
               refreshAfterRemoval(
                 deps,
                 effects,
-                { companies, contacts, removed: false, sharingChanged: false },
+                {
+                  companies,
+                  contacts,
+                  removed: false,
+                  sharingChanged: false,
+                  blocksChanged: true,
+                },
                 outcome,
                 refresh
               )

@@ -25,6 +25,7 @@ import type {
   EmailPrivacyChange,
   ExcludedThreads,
 } from '../core/email-privacy';
+import type { DeletedRecords } from '../core/mailbox-removal';
 import type { MergeCommands, MergeRecordType } from '../core/merge';
 import type { CrmActivityTab } from '../core/navigation';
 import type { Pipeline } from '../core/pipeline';
@@ -86,6 +87,8 @@ export type CrmContext = {
   /** Admitted record data; pending/error stay gated. Pipeline grants are separate. */
   canAccess: Accessor<boolean>;
   phoneNumbers: Accessor<{ enabled: boolean; loading: boolean }>;
+  /** Delete for companies and people. */
+  recordDeletion: Accessor<{ enabled: boolean; loading: boolean }>;
   accessState: Accessor<'pending' | 'allowed' | 'denied' | 'error'>;
   retryAccess(): Promise<unknown>;
   createEmailPolicy(linkId?: Accessor<string | undefined>): EmailPolicySource;
@@ -148,12 +151,17 @@ export type CrmContext = {
       target: { type: 'company' | 'contact' | 'email'; id: string },
       options?: { activate?: boolean; preferNewSplit?: boolean }
     ): void;
-    showCompanies(): void;
     /** Open any soup row (email, file, call, ...) in a split. */
     openEntity(
       entity: import('@entity').EntityData,
       options?: { newSplit?: boolean }
     ): void;
+    /**
+     * Leaves every page that shows a deleted company or person as its Back
+     * does, and drops them from every split's history. Resolves once they
+     * have left.
+     */
+    leaveDeleted(deleted: DeletedRecords): Promise<void>;
   };
   listsEnabled(): Accessor<boolean>;
   /** Whether the viewer may make records private, or share them again. */

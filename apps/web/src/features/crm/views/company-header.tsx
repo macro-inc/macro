@@ -12,6 +12,7 @@ import { useCrmContext } from '../context/crm-context';
 import { CompanyDomainField } from './company-domain-field';
 import { CompanyVisibilityButton } from './company-visibility-button';
 import { CompanyHeadingActions } from './record-actions';
+import { RecordDeleteButton } from './record-deletion';
 import { RecordPrivacyControl } from './record-privacy-menu';
 import { RecordVisibilityBadge } from './record-visibility-badge';
 import { useSetCompanyNameMutation } from './use-crm';
@@ -211,6 +212,13 @@ export function CompanyHeader(props: { company?: CrmCompanyEntity }) {
                 private={!!company().private}
               />
               <CompanyVisibilityButton companyId={company().id} />
+              <RecordDeleteButton
+                record={{
+                  type: 'company',
+                  id: company().id,
+                  name: company().name,
+                }}
+              />
             </div>
           </div>
         )}

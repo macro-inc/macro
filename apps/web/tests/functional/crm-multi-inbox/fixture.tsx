@@ -417,9 +417,9 @@ function CrmMultiInboxFixture() {
     feedback: toast,
     connectMailbox: () => setActionsLog((prev) => [...prev, 'connect_mailbox']),
     createNavigation: () => ({
+      leaveDeleted: async () => {},
       splitId: undefined,
       openWithSplit: () => {},
-      showCompanies: () => {},
       openEntity: () => {},
     }),
     EmailThreadMention: (props: { subject: string }) => (

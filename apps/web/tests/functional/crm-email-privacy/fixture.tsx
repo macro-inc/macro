@@ -447,6 +447,7 @@ function CrmEmailPrivacyFixture() {
       failure: (message: string) => setFeedbackError(message),
     },
     createNavigation: () => ({
+      leaveDeleted: async () => {},
       splitId: undefined,
       openWithSplit: (
         target: { type: string; id: string },
@@ -457,7 +458,6 @@ function CrmEmailPrivacyFixture() {
           `${target.id}:${options?.preferNewSplit ? 'split' : 'same'}`,
         ]);
       },
-      showCompanies: () => {},
       openEntity: () => {},
     }),
   } as unknown as CrmContext;

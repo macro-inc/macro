@@ -1,23 +1,34 @@
 import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import { t } from '@app/lib/i18n';
 import { toast } from '@core/component/Toast/Toast';
-import { disableCrmContactSearch } from '@core/constant/featureFlags';
+import {
+  disableCrmContactSearch,
+  enableCrmRecordDeletion,
+} from '@core/constant/featureFlags';
 import { useDmActivityByUserId } from '@core/context/channels';
 import type { EntityItem } from '@core/context/quickAccess';
 import { useQuickAccess } from '@core/context/quickAccess/context';
 import { toCrmContactItem } from '@core/context/quickAccess/crm-contacts';
 import { contactUserItem } from '@core/context/quickAccess/person-items';
+import { useUserId } from '@core/context/user';
 import { anyAbortSignal } from '@core/util/abort-signal';
 import { debouncedDependent } from '@core/util/debounce';
 import { isCrmContactEntity } from '@entity/types/entity';
 import { Telemetry } from '@macro-inc/observability';
 import { createContactAliasWindow } from '@queries/contacts/alias-window';
 import { queryReadyGate } from '@queries/gate';
+import {
+  useCurrentTeamQuery,
+  useIsTeamAdmin,
+  useIsTeamOwner,
+} from '@queries/team/teams';
 import { storageServiceClient } from '@service-storage/client';
 import {
   crmAccessAllowed,
   crmAccessAuthority,
 } from '@service-storage/crm-access-authority';
+import { crmMailboxRemovalClient } from '@service-storage/crm-mailbox-removal';
+import { hasGraphqlCacheHost } from '@service-storage/graphql-soup';
 import { useQuery, useQueryClient } from '@tanstack/solid-query';
 import { errAsync, type ResultAsync } from 'neverthrow';
 import { type Accessor, createMemo, onCleanup } from 'solid-js';
@@ -39,11 +50,13 @@ import {
   useSetContactHiddenMutation as createContactHiddenMutation,
 } from './queries/contacts';
 import { toCrmContactEntity } from './queries/graphql';
+import { createMailboxRemovalSource } from './queries/mailbox-removal';
 import {
   companyMentionQueryOptions,
   crmMentionLookup,
 } from './queries/mention-lookup';
 import { holdRemoteCrmEdits } from './queries/remote-edits';
+import { teamCrmSettingsQueryOptions } from './queries/team-config';
 
 /** CRM record capabilities used by app-wide entity actions and user cards. */
 export function useSetCompanyHiddenMutation() {
@@ -62,6 +75,42 @@ export function useContactArchivedWithCompany() {
   const deps = { storage: storageServiceClient, client: useQueryClient() };
   return (contactId: string) => contactArchivedWithCompany(deps, contactId);
 }
+/**
+ * Delete for app-wide CRM row menus: whether it shows, whether the caller's
+ * role may delete, and its source. The role comes from the team's CRM
+ * settings once CRM has read them, which Customers lists do; this never
+ * fetches them. Until then admins and owners see it, and the server refuses
+ * a narrower setting.
+ */
+export function useCrmRecordDeletion() {
+  const flag = useFeatureFlag(enableCrmRecordDeletion);
+  const team = useCurrentTeamQuery();
+  const client = useQueryClient();
+  const isAdmin = useIsTeamAdmin();
+  const isOwner = useIsTeamOwner();
+  const settings = useQuery(
+    () => ({
+      ...teamCrmSettingsQueryOptions({ storage: storageServiceClient }),
+      enabled: false,
+    }),
+    () => client
+  );
+  const canDelete = () =>
+    settings.isSuccess && settings.data.delete_records_role === 'owner'
+      ? isOwner()
+      : isAdmin();
+  const source = createMailboxRemovalSource(
+    {
+      client,
+      hasLiveCache: hasGraphqlCacheHost,
+      removals: crmMailboxRemovalClient,
+    },
+    () => (team.isSuccess ? team.data?.team.id : undefined),
+    useUserId()
+  );
+  return { shown: () => flag().enabled, canDelete, source };
+}
+
 export function useCrmContactByEmailQuery(
   teamId: Accessor<string>,
   email: Accessor<string>,

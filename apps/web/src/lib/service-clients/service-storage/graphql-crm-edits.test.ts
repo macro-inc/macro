@@ -7,6 +7,7 @@ import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import {
   commitGraphqlCrmMerge,
   crmEditRevalidations,
+  deleteGraphqlCrmRecords,
   setGraphqlCrmCompanyLogo,
 } from './graphql-crm-edits';
 
@@ -187,3 +188,48 @@ it.each(['logo-1', null])(
     });
   }
 );
+
+describe('CRM record deletion', () => {
+  it('counts its effects resolved only when every deleted record has a tombstone', async () => {
+    const answer = (entityIds: string[]) => ({
+      toPromise: async () => ({
+        operation: { context: {} },
+        error: undefined,
+        data: {
+          deleteCrmRecords: {
+            removalId: 'removal',
+            companyIds: ['company'],
+            contactIds: ['person'],
+            blockedDomains: [],
+            result: {
+              __typename: 'GraphqlMutationSuccess',
+              effects: entityIds.map((entityId) => ({
+                __typename: 'GraphqlCacheDeletion',
+                graphqlTypeName: 'GraphqlSoupCrmCompany',
+                entityId,
+              })),
+            },
+          },
+        },
+      }),
+    });
+    soup.mutation
+      .mockReturnValueOnce(answer(['company', 'person']))
+      .mockReturnValueOnce(answer(['company']));
+    const remove = () =>
+      Telemetry.span('test', (span) =>
+        deleteGraphqlCrmRecords(
+          {
+            records: [{ id: 'company', recordType: 'COMPANY' }],
+            revision: 'r',
+            requestKey: 'key',
+            blockDomains: false,
+          },
+          span
+        )
+      );
+
+    expect((await remove()).effectsResolved).toBe(true);
+    expect((await remove()).effectsResolved).toBe(false);
+  });
+});

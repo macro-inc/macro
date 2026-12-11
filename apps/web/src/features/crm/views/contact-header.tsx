@@ -20,6 +20,7 @@ import {
 } from './contact-properties';
 import { ContactVisibilityButton } from './contact-visibility-button';
 import { ContactHeadingActions } from './record-actions';
+import { RecordDeleteButton } from './record-deletion';
 import { RecordPrivacyControl } from './record-privacy-menu';
 import { RecordVisibilityBadge } from './record-visibility-badge';
 import { useCompanyQuery, useSetContactNameMutation } from './use-crm';
@@ -173,6 +174,13 @@ export function ContactHeader(props: {
                 <ContactVisibilityButton
                   contactId={contact().id}
                   onOpenCompany={props.onOpenCompany}
+                />
+                <RecordDeleteButton
+                  record={{
+                    type: 'contact',
+                    id: contact().id,
+                    name: contact().name || (contact().email ?? ''),
+                  }}
                 />
               </div>
             </div>

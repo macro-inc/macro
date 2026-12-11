@@ -1,16 +1,21 @@
+import type { SplitLocation } from '@app/lib/split-router';
 import { paneRoute } from '@app/routes/app-route';
 import type { SplitContent } from '@components/app/split-layout/layoutManager';
 import { crmPeopleSearch, crmRecordSearch } from './crm-route';
 
 /** Customers showing the list for `record` (Companies or People). */
+export function crmListLocation(record: 'company' | 'contact'): SplitLocation {
+  return {
+    route: paneRoute({ id: 'view-companies', params: {} }),
+    search: record === 'contact' ? crmPeopleSearch : {},
+  };
+}
+
 export function crmListContent(record: 'company' | 'contact'): SplitContent {
   return {
     type: 'component',
     id: 'companies',
-    entryMetadata: {
-      route: paneRoute({ id: 'view-companies', params: {} }),
-      search: record === 'contact' ? crmPeopleSearch : {},
-    },
+    entryMetadata: crmListLocation(record),
   };
 }
 

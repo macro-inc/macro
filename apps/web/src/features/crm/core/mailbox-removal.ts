@@ -63,6 +63,57 @@ export type TrashRemovalDetail = {
 
 export type TrashRecord = { type: 'company' | 'contact'; id: string };
 
+/** What deleting some companies and people would take. */
+export type DeletionPreview = {
+  /** The records asked about, which Delete sends back. */
+  records: TrashRecord[];
+  companies: number;
+  /** People, those of the companies included. */
+  contacts: number;
+  /** Pipelines with an entry for one of them. */
+  pipelines: number;
+  /** Records with a discussion, which goes to the Trash with them. */
+  discussions: number;
+  /** The companies' domains Delete can block mail from. */
+  domains: string[];
+  /** Companies email sync added, which mail would add again. */
+  syncedCompanies: number;
+  /** Sent back with the deletion, which the server refuses once it is stale. */
+  revision: string;
+};
+
+/** The records Delete asks about; `name` when there is one. */
+export type DeletionTarget = { records: TrashRecord[]; name?: string };
+
+/** Mail sync added a company, so it would add it again unless blocked. */
+export const blockByDefault = (preview: DeletionPreview) =>
+  preview.syncedCompanies > 0 && preview.domains.length > 0;
+
+/** The most records one deletion may name; a company's people don't count. */
+export const MAX_DELETE_RECORDS = 500;
+
+/** The companies and people a deletion took, the companies' people included. */
+export type DeletedRecords = {
+  companies: readonly string[];
+  contacts: readonly string[];
+};
+
+export type DeletionDone = {
+  removalId: string | null;
+  companies: number;
+  contacts: number;
+  /**
+   * When the queue sent it later and its answer never came, only the records
+   * it named: which people went with their companies is unknown.
+   */
+  deleted: DeletedRecords;
+  /**
+   * Reads again what the deletion changed. Run it once the pages showing the
+   * deleted records have left, so their reads go instead of being read again.
+   */
+  refresh(): void;
+};
+
 export type RemovalDone = {
   removalId: string | null;
   companies: number;
@@ -81,13 +132,15 @@ export type RestoreDone = {
 };
 
 /**
- * Why a removal or restore did not happen. `stale`: what the mailbox added
- * changed since the preview. `deletion_permission`: restoring a deletion
- * takes the team's delete role. `unconfirmed`: the answer was lost, so the
- * write may have gone through.
+ * Why a removal, deletion or restore did not happen. `stale`: what it would
+ * take changed since the preview. `deletion_permission`: deleting, or
+ * restoring a deletion, takes the team's delete role. `unconfirmed`: the
+ * answer was lost, so the write may have gone through. `too_large`: a
+ * deletion takes more records than one may.
  */
 export type RemovalRefusal =
   | 'stale'
+  | 'too_large'
   | 'still_sharing'
   | 'unavailable'
   | 'permission'

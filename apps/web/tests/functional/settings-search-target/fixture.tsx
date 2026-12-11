@@ -71,9 +71,9 @@ function SettingsSearchTargetFixture() {
 
   const crmContext = {
     createNavigation: () => ({
+      leaveDeleted: async () => {},
       splitId: undefined,
       openWithSplit: () => {},
-      showCompanies: () => {},
       openEntity: () => {},
     }),
   } as unknown as CrmContext;

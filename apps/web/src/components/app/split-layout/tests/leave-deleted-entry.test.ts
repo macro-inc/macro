@@ -1,4 +1,6 @@
 import { leaveDeletedAgentSession } from '@app/features/block-agent/leave-deleted-agent-session';
+import { crmPeopleSearch } from '@app/features/crm/crm-route';
+import { leaveDeletedRecords } from '@app/features/crm/leave-deleted-records';
 import { leaveDeletedTasks } from '@app/features/tasks-view/leave-deleted-tasks';
 import {
   createMemoryHistory,
@@ -15,6 +17,10 @@ import {
   agentsViewRoute,
   appRoute,
   codersRoute,
+  companiesRoute,
+  crmPipelineRecordRoute,
+  crmPipelineRoute,
+  crmRecordRoute,
   driveFolderDocumentRoute,
   driveFolderRoute,
   driveRootDocumentRoute,
@@ -47,6 +53,13 @@ const routes: SplitRoutes = {
         agentsRoute,
         agentsViewRoute,
         codersRoute,
+        {
+          ...companiesRoute,
+          children: [
+            crmRecordRoute,
+            { ...crmPipelineRoute, children: [crmPipelineRecordRoute] },
+          ],
+        },
         {
           ...driveSplitRoute,
           children: [
@@ -83,7 +96,11 @@ afterEach(() => {
 
 function describeEntry(entry: Entry) {
   const leaf = entry.location.route.matches.at(-1)!;
-  const id = leaf.params.documentId ?? leaf.params.taskId ?? leaf.params.id;
+  const id =
+    leaf.params.documentId ??
+    leaf.params.taskId ??
+    leaf.params.id ??
+    leaf.params.recordId;
   return typeof id === 'string' ? `${leaf.id}:${id}` : leaf.id;
 }
 
@@ -132,6 +149,102 @@ function openApp(url: string, list: string) {
     },
   };
 }
+
+describe('leaving deleted CRM records', () => {
+  const person = '01992d2f-8444-7000-8000-0000000000c1';
+
+  it('returns past the people a deleted company took, to the record before them', async () => {
+    const app = openApp('/companies', '/companies');
+    await app.open(`/companies/company/${other}`);
+    await app.open(`/companies/contact/${person}`);
+    await app.open(`/companies/company/${deleted}`);
+
+    await leaveDeletedRecords(app.router, {
+      companies: [deleted],
+      contacts: [person],
+    });
+
+    expect(app.history()).toEqual([
+      'view-companies',
+      `companies-record:${other}`,
+    ]);
+    expect(await app.traverse('forward')).toEqual([
+      `companies-record:${other}`,
+    ]);
+  });
+
+  it('drops a deleted person from the breadcrumbs of the record it returns to', async () => {
+    const app = openApp('/companies', '/companies');
+    const p = { type: 'contact' as const, id: person, name: 'P' };
+    const x = { type: 'company' as const, id: other, name: 'X' };
+    await app.router.navigatePane(app.pane, `/companies/contact/${person}`, {
+      state: [p],
+    });
+    await app.router.navigatePane(app.pane, `/companies/company/${other}`, {
+      state: [p, x],
+    });
+    // Its breadcrumb opens the person again.
+    await app.router.navigatePane(app.pane, `/companies/contact/${person}`, {
+      state: [p],
+    });
+
+    await leaveDeletedRecords(app.router, {
+      companies: [],
+      contacts: [person],
+    });
+
+    expect(app.history()).toEqual([
+      'view-companies',
+      `companies-record:${other}`,
+    ]);
+    expect(app.router.entry(app.pane)?.state).toEqual([x]);
+  });
+
+  it("returns a lone pipeline record to its pipeline, as the record's Back does", async () => {
+    const pipeline = '01992d2f-8444-7000-8000-0000000000e1';
+    const app = openApp(
+      `/companies/pipeline/${pipeline}/company/${deleted}`,
+      '/companies'
+    );
+
+    await leaveDeletedRecords(app.router, {
+      companies: [deleted],
+      contacts: [],
+    });
+
+    expect(app.history()).toEqual(['companies-pipeline']);
+    expect(
+      app.router.entry(app.pane)?.location.route.matches.at(-1)?.params
+    ).toEqual({ pipelineId: pipeline });
+  });
+
+  it('shows People in a lone split nothing came before', async () => {
+    const app = openApp(`/companies/contact/${person}`, '/companies');
+
+    await leaveDeletedRecords(app.router, {
+      companies: [],
+      contacts: [person],
+    });
+
+    expect(app.history()).toEqual(['view-companies']);
+    expect(app.router.entry(app.pane)?.location.search).toEqual(
+      crmPeopleSearch
+    );
+  });
+
+  it("closes a record's own page beside Customers, whatever the id's case", async () => {
+    const app = openApp(`/companies/company/${other}`, '/companies');
+    await app.openBeside(`/company/${deleted.toUpperCase()}`);
+
+    await leaveDeletedRecords(app.router, {
+      companies: [deleted],
+      contacts: [],
+    });
+
+    expect(app.shown()).toEqual([`companies-record:${other}`]);
+    expect(await app.traverse('back')).toEqual([`companies-record:${other}`]);
+  });
+});
 
 describe('leaving a deleted document', () => {
   it('closes the split of a document nothing came before, leaving My Files beside it', async () => {

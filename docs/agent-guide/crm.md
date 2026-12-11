@@ -1476,7 +1476,9 @@ unless DSS put `graphql_crm::PersonSession` in the request's data, which it
 does only for that session, and the SDK's `deleteRecords` is `@agent-exclude`
 and `@mcp-exclude`. Agents may still preview. One deletion takes at most 5,000 companies and people, the companies'
 people included (`deletion_too_large`). Pipeline entries naming a deleted record
-stay in their pipelines while it is in the Trash. Only `team_crm_settings.delete_records_role` (admins
+stay in their pipelines while it is in the Trash and read "Unknown company" /
+"Unknown contact": an entry keeps only the record's id, and its name comes from
+the live record. Only `team_crm_settings.delete_records_role` (admins
 and owners by default) deletes or restores a deletion. Restore lifts the blocks
 of the companies it brings back; purge keeps the rest as ordinary blocks, and
 blocking the domain explicitly clears the tag. A deleted record CRM has again by
@@ -1507,6 +1509,34 @@ Once the owner leaves the team, their copies count as Team. A private person
 whose company became private to someone else while they were in the Trash
 comes back without it, as a deletion of that company would leave them: a
 contact read needs both, so under it no one would see them.
+
+The web offers **Delete** behind `enable-crm-record-deletion`: after **Archive**
+under a record's name on Overview (an icon alone on a phone; disabled with a
+tooltip for a role `delete_records_role` leaves out), and in a CRM row's menu and
+the selection toolbar for any companies and people, archived or not, shown to
+the role `delete_records_role` allows once Customers has read the team's CRM
+settings (admins and owners before that; the server refuses the rest with
+`deletion_permission_required`, and the refusal reads those settings again so
+Delete turns off). It previews, then confirms with the counts
+(`createDeletionPrompt`, `DeletionSummary`); **Block mail from** starts checked
+when mail sync added one of the companies, and the person's choice survives the
+new counts after a stale preview. An unanswered Delete retries with the same
+request key, which the server replays as first sent, so the choice stays
+locked, and the confirmation says why, until new counts bring a new key
+(`unconfirmed`), through any other refusal in between. Records already gone
+(`unavailable`) or a caller that may not delete (`permission`, which includes
+`confirmation_required`: an account manager's session, or anything but the
+person's own) close the confirmation with a notice. After a deletion from a record's page, a row menu or the
+toolbar, every split showing a deleted company or person goes back past them,
+to Companies or People when nothing came before, and they leave every split's
+history (`leaveDeletedRecords` over the shared `leaveDeletedEntry`, matching
+the record routes' `block:<type>:<id>` claim). What the deletion changed reads
+again (`refreshAfterRemoval`) only after those pages have left, so a deleted
+record's reads are dropped instead of fetched again. A deletion the queue sent
+later knows only the records it named. When nothing was deleted, focus returns to
+**Delete**. A removal, deletion or restore that can change a domain block
+reads `crmKeys.emailPrivacy` again (`blocksChanged` in `refreshAfterRemoval`), so
+an open Blocked domains list follows it.
 
 The deleted-item poller purges an expired removal in its own transaction
 (`crm_outbound::crm_trash`, feature `trash_purge`). For each copy CRM has no

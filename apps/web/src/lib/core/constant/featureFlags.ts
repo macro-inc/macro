@@ -615,6 +615,12 @@ export const enableCrmPrivateRecords = defineFlag({
   key: 'enable-crm-private-records',
 });
 
+// Internal rollout only. Delete for CRM companies and people on their pages, in
+// row menus and for a selection.
+export const enableCrmRecordDeletion = defineFlag({
+  key: 'enable-crm-record-deletion',
+});
+
 // No dev override: the server requires this same remote flag before merging.
 export const enableCrmMerge = defineFlag({
   key: 'enable-crm-merge',

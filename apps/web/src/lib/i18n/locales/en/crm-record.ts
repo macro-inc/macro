@@ -58,6 +58,9 @@ export default {
   backToPeople: 'Back to People',
   archive: 'Archive',
   restore: 'Restore',
+  delete: 'Delete',
+  deletePermission: 'Ask a team admin or owner to delete this record.',
+  deletePermissionOwner: 'Ask a team owner to delete this record.',
   archivePermission:
     'Ask a team admin or owner to archive or restore this record.',
   archiveCompanyTitle: 'Archive company?',

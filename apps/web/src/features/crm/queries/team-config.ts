@@ -47,7 +47,9 @@ import { createMemo } from 'solid-js';
 
 export const CRM_TEAM_SETTINGS_QUERY_KEY = ['crm', 'team-settings'] as const;
 
-function teamCrmSettingsQueryOptions(deps: CrmQueryDependencies) {
+export function teamCrmSettingsQueryOptions(
+  deps: Pick<CrmQueryDependencies, 'storage'>
+) {
   return queryOptions({
     queryKey: CRM_TEAM_SETTINGS_QUERY_KEY,
     queryFn: async () =>

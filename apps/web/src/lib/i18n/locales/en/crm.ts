@@ -585,6 +585,45 @@ export default {
   removalUnavailable: 'This mailbox’s records can’t be removed any more.',
   sharedInboxesTitle: 'Shared inboxes',
   sharedInboxSummary: 'Shared inbox · {{status}}',
+  deletionTitle: 'Delete {{records}}?',
+  deletionTitleOne: 'Delete {{name}}?',
+  deletionTrash: {
+    one: 'It stays in Trash in Settings → CRM for 30 days.',
+    other: 'They stay in Trash in Settings → CRM for 30 days.',
+  },
+  deletionCompanyPeople: {
+    one: '{{count}} person goes with their company.',
+    other: '{{count}} people go with their company.',
+  },
+  deletionDiscussions: {
+    one: '{{count}} discussion goes too.',
+    other: '{{count}} discussions go too.',
+  },
+  deletionPipelines: {
+    one: 'Entries in {{count}} pipeline go after 30 days.',
+    other: 'Entries in {{count}} pipelines go after 30 days.',
+  },
+  deletionBlockDomain: 'Block mail from {{domain}}',
+  deletionBlockDomains: {
+    one: 'Block mail from {{domain}} and {{count}} more domain',
+    other: 'Block mail from {{domain}} and {{count}} more domains',
+  },
+  deletionMailReturns: {
+    one: 'New mail can add it again.',
+    other: 'New mail can add them again.',
+  },
+  deletionChanged:
+    'What this deletes changed since you were asked. These are the new counts.',
+  deletionUnconfirmed:
+    'Couldn’t confirm the deletion. Delete again to finish it; nothing is deleted twice.',
+  deletionFailed: 'Couldn’t delete. Try again.',
+  deletionCheckFailed: 'Couldn’t check what this deletes. Try again.',
+  deletionPermission: 'Your role can’t delete companies and people here.',
+  deletionTooLarge: 'That’s too many to delete at once. Select fewer.',
+  deletionUnavailable: {
+    one: 'It was already deleted, or you can’t see it.',
+    other: 'These were already deleted, or you can’t see them.',
+  },
   sharedMailboxesTitle: 'Shared mailboxes',
   sharedMailboxSharing: 'Shares with CRM',
   sharedMailboxStopped: 'Stopped sharing',

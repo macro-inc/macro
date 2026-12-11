@@ -27,6 +27,8 @@ import {
 import {
   CommitCrmMergeDocument,
   type CommitCrmMergeInput,
+  DeleteCrmRecordsDocument,
+  type DeleteCrmRecordsInput,
   EditCrmCompanyDomainDocument,
   type EditCrmCompanyDomainInput,
   type EntityMutationResultFieldsFragment,
@@ -63,13 +65,24 @@ export class CrmGraphqlWriteError extends ThrownResultError {
   readonly extensions: Record<string, unknown> | undefined;
 }
 
+/** A removal's or deletion's result, read for its tombstones only. A
+ * deletion selects nothing else, as it updates no records. */
+type TombstoneResult = {
+  __typename: string;
+  effects?: ReadonlyArray<{ __typename: string; entityId?: string }>;
+};
+
 type EffectPayload =
   | ({ result?: EntityMutationResultFieldsFragment | null } & (
       | { companyId: string }
       | { survivorId: string; mergedIds: string[] }
-      | { companyIds: string[]; contactIds: string[] }
       | { restoredCompanyIds: string[]; restoredContactIds: string[] }
     ))
+  | {
+      result?: TombstoneResult | null;
+      companyIds: string[];
+      contactIds: string[];
+    }
   | { rowIds: string[]; rows: { id: string }[] | null };
 
 type CrmEditOutcome<T> = {
@@ -97,10 +110,27 @@ type EditOptions = {
   onQueued?: () => void;
 };
 
+function tombstonesOf(result: TombstoneResult | null | undefined) {
+  if (result?.__typename !== 'GraphqlMutationSuccess') return new Set<string>();
+  return new Set(
+    (result.effects ?? []).flatMap((effect) =>
+      effect.__typename === 'GraphqlCacheDeletion' && effect.entityId
+        ? [effect.entityId]
+        : []
+    )
+  );
+}
+
 function hasAllEffects(payload: EffectPayload) {
   if ('rowIds' in payload) {
     const resolved = new Set(payload.rows?.map((row) => row.id));
     return payload.rowIds.every((id) => resolved.has(id));
+  }
+  if ('companyIds' in payload) {
+    const deleted = tombstonesOf(payload.result);
+    return [...payload.companyIds, ...payload.contactIds].every((id) =>
+      deleted.has(id)
+    );
   }
   const result = payload.result;
   if (result?.__typename !== 'GraphqlMutationSuccess') return false;
@@ -113,8 +143,6 @@ function hasAllEffects(payload: EffectPayload) {
   }
   const updated = (id: string) => updatedIds.has(id);
   const deleted = (id: string) => deletedIds.has(id);
-  if ('companyIds' in payload)
-    return [...payload.companyIds, ...payload.contactIds].every(deleted);
   if ('restoredCompanyIds' in payload)
     return [...payload.restoredCompanyIds, ...payload.restoredContactIds].every(
       updated
@@ -324,6 +352,18 @@ export const removeGraphqlCrmMailboxRecords = (
     (data) => data.removeCrmMailboxRecords,
     { span, answerFirst: true, onQueued }
   );
+
+/** Deletes the records a preview counted into the CRM Trash; their rows leave every list. */
+export const deleteGraphqlCrmRecords = (
+  input: DeleteCrmRecordsInput,
+  span: Span,
+  onQueued?: () => void
+) =>
+  edit(DeleteCrmRecordsDocument, { input }, (data) => data.deleteCrmRecords, {
+    span,
+    answerFirst: true,
+    onQueued,
+  });
 
 /** Brings records back from the CRM Trash under their own ids. */
 export const restoreGraphqlCrmTrashRecords = (

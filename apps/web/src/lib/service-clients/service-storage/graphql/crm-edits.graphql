@@ -50,3 +50,31 @@ mutation RestoreCrmTrashRecords($input: RestoreCrmTrashRecordsInput!) {
     result { ...EntityMutationResultFields }
   }
 }
+
+# A deletion's effects are only tombstones. The whole result fragment would add
+# every Soup entity's fields to the generated client, whose source map has to
+# stay under PostHog's limit.
+mutation DeleteCrmRecords($input: DeleteCrmRecordsInput!) {
+  deleteCrmRecords(input: $input) {
+    removalId
+    companyIds
+    contactIds
+    blockedDomains
+    result {
+      __typename
+      ... on GraphqlMutationSuccess {
+        effects {
+          __typename
+          ... on GraphqlCacheDeletion {
+            graphqlTypeName
+            entityId
+          }
+        }
+      }
+      ... on GraphqlMutationError {
+        errorCode
+        message
+      }
+    }
+  }
+}
