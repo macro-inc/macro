@@ -1,0 +1,56 @@
+id: rust-internal-routes-require-internal
+language: rust
+severity: error
+message: Layer `require_internal` over a service's `/internal` routes, outermost, so no other caller reaches them.
+note: |-
+  Every service URL reaches the public gateway, so `/internal` routes are on
+  the internet. A per-handler extractor leaves a handler that forgets one
+  open, and route middleware (an entity loader) runs before it and answers
+  differently for ids that exist. `macro_authorization_inbound::require_internal`,
+  as the last `.layer` on the nested router, refuses every caller but an
+  internal service before any route runs. A tree that admits other callers by
+  design says so with `// ast-grep-ignore: rust-internal-routes-require-internal`.
+files:
+  - crates/**
+  - services/**
+ignores:
+  - '**/test.rs'
+  - '**/tests.rs'
+  - '**/tests/**'
+utils:
+  # An argument, counting past comments between arguments.
+  not-comment:
+    not:
+      any:
+        - kind: line_comment
+        - kind: block_comment
+rule:
+  # `$R.nest("/internal", $INNER)`, matched by kind so comments between the
+  # arguments don't hide it.
+  kind: call_expression
+  all:
+    - has:
+        field: function
+        kind: field_expression
+        has:
+          field: field
+          regex: ^nest$
+    - has:
+        field: arguments
+        has:
+          nthChild:
+            position: 1
+            ofRule:
+              matches: not-comment
+          regex: ^"/internal"$
+    # The nested router's last call is `.layer(require_internal(..))`, the
+    # function named bare or by path.
+    - not:
+        has:
+          field: arguments
+          has:
+            nthChild:
+              position: 2
+              ofRule:
+                matches: not-comment
+            regex: '\.layer\(\s*(\w+::)*require_internal\([^()]*(\([^()]*\)[^()]*)*\)\s*,?\s*\)$'

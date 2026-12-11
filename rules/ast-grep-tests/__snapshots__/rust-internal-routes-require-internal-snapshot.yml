@@ -1,0 +1,173 @@
+id: rust-internal-routes-require-internal
+snapshots:
+  ? |
+    fn f() {
+        Router::new().nest(
+            "/internal",
+            // Internal callers send the internal key.
+            file::router(),
+        )
+    }
+  : labels:
+    - source: |-
+        Router::new().nest(
+                "/internal",
+                // Internal callers send the internal key.
+                file::router(),
+            )
+      style: primary
+      start: 13
+      end: 134
+    - source: nest
+      style: secondary
+      start: 27
+      end: 31
+    - source: Router::new().nest
+      style: secondary
+      start: 13
+      end: 31
+    - source: '"/internal"'
+      style: secondary
+      start: 41
+      end: 52
+    - source: '"/internal"'
+      style: secondary
+      start: 41
+      end: 52
+  ? |
+    fn f() {
+        Router::new().nest(
+            "/internal",
+            internal::router()
+                .layer(require_internal(auth))
+                .layer(from_fn(drop_prevention)),
+        )
+    }
+  : labels:
+    - source: |-
+        Router::new().nest(
+                "/internal",
+                internal::router()
+                    .layer(require_internal(auth))
+                    .layer(from_fn(drop_prevention)),
+            )
+      style: primary
+      start: 13
+      end: 175
+    - source: nest
+      style: secondary
+      start: 27
+      end: 31
+    - source: Router::new().nest
+      style: secondary
+      start: 13
+      end: 31
+    - source: '"/internal"'
+      style: secondary
+      start: 41
+      end: 52
+    - source: '"/internal"'
+      style: secondary
+      start: 41
+      end: 52
+  ? |
+    fn f() {
+        Router::new().nest(
+            "/internal",
+            internal::router().layer(from_fn(drop_prevention)),
+        )
+    }
+  : labels:
+    - source: |-
+        Router::new().nest(
+                "/internal",
+                internal::router().layer(from_fn(drop_prevention)),
+            )
+      style: primary
+      start: 13
+      end: 119
+    - source: nest
+      style: secondary
+      start: 27
+      end: 31
+    - source: Router::new().nest
+      style: secondary
+      start: 13
+      end: 31
+    - source: '"/internal"'
+      style: secondary
+      start: 41
+      end: 52
+    - source: '"/internal"'
+      style: secondary
+      start: 41
+      end: 52
+  ? |
+    fn f() { Router::new().nest("/internal", /* same */ file::router()); }
+  : labels:
+    - source: Router::new().nest("/internal", /* same */ file::router())
+      style: primary
+      start: 9
+      end: 67
+    - source: nest
+      style: secondary
+      start: 23
+      end: 27
+    - source: Router::new().nest
+      style: secondary
+      start: 9
+      end: 27
+    - source: '"/internal"'
+      style: secondary
+      start: 28
+      end: 39
+    - source: '"/internal"'
+      style: secondary
+      start: 28
+      end: 39
+  ? |
+    fn f() { Router::new().nest("/internal", Router::new().route("/x", get(h).layer(require_internal(auth)))); }
+  : labels:
+    - source: Router::new().nest("/internal", Router::new().route("/x", get(h).layer(require_internal(auth))))
+      style: primary
+      start: 9
+      end: 105
+    - source: nest
+      style: secondary
+      start: 23
+      end: 27
+    - source: Router::new().nest
+      style: secondary
+      start: 9
+      end: 27
+    - source: '"/internal"'
+      style: secondary
+      start: 28
+      end: 39
+    - source: '"/internal"'
+      style: secondary
+      start: 28
+      end: 39
+  ? |
+    fn f() { Router::new().nest("/internal", internal::router()); }
+  : labels:
+    - source: Router::new().nest("/internal", internal::router())
+      style: primary
+      start: 9
+      end: 60
+    - source: nest
+      style: secondary
+      start: 23
+      end: 27
+    - source: Router::new().nest
+      style: secondary
+      start: 9
+      end: 27
+    - source: '"/internal"'
+      style: secondary
+      start: 28
+      end: 39
+    - source: '"/internal"'
+      style: secondary
+      start: 28
+      end: 39

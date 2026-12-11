@@ -112,6 +112,8 @@ pub async fn setup_and_serve(
 /// session scope it signs before any handler runs: this service has no
 /// database to look its correlation up in, so it checks the signed claim.
 fn app(state: AppState, jwt_validation_args: JwtValidationArgs) -> Router {
+    // `/internal` is `/api` again, which admits signed-in people by design.
+    // ast-grep-ignore: rust-internal-routes-require-internal
     Router::new()
         .nest(
             "/api", // needed for cdn routing

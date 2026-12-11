@@ -5,7 +5,7 @@ use axum::{
     body::Body,
     extract::FromRef,
     http::{Method, Request, StatusCode},
-    routing::{get, post},
+    routing::get,
 };
 use http_body_util::BodyExt;
 use macro_auth::middleware::decode_jwt::JwtValidationArgs;
@@ -24,7 +24,7 @@ use {
     macro_authorization_outbound::MacroAuthJwtValidator,
 };
 
-use super::{connection, entities, message};
+use super::connection;
 use crate::{
     config::Config,
     context::{ApiContext, AppState, AuthorizationService},
@@ -87,30 +87,14 @@ fn test_state() -> TestState {
 }
 
 fn test_router() -> Router {
-    Router::new()
-        .route(
-            "/message/send/{entity_type}/{entity_id}",
-            post(message::send_message_handler),
-        )
-        .route(
-            "/message/batch_send",
-            post(message::batch_send_message_handler),
-        )
-        .route(
-            "/message/batch_send_unique",
-            post(message::batch_send_unique_messages_handler),
-        )
-        .route(
-            "/message/broadcast",
-            post(message::broadcast_message_handler),
-        )
-        .route(
-            "/track/{entity_type}/{entity_id}",
-            get(entities::get_entity_handler),
-        )
-        .route(WEBSOCKET_PATH, get(connection::ws_handler))
-        .route("/internal-auth-probe", get(internal_auth_probe))
-        .with_state(test_state())
+    let state = test_state();
+    super::mount_at_root_and_prefix(
+        Router::new()
+            .merge(super::internal_routes(state.authorization_state.clone()))
+            .route(WEBSOCKET_PATH, get(connection::ws_handler))
+            .route("/internal-auth-probe", get(internal_auth_probe))
+            .with_state(state),
+    )
 }
 
 async fn send(request: Request<Body>) -> (StatusCode, Value) {
@@ -143,6 +127,9 @@ async fn internal_routes_reject_missing_and_incorrect_keys_before_other_extracti
         (Method::POST, "/message/batch_send_unique"),
         (Method::POST, "/message/broadcast"),
         (Method::GET, "/track/user/macro%7Ctest@example.com"),
+        // A wrong method is refused too, before method routing.
+        (Method::GET, "/message/batch_send"),
+        (Method::POST, "/track/user/1"),
     ];
 
     for (method, uri) in endpoints {
@@ -157,6 +144,52 @@ async fn internal_routes_reject_missing_and_incorrect_keys_before_other_extracti
                 .expect("test request should build");
             assert_unauthorized(send(request).await);
         }
+    }
+}
+
+#[tokio::test]
+async fn internal_routes_let_a_valid_key_through_to_method_routing() {
+    for (method, uri) in [
+        (Method::GET, "/message/batch_send"),
+        (Method::POST, "/track/user/1"),
+    ] {
+        let request = Request::builder()
+            .method(method)
+            .uri(uri)
+            .header(INTERNAL_API_KEY_HEADER, TEST_INTERNAL_API_KEY)
+            .body(Body::empty())
+            .expect("test request should build");
+        let response = test_router()
+            .oneshot(request)
+            .await
+            .expect("test router should return a response");
+        assert_eq!(response.status(), StatusCode::METHOD_NOT_ALLOWED, "{uri}");
+    }
+}
+
+/// The guard covers only the internal routes: merging them in leaves every
+/// other unknown path the router's own 404, so a mistyped public path never
+/// looks like a credential failure.
+#[tokio::test]
+async fn internal_routes_leave_other_unknown_paths_a_not_found() {
+    for prefix in ["", "/connection-gateway"] {
+        let request = Request::builder()
+            .method(Method::POST)
+            .uri(format!("{prefix}/message/batch_send"))
+            .body(Body::empty())
+            .expect("test request should build");
+        assert_unauthorized(send(request).await);
+
+        let uri = format!("{prefix}/nope");
+        let request = Request::builder()
+            .uri(&uri)
+            .body(Body::empty())
+            .expect("test request should build");
+        let response = test_router()
+            .oneshot(request)
+            .await
+            .expect("test router should return a response");
+        assert_eq!(response.status(), StatusCode::NOT_FOUND, "{uri}");
     }
 }
 
@@ -360,7 +393,7 @@ async fn websocket_upgrade_is_authorized_at_root_and_gateway_prefix() {
         let server = tokio::spawn(async move {
             axum::serve(
                 listener,
-                super::mount_at_root_and_prefix(test_router())
+                test_router()
                     .merge(
                         Router::new()
                             .route("/connection-gateway/", get(connection::ws_handler))

@@ -4,7 +4,8 @@ The inbound adapters: HTTP routes, AI tools, workers and listeners that drive th
 
 ## Map
 
-- `axum`: Axum extractors backed by the authorization service.
+- `axum`: Axum extractors backed by the authorization service, and
+  `require_internal`, the layer over a service's internal-only routes.
 
 ## Gotchas
 

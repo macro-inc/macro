@@ -1,0 +1,54 @@
+id: rust-internal-routes-require-internal
+valid:
+  - |
+    fn f() { Router::new().nest("/internal", internal::router().layer(require_internal(state.authorization_state.clone()))); }
+  - |
+    fn f() {
+        Router::new().nest(
+            "/internal",
+            internal::router()
+                .layer(from_fn(drop_prevention))
+                .layer(macro_authorization_inbound::require_internal(auth)),
+        )
+    }
+  - |
+    fn f() {
+        Router::new().nest(
+            "/internal",
+            // Only our services call these.
+            internal::router().layer(require_internal(auth)), // last
+        )
+    }
+  - |
+    fn f() { Router::new().nest("/api", file::router()); }
+invalid:
+  - |
+    fn f() { Router::new().nest("/internal", internal::router()); }
+  - |
+    fn f() {
+        Router::new().nest(
+            "/internal",
+            internal::router().layer(from_fn(drop_prevention)),
+        )
+    }
+  - |
+    fn f() {
+        Router::new().nest(
+            "/internal",
+            internal::router()
+                .layer(require_internal(auth))
+                .layer(from_fn(drop_prevention)),
+        )
+    }
+  - |
+    fn f() { Router::new().nest("/internal", Router::new().route("/x", get(h).layer(require_internal(auth)))); }
+  - |
+    fn f() {
+        Router::new().nest(
+            "/internal",
+            // Internal callers send the internal key.
+            file::router(),
+        )
+    }
+  - |
+    fn f() { Router::new().nest("/internal", /* same */ file::router()); }

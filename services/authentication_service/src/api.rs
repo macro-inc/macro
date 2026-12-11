@@ -146,7 +146,14 @@ fn api_router(state: ApiContext) -> Router<ApiContext> {
         .merge(native_app_service_inbound::native_app_router(RouterState {
             inner: state.native_app_service.clone(),
         }))
-        .nest("/internal", internal::router())
+        // Outermost on these routes: refuses any caller but an internal
+        // service before a route runs.
+        .nest(
+            "/internal",
+            internal::router().layer(macro_authorization_inbound::require_internal(
+                state.authorization_state.clone(),
+            )),
+        )
         .nest("/permissions", permissions::router())
         .nest("/login", login::router(state.clone()))
         .nest("/logout", logout::router())

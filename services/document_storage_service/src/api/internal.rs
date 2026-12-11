@@ -25,8 +25,11 @@ use {
     macro_authorization_inbound::MacroAuthorizationExtractor,
 };
 
-/// Internal routes authenticate through extractors on each handler.
-/// These routes are not part of the public Swagger documentation.
+/// Internal routes. `api.rs` mounts them, with the notification, GitHub and
+/// sync routers, under `/internal` behind `require_internal`, which refuses
+/// every caller but an internal service before any route's middleware runs;
+/// handlers keep their own extractors. These routes are not part of the public
+/// Swagger documentation.
 pub fn router(state: ApiContext) -> Router<ApiContext> {
     let ensure_document_exists_middleware =
         axum::middleware::from_fn_with_state(state.clone(), ensure_document_exists::handler);

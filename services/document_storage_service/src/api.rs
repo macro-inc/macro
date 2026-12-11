@@ -658,7 +658,12 @@ fn api_router(
                 )
                 .layer(ServiceBuilder::new().layer(axum::middleware::from_fn(
                     macro_middleware::connection_drop_prevention_handler,
-                ))),
+                )))
+                // Outermost, so a caller without the internal key is refused
+                // before any route loads what its path names.
+                .layer(macro_authorization_inbound::require_internal(
+                    state.authorization_state.clone(),
+                )),
         )
         .nest("/recents", recents::router())
         .nest("/saved_views", saved_views::router())

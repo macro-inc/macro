@@ -31,3 +31,8 @@ alwaysApply: false
   Hold plaintext in `SecretString`/`Plaintext`, use it immediately, never log
   or cache it. Deleting the row doesn't revoke the secret upstream; say so in
   any disconnect UI.
+- **CS-76** Every service URL is the public gateway, so internal-only routes
+  share one router whose last `.layer` is
+  `macro_authorization_inbound::require_internal` (ast-grep
+  `rust-internal-routes-require-internal`): it refuses everyone else before
+  any route middleware runs. Handlers keep their own `InternalOnly` extractor.

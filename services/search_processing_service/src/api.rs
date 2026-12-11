@@ -1,6 +1,7 @@
 use anyhow::Context;
 use axum::Router;
-use context::ApiContext;
+use context::{ApiContext, AuthorizationService};
+use macro_authorization_inbound::{MacroAuthorizationState, require_internal};
 use tokio_util::sync::CancellationToken;
 use tower::ServiceBuilder;
 use tower_http::trace::TraceLayer;
@@ -40,7 +41,7 @@ async fn serve(state: ApiContext, shutdown_token: CancellationToken) -> anyhow::
     let port = state.config.port;
     let env = state.config.environment;
     let backfill_jobs = state.backfill_jobs.clone();
-    let traced_api = api_router()
+    let traced_api = api_router(state.authorization_state.clone())
         .with_state(state)
         .layer(cors.clone())
         .layer(ServiceBuilder::new().layer(TraceLayer::new_for_http()));
@@ -113,11 +114,15 @@ fn mount_at_root_and_prefix(inner: Router) -> Router {
         .nest(GATEWAY_PATH_PREFIX, inner)
 }
 
-fn api_router() -> Router<ApiContext> {
+/// Every route here is internal-only: `require_internal` refuses any other
+/// caller before a route runs.
+fn api_router(authorization: MacroAuthorizationState<AuthorizationService>) -> Router<ApiContext> {
     Router::new().nest(
         "/internal",
-        internal::router().layer(ServiceBuilder::new().layer(axum::middleware::from_fn(
-            macro_middleware::connection_drop_prevention_handler,
-        ))),
+        internal::router()
+            .layer(ServiceBuilder::new().layer(axum::middleware::from_fn(
+                macro_middleware::connection_drop_prevention_handler,
+            )))
+            .layer(require_internal(authorization)),
     )
 }

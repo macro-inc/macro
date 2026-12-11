@@ -3225,3 +3225,191 @@ async fn a_manager_request_records_its_grant_on_the_request_span() {
     .await;
     assert!(!own_key.contains_key(ACCOUNT_MANAGER_GRANT_ATTRIBUTE));
 }
+
+/// A service's internal routes as they are mounted: a route whose middleware
+/// loads the entity named in its path before the handler runs (404 when it
+/// doesn't exist), a handler with no extractor of its own, and
+/// [`require_internal`] over all of them.
+fn guarded_internal_router() -> (Router, FakeAuthorizationService, Arc<Mutex<Vec<String>>>) {
+    let service = FakeAuthorizationService::default();
+    let loaded = Arc::new(Mutex::new(Vec::new()));
+    let loader_log = loaded.clone();
+    let load_entity = ::axum::middleware::from_fn(
+        move |request: ::axum::extract::Request, next: ::axum::middleware::Next| {
+            let loader_log = loader_log.clone();
+            async move {
+                let path = request.uri().path().to_owned();
+                loader_log
+                    .lock()
+                    .expect("loader lock poisoned")
+                    .push(path.clone());
+                if path.ends_with("/missing") {
+                    return StatusCode::NOT_FOUND.into_response();
+                }
+                next.run(request).await
+            }
+        },
+    );
+    let internal = Router::new()
+        .route(
+            "/documents/{document_id}",
+            get(|| async { Json(json!({ "reached": true })) }).layer(load_entity),
+        )
+        .layer(require_internal(MacroAuthorizationState::new(Arc::new(
+            service.clone(),
+        ))));
+
+    let inner = Router::new().nest("/internal", internal);
+    // The gateway mounts every service under a prefix as well as at root.
+    (
+        Router::new().merge(inner.clone()).nest("/prefix", inner),
+        service,
+        loaded,
+    )
+}
+
+async fn status_of(router: &Router, request: Request<Body>) -> StatusCode {
+    router.clone().oneshot(request).await.unwrap().status()
+}
+
+#[tokio::test]
+#[expect(
+    deprecated,
+    reason = "the legacy header is one of the two the guard accepts"
+)]
+async fn require_internal_refuses_before_route_middleware_reads_the_path() {
+    let (router, _service, loaded) = guarded_internal_router();
+
+    for path in ["", "/prefix"].into_iter().flat_map(|prefix| {
+        ["exists", "missing"].map(|id| format!("{prefix}/internal/documents/{id}"))
+    }) {
+        for request in [
+            request(&path),
+            request(&path).header(INTERNAL_API_KEY_HEADER, "guess"),
+            request(&path).header(LEGACY_DSS_INTERNAL_API_KEY_HEADER, "guess"),
+            Request::post(&path),
+            Request::delete(&path).header(INTERNAL_API_KEY_HEADER, "guess"),
+        ] {
+            let (status, body) = send(&router, empty_body(request)).await;
+            assert_eq!(status, StatusCode::UNAUTHORIZED, "{path}");
+            assert_eq!(body, json!({ "message": "unauthorized" }), "{path}");
+        }
+
+        let user = request(&path).header("authorization", "Bearer valid");
+        let (status, body) = send(&router, empty_body(user)).await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{path}");
+        assert_eq!(body, json!({ "message": "forbidden" }), "{path}");
+    }
+
+    assert_eq!(
+        loaded.lock().expect("loader lock poisoned").len(),
+        0,
+        "no refused request reached the route's middleware"
+    );
+}
+
+/// A layer over the whole service, where the request span is made, still sees
+/// the matched route of a guarded one.
+#[tokio::test]
+async fn require_internal_keeps_the_matched_route_for_the_service_layers() {
+    let (router, _service, _loaded) = guarded_internal_router();
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let seen_by_layer = seen.clone();
+    let router = router.layer(::axum::middleware::from_fn(
+        move |request: ::axum::extract::Request, next: ::axum::middleware::Next| {
+            let route = request
+                .extensions()
+                .get::<::axum::extract::MatchedPath>()
+                .map(|route| route.as_str().to_owned());
+            seen_by_layer
+                .lock()
+                .expect("route lock poisoned")
+                .push(route);
+            next.run(request)
+        },
+    ));
+
+    for prefix in ["", "/prefix"] {
+        let path = format!("{prefix}/internal/documents/exists");
+        status_of(&router, empty_body(request(&path))).await;
+    }
+
+    assert_eq!(
+        seen.lock().expect("route lock poisoned").as_slice(),
+        [
+            Some("/internal/documents/{document_id}".to_owned()),
+            Some("/prefix/internal/documents/{document_id}".to_owned()),
+        ]
+    );
+}
+
+/// A path under the mount that names no route is answered by the outer
+/// router's 404, outside the guard: the same for every caller and every id.
+#[tokio::test]
+async fn require_internal_leaves_unknown_paths_to_the_outer_not_found() {
+    let (router, _service, loaded) = guarded_internal_router();
+
+    for prefix in ["", "/prefix"] {
+        for path in ["/internal/nope", "/internal/documents/exists/extra"] {
+            let path = format!("{prefix}{path}");
+            for request in [
+                request(&path),
+                request(&path).header(INTERNAL_API_KEY_HEADER, "guess"),
+                request(&path).header(INTERNAL_API_KEY_HEADER, VALID_INTERNAL_KEY),
+            ] {
+                assert_eq!(
+                    status_of(&router, empty_body(request)).await,
+                    StatusCode::NOT_FOUND,
+                    "{path}"
+                );
+            }
+        }
+    }
+
+    assert!(loaded.lock().expect("loader lock poisoned").is_empty());
+}
+
+#[tokio::test]
+#[expect(
+    deprecated,
+    reason = "the legacy header is one of the two the guard accepts"
+)]
+async fn require_internal_lets_internal_callers_through_with_either_key_header() {
+    let (router, _service, loaded) = guarded_internal_router();
+
+    for (prefix, header) in ["", "/prefix"].into_iter().flat_map(|prefix| {
+        [INTERNAL_API_KEY_HEADER, LEGACY_DSS_INTERNAL_API_KEY_HEADER].map(|header| (prefix, header))
+    }) {
+        let path = |id: &str| format!("{prefix}/internal/documents/{id}");
+        let found = request(&path("exists")).header(header, VALID_INTERNAL_KEY);
+        let (status, body) = send(&router, empty_body(found)).await;
+        assert_eq!(status, StatusCode::OK, "{prefix} {header}");
+        assert_eq!(body, json!({ "reached": true }), "{prefix} {header}");
+
+        let missing = request(&path("missing")).header(header, VALID_INTERNAL_KEY);
+        assert_eq!(
+            status_of(&router, empty_body(missing)).await,
+            StatusCode::NOT_FOUND,
+            "{prefix} {header}"
+        );
+
+        let wrong_method = Request::post(path("exists")).header(header, VALID_INTERNAL_KEY);
+        assert_eq!(
+            status_of(&router, empty_body(wrong_method)).await,
+            StatusCode::METHOD_NOT_ALLOWED,
+            "{prefix} {header}"
+        );
+    }
+
+    // The route's middleware also wraps its wrong-method answer, as
+    // `ensure_document_exists` does: only an internal caller reaches it.
+    assert_eq!(
+        loaded.lock().expect("loader lock poisoned").as_slice(),
+        [
+            "/documents/exists",
+            "/documents/missing",
+            "/documents/exists"
+        ]
+        .repeat(4)
+    );
+}

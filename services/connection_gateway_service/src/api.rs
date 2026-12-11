@@ -1,9 +1,10 @@
-use crate::context::AppState;
-use axum::{Router, routing::get};
+use crate::context::{ApiContext, AppState, AuthorizationService};
+use axum::{Router, extract::FromRef, routing::get};
 #[allow(unused_imports)]
 pub use connection_gateway_models::{
     BatchSendMessageBody, BatchSendUniqueMessagesBody, SendMessageBody,
 };
+use macro_authorization_inbound::{MacroAuthorizationState, require_internal};
 use utoipa::OpenApi;
 use utoipa_swagger_ui::SwaggerUi;
 
@@ -22,8 +23,7 @@ const GATEWAY_PATH_PREFIX_SLASH: &str = "/connection-gateway/";
 pub fn router(state: AppState) -> Router {
     let inner = Router::new()
         .merge(connection::router())
-        .nest("/message", message::router(state.clone()))
-        .nest("/track", entities::router(state.clone()))
+        .merge(internal_routes(state.authorization_state.clone()))
         .merge(health::router())
         .with_state(state.clone());
     mount_at_root_and_prefix(inner)
@@ -33,6 +33,30 @@ pub fn router(state: AppState) -> Router {
                 .with_state(state),
         )
         .merge(swagger_ui())
+}
+
+/// The routes only our services call. `require_internal` refuses any other
+/// caller, and a wrong method, before a route runs. Each tree takes the layer
+/// before it is nested: a layered router merged in would also guard the
+/// service's 404 for every other path.
+pub(crate) fn internal_routes<S>(
+    authorization: MacroAuthorizationState<AuthorizationService>,
+) -> Router<S>
+where
+    AppState: FromRef<S>,
+    ApiContext: FromRef<S>,
+    MacroAuthorizationState<AuthorizationService>: FromRef<S>,
+    S: Send + Sync + Clone + 'static,
+{
+    Router::new()
+        .nest(
+            "/message",
+            message::router().layer(require_internal(authorization.clone())),
+        )
+        .nest(
+            "/track",
+            entities::router().layer(require_internal(authorization)),
+        )
 }
 
 pub(crate) fn swagger_ui() -> Router {
