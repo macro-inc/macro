@@ -236,3 +236,37 @@ test.describe('phone', () => {
     expect(after.y).toBe(host.y);
   });
 });
+
+test.describe('tablet', () => {
+  test.use({
+    viewport: { width: 820, height: 1180 },
+    hasTouch: true,
+    isMobile: true,
+  });
+
+  for (const banner of ['outage', 'none']) {
+    test(`keeps the Agents view session header in its reserved space: ${banner}`, async ({
+      page,
+    }) => {
+      await stubExternalNetwork(page);
+      await page.goto(
+        `/tests/ui/agent-composer/index.html?theme=dark&host=agents&banner=${banner}`
+      );
+      await expect(page.locator('[data-view-shell-top-bar]')).toHaveCount(1);
+      // The inset settles after the bar reports its height.
+      await expect(async () => {
+        const frame = await boxOf(page, '[data-view-shell-main]');
+        const header = await boxOf(page, '[data-view-shell-top-bar]');
+        const content = await boxOf(page, '[data-session-host="agents"]');
+
+        expect(header.height).toBeGreaterThan(0);
+        expect(header.y).toBe(frame.y);
+        expect(content.y).toBeGreaterThanOrEqual(header.y + header.height);
+        if (banner === 'outage') {
+          const notice = await boxOf(page, '[role="status"]');
+          expect(notice.y).toBeGreaterThanOrEqual(header.y + header.height);
+        }
+      }).toPass();
+    });
+  }
+});

@@ -24,7 +24,6 @@ import { MobileAgentSessionHeader } from '@app/features/block-agent/views/mobile
 import { AgentChangesProvider } from '@app/features/changes/agent-session-changes';
 import {
   ChangesHandoff,
-  ChangesSplit,
   ChangesToggle,
   ReviewNotesDock,
 } from '@app/features/changes/changes';
@@ -33,7 +32,6 @@ import { SessionAgentRuntime } from '@app/features/runtime-sharing/views/Session
 import { LocalRuntimePrompt } from '@app/features/settings/components/local-runtime-prompt';
 import { ConnectorsOutageBanner } from '@app/features/settings/connections/outage-banner';
 import { FloatRegion } from '@components/app/mobile/float-regions/FloatRegion';
-import { SplitHeaderScope } from '@components/app/SplitHeaderScope';
 import { SidePanel, useSidePanel } from '@components/app/side-panel';
 import { SplitFileMenu } from '@components/app/split-layout/components/SplitFileMenu';
 import {
@@ -62,6 +60,7 @@ import { isSessionArchived } from '@service-agent-harness/session-archive';
 import { EmptyStatePanel } from '@ui';
 import { type ParentProps, Show } from 'solid-js';
 import { changeSessionArchiveState } from '../../block-agent/queries/change-session-archive-state';
+import { AgentSessionFrame } from './AgentSessionFrame';
 import { Topbar } from './Topbar';
 
 function SessionClearance(
@@ -213,224 +212,213 @@ function SessionContent(props: {
         defaultOpen={false}
         persistKey="agent"
       >
-        {/* Touch shows the session's own header, as a standalone session
-            does at phone width. */}
-        <SplitHeaderScope.Root when={isTouchDevice()}>
-          <Show
-            when={isTouchDevice()}
-            fallback={
-              <Topbar
-                title={title()}
-                titleContent={
-                  <>
-                    <StaticSplitLabel
-                      weight="normal"
-                      label={title()}
-                      icon={
-                        <Show
-                          when={modelProvider(
-                            metadata()?.model ?? session()?.model
-                          )}
-                          fallback={
-                            <EntityIcon
-                              targetType="chat"
-                              size="xs"
-                              class="shrink-0"
-                            />
-                          }
-                        >
-                          <ProviderIcon
-                            model={metadata()?.model ?? session()?.model}
-                            class="size-4 shrink-0"
+        <Show
+          when={isTouchDevice()}
+          fallback={
+            <Topbar
+              title={title()}
+              titleContent={
+                <>
+                  <StaticSplitLabel
+                    weight="normal"
+                    label={title()}
+                    icon={
+                      <Show
+                        when={modelProvider(
+                          metadata()?.model ?? session()?.model
+                        )}
+                        fallback={
+                          <EntityIcon
+                            targetType="chat"
+                            size="xs"
+                            class="shrink-0"
                           />
-                        </Show>
-                      }
-                    />
-                    <Show when={entity()}>
-                      {(current) => (
-                        <>
-                          <SessionCommands
+                        }
+                      >
+                        <ProviderIcon
+                          model={metadata()?.model ?? session()?.model}
+                          class="size-4 shrink-0"
+                        />
+                      </Show>
+                    }
+                  />
+                  <Show when={entity()}>
+                    {(current) => (
+                      <>
+                        <SessionCommands
+                          entity={current()}
+                          onDeleted={props.onDeleted}
+                        />
+                        <SplitTitleFileMenu>
+                          <SplitFileMenu
+                            id={current().id}
+                            itemType="agent_session"
+                            entityKind="agent"
+                            name={title()}
                             entity={current()}
-                            onDeleted={props.onDeleted}
+                            permissions={permissions()}
+                            onDelete={props.onDeleted}
+                            ops={agentSessionFileOperations(
+                              session(),
+                              permissions(),
+                              setArchived,
+                              autoArchive()
+                            )}
+                            tools={[
+                              {
+                                label: () => {
+                                  const provider =
+                                    session()?.external?.provider;
+                                  return provider
+                                    ? `Open in ${provider.charAt(0).toUpperCase()}${provider.slice(1)}`
+                                    : 'Open externally';
+                                },
+                                icon: ArrowSquareOut,
+                                condition: () =>
+                                  Boolean(session()?.external?.url),
+                                action: () => {
+                                  const url = session()?.external?.url;
+                                  if (url) openExternalUrl(url);
+                                },
+                              },
+                              {
+                                label: 'Share',
+                                icon: ShareIcon,
+                                action: openShare,
+                              },
+                            ]}
                           />
-                          <SplitTitleFileMenu>
-                            <SplitFileMenu
-                              id={current().id}
-                              itemType="agent_session"
-                              entityKind="agent"
-                              name={title()}
-                              entity={current()}
-                              permissions={permissions()}
-                              onDelete={props.onDeleted}
-                              ops={agentSessionFileOperations(
-                                session(),
-                                permissions(),
-                                setArchived,
-                                autoArchive()
-                              )}
-                              tools={[
-                                {
-                                  label: () => {
-                                    const provider =
-                                      session()?.external?.provider;
-                                    return provider
-                                      ? `Open in ${provider.charAt(0).toUpperCase()}${provider.slice(1)}`
-                                      : 'Open externally';
-                                  },
-                                  icon: ArrowSquareOut,
-                                  condition: () =>
-                                    Boolean(session()?.external?.url),
-                                  action: () => {
-                                    const url = session()?.external?.url;
-                                    if (url) openExternalUrl(url);
-                                  },
-                                },
-                                {
-                                  label: 'Share',
-                                  icon: ShareIcon,
-                                  action: openShare,
-                                },
-                              ]}
-                            />
-                          </SplitTitleFileMenu>
-                        </>
-                      )}
-                    </Show>
-                  </>
-                }
-              >
-                <Show when={session()?.taskId}>
-                  {(taskId) => <AgentTaskChip taskId={taskId()} />}
-                </Show>
-                <Show when={session()?.pullRequestUrl}>
-                  {(url) => <AgentPullRequestChip url={url()} />}
-                </Show>
-                <Show when={sessionId()}>
-                  {(id) => (
-                    <ShareTrigger
-                      onClick={openShare}
-                      id={id()}
-                      blockType="agent"
-                      hotkeyScope={panel.splitHotkeyScope}
-                    />
-                  )}
-                </Show>
-                <ChangesToggle />
-                <SidePanel.Toggle />
-              </Topbar>
-            }
-          >
-            <SplitHeaderScope.TopBar />
-            <SessionMobileHeader onDeleted={props.onDeleted} />
-            <Show when={entity()}>
-              {(current) => (
-                <SessionCommands
-                  entity={current()}
-                  onDeleted={props.onDeleted}
-                />
-              )}
-            </Show>
+                        </SplitTitleFileMenu>
+                      </>
+                    )}
+                  </Show>
+                </>
+              }
+            >
+              <Show when={session()?.taskId}>
+                {(taskId) => <AgentTaskChip taskId={taskId()} />}
+              </Show>
+              <Show when={session()?.pullRequestUrl}>
+                {(url) => <AgentPullRequestChip url={url()} />}
+              </Show>
+              <Show when={sessionId()}>
+                {(id) => (
+                  <ShareTrigger
+                    onClick={openShare}
+                    id={id()}
+                    blockType="agent"
+                    hotkeyScope={panel.splitHotkeyScope}
+                  />
+                )}
+              </Show>
+              <ChangesToggle />
+              <SidePanel.Toggle />
+            </Topbar>
+          }
+        >
+          <SessionMobileHeader onDeleted={props.onDeleted} />
+          <Show when={entity()}>
+            {(current) => (
+              <SessionCommands entity={current()} onDeleted={props.onDeleted} />
+            )}
           </Show>
-          <div class="relative min-h-0 min-w-0 flex-1">
-            <SidePanel.Layout headerToggle={false} floating persistentFloating>
-              <AgentSidePanelSections />
-              <section
-                class="page pane size-full min-w-0 @container/agent-session"
-                data-active
-                aria-label="Agent session"
-              >
-                <Show
-                  when={!loadFailed()}
-                  fallback={
-                    <Show
-                      when={startupError()}
-                      fallback={
-                        <Show
-                          when={accessDenied()}
-                          fallback={
-                            <LoadErrorPanel
-                              title="Unable to load this session"
-                              onRetry={loadRetryable() ? retryLoad : undefined}
-                            />
-                          }
-                        >
-                          <EmptyStatePanel
-                            centered
-                            title="You don't have access to this session"
-                            description="Ask a participant to share it with you."
+        </Show>
+        <div class="relative min-h-0 min-w-0 flex-1">
+          <SidePanel.Layout headerToggle={false} floating persistentFloating>
+            <AgentSidePanelSections />
+            <section
+              class="page pane size-full min-w-0 @container/agent-session"
+              data-active
+              aria-label="Agent session"
+            >
+              <Show
+                when={!loadFailed()}
+                fallback={
+                  <Show
+                    when={startupError()}
+                    fallback={
+                      <Show
+                        when={accessDenied()}
+                        fallback={
+                          <LoadErrorPanel
+                            title="Unable to load this session"
+                            onRetry={loadRetryable() ? retryLoad : undefined}
                           />
-                        </Show>
-                      }
-                    >
-                      {(error) => (
+                        }
+                      >
                         <EmptyStatePanel
                           centered
-                          title="The agent could not be started"
-                          description={error()}
-                          primaryAction={
-                            retryStartup()
-                              ? {
-                                  label: 'Retry',
-                                  onClick: () => retryStartup()?.(),
-                                }
-                              : undefined
-                          }
+                          title="You don't have access to this session"
+                          description="Ask a participant to share it with you."
                         />
-                      )}
-                    </Show>
-                  }
-                >
-                  <AgentPreviewBanner />
-                  <ConnectorsOutageBanner
-                    dismissible
-                    class="mx-4 mt-3 shrink-0"
-                  />
-                  <SessionClearance class="transcript-host @min-[900px]/agent-session:pr-(--details-clearance)">
-                    <AgentConnections>
-                      <Transcript searchTarget={searchTarget()} />
-                    </AgentConnections>
-                  </SessionClearance>
-                  <AgentComposerRegion>
-                    {/* The pane's last row on desktop, where the corner prompt sits. */}
-                    <SessionClearance
-                      holdsPrompts={!isTouchDevice()}
-                      class="flex w-full justify-center shrink-0 px-4 pb-2.5 pointer-events-auto touch:px-(--mobile-chrome-gutter) touch:pb-0 @min-[900px]/agent-session:pr-[max(16px,var(--details-clearance,0px))]"
-                    >
-                      <div class="composer-anchor mx-auto flex w-full max-w-[896px] flex-col gap-2">
-                        <Show
-                          when={!isSessionArchived(session())}
-                          fallback={
-                            <Show when={session()}>
-                              {(current) => (
-                                <ArchivedSessionFooter session={current()} />
-                              )}
-                            </Show>
-                          }
-                        >
-                          <ChangesHandoff />
-                          <ReviewNotesDock />
-                          <StaleRuntimeCredentialNotice
-                            stale={session()?.runtimeCredentialStale ?? false}
-                          />
-                          <LocalRuntimePrompt />
-                          <Show when={session()?.botId}>
-                            {(botId) => (
-                              <SessionAgentRuntime
-                                botId={botId()}
-                                class="px-1"
-                              />
+                      </Show>
+                    }
+                  >
+                    {(error) => (
+                      <EmptyStatePanel
+                        centered
+                        title="The agent could not be started"
+                        description={error()}
+                        primaryAction={
+                          retryStartup()
+                            ? {
+                                label: 'Retry',
+                                onClick: () => retryStartup()?.(),
+                              }
+                            : undefined
+                        }
+                      />
+                    )}
+                  </Show>
+                }
+              >
+                <AgentPreviewBanner />
+                <ConnectorsOutageBanner
+                  dismissible
+                  class="mx-4 mt-3 shrink-0"
+                />
+                <SessionClearance class="transcript-host @min-[900px]/agent-session:pr-(--details-clearance)">
+                  <AgentConnections>
+                    <Transcript searchTarget={searchTarget()} />
+                  </AgentConnections>
+                </SessionClearance>
+                <AgentComposerRegion>
+                  {/* The pane's last row on desktop, where the corner prompt sits. */}
+                  <SessionClearance
+                    holdsPrompts={!isTouchDevice()}
+                    class="flex w-full justify-center shrink-0 px-4 pb-2.5 pointer-events-auto touch:px-(--mobile-chrome-gutter) touch:pb-0 @min-[900px]/agent-session:pr-[max(16px,var(--details-clearance,0px))]"
+                  >
+                    <div class="composer-anchor mx-auto flex w-full max-w-[896px] flex-col gap-2">
+                      <Show
+                        when={!isSessionArchived(session())}
+                        fallback={
+                          <Show when={session()}>
+                            {(current) => (
+                              <ArchivedSessionFooter session={current()} />
                             )}
                           </Show>
-                          <AgentComposer autofocus={!searchTarget()} />
+                        }
+                      >
+                        <ChangesHandoff />
+                        <ReviewNotesDock />
+                        <StaleRuntimeCredentialNotice
+                          stale={session()?.runtimeCredentialStale ?? false}
+                        />
+                        <LocalRuntimePrompt />
+                        <Show when={session()?.botId}>
+                          {(botId) => (
+                            <SessionAgentRuntime botId={botId()} class="px-1" />
+                          )}
                         </Show>
-                      </div>
-                    </SessionClearance>
-                  </AgentComposerRegion>
-                </Show>
-              </section>
-            </SidePanel.Layout>
-          </div>
-        </SplitHeaderScope.Root>
+                        <AgentComposer autofocus={!searchTarget()} />
+                      </Show>
+                    </div>
+                  </SessionClearance>
+                </AgentComposerRegion>
+              </Show>
+            </section>
+          </SidePanel.Layout>
+        </div>
       </SidePanel.Root>
     </>
   );
@@ -455,12 +443,12 @@ export function AgentSessionPane(props: {
       />
       <AgentSessionProvider blockId={props.id} onSessionId={props.onSessionId}>
         <AgentChangesProvider>
-          <ChangesSplit>
+          <AgentSessionFrame>
             <SessionContent
               onDeleted={props.onDeleted}
               notificationSource={props.notificationSource}
             />
-          </ChangesSplit>
+          </AgentSessionFrame>
         </AgentChangesProvider>
       </AgentSessionProvider>
     </>

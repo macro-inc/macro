@@ -1,6 +1,7 @@
 import '@fontsource-variable/inter';
 import '../../../src/index.css';
 import { ViewShell } from '@app/components/view-shell';
+import { AgentSessionFrame } from '@app/features/agents-view/components/AgentSessionFrame';
 import { ChatSessionInput } from '@app/features/agents-view/components/ChatComposer';
 import { AgentBlockLayout } from '@app/features/block-agent/component/AgentBlockLayout';
 import { ChangesControllerProvider } from '@app/features/changes/context/changes-controller';
@@ -142,18 +143,48 @@ function FixtureTranscriptStart() {
   );
 }
 
-function SessionBlock() {
+function createFixtureChanges() {
   const context = createMockChangesContext({
     summary: undefined,
     patch: '',
     sessionId: 'session-1',
   });
   const [changesDismissed, setChangesDismissed] = createSignal<string>();
-  const controller = createChanges({
+  return createChanges({
     context,
     view: createPaneViewState(),
     dismissed: [changesDismissed, setChangesDismissed],
   });
+}
+
+/** A conversation in the Agents view, whose main pads below its floating bars. */
+function AgentsViewSession() {
+  const controller = createFixtureChanges();
+  return (
+    <ViewShell.Root aside={false} resizable={false}>
+      <ViewShell.Main class="overflow-hidden">
+        <main class="flex size-full min-h-0 min-w-0 flex-col overflow-hidden touch:pt-[calc(var(--mobile-content-inset-top,var(--safe-top,0px))+0.5rem)] touch:[&>*]:[--mobile-content-inset-top:0px]">
+          <ChangesControllerProvider value={controller}>
+            <AgentSessionFrame>
+              <div
+                data-session-host="agents"
+                class="flex size-full min-h-0 flex-col"
+              >
+                <Show when={banner === 'outage'}>
+                  <ConnectorsOutageNotice class="mx-4 mt-3 shrink-0" />
+                </Show>
+                <div class="min-h-0 flex-1" />
+              </div>
+            </AgentSessionFrame>
+          </ChangesControllerProvider>
+        </main>
+      </ViewShell.Main>
+    </ViewShell.Root>
+  );
+}
+
+function SessionBlock() {
+  const controller = createFixtureChanges();
   const [bannerDismissed, setBannerDismissed] = createSignal(false);
 
   return (
@@ -258,12 +289,16 @@ function App() {
                 <Show
                   when={host === 'home'}
                   fallback={
-                    <div
-                      data-session-host="split"
-                      class="flex size-full min-h-0 flex-col overflow-hidden"
-                    >
-                      <SessionBlock />
-                    </div>
+                    host === 'agents' ? (
+                      <AgentsViewSession />
+                    ) : (
+                      <div
+                        data-session-host="split"
+                        class="flex size-full min-h-0 flex-col overflow-hidden"
+                      >
+                        <SessionBlock />
+                      </div>
+                    )
                   }
                 >
                   <ViewShell.Root

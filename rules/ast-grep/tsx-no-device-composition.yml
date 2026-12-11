@@ -100,6 +100,7 @@ ignores:
   # Not yet split.
   - apps/web/src/features/activity/views/my-activity-view.tsx
   - apps/web/src/features/agent-session-activity/components/activity-row.tsx
+  - apps/web/src/features/agents-view/components/AgentSessionFrame.tsx # MACRO-5126 (3.4)
   - apps/web/src/features/agents-view/components/AgentSessionPane.tsx # MACRO-5126 (3.4)
   - apps/web/src/features/agents-view/components/AgentsSidebar.tsx
   - apps/web/src/features/agents-view/components/ChatComposer.tsx
