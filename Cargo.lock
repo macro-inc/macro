@@ -20163,23 +20163,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "notification_db_client"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "chrono",
- "macro_db_migrator",
- "macro_user_id",
- "macro_uuid",
- "model_notifications",
- "serde",
- "sqlx",
- "tracing",
- "uuid",
- "workspace-hack",
-]
-
-[[package]]
 name = "notification_inbound"
 version = "0.1.0"
 dependencies = [
@@ -20430,7 +20413,6 @@ dependencies = [
  "model_error_response",
  "model_notifications",
  "notification_core",
- "notification_db_client",
  "notification_inbound",
  "notification_inbox_core",
  "notification_outbound",

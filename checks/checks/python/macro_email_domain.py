@@ -390,7 +390,6 @@ BASELINE: dict[str, int] = {
     "crates/notifications/model_notifications/src/metadata/test.rs": 33,
     "crates/notifications/notification/core/src/service/test.rs": 6,
     "crates/notifications/notification/outbound/src/email/test.rs": 7,
-    "crates/notifications/notification_db_client/fixtures/user_devices.sql": 3,
     "crates/platform/auth/macro_auth/src/middleware/decode_jwt.rs": 11,
     "crates/projects/project/core/src/activity/test.rs": 1,
     "crates/projects/project/core/src/models/test.rs": 2,

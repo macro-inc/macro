@@ -22,6 +22,8 @@ pub(crate) type ChannelSettings =
     notification_core::channel_settings::ChannelNotificationSettingsService<
         notification_outbound::channel_settings::PgChannelNotificationSettingsRepository,
     >;
+pub(crate) type OptOut =
+    notification_core::opt_out::OptOutService<notification_outbound::opt_out::PgOptOutRepository>;
 pub(crate) type AgentSessionSettings =
     notification_core::agent_session_settings::AgentSessionNotificationSettingsService<
         notification_outbound::agent_session_settings::PgAgentSessionNotificationSettingsRepository,
@@ -40,6 +42,7 @@ pub struct ApiContext {
     pub channel_settings: ChannelSettings,
     pub section_settings: SectionSettings,
     pub(crate) agent_session_settings: AgentSessionSettings,
+    pub(crate) opt_out: OptOut,
     pub db: PgPool,
     pub sns_client: Arc<sns_client::SNS>,
     pub config: Arc<Config>,

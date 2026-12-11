@@ -28,16 +28,11 @@ pub async fn handler(
     State(ctx): State<ApiContext>,
     user: MacroAuthorizationExtractor<AuthorizationService, UserOrInternal>,
 ) -> Result<Response, Response> {
-    let email = user
-        .authorization
-        .user
-        .user_context
-        .user_id
-        .replace("macro|", "");
-    notification_db_client::unsubscribe::email::upsert_email_unsubscribe(&ctx.db, &email)
+    ctx.opt_out
+        .unsubscribe_email(user.authorization.user.macro_user_id)
         .await
         .map_err(|e| {
-            tracing::error!(error=?e, email=?email, "unable to unsubscribe email");
+            tracing::error!(error=?e, "unable to unsubscribe email");
             (
                 StatusCode::INTERNAL_SERVER_ERROR,
                 Json(ErrorResponse {

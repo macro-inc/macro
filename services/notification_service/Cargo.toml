@@ -59,7 +59,6 @@ pagination_types = { workspace = true, features = [
   "axum",
 ] }
 soup_types = { workspace = true }
-notification_db_client = { workspace = true }
 readonly_pool = { workspace = true }
 redis = { workspace = true }
 rootcause = { workspace = true }
