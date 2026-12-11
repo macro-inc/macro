@@ -1482,7 +1482,10 @@ visibility). The list, **View** and a restore's answer leave out other
 members' private copies, counts included, unless the caller made the removal
 (they saw every copy when they did), and a removal of only those isn't listed
 or restorable; **Restore all** still brings them back, private to their owner.
-Once the owner leaves the team, their copies count as Team.
+Once the owner leaves the team, their copies count as Team. A private person
+whose company became private to someone else while they were in the Trash
+comes back without it, as a deletion of that company would leave them: a
+contact read needs both, so under it no one would see them.
 
 The deleted-item poller purges an expired removal in its own transaction
 (`crm_outbound::crm_trash`, feature `trash_purge`). For each copy CRM has no

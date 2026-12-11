@@ -664,7 +664,9 @@ another current member's private copies and their counts, with no admin
 exception, except to whoever made the removal, who saw every copy then; a
 copy becomes another member's only when a company turns private after the
 removal. **Restore all** brings them back private to their owner. Trash restore preserves
-stored visibility and ownership; older snapshots default to Team. Deleted creator
+stored visibility and ownership; older snapshots default to Team. A restored
+private person whose company is now private to another member comes back
+unfiled, as that company's deletion would leave them. Deleted creator
 attribution restores as unknown. A private copy whose owner is no longer a member,
 because they left or deleted their account, comes back Team, as their live records
 did when they left. The restore share-locks the owners' `team_user` rows before

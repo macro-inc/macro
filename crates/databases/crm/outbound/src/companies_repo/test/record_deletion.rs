@@ -983,6 +983,56 @@ async fn a_companys_deletion_leaves_a_teammates_private_person_hers_without_it(p
     migrator = "MACRO_DB_MIGRATIONS",
     fixtures("fixtures/mailbox_removal.sql")
 )]
+async fn a_private_person_restored_after_a_teammate_made_their_company_private_comes_back_without_it(
+    pool: PgPool,
+) {
+    use crm_core::record_visibility::{RecordVisibility, RecordVisibilityRepository};
+
+    let repo = CompaniesRepositoryImpl::new(pool.clone());
+    // The admin deletes their private person at gamma. With that person only
+    // in the Trash, Kim may make gamma private.
+    let admins = person(3, 1);
+    private_person(&pool, admins, ADMIN).await;
+    let records = vec![RemovedRecord::Contact { id: admins }];
+    let set = repo.deletion_set(&scope(ADMIN), &records).await.unwrap();
+    let removal = repo
+        .delete_records(&scope(ADMIN), &command(records, &set, false))
+        .await
+        .unwrap()
+        .outcome
+        .removal_id;
+    sqlx::query!(
+        "UPDATE crm_companies SET created_by = $2 WHERE id = $1",
+        company(3),
+        KIM
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let made = repo
+        .set_company_visibility(TEAM, company(3), KIM, RecordVisibility::Private)
+        .await
+        .unwrap()
+        .expect("Kim sees gamma");
+    assert!(made.changed);
+
+    let restored = repo.restore(&scope(ADMIN), removal, None).await.unwrap();
+    assert_eq!(restored.restored_contacts, [admins]);
+    assert_eq!(
+        visibility(&pool, admins).await,
+        ("private".into(), Some(ADMIN.into()), None)
+    );
+    assert_eq!(opened_by(&repo, ADMIN, admins).await, Some(None));
+    assert_eq!(
+        visibility(&pool, company(3)).await,
+        ("private".into(), Some(KIM.into()), None)
+    );
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures("fixtures/mailbox_removal.sql")
+)]
 async fn a_person_under_a_teammates_private_company_is_out_of_reach(pool: PgPool) {
     let repo = CompaniesRepositoryImpl::new(pool.clone());
     private_company(&pool, company(2), KIM).await;

@@ -706,16 +706,19 @@ impl CompaniesRepositoryImpl {
         .await
         .map_err(db)?;
         // A person whose company stayed goes back under it, or under the
-        // company it was merged into since; without either, under none.
+        // company it was merged into since; without either, under none. A
+        // private person whose company became private to a teammate meanwhile
+        // comes back without it, as a deletion leaves them: a person is read
+        // only with their company, so under it no one would see them.
         sqlx::query!(
             r#"INSERT INTO crm_contacts (id, company_id, email, created_at, name, hidden, updated_at,
                                         first_interaction, last_interaction, manually_created, team_id,
                                         visibility, user_id, created_by, role, linkedin_url)
                SELECT c.id,
-                      COALESCE((SELECT x.id FROM crm_companies x WHERE x.id = c.company_id AND x.team_id = $2),
-                               (SELECT x.id FROM crm_company_aliases a
-                                JOIN crm_companies x ON x.id = a.company_id AND x.team_id = $2
-                                WHERE a.retired_id = c.company_id)),
+                      CASE WHEN c.visibility = 'private' AND owner.member IS NOT NULL
+                                AND parent.visibility = 'private'
+                                AND parent.user_id IS DISTINCT FROM c.user_id THEN NULL
+                           ELSE parent.id END,
                       c.email, c.created_at, c.name, c.hidden, now(),
                       c.first_interaction, c.last_interaction, c.manually_created, $2,
                       CASE WHEN c.visibility = 'private' AND owner.member IS NULL THEN 'team'
@@ -730,6 +733,14 @@ impl CompaniesRepositoryImpl {
                    SELECT TRUE AS member FROM team_user tu
                    WHERE c.visibility = 'private' AND tu.team_id = $2 AND tu.user_id = c.user_id
                ) owner ON TRUE
+               LEFT JOIN LATERAL (
+                   SELECT x.id, x.visibility, x.user_id FROM crm_companies x
+                   WHERE x.team_id = $2
+                     AND x.id = COALESCE((SELECT y.id FROM crm_companies y
+                                          WHERE y.id = c.company_id AND y.team_id = $2),
+                                         (SELECT a.company_id FROM crm_company_aliases a
+                                          WHERE a.retired_id = c.company_id))
+               ) parent ON TRUE
                WHERE r.removal_id = $1 AND r.record_type = 'contact' AND r.record_id = ANY($3)"#,
             removal_id,
             team_id,
