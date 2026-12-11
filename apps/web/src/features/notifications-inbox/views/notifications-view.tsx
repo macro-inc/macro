@@ -48,7 +48,6 @@ import { Button, EmptyStatePanel } from '@ui';
 import { Skeleton } from '@ui/components/Skeleton';
 import {
   type Accessor,
-  createComputed,
   createEffect,
   createMemo,
   createSignal,
@@ -110,6 +109,7 @@ import {
 import { createCondensedPreference } from '../primitives/inbox-display';
 import { createInboxFilters } from '../primitives/inbox-filters';
 import { createInboxList } from '../primitives/inbox-list';
+import { createInboxScrollAnchor } from '../primitives/inbox-scroll-anchor';
 import {
   createInboxSelection,
   type InboxShownRow,
@@ -172,8 +172,6 @@ export type NotificationsViewProps = {
 /** Distance from the end of the list, in pixels, that loads the next page. */
 const LOAD_MORE_DISTANCE_PX = 300;
 const INBOX_STATUSES: readonly InboxStatus[] = ['all', 'unread'];
-/** Frames a visible row is held in place after a live change above it. */
-const ANCHOR_HOLD_FRAMES = 12;
 
 /**
  * The unified notifications list beside a preview of the chosen row: one row
@@ -702,53 +700,7 @@ export function NotificationsView(props: NotificationsViewProps) {
 
   const loadMore = () => fireAndForget(inbox.loadMore(), 'notifications-inbox');
 
-  // A live change above what's being read shouldn't move it: note where the
-  // first visible row is before the list changes, and put it back after. At the
-  // top of the list new cards simply appear.
-  let anchor: { id: string; top: number } | undefined;
-  createComputed(
-    on(
-      listItems,
-      () => {
-        anchor = undefined;
-        const container = viewport();
-        if (!container || container.scrollTop <= 0) return;
-        const edge = container.getBoundingClientRect().top;
-        for (const row of container.querySelectorAll(
-          '[data-notification-row],[data-stack-item]'
-        )) {
-          const { top, bottom } = row.getBoundingClientRect();
-          if (bottom > edge) {
-            anchor = { id: row.id, top };
-            return;
-          }
-        }
-      },
-      { defer: true }
-    )
-  );
-  createEffect(
-    on(
-      listItems,
-      () => {
-        const noted = anchor;
-        const container = viewport();
-        if (!noted || !container) return;
-        // A new card is measured a moment after it mounts, so hold the row
-        // in place for a few frames rather than correcting once.
-        let frames = ANCHOR_HOLD_FRAMES;
-        let frame = requestAnimationFrame(function hold() {
-          const row = document.getElementById(noted.id);
-          if (!row) return;
-          container.scrollTop += row.getBoundingClientRect().top - noted.top;
-          frames -= 1;
-          if (frames > 0) frame = requestAnimationFrame(hold);
-        });
-        onCleanup(() => cancelAnimationFrame(frame));
-      },
-      { defer: true }
-    )
-  );
+  createInboxScrollAnchor(listItems, viewport);
 
   useListInteractions({
     controller: list,
