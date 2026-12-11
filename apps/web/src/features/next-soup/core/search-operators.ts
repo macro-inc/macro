@@ -125,11 +125,13 @@ const SUB_TYPED_FILE_TYPES: readonly SearchOperatorFileType[] = [
 
 /** A task's statuses as `status:` names them. */
 export const SEARCH_OPERATOR_TASK_STATUSES = [
+  'backlog',
   'not_started',
   'in_progress',
   'in_review',
   'completed',
   'canceled',
+  'duplicate',
 ] as const;
 
 /** A call's statuses as `status:` names them. */
@@ -546,8 +548,10 @@ const TASK_STATUS_WORDS = new Map<string, SearchOperatorTaskStatus[]>([
   ['done', ['completed']],
   ['todo', ['not_started']],
   ['to_do', ['not_started']],
-  ['cancelled', ['canceled']],
-  ['open', ['not_started', 'in_progress', 'in_review']],
+  // The search service reads these as status categories: Canceled holds
+  // Duplicate, and an open task can still be in the backlog.
+  ['cancelled', ['canceled', 'duplicate']],
+  ['open', ['backlog', 'not_started', 'in_progress', 'in_review']],
 ]);
 
 /**

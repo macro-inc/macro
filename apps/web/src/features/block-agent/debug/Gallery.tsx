@@ -27,11 +27,11 @@ import type {
 } from '@service-agent-fold/generated/types';
 import { createSignal, type JSX, onCleanup } from 'solid-js';
 import { createStore } from 'solid-js/store';
+import { ChatSessionInput } from '../../agents-view/components/ChatComposer';
 import { Message } from '../component/AgentMessage';
 import { ReplyToSelection } from '../component/ReplyToSelection';
 import {
   ActionLine,
-  AgentInput,
   AgentModelSelector,
   AnimatedNumber,
   ComposerNotice,
@@ -136,7 +136,7 @@ function ModelSelectorDemo(props: {
 }) {
   const [model, setModel] = createSignal<string | null>(props.initialModel);
   return (
-    <AgentInput
+    <ChatSessionInput
       onSend={(content) => console.info('[gallery] send', content)}
       modelControl={
         <AgentModelSelector
@@ -183,7 +183,7 @@ function ReplyToSelectionDemo() {
           onReply={(text) => quoteInsert?.(text)}
         />
       </div>
-      <AgentInput
+      <ChatSessionInput
         placeholder="Referenced text lands here"
         onSend={(content) => console.info('[gallery] send', content)}
         registerQuoteInsert={(insert) => {
@@ -253,7 +253,7 @@ function QueuedInFlightDemo() {
           setNote(`Steered “${id}” to the front of the queue.`);
         }}
       />
-      <AgentInput
+      <ChatSessionInput
         busy
         onSend={() => setNote('Typed text still sends as a new queued prompt.')}
         onStop={() =>
@@ -1461,25 +1461,25 @@ export default function AgentUiGallery() {
             <QueuedInFlightDemo />
           </Item>
 
-          <Item label="AgentInput (idle / busy)">
-            <AgentInput
+          <Item label="Session composer (idle / busy)">
+            <ChatSessionInput
               onSend={(content) => console.info('[gallery] send', content)}
             />
-            <AgentInput
+            <ChatSessionInput
               busy
               onSend={() => {}}
               onStop={() => console.info('[gallery] stop')}
             />
           </Item>
 
-          <Item label="AgentInput with model selector (harness names)">
+          <Item label="Session composer with model selector (harness names)">
             <ModelSelectorDemo
               options={FIXTURE_MODELS}
               initialModel="grok-4.6-high-fast"
             />
           </Item>
 
-          <Item label="AgentInput with model selector (slug-named catalog)">
+          <Item label="Session composer with model selector (slug-named catalog)">
             <p class="text-xs text-ink-muted">
               What Macro Agent reports: names that are only ids, shown as names
               with their provider's logo.

@@ -38,7 +38,6 @@ vi.mock('@queries/storage/forms', () => ({ createForm: host.createForm }));
 // Other creation flows are independent of the native project composer.
 vi.mock('@app/features/agents-view/primitives/open-composer', () => ({}));
 vi.mock('@app/features/block-agent/context/pending-session', () => ({}));
-vi.mock('@app/features/block-agent/ui/AgentInput', () => ({}));
 vi.mock('@app/features/block-spreadsheet/queries/create-spreadsheet', () => ({
   createSpreadsheetDocument: host.createSpreadsheet,
 }));

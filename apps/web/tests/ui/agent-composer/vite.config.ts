@@ -7,7 +7,7 @@ const appConfig = createAppViteConfig();
 
 /**
  * The real agent session block frame (`AgentBlockLayout` + `SidePanel.Layout` +
- * `ChangesSplit` + `AgentInput` + `ConnectorsOutageNotice`) inside `ViewShell`
+ * `ChangesSplit` + `ChatSessionInput` + `ConnectorsOutageNotice`) inside `ViewShell`
  * and `PreviewFrame`, on the app's Vite config with no module stubbing.
  */
 export default defineConfig(async (env) =>

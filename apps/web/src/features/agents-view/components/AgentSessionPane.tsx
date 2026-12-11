@@ -61,7 +61,6 @@ import { isSessionArchived } from '@service-agent-harness/session-archive';
 import { EmptyStatePanel } from '@ui';
 import { type ParentProps, Show } from 'solid-js';
 import { changeSessionArchiveState } from '../../block-agent/queries/change-session-archive-state';
-import { ChatSessionInput } from './ChatComposer';
 import { Topbar } from './Topbar';
 
 function SessionClearance(
@@ -421,10 +420,7 @@ function SessionContent(props: {
                               />
                             )}
                           </Show>
-                          <AgentComposer
-                            autofocus={!searchTarget()}
-                            input={ChatSessionInput}
-                          />
+                          <AgentComposer autofocus={!searchTarget()} />
                         </Show>
                       </div>
                     </SessionClearance>

@@ -1,8 +1,9 @@
 # Agent sessions
 
 Standalone and split agent session transcripts, system event rows, activity
-indicators, and the `ui/AgentInput.tsx` session composer. Workspace lists and
-model selection live in `features/agents-view`.
+indicators, and `component/AgentComposer.tsx`, which drives the shared AI
+composer. Workspace lists, model selection and that composer
+(`ChatComposer`) live in `features/agents-view`.
 
 ## Gotchas
 
@@ -11,9 +12,11 @@ model selection live in `features/agents-view`.
   load/rebase as one keyed `reconcile(messages, { key: 'key' })` (no `merge`),
   and update streamed tail messages in place: never `produce` the whole array
   per append (quadratic on open).
-- **Composer & drops:** `ui/AgentInput.tsx` leaves uploads and sends to the
-  host and keeps library context as mention nodes. Share
-  `AgentComposerAddMenu` across the Agents view and split session blocks. Item
+- **Composer & drops:** every AI input (Home, Agents, phone accessory, session
+  panes and split blocks, session dialogs) renders `ChatComposer` /
+  `ChatSessionInput` from `features/agents-view`; pass surface behavior as
+  props (`AgentInputProps`), never a second composer. It leaves uploads and
+  sends to the host and keeps library context as mention nodes. Item
   drops follow the [AI composer guide](../../lib/core/component/AI/AGENTS.md):
   never read `editor.lexical` while building the drop target.
 - **System events, tool lines & errors:** Render system notifications from fold

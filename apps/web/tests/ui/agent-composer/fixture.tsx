@@ -1,8 +1,8 @@
 import '@fontsource-variable/inter';
 import '../../../src/index.css';
 import { ViewShell } from '@app/components/view-shell';
+import { ChatSessionInput } from '@app/features/agents-view/components/ChatComposer';
 import { AgentBlockLayout } from '@app/features/block-agent/component/AgentBlockLayout';
-import { AgentInput } from '@app/features/block-agent/ui';
 import { ChangesControllerProvider } from '@app/features/changes/context/changes-controller';
 import { createPaneViewState } from '@app/features/changes/pane-view-state';
 import { createChanges } from '@app/features/changes/primitives/create-changes';
@@ -199,7 +199,7 @@ function SessionBlock() {
           </div>
         }
         composer={
-          <AgentInput
+          <ChatSessionInput
             placeholder="Message the agent, @mention anything"
             onSend={() => {}}
             onAttachFiles={() => {}}

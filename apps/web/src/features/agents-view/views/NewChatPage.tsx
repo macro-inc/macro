@@ -140,9 +140,8 @@ function offers(
 
 /** One agent choice determines the session kind, default model, and repository context. */
 export function NewChatPage(props: {
+  /** The phone accessory: collapses on blur, settings drawer inside. */
   compact?: boolean;
-  /** Keep Home's original settings drawer and mode tabs. */
-  homeLayout?: boolean;
   active?: boolean;
   workspaceId?: string;
   draft?: string;
@@ -1044,7 +1043,7 @@ export function NewChatPage(props: {
   const phoneComposer = () => !!props.compact && isTouchDevice();
   // Full new-session views share Home's below-composer mode/repository row.
   // Only the collapsed phone accessory keeps its compact upper drawer.
-  const homeLayout = () => Boolean(props.homeLayout || !props.compact);
+  const homeLayout = () => !props.compact;
   const modeSwitch = () => (
     <div
       ref={tourTarget(AGENTS_TOUR.modeSwitch)}

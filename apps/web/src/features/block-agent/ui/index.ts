@@ -22,14 +22,9 @@ export {
   type ActivityLineProps,
   type ActivityLineStep,
 } from './ActivityLine';
-export {
-  AGENT_INPUT_TEXT_AREA_ID,
-  AgentInput,
-  type AgentInputProps,
-  type QuoteInsert,
-} from './AgentInput';
 export { AgentModelSelector } from './AgentModelSelector';
 export { AnimatedNumber } from './AnimatedNumber';
+export type { AgentInputProps, QuoteInsert } from './agent-input-props';
 export {
   ComposerNotice,
   type ComposerNoticeProps,

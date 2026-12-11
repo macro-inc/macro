@@ -1,4 +1,7 @@
-import type { AgentInputProps } from '@app/features/block-agent/ui';
+import {
+  type AgentInputProps,
+  isPlainEnter,
+} from '@app/features/block-agent/ui/agent-input-props';
 import {
   DictationButton,
   DictationFeedback,
@@ -51,7 +54,12 @@ import { MobileComposerEditor } from './mobile-composer/editor';
 import { MobileComposerRoot } from './mobile-composer/root';
 import { MobileComposerSend } from './mobile-composer/send';
 
-/** Shared input that starts on one line and grows with the draft. */
+/**
+ * The one AI composer: Home, the Agents page, the phone accessory, every agent
+ * session (in the Agents page or its own split) and any dialog that starts a
+ * session render it. Surfaces differ only through these props, never a fork.
+ * It starts on one line and grows with the draft.
+ */
 export function ChatComposer(props: {
   autoFocus?: boolean;
   collapseOnBlur?: boolean;
@@ -86,6 +94,7 @@ export function ChatComposer(props: {
   const hasUnsupportedImages = () =>
     props.supportsImages === false &&
     attachments().some((file) => file.kind === 'image');
+  const readOnly = () => !!props.session?.readOnly;
   const canAttach = () => !!props.onAttachFiles && !disabled();
   const attachFiles = (files: File[]) => {
     if (!canAttach() || files.length === 0) return;
@@ -100,7 +109,9 @@ export function ChatComposer(props: {
   const inputCommands: InputCommands = {
     send: async () => false,
     attachFiles: async (files) => attachFiles(files),
-    removeAttachment: (attachment) => props.onRemoveAttachment?.(attachment),
+    removeAttachment: (attachment) => {
+      if (!readOnly()) props.onRemoveAttachment?.(attachment);
+    },
     toggleFormatRibbon: () => {},
     close: () => {},
   };
@@ -133,7 +144,8 @@ export function ChatComposer(props: {
   useTouchOutsideToDismissKeyboard(() =>
     controlsOpen() ? undefined : container
   );
-  const disabled = () => !!props.blockedReason || props.session?.disabled;
+  const disabled = () =>
+    !!props.blockedReason || !!props.session?.disabled || readOnly();
   // The editor reports a host draft back as its own export, which can differ
   // (a code block loses trailing blank lines). Passing that on would rewrite
   // the draft under another composer showing it while someone types there.
@@ -171,11 +183,14 @@ export function ChatComposer(props: {
         );
       },
     })
-    .onEnter((_event, markdown) => {
+    .onEnter((event, markdown) => {
       // On a virtual keyboard Enter is a newline, as in channels; the send
       // button is the only way to submit.
       if (isTouchDevice()) return false;
       if (markdown.trim() || attachments().length > 0) send(markdown);
+      // A plain Enter on an empty session draft steers the queued message.
+      else if (isPlainEnter(event) && !readOnly() && !dictation.active())
+        props.session?.onEnterEmpty?.();
       return true;
     })
     .onFocusLeave({
@@ -256,6 +271,7 @@ export function ChatComposer(props: {
     props.registerFocus?.(() => editor.controls.focus());
     props.session?.registerFocus?.(() => editor.controls.focus());
     props.session?.registerQuoteInsert?.((text) => {
+      if (readOnly()) return;
       editor.lexical.update(() => $insertReferencedPaste(text), {
         discrete: true,
       });
@@ -286,6 +302,7 @@ export function ChatComposer(props: {
   };
 
   const focusEditor = (event: Event) => {
+    if (readOnly()) return;
     const target = event.target as HTMLElement | null;
     // Only real controls take the press. The controls rows themselves stretch
     // across the input's bottom edge, so their empty space keeps the editor
@@ -319,6 +336,17 @@ export function ChatComposer(props: {
           : TYPE_SKILL_SYMBOL_COMMAND
     );
 
+  // A session's own placeholder (view-only, a dialog's machine and model)
+  // wins everywhere; otherwise phones are too narrow for the full hint.
+  const placeholder = () => {
+    if (props.session?.placeholder) return props.session.placeholder;
+    if (isTouchDevice()) return 'Message Macro AI';
+    return (
+      props.placeholder ??
+      'Type @ to mention docs, people, or channels, / for skills'
+    );
+  };
+
   const editorRow = () => (
     <div
       data-composer-scroll
@@ -339,16 +367,12 @@ export function ChatComposer(props: {
           editorConnected = true;
           if (props.draft) placeCaretAfterDraft();
         }}
-        placeholder={
-          isTouchDevice()
-            ? // Phones are too narrow for the full mention and skills hint.
-              'Message Macro AI'
-            : (props.placeholder ??
-              'Type @ to mention docs, people, or channels, / for skills')
-        }
+        disabled={readOnly()}
+        placeholder={placeholder()}
         ariaLabel="Message the agent"
         autofocus={
           !isTouchDevice() &&
+          !readOnly() &&
           (props.autoFocus ?? props.session?.autofocus ?? true)
         }
       />
@@ -476,6 +500,7 @@ export function ChatComposer(props: {
         class="relative w-full min-w-0 touch:rounded-[32px]"
         classList={{
           'touch:island': !props.phoneLayout,
+          'opacity-50': readOnly(),
         }}
         onFocusIn={(event) => {
           if (

@@ -138,6 +138,7 @@ vi.mock('@core/component/LexicalMarkdown/builder/MarkdownShell', () => ({
   MarkdownShell: (props: {
     placeholder?: string;
     initialValue?: string;
+    disabled?: boolean;
     onConnect?: () => void;
   }) => {
     // Like the real shell: apply the initial value once connected, then report it.
@@ -146,7 +147,7 @@ vi.mock('@core/component/LexicalMarkdown/builder/MarkdownShell', () => ({
       props.onConnect?.();
     });
     return (
-      <div data-testid="editor">
+      <div data-testid="editor" data-disabled={props.disabled}>
         {props.placeholder}
         {/* Decorators portal their popups (the paste viewer) out of the editor. */}
         <Portal>
@@ -599,6 +600,105 @@ describe('Chat session input', () => {
     expect(send).toHaveBeenCalledWith('Another request', []);
     expect(stop).not.toHaveBeenCalled();
   });
+
+  describe('Enter on an empty session draft', () => {
+    const enter = (init?: KeyboardEventInit) =>
+      editor.enter?.(
+        new KeyboardEvent('keydown', { key: 'Enter', ...init }),
+        editor.text
+      );
+
+    it('steers the queued message once, without sending or stopping', () => {
+      const send = vi.fn();
+      const stop = vi.fn();
+      const steer = vi.fn();
+      render(() => (
+        <ChatSessionInput
+          busy
+          onSend={send}
+          onStop={stop}
+          onEnterEmpty={steer}
+        />
+      ));
+      expect(enter()).toBe(true);
+      expect(steer).toHaveBeenCalledOnce();
+      expect(send).not.toHaveBeenCalled();
+      expect(stop).not.toHaveBeenCalled();
+    });
+
+    it('sends typed text instead of steering', () => {
+      const send = vi.fn();
+      const steer = vi.fn();
+      render(() => (
+        <ChatSessionInput busy onSend={send} onEnterEmpty={steer} />
+      ));
+      type('a new message');
+      enter();
+      expect(send).toHaveBeenCalledWith('a new message', []);
+      expect(steer).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      { shiftKey: true },
+      { metaKey: true },
+      { isComposing: true },
+      { repeat: true },
+    ])('ignores a modified, composing, or held Enter (%o)', (init) => {
+      const steer = vi.fn();
+      render(() => (
+        <ChatSessionInput busy onSend={vi.fn()} onEnterEmpty={steer} />
+      ));
+      enter(init);
+      expect(steer).not.toHaveBeenCalled();
+    });
+  });
+
+  it('keeps a view-only session inert and says why', () => {
+    const send = vi.fn();
+    const stop = vi.fn();
+    const steer = vi.fn();
+    let quote: ((text: string) => void) | undefined;
+    render(() => (
+      <ChatSessionInput
+        readOnly
+        busy
+        placeholder="View only"
+        onSend={send}
+        onStop={stop}
+        onEnterEmpty={steer}
+        registerQuoteInsert={(insert) => {
+          quote = insert;
+        }}
+      />
+    ));
+    expect(screen.getByTestId('editor').textContent).toContain('View only');
+    expect(screen.getByTestId('editor').dataset.disabled).toBe('true');
+    const stopButton = screen.getByRole('button', { name: 'Stop' });
+    expect(stopButton).toHaveProperty('disabled', true);
+    type('Cannot send this');
+    editor.enter?.(new KeyboardEvent('keydown', { key: 'Enter' }), editor.text);
+    quote?.('quoted');
+    expect(send).not.toHaveBeenCalled();
+    expect(stop).not.toHaveBeenCalled();
+    expect(steer).not.toHaveBeenCalled();
+    expect(editor.clear).not.toHaveBeenCalled();
+  });
+
+  it.each([false, true])(
+    "shows a session's own placeholder on every device (touch: %s)",
+    (touch) => {
+      vi.mocked(isTouchDevice).mockReturnValue(touch);
+      render(() => (
+        <ChatSessionInput
+          placeholder="Message Sonnet on Macro"
+          onSend={vi.fn()}
+        />
+      ));
+      expect(screen.getByTestId('editor').textContent).toContain(
+        'Message Sonnet on Macro'
+      );
+    }
+  );
 
   describe('on a touch device', () => {
     beforeEach(() => {
