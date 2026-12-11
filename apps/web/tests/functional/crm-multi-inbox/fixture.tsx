@@ -65,7 +65,13 @@ const noQuickAccess: QuickAccessContextValue = {
   interactionForUser: () => undefined,
 };
 
-const initialSecondaryShared = params.get('preSharedSecondary') === '1';
+// A member who can't author rules, whose secondary mailbox shares by rules.
+const viewOnly = params.get('viewOnly') === '1';
+const initialSecondaryShared =
+  viewOnly || params.get('preSharedSecondary') === '1';
+const secondaryMode = viewOnly ? 'selected' : 'all';
+// Removal counts wait for the Release count button.
+const holdCount = params.get('holdCount') === '1';
 const serverMultiInbox = params.get('serverGate') !== '0';
 
 let privacyState: CrmEmailPrivacyResponse = {
@@ -87,7 +93,7 @@ let privacyState: CrmEmailPrivacyResponse = {
       email_address: 'alt@example.org',
       is_primary: false,
       enabled: initialSecondaryShared,
-      mode: 'all',
+      mode: secondaryMode,
       can_enable: true,
     },
   ],
@@ -95,7 +101,7 @@ let privacyState: CrmEmailPrivacyResponse = {
     {
       link_id: 'link-shared-candidate',
       email_address: 'support@example.com',
-      enabled: false,
+      enabled: viewOnly,
       mode: 'selected',
       is_connected: true,
       can_manage: true,
@@ -123,7 +129,7 @@ const policiesByLink = new Map<string, EmailPolicyView>([
   [
     'link-primary',
     {
-      authoring_available: true,
+      authoring_available: !viewOnly,
       enabled: false,
       mode: 'all',
       owner_kind: 'member',
@@ -136,9 +142,9 @@ const policiesByLink = new Map<string, EmailPolicyView>([
   [
     'link-secondary',
     {
-      authoring_available: true,
+      authoring_available: !viewOnly,
       enabled: initialSecondaryShared,
-      mode: 'all',
+      mode: secondaryMode,
       owner_kind: 'member',
       link_id: 'link-secondary',
       mailbox_email: 'alt@example.org',
@@ -185,6 +191,7 @@ const policiesByLink = new Map<string, EmailPolicyView>([
 
 function CrmMultiInboxFixture() {
   const [actionsLog, setActionsLog] = createSignal<string[]>([]);
+  let releaseCount: (() => void) | undefined;
   const [adminMailboxes] = createSignal<SharedMailbox[]>([
     {
       linkId: 'link-primary',
@@ -455,6 +462,12 @@ function CrmMultiInboxFixture() {
         refetch: async () => {},
       }),
       preview: async (linkId: string) => {
+        if (holdCount) {
+          await new Promise<void>((resolve) => {
+            releaseCount = resolve;
+          });
+          setActionsLog((prev) => [...prev, `counted:${linkId}`]);
+        }
         const isShared = linkId.startsWith('link-shared');
         const email =
           linkId === 'link-shared-enrolled'
@@ -530,6 +543,11 @@ function CrmMultiInboxFixture() {
               }
             />
           </SettingsSections>
+          <div class="sr-only">
+            <button type="button" onClick={() => releaseCount?.()}>
+              Release count
+            </button>
+          </div>
           <output
             data-testid="actions-log"
             class="mt-6 block font-mono text-xs text-ink-muted"

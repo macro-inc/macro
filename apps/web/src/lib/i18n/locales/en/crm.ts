@@ -634,6 +634,7 @@ export default {
   privacyStopMailbox: 'Stop sharing',
   privacyStopMailboxLabel: 'Stop sharing {{mailbox}}',
   privacyChangeMailboxLabel: 'Change sharing for {{mailbox}}',
+  privacyViewRulesMailboxLabel: 'View rules for {{mailbox}}',
   privacyBanner: 'Your emails aren’t contributing to CRM.',
   privacyReview: 'Review and opt in',
   privacyDialogTitle: 'Contribute your emails to CRM',

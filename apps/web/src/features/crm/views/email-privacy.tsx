@@ -11,6 +11,7 @@ import { useSplitNavigationHandler } from '@core/util/useSplitNavigationHandler'
 import { Button, Dialog, Panel } from '@ui';
 import { Skeleton } from '@ui/components/Skeleton';
 import {
+  batch,
   createMemo,
   createSignal,
   createUniqueId,
@@ -531,12 +532,6 @@ function LegacyEmailPrivacySettings(props: {
 
 type PrivacySettingsProps = {
   onOptIn?: () => void;
-  /** Sharing stopped from this mailbox; `returnFocus` is where focus goes after what follows. */
-  onStopped?: (
-    linkId: string | null | undefined,
-    returnFocus: () => HTMLElement | undefined,
-    audience?: 'own' | 'admin'
-  ) => void;
   /** Called before the add-inbox flow opens, so a host dialog can step aside. */
   onConnectEmail?: () => void;
   onOpenThread?: () => void;
@@ -554,14 +549,17 @@ function SelectiveEmailPrivacy(
     onSelectMailbox(linkId: string | undefined, next: EmailPolicyPage): void;
     /** What only the stopped mailbox added is being counted. */
     checking: boolean;
-    /** The stopped page closed: its question is no longer asked. */
-    onLeftStopped: () => void;
+    /** Sharing stopped for this mailbox: open its stopped page and ask there. */
+    onStoppedPage(
+      linkId: string | null | undefined,
+      audience: 'own' | 'admin'
+    ): void;
+    stoppedBack(element: HTMLButtonElement): void;
   }
 ) {
   const exclusions = useFeatureFlag(enableCrmThreadExclusions);
   const flag = useFeatureFlag(enableCrmSelectiveEmailContribution);
   const multiInboxFlag = useFeatureFlag(enableCrmMultiInbox);
-  let stoppedBack: HTMLButtonElement | undefined;
   const settings = createEmailPolicySettings(
     props.policySource,
     () => !!flag().enabled,
@@ -584,14 +582,9 @@ function SelectiveEmailPrivacy(
   );
   const policy = settings.policy;
   const mode = settings.mode;
-  const leaveStopped = () => {
-    if (props.page === 'stopped') props.onLeftStopped();
-  };
-  onCleanup(leaveStopped);
   const go = (next: EmailPolicyPage) => {
     if (settings.state.busy) return;
     if (next === 'all' && mode() === 'all') return;
-    if (next !== 'stopped') leaveStopped();
     if (next === 'overview') {
       props.onSelectMailbox(undefined, 'overview');
       if (!multiInbox()) fireAndForget(settings.loadHistory(), 'crm');
@@ -625,7 +618,6 @@ function SelectiveEmailPrivacy(
   };
   const stopMailbox = (
     linkId: string | null | undefined,
-    returnFocus?: () => HTMLElement | undefined,
     audience: 'own' | 'admin' = 'own'
   ) => {
     if (!settings.beginStop()) return;
@@ -635,12 +627,7 @@ function SelectiveEmailPrivacy(
         onError: () => settings.endStop(false),
         onSuccess: () => {
           settings.endStop(true);
-          if (returnFocus) {
-            props.onStopped?.(linkId, returnFocus, audience);
-          } else {
-            props.setPage('stopped');
-            props.onStopped?.(linkId, () => stoppedBack, audience);
-          }
+          props.onStoppedPage(linkId, audience);
         },
       }
     );
@@ -648,7 +635,6 @@ function SelectiveEmailPrivacy(
   const stop = () =>
     stopMailbox(
       policy()?.link_id,
-      undefined,
       policy()?.owner_kind === 'shared' ? 'admin' : 'own'
     );
   const anyEnabled = () =>
@@ -668,24 +654,16 @@ function SelectiveEmailPrivacy(
         onOpenHistory={() => go('history')}
         onStopPrimary={stop}
         onSelectMailbox={props.onSelectMailbox}
-        onStopMailbox={(linkId, returnFocus) =>
-          stopMailbox(linkId, returnFocus)
-        }
+        onStopMailbox={(linkId) => stopMailbox(linkId)}
       />
       <SharedInboxesSection
         inboxes={sharedInboxes()}
         selective={true}
         canAuthor={settings.canAuthor()}
         busy={props.source.update.isPending || settings.state.busy}
-        onToggleConsent={(inbox, returnFocus) =>
-          inbox.enabled
-            ? stopMailbox(inbox.linkId, returnFocus, 'admin')
-            : shareMailboxAll(inbox.linkId)
-        }
+        onToggleConsent={(inbox) => shareMailboxAll(inbox.linkId)}
         onChange={(linkId) => props.onSelectMailbox(linkId, 'mode')}
-        onStop={(linkId, returnFocus) =>
-          stopMailbox(linkId, returnFocus, 'admin')
-        }
+        onStop={(linkId) => stopMailbox(linkId, 'admin')}
       />
       <Show when={!multiInbox()}>
         <SelectiveOverviewRulesSection settings={settings} onGo={go} />
@@ -732,9 +710,7 @@ function SelectiveEmailPrivacy(
           go={go}
           stop={stop}
           multiInbox={multiInbox()}
-          stoppedBack={(element) => {
-            stoppedBack = element;
-          }}
+          stoppedBack={props.stoppedBack}
           checking={props.checking}
         />
       }
@@ -795,6 +771,32 @@ export function CrmEmailPrivacySettings(props: PrivacySettingsProps) {
     removalOpener = returnFocus;
     fireAndForget(prompt.offer(linkId), 'crm');
   };
+  // Leaving the stopped page drops the question it is still counting for.
+  const showPage = (next: EmailPolicyPage) => {
+    if (
+      page() === 'stopped' &&
+      next !== 'stopped' &&
+      prompt.state.phase === 'checking'
+    )
+      prompt.dismiss();
+    setPage(next);
+  };
+  let stoppedBack: HTMLButtonElement | undefined;
+  // A stop from a list row opens that mailbox's stopped page, like its own
+  // Stop: selecting it remounts the pages, so the page and its Back live here.
+  const showStopped = (
+    linkId: string | null | undefined,
+    audience: 'own' | 'admin'
+  ) => {
+    batch(() => {
+      if (linkId && linkId !== policy()?.link_id) setSelectedLinkId(linkId);
+      setPage('stopped');
+    });
+    offerRemoval(linkId, () => stoppedBack, audience);
+  };
+  onCleanup(() => {
+    if (prompt.state.phase === 'checking') prompt.dismiss();
+  });
   return (
     <>
       <RemovalConfirmDialog
@@ -841,10 +843,12 @@ export function CrmEmailPrivacySettings(props: PrivacySettingsProps) {
                 <Show when={selectedLinkId()}>
                   <Button
                     variant="secondary"
-                    onClick={() => {
-                      setSelectedLinkId(undefined);
-                      setPage('overview');
-                    }}
+                    onClick={() =>
+                      batch(() => {
+                        setSelectedLinkId(undefined);
+                        showPage('overview');
+                      })
+                    }
                   >
                     {t('crm.policyBack')}
                   </Button>
@@ -870,16 +874,18 @@ export function CrmEmailPrivacySettings(props: PrivacySettingsProps) {
                 <SelectiveEmailPrivacy
                   {...props}
                   page={page()}
-                  setPage={setPage}
-                  onSelectMailbox={(linkId, next) => {
-                    setSelectedLinkId(linkId);
-                    setPage(next);
+                  setPage={showPage}
+                  onSelectMailbox={(linkId, next) =>
+                    batch(() => {
+                      setSelectedLinkId(linkId);
+                      showPage(next);
+                    })
+                  }
+                  onStoppedPage={showStopped}
+                  stoppedBack={(element) => {
+                    stoppedBack = element;
                   }}
-                  onStopped={offerRemoval}
                   checking={prompt.state.phase === 'checking'}
-                  onLeftStopped={() => {
-                    if (prompt.state.phase === 'checking') prompt.dismiss();
-                  }}
                   source={source}
                   policySource={policySource}
                 />

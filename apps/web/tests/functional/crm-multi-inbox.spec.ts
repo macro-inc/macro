@@ -133,6 +133,103 @@ test('scopes selective rule editing, preview, and history to the chosen mailbox'
   );
 });
 
+test('Stop sharing on a list row opens that mailbox’s stopped page and asks about removal there', async ({
+  page,
+}) => {
+  await openFixture(
+    page,
+    { multiInbox: true, selective: true },
+    '?preSharedSecondary=1'
+  );
+  const stoppedHeading = page.getByRole('heading', {
+    name: 'Email sharing stopped',
+    exact: true,
+  });
+
+  await page
+    .getByRole('button', { name: 'Stop sharing alt@example.org' })
+    .click();
+  await expect(stoppedHeading).toBeVisible();
+  await expect(
+    page.getByText('alt@example.org no longer contributes email to this team.')
+  ).toBeVisible();
+  await page.getByRole('button', { name: 'Back to CRM' }).click();
+  await expect(stoppedHeading).toHaveCount(0);
+
+  // A shared inbox the admin can stop but not manage asks the admin question
+  // over its stopped page, and Cancel returns focus to that page's Back.
+  await page
+    .getByRole('button', { name: 'Stop sharing ops@example.net' })
+    .click();
+  const prompt = page.getByRole('dialog', { name: /ops@example\.net/ });
+  await expect(prompt).toBeVisible();
+  await prompt.getByRole('button', { name: 'Cancel' }).click();
+  await expect(prompt).toHaveCount(0);
+  await expect(stoppedHeading).toBeVisible();
+  await expect(
+    page.getByText('ops@example.net no longer contributes email to this team.')
+  ).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Back to CRM' })).toBeFocused();
+
+  await expect(page.getByTestId('actions-log')).toContainText(
+    'set_consent:link-secondary:false | set_consent:link-shared-enrolled:false'
+  );
+});
+
+test('a row’s View rules button is named for what it shows', async ({
+  page,
+}) => {
+  await openFixture(
+    page,
+    { multiInbox: true, selective: true },
+    '?viewOnly=1',
+    { width: 560, height: 800 }
+  );
+
+  for (const mailbox of ['alt@example.org', 'support@example.com']) {
+    await expect(
+      page.getByRole('button', { name: `View rules for ${mailbox}` })
+    ).toHaveText('View rules');
+    await expect(
+      page.getByRole('button', { name: `Change sharing for ${mailbox}` })
+    ).toHaveCount(0);
+  }
+});
+
+test('a row stop’s removal count survives opening the stopped page, and Back while it counts drops the question', async ({
+  page,
+}) => {
+  await openFixture(
+    page,
+    { multiInbox: true, selective: true },
+    '?holdCount=1'
+  );
+  const release = page.getByRole('button', { name: 'Release count' });
+  const checking = page.getByText('Checking what only this inbox added…');
+  const prompt = page.getByRole('dialog', { name: /ops@example\.net/ });
+  const log = page.getByTestId('actions-log');
+
+  await page
+    .getByRole('button', { name: 'Stop sharing ops@example.net' })
+    .click();
+  await expect(checking).toBeVisible();
+  await page.getByRole('button', { name: 'Back to CRM' }).click();
+  await expect(checking).toHaveCount(0);
+  await release.dispatchEvent('click');
+  await expect(log).toContainText('counted:link-shared-enrolled');
+  await expect(prompt).toHaveCount(0);
+
+  await page.reload();
+  await page
+    .getByRole('button', { name: 'Stop sharing ops@example.net' })
+    .click();
+  await expect(checking).toBeVisible();
+  await release.dispatchEvent('click');
+  await expect(prompt).toBeVisible();
+  await prompt.getByRole('button', { name: 'Cancel' }).click();
+  await expect(page.getByRole('button', { name: 'Back to CRM' })).toBeFocused();
+});
+
 test('Rewrite looks threads up in the chosen mailbox and validates against it', async ({
   page,
 }) => {

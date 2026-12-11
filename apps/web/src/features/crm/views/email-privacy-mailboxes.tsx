@@ -62,7 +62,7 @@ export function SharedInboxesSection(props: {
     returnFocus: () => HTMLElement | undefined
   ) => void;
   onChange?: (linkId: string) => void;
-  onStop?: (linkId: string, returnFocus: () => HTMLElement | undefined) => void;
+  onStop?: (linkId: string) => void;
 }) {
   return (
     <Show when={props.inboxes.length > 0}>
@@ -144,9 +144,15 @@ export function SharedInboxesSection(props: {
                           <Button
                             variant="secondary"
                             size="sm"
-                            aria-label={t('crm.privacyChangeMailboxLabel', {
-                              mailbox: inbox.emailAddress,
-                            })}
+                            aria-label={
+                              props.canAuthor
+                                ? t('crm.privacyChangeMailboxLabel', {
+                                    mailbox: inbox.emailAddress,
+                                  })
+                                : t('crm.privacyViewRulesMailboxLabel', {
+                                    mailbox: inbox.emailAddress,
+                                  })
+                            }
                             disabled={props.busy}
                             onClick={() => props.onChange?.(inbox.linkId)}
                           >
@@ -157,16 +163,13 @@ export function SharedInboxesSection(props: {
                         </Show>
                         <Show when={inbox.enabled && inbox.canStop}>
                           <Button
-                            ref={actionButton}
                             variant="secondary"
                             size="sm"
                             aria-label={t('crm.privacyStopMailboxLabel', {
                               mailbox: inbox.emailAddress,
                             })}
                             disabled={props.busy}
-                            onClick={() =>
-                              props.onStop?.(inbox.linkId, () => actionButton)
-                            }
+                            onClick={() => props.onStop?.(inbox.linkId)}
                           >
                             {t('crm.privacyStopMailbox')}
                           </Button>
@@ -207,7 +210,7 @@ export function LegacyContributionSection(props: {
     <SettingsSection
       title={t('crm.privacyContributionTitle')}
       description={
-        props.anyEnabled || props.stopping || !!props.stoppingLinkId
+        props.anyEnabled || props.stopping || props.stoppingLinkId
           ? t('crm.privacyStopDescription')
           : t('crm.privacyConsentDescription')
       }
@@ -356,10 +359,7 @@ export function SelectiveContributionSection(props: {
   onOpenHistory: () => void;
   onStopPrimary: () => void;
   onSelectMailbox: (linkId: string, next: EmailPolicyPage) => void;
-  onStopMailbox: (
-    linkId: string,
-    returnFocus: () => HTMLElement | undefined
-  ) => void;
+  onStopMailbox: (linkId: string) => void;
 }) {
   const policy = () => props.settings.policy();
   const mode = props.settings.mode;
@@ -485,7 +485,6 @@ export function SelectiveContributionSection(props: {
             }
           >
             {(item) => {
-              let stopButton: HTMLButtonElement | undefined;
               const canAuthorItem = () =>
                 props.settings.canAuthor() && item.canEnable;
               return (
@@ -523,9 +522,15 @@ export function SelectiveContributionSection(props: {
                       <Button
                         variant="secondary"
                         size="sm"
-                        aria-label={t('crm.privacyChangeMailboxLabel', {
-                          mailbox: item.emailAddress,
-                        })}
+                        aria-label={
+                          canAuthorItem()
+                            ? t('crm.privacyChangeMailboxLabel', {
+                                mailbox: item.emailAddress,
+                              })
+                            : t('crm.privacyViewRulesMailboxLabel', {
+                                mailbox: item.emailAddress,
+                              })
+                        }
                         disabled={props.settings.state.busy}
                         onClick={() =>
                           props.onSelectMailbox(item.linkId, 'mode')
@@ -538,16 +543,13 @@ export function SelectiveContributionSection(props: {
                     </Show>
                     <Show when={item.enabled}>
                       <Button
-                        ref={stopButton}
                         variant="secondary"
                         size="sm"
                         aria-label={t('crm.privacyStopMailboxLabel', {
                           mailbox: item.emailAddress,
                         })}
                         disabled={busy()}
-                        onClick={() =>
-                          props.onStopMailbox(item.linkId, () => stopButton)
-                        }
+                        onClick={() => props.onStopMailbox(item.linkId)}
                       >
                         {t('crm.privacyStopMailbox')}
                       </Button>
