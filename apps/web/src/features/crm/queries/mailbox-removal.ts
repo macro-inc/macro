@@ -61,12 +61,19 @@ function refusalOf(code: string | undefined): RemovalRefusal {
     .with(
       'mailbox_unavailable',
       'removal_unavailable',
+      'records_unavailable',
       'crm_access_denied',
       () => 'unavailable'
     )
-    .with('removal_permission_required', () => 'permission')
+    .with(
+      'removal_permission_required',
+      'deletion_permission_required',
+      () => 'permission'
+    )
     .with(
       'removal_request_reused',
+      'record_has_discussion',
+      'deletion_too_large',
       'invalid_request',
       'contended',
       'blocks_connected_mailbox',
@@ -92,9 +99,10 @@ function writeRefusal(error: unknown): RemovalRefusal {
 function trashRemoval(removal: RecordRemoval): TrashRemoval {
   return {
     id: removal.id,
-    linkId: removal.linkId,
-    mailbox: removal.mailbox,
-    mailboxUserId: removal.mailboxUserId,
+    kind: removal.kind,
+    linkId: removal.linkId ?? null,
+    mailbox: removal.mailbox ?? null,
+    mailboxUserId: removal.mailboxUserId ?? null,
     removedBy: removal.removedBy,
     removedAt: removal.removedAt,
     purgeAfter: removal.purgeAfter,

@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT ct.id AS \"id!\"\n               FROM UNNEST($1::uuid[]) AS company(id)\n               CROSS JOIN LATERAL (\n                   SELECT id FROM crm_contacts WHERE company_id = company.id OFFSET 0\n               ) ct\n               LIMIT $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "2bf8f944da5cce9baa05184df02df7cd93c5a5c1af5128e39c825a49f17b0b6d"
+}

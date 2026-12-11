@@ -1,0 +1,53 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id, kind, purge_after, deleted_companies, deleted_contacts, blocked_domains\n               FROM crm_record_removals\n               WHERE team_id = $1 AND request_key = $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "kind",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "purge_after",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 3,
+        "name": "deleted_companies",
+        "type_info": "UuidArray"
+      },
+      {
+        "ordinal": 4,
+        "name": "deleted_contacts",
+        "type_info": "UuidArray"
+      },
+      {
+        "ordinal": 5,
+        "name": "blocked_domains",
+        "type_info": "TextArray"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "af3f4ad580b7537a2d4448de37fc13c18cc04d1ec449b62bb686c8acd2d0623a"
+}

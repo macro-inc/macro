@@ -14242,6 +14242,184 @@
         }
       }
     },
+    "/crm/record-deletions": {
+      "post": {
+        "tags": ["crm::inbound::mailbox_removal"],
+        "summary": "Delete the companies and people a preview counted. They go to the CRM\nTrash for 30 days, where whoever may delete records can restore them.\nRefused with `removal_preview_stale` when the records changed since the\npreview, and with `record_has_discussion` while one has a discussion.\nAnswered 503 while other CRM writes hold the records; retry with the same\nrequest key.",
+        "operationId": "delete_crm_records",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeletionCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeletionOutcome"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemovalErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemovalErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemovalErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemovalErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemovalErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/crm/record-deletions/preview": {
+      "post": {
+        "tags": ["crm::inbound::mailbox_removal"],
+        "summary": "Count what deleting companies and people would take: a company takes its\npeople. Read-only. Only members the team's CRM settings let delete\nrecords, admins and owners unless they name owners only. Refused with\n`deletion_too_large` when the records and the companies' people are more\nthan one deletion takes.",
+        "operationId": "preview_crm_record_deletion",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeletionPreviewRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeletionPreview"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemovalErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemovalErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemovalErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemovalErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/crm/settings": {
       "get": {
         "tags": ["crm::inbound::axum_router::team_settings"],
@@ -50250,6 +50428,149 @@
           }
         ]
       },
+      "DeletionCommand": {
+        "type": "object",
+        "description": "A request to delete records.",
+        "required": ["records", "revision", "requestKey"],
+        "properties": {
+          "blockDomains": {
+            "type": "boolean",
+            "description": "Block mail from the preview's domains. Restoring the deletion lifts\nthe block; once the Trash deletes the records for good it stays."
+          },
+          "records": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RemovedRecord"
+            },
+            "description": "The records the preview named."
+          },
+          "requestKey": {
+            "type": "string",
+            "format": "uuid",
+            "description": "A key the caller chooses once per deletion: sending the same request\nagain returns the first deletion instead of deleting twice."
+          },
+          "revision": {
+            "type": "string",
+            "description": "The preview's revision."
+          }
+        }
+      },
+      "DeletionOutcome": {
+        "type": "object",
+        "description": "What a deletion did.",
+        "required": [
+          "removalId",
+          "companies",
+          "contacts",
+          "blockedDomains",
+          "purgeAfter"
+        ],
+        "properties": {
+          "blockedDomains": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Domains it blocked mail from."
+          },
+          "companies": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Deleted companies."
+          },
+          "contacts": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Deleted people."
+          },
+          "purgeAfter": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the Trash deletes them for good."
+          },
+          "removalId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The deletion in the Trash."
+          }
+        }
+      },
+      "DeletionPreview": {
+        "type": "object",
+        "description": "What deleting records would take.",
+        "required": [
+          "companies",
+          "contacts",
+          "pipelines",
+          "discussions",
+          "domains",
+          "syncedCompanies",
+          "revision"
+        ],
+        "properties": {
+          "companies": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Companies that would be deleted.",
+            "minimum": 0
+          },
+          "contacts": {
+            "type": "integer",
+            "format": "int32",
+            "description": "People that would be deleted, those of deleted companies included.",
+            "minimum": 0
+          },
+          "discussions": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Records with a discussion. A deletion refuses them for now.",
+            "minimum": 0
+          },
+          "domains": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The companies' domains a deletion could block mail from, so email\nsync does not add them again."
+          },
+          "pipelines": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Pipelines with an entry for one of them. Deleting the records leaves\nthe entries in their pipelines.",
+            "minimum": 0
+          },
+          "revision": {
+            "type": "string",
+            "description": "Send it back with the deletion; a deletion whose records changed\nsince is refused."
+          },
+          "syncedCompanies": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Companies email sync created rather than a person.",
+            "minimum": 0
+          }
+        }
+      },
+      "DeletionPreviewRequest": {
+        "type": "object",
+        "description": "The records a deletion would take.",
+        "required": ["records"],
+        "properties": {
+          "records": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RemovedRecord"
+            },
+            "description": "The companies and people to delete, at most [`MAX_DELETE_RECORDS`]."
+          }
+        }
+      },
       "DesignFileDescription": {
         "type": "object",
         "description": "A design file described as text.",
@@ -73877,9 +74198,7 @@
         "description": "One removal in the Trash.",
         "required": [
           "id",
-          "linkId",
-          "mailbox",
-          "mailboxUserId",
+          "kind",
           "removedBy",
           "removedAt",
           "purgeAfter",
@@ -73904,17 +74223,21 @@
             "format": "uuid",
             "description": "The removal."
           },
+          "kind": {
+            "$ref": "#/components/schemas/RemovalKind",
+            "description": "What put the records here."
+          },
           "linkId": {
-            "type": "string",
+            "type": ["string", "null"],
             "format": "uuid",
-            "description": "The mailbox whose records it removed; it may be gone since."
+            "description": "The mailbox whose records it removed, which may be gone since; none\nfor a deletion."
           },
           "mailbox": {
-            "type": "string",
+            "type": ["string", "null"],
             "description": "That mailbox's address."
           },
           "mailboxUserId": {
-            "type": "string",
+            "type": ["string", "null"],
             "description": "The member the mailbox belongs to."
           },
           "purgeAfter": {
@@ -74007,13 +74330,18 @@
         "properties": {
           "code": {
             "type": "string",
-            "description": "A stable code: `removal_permission_required`, `mailbox_unavailable`,\n`mailbox_still_sharing`, `removal_preview_stale` (review again),\n`removal_request_reused`, `removal_unavailable`, `invalid_request`,\n`storage_error`."
+            "description": "A stable code: `removal_permission_required`,\n`deletion_permission_required`, `mailbox_unavailable`,\n`mailbox_still_sharing`, `records_unavailable`,\n`record_has_discussion`, `deletion_too_large`,\n`removal_preview_stale` (review again),\n`removal_request_reused`, `removal_unavailable`, `invalid_request`,\n`storage_error`."
           },
           "message": {
             "type": "string",
             "description": "What happened, for people."
           }
         }
+      },
+      "RemovalKind": {
+        "type": "string",
+        "description": "What put records in the Trash.",
+        "enum": ["mailbox", "deletion"]
       },
       "RemovalOutcome": {
         "type": "object",
@@ -74635,6 +74963,26 @@
           }
         }
       },
+      "RestoreConflict": {
+        "type": "object",
+        "description": "A record a restore left out.",
+        "required": ["record", "reason"],
+        "properties": {
+          "reason": {
+            "$ref": "#/components/schemas/RestoreConflictReason",
+            "description": "Why it stayed out."
+          },
+          "record": {
+            "$ref": "#/components/schemas/RemovedRecord",
+            "description": "The record."
+          }
+        }
+      },
+      "RestoreConflictReason": {
+        "type": "string",
+        "description": "Why a restore left a record out.",
+        "enum": ["domain_in_use", "address_in_use", "company_left_out"]
+      },
       "RestoreOutcome": {
         "type": "object",
         "description": "What a restore did.",
@@ -74644,9 +74992,17 @@
           "skippedCompanies",
           "skippedContacts",
           "remainingCompanies",
-          "remainingContacts"
+          "remainingContacts",
+          "conflicts"
         ],
         "properties": {
+          "conflicts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RestoreConflict"
+            },
+            "description": "Each record left out, and why."
+          },
           "remainingCompanies": {
             "type": "integer",
             "format": "int32",
@@ -74678,7 +75034,7 @@
           "skippedCompanies": {
             "type": "integer",
             "format": "int32",
-            "description": "Companies left out because a company in CRM has their domain now;\nthey leave the Trash with their people.",
+            "description": "Companies left out because a company in CRM has their domain now.\nA mailbox removal's leave the Trash with their people; a deletion's\nstay in it.",
             "minimum": 0
           },
           "skippedContacts": {

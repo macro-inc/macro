@@ -40,6 +40,7 @@ mod populate_contact;
 mod population_lifecycle;
 mod population_locks;
 mod population_scans;
+mod record_deletion;
 #[cfg(feature = "merge")]
 mod record_merge;
 mod resolve_association;

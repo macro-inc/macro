@@ -550,14 +550,21 @@ export default {
   sharedMailboxesLoadFailed: 'Couldn’t load shared mailboxes.',
   trashTitle: 'Trash',
   trashFrom: 'From {{mailbox}}',
+  trashDeletedBy: 'Deleted by {{name}}',
   trashSummary:
     '{{records}} · Removed {{removed}} by {{name}} · Deleted for good {{purge}}',
+  trashDeletionSummary:
+    '{{records}} · {{removed}} · Deleted for good {{purge}}',
   trashView: 'View',
   trashViewLabel:
     'View the {{records}} removed from {{mailbox}} on {{removed}}',
+  trashDeletionViewLabel:
+    'View the {{records}} {{name}} deleted on {{removed}}',
   trashRestoreAll: 'Restore all',
   trashRestoreAllLabel:
     'Restore all: {{records}} removed from {{mailbox}} on {{removed}}',
+  trashDeletionRestoreAllLabel:
+    'Restore all: {{records}} {{name}} deleted on {{removed}}',
   trashRestore: 'Restore',
   trashRestoreLabel: 'Restore {{name}}',
   trashLoadFailed: 'Couldn’t load the Trash.',

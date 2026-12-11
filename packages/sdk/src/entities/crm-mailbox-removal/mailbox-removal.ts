@@ -3,6 +3,8 @@ import type {
   RecordRemovalDetail,
   RemovedCompany,
   RemovedContact,
+  RemovedRecord,
+  RestoreConflictReason,
   SharedMailbox,
 } from '../../../generated/storage/types.gen';
 import { unwrap } from '../../utils';
@@ -69,11 +71,14 @@ export type CrmMailboxRemovalOutcome = {
 /** A removal in the Trash, as the Trash lists it. */
 export type CrmTrashEntry = {
   removal: CrmTrashRemoval;
-  inbox: Link;
-  /** The address of the mailbox the records came from. */
-  mailbox: string;
-  /** The person whose mailbox it was. */
-  mailboxOwner: User;
+  /** `mailbox`: what one mailbox added; `deletion`: records a member deleted. */
+  kind: 'mailbox' | 'deletion';
+  /** The mailbox the records came from; `undefined` for a deletion. */
+  inbox: Link | undefined;
+  /** The address of the mailbox the records came from; `undefined` for a deletion. */
+  mailbox: string | undefined;
+  /** The person whose mailbox it was; `undefined` for a deletion. */
+  mailboxOwner: User | undefined;
   removedBy: User;
   removedAt: string;
   /** When the records still in the Trash are deleted for good. */
@@ -94,6 +99,51 @@ export type CrmTrashCompany = {
   archived: boolean;
 };
 
+/** What deleting companies and people would take, without changing anything. */
+export type CrmDeletionPreview = {
+  /** The companies named, which go to the Trash. */
+  companies: number;
+  /** The people named, and the people of the companies named. */
+  contacts: number;
+  /** Pipelines with an entry for one of them; deleting the records leaves the entries in place. */
+  pipelines: number;
+  /** Records with a discussion, which can't be deleted yet. */
+  discussions: number;
+  /** Team companies' domains that `deleteRecords` may block mail from. */
+  domains: string[];
+  /** Companies email sync created, which mail from their domains adds again unless blocked. */
+  syncedCompanies: number;
+  /** Binds `deleteRecords` to exactly these records and domains. */
+  revision: string;
+};
+
+/** A reviewed deletion to carry out. */
+export type CrmDeletion = {
+  /** The companies and people `previewDeletion` counted. */
+  records: readonly (Company | Contact)[];
+  /** The revision `previewDeletion` returned. */
+  revision: string;
+  /** Block mail from the preview's `domains` until the deletion is restored. */
+  blockDomains?: boolean;
+  /**
+   * One UUID per deletion, reused only to retry the same one after a lost
+   * response: a retry returns the first result. Left out, a new one is made.
+   */
+  requestKey?: string;
+};
+
+/** What a deletion took to the Trash. */
+export type CrmDeletionOutcome = {
+  removal: CrmTrashRemoval;
+  companies: Company[];
+  /** People deleted, a deleted company's people included. */
+  contacts: Contact[];
+  /** Domains it blocked mail from. */
+  blockedDomains: string[];
+  /** When the deleted records are deleted for good. */
+  purgeAfter: string;
+};
+
 /** A person in the Trash who came back on their own, without a company. */
 export type CrmTrashContact = {
   contact: Contact;
@@ -103,16 +153,25 @@ export type CrmTrashContact = {
   archived: boolean;
 };
 
+/** A record a restore left out, and why. */
+export type CrmTrashRestoreConflict = {
+  record: Company | Contact;
+  /** `domain_in_use`, `address_in_use`, or `company_left_out` for a person whose company stayed out. */
+  reason: RestoreConflictReason;
+};
+
 /** What a restore brought back. */
 export type CrmTrashRestoreOutcome = {
   restoredCompanies: Company[];
   restoredContacts: Contact[];
   /** Companies not restored because CRM has their domain again. */
   skippedCompanies: number;
-  /** People not restored because CRM has their address again. */
+  /** People not restored because CRM has their address again, or their company stayed out. */
   skippedContacts: number;
   remainingCompanies: number;
   remainingContacts: number;
+  /** Each record left out. A deletion's stay in the Trash; a mailbox removal's leave it. */
+  conflicts: CrmTrashRestoreConflict[];
 };
 
 function sharedMailbox(
@@ -133,15 +192,24 @@ function trashEntry(
 ): CrmTrashEntry {
   return {
     removal: CrmTrashRemoval.byId(client, removal.id),
-    inbox: Link.byId(client, removal.linkId),
-    mailbox: removal.mailbox,
-    mailboxOwner: User.byId(client, removal.mailboxUserId),
+    kind: removal.kind,
+    inbox: removal.linkId ? Link.byId(client, removal.linkId) : undefined,
+    mailbox: removal.mailbox ?? undefined,
+    mailboxOwner: removal.mailboxUserId
+      ? User.byId(client, removal.mailboxUserId)
+      : undefined,
     removedBy: User.byId(client, removal.removedBy),
     removedAt: removal.removedAt,
     purgeAfter: removal.purgeAfter,
     companies: removal.companies,
     contacts: removal.contacts,
   };
+}
+
+function removedRecord(record: Company | Contact): RemovedRecord {
+  return record instanceof Company
+    ? { type: 'company', id: record.id }
+    : { type: 'contact', id: record.id };
 }
 
 function trashCompany(
@@ -174,7 +242,8 @@ function trashContact(
 
 /**
  * One removal in the CRM Trash: the companies and people a mailbox added that
- * were removed together. They stay 30 days, then are deleted for good.
+ * were removed together, or that a member deleted. They stay 30 days, then
+ * are deleted for good.
  */
 export class CrmTrashRemoval extends MacroEntity<RecordRemovalDetail> {
   protected async fetch(): Promise<RecordRemovalDetail> {
@@ -214,8 +283,8 @@ export class CrmTrashRemoval extends MacroEntity<RecordRemovalDetail> {
   /**
    * Bring records back from this removal: the companies and people named, or
    * everything when `records` is left out. A company comes back with its
-   * people. Anything CRM has again by domain or address is skipped and leaves
-   * the Trash with the rest.
+   * people. Anything CRM has again by domain or address is skipped: a
+   * mailbox removal's leaves the Trash with the rest, a deletion's stays in it.
    *
    * @write
    */
@@ -226,11 +295,7 @@ export class CrmTrashRemoval extends MacroEntity<RecordRemovalDetail> {
       client.storage.restoreCrmTrashRecords({
         path: { removal_id: this.id },
         body: {
-          records: records?.map((record) =>
-            record instanceof Company
-              ? { type: 'company' as const, id: record.id }
-              : { type: 'contact' as const, id: record.id },
-          ),
+          records: records?.map(removedRecord),
         },
       }),
     );
@@ -248,6 +313,13 @@ export class CrmTrashRemoval extends MacroEntity<RecordRemovalDetail> {
       skippedContacts: outcome.skippedContacts,
       remainingCompanies: outcome.remainingCompanies,
       remainingContacts: outcome.remainingContacts,
+      conflicts: outcome.conflicts.map((conflict) => ({
+        record:
+          conflict.record.type === 'company'
+            ? Company.byId(this.client, conflict.record.id)
+            : Contact.byId(this.client, conflict.record.id),
+        reason: conflict.reason,
+      })),
     };
   }
 }
@@ -256,16 +328,20 @@ export class CrmTrashRemoval extends MacroEntity<RecordRemovalDetail> {
  * Mailboxes that share email with the team's CRM, and removing what one of
  * them added.
  *
- * @routing Use when removing the companies and people a mailbox added to CRM, listing which mailboxes share with CRM, or restoring removed records from the CRM Trash; not archiving one record (use the record) or changing a member's own sharing (use `crm.emailPrivacy`).
+ * @routing Use when deleting companies or people from CRM, removing the companies and people a mailbox added, listing which mailboxes share with CRM, or restoring records from the CRM Trash; not archiving one record (use the record) or changing a member's own sharing (use `crm.emailPrivacy`).
  *
  * @agent
  * ## Removing what a mailbox added
  *
  * Every company and person CRM found in a mailbox's email remembers that mailbox. `previewRemoval` counts what only that mailbox added: people every source of whom is that mailbox, and companies all of whose people are such, leaving anything someone edited, commented on, put in a pipeline or created by hand, and companies someone turned email sync off for. An archived company is such a company too, except for a team admin or owner: their removal takes it, which lets mail from its domains add it again, so tell them `archivedCompanies` before they confirm; a restore brings it back archived. Show the user the counts, then call `removeAddedRecords` with the preview's `revision` once they confirm. A team admin or owner removing for a mailbox that still shares stops its sharing first; a member must stop their own mailbox sharing before removing, or the removal is refused with `mailbox_still_sharing`. Removed records go to the Trash (`crm.trash`) for 30 days and can be restored until then. A person may remove what their own mailbox added; team admins and owners may do it for any mailbox listed by `list`. A refusal's `code` says why: `removal_preview_stale` means the records changed since the preview, so preview again and ask again; `mailbox_unavailable` means the mailbox is gone; `removal_permission_required` means the caller can't remove for that mailbox.
  *
+ * ## Deleting companies and people
+ *
+ * `previewDeletion([company, contact])` counts what deleting them takes; a company takes its people. Show the user the counts and the number of `pipelines` with an entry for them, which stay in place. When `domains` is not empty, ask whether to block mail from them, suggesting yes when `syncedCompanies` is above 0, since email sync would otherwise add those companies again. After they confirm, call `deleteRecords` with the same records, the preview's `revision` and their `blockDomains` answer. Only the roles the team's CRM settings allow may delete: team admins and owners unless the team changed it. Deleted records stay in the Trash for 30 days; `removal.restore()` brings them back and lifts the block it added. A refusal's `code` says why: `removal_preview_stale` means the records or domains changed, so preview again and ask again; `records_unavailable` means a record is gone or the caller can't see it; `record_has_discussion` means records with a discussion can't be deleted yet; `deletion_too_large` means the records and the companies' people are more than one deletion takes, so delete fewer companies at a time; `deletion_permission_required` means the caller's role can't delete.
+ *
  * ## The CRM Trash
  *
- * `crm.trash.list` lists removals still in the Trash: team admins and owners see every removal, anyone else their own. `removal.records()` lists a removal's companies and people, and `removal.restore()` brings back all of them, or `removal.restore([company, contact])` only those named. A company comes back with its people. Anything CRM has again by domain or address since is not restored: it leaves the Trash too and is counted as skipped.
+ * `crm.trash.list` lists removals and deletions still in the Trash: team admins and owners see every one, anyone else their own. `removal.records()` lists a removal's companies and people, and `removal.restore()` brings back all of them, or `removal.restore([company, contact])` only those named. A company comes back with its people. Anything CRM has again by domain or address since is not restored: it leaves the Trash too and is counted as skipped.
  */
 export class CrmSharedMailboxNamespace {
   constructor(private readonly client: MacroClient) {}
@@ -341,9 +417,65 @@ export class CrmSharedMailboxNamespace {
   }
 }
 
-/** The CRM Trash: removals of what a mailbox added, kept 30 days. */
+/** The CRM Trash: deleted companies and people, and removals of what a mailbox added, kept 30 days. */
 export class CrmTrashNamespace {
   constructor(private readonly client: MacroClient) {}
+
+  /**
+   * Count what deleting these companies and people would take, without changing anything.
+   *
+   * @readonly
+   */
+  async previewDeletion(
+    records: readonly (Company | Contact)[],
+  ): Promise<CrmDeletionPreview> {
+    const preview = unwrap(
+      await this.client.storage.previewCrmRecordDeletion({
+        body: { records: records.map(removedRecord) },
+      }),
+    );
+    return {
+      companies: preview.companies,
+      contacts: preview.contacts,
+      pipelines: preview.pipelines,
+      discussions: preview.discussions,
+      domains: preview.domains,
+      syncedCompanies: preview.syncedCompanies,
+      revision: preview.revision,
+    };
+  }
+
+  /**
+   * After the user confirms the `previewDeletion` counts, move exactly those
+   * companies and people to the Trash, where they can be restored for 30 days.
+   *
+   * To be able to retry after a lost response, pass a `requestKey` on the
+   * first call and keep it: a call without one makes a new key, which can't
+   * find the first deletion.
+   *
+   * @destructive
+   * @idempotent
+   */
+  async deleteRecords(deletion: CrmDeletion): Promise<CrmDeletionOutcome> {
+    const outcome = unwrap(
+      await this.client.storage.deleteCrmRecords({
+        body: {
+          records: deletion.records.map(removedRecord),
+          revision: deletion.revision,
+          requestKey: deletion.requestKey ?? crypto.randomUUID(),
+          blockDomains: deletion.blockDomains ?? false,
+        },
+      }),
+    );
+    forgetCachedDetail(deletion.records);
+    return {
+      removal: CrmTrashRemoval.byId(this.client, outcome.removalId),
+      companies: outcome.companies.map((id) => Company.byId(this.client, id)),
+      contacts: outcome.contacts.map((id) => Contact.byId(this.client, id)),
+      blockedDomains: outcome.blockedDomains,
+      purgeAfter: outcome.purgeAfter,
+    };
+  }
 
   /**
    * Removals still in the Trash, newest first.

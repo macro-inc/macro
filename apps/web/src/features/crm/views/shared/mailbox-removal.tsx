@@ -246,21 +246,31 @@ export function SharedMailboxesSection(props: {
 }
 
 /** What a removal's buttons act on, which two removals of one mailbox differ in. */
-function removalLabel(removal: TrashRemoval) {
+function removalLabel(removal: TrashRemoval, removedBy: string) {
   return {
     records: removalRecords(removal.companies, removal.contacts),
-    mailbox: removal.mailbox,
+    mailbox: removal.mailbox ?? '',
+    name: removedBy,
     removed: trashTime(removal.removedAt),
   };
 }
 
+function removalTitle(removal: TrashRemoval, removedBy: string) {
+  return removal.mailbox === null
+    ? t('crm.trashDeletedBy', { name: removedBy })
+    : t('crm.trashFrom', { mailbox: removal.mailbox });
+}
+
 function removalSummary(removal: TrashRemoval, removedBy: string) {
-  return t('crm.trashSummary', {
+  const parts = {
     records: removalRecords(removal.companies, removal.contacts),
     removed: trashDate(removal.removedAt),
     name: removedBy,
     purge: trashDate(removal.purgeAfter),
-  });
+  };
+  return removal.mailbox === null
+    ? t('crm.trashDeletionSummary', parts)
+    : t('crm.trashSummary', parts);
 }
 
 /**
@@ -287,7 +297,7 @@ export function TrashSection(props: {
               <SettingsRow
                 label={
                   <span class="wrap-anywhere">
-                    {t('crm.trashFrom', { mailbox: removal().mailbox })}
+                    {removalTitle(removal(), props.nameOf(removal().removedBy))}
                   </span>
                 }
                 description={removalSummary(
@@ -301,8 +311,10 @@ export function TrashSection(props: {
                     variant="ghost"
                     size="sm"
                     aria-label={t(
-                      'crm.trashViewLabel',
-                      removalLabel(removal())
+                      removal().mailbox === null
+                        ? 'crm.trashDeletionViewLabel'
+                        : 'crm.trashViewLabel',
+                      removalLabel(removal(), props.nameOf(removal().removedBy))
                     )}
                     onClick={() => props.onView(removal().id)}
                   >
@@ -313,8 +325,10 @@ export function TrashSection(props: {
                     size="sm"
                     disabled={!!props.restore.busy()}
                     aria-label={t(
-                      'crm.trashRestoreAllLabel',
-                      removalLabel(removal())
+                      removal().mailbox === null
+                        ? 'crm.trashDeletionRestoreAllLabel'
+                        : 'crm.trashRestoreAllLabel',
+                      removalLabel(removal(), props.nameOf(removal().removedBy))
                     )}
                     onClick={() =>
                       fireAndForget(
@@ -380,6 +394,8 @@ function RestoreButton(props: {
  */
 export function TrashRemovalPage(props: {
   query: CrmQuery<TrashRemovalDetail | null>;
+  /** A person's display name, empty when it isn't known. */
+  nameOf: (userId: string) => string;
   restore: TrashRestore;
   onBack: () => void;
 }) {
@@ -400,13 +416,15 @@ export function TrashRemovalPage(props: {
       props.onBack();
   };
   const busy = () => !!props.restore.busy();
+  const title = () => {
+    const removal = detail()?.removal;
+    return removal
+      ? removalTitle(removal, props.nameOf(removal.removedBy))
+      : t('crm.trashTitle');
+  };
   return (
     <SettingsPage
-      title={
-        detail()
-          ? t('crm.trashFrom', { mailbox: detail()?.removal.mailbox ?? '' })
-          : t('crm.trashTitle')
-      }
+      title={title()}
       description={
         detail()
           ? t('crm.trashDetailDescription', {

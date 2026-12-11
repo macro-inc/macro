@@ -475,7 +475,7 @@ export type CrmPipelineImportRowInput = {
   id: string | number;
 };
 
-/** A record to restore from the CRM Trash. */
+/** A record to delete into, or restore from, the CRM Trash. */
 export type CrmTrashRecordInput = {
   /** Its id. */
   id: string | number;

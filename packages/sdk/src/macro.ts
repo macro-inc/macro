@@ -154,6 +154,9 @@ export type {
   CrmEmailRuleSet,
 } from './entities/crm-email-privacy/email-rules';
 export {
+  type CrmDeletion,
+  type CrmDeletionOutcome,
+  type CrmDeletionPreview,
   type CrmMailboxRemoval,
   type CrmMailboxRemovalOutcome,
   type CrmMailboxRemovalPreview,
@@ -164,6 +167,7 @@ export {
   type CrmTrashEntry,
   CrmTrashNamespace,
   CrmTrashRemoval,
+  type CrmTrashRestoreConflict,
   type CrmTrashRestoreOutcome,
 } from './entities/crm-mailbox-removal/mailbox-removal';
 export {

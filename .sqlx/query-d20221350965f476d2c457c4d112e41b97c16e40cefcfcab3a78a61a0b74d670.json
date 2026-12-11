@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                INSERT INTO crm_blocked_domains (team_id, domain)\n                VALUES ($1, $2)\n                ON CONFLICT (team_id, domain) DO UPDATE SET archive_company_id = NULL, removal_id = NULL\n                ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d20221350965f476d2c457c4d112e41b97c16e40cefcfcab3a78a61a0b74d670"
+}

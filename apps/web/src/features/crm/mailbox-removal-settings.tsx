@@ -96,6 +96,11 @@ export function TrashRemovalSettings(props: {
   const detail = source.createTrashRemoval(() => props.removalId);
   const restore = createTrashRestore(source, restoreNotices(context.feedback));
   return (
-    <TrashRemovalPage query={detail} restore={restore} onBack={props.onBack} />
+    <TrashRemovalPage
+      query={detail}
+      nameOf={nameOf}
+      restore={restore}
+      onBack={props.onBack}
+    />
   );
 }

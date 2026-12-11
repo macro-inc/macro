@@ -8700,6 +8700,103 @@ export type DeleteUnthreadedPdfAnchorRequest = {
 };
 
 /**
+ * A request to delete records.
+ */
+export type DeletionCommand = {
+    /**
+     * Block mail from the preview's domains. Restoring the deletion lifts
+     * the block; once the Trash deletes the records for good it stays.
+     */
+    blockDomains?: boolean;
+    /**
+     * The records the preview named.
+     */
+    records: Array<RemovedRecord>;
+    /**
+     * A key the caller chooses once per deletion: sending the same request
+     * again returns the first deletion instead of deleting twice.
+     */
+    requestKey: string;
+    /**
+     * The preview's revision.
+     */
+    revision: string;
+};
+
+/**
+ * What a deletion did.
+ */
+export type DeletionOutcome = {
+    /**
+     * Domains it blocked mail from.
+     */
+    blockedDomains: Array<string>;
+    /**
+     * Deleted companies.
+     */
+    companies: Array<string>;
+    /**
+     * Deleted people.
+     */
+    contacts: Array<string>;
+    /**
+     * When the Trash deletes them for good.
+     */
+    purgeAfter: string;
+    /**
+     * The deletion in the Trash.
+     */
+    removalId: string;
+};
+
+/**
+ * What deleting records would take.
+ */
+export type DeletionPreview = {
+    /**
+     * Companies that would be deleted.
+     */
+    companies: number;
+    /**
+     * People that would be deleted, those of deleted companies included.
+     */
+    contacts: number;
+    /**
+     * Records with a discussion. A deletion refuses them for now.
+     */
+    discussions: number;
+    /**
+     * The companies' domains a deletion could block mail from, so email
+     * sync does not add them again.
+     */
+    domains: Array<string>;
+    /**
+     * Pipelines with an entry for one of them. Deleting the records leaves
+     * the entries in their pipelines.
+     */
+    pipelines: number;
+    /**
+     * Send it back with the deletion; a deletion whose records changed
+     * since is refused.
+     */
+    revision: string;
+    /**
+     * Companies email sync created rather than a person.
+     */
+    syncedCompanies: number;
+};
+
+/**
+ * The records a deletion would take.
+ */
+export type DeletionPreviewRequest = {
+    /**
+     * The companies and people to delete, at most [`MAX_DELETE_RECORDS`].
+     */
+    records: Array<RemovedRecord>;
+};
+
+/**
  * A design file described as text.
  */
 export type DesignFileDescription = {
@@ -23322,17 +23419,22 @@ export type RecordRemoval = {
      */
     id: string;
     /**
-     * The mailbox whose records it removed; it may be gone since.
+     * What put the records here.
      */
-    linkId: string;
+    kind: RemovalKind;
+    /**
+     * The mailbox whose records it removed, which may be gone since; none
+     * for a deletion.
+     */
+    linkId?: string | null;
     /**
      * That mailbox's address.
      */
-    mailbox: string;
+    mailbox?: string | null;
     /**
      * The member the mailbox belongs to.
      */
-    mailboxUserId: string;
+    mailboxUserId?: string | null;
     /**
      * When the Trash deletes them for good.
      */
@@ -23405,8 +23507,11 @@ export type RemovalCommand = {
  */
 export type RemovalErrorResponse = {
     /**
-     * A stable code: `removal_permission_required`, `mailbox_unavailable`,
-     * `mailbox_still_sharing`, `removal_preview_stale` (review again),
+     * A stable code: `removal_permission_required`,
+     * `deletion_permission_required`, `mailbox_unavailable`,
+     * `mailbox_still_sharing`, `records_unavailable`,
+     * `record_has_discussion`, `deletion_too_large`,
+     * `removal_preview_stale` (review again),
      * `removal_request_reused`, `removal_unavailable`, `invalid_request`,
      * `storage_error`.
      */
@@ -23416,6 +23521,11 @@ export type RemovalErrorResponse = {
      */
     message: string;
 };
+
+/**
+ * What put records in the Trash.
+ */
+export type RemovalKind = 'mailbox' | 'deletion';
 
 /**
  * What a removal did.
@@ -23851,9 +23961,32 @@ export type RestoreArtifactVersionRequest = {
 };
 
 /**
+ * A record a restore left out.
+ */
+export type RestoreConflict = {
+    /**
+     * Why it stayed out.
+     */
+    reason: RestoreConflictReason;
+    /**
+     * The record.
+     */
+    record: RemovedRecord;
+};
+
+/**
+ * Why a restore left a record out.
+ */
+export type RestoreConflictReason = 'domain_in_use' | 'address_in_use' | 'company_left_out';
+
+/**
  * What a restore did.
  */
 export type RestoreOutcome = {
+    /**
+     * Each record left out, and why.
+     */
+    conflicts: Array<RestoreConflict>;
     /**
      * Companies still in the Trash.
      */
@@ -23871,8 +24004,9 @@ export type RestoreOutcome = {
      */
     restoredContacts: Array<string>;
     /**
-     * Companies left out because a company in CRM has their domain now;
-     * they leave the Trash with their people.
+     * Companies left out because a company in CRM has their domain now.
+     * A mailbox removal's leave the Trash with their people; a deletion's
+     * stay in it.
      */
     skippedCompanies: number;
     /**
@@ -37339,6 +37473,54 @@ export type PreviewCrmRecordsResponses = {
 };
 
 export type PreviewCrmRecordsResponse = PreviewCrmRecordsResponses[keyof PreviewCrmRecordsResponses];
+
+export type DeleteCrmRecordsData = {
+    body: DeletionCommand;
+    path?: never;
+    query?: never;
+    url: '/crm/record-deletions';
+};
+
+export type DeleteCrmRecordsErrors = {
+    400: RemovalErrorResponse;
+    401: ErrorResponse;
+    403: RemovalErrorResponse;
+    404: RemovalErrorResponse;
+    409: RemovalErrorResponse;
+    422: RemovalErrorResponse;
+    503: ErrorResponse;
+};
+
+export type DeleteCrmRecordsError = DeleteCrmRecordsErrors[keyof DeleteCrmRecordsErrors];
+
+export type DeleteCrmRecordsResponses = {
+    200: DeletionOutcome;
+};
+
+export type DeleteCrmRecordsResponse = DeleteCrmRecordsResponses[keyof DeleteCrmRecordsResponses];
+
+export type PreviewCrmRecordDeletionData = {
+    body: DeletionPreviewRequest;
+    path?: never;
+    query?: never;
+    url: '/crm/record-deletions/preview';
+};
+
+export type PreviewCrmRecordDeletionErrors = {
+    400: RemovalErrorResponse;
+    401: ErrorResponse;
+    403: RemovalErrorResponse;
+    404: RemovalErrorResponse;
+    422: RemovalErrorResponse;
+};
+
+export type PreviewCrmRecordDeletionError = PreviewCrmRecordDeletionErrors[keyof PreviewCrmRecordDeletionErrors];
+
+export type PreviewCrmRecordDeletionResponses = {
+    200: DeletionPreview;
+};
+
+export type PreviewCrmRecordDeletionResponse = PreviewCrmRecordDeletionResponses[keyof PreviewCrmRecordDeletionResponses];
 
 export type GetCrmTeamSettingsData = {
     body?: never;

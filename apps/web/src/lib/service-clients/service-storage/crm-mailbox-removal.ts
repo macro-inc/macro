@@ -21,8 +21,12 @@ export type {
 /** Why the storage service refused a removal, a Trash read or a restore. */
 export const CRM_REMOVAL_ERROR_CODES = [
   'removal_permission_required',
+  'deletion_permission_required',
   'mailbox_unavailable',
   'mailbox_still_sharing',
+  'records_unavailable',
+  'record_has_discussion',
+  'deletion_too_large',
   'removal_preview_stale',
   'removal_request_reused',
   'removal_unavailable',

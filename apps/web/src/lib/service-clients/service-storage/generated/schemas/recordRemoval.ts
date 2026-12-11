@@ -5,6 +5,11 @@
  * OpenAPI spec version: 0.1.0
  */
 
+import type { RecordRemovalLinkId } from './recordRemovalLinkId';
+import type { RecordRemovalMailbox } from './recordRemovalMailbox';
+import type { RecordRemovalMailboxUserId } from './recordRemovalMailboxUserId';
+import type { RemovalKind } from './removalKind';
+
 /**
  * One removal in the Trash.
  */
@@ -21,12 +26,15 @@ export interface RecordRemoval {
   contacts: number;
   /** The removal. */
   id: string;
-  /** The mailbox whose records it removed; it may be gone since. */
-  linkId: string;
+  /** What put the records here. */
+  kind: RemovalKind;
+  /** The mailbox whose records it removed, which may be gone since; none
+for a deletion. */
+  linkId?: RecordRemovalLinkId;
   /** That mailbox's address. */
-  mailbox: string;
+  mailbox?: RecordRemovalMailbox;
   /** The member the mailbox belongs to. */
-  mailboxUserId: string;
+  mailboxUserId?: RecordRemovalMailboxUserId;
   /** When the Trash deletes them for good. */
   purgeAfter: string;
   /** When. */

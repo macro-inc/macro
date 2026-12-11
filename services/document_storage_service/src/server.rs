@@ -559,6 +559,18 @@ async fn run_server() -> anyhow::Result<()> {
         ));
     // Email workers own automatic domain enrichment; explicit logo imports
     // use the image proxy and static image client below.
+    let crm_record_changes: Arc<dyn crm_core::record_changes::RecordChanges> = Arc::new(
+        soup_realtime_outbound::crm_records::SoupCrmRecordChanges::new(
+            Arc::new(SoupRealtimeServiceImpl::new(
+                EntityAccessExpander::new(entity_access_service.as_ref().clone()),
+                KafkaSoupRealtimePublisher::new(macro_event_broker.clone()),
+            )),
+            Arc::new(EntityAccessExpander::new(
+                entity_access_service.as_ref().clone(),
+            )),
+            event_broker_tracker.clone(),
+        ),
+    );
     let crm_service = crm_core::service::CrmServiceImpl::new(
         crm_outbound::companies_repo::CompaniesRepositoryImpl::new(db.clone()),
         crm_outbound::no_op_resolver::NoOpCompanyMetadataResolver,
@@ -586,18 +598,7 @@ async fn run_server() -> anyhow::Result<()> {
     .with_private_records_gate(Arc::new(
         crm_outbound::record_visibility::FlaggedPrivateRecords(flags.clone()),
     ))
-    .with_record_changes(Arc::new(
-        soup_realtime_outbound::crm_records::SoupCrmRecordChanges::new(
-            Arc::new(SoupRealtimeServiceImpl::new(
-                EntityAccessExpander::new(entity_access_service.as_ref().clone()),
-                KafkaSoupRealtimePublisher::new(macro_event_broker.clone()),
-            )),
-            Arc::new(EntityAccessExpander::new(
-                entity_access_service.as_ref().clone(),
-            )),
-            event_broker_tracker.clone(),
-        ),
-    ));
+    .with_record_changes(crm_record_changes.clone());
 
     // Gmail send-as lookups for the composer and the Macro agent's email tools.
     let send_as_auth_client = auth_rpc_client;
@@ -2291,7 +2292,8 @@ async fn run_server() -> anyhow::Result<()> {
         )
         .with_notices(Arc::new(crm_outbound::record_merge::SharingNotices(
             notification_ingress_service.clone(),
-        ))),
+        )))
+        .with_record_changes(crm_record_changes),
     );
 
     let database_webhooks_service = Arc::new(database_webhooks_outbound::wiring::build_service(

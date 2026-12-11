@@ -59,7 +59,7 @@ export class CrmNamespace {
   /** Mailboxes that share with CRM, and removing what one added. */
   readonly sharedMailboxes: CrmSharedMailboxNamespace;
 
-  /** What mailbox removals took out of CRM, kept 30 days. */
+  /** Deleting companies and people, and what deletions and mailbox removals took out of CRM, kept 30 days. */
   readonly trash: CrmTrashNamespace;
 
   constructor(private readonly client: MacroClient) {

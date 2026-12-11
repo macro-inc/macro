@@ -477,6 +477,8 @@ fn a_page_that_can_use_deletes_nothing_for_good() {
     assert!(SessionScope::NoSend.allows("DELETE", "/auth/team/remove/01a1"));
     assert!(SessionScope::NoSend.allows("DELETE", "/connectors/github/01a1"));
     assert!(SessionScope::NoSend.allows("POST", "/crm/mailbox-removals"));
+    assert!(SessionScope::NoSend.allows("POST", "/crm/record-deletions"));
+    assert!(!scope.allows("POST", "/dss/crm/record-deletions"));
     // A page never writes the code another artifact runs; agents do.
     for path in [
         "/dss/artifacts/01a1/versions",

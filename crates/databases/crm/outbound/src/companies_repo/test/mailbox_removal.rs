@@ -8,7 +8,7 @@ use crate::companies_repo::CompaniesRepositoryImpl;
 use crate::crm_trash::purge_expired_removals;
 use crm_core::email_rules::{EmailInclusionRule, EmailRuleSet};
 use crm_core::mailbox_removal::{
-    RemovalCommand, RemovalError, RemovalScope, RemovedRecord, SharedMailbox,
+    RemovalCommand, RemovalError, RemovalKind, RemovalScope, RemovedRecord, SharedMailbox,
     service::MailboxRemovalRepository,
 };
 use crm_core::model::CrmError;
@@ -195,7 +195,8 @@ async fn a_removal_moves_them_to_the_trash_and_a_restore_puts_them_back_as_they_
         ),
         (1, 6, SAM)
     );
-    assert_eq!(trash[0].mailbox, "sam@removal.example");
+    assert_eq!(trash[0].kind, RemovalKind::Mailbox);
+    assert_eq!(trash[0].mailbox.as_deref(), Some("sam@removal.example"));
     assert!(repo.removals(TEAM, Some(KIM)).await.unwrap().is_empty());
     assert!(
         repo.removal(TEAM, removal_id, Some(KIM))

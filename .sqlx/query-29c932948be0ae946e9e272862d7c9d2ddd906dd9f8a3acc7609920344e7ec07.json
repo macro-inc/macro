@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, link_id, mailbox, mailbox_user_id, removed_by, removed_at, purge_after,\n                      company_count, contact_count\n               FROM crm_record_removals\n               WHERE id = $1 AND team_id = $2 AND ($3::text IS NULL OR removed_by = $3)\n                 AND purge_after > now()",
+  "query": "SELECT id, kind, link_id, mailbox, mailbox_user_id, removed_by, removed_at, purge_after,\n                      company_count, contact_count\n               FROM crm_record_removals\n               WHERE id = $1 AND team_id = $2 AND ($3::text IS NULL OR removed_by = $3)\n                 AND purge_after > now() AND restored_at IS NULL",
   "describe": {
     "columns": [
       {
@@ -10,41 +10,46 @@
       },
       {
         "ordinal": 1,
+        "name": "kind",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
         "name": "link_id",
         "type_info": "Uuid"
       },
       {
-        "ordinal": 2,
+        "ordinal": 3,
         "name": "mailbox",
         "type_info": "Text"
       },
       {
-        "ordinal": 3,
+        "ordinal": 4,
         "name": "mailbox_user_id",
         "type_info": "Text"
       },
       {
-        "ordinal": 4,
+        "ordinal": 5,
         "name": "removed_by",
         "type_info": "Text"
       },
       {
-        "ordinal": 5,
+        "ordinal": 6,
         "name": "removed_at",
         "type_info": "Timestamptz"
       },
       {
-        "ordinal": 6,
+        "ordinal": 7,
         "name": "purge_after",
         "type_info": "Timestamptz"
       },
       {
-        "ordinal": 7,
+        "ordinal": 8,
         "name": "company_count",
         "type_info": "Int4"
       },
       {
-        "ordinal": 8,
+        "ordinal": 9,
         "name": "contact_count",
         "type_info": "Int4"
       }
@@ -59,8 +64,9 @@
     "nullable": [
       false,
       false,
-      false,
-      false,
+      true,
+      true,
+      true,
       false,
       false,
       false,
@@ -68,5 +74,5 @@
       false
     ]
   },
-  "hash": "3fcc5ed543606a15e52165b7337cd29cd697a3af41209d90419a19ef9406e061"
+  "hash": "29c932948be0ae946e9e272862d7c9d2ddd906dd9f8a3acc7609920344e7ec07"
 }

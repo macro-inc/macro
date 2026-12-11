@@ -22,12 +22,14 @@ export type RemovalPreview = {
   revision: string;
 };
 
-/** One removal in the CRM Trash. */
+/** One removal in the CRM Trash: what one mailbox added, or records a member deleted. */
 export type TrashRemoval = {
   id: string;
-  linkId: string;
-  mailbox: string;
-  mailboxUserId: string;
+  kind: 'mailbox' | 'deletion';
+  /** The mailbox a removal took from; null for a deletion. */
+  linkId: string | null;
+  mailbox: string | null;
+  mailboxUserId: string | null;
   removedBy: string;
   removedAt: string;
   purgeAfter: string;

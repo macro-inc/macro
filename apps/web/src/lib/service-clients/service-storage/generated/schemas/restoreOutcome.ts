@@ -4,11 +4,14 @@
  * document_storage_service
  * OpenAPI spec version: 0.1.0
  */
+import type { RestoreConflict } from './restoreConflict';
 
 /**
  * What a restore did.
  */
 export interface RestoreOutcome {
+  /** Each record left out, and why. */
+  conflicts: RestoreConflict[];
   /**
    * Companies still in the Trash.
    * @minimum 0
@@ -24,8 +27,9 @@ export interface RestoreOutcome {
   /** People back in CRM. */
   restoredContacts: string[];
   /**
-   * Companies left out because a company in CRM has their domain now;
-they leave the Trash with their people.
+   * Companies left out because a company in CRM has their domain now.
+A mailbox removal's leave the Trash with their people; a deletion's
+stay in it.
    * @minimum 0
    */
   skippedCompanies: number;

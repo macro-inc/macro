@@ -7,9 +7,13 @@
 //! privacy lock: like mailbox teardown it is a bulk delete, and a consent
 //! change must never wait on it. A restore takes the exclusive privacy lock
 //! first (a restored archived company excludes its domains again), then the
-//! mailbox guard, then the removal's row, then writes the records.
+//! mailbox guard, then the removal's row, then writes the records. A deletion
+//! ([`deletion`]) takes the exclusive privacy lock first too: it may block
+//! domains, and an archived company it deletes takes its blocks with it.
 
-use std::collections::HashSet;
+mod deletion;
+
+use std::{collections::HashSet, str::FromStr as _};
 
 use serde_json::json;
 use sqlx::PgConnection;
@@ -20,8 +24,10 @@ use crm_core::{
     email_rules::{EmailPolicyActorKind, EmailPolicyAuditAction},
     mailbox_removal::{
         QualifiedRecords, RecordRemoval, RecordRemovalDetail, RemovalCommand, RemovalCommitted,
-        RemovalError, RemovalScope, RemovedCompany, RemovedContact, RemovedRecord, RestoreOutcome,
-        SharedMailbox, TRASH_DAYS, TRASH_DETAIL_LIMIT, TRASH_LIST_LIMIT,
+        RemovalError, RemovalKind, RemovalScope, RemovedCompany, RemovedContact, RemovedRecord,
+        RestoreConflict, RestoreConflictReason, RestoreOutcome, SharedMailbox, TRASH_DAYS,
+        TRASH_DETAIL_LIMIT, TRASH_LIST_LIMIT,
+        deletion::{DeletionCommand, DeletionCommitted, DeletionSet},
         service::MailboxRemovalRepository,
     },
     model::CrmError,
@@ -29,6 +35,7 @@ use crm_core::{
 
 struct LockedActor {
     admin: bool,
+    owner: bool,
 }
 
 fn db(error: sqlx::Error) -> RemovalError {
@@ -42,6 +49,14 @@ fn db(error: sqlx::Error) -> RemovalError {
 
 fn count(n: i64) -> u32 {
     u32::try_from(n).unwrap_or(u32::MAX)
+}
+
+fn kind(stored: &str) -> Result<RemovalKind, RemovalError> {
+    RemovalKind::from_str(stored).map_err(|_| {
+        RemovalError::Crm(CrmError::StorageLayerError(anyhow::anyhow!(
+            "a Trash entry has an unknown kind"
+        )))
+    })
 }
 
 impl CompaniesRepositoryImpl {
@@ -167,6 +182,7 @@ impl CompaniesRepositoryImpl {
     ) -> Result<Option<LockedActor>, RemovalError> {
         let Some(actor) = sqlx::query!(
             r#"SELECT team_role IN ('admin', 'owner') AS "admin!",
+                      team_role = 'owner' AS "owner!",
                       (crm_access OR team_role <> 'member') AS "allowed!"
                FROM team_user WHERE team_id = $1 AND user_id = $2 FOR SHARE"#,
             scope.team_id,
@@ -181,7 +197,10 @@ impl CompaniesRepositoryImpl {
         if !actor.allowed {
             return Err(RemovalError::Crm(CrmError::AccessDenied));
         }
-        Ok(Some(LockedActor { admin: actor.admin }))
+        Ok(Some(LockedActor {
+            admin: actor.admin,
+            owner: actor.owner,
+        }))
     }
 
     async fn removal_by_key(
@@ -201,7 +220,7 @@ impl CompaniesRepositoryImpl {
         else {
             return Ok(None);
         };
-        if removal.link_id != command.link_id {
+        if removal.link_id != Some(command.link_id) {
             return Err(RemovalError::RequestReused);
         }
         let records = sqlx::query!(
@@ -242,21 +261,31 @@ impl CompaniesRepositoryImpl {
     /// any plan, whether their company goes with them; people are deleted
     /// before companies, whose delete would otherwise cascade to them uncopied.
     /// A person's copy keeps their company's visibility, which a restore needs
-    /// once that company is gone.
+    /// once that company is gone. Each copy also keeps the rows that go with
+    /// the record's delete: the old ids merges retired into it, a company's
+    /// deal copy and its archive's domain blocks, a person's phones.
     async fn snapshot_and_delete(
         conn: &mut PgConnection,
         removal_id: Uuid,
-        records: &QualifiedRecords,
+        companies: &[Uuid],
+        contacts: &[Uuid],
     ) -> Result<(), RemovalError> {
         sqlx::query!(
             r#"INSERT INTO crm_removed_records (removal_id, record_type, record_id, snapshot)
                SELECT $1, 'company', c.id, jsonb_build_object(
                    'company', to_jsonb(c.*),
                    'domains', COALESCE((SELECT jsonb_agg(to_jsonb(d.*) ORDER BY d.created_at, d.id)
-                                        FROM crm_domains d WHERE d.company_id = c.id), '[]'::jsonb))
+                                        FROM crm_domains d WHERE d.company_id = c.id), '[]'::jsonb),
+                   'aliases', COALESCE((SELECT jsonb_agg(to_jsonb(a.*) ORDER BY a.retired_id)
+                                        FROM crm_company_aliases a WHERE a.company_id = c.id), '[]'::jsonb),
+                   'deal_copy', (SELECT to_jsonb(dc.*) FROM crm_company_deal_copies dc
+                                 WHERE dc.company_id = c.id),
+                   'archive_blocks', COALESCE((SELECT jsonb_agg(b.domain ORDER BY b.domain)
+                                               FROM crm_blocked_domains b
+                                               WHERE b.archive_company_id = c.id AND b.team_id = c.team_id), '[]'::jsonb))
                FROM crm_companies c WHERE c.id = ANY($2)"#,
             removal_id,
-            &records.companies,
+            companies,
         )
         .execute(&mut *conn)
         .await
@@ -275,23 +304,24 @@ impl CompaniesRepositoryImpl {
                               'emails', COALESCE((SELECT jsonb_agg(to_jsonb(e.*) ORDER BY e.created_at, e.email)
                                                   FROM crm_contact_emails e WHERE e.contact_id = ct.id), '[]'::jsonb),
                               'sources', COALESCE((SELECT jsonb_agg(to_jsonb(s.*) ORDER BY s.created_at, s.id)
-                                                   FROM crm_contact_sources s WHERE s.contact_id = ct.id), '[]'::jsonb))
+                                                   FROM crm_contact_sources s WHERE s.contact_id = ct.id), '[]'::jsonb),
+                              'phones', COALESCE((SELECT jsonb_agg(to_jsonb(p.*) ORDER BY p.created_at, p.phone)
+                                                  FROM crm_contact_phones p WHERE p.contact_id = ct.id), '[]'::jsonb),
+                              'aliases', COALESCE((SELECT jsonb_agg(to_jsonb(a.*) ORDER BY a.retired_id)
+                                                   FROM crm_contact_aliases a WHERE a.contact_id = ct.id), '[]'::jsonb))
                    FROM crm_contacts ct WHERE ct.id = ANY($2)
                )
                DELETE FROM crm_contacts WHERE id = ANY($2)"#,
             removal_id,
-            &records.contacts,
+            contacts,
         )
         .execute(&mut *conn)
         .await
         .map_err(db)?;
-        sqlx::query!(
-            "DELETE FROM crm_companies WHERE id = ANY($1)",
-            &records.companies,
-        )
-        .execute(&mut *conn)
-        .await
-        .map_err(db)?;
+        sqlx::query!("DELETE FROM crm_companies WHERE id = ANY($1)", companies)
+            .execute(&mut *conn)
+            .await
+            .map_err(db)?;
         Ok(())
     }
 
@@ -302,11 +332,11 @@ impl CompaniesRepositoryImpl {
         removed_by: Option<&str>,
     ) -> Result<Option<RecordRemoval>, RemovalError> {
         let row = sqlx::query!(
-            r#"SELECT id, link_id, mailbox, mailbox_user_id, removed_by, removed_at, purge_after,
+            r#"SELECT id, kind, link_id, mailbox, mailbox_user_id, removed_by, removed_at, purge_after,
                       company_count, contact_count
                FROM crm_record_removals
                WHERE id = $1 AND team_id = $2 AND ($3::text IS NULL OR removed_by = $3)
-                 AND purge_after > now()"#,
+                 AND purge_after > now() AND restored_at IS NULL"#,
             removal_id,
             team_id,
             removed_by,
@@ -314,17 +344,21 @@ impl CompaniesRepositoryImpl {
         .fetch_optional(&mut *conn)
         .await
         .map_err(db)?;
-        Ok(row.map(|row| RecordRemoval {
-            id: row.id,
-            link_id: row.link_id,
-            mailbox: row.mailbox,
-            mailbox_user_id: row.mailbox_user_id,
-            removed_by: row.removed_by,
-            removed_at: row.removed_at,
-            purge_after: row.purge_after,
-            companies: count(row.company_count.into()),
-            contacts: count(row.contact_count.into()),
-        }))
+        row.map(|row| {
+            Ok(RecordRemoval {
+                id: row.id,
+                kind: kind(&row.kind)?,
+                link_id: row.link_id,
+                mailbox: row.mailbox,
+                mailbox_user_id: row.mailbox_user_id,
+                removed_by: row.removed_by,
+                removed_at: row.removed_at,
+                purge_after: row.purge_after,
+                companies: count(row.company_count.into()),
+                contacts: count(row.contact_count.into()),
+            })
+        })
+        .transpose()
     }
 }
 
@@ -335,6 +369,8 @@ struct RestorePlan {
     contacts: Vec<Uuid>,
     skipped_companies: Vec<Uuid>,
     skipped_contacts: Vec<Uuid>,
+    /// The skipped records, each with why.
+    conflicts: Vec<RestoreConflict>,
     /// People left in the Trash because the private company they were removed
     /// from is no longer in CRM.
     held_contacts: usize,
@@ -449,6 +485,13 @@ impl CompaniesRepositoryImpl {
                 .map(|c| c.id)
                 .collect(),
             contacts: Vec::new(),
+            conflicts: skipped_companies
+                .iter()
+                .map(|&id| RestoreConflict {
+                    record: RemovedRecord::Company { id },
+                    reason: RestoreConflictReason::DomainInUse,
+                })
+                .collect(),
             skipped_companies,
             skipped_contacts: Vec::new(),
             held_contacts: 0,
@@ -462,6 +505,14 @@ impl CompaniesRepositoryImpl {
                 .is_some_and(|company| skipped.contains(&company));
             if person.taken || company_skipped {
                 plan.skipped_contacts.push(person.id);
+                plan.conflicts.push(RestoreConflict {
+                    record: RemovedRecord::Contact { id: person.id },
+                    reason: if person.taken {
+                        RestoreConflictReason::AddressInUse
+                    } else {
+                        RestoreConflictReason::CompanyLeftOut
+                    },
+                });
             } else if person.held {
                 plan.held_contacts += 1;
             } else {
@@ -608,7 +659,7 @@ impl CompaniesRepositoryImpl {
         sqlx::query!(
             r#"INSERT INTO crm_contacts (id, company_id, email, created_at, name, hidden, updated_at,
                                         first_interaction, last_interaction, manually_created, team_id,
-                                        visibility, user_id, created_by)
+                                        visibility, user_id, created_by, role, linkedin_url)
                SELECT c.id,
                       COALESCE((SELECT x.id FROM crm_companies x WHERE x.id = c.company_id AND x.team_id = $2),
                                (SELECT x.id FROM crm_company_aliases a
@@ -620,7 +671,8 @@ impl CompaniesRepositoryImpl {
                            ELSE COALESCE(c.visibility, 'team') END,
                       CASE WHEN c.visibility = 'private' AND owner.member IS NULL THEN NULL
                            ELSE c.user_id END,
-                      (SELECT u.id FROM "User" u WHERE u.id = c.created_by)
+                      (SELECT u.id FROM "User" u WHERE u.id = c.created_by),
+                      c.role, c.linkedin_url
                FROM crm_removed_records r
                CROSS JOIN LATERAL jsonb_populate_record(NULL::crm_contacts, r.snapshot->'contact') c
                LEFT JOIN LATERAL (
@@ -665,7 +717,125 @@ impl CompaniesRepositoryImpl {
         .execute(&mut *conn)
         .await
         .map_err(db)?;
+        Self::restore_record_rows(conn, team_id, removal_id, plan).await
+    }
+
+    /// The rows a record's delete took with it beyond its fields, domains,
+    /// addresses and sources. Copies made before they were kept hold none.
+    async fn restore_record_rows(
+        conn: &mut PgConnection,
+        team_id: Uuid,
+        removal_id: Uuid,
+        plan: &RestorePlan,
+    ) -> Result<(), RemovalError> {
+        sqlx::query!(
+            r#"INSERT INTO crm_contact_phones (contact_id, phone, source, created_at)
+               SELECT r.record_id, p.phone, p.source, p.created_at
+               FROM crm_removed_records r
+               CROSS JOIN LATERAL jsonb_populate_recordset(NULL::crm_contact_phones,
+                   COALESCE(r.snapshot->'phones', '[]'::jsonb)) p
+               WHERE r.removal_id = $1 AND r.record_type = 'contact' AND r.record_id = ANY($2)
+               ON CONFLICT DO NOTHING"#,
+            removal_id,
+            &plan.contacts,
+        )
+        .execute(&mut *conn)
+        .await
+        .map_err(db)?;
+        // An old id comes back only while the merge that retired it is kept.
+        sqlx::query!(
+            r#"INSERT INTO crm_contact_aliases (retired_id, contact_id, merge_id)
+               SELECT a.retired_id, r.record_id, a.merge_id
+               FROM crm_removed_records r
+               CROSS JOIN LATERAL jsonb_populate_recordset(NULL::crm_contact_aliases,
+                   COALESCE(r.snapshot->'aliases', '[]'::jsonb)) a
+               WHERE r.removal_id = $1 AND r.record_type = 'contact' AND r.record_id = ANY($2)
+                 AND EXISTS (SELECT 1 FROM crm_merges m WHERE m.id = a.merge_id)
+               ON CONFLICT DO NOTHING"#,
+            removal_id,
+            &plan.contacts,
+        )
+        .execute(&mut *conn)
+        .await
+        .map_err(db)?;
+        sqlx::query!(
+            r#"INSERT INTO crm_company_aliases (retired_id, company_id, merge_id)
+               SELECT a.retired_id, r.record_id, a.merge_id
+               FROM crm_removed_records r
+               CROSS JOIN LATERAL jsonb_populate_recordset(NULL::crm_company_aliases,
+                   COALESCE(r.snapshot->'aliases', '[]'::jsonb)) a
+               WHERE r.removal_id = $1 AND r.record_type = 'company' AND r.record_id = ANY($2)
+                 AND EXISTS (SELECT 1 FROM crm_merges m WHERE m.id = a.merge_id)
+               ON CONFLICT DO NOTHING"#,
+            removal_id,
+            &plan.companies,
+        )
+        .execute(&mut *conn)
+        .await
+        .map_err(db)?;
+        sqlx::query!(
+            r#"INSERT INTO crm_company_deal_copies
+                   (company_id, pipeline_id, row_id, copied, source_values, stage_label, created_at)
+               SELECT r.record_id, dc.pipeline_id, dc.row_id, dc.copied, dc.source_values,
+                      dc.stage_label, dc.created_at
+               FROM crm_removed_records r
+               CROSS JOIN LATERAL jsonb_populate_record(NULL::crm_company_deal_copies,
+                   r.snapshot->'deal_copy') dc
+               WHERE r.removal_id = $1 AND r.record_type = 'company' AND r.record_id = ANY($2)
+                 AND jsonb_typeof(r.snapshot->'deal_copy') = 'object'
+               ON CONFLICT DO NOTHING"#,
+            removal_id,
+            &plan.companies,
+        )
+        .execute(&mut *conn)
+        .await
+        .map_err(db)?;
+        // An explicit block of the same domain stays as it is.
+        sqlx::query!(
+            r#"INSERT INTO crm_blocked_domains (team_id, domain, archive_company_id)
+               SELECT $3, b.domain, r.record_id
+               FROM crm_removed_records r
+               CROSS JOIN LATERAL jsonb_array_elements_text(
+                   COALESCE(r.snapshot->'archive_blocks', '[]'::jsonb)) b(domain)
+               WHERE r.removal_id = $1 AND r.record_type = 'company' AND r.record_id = ANY($2)
+               ON CONFLICT (team_id, domain) DO NOTHING"#,
+            removal_id,
+            &plan.companies,
+            team_id,
+        )
+        .execute(&mut *conn)
+        .await
+        .map_err(db)?;
         Ok(())
+    }
+
+    /// Lift the blocks a deletion added for the domains of `companies`, which
+    /// a restore brings back. Returns how many it lifted.
+    async fn lift_deletion_blocks(
+        conn: &mut PgConnection,
+        team_id: Uuid,
+        removal_id: Uuid,
+        companies: &[Uuid],
+    ) -> Result<u64, RemovalError> {
+        if companies.is_empty() {
+            return Ok(0);
+        }
+        Ok(sqlx::query!(
+            r#"DELETE FROM crm_blocked_domains b
+               WHERE b.removal_id = $2 AND b.team_id = $1
+                 AND b.domain IN (
+                     SELECT lower(d->>'domain')
+                     FROM crm_removed_records r
+                     CROSS JOIN LATERAL jsonb_array_elements(r.snapshot->'domains') d
+                     WHERE r.removal_id = $2 AND r.record_type = 'company' AND r.record_id = ANY($3))"#,
+            team_id,
+            removal_id,
+            companies,
+        )
+        .execute(&mut *conn)
+        .await
+        .map_err(db)?
+        .rows_affected())
     }
 }
 
@@ -981,7 +1151,7 @@ impl MailboxRemovalRepository for CompaniesRepositoryImpl {
         .fetch_one(&mut *tx)
         .await
         .map_err(db)?;
-        Self::snapshot_and_delete(&mut tx, removal_id, &found).await?;
+        Self::snapshot_and_delete(&mut tx, removal_id, &found.companies, &found.contacts).await?;
         // Plain deletes of records no active rule names; a rule activated
         // meanwhile is caught by one fresh team probe, as in mailbox teardown.
         Self::reconcile_new_teardown_references(&mut tx, scope.team_id).await?;
@@ -1002,6 +1172,7 @@ impl MailboxRemovalRepository for CompaniesRepositoryImpl {
         command: &RemovalCommand,
     ) -> Result<Option<RemovalCommitted>, RemovalError> {
         let mut conn = self.pool.acquire().await.map_err(db)?;
+        // A deletion's key names no mailbox owner.
         let Some(owner) = sqlx::query_scalar!(
             r#"SELECT mailbox_user_id FROM crm_record_removals
                WHERE team_id = $1 AND request_key = $2"#,
@@ -1011,7 +1182,7 @@ impl MailboxRemovalRepository for CompaniesRepositoryImpl {
         .fetch_optional(&mut *conn)
         .await
         .map_err(db)?
-        else {
+        .flatten() else {
             return Ok(None);
         };
         if !scope.admin && !owner.eq_ignore_ascii_case(&scope.actor) {
@@ -1027,11 +1198,11 @@ impl MailboxRemovalRepository for CompaniesRepositoryImpl {
         removed_by: Option<&str>,
     ) -> Result<Vec<RecordRemoval>, RemovalError> {
         let rows = sqlx::query!(
-            r#"SELECT id, link_id, mailbox, mailbox_user_id, removed_by, removed_at, purge_after,
+            r#"SELECT id, kind, link_id, mailbox, mailbox_user_id, removed_by, removed_at, purge_after,
                       company_count, contact_count
                FROM crm_record_removals
                WHERE team_id = $1 AND ($2::text IS NULL OR removed_by = $2)
-                 AND purge_after > now()
+                 AND purge_after > now() AND restored_at IS NULL
                ORDER BY removed_at DESC, id DESC
                LIMIT $3"#,
             team_id,
@@ -1041,20 +1212,22 @@ impl MailboxRemovalRepository for CompaniesRepositoryImpl {
         .fetch_all(&self.pool)
         .await
         .map_err(db)?;
-        Ok(rows
-            .into_iter()
-            .map(|row| RecordRemoval {
-                id: row.id,
-                link_id: row.link_id,
-                mailbox: row.mailbox,
-                mailbox_user_id: row.mailbox_user_id,
-                removed_by: row.removed_by,
-                removed_at: row.removed_at,
-                purge_after: row.purge_after,
-                companies: count(row.company_count.into()),
-                contacts: count(row.contact_count.into()),
+        rows.into_iter()
+            .map(|row| {
+                Ok(RecordRemoval {
+                    id: row.id,
+                    kind: kind(&row.kind)?,
+                    link_id: row.link_id,
+                    mailbox: row.mailbox,
+                    mailbox_user_id: row.mailbox_user_id,
+                    removed_by: row.removed_by,
+                    removed_at: row.removed_at,
+                    purge_after: row.purge_after,
+                    companies: count(row.company_count.into()),
+                    contacts: count(row.contact_count.into()),
+                })
             })
-            .collect())
+            .collect()
     }
 
     #[tracing::instrument(skip_all, fields(team_id = %team_id, removal_id = %removal_id), err)]
@@ -1186,8 +1359,9 @@ impl MailboxRemovalRepository for CompaniesRepositoryImpl {
         .map_err(db)?;
         Self::lock_email_privacy(&mut tx, scope.team_id, true).await?;
         let removal = sqlx::query!(
-            r#"SELECT removed_by FROM crm_record_removals
-               WHERE id = $1 AND team_id = $2 AND purge_after > now() FOR UPDATE"#,
+            r#"SELECT removed_by, kind FROM crm_record_removals
+               WHERE id = $1 AND team_id = $2 AND purge_after > now() AND restored_at IS NULL
+               FOR UPDATE"#,
             removal_id,
             scope.team_id,
         )
@@ -1196,10 +1370,16 @@ impl MailboxRemovalRepository for CompaniesRepositoryImpl {
         .map_err(db)?
         .ok_or(RemovalError::RemovalUnavailable)?;
         let own = removal.removed_by == scope.actor;
-        match Self::lock_actor(&mut tx, scope).await? {
-            Some(actor) if actor.admin || own => {}
-            Some(_) => return Err(RemovalError::RemovalUnavailable),
-            None => return Err(RemovalError::PermissionRequired),
+        let removal_kind = kind(&removal.kind)?;
+        let actor = Self::lock_actor(&mut tx, scope)
+            .await?
+            .ok_or(RemovalError::PermissionRequired)?;
+        // Whoever may delete records may restore a deletion; a mailbox
+        // removal is its remover's or an admin's.
+        match removal_kind {
+            RemovalKind::Mailbox if actor.admin || own => {}
+            RemovalKind::Mailbox => return Err(RemovalError::RemovalUnavailable),
+            RemovalKind::Deletion => Self::check_may_delete(&mut tx, scope.team_id, &actor).await?,
         }
         if Self::removal_involves_private_records(&mut tx, scope.team_id, removal_id).await? {
             #[cfg(test)]
@@ -1237,14 +1417,29 @@ impl MailboxRemovalRepository for CompaniesRepositoryImpl {
             gate.entered.notify_one();
             gate.resume.notified().await;
         }
+        // A block the deletion added goes before the records come back, so a
+        // restored archived company's own block can take its place.
+        let lifted =
+            Self::lift_deletion_blocks(&mut tx, scope.team_id, removal_id, &plan.companies).await?;
         Self::restore_records(&mut tx, scope.team_id, removal_id, &plan).await?;
-        let done: Vec<Uuid> = plan
-            .companies
+        if lifted > 0 {
+            // Mail the block kept out while the records were in the Trash.
+            Self::schedule_contribution_history(&mut tx, scope.team_id, None).await?;
+        }
+        // A mailbox removal's skipped copies leave the Trash with it. A
+        // deletion's are worked-on records only the Trash still holds: they
+        // stay until a restore can bring them back or the Trash purges them.
+        let skipped: &[&[Uuid]] = match removal_kind {
+            RemovalKind::Mailbox => &[
+                plan.skipped_companies.as_slice(),
+                plan.skipped_contacts.as_slice(),
+            ],
+            RemovalKind::Deletion => &[],
+        };
+        let done: Vec<Uuid> = [plan.companies.as_slice(), plan.contacts.as_slice()]
             .iter()
-            .chain(&plan.skipped_companies)
-            .chain(&plan.contacts)
-            .chain(&plan.skipped_contacts)
-            .copied()
+            .chain(skipped)
+            .flat_map(|ids| ids.iter().copied())
             .collect();
         sqlx::query!(
             "DELETE FROM crm_removed_records WHERE removal_id = $1 AND record_id = ANY($2)",
@@ -1264,10 +1459,27 @@ impl MailboxRemovalRepository for CompaniesRepositoryImpl {
         .await
         .map_err(db)?;
         if remaining.companies == 0 && remaining.contacts == 0 {
-            sqlx::query!("DELETE FROM crm_record_removals WHERE id = $1", removal_id)
-                .execute(&mut *tx)
-                .await
-                .map_err(db)?;
+            match removal_kind {
+                RemovalKind::Mailbox => {
+                    sqlx::query!("DELETE FROM crm_record_removals WHERE id = $1", removal_id)
+                        .execute(&mut *tx)
+                        .await
+                        .map_err(db)?;
+                }
+                // Kept out of the Trash until its purge, so a retry of the
+                // deletion's request finds it and deletes nothing again.
+                RemovalKind::Deletion => {
+                    sqlx::query!(
+                        r#"UPDATE crm_record_removals
+                           SET restored_at = now(), company_count = 0, contact_count = 0
+                           WHERE id = $1"#,
+                        removal_id,
+                    )
+                    .execute(&mut *tx)
+                    .await
+                    .map_err(db)?;
+                }
+            }
         } else {
             sqlx::query!(
                 "UPDATE crm_record_removals SET company_count = $2, contact_count = $3 WHERE id = $1",
@@ -1294,7 +1506,30 @@ impl MailboxRemovalRepository for CompaniesRepositoryImpl {
             restored_contacts: plan.contacts,
             remaining_companies: count(remaining.companies),
             remaining_contacts: count(remaining.contacts),
+            conflicts: plan.conflicts,
         })
+    }
+
+    #[tracing::instrument(skip_all, fields(team_id = %scope.team_id), err)]
+    async fn deletion_set(
+        &self,
+        scope: &RemovalScope,
+        records: &[RemovedRecord],
+    ) -> Result<DeletionSet, RemovalError> {
+        self.preview_deletion_set(scope, records).await
+    }
+
+    #[tracing::instrument(
+        skip_all,
+        fields(team_id = %scope.team_id, phase = tracing::field::Empty),
+        err
+    )]
+    async fn delete_records(
+        &self,
+        scope: &RemovalScope,
+        command: &DeletionCommand,
+    ) -> Result<DeletionCommitted, RemovalError> {
+        self.commit_deletion(scope, command).await
     }
 }
 

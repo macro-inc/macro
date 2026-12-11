@@ -17,8 +17,9 @@ mod mailbox_removal;
 mod pipeline_import;
 mod record_merge;
 use mailbox_removal::{
-    CrmMailboxRemovalPayload, CrmRemovalWriteAdapter, CrmRemovalWriteApi, CrmTrashRestorePayload,
-    RemoveCrmMailboxRecordsInput, RestoreCrmTrashRecordsInput,
+    CrmMailboxRemovalPayload, CrmRecordDeletionPayload, CrmRemovalWriteAdapter, CrmRemovalWriteApi,
+    CrmTrashRestorePayload, DeleteCrmRecordsInput, RemoveCrmMailboxRecordsInput,
+    RestoreCrmTrashRecordsInput,
 };
 use pipeline_import::{
     CrmPipelineImportAdapter, CrmPipelineImportApi, CrmPipelineImportPayload,
@@ -215,6 +216,19 @@ impl<E: SoupEntityEdges> CrmMutationRoot<E> {
         let user = require_authenticated_user(ctx)?;
         let outcome = removals(ctx)?.remove(user, input).await?;
         Ok(CrmMailboxRemovalPayload::from(outcome))
+    }
+
+    /// Delete companies and people, as a preview counted them, into the CRM
+    /// Trash. A company takes its people.
+    #[tracing::instrument(name = "crm.delete_records", skip_all, err(Debug))]
+    async fn delete_crm_records(
+        &self,
+        ctx: &Context<'_>,
+        input: DeleteCrmRecordsInput,
+    ) -> async_graphql::Result<CrmRecordDeletionPayload<E>> {
+        let user = require_authenticated_user(ctx)?;
+        let outcome = removals(ctx)?.delete(user, input).await?;
+        Ok(CrmRecordDeletionPayload::from(outcome))
     }
 
     /// Put records from the CRM Trash back.

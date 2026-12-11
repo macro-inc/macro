@@ -125,7 +125,7 @@ impl CompaniesRepositoryImpl {
                     // Archived exclusions remain derived until restore; private
                     // companies withhold mail through the private-record gate
                     // without publishing their domains to the team blocklist.
-                    sqlx::query!("INSERT INTO crm_blocked_domains (team_id, domain) VALUES ($1, $2) ON CONFLICT (team_id, domain) DO UPDATE SET archive_company_id = NULL", team_id, domain)
+                    sqlx::query!("INSERT INTO crm_blocked_domains (team_id, domain) VALUES ($1, $2) ON CONFLICT (team_id, domain) DO UPDATE SET archive_company_id = NULL, removal_id = NULL", team_id, domain)
                         .execute(&mut *tx)
                         .await
                         .map_err(|e| CrmError::StorageLayerError(e.into()))?;

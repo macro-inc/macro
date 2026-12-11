@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO crm_blocked_domains (team_id, domain, removal_id)\n                   SELECT $1, domain, $3 FROM UNNEST($2::text[]) AS d(domain)\n                   ON CONFLICT (team_id, domain) DO NOTHING\n                   RETURNING domain",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "domain",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "TextArray",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "fc88947d2491601c0cb5683a70fcfc807b33f1432c31fa977e91dfcb230e706f"
+}

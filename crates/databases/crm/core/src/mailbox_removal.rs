@@ -12,8 +12,10 @@
 //! [`RemovalError::PreviewStale`] when the set changed.
 //!
 //! Removed records are deleted, with a copy kept for [`TRASH_DAYS`] days, from
-//! which they can be restored under their own ids.
+//! which they can be restored under their own ids. A member deleting records
+//! puts them in the same Trash ([`deletion`]).
 
+pub mod deletion;
 pub mod service;
 
 #[cfg(test)]
@@ -25,7 +27,7 @@ use sha2::{Digest, Sha256};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
-use super::model::CrmError;
+use super::model::{CrmError, CrmPermissionRole};
 
 /// How long removed records stay in the Trash before they are deleted for good.
 pub const TRASH_DAYS: i64 = 30;
@@ -193,18 +195,43 @@ impl RemovalScope {
     }
 }
 
+/// What put records in the Trash.
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    Serialize,
+    Deserialize,
+    ToSchema,
+    strum::EnumString,
+    strum::AsRefStr,
+)]
+#[serde(rename_all = "snake_case")]
+#[strum(serialize_all = "snake_case")]
+pub enum RemovalKind {
+    /// Removing what one mailbox alone added.
+    Mailbox,
+    /// A member deleting records.
+    Deletion,
+}
+
 /// One removal in the Trash.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct RecordRemoval {
     /// The removal.
     pub id: Uuid,
-    /// The mailbox whose records it removed; it may be gone since.
-    pub link_id: Uuid,
+    /// What put the records here.
+    pub kind: RemovalKind,
+    /// The mailbox whose records it removed, which may be gone since; none
+    /// for a deletion.
+    pub link_id: Option<Uuid>,
     /// That mailbox's address.
-    pub mailbox: String,
+    pub mailbox: Option<String>,
     /// The member the mailbox belongs to.
-    pub mailbox_user_id: String,
+    pub mailbox_user_id: Option<String>,
     /// Who removed them.
     pub removed_by: String,
     /// When.
@@ -299,8 +326,9 @@ pub struct RestoreOutcome {
     pub restored_companies: Vec<Uuid>,
     /// People back in CRM.
     pub restored_contacts: Vec<Uuid>,
-    /// Companies left out because a company in CRM has their domain now;
-    /// they leave the Trash with their people.
+    /// Companies left out because a company in CRM has their domain now.
+    /// A mailbox removal's leave the Trash with their people; a deletion's
+    /// stay in it.
     pub skipped_companies: u32,
     /// People left out because someone in CRM has their address now, or
     /// because their company was.
@@ -309,6 +337,30 @@ pub struct RestoreOutcome {
     pub remaining_companies: u32,
     /// People still in the Trash.
     pub remaining_contacts: u32,
+    /// Each record left out, and why.
+    pub conflicts: Vec<RestoreConflict>,
+}
+
+/// A record a restore left out.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct RestoreConflict {
+    /// The record.
+    pub record: RemovedRecord,
+    /// Why it stayed out.
+    pub reason: RestoreConflictReason,
+}
+
+/// Why a restore left a record out.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum RestoreConflictReason {
+    /// A company in CRM has one of the company's domains now.
+    DomainInUse,
+    /// Someone in CRM has one of the person's addresses now.
+    AddressInUse,
+    /// The person's company stayed out.
+    CompanyLeftOut,
 }
 
 /// Why a removal, a Trash read or a restore was refused.
@@ -317,6 +369,25 @@ pub enum RemovalError {
     /// The caller may not act on this mailbox or removal.
     #[error("only team admins and owners can do this for someone else's mailbox")]
     PermissionRequired,
+    /// The team's CRM settings let only this role and above delete records,
+    /// and restore deleted ones.
+    #[error("{}", match .0 {
+        CrmPermissionRole::Admin => "only team admins and owners can delete records",
+        CrmPermissionRole::Owner => "only team owners can delete records",
+    })]
+    DeletionPermissionRequired(CrmPermissionRole),
+    /// A record to delete is not in CRM, or not one the caller can see.
+    #[error("a company or person to delete is not in CRM")]
+    RecordsUnavailable,
+    /// A record to delete has a discussion, which a deletion can't keep yet.
+    #[error("companies and people with a discussion can't be deleted yet")]
+    HasDiscussion,
+    /// The records and the companies' people are more than one deletion takes.
+    #[error(
+        "this would delete more than {} companies and people; delete fewer companies at a time",
+        deletion::MAX_DELETE_CASCADE
+    )]
+    DeletionTooLarge,
     /// The mailbox is not one the team's CRM knows.
     #[error("this mailbox has not shared with the team's CRM")]
     MailboxUnavailable,
@@ -345,6 +416,10 @@ impl RemovalError {
     pub fn code(&self) -> &'static str {
         match self {
             Self::PermissionRequired => "removal_permission_required",
+            Self::DeletionPermissionRequired(_) => "deletion_permission_required",
+            Self::RecordsUnavailable => "records_unavailable",
+            Self::HasDiscussion => "record_has_discussion",
+            Self::DeletionTooLarge => "deletion_too_large",
             Self::MailboxUnavailable => "mailbox_unavailable",
             Self::StillSharing => "mailbox_still_sharing",
             Self::PreviewStale => "removal_preview_stale",

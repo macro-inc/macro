@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO crm_record_removals\n               (id, team_id, kind, removed_by, request_key, purge_after, company_count, contact_count,\n                deleted_companies, deleted_contacts, blocked_domains)\n               VALUES ($1, $2, 'deletion', $3, $4, now() + make_interval(days => $5), $6, $7,\n                       $8, $9, '{}')\n               RETURNING purge_after",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "purge_after",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Uuid",
+        "Int4",
+        "Int4",
+        "Int4",
+        "UuidArray",
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "16555081feb5ad9f24655f0d230c39d85c3e3512760379b9f9e99bcaaf0e80c7"
+}

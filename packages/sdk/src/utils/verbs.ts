@@ -287,7 +287,7 @@ const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
     `,
     queried: `
       previewCrmEmailRules validateCrmEmailRules previewCrmMerge
-      previewCrmMailboxRemoval
+      previewCrmMailboxRemoval previewCrmRecordDeletion
       queryCrmPipelineRows queryDatabases readDatabases postItemsSoupAst
       calculateSpreadsheet
     `,
@@ -336,6 +336,7 @@ const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
       permanentlyDeleteProject deleteUserApiKey deleteWebhook
       deleteSavedViewDefinition
       deleteTaskTemplate deleteProjectTemplate deleteTimeEntry deletePlannedSession
+      deleteCrmRecords
     `,
     removed: `
       removeBotFromChannelByBot removeParticipants removeFavoriteByEntity removePinHandler

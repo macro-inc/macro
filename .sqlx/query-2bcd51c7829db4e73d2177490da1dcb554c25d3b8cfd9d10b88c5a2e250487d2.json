@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO crm_company_deal_copies\n                   (company_id, pipeline_id, row_id, copied, source_values, stage_label, created_at)\n               SELECT r.record_id, dc.pipeline_id, dc.row_id, dc.copied, dc.source_values,\n                      dc.stage_label, dc.created_at\n               FROM crm_removed_records r\n               CROSS JOIN LATERAL jsonb_populate_record(NULL::crm_company_deal_copies,\n                   r.snapshot->'deal_copy') dc\n               WHERE r.removal_id = $1 AND r.record_type = 'company' AND r.record_id = ANY($2)\n                 AND jsonb_typeof(r.snapshot->'deal_copy') = 'object'\n               ON CONFLICT DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "2bcd51c7829db4e73d2177490da1dcb554c25d3b8cfd9d10b88c5a2e250487d2"
+}

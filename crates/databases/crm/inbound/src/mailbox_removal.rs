@@ -1,5 +1,5 @@
-//! HTTP routes for removing what one mailbox alone added, and for the CRM
-//! Trash those records wait in. Mount at `/crm`. Every handler is a thin
+//! HTTP routes for removing what one mailbox alone added, for deleting
+//! records, and for the CRM Trash those records wait in. Mount at `/crm`. Every handler is a thin
 //! adapter over [`MailboxRemovals`], which checks the caller's role.
 
 use std::sync::Arc;
@@ -27,7 +27,9 @@ use crm_core::{
     auth::CrmTeamReceipt,
     mailbox_removal::{
         RecordRemoval, RecordRemovalDetail, RemovalCommand, RemovalError, RemovalOutcome,
-        RemovalPreview, RestoreOutcome, RestoreRequest, SharedMailbox, service::MailboxRemovals,
+        RemovalPreview, RestoreOutcome, RestoreRequest, SharedMailbox,
+        deletion::{DeletionCommand, DeletionOutcome, DeletionPreview, DeletionPreviewRequest},
+        service::MailboxRemovals,
     },
     model::CrmError,
 };
@@ -84,6 +86,14 @@ where
             post(preview::<Removals, Eas, Auth>),
         )
         .route("/mailbox-removals", post(remove::<Removals, Eas, Auth>))
+        .route(
+            "/record-deletions/preview",
+            post(preview_deletion::<Removals, Eas, Auth>),
+        )
+        .route(
+            "/record-deletions",
+            post(delete_records::<Removals, Eas, Auth>),
+        )
         .route("/trash", get(trash::<Removals, Eas, Auth>))
         .route("/trash/{removal_id}", get(removal::<Removals, Eas, Auth>))
         .route(
@@ -105,8 +115,11 @@ pub struct RemovalPreviewRequest {
 #[derive(Debug, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct RemovalErrorResponse {
-    /// A stable code: `removal_permission_required`, `mailbox_unavailable`,
-    /// `mailbox_still_sharing`, `removal_preview_stale` (review again),
+    /// A stable code: `removal_permission_required`,
+    /// `deletion_permission_required`, `mailbox_unavailable`,
+    /// `mailbox_still_sharing`, `records_unavailable`,
+    /// `record_has_discussion`, `deletion_too_large`,
+    /// `removal_preview_stale` (review again),
     /// `removal_request_reused`, `removal_unavailable`, `invalid_request`,
     /// `storage_error`.
     pub code: String,
@@ -150,11 +163,14 @@ impl IntoResponse for RemovalHttpError {
             };
         }
         let status = match &error {
-            RemovalError::PermissionRequired => StatusCode::FORBIDDEN,
-            RemovalError::MailboxUnavailable | RemovalError::RemovalUnavailable => {
-                StatusCode::NOT_FOUND
+            RemovalError::PermissionRequired | RemovalError::DeletionPermissionRequired(_) => {
+                StatusCode::FORBIDDEN
             }
+            RemovalError::MailboxUnavailable
+            | RemovalError::RemovalUnavailable
+            | RemovalError::RecordsUnavailable => StatusCode::NOT_FOUND,
             RemovalError::Invalid(_) => StatusCode::BAD_REQUEST,
+            RemovalError::DeletionTooLarge => StatusCode::UNPROCESSABLE_ENTITY,
             _ => StatusCode::CONFLICT,
         };
         (
@@ -361,5 +377,79 @@ pub async fn restore<
             .removals
             .restore(&receipt(access)?, removal_id, request.records.as_deref())
             .await?,
+    ))
+}
+
+/// Count what deleting companies and people would take: a company takes its
+/// people. Read-only. Only members the team's CRM settings let delete
+/// records, admins and owners unless they name owners only. Refused with
+/// `deletion_too_large` when the records and the companies' people are more
+/// than one deletion takes.
+#[utoipa::path(
+    post,
+    path = "/crm/record-deletions/preview",
+    operation_id = "preview_crm_record_deletion",
+    request_body = DeletionPreviewRequest,
+    responses(
+        (status = 200, body = DeletionPreview),
+        (status = 400, body = RemovalErrorResponse),
+        (status = 401, body = model_error_response::ErrorResponse),
+        (status = 403, body = RemovalErrorResponse),
+        (status = 404, body = RemovalErrorResponse),
+        (status = 422, body = RemovalErrorResponse),
+    ),
+)]
+#[tracing::instrument(skip_all, err)]
+pub async fn preview_deletion<
+    Removals: MailboxRemovals,
+    Eas: EntityAccessService,
+    Auth: MacroAuthorizationService,
+>(
+    access: MacroUserTeamExtractorV2<MemberTeamRole, Eas, Auth>,
+    State(state): State<RemovalRouterState<Removals, Eas, Auth>>,
+    Json(request): Json<DeletionPreviewRequest>,
+) -> Result<Json<DeletionPreview>, RemovalHttpError> {
+    Ok(Json(
+        state
+            .removals
+            .preview_deletion(&receipt(access)?, &request.records)
+            .await?,
+    ))
+}
+
+/// Delete the companies and people a preview counted. They go to the CRM
+/// Trash for 30 days, where whoever may delete records can restore them.
+/// Refused with `removal_preview_stale` when the records changed since the
+/// preview, and with `record_has_discussion` while one has a discussion.
+/// Answered 503 while other CRM writes hold the records; retry with the same
+/// request key.
+#[utoipa::path(
+    post,
+    path = "/crm/record-deletions",
+    operation_id = "delete_crm_records",
+    request_body = DeletionCommand,
+    responses(
+        (status = 200, body = DeletionOutcome),
+        (status = 400, body = RemovalErrorResponse),
+        (status = 401, body = model_error_response::ErrorResponse),
+        (status = 403, body = RemovalErrorResponse),
+        (status = 404, body = RemovalErrorResponse),
+        (status = 409, body = RemovalErrorResponse),
+        (status = 422, body = RemovalErrorResponse),
+        (status = 503, body = model_error_response::ErrorResponse),
+    ),
+)]
+#[tracing::instrument(skip_all, err)]
+pub async fn delete_records<
+    Removals: MailboxRemovals,
+    Eas: EntityAccessService,
+    Auth: MacroAuthorizationService,
+>(
+    access: MacroUserTeamExtractorV2<MemberTeamRole, Eas, Auth>,
+    State(state): State<RemovalRouterState<Removals, Eas, Auth>>,
+    Json(command): Json<DeletionCommand>,
+) -> Result<Json<DeletionOutcome>, RemovalHttpError> {
+    Ok(Json(
+        state.removals.delete(&receipt(access)?, &command).await?,
     ))
 }

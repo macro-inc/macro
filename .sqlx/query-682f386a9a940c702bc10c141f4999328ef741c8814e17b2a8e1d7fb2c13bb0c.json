@@ -1,0 +1,52 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT tu.team_role IN ('admin', 'owner') AS \"admin!\",\n                      tu.team_role = 'owner' AS \"owner!\",\n                      (tu.crm_access OR tu.team_role <> 'member') AS \"allowed!\",\n                      (SELECT s.delete_records_role FROM team_crm_settings s\n                       WHERE s.team_id = tu.team_id) AS \"role: CrmPermissionRole\"\n               FROM team_user tu WHERE tu.team_id = $1 AND tu.user_id = $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "admin!",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 1,
+        "name": "owner!",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 2,
+        "name": "allowed!",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 3,
+        "name": "role: CrmPermissionRole",
+        "type_info": {
+          "Custom": {
+            "name": "team_role",
+            "kind": {
+              "Enum": [
+                "member",
+                "admin",
+                "owner"
+              ]
+            }
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "682f386a9a940c702bc10c141f4999328ef741c8814e17b2a8e1d7fb2c13bb0c"
+}

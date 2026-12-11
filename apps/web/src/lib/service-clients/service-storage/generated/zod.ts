@@ -22923,6 +22923,152 @@ export const previewCrmRecordsResponse = zod
   );
 
 /**
+ * @summary Delete the companies and people a preview counted. They go to the CRM
+Trash for 30 days, where whoever may delete records can restore them.
+Refused with `removal_preview_stale` when the records changed since the
+preview, and with `record_has_discussion` while one has a discussion.
+Answered 503 while other CRM writes hold the records; retry with the same
+request key.
+ */
+export const deleteCrmRecordsBody = zod
+  .object({
+    blockDomains: zod
+      .boolean()
+      .optional()
+      .describe(
+        "Block mail from the preview's domains. Restoring the deletion lifts\nthe block; once the Trash deletes the records for good it stays."
+      ),
+    records: zod
+      .array(
+        zod
+          .union([
+            zod
+              .object({
+                id: zod.uuid().describe('Its id.'),
+                type: zod.enum(['company']),
+              })
+              .describe('A company.'),
+            zod
+              .object({
+                id: zod.uuid().describe('Their id.'),
+                type: zod.enum(['contact']),
+              })
+              .describe('A person.'),
+          ])
+          .describe(
+            'A record to restore. A company comes back with its people in the\nremoval, and a person whose company is in the removal with that company.'
+          )
+      )
+      .describe('The records the preview named.'),
+    requestKey: zod
+      .uuid()
+      .describe(
+        'A key the caller chooses once per deletion: sending the same request\nagain returns the first deletion instead of deleting twice.'
+      ),
+    revision: zod.string().describe("The preview's revision."),
+  })
+  .describe('A request to delete records.');
+
+export const deleteCrmRecordsResponse = zod
+  .object({
+    blockedDomains: zod
+      .array(zod.string())
+      .describe('Domains it blocked mail from.'),
+    companies: zod.array(zod.uuid()).describe('Deleted companies.'),
+    contacts: zod.array(zod.uuid()).describe('Deleted people.'),
+    purgeAfter: zod.iso
+      .datetime({})
+      .describe('When the Trash deletes them for good.'),
+    removalId: zod.uuid().describe('The deletion in the Trash.'),
+  })
+  .describe('What a deletion did.');
+
+/**
+ * @summary Count what deleting companies and people would take: a company takes its
+people. Read-only. Only members the team's CRM settings let delete
+records, admins and owners unless they name owners only. Refused with
+`deletion_too_large` when the records and the companies' people are more
+than one deletion takes.
+ */
+export const previewCrmRecordDeletionBody = zod
+  .object({
+    records: zod
+      .array(
+        zod
+          .union([
+            zod
+              .object({
+                id: zod.uuid().describe('Its id.'),
+                type: zod.enum(['company']),
+              })
+              .describe('A company.'),
+            zod
+              .object({
+                id: zod.uuid().describe('Their id.'),
+                type: zod.enum(['contact']),
+              })
+              .describe('A person.'),
+          ])
+          .describe(
+            'A record to restore. A company comes back with its people in the\nremoval, and a person whose company is in the removal with that company.'
+          )
+      )
+      .describe(
+        'The companies and people to delete, at most [`MAX_DELETE_RECORDS`].'
+      ),
+  })
+  .describe('The records a deletion would take.');
+
+export const previewCrmRecordDeletionResponseCompaniesMin = 0;
+
+export const previewCrmRecordDeletionResponseContactsMin = 0;
+
+export const previewCrmRecordDeletionResponseDiscussionsMin = 0;
+
+export const previewCrmRecordDeletionResponsePipelinesMin = 0;
+
+export const previewCrmRecordDeletionResponseSyncedCompaniesMin = 0;
+
+export const previewCrmRecordDeletionResponse = zod
+  .object({
+    companies: zod
+      .number()
+      .min(previewCrmRecordDeletionResponseCompaniesMin)
+      .describe('Companies that would be deleted.'),
+    contacts: zod
+      .number()
+      .min(previewCrmRecordDeletionResponseContactsMin)
+      .describe(
+        'People that would be deleted, those of deleted companies included.'
+      ),
+    discussions: zod
+      .number()
+      .min(previewCrmRecordDeletionResponseDiscussionsMin)
+      .describe('Records with a discussion. A deletion refuses them for now.'),
+    domains: zod
+      .array(zod.string())
+      .describe(
+        "The companies' domains a deletion could block mail from, so email\nsync does not add them again."
+      ),
+    pipelines: zod
+      .number()
+      .min(previewCrmRecordDeletionResponsePipelinesMin)
+      .describe(
+        'Pipelines with an entry for one of them. Deleting the records leaves\nthe entries in their pipelines.'
+      ),
+    revision: zod
+      .string()
+      .describe(
+        'Send it back with the deletion; a deletion whose records changed\nsince is refused.'
+      ),
+    syncedCompanies: zod
+      .number()
+      .min(previewCrmRecordDeletionResponseSyncedCompaniesMin)
+      .describe('Companies email sync created rather than a person.'),
+  })
+  .describe('What deleting records would take.');
+
+/**
  * @summary Read the caller's team CRM configuration. Any team member may read;
 teams without a settings row get the defaults.
  */
@@ -23216,11 +23362,20 @@ export const listCrmTrashResponseItem = zod
       .min(listCrmTrashResponseContactsMin)
       .describe('People still in the Trash.'),
     id: zod.uuid().describe('The removal.'),
+    kind: zod
+      .enum(['mailbox', 'deletion'])
+      .describe('What put records in the Trash.'),
     linkId: zod
       .uuid()
-      .describe('The mailbox whose records it removed; it may be gone since.'),
-    mailbox: zod.string().describe("That mailbox's address."),
-    mailboxUserId: zod.string().describe('The member the mailbox belongs to.'),
+      .nullish()
+      .describe(
+        'The mailbox whose records it removed, which may be gone since; none\nfor a deletion.'
+      ),
+    mailbox: zod.string().nullish().describe("That mailbox's address."),
+    mailboxUserId: zod
+      .string()
+      .nullish()
+      .describe('The member the mailbox belongs to.'),
     purgeAfter: zod.iso
       .datetime({})
       .describe('When the Trash deletes them for good.'),
@@ -23292,14 +23447,19 @@ export const getCrmTrashRemovalResponse = zod
           .min(getCrmTrashRemovalResponseRemovalContactsMin)
           .describe('People still in the Trash.'),
         id: zod.uuid().describe('The removal.'),
+        kind: zod
+          .enum(['mailbox', 'deletion'])
+          .describe('What put records in the Trash.'),
         linkId: zod
           .uuid()
+          .nullish()
           .describe(
-            'The mailbox whose records it removed; it may be gone since.'
+            'The mailbox whose records it removed, which may be gone since; none\nfor a deletion.'
           ),
-        mailbox: zod.string().describe("That mailbox's address."),
+        mailbox: zod.string().nullish().describe("That mailbox's address."),
         mailboxUserId: zod
           .string()
+          .nullish()
           .describe('The member the mailbox belongs to.'),
         purgeAfter: zod.iso
           .datetime({})
@@ -23361,6 +23521,35 @@ export const restoreCrmTrashRecordsResponseSkippedContactsMin = 0;
 
 export const restoreCrmTrashRecordsResponse = zod
   .object({
+    conflicts: zod
+      .array(
+        zod
+          .object({
+            reason: zod
+              .enum(['domain_in_use', 'address_in_use', 'company_left_out'])
+              .describe('Why a restore left a record out.'),
+            record: zod
+              .union([
+                zod
+                  .object({
+                    id: zod.uuid().describe('Its id.'),
+                    type: zod.enum(['company']),
+                  })
+                  .describe('A company.'),
+                zod
+                  .object({
+                    id: zod.uuid().describe('Their id.'),
+                    type: zod.enum(['contact']),
+                  })
+                  .describe('A person.'),
+              ])
+              .describe(
+                'A record to restore. A company comes back with its people in the\nremoval, and a person whose company is in the removal with that company.'
+              ),
+          })
+          .describe('A record a restore left out.')
+      )
+      .describe('Each record left out, and why.'),
     remainingCompanies: zod
       .number()
       .min(restoreCrmTrashRecordsResponseRemainingCompaniesMin)
@@ -23375,7 +23564,7 @@ export const restoreCrmTrashRecordsResponse = zod
       .number()
       .min(restoreCrmTrashRecordsResponseSkippedCompaniesMin)
       .describe(
-        'Companies left out because a company in CRM has their domain now;\nthey leave the Trash with their people.'
+        "Companies left out because a company in CRM has their domain now.\nA mailbox removal's leave the Trash with their people; a deletion's\nstay in it."
       ),
     skippedContacts: zod
       .number()

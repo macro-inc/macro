@@ -66,6 +66,10 @@ INSERT INTO crm_contact_sources (contact_id, link_id) VALUES
 -- A second address for an untouched person.
 INSERT INTO crm_contact_emails (contact_id, email, created_at) VALUES
     ('a0000002-0000-0000-0000-000000000001', 'p1@beta-mail.example', '2026-01-05');
+-- What people add by hand to a person, which a restore must bring back.
+UPDATE crm_contacts
+SET role = 'Buyer', linkedin_url = 'https://www.linkedin.com/in/' || split_part(email, '@', 1) || '-example'
+WHERE team_id = '7e000000-0000-0000-0000-000000000001';
 
 -- People without a company, found by mailbox 01.
 CREATE TEMP TABLE fixture_person (n int, manual bool);

@@ -139,7 +139,7 @@ impl CompaniesRepositoryImpl {
     }
 
     #[tracing::instrument(skip_all, fields(team_id = %team), err)]
-    async fn read_mailbox_domains(
+    pub(in crate::companies_repo) async fn read_mailbox_domains(
         conn: &mut PgConnection,
         team: Uuid,
         user: &str,
@@ -957,7 +957,7 @@ impl EmailPrivacyRepository for CompaniesRepositoryImpl {
                 mailbox_domains::validate(&domain, scope, &mailboxes)?;
                 match scope {
                     EmailBlockScope::Team => {
-                        sqlx::query!("INSERT INTO crm_blocked_domains (team_id, domain) VALUES ($1, $2) ON CONFLICT (team_id, domain) DO UPDATE SET archive_company_id = NULL", team, domain)
+                        sqlx::query!("INSERT INTO crm_blocked_domains (team_id, domain) VALUES ($1, $2) ON CONFLICT (team_id, domain) DO UPDATE SET archive_company_id = NULL, removal_id = NULL", team, domain)
                             .execute(&mut *tx).await.map_err(|e| CrmError::StorageLayerError(e.into()))?;
                     }
                     EmailBlockScope::Personal => {

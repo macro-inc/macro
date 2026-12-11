@@ -11,6 +11,7 @@ import {
 
 const LINK = '0192d1a0-0000-7000-8000-000000000045';
 const REMOVAL = '0192d1a0-0000-7000-8000-0000000000aa';
+const DELETION = '0192d1a0-0000-7000-8000-0000000000bb';
 const COMPANY = '0192d1a0-0000-7000-8000-000000000101';
 const CONTACT = '0192d1a0-0000-7000-8000-000000000201';
 const MAILBOX = {
@@ -53,10 +54,49 @@ function recording() {
           },
         };
       },
+      previewCrmRecordDeletion: async (args: unknown) => {
+        calls.push({ name: 'previewDeletion', args });
+        return {
+          data: {
+            companies: 1,
+            contacts: 3,
+            pipelines: 2,
+            discussions: 0,
+            domains: ['northwind.example'],
+            syncedCompanies: 1,
+            revision: 'd1',
+          },
+        };
+      },
+      deleteCrmRecords: async (args: unknown) => {
+        calls.push({ name: 'delete', args });
+        return {
+          data: {
+            removalId: DELETION,
+            companies: [COMPANY],
+            contacts: [CONTACT],
+            blockedDomains: ['northwind.example'],
+            purgeAfter: '2027-01-01T00:00:00Z',
+          },
+        };
+      },
       listCrmTrash: async () => ({
         data: [
           {
+            id: DELETION,
+            kind: 'deletion',
+            linkId: null,
+            mailbox: null,
+            mailboxUserId: null,
+            removedBy: 'macro|lee@acme.example',
+            removedAt: '2026-12-03T00:00:00Z',
+            purgeAfter: '2027-01-02T00:00:00Z',
+            companies: 1,
+            contacts: 2,
+          },
+          {
             id: REMOVAL,
+            kind: 'mailbox',
             linkId: LINK,
             mailbox: MAILBOX.email,
             mailboxUserId: MAILBOX.userId,
@@ -104,6 +144,12 @@ function recording() {
             skippedContacts: 1,
             remainingCompanies: 0,
             remainingContacts: 1,
+            conflicts: [
+              {
+                record: { type: 'contact', id: CONTACT },
+                reason: 'address_in_use',
+              },
+            ],
           },
         };
       },
@@ -170,7 +216,7 @@ describe('crm mailbox removal', () => {
 
   test('reads a removal’s records as handles', async () => {
     const { client } = recording();
-    const [entry] = await new CrmTrashNamespace(client).list();
+    const [, entry] = await new CrmTrashNamespace(client).list();
     if (!entry) throw new Error('the Trash listed nothing');
     const records = await entry.removal.records();
 
@@ -204,6 +250,10 @@ describe('crm mailbox removal', () => {
     });
     expect(outcome.restoredCompanies[0]?.id).toBe(COMPANY);
     expect(outcome.skippedContacts).toBe(1);
+    expect(outcome.conflicts).toHaveLength(1);
+    expect(outcome.conflicts[0]?.record).toBeInstanceOf(Contact);
+    expect(outcome.conflicts[0]?.record.id).toBe(CONTACT);
+    expect(outcome.conflicts[0]?.reason).toBe('address_in_use');
     expect(detailReads()).toBe(2);
   });
 
@@ -215,5 +265,72 @@ describe('crm mailbox removal', () => {
       path: { removal_id: REMOVAL },
       body: { records: undefined },
     });
+  });
+});
+
+describe('crm record deletion', () => {
+  test('deletes exactly the previewed records and returns handles to them', async () => {
+    const { calls, client } = recording();
+    const trash = new CrmTrashNamespace(client);
+    const records = [
+      Company.byId(client, COMPANY),
+      Contact.byId(client, CONTACT),
+    ];
+
+    const preview = await trash.previewDeletion(records);
+    const outcome = await trash.deleteRecords({
+      records,
+      revision: preview.revision,
+      blockDomains: true,
+      requestKey: '0192d1a0-0000-7000-8000-0000000000fe',
+    });
+
+    const named = [
+      { type: 'company', id: COMPANY },
+      { type: 'contact', id: CONTACT },
+    ];
+    expect(calls.map((call) => call.args)).toEqual([
+      { body: { records: named } },
+      {
+        body: {
+          records: named,
+          revision: 'd1',
+          requestKey: '0192d1a0-0000-7000-8000-0000000000fe',
+          blockDomains: true,
+        },
+      },
+    ]);
+    expect(preview.pipelines).toBe(2);
+    expect(preview.domains).toEqual(['northwind.example']);
+    expect(outcome.removal).toBeInstanceOf(CrmTrashRemoval);
+    expect(outcome.removal.id).toBe(DELETION);
+    expect(outcome.companies[0]).toBeInstanceOf(Company);
+    expect(outcome.contacts[0]).toBeInstanceOf(Contact);
+    expect(outcome.blockedDomains).toEqual(['northwind.example']);
+  });
+
+  test('blocks no domain unless asked', async () => {
+    const { calls, client } = recording();
+    await new CrmTrashNamespace(client).deleteRecords({
+      records: [Company.byId(client, COMPANY)],
+      revision: 'd1',
+    });
+
+    const body = (calls.at(-1)?.args as { body: Record<string, unknown> }).body;
+    expect(body.blockDomains).toBe(false);
+    expect(body.requestKey).toMatch(/^[0-9a-f-]{36}$/);
+  });
+
+  test('lists a deletion without a mailbox', async () => {
+    const { client } = recording();
+    const [deletion, removal] = await new CrmTrashNamespace(client).list();
+
+    expect(deletion?.kind).toBe('deletion');
+    expect(deletion?.inbox).toBeUndefined();
+    expect(deletion?.mailbox).toBeUndefined();
+    expect(deletion?.mailboxOwner).toBeUndefined();
+    expect(removal?.kind).toBe('mailbox');
+    expect(removal?.inbox?.id).toBe(LINK);
+    expect(removal?.mailboxOwner?.id).toBe(MAILBOX.userId);
   });
 });

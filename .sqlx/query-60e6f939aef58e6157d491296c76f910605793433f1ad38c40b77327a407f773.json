@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT c.id AS \"id!\"\n               FROM UNNEST($1::uuid[]) AS named(id)\n               CROSS JOIN LATERAL (\n                   SELECT id, team_id, visibility, user_id FROM crm_companies\n                   WHERE id = named.id OFFSET 0\n               ) c\n               WHERE c.team_id = $2 AND (c.visibility = 'team' OR c.user_id = $3)\n               ORDER BY c.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "60e6f939aef58e6157d491296c76f910605793433f1ad38c40b77327a407f773"
+}

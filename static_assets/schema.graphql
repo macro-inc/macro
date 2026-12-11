@@ -734,6 +734,11 @@ type CompleteMutationRoot {
 	"""
 	removeCrmMailboxRecords(input: RemoveCrmMailboxRecordsInput!): CrmMailboxRemovalPayload!
 	"""
+	Delete companies and people, as a preview counted them, into the CRM
+	Trash. A company takes its people.
+	"""
+	deleteCrmRecords(input: DeleteCrmRecordsInput!): CrmRecordDeletionPayload!
+	"""
 	Put records from the CRM Trash back.
 	"""
 	restoreCrmTrashRecords(input: RestoreCrmTrashRecordsInput!): CrmTrashRestorePayload!
@@ -1523,7 +1528,51 @@ input CrmPipelineImportRowInput {
 }
 
 """
-A record to restore from the CRM Trash.
+A deletion's identity and cache effects.
+"""
+type CrmRecordDeletionPayload {
+	"""
+	The deletion in the Trash.
+	"""
+	removalId: ID!
+	"""
+	Deleted companies.
+	"""
+	companyIds: [ID!]!
+	"""
+	Deleted people, those of deleted companies included.
+	"""
+	contactIds: [ID!]!
+	"""
+	Domains it blocked mail from.
+	"""
+	blockedDomains: [String!]!
+	"""
+	Tombstones for every deleted record.
+	"""
+	result: GraphqlEntityMutationResult!
+}
+
+"""
+Why a restore left a record in the CRM Trash out.
+"""
+enum CrmTrashConflictReason {
+	"""
+	A company in CRM has one of the company's domains now.
+	"""
+	DOMAIN_IN_USE
+	"""
+	Someone in CRM has one of the person's addresses now.
+	"""
+	ADDRESS_IN_USE
+	"""
+	The person's company stayed out.
+	"""
+	COMPANY_LEFT_OUT
+}
+
+"""
+A record to delete into, or restore from, the CRM Trash.
 """
 input CrmTrashRecordInput {
 	"""
@@ -1548,6 +1597,24 @@ enum CrmTrashRecordType {
 	A person.
 	"""
 	CONTACT
+}
+
+"""
+A record a restore left out.
+"""
+type CrmTrashRestoreConflict {
+	"""
+	Its kind.
+	"""
+	recordType: CrmTrashRecordType!
+	"""
+	Its id.
+	"""
+	id: ID!
+	"""
+	Why it stayed out.
+	"""
+	reason: CrmTrashConflictReason!
 }
 
 """
@@ -1579,6 +1646,10 @@ type CrmTrashRestorePayload {
 	People still in the Trash.
 	"""
 	remainingContacts: Int!
+	"""
+	Each record left out, and why. A deletion's stay in the Trash.
+	"""
+	conflicts: [CrmTrashRestoreConflict!]!
 	"""
 	Rows for every restored record.
 	"""
@@ -2045,6 +2116,28 @@ input DeleteCalendarEventInput {
 	Original-start key of the occurrence a scoped deletion targets.
 	"""
 	recurrenceId: String
+}
+
+"""
+Delete the companies and people a preview counted into the CRM Trash.
+"""
+input DeleteCrmRecordsInput {
+	"""
+	The records the preview named. A company takes its people.
+	"""
+	records: [CrmTrashRecordInput!]!
+	"""
+	The preview's revision.
+	"""
+	revision: String!
+	"""
+	The same key for every delivery of this deletion.
+	"""
+	requestKey: ID!
+	"""
+	Block mail from the preview's domains until the deletion is restored.
+	"""
+	blockDomains: Boolean! = false
 }
 
 """

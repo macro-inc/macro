@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT count(DISTINCT p.id) AS \"n!\"\n               FROM UNNEST($1::text[]) AS record(id)\n               CROSS JOIN LATERAL (\n                   SELECT ep.entity_id, ep.property_definition_id FROM entity_properties ep\n                   WHERE ep.entity_type = 'DATABASE_ROW'\n                     AND ep.values ->> 'type' = 'EntityReference'\n                     AND ep.values -> 'value' @> jsonb_build_array(jsonb_build_object('entity_id', record.id))\n                   OFFSET 0\n               ) ep\n               JOIN database_rows r\n                 ON r.id = (CASE\n                     WHEN ep.entity_id ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'\n                     THEN ep.entity_id\n                 END)::uuid\n               JOIN crm_pipeline_entities p ON p.table_id = r.table_id AND p.trashed_at IS NULL\n               JOIN database_columns c\n                 ON c.id = p.primary_column_id\n                AND c.table_id = r.table_id\n                AND c.property_definition_id = ep.property_definition_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "n!",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "804f3c8691624cb0f05a6e10490495bb08076fda5a623213c1b131e6d9d4f088"
+}

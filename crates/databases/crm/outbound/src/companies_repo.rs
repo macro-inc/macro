@@ -1001,7 +1001,7 @@ impl CompaniesRepositoryImpl {
                 r#"
                 INSERT INTO crm_blocked_domains (team_id, domain)
                 VALUES ($1, $2)
-                ON CONFLICT (team_id, domain) DO UPDATE SET archive_company_id = NULL
+                ON CONFLICT (team_id, domain) DO UPDATE SET archive_company_id = NULL, removal_id = NULL
                 "#,
                 team_id,
                 domain,
@@ -3296,7 +3296,7 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
                          WHERE id = $2 OFFSET 0) c
                    JOIN crm_domains d ON d.company_id = c.id
                    WHERE c.team_id = $1 AND NOT c.hidden AND c.visibility = 'team'
-                   ON CONFLICT (team_id, domain) DO UPDATE SET archive_company_id = NULL"#,
+                   ON CONFLICT (team_id, domain) DO UPDATE SET archive_company_id = NULL, removal_id = NULL"#,
                 team_id,
                 company_id,
             )

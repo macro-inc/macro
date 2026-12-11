@@ -10,7 +10,10 @@ use uuid::Uuid;
 use {
     crm_core::auth::CrmTeamReceipt, crm_core::mailbox_removal::RemovalCommand,
     crm_core::mailbox_removal::RemovalError, crm_core::mailbox_removal::RemovalOutcome,
-    crm_core::mailbox_removal::RemovedRecord, crm_core::mailbox_removal::RestoreOutcome,
+    crm_core::mailbox_removal::RemovedRecord, crm_core::mailbox_removal::RestoreConflict,
+    crm_core::mailbox_removal::RestoreConflictReason, crm_core::mailbox_removal::RestoreOutcome,
+    crm_core::mailbox_removal::deletion::DeletionCommand,
+    crm_core::mailbox_removal::deletion::DeletionOutcome,
     crm_core::mailbox_removal::service::MailboxRemovals,
 };
 
@@ -36,7 +39,47 @@ enum CrmTrashRecordType {
     Contact,
 }
 
-/// A record to restore from the CRM Trash.
+/// Why a restore left a record in the CRM Trash out.
+#[derive(Clone, Copy, Enum, Eq, PartialEq)]
+enum CrmTrashConflictReason {
+    /// A company in CRM has one of the company's domains now.
+    DomainInUse,
+    /// Someone in CRM has one of the person's addresses now.
+    AddressInUse,
+    /// The person's company stayed out.
+    CompanyLeftOut,
+}
+
+/// A record a restore left out.
+#[derive(SimpleObject)]
+struct CrmTrashRestoreConflict {
+    /// Its kind.
+    record_type: CrmTrashRecordType,
+    /// Its id.
+    id: ID,
+    /// Why it stayed out.
+    reason: CrmTrashConflictReason,
+}
+
+impl From<RestoreConflict> for CrmTrashRestoreConflict {
+    fn from(conflict: RestoreConflict) -> Self {
+        let (record_type, id) = match conflict.record {
+            RemovedRecord::Company { id } => (CrmTrashRecordType::Company, id),
+            RemovedRecord::Contact { id } => (CrmTrashRecordType::Contact, id),
+        };
+        Self {
+            record_type,
+            id: ID(id.to_string()),
+            reason: match conflict.reason {
+                RestoreConflictReason::DomainInUse => CrmTrashConflictReason::DomainInUse,
+                RestoreConflictReason::AddressInUse => CrmTrashConflictReason::AddressInUse,
+                RestoreConflictReason::CompanyLeftOut => CrmTrashConflictReason::CompanyLeftOut,
+            },
+        }
+    }
+}
+
+/// A record to delete into, or restore from, the CRM Trash.
 #[derive(InputObject)]
 struct CrmTrashRecordInput {
     /// Its kind.
@@ -52,6 +95,63 @@ pub(super) struct RestoreCrmTrashRecordsInput {
     pub(super) removal_id: ID,
     /// The records to restore; every record of the removal when omitted.
     records: Option<Vec<CrmTrashRecordInput>>,
+}
+
+/// Delete the companies and people a preview counted into the CRM Trash.
+#[derive(InputObject)]
+pub(super) struct DeleteCrmRecordsInput {
+    /// The records the preview named. A company takes its people.
+    records: Vec<CrmTrashRecordInput>,
+    /// The preview's revision.
+    revision: String,
+    /// The same key for every delivery of this deletion.
+    request_key: ID,
+    /// Block mail from the preview's domains until the deletion is restored.
+    #[graphql(default)]
+    block_domains: bool,
+}
+
+/// A deletion's identity and cache effects.
+#[derive(SimpleObject)]
+pub(super) struct CrmRecordDeletionPayload<E: SoupEntityEdges> {
+    /// The deletion in the Trash.
+    removal_id: ID,
+    /// Deleted companies.
+    company_ids: Vec<ID>,
+    /// Deleted people, those of deleted companies included.
+    contact_ids: Vec<ID>,
+    /// Domains it blocked mail from.
+    blocked_domains: Vec<String>,
+    /// Tombstones for every deleted record.
+    result: GraphqlEntityMutationResult<E>,
+}
+
+impl<E: SoupEntityEdges> From<DeletionOutcome> for CrmRecordDeletionPayload<E> {
+    fn from(outcome: DeletionOutcome) -> Self {
+        Self {
+            removal_id: ID(outcome.removal_id.to_string()),
+            company_ids: ids(&outcome.companies),
+            contact_ids: ids(&outcome.contacts),
+            result: GraphqlEntityMutationResult::from_updated_and_deleted_entities(
+                [],
+                entities(&outcome.companies, &outcome.contacts),
+            ),
+            blocked_domains: outcome.blocked_domains,
+        }
+    }
+}
+
+fn trash_records(records: &[CrmTrashRecordInput]) -> async_graphql::Result<Vec<RemovedRecord>> {
+    records
+        .iter()
+        .map(|record| {
+            let id = parse_id(&record.id, "records")?;
+            Ok(match record.record_type {
+                CrmTrashRecordType::Company => RemovedRecord::Company { id },
+                CrmTrashRecordType::Contact => RemovedRecord::Contact { id },
+            })
+        })
+        .collect()
 }
 
 /// A removal's identity and cache effects.
@@ -100,6 +200,8 @@ pub(super) struct CrmTrashRestorePayload<E: SoupEntityEdges> {
     remaining_companies: u32,
     /// People still in the Trash.
     remaining_contacts: u32,
+    /// Each record left out, and why. A deletion's stay in the Trash.
+    conflicts: Vec<CrmTrashRestoreConflict>,
     /// Rows for every restored record.
     result: GraphqlEntityMutationResult<E>,
 }
@@ -113,6 +215,7 @@ impl<E: SoupEntityEdges> From<RestoreOutcome> for CrmTrashRestorePayload<E> {
             skipped_contacts: outcome.skipped_contacts,
             remaining_companies: outcome.remaining_companies,
             remaining_contacts: outcome.remaining_contacts,
+            conflicts: outcome.conflicts.into_iter().map(Into::into).collect(),
             result: GraphqlEntityMutationResult::from_updated_entities(entities(
                 &outcome.restored_companies,
                 &outcome.restored_contacts,
@@ -151,6 +254,12 @@ pub(super) trait CrmRemovalWriteApi: Send + Sync {
         viewer: MacroUserIdStr<'static>,
         input: RestoreCrmTrashRecordsInput,
     ) -> WriteFuture<'_, RestoreOutcome>;
+
+    fn delete(
+        &self,
+        viewer: MacroUserIdStr<'static>,
+        input: DeleteCrmRecordsInput,
+    ) -> WriteFuture<'_, DeletionOutcome>;
 }
 
 pub(super) struct CrmRemovalWriteAdapter<R, A> {
@@ -198,24 +307,30 @@ impl<R: MailboxRemovals, A: EntityAccessService> CrmRemovalWriteApi
     ) -> WriteFuture<'_, RestoreOutcome> {
         Box::pin(async move {
             let removal_id = parse_id(&input.removal_id, "removalId")?;
-            let records = input
-                .records
-                .map(|records| {
-                    records
-                        .iter()
-                        .map(|record| {
-                            let id = parse_id(&record.id, "records")?;
-                            Ok(match record.record_type {
-                                CrmTrashRecordType::Company => RemovedRecord::Company { id },
-                                CrmTrashRecordType::Contact => RemovedRecord::Contact { id },
-                            })
-                        })
-                        .collect::<async_graphql::Result<Vec<_>>>()
-                })
-                .transpose()?;
+            let records = input.records.as_deref().map(trash_records).transpose()?;
             let receipt = self.receipt(viewer).await?;
             self.removals
                 .restore(&receipt, removal_id, records.as_deref())
+                .await
+                .map_err(removal_error)
+        })
+    }
+
+    fn delete(
+        &self,
+        viewer: MacroUserIdStr<'static>,
+        input: DeleteCrmRecordsInput,
+    ) -> WriteFuture<'_, DeletionOutcome> {
+        Box::pin(async move {
+            let command = DeletionCommand {
+                records: trash_records(&input.records)?,
+                revision: input.revision,
+                request_key: parse_id(&input.request_key, "requestKey")?,
+                block_domains: input.block_domains,
+            };
+            let receipt = self.receipt(viewer).await?;
+            self.removals
+                .delete(&receipt, &command)
                 .await
                 .map_err(removal_error)
         })
@@ -225,8 +340,8 @@ impl<R: MailboxRemovals, A: EntityAccessService> CrmRemovalWriteApi
 fn removal_error(error: RemovalError) -> async_graphql::Error {
     let code = error.code();
     if code == "storage_error" {
-        tracing::error!(?error, "CRM mailbox removal failed");
-        return coded_error("CRM mailbox removal failed", code);
+        tracing::error!(?error, "CRM Trash write failed");
+        return coded_error("CRM Trash write failed", code);
     }
     coded_error(error.to_string(), code)
 }

@@ -1350,6 +1350,26 @@ and `crm.trash`.
 On a local stack, seed sources for a mailbox, stop sharing, remove, and restore one
 company and then all; use made-up `example.*` domains and never a real mailbox.
 
+Deleting companies and people uses the same Trash, without a mailbox:
+`POST /crm/record-deletions/preview` counts the named records, a company's
+people, the pipelines with an entry for one of them, records with a discussion,
+and the Team companies' domains a block may take; `POST /crm/record-deletions`
+(GraphQL `deleteCrmRecords`, SDK `crm.trash.previewDeletion` and
+`deleteRecords`) commits it against the preview's revision and request key, and
+with `blockDomains` adds those domains to the blocked domains, tagged with the
+deletion. One deletion takes at most 5,000 companies and people, the companies'
+people included (`deletion_too_large`). Pipeline entries naming a deleted record
+stay in their pipelines. Only `team_crm_settings.delete_records_role` (admins
+and owners by default) deletes or restores a deletion. Restore lifts the blocks
+of the companies it brings back; purge keeps the rest as ordinary blocks, and
+blocking the domain explicitly clears the tag. A deleted record CRM has again by
+domain or address stays in the Trash when restored, and the restore's
+`conflicts` say which and why. A fully restored deletion leaves the Trash but
+keeps its request key until it would have been purged, so a retry answers with
+the first deletion and deletes nothing. Records with a discussion are refused
+(`record_has_discussion`) until discussions can move to the Trash. The Trash
+lists a deletion as **Deleted by** its author.
+
 ### Exclude one thread from CRM
 
 These controls require `enable-crm-thread-exclusions`, on for everyone in
