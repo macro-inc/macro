@@ -18751,6 +18751,7 @@ dependencies = [
  "team_types",
  "thiserror 2.0.18",
  "tracing",
+ "tracing-subscriber",
  "user_quota",
  "uuid",
  "workspace-hack",

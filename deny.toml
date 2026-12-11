@@ -279,6 +279,7 @@ deny = [
     "loom",                      # External concurrency testing dependency
     "macro_entrypoint",
     "macro_authorization_inbound",      # Credential-redaction span tests only
+    "macro_db_client",           # Access-lookup no-email span tests only (dev-dependency)
     "macro_middleware",          # Request-span parenting tests only (dev-dependency)
     "macro_tower_layers",        # OpenTelemetry layer tests
     "mcp_toolset",               # MCP trace-context propagation tests only (dev-dependency)

@@ -44,3 +44,4 @@ system_properties_core = {workspace = true, default-features = false}
 message_id = { workspace = true }
 messages_core = {workspace = true, features = ["annotations"], default-features = false}
 messages_outbound = {workspace = true, features = ["annotations"], default-features = false}
+tracing-subscriber = { workspace = true }

@@ -57,7 +57,7 @@ pub async fn get_user_accessible_items(
 /// is opened only when the cache misses.
 #[tracing::instrument(
     name = "get_user_accessible_items",
-    skip(db),
+    skip(db, user_id),
     err,
     fields(coalesced = tracing::field::Empty)
 )]

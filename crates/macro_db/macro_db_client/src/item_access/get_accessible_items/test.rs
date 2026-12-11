@@ -598,3 +598,105 @@ async fn search_reads_shares_from_their_index(pool: Pool<Postgres>) -> anyhow::R
 
     Ok(())
 }
+
+/// Every span name, span field and event field recorded while it is installed.
+#[derive(Clone, Default)]
+struct RecordedFields(Arc<std::sync::Mutex<Vec<String>>>);
+
+struct FieldText<'a>(&'a mut Vec<String>);
+
+impl tracing::field::Visit for FieldText<'_> {
+    fn record_debug(&mut self, field: &tracing::field::Field, value: &dyn std::fmt::Debug) {
+        self.0.push(format!("{}={value:?}", field.name()));
+    }
+}
+
+impl<S: tracing::Subscriber> tracing_subscriber::Layer<S> for RecordedFields {
+    fn on_new_span(
+        &self,
+        attrs: &tracing::span::Attributes<'_>,
+        _: &tracing::span::Id,
+        _: tracing_subscriber::layer::Context<'_, S>,
+    ) {
+        let mut recorded = self.0.lock().unwrap();
+        recorded.push(format!("span={}", attrs.metadata().name()));
+        attrs.record(&mut FieldText(&mut recorded));
+    }
+
+    fn on_record(
+        &self,
+        _: &tracing::span::Id,
+        values: &tracing::span::Record<'_>,
+        _: tracing_subscriber::layer::Context<'_, S>,
+    ) {
+        values.record(&mut FieldText(&mut self.0.lock().unwrap()));
+    }
+
+    fn on_event(&self, event: &tracing::Event<'_>, _: tracing_subscriber::layer::Context<'_, S>) {
+        event.record(&mut FieldText(&mut self.0.lock().unwrap()));
+    }
+}
+
+/// A caller's id is their email address, and spans leave the service for the
+/// trace store: nothing search's access lookups record may carry it.
+#[sqlx::test]
+async fn access_lookups_never_record_the_callers_address(
+    pool: Pool<Postgres>,
+) -> anyhow::Result<()> {
+    use tracing_subscriber::layer::SubscriberExt as _;
+
+    seed_search_documents(&pool).await?;
+    let recorded = RecordedFields::default();
+    let _installed =
+        tracing::subscriber::set_default(tracing_subscriber::registry().with(recorded.clone()));
+    // While one subscriber exists, tracing decides whether a span is on from
+    // the thread that reaches it first, and another test's thread has none. A
+    // second subscriber makes it ask every subscriber.
+    let _second = tracing::Dispatch::new(tracing_subscriber::registry());
+
+    for own_items in [
+        OwnItems::Included,
+        OwnItems::Excluded,
+        OwnItems::MatchedByOwner,
+    ] {
+        get_user_accessible_items(
+            &pool,
+            SEARCH_CALLER,
+            Some("document".to_string()),
+            own_items,
+        )
+        .await?;
+        get_user_accessible_items(&pool, SEARCH_CALLER, None, own_items).await?;
+    }
+    let named = [1, 5, 8]
+        .map(|n| shared_types::item::ShareableItem {
+            item_id: search_document(n),
+            item_type: shared_types::item::ShareableItemType::Document,
+        })
+        .to_vec();
+    crate::item_access::validate_user_accessible_items(&pool, SEARCH_CALLER, named).await?;
+
+    let recorded = recorded.0.lock().unwrap().clone();
+    for span in [
+        "span=get_user_accessible_items",
+        "span=accessible_documents",
+        "span=validate_user_accessible_items",
+    ] {
+        assert!(
+            recorded.iter().any(|field| field == span),
+            "{span} not recorded: {:?}",
+            recorded
+                .iter()
+                .filter(|field| field.starts_with("span="))
+                .collect::<Vec<_>>()
+        );
+    }
+    let address = SEARCH_CALLER.trim_start_matches("macro|");
+    let leaked: Vec<&String> = recorded
+        .iter()
+        .filter(|field| field.contains(address))
+        .collect();
+    assert!(leaked.is_empty(), "{leaked:?}");
+
+    Ok(())
+}
