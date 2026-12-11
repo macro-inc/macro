@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO comms_messages(id, parent_entity_type, parent_entity_id, thread_id,\n                    sender_id, triggered_by_user_id, triggered_via, content, client_message_id,\n                    guest_name, kind, account_manager_grant_id)\n               VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Uuid",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Uuid",
+        "Text",
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "85e85f86582177da8bfe65d87bc1667d6808c7fdc0a076666a5b58ccba70ddfe"
+}

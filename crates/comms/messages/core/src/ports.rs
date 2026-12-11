@@ -210,6 +210,9 @@ pub struct CreateMessage {
     pub triggered_by: Option<String>,
     /// Label of the client the user triggered it through, if any.
     pub triggered_via: Option<String>,
+    /// The account manager grant whose credential posted it, stored beside
+    /// `triggered_by` (the manager) so the person can tell which grant did.
+    pub account_manager_grant_id: Option<Uuid>,
     /// Parsed message input.
     pub input: PostMessage,
 }

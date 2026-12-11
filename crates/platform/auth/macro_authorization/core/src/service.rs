@@ -10,9 +10,9 @@ use tracing::Level;
 
 use super::{
     models::{
-        AuthorizedUserApiKey, BotActingUserClaims, BotAuthentication, BotScope,
-        HarnessAuthentication, InternalAuthConfig, InternalIdentityClaims, MacroAuthorizationError,
-        ValidatedCredential,
+        AccountManagerRequest, AuthorizedUserApiKey, BotActingUserClaims, BotAuthentication,
+        BotScope, HarnessAuthentication, InternalAuthConfig, InternalIdentityClaims,
+        MacroAuthorizationError, ValidatedCredential,
     },
     ports::{
         BotAuthorizer, HarnessAuthorizer, JwtValidator, MacroAuthorizationService,
@@ -64,6 +64,8 @@ type UserApiKeyAuthorizationFuture<'a> = Pin<
 
 trait DynUserApiKeyAuthorizer: Send + Sync {
     fn authorize_user_api_key<'a>(&'a self, api_key: &'a str) -> UserApiKeyAuthorizationFuture<'a>;
+
+    fn record_account_manager_request(&self, request: AccountManagerRequest);
 }
 
 impl<A> DynUserApiKeyAuthorizer for A
@@ -72,6 +74,10 @@ where
 {
     fn authorize_user_api_key<'a>(&'a self, api_key: &'a str) -> UserApiKeyAuthorizationFuture<'a> {
         Box::pin(UserApiKeyAuthorizer::authorize_user_api_key(self, api_key))
+    }
+
+    fn record_account_manager_request(&self, request: AccountManagerRequest) {
+        UserApiKeyAuthorizer::record_account_manager_request(self, request);
     }
 }
 
@@ -231,6 +237,11 @@ where
             tracing::field::display(&authorized.user_context.user_id),
         );
         Ok(authorized)
+    }
+
+    fn record_account_manager_request(&self, request: AccountManagerRequest) {
+        self.user_api_key_authorizer
+            .record_account_manager_request(request);
     }
 
     #[tracing::instrument(

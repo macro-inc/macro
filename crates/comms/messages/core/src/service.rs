@@ -426,9 +426,9 @@ impl<R: MessageRepository, E: MessageEventPublisher> MessageService<R, E> {
                 guest_name: None,
                 kind: MessageKind::Message,
                 triggered_by: match &input.attribution {
-                    MessageAttribution::AccountManager { manager_user_id } => {
-                        Some(manager_user_id.clone())
-                    }
+                    MessageAttribution::AccountManager {
+                        manager_user_id, ..
+                    } => Some(manager_user_id.clone()),
                     MessageAttribution::ActingUser
                     | MessageAttribution::ActingUserVia { .. }
                     | MessageAttribution::Unprompted => access
@@ -443,6 +443,12 @@ impl<R: MessageRepository, E: MessageEventPublisher> MessageService<R, E> {
                     MessageAttribution::ActingUserVia { .. }
                     | MessageAttribution::ActingUser
                     | MessageAttribution::AccountManager { .. }
+                    | MessageAttribution::Unprompted => None,
+                },
+                account_manager_grant_id: match &input.attribution {
+                    MessageAttribution::AccountManager { grant_id, .. } => Some(*grant_id),
+                    MessageAttribution::ActingUser
+                    | MessageAttribution::ActingUserVia { .. }
                     | MessageAttribution::Unprompted => None,
                 },
                 input,
@@ -495,6 +501,7 @@ impl<R: MessageRepository, E: MessageEventPublisher> MessageService<R, E> {
                 kind: MessageKind::CallRoot,
                 triggered_by: None,
                 triggered_via: None,
+                account_manager_grant_id: None,
                 input: PostMessage {
                     attribution: MessageAttribution::default(),
                     notification_policy: PostMessageNotificationPolicy::Silent,

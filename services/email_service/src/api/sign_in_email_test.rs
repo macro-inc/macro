@@ -127,8 +127,8 @@ const MANAGER_KEY: &str = "mak_sign_in_email_manager";
 const OWN_KEY: &str = "mak_sign_in_email_own";
 
 /// The owner, an agent account holding an active manager grant for them
-/// under `MANAGER_KEY` (its agent teammate on a team they share, which a
-/// manager credential needs), and the owner's own API key `OWN_KEY`.
+/// under `MANAGER_KEY`, claimed just now (its agent teammate on a team they
+/// share, which a manager credential needs), and the owner's own API key `OWN_KEY`.
 async fn insert_manager_grant(db: &sqlx::PgPool) {
     sqlx::raw_sql(&format!(
         r#"
@@ -148,10 +148,11 @@ async fn insert_manager_grant(db: &sqlx::PgPool) {
         INSERT INTO team_agents (user_id, team_id, created_by, persona_seed) VALUES
             ('macro|agent@example.com', '00000000-0000-0000-0000-0000000000f1', 'macro|owner@example.com', '{{}}');
         INSERT INTO account_manager_grants
-            (id, managed_user_id, manager_user_id, requested_by, status, key_hash)
+            (id, managed_user_id, manager_user_id, requested_by, status, key_hash,
+             claimed_at)
         VALUES
             (gen_random_uuid(), 'macro|owner@example.com', 'macro|agent@example.com',
-             'manager', 'active', sha256('{MANAGER_KEY}'::bytea));
+             'manager', 'active', sha256('{MANAGER_KEY}'::bytea), now());
         "#
     ))
     .execute(db)

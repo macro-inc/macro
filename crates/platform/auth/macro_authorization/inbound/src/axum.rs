@@ -179,6 +179,13 @@ pub const PRINCIPAL_ATTRIBUTE: &str = "auth.principal_id";
 /// value as the agent runtime's `macro.agent.id` resource attribute. An
 /// agent's address is synthetic, so its hash reveals no person.
 pub const AGENT_ATTRIBUTE: &str = "macro.agent.id";
+/// Span attribute set on every request made with an account manager
+/// credential: the grant that issued it, an opaque id.
+pub const ACCOUNT_MANAGER_GRANT_ATTRIBUTE: &str = "auth.account_manager.grant_id";
+/// Span attribute set on a request made with an account manager credential:
+/// the manager's agent id, the same value as its runtime's `macro.agent.id`.
+/// Unset when the manager's address isn't a synthetic agent address.
+pub const ACCOUNT_MANAGER_AGENT_ATTRIBUTE: &str = "auth.account_manager.agent_id";
 /// Span attribute holding the verified bot's id.
 pub const BOT_ATTRIBUTE: &str = "auth.bot_id";
 /// Span attribute holding the verified harness's id.
@@ -200,7 +207,7 @@ pub fn credential_kind(origin: &CredentialOrigin) -> &'static str {
 
 /// The agent id [`AGENT_ATTRIBUTE`] records, when `user_id` is an agent
 /// teammate's account.
-fn agent_telemetry_id(user_id: &str) -> Option<String> {
+pub(super) fn agent_telemetry_id(user_id: &str) -> Option<String> {
     use sha2::{Digest, Sha256};
 
     let domain = user_id.rsplit_once('@')?.1;

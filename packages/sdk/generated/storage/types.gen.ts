@@ -132,9 +132,28 @@ export type AccessiblePipeline = Pipeline & {
 };
 
 /**
+ * A page of what one grant's credential did.
+ */
+export type AccountManagerActivity = {
+    /**
+     * Pass as `cursor` for the next page; `null` on the last.
+     */
+    nextCursor?: string | null;
+    /**
+     * Requests the credential made, newest first.
+     */
+    requests: Array<AccountManagerRequestRecord>;
+};
+
+/**
  * A response to a request.
  */
 export type AccountManagerDecision = 'approve' | 'decline';
+
+/**
+ * Something that happened to a grant, as recorded in its history.
+ */
+export type AccountManagerEventKind = 'requested' | 'approved' | 'declined' | 'claimed' | 'revoked' | 'expired' | 'replaced' | 'renewed';
 
 /**
  * A request for manager access and what became of it.
@@ -194,9 +213,54 @@ export type AccountManagerGrant = {
 };
 
 /**
+ * One entry in the history of the caller's grants.
+ */
+export type AccountManagerGrantEvent = {
+    /**
+     * The kind of credential the change was made with.
+     */
+    actorCredential: ActorCredential;
+    actorRole?: null | AccountManagerRole;
+    /**
+     * The grant it happened to.
+     */
+    grantId: string;
+    /**
+     * What happened.
+     */
+    kind: AccountManagerEventKind;
+    /**
+     * The manager, while its account exists; `null` once it is deleted.
+     */
+    managerUserId?: string | null;
+    /**
+     * When it happened.
+     */
+    occurredAt: string;
+    /**
+     * For `replaced`: the grant whose claim ended this one.
+     */
+    relatedGrantId?: string | null;
+};
+
+/**
  * Where a grant is in its lifecycle.
  */
 export type AccountManagerGrantStatus = 'pending' | 'approved' | 'declined' | 'active' | 'revoked' | 'expired';
+
+/**
+ * A page of the caller's grant history.
+ */
+export type AccountManagerHistory = {
+    /**
+     * Events on every grant of the caller's account, newest first.
+     */
+    events: Array<AccountManagerGrantEvent>;
+    /**
+     * Pass as `cursor` for the next page; `null` on the last.
+     */
+    nextCursor?: string | null;
+};
 
 /**
  * Where the caller and one other account stand.
@@ -223,6 +287,29 @@ export type AccountManagerProfile = {
      * That team's name.
      */
     teamName: string;
+};
+
+/**
+ * One request a manager credential made.
+ */
+export type AccountManagerRequestRecord = {
+    /**
+     * The HTTP method.
+     */
+    method: string;
+    /**
+     * When the request was made.
+     */
+    occurredAt: string;
+    /**
+     * The matched route template (`/documents/{id}`), never the URL;
+     * `null` when the request matched no route.
+     */
+    route?: string | null;
+    /**
+     * The response status; `null` when the service didn't report one.
+     */
+    statusCode?: number | null;
 };
 
 /**
@@ -322,6 +409,12 @@ export type ActivityRecorded = {
  * The kind of activity a user performs in a channel.
  */
 export type ActivityType = 'view' | 'interact';
+
+/**
+ * The kind of credential the account behind a grant change used. Recorded
+ * with every grant event; mirrors `macro_authorization`'s credential kinds.
+ */
+export type ActorCredential = 'session' | 'macro_api_jwt' | 'scoped_macro_api_jwt' | 'user_api_key' | 'account_manager' | 'bot' | 'harness' | 'internal' | 'system';
 
 /**
  * Request to add a bot to a channel.
@@ -31731,6 +31824,37 @@ export type RequestAccountManagerResponses = {
 
 export type RequestAccountManagerResponse = RequestAccountManagerResponses[keyof RequestAccountManagerResponses];
 
+export type ListAccountManagerHistoryData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * `nextCursor` from the previous page; omit for the newest page.
+         */
+        cursor?: string;
+        /**
+         * How many entries to return, at most 100. Defaults to 50.
+         */
+        limit?: number;
+    };
+    url: '/account-managers/history';
+};
+
+export type ListAccountManagerHistoryErrors = {
+    400: ErrorResponse;
+    401: ErrorResponse;
+    403: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type ListAccountManagerHistoryError = ListAccountManagerHistoryErrors[keyof ListAccountManagerHistoryErrors];
+
+export type ListAccountManagerHistoryResponses = {
+    200: AccountManagerHistory;
+};
+
+export type ListAccountManagerHistoryResponse = ListAccountManagerHistoryResponses[keyof ListAccountManagerHistoryResponses];
+
 export type GetAccountManagerPairData = {
     body?: never;
     path: {
@@ -31812,6 +31936,43 @@ export type GetAccountManagerGrantResponses = {
 };
 
 export type GetAccountManagerGrantResponse = GetAccountManagerGrantResponses[keyof GetAccountManagerGrantResponses];
+
+export type ListAccountManagerActivityData = {
+    body?: never;
+    path: {
+        /**
+         * Grant id.
+         */
+        id: string;
+    };
+    query?: {
+        /**
+         * `nextCursor` from the previous page; omit for the newest page.
+         */
+        cursor?: string;
+        /**
+         * How many entries to return, at most 100. Defaults to 50.
+         */
+        limit?: number;
+    };
+    url: '/account-managers/{id}/activity';
+};
+
+export type ListAccountManagerActivityErrors = {
+    400: ErrorResponse;
+    401: ErrorResponse;
+    403: ErrorResponse;
+    404: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type ListAccountManagerActivityError = ListAccountManagerActivityErrors[keyof ListAccountManagerActivityErrors];
+
+export type ListAccountManagerActivityResponses = {
+    200: AccountManagerActivity;
+};
+
+export type ListAccountManagerActivityResponse = ListAccountManagerActivityResponses[keyof ListAccountManagerActivityResponses];
 
 export type RenewAccountManagerGrantData = {
     body?: never;

@@ -184,6 +184,81 @@ async fn a_manager_credential_resolves_to_the_managed_account_until_revoked(pool
     assert!(repo.find_key_owner(MANAGER_KEY).await.unwrap().is_none());
 }
 
+fn manager_request(grant_id: Uuid, status_code: Option<u16>) -> AccountManagerRequest {
+    AccountManagerRequest {
+        grant_id,
+        method: "POST".to_owned(),
+        route: Some("/documents/{id}".to_owned()),
+        status_code,
+        occurred_at: chrono::Utc::now(),
+    }
+}
+
+/// Waits for the writer task to have written `count` rows for `grant_id`.
+async fn recorded(
+    pool: &PgPool,
+    grant_id: Uuid,
+    count: i64,
+) -> Vec<(String, Option<String>, Option<i16>)> {
+    for _ in 0..100 {
+        let written = sqlx::query_scalar!(
+            r#"SELECT count(*) AS "count!" FROM account_manager_requests WHERE grant_id = $1"#,
+            grant_id,
+        )
+        .fetch_one(pool)
+        .await
+        .unwrap();
+        if written >= count {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    sqlx::query!(
+        "SELECT method, route, status_code FROM account_manager_requests WHERE grant_id = $1 ORDER BY status_code NULLS LAST",
+        grant_id,
+    )
+    .fetch_all(pool)
+    .await
+    .unwrap()
+    .into_iter()
+    .map(|row| (row.method, row.route, row.status_code))
+    .collect()
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn manager_requests_are_written_in_the_background(pool: PgPool) {
+    let repo = PgUserApiKeyAuthorizationRepo::new(pool.clone());
+    let grant_id = Uuid::now_v7();
+
+    repo.record_account_manager_request(manager_request(grant_id, Some(201)));
+    repo.clone()
+        .record_account_manager_request(manager_request(grant_id, None));
+
+    assert_eq!(
+        recorded(&pool, grant_id, 2).await,
+        [
+            (
+                "POST".to_owned(),
+                Some("/documents/{id}".to_owned()),
+                Some(201)
+            ),
+            ("POST".to_owned(), Some("/documents/{id}".to_owned()), None),
+        ]
+    );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_batch_of_manager_requests_is_one_insert(pool: PgPool) {
+    let grant_id = Uuid::now_v7();
+    let batch: Vec<_> = (200..203)
+        .map(|status| manager_request(grant_id, Some(status)))
+        .collect();
+
+    request_writer::insert(&pool, &batch).await.unwrap();
+
+    assert_eq!(recorded(&pool, grant_id, 3).await.len(), 3);
+}
+
 const MANAGER_KEY: &str = "mak_manager_expiry_secret";
 const MANAGER_ID: &str = "macro|manager-expiry@example.com";
 

@@ -252,6 +252,159 @@ impl RequestLoad {
     }
 }
 
+/// Something that happened to a grant, as recorded in its history.
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    Serialize,
+    Deserialize,
+    strum::Display,
+    strum::EnumString,
+    utoipa::ToSchema,
+)]
+#[serde(rename_all = "camelCase")]
+#[strum(serialize_all = "camelCase")]
+pub enum AccountManagerEventKind {
+    /// One side asked.
+    Requested,
+    /// The side that didn't ask approved.
+    Approved,
+    /// The side that didn't ask declined.
+    Declined,
+    /// The manager claimed the credential.
+    Claimed,
+    /// Either side ended the grant.
+    Revoked,
+    /// A request or approval lapsed unanswered.
+    Expired,
+    /// A newer claim for the same pair ended this grant.
+    Replaced,
+    /// The person extended the grant.
+    Renewed,
+}
+
+/// The kind of credential the account behind a grant change used. Recorded
+/// with every grant event; mirrors `macro_authorization`'s credential kinds.
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    Serialize,
+    Deserialize,
+    strum::Display,
+    strum::EnumString,
+    utoipa::ToSchema,
+)]
+#[serde(rename_all = "snake_case")]
+#[strum(serialize_all = "snake_case")]
+pub enum ActorCredential {
+    /// A personal session.
+    Session,
+    /// A Macro API JWT (SDK, MCP).
+    MacroApiJwt,
+    /// A Macro API JWT held to an agent session's or artifact's scope.
+    ScopedMacroApiJwt,
+    /// The account's own API key.
+    UserApiKey,
+    /// An account manager credential.
+    AccountManager,
+    /// A bot acting for the account.
+    Bot,
+    /// A harness acting for the account.
+    Harness,
+    /// An internal service acting for the account.
+    Internal,
+    /// Nobody: the server recorded it on its own, such as a lapsed request.
+    System,
+}
+
+/// Who made a grant change.
+#[derive(Debug, Clone)]
+pub struct AccountManagerActor<'a> {
+    /// The account that made the change.
+    pub user_id: &'a MacroUserIdStr<'a>,
+    /// The kind of credential it used.
+    pub credential: ActorCredential,
+}
+
+/// One entry in the history of the caller's grants.
+#[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct AccountManagerGrantEvent {
+    /// The grant it happened to.
+    pub grant_id: Uuid,
+    /// What happened.
+    pub kind: AccountManagerEventKind,
+    /// The manager, while its account exists; `null` once it is deleted.
+    #[schema(value_type = Option<String>)]
+    pub manager_user_id: Option<MacroUserIdStr<'static>>,
+    /// Which side made the change; `null` when nobody did or someone else did.
+    pub actor_role: Option<AccountManagerRole>,
+    /// The kind of credential the change was made with.
+    pub actor_credential: ActorCredential,
+    /// For `replaced`: the grant whose claim ended this one.
+    pub related_grant_id: Option<Uuid>,
+    /// When it happened.
+    pub occurred_at: DateTime<Utc>,
+}
+
+/// One request a manager credential made.
+#[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct AccountManagerRequestRecord {
+    /// The HTTP method.
+    pub method: String,
+    /// The matched route template (`/documents/{id}`), never the URL;
+    /// `null` when the request matched no route.
+    pub route: Option<String>,
+    /// The response status; `null` when the service didn't report one.
+    pub status_code: Option<u16>,
+    /// When the request was made.
+    pub occurred_at: DateTime<Utc>,
+}
+
+/// Where a page of history or activity starts: strictly before this entry.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct HistoryCursor {
+    /// The entry's time.
+    pub occurred_at: DateTime<Utc>,
+    /// The entry's row id, breaking ties in time.
+    pub id: i64,
+}
+
+impl HistoryCursor {
+    /// The opaque form handed to clients.
+    pub fn encode(&self) -> String {
+        format!("{}_{}", self.occurred_at.timestamp_micros(), self.id)
+    }
+
+    /// Parse a cursor from [`Self::encode`]; `None` when it isn't one.
+    pub fn decode(cursor: &str) -> Option<Self> {
+        let (micros, id) = cursor.split_once('_')?;
+        Some(Self {
+            occurred_at: DateTime::from_timestamp_micros(micros.parse().ok()?)?,
+            id: id.parse().ok()?,
+        })
+    }
+}
+
+/// A page of entries, newest first.
+#[derive(Debug, Clone)]
+pub struct HistoryPage<T> {
+    /// The entries.
+    pub items: Vec<T>,
+    /// Pass back to get the next page; `None` on the last.
+    pub next_cursor: Option<HistoryCursor>,
+}
+
+/// The most entries a page holds.
+pub const MAX_HISTORY_PAGE: u32 = 100;
+
 /// A response to a request.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]

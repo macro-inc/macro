@@ -5,12 +5,13 @@ publish = false
 version = "0.1.0"
 
 [features]
-postgres = ["dep:sqlx", "dep:sha2"]
+postgres = ["dep:sqlx", "dep:sha2", "dep:tokio", "dep:chrono"]
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
 bearer_token = { workspace = true }
 bot_id = { workspace = true }
+chrono = { workspace = true, optional = true }
 harness_id = { workspace = true }
 macro_auth = {workspace = true}
 macro_authorization_core = { workspace = true, default-features = false }
@@ -19,6 +20,7 @@ rootcause = { workspace = true }
 sha2 = { workspace = true, optional = true }
 sqlx = { workspace = true, optional = true }
 thiserror = { workspace = true }
+tokio = { workspace = true, optional = true, features = ["rt", "sync"] }
 tracing = { workspace = true }
 uuid = { workspace = true }
 
@@ -27,3 +29,4 @@ harness_id = { workspace = true, features = ["test-utils"] }
 jsonwebtoken = { workspace = true }
 macro_auth = { workspace = true, features = ["testing"] }
 macro_db_migrator = { workspace = true }
+tokio = { workspace = true, features = ["time"] }

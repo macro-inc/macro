@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT EXISTS (\n                SELECT 1\n                FROM account_manager_grant_events e\n                WHERE e.grant_id = $1\n                  AND e.managed_account_id = (\n                      SELECT u.macro_user_id FROM \"User\" u WHERE u.id = $2\n                  )\n            ) AS \"managed!\"\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "managed!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "b63f07f1030284f1d6986e8e4a5ccb3a6827b13de9da12ab2e4c14d81349dd03"
+}

@@ -7,7 +7,7 @@ mod test;
 
 use axum::{
     Json, Router,
-    extract::{FromRef, Path, State},
+    extract::{FromRef, Path, Query, State},
     http::{HeaderMap, StatusCode},
     response::IntoResponse,
     routing::{get, post},
@@ -17,7 +17,9 @@ use model_error_response::ErrorResponse;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 use {
-    macro_authorization_core::models::{CredentialAttribution, MacroUserAuthentication},
+    macro_authorization_core::models::{
+        CredentialAttribution, CredentialOrigin, MacroUserAuthentication,
+    },
     macro_authorization_core::ports::MacroAuthorizationService,
     macro_authorization_inbound::AccountHolderOrInternal,
     macro_authorization_inbound::MacroAuthorizationExtractor,
@@ -27,8 +29,9 @@ use {
 
 use account_manager_core::{
     models::{
-        AccountManagerDecision, AccountManagerError, AccountManagerGrant, AccountManagerRole,
-        CallerSignIn,
+        AccountManagerDecision, AccountManagerError, AccountManagerGrant, AccountManagerGrantEvent,
+        AccountManagerRequestRecord, AccountManagerRole, ActorCredential, CallerSignIn,
+        HistoryCursor, HistoryPage,
     },
     ports::AccountManagerService,
 };
@@ -79,6 +82,14 @@ where
                 .post(request_account_manager_handler::<S, Auth>),
         )
         .route(
+            "/history",
+            get(list_account_manager_history_handler::<S, Auth>),
+        )
+        .route(
+            "/{id}/activity",
+            get(list_account_manager_activity_handler::<S, Auth>),
+        )
+        .route(
             "/with/{counterparty_id}",
             get(get_account_manager_pair_handler::<S, Auth>),
         )
@@ -124,6 +135,32 @@ fn refuse_program(
         ));
     }
     Ok(())
+}
+
+/// The kind of credential a grant change was made with, for its history.
+fn actor_credential(user: &MacroUserAuthentication) -> ActorCredential {
+    match user.origin {
+        CredentialOrigin::Session => ActorCredential::Session,
+        CredentialOrigin::MacroApiJwt => ActorCredential::MacroApiJwt,
+        CredentialOrigin::ScopedMacroApiJwt => ActorCredential::ScopedMacroApiJwt,
+        CredentialOrigin::UserApiKey => ActorCredential::UserApiKey,
+        CredentialOrigin::AccountManager(_) => ActorCredential::AccountManager,
+        CredentialOrigin::Bot => ActorCredential::Bot,
+        CredentialOrigin::Harness => ActorCredential::Harness,
+        CredentialOrigin::Internal => ActorCredential::Internal,
+    }
+}
+
+/// What managers did with an account is for the person to review, signed in
+/// themselves: not an API key, an agent's program, or a service acting for
+/// them.
+fn require_session(user: &MacroUserAuthentication) -> Result<(), AccountManagerError> {
+    if user.is_human_session() {
+        return Ok(());
+    }
+    Err(AccountManagerError::Forbidden(
+        "Account manager history is only readable from a signed-in session.",
+    ))
 }
 
 /// Whether the caller is a person in their own signed-in session, the only
@@ -192,6 +229,141 @@ pub struct AccountManagerGrantParams {
     pub id: Uuid,
 }
 
+/// Query params for a page of history or activity.
+#[derive(Debug, Default, Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct AccountManagerHistoryQuery {
+    /// `nextCursor` from the previous page; omit for the newest page.
+    pub cursor: Option<String>,
+    /// How many entries to return, at most 100. Defaults to 50.
+    pub limit: Option<u32>,
+}
+
+impl AccountManagerHistoryQuery {
+    const DEFAULT_LIMIT: u32 = 50;
+
+    fn parts(&self) -> Result<(Option<HistoryCursor>, u32), AccountManagerError> {
+        let cursor = self
+            .cursor
+            .as_deref()
+            .map(|cursor| {
+                HistoryCursor::decode(cursor)
+                    .ok_or(AccountManagerError::BadRequest("invalid cursor"))
+            })
+            .transpose()?;
+        Ok((cursor, self.limit.unwrap_or(Self::DEFAULT_LIMIT)))
+    }
+}
+
+/// A page of the caller's grant history.
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct AccountManagerHistory {
+    /// Events on every grant of the caller's account, newest first.
+    pub events: Vec<AccountManagerGrantEvent>,
+    /// Pass as `cursor` for the next page; `null` on the last.
+    pub next_cursor: Option<String>,
+}
+
+/// A page of what one grant's credential did.
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct AccountManagerActivity {
+    /// Requests the credential made, newest first.
+    pub requests: Vec<AccountManagerRequestRecord>,
+    /// Pass as `cursor` for the next page; `null` on the last.
+    pub next_cursor: Option<String>,
+}
+
+fn next_cursor<T>(page: &HistoryPage<T>) -> Option<String> {
+    page.next_cursor.map(|cursor| cursor.encode())
+}
+
+/// Read the history of every account manager grant on the caller's account,
+/// ended ones included: who asked, approved, claimed and revoked, when, and
+/// with which kind of credential. Signed-in sessions only.
+#[utoipa::path(
+    get,
+    tag = "account-managers",
+    operation_id = "list_account_manager_history",
+    path = "/account-managers/history",
+    params(AccountManagerHistoryQuery),
+    responses(
+        (status = 200, body = AccountManagerHistory),
+        (status = 400, body = ErrorResponse),
+        (status = 401, body = ErrorResponse),
+        (status = 403, body = ErrorResponse),
+        (status = 500, body = ErrorResponse),
+    )
+)]
+#[tracing::instrument(err, skip_all)]
+pub async fn list_account_manager_history_handler<S, Auth>(
+    State(state): State<AccountManagerRouterState<S, Auth>>,
+    user: MacroAuthorizationExtractor<Auth, AccountHolderOrInternal>,
+    Query(query): Query<AccountManagerHistoryQuery>,
+) -> Result<Json<AccountManagerHistory>, AccountManagerApiError>
+where
+    S: AccountManagerService,
+    Auth: MacroAuthorizationService,
+{
+    require_session(&user.authorization.user)?;
+    let (cursor, limit) = query.parts()?;
+    let page = state
+        .service
+        .history(&user.authorization.user.macro_user_id, cursor, limit)
+        .await?;
+    Ok(Json(AccountManagerHistory {
+        next_cursor: next_cursor(&page),
+        events: page.items,
+    }))
+}
+
+/// Read the requests one grant on the caller's account made with its
+/// credential: route template, method, status and time. Signed-in sessions
+/// only.
+#[utoipa::path(
+    get,
+    tag = "account-managers",
+    operation_id = "list_account_manager_activity",
+    path = "/account-managers/{id}/activity",
+    params(AccountManagerGrantParams, AccountManagerHistoryQuery),
+    responses(
+        (status = 200, body = AccountManagerActivity),
+        (status = 400, body = ErrorResponse),
+        (status = 401, body = ErrorResponse),
+        (status = 403, body = ErrorResponse),
+        (status = 404, body = ErrorResponse),
+        (status = 500, body = ErrorResponse),
+    )
+)]
+#[tracing::instrument(err, skip_all)]
+pub async fn list_account_manager_activity_handler<S, Auth>(
+    State(state): State<AccountManagerRouterState<S, Auth>>,
+    user: MacroAuthorizationExtractor<Auth, AccountHolderOrInternal>,
+    Path(params): Path<AccountManagerGrantParams>,
+    Query(query): Query<AccountManagerHistoryQuery>,
+) -> Result<Json<AccountManagerActivity>, AccountManagerApiError>
+where
+    S: AccountManagerService,
+    Auth: MacroAuthorizationService,
+{
+    require_session(&user.authorization.user)?;
+    let (cursor, limit) = query.parts()?;
+    let page = state
+        .service
+        .grant_activity(
+            &user.authorization.user.macro_user_id,
+            params.id,
+            cursor,
+            limit,
+        )
+        .await?;
+    Ok(Json(AccountManagerActivity {
+        next_cursor: next_cursor(&page),
+        requests: page.items,
+    }))
+}
+
 /// Ask another account for manager access, in your DM with them.
 #[utoipa::path(
     post,
@@ -224,6 +396,7 @@ where
         .service
         .request(
             &user.authorization.user.macro_user_id,
+            actor_credential(&user.authorization.user),
             &body.counterparty_id,
             body.caller_role,
             sign_in(&user.authorization.user),
@@ -375,6 +548,7 @@ where
         .service
         .respond(
             &user.authorization.user.macro_user_id,
+            actor_credential(&user.authorization.user),
             params.id,
             body.decision,
             sign_in(&user.authorization.user),
@@ -414,7 +588,11 @@ where
     refuse_program(&user.authorization.user, &headers, Some(params.id))?;
     let claimed = state
         .service
-        .claim(&user.authorization.user.macro_user_id, params.id)
+        .claim(
+            &user.authorization.user.macro_user_id,
+            actor_credential(&user.authorization.user),
+            params.id,
+        )
         .await?;
     Ok(Json(ClaimedAccountManagerToken {
         grant: claimed.grant,
@@ -456,6 +634,7 @@ where
         .service
         .renew(
             &user.authorization.user.macro_user_id,
+            actor_credential(&user.authorization.user),
             params.id,
             sign_in(&user.authorization.user),
         )
@@ -491,7 +670,11 @@ where
 {
     let grant = state
         .service
-        .revoke(&user.authorization.user.macro_user_id, params.id)
+        .revoke(
+            &user.authorization.user.macro_user_id,
+            actor_credential(&user.authorization.user),
+            params.id,
+        )
         .await?;
     Ok(Json(grant))
 }

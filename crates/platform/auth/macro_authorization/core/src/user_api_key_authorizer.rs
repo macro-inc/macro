@@ -8,7 +8,9 @@ use rootcause::Report;
 use tracing::Level;
 
 use super::{
-    models::{AuthorizedUserApiKey, MacroAuthorizationError, ResolvedApiKeyUser},
+    models::{
+        AccountManagerRequest, AuthorizedUserApiKey, MacroAuthorizationError, ResolvedApiKeyUser,
+    },
     ports::{UserApiKeyAuthorizationRepo, UserApiKeyAuthorizer},
 };
 
@@ -60,6 +62,10 @@ where
             account_manager: owner.account_manager.clone(),
             user_context: user_context(owner),
         })
+    }
+
+    fn record_account_manager_request(&self, request: AccountManagerRequest) {
+        self.repo.record_account_manager_request(request);
     }
 }
 

@@ -11,10 +11,12 @@ local_auth = ["dep:macro_env_var"]
 workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
 axum = { workspace = true }
 bot_id = { workspace = true }
+chrono = { workspace = true }
 harness_id = { workspace = true }
 macro_auth = { workspace = true }
 macro_authorization_core = { workspace = true, default-features = false }
 macro_env_var = { workspace = true, optional = true }
+macro_tower_layers = { workspace = true }
 macro_user_id = { workspace = true }
 model_error_response = { workspace = true }
 model_user = { workspace = true }

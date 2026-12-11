@@ -523,6 +523,8 @@ pub enum MessageAttribution {
     AccountManager {
         /// The agent account holding the credential.
         manager_user_id: String,
+        /// The grant that issued the credential, stored with the message.
+        grant_id: Uuid,
     },
     /// Autonomous webhook delivery has no invoking user.
     Unprompted,

@@ -13,6 +13,27 @@ fn user(id: &'static str) -> MacroUserIdStr<'static> {
     MacroUserIdStr::parse_from_str(id).unwrap()
 }
 
+static AGENT_ID: std::sync::LazyLock<MacroUserIdStr<'static>> =
+    std::sync::LazyLock::new(|| user(AGENT));
+static PERSON_ID: std::sync::LazyLock<MacroUserIdStr<'static>> =
+    std::sync::LazyLock::new(|| user(PERSON));
+
+/// The agent, acting with its own API key.
+fn by_agent() -> AccountManagerActor<'static> {
+    AccountManagerActor {
+        user_id: &AGENT_ID,
+        credential: ActorCredential::UserApiKey,
+    }
+}
+
+/// The person, acting from their session.
+fn by_person() -> AccountManagerActor<'static> {
+    AccountManagerActor {
+        user_id: &PERSON_ID,
+        credential: ActorCredential::Session,
+    }
+}
+
 async fn seed_users(pool: &PgPool) {
     seed(pool, &[(AGENT, true), (PERSON, false)]).await;
 }
@@ -50,6 +71,7 @@ async fn open(repo: &PgAccountManagerRepo, expires_at: DateTime<Utc>) -> OpenedR
         &user(AGENT),
         AccountManagerRole::Manager,
         expires_at,
+        &by_agent(),
     )
     .await
     .unwrap()
@@ -62,6 +84,7 @@ async fn approve(repo: &PgAccountManagerRepo, id: Uuid) {
         AccountManagerDecision::Approve,
         now + Duration::days(7),
         now,
+        &by_person(),
     )
     .await
     .unwrap()
@@ -116,7 +139,13 @@ async fn a_lapsed_request_cannot_be_approved(pool: PgPool) {
 
     let now = Utc::now();
     let response = repo
-        .respond(grant.id, AccountManagerDecision::Approve, now, now)
+        .respond(
+            grant.id,
+            AccountManagerDecision::Approve,
+            now,
+            now,
+            &by_person(),
+        )
         .await
         .unwrap();
 
@@ -136,6 +165,7 @@ async fn a_claim_works_once_and_replaces_the_pairs_earlier_credential(pool: PgPo
             &[1; 32],
             Utc::now() + Duration::days(30),
             Utc::now(),
+            &by_agent(),
         )
         .await
         .unwrap()
@@ -146,7 +176,8 @@ async fn a_claim_works_once_and_replaces_the_pairs_earlier_credential(pool: PgPo
             earlier.id,
             &[2; 32],
             Utc::now() + Duration::days(30),
-            Utc::now()
+            Utc::now(),
+            &by_agent(),
         )
         .await
         .unwrap()
@@ -165,6 +196,7 @@ async fn a_claim_works_once_and_replaces_the_pairs_earlier_credential(pool: PgPo
         &[3; 32],
         Utc::now() + Duration::days(30),
         Utc::now(),
+        &by_agent(),
     )
     .await
     .unwrap()
@@ -182,9 +214,10 @@ async fn racing_claims_issue_exactly_one_credential(pool: PgPool) {
     approve(&repo, grant.id).await;
 
     let now = Utc::now();
+    let actor = by_agent();
     let (first, second) = tokio::join!(
-        repo.claim(grant.id, &[5; 32], now + Duration::days(30), now),
-        repo.claim(grant.id, &[6; 32], now + Duration::days(30), now),
+        repo.claim(grant.id, &[5; 32], now + Duration::days(30), now, &actor),
+        repo.claim(grant.id, &[6; 32], now + Duration::days(30), now, &actor),
     );
     let first = first.unwrap();
     let second = second.unwrap();
@@ -212,13 +245,17 @@ async fn revoking_clears_the_credential_hash_and_list_hides_it(pool: PgPool) {
         &[4; 32],
         Utc::now() + Duration::days(30),
         Utc::now(),
+        &by_agent(),
     )
     .await
     .unwrap()
     .unwrap();
     assert_eq!(repo.list_for_managed(&user(PERSON)).await.unwrap().len(), 1);
 
-    repo.revoke(grant.id).await.unwrap().unwrap();
+    repo.revoke(grant.id, Some(&by_person()))
+        .await
+        .unwrap()
+        .unwrap();
 
     let hash = sqlx::query_scalar!(
         "SELECT key_hash FROM account_manager_grants WHERE id = $1",
@@ -234,7 +271,12 @@ async fn revoking_clears_the_credential_hash_and_list_hides_it(pool: PgPool) {
             .unwrap()
             .is_empty()
     );
-    assert!(repo.revoke(grant.id).await.unwrap().is_none());
+    assert!(
+        repo.revoke(grant.id, Some(&by_person()))
+            .await
+            .unwrap()
+            .is_none()
+    );
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
@@ -276,7 +318,10 @@ async fn the_pair_reads_the_newest_grant_from_either_side(pool: PgPool) {
         assert_eq!(pair.status, AccountManagerGrantStatus::Pending);
     }
 
-    repo.revoke(old.id).await.unwrap().unwrap();
+    repo.revoke(old.id, Some(&by_person()))
+        .await
+        .unwrap()
+        .unwrap();
     let new = repo
         .open_request(
             Uuid::now_v7(),
@@ -284,6 +329,7 @@ async fn the_pair_reads_the_newest_grant_from_either_side(pool: PgPool) {
             &user(AGENT),
             AccountManagerRole::Managed,
             Utc::now() + Duration::days(7),
+            &by_person(),
         )
         .await
         .unwrap()
@@ -294,6 +340,7 @@ async fn the_pair_reads_the_newest_grant_from_either_side(pool: PgPool) {
         &user(OTHER_AGENT),
         AccountManagerRole::Manager,
         Utc::now() + Duration::days(7),
+        &by_agent(),
     )
     .await
     .unwrap();
@@ -315,6 +362,321 @@ async fn the_pair_reads_the_newest_grant_from_either_side(pool: PgPool) {
     );
 }
 
+/// The kinds recorded for a grant, oldest first.
+async fn kinds(pool: &PgPool, grant_id: Uuid) -> Vec<(String, String, Option<Uuid>)> {
+    sqlx::query!(
+        r#"
+        SELECT kind, actor_credential, related_grant_id
+        FROM account_manager_grant_events
+        WHERE grant_id = $1
+        ORDER BY id
+        "#,
+        grant_id,
+    )
+    .fetch_all(pool)
+    .await
+    .unwrap()
+    .into_iter()
+    .map(|row| (row.kind, row.actor_credential, row.related_grant_id))
+    .collect()
+}
+
+fn kind(kind: &str, credential: &str) -> (String, String, Option<Uuid>) {
+    (kind.to_string(), credential.to_string(), None)
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn each_lifecycle_change_records_an_event_with_its_actor(pool: PgPool) {
+    seed_users(&pool).await;
+    let repo = PgAccountManagerRepo::new(pool.clone());
+
+    let grant = open(&repo, Utc::now() + Duration::days(7)).await.grant;
+    approve(&repo, grant.id).await;
+    repo.claim(
+        grant.id,
+        &[7; 32],
+        Utc::now() + Duration::days(30),
+        Utc::now(),
+        &by_agent(),
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    repo.revoke(grant.id, Some(&by_person()))
+        .await
+        .unwrap()
+        .unwrap();
+    // A change that doesn't happen records nothing.
+    assert!(
+        repo.revoke(grant.id, Some(&by_person()))
+            .await
+            .unwrap()
+            .is_none()
+    );
+
+    assert_eq!(
+        kinds(&pool, grant.id).await,
+        vec![
+            kind("requested", "user_api_key"),
+            kind("approved", "session"),
+            kind("claimed", "user_api_key"),
+            kind("revoked", "session"),
+        ]
+    );
+
+    let roles = sqlx::query_scalar!(
+        r#"
+        SELECT CASE
+            WHEN actor_account_id = managed_account_id THEN 'managed'
+            WHEN actor_account_id = manager_account_id THEN 'manager'
+        END AS "role!"
+        FROM account_manager_grant_events
+        WHERE grant_id = $1
+        ORDER BY id
+        "#,
+        grant.id,
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(roles, ["manager", "managed", "manager", "managed"]);
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn renewing_records_renewed_with_its_actor(pool: PgPool) {
+    seed_users(&pool).await;
+    let repo = PgAccountManagerRepo::new(pool.clone());
+    let grant = open(&repo, Utc::now() + Duration::days(7)).await.grant;
+    approve(&repo, grant.id).await;
+    let now = Utc::now();
+    repo.claim(
+        grant.id,
+        &[9; 32],
+        now + Duration::days(30),
+        now,
+        &by_agent(),
+    )
+    .await
+    .unwrap()
+    .unwrap();
+
+    repo.renew(grant.id, now + Duration::days(30), now, &by_person())
+        .await
+        .unwrap()
+        .unwrap();
+
+    assert_eq!(
+        kinds(&pool, grant.id).await.last(),
+        Some(&kind("renewed", "session"))
+    );
+}
+
+/// A revoke no one made (the pair stopped sharing a team) is the system's.
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_revoke_with_no_actor_records_the_system(pool: PgPool) {
+    seed_users(&pool).await;
+    let repo = PgAccountManagerRepo::new(pool.clone());
+    let grant = open(&repo, Utc::now() + Duration::days(7)).await.grant;
+
+    repo.revoke(grant.id, None).await.unwrap().unwrap();
+
+    assert_eq!(
+        kinds(&pool, grant.id).await,
+        vec![kind("requested", "user_api_key"), kind("revoked", "system")]
+    );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn declining_records_declined(pool: PgPool) {
+    seed_users(&pool).await;
+    let repo = PgAccountManagerRepo::new(pool.clone());
+    let grant = open(&repo, Utc::now() + Duration::days(7)).await.grant;
+
+    let now = Utc::now();
+    repo.respond(
+        grant.id,
+        AccountManagerDecision::Decline,
+        now,
+        now,
+        &by_person(),
+    )
+    .await
+    .unwrap()
+    .unwrap();
+
+    assert_eq!(
+        kinds(&pool, grant.id).await,
+        vec![
+            kind("requested", "user_api_key"),
+            kind("declined", "session")
+        ]
+    );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_lapsed_request_records_expired_with_no_actor(pool: PgPool) {
+    seed_users(&pool).await;
+    let repo = PgAccountManagerRepo::new(pool.clone());
+    let lapsed = open(&repo, Utc::now() - Duration::minutes(1)).await.grant;
+
+    open(&repo, Utc::now() + Duration::days(7)).await;
+
+    assert_eq!(
+        kinds(&pool, lapsed.id).await,
+        vec![kind("requested", "user_api_key"), kind("expired", "system")]
+    );
+    let actor = sqlx::query_scalar!(
+        "SELECT actor_account_id FROM account_manager_grant_events WHERE grant_id = $1 AND kind = 'expired'",
+        lapsed.id,
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(actor.is_none());
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_newer_claim_records_replaced_on_the_earlier_grant(pool: PgPool) {
+    seed_users(&pool).await;
+    let repo = PgAccountManagerRepo::new(pool.clone());
+    let earlier = open(&repo, Utc::now() + Duration::days(7)).await.grant;
+    approve(&repo, earlier.id).await;
+    repo.claim(
+        earlier.id,
+        &[1; 32],
+        Utc::now() + Duration::days(30),
+        Utc::now(),
+        &by_agent(),
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    let later = open(&repo, Utc::now() + Duration::days(7)).await.grant;
+    approve(&repo, later.id).await;
+
+    repo.claim(
+        later.id,
+        &[2; 32],
+        Utc::now() + Duration::days(30),
+        Utc::now(),
+        &by_agent(),
+    )
+    .await
+    .unwrap()
+    .unwrap();
+
+    let events = kinds(&pool, earlier.id).await;
+    assert_eq!(
+        events.last(),
+        Some(&(
+            "replaced".to_string(),
+            "user_api_key".to_string(),
+            Some(later.id)
+        ))
+    );
+    assert!(!events.iter().any(|(kind, _, _)| kind == "revoked"));
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn history_survives_deleting_either_account(pool: PgPool) {
+    seed_users(&pool).await;
+    let repo = PgAccountManagerRepo::new(pool.clone());
+    let grant = open(&repo, Utc::now() + Duration::days(7)).await.grant;
+    approve(&repo, grant.id).await;
+    sqlx::query!(
+        "INSERT INTO account_manager_requests (grant_id, method, route, status_code, occurred_at) VALUES ($1, 'GET', '/documents/{id}', 200, now())",
+        grant.id,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    sqlx::query!(r#"DELETE FROM "User" WHERE id = $1"#, AGENT)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    // The person still reads the history; the deleted manager reads as null.
+    let history = repo
+        .list_events_for_managed(&user(PERSON), None, 10)
+        .await
+        .unwrap();
+    assert_eq!(history.len(), 2);
+    assert!(
+        history
+            .iter()
+            .all(|(_, event)| event.manager_user_id.is_none())
+    );
+    assert_eq!(history[0].1.kind, AccountManagerEventKind::Approved);
+    assert_eq!(history[0].1.actor_role, Some(AccountManagerRole::Managed));
+    assert!(
+        repo.is_managed_grant(&user(PERSON), grant.id)
+            .await
+            .unwrap()
+    );
+    assert_eq!(
+        repo.list_requests(grant.id, None, 10).await.unwrap().len(),
+        1
+    );
+
+    sqlx::query!(r#"DELETE FROM "User" WHERE id = $1"#, PERSON)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let rows = sqlx::query_scalar!(
+        r#"SELECT count(*) AS "count!" FROM account_manager_grant_events WHERE grant_id = $1"#,
+        grant.id,
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(rows, 2);
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn history_pages_newest_first_and_only_shows_the_managed_side(pool: PgPool) {
+    seed_users(&pool).await;
+    let repo = PgAccountManagerRepo::new(pool.clone());
+    let grant = open(&repo, Utc::now() + Duration::days(7)).await.grant;
+    approve(&repo, grant.id).await;
+    repo.revoke(grant.id, Some(&by_person()))
+        .await
+        .unwrap()
+        .unwrap();
+
+    let first = repo
+        .list_events_for_managed(&user(PERSON), None, 2)
+        .await
+        .unwrap();
+    let kinds: Vec<_> = first.iter().map(|(_, event)| event.kind).collect();
+    assert_eq!(
+        kinds,
+        [
+            AccountManagerEventKind::Revoked,
+            AccountManagerEventKind::Approved
+        ]
+    );
+    assert_eq!(
+        first[0].1.manager_user_id.as_ref().map(|id| id.as_ref()),
+        Some(AGENT)
+    );
+
+    let rest = repo
+        .list_events_for_managed(&user(PERSON), Some(first[1].0), 2)
+        .await
+        .unwrap();
+    assert_eq!(rest.len(), 1);
+    assert_eq!(rest[0].1.kind, AccountManagerEventKind::Requested);
+
+    assert!(
+        repo.list_events_for_managed(&user(AGENT), None, 10)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    assert!(!repo.is_managed_grant(&user(AGENT), grant.id).await.unwrap());
+}
+
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn approval_is_stamped_and_claimed_access_carries_its_deadlines(pool: PgPool) {
     seed_users(&pool).await;
@@ -326,7 +688,13 @@ async fn approval_is_stamped_and_claimed_access_carries_its_deadlines(pool: PgPo
 
     let access_expires_at = Utc::now() + Duration::days(30);
     let claimed = repo
-        .claim(grant.id, &[7; 32], access_expires_at, Utc::now())
+        .claim(
+            grant.id,
+            &[7; 32],
+            access_expires_at,
+            Utc::now(),
+            &by_agent(),
+        )
         .await
         .unwrap()
         .unwrap();
@@ -345,10 +713,15 @@ async fn renewing_extends_only_active_access(pool: PgPool) {
     let repo = PgAccountManagerRepo::new(pool);
     let grant = open(&repo, Utc::now() + Duration::days(7)).await.grant;
     assert!(
-        repo.renew(grant.id, Utc::now() + Duration::days(30), Utc::now())
-            .await
-            .unwrap()
-            .is_none(),
+        repo.renew(
+            grant.id,
+            Utc::now() + Duration::days(30),
+            Utc::now(),
+            &by_person()
+        )
+        .await
+        .unwrap()
+        .is_none(),
         "a pending request isn't renewable"
     );
     approve(&repo, grant.id).await;
@@ -357,6 +730,7 @@ async fn renewing_extends_only_active_access(pool: PgPool) {
         &[8; 32],
         Utc::now() - Duration::days(1),
         Utc::now(),
+        &by_agent(),
     )
     .await
     .unwrap()
@@ -364,7 +738,7 @@ async fn renewing_extends_only_active_access(pool: PgPool) {
 
     let now = Utc::now();
     let renewed = repo
-        .renew(grant.id, now + Duration::days(30), now)
+        .renew(grant.id, now + Duration::days(30), now, &by_person())
         .await
         .unwrap()
         .unwrap();
@@ -374,9 +748,12 @@ async fn renewing_extends_only_active_access(pool: PgPool) {
         renewed.renewed_at.map(|at| at.timestamp_micros()),
         Some(now.timestamp_micros())
     );
-    repo.revoke(grant.id).await.unwrap().unwrap();
+    repo.revoke(grant.id, Some(&by_person()))
+        .await
+        .unwrap()
+        .unwrap();
     assert!(
-        repo.renew(grant.id, now + Duration::days(30), now)
+        repo.renew(grant.id, now + Duration::days(30), now, &by_person())
             .await
             .unwrap()
             .is_none()
@@ -402,6 +779,7 @@ async fn request_load_counts_recent_requests_and_open_ones_waiting_on_the_target
         &user(OTHER_AGENT),
         AccountManagerRole::Manager,
         now + Duration::days(7),
+        &by_agent(),
     )
     .await
     .unwrap();
@@ -411,6 +789,7 @@ async fn request_load_counts_recent_requests_and_open_ones_waiting_on_the_target
         &user(AGENT),
         AccountManagerRole::Managed,
         now - Duration::minutes(1),
+        &by_agent(),
     )
     .await
     .unwrap();

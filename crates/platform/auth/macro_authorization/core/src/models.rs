@@ -336,6 +336,25 @@ pub struct AuthorizedUserApiKey {
     pub account_manager: Option<AccountManagerCredential>,
 }
 
+/// One request made with an account manager credential: what the managed
+/// person can later review as the grant's activity. Holds the route template,
+/// never the URL, and no address, agent or content of the request.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct AccountManagerRequest {
+    /// The grant whose credential made the request.
+    pub grant_id: Uuid,
+    /// The HTTP method.
+    pub method: String,
+    /// The matched route template (`/documents/{id}`); `None` when the request
+    /// matched no route.
+    pub route: Option<String>,
+    /// The response status; `None` when the request ended without one (the
+    /// client went away) or the service has no response hooks.
+    pub status_code: Option<u16>,
+    /// When the request arrived.
+    pub occurred_at: chrono::DateTime<chrono::Utc>,
+}
+
 /// Unverified acting-user claims presented by a bot.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct BotActingUserClaims {

@@ -428,6 +428,7 @@ impl<R: MessageRepository, E: MessageEventPublisher> GuestChatService<R, E> {
                 guest_name: Some(access.name),
                 kind: MessageKind::Message,
                 triggered_via: None,
+                account_manager_grant_id: None,
                 triggered_by: None,
                 input: PostMessage {
                     id: Some(input.id),

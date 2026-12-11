@@ -5,12 +5,14 @@ mod test;
 
 use chrono::{DateTime, Utc};
 use macro_user_id::user_id::MacroUserIdStr;
-use sqlx::PgPool;
+use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
 use account_manager_core::models::{
-    ACCESS_WINDOW, AccountManagerDecision, AccountManagerGrant, AccountManagerGrantStatus,
-    AccountManagerProfile, AccountManagerRole, RequestLoad,
+    ACCESS_WINDOW, AccountManagerActor, AccountManagerDecision, AccountManagerEventKind,
+    AccountManagerGrant, AccountManagerGrantEvent, AccountManagerGrantStatus,
+    AccountManagerProfile, AccountManagerRequestRecord, AccountManagerRole, ActorCredential,
+    HistoryCursor, RequestLoad,
 };
 use account_manager_core::ports::{AccountManagerRepo, OpenedRequest};
 
@@ -95,6 +97,123 @@ impl TryFrom<GrantRow> for AccountManagerGrant {
         };
         grant.idle_expires_at = grant.idle_deadline();
         Ok(grant)
+    }
+}
+
+/// Appends one event per grant in `grant_ids`, on the caller's transaction so
+/// the history can't disagree with the grant. Accounts are recorded by their
+/// opaque `"User".macro_user_id`, so the row outlives both accounts and holds
+/// no email.
+async fn record_events(
+    conn: &mut PgConnection,
+    grant_ids: &[Uuid],
+    kind: AccountManagerEventKind,
+    actor: Option<&AccountManagerActor<'_>>,
+    related_grant_id: Option<Uuid>,
+) -> Result<(), sqlx::Error> {
+    if grant_ids.is_empty() {
+        return Ok(());
+    }
+    let credential = actor.map_or(ActorCredential::System, |actor| actor.credential);
+    sqlx::query!(
+        r#"
+        INSERT INTO account_manager_grant_events
+            (grant_id, kind, managed_account_id, manager_account_id, actor_account_id,
+             actor_credential, related_grant_id)
+        SELECT g.id, $2, managed.macro_user_id, manager.macro_user_id,
+            (SELECT actor.macro_user_id FROM "User" actor WHERE actor.id = $3),
+            $4, $5
+        FROM account_manager_grants g
+        JOIN "User" managed ON managed.id = g.managed_user_id
+        JOIN "User" manager ON manager.id = g.manager_user_id
+        WHERE g.id = ANY($1)
+        "#,
+        grant_ids,
+        kind.to_string(),
+        actor.map(|actor| actor.user_id.as_ref()),
+        credential.to_string(),
+        related_grant_id,
+    )
+    .execute(conn)
+    .await?;
+
+    Ok(())
+}
+
+/// Where a page starts when the caller passed no cursor: after everything.
+fn page_start(before: Option<HistoryCursor>) -> HistoryCursor {
+    before.unwrap_or(HistoryCursor {
+        // 9999-12-31: later than any row, and well inside Postgres's range.
+        occurred_at: DateTime::from_timestamp(253_402_300_799, 0)
+            .unwrap_or(DateTime::<Utc>::MAX_UTC),
+        id: i64::MAX,
+    })
+}
+
+struct EventRow {
+    id: i64,
+    grant_id: Uuid,
+    kind: String,
+    manager_user_id: Option<String>,
+    actor_role: Option<String>,
+    actor_credential: String,
+    related_grant_id: Option<Uuid>,
+    occurred_at: DateTime<Utc>,
+}
+
+impl TryFrom<EventRow> for (HistoryCursor, AccountManagerGrantEvent) {
+    type Error = PgAccountManagerRepoError;
+
+    fn try_from(row: EventRow) -> Result<Self, Self::Error> {
+        let invalid = |_| PgAccountManagerRepoError::InvalidRow;
+        Ok((
+            HistoryCursor {
+                occurred_at: row.occurred_at,
+                id: row.id,
+            },
+            AccountManagerGrantEvent {
+                grant_id: row.grant_id,
+                kind: row.kind.parse().map_err(invalid)?,
+                manager_user_id: row
+                    .manager_user_id
+                    .map(MacroUserIdStr::try_from)
+                    .transpose()
+                    .map_err(|_| PgAccountManagerRepoError::InvalidRow)?,
+                actor_role: row
+                    .actor_role
+                    .map(|role| role.parse::<AccountManagerRole>())
+                    .transpose()
+                    .map_err(invalid)?,
+                actor_credential: row.actor_credential.parse().map_err(invalid)?,
+                related_grant_id: row.related_grant_id,
+                occurred_at: row.occurred_at,
+            },
+        ))
+    }
+}
+
+struct RequestRow {
+    id: i64,
+    method: String,
+    route: Option<String>,
+    status_code: Option<i16>,
+    occurred_at: DateTime<Utc>,
+}
+
+impl From<RequestRow> for (HistoryCursor, AccountManagerRequestRecord) {
+    fn from(row: RequestRow) -> Self {
+        (
+            HistoryCursor {
+                occurred_at: row.occurred_at,
+                id: row.id,
+            },
+            AccountManagerRequestRecord {
+                method: row.method,
+                route: row.route,
+                status_code: row.status_code.and_then(|code| u16::try_from(code).ok()),
+                occurred_at: row.occurred_at,
+            },
+        )
     }
 }
 
@@ -235,10 +354,11 @@ impl AccountManagerRepo for PgAccountManagerRepo {
         manager: &MacroUserIdStr<'_>,
         requested_by: AccountManagerRole,
         expires_at: DateTime<Utc>,
+        actor: &AccountManagerActor<'_>,
     ) -> Result<OpenedRequest, Self::Err> {
         let mut tx = self.pool.begin().await?;
 
-        sqlx::query!(
+        let expired = sqlx::query_scalar!(
             r#"
             UPDATE account_manager_grants
             SET status = 'expired', expires_at = NULL
@@ -246,11 +366,20 @@ impl AccountManagerRepo for PgAccountManagerRepo {
               AND manager_user_id = $2
               AND status = 'pending'
               AND expires_at <= now()
+            RETURNING id
             "#,
             managed.as_ref(),
             manager.as_ref(),
         )
-        .execute(&mut *tx)
+        .fetch_all(&mut *tx)
+        .await?;
+        record_events(
+            &mut tx,
+            &expired,
+            AccountManagerEventKind::Expired,
+            None,
+            None,
+        )
         .await?;
 
         let inserted = sqlx::query_as!(
@@ -273,7 +402,17 @@ impl AccountManagerRepo for PgAccountManagerRepo {
         .await?;
 
         let (row, created) = match inserted {
-            Some(row) => (row, true),
+            Some(row) => {
+                record_events(
+                    &mut tx,
+                    &[row.id],
+                    AccountManagerEventKind::Requested,
+                    Some(actor),
+                    None,
+                )
+                .await?;
+                (row, true)
+            }
             None => {
                 let existing = sqlx::query_as!(
                     GrantRow,
@@ -375,13 +514,21 @@ impl AccountManagerRepo for PgAccountManagerRepo {
         decision: AccountManagerDecision,
         claim_expires_at: DateTime<Utc>,
         now: DateTime<Utc>,
+        actor: &AccountManagerActor<'_>,
     ) -> Result<Option<AccountManagerGrant>, Self::Err> {
-        let (status, expires_at) = match decision {
-            AccountManagerDecision::Approve => {
-                (AccountManagerGrantStatus::Approved, Some(claim_expires_at))
-            }
-            AccountManagerDecision::Decline => (AccountManagerGrantStatus::Declined, None),
+        let (status, expires_at, kind) = match decision {
+            AccountManagerDecision::Approve => (
+                AccountManagerGrantStatus::Approved,
+                Some(claim_expires_at),
+                AccountManagerEventKind::Approved,
+            ),
+            AccountManagerDecision::Decline => (
+                AccountManagerGrantStatus::Declined,
+                None,
+                AccountManagerEventKind::Declined,
+            ),
         };
+        let mut tx = self.pool.begin().await?;
         let row = sqlx::query_as!(
             GrantRow,
             r#"
@@ -400,8 +547,12 @@ impl AccountManagerRepo for PgAccountManagerRepo {
             expires_at,
             now,
         )
-        .fetch_optional(&self.pool)
+        .fetch_optional(&mut *tx)
         .await?;
+        if row.is_some() {
+            record_events(&mut tx, &[id], kind, Some(actor), None).await?;
+        }
+        tx.commit().await?;
 
         grant(row)
     }
@@ -412,6 +563,7 @@ impl AccountManagerRepo for PgAccountManagerRepo {
         key_hash: &[u8; 32],
         access_expires_at: DateTime<Utc>,
         now: DateTime<Utc>,
+        actor: &AccountManagerActor<'_>,
     ) -> Result<Option<AccountManagerGrant>, Self::Err> {
         let mut tx = self.pool.begin().await?;
 
@@ -436,18 +588,29 @@ impl AccountManagerRepo for PgAccountManagerRepo {
             return Ok(None);
         };
 
-        sqlx::query!(
+        // The pair's earlier credential stops working; its history says a
+        // newer claim replaced it, not that anyone revoked it.
+        let replaced = sqlx::query_scalar!(
             r#"
             UPDATE account_manager_grants
             SET status = 'revoked', key_hash = NULL
             WHERE managed_user_id = $1
               AND manager_user_id = $2
               AND status = 'active'
+            RETURNING id
             "#,
             pair.managed_user_id,
             pair.manager_user_id,
         )
-        .execute(&mut *tx)
+        .fetch_all(&mut *tx)
+        .await?;
+        record_events(
+            &mut tx,
+            &replaced,
+            AccountManagerEventKind::Replaced,
+            Some(actor),
+            Some(id),
+        )
         .await?;
 
         let row = sqlx::query_as!(
@@ -470,6 +633,14 @@ impl AccountManagerRepo for PgAccountManagerRepo {
         )
         .fetch_one(&mut *tx)
         .await?;
+        record_events(
+            &mut tx,
+            &[id],
+            AccountManagerEventKind::Claimed,
+            Some(actor),
+            None,
+        )
+        .await?;
 
         tx.commit().await?;
 
@@ -481,7 +652,9 @@ impl AccountManagerRepo for PgAccountManagerRepo {
         id: Uuid,
         access_expires_at: DateTime<Utc>,
         now: DateTime<Utc>,
+        actor: &AccountManagerActor<'_>,
     ) -> Result<Option<AccountManagerGrant>, Self::Err> {
+        let mut tx = self.pool.begin().await?;
         let row = sqlx::query_as!(
             GrantRow,
             r#"
@@ -496,13 +669,29 @@ impl AccountManagerRepo for PgAccountManagerRepo {
             access_expires_at,
             now,
         )
-        .fetch_optional(&self.pool)
+        .fetch_optional(&mut *tx)
         .await?;
+        if row.is_some() {
+            record_events(
+                &mut tx,
+                &[id],
+                AccountManagerEventKind::Renewed,
+                Some(actor),
+                None,
+            )
+            .await?;
+        }
+        tx.commit().await?;
 
         grant(row)
     }
 
-    async fn revoke(&self, id: Uuid) -> Result<Option<AccountManagerGrant>, Self::Err> {
+    async fn revoke(
+        &self,
+        id: Uuid,
+        actor: Option<&AccountManagerActor<'_>>,
+    ) -> Result<Option<AccountManagerGrant>, Self::Err> {
+        let mut tx = self.pool.begin().await?;
         let row = sqlx::query_as!(
             GrantRow,
             r#"
@@ -515,9 +704,110 @@ impl AccountManagerRepo for PgAccountManagerRepo {
             "#,
             id,
         )
-        .fetch_optional(&self.pool)
+        .fetch_optional(&mut *tx)
         .await?;
+        if row.is_some() {
+            record_events(
+                &mut tx,
+                &[id],
+                AccountManagerEventKind::Revoked,
+                actor,
+                None,
+            )
+            .await?;
+        }
+        tx.commit().await?;
 
         grant(row)
+    }
+
+    async fn list_events_for_managed(
+        &self,
+        managed: &MacroUserIdStr<'_>,
+        before: Option<HistoryCursor>,
+        limit: u32,
+    ) -> Result<Vec<(HistoryCursor, AccountManagerGrantEvent)>, Self::Err> {
+        let start = page_start(before);
+        let rows = sqlx::query_as!(
+            EventRow,
+            r#"
+            SELECT e.id, e.grant_id, e.kind, e.actor_credential, e.related_grant_id,
+                e.occurred_at,
+                manager.id AS "manager_user_id?",
+                CASE
+                    WHEN e.actor_account_id = e.managed_account_id THEN 'managed'
+                    WHEN e.actor_account_id = e.manager_account_id THEN 'manager'
+                END AS actor_role
+            FROM account_manager_grant_events e
+            LEFT JOIN "User" manager ON manager.macro_user_id = e.manager_account_id
+            WHERE e.managed_account_id = (SELECT u.macro_user_id FROM "User" u WHERE u.id = $1)
+              AND e.occurred_at <= $2
+              AND (e.occurred_at, e.id) < ($2, $3)
+            ORDER BY e.occurred_at DESC, e.id DESC
+            LIMIT $4
+            "#,
+            managed.as_ref(),
+            start.occurred_at,
+            start.id,
+            i64::from(limit),
+        )
+        .fetch_all(&self.pool)
+        .await?;
+
+        rows.into_iter().map(TryInto::try_into).collect()
+    }
+
+    async fn is_managed_grant(
+        &self,
+        managed: &MacroUserIdStr<'_>,
+        grant_id: Uuid,
+    ) -> Result<bool, Self::Err> {
+        let managed = sqlx::query_scalar!(
+            r#"
+            SELECT EXISTS (
+                SELECT 1
+                FROM account_manager_grant_events e
+                WHERE e.grant_id = $1
+                  AND e.managed_account_id = (
+                      SELECT u.macro_user_id FROM "User" u WHERE u.id = $2
+                  )
+            ) AS "managed!"
+            "#,
+            grant_id,
+            managed.as_ref(),
+        )
+        .fetch_one(&self.pool)
+        .await?;
+
+        Ok(managed)
+    }
+
+    async fn list_requests(
+        &self,
+        grant_id: Uuid,
+        before: Option<HistoryCursor>,
+        limit: u32,
+    ) -> Result<Vec<(HistoryCursor, AccountManagerRequestRecord)>, Self::Err> {
+        let start = page_start(before);
+        let rows = sqlx::query_as!(
+            RequestRow,
+            r#"
+            SELECT id, method, route, status_code, occurred_at
+            FROM account_manager_requests
+            WHERE grant_id = $1
+              AND occurred_at <= $2
+              AND (occurred_at, id) < ($2, $3)
+            ORDER BY occurred_at DESC, id DESC
+            LIMIT $4
+            "#,
+            grant_id,
+            start.occurred_at,
+            start.id,
+            i64::from(limit),
+        )
+        .fetch_all(&self.pool)
+        .await?;
+
+        Ok(rows.into_iter().map(Into::into).collect())
     }
 }

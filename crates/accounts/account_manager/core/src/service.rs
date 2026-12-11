@@ -9,14 +9,33 @@ use user_api_key_core::models::UserApiKey;
 use uuid::Uuid;
 
 use crate::models::{
-    ACCESS_WINDOW, AccountManagerDecision, AccountManagerError, AccountManagerGrant,
-    AccountManagerGrantStatus, AccountManagerRole, CLAIM_WINDOW, CallerSignIn, REQUEST_WINDOW,
-    RESPONSE_WINDOW,
+    ACCESS_WINDOW, AccountManagerActor, AccountManagerDecision, AccountManagerError,
+    AccountManagerGrant, AccountManagerGrantEvent, AccountManagerGrantStatus,
+    AccountManagerRequestRecord, AccountManagerRole, ActorCredential, CLAIM_WINDOW, CallerSignIn,
+    HistoryCursor, HistoryPage, MAX_HISTORY_PAGE, REQUEST_WINDOW, RESPONSE_WINDOW,
 };
 use crate::ports::{
     AccountManagerDelivery, AccountManagerRepo, AccountManagerService, ClaimedCredential,
 };
 
+/// One page from rows fetched with one more than the page holds.
+fn page<T>(mut rows: Vec<(HistoryCursor, T)>, limit: u32) -> HistoryPage<T> {
+    let limit = limit as usize;
+    let more = rows.len() > limit;
+    rows.truncate(limit);
+    let next_cursor = more
+        .then(|| rows.last().map(|(cursor, _)| *cursor))
+        .flatten();
+    HistoryPage {
+        items: rows.into_iter().map(|(_, item)| item).collect(),
+        next_cursor,
+    }
+}
+
+/// A requested page size, held to `1..=MAX_HISTORY_PAGE`.
+fn page_size(limit: u32) -> u32 {
+    limit.clamp(1, MAX_HISTORY_PAGE)
+}
 /// Refusal for a person's side of a grant made without their own session.
 pub const NEEDS_SESSION: &str = "A person asks for or approves an account manager only from the Macro app, signed in. An API key, an API token or a program can't.";
 
@@ -90,7 +109,8 @@ where
             grant_id = %grant.id,
             "ended an account manager grant: the agent and the person no longer share a team"
         );
-        match self.repo.revoke(grant.id).await.map_err(internal)? {
+        // No one made this change: it is recorded as the system's.
+        match self.repo.revoke(grant.id, None).await.map_err(internal)? {
             Some(revoked) => Ok((revoked, true)),
             // Something else moved it first; show where it went.
             None => {
@@ -119,10 +139,11 @@ where
     R: AccountManagerRepo,
     D: AccountManagerDelivery,
 {
-    #[tracing::instrument(err, skip_all, fields(role = %caller_role, grant_id = tracing::field::Empty))]
+    #[tracing::instrument(err, skip_all, fields(role = %caller_role, credential = %credential, grant_id = tracing::field::Empty))]
     async fn request(
         &self,
         caller: &MacroUserIdStr<'static>,
+        credential: ActorCredential,
         counterparty: &MacroUserIdStr<'static>,
         caller_role: AccountManagerRole,
         sign_in: CallerSignIn,
@@ -190,9 +211,20 @@ where
         }
 
         let expires_at = now + RESPONSE_WINDOW;
+        let actor = AccountManagerActor {
+            user_id: caller,
+            credential,
+        };
         let opened = self
             .repo
-            .open_request(Uuid::now_v7(), managed, manager, caller_role, expires_at)
+            .open_request(
+                Uuid::now_v7(),
+                managed,
+                manager,
+                caller_role,
+                expires_at,
+                &actor,
+            )
             .await
             .map_err(internal)?;
         tracing::Span::current().record("grant_id", tracing::field::display(opened.grant.id));
@@ -207,7 +239,10 @@ where
             .deliver_request(caller, counterparty, opened.grant.id)
             .await
         {
-            self.repo.revoke(opened.grant.id).await.map_err(internal)?;
+            self.repo
+                .revoke(opened.grant.id, Some(&actor))
+                .await
+                .map_err(internal)?;
             return Err(error.into());
         }
 
@@ -276,6 +311,7 @@ where
     async fn respond(
         &self,
         caller: &MacroUserIdStr<'static>,
+        credential: ActorCredential,
         id: Uuid,
         decision: AccountManagerDecision,
         sign_in: CallerSignIn,
@@ -301,7 +337,16 @@ where
         let now = Utc::now();
         let responded = self
             .repo
-            .respond(id, decision, now + CLAIM_WINDOW, now)
+            .respond(
+                id,
+                decision,
+                now + CLAIM_WINDOW,
+                now,
+                &AccountManagerActor {
+                    user_id: caller,
+                    credential,
+                },
+            )
             .await
             .map_err(internal)?
             .ok_or(AccountManagerError::Conflict(
@@ -328,6 +373,7 @@ where
     async fn claim(
         &self,
         caller: &MacroUserIdStr<'static>,
+        credential: ActorCredential,
         id: Uuid,
     ) -> Result<ClaimedCredential, AccountManagerError> {
         let (grant, role) = self.load(caller, id).await?;
@@ -349,7 +395,16 @@ where
         let key = UserApiKey::generate();
         let grant = self
             .repo
-            .claim(id, &key.hash(), access_expires_at, now)
+            .claim(
+                id,
+                &key.hash(),
+                access_expires_at,
+                now,
+                &AccountManagerActor {
+                    user_id: caller,
+                    credential,
+                },
+            )
             .await
             .map_err(internal)?
             .ok_or(AccountManagerError::Conflict(
@@ -364,6 +419,7 @@ where
     async fn renew(
         &self,
         caller: &MacroUserIdStr<'static>,
+        credential: ActorCredential,
         id: Uuid,
         sign_in: CallerSignIn,
     ) -> Result<AccountManagerGrant, AccountManagerError> {
@@ -390,7 +446,15 @@ where
 
         let now = Utc::now();
         self.repo
-            .renew(id, now + ACCESS_WINDOW, now)
+            .renew(
+                id,
+                now + ACCESS_WINDOW,
+                now,
+                &AccountManagerActor {
+                    user_id: caller,
+                    credential,
+                },
+            )
             .await
             .map_err(internal)?
             .map(|grant| grant.at(now))
@@ -399,20 +463,75 @@ where
             ))
     }
 
-    #[tracing::instrument(err, skip(self, caller))]
+    #[tracing::instrument(err, skip(self, caller), fields(role = tracing::field::Empty))]
     async fn revoke(
         &self,
         caller: &MacroUserIdStr<'static>,
+        credential: ActorCredential,
         id: Uuid,
     ) -> Result<AccountManagerGrant, AccountManagerError> {
-        self.load(caller, id).await?;
+        let (_, role) = self.load(caller, id).await?;
+        tracing::Span::current().record("role", tracing::field::display(role));
         self.repo
-            .revoke(id)
+            .revoke(
+                id,
+                Some(&AccountManagerActor {
+                    user_id: caller,
+                    credential,
+                }),
+            )
             .await
             .map_err(internal)?
             .map(|grant| grant.at(Utc::now()))
             .ok_or(AccountManagerError::Conflict(
                 "this access has already ended",
             ))
+    }
+
+    #[tracing::instrument(err, skip_all, fields(limit = limit, count = tracing::field::Empty))]
+    async fn history(
+        &self,
+        caller: &MacroUserIdStr<'static>,
+        before: Option<HistoryCursor>,
+        limit: u32,
+    ) -> Result<HistoryPage<AccountManagerGrantEvent>, AccountManagerError> {
+        let limit = page_size(limit);
+        let rows = self
+            .repo
+            .list_events_for_managed(caller, before, limit + 1)
+            .await
+            .map_err(internal)?;
+        let page = page(rows, limit);
+        tracing::Span::current().record("count", page.items.len());
+        Ok(page)
+    }
+
+    #[tracing::instrument(err, skip(self, caller), fields(count = tracing::field::Empty))]
+    async fn grant_activity(
+        &self,
+        caller: &MacroUserIdStr<'static>,
+        grant_id: Uuid,
+        before: Option<HistoryCursor>,
+        limit: u32,
+    ) -> Result<HistoryPage<AccountManagerRequestRecord>, AccountManagerError> {
+        // Only the managed account reads what a manager did with it; the
+        // history, unlike the grant, survives the manager's deletion.
+        if !self
+            .repo
+            .is_managed_grant(caller, grant_id)
+            .await
+            .map_err(internal)?
+        {
+            return Err(AccountManagerError::NotFound);
+        }
+        let limit = page_size(limit);
+        let rows = self
+            .repo
+            .list_requests(grant_id, before, limit + 1)
+            .await
+            .map_err(internal)?;
+        let page = page(rows, limit);
+        tracing::Span::current().record("count", page.items.len());
+        Ok(page)
     }
 }

@@ -835,8 +835,8 @@ impl MessageRepository for PgMessageRepository {
         sqlx::query!(
             r#"INSERT INTO comms_messages(id, parent_entity_type, parent_entity_id, thread_id,
                     sender_id, triggered_by_user_id, triggered_via, content, client_message_id,
-                    guest_name, kind)
-               VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)"#,
+                    guest_name, kind, account_manager_grant_id)
+               VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)"#,
             id,
             command.parent.entity_type(),
             command.parent.entity_id(),
@@ -851,6 +851,7 @@ impl MessageRepository for PgMessageRepository {
                 MessageKind::Message => "message",
                 MessageKind::CallRoot => "call_root",
             },
+            command.account_manager_grant_id,
         )
         .execute(&mut *tx)
         .await

@@ -169,6 +169,93 @@ export const requestAccountManagerResponse = zod
   .describe('A request for manager access and what became of it.');
 
 /**
+ * @summary Read the history of every account manager grant on the caller's account,
+ended ones included: who asked, approved, claimed and revoked, when, and
+with which kind of credential. Signed-in sessions only.
+ */
+export const listAccountManagerHistoryQueryLimitMin = 0;
+
+export const listAccountManagerHistoryQueryParams = zod.object({
+  cursor: zod
+    .string()
+    .optional()
+    .describe('`nextCursor` from the previous page; omit for the newest page.'),
+  limit: zod
+    .number()
+    .min(listAccountManagerHistoryQueryLimitMin)
+    .optional()
+    .describe('How many entries to return, at most 100. Defaults to 50.'),
+});
+
+export const listAccountManagerHistoryResponse = zod
+  .object({
+    events: zod
+      .array(
+        zod
+          .object({
+            actorCredential: zod
+              .enum([
+                'session',
+                'macro_api_jwt',
+                'scoped_macro_api_jwt',
+                'user_api_key',
+                'account_manager',
+                'bot',
+                'harness',
+                'internal',
+                'system',
+              ])
+              .describe(
+                "The kind of credential the account behind a grant change used. Recorded\nwith every grant event; mirrors `macro_authorization`'s credential kinds."
+              ),
+            actorRole: zod
+              .union([
+                zod.null(),
+                zod
+                  .enum(['managed', 'manager'])
+                  .describe('One side of a grant.'),
+              ])
+              .optional(),
+            grantId: zod.uuid().describe('The grant it happened to.'),
+            kind: zod
+              .enum([
+                'requested',
+                'approved',
+                'declined',
+                'claimed',
+                'revoked',
+                'expired',
+                'replaced',
+                'renewed',
+              ])
+              .describe(
+                'Something that happened to a grant, as recorded in its history.'
+              ),
+            managerUserId: zod
+              .string()
+              .nullish()
+              .describe(
+                'The manager, while its account exists; `null` once it is deleted.'
+              ),
+            occurredAt: zod.iso.datetime({}).describe('When it happened.'),
+            relatedGrantId: zod
+              .uuid()
+              .nullish()
+              .describe(
+                'For `replaced`: the grant whose claim ended this one.'
+              ),
+          })
+          .describe("One entry in the history of the caller's grants.")
+      )
+      .describe("Events on every grant of the caller's account, newest first."),
+    nextCursor: zod
+      .string()
+      .nullish()
+      .describe('Pass as `cursor` for the next page; `null` on the last.'),
+  })
+  .describe("A page of the caller's grant history.");
+
+/**
  * @summary Read the newest grant between the caller and another account, whichever
 side manages, in any status.
  */
@@ -401,6 +488,65 @@ export const revokeAccountManagerGrantResponse = zod
       .describe('Where a grant is in its lifecycle.'),
   })
   .describe('A request for manager access and what became of it.');
+
+/**
+ * @summary Read the requests one grant on the caller's account made with its
+credential: route template, method, status and time. Signed-in sessions
+only.
+ */
+export const listAccountManagerActivityParams = zod.object({
+  id: zod.uuid().describe('Grant id.'),
+});
+
+export const listAccountManagerActivityQueryLimitMin = 0;
+
+export const listAccountManagerActivityQueryParams = zod.object({
+  cursor: zod
+    .string()
+    .optional()
+    .describe('`nextCursor` from the previous page; omit for the newest page.'),
+  limit: zod
+    .number()
+    .min(listAccountManagerActivityQueryLimitMin)
+    .optional()
+    .describe('How many entries to return, at most 100. Defaults to 50.'),
+});
+
+export const listAccountManagerActivityResponseRequestsItemStatusCodeMin = 0;
+
+export const listAccountManagerActivityResponse = zod
+  .object({
+    nextCursor: zod
+      .string()
+      .nullish()
+      .describe('Pass as `cursor` for the next page; `null` on the last.'),
+    requests: zod
+      .array(
+        zod
+          .object({
+            method: zod.string().describe('The HTTP method.'),
+            occurredAt: zod.iso
+              .datetime({})
+              .describe('When the request was made.'),
+            route: zod
+              .string()
+              .nullish()
+              .describe(
+                'The matched route template (`\/documents\/{id}`), never the URL;\n`null` when the request matched no route.'
+              ),
+            statusCode: zod
+              .number()
+              .min(listAccountManagerActivityResponseRequestsItemStatusCodeMin)
+              .nullish()
+              .describe(
+                "The response status; `null` when the service didn't report one."
+              ),
+          })
+          .describe('One request a manager credential made.')
+      )
+      .describe('Requests the credential made, newest first.'),
+  })
+  .describe("A page of what one grant's credential did.");
 
 /**
  * @summary Extend a manager's access to the caller's account for another 30 days,

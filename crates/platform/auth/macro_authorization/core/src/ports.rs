@@ -4,10 +4,10 @@ use model_user::UserContext;
 use rootcause::Report;
 
 use super::models::{
-    AuthorizedUserApiKey, BotActingUserClaims, BotAuthentication, BotScope, BotTokenAuthorization,
-    HarnessAuthentication, HarnessTokenAuthorization, InternalIdentityClaims,
-    MacroAuthorizationError, ResolvedApiKeyUser, ResolvedBotActingUser, ValidatedCredential,
-    ValidatedIdentity,
+    AccountManagerRequest, AuthorizedUserApiKey, BotActingUserClaims, BotAuthentication, BotScope,
+    BotTokenAuthorization, HarnessAuthentication, HarnessTokenAuthorization,
+    InternalIdentityClaims, MacroAuthorizationError, ResolvedApiKeyUser, ResolvedBotActingUser,
+    ValidatedCredential, ValidatedIdentity,
 };
 use harness_id::HarnessId;
 use uuid::Uuid;
@@ -86,6 +86,12 @@ pub trait UserApiKeyAuthorizationRepo: Clone + Send + Sync + 'static {
         &self,
         grant_id: Uuid,
     ) -> impl Future<Output = Result<(), Self::Err>> + Send;
+
+    /// Queue one manager request for its grant's activity record. Called on
+    /// the request's task, so it never waits on storage: implementations hand
+    /// it to a writer and drop it when that writer is behind. Nothing is kept
+    /// by default.
+    fn record_account_manager_request(&self, _request: AccountManagerRequest) {}
 }
 
 /// Validates user API key credentials and resolves the owner's identity.
@@ -95,6 +101,11 @@ pub trait UserApiKeyAuthorizer: Clone + Send + Sync + 'static {
         &self,
         api_key: &str,
     ) -> impl Future<Output = Result<AuthorizedUserApiKey, Report<MacroAuthorizationError>>> + Send;
+
+    /// Queue one manager request for its grant's activity record, without
+    /// waiting ([`UserApiKeyAuthorizationRepo::record_account_manager_request`]).
+    /// Nothing is kept by default.
+    fn record_account_manager_request(&self, _request: AccountManagerRequest) {}
 }
 
 /// User API key authorizer used by services that do not support this credential.
@@ -270,4 +281,9 @@ pub trait MacroAuthorizationService: Clone + Send + Sync + 'static {
     {
         async { Err(Report::new(MacroAuthorizationError::InvalidCredentials)) }
     }
+
+    /// Queue one request an account manager credential made, for its grant's
+    /// activity record. Called once per request with its response status, on
+    /// the request's task: never waits on storage. Nothing is kept by default.
+    fn record_account_manager_request(&self, _request: AccountManagerRequest) {}
 }

@@ -23,8 +23,7 @@ Not here: authenticating with a manager credential → `macro_authorization`
   (`CredentialAttribution::AccountManager`): every person-only guard refuses
   it, sends and creates need a quoted `userConfirmation`, and responses hide
   Macro sign-in emails from it.
-- The manager is always an agent and the managed account always a person:
-  no chains, and no message can talk an agent into giving up its own account.
+- The manager is always an agent and the managed account a person: no chains.
   Whichever side didn't ask responds; a manager may accept with its API key.
 - The person's side (asking to be managed, approving, renewing) needs
   their session (`CallerSignIn::PersonalSession`: `Session` origin, no
@@ -36,9 +35,10 @@ Not here: authenticating with a manager credential → `macro_authorization`
   leaves, `macro_authorization` stops resolving the credential at once, and
   the next read, approval or claim of the grant revokes it (`settle`).
 - Grant reads carry `managerProfile` (team, creator), not just a name.
-- A credential is a normal `mak_` key to the SDK but lives here, not in
-  `"UserApiKey"`, so it never shows in the API Keys tab or counts toward its
-  limit. Only its hash is stored.
+- Status changes record grant events ([`outbound`](outbound/AGENTS.md));
+  history and activity answer only the person's session.
+- A credential is a `mak_` key stored here (hash only), not in `"UserApiKey"`:
+  it isn't in the API Keys tab or its limit.
 - Every route here and every `AccountHolderOrInternal` route refuses a
   manager; so must a new route that mints a lasting credential, changes
   sign-in, or deletes the account.

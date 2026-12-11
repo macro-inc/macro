@@ -1,0 +1,49 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT id, method, route, status_code, occurred_at\n            FROM account_manager_requests\n            WHERE grant_id = $1\n              AND occurred_at <= $2\n              AND (occurred_at, id) < ($2, $3)\n            ORDER BY occurred_at DESC, id DESC\n            LIMIT $4\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 1,
+        "name": "method",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "route",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "status_code",
+        "type_info": "Int2"
+      },
+      {
+        "ordinal": 4,
+        "name": "occurred_at",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      true,
+      false
+    ]
+  },
+  "hash": "b4216260f17cb60012bfefaaa85c3c60fbc702efb23f88260843f48b6f989fed"
+}

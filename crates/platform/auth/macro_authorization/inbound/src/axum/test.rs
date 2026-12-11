@@ -20,6 +20,7 @@ use uuid::Uuid;
 
 use super::*;
 use macro_authorization_core::models::AccountManagerCredential;
+use macro_authorization_core::models::AccountManagerRequest;
 use macro_authorization_core::models::AuthorizedUserApiKey;
 use macro_authorization_core::models::BotActingUserClaims;
 use macro_authorization_core::models::BotAuthentication;
@@ -69,6 +70,7 @@ enum AuthorizationCall {
 #[derive(Clone, Default)]
 struct FakeAuthorizationService {
     calls: Arc<Mutex<Vec<AuthorizationCall>>>,
+    manager_requests: Arc<Mutex<Vec<AccountManagerRequest>>>,
 }
 
 impl FakeAuthorizationService {
@@ -148,6 +150,13 @@ impl MacroAuthorizationService for FakeAuthorizationService {
             "mak_unavailable" => Err(Report::new(MacroAuthorizationError::Unavailable)),
             _ => Err(Report::new(MacroAuthorizationError::InvalidCredentials)),
         }
+    }
+
+    fn record_account_manager_request(&self, request: AccountManagerRequest) {
+        self.manager_requests
+            .lock()
+            .expect("manager requests lock poisoned")
+            .push(request);
     }
 
     async fn authorize_bot(
@@ -2623,4 +2632,114 @@ async fn an_artifact_credential_is_a_program_that_never_issues_a_credential() {
             assert_eq!(response.status(), expected, "{scope:?} {path}");
         }
     }
+}
+
+/// The manager requests `request` recorded, sent through the test router with
+/// or without the response hooks layer every Macro service stack adds.
+async fn manager_requests(request: Request<Body>, hooks: bool) -> Vec<AccountManagerRequest> {
+    let (router, service) = test_router();
+    let router = if hooks {
+        router.layer(macro_tower_layers::ResponseHooksLayer)
+    } else {
+        router
+    };
+    router.oneshot(request).await.unwrap();
+    service.manager_requests.lock().unwrap().clone()
+}
+
+#[tokio::test]
+async fn a_manager_request_is_recorded_once_with_its_route_and_status() {
+    let recorded = manager_requests(
+        empty_body(user_api_key_request(
+            "/required/account-holder",
+            MANAGER_API_KEY,
+        )),
+        true,
+    )
+    .await;
+
+    assert_eq!(recorded.len(), 1, "{recorded:?}");
+    let request = &recorded[0];
+    assert_eq!(request.grant_id, Uuid::nil());
+    assert_eq!(request.method, "GET");
+    assert_eq!(request.route.as_deref(), Some("/required/account-holder"));
+    // The route refuses the manager, and the record says so.
+    assert_eq!(request.status_code, Some(StatusCode::FORBIDDEN.as_u16()));
+
+    let served = manager_requests(
+        empty_body(user_api_key_request("/user", MANAGER_API_KEY)),
+        true,
+    )
+    .await;
+    assert_eq!(served.len(), 1);
+    assert_eq!(served[0].status_code, Some(StatusCode::OK.as_u16()));
+}
+
+#[tokio::test]
+async fn a_route_is_recorded_as_its_template_not_its_url() {
+    let (_, service) = test_router();
+    let router = Router::new()
+        .route("/documents/{id}", get(user_handler))
+        .with_state(TestState {
+            authorization: MacroAuthorizationState::new(Arc::new(service.clone())),
+            _unrelated_state: "composite state",
+        })
+        .layer(macro_tower_layers::ResponseHooksLayer);
+
+    router
+        .oneshot(empty_body(user_api_key_request(
+            "/documents/secret-name?q=private",
+            MANAGER_API_KEY,
+        )))
+        .await
+        .unwrap();
+
+    let recorded = service.manager_requests.lock().unwrap().clone();
+    assert_eq!(recorded.len(), 1);
+    assert_eq!(recorded[0].route.as_deref(), Some("/documents/{id}"));
+}
+
+#[tokio::test]
+async fn only_a_manager_credential_is_recorded() {
+    for request in [
+        user_api_key_request("/user", VALID_USER_API_KEY),
+        user_api_key_request("/user", AGENT_API_KEY),
+        request("/user").header("authorization", "Bearer valid"),
+    ] {
+        assert!(manager_requests(empty_body(request), true).await.is_empty());
+    }
+}
+
+#[tokio::test]
+async fn without_response_hooks_a_manager_request_is_recorded_without_a_status() {
+    let recorded = manager_requests(
+        empty_body(user_api_key_request("/user", MANAGER_API_KEY)),
+        false,
+    )
+    .await;
+
+    assert_eq!(recorded.len(), 1);
+    assert_eq!(recorded[0].status_code, None);
+}
+
+#[tokio::test]
+async fn a_manager_request_records_its_grant_on_the_request_span() {
+    let (status, attributes) =
+        request_span_attributes(empty_body(user_api_key_request("/user", MANAGER_API_KEY))).await;
+
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        attributes[ACCOUNT_MANAGER_GRANT_ATTRIBUTE],
+        Uuid::nil().to_string()
+    );
+    // The test manager's address isn't a synthetic agent address, so no
+    // agent id is derived from it.
+    assert!(!attributes.contains_key(ACCOUNT_MANAGER_AGENT_ATTRIBUTE));
+
+    let (_, own_key) = request_span_attributes(empty_body(user_api_key_request(
+        "/user",
+        VALID_USER_API_KEY,
+    )))
+    .await;
+    assert!(!own_key.contains_key(ACCOUNT_MANAGER_GRANT_ATTRIBUTE));
 }

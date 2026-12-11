@@ -272,6 +272,7 @@ pub fn sender_attribution(principal: &MacroAuthorization) -> MessageAttribution 
     {
         return MessageAttribution::AccountManager {
             manager_user_id: credential.manager_user_id.as_ref().to_owned(),
+            grant_id: credential.grant_id,
         };
     }
 

@@ -6,6 +6,7 @@ use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
 use uuid::Uuid;
 
 use super::*;
+use crate::models::AccountManagerEventKind;
 use crate::models::{
     AccountManagerProfile, IDLE_WINDOW, PENDING_PER_TARGET, REQUEST_WINDOW, REQUESTS_PER_WINDOW,
     RequestLoad,
@@ -24,6 +25,7 @@ struct FakeError;
 #[derive(Clone, Default)]
 struct FakeRepo {
     grants: Arc<Mutex<Vec<AccountManagerGrant>>>,
+    events: Arc<Mutex<Vec<(HistoryCursor, AccountManagerGrantEvent)>>>,
     /// `(manager, managed)` pairs that don't share a team; every other pair
     /// does.
     apart: Arc<Mutex<HashSet<(String, String)>>>,
@@ -132,6 +134,7 @@ impl AccountManagerRepo for FakeRepo {
         manager: &MacroUserIdStr<'_>,
         requested_by: AccountManagerRole,
         expires_at: DateTime<Utc>,
+        _actor: &AccountManagerActor<'_>,
     ) -> Result<OpenedRequest, FakeError> {
         let mut grants = self.grants.lock().unwrap();
         let pending = grants.iter().find(|grant| {
@@ -218,6 +221,7 @@ impl AccountManagerRepo for FakeRepo {
         decision: AccountManagerDecision,
         claim_expires_at: DateTime<Utc>,
         now: DateTime<Utc>,
+        _actor: &AccountManagerActor<'_>,
     ) -> Result<Option<AccountManagerGrant>, FakeError> {
         let mut grants = self.grants.lock().unwrap();
         let Some(grant) = grants.iter_mut().find(|grant| {
@@ -247,6 +251,7 @@ impl AccountManagerRepo for FakeRepo {
         _key_hash: &[u8; 32],
         access_expires_at: DateTime<Utc>,
         now: DateTime<Utc>,
+        _actor: &AccountManagerActor<'_>,
     ) -> Result<Option<AccountManagerGrant>, FakeError> {
         let mut grants = self.grants.lock().unwrap();
         let Some(grant) = grants.iter_mut().find(|grant| {
@@ -267,6 +272,7 @@ impl AccountManagerRepo for FakeRepo {
         id: Uuid,
         access_expires_at: DateTime<Utc>,
         now: DateTime<Utc>,
+        _actor: &AccountManagerActor<'_>,
     ) -> Result<Option<AccountManagerGrant>, FakeError> {
         let mut grants = self.grants.lock().unwrap();
         let Some(grant) = grants
@@ -280,7 +286,11 @@ impl AccountManagerRepo for FakeRepo {
         Ok(Some(grant.clone()))
     }
 
-    async fn revoke(&self, id: Uuid) -> Result<Option<AccountManagerGrant>, FakeError> {
+    async fn revoke(
+        &self,
+        id: Uuid,
+        _actor: Option<&AccountManagerActor<'_>>,
+    ) -> Result<Option<AccountManagerGrant>, FakeError> {
         let mut grants = self.grants.lock().unwrap();
         let Some(grant) = grants.iter_mut().find(|grant| {
             grant.id == id
@@ -296,6 +306,36 @@ impl AccountManagerRepo for FakeRepo {
         grant.status = AccountManagerGrantStatus::Revoked;
         grant.expires_at = None;
         Ok(Some(grant.clone()))
+    }
+
+    async fn list_events_for_managed(
+        &self,
+        _managed: &MacroUserIdStr<'_>,
+        _before: Option<HistoryCursor>,
+        limit: u32,
+    ) -> Result<Vec<(HistoryCursor, AccountManagerGrantEvent)>, FakeError> {
+        let events = self.events.lock().unwrap();
+        Ok(events.iter().take(limit as usize).cloned().collect())
+    }
+
+    async fn is_managed_grant(
+        &self,
+        managed: &MacroUserIdStr<'_>,
+        grant_id: Uuid,
+    ) -> Result<bool, FakeError> {
+        let grants = self.grants.lock().unwrap();
+        Ok(grants.iter().any(|grant| {
+            grant.id == grant_id && grant.managed_user_id.as_ref() == managed.as_ref()
+        }))
+    }
+
+    async fn list_requests(
+        &self,
+        _grant_id: Uuid,
+        _before: Option<HistoryCursor>,
+        _limit: u32,
+    ) -> Result<Vec<(HistoryCursor, AccountManagerRequestRecord)>, FakeError> {
+        Ok(Vec::new())
     }
 }
 
@@ -385,6 +425,7 @@ async fn an_agent_can_ask_to_manage_a_person() {
     let grant = service
         .request(
             &user(AGENT),
+            ActorCredential::Session,
             &user(PERSON),
             AccountManagerRole::Manager,
             KEY,
@@ -408,6 +449,7 @@ async fn a_person_can_ask_an_agent_to_manage_them() {
     let grant = service
         .request(
             &user(PERSON),
+            ActorCredential::Session,
             &user(AGENT),
             AccountManagerRole::Managed,
             SESSION,
@@ -426,6 +468,7 @@ async fn an_agent_can_never_be_managed() {
     let offered = service
         .request(
             &user(AGENT),
+            ActorCredential::Session,
             &user(AGENT_2),
             AccountManagerRole::Manager,
             KEY,
@@ -434,6 +477,7 @@ async fn an_agent_can_never_be_managed() {
     let asked = service
         .request(
             &user(AGENT),
+            ActorCredential::Session,
             &user(AGENT_2),
             AccountManagerRole::Managed,
             SESSION,
@@ -452,6 +496,7 @@ async fn a_person_can_never_be_the_manager() {
     let offered = service
         .request(
             &user(PERSON),
+            ActorCredential::Session,
             &user(PERSON_2),
             AccountManagerRole::Manager,
             KEY,
@@ -460,6 +505,7 @@ async fn a_person_can_never_be_the_manager() {
     let asked = service
         .request(
             &user(AGENT),
+            ActorCredential::Session,
             &user(PERSON),
             AccountManagerRole::Managed,
             SESSION,
@@ -478,6 +524,7 @@ async fn asking_again_returns_the_pending_request_without_reposting() {
     let first = service
         .request(
             &user(AGENT),
+            ActorCredential::Session,
             &user(PERSON),
             AccountManagerRole::Manager,
             KEY,
@@ -487,6 +534,7 @@ async fn asking_again_returns_the_pending_request_without_reposting() {
     let second = service
         .request(
             &user(AGENT),
+            ActorCredential::Session,
             &user(PERSON),
             AccountManagerRole::Manager,
             KEY,
@@ -506,6 +554,7 @@ async fn a_request_that_could_not_be_delivered_does_not_block_a_retry() {
     let failed = service
         .request(
             &user(AGENT),
+            ActorCredential::Session,
             &user(PERSON),
             AccountManagerRole::Manager,
             KEY,
@@ -517,6 +566,7 @@ async fn a_request_that_could_not_be_delivered_does_not_block_a_retry() {
     service
         .request(
             &user(AGENT),
+            ActorCredential::Session,
             &user(PERSON),
             AccountManagerRole::Manager,
             KEY,
@@ -533,6 +583,7 @@ async fn only_the_side_that_did_not_ask_can_respond() {
     let grant = service
         .request(
             &user(AGENT),
+            ActorCredential::Session,
             &user(PERSON),
             AccountManagerRole::Manager,
             KEY,
@@ -541,11 +592,18 @@ async fn only_the_side_that_did_not_ask_can_respond() {
         .unwrap();
 
     let by_requester = service
-        .respond(&user(AGENT), grant.id, AccountManagerDecision::Approve, KEY)
+        .respond(
+            &user(AGENT),
+            ActorCredential::Session,
+            grant.id,
+            AccountManagerDecision::Approve,
+            KEY,
+        )
         .await;
     let by_stranger = service
         .respond(
             &user(PERSON_2),
+            ActorCredential::Session,
             grant.id,
             AccountManagerDecision::Approve,
             SESSION,
@@ -565,6 +623,7 @@ async fn an_expired_request_cannot_be_approved_and_reads_as_expired() {
     let grant = service
         .request(
             &user(AGENT),
+            ActorCredential::Session,
             &user(PERSON),
             AccountManagerRole::Manager,
             KEY,
@@ -576,6 +635,7 @@ async fn an_expired_request_cannot_be_approved_and_reads_as_expired() {
     let response = service
         .respond(
             &user(PERSON),
+            ActorCredential::Session,
             grant.id,
             AccountManagerDecision::Approve,
             SESSION,
@@ -593,6 +653,7 @@ async fn approval_posts_the_link_to_the_manager_and_only_the_manager_can_claim_o
     let grant = service
         .request(
             &user(AGENT),
+            ActorCredential::Session,
             &user(PERSON),
             AccountManagerRole::Manager,
             KEY,
@@ -602,6 +663,7 @@ async fn approval_posts_the_link_to_the_manager_and_only_the_manager_can_claim_o
     service
         .respond(
             &user(PERSON),
+            ActorCredential::Session,
             grant.id,
             AccountManagerDecision::Approve,
             SESSION,
@@ -614,10 +676,19 @@ async fn approval_posts_the_link_to_the_manager_and_only_the_manager_can_claim_o
         &(PERSON.to_string(), AGENT.to_string(), "approval")
     );
 
-    let by_managed = service.claim(&user(PERSON), grant.id).await;
-    let by_stranger = service.claim(&user(AGENT_2), grant.id).await;
-    let claimed = service.claim(&user(AGENT), grant.id).await.unwrap();
-    let again = service.claim(&user(AGENT), grant.id).await;
+    let by_managed = service
+        .claim(&user(PERSON), ActorCredential::Session, grant.id)
+        .await;
+    let by_stranger = service
+        .claim(&user(AGENT_2), ActorCredential::Session, grant.id)
+        .await;
+    let claimed = service
+        .claim(&user(AGENT), ActorCredential::Session, grant.id)
+        .await
+        .unwrap();
+    let again = service
+        .claim(&user(AGENT), ActorCredential::Session, grant.id)
+        .await;
 
     assert!(matches!(by_managed, Err(AccountManagerError::Forbidden(_))));
     assert!(matches!(by_stranger, Err(AccountManagerError::NotFound)));
@@ -632,6 +703,7 @@ async fn a_declined_request_cannot_be_claimed() {
     let grant = service
         .request(
             &user(PERSON),
+            ActorCredential::Session,
             &user(AGENT),
             AccountManagerRole::Managed,
             SESSION,
@@ -639,11 +711,19 @@ async fn a_declined_request_cannot_be_claimed() {
         .await
         .unwrap();
     service
-        .respond(&user(AGENT), grant.id, AccountManagerDecision::Decline, KEY)
+        .respond(
+            &user(AGENT),
+            ActorCredential::Session,
+            grant.id,
+            AccountManagerDecision::Decline,
+            KEY,
+        )
         .await
         .unwrap();
 
-    let claim = service.claim(&user(AGENT), grant.id).await;
+    let claim = service
+        .claim(&user(AGENT), ActorCredential::Session, grant.id)
+        .await;
 
     assert!(matches!(claim, Err(AccountManagerError::Conflict(_))));
 }
@@ -654,6 +734,7 @@ async fn a_failed_approval_message_does_not_undo_the_approval() {
     let grant = service
         .request(
             &user(AGENT),
+            ActorCredential::Session,
             &user(PERSON),
             AccountManagerRole::Manager,
             KEY,
@@ -665,6 +746,7 @@ async fn a_failed_approval_message_does_not_undo_the_approval() {
     let approved = service
         .respond(
             &user(PERSON),
+            ActorCredential::Session,
             grant.id,
             AccountManagerDecision::Approve,
             SESSION,
@@ -673,7 +755,10 @@ async fn a_failed_approval_message_does_not_undo_the_approval() {
         .unwrap();
 
     assert_eq!(approved.status, AccountManagerGrantStatus::Approved);
-    service.claim(&user(AGENT), grant.id).await.unwrap();
+    service
+        .claim(&user(AGENT), ActorCredential::Session, grant.id)
+        .await
+        .unwrap();
 }
 
 #[tokio::test]
@@ -682,6 +767,7 @@ async fn either_side_can_revoke_but_a_stranger_cannot() {
     let grant = service
         .request(
             &user(AGENT),
+            ActorCredential::Session,
             &user(PERSON),
             AccountManagerRole::Manager,
             KEY,
@@ -689,13 +775,20 @@ async fn either_side_can_revoke_but_a_stranger_cannot() {
         .await
         .unwrap();
 
-    let by_stranger = service.revoke(&user(PERSON_2), grant.id).await;
+    let by_stranger = service
+        .revoke(&user(PERSON_2), ActorCredential::Session, grant.id)
+        .await;
     assert!(matches!(by_stranger, Err(AccountManagerError::NotFound)));
 
-    let revoked = service.revoke(&user(PERSON), grant.id).await.unwrap();
+    let revoked = service
+        .revoke(&user(PERSON), ActorCredential::Session, grant.id)
+        .await
+        .unwrap();
     assert_eq!(revoked.status, AccountManagerGrantStatus::Revoked);
 
-    let again = service.revoke(&user(AGENT), grant.id).await;
+    let again = service
+        .revoke(&user(AGENT), ActorCredential::Session, grant.id)
+        .await;
     assert!(matches!(again, Err(AccountManagerError::Conflict(_))));
 }
 
@@ -716,7 +809,13 @@ async fn either_side_reads_the_pair_whoever_asked() {
     ] {
         let (service, _, _) = service();
         let grant = service
-            .request(&user(asker), &user(other), role, sign_in(role))
+            .request(
+                &user(asker),
+                ActorCredential::Session,
+                &user(other),
+                role,
+                sign_in(role),
+            )
             .await
             .unwrap();
 
@@ -736,16 +835,21 @@ async fn the_pair_shows_the_newest_grant_and_ignores_other_pairs() {
     let old = service
         .request(
             &user(AGENT),
+            ActorCredential::Session,
             &user(PERSON),
             AccountManagerRole::Manager,
             KEY,
         )
         .await
         .unwrap();
-    service.revoke(&user(PERSON), old.id).await.unwrap();
+    service
+        .revoke(&user(PERSON), ActorCredential::Session, old.id)
+        .await
+        .unwrap();
     let new = service
         .request(
             &user(PERSON),
+            ActorCredential::Session,
             &user(AGENT),
             AccountManagerRole::Managed,
             SESSION,
@@ -755,6 +859,7 @@ async fn the_pair_shows_the_newest_grant_and_ignores_other_pairs() {
     service
         .request(
             &user(AGENT_2),
+            ActorCredential::Session,
             &user(PERSON),
             AccountManagerRole::Manager,
             KEY,
@@ -764,6 +869,7 @@ async fn the_pair_shows_the_newest_grant_and_ignores_other_pairs() {
     service
         .request(
             &user(AGENT),
+            ActorCredential::Session,
             &user(PERSON_2),
             AccountManagerRole::Manager,
             KEY,
@@ -787,6 +893,7 @@ async fn a_lapsed_request_reads_as_expired_in_the_pair() {
     let grant = service
         .request(
             &user(AGENT),
+            ActorCredential::Session,
             &user(PERSON),
             AccountManagerRole::Manager,
             KEY,
@@ -802,6 +909,75 @@ async fn a_lapsed_request_reads_as_expired_in_the_pair() {
         .unwrap();
 
     assert_eq!(pair.status, AccountManagerGrantStatus::Expired);
+}
+
+fn event(id: i64) -> (HistoryCursor, AccountManagerGrantEvent) {
+    let occurred_at = Utc::now();
+    (
+        HistoryCursor { occurred_at, id },
+        AccountManagerGrantEvent {
+            grant_id: Uuid::now_v7(),
+            kind: AccountManagerEventKind::Requested,
+            manager_user_id: None,
+            actor_role: None,
+            actor_credential: ActorCredential::System,
+            related_grant_id: None,
+            occurred_at,
+        },
+    )
+}
+
+#[tokio::test]
+async fn history_pages_hand_back_a_cursor_only_while_more_remain() {
+    let (service, repo, _) = service();
+    repo.events.lock().unwrap().extend((1..=3).map(event));
+
+    let first = service.history(&user(PERSON), None, 2).await.unwrap();
+    assert_eq!(first.items.len(), 2);
+    assert_eq!(first.next_cursor.map(|cursor| cursor.id), Some(2));
+
+    let all = service.history(&user(PERSON), None, 3).await.unwrap();
+    assert_eq!(all.items.len(), 3);
+    assert!(all.next_cursor.is_none());
+}
+
+#[tokio::test]
+async fn only_the_managed_account_reads_a_grants_activity() {
+    let (service, _, _) = service();
+    let grant = service
+        .request(
+            &user(AGENT),
+            ActorCredential::UserApiKey,
+            &user(PERSON),
+            AccountManagerRole::Manager,
+            KEY,
+        )
+        .await
+        .unwrap();
+
+    let by_managed = service
+        .grant_activity(&user(PERSON), grant.id, None, 10)
+        .await;
+    let by_manager = service
+        .grant_activity(&user(AGENT), grant.id, None, 10)
+        .await;
+    let by_stranger = service
+        .grant_activity(&user(PERSON_2), grant.id, None, 10)
+        .await;
+
+    assert!(by_managed.is_ok());
+    assert!(matches!(by_manager, Err(AccountManagerError::NotFound)));
+    assert!(matches!(by_stranger, Err(AccountManagerError::NotFound)));
+}
+
+#[test]
+fn a_cursor_survives_its_round_trip() {
+    let cursor = HistoryCursor {
+        occurred_at: DateTime::from_timestamp_micros(1_765_000_000_123_456).unwrap(),
+        id: 42,
+    };
+    assert_eq!(HistoryCursor::decode(&cursor.encode()), Some(cursor));
+    assert_eq!(HistoryCursor::decode("nope"), None);
 }
 
 fn past_request(
@@ -836,6 +1012,7 @@ async fn active_grant() -> (
     let grant = service
         .request(
             &user(AGENT),
+            ActorCredential::UserApiKey,
             &user(PERSON),
             AccountManagerRole::Manager,
             KEY,
@@ -845,13 +1022,17 @@ async fn active_grant() -> (
     service
         .respond(
             &user(PERSON),
+            ActorCredential::Session,
             grant.id,
             AccountManagerDecision::Approve,
             SESSION,
         )
         .await
         .unwrap();
-    let claimed = service.claim(&user(AGENT), grant.id).await.unwrap();
+    let claimed = service
+        .claim(&user(AGENT), ActorCredential::UserApiKey, grant.id)
+        .await
+        .unwrap();
     (service, repo, claimed.grant)
 }
 
@@ -861,6 +1042,7 @@ async fn an_approval_waits_a_day_for_its_claim() {
     let grant = service
         .request(
             &user(AGENT),
+            ActorCredential::UserApiKey,
             &user(PERSON),
             AccountManagerRole::Manager,
             KEY,
@@ -871,6 +1053,7 @@ async fn an_approval_waits_a_day_for_its_claim() {
     let approved = service
         .respond(
             &user(PERSON),
+            ActorCredential::Session,
             grant.id,
             AccountManagerDecision::Approve,
             SESSION,
@@ -906,13 +1089,17 @@ async fn lapsed_access_reads_as_expired_stays_listed_and_its_owner_renews_it() {
     assert_eq!(listed.len(), 1);
     assert_eq!(listed[0].status, AccountManagerGrantStatus::Expired);
 
-    let by_manager = service.renew(&user(AGENT), grant.id, SESSION).await;
-    let by_stranger = service.renew(&user(PERSON_2), grant.id, SESSION).await;
+    let by_manager = service
+        .renew(&user(AGENT), ActorCredential::Session, grant.id, SESSION)
+        .await;
+    let by_stranger = service
+        .renew(&user(PERSON_2), ActorCredential::Session, grant.id, SESSION)
+        .await;
     assert!(matches!(by_manager, Err(AccountManagerError::Forbidden(_))));
     assert!(matches!(by_stranger, Err(AccountManagerError::NotFound)));
 
     let renewed = service
-        .renew(&user(PERSON), grant.id, SESSION)
+        .renew(&user(PERSON), ActorCredential::Session, grant.id, SESSION)
         .await
         .unwrap();
     assert_eq!(renewed.status, AccountManagerGrantStatus::Active);
@@ -932,7 +1119,7 @@ async fn idle_access_reads_as_expired_until_renewed() {
     assert_eq!(idle.status, AccountManagerGrantStatus::Expired);
 
     let renewed = service
-        .renew(&user(PERSON), grant.id, SESSION)
+        .renew(&user(PERSON), ActorCredential::Session, grant.id, SESSION)
         .await
         .unwrap();
     assert_eq!(renewed.status, AccountManagerGrantStatus::Active);
@@ -942,9 +1129,14 @@ async fn idle_access_reads_as_expired_until_renewed() {
 #[tokio::test]
 async fn revoked_access_cannot_be_renewed() {
     let (service, _, grant) = active_grant().await;
-    service.revoke(&user(PERSON), grant.id).await.unwrap();
+    service
+        .revoke(&user(PERSON), ActorCredential::Session, grant.id)
+        .await
+        .unwrap();
 
-    let renewed = service.renew(&user(PERSON), grant.id, SESSION).await;
+    let renewed = service
+        .renew(&user(PERSON), ActorCredential::Session, grant.id, SESSION)
+        .await;
 
     assert!(matches!(renewed, Err(AccountManagerError::Conflict(_))));
 }
@@ -954,14 +1146,18 @@ async fn renewing_needs_the_persons_session_and_a_shared_team() {
     let (service, repo, grant) = active_grant().await;
     repo.expire(grant.id);
 
-    let by_key = service.renew(&user(PERSON), grant.id, KEY).await;
+    let by_key = service
+        .renew(&user(PERSON), ActorCredential::UserApiKey, grant.id, KEY)
+        .await;
     assert!(matches!(
         by_key,
         Err(AccountManagerError::Forbidden(NEEDS_SESSION))
     ));
 
     repo.part(AGENT, PERSON);
-    let parted = service.renew(&user(PERSON), grant.id, SESSION).await;
+    let parted = service
+        .renew(&user(PERSON), ActorCredential::Session, grant.id, SESSION)
+        .await;
     assert!(matches!(
         parted,
         Err(AccountManagerError::Forbidden(NOT_TEAMMATES))
@@ -975,6 +1171,7 @@ async fn a_lapsed_unclaimed_approval_drops_off_the_list() {
     let grant = service
         .request(
             &user(AGENT),
+            ActorCredential::UserApiKey,
             &user(PERSON),
             AccountManagerRole::Manager,
             KEY,
@@ -984,6 +1181,7 @@ async fn a_lapsed_unclaimed_approval_drops_off_the_list() {
     service
         .respond(
             &user(PERSON),
+            ActorCredential::Session,
             grant.id,
             AccountManagerDecision::Approve,
             SESSION,
@@ -1011,6 +1209,7 @@ async fn a_requester_over_its_hourly_limit_is_refused_without_a_post() {
     let refused = service
         .request(
             &user(AGENT),
+            ActorCredential::UserApiKey,
             &user(PERSON),
             AccountManagerRole::Manager,
             KEY,
@@ -1033,6 +1232,7 @@ async fn requests_older_than_the_window_do_not_count() {
     service
         .request(
             &user(AGENT),
+            ActorCredential::UserApiKey,
             &user(PERSON),
             AccountManagerRole::Manager,
             KEY,
@@ -1055,6 +1255,7 @@ async fn a_target_with_too_many_waiting_requests_is_refused() {
     let refused = service
         .request(
             &user(AGENT),
+            ActorCredential::UserApiKey,
             &user(PERSON),
             AccountManagerRole::Manager,
             KEY,
@@ -1070,6 +1271,7 @@ async fn asking_again_for_a_pending_request_is_never_limited() {
     let first = service
         .request(
             &user(AGENT),
+            ActorCredential::UserApiKey,
             &user(PERSON),
             AccountManagerRole::Manager,
             KEY,
@@ -1087,6 +1289,7 @@ async fn asking_again_for_a_pending_request_is_never_limited() {
     let again = service
         .request(
             &user(AGENT),
+            ActorCredential::UserApiKey,
             &user(PERSON),
             AccountManagerRole::Manager,
             KEY,
@@ -1104,6 +1307,7 @@ async fn a_person_asks_to_be_managed_only_from_their_session() {
     let asked = service
         .request(
             &user(PERSON),
+            ActorCredential::UserApiKey,
             &user(AGENT),
             AccountManagerRole::Managed,
             KEY,
@@ -1123,6 +1327,7 @@ async fn a_person_approves_only_from_their_session_but_may_decline_from_anywhere
     let grant = service
         .request(
             &user(AGENT),
+            ActorCredential::UserApiKey,
             &user(PERSON),
             AccountManagerRole::Manager,
             KEY,
@@ -1133,6 +1338,7 @@ async fn a_person_approves_only_from_their_session_but_may_decline_from_anywhere
     let by_key = service
         .respond(
             &user(PERSON),
+            ActorCredential::UserApiKey,
             grant.id,
             AccountManagerDecision::Approve,
             KEY,
@@ -1147,6 +1353,7 @@ async fn a_person_approves_only_from_their_session_but_may_decline_from_anywhere
     let declined = service
         .respond(
             &user(PERSON),
+            ActorCredential::UserApiKey,
             grant.id,
             AccountManagerDecision::Decline,
             KEY,
@@ -1162,6 +1369,7 @@ async fn the_agent_accepts_a_persons_request_with_its_own_key() {
     let grant = service
         .request(
             &user(PERSON),
+            ActorCredential::Session,
             &user(AGENT),
             AccountManagerRole::Managed,
             SESSION,
@@ -1170,7 +1378,13 @@ async fn the_agent_accepts_a_persons_request_with_its_own_key() {
         .unwrap();
 
     let accepted = service
-        .respond(&user(AGENT), grant.id, AccountManagerDecision::Approve, KEY)
+        .respond(
+            &user(AGENT),
+            ActorCredential::UserApiKey,
+            grant.id,
+            AccountManagerDecision::Approve,
+            KEY,
+        )
         .await
         .unwrap();
 
@@ -1185,6 +1399,7 @@ async fn an_agent_outside_the_persons_team_can_neither_ask_nor_be_asked() {
     let offered = service
         .request(
             &user(AGENT),
+            ActorCredential::UserApiKey,
             &user(PERSON),
             AccountManagerRole::Manager,
             KEY,
@@ -1193,6 +1408,7 @@ async fn an_agent_outside_the_persons_team_can_neither_ask_nor_be_asked() {
     let asked = service
         .request(
             &user(PERSON),
+            ActorCredential::Session,
             &user(AGENT),
             AccountManagerRole::Managed,
             SESSION,
@@ -1217,6 +1433,7 @@ async fn approval_is_refused_and_the_request_ended_once_the_pair_parts() {
     let grant = service
         .request(
             &user(AGENT),
+            ActorCredential::UserApiKey,
             &user(PERSON),
             AccountManagerRole::Manager,
             KEY,
@@ -1228,6 +1445,7 @@ async fn approval_is_refused_and_the_request_ended_once_the_pair_parts() {
     let approved = service
         .respond(
             &user(PERSON),
+            ActorCredential::Session,
             grant.id,
             AccountManagerDecision::Approve,
             SESSION,
@@ -1247,6 +1465,7 @@ async fn claiming_is_refused_and_the_approval_ended_once_the_pair_parts() {
     let grant = service
         .request(
             &user(AGENT),
+            ActorCredential::UserApiKey,
             &user(PERSON),
             AccountManagerRole::Manager,
             KEY,
@@ -1256,6 +1475,7 @@ async fn claiming_is_refused_and_the_approval_ended_once_the_pair_parts() {
     service
         .respond(
             &user(PERSON),
+            ActorCredential::Session,
             grant.id,
             AccountManagerDecision::Approve,
             SESSION,
@@ -1264,7 +1484,9 @@ async fn claiming_is_refused_and_the_approval_ended_once_the_pair_parts() {
         .unwrap();
     repo.part(AGENT, PERSON);
 
-    let claimed = service.claim(&user(AGENT), grant.id).await;
+    let claimed = service
+        .claim(&user(AGENT), ActorCredential::UserApiKey, grant.id)
+        .await;
 
     assert!(matches!(
         claimed,
@@ -1279,6 +1501,7 @@ async fn an_active_grant_reads_as_revoked_once_the_pair_parts() {
     let grant = service
         .request(
             &user(AGENT),
+            ActorCredential::UserApiKey,
             &user(PERSON),
             AccountManagerRole::Manager,
             KEY,
@@ -1288,13 +1511,17 @@ async fn an_active_grant_reads_as_revoked_once_the_pair_parts() {
     service
         .respond(
             &user(PERSON),
+            ActorCredential::Session,
             grant.id,
             AccountManagerDecision::Approve,
             SESSION,
         )
         .await
         .unwrap();
-    service.claim(&user(AGENT), grant.id).await.unwrap();
+    service
+        .claim(&user(AGENT), ActorCredential::UserApiKey, grant.id)
+        .await
+        .unwrap();
     repo.part(AGENT, PERSON);
 
     let read = service.get(&user(AGENT), grant.id).await.unwrap();
@@ -1311,6 +1538,7 @@ async fn reads_show_who_the_manager_is() {
     let grant = service
         .request(
             &user(AGENT),
+            ActorCredential::UserApiKey,
             &user(PERSON),
             AccountManagerRole::Manager,
             KEY,

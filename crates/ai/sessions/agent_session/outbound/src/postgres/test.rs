@@ -2872,6 +2872,7 @@ async fn a_document_session_preserves_its_origin_and_inherits_live_document_acce
             parent: parent.clone(),
             actor: OWNER.to_owned().try_into().unwrap(),
             triggered_via: None,
+            account_manager_grant_id: None,
             triggered_by: None,
             input: PostMessage {
                 id: None,

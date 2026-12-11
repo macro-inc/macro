@@ -51,6 +51,7 @@ impl AccountManagerService for Reached {
     async fn request(
         &self,
         _: &MacroUserIdStr<'static>,
+        _: ActorCredential,
         _: &MacroUserIdStr<'static>,
         _: AccountManagerRole,
         sign_in: CallerSignIn,
@@ -84,6 +85,7 @@ impl AccountManagerService for Reached {
     async fn respond(
         &self,
         _: &MacroUserIdStr<'static>,
+        _: ActorCredential,
         _: Uuid,
         _: AccountManagerDecision,
         sign_in: CallerSignIn,
@@ -93,6 +95,7 @@ impl AccountManagerService for Reached {
     async fn claim(
         &self,
         _: &MacroUserIdStr<'static>,
+        _: ActorCredential,
         _: Uuid,
     ) -> Result<ClaimedCredential, AccountManagerError> {
         self.reached()
@@ -100,6 +103,7 @@ impl AccountManagerService for Reached {
     async fn renew(
         &self,
         _: &MacroUserIdStr<'static>,
+        _: ActorCredential,
         _: Uuid,
         sign_in: CallerSignIn,
     ) -> Result<AccountManagerGrant, AccountManagerError> {
@@ -108,8 +112,26 @@ impl AccountManagerService for Reached {
     async fn revoke(
         &self,
         _: &MacroUserIdStr<'static>,
+        _: ActorCredential,
         _: Uuid,
     ) -> Result<AccountManagerGrant, AccountManagerError> {
+        self.reached()
+    }
+    async fn history(
+        &self,
+        _: &MacroUserIdStr<'static>,
+        _: Option<HistoryCursor>,
+        _: u32,
+    ) -> Result<HistoryPage<AccountManagerGrantEvent>, AccountManagerError> {
+        self.reached()
+    }
+    async fn grant_activity(
+        &self,
+        _: &MacroUserIdStr<'static>,
+        _: Uuid,
+        _: Option<HistoryCursor>,
+        _: u32,
+    ) -> Result<HistoryPage<AccountManagerRequestRecord>, AccountManagerError> {
         self.reached()
     }
 }
@@ -431,6 +453,47 @@ async fn a_pair_needs_a_user_id() {
         .await
         .unwrap();
 
+    assert_eq!(response.status(), axum::http::StatusCode::BAD_REQUEST);
+    assert_eq!(service.0.load(Ordering::SeqCst), 0);
+}
+
+/// History and activity are the person's to review from their own session; a
+/// Macro API JWT, signed for an agent or not, never reads them.
+#[tokio::test]
+async fn only_a_session_reads_history_and_activity() {
+    let grant = Uuid::now_v7();
+    for uri in ["/history".to_owned(), format!("/{grant}/activity?limit=5")] {
+        let service = Arc::new(Reached::default());
+        let response = router(service.clone())
+            .oneshot(get(&uri, PERSON))
+            .await
+            .unwrap();
+        assert_eq!(response.status(), axum::http::StatusCode::CONFLICT, "{uri}");
+        assert_eq!(service.0.load(Ordering::SeqCst), 1, "{uri}");
+
+        for bearer in [format!("agent:{PERSON}"), format!("routine:{PERSON}")] {
+            let service = Arc::new(Reached::default());
+            let response = router(service.clone())
+                .oneshot(get(&uri, &bearer))
+                .await
+                .unwrap();
+            assert_eq!(
+                response.status(),
+                axum::http::StatusCode::FORBIDDEN,
+                "{uri} {bearer}"
+            );
+            assert_eq!(service.0.load(Ordering::SeqCst), 0, "{uri} {bearer}");
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_malformed_history_cursor_is_a_bad_request() {
+    let service = Arc::new(Reached::default());
+    let response = router(service.clone())
+        .oneshot(get("/history?cursor=nope", PERSON))
+        .await
+        .unwrap();
     assert_eq!(response.status(), axum::http::StatusCode::BAD_REQUEST);
     assert_eq!(service.0.load(Ordering::SeqCst), 0);
 }

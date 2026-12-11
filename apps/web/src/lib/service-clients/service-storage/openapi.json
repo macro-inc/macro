@@ -136,6 +136,87 @@
         }
       }
     },
+    "/account-managers/history": {
+      "get": {
+        "tags": ["account-managers"],
+        "summary": "Read the history of every account manager grant on the caller's account,\nended ones included: who asked, approved, claimed and revoked, when, and\nwith which kind of credential. Signed-in sessions only.",
+        "operationId": "list_account_manager_history",
+        "parameters": [
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "`nextCursor` from the previous page; omit for the newest page.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "How many entries to return, at most 100. Defaults to 50.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountManagerHistory"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/account-managers/with/{counterparty_id}": {
       "get": {
         "tags": ["account-managers"],
@@ -334,6 +415,107 @@
             }
           },
           "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/account-managers/{id}/activity": {
+      "get": {
+        "tags": ["account-managers"],
+        "summary": "Read the requests one grant on the caller's account made with its\ncredential: route template, method, status and time. Signed-in sessions\nonly.",
+        "operationId": "list_account_manager_activity",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Grant id.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "`nextCursor` from the previous page; omit for the newest page.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "How many entries to return, at most 100. Defaults to 50.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountManagerActivity"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
             "description": "",
             "content": {
               "application/json": {
@@ -38611,10 +38793,42 @@
         ],
         "description": "Metadata together with the caller's effective grant."
       },
+      "AccountManagerActivity": {
+        "type": "object",
+        "description": "A page of what one grant's credential did.",
+        "required": ["requests"],
+        "properties": {
+          "nextCursor": {
+            "type": ["string", "null"],
+            "description": "Pass as `cursor` for the next page; `null` on the last."
+          },
+          "requests": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AccountManagerRequestRecord"
+            },
+            "description": "Requests the credential made, newest first."
+          }
+        }
+      },
       "AccountManagerDecision": {
         "type": "string",
         "description": "A response to a request.",
         "enum": ["approve", "decline"]
+      },
+      "AccountManagerEventKind": {
+        "type": "string",
+        "description": "Something that happened to a grant, as recorded in its history.",
+        "enum": [
+          "requested",
+          "approved",
+          "declined",
+          "claimed",
+          "revoked",
+          "expired",
+          "replaced",
+          "renewed"
+        ]
       },
       "AccountManagerGrant": {
         "type": "object",
@@ -38697,6 +38911,51 @@
           }
         }
       },
+      "AccountManagerGrantEvent": {
+        "type": "object",
+        "description": "One entry in the history of the caller's grants.",
+        "required": ["grantId", "kind", "actorCredential", "occurredAt"],
+        "properties": {
+          "actorCredential": {
+            "$ref": "#/components/schemas/ActorCredential",
+            "description": "The kind of credential the change was made with."
+          },
+          "actorRole": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AccountManagerRole",
+                "description": "Which side made the change; `null` when nobody did or someone else did."
+              }
+            ]
+          },
+          "grantId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The grant it happened to."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/AccountManagerEventKind",
+            "description": "What happened."
+          },
+          "managerUserId": {
+            "type": ["string", "null"],
+            "description": "The manager, while its account exists; `null` once it is deleted."
+          },
+          "occurredAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When it happened."
+          },
+          "relatedGrantId": {
+            "type": ["string", "null"],
+            "format": "uuid",
+            "description": "For `replaced`: the grant whose claim ended this one."
+          }
+        }
+      },
       "AccountManagerGrantStatus": {
         "type": "string",
         "description": "Where a grant is in its lifecycle.",
@@ -38708,6 +38967,24 @@
           "revoked",
           "expired"
         ]
+      },
+      "AccountManagerHistory": {
+        "type": "object",
+        "description": "A page of the caller's grant history.",
+        "required": ["events"],
+        "properties": {
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AccountManagerGrantEvent"
+            },
+            "description": "Events on every grant of the caller's account, newest first."
+          },
+          "nextCursor": {
+            "type": ["string", "null"],
+            "description": "Pass as `cursor` for the next page; `null` on the last."
+          }
+        }
       },
       "AccountManagerPair": {
         "type": "object",
@@ -38743,6 +39020,32 @@
           "teamName": {
             "type": "string",
             "description": "That team's name."
+          }
+        }
+      },
+      "AccountManagerRequestRecord": {
+        "type": "object",
+        "description": "One request a manager credential made.",
+        "required": ["method", "occurredAt"],
+        "properties": {
+          "method": {
+            "type": "string",
+            "description": "The HTTP method."
+          },
+          "occurredAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the request was made."
+          },
+          "route": {
+            "type": ["string", "null"],
+            "description": "The matched route template (`/documents/{id}`), never the URL;\n`null` when the request matched no route."
+          },
+          "statusCode": {
+            "type": ["integer", "null"],
+            "format": "int32",
+            "description": "The response status; `null` when the service didn't report one.",
+            "minimum": 0
           }
         }
       },
@@ -38887,6 +39190,21 @@
         "type": "string",
         "description": "The kind of activity a user performs in a channel.",
         "enum": ["view", "interact"]
+      },
+      "ActorCredential": {
+        "type": "string",
+        "description": "The kind of credential the account behind a grant change used. Recorded\nwith every grant event; mirrors `macro_authorization`'s credential kinds.",
+        "enum": [
+          "session",
+          "macro_api_jwt",
+          "scoped_macro_api_jwt",
+          "user_api_key",
+          "account_manager",
+          "bot",
+          "harness",
+          "internal",
+          "system"
+        ]
       },
       "AddChannelBotRequest": {
         "type": "object",

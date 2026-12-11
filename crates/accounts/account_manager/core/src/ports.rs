@@ -6,8 +6,9 @@ use user_api_key_core::models::UserApiKey;
 use uuid::Uuid;
 
 use crate::models::{
-    AccountManagerDecision, AccountManagerError, AccountManagerGrant, AccountManagerProfile,
-    AccountManagerRole, CallerSignIn, RequestLoad,
+    AccountManagerActor, AccountManagerDecision, AccountManagerError, AccountManagerGrant,
+    AccountManagerGrantEvent, AccountManagerProfile, AccountManagerRequestRecord,
+    AccountManagerRole, ActorCredential, CallerSignIn, HistoryCursor, HistoryPage, RequestLoad,
 };
 
 /// Outbound persistence port for grants. Every status change is one conditional
@@ -49,6 +50,8 @@ pub trait AccountManagerRepo: Send + Sync + 'static {
     ) -> impl Future<Output = Result<Option<AccountManagerProfile>, Self::Err>> + Send;
 
     /// Open a request, or return the pair's request that is already pending.
+    /// Records `requested` for a new request, and `expired` for the pair's
+    /// lapsed request it clears out of the way, in the same transaction.
     fn open_request(
         &self,
         id: Uuid,
@@ -56,6 +59,7 @@ pub trait AccountManagerRepo: Send + Sync + 'static {
         manager: &MacroUserIdStr<'_>,
         requested_by: AccountManagerRole,
         expires_at: DateTime<Utc>,
+        actor: &AccountManagerActor<'_>,
     ) -> impl Future<Output = Result<OpenedRequest, Self::Err>> + Send;
 
     /// Load one grant.
@@ -78,40 +82,72 @@ pub trait AccountManagerRepo: Send + Sync + 'static {
         counterparty: &MacroUserIdStr<'_>,
     ) -> impl Future<Output = Result<Option<AccountManagerGrant>, Self::Err>> + Send;
 
-    /// Resolve an unexpired pending request; an approval is stamped `now`.
+    /// Resolve an unexpired pending request, recording `approved` or
+    /// `declined`; an approval is stamped `now`.
     fn respond(
         &self,
         id: Uuid,
         decision: AccountManagerDecision,
         claim_expires_at: DateTime<Utc>,
         now: DateTime<Utc>,
+        actor: &AccountManagerActor<'_>,
     ) -> impl Future<Output = Result<Option<AccountManagerGrant>, Self::Err>> + Send;
 
     /// Activate an unclaimed, unexpired approval with this credential hash,
     /// until `access_expires_at`, revoking any earlier active grant for the
-    /// same pair.
+    /// same pair. Records `claimed`, and `replaced` on each grant it revoked.
     fn claim(
         &self,
         id: Uuid,
         key_hash: &[u8; 32],
         access_expires_at: DateTime<Utc>,
         now: DateTime<Utc>,
+        actor: &AccountManagerActor<'_>,
     ) -> impl Future<Output = Result<Option<AccountManagerGrant>, Self::Err>> + Send;
 
     /// Extend active access, lapsed or not, to `access_expires_at` and
-    /// restart its idle clock at `now`.
+    /// restart its idle clock at `now`, recording `renewed`.
     fn renew(
         &self,
         id: Uuid,
         access_expires_at: DateTime<Utc>,
         now: DateTime<Utc>,
+        actor: &AccountManagerActor<'_>,
     ) -> impl Future<Output = Result<Option<AccountManagerGrant>, Self::Err>> + Send;
 
-    /// End a pending, approved, or active grant, invalidating its credential.
+    /// End a pending, approved, or active grant, invalidating its credential,
+    /// and record `revoked`.
     fn revoke(
         &self,
         id: Uuid,
+        actor: Option<&AccountManagerActor<'_>>,
     ) -> impl Future<Output = Result<Option<AccountManagerGrant>, Self::Err>> + Send;
+
+    /// The history of every grant on `managed`'s account, newest first,
+    /// strictly before `before`. Outlives the grants and the manager account.
+    fn list_events_for_managed(
+        &self,
+        managed: &MacroUserIdStr<'_>,
+        before: Option<HistoryCursor>,
+        limit: u32,
+    ) -> impl Future<Output = Result<Vec<(HistoryCursor, AccountManagerGrantEvent)>, Self::Err>> + Send;
+
+    /// Whether `grant_id` was ever a grant on `managed`'s account, from its
+    /// history.
+    fn is_managed_grant(
+        &self,
+        managed: &MacroUserIdStr<'_>,
+        grant_id: Uuid,
+    ) -> impl Future<Output = Result<bool, Self::Err>> + Send;
+
+    /// The requests a grant's credential made, newest first, strictly before
+    /// `before`.
+    fn list_requests(
+        &self,
+        grant_id: Uuid,
+        before: Option<HistoryCursor>,
+        limit: u32,
+    ) -> impl Future<Output = Result<Vec<(HistoryCursor, AccountManagerRequestRecord)>, Self::Err>> + Send;
 }
 
 /// The result of opening a request.
@@ -158,6 +194,7 @@ pub trait AccountManagerService: Send + Sync + 'static {
     fn request(
         &self,
         caller: &MacroUserIdStr<'static>,
+        credential: ActorCredential,
         counterparty: &MacroUserIdStr<'static>,
         caller_role: AccountManagerRole,
         sign_in: CallerSignIn,
@@ -189,6 +226,7 @@ pub trait AccountManagerService: Send + Sync + 'static {
     fn respond(
         &self,
         caller: &MacroUserIdStr<'static>,
+        credential: ActorCredential,
         id: Uuid,
         decision: AccountManagerDecision,
         sign_in: CallerSignIn,
@@ -198,6 +236,7 @@ pub trait AccountManagerService: Send + Sync + 'static {
     fn claim(
         &self,
         caller: &MacroUserIdStr<'static>,
+        credential: ActorCredential,
         id: Uuid,
     ) -> impl Future<Output = Result<ClaimedCredential, AccountManagerError>> + Send;
 
@@ -207,6 +246,7 @@ pub trait AccountManagerService: Send + Sync + 'static {
     fn renew(
         &self,
         caller: &MacroUserIdStr<'static>,
+        credential: ActorCredential,
         id: Uuid,
         sign_in: CallerSignIn,
     ) -> impl Future<Output = Result<AccountManagerGrant, AccountManagerError>> + Send;
@@ -215,6 +255,25 @@ pub trait AccountManagerService: Send + Sync + 'static {
     fn revoke(
         &self,
         caller: &MacroUserIdStr<'static>,
+        credential: ActorCredential,
         id: Uuid,
     ) -> impl Future<Output = Result<AccountManagerGrant, AccountManagerError>> + Send;
+
+    /// The history of every grant on the caller's account, newest first,
+    /// including ended grants and deleted managers.
+    fn history(
+        &self,
+        caller: &MacroUserIdStr<'static>,
+        before: Option<HistoryCursor>,
+        limit: u32,
+    ) -> impl Future<Output = Result<HistoryPage<AccountManagerGrantEvent>, AccountManagerError>> + Send;
+
+    /// The requests one grant on the caller's account made, newest first.
+    fn grant_activity(
+        &self,
+        caller: &MacroUserIdStr<'static>,
+        grant_id: Uuid,
+        before: Option<HistoryCursor>,
+        limit: u32,
+    ) -> impl Future<Output = Result<HistoryPage<AccountManagerRequestRecord>, AccountManagerError>> + Send;
 }

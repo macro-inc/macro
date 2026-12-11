@@ -1,5 +1,6 @@
 //! PostgreSQL user API key authorization facts.
 
+mod request_writer;
 #[cfg(test)]
 mod test;
 
@@ -9,7 +10,7 @@ use sqlx::PgPool;
 use thiserror::Error;
 
 use macro_authorization_core::{
-    models::{AccountManagerCredential, ResolvedApiKeyUser},
+    models::{AccountManagerCredential, AccountManagerRequest, ResolvedApiKeyUser},
     ports::UserApiKeyAuthorizationRepo,
 };
 
@@ -24,12 +25,16 @@ fn hash_user_api_key(api_key: &str) -> [u8; 32] {
 #[derive(Clone, Debug)]
 pub struct PgUserApiKeyAuthorizationRepo {
     pool: PgPool,
+    requests: request_writer::RequestWriter,
 }
 
 impl PgUserApiKeyAuthorizationRepo {
     /// Create a PostgreSQL user API key authorization repository.
     pub fn new(pool: PgPool) -> Self {
-        Self { pool }
+        Self {
+            requests: request_writer::RequestWriter::new(pool.clone()),
+            pool,
+        }
     }
 }
 
@@ -165,5 +170,9 @@ impl UserApiKeyAuthorizationRepo for PgUserApiKeyAuthorizationRepo {
         .await?;
 
         Ok(())
+    }
+
+    fn record_account_manager_request(&self, request: AccountManagerRequest) {
+        self.requests.record(request);
     }
 }

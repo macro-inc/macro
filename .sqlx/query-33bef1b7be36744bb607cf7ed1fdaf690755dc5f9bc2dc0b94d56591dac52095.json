@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        INSERT INTO account_manager_requests (grant_id, method, route, status_code, occurred_at)\n        SELECT * FROM UNNEST($1::uuid[], $2::text[], $3::text[], $4::int2[], $5::timestamptz[])\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "TextArray",
+        "TextArray",
+        "Int2Array",
+        "TimestamptzArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "33bef1b7be36744bb607cf7ed1fdaf690755dc5f9bc2dc0b94d56591dac52095"
+}

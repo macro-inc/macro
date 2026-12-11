@@ -18424,6 +18424,7 @@ name = "macro_authorization_core"
 version = "0.1.0"
 dependencies = [
  "bot_id",
+ "chrono",
  "constant_time_eq 0.3.1",
  "harness_id",
  "macro_user_id",
@@ -18443,12 +18444,14 @@ dependencies = [
  "agent_credentials",
  "axum",
  "bot_id",
+ "chrono",
  "harness_id",
  "http-body-util",
  "macro_auth",
  "macro_authorization_core",
  "macro_authorization_outbound",
  "macro_env_var",
+ "macro_tower_layers",
  "macro_user_id",
  "model_error_response",
  "model_user",
@@ -18473,6 +18476,7 @@ version = "0.1.0"
 dependencies = [
  "bearer_token",
  "bot_id",
+ "chrono",
  "harness_id",
  "jsonwebtoken 10.3.0",
  "macro_auth",
@@ -18483,6 +18487,7 @@ dependencies = [
  "sha2 0.10.9",
  "sqlx",
  "thiserror 2.0.18",
+ "tokio",
  "tracing",
  "uuid",
  "workspace-hack",

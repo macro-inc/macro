@@ -395,6 +395,10 @@ export const storageExcluded = [
   'editAgentPermissionEntries',
   'getAgentPermissionCatalog',
   'getAgentPermissionPolicy',
+  // A person's account manager history answers only their own session: the
+  // web app's Settings page reads it, never a program.
+  'listAccountManagerActivity',
+  'listAccountManagerHistory',
   // The web frame's content token: a page URL for one viewer, renewed every
   // few minutes. Programs read an artifact's files with `files()` instead.
   'viewArtifact',

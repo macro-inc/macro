@@ -1,0 +1,67 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT e.id, e.grant_id, e.kind, e.actor_credential, e.related_grant_id,\n                e.occurred_at,\n                manager.id AS \"manager_user_id?\",\n                CASE\n                    WHEN e.actor_account_id = e.managed_account_id THEN 'managed'\n                    WHEN e.actor_account_id = e.manager_account_id THEN 'manager'\n                END AS actor_role\n            FROM account_manager_grant_events e\n            LEFT JOIN \"User\" manager ON manager.macro_user_id = e.manager_account_id\n            WHERE e.managed_account_id = (SELECT u.macro_user_id FROM \"User\" u WHERE u.id = $1)\n              AND e.occurred_at <= $2\n              AND (e.occurred_at, e.id) < ($2, $3)\n            ORDER BY e.occurred_at DESC, e.id DESC\n            LIMIT $4\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 1,
+        "name": "grant_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 2,
+        "name": "kind",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "actor_credential",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "related_grant_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 5,
+        "name": "occurred_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 6,
+        "name": "manager_user_id?",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 7,
+        "name": "actor_role",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Timestamptz",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      null
+    ]
+  },
+  "hash": "970fb80192329affd7b761c2b5f742b0d8e31e1610d0753e84e643a56bb6727f"
+}

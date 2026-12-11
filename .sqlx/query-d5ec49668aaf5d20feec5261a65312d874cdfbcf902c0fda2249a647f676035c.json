@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        INSERT INTO account_manager_grant_events\n            (grant_id, kind, managed_account_id, manager_account_id, actor_account_id,\n             actor_credential, related_grant_id)\n        SELECT g.id, $2, managed.macro_user_id, manager.macro_user_id,\n            (SELECT actor.macro_user_id FROM \"User\" actor WHERE actor.id = $3),\n            $4, $5\n        FROM account_manager_grants g\n        JOIN \"User\" managed ON managed.id = g.managed_user_id\n        JOIN \"User\" manager ON manager.id = g.manager_user_id\n        WHERE g.id = ANY($1)\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "Text",
+        "Text",
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d5ec49668aaf5d20feec5261a65312d874cdfbcf902c0fda2249a647f676035c"
+}

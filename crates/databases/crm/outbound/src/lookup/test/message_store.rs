@@ -231,6 +231,7 @@ async fn crm_discussion_lifecycle_cascades_on_company_deletion(pool: PgPool) {
         actor: USER.to_owned().try_into().unwrap(),
         triggered_by: None,
         triggered_via: None,
+        account_manager_grant_id: None,
         input: input("race", None),
     };
     assert!(matches!(

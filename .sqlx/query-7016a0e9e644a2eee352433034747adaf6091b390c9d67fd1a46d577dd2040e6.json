@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE account_manager_grants\n            SET status = 'expired', expires_at = NULL\n            WHERE managed_user_id = $1\n              AND manager_user_id = $2\n              AND status = 'pending'\n              AND expires_at <= now()\n            RETURNING id\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "7016a0e9e644a2eee352433034747adaf6091b390c9d67fd1a46d577dd2040e6"
+}

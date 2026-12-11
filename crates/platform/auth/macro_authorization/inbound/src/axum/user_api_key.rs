@@ -1,9 +1,12 @@
 use ::axum::{
-    extract::FromRef,
+    extract::{FromRef, MatchedPath},
     http::{HeaderMap, StatusCode, request::Parts},
 };
+use macro_tower_layers::ResponseHooks;
 use rootcause::Report;
 
+use macro_authorization_core::models::AccountManagerCredential;
+use macro_authorization_core::models::AccountManagerRequest;
 use macro_authorization_core::models::AuthorizedUserApiKey;
 use macro_authorization_core::models::CredentialOrigin;
 use macro_authorization_core::models::MacroAuthorizationError;
@@ -11,8 +14,9 @@ use macro_authorization_core::models::MacroUserAuthentication;
 use macro_authorization_core::ports::MacroAuthorizationService;
 
 use super::{
-    MacroAuthorizationRejection, MacroAuthorizationState, authenticated_user,
-    log_authorization_failure, rejection, status_rejection,
+    ACCOUNT_MANAGER_AGENT_ATTRIBUTE, ACCOUNT_MANAGER_GRANT_ATTRIBUTE, MacroAuthorizationRejection,
+    MacroAuthorizationState, agent_telemetry_id, authenticated_user, log_authorization_failure,
+    rejection, status_rejection,
 };
 
 /// Header carrying a user API key.
@@ -27,9 +31,10 @@ where
     Svc: MacroAuthorizationService,
 {
     let api_key = user_api_key(&parts.headers)?;
+    let authorization = MacroAuthorizationState::<Svc>::from_ref(state);
     let authorized = match ResolvedUserApiKey::cached(parts, &api_key) {
         Some(authorized) => authorized,
-        None => MacroAuthorizationState::<Svc>::from_ref(state)
+        None => authorization
             .service
             .authorize_user_api_key(&api_key)
             .await
@@ -37,11 +42,67 @@ where
     };
 
     let origin = match authorized.account_manager {
-        Some(credential) => CredentialOrigin::AccountManager(credential),
+        Some(credential) => {
+            record_account_manager(parts, &authorization, &credential);
+            CredentialOrigin::AccountManager(credential)
+        }
         None => CredentialOrigin::UserApiKey,
     };
 
     authenticated_user(authorized.user_context, origin)
+}
+
+/// Key under which a request registers its manager activity record, so a
+/// route that authenticates twice records once.
+const ACCOUNT_MANAGER_REQUEST_HOOK: &str = "macro_authorization.account_manager_request";
+
+/// Puts the grant and its manager on the request span, and queues the
+/// request for the grant's activity record once its response is ready.
+/// Recorded here, where the credential is resolved, so every route served to
+/// a manager is recorded, including ones that go on to refuse it.
+fn record_account_manager<Svc>(
+    parts: &Parts,
+    authorization: &MacroAuthorizationState<Svc>,
+    credential: &AccountManagerCredential,
+) where
+    Svc: MacroAuthorizationService,
+{
+    use tracing_opentelemetry::OpenTelemetrySpanExt;
+
+    let span = tracing::Span::current();
+    span.set_attribute(
+        ACCOUNT_MANAGER_GRANT_ATTRIBUTE,
+        credential.grant_id.to_string(),
+    );
+    if let Some(agent) = agent_telemetry_id(credential.manager_user_id.as_ref()) {
+        span.set_attribute(ACCOUNT_MANAGER_AGENT_ATTRIBUTE, agent);
+    }
+
+    let request = AccountManagerRequest {
+        grant_id: credential.grant_id,
+        method: parts.method.as_str().to_owned(),
+        route: parts
+            .extensions
+            .get::<MatchedPath>()
+            .map(|route| route.as_str().to_owned()),
+        status_code: None,
+        occurred_at: chrono::Utc::now(),
+    };
+    let Some(hooks) = parts.extensions.get::<ResponseHooks>() else {
+        // A service without `MacroRequestIdAndTracingLayer` reports no
+        // status, but still records the request.
+        authorization
+            .service
+            .record_account_manager_request(request);
+        return;
+    };
+    let service = authorization.service.clone();
+    hooks.register_once(ACCOUNT_MANAGER_REQUEST_HOOK, move |status| {
+        service.record_account_manager_request(AccountManagerRequest {
+            status_code: status.map(|status| status.as_u16()),
+            ..request
+        });
+    });
 }
 
 /// A user API key a middleware already resolved for this request

@@ -43,6 +43,7 @@ fn command(document: &str, root: Option<Uuid>, content: &str) -> CreateMessage {
         parent: MessageParent::parse("document", document).unwrap(),
         actor: USER.to_owned().try_into().unwrap(),
         triggered_via: None,
+        account_manager_grant_id: None,
         triggered_by: None,
         input: PostMessage {
             id: None,
@@ -2008,4 +2009,31 @@ async fn imported_call_discussion_needs_no_native_session(pool: PgPool) {
             .is_none()
     );
     assert!(repo.replies(&parent, call_id).await.unwrap().is_empty());
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_managers_message_stores_its_grant_beside_the_manager(pool: PgPool) {
+    setup(&pool).await;
+    let repo = PgMessageRepository::new(pool.clone());
+    let grant_id = Uuid::now_v7();
+    let mut by_manager = command("message-doc-a", None, "from the manager");
+    by_manager.triggered_by = Some("macro|manager@example.com".to_owned());
+    by_manager.account_manager_grant_id = Some(grant_id);
+
+    let managed = repo.create(by_manager).await.unwrap();
+    let own = repo
+        .create(command("message-doc-a", None, "from the person"))
+        .await
+        .unwrap();
+
+    for (id, expected) in [(managed.id, Some(grant_id)), (own.id, None)] {
+        let stored = sqlx::query_scalar!(
+            "SELECT account_manager_grant_id FROM comms_messages WHERE id = $1",
+            id,
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(stored, expected);
+    }
 }

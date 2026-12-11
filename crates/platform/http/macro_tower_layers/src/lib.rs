@@ -1,9 +1,12 @@
 #![deny(missing_docs)]
 //! This crate provides small reusable tower-http utilities which are useful across macro's http services
 
+mod response_hooks;
 #[cfg(test)]
 mod test;
 mod thread_cpu;
+
+pub use response_hooks::{ResponseHooks, ResponseHooksLayer, ResponseHooksService};
 
 use std::{
     collections::HashSet,
@@ -243,18 +246,21 @@ where
 
 type ServiceBuilderAlias = ServiceBuilder<
     Stack<
-        PropagateRequestIdLayer,
+        ResponseHooksLayer,
         Stack<
-            TraceLayer<
-                SharedClassifier<ServerErrorsAsFailures>,
-                MakeSpanWithRemoteParent,
-                (),
-                CustomOnResponse,
-                tower_http::trace::DefaultOnBodyChunk,
-                tower_http::trace::DefaultOnEos,
-                CustomOnFailure,
+            PropagateRequestIdLayer,
+            Stack<
+                TraceLayer<
+                    SharedClassifier<ServerErrorsAsFailures>,
+                    MakeSpanWithRemoteParent,
+                    (),
+                    CustomOnResponse,
+                    tower_http::trace::DefaultOnBodyChunk,
+                    tower_http::trace::DefaultOnEos,
+                    CustomOnFailure,
+                >,
+                Stack<SetRequestIdLayer<RequestIdBuilder>, Identity>,
             >,
-            Stack<SetRequestIdLayer<RequestIdBuilder>, Identity>,
         >,
     >,
 >;
@@ -346,7 +352,10 @@ impl MacroRequestIdAndTracingLayer {
                     .on_response(CustomOnResponse::new_with_threshold(warning_threshold))
                     .on_failure(CustomOnFailure),
             )
-            .propagate_x_request_id();
+            .propagate_x_request_id()
+            // Innermost, inside the request span, so extractors can register
+            // work for the response ([`ResponseHooks`]).
+            .layer(ResponseHooksLayer);
 
         MacroRequestIdAndTracingLayer { inner: svc_builder }
     }

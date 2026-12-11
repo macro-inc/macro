@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE account_manager_grants\n            SET status = 'revoked', key_hash = NULL\n            WHERE managed_user_id = $1\n              AND manager_user_id = $2\n              AND status = 'active'\n            RETURNING id\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "7f878e222b8d01fae6ae41d3782e776f17ae1572747ecbd51da4cf983f09e08e"
+}
