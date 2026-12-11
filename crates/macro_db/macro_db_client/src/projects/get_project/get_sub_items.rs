@@ -12,7 +12,7 @@ pub async fn bulk_get_all_sub_project_ids(
                 p.id
             FROM "Project" p
             WHERE p.id = ANY($1) AND p."deletedAt" IS NULL
-            UNION ALL
+            UNION
             SELECT
                 sub_p.id
             FROM "Project" sub_p

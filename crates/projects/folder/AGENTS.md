@@ -30,6 +30,9 @@ property values are `crates/databases/properties`. Layers: [`core`](core/AGENTS.
   trash/purge/duplicate (lifecycle flows through `initiative`), sync rename and
   reparent with cycle checks, and respect `entity_access_inheritance_override`
   during grant propagation and moves.
+- A recursive walk over `"parentId"` must end even if a cycle is stored:
+  `UNION` when rows are fixed per folder, otherwise stop at the start folder
+  or bound the depth (ast-grep `rust-folder-walk-ends-on-cycle`).
 
 ## Checks
 

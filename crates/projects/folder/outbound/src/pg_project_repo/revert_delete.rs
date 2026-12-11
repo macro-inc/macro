@@ -13,7 +13,7 @@ pub(super) async fn revert_delete_project(
         WITH RECURSIVE project_hierarchy AS (
             SELECT id, "userId" AS user_id
             FROM "Project" WHERE id = $1 AND "deletedAt" IS NOT NULL
-            UNION ALL
+            UNION
             SELECT child.id, child."userId" AS user_id
             FROM "Project" child
             JOIN project_hierarchy parent ON child."parentId" = parent.id

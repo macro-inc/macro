@@ -399,7 +399,7 @@ pub async fn get_nested_project_entities(
                 FROM "Project"
                 WHERE id = $1
 
-                UNION ALL
+                UNION
 
                 SELECT p.id, p.initiative_id
                 FROM "Project" p
@@ -529,7 +529,7 @@ pub async fn walk_up_project_tree(
                 FROM "Project" p
                 WHERE p.id = $1
 
-                UNION ALL
+                UNION
 
                 SELECT
                     p.id,
@@ -574,7 +574,7 @@ pub async fn walk_up_all_project_ancestors(
                 FROM "Project"
                 WHERE id = $1
 
-                UNION ALL
+                UNION
 
                 SELECT p.id, p."parentId"
                 FROM "Project" p

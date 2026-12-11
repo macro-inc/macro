@@ -1,0 +1,244 @@
+id: rust-folder-walk-ends-on-cycle
+snapshots:
+  ? |
+    const Q: &str = r#"
+        WITH RECURSIVE d AS (
+            SELECT id FROM "Project" WHERE id = $1
+            UNION ALL
+            SELECT p.id FROM "Project" p JOIN d ON p."parentId" = d.id
+        )
+        SELECT id FROM d
+    "#;
+  : labels:
+    - source: |-
+        r#"
+            WITH RECURSIVE d AS (
+                SELECT id FROM "Project" WHERE id = $1
+                UNION ALL
+                SELECT p.id FROM "Project" p JOIN d ON p."parentId" = d.id
+            )
+            SELECT id FROM d
+        "#
+      style: primary
+      start: 16
+      end: 207
+  ? |
+    const Q: &str = r#"
+        WITH RECURSIVE d AS (
+            SELECT id FROM "Project" WHERE id = $2
+            UNION ALL
+            SELECT p.id FROM "Project" p JOIN d ON p."parentId" = d.id
+        )
+        SELECT id FROM d WHERE id <> $1
+    "#;
+  : labels:
+    - source: |-
+        r#"
+            WITH RECURSIVE d AS (
+                SELECT id FROM "Project" WHERE id = $2
+                UNION ALL
+                SELECT p.id FROM "Project" p JOIN d ON p."parentId" = d.id
+            )
+            SELECT id FROM d WHERE id <> $1
+        "#
+      style: primary
+      start: 16
+      end: 222
+  ? |
+    const Q: &str = r#"
+        WITH RECURSIVE d AS (
+            SELECT id FROM "Project" WHERE id = $2
+            UNION ALL
+            SELECT p.id FROM "Project" p JOIN d ON p."parentId" = d.id WHERE p.name <> $1
+        )
+        SELECT id FROM d
+    "#;
+  : labels:
+    - source: |-
+        r#"
+            WITH RECURSIVE d AS (
+                SELECT id FROM "Project" WHERE id = $2
+                UNION ALL
+                SELECT p.id FROM "Project" p JOIN d ON p."parentId" = d.id WHERE p.name <> $1
+            )
+            SELECT id FROM d
+        "#
+      style: primary
+      start: 16
+      end: 226
+  ? |
+    const Q: &str = r#"
+        WITH RECURSIVE d AS (
+            SELECT id, 0 AS depth FROM "Project" WHERE id = $1
+            UNION ALL
+            SELECT p.id, d.depth + 1 FROM "Project" p JOIN d ON p."parentId" = d.id
+        )
+        SELECT id FROM d WHERE depth < 5
+    "#;
+  : labels:
+    - source: |-
+        r#"
+            WITH RECURSIVE d AS (
+                SELECT id, 0 AS depth FROM "Project" WHERE id = $1
+                UNION ALL
+                SELECT p.id, d.depth + 1 FROM "Project" p JOIN d ON p."parentId" = d.id
+            )
+            SELECT id FROM d WHERE depth < 5
+        "#
+      style: primary
+      start: 16
+      end: 248
+  ? |
+    const Q: &str = r#"
+        WITH RECURSIVE d AS (
+            SELECT id, name FROM "Project" WHERE id = $1
+            UNION ALL
+            SELECT p.id, COALESCE(p.name, '') FROM "Project" p JOIN d ON p."parentId" = d.id
+        )
+        SELECT id FROM d
+    "#;
+  : labels:
+    - source: |-
+        r#"
+            WITH RECURSIVE d AS (
+                SELECT id, name FROM "Project" WHERE id = $1
+                UNION ALL
+                SELECT p.id, COALESCE(p.name, '') FROM "Project" p JOIN d ON p."parentId" = d.id
+            )
+            SELECT id FROM d
+        "#
+      style: primary
+      start: 16
+      end: 235
+  ? |
+    const Q: &str = r#"
+        WITH RECURSIVE f AS (
+            SELECT id, "parentId", 0 AS depth FROM "Project" WHERE id = $1
+            UNION
+            SELECT p.id, p."parentId", 1 + f.depth FROM "Project" p JOIN f ON p.id = f."parentId"
+        )
+        SELECT id FROM f
+    "#;
+  : labels:
+    - source: |-
+        r#"
+            WITH RECURSIVE f AS (
+                SELECT id, "parentId", 0 AS depth FROM "Project" WHERE id = $1
+                UNION
+                SELECT p.id, p."parentId", 1 + f.depth FROM "Project" p JOIN f ON p.id = f."parentId"
+            )
+            SELECT id FROM f
+        "#
+      style: primary
+      start: 16
+      end: 254
+  ? |
+    const Q: &str = r#"
+        WITH RECURSIVE f AS (
+            SELECT id, "parentId", 0 AS depth FROM "Project" WHERE id = $1
+            UNION
+            SELECT p.id, p."parentId", f.depth + 1 FROM "Project" p JOIN f ON p.id = f."parentId"
+        )
+        SELECT id FROM f
+    "#;
+  : labels:
+    - source: |-
+        r#"
+            WITH RECURSIVE f AS (
+                SELECT id, "parentId", 0 AS depth FROM "Project" WHERE id = $1
+                UNION
+                SELECT p.id, p."parentId", f.depth + 1 FROM "Project" p JOIN f ON p.id = f."parentId"
+            )
+            SELECT id FROM f
+        "#
+      style: primary
+      start: 16
+      end: 254
+  ? |
+    const Q: &str = r#"
+        WITH RECURSIVE f AS (
+            SELECT id, "parentId", ARRAY[id] AS path FROM "Project" WHERE id = $1
+            UNION
+            SELECT p.id, p."parentId", array_append(f.path, p.id) FROM "Project" p JOIN f ON p.id = f."parentId"
+        )
+        SELECT id FROM f
+    "#;
+  : labels:
+    - source: |-
+        r#"
+            WITH RECURSIVE f AS (
+                SELECT id, "parentId", ARRAY[id] AS path FROM "Project" WHERE id = $1
+                UNION
+                SELECT p.id, p."parentId", array_append(f.path, p.id) FROM "Project" p JOIN f ON p.id = f."parentId"
+            )
+            SELECT id FROM f
+        "#
+      style: primary
+      start: 16
+      end: 276
+  ? |
+    const Q: &str = r#"
+        WITH RECURSIVE f AS (
+            SELECT id, 1 AS depth FROM "Project" WHERE "parentId" = $1
+            UNION ALL
+            SELECT c.id, f.depth + 1 FROM "Project" c JOIN f ON c."parentId" = f.id
+        )
+        SELECT id FROM f LIMIT $2
+    "#;
+  : labels:
+    - source: |-
+        r#"
+            WITH RECURSIVE f AS (
+                SELECT id, 1 AS depth FROM "Project" WHERE "parentId" = $1
+                UNION ALL
+                SELECT c.id, f.depth + 1 FROM "Project" c JOIN f ON c."parentId" = f.id
+            )
+            SELECT id FROM f LIMIT $2
+        "#
+      style: primary
+      start: 16
+      end: 249
+  ? |
+    const Q: &str = r#"
+        WITH RECURSIVE up AS (
+            SELECT id, "parentId" FROM "Project" WHERE id = $1
+            UNION ALL
+            SELECT p.id, p."parentId" FROM "Project" p JOIN up ON p.id = up."parentId" WHERE p.id <> $1
+        )
+        SELECT id FROM up
+    "#;
+  : labels:
+    - source: |-
+        r#"
+            WITH RECURSIVE up AS (
+                SELECT id, "parentId" FROM "Project" WHERE id = $1
+                UNION ALL
+                SELECT p.id, p."parentId" FROM "Project" p JOIN up ON p.id = up."parentId" WHERE p.id <> $1
+            )
+            SELECT id FROM up
+        "#
+      style: primary
+      start: 16
+      end: 254
+  ? |
+    fn q() { sqlx::query!(r#"
+        WITH RECURSIVE a AS (
+            SELECT id, "parentId" FROM "Project" WHERE id = $1
+            UNION ALL
+            SELECT p.id, p."parentId" FROM "Project" p JOIN a ON p.id = a."parentId"
+        )
+        SELECT id FROM a
+    "#, id); }
+  : labels:
+    - source: |-
+        r#"
+            WITH RECURSIVE a AS (
+                SELECT id, "parentId" FROM "Project" WHERE id = $1
+                UNION ALL
+                SELECT p.id, p."parentId" FROM "Project" p JOIN a ON p.id = a."parentId"
+            )
+            SELECT id FROM a
+        "#
+      style: primary
+      start: 22
+      end: 239

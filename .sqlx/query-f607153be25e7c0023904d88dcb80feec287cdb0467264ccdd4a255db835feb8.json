@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        WITH RECURSIVE project_hierarchy AS (\n            SELECT id FROM \"Project\"\n            WHERE id = $1 AND \"deletedAt\" IS NULL AND initiative_id IS NULL\n            UNION\n            SELECT child.id\n            FROM \"Project\" child\n            JOIN project_hierarchy parent ON child.\"parentId\" = parent.id\n            WHERE child.\"deletedAt\" IS NULL AND child.initiative_id IS NULL\n        )\n        SELECT id AS \"id!\" FROM project_hierarchy\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "f607153be25e7c0023904d88dcb80feec287cdb0467264ccdd4a255db835feb8"
+}

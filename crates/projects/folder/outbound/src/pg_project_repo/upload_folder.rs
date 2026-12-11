@@ -368,7 +368,7 @@ pub(super) async fn mark_projects_uploaded(
         r#"
         WITH RECURSIVE project_hierarchy AS (
             SELECT id FROM "Project" WHERE id = $1
-            UNION ALL
+            UNION
             SELECT child.id
             FROM "Project" child
             JOIN project_hierarchy parent ON child."parentId" = parent.id

@@ -1,0 +1,48 @@
+id: rust-folder-walk-ends-on-cycle
+language: rust
+severity: error
+message: A recursive walk over `"parentId"` must end on a stored cycle; join its recursive term with `UNION` and carry no growing column, or bound it.
+note: |-
+  MacroDB refuses a folder cycle now, but one stored before that, or by a
+  writer that skips the check, can still be there. A recursive CTE whose
+  recursive term is joined with `UNION ALL` revisits the cycle forever and
+  runs until the statement times out, often while holding locks or a guard.
+  `UNION` drops a row it has already produced, so a walk whose rows are
+  fixed per folder ends. A walk that carries a growing column (`depth + 1`,
+  a path built with `||` or `array_append`) never repeats a row, so `UNION`
+  does not end it: bound it inside the recursive term with `depth < $n`, or,
+  for a walk down written `child."parentId" = cte.id`, stop at its start
+  folder with `child.id <> $1` (a walk down meets a cycle only through its
+  start, since a folder has one parent; a walk up never returns to it), or
+  use Postgres's `CYCLE` clause.
+# Walks other open changes rewrite: the project preview walk gets a depth
+# bound, and the nesting and backing-folder move checks are deleted for a
+# trigger. Drop each entry once its change lands.
+ignores:
+  - crates/projects/folder/outbound/src/pg_project_repo.rs
+  - crates/projects/folder/outbound/src/pg_project_repo/edit.rs
+  - crates/projects/project/outbound/src/pg_initiative_repo/create.rs
+rule:
+  any:
+    - kind: raw_string_literal
+    - kind: string_literal
+  all:
+    - regex: (?i)WITH\s+RECURSIVE
+    # The recursive term runs from `UNION [ALL] SELECT` to the CTE's closing
+    # parenthesis. Its body is matched by `(?:[^()]|\(...\))*?`, which allows
+    # two levels of nested parentheses and never crosses that closing one.
+    - any:
+        # `UNION ALL` reaching "parentId" within the recursive term.
+        - regex: '(?i)UNION\s+ALL\s+SELECT\b(?:[^()]|\((?:[^()]|\([^()]*\))*\))*?"parentId"'
+        # `UNION` whose select list grows a column (`depth + 1`, `1 + depth`,
+        # `path || id`, `array_append(...)`) and whose term reaches "parentId".
+        - regex: '(?i)UNION\s+SELECT\b(?:[^()]|\((?:[^()]|\([^()]*\))*\))*?(?:[\w.]+\s*\+\s*1\b|\b1\s*\+\s*[\w.]+|\|\|\s*[\w.]+|array_(?:append|cat|prepend)\([^()]*\))\s*(?:AS\s+"?\w+"?\s*)?(?:,|\bFROM\b)(?:[^()]|\((?:[^()]|\([^()]*\))*\))*?"parentId"'
+  not:
+    any:
+      # Inside the recursive term: a depth bound (`depth < $n`, `$n > depth`),
+      # or a walk down (`x."parentId" = cte.id`) that stops at its start
+      # (`id <> $1`). A walk up never returns to its start, so the stop
+      # doesn't end it.
+      - regex: '(?i)UNION(?:\s+ALL)?\s+SELECT\b(?:[^()]|\((?:[^()]|\([^()]*\))*\))*?(?:depth\s*<|\$\d+\s*>\s*[\w.]*depth\b|"parentId"\s*=\s*\w+\.id\b(?:[^()]|\((?:[^()]|\([^()]*\))*\))*?\bid\s*<>\s*\$1\b|\bid\s*<>\s*\$1\b(?:[^()]|\((?:[^()]|\([^()]*\))*\))*?"parentId"\s*=\s*\w+\.id\b)'
+      # A `CYCLE` clause, with or without `SEARCH` before it.
+      - regex: (?i)\bCYCLE\s+\w+(?:\s*,\s*\w+)*\s+SET\b

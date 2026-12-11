@@ -11,17 +11,23 @@ pub(super) async fn get_project_tree(
 
     // No ORDER BY: Postgres stops expanding the recursive query once `limit`
     // rows are fetched, so an oversized tree is never walked in full.
+    //
+    // A walk down meets a stored "parentId" cycle only when `project_id` is
+    // in it (a folder has one parent), so stopping at `project_id` ends the
+    // walk; `depth` differs per row, so UNION alone would not.
     let mut folders = sqlx::query!(
         r#"
         WITH RECURSIVE folders AS (
             SELECT child.id, child."parentId" AS parent_id, child.name, 1 AS depth
             FROM "Project" child
             WHERE child."parentId" = $1 AND child."deletedAt" IS NULL AND child.initiative_id IS NULL
+                AND child.id <> $1
             UNION ALL
             SELECT child.id, child."parentId", child.name, folders.depth + 1
             FROM "Project" child
             JOIN folders ON child."parentId" = folders.id
             WHERE child."deletedAt" IS NULL AND child.initiative_id IS NULL
+                AND child.id <> $1
         )
         SELECT
             id AS "id!",

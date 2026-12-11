@@ -14,7 +14,7 @@ pub(super) async fn purge_deleted_project_tree(
             SELECT id
             FROM "Project"
             WHERE id = $1 AND "deletedAt" IS NOT NULL
-            UNION ALL
+            UNION
             SELECT child.id
             FROM "Project" child
             JOIN project_hierarchy parent ON child."parentId" = parent.id
@@ -160,7 +160,7 @@ pub(super) async fn soft_delete_project(
         WITH RECURSIVE project_hierarchy AS (
             SELECT id FROM "Project"
             WHERE id = $1 AND "deletedAt" IS NULL AND initiative_id IS NULL
-            UNION ALL
+            UNION
             SELECT child.id
             FROM "Project" child
             JOIN project_hierarchy parent ON child."parentId" = parent.id
