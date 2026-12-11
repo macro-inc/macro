@@ -3,8 +3,8 @@
 # TLS listener with the stack's certificate for `otlp.macro-internal.com`, an
 # IP target group the cluster's edge nginx pods register in
 # (TargetGroupBinding, as for the ALB), and a PrivateLink endpoint service
-# that only `settings.privateIngest.allowedPrincipals` may connect to, each
-# connection accepted by hand (README "Private ingest").
+# that only `settings.privateIngest.allowedPrincipals` may connect to; their
+# connections are accepted automatically (README "Private ingest").
 #
 # A sender's interface endpoint delivers through the load balancer, so the
 # pods see the load balancer's addresses: NetworkPolicy admits the edge port
@@ -131,11 +131,15 @@ assert lib.assertMsg
       ];
     };
 
+    # No acceptance step: the allowed principals are the only ones who can
+    # ask, so each of their connections is accepted on request.
     aws_vpc_endpoint_service.private_ingest = {
-      acceptance_required = true;
+      acceptance_required = false;
       network_load_balancer_arns = [ (ref "aws_lb.private_ingest.arn") ];
       allowed_principals = cfg.allowedPrincipals;
-      supported_regions = cfg.supportedRegions;
+      # AWS lists the service's own region among the supported ones; naming
+      # it too keeps the plan from trying to remove it.
+      supported_regions = cfg.supportedRegions ++ [ settings.region ];
       supported_ip_address_types = [ "ipv4" ];
       tags.Name = "observability-k8s-private-ingest";
     };
@@ -168,7 +172,7 @@ assert lib.assertMsg
       value = ref "aws_vpc_endpoint_service.private_ingest.service_name";
     };
     private_ingest_service_id = {
-      description = "The endpoint service's ID, for accepting connections.";
+      description = "The endpoint service's ID, for listing its connections.";
       value = ref "aws_vpc_endpoint_service.private_ingest.id";
     };
     private_ingest_target_group_arn = {

@@ -287,8 +287,9 @@ rec {
   # (modules/private-ingest.nix): an internal Network Load Balancer with a TLS
   # listener (the stack's certificate, which covers `hosts.otlp.hostname`) in
   # front of the edge nginx pods, offered as a PrivateLink endpoint service.
-  # Each connection is accepted by hand; only `allowedPrincipals` may ask, and
-  # from `supportedRegions` (cross-region PrivateLink) besides this one.
+  # Only `allowedPrincipals` may connect, from `supportedRegions`
+  # (cross-region PrivateLink) besides this one, and their connections are
+  # accepted automatically.
   # Senders still authenticate with the OTLP bearer token at Alloy; the edge
   # serves the same routes as through the ALB.
   privateIngest = {

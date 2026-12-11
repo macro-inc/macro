@@ -25,7 +25,7 @@ approval, with the steps under [First apply](#first-apply).
 | `modules/tailnet.nix` | The secret `observability/k8s/tailscale-operator` (`settings.tailnet.operatorSecret`), without a value: the Tailscale operator's OAuth client ("Tailnet"). |
 | `modules/edge.nix` | IP target groups `obs-k8s-grafana`, `obs-k8s-otlp` and `obs-k8s-argocd` and the security group rules ALB → pods on port 8080; `obs-k8s-forgejo` (port 3000, `GET /api/healthz`) straight to the Forgejo pods, with its own rules on 3000. At the switch (`settings.switched`), listener rules for `grafana.`, `otlp.`, `argo.` and `git.macro-internal.com` (priorities 10 to 13). `argo.` and `git.` are new, not the stack's (`own`), so this layer also makes their alias records (A only: the ALB is IPv4) and DNS-validated certificates added to the stack's listener by SNI. |
 | `modules/lb-logs.nix` | Load balancer logs (`settings.lbLogs`): the private bucket `macro-observability-k8s-lb-logs` (SSE-S3, TLS only, no public access, objects expire after 90 days; its policy admits ALB access logs under `alb/` and VPC flow log delivery) and VPC flow logs of the SSH NLB's two network interfaces into `forgejo-ssh/` (a TCP-only NLB gets no access logs). The ALB is the Pulumi stack's; its access logs are off until that stack turns them on with this bucket and prefix `alb`. |
-| `modules/private-ingest.nix` | The private path into OTLP ingest for other AWS accounts (`settings.privateIngest`): two /27 subnets of its own in us-east-2a and 2b, an internal Network Load Balancer there with a security group, a TLS listener on 443 with the stack's certificate (it names `otlp.macro-internal.com`), the IP target group `obs-k8s-otlp-private` (edge pods, port 8080, health check `/healthz`), the security group rules NLB → pods, a PrivateLink endpoint service (acceptance required, only `allowedPrincipals`, also offered in `supportedRegions`) and a no-healthy-target alarm. See "Private ingest". |
+| `modules/private-ingest.nix` | The private path into OTLP ingest for other AWS accounts (`settings.privateIngest`): two /27 subnets of its own in us-east-2a and 2b, an internal Network Load Balancer there with a security group, a TLS listener on 443 with the stack's certificate (it names `otlp.macro-internal.com`), the IP target group `obs-k8s-otlp-private` (edge pods, port 8080, health check `/healthz`), the security group rules NLB → pods, a PrivateLink endpoint service (only `allowedPrincipals`, accepted automatically, also offered in `supportedRegions`) and a no-healthy-target alarm. See "Private ingest". |
 | `modules/alarms.nix` | At the switch (`settings.switched`), per target group: no healthy target, and target 5xx, to the stack's alarm topic. Forgejo's only once `settings.forgejo.serving` is on. |
 | `modules/firehose.nix` | In us-east-1 (production's region, provider `aws.production`): the Amazon Data Firehose stream `observability-cloudwatch-logs`, which posts CloudWatch Logs subscription data to `https://otlp.macro-internal.com/awsfirehose/api/v1/push` (gzip, at least every 60 s, retried 5 minutes), its access key secret `observability/firehose-access-key` (value set by hand, "Secrets"), the failed-records bucket `macro-observability-k8s-firehose-failed` (14 days) and its error log group; the delivery role, and the role CloudWatch Logs passes in a subscription filter (`observability-k8s-cloudwatch-logs`). |
 | `modules/ecs-events.nix` | In us-east-1 (provider `aws.production`): an EventBridge rule for every ECS task that stops (`ECS Task State Change`, `lastStatus` `STOPPED`), the log group `/aws/events/ecs-task-stopped` (14 days) it writes to with the resource policy that lets it, and that group's subscription filter to the Firehose stream, so stop codes, stopped reasons and container exit codes reach Loki (`service_name="aws-events-ecs-task-stopped"`). |
@@ -360,16 +360,15 @@ endpoint service (output `private_ingest_service_name`; from us-east-1 with
 answers `otlp.macro-internal.com` with that endpoint, so TLS still matches the
 certificate. It authenticates as every sender does, with the OTLP bearer
 token, and the edge serves it the same routes as through the ALB. Only
-`settings.privateIngest.allowedPrincipals` may ask, and each connection waits
-for acceptance:
+`settings.privateIngest.allowedPrincipals` may connect, and their connections
+are accepted automatically (`acceptance_required = false`). To check the
+connections:
 
 ```sh
 id=$(nix run .#tofu -- main output -raw private_ingest_service_id)
 aws ec2 describe-vpc-endpoint-connections --region us-east-2 \
   --filters Name=service-id,Values="$id" \
   --query 'VpcEndpointConnections[].[VpcEndpointId,VpcEndpointOwner,VpcEndpointState]' --output text
-aws ec2 accept-vpc-endpoint-connections --region us-east-2 \
-  --service-id "$id" --vpc-endpoint-ids <vpce-id from the allowed account>
 ```
 
 Apply this module before the cluster renders the edge's binding
