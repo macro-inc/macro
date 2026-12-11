@@ -1,7 +1,7 @@
 // Other ways to use the reading pane: Shift+V shows and hides it, the
 // divider between list and thread drags, and Enter or a click on the row the
 // pane already shows hands the keyboard to the thread, and E over another row
-// marks that row done while the thread keeps the keyboard. The pane is the page's
+// while the thread has the keyboard marks that row done. The pane is the page's
 // own, so the mailbox's provider decides nothing: Gmail alone.
 
 import type { Page } from '@playwright/test';

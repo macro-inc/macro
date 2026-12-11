@@ -1238,10 +1238,12 @@ before the sidebar does and returns when there is room. Verify that
 list `e` still works after switching threads in the pane (the reader's `e` must
 not replace it), and that after j/k the grid still has focus: the next Enter
 moves into the reader without opening a reply. While the thread has the
-keyboard, `e` with the pointer over another row (the highlighted row under the
-pointer) marks that row done, as its hover Done button does, and leaves the
-open thread where it is; over the open thread's own row, or after j/k moved the
-cursor off the hovered row, `e` marks the open thread done as before.
+keyboard, `e` with the pointer on another row that is the highlighted cursor
+marks that row done, as its hover Done button does: the open thread stays, and
+the list takes the keyboard with its cursor on the next row. A row that cannot
+be marked done takes the `e` and nothing happens. The open thread's own row, a
+row the cursor has left (j/k in the thread, or a scroll that moved another row
+under a still pointer), and `g e` / `c e` keep their old meaning.
 
 In the new Email view, ordinary row activation opens the thread inside
 `/app/component/mail`. On desktop the thread's header has a Back arrow instead
