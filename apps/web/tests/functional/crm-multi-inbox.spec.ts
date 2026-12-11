@@ -230,6 +230,180 @@ test('a row stop’s removal count survives opening the stopped page, and Back w
   await expect(page.getByRole('button', { name: 'Back to CRM' })).toBeFocused();
 });
 
+test('a stop that asks nothing leaves focus on the stopped page’s Back, from a row and from the page’s own Stop', async ({
+  page,
+}) => {
+  await openFixture(
+    page,
+    { multiInbox: true, selective: true },
+    '?preSharedSecondary=1'
+  );
+  const stoppedHeading = page.getByRole('heading', {
+    name: 'Email sharing stopped',
+    exact: true,
+  });
+  const back = page.getByRole('button', { name: 'Back to CRM' });
+
+  await page
+    .getByRole('button', { name: 'Stop sharing alt@example.org' })
+    .press('Enter');
+  await expect(stoppedHeading).toBeVisible();
+  await expect(back).toBeFocused();
+
+  await page.reload();
+  await page
+    .getByRole('button', { name: 'Change sharing for alt@example.org' })
+    .click();
+  await page
+    .getByRole('button', { name: 'Stop sharing', exact: true })
+    .press('Enter');
+  await expect(stoppedHeading).toBeVisible();
+  await expect(back).toBeFocused();
+  await expect(page.getByTestId('actions-log')).toContainText(
+    'set_consent:link-secondary:false'
+  );
+});
+
+test('a stop that saves after the person moved on leaves their focus where it is', async ({
+  page,
+}) => {
+  await openFixture(
+    page,
+    { multiInbox: true, selective: true },
+    '?preSharedSecondary=1&holdStop=1'
+  );
+  const elsewhere = page.getByRole('button', { name: 'Refresh lists' });
+
+  await page
+    .getByRole('button', { name: 'Stop sharing alt@example.org' })
+    .press('Enter');
+  await elsewhere.focus();
+  await page
+    .getByRole('button', { name: 'Release stop' })
+    .dispatchEvent('click');
+  await expect(
+    page.getByRole('heading', { name: 'Email sharing stopped', exact: true })
+  ).toBeVisible();
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+      )
+  );
+  await expect(elsewhere).toBeFocused();
+});
+
+test('a row reads Stopping… until its stop is saved, even when the lists refresh first', async ({
+  page,
+}) => {
+  await openFixture(
+    page,
+    { multiInbox: true, selective: true },
+    '?preSharedSecondary=1&holdStop=1'
+  );
+  const release = page.getByRole('button', { name: 'Release stop' });
+  const refresh = page.getByRole('button', { name: 'Refresh lists' });
+  const log = page.getByTestId('actions-log');
+  const status = page.getByText('Stopping sharing…', { exact: true });
+  const stoppedHeading = page.getByRole('heading', {
+    name: 'Email sharing stopped',
+    exact: true,
+  });
+
+  const ownStop = page.getByRole('button', {
+    name: 'Stop sharing alt@example.org',
+  });
+  await ownStop.click();
+  await expect(ownStop).toHaveText('Stopping…');
+  await refresh.dispatchEvent('click');
+  await expect(log).toContainText('refreshed');
+  await expect(ownStop).toHaveText('Stopping…');
+  await expect(status).toBeVisible();
+  await expect(
+    page.getByText('Stopping withdraws your email from CRM', { exact: false })
+  ).toBeVisible();
+  await expect(stoppedHeading).toHaveCount(0);
+  await release.dispatchEvent('click');
+  await expect(stoppedHeading).toBeVisible();
+  await page.getByRole('button', { name: 'Back to CRM' }).click();
+
+  const sharedStop = page.getByRole('button', {
+    name: 'Stop sharing ops@example.net',
+  });
+  await sharedStop.click();
+  await expect(sharedStop).toHaveText('Stopping…');
+  await refresh.dispatchEvent('click');
+  await expect(log).toHaveText(/refreshed.*refreshed/);
+  await expect(sharedStop).toHaveText('Stopping…');
+  await expect(status).toBeVisible();
+  await release.dispatchEvent('click');
+  const prompt = page.getByRole('dialog', { name: /ops@example\.net/ });
+  await expect(prompt).toBeVisible();
+  await prompt.getByRole('button', { name: 'Cancel' }).click();
+  await expect(stoppedHeading).toBeVisible();
+});
+
+test('without selective sharing, a shared inbox row reads Stopping… until its stop is saved', async ({
+  page,
+}) => {
+  await openFixture(
+    page,
+    { multiInbox: true, selective: false },
+    '?holdStop=1'
+  );
+  const stop = page.getByRole('button', {
+    name: 'Stop sharing ops@example.net',
+  });
+
+  await stop.click();
+  await expect(stop).toHaveText('Stopping…');
+  await page
+    .getByRole('button', { name: 'Refresh lists' })
+    .dispatchEvent('click');
+  await expect(page.getByTestId('actions-log')).toContainText('refreshed');
+  await expect(stop).toHaveText('Stopping…');
+  await expect(
+    page.getByText('Stopping sharing…', { exact: true })
+  ).toBeVisible();
+  await page
+    .getByRole('button', { name: 'Release stop' })
+    .dispatchEvent('click');
+  const prompt = page.getByRole('dialog', { name: /ops@example\.net/ });
+  await expect(prompt).toBeVisible();
+  await prompt.getByRole('button', { name: 'Cancel' }).click();
+  await expect(stop).toHaveCount(0);
+});
+
+test('with a single mailbox row, stopping a shared inbox leaves the primary row as it was', async ({
+  page,
+}) => {
+  await openFixture(
+    page,
+    { multiInbox: false, selective: true },
+    '?holdStop=1'
+  );
+  const sharedStop = page.getByRole('button', {
+    name: 'Stop sharing ops@example.net',
+  });
+  const primaryStatus = page.getByText('Primary mailbox · Sharing off', {
+    exact: true,
+  });
+  await expect(primaryStatus).toBeVisible();
+
+  await sharedStop.click();
+  await expect(sharedStop).toHaveText('Stopping…');
+  await expect(primaryStatus).toBeVisible();
+  await expect(
+    page.getByText('Primary mailbox · Stopping sharing…', { exact: true })
+  ).toHaveCount(0);
+  await page
+    .getByRole('button', { name: 'Release stop' })
+    .dispatchEvent('click');
+  const prompt = page.getByRole('dialog', { name: /ops@example\.net/ });
+  await expect(prompt).toBeVisible();
+  await prompt.getByRole('button', { name: 'Cancel' }).click();
+});
+
 test('Rewrite looks threads up in the chosen mailbox and validates against it', async ({
   page,
 }) => {

@@ -20,6 +20,7 @@ import { EmailLinksContextProvider } from '@core/context/emailLinks';
 import { QuickAccessContextProvider } from '@core/context/quickAccess/context';
 import type { QuickAccessContextValue } from '@core/context/quickAccess/types';
 import { UserContextProvider } from '@core/context/user';
+import { fireAndForget } from '@core/util/fireAndForget';
 import { authKeys } from '@queries/auth/keys';
 import { queryClient } from '@queries/client';
 import type { crmEmailPolicyClient } from '@service-storage/crm-email-policy';
@@ -72,6 +73,8 @@ const initialSecondaryShared =
 const secondaryMode = viewOnly ? 'selected' : 'all';
 // Removal counts wait for the Release count button.
 const holdCount = params.get('holdCount') === '1';
+// A stop is saved at once but answers only after the Release stop button.
+const holdStop = params.get('holdStop') === '1';
 const serverMultiInbox = params.get('serverGate') !== '0';
 
 let privacyState: CrmEmailPrivacyResponse = {
@@ -192,6 +195,11 @@ const policiesByLink = new Map<string, EmailPolicyView>([
 function CrmMultiInboxFixture() {
   const [actionsLog, setActionsLog] = createSignal<string[]>([]);
   let releaseCount: (() => void) | undefined;
+  let releaseStop: (() => void) | undefined;
+  const refreshLists = async () => {
+    await queryClient.refetchQueries();
+    setActionsLog((prev) => [...prev, 'refreshed']);
+  };
   const [adminMailboxes] = createSignal<SharedMailbox[]>([
     {
       linkId: 'link-primary',
@@ -240,6 +248,11 @@ function CrmMultiInboxFixture() {
         const existing = policiesByLink.get(target);
         if (existing) {
           policiesByLink.set(target, { ...existing, enabled: change.enabled });
+        }
+        if (holdStop && !change.enabled) {
+          await new Promise<void>((resolve) => {
+            releaseStop = resolve;
+          });
         }
       }
       return ok(structuredClone(privacyState));
@@ -546,6 +559,15 @@ function CrmMultiInboxFixture() {
           <div class="sr-only">
             <button type="button" onClick={() => releaseCount?.()}>
               Release count
+            </button>
+            <button type="button" onClick={() => releaseStop?.()}>
+              Release stop
+            </button>
+            <button
+              type="button"
+              onClick={() => fireAndForget(refreshLists(), 'crm')}
+            >
+              Refresh lists
             </button>
           </div>
           <output

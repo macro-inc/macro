@@ -1318,10 +1318,14 @@ selective mode), the editor's notices (**Rules saved…**, rule warnings,
 errors) are hidden until the stop settles, and the button reads **Stopping…**,
 keeping the row out of **Sharing off** until the server confirms and restoring
 the active sharing state if the request fails. In multi-inbox mode a mailbox
-row's **Stop sharing** reads **Stopping…** the same way. Once confirmed, in
-selective mode **Stop sharing my emails** and a mailbox or shared inbox row's
-**Stop sharing** open that mailbox's **Email sharing stopped**, which then
-offers to remove what only it added (below); with **Keep**, company/contact
+or shared inbox row reads **Stopping sharing…** and its **Stop sharing**
+reads **Stopping…** the same way, even when the lists refresh before the
+server answers. Once confirmed, in selective mode **Stop sharing my emails**
+and a mailbox or shared inbox row's **Stop sharing** open that mailbox's
+**Email sharing stopped**, with focus on its **Back to CRM** unless the person
+moved focus elsewhere meanwhile, which then offers to remove what only it
+added (below), returning focus to **Back to CRM** when that question closes;
+with **Keep**, company/contact
 records, references, pipelines and archive state remain intact.
 Both **Team** and **Me** email tabs honor consent and exclusions; when
 `enable-crm-multi-inbox` is active, **Me** matches all of the viewer's own

@@ -43,6 +43,8 @@ type SettingsState = {
   stopping: boolean;
   /** Mode shown before stop began so mid-refresh policy reads do not flip the row early. */
   stoppingFrom?: EmailSharingMode;
+  /** The mailbox being stopped, which may be a list row other than this policy's. */
+  stoppingLinkId?: string;
   conflict: boolean;
   error?: string;
   validation?: EmailRuleValidation;
@@ -441,13 +443,14 @@ export function createEmailPolicySettings(
    * write it waits for the one in flight and holds the next, so no save sends
    * the policy the stop replaces.
    */
-  function beginStop() {
+  function beginStop(linkId?: string | null) {
     if (!current() || state.busy) return false;
     setState({
       busy: true,
       writing: true,
       stopping: true,
       stoppingFrom: emailSharingMode(policy()),
+      stoppingLinkId: linkId ?? undefined,
     });
     return true;
   }
@@ -460,12 +463,14 @@ export function createEmailPolicySettings(
         writing: false,
         stopping: false,
         stoppingFrom: undefined,
+        stoppingLinkId: undefined,
       });
     setState({
       busy: false,
       writing: false,
       stopping: false,
       stoppingFrom: undefined,
+      stoppingLinkId: undefined,
       editing: false,
       conflict: false,
       saved: false,

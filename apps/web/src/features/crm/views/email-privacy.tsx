@@ -7,6 +7,7 @@ import {
   enableCrmThreadExclusions,
 } from '@core/constant/featureFlags';
 import { fireAndForget } from '@core/util/fireAndForget';
+import { onElementConnect } from '@core/util/onElementConnect';
 import { useSplitNavigationHandler } from '@core/util/useSplitNavigationHandler';
 import { Button, Dialog, Panel } from '@ui';
 import { Skeleton } from '@ui/components/Skeleton';
@@ -512,6 +513,7 @@ function LegacyEmailPrivacySettings(props: {
         selective={false}
         canAuthor={false}
         busy={source.update.isPending}
+        stoppingLinkId={stoppingLinkId()}
         policyUnavailable={props.policyUnavailable}
         onToggleConsent={(inbox, returnFocus) =>
           toggleMailbox(inbox.linkId, inbox.enabled, returnFocus, 'admin')
@@ -620,7 +622,7 @@ function SelectiveEmailPrivacy(
     linkId: string | null | undefined,
     audience: 'own' | 'admin' = 'own'
   ) => {
-    if (!settings.beginStop()) return;
+    if (!settings.beginStop(linkId)) return;
     props.source.update.mutate(
       { action: 'set_consent', enabled: false, link_id: linkId },
       {
@@ -661,6 +663,7 @@ function SelectiveEmailPrivacy(
         selective={true}
         canAuthor={settings.canAuthor()}
         busy={props.source.update.isPending || settings.state.busy}
+        stoppingLinkId={settings.state.stoppingLinkId}
         onToggleConsent={(inbox) => shareMailboxAll(inbox.linkId)}
         onChange={(linkId) => props.onSelectMailbox(linkId, 'mode')}
         onStop={(linkId) => stopMailbox(linkId, 'admin')}
@@ -771,6 +774,11 @@ export function CrmEmailPrivacySettings(props: PrivacySettingsProps) {
     removalOpener = returnFocus;
     fireAndForget(prompt.offer(linkId), 'crm');
   };
+  let stoppedBack: HTMLButtonElement | undefined;
+  // A stop takes away the button that started it, so the stopped page it
+  // opens puts focus on Back, unless the removal question or whatever the
+  // person moved on to while the stop saved already holds it.
+  let focusStoppedBack = false;
   // Leaving the stopped page drops the question it is still counting for.
   const showPage = (next: EmailPolicyPage) => {
     if (
@@ -779,15 +787,16 @@ export function CrmEmailPrivacySettings(props: PrivacySettingsProps) {
       prompt.state.phase === 'checking'
     )
       prompt.dismiss();
+    if (next !== 'stopped') focusStoppedBack = false;
     setPage(next);
   };
-  let stoppedBack: HTMLButtonElement | undefined;
   // A stop from a list row opens that mailbox's stopped page, like its own
   // Stop: selecting it remounts the pages, so the page and its Back live here.
   const showStopped = (
     linkId: string | null | undefined,
     audience: 'own' | 'admin'
   ) => {
+    focusStoppedBack = true;
     batch(() => {
       if (linkId && linkId !== policy()?.link_id) setSelectedLinkId(linkId);
       setPage('stopped');
@@ -884,6 +893,21 @@ export function CrmEmailPrivacySettings(props: PrivacySettingsProps) {
                   onStoppedPage={showStopped}
                   stoppedBack={(element) => {
                     stoppedBack = element;
+                    if (!focusStoppedBack) return;
+                    onElementConnect(element, () => {
+                      if (!focusStoppedBack) return;
+                      focusStoppedBack = false;
+                      const active = document.activeElement;
+                      if (
+                        prompt.state.phase === 'confirm' ||
+                        prompt.state.phase === 'removing' ||
+                        (active &&
+                          active !== document.body &&
+                          active.isConnected)
+                      )
+                        return;
+                      element.focus();
+                    });
                   }}
                   checking={prompt.state.phase === 'checking'}
                   source={source}
