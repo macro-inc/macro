@@ -6,6 +6,7 @@ version = "0.1.0"
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
+account_manager_scope = { workspace = true, default-features = false }
 bot_id = { workspace = true }
 chrono = { workspace = true }
 constant_time_eq = { workspace = true }

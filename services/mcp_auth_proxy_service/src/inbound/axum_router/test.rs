@@ -1653,6 +1653,7 @@ impl macro_authorization_core::ports::UserApiKeyAuthorizationRepo for KeyOwners 
                         "macro|manager@example.com",
                     )
                     .unwrap(),
+                    scopes: macro_authorization_core::models::ScopeSet::ALL,
                 }
             }),
         }))

@@ -20,6 +20,7 @@ fn active(claimed_ago: Duration) -> AccountManagerGrant {
         claimed_at: Some(now - claimed_ago),
         last_used_at: None,
         manager_profile: None,
+        scopes: ScopeSet::ALL,
     }
 }
 

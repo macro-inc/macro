@@ -32,15 +32,15 @@ an entity is an entity-access receipt in the calling domain, not this crate. Lay
   access grants, invites, devices, connectors, bots, owner routines), moves
   money, or can't be undone: 403 by origin. Other routes serve a manager.
 - A manager credential resolves only while its grant is active, unexpired,
-  used in 7 days and the agent shares a team with the person (`find_key_owner`).
-- Read the credential only through `macro_auth::credential::request_credential`;
-  conflicting explicit credentials are 400 (an ambient cookie isn't one).
-- A valid principal the policy doesn't admit is 403, not 401.
-- Spans record `auth.credential` and the opaque `auth.principal_id`; never the
-  user id or its hash: it is an email.
+  used in 7 days and the agent shares a team with the person (`find_key_owner`);
+  it is held to its grant's scopes ([`inbound`](inbound/AGENTS.md)).
+- Read the credential only via `macro_auth::credential::request_credential`;
+  conflicting explicit ones are 400 (an ambient cookie isn't one).
+- A valid principal the policy refuses is 403, not 401.
+- Spans record `auth.credential` and opaque `auth.principal_id`, never the
+  user id (an email) or its hash.
 - Bot and user-API-key authorizers are required (`No*Authorizer` opts out);
-  services with MacroDB wire the `Pg*` ones.
-- Layer `rewrite_program_json` inside compression so it reads the handler's
-  JSON.
-- `mark_harness_token_used` writes at most once a minute and skips a locked
-  row; never make it a per-request `UPDATE`.
+  MacroDB services wire the `Pg*` ones.
+- Layer `rewrite_program_json` inside compression (it reads handler JSON).
+- `mark_harness_token_used` writes at most once a minute, skipping a locked
+  row; never a per-request `UPDATE`.

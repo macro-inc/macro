@@ -185,6 +185,7 @@ impl MacroAuthorizationService for FakeAuthorizationService {
                     "macro|agent@example.com".to_owned(),
                 )
                 .unwrap(),
+                scopes: macro_authorization_core::models::ScopeSet::ALL,
             }),
         })
     }
@@ -1085,8 +1086,8 @@ async fn activity_rejects_half_a_cursor() {
 }
 
 /// The delete purges an initiative and a public link outlasts an account
-/// manager's access, so a manager's key may rename an initiative but do
-/// neither; the owner's session may.
+/// manager's access, so a manager's key may do neither; the owner's session
+/// may.
 #[tokio::test]
 async fn an_account_manager_neither_deletes_an_initiative_nor_opens_a_public_link() {
     let service = FakeInitiativeService::default();
@@ -1122,13 +1123,15 @@ async fn an_account_manager_neither_deletes_an_initiative_nor_opens_a_public_lin
     assert_eq!(response.status(), StatusCode::FORBIDDEN);
     assert!(service.calls().is_empty(), "{:?}", service.calls());
 
+    // Initiatives are outside every scope a manager's grant can hold, so
+    // even a rename is refused to its key.
     let (builder, body) = patch(serde_json::json!({"name": "Renamed"}));
     let response = send(
         router.clone(),
         manager(builder).body(json_body(body)).unwrap(),
     )
     .await;
-    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(response.status(), StatusCode::FORBIDDEN);
     let (builder, body) = patch(public);
     let response = send(
         router.clone(),

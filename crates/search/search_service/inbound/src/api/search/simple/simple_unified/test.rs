@@ -875,6 +875,7 @@ async fn only_user_api_key_searches_draw_on_the_allowance() {
             "macro|manager@example.com".to_string(),
         )
         .unwrap(),
+        scopes: macro_authorization_core::models::ScopeSet::ALL,
     }));
 
     for searcher in [
@@ -1757,4 +1758,44 @@ fn a_left_out_word_is_cut_and_counted_as_terms_are() {
         with_conditions(MAX_SEARCH_TERMS - 1),
         Err(SearchError::TooManyTerms)
     ));
+}
+
+/// A manager whose grant reaches only documents searches documents and
+/// projects, never mail, channels, events or the kinds no grant reaches; a
+/// person's own credentials search everything.
+#[test]
+fn an_account_manager_searches_only_the_kinds_its_grant_reaches() {
+    use crate::api::search::caller::reaches;
+    use opensearch_types::SearchEntityType::*;
+    use {
+        macro_authorization_core::models::AccountManagerCredential,
+        macro_authorization_core::models::AccountManagerScope,
+        macro_authorization_core::models::CredentialOrigin,
+        macro_authorization_core::models::ScopeSet,
+    };
+
+    let manager = caller(CredentialOrigin::AccountManager(AccountManagerCredential {
+        grant_id: Uuid::from_u128(0x6A47),
+        manager_user_id: macro_user_id::user_id::MacroUserIdStr::try_from(
+            "macro|manager@example.com".to_string(),
+        )
+        .unwrap(),
+        scopes: ScopeSet::of(&[AccountManagerScope::Documents]),
+    }));
+    let person = caller(CredentialOrigin::UserApiKey);
+
+    for (kind, reached) in [
+        (Documents, true),
+        (Projects, true),
+        (Emails, false),
+        (Channels, false),
+        (CalendarEvents, false),
+        (Chats, false),
+        (CallRecords, false),
+        (AgentSessions, false),
+        (CrmCompanies, false),
+    ] {
+        assert_eq!(reaches(&manager, &kind), reached, "{kind:?}");
+        assert!(reaches(&person, &kind), "{kind:?}");
+    }
 }

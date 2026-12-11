@@ -116,6 +116,7 @@ mod approve_pairing_route {
                 MANAGER_KEY => Some(AccountManagerCredential {
                     grant_id: uuid::Uuid::nil(),
                     manager_user_id: MacroUserIdStr::try_from("macro|agent@example.com").unwrap(),
+                    scopes: macro_authorization_core::models::ScopeSet::ALL,
                 }),
                 _ => return Err(Report::new(MacroAuthorizationError::InvalidCredentials)),
             };
@@ -219,7 +220,7 @@ mod approve_pairing_route {
             .unwrap();
         assert!(
             String::from_utf8_lossy(&body)
-                .contains(macro_authorization_inbound::ACCOUNT_MANAGER_REFUSAL)
+                .contains(macro_authorization_inbound::ACCOUNT_MANAGER_NEVER_REFUSAL)
         );
 
         for (header, value) in [

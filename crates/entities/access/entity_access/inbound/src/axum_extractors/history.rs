@@ -76,6 +76,10 @@ where
         let entity_type: EntityType = item_type
             .parse()
             .map_err(|_| ExtractorError::BadRequest("Invalid item_type"))?;
+        super::account_manager::refuse_out_of_scope(
+            authorization.authorization.as_ref(),
+            super::account_manager::entity_scopes(entity_type),
+        )?;
 
         if let Some(MacroAuthorization::Bot(authentication)) = authorization.authorization.as_ref()
         {

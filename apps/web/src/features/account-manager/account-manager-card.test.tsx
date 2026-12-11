@@ -1,4 +1,5 @@
 import { queryClient } from '@queries/client';
+import type { AccountManagerGrant } from '@service-storage/generated/schemas/accountManagerGrant';
 import {
   cleanup,
   fireEvent,
@@ -10,6 +11,7 @@ import { QueryClientProvider } from '@tanstack/solid-query';
 import { err, ok } from 'neverthrow';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AccountManagerCard } from './account-manager-card';
+import { EditScopesDialog } from './edit-scopes-dialog';
 
 const MANAGED = 'macro|person@example.com';
 const MANAGER = 'macro|agent@example.com';
@@ -22,6 +24,7 @@ const mocks = vi.hoisted(() => ({
   respond: vi.fn(),
   claim: vi.fn(),
   revoke: vi.fn(),
+  setScopes: vi.fn(),
   renew: vi.fn(),
 }));
 
@@ -36,6 +39,7 @@ vi.mock('@service-storage/client', () => ({
     respondToAccountManagerRequest: mocks.respond,
     claimAccountManagerToken: mocks.claim,
     revokeAccountManagerGrant: mocks.revoke,
+    setAccountManagerScopes: mocks.setScopes,
     renewAccountManagerGrant: mocks.renew,
   },
 }));
@@ -51,12 +55,26 @@ function grant(status: string, requestedBy: 'managed' | 'manager') {
     createdAt: '2026-11-04T00:00:00Z',
     claimedAt: null,
     lastUsedAt: null,
+    scopes: ['mail_read', 'calendar'],
     managerProfile: {
       teamId: '019a4f2e-7c1b-7d3a-9e2f-3b1c8d5a6f71',
       teamName: 'Acme Ops',
       createdByUserId: 'macro|creator@example.com',
     },
   };
+}
+
+const ACTIVE_GRANT: AccountManagerGrant = {
+  ...grant('active', 'manager'),
+  status: 'active',
+  scopes: ['mail_read', 'calendar'],
+};
+
+function lastButton(name: string) {
+  const buttons = screen.getAllByRole('button', { name });
+  const last = buttons[buttons.length - 1];
+  if (!last) throw new Error(`expected a ${name} button`);
+  return last;
 }
 
 /** Access the manager claimed: active until a date, or lapsed. */
@@ -101,6 +119,60 @@ describe('AccountManagerCard', () => {
     const confirm = buttons[buttons.length - 1];
     if (!confirm) throw new Error('expected the confirm button');
     fireEvent.click(confirm);
+
+    await waitFor(() =>
+      expect(mocks.respond).toHaveBeenCalledWith({
+        id: GRANT_ID,
+        decision: 'approve',
+        scopes: ['mail_read', 'calendar'],
+      })
+    );
+  });
+
+  it('the person approves only the scopes left checked', async () => {
+    await showCard(MANAGED, grant('pending', 'manager'));
+    mocks.respond.mockResolvedValue(ok(grant('approved', 'manager')));
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Approve' }));
+    const calendar = await screen.findByRole('checkbox', { name: /Calendar/ });
+    expect(calendar).toHaveProperty('checked', true);
+    expect(screen.getByRole('checkbox', { name: /Send mail/ })).toHaveProperty(
+      'checked',
+      false
+    );
+
+    fireEvent.click(calendar);
+    fireEvent.click(screen.getByRole('checkbox', { name: /Tasks/ }));
+    fireEvent.click(lastButton('Approve'));
+
+    await waitFor(() =>
+      expect(mocks.respond).toHaveBeenCalledWith({
+        id: GRANT_ID,
+        decision: 'approve',
+        scopes: ['mail_read', 'tasks'],
+      })
+    );
+  });
+
+  it('approving needs at least one scope', async () => {
+    await showCard(MANAGED, grant('pending', 'manager'));
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Approve' }));
+    fireEvent.click(await screen.findByRole('checkbox', { name: /Read mail/ }));
+    fireEvent.click(screen.getByRole('checkbox', { name: /Calendar/ }));
+
+    expect(lastButton('Approve')).toHaveProperty('disabled', true);
+  });
+
+  it('a manager approving a person’s request sends no scopes of its own', async () => {
+    await showCard(MANAGER, grant('pending', 'managed'));
+    mocks.respond.mockResolvedValue(ok(grant('approved', 'managed')));
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Approve' }));
+    expect(
+      await screen.findByRole('checkbox', { name: /Calendar/ })
+    ).toHaveProperty('disabled', true);
+    fireEvent.click(lastButton('Approve'));
 
     await waitFor(() =>
       expect(mocks.respond).toHaveBeenCalledWith({
@@ -191,7 +263,7 @@ describe('AccountManagerCard', () => {
     await showCard(MANAGED, access('active'));
     mocks.renew.mockResolvedValue(ok(access('active')));
 
-    await screen.findByText(/^Full access until Dec 17, 2026$/);
+    await screen.findByText(/^Access until Dec 17, 2026$/);
     fireEvent.click(await screen.findByRole('button', { name: 'Renew' }));
 
     await waitFor(() =>
@@ -202,7 +274,7 @@ describe('AccountManagerCard', () => {
   it('the manager sees when its access ends but cannot renew it', async () => {
     await showCard(MANAGER, access('active'));
 
-    await screen.findByText(/^Full access until/);
+    await screen.findByText(/^Access until/);
 
     expect(screen.queryByRole('button', { name: 'Renew' })).toBeNull();
   });
@@ -239,5 +311,57 @@ describe('AccountManagerCard', () => {
     ));
 
     await screen.findByText('This request isn’t available');
+  });
+});
+
+describe('EditScopesDialog', () => {
+  beforeEach(() => {
+    queryClient.clear();
+    vi.clearAllMocks();
+  });
+  afterEach(cleanup);
+
+  it('saves the scopes the person picks and closes', async () => {
+    const onClose = vi.fn();
+    mocks.setScopes.mockResolvedValue(ok(grant('active', 'manager')));
+    render(() => (
+      <QueryClientProvider client={queryClient}>
+        <EditScopesDialog
+          grant={ACTIVE_GRANT}
+          managerName="Agent"
+          onClose={onClose}
+        />
+      </QueryClientProvider>
+    ));
+
+    fireEvent.click(await screen.findByRole('checkbox', { name: /Send mail/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    await waitFor(() =>
+      expect(mocks.setScopes).toHaveBeenCalledWith({
+        id: GRANT_ID,
+        scopes: ['mail_read', 'mail_send', 'calendar'],
+      })
+    );
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+  });
+
+  it('stays open and says so when saving fails', async () => {
+    const onClose = vi.fn();
+    mocks.setScopes.mockResolvedValue(err([{ code: 'FORBIDDEN' }]));
+    render(() => (
+      <QueryClientProvider client={queryClient}>
+        <EditScopesDialog
+          grant={ACTIVE_GRANT}
+          managerName="Agent"
+          onClose={onClose}
+        />
+      </QueryClientProvider>
+    ));
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Save' }));
+
+    await screen.findByRole('alert');
+    expect(onClose).not.toHaveBeenCalled();
   });
 });

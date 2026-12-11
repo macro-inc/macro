@@ -248,6 +248,7 @@ mod principals {
                     )
                     .unwrap()
                     .into_owned(),
+                    scopes: macro_authorization_core::models::ScopeSet::ALL,
                 }),
                 _ => return Err(Report::new(MacroAuthorizationError::InvalidCredentials)),
             };
@@ -459,15 +460,10 @@ mod principals {
         assert!(api_key.credential_id.starts_with("api_key:"));
         assert!(!api_key.credential_id.contains("mak_own"));
 
-        let managed = open(&[(USER_API_KEY_HEADER, "mak_managed")])
-            .await
-            .2
-            .unwrap();
-        assert!(matches!(managed.kind, PrincipalKind::AccountManager { .. }));
-        assert_eq!(
-            managed.credential_id,
-            format!("account_manager_grant:{GRANT}")
-        );
+        // No account manager scope reaches the event stream.
+        let (managed_status, _, managed) = open(&[(USER_API_KEY_HEADER, "mak_managed")]).await;
+        assert_eq!(managed_status, StatusCode::FORBIDDEN);
+        assert!(managed.is_none());
 
         let owned_bot = OWNED_BOT.to_string();
         let owned = open(&[
@@ -576,11 +572,11 @@ mod principals {
         }
     }
 
-    /// An account manager's open stream re-runs its key on every check, so
-    /// revoking the grant fails the next check and the stream closes as
-    /// `revoked` (the core closes a stream whose check fails).
+    /// `/events/stream` is outside every scope a manager's grant can hold,
+    /// so a manager's key can't open a stream at all, and nothing outlives
+    /// its revocation.
     #[tokio::test]
-    async fn a_managers_stream_fails_its_check_once_the_grant_is_revoked() {
+    async fn a_manager_cannot_open_a_stream() {
         let auth = RevocableAuth::default();
         let streams = CheckedStreams::default();
         let router: Router = event_stream_router(EventStreamRouterState::new(
@@ -598,12 +594,7 @@ mod principals {
             )
             .await
             .unwrap();
-        assert_eq!(response.status(), StatusCode::OK);
-        let credential = streams.credentials.lock().unwrap().pop().unwrap();
-
-        assert!(credential.still_valid().await.unwrap());
-        auth.revoked
-            .store(true, std::sync::atomic::Ordering::SeqCst);
-        assert!(!credential.still_valid().await.unwrap());
+        assert_eq!(response.status(), StatusCode::FORBIDDEN);
+        assert!(streams.credentials.lock().unwrap().is_empty());
     }
 }

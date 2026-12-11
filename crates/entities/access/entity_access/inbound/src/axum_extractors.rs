@@ -8,6 +8,7 @@ mod test;
 #[cfg(test)]
 mod test_support;
 
+mod account_manager;
 mod agent_session;
 mod bot;
 mod call;
@@ -29,6 +30,7 @@ mod scheduled_action;
 mod team;
 mod thread;
 
+pub use account_manager::{document_scopes, entity_scopes, refuse_out_of_scope};
 pub use agent_session::AgentSessionAccessLevelExtractor;
 pub use call::{CallAccessLevelExtractor, CallWithChannelIdAccessLevelExtractor};
 pub use channel::ChannelAccessLevelExtractor;
@@ -57,6 +59,7 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use entity_access_core::models::AccessError;
+use macro_authorization_core::models::ScopeSet;
 use macro_authorization_inbound::MacroAuthorizationRejection;
 use model_error_response::ErrorResponse;
 
@@ -76,6 +79,9 @@ pub enum ExtractorError {
         status: StatusCode,
         /// Error message returned by the authorization extractor.
         message: Cow<'static, str>,
+        /// The scopes an account manager's grant lacks, kept for the
+        /// response header.
+        account_manager_scope: Option<ScopeSet>,
     },
 
     /// User does not have access with a specific message.
@@ -115,15 +121,37 @@ impl From<AccessError> for ExtractorError {
 }
 
 impl From<MacroAuthorizationRejection> for ExtractorError {
-    fn from(MacroAuthorizationRejection { status, message }: MacroAuthorizationRejection) -> Self {
-        Self::Authorization { status, message }
+    fn from(
+        MacroAuthorizationRejection {
+            status,
+            message,
+            account_manager_scope,
+        }: MacroAuthorizationRejection,
+    ) -> Self {
+        Self::Authorization {
+            status,
+            message,
+            account_manager_scope,
+        }
     }
 }
 
 impl IntoResponse for ExtractorError {
     fn into_response(self) -> Response {
         let (status, message) = match self {
-            ExtractorError::Authorization { status, message } => (status, message),
+            ExtractorError::Authorization {
+                status,
+                message,
+                account_manager_scope,
+            } => {
+                // The authorization rejection renders itself, header and all.
+                return MacroAuthorizationRejection {
+                    status,
+                    message,
+                    account_manager_scope,
+                }
+                .into_response();
+            }
             error @ (ExtractorError::Unauthorized | ExtractorError::UnauthorizedWithMessage(_)) => {
                 (StatusCode::UNAUTHORIZED, error.to_string().into())
             }

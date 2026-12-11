@@ -81,6 +81,7 @@ impl MacroAuthorizationService for FakeAuthorization {
                 grant_id: Uuid::nil(),
                 manager_user_id: MacroUserIdStr::try_from("macro|agent@example.com".to_owned())
                     .unwrap(),
+                scopes: macro_authorization_core::models::ScopeSet::ALL,
             }),
         })
     }
@@ -183,7 +184,7 @@ async fn send(method: &str, uri: String, body: &str, manager: bool) -> StatusCod
 
 /// A grant outlasts an account manager's revocation and can reach any
 /// account, so a manager's key may not grant access, directly or by
-/// approving a request; it may still take access away or deny a request.
+/// approving a request.
 /// The owner's session gets past the check to the service.
 #[tokio::test]
 async fn an_account_manager_cannot_grant_access() {
@@ -211,9 +212,17 @@ async fn an_account_manager_cannot_grant_access() {
 
     let remove = r#"{"accessLevel":null}"#;
     let deny = r#"{"revision":1,"grantedLevel":null}"#;
+    // Grants are outside every scope a manager's grant can hold, so the
+    // scope check refuses its key before the handler even when it only takes
+    // access away; the owner's session still reaches the service.
     for (method, uri, body) in [("PUT", &direct, remove), ("POST", &resolve, deny)] {
         assert_eq!(
             send(method, uri.clone(), body, true).await,
+            StatusCode::FORBIDDEN,
+            "{method} {uri}"
+        );
+        assert_eq!(
+            send(method, uri.clone(), body, false).await,
             StatusCode::INTERNAL_SERVER_ERROR,
             "{method} {uri}"
         );

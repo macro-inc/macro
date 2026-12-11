@@ -288,6 +288,7 @@ EXCLUSIONS: dict[str, str | tuple[str, ...]] = {
     "crates/testing/local_e2e_test_support": "testing",
     "crates/testing/model_emulator": "types",
     "crates/testing/outlook_emulator": "testing",
+    "crates/types/models/account_manager_scope": "types",
     "crates/types/models/agent_attribution": "types",
     "crates/types/ids/agent_session_id": "types",
     "crates/types/models/agent_wake": "types",

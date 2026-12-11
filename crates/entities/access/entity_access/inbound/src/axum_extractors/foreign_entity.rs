@@ -72,6 +72,10 @@ where
             )
             .await
             .map_err(ExtractorError::from)?;
+        super::account_manager::refuse_out_of_scope(
+            authorization.authorization.as_ref(),
+            super::account_manager::entity_scopes(EntityType::ForeignEntity),
+        )?;
 
         if let Some(MacroAuthorization::Bot(authentication)) = &authorization.authorization {
             let entity_access_receipt = generate_bot_entity_access_receipt::<T>(

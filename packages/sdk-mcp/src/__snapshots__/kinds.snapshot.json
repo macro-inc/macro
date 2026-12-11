@@ -120,6 +120,7 @@
 "AccountManagerGrant.renewedAt lazy promise(data) request read",
 "AccountManagerGrant.requestedBy lazy promise(data) request read",
 "AccountManagerGrant.revoke call promise(data) request delete",
+"AccountManagerGrant.scopes lazy promise(data) request read",
 "AccountManagerGrant.status lazy promise(data) request read",
 "AccountManagerGrant.toJSON hidden",
 "AccountManagerGrant.withListed hidden",

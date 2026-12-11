@@ -10,6 +10,8 @@ use macro_user_id::user_id::MacroUserIdStr;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+pub use account_manager_scope::{AccountManagerScope, ScopeSet};
+
 const HOUR: Duration = Duration::from_secs(60 * 60);
 const DAY: Duration = Duration::from_secs(24 * 60 * 60);
 
@@ -123,6 +125,10 @@ pub struct AccountManagerGrant {
     pub claimed_at: Option<DateTime<Utc>>,
     /// When the credential was last used, to the minute.
     pub last_used_at: Option<DateTime<Utc>>,
+    /// What the grant reaches: the requested scopes while it is pending, the
+    /// approved ones from then on. Never empty.
+    #[schema(value_type = Vec<AccountManagerScope>)]
+    pub scopes: ScopeSet,
     /// Who the manager is beyond its display name, filled on reads that show
     /// a grant to a person (`null` elsewhere, or once the agent left its team).
     #[serde(default)]

@@ -10,7 +10,7 @@ use axum::{
     extract::{FromRef, Path, Query, State},
     http::{HeaderMap, StatusCode},
     response::IntoResponse,
-    routing::{get, post},
+    routing::{get, patch, post},
 };
 use macro_user_id::user_id::MacroUserIdStr;
 use model_error_response::ErrorResponse;
@@ -35,8 +35,8 @@ use {
 use account_manager_core::{
     models::{
         AccountManagerDecision, AccountManagerError, AccountManagerGrant, AccountManagerGrantEvent,
-        AccountManagerRequestRecord, AccountManagerRole, ActorCredential, CallerSignIn,
-        HistoryCursor, HistoryPage, TeamAccountManagers, TeamAdmin,
+        AccountManagerRequestRecord, AccountManagerRole, AccountManagerScope, ActorCredential,
+        CallerSignIn, HistoryCursor, HistoryPage, ScopeSet, TeamAccountManagers, TeamAdmin,
     },
     ports::AccountManagerService,
 };
@@ -135,6 +135,10 @@ where
             post(claim_account_manager_token_handler::<S, Auth, E>),
         )
         .route(
+            "/{id}/scopes",
+            patch(set_account_manager_scopes_handler::<S, Auth, E>),
+        )
+        .route(
             "/{id}/renewal",
             post(renew_account_manager_grant_handler::<S, Auth, E>),
         )
@@ -193,7 +197,7 @@ fn require_session(user: &MacroUserAuthentication) -> Result<(), AccountManagerE
 
 /// Whether the caller is a person in their own signed-in session, the only
 /// credential that may make a person's side of a grant (ask to be managed,
-/// approve or renew a manager): not their API key, an API or scoped JWT, a manager's
+/// approve, renew or rescope a manager): not their API key, an API or scoped JWT, a manager's
 /// credential or a program. The core decides which side needs it.
 fn sign_in(user: &MacroUserAuthentication) -> CallerSignIn {
     if user.is_human_session() && user.attribution() == CredentialAttribution::Person {
@@ -212,6 +216,11 @@ pub struct RequestAccountManagerBody {
     pub counterparty_id: MacroUserIdStr<'static>,
     /// The side the caller takes.
     pub caller_role: AccountManagerRole,
+    /// What the grant would reach. Defaults to everything but `mail_send`.
+    /// Asking again while your request is pending changes its scopes.
+    #[serde(default)]
+    #[schema(value_type = Option<Vec<AccountManagerScope>>)]
+    pub scopes: Option<ScopeSet>,
 }
 
 /// Request body for responding to a request.
@@ -220,6 +229,21 @@ pub struct RequestAccountManagerBody {
 pub struct RespondToAccountManagerRequestBody {
     /// The response.
     pub decision: AccountManagerDecision,
+    /// For an approval by the managed account: what the grant reaches, which
+    /// may differ from what was asked. Defaults to the requested scopes. The
+    /// manager may only send the requested scopes.
+    #[serde(default)]
+    #[schema(value_type = Option<Vec<AccountManagerScope>>)]
+    pub scopes: Option<ScopeSet>,
+}
+
+/// Request body for changing what a grant reaches.
+#[derive(Debug, Deserialize, utoipa::ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct SetAccountManagerScopesBody {
+    /// The scopes the grant reaches from now on. Not empty.
+    #[schema(value_type = Vec<AccountManagerScope>)]
+    pub scopes: ScopeSet,
 }
 
 /// The managers of the caller's account.
@@ -430,6 +454,7 @@ where
             actor_credential(&user.authorization.user),
             &body.counterparty_id,
             body.caller_role,
+            body.scopes,
             sign_in(&user.authorization.user),
         )
         .await?;
@@ -586,6 +611,7 @@ where
             actor_credential(&user.authorization.user),
             params.id,
             body.decision,
+            body.scopes,
             sign_in(&user.authorization.user),
         )
         .await?;
@@ -634,6 +660,51 @@ where
         grant: claimed.grant,
         token: claimed.key.expose().to_string(),
     }))
+}
+
+/// Change what an approved or active grant reaches. Only the managed account,
+/// from a signed-in session, may; an agent that needs more asks again.
+#[utoipa::path(
+    patch,
+    tag = "account-managers",
+    operation_id = "set_account_manager_scopes",
+    path = "/account-managers/{id}/scopes",
+    params(AccountManagerGrantParams),
+    request_body = SetAccountManagerScopesBody,
+    responses(
+        (status = 200, body = AccountManagerGrant),
+        (status = 400, body = ErrorResponse),
+        (status = 401, body = ErrorResponse),
+        (status = 403, body = ErrorResponse),
+        (status = 404, body = ErrorResponse),
+        (status = 409, body = ErrorResponse),
+        (status = 500, body = ErrorResponse),
+    )
+)]
+#[tracing::instrument(err, skip_all)]
+pub async fn set_account_manager_scopes_handler<S, Auth, E>(
+    State(state): State<AccountManagerRouterState<S, Auth, E>>,
+    user: MacroAuthorizationExtractor<Auth, AccountHolderOrInternal>,
+    headers: HeaderMap,
+    Path(params): Path<AccountManagerGrantParams>,
+    Json(body): Json<SetAccountManagerScopesBody>,
+) -> Result<Json<AccountManagerGrant>, AccountManagerApiError>
+where
+    S: AccountManagerService,
+    Auth: MacroAuthorizationService,
+    E: EntityAccessService,
+{
+    refuse_program(&user.authorization.user, &headers, Some(params.id))?;
+    let grant = state
+        .service
+        .set_scopes(
+            &user.authorization.user.macro_user_id,
+            params.id,
+            body.scopes,
+            sign_in(&user.authorization.user),
+        )
+        .await?;
+    Ok(Json(grant))
 }
 
 /// Extend a manager's access to the caller's account for another 30 days,
@@ -826,9 +897,9 @@ impl IntoResponse for AccountManagerApiError {
         let status_code = match &error {
             AccountManagerError::NotFound => StatusCode::NOT_FOUND,
             AccountManagerError::Forbidden(_) => StatusCode::FORBIDDEN,
+            AccountManagerError::RateLimited(_) => StatusCode::TOO_MANY_REQUESTS,
             AccountManagerError::Conflict(_) => StatusCode::CONFLICT,
             AccountManagerError::BadRequest(_) => StatusCode::BAD_REQUEST,
-            AccountManagerError::RateLimited(_) => StatusCode::TOO_MANY_REQUESTS,
             AccountManagerError::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
         };
 

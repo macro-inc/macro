@@ -139,6 +139,7 @@ fn an_account_manager_cannot_approve_a_held_call() {
                     "agent@example.com",
                 )
                 .unwrap(),
+                scopes: macro_authorization_core::models::ScopeSet::ALL,
             },
         ),
         agent_id: None,

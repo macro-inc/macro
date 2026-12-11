@@ -563,6 +563,7 @@ impl MacroAuthorizationService for FakeAuthorizationService {
                     "macro|agent@example.com".to_owned(),
                 )
                 .unwrap(),
+                scopes: macro_authorization_core::models::ScopeSet::ALL,
             }),
         })
     }
@@ -952,7 +953,9 @@ async fn an_account_manager_opens_no_public_link_and_deletes_no_chat_permanently
         ))
         .await
         .unwrap();
-    assert_eq!(res.status(), StatusCode::OK);
+    // AI chats are outside every scope a manager's grant can hold, so even a
+    // rename is refused to its key.
+    assert_eq!(res.status(), StatusCode::FORBIDDEN);
 }
 
 // -- copy_chat tests --

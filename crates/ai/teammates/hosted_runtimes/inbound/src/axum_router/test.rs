@@ -92,6 +92,7 @@ impl MacroAuthorizationService for Authorization {
                 grant_id: Uuid::nil(),
                 manager_user_id: MacroUserIdStr::try_from("macro|manager@example.com".to_owned())
                     .expect("valid Macro user id"),
+                scopes: macro_authorization_core::models::ScopeSet::ALL,
             }),
             _ => return Err(Report::new(MacroAuthorizationError::InvalidCredentials)),
         };
@@ -723,15 +724,15 @@ async fn send_with(
 
 /// An account manager's key acting as an admin can neither buy a computer
 /// (it adds to what the team pays) nor destroy one (it can't be undone); the
-/// admin's session and own API key can, and the manager can still read.
+/// admin's session and own API key can. Computers are outside every grant's scopes,
+/// so the manager can't read them either.
 #[tokio::test]
 async fn an_account_manager_cannot_buy_or_destroy_a_computer() {
     let manager = (
         macro_authorization_inbound::USER_API_KEY_HEADER,
         MANAGER_API_KEY,
     );
-    let refusal =
-        serde_json::json!({ "message": macro_authorization_inbound::ACCOUNT_MANAGER_REFUSAL });
+    let refusal = serde_json::json!({ "message": macro_authorization_inbound::ACCOUNT_MANAGER_NEVER_REFUSAL });
     let router = attached_router();
     let release = format!("/team/computers/{}/release", Uuid::nil());
     for (method, path, body) in [
@@ -783,6 +784,8 @@ async fn an_account_manager_cannot_buy_or_destroy_a_computer() {
         assert_eq!(status, StatusCode::NOT_FOUND, "{credential:?}");
     }
 
+    // Computers are outside every scope a manager's grant can hold, so even
+    // a read is refused to its key.
     let (status, _) = send_with(&router, Method::GET, "/team/computers", "", manager).await;
-    assert_eq!(status, StatusCode::OK);
+    assert_eq!(status, StatusCode::FORBIDDEN);
 }

@@ -1,8 +1,28 @@
-import type { AccountManagerGrant as AccountManagerGrantRecord } from '../../../generated/storage/types.gen';
+import type {
+  AccountManagerGrant as AccountManagerGrantRecord,
+  AccountManagerScope,
+} from '../../../generated/storage/types.gen';
 import { unwrap } from '../../utils';
 import type { MacroClient } from '../../utils/client';
 import { MacroEntity } from '../entity';
 import { User } from '../users/user';
+
+/**
+ * Every area of a person's account a grant can reach, in stored order:
+ * `mail_read` (read, organize and draft mail; contacts), `mail_send` (send,
+ * schedule and forward mail), `documents` (documents, projects, comments),
+ * `tasks` (tasks and task templates), `channels` (channels, DMs, messages),
+ * `calendar` (events) and `databases`. Anything else is refused to a manager.
+ */
+export const ACCOUNT_MANAGER_SCOPES = [
+  'mail_read',
+  'mail_send',
+  'documents',
+  'tasks',
+  'channels',
+  'calendar',
+  'databases',
+] as const satisfies readonly AccountManagerScope[];
 
 /** A request for an agent account to manage a person's account, and what became of it. */
 export class AccountManagerGrant extends MacroEntity<AccountManagerGrantRecord> {
@@ -59,6 +79,12 @@ export class AccountManagerGrant extends MacroEntity<AccountManagerGrantRecord> 
   readonly lastUsedAt = this.field('lastUsedAt');
 
   /**
+   * What the grant reaches: the scopes asked for while it is pending, the
+   * scopes approved from then on.
+   */
+  readonly scopes = this.field('scopes');
+
+  /**
    * The account being managed.
    *
    * @readonly
@@ -78,14 +104,24 @@ export class AccountManagerGrant extends MacroEntity<AccountManagerGrantRecord> 
 
   /**
    * Approve a request you didn't make. Only the side that didn't ask can, and a person approves only signed in to the Macro app (an API key or token is refused with 403); an agent accepts with its own key.
+   * The managed person may approve different `scopes` than were asked for
+   * (any non-empty set); without them, the requested scopes are approved.
+   * A manager approving a person's request can't change them.
    *
    * @destructive
    */
-  async approve(): Promise<void> {
+  async approve(
+    options: { scopes?: readonly AccountManagerScope[] } = {},
+  ): Promise<void> {
     await this.mutate((c) =>
       c.storage.respondToAccountManagerRequest({
         path: { id: this.id },
-        body: { decision: 'approve' },
+        body: {
+          decision: 'approve',
+          ...(options.scopes === undefined
+            ? {}
+            : { scopes: [...options.scopes] }),
+        },
       }),
     );
   }

@@ -108,6 +108,10 @@ where
         let entity_type: EntityType = pin_type
             .parse()
             .map_err(|_| ExtractorError::BadRequest("Invalid pin_type"))?;
+        super::account_manager::refuse_out_of_scope(
+            Some(&authorization),
+            super::account_manager::entity_scopes(entity_type),
+        )?;
 
         let entity_access_receipt = match authorization {
             MacroAuthorization::Bot(authentication) => {

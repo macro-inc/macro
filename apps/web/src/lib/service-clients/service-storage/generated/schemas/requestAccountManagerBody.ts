@@ -5,6 +5,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { AccountManagerRole } from './accountManagerRole';
+import type { RequestAccountManagerBodyScopes } from './requestAccountManagerBodyScopes';
 
 /**
  * Request body for asking for a grant.
@@ -14,4 +15,7 @@ export interface RequestAccountManagerBody {
   callerRole: AccountManagerRole;
   /** The other account (`macro|...`). */
   counterpartyId: string;
+  /** What the grant would reach. Defaults to everything but `mail_send`.
+Asking again while your request is pending changes its scopes. */
+  scopes?: RequestAccountManagerBodyScopes;
 }

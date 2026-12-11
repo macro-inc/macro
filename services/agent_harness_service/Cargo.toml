@@ -370,6 +370,7 @@ stream_outbound = {workspace = true, default-features = false}
 service_urls = {workspace = true}
 
 [dev-dependencies]
+account_manager_scope = { workspace = true }
 feature_flags_core = { workspace = true, features = ["test-utils"] }
 capsolver_emulator = { workspace = true }
 agent_fold_core = { workspace = true, features = ["test-utils"] }

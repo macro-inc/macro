@@ -30,6 +30,7 @@ async fn authorization_error_delegates_response() {
     let rejection = MacroAuthorizationRejection {
         status: StatusCode::IM_A_TEAPOT,
         message: Cow::Borrowed("safe authorization error"),
+        account_manager_scope: None,
     };
     let expected = rejection.clone().into_response();
     let actual = EmailLinkErr::Authorization(rejection).into_response();

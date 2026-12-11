@@ -9,6 +9,7 @@ local_auth = ["dep:macro_env_var"]
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
+account_manager_scope = { workspace = true, default-features = false }
 axum = { workspace = true }
 bot_id = { workspace = true }
 chrono = { workspace = true }

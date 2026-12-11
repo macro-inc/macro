@@ -5,6 +5,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { AccountManagerDecision } from './accountManagerDecision';
+import type { RespondToAccountManagerRequestBodyScopes } from './respondToAccountManagerRequestBodyScopes';
 
 /**
  * Request body for responding to a request.
@@ -12,4 +13,8 @@ import type { AccountManagerDecision } from './accountManagerDecision';
 export interface RespondToAccountManagerRequestBody {
   /** The response. */
   decision: AccountManagerDecision;
+  /** For an approval by the managed account: what the grant reaches, which
+may differ from what was asked. Defaults to the requested scopes. The
+manager may only send the requested scopes. */
+  scopes?: RespondToAccountManagerRequestBodyScopes;
 }

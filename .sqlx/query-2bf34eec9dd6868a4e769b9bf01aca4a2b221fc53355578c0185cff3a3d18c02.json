@@ -1,6 +1,10 @@
 {
   "db_name": "PostgreSQL",
+<<<<<<<< HEAD:.sqlx/query-b23715b1241557128f1512694c76a1c35689f2ae6bb6a21b330bf56ae3d0b9df.json
+  "query": "\n            UPDATE account_manager_grants\n            SET status = 'active', key_hash = $2, expires_at = NULL, claimed_at = $3\n            WHERE id = $1\n            RETURNING id, managed_user_id, manager_user_id, requested_by, status, expires_at,\n                created_at, claimed_at, last_used_at, scopes\n            ",
+========
   "query": "\n            UPDATE account_manager_grants\n            SET status = 'active',\n                key_hash = $2,\n                expires_at = NULL,\n                claimed_at = $3,\n                access_expires_at = $4\n            WHERE id = $1\n            RETURNING id, managed_user_id, manager_user_id, requested_by, status, expires_at,\n                created_at, claimed_at, last_used_at, approved_at, access_expires_at, renewed_at\n            ",
+>>>>>>>> origin/main:.sqlx/query-2bf34eec9dd6868a4e769b9bf01aca4a2b221fc53355578c0185cff3a3d18c02.json
   "describe": {
     "columns": [
       {
@@ -50,6 +54,10 @@
       },
       {
         "ordinal": 9,
+<<<<<<<< HEAD:.sqlx/query-b23715b1241557128f1512694c76a1c35689f2ae6bb6a21b330bf56ae3d0b9df.json
+        "name": "scopes",
+        "type_info": "TextArray"
+========
         "name": "approved_at",
         "type_info": "Timestamptz"
       },
@@ -62,6 +70,7 @@
         "ordinal": 11,
         "name": "renewed_at",
         "type_info": "Timestamptz"
+>>>>>>>> origin/main:.sqlx/query-2bf34eec9dd6868a4e769b9bf01aca4a2b221fc53355578c0185cff3a3d18c02.json
       }
     ],
     "parameters": {
@@ -82,10 +91,17 @@
       false,
       true,
       true,
+<<<<<<<< HEAD:.sqlx/query-b23715b1241557128f1512694c76a1c35689f2ae6bb6a21b330bf56ae3d0b9df.json
+      false
+    ]
+  },
+  "hash": "b23715b1241557128f1512694c76a1c35689f2ae6bb6a21b330bf56ae3d0b9df"
+========
       true,
       true,
       true
     ]
   },
   "hash": "2bf34eec9dd6868a4e769b9bf01aca4a2b221fc53355578c0185cff3a3d18c02"
+>>>>>>>> origin/main:.sqlx/query-2bf34eec9dd6868a4e769b9bf01aca4a2b221fc53355578c0185cff3a3d18c02.json
 }

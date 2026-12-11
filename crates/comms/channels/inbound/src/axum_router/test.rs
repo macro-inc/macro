@@ -1895,6 +1895,7 @@ impl macro_authorization_core::ports::UserApiKeyAuthorizer for Keys {
             MANAGER_KEY => Some(macro_authorization_core::models::AccountManagerCredential {
                 grant_id: Uuid::nil(),
                 manager_user_id: MacroUserIdStr::try_from("macro|agent@example.com").unwrap(),
+                scopes: macro_authorization_core::models::ScopeSet::ALL,
             }),
             _ => return Err(Report::new(MacroAuthorizationError::InvalidCredentials)),
         };

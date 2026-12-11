@@ -1,0 +1,80 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE account_manager_grants\n            SET status = $2, expires_at = $3, scopes = $5\n            WHERE id = $1\n              AND status = 'pending'\n              AND expires_at > $4\n            RETURNING id, managed_user_id, manager_user_id, requested_by, status, expires_at,\n                created_at, claimed_at, last_used_at, scopes\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "managed_user_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "manager_user_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "requested_by",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "status",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
+        "name": "expires_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 6,
+        "name": "created_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 7,
+        "name": "claimed_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 8,
+        "name": "last_used_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 9,
+        "name": "scopes",
+        "type_info": "TextArray"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Timestamptz",
+        "Timestamptz",
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      true,
+      true,
+      false
+    ]
+  },
+  "hash": "1f55d718bfec169829990668935703c401e6801e61526db51b0eb1d842f03b95"
+}

@@ -2,7 +2,7 @@ import { formatLocale, t } from '@app/lib/i18n';
 import { CredentialField } from '@channel/Bots/CredentialField';
 import { useUserId } from '@core/context/user';
 import { getDisplayName, getShownEmail, tryMacroId } from '@core/user';
-import XIcon from '@icon/system/regular/x.svg';
+import { fireAndForget } from '@core/util/fireAndForget';
 import {
   useAccountManagerGrantQuery,
   useClaimAccountManagerTokenMutation,
@@ -12,12 +12,15 @@ import {
 } from '@queries/account-managers/account-managers';
 import type { AccountManagerGrant } from '@service-storage/generated/schemas/accountManagerGrant';
 import type { AccountManagerProfile } from '@service-storage/generated/schemas/accountManagerProfile';
+import type { AccountManagerScope } from '@service-storage/generated/schemas/accountManagerScope';
 import { Button, Dialog, Panel } from '@ui';
 import { Skeleton } from '@ui/components/Skeleton';
 import { createSignal, Show, Suspense } from 'solid-js';
 import { match, P } from 'ts-pattern';
 import { accessEndsAt, isLapsedAccess, isRenewable } from './access-expiry';
 import { AccountManagerCardFrame } from './account-manager-card-frame';
+import { ScopeDialog } from './scope-dialog';
+import { scopeSummary } from './scopes';
 
 /**
  * The card for one account manager request: what happened to it, and what the
@@ -138,11 +141,14 @@ function GrantContent(props: { grant: AccountManagerGrant }) {
     }
   };
 
-  const approve = () =>
+  // The managed person chooses the scopes; a manager approving a person's
+  // request takes the ones asked for, which the server would hold it to.
+  const approve = (scopes: AccountManagerScope[]) =>
     run(async () => {
       await respond.mutateAsync({
         id: props.grant.id,
         decision: 'approve',
+        ...(isManager() ? {} : { scopes }),
       });
       setConfirming(false);
     });
@@ -165,6 +171,13 @@ function GrantContent(props: { grant: AccountManagerGrant }) {
         <Show when={failed()}>
           <span class="truncate text-xs text-alert-ink">
             {t('accountManager.actionFailed')}
+          </span>
+        </Show>
+        <Show when={props.grant.status === 'pending'}>
+          <span class="min-w-0 flex-1 truncate text-xs text-ink-muted">
+            {t('accountManager.cardScopesRequested', {
+              scopes: scopeSummary(props.grant.scopes),
+            })}
           </span>
         </Show>
         <Show when={props.grant.status === 'pending' && !askedByViewer()}>
@@ -193,9 +206,6 @@ function GrantContent(props: { grant: AccountManagerGrant }) {
           </Button>
         </Show>
         <Show when={props.grant.status === 'pending' && askedByViewer()}>
-          <span class="flex-1 text-xs text-ink-muted">
-            {t('accountManager.cardWaiting')}
-          </span>
           <Button
             size="sm"
             variant="ghost"
@@ -216,6 +226,13 @@ function GrantContent(props: { grant: AccountManagerGrant }) {
           >
             {t('accountManager.revealToken')}
           </Button>
+        </Show>
+        <Show when={props.grant.status === 'active'}>
+          <span class="min-w-0 truncate text-xs text-ink-muted">
+            {t('accountManager.cardScopes', {
+              scopes: scopeSummary(props.grant.scopes),
+            })}
+          </span>
         </Show>
         <Show when={accessUntil()}>
           {(date) => (
@@ -248,30 +265,15 @@ function GrantContent(props: { grant: AccountManagerGrant }) {
         </Show>
       </span>
 
-      <Dialog
-        open={confirming()}
-        onOpenChange={(open) => !open && !busy() && setConfirming(false)}
-      >
-        <Panel depth={2} class="rounded-xl text-ink">
-          <Panel.Header class="gap-1 px-2">
-            <Dialog.CloseButton
-              as={Button}
-              variant="ghost"
-              size="icon-sm"
-              disabled={busy()}
-            >
-              <XIcon class="size-3.5 touch:size-6 shrink-0 pointer-events-none" />
-            </Dialog.CloseButton>
-            <Dialog.Title as="span" class="m-0 p-0 text-sm font-medium">
-              {t('accountManager.confirmTitle')}
-            </Dialog.Title>
-          </Panel.Header>
-          <Panel.Body class="flex flex-col gap-3 p-3">
-            <p class="wrap-anywhere text-sm text-ink-muted">
-              {isManager()
-                ? t('accountManager.confirmManager', { name: otherName() })
-                : t('accountManager.confirmManaged', { name: otherName() })}
-            </p>
+      <Show when={confirming()}>
+        <ScopeDialog
+          title={t('accountManager.confirmTitle')}
+          description={
+            isManager()
+              ? t('accountManager.confirmManager', { name: otherName() })
+              : t('accountManager.confirmManaged', { name: otherName() })
+          }
+          details={
             <Show when={managerProfile()}>
               {(profile) => (
                 <ManagerIdentityDetails
@@ -280,21 +282,18 @@ function GrantContent(props: { grant: AccountManagerGrant }) {
                 />
               )}
             </Show>
-            <div class="flex justify-end gap-1 pt-2">
-              <Button
-                variant="ghost"
-                disabled={busy()}
-                onClick={() => setConfirming(false)}
-              >
-                {t('accountManager.cancel')}
-              </Button>
-              <Button variant="primary" disabled={busy()} onClick={approve}>
-                {t('accountManager.approve')}
-              </Button>
-            </div>
-          </Panel.Body>
-        </Panel>
-      </Dialog>
+          }
+          initial={props.grant.scopes}
+          readOnly={isManager()}
+          confirmLabel={t('accountManager.approve')}
+          pending={busy()}
+          failed={failed()}
+          onConfirm={(scopes) =>
+            fireAndForget(approve(scopes), 'account-manager.card')
+          }
+          onClose={() => setConfirming(false)}
+        />
+      </Show>
 
       <Dialog
         open={token() !== undefined}

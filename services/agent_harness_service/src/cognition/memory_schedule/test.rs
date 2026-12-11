@@ -13,7 +13,7 @@ fn flags(result: Result<FlagSnapshot, String>) -> FakeFeatureFlags {
 #[tokio::test]
 async fn the_kill_switch_pauses_refresh() {
     let on = flags(Ok(FlagSnapshot::new([(
-        PAUSE_FLAG.to_owned(),
+        PAUSE_FLAG.to_string(),
         FlagValue::Boolean(true),
     )])));
     assert!(paused(Some(&on)).await);
@@ -22,7 +22,7 @@ async fn the_kill_switch_pauses_refresh() {
 #[tokio::test]
 async fn refresh_runs_when_the_switch_is_off_missing_or_unreadable() {
     let off = flags(Ok(FlagSnapshot::new([(
-        PAUSE_FLAG.to_owned(),
+        PAUSE_FLAG.to_string(),
         FlagValue::Boolean(false),
     )])));
     assert!(!paused(Some(&off)).await);

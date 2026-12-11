@@ -105,6 +105,7 @@ fn an_account_manager_credential_is_a_program_credential() {
                 "macro|agent@example.com".to_owned()
             )
             .unwrap(),
+            scopes: macro_authorization_core::models::ScopeSet::ALL,
         })
     ));
     assert!(!super::credential_is_program(&CredentialOrigin::Session));
@@ -739,6 +740,7 @@ mod scoped_edits {
                 "mak_manager" => Some(AccountManagerCredential {
                     grant_id: Uuid::nil(),
                     manager_user_id: MacroUserIdStr::try_from("macro|agent@example.com").unwrap(),
+                    scopes: macro_authorization_core::models::ScopeSet::ALL,
                 }),
                 _ => return Err(Report::new(MacroAuthorizationError::InvalidCredentials)),
             };
@@ -945,7 +947,7 @@ mod scoped_edits {
             .unwrap();
         assert!(
             String::from_utf8_lossy(&body)
-                .contains(macro_authorization_inbound::ACCOUNT_MANAGER_REFUSAL)
+                .contains(macro_authorization_inbound::ACCOUNT_MANAGER_NEVER_REFUSAL)
         );
 
         for (header, value) in [

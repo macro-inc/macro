@@ -1,7 +1,8 @@
 use ::axum::{
-    extract::{FromRef, MatchedPath},
+    extract::{FromRef, MatchedPath, OriginalUri},
     http::{HeaderMap, StatusCode, request::Parts},
 };
+use account_manager_scope::ScopeRefusal;
 use macro_tower_layers::ResponseHooks;
 use rootcause::Report;
 
@@ -21,6 +22,11 @@ use super::{
 
 /// Header carrying a user API key.
 pub use macro_auth::credential::USER_API_KEY_HEADER;
+
+/// Span attribute naming what an account manager refused outside its grant
+/// lacked: the scopes, comma separated, or `never` when no scope reaches the
+/// request.
+pub const ACCOUNT_MANAGER_SCOPE_REFUSED_ATTRIBUTE: &str = "account_manager.scope_refused";
 
 pub(super) async fn authorize_user_api_key_request<S, Svc>(
     parts: &Parts,
@@ -44,12 +50,53 @@ where
     let origin = match authorized.account_manager {
         Some(credential) => {
             record_account_manager(parts, &authorization, &credential);
+            refuse_out_of_scope(parts, &credential)?;
             CredentialOrigin::AccountManager(credential)
         }
         None => CredentialOrigin::UserApiKey,
     };
 
     authenticated_user(authorized.user_context, origin)
+}
+
+/// Holds a manager's credential to its grant's scopes, on every route of
+/// every service that accepts user API keys: a request outside them is 403,
+/// and so is any request the SDK doesn't make
+/// ([`account_manager_scope::requirement`]). Nested routers strip their
+/// prefix from `parts.uri`, so the path comes from [`OriginalUri`] when the
+/// router recorded it.
+fn refuse_out_of_scope(
+    parts: &Parts,
+    credential: &AccountManagerCredential,
+) -> Result<(), MacroAuthorizationRejection> {
+    use tracing_opentelemetry::OpenTelemetrySpanExt;
+
+    let path = parts
+        .extensions
+        .get::<OriginalUri>()
+        .map_or_else(|| parts.uri.path(), |original| original.0.path());
+    let requirement = account_manager_scope::requirement(parts.method.as_str(), path);
+    let Err(refusal) = requirement.check(credential.scopes) else {
+        return Ok(());
+    };
+
+    let (refused, missing) = match refusal {
+        ScopeRefusal::Needs(scopes) => (scopes.to_string(), Some(scopes)),
+        ScopeRefusal::NotForManagers => ("never".to_owned(), None),
+    };
+    tracing::Span::current()
+        .set_attribute(ACCOUNT_MANAGER_SCOPE_REFUSED_ATTRIBUTE, refused.clone());
+    tracing::info!(
+        grant_id = %credential.grant_id,
+        method = %parts.method,
+        scope_refused = %refused,
+        "refused an account manager outside its grant's scopes"
+    );
+    Err(MacroAuthorizationRejection {
+        status: StatusCode::FORBIDDEN,
+        message: refusal.to_string().into(),
+        account_manager_scope: missing,
+    })
 }
 
 /// Key under which a request registers its manager activity record, so a

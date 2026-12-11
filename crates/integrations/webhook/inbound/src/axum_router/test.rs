@@ -165,6 +165,7 @@ impl MacroAuthorizationService for FakeAuthorizationService {
                 grant_id: uuid::Uuid::nil(),
                 manager_user_id: MacroUserIdStr::try_from("macro|agent@example.com".to_owned())
                     .unwrap(),
+                scopes: macro_authorization_core::models::ScopeSet::ALL,
             }),
             _ => return Err(Report::new(MacroAuthorizationError::InvalidCredentials)),
         };
@@ -390,7 +391,8 @@ async fn create_passes_authenticated_user_and_body_to_service() {
 
 /// A webhook keeps delivering the account's events after a manager's access
 /// is revoked, so a manager's key may not create or retarget one; the
-/// account holder's own key may, and the manager may still read and delete.
+/// account holder's own key may. Webhooks are outside every scope a
+/// manager's grant can hold, so even a delete is refused to its key.
 #[tokio::test]
 async fn an_account_manager_cannot_create_or_patch_a_webhook() {
     let send_with_key = |key: &'static str, method: &'static str, uri: &'static str, body| {
@@ -428,7 +430,7 @@ async fn an_account_manager_cannot_create_or_patch_a_webhook() {
     }
     assert_eq!(
         send_with_key(MANAGER_API_KEY, "DELETE", "/webhooks/wh_123", json!({})).await,
-        (StatusCode::NO_CONTENT, 1)
+        (StatusCode::FORBIDDEN, 0)
     );
 }
 

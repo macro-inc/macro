@@ -57,6 +57,7 @@ impl MacroAuthorizationService for Counting {
                 grant_id: uuid::Uuid::nil(),
                 manager_user_id: MacroUserIdStr::try_from("macro|agent@example.com".to_owned())
                     .unwrap(),
+                scopes: macro_authorization_core::models::ScopeSet::ALL,
             }),
             "own" => None,
             "down" => return Err(Report::new(MacroAuthorizationError::Unavailable)),
@@ -121,8 +122,10 @@ async fn a_jwt_signed_for_a_program_counts_and_a_persons_does_not() {
     );
 }
 
+/// A request a manager's grant can reach (`GET /documents/{id}` in the
+/// scope catalog), so the route's own authorization admits it.
 fn api_key(key: &str) -> Request {
-    Request::get("/")
+    Request::get("/documents/doc-1")
         .header(super::super::USER_API_KEY_HEADER, key)
         .body(Body::empty())
         .unwrap()

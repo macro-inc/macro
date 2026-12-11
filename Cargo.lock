@@ -78,6 +78,7 @@ dependencies = [
 name = "account_manager_core"
 version = "0.1.0"
 dependencies = [
+ "account_manager_scope",
  "chrono",
  "macro_user_id",
  "rootcause",
@@ -137,6 +138,18 @@ dependencies = [
  "thiserror 2.0.18",
  "tokio",
  "uuid",
+ "workspace-hack",
+]
+
+[[package]]
+name = "account_manager_scope"
+version = "0.1.0"
+dependencies = [
+ "agent_attribution",
+ "serde",
+ "serde_json",
+ "strum 0.27.2",
+ "utoipa",
  "workspace-hack",
 ]
 
@@ -1159,6 +1172,7 @@ dependencies = [
 name = "agent_harness_service"
 version = "0.1.0"
 dependencies = [
+ "account_manager_scope",
  "activity_core",
  "activity_inbound",
  "activity_outbound",
@@ -12023,8 +12037,10 @@ dependencies = [
 name = "entity_access_inbound"
 version = "0.1.0"
 dependencies = [
+ "account_manager_scope",
  "axum",
  "bot_id",
+ "document_sub_type",
  "entity_access_core",
  "entity_basic_types",
  "harness_id",
@@ -18429,6 +18445,7 @@ dependencies = [
 name = "macro_authorization_core"
 version = "0.1.0"
 dependencies = [
+ "account_manager_scope",
  "bot_id",
  "chrono",
  "constant_time_eq 0.3.1",
@@ -18447,6 +18464,7 @@ dependencies = [
 name = "macro_authorization_inbound"
 version = "0.1.0"
 dependencies = [
+ "account_manager_scope",
  "agent_credentials",
  "axum",
  "bot_id",
@@ -18480,6 +18498,7 @@ dependencies = [
 name = "macro_authorization_outbound"
 version = "0.1.0"
 dependencies = [
+ "account_manager_scope",
  "bearer_token",
  "bot_id",
  "chrono",

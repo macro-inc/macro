@@ -25,11 +25,10 @@ Not here: authenticating with a manager credential → `macro_authorization`
   Macro sign-in emails from it.
 - The manager is always an agent and the managed account a person: no chains.
   Whichever side didn't ask responds; a manager may accept with its API key.
-- The person's side (asking to be managed, approving, renewing) needs
-  their session (`CallerSignIn::PersonalSession`: `Session` origin, no
-  program attribution); their API key, an API JWT or a program can't. The
-  agent's side (asking, accepting, claiming) uses its own API key. Declining
-  stays open to any credential.
+- The person's side (asking to be managed, approving, renewing, rescoping)
+  needs their session (`CallerSignIn::PersonalSession`); their API key, an API
+  JWT or a program can't. The agent's side (asking, accepting, claiming) uses
+  its own API key. Declining stays open to any credential.
 - A manager must be the agent teammate (`team_agents`) of a team the person
   is on (`share_team`), checked at request, approval and claim. When either
   leaves, `macro_authorization` stops resolving the credential at once, and
@@ -40,10 +39,11 @@ Not here: authenticating with a manager credential → `macro_authorization`
 - A credential is a `mak_` key stored here (hash only), not in `"UserApiKey"`:
   it isn't in the API Keys tab or its limit.
 - Every route here and every `AccountHolderOrInternal` route refuses a
-  manager; so must a new route that mints a lasting credential, changes
-  sign-in, or deletes the account.
-- The card carries only the grant id and reads the rest from the server.
-- Revocation stops the credential at once (open streams and gateway sockets
-  re-check every minute) but undoes nothing, so lasting, money-moving or
-  permanent routes refuse a manager (`NotAccountManager`; see
-  `macro_authorization`). Expiry, renewal, limits, the team switch: [`core`](core/AGENTS.md).
+  manager, as must a new route that mints a credential, changes sign-in or
+  deletes the account. The card reads all but the grant id from the server.
+- A grant reaches only its `scopes` (`account_manager_scope`): asked for
+  (default all but `mail_send`), chosen by the person on approve.
+- Revocation stops the credential at once but undoes nothing: lasting,
+  money-moving or permanent routes refuse a manager (`NotAccountManager`) and
+  are `NEVER` in the scope catalog. Expiry, renewal, limits,
+  team switch: [`core`](core/AGENTS.md).

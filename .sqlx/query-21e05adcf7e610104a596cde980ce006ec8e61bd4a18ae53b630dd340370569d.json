@@ -1,6 +1,10 @@
 {
   "db_name": "PostgreSQL",
+<<<<<<<< HEAD:.sqlx/query-08afee054abb1baa8c72633ae90505611aa871ab59f3c037e577976379b960c4.json
+  "query": "\n            SELECT id, managed_user_id, manager_user_id, requested_by, status, expires_at,\n                created_at, claimed_at, last_used_at, scopes\n            FROM account_manager_grants\n            WHERE (managed_user_id = $1 AND manager_user_id = $2)\n               OR (managed_user_id = $2 AND manager_user_id = $1)\n            ORDER BY created_at DESC, id DESC\n            LIMIT 1\n            ",
+========
   "query": "\n            SELECT id, managed_user_id, manager_user_id, requested_by, status, expires_at,\n                created_at, claimed_at, last_used_at, approved_at, access_expires_at, renewed_at\n            FROM account_manager_grants\n            WHERE (managed_user_id = $1 AND manager_user_id = $2)\n               OR (managed_user_id = $2 AND manager_user_id = $1)\n            ORDER BY created_at DESC, id DESC\n            LIMIT 1\n            ",
+>>>>>>>> origin/main:.sqlx/query-21e05adcf7e610104a596cde980ce006ec8e61bd4a18ae53b630dd340370569d.json
   "describe": {
     "columns": [
       {
@@ -50,6 +54,10 @@
       },
       {
         "ordinal": 9,
+<<<<<<<< HEAD:.sqlx/query-08afee054abb1baa8c72633ae90505611aa871ab59f3c037e577976379b960c4.json
+        "name": "scopes",
+        "type_info": "TextArray"
+========
         "name": "approved_at",
         "type_info": "Timestamptz"
       },
@@ -62,6 +70,7 @@
         "ordinal": 11,
         "name": "renewed_at",
         "type_info": "Timestamptz"
+>>>>>>>> origin/main:.sqlx/query-21e05adcf7e610104a596cde980ce006ec8e61bd4a18ae53b630dd340370569d.json
       }
     ],
     "parameters": {
@@ -80,10 +89,17 @@
       false,
       true,
       true,
+<<<<<<<< HEAD:.sqlx/query-08afee054abb1baa8c72633ae90505611aa871ab59f3c037e577976379b960c4.json
+      false
+    ]
+  },
+  "hash": "08afee054abb1baa8c72633ae90505611aa871ab59f3c037e577976379b960c4"
+========
       true,
       true,
       true
     ]
   },
   "hash": "21e05adcf7e610104a596cde980ce006ec8e61bd4a18ae53b630dd340370569d"
+>>>>>>>> origin/main:.sqlx/query-21e05adcf7e610104a596cde980ce006ec8e61bd4a18ae53b630dd340370569d.json
 }

@@ -126,6 +126,7 @@ where
             return Err(MacroAuthorizationRejection {
                 status: StatusCode::BAD_REQUEST,
                 message: "ambiguous credentials".into(),
+                account_manager_scope: None,
             });
         }
 

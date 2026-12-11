@@ -69,6 +69,10 @@ where
             )
             .await
             .map_err(ExtractorError::from)?;
+        super::account_manager::refuse_out_of_scope(
+            authorization.authorization.as_ref(),
+            super::account_manager::entity_scopes(EntityType::Project),
+        )?;
 
         let project_context: Extension<BasicProject> = parts
             .extract()
@@ -284,6 +288,10 @@ where
             .extract_parts_with_state(state)
             .await
             .map_err(ExtractorError::from)?;
+        super::account_manager::refuse_out_of_scope(
+            authorization.authorization.as_ref(),
+            super::account_manager::entity_scopes(EntityType::Project),
+        )?;
 
         extract_project_body_access(req, service, authorization.authorization)
             .await

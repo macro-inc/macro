@@ -47,6 +47,8 @@ const ACCESS_TOKEN_COOKIE: &str = "macro-access-token";
 const API_KEY_USER_ID: &str = "macro|api-key@example.com";
 const VALID_USER_API_KEY: &str = "mak_valid";
 const MANAGER_API_KEY: &str = "mak_manager";
+/// A manager whose grant reaches only documents.
+const DOCUMENTS_MANAGER_API_KEY: &str = "mak_manager_documents";
 const AGENT_API_KEY: &str = "mak_agent";
 const AGENT_USER_ID: &str = "macro|proof-1a2b3c@agents.macro.invalid";
 /// A Macro API token that signs an agent session's scope.
@@ -141,6 +143,19 @@ impl MacroAuthorizationService for FakeAuthorizationService {
                     manager_user_id: MacroUserIdStr::parse_from_str("macro|agent@example.com")
                         .expect("valid Macro user id")
                         .into_owned(),
+                    scopes: macro_authorization_core::models::ScopeSet::ALL,
+                }),
+            }),
+            DOCUMENTS_MANAGER_API_KEY => Ok(AuthorizedUserApiKey {
+                user_context: user_context(API_KEY_USER_ID, Some(42)),
+                account_manager: Some(AccountManagerCredential {
+                    grant_id: Uuid::nil(),
+                    manager_user_id: MacroUserIdStr::parse_from_str("macro|agent@example.com")
+                        .expect("valid Macro user id")
+                        .into_owned(),
+                    scopes: macro_authorization_core::models::ScopeSet::of(&[
+                        macro_authorization_core::models::AccountManagerScope::Documents,
+                    ]),
                 }),
             }),
             AGENT_API_KEY => Ok(AuthorizedUserApiKey {
@@ -415,6 +430,19 @@ fn test_router() -> (Router, FakeAuthorizationService) {
         .route("/required", get(required_handler))
         .route("/optional", get(optional_handler))
         .route("/user", get(user_handler))
+        // Routes at SDK paths, for account manager scopes: a base route, a
+        // document route, and a mail route under a nested router, whose
+        // handler sees the path without the prefix.
+        .route("/user/me", get(user_handler))
+        .route("/documents/{id}", get(policy_handler::<UserOrInternal>))
+        .route(
+            "/documents/{id}/optional",
+            get(optional_policy_handler::<AnyPrincipal>),
+        )
+        .nest(
+            "/email",
+            Router::new().route("/threads/{id}", get(policy_handler::<UserOrInternal>)),
+        )
         .route("/internal", get(internal_handler))
         .route("/bot", get(bot_handler))
         .route("/optional-bot", get(optional_bot_handler))
@@ -525,6 +553,7 @@ fn rejection_is_displayable_error_with_client_safe_message() {
     let rejection = MacroAuthorizationRejection {
         status: StatusCode::INTERNAL_SERVER_ERROR,
         message: Cow::Borrowed("client-safe message"),
+        account_manager_scope: None,
     };
 
     assert_eq!(rejection.to_string(), "client-safe message");
@@ -536,10 +565,12 @@ async fn rejection_response_preserves_status_and_cow_message() {
         MacroAuthorizationRejection {
             status: StatusCode::IM_A_TEAPOT,
             message: Cow::Borrowed("borrowed message"),
+            account_manager_scope: None,
         },
         MacroAuthorizationRejection {
             status: StatusCode::FORBIDDEN,
             message: Cow::Owned("owned message".to_string()),
+            account_manager_scope: None,
         },
     ];
 
@@ -1268,7 +1299,7 @@ async fn user_api_key_authenticates_as_the_user() {
 async fn a_manager_credential_is_refused_only_where_the_account_holder_is_required() {
     let (router, _) = test_router();
 
-    let (status, body) = send(
+    let (status, _) = send(
         &router,
         empty_body(user_api_key_request(
             "/required/account-holder",
@@ -1277,14 +1308,10 @@ async fn a_manager_credential_is_refused_only_where_the_account_holder_is_requir
     )
     .await;
     assert_eq!(status, StatusCode::FORBIDDEN);
-    assert_eq!(body, json!({ "message": "forbidden" }));
 
     let (status, body) = send(
         &router,
-        empty_body(user_api_key_request(
-            "/required/user-or-internal",
-            MANAGER_API_KEY,
-        )),
+        empty_body(user_api_key_request("/documents/doc-1", MANAGER_API_KEY)),
     )
     .await;
     assert_eq!(status, StatusCode::OK);
@@ -1315,10 +1342,12 @@ async fn not_account_manager_refuses_only_a_manager_credential() {
         )
         .await;
         assert_eq!(status, StatusCode::FORBIDDEN, "{path}");
-        assert_eq!(
-            body,
-            json!({ "message": ACCOUNT_MANAGER_REFUSAL }),
-            "{path}"
+        // The scope catalog refuses a route the SDK doesn't make before the
+        // policy runs, so these test-only routes may answer with its refusal.
+        assert!(
+            body == json!({ "message": ACCOUNT_MANAGER_REFUSAL })
+                || body == json!({ "message": crate::ACCOUNT_MANAGER_NEVER_REFUSAL }),
+            "{path}: {body}"
         );
 
         let (status, body) = send(
@@ -1353,6 +1382,7 @@ fn refuse_account_manager_reads_the_credential_origin() {
         manager_user_id: MacroUserIdStr::parse_from_str("macro|agent@example.com")
             .expect("valid Macro user id")
             .into_owned(),
+        scopes: macro_authorization_core::models::ScopeSet::ALL,
     };
     let user = |origin| MacroUserAuthentication {
         origin,
@@ -2452,7 +2482,7 @@ async fn the_request_span_records_the_verified_credential_and_the_opaque_fusion_
         (MANAGER_API_KEY, "account_manager"),
     ] {
         let (status, attributes) =
-            request_span_attributes(empty_body(user_api_key_request("/user", key))).await;
+            request_span_attributes(empty_body(user_api_key_request("/user/me", key))).await;
         assert_eq!(status, StatusCode::OK);
         assert_eq!(attributes[CREDENTIAL_ATTRIBUTE], kind, "{key}");
         assert_eq!(attributes[PRINCIPAL_ATTRIBUTE], "fusion-user-id");
@@ -2513,6 +2543,7 @@ fn every_credential_origin_has_a_stable_kind() {
         manager_user_id: MacroUserIdStr::parse_from_str("macro|agent@example.com")
             .expect("valid Macro user id")
             .into_owned(),
+        scopes: macro_authorization_core::models::ScopeSet::ALL,
     };
     assert_eq!(
         [
@@ -2634,6 +2665,98 @@ async fn an_artifact_credential_is_a_program_that_never_issues_a_credential() {
     }
 }
 
+async fn send_raw(router: &Router, request: Request<Body>) -> (StatusCode, Option<String>, Value) {
+    let response = router.clone().oneshot(request).await.unwrap();
+    let status = response.status();
+    let header = response
+        .headers()
+        .get(crate::ACCOUNT_MANAGER_SCOPE_HEADER)
+        .map(|value| value.to_str().unwrap().to_owned());
+    let body = response.into_body().collect().await.unwrap().to_bytes();
+    (status, header, serde_json::from_slice(&body).unwrap())
+}
+
+/// A manager reaches what its grant's scopes cover, on every extractor: a
+/// document with `documents`, the base routes with any grant.
+#[tokio::test]
+async fn a_manager_reaches_routes_inside_its_scopes() {
+    let (router, _) = test_router();
+    for path in ["/documents/doc-1", "/documents/doc-1/optional", "/user/me"] {
+        let (status, header, _) = send_raw(
+            &router,
+            empty_body(user_api_key_request(path, DOCUMENTS_MANAGER_API_KEY)),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{path}");
+        assert_eq!(header, None, "{path}");
+    }
+}
+
+/// Outside its scopes a manager is 403, and the header names the scope the
+/// person could add. The route is under a nested router, so only the
+/// original URI says it is mail.
+#[tokio::test]
+async fn a_manager_is_refused_outside_its_scopes_with_the_missing_scope() {
+    let (router, _) = test_router();
+
+    let (status, header, body) = send_raw(
+        &router,
+        empty_body(user_api_key_request(
+            "/email/threads/thread-1",
+            DOCUMENTS_MANAGER_API_KEY,
+        )),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(header.as_deref(), Some("mail_read"));
+    assert!(
+        body["message"].as_str().unwrap().contains("mail_read"),
+        "{body}"
+    );
+
+    let (status, _, _) = send_raw(
+        &router,
+        empty_body(user_api_key_request(
+            "/email/threads/thread-1",
+            MANAGER_API_KEY,
+        )),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "a grant with mail_read reaches it");
+}
+
+/// A route the SDK doesn't make is refused to every manager, whatever its
+/// scopes, with no scope to ask for; a person's own key is unaffected.
+#[tokio::test]
+async fn a_manager_is_refused_routes_no_scope_reaches() {
+    let (router, _) = test_router();
+    for path in [
+        "/required/user-or-internal",
+        "/optional/any-principal",
+        "/user",
+    ] {
+        let (status, header, body) = send_raw(
+            &router,
+            empty_body(user_api_key_request(path, MANAGER_API_KEY)),
+        )
+        .await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{path}");
+        assert_eq!(header, None, "{path}");
+        assert_eq!(
+            body,
+            json!({ "message": "An account manager can't make this request." }),
+            "{path}"
+        );
+
+        let (status, _, _) = send_raw(
+            &router,
+            empty_body(user_api_key_request(path, VALID_USER_API_KEY)),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{path} with the person's own key");
+    }
+}
+
 /// The manager requests `request` recorded, sent through the test router with
 /// or without the response hooks layer every Macro service stack adds.
 async fn manager_requests(request: Request<Body>, hooks: bool) -> Vec<AccountManagerRequest> {
@@ -2666,8 +2789,9 @@ async fn a_manager_request_is_recorded_once_with_its_route_and_status() {
     // The route refuses the manager, and the record says so.
     assert_eq!(request.status_code, Some(StatusCode::FORBIDDEN.as_u16()));
 
+    // A route the grant's scopes reach, so the manager is served.
     let served = manager_requests(
-        empty_body(user_api_key_request("/user", MANAGER_API_KEY)),
+        empty_body(user_api_key_request("/documents/doc-1", MANAGER_API_KEY)),
         true,
     )
     .await;
@@ -2711,6 +2835,20 @@ async fn only_a_manager_credential_is_recorded() {
 }
 
 #[tokio::test]
+async fn a_scope_refusal_is_recorded_on_the_request_span() {
+    let (status, attributes) = request_span_attributes(empty_body(user_api_key_request(
+        "/email/threads/thread-1",
+        DOCUMENTS_MANAGER_API_KEY,
+    )))
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(
+        attributes[crate::ACCOUNT_MANAGER_SCOPE_REFUSED_ATTRIBUTE],
+        "mail_read"
+    );
+}
+
+#[tokio::test]
 async fn without_response_hooks_a_manager_request_is_recorded_without_a_status() {
     let recorded = manager_requests(
         empty_body(user_api_key_request("/user", MANAGER_API_KEY)),
@@ -2724,8 +2862,11 @@ async fn without_response_hooks_a_manager_request_is_recorded_without_a_status()
 
 #[tokio::test]
 async fn a_manager_request_records_its_grant_on_the_request_span() {
-    let (status, attributes) =
-        request_span_attributes(empty_body(user_api_key_request("/user", MANAGER_API_KEY))).await;
+    let (status, attributes) = request_span_attributes(empty_body(user_api_key_request(
+        "/documents/doc-1",
+        MANAGER_API_KEY,
+    )))
+    .await;
 
     assert_eq!(status, StatusCode::OK);
     assert_eq!(

@@ -57,6 +57,14 @@ const baseGrant = (over: Partial<GrantSnapshot> = {}): GrantSnapshot => ({
   expiresAt: '2026-12-08T10:00:00Z',
   claimedAt: null,
   lastUsedAt: null,
+  scopes: [
+    'mail_read',
+    'documents',
+    'tasks',
+    'channels',
+    'calendar',
+    'databases',
+  ],
   ...over,
 });
 
@@ -96,9 +104,14 @@ const makeHarness = (
       .at(-1);
 
   const backend: AccountManagerBackend = {
-    askToManage: async (person) => {
+    askToManage: async (person, scopes) => {
       calls.push(`askToManage:${person}`);
       const existing = latestBetween(person);
+      if (existing?.status === 'pending' && scopes !== undefined) {
+        const updated = { ...existing, scopes };
+        grants.set(existing.id, updated);
+        return updated;
+      }
       if (
         existing !== undefined &&
         (existing.status === 'pending' ||
@@ -111,6 +124,7 @@ const makeHarness = (
         managedUserId: person,
         status: 'pending',
         requestedBy: 'manager',
+        ...(scopes === undefined ? {} : { scopes }),
       });
       grants.set(created.id, created);
       return created;
@@ -178,7 +192,8 @@ const makeHarness = (
   });
 
   const ports = {
-    request: (person: string) => runtime.request(person),
+    request: (person: string, scopes?: Parameters<typeof runtime.request>[1]) =>
+      runtime.request(person, scopes),
     status: (target: Parameters<typeof runtime.status>[0]) =>
       runtime.status(target),
     list: () => runtime.list(),
@@ -225,6 +240,14 @@ describe('accountManager capability: request & inspect', () => {
       expiresAt: '2026-12-08T10:00:00Z',
       claimedAt: null,
       lastUsedAt: null,
+      scopes: [
+        'mail_read',
+        'documents',
+        'tasks',
+        'channels',
+        'calendar',
+        'databases',
+      ],
       ready: false,
       accessExpired: false,
     });
@@ -242,6 +265,36 @@ describe('accountManager capability: request & inspect', () => {
     await expect(
       accountAccessStatus(needs, { grantId: '   ' })
     ).rejects.toThrow('grantId: empty');
+  });
+
+  test('asks for only the scopes named, changes them while pending, and refuses unknown ones', async () => {
+    const { needs } = makeHarness();
+
+    const asked = await requestAccountAccess(needs, {
+      person: owner,
+      scopes: ['mail_read', 'calendar'],
+    });
+    expect(asked.scopes).toEqual(['mail_read', 'calendar']);
+
+    const widened = await requestAccountAccess(needs, {
+      person: owner,
+      scopes: ['mail_read', 'mail_send', 'calendar'],
+    });
+    expect(widened.grantId).toBe(asked.grantId);
+    expect(
+      (await accountAccessStatus(needs, { person: owner }))?.scopes
+    ).toEqual(['mail_read', 'mail_send', 'calendar']);
+
+    await expect(
+      requestAccountAccess(needs, { person: owner, scopes: [] })
+    ).rejects.toThrow('scopes: expected a non-empty list');
+    await expect(
+      requestAccountAccess(needs, {
+        person: owner,
+        // A program is untyped JavaScript and can pass any name.
+        scopes: JSON.parse('["crm"]'),
+      })
+    ).rejects.toThrow('scopes: expected a non-empty list');
   });
 
   test('status drops a stale local token when Macro reports the grant was revoked', async () => {
@@ -725,6 +778,71 @@ describe('accountManager capability: revoke & store security', () => {
 });
 
 describe('accountManager relay & managedMacro end-to-end', () => {
+  test('passes requested scopes through the relay and turns a scope refusal into a plain error that keeps the token', async () => {
+    const fakeMacroServer = Bun.serve({
+      hostname: '127.0.0.1',
+      port: 0,
+      fetch: () =>
+        Response.json(
+          { message: 'This account manager may not do this.' },
+          {
+            status: 403,
+            headers: { 'x-macro-account-manager-scope': 'mail_read,unknown' },
+          }
+        ),
+    });
+    const upstreamBase = `http://127.0.0.1:${fakeMacroServer.port}`;
+    const harness = makeHarness({
+      initial: [baseGrant({ status: 'approved' })],
+      hosts: { auth: `${upstreamBase}/auth` },
+      send: (request) => fetch(request),
+    });
+    const served = new Map([
+      [routeName, accountManagerHandler(harness.runtime)],
+    ]);
+    const relay = startRelay({
+      targets: { auth: `${upstreamBase}/auth` },
+      speech: `${upstreamBase}/speech`,
+      apiKey: 'mak_agent_own_key_0123456789abcdef0123456789',
+      local: (name) => served.get(name),
+      gate: async () => undefined,
+    });
+
+    try {
+      const scriptNeeds = {
+        accountManager: accountManagerClient({
+          relay: async () => ({ url: relay.url, token: relay.token }),
+          webAppUrl: async () => 'https://macro.example',
+          keyHeader,
+          send: (request) => fetch(request),
+          trace: harness.context.trace,
+          makeMacro: (opts) => new Macro(opts),
+        }),
+      };
+
+      const asked = await requestAccountAccess(scriptNeeds, {
+        person: colleague,
+        scopes: ['calendar'],
+      });
+      expect(asked.scopes).toEqual(['calendar']);
+
+      await claimAccountAccess(scriptNeeds, { person: owner });
+      const asOwner = await managedMacro(scriptNeeds, { person: owner });
+
+      await expect(asOwner.users.me()).rejects.toThrow(
+        `This needs the \`mail_read\` scope, which ${owner} hasn't granted you. Ask them to add it in Settings → Account Managers, or request it with requestAccountAccess`
+      );
+      expect(await listManagedAccounts(scriptNeeds)).toHaveLength(1);
+      expect(harness.logs.at(-1)).toMatchObject({
+        op: 'proxy',
+        outcome: 'scope_refused',
+      });
+    } finally {
+      relay.stop();
+      fakeMacroServer.stop(true);
+    }
+  });
+
   test('proxies Macro SDK calls with the managed token, never exposes the token to scripts, scrubs echoed tokens, and drops on 401', async () => {
     const upstreamRequests: {
       readonly url: string;

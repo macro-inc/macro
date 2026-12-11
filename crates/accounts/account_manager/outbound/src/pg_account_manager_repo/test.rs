@@ -4,6 +4,8 @@ use macro_user_id::user_id::MacroUserIdStr;
 use sqlx::PgPool;
 use uuid::Uuid;
 
+use account_manager_core::models::AccountManagerScope;
+
 use super::*;
 
 const AGENT: &str = "macro|agent@example.com";
@@ -70,6 +72,8 @@ async fn open(repo: &PgAccountManagerRepo, expires_at: DateTime<Utc>) -> OpenedR
         &user(PERSON),
         &user(AGENT),
         AccountManagerRole::Manager,
+        ScopeSet::DEFAULT_REQUEST,
+        false,
         expires_at,
         &by_agent(),
     )
@@ -82,6 +86,7 @@ async fn approve(repo: &PgAccountManagerRepo, id: Uuid) {
     repo.respond(
         id,
         AccountManagerDecision::Approve,
+        ScopeSet::DEFAULT_REQUEST,
         now + Duration::days(7),
         now,
         &by_person(),
@@ -142,6 +147,7 @@ async fn a_lapsed_request_cannot_be_approved(pool: PgPool) {
         .respond(
             grant.id,
             AccountManagerDecision::Approve,
+            ScopeSet::DEFAULT_REQUEST,
             now,
             now,
             &by_person(),
@@ -328,6 +334,8 @@ async fn the_pair_reads_the_newest_grant_from_either_side(pool: PgPool) {
             &user(PERSON),
             &user(AGENT),
             AccountManagerRole::Managed,
+            ScopeSet::DEFAULT_REQUEST,
+            false,
             Utc::now() + Duration::days(7),
             &by_person(),
         )
@@ -339,6 +347,8 @@ async fn the_pair_reads_the_newest_grant_from_either_side(pool: PgPool) {
         &user(PERSON),
         &user(OTHER_AGENT),
         AccountManagerRole::Manager,
+        ScopeSet::DEFAULT_REQUEST,
+        false,
         Utc::now() + Duration::days(7),
         &by_agent(),
     )
@@ -496,6 +506,7 @@ async fn declining_records_declined(pool: PgPool) {
     repo.respond(
         grant.id,
         AccountManagerDecision::Decline,
+        ScopeSet::DEFAULT_REQUEST,
         now,
         now,
         &by_person(),
@@ -964,6 +975,8 @@ async fn request_load_counts_recent_requests_and_open_ones_waiting_on_the_target
         &user(PERSON),
         &user(OTHER_AGENT),
         AccountManagerRole::Manager,
+        ScopeSet::DEFAULT_REQUEST,
+        false,
         now + Duration::days(7),
         &by_agent(),
     )
@@ -974,6 +987,8 @@ async fn request_load_counts_recent_requests_and_open_ones_waiting_on_the_target
         &user(OTHER_PERSON),
         &user(AGENT),
         AccountManagerRole::Managed,
+        ScopeSet::DEFAULT_REQUEST,
+        false,
         now - Duration::minutes(1),
         &by_agent(),
     )
@@ -1122,4 +1137,172 @@ async fn manager_profile_reads_the_team_and_creator(pool: PgPool) {
     assert_eq!(profile.team_name, "Ours");
     assert_eq!(profile.created_by_user_id.unwrap().as_ref(), CREATOR);
     assert!(repo.manager_profile(&user(PERSON)).await.unwrap().is_none());
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_grant_stores_and_reads_its_scopes(pool: PgPool) {
+    seed_users(&pool).await;
+    let repo = PgAccountManagerRepo::new(pool);
+    let asked = ScopeSet::of(&[AccountManagerScope::MailRead, AccountManagerScope::Tasks]);
+    let grant = repo
+        .open_request(
+            Uuid::now_v7(),
+            &user(PERSON),
+            &user(AGENT),
+            AccountManagerRole::Manager,
+            asked,
+            true,
+            Utc::now() + Duration::days(7),
+            &by_agent(),
+        )
+        .await
+        .unwrap()
+        .grant;
+    assert_eq!(grant.scopes, asked);
+    assert_eq!(repo.get(grant.id).await.unwrap().unwrap().scopes, asked);
+
+    let wider = ScopeSet::ALL;
+    let again = repo
+        .open_request(
+            Uuid::now_v7(),
+            &user(PERSON),
+            &user(AGENT),
+            AccountManagerRole::Manager,
+            wider,
+            true,
+            Utc::now() + Duration::days(7),
+            &by_agent(),
+        )
+        .await
+        .unwrap();
+    assert!(!again.created);
+    assert_eq!(again.grant.scopes, wider, "the same side re-asks in place");
+
+    let other_side = repo
+        .open_request(
+            Uuid::now_v7(),
+            &user(PERSON),
+            &user(AGENT),
+            AccountManagerRole::Managed,
+            asked,
+            true,
+            Utc::now() + Duration::days(7),
+            &by_person(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(other_side.grant.scopes, wider, "the other side's ask stays");
+
+    let repeat = repo
+        .open_request(
+            Uuid::now_v7(),
+            &user(PERSON),
+            &user(AGENT),
+            AccountManagerRole::Manager,
+            asked,
+            false,
+            Utc::now() + Duration::days(7),
+            &by_agent(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(repeat.grant.scopes, wider, "a repeat without rescope reads");
+
+    let chosen = ScopeSet::of(&[AccountManagerScope::Calendar]);
+    let now = Utc::now();
+    let approved = repo
+        .respond(
+            grant.id,
+            AccountManagerDecision::Approve,
+            chosen,
+            now + Duration::days(7),
+            now,
+            &by_person(),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(approved.scopes, chosen);
+
+    let narrower = ScopeSet::of(&[AccountManagerScope::Documents]);
+    let changed = repo
+        .set_scopes(grant.id, narrower, Utc::now())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(changed.scopes, narrower);
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn only_approved_or_active_scopes_change(pool: PgPool) {
+    seed_users(&pool).await;
+    let repo = PgAccountManagerRepo::new(pool);
+    let pending = open(&repo, Utc::now() + Duration::days(7)).await.grant;
+    let narrower = ScopeSet::of(&[AccountManagerScope::Documents]);
+
+    assert!(
+        repo.set_scopes(pending.id, narrower, Utc::now())
+            .await
+            .unwrap()
+            .is_none()
+    );
+
+    approve(&repo, pending.id).await;
+    let later = Utc::now() + Duration::days(8);
+    assert!(
+        repo.set_scopes(pending.id, narrower, later)
+            .await
+            .unwrap()
+            .is_none(),
+        "a lapsed approval"
+    );
+
+    repo.revoke(pending.id, Some(&by_person()))
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(
+        repo.set_scopes(pending.id, narrower, Utc::now())
+            .await
+            .unwrap()
+            .is_none()
+    );
+}
+
+/// Rows written by code from before scopes name none: they get all seven, so
+/// grants that already work keep working.
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_row_written_without_scopes_reaches_all_seven(pool: PgPool) {
+    seed_users(&pool).await;
+    let id = Uuid::now_v7();
+    sqlx::query!(
+        r#"
+        INSERT INTO account_manager_grants
+            (id, managed_user_id, manager_user_id, requested_by, status, expires_at)
+        VALUES ($1, $2, $3, 'manager', 'pending', now() + interval '7 days')
+        "#,
+        id,
+        PERSON,
+        AGENT,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let repo = PgAccountManagerRepo::new(pool.clone());
+
+    assert_eq!(repo.get(id).await.unwrap().unwrap().scopes, ScopeSet::ALL);
+
+    let empty = sqlx::query!(
+        "UPDATE account_manager_grants SET scopes = '{}' WHERE id = $1",
+        id
+    )
+    .execute(&pool)
+    .await;
+    let unknown = sqlx::query!(
+        "UPDATE account_manager_grants SET scopes = '{crm}' WHERE id = $1",
+        id
+    )
+    .execute(&pool)
+    .await;
+    assert!(empty.is_err() && unknown.is_err(), "the check refuses both");
 }

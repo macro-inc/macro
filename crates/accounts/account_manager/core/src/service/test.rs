@@ -137,16 +137,21 @@ impl AccountManagerRepo for FakeRepo {
         managed: &MacroUserIdStr<'_>,
         manager: &MacroUserIdStr<'_>,
         requested_by: AccountManagerRole,
+        scopes: ScopeSet,
+        rescope: bool,
         expires_at: DateTime<Utc>,
         _actor: &AccountManagerActor<'_>,
     ) -> Result<OpenedRequest, FakeError> {
         let mut grants = self.grants.lock().unwrap();
-        let pending = grants.iter().find(|grant| {
+        let pending = grants.iter_mut().find(|grant| {
             grant.status == AccountManagerGrantStatus::Pending
                 && grant.managed_user_id.as_ref() == managed.as_ref()
                 && grant.manager_user_id.as_ref() == manager.as_ref()
         });
         if let Some(grant) = pending {
+            if rescope && grant.requested_by == requested_by {
+                grant.scopes = scopes;
+            }
             return Ok(OpenedRequest {
                 grant: grant.clone(),
                 created: false,
@@ -170,6 +175,7 @@ impl AccountManagerRepo for FakeRepo {
             renewed_at: None,
             claimed_at: None,
             last_used_at: None,
+            scopes,
             manager_profile: None,
         };
         grants.push(grant.clone());
@@ -223,6 +229,7 @@ impl AccountManagerRepo for FakeRepo {
         &self,
         id: Uuid,
         decision: AccountManagerDecision,
+        scopes: ScopeSet,
         claim_expires_at: DateTime<Utc>,
         now: DateTime<Utc>,
         _actor: &AccountManagerActor<'_>,
@@ -239,6 +246,7 @@ impl AccountManagerRepo for FakeRepo {
             AccountManagerDecision::Approve => {
                 grant.status = AccountManagerGrantStatus::Approved;
                 grant.expires_at = Some(claim_expires_at);
+                grant.scopes = scopes;
                 grant.approved_at = Some(now);
             }
             AccountManagerDecision::Decline => {
@@ -268,6 +276,25 @@ impl AccountManagerRepo for FakeRepo {
         grant.status = AccountManagerGrantStatus::Active;
         grant.expires_at = Some(access_expires_at);
         grant.claimed_at = Some(now);
+        Ok(Some(grant.clone()))
+    }
+
+    async fn set_scopes(
+        &self,
+        id: Uuid,
+        scopes: ScopeSet,
+        now: DateTime<Utc>,
+    ) -> Result<Option<AccountManagerGrant>, FakeError> {
+        let mut grants = self.grants.lock().unwrap();
+        let Some(grant) = grants.iter_mut().find(|grant| {
+            grant.id == id
+                && (grant.status == AccountManagerGrantStatus::Active
+                    || (grant.status == AccountManagerGrantStatus::Approved
+                        && grant.expires_at.is_some_and(|expires_at| expires_at > now)))
+        }) else {
+            return Ok(None);
+        };
+        grant.scopes = scopes;
         Ok(Some(grant.clone()))
     }
 
@@ -548,6 +575,7 @@ async fn an_agent_can_ask_to_manage_a_person() {
             ActorCredential::Session,
             &user(PERSON),
             AccountManagerRole::Manager,
+            None,
             KEY,
         )
         .await
@@ -572,6 +600,7 @@ async fn a_person_can_ask_an_agent_to_manage_them() {
             ActorCredential::Session,
             &user(AGENT),
             AccountManagerRole::Managed,
+            None,
             SESSION,
         )
         .await
@@ -591,6 +620,7 @@ async fn an_agent_can_never_be_managed() {
             ActorCredential::Session,
             &user(AGENT_2),
             AccountManagerRole::Manager,
+            None,
             KEY,
         )
         .await;
@@ -600,6 +630,7 @@ async fn an_agent_can_never_be_managed() {
             ActorCredential::Session,
             &user(AGENT_2),
             AccountManagerRole::Managed,
+            None,
             SESSION,
         )
         .await;
@@ -619,6 +650,7 @@ async fn a_person_can_never_be_the_manager() {
             ActorCredential::Session,
             &user(PERSON_2),
             AccountManagerRole::Manager,
+            None,
             KEY,
         )
         .await;
@@ -628,6 +660,7 @@ async fn a_person_can_never_be_the_manager() {
             ActorCredential::Session,
             &user(PERSON),
             AccountManagerRole::Managed,
+            None,
             SESSION,
         )
         .await;
@@ -647,6 +680,7 @@ async fn asking_again_returns_the_pending_request_without_reposting() {
             ActorCredential::Session,
             &user(PERSON),
             AccountManagerRole::Manager,
+            None,
             KEY,
         )
         .await
@@ -657,6 +691,7 @@ async fn asking_again_returns_the_pending_request_without_reposting() {
             ActorCredential::Session,
             &user(PERSON),
             AccountManagerRole::Manager,
+            None,
             KEY,
         )
         .await
@@ -677,6 +712,7 @@ async fn a_request_that_could_not_be_delivered_does_not_block_a_retry() {
             ActorCredential::Session,
             &user(PERSON),
             AccountManagerRole::Manager,
+            None,
             KEY,
         )
         .await;
@@ -689,6 +725,7 @@ async fn a_request_that_could_not_be_delivered_does_not_block_a_retry() {
             ActorCredential::Session,
             &user(PERSON),
             AccountManagerRole::Manager,
+            None,
             KEY,
         )
         .await
@@ -706,6 +743,7 @@ async fn only_the_side_that_did_not_ask_can_respond() {
             ActorCredential::Session,
             &user(PERSON),
             AccountManagerRole::Manager,
+            None,
             KEY,
         )
         .await
@@ -717,6 +755,7 @@ async fn only_the_side_that_did_not_ask_can_respond() {
             ActorCredential::Session,
             grant.id,
             AccountManagerDecision::Approve,
+            None,
             KEY,
         )
         .await;
@@ -726,6 +765,7 @@ async fn only_the_side_that_did_not_ask_can_respond() {
             ActorCredential::Session,
             grant.id,
             AccountManagerDecision::Approve,
+            None,
             SESSION,
         )
         .await;
@@ -746,6 +786,7 @@ async fn an_expired_request_cannot_be_approved_and_reads_as_expired() {
             ActorCredential::Session,
             &user(PERSON),
             AccountManagerRole::Manager,
+            None,
             KEY,
         )
         .await
@@ -758,6 +799,7 @@ async fn an_expired_request_cannot_be_approved_and_reads_as_expired() {
             ActorCredential::Session,
             grant.id,
             AccountManagerDecision::Approve,
+            None,
             SESSION,
         )
         .await;
@@ -776,6 +818,7 @@ async fn approval_posts_the_link_to_the_manager_and_only_the_manager_can_claim_o
             ActorCredential::Session,
             &user(PERSON),
             AccountManagerRole::Manager,
+            None,
             KEY,
         )
         .await
@@ -786,6 +829,7 @@ async fn approval_posts_the_link_to_the_manager_and_only_the_manager_can_claim_o
             ActorCredential::Session,
             grant.id,
             AccountManagerDecision::Approve,
+            None,
             SESSION,
         )
         .await
@@ -826,6 +870,7 @@ async fn a_declined_request_cannot_be_claimed() {
             ActorCredential::Session,
             &user(AGENT),
             AccountManagerRole::Managed,
+            None,
             SESSION,
         )
         .await
@@ -836,6 +881,7 @@ async fn a_declined_request_cannot_be_claimed() {
             ActorCredential::Session,
             grant.id,
             AccountManagerDecision::Decline,
+            None,
             KEY,
         )
         .await
@@ -857,6 +903,7 @@ async fn a_failed_approval_message_does_not_undo_the_approval() {
             ActorCredential::Session,
             &user(PERSON),
             AccountManagerRole::Manager,
+            None,
             KEY,
         )
         .await
@@ -869,6 +916,7 @@ async fn a_failed_approval_message_does_not_undo_the_approval() {
             ActorCredential::Session,
             grant.id,
             AccountManagerDecision::Approve,
+            None,
             SESSION,
         )
         .await
@@ -890,6 +938,7 @@ async fn either_side_can_revoke_but_a_stranger_cannot() {
             ActorCredential::Session,
             &user(PERSON),
             AccountManagerRole::Manager,
+            None,
             KEY,
         )
         .await
@@ -934,6 +983,7 @@ async fn either_side_reads_the_pair_whoever_asked() {
                 ActorCredential::Session,
                 &user(other),
                 role,
+                None,
                 sign_in(role),
             )
             .await
@@ -958,6 +1008,7 @@ async fn the_pair_shows_the_newest_grant_and_ignores_other_pairs() {
             ActorCredential::Session,
             &user(PERSON),
             AccountManagerRole::Manager,
+            None,
             KEY,
         )
         .await
@@ -972,6 +1023,7 @@ async fn the_pair_shows_the_newest_grant_and_ignores_other_pairs() {
             ActorCredential::Session,
             &user(AGENT),
             AccountManagerRole::Managed,
+            None,
             SESSION,
         )
         .await
@@ -982,6 +1034,7 @@ async fn the_pair_shows_the_newest_grant_and_ignores_other_pairs() {
             ActorCredential::Session,
             &user(PERSON),
             AccountManagerRole::Manager,
+            None,
             KEY,
         )
         .await
@@ -992,6 +1045,7 @@ async fn the_pair_shows_the_newest_grant_and_ignores_other_pairs() {
             ActorCredential::Session,
             &user(PERSON_2),
             AccountManagerRole::Manager,
+            None,
             KEY,
         )
         .await
@@ -1016,6 +1070,7 @@ async fn a_lapsed_request_reads_as_expired_in_the_pair() {
             ActorCredential::Session,
             &user(PERSON),
             AccountManagerRole::Manager,
+            None,
             KEY,
         )
         .await
@@ -1070,6 +1125,7 @@ async fn only_the_managed_account_reads_a_grants_activity() {
             ActorCredential::UserApiKey,
             &user(PERSON),
             AccountManagerRole::Manager,
+            None,
             KEY,
         )
         .await
@@ -1168,6 +1224,7 @@ async fn a_team_that_turned_account_managers_off_refuses_asking_approving_and_cl
             ActorCredential::Session,
             &user(PERSON),
             AccountManagerRole::Manager,
+            None,
             KEY,
         )
         .await
@@ -1178,6 +1235,7 @@ async fn a_team_that_turned_account_managers_off_refuses_asking_approving_and_cl
             ActorCredential::Session,
             &user(PERSON),
             AccountManagerRole::Manager,
+            None,
             KEY,
         )
         .await
@@ -1188,6 +1246,7 @@ async fn a_team_that_turned_account_managers_off_refuses_asking_approving_and_cl
             ActorCredential::Session,
             approved.id,
             AccountManagerDecision::Approve,
+            None,
             SESSION,
         )
         .await
@@ -1200,6 +1259,7 @@ async fn a_team_that_turned_account_managers_off_refuses_asking_approving_and_cl
             ActorCredential::Session,
             &user(AGENT),
             AccountManagerRole::Managed,
+            None,
             SESSION,
         )
         .await;
@@ -1213,6 +1273,7 @@ async fn a_team_that_turned_account_managers_off_refuses_asking_approving_and_cl
             ActorCredential::Session,
             pending.id,
             AccountManagerDecision::Approve,
+            None,
             SESSION,
         )
         .await;
@@ -1235,6 +1296,7 @@ async fn a_team_that_turned_account_managers_off_refuses_asking_approving_and_cl
             ActorCredential::Session,
             pending.id,
             AccountManagerDecision::Decline,
+            None,
             SESSION,
         )
         .await
@@ -1251,6 +1313,7 @@ async fn turning_account_managers_off_revokes_the_teams_grants() {
             ActorCredential::Session,
             &user(PERSON),
             AccountManagerRole::Manager,
+            None,
             KEY,
         )
         .await
@@ -1261,6 +1324,7 @@ async fn turning_account_managers_off_revokes_the_teams_grants() {
             ActorCredential::Session,
             grant.id,
             AccountManagerDecision::Approve,
+            None,
             SESSION,
         )
         .await
@@ -1308,6 +1372,7 @@ fn past_request(
         claimed_at: None,
         last_used_at: None,
         manager_profile: None,
+        scopes: ScopeSet::ALL,
     }
 }
 
@@ -1319,6 +1384,7 @@ async fn active_grant() -> (TestService, FakeRepo, AccountManagerGrant) {
             ActorCredential::UserApiKey,
             &user(PERSON),
             AccountManagerRole::Manager,
+            None,
             KEY,
         )
         .await
@@ -1329,6 +1395,7 @@ async fn active_grant() -> (TestService, FakeRepo, AccountManagerGrant) {
             ActorCredential::Session,
             grant.id,
             AccountManagerDecision::Approve,
+            None,
             SESSION,
         )
         .await
@@ -1349,6 +1416,7 @@ async fn an_approval_waits_a_day_for_its_claim() {
             ActorCredential::UserApiKey,
             &user(PERSON),
             AccountManagerRole::Manager,
+            None,
             KEY,
         )
         .await
@@ -1360,6 +1428,7 @@ async fn an_approval_waits_a_day_for_its_claim() {
             ActorCredential::Session,
             grant.id,
             AccountManagerDecision::Approve,
+            None,
             SESSION,
         )
         .await
@@ -1478,6 +1547,7 @@ async fn a_lapsed_unclaimed_approval_drops_off_the_list() {
             ActorCredential::UserApiKey,
             &user(PERSON),
             AccountManagerRole::Manager,
+            None,
             KEY,
         )
         .await
@@ -1488,6 +1558,7 @@ async fn a_lapsed_unclaimed_approval_drops_off_the_list() {
             ActorCredential::Session,
             grant.id,
             AccountManagerDecision::Approve,
+            None,
             SESSION,
         )
         .await
@@ -1516,6 +1587,7 @@ async fn a_requester_over_its_hourly_limit_is_refused_without_a_post() {
             ActorCredential::UserApiKey,
             &user(PERSON),
             AccountManagerRole::Manager,
+            None,
             KEY,
         )
         .await;
@@ -1539,6 +1611,7 @@ async fn requests_older_than_the_window_do_not_count() {
             ActorCredential::UserApiKey,
             &user(PERSON),
             AccountManagerRole::Manager,
+            None,
             KEY,
         )
         .await
@@ -1562,6 +1635,7 @@ async fn a_target_with_too_many_waiting_requests_is_refused() {
             ActorCredential::UserApiKey,
             &user(PERSON),
             AccountManagerRole::Manager,
+            None,
             KEY,
         )
         .await;
@@ -1578,6 +1652,7 @@ async fn asking_again_for_a_pending_request_is_never_limited() {
             ActorCredential::UserApiKey,
             &user(PERSON),
             AccountManagerRole::Manager,
+            None,
             KEY,
         )
         .await
@@ -1596,6 +1671,7 @@ async fn asking_again_for_a_pending_request_is_never_limited() {
             ActorCredential::UserApiKey,
             &user(PERSON),
             AccountManagerRole::Manager,
+            None,
             KEY,
         )
         .await
@@ -1614,6 +1690,7 @@ async fn a_person_asks_to_be_managed_only_from_their_session() {
             ActorCredential::UserApiKey,
             &user(AGENT),
             AccountManagerRole::Managed,
+            None,
             KEY,
         )
         .await;
@@ -1634,6 +1711,7 @@ async fn a_person_approves_only_from_their_session_but_may_decline_from_anywhere
             ActorCredential::UserApiKey,
             &user(PERSON),
             AccountManagerRole::Manager,
+            None,
             KEY,
         )
         .await
@@ -1645,6 +1723,7 @@ async fn a_person_approves_only_from_their_session_but_may_decline_from_anywhere
             ActorCredential::UserApiKey,
             grant.id,
             AccountManagerDecision::Approve,
+            None,
             KEY,
         )
         .await;
@@ -1660,6 +1739,7 @@ async fn a_person_approves_only_from_their_session_but_may_decline_from_anywhere
             ActorCredential::UserApiKey,
             grant.id,
             AccountManagerDecision::Decline,
+            None,
             KEY,
         )
         .await
@@ -1676,6 +1756,7 @@ async fn the_agent_accepts_a_persons_request_with_its_own_key() {
             ActorCredential::Session,
             &user(AGENT),
             AccountManagerRole::Managed,
+            None,
             SESSION,
         )
         .await
@@ -1687,6 +1768,7 @@ async fn the_agent_accepts_a_persons_request_with_its_own_key() {
             ActorCredential::UserApiKey,
             grant.id,
             AccountManagerDecision::Approve,
+            None,
             KEY,
         )
         .await
@@ -1706,6 +1788,7 @@ async fn an_agent_outside_the_persons_team_can_neither_ask_nor_be_asked() {
             ActorCredential::UserApiKey,
             &user(PERSON),
             AccountManagerRole::Manager,
+            None,
             KEY,
         )
         .await;
@@ -1715,6 +1798,7 @@ async fn an_agent_outside_the_persons_team_can_neither_ask_nor_be_asked() {
             ActorCredential::Session,
             &user(AGENT),
             AccountManagerRole::Managed,
+            None,
             SESSION,
         )
         .await;
@@ -1740,6 +1824,7 @@ async fn approval_is_refused_and_the_request_ended_once_the_pair_parts() {
             ActorCredential::UserApiKey,
             &user(PERSON),
             AccountManagerRole::Manager,
+            None,
             KEY,
         )
         .await
@@ -1752,6 +1837,7 @@ async fn approval_is_refused_and_the_request_ended_once_the_pair_parts() {
             ActorCredential::Session,
             grant.id,
             AccountManagerDecision::Approve,
+            None,
             SESSION,
         )
         .await;
@@ -1772,6 +1858,7 @@ async fn claiming_is_refused_and_the_approval_ended_once_the_pair_parts() {
             ActorCredential::UserApiKey,
             &user(PERSON),
             AccountManagerRole::Manager,
+            None,
             KEY,
         )
         .await
@@ -1782,6 +1869,7 @@ async fn claiming_is_refused_and_the_approval_ended_once_the_pair_parts() {
             ActorCredential::Session,
             grant.id,
             AccountManagerDecision::Approve,
+            None,
             SESSION,
         )
         .await
@@ -1808,6 +1896,7 @@ async fn an_active_grant_reads_as_revoked_once_the_pair_parts() {
             ActorCredential::UserApiKey,
             &user(PERSON),
             AccountManagerRole::Manager,
+            None,
             KEY,
         )
         .await
@@ -1818,6 +1907,7 @@ async fn an_active_grant_reads_as_revoked_once_the_pair_parts() {
             ActorCredential::Session,
             grant.id,
             AccountManagerDecision::Approve,
+            None,
             SESSION,
         )
         .await
@@ -1845,6 +1935,7 @@ async fn reads_show_who_the_manager_is() {
             ActorCredential::UserApiKey,
             &user(PERSON),
             AccountManagerRole::Manager,
+            None,
             KEY,
         )
         .await
@@ -1862,4 +1953,329 @@ async fn reads_show_who_the_manager_is() {
         assert_eq!(profile.team_name, "Team");
         assert_eq!(profile.created_by_user_id.unwrap().as_ref(), OWNER);
     }
+}
+
+fn scopes(list: &[AccountManagerScope]) -> ScopeSet {
+    ScopeSet::of(list)
+}
+
+use crate::models::AccountManagerScope;
+
+#[tokio::test]
+async fn a_request_that_names_no_scopes_asks_for_everything_but_sending_mail() {
+    let (service, _, _) = service();
+    let grant = service
+        .request(
+            &user(AGENT),
+            ActorCredential::UserApiKey,
+            &user(PERSON),
+            AccountManagerRole::Manager,
+            None,
+            KEY,
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(grant.scopes, ScopeSet::DEFAULT_REQUEST);
+}
+
+#[tokio::test]
+async fn a_request_asks_for_the_scopes_it_names() {
+    let (service, _, _) = service();
+    let wanted = scopes(&[AccountManagerScope::MailRead, AccountManagerScope::Calendar]);
+    let grant = service
+        .request(
+            &user(AGENT),
+            ActorCredential::UserApiKey,
+            &user(PERSON),
+            AccountManagerRole::Manager,
+            Some(wanted),
+            KEY,
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(grant.scopes, wanted);
+}
+
+#[tokio::test]
+async fn a_request_for_no_scope_is_refused() {
+    let (service, _, _) = service();
+    let refused = service
+        .request(
+            &user(AGENT),
+            ActorCredential::UserApiKey,
+            &user(PERSON),
+            AccountManagerRole::Manager,
+            Some(ScopeSet::EMPTY),
+            KEY,
+        )
+        .await;
+
+    assert!(matches!(refused, Err(AccountManagerError::BadRequest(_))));
+}
+
+#[tokio::test]
+async fn asking_again_while_pending_changes_the_request_in_place() {
+    let (service, _, delivery) = service();
+    let first = service
+        .request(
+            &user(AGENT),
+            ActorCredential::UserApiKey,
+            &user(PERSON),
+            AccountManagerRole::Manager,
+            None,
+            KEY,
+        )
+        .await
+        .unwrap();
+    let wider = ScopeSet::ALL;
+    let second = service
+        .request(
+            &user(AGENT),
+            ActorCredential::UserApiKey,
+            &user(PERSON),
+            AccountManagerRole::Manager,
+            Some(wider),
+            KEY,
+        )
+        .await
+        .unwrap();
+    let unchanged = service
+        .request(
+            &user(AGENT),
+            ActorCredential::UserApiKey,
+            &user(PERSON),
+            AccountManagerRole::Manager,
+            None,
+            KEY,
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(second.id, first.id);
+    assert_eq!(second.scopes, wider);
+    assert_eq!(unchanged.scopes, wider, "asking with no scopes keeps them");
+    assert_eq!(delivery.posts.lock().unwrap().len(), 1, "one card");
+}
+
+#[tokio::test]
+async fn the_other_side_asking_leaves_a_pending_request_as_made() {
+    let (service, _, _) = service();
+    let asked = scopes(&[AccountManagerScope::Documents]);
+    service
+        .request(
+            &user(PERSON),
+            ActorCredential::Session,
+            &user(AGENT),
+            AccountManagerRole::Managed,
+            Some(asked),
+            SESSION,
+        )
+        .await
+        .unwrap();
+    let grant = service
+        .request(
+            &user(AGENT),
+            ActorCredential::UserApiKey,
+            &user(PERSON),
+            AccountManagerRole::Manager,
+            Some(ScopeSet::ALL),
+            KEY,
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(grant.scopes, asked);
+}
+
+#[tokio::test]
+async fn the_person_approves_the_scopes_they_choose() {
+    let (service, _, _) = service();
+    let grant = service
+        .request(
+            &user(AGENT),
+            ActorCredential::UserApiKey,
+            &user(PERSON),
+            AccountManagerRole::Manager,
+            None,
+            KEY,
+        )
+        .await
+        .unwrap();
+    let chosen = scopes(&[AccountManagerScope::Tasks, AccountManagerScope::MailSend]);
+    let approved = service
+        .respond(
+            &user(PERSON),
+            ActorCredential::Session,
+            grant.id,
+            AccountManagerDecision::Approve,
+            Some(chosen),
+            SESSION,
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(approved.scopes, chosen);
+}
+
+#[tokio::test]
+async fn an_approval_with_no_scopes_named_keeps_the_requested_ones() {
+    let (service, _, _) = service();
+    let asked = scopes(&[AccountManagerScope::Channels]);
+    let grant = service
+        .request(
+            &user(AGENT),
+            ActorCredential::UserApiKey,
+            &user(PERSON),
+            AccountManagerRole::Manager,
+            Some(asked),
+            KEY,
+        )
+        .await
+        .unwrap();
+    let approved = service
+        .respond(
+            &user(PERSON),
+            ActorCredential::Session,
+            grant.id,
+            AccountManagerDecision::Approve,
+            None,
+            SESSION,
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(approved.scopes, asked);
+}
+
+#[tokio::test]
+async fn the_manager_cannot_change_scopes_when_it_approves() {
+    let (service, _, _) = service();
+    let asked = scopes(&[AccountManagerScope::Documents]);
+    let grant = service
+        .request(
+            &user(PERSON),
+            ActorCredential::Session,
+            &user(AGENT),
+            AccountManagerRole::Managed,
+            Some(asked),
+            SESSION,
+        )
+        .await
+        .unwrap();
+    let wider = service
+        .respond(
+            &user(AGENT),
+            ActorCredential::UserApiKey,
+            grant.id,
+            AccountManagerDecision::Approve,
+            Some(ScopeSet::ALL),
+            KEY,
+        )
+        .await;
+    let same = service
+        .respond(
+            &user(AGENT),
+            ActorCredential::UserApiKey,
+            grant.id,
+            AccountManagerDecision::Approve,
+            Some(asked),
+            KEY,
+        )
+        .await
+        .unwrap();
+
+    assert!(matches!(wider, Err(AccountManagerError::BadRequest(_))));
+    assert_eq!(same.scopes, asked);
+}
+
+#[tokio::test]
+async fn only_the_person_changes_an_approved_grants_scopes() {
+    let (service, _, _) = service();
+    let grant = service
+        .request(
+            &user(AGENT),
+            ActorCredential::UserApiKey,
+            &user(PERSON),
+            AccountManagerRole::Manager,
+            None,
+            KEY,
+        )
+        .await
+        .unwrap();
+    service
+        .respond(
+            &user(PERSON),
+            ActorCredential::Session,
+            grant.id,
+            AccountManagerDecision::Approve,
+            None,
+            SESSION,
+        )
+        .await
+        .unwrap();
+    let narrower = scopes(&[AccountManagerScope::MailRead]);
+
+    let by_agent = service
+        .set_scopes(&user(AGENT), grant.id, ScopeSet::ALL, SESSION)
+        .await;
+    let by_stranger = service
+        .set_scopes(&user(PERSON_2), grant.id, narrower, SESSION)
+        .await;
+    let by_own_key = service
+        .set_scopes(&user(PERSON), grant.id, ScopeSet::ALL, KEY)
+        .await;
+    let empty = service
+        .set_scopes(&user(PERSON), grant.id, ScopeSet::EMPTY, SESSION)
+        .await;
+    let changed = service
+        .set_scopes(&user(PERSON), grant.id, narrower, SESSION)
+        .await
+        .unwrap();
+    let widened = service
+        .set_scopes(&user(PERSON), grant.id, ScopeSet::ALL, SESSION)
+        .await
+        .unwrap();
+
+    assert!(matches!(by_agent, Err(AccountManagerError::Forbidden(_))));
+    assert!(matches!(by_stranger, Err(AccountManagerError::NotFound)));
+    assert!(matches!(
+        by_own_key,
+        Err(AccountManagerError::Forbidden(NEEDS_SESSION))
+    ));
+    assert!(matches!(empty, Err(AccountManagerError::BadRequest(_))));
+    assert_eq!(changed.scopes, narrower);
+    assert_eq!(widened.scopes, ScopeSet::ALL);
+}
+
+#[tokio::test]
+async fn a_pending_or_ended_grants_scopes_cannot_change() {
+    let (service, _, _) = service();
+    let grant = service
+        .request(
+            &user(AGENT),
+            ActorCredential::UserApiKey,
+            &user(PERSON),
+            AccountManagerRole::Manager,
+            None,
+            KEY,
+        )
+        .await
+        .unwrap();
+    let narrower = scopes(&[AccountManagerScope::MailRead]);
+
+    let pending = service
+        .set_scopes(&user(PERSON), grant.id, narrower, SESSION)
+        .await;
+    service
+        .revoke(&user(PERSON), ActorCredential::Session, grant.id)
+        .await
+        .unwrap();
+    let revoked = service
+        .set_scopes(&user(PERSON), grant.id, narrower, SESSION)
+        .await;
+
+    assert!(matches!(pending, Err(AccountManagerError::Conflict(_))));
+    assert!(matches!(revoked, Err(AccountManagerError::Conflict(_))));
 }

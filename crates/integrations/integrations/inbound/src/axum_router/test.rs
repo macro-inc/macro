@@ -761,7 +761,8 @@ impl Harness {
 
 /// A connection outlasts the manager's access: an account manager's key may
 /// not add a server, connect, complete, finish a callback or change one, while
-/// the owner's session and own API key still do. Listing and removing stay open.
+/// the owner's session and own API key still do. Connectors are outside every
+/// grant's scopes, so listing and removing are refused to it too.
 #[tokio::test]
 async fn an_account_managers_key_cannot_add_or_change_connections() {
     let owner = user("owner");
@@ -790,7 +791,7 @@ async fn an_account_managers_key_cannot_add_or_change_connections() {
         assert_eq!(status, StatusCode::FORBIDDEN, "{method} {uri}");
         assert_eq!(
             answer["message"],
-            macro_authorization_inbound::ACCOUNT_MANAGER_REFUSAL,
+            macro_authorization_inbound::ACCOUNT_MANAGER_NEVER_REFUSAL,
             "{method} {uri}"
         );
     }
@@ -812,5 +813,7 @@ async fn an_account_managers_key_cannot_add_or_change_connections() {
     let (status, _) = harness
         .send_with_key("DELETE", "/connectors/app/linear", MANAGER_KEY, None)
         .await;
-    assert_eq!(status, StatusCode::OK);
+    // Connectors are outside every scope a manager's grant can hold, so even
+    // a removal is refused to its key.
+    assert_eq!(status, StatusCode::FORBIDDEN);
 }

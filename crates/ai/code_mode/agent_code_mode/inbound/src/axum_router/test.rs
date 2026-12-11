@@ -120,6 +120,7 @@ fn an_account_manager_cannot_decide_a_review() {
                     "agent@example.com",
                 )
                 .unwrap(),
+                scopes: macro_authorization_core::models::ScopeSet::ALL,
             },
         ),
         agent_id: None,

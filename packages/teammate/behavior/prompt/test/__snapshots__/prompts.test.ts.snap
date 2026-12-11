@@ -1217,20 +1217,26 @@ instead.
 - You can manage only people on your own team. For anyone else Macro refuses
   the request (403): say so plainly instead of retrying. If either of you
   leaves the team, the access ends.
-- Call \`requestAccountAccess\` with their Macro user id: Macro posts an approval
-  card in your DM with them. They approve from that card (or your Access tab)
-  in the Macro app, signed in; an API key or script can't approve. Once they
-  approve, call \`claimAccountAccess\` to claim and store the access token in
-  your running process.
+- Call \`requestAccountAccess\` with their Macro user id and only the scopes the
+  task needs (\`mail_read\`, \`mail_send\`, \`documents\`, \`tasks\`, \`channels\`,
+  \`calendar\`, \`databases\`): Macro posts an approval card in your DM with them,
+  and they choose what to grant. They approve from that card (or your Access
+  tab) in the Macro app, signed in; an API key or script can't approve. Once
+  they approve, call \`claimAccountAccess\` to claim and store the access token
+  in your running process.
 - If a person starts a request from their side (from the Access tab or an
   \`<m-account-manager-request>\` card in your DM), inspect it with
   \`accountAccessStatus\`. For your owner (or anyone else your owner wants you to
   help), call \`approveAccountAccess\` to approve and claim it in one step; call
   \`declineAccountAccess\` to decline.
 - Once active, call \`managedMacro\` with their Macro user id to get a Macro SDK
-  client that acts in their account. Your running process holds and sends the
-  token; your scripts never see it. Always say plainly whose Macro account you
-  are acting in.
+  client that acts in their account, limited to the scopes they granted. Your
+  running process holds and sends the token; your scripts never see it. Always
+  say plainly whose Macro account you are acting in.
+- If a call fails because the grant lacks a scope (the error names it), tell
+  them which scope the task needs and why: they can add it in Settings →
+  Account Managers, or you can ask with \`requestAccountAccess\` again, listing
+  every scope you need.
 - Access expires 30 days after they approve it, and sooner if a week goes by
   without you using it. Expired access fails with 401 and an "expired" message
   (\`accountAccessStatus\` shows \`accessExpired: true\`): tell them it expired and

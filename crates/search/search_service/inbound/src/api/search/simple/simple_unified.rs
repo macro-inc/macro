@@ -11,7 +11,7 @@ use search_service_core::unified_search::{
     UnifiedSearchError, UnifiedSearchService,
 };
 
-use crate::api::search::caller::{caller_label, draws_api_key_allowance, search_caller};
+use crate::api::search::caller::{caller_label, draws_api_key_allowance, reaches, search_caller};
 use crate::api::search::email_operators::{
     EmailQuery, QueryClock, apply_email_operators, reported_filters, time_zone,
 };
@@ -31,6 +31,7 @@ use crm_core::auth::CrmTeamReceipt;
 use entity_access_core::models::MemberTeamRole;
 use macro_user_id::{lowercased::Lowercase, user_id::MacroUserId};
 use opensearch_client::search::model::SearchHit;
+use opensearch_types::SearchEntityType;
 use search_cursor_types::SearchCursor;
 use search_service_core::operator_names::NamedIds;
 use search_types::unified::SearchEntityFilters;
@@ -355,6 +356,9 @@ pub(in crate::api::search) async fn perform_unified_search<
     req: UnifiedSearchRequest,
 ) -> Result<UnifiedSearchPage, SearchError> {
     let span = unified_search_span(user, &query_params, &req);
+    // An account manager searches only the kinds its grant reaches; CRM is
+    // outside every grant.
+    let include_crm = include_crm && reaches(user, &SearchEntityType::CrmCompanies);
     async {
         search_unified_sources(
             ctx,
@@ -366,6 +370,10 @@ pub(in crate::api::search) async fn perform_unified_search<
             req,
         )
         .await
+        .map(|mut page| {
+            page.hits.retain(|hit| reaches(user, &hit.entity_type));
+            page
+        })
         .inspect_err(|error| {
             // A limited search is the allowance working, marked on the span
             // by `search.rate_limit`, and the typed operators' refusals are

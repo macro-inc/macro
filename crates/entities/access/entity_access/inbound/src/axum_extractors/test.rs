@@ -25,6 +25,7 @@ async fn authorization_rejection_preserves_status_and_owned_message() {
     let rejection = MacroAuthorizationRejection {
         status: StatusCode::FORBIDDEN,
         message: Cow::Owned("access forbidden".to_string()),
+        account_manager_scope: None,
     };
 
     let response = ExtractorError::from(rejection).into_response();
@@ -39,6 +40,7 @@ async fn authorization_rejection_preserves_jwt_expired_response() {
     let rejection = MacroAuthorizationRejection {
         status: StatusCode::UNAUTHORIZED,
         message: Cow::Borrowed("jwt expired"),
+        account_manager_scope: None,
     };
 
     let response = ExtractorError::from(rejection).into_response();

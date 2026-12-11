@@ -88,6 +88,7 @@ impl MacroAuthorizationService for NameIsToken {
                 account_manager: Some(AccountManagerCredential {
                     grant_id: Default::default(),
                     manager_user_id: user("agent"),
+                    scopes: macro_authorization_core::models::ScopeSet::ALL,
                 }),
             });
         }

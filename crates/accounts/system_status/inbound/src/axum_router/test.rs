@@ -85,6 +85,7 @@ impl MacroAuthorizationService for FakeAuthorizationService {
                     "macro|agent@example.com".to_owned(),
                 )
                 .unwrap(),
+                scopes: macro_authorization_core::models::ScopeSet::ALL,
             }),
         })
     }
@@ -219,7 +220,7 @@ async fn an_account_manager_cannot_set_the_status() {
     assert_eq!(manager.status(), StatusCode::FORBIDDEN);
     assert_eq!(
         read_json(manager).await,
-        json!({ "message": macro_authorization_inbound::ACCOUNT_MANAGER_REFUSAL })
+        json!({ "message": macro_authorization_inbound::ACCOUNT_MANAGER_NEVER_REFUSAL })
     );
     let staff = app.oneshot(post(Some(STAFF_JWT), body)).await.unwrap();
     assert_eq!(staff.status(), StatusCode::OK);

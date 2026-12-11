@@ -836,6 +836,107 @@
         }
       }
     },
+    "/account-managers/{id}/scopes": {
+      "patch": {
+        "tags": ["account-managers"],
+        "summary": "Change what an approved or active grant reaches. Only the managed account,\nfrom a signed-in session, may; an agent that needs more asks again.",
+        "operationId": "set_account_manager_scopes",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Grant id.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetAccountManagerScopesBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountManagerGrant"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/account-managers/{id}/token": {
       "post": {
         "tags": ["account-managers"],
@@ -39066,7 +39167,8 @@
           "managerUserId",
           "requestedBy",
           "status",
-          "createdAt"
+          "createdAt",
+          "scopes"
         ],
         "properties": {
           "approvedAt": {
@@ -39131,6 +39233,13 @@
           "requestedBy": {
             "$ref": "#/components/schemas/AccountManagerRole",
             "description": "The side that asked."
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AccountManagerScope"
+            },
+            "description": "What the grant reaches: the requested scopes while it is pending, the\napproved ones from then on. Never empty."
           },
           "status": {
             "$ref": "#/components/schemas/AccountManagerGrantStatus",
@@ -39280,6 +39389,19 @@
         "type": "string",
         "description": "One side of a grant.",
         "enum": ["managed", "manager"]
+      },
+      "AccountManagerScope": {
+        "type": "string",
+        "description": "One area of the managed account a grant may reach. Each is read and\nwrite, except mail, split into reading and sending.",
+        "enum": [
+          "mail_read",
+          "mail_send",
+          "documents",
+          "tasks",
+          "channels",
+          "calendar",
+          "databases"
+        ]
       },
       "AccountManagersList": {
         "type": "object",
@@ -75912,6 +76034,13 @@
           "counterpartyId": {
             "type": "string",
             "description": "The other account (`macro|...`)."
+          },
+          "scopes": {
+            "type": ["array", "null"],
+            "items": {
+              "$ref": "#/components/schemas/AccountManagerScope"
+            },
+            "description": "What the grant would reach. Defaults to everything but `mail_send`.\nAsking again while your request is pending changes its scopes."
           }
         }
       },
@@ -76070,6 +76199,13 @@
           "decision": {
             "$ref": "#/components/schemas/AccountManagerDecision",
             "description": "The response."
+          },
+          "scopes": {
+            "type": ["array", "null"],
+            "items": {
+              "$ref": "#/components/schemas/AccountManagerScope"
+            },
+            "description": "For an approval by the managed account: what the grant reaches, which\nmay differ from what was asked. Defaults to the requested scopes. The\nmanager may only send the requested scopes."
           }
         }
       },
@@ -77275,6 +77411,20 @@
                 "description": "The turn that was running when it stopped, if any."
               }
             ]
+          }
+        }
+      },
+      "SetAccountManagerScopesBody": {
+        "type": "object",
+        "description": "Request body for changing what a grant reaches.",
+        "required": ["scopes"],
+        "properties": {
+          "scopes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AccountManagerScope"
+            },
+            "description": "The scopes the grant reaches from now on. Not empty."
           }
         }
       },

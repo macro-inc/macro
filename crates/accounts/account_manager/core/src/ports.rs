@@ -9,7 +9,7 @@ use crate::models::{
     AccountManagerActor, AccountManagerDecision, AccountManagerError, AccountManagerGrant,
     AccountManagerGrantEvent, AccountManagerNotice, AccountManagerProfile,
     AccountManagerRequestRecord, AccountManagerRole, ActorCredential, CallerSignIn, HistoryCursor,
-    HistoryPage, RequestLoad, TeamAccountManagers, TeamAdmin,
+    HistoryPage, RequestLoad, ScopeSet, TeamAccountManagers, TeamAdmin,
 };
 
 /// Outbound persistence port for grants. Every status change is one conditional
@@ -50,15 +50,23 @@ pub trait AccountManagerRepo: Send + Sync + 'static {
         manager: &MacroUserIdStr<'_>,
     ) -> impl Future<Output = Result<Option<AccountManagerProfile>, Self::Err>> + Send;
 
-    /// Open a request, or return the pair's request that is already pending.
-    /// Records `requested` for a new request, and `expired` for the pair's
-    /// lapsed request it clears out of the way, in the same transaction.
+    /// Open a request for `scopes`, or return the pair's request that is
+    /// already pending. When the pending request was made by the same side
+    /// and `rescope` is set, its scopes become `scopes` in place. Records
+    /// `requested` for a new request, and `expired` for the pair's lapsed
+    /// request it clears out of the way, in the same transaction.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "one conditional write: the pair, who asks, what for, and until when"
+    )]
     fn open_request(
         &self,
         id: Uuid,
         managed: &MacroUserIdStr<'_>,
         manager: &MacroUserIdStr<'_>,
         requested_by: AccountManagerRole,
+        scopes: ScopeSet,
+        rescope: bool,
         expires_at: DateTime<Utc>,
         actor: &AccountManagerActor<'_>,
     ) -> impl Future<Output = Result<OpenedRequest, Self::Err>> + Send;
@@ -84,11 +92,12 @@ pub trait AccountManagerRepo: Send + Sync + 'static {
     ) -> impl Future<Output = Result<Option<AccountManagerGrant>, Self::Err>> + Send;
 
     /// Resolve an unexpired pending request, recording `approved` or
-    /// `declined`; an approval is stamped `now`.
+    /// `declined`; an approval stores `scopes` and is stamped `now`.
     fn respond(
         &self,
         id: Uuid,
         decision: AccountManagerDecision,
+        scopes: ScopeSet,
         claim_expires_at: DateTime<Utc>,
         now: DateTime<Utc>,
         actor: &AccountManagerActor<'_>,
@@ -114,6 +123,15 @@ pub trait AccountManagerRepo: Send + Sync + 'static {
         access_expires_at: DateTime<Utc>,
         now: DateTime<Utc>,
         actor: &AccountManagerActor<'_>,
+    ) -> impl Future<Output = Result<Option<AccountManagerGrant>, Self::Err>> + Send;
+
+    /// Replace the scopes of an active grant, or of an approved one that
+    /// hasn't expired.
+    fn set_scopes(
+        &self,
+        id: Uuid,
+        scopes: ScopeSet,
+        now: DateTime<Utc>,
     ) -> impl Future<Output = Result<Option<AccountManagerGrant>, Self::Err>> + Send;
 
     /// End a pending, approved, or active grant, invalidating its credential,
@@ -235,14 +253,17 @@ pub struct ClaimedCredential {
 
 /// Inbound service port: the account manager API used by drivers (HTTP).
 pub trait AccountManagerService: Send + Sync + 'static {
-    /// Ask `counterparty` for a grant in which the caller takes `caller_role`.
-    /// A person asks only from a [`CallerSignIn::PersonalSession`].
+    /// Ask `counterparty` for a grant in which the caller takes `caller_role`,
+    /// reaching `scopes` ([`ScopeSet::DEFAULT_REQUEST`] when `None`). Asking
+    /// again while the caller's request is pending changes its scopes. A
+    /// person asks only from a [`CallerSignIn::PersonalSession`].
     fn request(
         &self,
         caller: &MacroUserIdStr<'static>,
         credential: ActorCredential,
         counterparty: &MacroUserIdStr<'static>,
         caller_role: AccountManagerRole,
+        scopes: Option<ScopeSet>,
         sign_in: CallerSignIn,
     ) -> impl Future<Output = Result<AccountManagerGrant, AccountManagerError>> + Send;
 
@@ -267,14 +288,17 @@ pub trait AccountManagerService: Send + Sync + 'static {
         counterparty: &MacroUserIdStr<'static>,
     ) -> impl Future<Output = Result<Option<AccountManagerGrant>, AccountManagerError>> + Send;
 
-    /// Approve or decline a request the caller didn't make. A person approves
-    /// only from a [`CallerSignIn::PersonalSession`].
+    /// Approve or decline a request the caller didn't make. The managed side
+    /// may approve other `scopes` than requested; the manager approves the
+    /// requested ones, so `scopes` must be `None` or equal to them. A person
+    /// approves only from a [`CallerSignIn::PersonalSession`].
     fn respond(
         &self,
         caller: &MacroUserIdStr<'static>,
         credential: ActorCredential,
         id: Uuid,
         decision: AccountManagerDecision,
+        scopes: Option<ScopeSet>,
         sign_in: CallerSignIn,
     ) -> impl Future<Output = Result<AccountManagerGrant, AccountManagerError>> + Send;
 
@@ -285,6 +309,17 @@ pub trait AccountManagerService: Send + Sync + 'static {
         credential: ActorCredential,
         id: Uuid,
     ) -> impl Future<Output = Result<ClaimedCredential, AccountManagerError>> + Send;
+
+    /// Change what an approved or active grant reaches. Only the managed
+    /// side may, narrowing or widening, from a [`CallerSignIn::PersonalSession`];
+    /// an agent that needs more asks again.
+    fn set_scopes(
+        &self,
+        caller: &MacroUserIdStr<'static>,
+        id: Uuid,
+        scopes: ScopeSet,
+        sign_in: CallerSignIn,
+    ) -> impl Future<Output = Result<AccountManagerGrant, AccountManagerError>> + Send;
 
     /// Extend the caller's access by a manager for another
     /// [`crate::models::ACCESS_WINDOW`], restoring it if it lapsed. Only the

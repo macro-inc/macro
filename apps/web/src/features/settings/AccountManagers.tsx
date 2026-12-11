@@ -9,6 +9,8 @@ import {
   type PastGrant,
   pastGrants,
 } from '@app/features/account-manager/core/grant-history';
+import { EditScopesDialog } from '@app/features/account-manager/edit-scopes-dialog';
+import { scopeSummary } from '@app/features/account-manager/scopes';
 import { formatLocale, t } from '@app/lib/i18n';
 import { toast } from '@core/component/Toast/Toast';
 import { UserIcon } from '@core/component/UserIcon';
@@ -40,6 +42,7 @@ export function AccountManagers() {
   const revoke = useRevokeAccountManagerGrantMutation();
   const renew = useRenewAccountManagerGrantMutation();
   const [pending, setPending] = createSignal<AccountManagerGrant | null>(null);
+  const [editing, setEditing] = createSignal<AccountManagerGrant>();
 
   const grants = () => grantsQuery.data ?? [];
 
@@ -99,11 +102,19 @@ export function AccountManagers() {
                   <GrantRow
                     grantId={grant.id}
                     managerUserId={grant.managerUserId}
+                    scopes={scopeSummary(grant.scopes)}
                     detail={grantDetail(grant)}
                     expiry={grantExpiry(grant)}
                     lapsed={isLapsedAccess(grant)}
                     action={
                       <>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => setEditing(grant)}
+                        >
+                          {t('accountManager.editAccess')}
+                        </Button>
                         <Show when={isRenewable(grant)}>
                           <Button
                             variant={
@@ -138,6 +149,15 @@ export function AccountManagers() {
         </Show>
       </SettingsCard>
 
+      <Show when={editing()}>
+        {(grant) => (
+          <EditScopesDialog
+            grant={grant()}
+            managerName={managerName(grant())}
+            onClose={() => setEditing(undefined)}
+          />
+        )}
+      </Show>
       <PastAccess current={grants()} />
 
       <Dialog
@@ -237,6 +257,8 @@ function grantDetail(grant: AccountManagerGrant) {
 function GrantRow(props: {
   grantId: string;
   managerUserId: string | null;
+  /** What the grant reaches, for a grant that is still open. */
+  scopes?: string;
   detail: string;
   /** When access ends; shown in the alert color once it has lapsed. */
   expiry?: string;
@@ -258,6 +280,11 @@ function GrantRow(props: {
           <div class="truncate text-sm font-medium text-ink">
             {nameOf(props.managerUserId)}
           </div>
+          <Show when={props.scopes}>
+            {(scopes) => (
+              <div class="mt-0.5 text-xs text-ink-muted">{scopes()}</div>
+            )}
+          </Show>
           <div class="mt-0.5 text-xs text-ink-extra-muted">{props.detail}</div>
           <Show when={props.expiry}>
             {(expiry) => (

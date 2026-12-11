@@ -59,6 +59,7 @@ import { MacroEvents } from './events/receiver';
 import { MacroClient } from './utils/client';
 
 export type {
+  AccountManagerScope,
   AppearanceColor,
   AppearanceIcon,
   EntityAppearance,
@@ -66,7 +67,10 @@ export type {
   TemplateDates,
 } from '../generated/storage/types.gen';
 export type { MacroOpts } from './config';
-export type { AccountManagerGrant } from './entities/account-managers/grant';
+export {
+  ACCOUNT_MANAGER_SCOPES,
+  type AccountManagerGrant,
+} from './entities/account-managers/grant';
 export type {
   ActivityAction,
   ActivityEvent,

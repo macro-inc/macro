@@ -648,13 +648,21 @@ a request: the person asks the agent to manage their account, or the agent asks 
 manage the person's. Either way a card appears
 in the DM (`<m-account-manager-request>{"id":"<grant>"}</...>`).
 
+- A grant reaches only its scopes: Read mail, Send mail, Documents, Tasks,
+  Channels, Calendar, Databases (`mail_read` … `databases`). A request that
+  names none asks for everything but Send mail, which is what a person's own
+  ask sends. The card's second line lists them ("Asks for: …" while pending,
+  "Can use: …" once active).
 - The side that didn't ask gets **Approve** and **Decline**. Approve opens a
-  confirmation stating the access it gives. The side that asked gets **Withdraw**.
+  confirmation with a checkbox per scope, pre-checked with the requested ones:
+  the person may approve any non-empty set; a manager approving a person's
+  request sees them disabled. The side that asked gets **Withdraw**.
 - Approval posts a second card with a one-time link to
   `/app/account-manager/<grant>`. **Reveal token** on either surface works once,
   only for the manager, and shows the token in a dialog.
-- Requests and unclaimed approvals expire after 7 days. Revoke active access from
-  Settings → Account Managers, which also lists **Past access** (each ended
+- Requests and unclaimed approvals expire after 7 days. Settings → Account
+  Managers lists each grant's scopes, with **Edit access** (the same checklist,
+  `PATCH /account-managers/{id}/scopes`) and **Revoke**, and also lists **Past access** (each ended
   grant: how it ended, by whom, when; `GET /account-managers/history`) and, per
   grant, an **Activity** list of the requests its token made
   (`GET /account-managers/{grant}/activity`). Both page with **Load more**.
@@ -671,9 +679,9 @@ in the DM (`<m-account-manager-request>{"id":"<grant>"}</...>`).
   sidebar's Access pane has one **Account manager** row instead, read from
   `GET /account-managers/with/{agent}` (the newest grant between the two):
   "Doesn't manage your account" with **Ask** (confirming the access it
-  gives), **Withdraw** on the person's own request, **Approve** (confirmed)
-  and **Decline** on the agent's, and **Revoke** (confirmed) once approved or
-  active.
+  gives), **Withdraw** on the person's own request, **Approve** (the scope
+  checklist) and **Decline** on the agent's, and **Revoke** (confirmed) once
+  approved or active. A line under the status lists the grant's scopes.
 
 ## Agent request cards
 

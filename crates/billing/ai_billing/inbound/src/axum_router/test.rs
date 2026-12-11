@@ -203,7 +203,7 @@ mod account_manager {
         MacroAuthorizationError, ValidatedCredential,
     };
     use macro_authorization_core::ports::MacroAuthorizationService;
-    use macro_authorization_inbound::{ACCOUNT_MANAGER_REFUSAL, MacroAuthorizationState};
+    use macro_authorization_inbound::MacroAuthorizationState;
     use macro_user_id::user_id::MacroUserIdStr;
     use model_user::UserContext;
     use rootcause::Report;
@@ -264,6 +264,7 @@ mod account_manager {
                 MANAGER_KEY => Some(AccountManagerCredential {
                     grant_id: Default::default(),
                     manager_user_id: MacroUserIdStr::try_from("macro|agent@example.com").unwrap(),
+                    scopes: macro_authorization_core::models::ScopeSet::ALL,
                 }),
                 _ => return Err(Report::new(MacroAuthorizationError::InvalidCredentials)),
             };
@@ -429,7 +430,7 @@ mod account_manager {
             .await;
             assert_eq!(status, StatusCode::FORBIDDEN, "{method} {path}");
             assert!(
-                text.contains(ACCOUNT_MANAGER_REFUSAL),
+                text.contains(macro_authorization_inbound::ACCOUNT_MANAGER_NEVER_REFUSAL),
                 "{method} {path}: {text}"
             );
 

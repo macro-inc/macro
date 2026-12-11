@@ -1,0 +1,19 @@
+[package]
+edition = "2024"
+name = "account_manager_scope"
+publish = false
+version = "0.1.0"
+
+[features]
+default = ["schema"]
+schema = ["dep:utoipa"]
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
+agent_attribution = { workspace = true }
+serde = { workspace = true }
+strum = { workspace = true }
+utoipa = { workspace = true, optional = true }
+
+[dev-dependencies]
+serde_json = { workspace = true }

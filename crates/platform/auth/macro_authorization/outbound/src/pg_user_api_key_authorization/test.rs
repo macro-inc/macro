@@ -148,6 +148,28 @@ async fn a_manager_credential_resolves_to_the_managed_account_until_revoked(pool
     assert_eq!(owner.macro_user_id.as_ref(), USER_ID);
     assert_eq!(credential.grant_id, grant_id);
     assert_eq!(credential.manager_user_id.as_ref(), MANAGER_ID);
+    assert_eq!(
+        credential.scopes,
+        account_manager_scope::ScopeSet::ALL,
+        "a grant from before scopes reaches all seven"
+    );
+
+    sqlx::query!(
+        "UPDATE account_manager_grants SET scopes = '{documents,tasks}' WHERE id = $1",
+        grant_id,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let narrowed = repo.find_key_owner(MANAGER_KEY).await.unwrap().unwrap();
+    assert_eq!(
+        narrowed.account_manager.unwrap().scopes,
+        account_manager_scope::ScopeSet::of(&[
+            account_manager_scope::AccountManagerScope::Documents,
+            account_manager_scope::AccountManagerScope::Tasks,
+        ]),
+        "a narrowed grant takes effect on the next request"
+    );
 
     let own_key = repo.find_key_owner("mak_own").await.unwrap().unwrap();
     assert_eq!(own_key.macro_user_id.as_ref(), MANAGER_ID);

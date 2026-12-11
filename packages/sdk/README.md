@@ -95,10 +95,17 @@ manager can claim, so the agent approves and claims with its own client, using t
 from the card in the DM: `macro.accountManagers.byId(id)`, or the newest grant
 between it and the person, in any status: `macro.accountManagers.between(person)`.
 
-The token is an API key for the managed account, with full access except its
-managers, API keys and other credentials, sign-in, and deleting the account. It
-lasts until either side calls `grant.revoke()`, or the managed account revokes it
-in Settings → Account Managers.
+A grant reaches only its scopes: `mail_read`, `mail_send`, `documents`, `tasks`,
+`channels`, `calendar` and `databases`. Ask for what the work needs with
+`askToManage(person, { scopes })` (without them, everything but `mail_send`); asking
+again while the request is pending changes its scopes. The person chooses the scopes
+when approving and can change them later in Settings → Account Managers. A call
+outside them answers 403 with the scope it needed in `x-macro-account-manager-scope`.
+
+The token is an API key for the managed account, limited to the grant's scopes and
+never reaching its managers, API keys and other credentials, sign-in, or deleting
+the account. It lasts until either side calls `grant.revoke()`, or the managed
+account revokes it in Settings → Account Managers.
 
 #### Bot token
 

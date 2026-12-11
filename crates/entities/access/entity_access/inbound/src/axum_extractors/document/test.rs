@@ -96,6 +96,33 @@ impl MacroAuthorizationService for FakeAuthorizationService {
         }
     }
 
+    /// `mak_<scope>` is an account manager's credential for the owner whose
+    /// grant reaches only that scope.
+    async fn authorize_user_api_key(
+        &self,
+        api_key: &str,
+    ) -> Result<
+        macro_authorization_core::models::AuthorizedUserApiKey,
+        Report<MacroAuthorizationError>,
+    > {
+        use macro_authorization_core::models::{AccountManagerCredential, ScopeSet};
+        use macro_user_id::cowlike::CowLike;
+        let scope = api_key
+            .strip_prefix("mak_")
+            .and_then(|scope| scope.parse().ok())
+            .ok_or_else(|| Report::new(MacroAuthorizationError::InvalidCredentials))?;
+        Ok(macro_authorization_core::models::AuthorizedUserApiKey {
+            user_context: user_context(OWNER_ID),
+            account_manager: Some(AccountManagerCredential {
+                grant_id: uuid::Uuid::nil(),
+                manager_user_id: MacroUserIdStr::parse_from_str("macro|agent@example.com")
+                    .expect("valid id")
+                    .into_owned(),
+                scopes: ScopeSet::of(&[scope]),
+            }),
+        })
+    }
+
     async fn authorize_internal(
         &self,
         provided_key: &str,
@@ -688,4 +715,61 @@ async fn expired_token_preserves_exact_unauthorized_json() {
         .expect("response body should be readable");
     assert_eq!(body.as_ref(), br#"{"message":"jwt expired"}"#);
     assert!(state.entity_access.calls().is_empty());
+}
+
+fn manager_request(key: &str, document: DocumentBasic) -> Request<Body> {
+    let mut request = request(None, document);
+    *request.uri_mut() = format!("/documents/{DOCUMENT_ID}")
+        .parse()
+        .expect("uri should be valid");
+    request.headers_mut().insert(
+        macro_authorization_inbound::USER_API_KEY_HEADER,
+        key.parse().expect("key should be valid"),
+    );
+    request
+}
+
+fn task() -> DocumentBasic {
+    let mut task = document(false);
+    task.sub_type = Some(document_sub_type::DocumentSubType::Task);
+    task
+}
+
+/// `/documents/{id}` serves documents and tasks alike, so the route admits a
+/// manager with either scope and the extractor checks the document's kind.
+#[tokio::test]
+async fn a_manager_reaches_a_document_or_a_task_only_with_its_scope() {
+    for (key, document, reaches) in [
+        ("mak_documents", document(false), true),
+        ("mak_tasks", document(false), false),
+        ("mak_tasks", task(), true),
+        ("mak_documents", task(), false),
+    ] {
+        let state = TestState::new(Some(AccessLevel::Edit));
+        let sub_type = document.sub_type;
+
+        let extracted = extract::<ViewAccessLevel>(manager_request(key, document), &state).await;
+
+        match (reaches, extracted) {
+            (true, Ok(_)) => {}
+            (false, Err(error)) => {
+                let response = error.into_response();
+                assert_eq!(
+                    response.status(),
+                    StatusCode::FORBIDDEN,
+                    "{key} {sub_type:?}"
+                );
+                assert!(
+                    response
+                        .headers()
+                        .contains_key(macro_authorization_inbound::ACCOUNT_MANAGER_SCOPE_HEADER),
+                    "{key} {sub_type:?}"
+                );
+            }
+            (reaches, extracted) => panic!(
+                "{key} {sub_type:?}: expected reach {reaches}, got {:?}",
+                extracted.map(|_| ())
+            ),
+        }
+    }
 }

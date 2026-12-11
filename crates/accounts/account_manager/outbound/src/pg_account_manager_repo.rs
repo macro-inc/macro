@@ -12,7 +12,7 @@ use account_manager_core::models::{
     ACCESS_WINDOW, AccountManagerActor, AccountManagerDecision, AccountManagerEventKind,
     AccountManagerGrant, AccountManagerGrantEvent, AccountManagerGrantStatus, AccountManagerNotice,
     AccountManagerNoticeKind, AccountManagerProfile, AccountManagerRequestRecord,
-    AccountManagerRole, ActorCredential, HistoryCursor, RequestLoad, TeamAccountManagers,
+    AccountManagerRole, ActorCredential, HistoryCursor, RequestLoad, ScopeSet, TeamAccountManagers,
 };
 use account_manager_core::ports::{AccountManagerRepo, OpenedRequest};
 
@@ -53,6 +53,7 @@ struct GrantRow {
     approved_at: Option<DateTime<Utc>>,
     access_expires_at: Option<DateTime<Utc>>,
     renewed_at: Option<DateTime<Utc>>,
+    scopes: Vec<String>,
 }
 
 impl TryFrom<GrantRow> for AccountManagerGrant {
@@ -93,6 +94,9 @@ impl TryFrom<GrantRow> for AccountManagerGrant {
             renewed_at: row.renewed_at,
             claimed_at: row.claimed_at,
             last_used_at: row.last_used_at,
+            // Drops names this build doesn't know, so a rollback never widens
+            // a grant; the column's check keeps it from being empty.
+            scopes: ScopeSet::from_names_lossy(&row.scopes),
             manager_profile: None,
         };
         grant.idle_expires_at = grant.idle_deadline();
@@ -400,9 +404,12 @@ impl AccountManagerRepo for PgAccountManagerRepo {
         managed: &MacroUserIdStr<'_>,
         manager: &MacroUserIdStr<'_>,
         requested_by: AccountManagerRole,
+        scopes: ScopeSet,
+        rescope: bool,
         expires_at: DateTime<Utc>,
         actor: &AccountManagerActor<'_>,
     ) -> Result<OpenedRequest, Self::Err> {
+        let scope_names = scopes.names();
         let mut tx = self.pool.begin().await?;
 
         let expired = sqlx::query_scalar!(
@@ -433,17 +440,19 @@ impl AccountManagerRepo for PgAccountManagerRepo {
             GrantRow,
             r#"
             INSERT INTO account_manager_grants
-                (id, managed_user_id, manager_user_id, requested_by, status, expires_at)
-            VALUES ($1, $2, $3, $4, 'pending', $5)
+                (id, managed_user_id, manager_user_id, requested_by, status, expires_at, scopes)
+            VALUES ($1, $2, $3, $4, 'pending', $5, $6)
             ON CONFLICT (managed_user_id, manager_user_id) WHERE status = 'pending' DO NOTHING
             RETURNING id, managed_user_id, manager_user_id, requested_by, status, expires_at,
-                created_at, claimed_at, last_used_at, approved_at, access_expires_at, renewed_at
+                created_at, claimed_at, last_used_at, approved_at, access_expires_at, renewed_at,
+                scopes
             "#,
             id,
             managed.as_ref(),
             manager.as_ref(),
             requested_by.to_string(),
             expires_at,
+            &scope_names as &[&str],
         )
         .fetch_optional(&mut *tx)
         .await?;
@@ -461,22 +470,54 @@ impl AccountManagerRepo for PgAccountManagerRepo {
                 (row, true)
             }
             None => {
-                let existing = sqlx::query_as!(
-                    GrantRow,
-                    r#"
-                    SELECT id, managed_user_id, manager_user_id, requested_by, status, expires_at,
-                        created_at, claimed_at, last_used_at, approved_at, access_expires_at,
-                        renewed_at
-                    FROM account_manager_grants
-                    WHERE managed_user_id = $1
-                      AND manager_user_id = $2
-                      AND status = 'pending'
-                    "#,
-                    managed.as_ref(),
-                    manager.as_ref(),
-                )
-                .fetch_one(&mut *tx)
-                .await?;
+                // The same side asking again with other scopes changes its
+                // request; the other side's ask stays as it was made. Only a
+                // rescope writes, so a plain repeat stays a read.
+                let rescoped = if rescope {
+                    sqlx::query_as!(
+                        GrantRow,
+                        r#"
+                        UPDATE account_manager_grants
+                        SET scopes = $4::text[]
+                        WHERE managed_user_id = $1
+                          AND manager_user_id = $2
+                          AND status = 'pending'
+                          AND requested_by = $3
+                        RETURNING id, managed_user_id, manager_user_id, requested_by, status,
+                            expires_at, created_at, claimed_at, last_used_at, approved_at,
+                            access_expires_at, renewed_at, scopes
+                        "#,
+                        managed.as_ref(),
+                        manager.as_ref(),
+                        requested_by.to_string(),
+                        &scope_names as &[&str],
+                    )
+                    .fetch_optional(&mut *tx)
+                    .await?
+                } else {
+                    None
+                };
+                let existing = match rescoped {
+                    Some(row) => row,
+                    None => {
+                        sqlx::query_as!(
+                            GrantRow,
+                            r#"
+                            SELECT id, managed_user_id, manager_user_id, requested_by, status,
+                                expires_at, created_at, claimed_at, last_used_at, approved_at,
+                            access_expires_at, renewed_at, scopes
+                            FROM account_manager_grants
+                            WHERE managed_user_id = $1
+                              AND manager_user_id = $2
+                              AND status = 'pending'
+                            "#,
+                            managed.as_ref(),
+                            manager.as_ref(),
+                        )
+                        .fetch_one(&mut *tx)
+                        .await?
+                    }
+                };
                 (existing, false)
             }
         };
@@ -494,7 +535,8 @@ impl AccountManagerRepo for PgAccountManagerRepo {
             GrantRow,
             r#"
             SELECT id, managed_user_id, manager_user_id, requested_by, status, expires_at,
-                created_at, claimed_at, last_used_at, approved_at, access_expires_at, renewed_at
+                created_at, claimed_at, last_used_at, approved_at, access_expires_at, renewed_at,
+                scopes
             FROM account_manager_grants
             WHERE id = $1
             "#,
@@ -514,7 +556,8 @@ impl AccountManagerRepo for PgAccountManagerRepo {
             GrantRow,
             r#"
             SELECT id, managed_user_id, manager_user_id, requested_by, status, expires_at,
-                created_at, claimed_at, last_used_at, approved_at, access_expires_at, renewed_at
+                created_at, claimed_at, last_used_at, approved_at, access_expires_at, renewed_at,
+                scopes
             FROM account_manager_grants
             WHERE managed_user_id = $1
               AND status IN ('approved', 'active')
@@ -539,7 +582,8 @@ impl AccountManagerRepo for PgAccountManagerRepo {
             GrantRow,
             r#"
             SELECT id, managed_user_id, manager_user_id, requested_by, status, expires_at,
-                created_at, claimed_at, last_used_at, approved_at, access_expires_at, renewed_at
+                created_at, claimed_at, last_used_at, approved_at, access_expires_at, renewed_at,
+                scopes
             FROM account_manager_grants
             WHERE (managed_user_id = $1 AND manager_user_id = $2)
                OR (managed_user_id = $2 AND manager_user_id = $1)
@@ -559,10 +603,12 @@ impl AccountManagerRepo for PgAccountManagerRepo {
         &self,
         id: Uuid,
         decision: AccountManagerDecision,
+        scopes: ScopeSet,
         claim_expires_at: DateTime<Utc>,
         now: DateTime<Utc>,
         actor: &AccountManagerActor<'_>,
     ) -> Result<Option<AccountManagerGrant>, Self::Err> {
+        let scope_names = scopes.names();
         let (status, expires_at, kind) = match decision {
             AccountManagerDecision::Approve => (
                 AccountManagerGrantStatus::Approved,
@@ -582,17 +628,20 @@ impl AccountManagerRepo for PgAccountManagerRepo {
             UPDATE account_manager_grants
             SET status = $2,
                 expires_at = $3,
-                approved_at = CASE WHEN $2 = 'approved' THEN $4 END
+                approved_at = CASE WHEN $2 = 'approved' THEN $4 END,
+                scopes = $5
             WHERE id = $1
               AND status = 'pending'
               AND expires_at > $4
             RETURNING id, managed_user_id, manager_user_id, requested_by, status, expires_at,
-                created_at, claimed_at, last_used_at, approved_at, access_expires_at, renewed_at
+                created_at, claimed_at, last_used_at, approved_at, access_expires_at, renewed_at,
+                scopes
             "#,
             id,
             status.to_string(),
             expires_at,
             now,
+            &scope_names as &[&str],
         )
         .fetch_optional(&mut *tx)
         .await?;
@@ -671,7 +720,8 @@ impl AccountManagerRepo for PgAccountManagerRepo {
                 access_expires_at = $4
             WHERE id = $1
             RETURNING id, managed_user_id, manager_user_id, requested_by, status, expires_at,
-                created_at, claimed_at, last_used_at, approved_at, access_expires_at, renewed_at
+                created_at, claimed_at, last_used_at, approved_at, access_expires_at, renewed_at,
+                scopes
             "#,
             id,
             &key_hash[..],
@@ -694,6 +744,33 @@ impl AccountManagerRepo for PgAccountManagerRepo {
         grant(Some(row))
     }
 
+    async fn set_scopes(
+        &self,
+        id: Uuid,
+        scopes: ScopeSet,
+        now: DateTime<Utc>,
+    ) -> Result<Option<AccountManagerGrant>, Self::Err> {
+        let row = sqlx::query_as!(
+            GrantRow,
+            r#"
+            UPDATE account_manager_grants
+            SET scopes = $2
+            WHERE id = $1
+              AND (status = 'active' OR (status = 'approved' AND expires_at > $3))
+            RETURNING id, managed_user_id, manager_user_id, requested_by, status, expires_at,
+                created_at, claimed_at, last_used_at, approved_at, access_expires_at, renewed_at,
+                scopes
+            "#,
+            id,
+            &scopes.names() as &[&str],
+            now,
+        )
+        .fetch_optional(&self.pool)
+        .await?;
+
+        grant(row)
+    }
+
     async fn renew(
         &self,
         id: Uuid,
@@ -710,7 +787,8 @@ impl AccountManagerRepo for PgAccountManagerRepo {
             WHERE id = $1
               AND status = 'active'
             RETURNING id, managed_user_id, manager_user_id, requested_by, status, expires_at,
-                created_at, claimed_at, last_used_at, approved_at, access_expires_at, renewed_at
+                created_at, claimed_at, last_used_at, approved_at, access_expires_at, renewed_at,
+                scopes
             "#,
             id,
             access_expires_at,
@@ -747,7 +825,8 @@ impl AccountManagerRepo for PgAccountManagerRepo {
             WHERE id = $1
               AND status IN ('pending', 'approved', 'active')
             RETURNING id, managed_user_id, manager_user_id, requested_by, status, expires_at,
-                created_at, claimed_at, last_used_at, approved_at, access_expires_at, renewed_at
+                created_at, claimed_at, last_used_at, approved_at, access_expires_at, renewed_at,
+                scopes
             "#,
             id,
         )
@@ -895,7 +974,7 @@ impl AccountManagerRepo for PgAccountManagerRepo {
             r#"
             SELECT g.id, g.managed_user_id, g.manager_user_id, g.requested_by, g.status,
                 g.expires_at, g.created_at, g.claimed_at, g.last_used_at, g.approved_at,
-                g.access_expires_at, g.renewed_at
+                g.access_expires_at, g.renewed_at, g.scopes
             FROM team_user tu
             JOIN account_manager_grants g ON g.managed_user_id = tu.user_id
             WHERE tu.team_id = $1

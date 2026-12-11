@@ -207,6 +207,11 @@ export type AccountManagerGrant = {
      */
     requestedBy: AccountManagerRole;
     /**
+     * What the grant reaches: the requested scopes while it is pending, the
+     * approved ones from then on. Never empty.
+     */
+    scopes: Array<AccountManagerScope>;
+    /**
      * Lifecycle status.
      */
     status: AccountManagerGrantStatus;
@@ -316,6 +321,12 @@ export type AccountManagerRequestRecord = {
  * One side of a grant.
  */
 export type AccountManagerRole = 'managed' | 'manager';
+
+/**
+ * One area of the managed account a grant may reach. Each is read and
+ * write, except mail, split into reading and sending.
+ */
+export type AccountManagerScope = 'mail_read' | 'mail_send' | 'documents' | 'tasks' | 'channels' | 'calendar' | 'databases';
 
 /**
  * The managers of the caller's account.
@@ -24063,6 +24074,11 @@ export type RequestAccountManagerBody = {
      * The other account (`macro|...`).
      */
     counterpartyId: string;
+    /**
+     * What the grant would reach. Defaults to everything but `mail_send`.
+     * Asking again while your request is pending changes its scopes.
+     */
+    scopes?: Array<AccountManagerScope> | null;
 };
 
 /**
@@ -24160,6 +24176,12 @@ export type RespondToAccountManagerRequestBody = {
      * The response.
      */
     decision: AccountManagerDecision;
+    /**
+     * For an approval by the managed account: what the grant reaches, which
+     * may differ from what was asked. Defaults to the requested scopes. The
+     * manager may only send the requested scopes.
+     */
+    scopes?: Array<AccountManagerScope> | null;
 };
 
 /**
@@ -24946,6 +24968,16 @@ export type SessionStoppedMetadata = {
      */
     reason: string;
     turn_in_flight?: null | InFlightTurnSummary;
+};
+
+/**
+ * Request body for changing what a grant reaches.
+ */
+export type SetAccountManagerScopesBody = {
+    /**
+     * The scopes the grant reaches from now on. Not empty.
+     */
+    scopes: Array<AccountManagerScope>;
 };
 
 /**
@@ -32239,6 +32271,35 @@ export type RespondToAccountManagerRequestResponses = {
 };
 
 export type RespondToAccountManagerRequestResponse = RespondToAccountManagerRequestResponses[keyof RespondToAccountManagerRequestResponses];
+
+export type SetAccountManagerScopesData = {
+    body: SetAccountManagerScopesBody;
+    path: {
+        /**
+         * Grant id.
+         */
+        id: string;
+    };
+    query?: never;
+    url: '/account-managers/{id}/scopes';
+};
+
+export type SetAccountManagerScopesErrors = {
+    400: ErrorResponse;
+    401: ErrorResponse;
+    403: ErrorResponse;
+    404: ErrorResponse;
+    409: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type SetAccountManagerScopesError = SetAccountManagerScopesErrors[keyof SetAccountManagerScopesErrors];
+
+export type SetAccountManagerScopesResponses = {
+    200: AccountManagerGrant;
+};
+
+export type SetAccountManagerScopesResponse = SetAccountManagerScopesResponses[keyof SetAccountManagerScopesResponses];
 
 export type ClaimAccountManagerTokenData = {
     body?: never;

@@ -22,7 +22,7 @@ async fn the_flag_is_on_only_where_posthog_says_so() {
     flags.set(
         on.clone(),
         Ok(FlagSnapshot::new([(
-            AGENT_PERMISSIONS_FLAG.to_owned(),
+            AGENT_PERMISSIONS_FLAG.to_string(),
             FlagValue::Boolean(true),
         )])),
     );

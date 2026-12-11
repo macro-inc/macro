@@ -194,6 +194,7 @@ fn an_account_manager_credential_is_never_the_person() {
             grant_id: Uuid::from_u128(9),
             manager_user_id: MacroUserIdStr::try_from("macro|agent@example.com".to_string())
                 .expect("valid Macro user id"),
+            scopes: crate::models::ScopeSet::ALL,
         });
     assert_eq!(
         user.attribution(),

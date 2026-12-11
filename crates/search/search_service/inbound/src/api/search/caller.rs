@@ -1,9 +1,12 @@
 //! Which kind of caller a search came from, as far as its credential says.
 
+use opensearch_types::SearchEntityType;
 use search_service_core::search_lanes::{SearchActor, SearchCaller};
 use {
+    macro_authorization_core::models::AccountManagerScope,
     macro_authorization_core::models::CredentialOrigin,
     macro_authorization_core::models::MacroUserAuthentication,
+    macro_authorization_core::models::ScopeSet,
 };
 
 /// The credential a search arrived with, as a span value. A session is one of
@@ -52,4 +55,29 @@ pub(in crate::api::search) fn search_caller(user: &MacroUserAuthentication) -> S
 /// alone.
 pub(in crate::api::search) fn draws_api_key_allowance(user: &MacroUserAuthentication) -> bool {
     user.origin == CredentialOrigin::UserApiKey
+}
+
+/// Whether the caller's search may return hits of `entity_type`. Only an
+/// account manager is held back: to the kinds its grant's scopes reach. A
+/// document hit may be a task, so either document scope reaches it.
+pub(in crate::api::search) fn reaches(
+    user: &MacroUserAuthentication,
+    entity_type: &SearchEntityType,
+) -> bool {
+    use AccountManagerScope::*;
+    let CredentialOrigin::AccountManager(credential) = &user.origin else {
+        return true;
+    };
+    let reaching = match entity_type {
+        SearchEntityType::Documents => ScopeSet::of(&[Documents, Tasks]),
+        SearchEntityType::Projects => ScopeSet::of(&[Documents]),
+        SearchEntityType::Channels => ScopeSet::of(&[Channels]),
+        SearchEntityType::Emails => ScopeSet::of(&[MailRead]),
+        SearchEntityType::CalendarEvents => ScopeSet::of(&[Calendar]),
+        SearchEntityType::AgentSessions
+        | SearchEntityType::Chats
+        | SearchEntityType::CallRecords
+        | SearchEntityType::CrmCompanies => ScopeSet::EMPTY,
+    };
+    !reaching.intersection(credential.scopes).is_empty()
 }

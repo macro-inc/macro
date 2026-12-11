@@ -63,6 +63,10 @@ where
             .await
             .map_err(ExtractorError::from)?
             .authorization;
+        super::account_manager::refuse_out_of_scope(
+            authorization.as_ref(),
+            super::account_manager::entity_scopes(EntityType::EmailThread),
+        )?;
 
         let Path(path_params): Path<HashMap<String, String>> = parts
             .extract()

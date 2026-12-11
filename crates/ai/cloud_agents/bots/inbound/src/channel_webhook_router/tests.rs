@@ -796,6 +796,7 @@ impl UserApiKeyAuthorizer for TestUserApiKeyAuthorizer {
             MANAGER_KEY => Some(macro_authorization_core::models::AccountManagerCredential {
                 grant_id: Uuid::nil(),
                 manager_user_id: MacroUserIdStr::parse_from_str("macro|agent@example.com").unwrap(),
+                scopes: macro_authorization_core::models::ScopeSet::ALL,
             }),
             _ => return Err(Report::new(MacroAuthorizationError::InvalidCredentials)),
         };
@@ -1749,7 +1750,10 @@ async fn an_account_managers_key_cannot_create_a_scoped_bot() {
     let body = axum::body::to_bytes(response.into_body(), 1 << 16)
         .await
         .unwrap();
-    assert!(String::from_utf8_lossy(&body).contains(ACCOUNT_MANAGER_REFUSAL));
+    assert!(
+        String::from_utf8_lossy(&body)
+            .contains(macro_authorization_inbound::ACCOUNT_MANAGER_NEVER_REFUSAL)
+    );
     assert_eq!(service.create_calls.load(Ordering::SeqCst), 0);
 
     let response = keyed_router(service.clone())

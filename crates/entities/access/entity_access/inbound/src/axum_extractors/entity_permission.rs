@@ -76,6 +76,10 @@ where
             .map_err(|_| ExtractorError::BadRequest("Missing entity_type or entity_id in path"))?;
 
         let parsed_type = parse_entity_type(&entity_type)?;
+        super::account_manager::refuse_out_of_scope(
+            authorization.authorization.as_ref(),
+            super::account_manager::entity_scopes(parsed_type),
+        )?;
 
         if let Some(MacroAuthorization::Bot(authentication)) = authorization.authorization.as_ref()
         {

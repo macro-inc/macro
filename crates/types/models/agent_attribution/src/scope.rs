@@ -568,35 +568,77 @@ const SERVICE_PREFIXES: &[&str] = &[
 /// percent-decoded, as routers decode the parameters they match, so
 /// `/%76%31` is a version too.
 pub fn matches(path: &str, template: &str) -> bool {
+    let Some(template) = template_segments(template) else {
+        return false;
+    };
+    path_forms(path)
+        .iter()
+        .any(|form| segments_match(form, &template))
+}
+
+/// The forms of `path` an SDK path template may match, as percent-decoded
+/// segments after the leading `/`: the path itself, then without one API
+/// version (`/v1`), without one service prefix ([`SERVICE_PREFIXES`]), and
+/// without both. Empty when `path` doesn't start with `/`. Shared with every
+/// matcher that holds a credential to SDK paths, so they normalize alike.
+pub fn path_forms(path: &str) -> Vec<Vec<std::borrow::Cow<'_, str>>> {
     let segments: Vec<std::borrow::Cow<'_, str>> = path
         .trim_end_matches('/')
         .split('/')
         .map(|segment| urlencoding::decode(segment).unwrap_or(segment.into()))
         .collect();
-    let template: Vec<&str> = template.trim_end_matches('/').split('/').collect();
-    let (Some((root, path)), Some((template_root, template))) =
-        (segments.split_first(), template.split_first())
-    else {
-        return false;
+    let Some((root, rest)) = segments.split_first() else {
+        return Vec::new();
     };
-    if !root.is_empty() || !template_root.is_empty() {
-        return false;
+    if !root.is_empty() {
+        return Vec::new();
     }
-    let exact = |path: &[std::borrow::Cow<'_, str>]| {
-        path.len() == template.len()
-            && path.iter().zip(template).all(|(segment, wanted)| {
-                (wanted.starts_with('{') && wanted.ends_with('}') && !segment.is_empty())
-                    || segment == wanted
-            })
-    };
-    let unversioned = |path: &[std::borrow::Cow<'_, str>]| {
-        exact(path)
-            || path.split_first().is_some_and(|(version, rest)| {
-                lazy_regex::regex_is_match!(r"^v[0-9]+$", version) && exact(rest)
-            })
-    };
-    unversioned(path)
-        || path.split_first().is_some_and(|(prefix, rest)| {
-            SERVICE_PREFIXES.contains(&format!("/{prefix}").as_str()) && unversioned(rest)
+    let mut forms = Vec::with_capacity(4);
+    push_unversioned(&mut forms, rest);
+    if let Some((prefix, rest)) = rest.split_first()
+        && SERVICE_PREFIXES
+            .iter()
+            .any(|known| known.strip_prefix('/') == Some(prefix.as_ref()))
+    {
+        push_unversioned(&mut forms, rest);
+    }
+    forms
+}
+
+/// Push `path`, and `path` without its leading API version if it has one.
+fn push_unversioned<'a>(
+    forms: &mut Vec<Vec<std::borrow::Cow<'a, str>>>,
+    path: &[std::borrow::Cow<'a, str>],
+) {
+    forms.push(path.to_vec());
+    if let Some((version, rest)) = path.split_first()
+        && lazy_regex::regex_is_match!(r"^v[0-9]+$", version)
+    {
+        forms.push(rest.to_vec());
+    }
+}
+
+/// A template's segments after its leading `/`, or `None` when it doesn't
+/// start with one.
+pub fn template_segments(template: &str) -> Option<Vec<&str>> {
+    let mut segments = template.trim_end_matches('/').split('/');
+    if segments.next() != Some("") {
+        return None;
+    }
+    Some(segments.collect())
+}
+
+/// Whether one form of a path ([`path_forms`]) is exactly `template`'s
+/// segments ([`template_segments`]), a `{…}` segment standing for any one
+/// non-empty segment.
+pub fn segments_match(path: &[std::borrow::Cow<'_, str>], template: &[&str]) -> bool {
+    path.len() == template.len()
+        && path.iter().zip(template).all(|(segment, wanted)| {
+            (is_parameter(wanted) && !segment.is_empty()) || segment == wanted
         })
+}
+
+/// Whether a template segment is a parameter (`{…}`).
+pub fn is_parameter(segment: &str) -> bool {
+    segment.starts_with('{') && segment.ends_with('}')
 }

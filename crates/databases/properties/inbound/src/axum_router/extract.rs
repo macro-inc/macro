@@ -28,6 +28,7 @@ use {
     entity_access_core::models::RequiredPermission, entity_access_core::models::ViewAccessLevel,
 };
 use {
+    macro_authorization_core::models::MacroAuthorization,
     macro_authorization_core::ports::MacroAuthorizationService,
     macro_authorization_inbound::MacroAuthorizationExtractor,
     macro_authorization_inbound::MacroAuthorizationRejection,
@@ -68,7 +69,11 @@ pub enum ReceiptRejection {
 }
 
 impl From<MacroAuthorizationRejection> for ReceiptRejection {
-    fn from(MacroAuthorizationRejection { status, message }: MacroAuthorizationRejection) -> Self {
+    fn from(
+        MacroAuthorizationRejection {
+            status, message, ..
+        }: MacroAuthorizationRejection,
+    ) -> Self {
         Self::Authorization { status, message }
     }
 }
@@ -179,6 +184,27 @@ where
         .map_err(|_| PropertiesErr::PermissionDenied)
 }
 
+/// Holds an account manager to its grant's scopes for the entity the path
+/// names: a property of a task needs `tasks`, of a database row `databases`.
+/// A document's kind isn't known here, so either document scope reaches it.
+fn refuse_out_of_scope(
+    authorization: Option<&MacroAuthorization>,
+    entity_type: PropertyTargetEntityType,
+) -> Result<(), ReceiptRejection> {
+    entity_access_inbound::axum_extractors::refuse_out_of_scope(
+        authorization,
+        entity_access_inbound::axum_extractors::entity_scopes(target_entity_type(entity_type)),
+    )
+    .map_err(|error| match error {
+        entity_access_inbound::axum_extractors::ExtractorError::Authorization {
+            status,
+            message,
+            ..
+        } => ReceiptRejection::Authorization { status, message },
+        _ => ReceiptRejection::Properties(PropertiesErr::PermissionDenied),
+    })
+}
+
 async fn entity_path_params(parts: &mut Parts) -> Result<EntityPathParams, ReceiptRejection> {
     let Path(params): Path<EntityPathParams> = parts.extract().await.map_err(|_| {
         ReceiptRejection::BadRequest("Missing or invalid entity_type / entity_id in path")
@@ -212,6 +238,15 @@ where
             >(state)
             .await
             .map_err(ReceiptRejection::from)?;
+        refuse_out_of_scope(
+            authorization
+                .authorization
+                .as_ref()
+                .and_then(|authorization| authorization.acting_user())
+                .map(|user| MacroAuthorization::User(user.clone()))
+                .as_ref(),
+            params.entity_type,
+        )?;
         let user = authorization
             .authorization
             .as_ref()
@@ -271,6 +306,12 @@ where
         .extract_with_state::<MacroAuthorizationExtractor<Auth, UserOrInternal>, _>(state)
         .await
         .map_err(ReceiptRejection::from)?;
+    refuse_out_of_scope(
+        Some(&MacroAuthorization::User(
+            authorization.authorization.user.clone(),
+        )),
+        params.entity_type,
+    )?;
 
     let user = authorization.authorization.user;
     let entity_id = current_entity_id(state.entity_access_service.as_ref(), &params).await?;

@@ -70,6 +70,10 @@ where
             )
             .await
             .map_err(ExtractorError::from)?;
+        super::account_manager::refuse_out_of_scope(
+            authorization.authorization.as_ref(),
+            super::account_manager::entity_scopes(EntityType::AgentSession),
+        )?;
 
         let Path(AgentSessionAccessParams { session_id }) = parts
             .extract::<Path<AgentSessionAccessParams>>()

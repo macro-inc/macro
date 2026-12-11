@@ -74,6 +74,11 @@ where
             .inspect_err(|error| tracing::error!(error=?error, "document context missing"))
             .map_err(|_| ExtractorError::Internal)?;
 
+        super::account_manager::refuse_out_of_scope(
+            authorization.authorization.as_ref(),
+            super::account_manager::document_scopes(document_context.sub_type),
+        )?;
+
         if let Some(MacroAuthorization::Bot(authentication)) = &authorization.authorization {
             let entity_access_receipt = generate_bot_entity_access_receipt::<T>(
                 service.as_ref(),

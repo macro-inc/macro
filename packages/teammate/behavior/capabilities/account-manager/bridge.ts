@@ -15,6 +15,7 @@ import { MacroUserId } from '../../context/user-id.ts';
 import { routeName } from './config.ts';
 import { type AccountManagerRuntime, scrubErrorText } from './runtime.ts';
 import {
+  type AccountManagerScope,
   checkPerson,
   type GrantTarget,
   GrantTargetSchema,
@@ -24,11 +25,15 @@ import {
   ManagedAccountSummarySchema,
   type RevokedGrant,
   RevokedGrantSchema,
+  ScopeListSchema,
 } from './wire.ts';
 
 /** What the capability functions use, whether running in the agent's process or a script's. */
 export type AccountManagerPorts = {
-  readonly request: (person: string) => Promise<ManagedAccountGrant>;
+  readonly request: (
+    person: string,
+    scopes?: readonly AccountManagerScope[]
+  ) => Promise<ManagedAccountGrant>;
   readonly status: (target: GrantTarget) => Promise<ManagedAccountGrant | null>;
   readonly list: () => Promise<readonly ManagedAccountSummary[]>;
   readonly approve: (target: GrantTarget) => Promise<ManagedAccountGrant>;
@@ -118,10 +123,12 @@ export const accountManagerHandler =
     try {
       return await match(route.data)
         .with('request', async () => {
-          const parsed = z.object({ person: MacroUserId }).parse(body);
+          const parsed = z
+            .object({ person: MacroUserId, scopes: ScopeListSchema.optional() })
+            .parse(body);
           return json(200, {
             ok: true,
-            grant: await runtime.request(parsed.person, parent),
+            grant: await runtime.request(parsed.person, parsed.scopes, parent),
           });
         })
         .with('status', async () => {
@@ -284,10 +291,12 @@ export const accountManagerClient = ({
     );
 
   return {
-    request: (person) =>
-      call('request', { person: checkPerson(person) }, GrantAnswer).then(
-        ({ grant }) => grant
-      ),
+    request: (person, scopes) =>
+      call(
+        'request',
+        { person: checkPerson(person), scopes },
+        GrantAnswer
+      ).then(({ grant }) => grant),
     status: (target) =>
       call('status', target, NullableGrantAnswer).then(({ grant }) => grant),
     list: () => call('list', {}, ListAnswer).then(({ accounts }) => accounts),

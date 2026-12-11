@@ -27,3 +27,6 @@ export const expiredHeader = 'x-muppet-account-manager-expired';
 
 /** Header set on 401 answers when no stored token exists for the requested managed account. */
 export const missingTokenHeader = 'x-muppet-account-manager-missing';
+
+/** Header Macro sets on a 403 when a manager's grant lacks the scope a request needs: the scopes, any one of which would allow it. */
+export const scopeRefusalHeader = 'x-macro-account-manager-scope';

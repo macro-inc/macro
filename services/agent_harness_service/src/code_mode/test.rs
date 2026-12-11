@@ -1000,7 +1000,7 @@ async fn the_egress_flag_fails_closed_to_direct() {
         EgressRollout::new(Some(flags))
     };
     let flag =
-        |on: bool| FlagSnapshot::new([(EGRESS_PROXY_FLAG.to_owned(), FlagValue::Boolean(on))]);
+        |on: bool| FlagSnapshot::new([(EGRESS_PROXY_FLAG.to_string(), FlagValue::Boolean(on))]);
     assert_eq!(flags(Ok(flag(true))).egress(&user).await, Egress::Proxied);
     assert_eq!(flags(Ok(flag(false))).egress(&user).await, Egress::Direct);
     assert_eq!(
@@ -1088,7 +1088,7 @@ async fn the_egress_flag_is_read_once_per_user_for_a_while() {
                 return Err(rootcause::report!("PostHog is down"));
             }
             Ok(FlagSnapshot::new([(
-                EGRESS_PROXY_FLAG.to_owned(),
+                EGRESS_PROXY_FLAG.to_string(),
                 FlagValue::Boolean(true),
             )]))
         }
@@ -1229,4 +1229,40 @@ async fn suggestions_brief_programs_type_check() {
         );
     }
     service.shutdown().await;
+}
+
+/// Every SDK operation states what an account manager's grant needs to make
+/// it, and every row of that catalog is an operation the SDK makes, so a new
+/// endpoint is classified before it ships. Each operation's own path resolves
+/// to its row: no other row (under a service prefix or a version) narrows it.
+#[test]
+fn every_sdk_operation_states_its_account_manager_scope() {
+    let catalog = account_manager_scope::catalog();
+    for (key, operation) in code_execution_core::operations() {
+        let row = catalog.iter().find(|(method, path, _)| {
+            *method == operation.method.as_str() && *path == operation.path.as_str()
+        });
+        let Some((_, _, requirement)) = row else {
+            panic!(
+                "{key} ({} {}) has no account manager scope: add it to \
+                 crates/types/models/account_manager_scope/src/catalog.rs",
+                operation.method, operation.path
+            );
+        };
+        assert_eq!(
+            account_manager_scope::requirement(&operation.method, &concrete(&operation.path)),
+            *requirement,
+            "{key} ({} {}) resolves to another row",
+            operation.method,
+            operation.path
+        );
+    }
+    for (method, path, _) in catalog {
+        assert!(
+            code_execution_core::operations()
+                .values()
+                .any(|operation| operation.method == *method && operation.path == *path),
+            "{method} {path} is in the account manager catalog but isn't an SDK operation"
+        );
+    }
 }

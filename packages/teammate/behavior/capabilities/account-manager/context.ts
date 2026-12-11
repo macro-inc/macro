@@ -51,6 +51,7 @@ const snapshotOf = async (
     expiresAt,
     claimedAt,
     lastUsedAt,
+    scopes,
   ] = await Promise.all([
     grant.managed(),
     grant.manager(),
@@ -60,6 +61,7 @@ const snapshotOf = async (
     grant.expiresAt(),
     grant.claimedAt(),
     grant.lastUsedAt(),
+    grant.scopes(),
   ]);
   return {
     id: grant.id,
@@ -71,6 +73,7 @@ const snapshotOf = async (
     expiresAt: expiresAt ?? null,
     claimedAt: claimedAt ?? null,
     lastUsedAt: lastUsedAt ?? null,
+    scopes,
   };
 };
 
@@ -78,10 +81,12 @@ const snapshotOf = async (
 export const sdkAccountManagerBackend = (
   macro: () => Promise<Macro>
 ): AccountManagerBackend => ({
-  askToManage: async (person) => {
+  askToManage: async (person, scopes) => {
     const client = await macro();
     return snapshotOf(
-      await client.accountManagers.askToManage(client.users.byId(person))
+      await client.accountManagers.askToManage(client.users.byId(person), {
+        scopes,
+      })
     );
   },
   between: async (person) => {
@@ -182,7 +187,7 @@ const makePorts = (
   side.serve(routeName, accountManagerHandler(runtime));
   return {
     accountManager: {
-      request: (person) => runtime.request(person),
+      request: (person, scopes) => runtime.request(person, scopes),
       status: (target) => runtime.status(target),
       list: () => runtime.list(),
       approve: (target) => runtime.approve(target),

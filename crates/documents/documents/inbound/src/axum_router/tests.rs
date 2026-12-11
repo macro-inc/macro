@@ -1081,6 +1081,7 @@ impl MacroAuthorizationService for FakeAuthorizationService {
             account_manager: Some(macro_authorization_core::models::AccountManagerCredential {
                 grant_id: Uuid::nil(),
                 manager_user_id: user("macro|agent@example.com"),
+                scopes: macro_authorization_core::models::ScopeSet::ALL,
             }),
         })
     }
@@ -2517,8 +2518,11 @@ async fn a_scoped_session_edits_a_document_but_not_its_sharing() {
 #[tokio::test]
 async fn an_account_manager_edits_a_document_but_opens_no_public_link() {
     let (router, documents, _, _) = test_router();
+    // Mounted where the service mounts it, so the scope check sees the
+    // route's real path (`PATCH /documents/{document_id}`).
+    let router = Router::new().nest("/documents", router);
     let edit = |manager: bool, body: Value| {
-        let request = Request::patch("/text-document");
+        let request = Request::patch("/documents/text-document");
         let request = if manager {
             with_manager_key(request)
         } else {

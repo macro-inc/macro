@@ -9,6 +9,7 @@ postgres = ["dep:sqlx", "dep:sha2", "dep:tokio", "dep:chrono"]
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
+account_manager_scope = { workspace = true, default-features = false }
 bearer_token = { workspace = true }
 bot_id = { workspace = true }
 chrono = { workspace = true, optional = true }

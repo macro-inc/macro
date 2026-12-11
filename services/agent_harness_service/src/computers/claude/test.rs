@@ -66,6 +66,7 @@ impl macro_authorization_core::ports::UserApiKeyAuthorizer for Keys {
                     "macro|agent@example.com".to_owned(),
                 )
                 .unwrap(),
+                scopes: macro_authorization_core::models::ScopeSet::ALL,
             }),
             _ => {
                 return Err(rootcause::Report::new(
@@ -119,7 +120,7 @@ async fn an_account_managers_key_cannot_sign_a_computer_in_to_claude() {
         let text = to_bytes(response.into_body(), 4096).await.unwrap();
         assert!(
             String::from_utf8_lossy(&text)
-                .contains(macro_authorization_inbound::ACCOUNT_MANAGER_REFUSAL),
+                .contains(macro_authorization_inbound::ACCOUNT_MANAGER_NEVER_REFUSAL),
             "{suffix}"
         );
     }

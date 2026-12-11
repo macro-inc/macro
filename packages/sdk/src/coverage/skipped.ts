@@ -419,6 +419,9 @@ export const storageExcluded = [
   // Opening a host to a team takes its owner's own session: an agent can ask for
   // access but never grant it.
   'setHarnessTeamAccess',
+  // Changing what an account manager's grant reaches takes the managed
+  // person's own signed-in session; API keys and programs are refused.
+  'setAccountManagerScopes',
   // Renewing an account manager's access takes the managed person's own
   // session: an API key, a Macro API token or a manager's key is refused.
   'renewAccountManagerGrant',

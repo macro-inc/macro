@@ -68,6 +68,10 @@ where
             .await
             .map_err(ExtractorError::from)?
             .authorization;
+        super::account_manager::refuse_out_of_scope(
+            authorization.as_ref(),
+            super::account_manager::entity_scopes(EntityType::Chat),
+        )?;
 
         let chat_context: Extension<ChatBasic> = parts
             .extract()

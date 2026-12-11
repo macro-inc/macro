@@ -75,6 +75,25 @@ export const listAccountManagersResponse = zod
             requestedBy: zod
               .enum(['managed', 'manager'])
               .describe('One side of a grant.'),
+            scopes: zod
+              .array(
+                zod
+                  .enum([
+                    'mail_read',
+                    'mail_send',
+                    'documents',
+                    'tasks',
+                    'channels',
+                    'calendar',
+                    'databases',
+                  ])
+                  .describe(
+                    'One area of the managed account a grant may reach. Each is read and\nwrite, except mail, split into reading and sending.'
+                  )
+              )
+              .describe(
+                'What the grant reaches: the requested scopes while it is pending, the\napproved ones from then on. Never empty.'
+              ),
             status: zod
               .enum([
                 'pending',
@@ -101,6 +120,26 @@ export const requestAccountManagerBody = zod
       .enum(['managed', 'manager'])
       .describe('One side of a grant.'),
     counterpartyId: zod.string().describe('The other account (`macro|...`).'),
+    scopes: zod
+      .array(
+        zod
+          .enum([
+            'mail_read',
+            'mail_send',
+            'documents',
+            'tasks',
+            'channels',
+            'calendar',
+            'databases',
+          ])
+          .describe(
+            'One area of the managed account a grant may reach. Each is read and\nwrite, except mail, split into reading and sending.'
+          )
+      )
+      .nullish()
+      .describe(
+        'What the grant would reach. Defaults to everything but `mail_send`.\nAsking again while your request is pending changes its scopes.'
+      ),
   })
   .describe('Request body for asking for a grant.');
 
@@ -162,6 +201,25 @@ export const requestAccountManagerResponse = zod
     requestedBy: zod
       .enum(['managed', 'manager'])
       .describe('One side of a grant.'),
+    scopes: zod
+      .array(
+        zod
+          .enum([
+            'mail_read',
+            'mail_send',
+            'documents',
+            'tasks',
+            'channels',
+            'calendar',
+            'databases',
+          ])
+          .describe(
+            'One area of the managed account a grant may reach. Each is read and\nwrite, except mail, split into reading and sending.'
+          )
+      )
+      .describe(
+        'What the grant reaches: the requested scopes while it is pending, the\napproved ones from then on. Never empty.'
+      ),
     status: zod
       .enum(['pending', 'approved', 'declined', 'active', 'revoked', 'expired'])
       .describe('Where a grant is in its lifecycle.'),
@@ -329,6 +387,25 @@ export const getTeamAccountManagersResponse = zod
             requestedBy: zod
               .enum(['managed', 'manager'])
               .describe('One side of a grant.'),
+            scopes: zod
+              .array(
+                zod
+                  .enum([
+                    'mail_read',
+                    'mail_send',
+                    'documents',
+                    'tasks',
+                    'channels',
+                    'calendar',
+                    'databases',
+                  ])
+                  .describe(
+                    'One area of the managed account a grant may reach. Each is read and\nwrite, except mail, split into reading and sending.'
+                  )
+              )
+              .describe(
+                'What the grant reaches: the requested scopes while it is pending, the\napproved ones from then on. Never empty.'
+              ),
             status: zod
               .enum([
                 'pending',
@@ -432,6 +509,25 @@ export const setTeamAccountManagersResponse = zod
             requestedBy: zod
               .enum(['managed', 'manager'])
               .describe('One side of a grant.'),
+            scopes: zod
+              .array(
+                zod
+                  .enum([
+                    'mail_read',
+                    'mail_send',
+                    'documents',
+                    'tasks',
+                    'channels',
+                    'calendar',
+                    'databases',
+                  ])
+                  .describe(
+                    'One area of the managed account a grant may reach. Each is read and\nwrite, except mail, split into reading and sending.'
+                  )
+              )
+              .describe(
+                'What the grant reaches: the requested scopes while it is pending, the\napproved ones from then on. Never empty.'
+              ),
             status: zod
               .enum([
                 'pending',
@@ -525,6 +621,25 @@ export const getAccountManagerPairResponse = zod
             requestedBy: zod
               .enum(['managed', 'manager'])
               .describe('One side of a grant.'),
+            scopes: zod
+              .array(
+                zod
+                  .enum([
+                    'mail_read',
+                    'mail_send',
+                    'documents',
+                    'tasks',
+                    'channels',
+                    'calendar',
+                    'databases',
+                  ])
+                  .describe(
+                    'One area of the managed account a grant may reach. Each is read and\nwrite, except mail, split into reading and sending.'
+                  )
+              )
+              .describe(
+                'What the grant reaches: the requested scopes while it is pending, the\napproved ones from then on. Never empty.'
+              ),
             status: zod
               .enum([
                 'pending',
@@ -607,6 +722,25 @@ export const getAccountManagerGrantResponse = zod
     requestedBy: zod
       .enum(['managed', 'manager'])
       .describe('One side of a grant.'),
+    scopes: zod
+      .array(
+        zod
+          .enum([
+            'mail_read',
+            'mail_send',
+            'documents',
+            'tasks',
+            'channels',
+            'calendar',
+            'databases',
+          ])
+          .describe(
+            'One area of the managed account a grant may reach. Each is read and\nwrite, except mail, split into reading and sending.'
+          )
+      )
+      .describe(
+        'What the grant reaches: the requested scopes while it is pending, the\napproved ones from then on. Never empty.'
+      ),
     status: zod
       .enum(['pending', 'approved', 'declined', 'active', 'revoked', 'expired'])
       .describe('Where a grant is in its lifecycle.'),
@@ -678,6 +812,25 @@ export const revokeAccountManagerGrantResponse = zod
     requestedBy: zod
       .enum(['managed', 'manager'])
       .describe('One side of a grant.'),
+    scopes: zod
+      .array(
+        zod
+          .enum([
+            'mail_read',
+            'mail_send',
+            'documents',
+            'tasks',
+            'channels',
+            'calendar',
+            'databases',
+          ])
+          .describe(
+            'One area of the managed account a grant may reach. Each is read and\nwrite, except mail, split into reading and sending.'
+          )
+      )
+      .describe(
+        'What the grant reaches: the requested scopes while it is pending, the\napproved ones from then on. Never empty.'
+      ),
     status: zod
       .enum(['pending', 'approved', 'declined', 'active', 'revoked', 'expired'])
       .describe('Where a grant is in its lifecycle.'),
@@ -810,6 +963,25 @@ export const renewAccountManagerGrantResponse = zod
     requestedBy: zod
       .enum(['managed', 'manager'])
       .describe('One side of a grant.'),
+    scopes: zod
+      .array(
+        zod
+          .enum([
+            'mail_read',
+            'mail_send',
+            'documents',
+            'tasks',
+            'channels',
+            'calendar',
+            'databases',
+          ])
+          .describe(
+            'One area of the managed account a grant may reach. Each is read and\nwrite, except mail, split into reading and sending.'
+          )
+      )
+      .describe(
+        'What the grant reaches: the requested scopes while it is pending, the\napproved ones from then on. Never empty.'
+      ),
     status: zod
       .enum(['pending', 'approved', 'declined', 'active', 'revoked', 'expired'])
       .describe('Where a grant is in its lifecycle.'),
@@ -828,6 +1000,26 @@ export const respondToAccountManagerRequestBody = zod
     decision: zod
       .enum(['approve', 'decline'])
       .describe('A response to a request.'),
+    scopes: zod
+      .array(
+        zod
+          .enum([
+            'mail_read',
+            'mail_send',
+            'documents',
+            'tasks',
+            'channels',
+            'calendar',
+            'databases',
+          ])
+          .describe(
+            'One area of the managed account a grant may reach. Each is read and\nwrite, except mail, split into reading and sending.'
+          )
+      )
+      .nullish()
+      .describe(
+        'For an approval by the managed account: what the grant reaches, which\nmay differ from what was asked. Defaults to the requested scopes. The\nmanager may only send the requested scopes.'
+      ),
   })
   .describe('Request body for responding to a request.');
 
@@ -889,6 +1081,138 @@ export const respondToAccountManagerRequestResponse = zod
     requestedBy: zod
       .enum(['managed', 'manager'])
       .describe('One side of a grant.'),
+    scopes: zod
+      .array(
+        zod
+          .enum([
+            'mail_read',
+            'mail_send',
+            'documents',
+            'tasks',
+            'channels',
+            'calendar',
+            'databases',
+          ])
+          .describe(
+            'One area of the managed account a grant may reach. Each is read and\nwrite, except mail, split into reading and sending.'
+          )
+      )
+      .describe(
+        'What the grant reaches: the requested scopes while it is pending, the\napproved ones from then on. Never empty.'
+      ),
+    status: zod
+      .enum(['pending', 'approved', 'declined', 'active', 'revoked', 'expired'])
+      .describe('Where a grant is in its lifecycle.'),
+  })
+  .describe('A request for manager access and what became of it.');
+
+/**
+ * @summary Change what an approved or active grant reaches. Only the managed account,
+from a signed-in session, may; an agent that needs more asks again.
+ */
+export const setAccountManagerScopesParams = zod.object({
+  id: zod.uuid().describe('Grant id.'),
+});
+
+export const setAccountManagerScopesBody = zod
+  .object({
+    scopes: zod
+      .array(
+        zod
+          .enum([
+            'mail_read',
+            'mail_send',
+            'documents',
+            'tasks',
+            'channels',
+            'calendar',
+            'databases',
+          ])
+          .describe(
+            'One area of the managed account a grant may reach. Each is read and\nwrite, except mail, split into reading and sending.'
+          )
+      )
+      .describe('The scopes the grant reaches from now on. Not empty.'),
+  })
+  .describe('Request body for changing what a grant reaches.');
+
+export const setAccountManagerScopesResponse = zod
+  .object({
+    approvedAt: zod.iso
+      .datetime({})
+      .nullish()
+      .describe('When the request was approved.'),
+    claimedAt: zod.iso
+      .datetime({})
+      .nullish()
+      .describe('When the manager claimed the credential.'),
+    createdAt: zod.iso.datetime({}).describe('When the request was made.'),
+    expiresAt: zod.iso
+      .datetime({})
+      .nullish()
+      .describe(
+        "When this stops being usable: a pending request's or an unclaimed\napproval's window, or active access's absolute expiry."
+      ),
+    id: zod.uuid().describe('Grant id.'),
+    idleExpiresAt: zod.iso
+      .datetime({})
+      .nullish()
+      .describe(
+        'When active access stops working if nobody uses it first; `null`\nunless the grant is active.'
+      ),
+    lastUsedAt: zod.iso
+      .datetime({})
+      .nullish()
+      .describe('When the credential was last used, to the minute.'),
+    managedUserId: zod.string().describe('The account being managed.'),
+    managerProfile: zod
+      .union([
+        zod.null(),
+        zod
+          .object({
+            createdByUserId: zod
+              .string()
+              .nullish()
+              .describe(
+                'The account that created the agent, when it still exists.'
+              ),
+            teamId: zod.uuid().describe('The team the agent is a teammate on.'),
+            teamName: zod.string().describe("That team's name."),
+          })
+          .describe(
+            "Who an agent teammate is, so a person can tell it apart from an account\nthat only borrowed its display name. Its address is its mailbox's, which\nthe app reads with every account's name."
+          ),
+      ])
+      .optional(),
+    managerUserId: zod
+      .string()
+      .describe('The agent account doing the managing.'),
+    renewedAt: zod.iso
+      .datetime({})
+      .nullish()
+      .describe('When the managed account last renewed the access.'),
+    requestedBy: zod
+      .enum(['managed', 'manager'])
+      .describe('One side of a grant.'),
+    scopes: zod
+      .array(
+        zod
+          .enum([
+            'mail_read',
+            'mail_send',
+            'documents',
+            'tasks',
+            'channels',
+            'calendar',
+            'databases',
+          ])
+          .describe(
+            'One area of the managed account a grant may reach. Each is read and\nwrite, except mail, split into reading and sending.'
+          )
+      )
+      .describe(
+        'What the grant reaches: the requested scopes while it is pending, the\napproved ones from then on. Never empty.'
+      ),
     status: zod
       .enum(['pending', 'approved', 'declined', 'active', 'revoked', 'expired'])
       .describe('Where a grant is in its lifecycle.'),
@@ -965,6 +1289,25 @@ export const claimAccountManagerTokenResponse = zod
         requestedBy: zod
           .enum(['managed', 'manager'])
           .describe('One side of a grant.'),
+        scopes: zod
+          .array(
+            zod
+              .enum([
+                'mail_read',
+                'mail_send',
+                'documents',
+                'tasks',
+                'channels',
+                'calendar',
+                'databases',
+              ])
+              .describe(
+                'One area of the managed account a grant may reach. Each is read and\nwrite, except mail, split into reading and sending.'
+              )
+          )
+          .describe(
+            'What the grant reaches: the requested scopes while it is pending, the\napproved ones from then on. Never empty.'
+          ),
         status: zod
           .enum([
             'pending',

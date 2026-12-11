@@ -1,4 +1,5 @@
 /** Wire and persistence schemas for the account manager capability. */
+import { ACCOUNT_MANAGER_SCOPES } from '@macro-inc/sdk';
 import { z } from 'zod';
 import { MacroUserId } from '../../context/user-id.ts';
 
@@ -11,6 +12,13 @@ export const GrantStatusSchema = z.enum([
   'expired',
 ]);
 export type GrantStatus = z.infer<typeof GrantStatusSchema>;
+
+/** An area of a person's account a grant reaches (`mail_read`, `mail_send`, `documents`, `tasks`, `channels`, `calendar`, `databases`). */
+export const AccountManagerScopeSchema = z.enum(ACCOUNT_MANAGER_SCOPES);
+export type AccountManagerScope = z.infer<typeof AccountManagerScopeSchema>;
+
+/** A non-empty list of scopes, as a request names them. */
+export const ScopeListSchema = z.array(AccountManagerScopeSchema).min(1);
 
 export const GrantRoleSchema = z.enum(['managed', 'manager']);
 export type GrantRole = z.infer<typeof GrantRoleSchema>;
@@ -26,6 +34,8 @@ export const ManagedAccountGrantSchema = z.object({
   expiresAt: z.string().nullable(),
   claimedAt: z.string().nullable(),
   lastUsedAt: z.string().nullable(),
+  /** What the grant reaches: the scopes asked for while pending, the scopes approved from then on. */
+  scopes: z.array(AccountManagerScopeSchema),
   /** True when this teammate holds the claimed token for this grant and can call `managedMacro`. */
   ready: z.boolean(),
   /**
@@ -85,6 +95,18 @@ export const checkPerson = (person: string): MacroUserId => {
   const parsed = MacroUserId.safeParse(person);
   if (!parsed.success)
     throw new Error(`person: expected a Macro user id (macro|...)`);
+  return parsed.data;
+};
+
+/** Validates a list of scopes, throwing a plain error naming the valid ones when it is empty or holds an unknown name. */
+export const checkScopes = (
+  scopes: readonly string[]
+): readonly AccountManagerScope[] => {
+  const parsed = ScopeListSchema.safeParse(scopes);
+  if (!parsed.success)
+    throw new Error(
+      `scopes: expected a non-empty list of ${ACCOUNT_MANAGER_SCOPES.join(', ')}`
+    );
   return parsed.data;
 };
 

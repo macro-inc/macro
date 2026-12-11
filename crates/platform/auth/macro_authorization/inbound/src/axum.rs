@@ -60,7 +60,17 @@ pub use policy::{
 };
 pub use program::{CODE_EXECUTION_HEADER, PROGRAM_SIGN_IN_REFUSAL, is_agent_run, is_program_run};
 pub use program_json::{request_is_program, rewrite_program_json};
-pub use user_api_key::USER_API_KEY_HEADER;
+pub use user_api_key::{ACCOUNT_MANAGER_SCOPE_REFUSED_ATTRIBUTE, USER_API_KEY_HEADER};
+
+/// What a manager's credential hears on a route no grant reaches: anything
+/// `NotAccountManager` refuses outright is one, and the scope check refuses
+/// it before the route's own policy runs.
+pub use account_manager_scope::NOT_FOR_MANAGERS as ACCOUNT_MANAGER_NEVER_REFUSAL;
+
+/// Response header naming the scopes an account manager's grant lacks for the
+/// request it was refused, comma separated (`documents,tasks`): any one of
+/// them would admit it. A refusal no scope can lift carries none.
+pub const ACCOUNT_MANAGER_SCOPE_HEADER: &str = "x-macro-account-manager-scope";
 
 /// The authenticated entity responsible for a request.
 ///
@@ -108,6 +118,10 @@ pub struct MacroAuthorizationRejection {
     pub status: StatusCode,
     /// Client-safe error message returned in the response body.
     pub message: Cow<'static, str>,
+    /// For an account manager refused outside its grant: the scopes, any one
+    /// of which would admit the request, sent as
+    /// [`ACCOUNT_MANAGER_SCOPE_HEADER`].
+    pub account_manager_scope: Option<account_manager_scope::ScopeSet>,
 }
 
 impl fmt::Display for MacroAuthorizationRejection {
@@ -120,8 +134,20 @@ impl std::error::Error for MacroAuthorizationRejection {}
 
 impl IntoResponse for MacroAuthorizationRejection {
     fn into_response(self) -> Response {
-        let Self { status, message } = self;
-        (status, Json(ErrorResponse { message })).into_response()
+        let Self {
+            status,
+            message,
+            account_manager_scope,
+        } = self;
+        let mut response = (status, Json(ErrorResponse { message })).into_response();
+        if let Some(scopes) = account_manager_scope.filter(|scopes| !scopes.is_empty())
+            && let Ok(value) = ::axum::http::HeaderValue::from_str(&scopes.to_string())
+        {
+            response
+                .headers_mut()
+                .insert(ACCOUNT_MANAGER_SCOPE_HEADER, value);
+        }
+        response
     }
 }
 
@@ -294,5 +320,6 @@ pub(super) fn status_rejection(
     MacroAuthorizationRejection {
         status,
         message: message.into(),
+        account_manager_scope: None,
     }
 }

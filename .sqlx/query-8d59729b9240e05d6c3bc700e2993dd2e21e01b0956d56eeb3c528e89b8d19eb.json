@@ -1,6 +1,10 @@
 {
   "db_name": "PostgreSQL",
+<<<<<<<< HEAD:.sqlx/query-1cf8f64a7c2858224d1846599ab78514a0cd9603f04b20d570192c908bd9ce97.json
+  "query": "\n            SELECT id, managed_user_id, manager_user_id, requested_by, status, expires_at,\n                created_at, claimed_at, last_used_at, scopes\n            FROM account_manager_grants\n            WHERE id = $1\n            ",
+========
   "query": "\n            SELECT id, managed_user_id, manager_user_id, requested_by, status, expires_at,\n                created_at, claimed_at, last_used_at, approved_at, access_expires_at, renewed_at\n            FROM account_manager_grants\n            WHERE id = $1\n            ",
+>>>>>>>> origin/main:.sqlx/query-8d59729b9240e05d6c3bc700e2993dd2e21e01b0956d56eeb3c528e89b8d19eb.json
   "describe": {
     "columns": [
       {
@@ -50,6 +54,10 @@
       },
       {
         "ordinal": 9,
+<<<<<<<< HEAD:.sqlx/query-1cf8f64a7c2858224d1846599ab78514a0cd9603f04b20d570192c908bd9ce97.json
+        "name": "scopes",
+        "type_info": "TextArray"
+========
         "name": "approved_at",
         "type_info": "Timestamptz"
       },
@@ -62,6 +70,7 @@
         "ordinal": 11,
         "name": "renewed_at",
         "type_info": "Timestamptz"
+>>>>>>>> origin/main:.sqlx/query-8d59729b9240e05d6c3bc700e2993dd2e21e01b0956d56eeb3c528e89b8d19eb.json
       }
     ],
     "parameters": {
@@ -79,10 +88,17 @@
       false,
       true,
       true,
+<<<<<<<< HEAD:.sqlx/query-1cf8f64a7c2858224d1846599ab78514a0cd9603f04b20d570192c908bd9ce97.json
+      false
+    ]
+  },
+  "hash": "1cf8f64a7c2858224d1846599ab78514a0cd9603f04b20d570192c908bd9ce97"
+========
       true,
       true,
       true
     ]
   },
   "hash": "8d59729b9240e05d6c3bc700e2993dd2e21e01b0956d56eeb3c528e89b8d19eb"
+>>>>>>>> origin/main:.sqlx/query-8d59729b9240e05d6c3bc700e2993dd2e21e01b0956d56eeb3c528e89b8d19eb.json
 }

@@ -82,6 +82,10 @@ where
             entity_id,
         } = serde_json::from_value(json.clone())
             .map_err(|_| ExtractorError::BadRequest("Invalid entity body"))?;
+        super::account_manager::refuse_out_of_scope(
+            Some(&authorization),
+            super::account_manager::entity_scopes(entity_type),
+        )?;
 
         let service = Arc::<Svc>::from_ref(state);
         if let MacroAuthorization::Bot(authentication) = &authorization {

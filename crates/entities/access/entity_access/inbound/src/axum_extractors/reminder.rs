@@ -66,6 +66,10 @@ where
             )
             .await
             .map_err(ExtractorError::from)?;
+        super::account_manager::refuse_out_of_scope(
+            authorization.authorization.as_ref(),
+            super::account_manager::entity_scopes(EntityType::Reminder),
+        )?;
 
         let Path(ReminderPathParams { id }) =
             <Path<ReminderPathParams>>::from_request_parts(parts, state)

@@ -8,6 +8,8 @@ version = "0.1.0"
 workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
 axum = { workspace = true }
 entity_access_core = { workspace = true, default-features = false  }
+account_manager_scope = { workspace = true }
+document_sub_type = { workspace = true }
 entity_basic_types = { workspace = true }
 macro_user_id = { workspace = true }
 model_error_response = { workspace = true }

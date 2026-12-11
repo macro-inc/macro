@@ -159,6 +159,7 @@ use {
     account_manager_core::models::AccountManagerProfile,
     account_manager_core::models::AccountManagerRequestRecord,
     account_manager_core::models::AccountManagerRole,
+    account_manager_core::models::AccountManagerScope,
     account_manager_core::models::ActorCredential,
     account_manager_core::models::TeamAccountManagers,
 };
@@ -170,6 +171,7 @@ use {
     account_manager_inbound::axum_router::ClaimedAccountManagerToken,
     account_manager_inbound::axum_router::RequestAccountManagerBody,
     account_manager_inbound::axum_router::RespondToAccountManagerRequestBody,
+    account_manager_inbound::axum_router::SetAccountManagerScopesBody,
     account_manager_inbound::axum_router::SetTeamAccountManagersBody,
 };
 use {
@@ -761,6 +763,7 @@ impl Modify for StableTags {
         account_manager_inbound::axum_router::respond_to_account_manager_request_handler,
         account_manager_inbound::axum_router::claim_account_manager_token_handler,
         account_manager_inbound::axum_router::renew_account_manager_grant_handler,
+        account_manager_inbound::axum_router::set_account_manager_scopes_handler,
         account_manager_inbound::axum_router::revoke_account_manager_grant_handler,
         account_manager_inbound::axum_router::list_account_manager_history_handler,
         account_manager_inbound::axum_router::list_account_manager_activity_handler,
@@ -1165,6 +1168,7 @@ impl Modify for StableTags {
             SetTeamAccountManagersBody,
             AccountManagerProfile,
             AccountManagerRole,
+            AccountManagerScope,
             AccountManagerEventKind,
             AccountManagerGrantEvent,
             AccountManagerRequestRecord,
@@ -1176,6 +1180,7 @@ impl Modify for StableTags {
             ClaimedAccountManagerToken,
             RequestAccountManagerBody,
             RespondToAccountManagerRequestBody,
+            SetAccountManagerScopesBody,
             CreatedUserApiKey,
             CreateUserApiKeyRequest,
             UserApiKeyInfo,

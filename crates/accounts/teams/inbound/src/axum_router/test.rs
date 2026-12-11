@@ -927,6 +927,7 @@ impl MacroAuthorizationService for FakeAuthorizationService {
                 manager_user_id: MacroUserIdStr::parse_from_str("macro|manager@example.com")
                     .expect("valid Macro user id")
                     .into_owned(),
+                scopes: macro_authorization_core::models::ScopeSet::ALL,
             }),
             _ => return Err(Report::new(MacroAuthorizationError::InvalidCredentials)),
         };
@@ -1073,6 +1074,7 @@ async fn premium_user_authorization_rejection_preserves_response() {
     let rejection = PremiumUserRejection::Authorization(MacroAuthorizationRejection {
         status: StatusCode::FORBIDDEN,
         message: "authorization denied".into(),
+        account_manager_scope: None,
     });
     let (status, body, _) = response_parts(rejection).await;
 
@@ -1434,6 +1436,7 @@ fn credential_request(
 async fn an_account_manager_cannot_change_who_is_on_the_team() {
     let refusals = [
         json!({ "message": macro_authorization_inbound::ACCOUNT_MANAGER_REFUSAL }),
+        json!({ "message": macro_authorization_inbound::ACCOUNT_MANAGER_NEVER_REFUSAL }),
         json!({ "message": super::PROGRAM_TEAM_REFUSAL }),
     ];
     for (method, uri, body, service_method) in ACCOUNT_MANAGER_REFUSED_ROUTES {
@@ -1514,9 +1517,10 @@ async fn an_account_manager_cannot_patch_the_team() {
     assert!(service.reached().is_empty());
 }
 
-/// Reads stay open to an account manager.
+/// Teams are outside every scope a manager's grant can hold, so even a
+/// read is refused to its key.
 #[tokio::test]
-async fn an_account_manager_can_still_read_the_team() {
+async fn an_account_manager_cannot_read_the_team() {
     let service = FakeTeamService::default();
     let response = router(
         service.clone(),
@@ -1534,5 +1538,5 @@ async fn an_account_manager_can_still_read_the_team() {
     .await
     .expect("router should respond");
 
-    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(response.status(), StatusCode::FORBIDDEN);
 }

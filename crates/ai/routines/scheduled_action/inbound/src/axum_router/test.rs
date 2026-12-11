@@ -186,6 +186,7 @@ impl MacroAuthorizationService for FakeAuth {
             "mak_manager" => Some(macro_authorization_core::models::AccountManagerCredential {
                 grant_id: macro_uuid::Uuid::nil(),
                 manager_user_id: MacroUserIdStr::try_from("macro|agent@example.com").unwrap(),
+                scopes: macro_authorization_core::models::ScopeSet::ALL,
             }),
             _ => return Err(Report::new(MacroAuthorizationError::InvalidCredentials)),
         };
@@ -1351,8 +1352,9 @@ async fn a_program_cannot_create_a_routine_that_writes_as_its_owner() {
 
 /// A routine that writes as the owner outlasts an account manager's access:
 /// the manager's key is refused one, while the owner's own key and session
-/// get past that refusal, and the manager still creates one that runs as an
-/// agent. Editing and switching one on are covered in the core's tests.
+/// get past that refusal. Routines are outside every grant's scopes, so a
+/// manager's key never reaches the handler; the core's tests cover its own
+/// refusal.
 #[tokio::test]
 async fn an_account_managers_key_cannot_create_a_routine_that_writes_as_the_owner() {
     let app = router_with(service(false), FakeEntityAccessService::owner_only());
@@ -1390,12 +1392,18 @@ async fn an_account_managers_key_cannot_create_a_routine_that_writes_as_the_owne
         }
     };
 
-    let (status, body) = send("mak_manager", owner_identity.clone()).await;
-    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
-    assert_eq!(body, json!(refusal));
+    // Routines are outside every scope a grant can hold, so the scope
+    // check refuses a manager's key before the handler's own refusal runs.
+    let never = json!({ "message": macro_authorization_inbound::ACCOUNT_MANAGER_NEVER_REFUSAL });
+    for body in [owner_identity.clone(), cron_action()] {
+        let (status, answer) = send(MANAGER_KEY, body).await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{answer}");
+        assert_eq!(answer, never);
+    }
 
     let (status, body) = send("mak_owner", owner_identity.clone()).await;
     assert_ne!(body, json!(refusal), "{status}");
+    assert_ne!(body, never, "{status}");
     let (status, body) = request(
         &app,
         "POST",
@@ -1405,34 +1413,4 @@ async fn an_account_managers_key_cannot_create_a_routine_that_writes_as_the_owne
     )
     .await;
     assert_ne!(body, json!(refusal), "{status}");
-
-    // The manager may still keep an ordinary routine, but not rewrite it to
-    // write as the owner.
-    let (status, created) = send("mak_manager", cron_action()).await;
-    assert_eq!(status, StatusCode::CREATED, "{created}");
-    let response = app
-        .clone()
-        .oneshot(
-            Request::builder()
-                .method("PUT")
-                .uri(format!(
-                    "/scheduled-actions/{}",
-                    created["id"].as_str().unwrap()
-                ))
-                .header(
-                    macro_authorization_inbound::USER_API_KEY_HEADER,
-                    MANAGER_KEY,
-                )
-                .header(header::CONTENT_TYPE, "application/json")
-                .body(Body::from(owner_identity.to_string()))
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-    assert_eq!(response.status(), StatusCode::FORBIDDEN);
-    let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
-    assert_eq!(
-        serde_json::from_slice::<Value>(&bytes).unwrap(),
-        json!(refusal)
-    );
 }

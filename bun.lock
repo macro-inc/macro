@@ -464,7 +464,7 @@
     },
     "packages/sdk": {
       "name": "@macro-inc/sdk",
-      "version": "0.8.1",
+      "version": "0.9.0",
       "dependencies": {
         "@opentelemetry/api": "^1.9.1",
         "ts-pattern": "^5.8.0",
@@ -540,7 +540,7 @@
     },
     "packages/teammate": {
       "name": "@macro-inc/teammate",
-      "version": "5.1.0",
+      "version": "5.2.0",
       "dependencies": {
         "@earendil-works/pi-ai": "1.7.0",
         "@earendil-works/pi-coding-agent": "1.7.0",

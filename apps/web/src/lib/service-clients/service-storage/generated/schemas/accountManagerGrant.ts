@@ -13,6 +13,7 @@ import type { AccountManagerGrantManagerProfile } from './accountManagerGrantMan
 import type { AccountManagerGrantRenewedAt } from './accountManagerGrantRenewedAt';
 import type { AccountManagerGrantStatus } from './accountManagerGrantStatus';
 import type { AccountManagerRole } from './accountManagerRole';
+import type { AccountManagerScope } from './accountManagerScope';
 
 /**
  * A request for manager access and what became of it.
@@ -43,6 +44,9 @@ unless the grant is active. */
   renewedAt?: AccountManagerGrantRenewedAt;
   /** The side that asked. */
   requestedBy: AccountManagerRole;
+  /** What the grant reaches: the requested scopes while it is pending, the
+approved ones from then on. Never empty. */
+  scopes: AccountManagerScope[];
   /** Lifecycle status. */
   status: AccountManagerGrantStatus;
 }

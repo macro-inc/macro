@@ -114,6 +114,8 @@ pub enum CredentialOrigin {
     Internal,
 }
 
+pub use account_manager_scope::{AccountManagerScope, ScopeSet};
+
 /// Who holds an account manager credential, and through which grant.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct AccountManagerCredential {
@@ -121,6 +123,9 @@ pub struct AccountManagerCredential {
     pub grant_id: Uuid,
     /// The agent account holding the credential.
     pub manager_user_id: MacroUserIdStr<'static>,
+    /// What the grant reaches. Every request outside it is refused where the
+    /// credential is verified.
+    pub scopes: ScopeSet,
 }
 
 /// The access scope selected for a bot-authorized request.

@@ -82,6 +82,10 @@ where
             )
             .await
             .map_err(ExtractorError::from)?;
+        super::account_manager::refuse_out_of_scope(
+            authorization.authorization.as_ref(),
+            super::account_manager::entity_scopes(EntityType::Call),
+        )?;
 
         let Path(CallAccessParams { call_id }) = parts
             .extract::<Path<CallAccessParams>>()
@@ -202,6 +206,10 @@ where
             )
             .await
             .map_err(ExtractorError::from)?;
+        super::account_manager::refuse_out_of_scope(
+            authorization.authorization.as_ref(),
+            super::account_manager::entity_scopes(EntityType::Call),
+        )?;
 
         let Path(CallWithChannelIdAccessParams { channel_id }) = parts
             .extract::<Path<CallWithChannelIdAccessParams>>()

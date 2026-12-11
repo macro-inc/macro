@@ -46,6 +46,7 @@ import type { AccountManagerDecision } from './generated/schemas/accountManagerD
 import type { AccountManagerGrant } from './generated/schemas/accountManagerGrant';
 import type { AccountManagerHistory } from './generated/schemas/accountManagerHistory';
 import type { AccountManagerPair } from './generated/schemas/accountManagerPair';
+import type { AccountManagerScope } from './generated/schemas/accountManagerScope';
 import type { AccountManagersList } from './generated/schemas/accountManagersList';
 import type { AddParticipantsRequest } from './generated/schemas/addParticipantsRequest';
 import type { AddPinRequest } from './generated/schemas/addPinRequest';
@@ -1029,10 +1030,24 @@ export const storageServiceClient = {
   async respondToAccountManagerRequest(args: {
     id: string;
     decision: AccountManagerDecision;
+    scopes?: AccountManagerScope[];
   }) {
     return await dssFetch<AccountManagerGrant>(
       `/account-managers/${encodeURIComponent(args.id)}/response`,
-      { method: 'POST', body: JSON.stringify({ decision: args.decision }) }
+      {
+        method: 'POST',
+        body: JSON.stringify({ decision: args.decision, scopes: args.scopes }),
+      }
+    );
+  },
+
+  async setAccountManagerScopes(args: {
+    id: string;
+    scopes: AccountManagerScope[];
+  }) {
+    return await dssFetch<AccountManagerGrant>(
+      `/account-managers/${encodeURIComponent(args.id)}/scopes`,
+      { method: 'PATCH', body: JSON.stringify({ scopes: args.scopes }) }
     );
   },
 

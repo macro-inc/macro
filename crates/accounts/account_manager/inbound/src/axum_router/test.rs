@@ -195,9 +195,14 @@ use teams::Teams;
 
 /// Counts every call and answers it with a conflict, so a request the route
 /// let through shows as 409. Records how the caller signed in on the routes
-/// that pass it, where the core refuses a person's side without a session.
+/// that pass it, where the core refuses a person's side without a session,
+/// and the scopes those routes name.
 #[derive(Default)]
-struct Reached(AtomicUsize, Mutex<Vec<CallerSignIn>>);
+struct Reached(
+    AtomicUsize,
+    Mutex<Vec<CallerSignIn>>,
+    Mutex<Vec<Option<ScopeSet>>>,
+);
 
 impl Reached {
     fn reached<T>(&self) -> Result<T, AccountManagerError> {
@@ -213,6 +218,10 @@ impl Reached {
     fn sign_ins(&self) -> Vec<CallerSignIn> {
         self.1.lock().unwrap().clone()
     }
+
+    fn scopes(&self) -> Vec<Option<ScopeSet>> {
+        self.2.lock().unwrap().clone()
+    }
 }
 
 impl AccountManagerService for Reached {
@@ -222,8 +231,10 @@ impl AccountManagerService for Reached {
         _: ActorCredential,
         _: &MacroUserIdStr<'static>,
         _: AccountManagerRole,
+        scopes: Option<ScopeSet>,
         sign_in: CallerSignIn,
     ) -> Result<AccountManagerGrant, AccountManagerError> {
+        self.2.lock().unwrap().push(scopes);
         self.signed_in(sign_in)
     }
     async fn get(
@@ -256,8 +267,10 @@ impl AccountManagerService for Reached {
         _: ActorCredential,
         _: Uuid,
         _: AccountManagerDecision,
+        scopes: Option<ScopeSet>,
         sign_in: CallerSignIn,
     ) -> Result<AccountManagerGrant, AccountManagerError> {
+        self.2.lock().unwrap().push(scopes);
         self.signed_in(sign_in)
     }
     async fn claim(
@@ -275,6 +288,16 @@ impl AccountManagerService for Reached {
         _: Uuid,
         sign_in: CallerSignIn,
     ) -> Result<AccountManagerGrant, AccountManagerError> {
+        self.signed_in(sign_in)
+    }
+    async fn set_scopes(
+        &self,
+        _: &MacroUserIdStr<'static>,
+        _: Uuid,
+        scopes: ScopeSet,
+        sign_in: CallerSignIn,
+    ) -> Result<AccountManagerGrant, AccountManagerError> {
+        self.2.lock().unwrap().push(Some(scopes));
         self.signed_in(sign_in)
     }
     async fn revoke(
@@ -340,6 +363,7 @@ impl UserApiKeyAuthorizer for ApiKeys {
             MANAGER_KEY => Some(AccountManagerCredential {
                 grant_id: Uuid::nil(),
                 manager_user_id: MacroUserIdStr::parse_from_str("macro|agent@example.com").unwrap(),
+                scopes: macro_authorization_core::models::ScopeSet::ALL,
             }),
             _ => return Err(Report::new(MacroAuthorizationError::InvalidCredentials)),
         };
@@ -644,6 +668,157 @@ async fn a_pair_needs_a_user_id() {
 
     assert_eq!(response.status(), axum::http::StatusCode::BAD_REQUEST);
     assert_eq!(service.0.load(Ordering::SeqCst), 0);
+}
+
+fn patch_scopes(credential: (&str, String), body: &'static str) -> Request<Body> {
+    Request::patch(format!("/{}/scopes", Uuid::now_v7()))
+        .header(credential.0, credential.1)
+        .header("content-type", "application/json")
+        .body(Body::from(body))
+        .unwrap()
+}
+
+/// What a manager reaches is the person's to change, from their own session:
+/// not their API key, the manager's credential, an agent's program or an
+/// internal call.
+#[tokio::test]
+async fn only_a_personal_session_changes_scopes() {
+    let body = r#"{"scopes": ["documents"]}"#;
+    for (who, credential) in [
+        ("an API key", ("x-macro-user-api-key", OWN_KEY.to_owned())),
+        (
+            "a manager's credential",
+            ("x-macro-user-api-key", MANAGER_KEY.to_owned()),
+        ),
+        (
+            "an agent run",
+            ("authorization", format!("Bearer agent:{PERSON}")),
+        ),
+        (
+            "a routine run",
+            ("authorization", format!("Bearer routine:{PERSON}")),
+        ),
+        (
+            "an internal call",
+            ("x-internal-auth-key", "test-internal-key".to_owned()),
+        ),
+    ] {
+        let service = Arc::new(Reached::default());
+
+        let response = router(service.clone())
+            .oneshot(patch_scopes(credential, body))
+            .await
+            .unwrap();
+
+        // Refused at the route, or handed to the core as not a personal
+        // session, which refuses it there.
+        let status = response.status();
+        if service.0.load(Ordering::SeqCst) == 0 {
+            assert!(
+                matches!(
+                    status,
+                    axum::http::StatusCode::FORBIDDEN | axum::http::StatusCode::UNAUTHORIZED
+                ),
+                "{who}: {status}"
+            );
+        } else {
+            assert_eq!(service.sign_ins(), [CallerSignIn::Other], "{who}");
+        }
+    }
+
+    let service = Arc::new(Reached::default());
+    let response = router(service.clone())
+        .oneshot(patch_scopes(
+            ("authorization", format!("Bearer {PERSON}")),
+            body,
+        ))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), axum::http::StatusCode::CONFLICT);
+    assert_eq!(service.sign_ins(), [CallerSignIn::PersonalSession]);
+    assert_eq!(
+        service.scopes(),
+        vec![Some(ScopeSet::of(&[AccountManagerScope::Documents]))]
+    );
+}
+
+#[tokio::test]
+async fn an_unknown_scope_name_is_a_bad_request() {
+    let grant = Uuid::now_v7();
+    for (route, request) in [
+        (
+            "request",
+            Request::post("/")
+                .header("authorization", format!("Bearer {PERSON}"))
+                .header("content-type", "application/json")
+                .body(Body::from(
+                    r#"{"counterpartyId": "macro|agent@example.com", "callerRole": "managed", "scopes": ["crm"]}"#,
+                ))
+                .unwrap(),
+        ),
+        (
+            "respond",
+            Request::post(format!("/{grant}/response"))
+                .header("authorization", format!("Bearer {PERSON}"))
+                .header("content-type", "application/json")
+                .body(Body::from(r#"{"decision": "approve", "scopes": ["crm"]}"#))
+                .unwrap(),
+        ),
+        (
+            "set",
+            patch_scopes(
+                ("authorization", format!("Bearer {PERSON}")),
+                r#"{"scopes": ["crm"]}"#,
+            ),
+        ),
+    ] {
+        let service = Arc::new(Reached::default());
+
+        let response = router(service.clone()).oneshot(request).await.unwrap();
+
+        assert!(response.status().is_client_error(), "{route}");
+        assert_ne!(response.status(), axum::http::StatusCode::CONFLICT, "{route}");
+        assert_eq!(service.0.load(Ordering::SeqCst), 0, "{route}");
+    }
+}
+
+#[tokio::test]
+async fn scopes_reach_the_service_when_named_and_none_when_not() {
+    let grant = Uuid::now_v7();
+    let named = ScopeSet::of(&[AccountManagerScope::MailRead, AccountManagerScope::Calendar]);
+    for (body, uri, expected) in [
+        (
+            r#"{"counterpartyId": "macro|agent@example.com", "callerRole": "managed", "scopes": ["calendar", "mail_read"]}"#,
+            "/".to_owned(),
+            Some(named),
+        ),
+        (
+            r#"{"counterpartyId": "macro|agent@example.com", "callerRole": "managed"}"#,
+            "/".to_owned(),
+            None,
+        ),
+        (
+            r#"{"decision": "approve", "scopes": ["mail_read", "calendar"]}"#,
+            format!("/{grant}/response"),
+            Some(named),
+        ),
+        (
+            r#"{"decision": "approve"}"#,
+            format!("/{grant}/response"),
+            None,
+        ),
+    ] {
+        let service = Arc::new(Reached::default());
+        let request = Request::post(uri)
+            .header("authorization", format!("Bearer {PERSON}"))
+            .header("content-type", "application/json")
+            .body(Body::from(body))
+            .unwrap();
+
+        router(service.clone()).oneshot(request).await.unwrap();
+
+        assert_eq!(service.scopes(), vec![expected], "{body}");
+    }
 }
 
 /// History and activity are the person's to review from their own session; a

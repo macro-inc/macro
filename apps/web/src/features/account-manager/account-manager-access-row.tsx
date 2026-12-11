@@ -11,6 +11,8 @@ import type { AccountManagerGrant } from '@service-storage/generated/schemas/acc
 import { Button, ConfirmDialog, Item } from '@ui';
 import { createSignal, type JSX, Match, Show, Switch } from 'solid-js';
 import { match } from 'ts-pattern';
+import { ScopeDialog } from './scope-dialog';
+import { scopeSummary } from './scopes';
 
 /** What the row offers, from the newest grant between the viewer and the agent. */
 type RowState =
@@ -74,6 +76,19 @@ export function AccountManagerAccessRow(props: {
     const current = state();
     return current.kind === 'none' ? undefined : current.grant.id;
   };
+  const askingGrant = () => {
+    const current = state();
+    return current.kind === 'asking' ? current.grant : undefined;
+  };
+  const scopes = (): string | undefined => {
+    const current = state();
+    if (current.kind === 'none') return undefined;
+
+    const summary = scopeSummary(current.grant.scopes);
+    return current.kind === 'asked' || current.kind === 'asking'
+      ? t('accountManager.cardScopesRequested', { scopes: summary })
+      : t('accountManager.cardScopes', { scopes: summary });
+  };
   const perform = (action: () => Promise<unknown>) =>
     fireAndForget(run(action), 'account-manager.row');
   const withGrant = (action: (id: string) => Promise<unknown>) => {
@@ -118,6 +133,11 @@ export function AccountManagerAccessRow(props: {
             >
               {detail()}
             </Item.Description>
+            <Show when={scopes()}>
+              {(text) => (
+                <Item.Description class="text-xs">{text()}</Item.Description>
+              )}
+            </Show>
             <Show when={failed()}>
               <Item.Description role="alert" class="text-xs text-failure-ink">
                 {t('accountManager.actionFailed')}
@@ -193,18 +213,24 @@ export function AccountManagerAccessRow(props: {
             )
           }
         />
-        <ConfirmDialog
-          open={confirming() === 'approve'}
-          onOpenChange={(open) => !open && setConfirming(undefined)}
-          title={t('accountManager.confirmTitle')}
-          body={t('accountManager.confirmManaged', { name: name() })}
-          confirmLabel={t('accountManager.approve')}
-          cancelLabel={t('accountManager.cancel')}
-          pending={busy()}
-          onConfirm={() =>
-            withGrant((id) => respond.mutateAsync({ id, decision: 'approve' }))
-          }
-        />
+        <Show when={confirming() === 'approve' && askingGrant()}>
+          {(grant) => (
+            <ScopeDialog
+              title={t('accountManager.confirmTitle')}
+              description={t('accountManager.confirmManaged', { name: name() })}
+              initial={grant().scopes}
+              confirmLabel={t('accountManager.approve')}
+              pending={busy()}
+              failed={failed()}
+              onConfirm={(scopes) =>
+                withGrant((id) =>
+                  respond.mutateAsync({ id, decision: 'approve', scopes })
+                )
+              }
+              onClose={() => setConfirming(undefined)}
+            />
+          )}
+        </Show>
         <ConfirmDialog
           open={confirming() === 'revoke'}
           onOpenChange={(open) => !open && setConfirming(undefined)}

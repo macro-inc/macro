@@ -14,7 +14,7 @@
 import type { Clock } from '@macro-inc/muppet/utilities/time';
 import { isoText } from '@macro-inc/muppet/utilities/time';
 import { match } from 'ts-pattern';
-import type { Trace } from '../../agent/trace.ts';
+import type { Trace, TraceSpan } from '../../agent/trace.ts';
 import type { Hosts } from '../../context/addresses.ts';
 import { errorClass } from '../../context/log.ts';
 import {
@@ -24,9 +24,16 @@ import {
   relayRefusalHeader,
 } from '../../context/relay.ts';
 import { maskSecrets } from '../../redaction/index.ts';
-import { expiredHeader, missingTokenHeader, revokedHeader } from './config.ts';
+import {
+  expiredHeader,
+  missingTokenHeader,
+  revokedHeader,
+  scopeRefusalHeader,
+} from './config.ts';
 import type { TokenStore } from './store.ts';
 import {
+  type AccountManagerScope,
+  AccountManagerScopeSchema,
   checkPerson,
   checkTarget,
   type GrantRole,
@@ -49,11 +56,16 @@ export type GrantSnapshot = {
   readonly expiresAt: string | null;
   readonly claimedAt: string | null;
   readonly lastUsedAt: string | null;
+  readonly scopes: readonly AccountManagerScope[];
 };
 
 /** Thin backend port over `@macro-inc/sdk`'s `macro.accountManagers`. */
 export type AccountManagerBackend = {
-  readonly askToManage: (person: string) => Promise<GrantSnapshot>;
+  /** Asks to manage `person`; without `scopes`, Macro's default (everything but `mail_send`). */
+  readonly askToManage: (
+    person: string,
+    scopes?: readonly AccountManagerScope[]
+  ) => Promise<GrantSnapshot>;
   readonly between: (person: string) => Promise<GrantSnapshot | undefined>;
   readonly byId: (grantId: string) => Promise<GrantSnapshot | undefined>;
   readonly approve: (grantId: string) => Promise<void>;
@@ -194,9 +206,30 @@ const toView = (grant: GrantSnapshot, ready: boolean): ManagedAccountGrant => ({
   expiresAt: grant.expiresAt,
   claimedAt: grant.claimedAt,
   lastUsedAt: grant.lastUsedAt,
+  scopes: [...grant.scopes],
   ready,
   accessExpired: isLapsedAccess(grant),
 });
+
+/** The scopes a refused request needed, from Macro's scope-refusal header; empty when the header is absent or names none we know. */
+const refusedScopes = (upstream: Response): readonly AccountManagerScope[] => {
+  if (upstream.status !== 403) return [];
+  const header = upstream.headers.get(scopeRefusalHeader);
+  if (header === null) return [];
+  return header.split(',').flatMap((name) => {
+    const parsed = AccountManagerScopeSchema.safeParse(name.trim());
+    return parsed.success ? [parsed.data] : [];
+  });
+};
+
+/** What the agent reads when a managed call needs a scope the person hasn't granted. */
+const scopeRefusalMessage = (
+  person: string,
+  needed: readonly AccountManagerScope[]
+): string => {
+  const names = needed.map((scope) => `\`${scope}\``).join(' or ');
+  return `This needs the ${names} scope, which ${person} hasn't granted you. Ask them to add it in Settings → Account Managers, or request it with requestAccountAccess({ person: '${person}', scopes: [...] }), listing every scope you need: the new grant replaces the current one once they approve.`;
+};
 
 const safeError = (error: unknown, token?: string): Error => {
   const raw = error instanceof Error ? error.message : String(error);
@@ -206,6 +239,7 @@ const safeError = (error: unknown, token?: string): Error => {
 export type AccountManagerRuntime = {
   readonly request: (
     person: string,
+    scopes?: readonly AccountManagerScope[],
     parent?: string
   ) => Promise<ManagedAccountGrant>;
   readonly status: (
@@ -417,6 +451,7 @@ export const accountManagerRuntime = ({
 
   const request = (
     person: string,
+    scopes?: readonly AccountManagerScope[],
     parent?: string
   ): Promise<ManagedAccountGrant> =>
     trace(
@@ -425,7 +460,7 @@ export const accountManagerRuntime = ({
         const checked = checkPerson(person);
         return withPersonLock(checked, async () => {
           try {
-            const grant = await backend.askToManage(checked);
+            const grant = await backend.askToManage(checked, scopes);
             const ready = await readyFor(grant);
             span.set('account_manager.grant_id', grant.id);
             span.set('account_manager.status', grant.status);
@@ -776,6 +811,45 @@ export const accountManagerRuntime = ({
   };
 
   /**
+   * Forwards an upstream answer that isn't a 401. A scope refusal leaves the
+   * grant and its token alone: the agent reads which scope it lacks and how
+   * to get it.
+   */
+  const answerUpstream = ({
+    incoming,
+    upstream,
+    stored,
+    service,
+    span,
+  }: {
+    readonly incoming: Request;
+    readonly upstream: Response;
+    readonly stored: StoredToken;
+    readonly service: string;
+    readonly span: TraceSpan;
+  }): Promise<Response> | Response => {
+    const needed = refusedScopes(upstream);
+    if (needed.length === 0) {
+      span.set('account_manager.outcome', 'ok');
+      return forwardScrubbed(incoming, upstream, stored.token);
+    }
+
+    span.set('account_manager.outcome', 'scope_refused');
+    span.set('account_manager.scope_refused', needed.join(','));
+    log({
+      op: 'proxy',
+      person: stored.person,
+      grantId: stored.grantId,
+      service,
+      outcome: 'scope_refused',
+    });
+    return Response.json(
+      { message: scopeRefusalMessage(stored.person, needed) },
+      { status: 403, headers: { [scopeRefusalHeader]: needed.join(',') } }
+    );
+  };
+
+  /**
    * Why Macro refused a managed call with 401, checked against the grant under
    * the person's lock: still `active` (an operation-level 401, or a status
    * lookup that failed), `expired` (kept: renewal revives the token), or
@@ -944,8 +1018,13 @@ export const accountManagerRuntime = ({
           });
           return forwardScrubbed(incoming, upstream, stored.token);
         }
-        span.set('account_manager.outcome', 'ok');
-        return forwardScrubbed(incoming, upstream, stored.token);
+        return answerUpstream({
+          incoming,
+          upstream,
+          stored,
+          service,
+          span,
+        });
       },
       incoming.headers.get('traceparent') ?? undefined
     );

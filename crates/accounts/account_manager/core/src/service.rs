@@ -13,7 +13,7 @@ use crate::models::{
     AccountManagerGrant, AccountManagerGrantEvent, AccountManagerGrantStatus,
     AccountManagerRequestRecord, AccountManagerRole, ActorCredential, CLAIM_WINDOW, CallerSignIn,
     HistoryCursor, HistoryPage, MAX_HISTORY_PAGE, NOTICE_BATCH, REQUEST_WINDOW, RESPONSE_WINDOW,
-    TEAM_DISABLED, TeamAccountManagers, TeamAdmin,
+    ScopeSet, TEAM_DISABLED, TeamAccountManagers, TeamAdmin,
 };
 use crate::ports::{
     AccountManagerDelivery, AccountManagerNotifier, AccountManagerRepo, AccountManagerService,
@@ -39,7 +39,7 @@ fn page_size(limit: u32) -> u32 {
     limit.clamp(1, MAX_HISTORY_PAGE)
 }
 /// Refusal for a person's side of a grant made without their own session.
-pub const NEEDS_SESSION: &str = "A person asks for or approves an account manager only from the Macro app, signed in. An API key, an API token or a program can't.";
+pub const NEEDS_SESSION: &str = "A person asks for, approves or rescopes an account manager only from the Macro app, signed in. An API key, an API token or a program can't.";
 
 /// Refusal for a pair that doesn't share a team.
 pub const NOT_TEAMMATES: &str =
@@ -193,19 +193,39 @@ where
     }
 }
 
+/// A grant reaches something: an empty set is refused.
+fn non_empty(scopes: ScopeSet) -> Result<ScopeSet, AccountManagerError> {
+    if scopes.is_empty() {
+        return Err(AccountManagerError::BadRequest(
+            "a grant needs at least one scope",
+        ));
+    }
+    Ok(scopes)
+}
+
 impl<R, D, N> AccountManagerService for AccountManagerServiceImpl<R, D, N>
 where
     R: AccountManagerRepo,
     D: AccountManagerDelivery,
     N: AccountManagerNotifier,
 {
-    #[tracing::instrument(err, skip_all, fields(role = %caller_role, credential = %credential, grant_id = tracing::field::Empty))]
+    #[tracing::instrument(
+        err,
+        skip_all,
+        fields(
+            role = %caller_role,
+            credential = %credential,
+            scopes = ?scopes,
+            grant_id = tracing::field::Empty
+        )
+    )]
     async fn request(
         &self,
         caller: &MacroUserIdStr<'static>,
         credential: ActorCredential,
         counterparty: &MacroUserIdStr<'static>,
         caller_role: AccountManagerRole,
+        scopes: Option<ScopeSet>,
         sign_in: CallerSignIn,
     ) -> Result<AccountManagerGrant, AccountManagerError> {
         // Asking to be managed hands over the account once the agent accepts,
@@ -213,6 +233,8 @@ where
         if caller_role == AccountManagerRole::Managed && sign_in != CallerSignIn::PersonalSession {
             return Err(AccountManagerError::Forbidden(NEEDS_SESSION));
         }
+        let rescope = scopes.is_some();
+        let scopes = non_empty(scopes.unwrap_or(ScopeSet::DEFAULT_REQUEST))?;
 
         if caller.as_ref() == counterparty.as_ref() {
             return Err(AccountManagerError::BadRequest(
@@ -283,6 +305,8 @@ where
                 managed,
                 manager,
                 caller_role,
+                scopes,
+                rescope,
                 expires_at,
                 &actor,
             )
@@ -375,6 +399,7 @@ where
         credential: ActorCredential,
         id: Uuid,
         decision: AccountManagerDecision,
+        scopes: Option<ScopeSet>,
         sign_in: CallerSignIn,
     ) -> Result<AccountManagerGrant, AccountManagerError> {
         let (grant, role) = self.load(caller, id).await?;
@@ -398,12 +423,27 @@ where
             }
         }
 
+        // What the person chose is what the grant reaches: the manager can
+        // accept their request, not change it.
+        let scopes = match (role, scopes) {
+            _ if decision == AccountManagerDecision::Decline => grant.scopes,
+            (_, None) => grant.scopes,
+            (AccountManagerRole::Managed, Some(scopes)) => non_empty(scopes)?,
+            (AccountManagerRole::Manager, Some(scopes)) if scopes == grant.scopes => scopes,
+            (AccountManagerRole::Manager, Some(_)) => {
+                return Err(AccountManagerError::BadRequest(
+                    "only the managed account can choose what its manager reaches",
+                ));
+            }
+        };
+
         let now = Utc::now();
         let responded = self
             .repo
             .respond(
                 id,
                 decision,
+                scopes,
                 now + CLAIM_WINDOW,
                 now,
                 &AccountManagerActor {
@@ -478,6 +518,36 @@ where
             .at(now);
 
         Ok(ClaimedCredential { grant, key })
+    }
+
+    #[tracing::instrument(err, skip(self, caller))]
+    async fn set_scopes(
+        &self,
+        caller: &MacroUserIdStr<'static>,
+        id: Uuid,
+        scopes: ScopeSet,
+        sign_in: CallerSignIn,
+    ) -> Result<AccountManagerGrant, AccountManagerError> {
+        // Widening what a manager reaches is the person's own decision, made
+        // signed in, like approving.
+        if sign_in != CallerSignIn::PersonalSession {
+            return Err(AccountManagerError::Forbidden(NEEDS_SESSION));
+        }
+        let scopes = non_empty(scopes)?;
+        let (_, role) = self.load(caller, id).await?;
+        if role != AccountManagerRole::Managed {
+            return Err(AccountManagerError::Forbidden(
+                "only the managed account can change what its manager reaches; ask again for more",
+            ));
+        }
+
+        self.repo
+            .set_scopes(id, scopes, Utc::now())
+            .await
+            .map_err(internal)?
+            .ok_or(AccountManagerError::Conflict(
+                "only an approved or active grant's access can change",
+            ))
     }
 
     #[tracing::instrument(err, skip(self, caller))]

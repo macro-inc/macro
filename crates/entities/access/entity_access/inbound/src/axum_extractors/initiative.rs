@@ -92,6 +92,10 @@ where
             .await
             .map_err(ExtractorError::from)?
             .authorization;
+        super::account_manager::refuse_out_of_scope(
+            authorization.as_ref(),
+            super::account_manager::entity_scopes(EntityType::Initiative),
+        )?;
 
         let Path(InitiativeAccessParams { initiative_id }) = parts
             .extract::<Path<InitiativeAccessParams>>()

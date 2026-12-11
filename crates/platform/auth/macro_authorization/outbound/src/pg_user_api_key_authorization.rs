@@ -4,6 +4,7 @@ mod request_writer;
 #[cfg(test)]
 mod test;
 
+use account_manager_scope::ScopeSet;
 use macro_user_id::user_id::MacroUserIdStr;
 use sha2::{Digest, Sha256};
 use sqlx::PgPool;
@@ -62,6 +63,7 @@ struct ApiKeyUserRow {
     organization_id: Option<i32>,
     account_manager_grant_id: Option<uuid::Uuid>,
     manager_user_id: Option<String>,
+    scopes: Option<Vec<String>>,
 }
 
 impl TryFrom<ApiKeyUserRow> for ResolvedApiKeyUser {
@@ -79,6 +81,9 @@ impl TryFrom<ApiKeyUserRow> for ResolvedApiKeyUser {
                 grant_id,
                 manager_user_id: MacroUserIdStr::try_from(manager_user_id)
                     .map_err(|_| PgUserApiKeyAuthorizationRepoError::InvalidUserIdentity)?,
+                // Names this build doesn't know are dropped: a rollback never
+                // widens a grant.
+                scopes: ScopeSet::from_names_lossy(row.scopes.unwrap_or_default()),
             }),
             _ => None,
         };
@@ -110,7 +115,8 @@ impl UserApiKeyAuthorizationRepo for PgUserApiKeyAuthorizationRepo {
                 u.macro_user_id AS "fusion_user_id?",
                 u."organizationId" AS "organization_id?",
                 NULL::uuid AS "account_manager_grant_id?",
-                NULL::text AS "manager_user_id?"
+                NULL::text AS "manager_user_id?",
+                NULL::text[] AS "scopes?"
             FROM "UserApiKey" k
             JOIN "User" u ON u.id = k.user_id
             WHERE k.hash = $1
@@ -120,7 +126,8 @@ impl UserApiKeyAuthorizationRepo for PgUserApiKeyAuthorizationRepo {
                 u.macro_user_id,
                 u."organizationId",
                 g.id,
-                g.manager_user_id
+                g.manager_user_id,
+                g.scopes
             FROM account_manager_grants g
             JOIN "User" u ON u.id = g.managed_user_id
             WHERE g.key_hash = $1

@@ -298,6 +298,7 @@ impl MacroAuthorizationService for FakeAuthService {
                         "macro|manager@example.com".to_owned(),
                     )
                     .unwrap(),
+                    scopes: macro_authorization_core::models::ScopeSet::ALL,
                 }),
             })
         } else if let Some(user_id) = api_key.strip_prefix("key:") {
@@ -547,7 +548,7 @@ async fn list_usage_ledger_enforces_user_or_internal_authorization_policy() {
     let app = test_router(service.clone());
 
     // Allowed credential origins (200 OK).
-    let allowed: [(&str, Request<Body>); 5] = [
+    let allowed: [(&str, Request<Body>); 4] = [
         (
             "direct session",
             Request::get("/ai-usage/ledger")
@@ -570,13 +571,6 @@ async fn list_usage_ledger_enforces_user_or_internal_authorization_policy() {
                 .unwrap(),
         ),
         (
-            "account manager api key",
-            Request::get("/ai-usage/ledger")
-                .header(USER_API_KEY_HEADER, "manager:macro|alice@example.com")
-                .body(Body::empty())
-                .unwrap(),
-        ),
-        (
             "internal with acting user",
             Request::get("/ai-usage/ledger")
                 .header(INTERNAL_API_KEY_HEADER, "test-internal-key")
@@ -590,11 +584,20 @@ async fn list_usage_ledger_enforces_user_or_internal_authorization_policy() {
         let resp = app.clone().oneshot(req).await.unwrap();
         assert_eq!(resp.status(), StatusCode::OK, "{label} should be allowed");
     }
-    assert_eq!(service.seen.lock().unwrap().len(), 5);
+    assert_eq!(service.seen.lock().unwrap().len(), 4);
     service.seen.lock().unwrap().clear();
 
     // Denied credential origins (401 / 403 JSON ErrorResponse).
-    let denied: [(&str, StatusCode, Request<Body>); 4] = [
+    let denied: [(&str, StatusCode, Request<Body>); 5] = [
+        (
+            // Usage isn't among the areas a manager's grant can reach.
+            "account manager api key",
+            StatusCode::FORBIDDEN,
+            Request::get("/ai-usage/ledger")
+                .header(USER_API_KEY_HEADER, "manager:macro|alice@example.com")
+                .body(Body::empty())
+                .unwrap(),
+        ),
         (
             "unauthenticated",
             StatusCode::UNAUTHORIZED,

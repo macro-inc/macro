@@ -1,0 +1,52 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT\n                u.id AS \"id!\",\n                u.macro_user_id AS \"fusion_user_id?\",\n                u.\"organizationId\" AS \"organization_id?\",\n                NULL::uuid AS \"account_manager_grant_id?\",\n                NULL::text AS \"manager_user_id?\",\n                NULL::text[] AS \"scopes?\"\n            FROM \"UserApiKey\" k\n            JOIN \"User\" u ON u.id = k.user_id\n            WHERE k.hash = $1\n            UNION ALL\n            SELECT\n                u.id,\n                u.macro_user_id,\n                u.\"organizationId\",\n                g.id,\n                g.manager_user_id,\n                g.scopes\n            FROM account_manager_grants g\n            JOIN \"User\" u ON u.id = g.managed_user_id\n            WHERE g.key_hash = $1\n              AND g.status = 'active'\n              -- A manager works only while it is an agent teammate on a team\n              -- the person is on: leaving the team stops the credential.\n              AND EXISTS (\n                  SELECT 1\n                  FROM team_agents ta\n                  JOIN team_user agent_member\n                    ON agent_member.user_id = ta.user_id\n                   AND agent_member.team_id = ta.team_id\n                  JOIN team_user person_member\n                    ON person_member.user_id = g.managed_user_id\n                   AND person_member.team_id = ta.team_id\n                  WHERE ta.user_id = g.manager_user_id\n              )\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "fusion_user_id?",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 2,
+        "name": "organization_id?",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 3,
+        "name": "account_manager_grant_id?",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 4,
+        "name": "manager_user_id?",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
+        "name": "scopes?",
+        "type_info": "TextArray"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bytea"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "3ae9e2e338a7dbb3ac36c95b9bbdd781de84691876ae46d46d41b3d1bb4d77e4"
+}

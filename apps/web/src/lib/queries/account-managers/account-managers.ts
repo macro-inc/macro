@@ -6,6 +6,7 @@ import type { AccountManagerDecision } from '@service-storage/generated/schemas/
 import type { AccountManagerGrant } from '@service-storage/generated/schemas/accountManagerGrant';
 import type { AccountManagerHistory } from '@service-storage/generated/schemas/accountManagerHistory';
 import type { AccountManagerRole } from '@service-storage/generated/schemas/accountManagerRole';
+import type { AccountManagerScope } from '@service-storage/generated/schemas/accountManagerScope';
 import type { TeamAccountManagers } from '@service-storage/generated/schemas/teamAccountManagers';
 import { useInfiniteQuery, useMutation, useQuery } from '@tanstack/solid-query';
 import type { Accessor } from 'solid-js';
@@ -158,10 +159,23 @@ export function useRequestAccountManagerMutation() {
 
 export function useRespondToAccountManagerRequestMutation() {
   return useMutation(() => ({
-    mutationFn: (vars: { id: string; decision: AccountManagerDecision }) =>
+    mutationFn: (vars: {
+      id: string;
+      decision: AccountManagerDecision;
+      scopes?: AccountManagerScope[];
+    }) =>
       throwOnErr(() =>
         storageServiceClient.respondToAccountManagerRequest(vars)
       ),
+    onSuccess: storeGrant,
+  }));
+}
+
+/** The managed person changes what an approved or active grant reaches. */
+export function useSetAccountManagerScopesMutation() {
+  return useMutation(() => ({
+    mutationFn: (vars: { id: string; scopes: AccountManagerScope[] }) =>
+      throwOnErr(() => storageServiceClient.setAccountManagerScopes(vars)),
     onSuccess: storeGrant,
   }));
 }
