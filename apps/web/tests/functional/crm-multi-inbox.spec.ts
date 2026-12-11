@@ -133,6 +133,29 @@ test('scopes selective rule editing, preview, and history to the chosen mailbox'
   );
 });
 
+test('Rewrite looks threads up in the chosen mailbox and validates against it', async ({
+  page,
+}) => {
+  await openFixture(page, { multiInbox: true, selective: true });
+  await page
+    .getByRole('button', { name: 'Change sharing for support@example.com' })
+    .click();
+  await page.getByRole('button', { name: 'Edit' }).click();
+  await page.getByRole('button', { name: 'Rewrite', exact: true }).click();
+  const instruction = page.getByRole('textbox', {
+    name: 'How should Macro change the rules?',
+  });
+  await instruction.fill('Also share the renewal terms thread');
+  await instruction.press('Enter');
+
+  await expect(
+    page.getByRole('textbox', { name: 'Sharing rules JSON' })
+  ).toHaveValue(/"thread_id": "thread-link-shared-candidate"/);
+  await expect(page.getByTestId('actions-log')).toContainText(
+    'search:link-shared-candidate | validate:link-shared-candidate'
+  );
+});
+
 test('keeps already-shared secondary and enrolled shared inboxes stoppable on flag rollback and fits mobile width', async ({
   page,
 }) => {

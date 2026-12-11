@@ -58,6 +58,28 @@ export default {
     'Use thread, address, contact, domain and company rules with a kind field. Person, company and thread rules use their record IDs.',
   policyJsonLabel: 'Sharing rules JSON',
   policyFormat: 'Rule format',
+  policyRewrite: 'Rewrite',
+  policyRewriteHint: 'Ask Macro to rewrite these rules',
+  policyRewriteInstruction: 'How should Macro change the rules?',
+  policyRewriting: 'Rewriting rules…',
+  policyRewriteFailed: 'Failed to rewrite the rules',
+  policyRewriteNoPerson: 'No person in CRM matches “{{value}}”.',
+  policyRewriteNoCompany: 'No company in CRM matches “{{value}}”.',
+  policyRewriteNoThread: 'No thread in this mailbox matches “{{value}}”.',
+  policyRewriteManyPeople:
+    'More than one person matches “{{value}}”. Use their email address.',
+  policyRewriteManyCompanies:
+    'More than one company matches “{{value}}”. Use its domain.',
+  policyRewriteManyThreads:
+    'More than one thread matches “{{value}}”. Add words from its subject.',
+  policyRewriteTooMany: {
+    other: 'Name at most {{count}} people, companies or threads at a time.',
+  },
+  policyRewriteTooManyPeople: {
+    other:
+      'Name at most {{count}} people at a time, or use their email addresses.',
+  },
+  policyRewriteUnchanged: 'The rules already do that.',
   policyWhenSaved: 'When you save',
   policySaveEffect:
     'Saving validates and replaces the active rules and starts sharing matching email. A preview is optional.',

@@ -63,6 +63,7 @@ function renderModePage(
     change,
     preview: vi.fn<EmailPolicySource['preview']>().mockResolvedValue(ok(null)),
     startPreview: vi.fn<EmailPolicySource['startPreview']>(),
+    rewrite: vi.fn<EmailPolicySource['rewrite']>(),
     cancelPreview: vi
       .fn<EmailPolicySource['cancelPreview']>()
       .mockResolvedValue(ok(undefined)),

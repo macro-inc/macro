@@ -193,11 +193,42 @@ function CrmEmailPrivacyFixture() {
           },
         ]);
       }
+      if (json.includes('"gmail.com"')) {
+        return err([
+          {
+            code: 'HTTP_ERROR',
+            message:
+              'domain rules require a company domain, not a public suffix or personal provider',
+          },
+        ]);
+      }
       return ok({
         rules: parsed as typeof SAMPLE_RULES,
         effect: '',
         broad_rule_indices: [],
         inactive_rule_indices: [],
+      });
+    },
+    rewrite: async ({ instruction, rules }) => {
+      const asked = instruction.toLowerCase();
+      if (asked.includes('nobody'))
+        return err({ kind: 'not_found', rule: 'contact', value: 'Nobody' });
+      if (asked.includes('gmail'))
+        return ok({
+          ...rules,
+          include: [...rules.include, { kind: 'domain', domain: 'gmail.com' }],
+        });
+      if (asked.includes('stop'))
+        return ok({
+          ...rules,
+          include: rules.include.filter((rule) => rule.kind !== 'address'),
+        });
+      return ok({
+        ...rules,
+        include: [
+          ...rules.include,
+          { kind: 'domain', domain: 'globex.example' },
+        ],
       });
     },
     change: async (command) => {

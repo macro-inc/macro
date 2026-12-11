@@ -1,4 +1,5 @@
 import { cacheSessionGeneration } from '@graphql-cache/session-generation';
+import { NOOP_SPAN } from '@macro-inc/observability';
 import { authKeys } from '@queries/auth/keys';
 import { queryClient } from '@queries/client';
 import type { PreviewItem } from '@queries/preview';
@@ -8,7 +9,27 @@ import { ok } from 'neverthrow';
 import { createRoot, createSignal } from 'solid-js';
 import { expect, it, vi } from 'vitest';
 import { createEmailPolicySource, createThreadRuleName } from './email-policy';
+import type { RuleRewriteDependencies } from './email-rule-rewrite';
 import { crmKeys } from './keys';
+
+function rewriteDependencies() {
+  return {
+    storage: {
+      searchContacts:
+        vi.fn<RuleRewriteDependencies['storage']['searchContacts']>(),
+      getContactByEmail:
+        vi.fn<RuleRewriteDependencies['storage']['getContactByEmail']>(),
+      getCompanyByDomain:
+        vi.fn<RuleRewriteDependencies['storage']['getCompanyByDomain']>(),
+    },
+    search: { search: vi.fn<RuleRewriteDependencies['search']['search']>() },
+    cognition: {
+      structuredCompletion:
+        vi.fn<RuleRewriteDependencies['cognition']['structuredCompletion']>(),
+    },
+    findCompanies: vi.fn<RuleRewriteDependencies['findCompanies']>(),
+  } satisfies RuleRewriteDependencies;
+}
 
 const graphql = vi.hoisted(() => vi.fn());
 const fullPreview = vi.hoisted(() => vi.fn());
@@ -81,7 +102,12 @@ it.each(['response', 'cancellation'] as const)(
     };
     const source = createRoot((dispose) => ({
       value: createEmailPolicySource(
-        { client, policy, feedback: { success: vi.fn(), failure: vi.fn() } },
+        {
+          client,
+          policy,
+          feedback: { success: vi.fn(), failure: vi.fn() },
+          rewrite: rewriteDependencies(),
+        },
         () => 'team',
         () => 'viewer'
       ),
@@ -211,9 +237,30 @@ it('scopes cache keys and forwards link_id across all policy operations when tar
       .fn<typeof crmEmailPolicyClient.revision>()
       .mockResolvedValue(ok(null)),
   };
+  const rewrite = rewriteDependencies();
+  rewrite.cognition.structuredCompletion.mockResolvedValue(
+    ok({
+      outcome: {
+        status: 'completed',
+        result: {
+          remove_all: false,
+          remove: [],
+          add: [{ kind: 'thread', value: 'subject:"Renewal terms"' }],
+          unresolved: '',
+        },
+      },
+      toolActivity: [],
+    })
+  );
+  rewrite.search.search.mockResolvedValue(ok({ results: [] }));
   const source = createRoot((dispose) => ({
     value: createEmailPolicySource(
-      { client, policy, feedback: { success: vi.fn(), failure: vi.fn() } },
+      {
+        client,
+        policy,
+        feedback: { success: vi.fn(), failure: vi.fn() },
+        rewrite,
+      },
       () => 'team',
       () => 'viewer',
       linkId
@@ -238,6 +285,11 @@ it('scopes cache keys and forwards link_id across all policy operations when tar
     await source.value.cancelPreview('prev-1');
     await source.value.history('evt-0');
     await source.value.revision(3);
+    await source.value.rewrite({
+      instruction: 'Also share the renewal thread',
+      rules: { schema_version: 1, include: [] },
+      parent: NOOP_SPAN,
+    });
 
     expect(policy.get).toHaveBeenCalledWith(
       expect.any(AbortSignal),
@@ -274,6 +326,10 @@ it('scopes cache keys and forwards link_id across all policy operations when tar
       expect.any(AbortSignal),
       'link-secondary'
     );
+    expect(
+      rewrite.search.search.mock.calls[0]?.[0].request.filters?.email_filters
+        ?.link_ids
+    ).toEqual(['link-secondary']);
 
     setLinkId('link-shared');
     expect(source.value.scope()).not.toBe(secondaryScope);

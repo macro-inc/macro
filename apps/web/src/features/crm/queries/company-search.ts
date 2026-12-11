@@ -5,10 +5,14 @@ import { Telemetry } from '@macro-inc/observability';
 import { soupKeys } from '@queries/soup/keys';
 import { createSearchResponseItemMapper } from '@queries/soup/transform-utils';
 import { searchClient } from '@service-search/client';
-import type { UnifiedSearchRequest } from '@service-search/generated/models';
+import type {
+  UnifiedSearchRequest,
+  UnifiedSearchResponse,
+} from '@service-search/generated/models';
 import { infiniteQueryOptions } from '@tanstack/solid-query';
 
 const COMPANY_SEARCH_PAGE_SIZE = 50;
+const COMPANY_LOOKUP_PAGE_SIZE = 20;
 
 /** The search service's name and domain match over the viewer's team CRM
  * companies, every other entity kind left out; archived companies stay out,
@@ -60,15 +64,33 @@ export function crmCompanySearchQueryOptions(term: string, enabled: boolean) {
         ? { cursor: lastPage.next_cursor, page_size: COMPANY_SEARCH_PAGE_SIZE }
         : undefined,
     select: (data): CrmCompanyEntity[] =>
-      data.pages.flatMap((page) =>
-        page.results.flatMap((result) =>
-          mapResult(result, term).flatMap((entity) =>
-            entity && isCrmCompanyEntity(entity) && !entity.hidden
-              ? [entity]
-              : []
-          )
-        )
-      ),
+      data.pages.flatMap((page) => pageCompanies(page, term, mapResult)),
     enabled,
   });
+}
+
+function pageCompanies(
+  page: UnifiedSearchResponse,
+  term: string,
+  mapResult: ReturnType<typeof createSearchResponseItemMapper>
+): CrmCompanyEntity[] {
+  return page.results.flatMap((result) =>
+    mapResult(result, term).flatMap((entity) =>
+      entity && isCrmCompanyEntity(entity) && !entity.hidden ? [entity] : []
+    )
+  );
+}
+
+/** The first page of companies matching `term`, read once. */
+export async function findCrmCompanies(term: string, signal?: AbortSignal) {
+  const page = await searchClient.search(
+    {
+      params: { cursor: null, page_size: COMPANY_LOOKUP_PAGE_SIZE },
+      request: companySearchBody(term),
+    },
+    { signal }
+  );
+  return page.map((value) =>
+    pageCompanies(value, term, createSearchResponseItemMapper([]))
+  );
 }

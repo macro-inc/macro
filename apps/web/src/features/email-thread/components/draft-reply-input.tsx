@@ -4,21 +4,23 @@ import XIcon from '@icon/system/regular/x.svg';
 import { Button, SendButton, Spinner, TextField } from '@ui';
 import { createSignal, Show } from 'solid-js';
 
-/** Shared instruction row for a new reply and an in-place rewrite. */
+/**
+ * Shared instruction row for asking Macro to write or rewrite something in
+ * place: a new reply, a draft, CRM sharing rules. `error` is the failure line
+ * shown under the field, with Try again.
+ */
 export function DraftReplyInput(props: {
-  rewrite?: boolean;
+  placeholder: string;
+  submitLabel: string;
+  writingLabel: string;
   instruction: string;
   writing: boolean;
-  error?: boolean;
+  error?: string;
   disabled?: boolean;
   onSubmit: (instruction: string) => void;
   onCancel: () => void;
 }) {
   const [text, setText] = createSignal(props.instruction);
-  const placeholder = () =>
-    props.rewrite
-      ? t('emailThread.rewriteInstruction')
-      : t('emailThread.draftInstruction');
   const submit = () => {
     if (!props.writing && !props.disabled) props.onSubmit(text().trim());
   };
@@ -31,7 +33,7 @@ export function DraftReplyInput(props: {
           role="status"
         >
           <Spinner size="sm" decorative />
-          <span class="shrink-0">{t('emailThread.writingReply')}</span>
+          <span class="shrink-0">{props.writingLabel}</span>
           <Show when={props.instruction}>
             <span class="truncate text-ink-extra-muted ph-no-capture">
               “{props.instruction}”
@@ -68,8 +70,8 @@ export function DraftReplyInput(props: {
               rows={1}
               autoResize
               maxLength={4000}
-              aria-label={placeholder()}
-              placeholder={placeholder()}
+              aria-label={props.placeholder}
+              placeholder={props.placeholder}
               onKeyDown={(event: KeyboardEvent) => {
                 if (event.isComposing || event.keyCode === 229) return;
                 if (event.key === 'Escape') {
@@ -93,16 +95,8 @@ export function DraftReplyInput(props: {
             <XIcon class="size-4" />
           </Button>
           <SendButton
-            tooltip={
-              props.rewrite
-                ? t('suggestions.rewriteDraft')
-                : t('emailThread.draftReply')
-            }
-            aria-label={
-              props.rewrite
-                ? t('suggestions.rewriteDraft')
-                : t('emailThread.draftReply')
-            }
+            tooltip={props.submitLabel}
+            aria-label={props.submitLabel}
             disabled={props.disabled}
             onClick={submit}
           />
@@ -112,7 +106,7 @@ export function DraftReplyInput(props: {
             role="alert"
             class="flex items-center gap-2 text-sm text-ink-muted"
           >
-            <span>{t('emailThread.draftReplyFailed')}</span>
+            <span class="ph-no-capture">{props.error}</span>
             <Button
               variant="ghost"
               size="sm"

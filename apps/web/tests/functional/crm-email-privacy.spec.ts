@@ -239,6 +239,85 @@ test('rule format shows the kind field and invalid rules without kind show a rea
   await expect(alert).not.toContainText('422');
 });
 
+/** Opens the rules editor and Macro's instruction row under it. */
+async function openRewrite(page: Page) {
+  await page.getByRole('button', { name: 'Edit JSON', exact: true }).click();
+  await page.getByRole('button', { name: 'Rewrite', exact: true }).click();
+  const instruction = page.getByRole('textbox', {
+    name: 'How should Macro change the rules?',
+  });
+  await expect(instruction).toBeFocused();
+  return instruction;
+}
+
+test('Rewrite changes the rules in place on Enter, leaves saving to Save and share, and undo takes it back', async ({
+  page,
+}) => {
+  await page.goto(`${fixture}?mode=rules`);
+  const rules = page.getByRole('textbox', { name: 'Sharing rules JSON' });
+  const instruction = await openRewrite(page);
+  const before = await rules.inputValue();
+
+  await instruction.fill('Also share globex.example');
+  await instruction.press('Enter');
+
+  await expect(rules).toHaveValue(/"globex\.example"/);
+  await expect(rules).toBeFocused();
+  await expect(instruction).toHaveCount(0);
+  await expect(
+    page.getByRole('button', { name: 'Save and share', exact: true })
+  ).toBeEnabled();
+
+  await rules.press('ControlOrMeta+z');
+  await expect(rules).toHaveValue(before);
+});
+
+test('Shift+Enter adds a line and Escape closes the instruction row without touching the rules', async ({
+  page,
+}) => {
+  await page.goto(`${fixture}?mode=rules`);
+  const rules = page.getByRole('textbox', { name: 'Sharing rules JSON' });
+  const instruction = await openRewrite(page);
+  const before = await rules.inputValue();
+
+  await instruction.fill('Stop sharing');
+  await instruction.press('Shift+Enter');
+  await instruction.pressSequentially('alex');
+  await expect(instruction).toHaveValue('Stop sharing\nalex');
+  await instruction.press('Escape');
+
+  await expect(instruction).toHaveCount(0);
+  await expect(rules).toBeFocused();
+  await expect(rules).toHaveValue(before);
+  await expect(
+    page.getByRole('heading', { name: 'Edit sharing rules', exact: true })
+  ).toBeVisible();
+});
+
+test('a rewrite the server refuses keeps the rules and says why, with Try again', async ({
+  page,
+}) => {
+  await page.goto(`${fixture}?mode=rules`);
+  const rules = page.getByRole('textbox', { name: 'Sharing rules JSON' });
+  const instruction = await openRewrite(page);
+  const before = await rules.inputValue();
+
+  await instruction.fill('Share everyone at gmail');
+  await instruction.press('Enter');
+
+  const alert = page.getByRole('alert');
+  await expect(alert).toContainText(
+    'domain rules require a company domain, not a public suffix or personal provider'
+  );
+  await expect(rules).toHaveValue(before);
+  await expect(instruction).toHaveValue('Share everyone at gmail');
+
+  await instruction.fill('Share nobody');
+  await alert.getByRole('button', { name: 'Try again', exact: true }).click();
+  await expect(alert).toContainText('No person in CRM matches “Nobody”.');
+  await expect(rules).toHaveValue(before);
+});
+
 test('stopping shows Stopping sharing until confirmed and recovers when stopping fails', async ({
   page,
 }) => {
@@ -367,6 +446,14 @@ test.describe('phone sheet', () => {
         exact: true,
       })
     ).toBeVisible();
+    expect(await measureSettingsPageOverflow(page)).toBeLessThanOrEqual(1);
+
+    await page.goto(`${fixture}?mode=rules&sheet=1`);
+    const instruction = await openRewrite(page);
+    expect(await measureSettingsPageOverflow(page)).toBeLessThanOrEqual(1);
+    await instruction.fill('Share everyone at gmail');
+    await page.getByRole('button', { name: 'Rewrite', exact: true }).click();
+    await expect(page.getByRole('alert')).toBeVisible();
     expect(await measureSettingsPageOverflow(page)).toBeLessThanOrEqual(1);
 
     await page.goto(`${fixture}?mode=all&sheet=1&stop=deferred`);

@@ -6,6 +6,7 @@ import {
   ReplyInputView,
 } from '@app/features/email-compose/views/reply-input';
 import type { EmailMessage } from '@app/features/email-message/core/email-message';
+import { t } from '@app/lib/i18n';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { isEditableInput } from '@core/util/isEditableInput';
 import { Layer } from '@ui';
@@ -332,10 +333,16 @@ function ThreadReplyInputSession(props: ThreadReplyInputProps) {
                 >
                   <div class="px-3 py-1.5">
                     <DraftReplyInput
-                      rewrite
+                      placeholder={t('emailThread.rewriteInstruction')}
+                      submitLabel={t('suggestions.rewriteDraft')}
+                      writingLabel={t('emailThread.writingReply')}
                       instruction={rewriteInstruction()}
                       writing={rewriting()}
-                      error={rewrite().phase === 'error'}
+                      error={
+                        rewrite().phase === 'error'
+                          ? t('emailThread.draftReplyFailed')
+                          : undefined
+                      }
                       disabled={
                         viewContext.draftReply?.offline() ||
                         viewContext.draftReply?.writing() ||

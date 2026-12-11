@@ -36,9 +36,16 @@ export function DraftReplyButton(props: {
     >
       <div class="min-w-0 w-full">
         <DraftReplyInput
+          placeholder={t('emailThread.draftInstruction')}
+          submitLabel={t('emailThread.draftReply')}
+          writingLabel={t('emailThread.writingReply')}
           instruction={instruction()}
           writing={props.draftReply.writing()}
-          error={props.draftReply.state().phase === 'error'}
+          error={
+            props.draftReply.state().phase === 'error'
+              ? t('emailThread.draftReplyFailed')
+              : undefined
+          }
           disabled={props.draftReply.offline()}
           onSubmit={props.draftReply.submit}
           onCancel={() => {

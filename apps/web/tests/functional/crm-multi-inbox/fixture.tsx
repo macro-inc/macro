@@ -6,6 +6,7 @@ import {
 import type { SharedMailbox } from '@app/features/crm/core/mailbox-removal';
 import { createEmailPolicySource } from '@app/features/crm/queries/email-policy';
 import { createEmailPrivacySource } from '@app/features/crm/queries/email-privacy';
+import type { RuleRewriteDependencies } from '@app/features/crm/queries/email-rule-rewrite';
 import { CrmEmailPrivacySettings } from '@app/features/crm/views/email-privacy';
 import { SharedMailboxesSection } from '@app/features/crm/views/shared/mailbox-removal';
 import { SettingsSections } from '@app/features/settings/primitives';
@@ -238,6 +239,57 @@ function CrmMultiInboxFixture() {
     },
   };
 
+  // Macro always asks for the renewal thread; search answers with the one in
+  // whichever mailbox it was asked to search.
+  const ruleRewrite: RuleRewriteDependencies = {
+    cognition: {
+      structuredCompletion: async () =>
+        ok({
+          outcome: {
+            status: 'completed',
+            result: {
+              remove_all: false,
+              remove: [],
+              add: [{ kind: 'thread', value: 'subject:"Renewal terms"' }],
+              unresolved: '',
+            },
+          },
+          toolActivity: [],
+        }),
+    },
+    search: {
+      search: async ({ request }) => {
+        const linkIds = request.filters?.email_filters?.link_ids ?? [];
+        setActionsLog((prev) => [...prev, `search:${linkIds.join(',')}`]);
+        return ok({
+          results: linkIds.map((linkId) => ({
+            type: 'email' as const,
+            id: `thread-${linkId}`,
+            thread_id: `thread-${linkId}`,
+            link_id: linkId,
+            subject: 'Renewal terms',
+            owner_id: USER_ID,
+            user_id: USER_ID,
+            participants: [],
+            email_message_search_results: [],
+            created_at: '2026-01-01T00:00:00Z',
+            updated_at: '2026-01-01T00:00:00Z',
+            inbox_visible: true,
+            is_draft: false,
+            is_important: false,
+            is_read: true,
+          })),
+        });
+      },
+    },
+    storage: {
+      searchContacts: async () => ok({ contacts: [] }),
+      getContactByEmail: async () => ok({}),
+      getCompanyByDomain: async () => ok({}),
+    },
+    findCompanies: async () => ok([]),
+  };
+
   const policyClient: typeof crmEmailPolicyClient = {
     get: async (_signal, linkId) => {
       const key = linkId ?? 'link-primary';
@@ -371,6 +423,7 @@ function CrmMultiInboxFixture() {
           client: queryClient,
           feedback: toast,
           policy: policyClient,
+          rewrite: ruleRewrite,
         },
         () => TEAM_ID,
         () => USER_ID,

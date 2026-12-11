@@ -5,9 +5,10 @@ import { deepEqual } from '@core/util/compareUtils';
 import type { ResultError } from '@core/util/result';
 import { cacheSessionGeneration } from '@graphql-cache/session-generation';
 import type { Span } from '@macro-inc/observability';
-import { Result } from 'neverthrow';
+import { err, ok, Result } from 'neverthrow';
 import { type Accessor, onCleanup } from 'solid-js';
 import { createStore } from 'solid-js/store';
+import { match } from 'ts-pattern';
 import type {
   EmailPolicyAudit,
   EmailPolicyCommand,
@@ -16,6 +17,7 @@ import type {
   EmailPolicyToken,
   EmailPolicyView,
   EmailPreviewView,
+  EmailRuleSet,
   EmailRuleValidation,
 } from '../context/email-policy';
 import {
@@ -23,12 +25,18 @@ import {
   emailSharingMode,
   firstRuleWithoutKind,
 } from '../core/email-policy';
+import {
+  parseEmailRuleSet,
+  type RuleRewriteError,
+} from '../core/email-rule-rewrite';
 
 type SettingsState = {
   draft: string;
   token?: EmailPolicyToken;
   editing: boolean;
   busy: boolean;
+  /** Macro is rewriting the draft; it stays as it is until the result. */
+  rewriting: boolean;
   /** One of this editor's own policy writes is in flight. */
   writing: boolean;
   /** Stopping sharing is in flight; keep the row out of "Sharing off" until confirmed. */
@@ -54,6 +62,36 @@ type SettingsState = {
 };
 
 const EMPTY_RULES = { schema_version: 1, include: [] };
+/**
+ * How a rewrite ends for telemetry: refusals the row explains are shown
+ * results, a result for an editor that moved on is cancelled, and only a
+ * failed or unreadable request is an error.
+ */
+function rewriteOutcome(
+  error: RuleRewriteError
+): 'shown' | 'cancelled' | 'error' {
+  return match(error)
+    .with({ kind: 'stale' }, () => 'cancelled' as const)
+    .with(
+      { kind: 'unavailable' },
+      { kind: 'unreadable' },
+      { kind: 'usage_limit' },
+      () => 'error' as const
+    )
+    .with(
+      { kind: 'invalid_draft' },
+      { kind: 'unresolved' },
+      { kind: 'not_found' },
+      { kind: 'ambiguous' },
+      { kind: 'too_many' },
+      { kind: 'too_many_people' },
+      { kind: 'unchanged' },
+      { kind: 'invalid' },
+      () => 'shown' as const
+    )
+    .exhaustive();
+}
+
 const parseJson = Result.fromThrowable((json: string): unknown =>
   JSON.parse(json)
 );
@@ -83,6 +121,7 @@ export function createEmailPolicySettings(
     draft: '',
     editing: false,
     busy: false,
+    rewriting: false,
     writing: false,
     stopping: false,
     conflict: false,
@@ -114,7 +153,12 @@ export function createEmailPolicySettings(
     );
   };
   const canSave = () =>
-    canAuthor() && !!state.token && !state.busy && !stale() && !state.saved;
+    canAuthor() &&
+    !!state.token &&
+    !state.busy &&
+    !state.rewriting &&
+    !stale() &&
+    !state.saved;
 
   const preview = () =>
     !previewQuery.isPending ? previewQuery.data : state.preview;
@@ -155,7 +199,7 @@ export function createEmailPolicySettings(
   }
 
   function edit(draft: string) {
-    if (!current() || state.busy) return;
+    if (!current() || state.busy || state.rewriting) return;
     setState({
       draft,
       saved: false,
@@ -257,6 +301,69 @@ export function createEmailPolicySettings(
       historyLoaded: false,
     });
     return true;
+  }
+
+  /**
+   * Has Macro change the draft as `instruction` asks. The rewritten rules pass
+   * the same validation as a save before `replaceDraft` puts them in the
+   * editor, which answers whether it did; nothing is saved or previewed.
+   */
+  async function rewrite(
+    instruction: string,
+    replaceDraft: (draft: string) => boolean
+  ): Promise<Result<void, RuleRewriteError>> {
+    if (!canAuthor() || state.busy || state.rewriting || stale())
+      return err({ kind: 'stale' });
+    const draft = state.draft;
+    const rules = parseEmailRuleSet(draft);
+    if (!rules) return err({ kind: 'invalid_draft' });
+    const operation = startUiOperation('crm.email_policy.rewrite', {
+      attributes: { 'crm.mailbox.id': policy()?.link_id ?? '' },
+    });
+    setState('rewriting', true);
+    let result: Result<void, RuleRewriteError>;
+    try {
+      result = await operation.run(() =>
+        rewriteDecision(instruction, draft, rules, replaceDraft, operation.span)
+      );
+    } finally {
+      if (current()) setState('rewriting', false);
+    }
+    if (result.isErr())
+      operation.span.setAttr('crm.rule.rewrite_error', result.error.kind);
+    const outcome = result.isOk() ? 'shown' : rewriteOutcome(result.error);
+    if (outcome === 'shown') operation.afterPaint();
+    else operation.finish(outcome);
+    return result;
+  }
+
+  async function rewriteDecision(
+    instruction: string,
+    draft: string,
+    rules: EmailRuleSet,
+    replaceDraft: (draft: string) => boolean,
+    parent: Span
+  ): Promise<Result<void, RuleRewriteError>> {
+    const rewritten = await source.rewrite({ instruction, rules, parent });
+    if (!current()) return err({ kind: 'stale' });
+    if (rewritten.isErr()) return err(rewritten.error);
+    const validated = await parent.span('crm.email_policy.validate', () =>
+      source.validate(JSON.stringify(rewritten.value))
+    );
+    if (!current()) return err({ kind: 'stale' });
+    // The editor takes edits again before the rewrite is typed into it.
+    setState('rewriting', false);
+    if (validated.isErr())
+      return err({
+        kind: 'invalid',
+        message: validated.error.map((e) => e.message).join('\n'),
+      });
+    if (!canAuthor() || stale() || state.busy || draft !== state.draft)
+      return err({ kind: 'stale' });
+    if (!replaceDraft(JSON.stringify(validated.value.rules, null, 2)))
+      return err({ kind: 'stale' });
+    setState('validation', validated.value);
+    return ok(undefined);
   }
 
   async function changeMode(action: 'enable_all' | 'withdraw') {
@@ -515,6 +622,7 @@ export function createEmailPolicySettings(
     beginEdit,
     edit,
     save,
+    rewrite,
     changeMode,
     beginStop,
     endStop,

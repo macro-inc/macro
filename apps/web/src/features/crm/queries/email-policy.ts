@@ -5,6 +5,7 @@ import { Telemetry, type TraceContext } from '@macro-inc/observability';
 import {
   assertQueryAccount,
   captureQueryAccount,
+  isCurrentQueryAccount,
   type QueryAccount,
 } from '@queries/auth/account-scope';
 import { useItemRawName } from '@queries/preview';
@@ -14,17 +15,23 @@ import { refreshActiveGraphqlSoupQueries } from '@queries/soup/graphql/active-qu
 import { soupKeys } from '@queries/soup/keys';
 import type { crmEmailPolicyClient } from '@service-storage/crm-email-policy';
 import { queryOptions, useMutation, useQuery } from '@tanstack/solid-query';
+import { err } from 'neverthrow';
 import { type Accessor, onCleanup } from 'solid-js';
 import type {
   EmailPolicyCommand,
   EmailPolicySource,
 } from '../context/email-policy';
 import type { CrmQueryDependencies } from './dependencies';
+import {
+  type RuleRewriteDependencies,
+  rewriteEmailRules,
+} from './email-rule-rewrite';
 import { crmKeys } from './keys';
 import { inputReadsCrmEmail } from './list-refresh';
 
 type Dependencies = Pick<CrmQueryDependencies, 'client' | 'feedback'> & {
   policy: typeof crmEmailPolicyClient;
+  rewrite: RuleRewriteDependencies;
 };
 
 export function createThreadRuleName(
@@ -270,6 +277,26 @@ export function createEmailPolicySource(
           deps.policy.validate(json, abort.signal, targetLinkId())
         );
       }),
+    rewrite: async ({ instruction, rules, parent }) => {
+      const owner = account();
+      const ownerScope = scope();
+      const linkId = targetLinkId() ?? query.data?.link_id;
+      if (!owner || !linkId) return err({ kind: 'stale' });
+      const result = await rewriteEmailRules(deps.rewrite, {
+        instruction,
+        rules,
+        linkId,
+        parent,
+        signal: abort.signal,
+      });
+      if (
+        ownerScope !== scope() ||
+        abort.signal.aborted ||
+        !isCurrentQueryAccount(owner)
+      )
+        return err({ kind: 'stale' });
+      return result;
+    },
     change: (command) => {
       const parent = Telemetry.captureContext();
       return catchToResult(() => change.mutateAsync({ command, parent }));

@@ -43,6 +43,8 @@ import {
   useIsTeamAdmin,
 } from '@queries/team/teams';
 import { patchTeamCrmSettings } from '@service-auth/crm';
+import { cognitionApiServiceClient } from '@service-cognition/client';
+import { searchClient } from '@service-search/client';
 import { waitForStaticFileUpload } from '@service-static-files/wait-for-upload';
 import { storageServiceClient } from '@service-storage/client';
 import {
@@ -96,6 +98,7 @@ import {
 } from './queries/companies';
 import { useCompanyContactsQuery } from './queries/company-contacts';
 import { useCompanyEmailsQuery } from './queries/company-emails';
+import { findCrmCompanies } from './queries/company-search';
 import {
   useSetContactCompanyMutation,
   useSetContactEmailMutation,
@@ -289,7 +292,16 @@ export function createAppCrmContext(): CrmContext {
     createEmailPolicy: (linkId) => {
       const team = useCurrentTeamQuery();
       return createEmailPolicySource(
-        { ...deps, policy: crmEmailPolicyClient },
+        {
+          ...deps,
+          policy: crmEmailPolicyClient,
+          rewrite: {
+            storage: storageServiceClient,
+            search: searchClient,
+            cognition: cognitionApiServiceClient,
+            findCompanies: findCrmCompanies,
+          },
+        },
         () => (team.isSuccess ? team.data?.team.id : undefined),
         userId,
         linkId

@@ -57,6 +57,7 @@ function mount(gate = true) {
     const change = vi
       .fn<EmailPolicySource['change']>()
       .mockResolvedValue(ok(SAVED));
+    const rewrite = vi.fn<EmailPolicySource['rewrite']>();
     const source: EmailPolicySource = {
       scope,
       createRuleName: () => () => undefined,
@@ -87,6 +88,7 @@ function mount(gate = true) {
         .fn<EmailPolicySource['preview']>()
         .mockResolvedValue(ok(null)),
       startPreview: vi.fn<EmailPolicySource['startPreview']>(),
+      rewrite,
       cancelPreview: vi
         .fn<EmailPolicySource['cancelPreview']>()
         .mockResolvedValue(ok(undefined)),
@@ -102,6 +104,7 @@ function mount(gate = true) {
       source,
       validate,
       change,
+      rewrite,
       setEnabled,
       setView,
       setScope,
@@ -588,6 +591,113 @@ describe('email sharing decisions', () => {
     expect(settings.state.preview).toBeNull();
     expect(settings.state.previewDraft).toBeUndefined();
     expect(settings.state.draft).toBe(JSON.stringify(RULES, null, 2));
+  });
+});
+
+describe('rewriting the rules with Macro', () => {
+  const REWRITTEN = {
+    schema_version: 1,
+    include: [
+      { kind: 'domain' as const, domain: 'example.com' },
+      { kind: 'domain' as const, domain: 'globex.example' },
+    ],
+  };
+
+  function typeInto(settings: ReturnType<typeof mount>['settings']) {
+    return vi.fn((draft: string) => {
+      settings.edit(draft);
+      return true;
+    });
+  }
+
+  it('puts only rules that pass validation in the editor, and never saves them', async () => {
+    const { settings, validate, change, rewrite } = mount();
+    const validation: EmailRuleValidation = {
+      rules: REWRITTEN,
+      effect: '',
+      broad_rule_indices: [1],
+      inactive_rule_indices: [],
+    };
+    rewrite.mockResolvedValue(ok(REWRITTEN));
+    validate.mockResolvedValue(ok(validation));
+    settings.beginEdit();
+    const replaceDraft = typeInto(settings);
+
+    const result = await settings.rewrite('Also share Globex', replaceDraft);
+
+    expect(result.isOk()).toBe(true);
+    expect(rewrite).toHaveBeenCalledWith(
+      expect.objectContaining({
+        instruction: 'Also share Globex',
+        rules: RULES,
+      })
+    );
+    expect(validate).toHaveBeenCalledWith(JSON.stringify(REWRITTEN));
+    expect(settings.state.draft).toBe(JSON.stringify(REWRITTEN, null, 2));
+    expect(settings.state.validation?.broad_rule_indices).toEqual([1]);
+    expect(settings.state.rewriting).toBe(false);
+    expect(settings.canSave()).toBe(true);
+    expect(change).not.toHaveBeenCalled();
+  });
+
+  it('keeps the draft and passes the refusal on when validation rejects the rewritten rules', async () => {
+    const { settings, validate, rewrite } = mount();
+    rewrite.mockResolvedValue(ok(REWRITTEN));
+    validate.mockResolvedValue(
+      err([
+        {
+          code: 'HTTP_ERROR',
+          message:
+            'domain rules require a company domain, not a public suffix or personal provider',
+        },
+      ])
+    );
+    settings.beginEdit();
+    const before = settings.state.draft;
+    const replaceDraft = typeInto(settings);
+
+    const result = await settings.rewrite('Share gmail.com', replaceDraft);
+
+    expect(result._unsafeUnwrapErr()).toEqual({
+      kind: 'invalid',
+      message:
+        'domain rules require a company domain, not a public suffix or personal provider',
+    });
+    expect(replaceDraft).not.toHaveBeenCalled();
+    expect(settings.state.draft).toBe(before);
+    expect(settings.canSave()).toBe(true);
+  });
+
+  it('asks Macro nothing while the draft is not a rule set', async () => {
+    const { settings, rewrite } = mount();
+    settings.beginEdit();
+    settings.edit('{"schema_version":1,');
+
+    const result = await settings.rewrite('Share Globex', typeInto(settings));
+
+    expect(result._unsafeUnwrapErr()).toEqual({ kind: 'invalid_draft' });
+    expect(rewrite).not.toHaveBeenCalled();
+  });
+
+  it('holds the draft and Save while Macro rewrites, and drops a result after the editor closed', async () => {
+    const { settings, rewrite } = mount();
+    const pending =
+      Promise.withResolvers<Awaited<ReturnType<typeof rewrite>>>();
+    rewrite.mockReturnValue(pending.promise);
+    settings.beginEdit();
+    const before = settings.state.draft;
+    const replaceDraft = vi.fn(() => false);
+
+    const attempt = settings.rewrite('Share Globex', replaceDraft);
+    expect(settings.state.rewriting).toBe(true);
+    expect(settings.canSave()).toBe(false);
+    settings.edit('{"schema_version":1,"include":[]}');
+    expect(settings.state.draft).toBe(before);
+
+    pending.resolve(ok(REWRITTEN));
+    expect((await attempt)._unsafeUnwrapErr()).toEqual({ kind: 'stale' });
+    expect(settings.state.draft).toBe(before);
+    expect(settings.state.rewriting).toBe(false);
   });
 });
 

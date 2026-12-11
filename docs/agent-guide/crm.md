@@ -1237,8 +1237,21 @@ validation message rather than a raw HTTP status); valid canonical rules replace
 the active policy. A rule without a `kind` is refused before any request, on
 Save and on Preview alike, with **Rule N needs a kind field.** **Rule format**
 shows the five JSON selector shapes with their required `kind` tag (`thread`,
-`address`, `contact`, `domain`, `company`). There is no separate Validate
-button or visual rule builder. Contact and company rules follow current records;
+`address`, `contact`, `domain`, `company`). **Rewrite**, beside **Rule format**,
+opens Mail's inline AI instruction row under the editor (Enter sends, Shift+Enter
+adds a line, Escape closes): Macro asks a tool-free structured completion for
+changes to the current rules, never a whole new list, and the app resolves
+people, companies and threads by name, address, domain or Mail search through the
+same CRM and search lookups an agent uses (threads only in the mailbox being
+edited). A name matches only records carrying each of its words whole. A name
+with no match (also when removing) or several matches, more than 20 lookups, or
+more than 5 people by name (a name search reads the team's contacts; an address
+is indexed) stops with the reason and changes nothing; ids are copied only from
+the current rules. The result goes through `POST /crm/email-privacy/policy/validate` and replaces the
+editor text as an edit (undo takes it back) only when valid; a refusal shows the
+server's message in the row and leaves the draft. Nothing is saved or previewed:
+**Save and share** still decides. There is no separate Validate button or visual
+rule builder. Contact and company rules follow current records;
 company rules include current company domains only, so add people with contact
 rules. A matching rule shares the whole thread, including past and future
 messages, subject to exclusions.

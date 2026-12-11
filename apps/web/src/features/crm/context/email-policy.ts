@@ -1,4 +1,5 @@
 import type { ResultError } from '@core/util/result';
+import type { Span } from '@macro-inc/observability';
 import type { Result } from 'neverthrow';
 import type { Accessor } from 'solid-js';
 import type {
@@ -14,6 +15,7 @@ import type {
   EmailRuleSet,
   EmailRuleValidation,
 } from '../core/email-policy';
+import type { RuleRewriteError } from '../core/email-rule-rewrite';
 import type { CrmQuery } from './crm-sources';
 
 export type {
@@ -41,6 +43,12 @@ export type EmailPolicySource = {
   createPreview(active: Accessor<boolean>): CrmQuery<EmailPreviewView | null>;
   read(): EmailPolicyResult<EmailPolicyView>;
   validate(json: string): EmailPolicyResult<EmailRuleValidation>;
+  /** `rules` changed as `instruction` asks, by Macro. Never saves. */
+  rewrite(input: {
+    instruction: string;
+    rules: EmailRuleSet;
+    parent: Span;
+  }): Promise<Result<EmailRuleSet, RuleRewriteError>>;
   change(command: EmailPolicyCommand): EmailPolicyResult<EmailPolicyOutcome>;
   preview(): EmailPolicyResult<EmailPreviewView | null>;
   startPreview(input: EmailPreviewRequest): EmailPolicyResult<EmailPreviewView>;

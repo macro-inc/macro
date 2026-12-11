@@ -3,7 +3,7 @@ import { fireAndForget } from '@core/util/fireAndForget';
 import CheckIcon from '@icon/system/regular/check.svg';
 import { Badge, Button } from '@ui';
 import { Skeleton } from '@ui/components/Skeleton';
-import { For, Match, Show, Switch } from 'solid-js';
+import { createSignal, For, Match, Show, Switch } from 'solid-js';
 import { match } from 'ts-pattern';
 import {
   SettingsCard,
@@ -18,6 +18,7 @@ import {
   policyTime,
 } from '../components/email-policy-rules';
 import type { EmailPolicySettings } from '../primitives/email-policy-settings';
+import { EmailRuleRewrite } from './email-rule-rewrite';
 
 const RULE_FORMAT_EXAMPLES = [
   '{"kind": "thread", "thread_id": "<uuid>"}',
@@ -138,6 +139,7 @@ function Effects() {
 
 function Editor(props: PageProps) {
   const state = props.settings.state;
+  const [field, setField] = createSignal<HTMLTextAreaElement>();
   const mailbox = () => props.settings.policy()?.mailbox_email;
   const backTarget = () => (props.multiInbox ? 'mode' : 'overview');
   return (
@@ -166,16 +168,21 @@ function Editor(props: PageProps) {
       <SettingsSection title={t('crm.policyDefinition')}>
         <p class="text-sm text-ink-muted">{t('crm.policyFormatHelp')}</p>
         <textarea
+          ref={setField}
           class="settings-input w-full min-h-80 resize-y rounded-xl font-mono text-xs leading-5 whitespace-pre-wrap"
           aria-label={t('crm.policyJsonLabel')}
           spellcheck={false}
           value={state.draft}
-          readOnly={state.busy || !props.settings.canAuthor()}
+          readOnly={
+            state.busy || state.rewriting || !props.settings.canAuthor()
+          }
           onInput={(e) => props.settings.edit(e.currentTarget.value)}
         />
-        <Button variant="ghost" size="sm" onClick={() => props.go('format')}>
-          {t('crm.policyFormat')}
-        </Button>
+        <EmailRuleRewrite settings={props.settings} field={field}>
+          <Button variant="ghost" size="sm" onClick={() => props.go('format')}>
+            {t('crm.policyFormat')}
+          </Button>
+        </EmailRuleRewrite>
       </SettingsSection>
       <SettingsSection title={t('crm.policyWhenSaved')}>
         <Effects />
@@ -188,7 +195,7 @@ function Editor(props: PageProps) {
         <Show when={props.settings.canAuthor()}>
           <Button
             variant="secondary"
-            disabled={state.busy}
+            disabled={state.busy || state.rewriting}
             onClick={() => props.go('preview')}
           >
             {t('crm.policyPreview')}
