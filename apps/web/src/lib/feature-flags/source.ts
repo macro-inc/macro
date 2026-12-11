@@ -66,8 +66,16 @@ export function withDeclaredDevValues(
   };
 }
 
+/**
+ * The build's flag source kind: flagPig on a local stack (where overrides
+ * live), PostHog everywhere else.
+ */
+export function configuredFlagSourceKind(): FeatureFlagSourceKind {
+  return featureFlagSourceKind(import.meta.env.VITE_FEATURE_FLAGS_SOURCE);
+}
+
 function createConfiguredSource(): FeatureFlagSource {
-  const kind = featureFlagSourceKind(import.meta.env.VITE_FEATURE_FLAGS_SOURCE);
+  const kind = configuredFlagSourceKind();
   if (kind === 'posthog') {
     const posthog = createPostHogFlagSource(analytics.posthog);
     return import.meta.env.MODE === 'development'

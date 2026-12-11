@@ -383,7 +383,7 @@ cohorts, per-user targeting or variants.
 
 - **Dashboard:** `<proxy>/flagpig/`, e.g. `https://localhost:8090/flagpig/` on
   the default instance (the startup summary prints it as `feature flags`).
-  Search, toggle and reset flags. The
+  Search, toggle and reset flags, and save or clear the overrides. The
   API is on the stack's flagPig port too, `http://localhost:8486` on the
   default instance.
 - **Declared flags only:** `feature-flags.json` at the repository root
@@ -397,28 +397,34 @@ cohorts, per-user targeting or variants.
   and an hourly run on `main` fail when PostHog's flags and the file's keys
   differ.
 - **CLI** (for agents too: non-interactive, `--json` on every command):
-  `just flagpig list | get <key> | set <key> on|off | unset <key> | status |
-  url`, plus `--instance <name>` for a named stack. `unset` returns a flag to
-  its declared `local` value. `list`, `get`, and the dashboard also surface any
-  SDK methods annotated with `@experimental <key>` (as `sdkExperimental` in
-  `--json` output). Exit codes: 0 done, 1 refused (undeclared flag),
+  `just flagpig list | get <key> | set <key> on|off | unset <key> | save |
+  clear | revert | status | url`, plus `--instance <name>` for a named stack.
+  `unset` returns a flag to its declared `local` value. `list`, `get`, and the
+  dashboard also surface any SDK methods annotated with `@experimental <key>`
+  (as `sdkExperimental` in `--json` output). Exit codes: 0 done, 1 refused (undeclared flag),
   2 usage, 3 flagPig not answering (stack down).
 - **No PostHog:** flagPig serves `feature-flags.json`'s `local` values and
-  your local edits, nothing else; it never reads or writes PostHog. Drift
+  your overrides, nothing else; it never reads or writes PostHog. Drift
   between PostHog and the file is caught by the `posthog_feature_flags.py`
   check (in `just check`, CI and the hourly `PostHog flag drift` run).
-- State lives in `infra/local/generated/<instance>/flagpig.json` and survives
-  restarts; delete it to start over. An edit to `feature-flags.json` reaches
-  a running stack's flagPig on the next start.
+- **Overrides:** a flip (the dashboard, `just flagpig set`, or devtools'
+  Flags tab in the app: Settings → Debug → Open devtools) takes effect at
+  once, for the app and every service, and lasts until flagPig restarts.
+  **Save overrides** (`just flagpig save`) writes them to
+  `feature-flags.json.local` beside `feature-flags.json`: git-ignored, shared
+  by every instance of the checkout, the only place overrides persist (there
+  are no browser-only overrides). flagPig re-reads it when it changes, so
+  an edit by hand applies within a second; delete it to start over. An edit
+  to `feature-flags.json` reaches a running stack's flagPig on the next
+  start.
 
 `just run_local --flags posthog` skips flagPig and connects the services and
 the app to real PostHog instead (needs Doppler). `run_dev` always reads
 PostHog.
 
 **Frontend only.** The Vite dev server on its own reads flagPig when asked
-to, and then starts one itself (a bun process on `:8486`, state in
-`infra/local/generated/.standalone/flagpig.json`, stopped with the dev
-server; one already answering there is reused). The first dev server owns
+to, and then starts one itself (a bun process on `:8486`, with the
+checkout's `feature-flags.json.local`, stopped with the dev server; one already answering there is reused). The first dev server owns
 it: closing that one stops flagPig, and a second dev server reads flags off
 until it restarts:
 

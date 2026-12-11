@@ -1,7 +1,3 @@
-import {
-  enableAttioImport,
-  enableGoogleDriveImport,
-} from '@core/constant/featureFlags';
 import { describe, expect, it } from 'vitest';
 import { agentImportHandoff } from './agent-handoff';
 import {
@@ -18,7 +14,7 @@ const flagged = {
     provider.appSlug === 'hubspot'
       ? {
           ...provider,
-          flag: { key: 'enable-asana-import' as const, override: undefined },
+          flag: { key: 'enable-asana-import' as const },
         }
       : provider
   ),
@@ -90,17 +86,11 @@ describe('offered import providers', () => {
     expect(handoff.instructions).toContain('ImportFromGoogleDrive');
   });
 
-  it('keeps the Drive importer off by default', () => {
-    // No env override: the flag reads off until PostHog turns it on.
-    expect(enableGoogleDriveImport.override).toBeUndefined();
-  });
-
   it('hides Attio while its rollout flag is off', () => {
     const attio = crm.providers.find(
       (provider) => provider.appSlug === 'attio'
     );
     expect(attio?.flag?.key).toBe('enable-attio-import');
-    expect(enableAttioImport.override).toBeUndefined();
 
     expect(slugs(crm, off)).not.toContain('attio');
     expect(slugs(crm, () => true)).toContain('attio');

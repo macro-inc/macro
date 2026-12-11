@@ -1,4 +1,5 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
+import { routeFlagPig } from '../flagpig-fake';
 
 const VIEWER = 'macro|viewer@example.com';
 const LINK_ID = '01a2f000-0000-7000-8000-000000000001';
@@ -208,6 +209,8 @@ async function stubMail(page: Page) {
 
 async function openLabels(page: Page, opener: string) {
   const mail = await stubMail(page);
+  // The dialog reads and writes through the network, as with no local cache.
+  await routeFlagPig(page, { 'disable-browser-turso-cache': true });
   await page.goto('/tests/functional/email-labels/index.html');
   await page.getByRole('button', { name: opener }).click();
   const dialog = page.getByRole('dialog');

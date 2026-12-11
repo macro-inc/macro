@@ -2,41 +2,38 @@ import { flagsSnapshotSchema } from '../../core/flags';
 import type { QuickControl, QuickSource } from '../registry';
 
 /**
- * One toggle for each flag that takes a local override, and the reload that
- * applies them. None shows until the user chooses it in Customize.
+ * One toggle for each flag flagPig can override (a local stack only), which
+ * flips it in flagPig at once, and the save that keeps the overrides. None
+ * shows until the user chooses it in Customize.
  */
 export default {
   source: 'flags',
   order: 30,
   controls(snapshot) {
     const parsed = flagsSnapshotSchema.safeParse(snapshot);
-    if (!parsed.success) return [];
-    const { flags } = parsed.data;
+    if (!parsed.success || !parsed.data.writable) return [];
+    const { flags, unsaved } = parsed.data;
 
     const toggles = flags
       .filter((flag) => flag.overridable)
-      .map((flag): QuickControl => {
-        // The value after a reload: a click stores an override, which the
-        // page reads at its next load. A removed override (`null`) shows
-        // the page's value until then.
-        const on = flag.stored ?? flag.value;
-        return {
+      .map(
+        (flag): QuickControl => ({
           id: flag.id,
           label: flag.id,
-          on,
+          on: flag.value,
           action: 'setOverride',
-          args: { id: flag.id, value: !on },
-        };
-      });
+          args: { id: flag.id, value: !flag.value },
+        })
+      );
 
     return [
       ...toggles,
       {
-        id: 'reload',
-        label: 'Reload to apply',
-        action: 'reload',
-        // Shows on its own while a stored override waits for a reload.
-        always: flags.some((flag) => flag.stored !== undefined),
+        id: 'save',
+        label: 'Save overrides',
+        action: 'save',
+        // Shows on its own while flagPig holds unsaved overrides.
+        always: unsaved,
       },
     ];
   },

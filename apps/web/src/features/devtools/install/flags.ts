@@ -1,13 +1,17 @@
 import { registerDevtoolsSource } from '@app/lib/devtools';
-import { featureFlagSource } from '@app/lib/feature-flags/source';
-import { reloadApp } from '@app/observability/reload';
 import {
-  FLAG_OVERRIDES_STORAGE_KEY,
-  listFlags,
-  readStoredFlagOverrides,
-} from '@core/constant/featureFlags';
+  type FlagPigOverridesClient,
+  flagPigOverridesClient,
+} from '@app/lib/feature-flags/flagpig-overrides';
+import {
+  configuredFlagSourceKind,
+  featureFlagSource,
+} from '@app/lib/feature-flags/source';
+import { type DefinedFlag, listFlags } from '@core/constant/featureFlags';
+import { SERVER_HOSTS } from '@core/constant/servers';
+import type { ResultAsync } from 'neverthrow';
 import { z } from 'zod';
-import { flagRow } from '../core/flags';
+import { flagsSnapshot } from '../core/flags';
 
 const setOverrideArgs = z.object({
   id: z.string(),
@@ -15,54 +19,87 @@ const setOverrideArgs = z.object({
   value: z.boolean().nullable(),
 });
 
+type FlagsSourceDeps = {
+  source: 'flagpig' | 'posthog';
+  /** The stack's flagPig; none in deployed builds. */
+  flagPig?: FlagPigOverridesClient;
+  entries: () => readonly DefinedFlag[];
+  /** The source's answer for a key, without counting an exposure. */
+  peek: (entry: DefinedFlag) => boolean | undefined;
+};
+
+/** Throws the flagPig failure, which the devtools client shows. */
+async function unwrap<T>(result: ResultAsync<T, { message: string }>) {
+  const settled = await result;
+  if (settled.isErr()) throw new Error(settled.error.message);
+  return settled.value;
+}
+
 /**
- * The `flags` source: every defined flag, and the local overrides. An
- * override is only stored here; `defineFlag` reads it at the next page load.
+ * The `flags` source: every flag and where its value comes from. On a local
+ * stack the remote flags are flagPig's, and its actions flip, save and clear
+ * flagPig's overrides, which the web app and the services all read. Without
+ * flagPig (hosted dev, production) it is read only: there are no browser-side
+ * overrides.
  */
-export default function install(): () => void {
+export function registerFlagsSource(deps: FlagsSourceDeps): () => void {
+  const requireFlagPig = () => {
+    if (!deps.flagPig) {
+      throw new Error(
+        'Overrides exist only on a local stack, in its flagPig (feature-flags.json.local).'
+      );
+    }
+    return deps.flagPig;
+  };
+
   return registerDevtoolsSource({
     id: 'flags',
     title: 'Flags',
 
-    snapshot() {
-      const stored = readStoredFlagOverrides();
-      const flags = listFlags().map((entry) => {
+    async snapshot() {
+      const detail = deps.flagPig ? await deps.flagPig.flags() : undefined;
+      return flagsSnapshot({
+        source: deps.source,
+        entries: deps.entries(),
         // Not an exposure: listing a flag must not count the user in its
         // experiment.
-        const posthog =
-          entry.key === undefined
-            ? undefined
-            : featureFlagSource().peek(entry.key);
-        return flagRow(entry, posthog, stored);
+        answer: (entry) => deps.peek(entry),
+        flagPig: detail?.match(
+          (flags) => flags,
+          (error) => ({ error: error.message })
+        ),
       });
-      return { flags };
     },
 
     actions: {
-      setOverride(args) {
+      async setOverride(args) {
         const { id, value } = setOverrideArgs.parse(args);
-        const flag = listFlags().find((entry) => entry.id === id);
-        if (!flag?.overridable)
-          throw new Error(`The flag "${id}" takes no local override.`);
-
-        const { [id]: _, ...overrides } = readStoredFlagOverrides();
-        if (value !== null) overrides[id] = value;
-        localStorage.setItem(
-          FLAG_OVERRIDES_STORAGE_KEY,
-          JSON.stringify(overrides)
-        );
+        await unwrap(requireFlagPig().setOverride(id, value));
         return null;
       },
 
-      clearOverrides() {
-        localStorage.removeItem(FLAG_OVERRIDES_STORAGE_KEY);
+      async save() {
+        await unwrap(requireFlagPig().save());
         return null;
       },
 
-      reload() {
-        reloadApp('user_recovery');
+      async clearOverrides() {
+        await unwrap(requireFlagPig().clear());
         return null;
       },
     },
+  });
+}
+
+export default function install(): () => void {
+  const source = configuredFlagSourceKind();
+  const host = SERVER_HOSTS.flagpig;
+  return registerFlagsSource({
+    source,
+    flagPig:
+      source === 'flagpig' && host ? flagPigOverridesClient(host) : undefined,
+    entries: listFlags,
+    peek: (entry) =>
+      entry.key === undefined ? undefined : featureFlagSource().peek(entry.key),
   });
 }

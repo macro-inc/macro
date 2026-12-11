@@ -24,10 +24,19 @@ const flag = (id: string, row: Partial<FlagRow>): FlagRow => ({
   id,
   kind: 'remote',
   value: false,
-  origin: 'posthog',
+  origin: 'declared',
   overridable: true,
   ...row,
 });
+
+const flagPig =
+  (flags: FlagRow[], unsaved = false) =>
+  () => ({
+    source: 'flagpig',
+    writable: true,
+    unsaved,
+    flags,
+  });
 
 const capture = (recording: boolean) => () => ({
   recording,
@@ -78,14 +87,14 @@ it('offers each source its controls, under ids that name the source', async () =
   ]);
 });
 
-it('offers a toggle for each flag that takes an override, on as it will be after a reload', async () => {
+it('offers a toggle for each flag flagPig can override, and the save', async () => {
   const flags = [
     flag('enable-on', { value: true }),
-    flag('enable-waiting', { value: false, stored: true }),
-    flag('enable-gate', { value: true, overridable: false }),
+    flag('enable-flipped', { value: true, origin: 'override', saved: null }),
+    flag('ENABLE_ENV', { kind: 'env', origin: 'env', overridable: false }),
   ];
 
-  const offered = await offeredFor({ flags: () => ({ flags }) });
+  const offered = await offeredFor({ flags: flagPig(flags, true) });
 
   expect(offered).toMatchObject([
     {
@@ -93,18 +102,30 @@ it('offers a toggle for each flag that takes an override, on as it will be after
       on: true,
       args: { id: 'enable-on', value: false },
     },
-    { id: 'flags:enable-waiting', on: true, action: 'setOverride' },
-    { id: 'flags:reload', action: 'reload', always: true },
+    { id: 'flags:enable-flipped', on: true, action: 'setOverride' },
+    { id: 'flags:save', action: 'save', always: true },
   ]);
   expect(offered).toHaveLength(3);
 });
 
-it('shows the reload on its own only while an override waits', async () => {
-  const flags = [flag('enable-on', { value: true })];
+it('shows the save on its own only while overrides are unsaved', async () => {
+  const offered = await offeredFor({
+    flags: flagPig([flag('enable-on', { value: true })]),
+  });
 
-  const offered = await offeredFor({ flags: () => ({ flags }) });
+  expect(offered.at(-1)).toMatchObject({ id: 'flags:save', always: false });
+});
 
-  expect(offered.at(-1)).toMatchObject({ id: 'flags:reload', always: false });
+it('offers no flag controls without a flagPig to change', async () => {
+  const flags = [flag('enable-on', { origin: 'posthog', overridable: false })];
+  const posthog = () => ({
+    source: 'posthog',
+    writable: false,
+    unsaved: false,
+    flags,
+  });
+
+  expect(await offeredFor({ flags: posthog })).toEqual([]);
 });
 
 it('offers Record by default, and on its own while the page records', async () => {

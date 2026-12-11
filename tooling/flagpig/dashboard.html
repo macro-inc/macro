@@ -36,7 +36,15 @@
   .stat b { display: block; font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; }
   .stat small { color: var(--ink-subtle); font-size: 12px; }
   .stat.on b { color: var(--green); }
-  .stat.local b { color: var(--violet); }
+  .stat.override b { color: var(--violet); }
+  .bar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: 0 0 14px; padding: 10px 14px; border-radius: 12px; background: var(--surface-1); border: 1px solid var(--divider); color: var(--ink-muted); font-size: 13px; }
+  .bar.unsaved { border-color: color-mix(in oklch, var(--amber) 45%, transparent); }
+  .bar.error { border-color: color-mix(in oklch, var(--red) 50%, transparent); color: var(--red); }
+  .bar span { flex: 1 1 260px; }
+  .bar code { font: 12px var(--mono); }
+  .btn { height: 30px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--edge); background: var(--surface-2); cursor: pointer; }
+  .btn.primary { background: var(--accent-strong); border-color: transparent; }
+  .btn:disabled { opacity: .45; cursor: default; }
   .panel { background: var(--surface-1); border: 1px solid var(--divider); border-radius: 14px; }
   .field { height: 32px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--edge); background: var(--surface-0); min-width: 0; }
   .field::placeholder { color: var(--ink-subtle); }
@@ -56,7 +64,7 @@
   .key { font-family: var(--mono); font-size: 13px; word-break: break-all; }
   .badge { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; padding: 2px 9px; border-radius: 99px; background: color-mix(in oklch, var(--c) 14%, transparent); color: var(--c); }
   .badge::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
-  .local { --c: var(--violet); } .declared { --c: var(--green); }
+  .override { --c: var(--violet); } .declared { --c: var(--green); }
   .sdk-tag { display: inline-block; margin-left: 8px; font: 11px var(--mono); padding: 1px 6px; border-radius: 99px; background: color-mix(in oklch, var(--amber) 14%, transparent); color: var(--amber); vertical-align: 1px; }
   .icon[hidden] { display: none; }
   .icon.reset:hover { color: var(--accent); background: color-mix(in oklch, var(--accent) 12%, transparent); }
@@ -103,7 +111,13 @@
     <div class="stat"><b id="n-total">–</b><small>flags</small></div>
     <div class="stat on"><b id="n-on">–</b><small>on</small></div>
     <div class="stat"><b id="n-off">–</b><small>off</small></div>
-    <div class="stat local"><b id="n-local">–</b><small>set locally</small></div>
+    <div class="stat override"><b id="n-override">–</b><small>overridden</small></div>
+  </section>
+  <section class="bar" id="file-bar" aria-label="Overrides file">
+    <span id="file-text">Overrides are saved to <code>feature-flags.json.local</code>.</span>
+    <button class="btn" type="button" id="revert" title="Back to the saved overrides">Revert</button>
+    <button class="btn" type="button" id="clear" title="Drop every override (unsaved until you save)">Clear</button>
+    <button class="btn primary" type="button" id="save">Save overrides</button>
   </section>
 
   <section class="panel">
@@ -128,8 +142,9 @@
   // Relative URLs: the page works at `/` and behind the stack's `/flagpig/` route.
   const $ = (id) => document.getElementById(id);
   const filters = { state: 'all', source: 'all' };
-  const CHIPS = { state: ['all', 'on', 'off'], source: ['all', 'declared', 'local'] };
+  const CHIPS = { state: ['all', 'on', 'off'], source: ['all', 'declared', 'override'] };
   let flags = {};
+  let file = { file: 'feature-flags.json.local', unsaved: false, overrides: {} };
   let last = '';
   let toastTimer;
 
@@ -160,7 +175,9 @@
     const snapshot = JSON.stringify(data);
     if (snapshot === last) return;
     last = snapshot;
-    flags = data.flags;
+    const { flags: next, ...rest } = data;
+    flags = next;
+    file = rest;
     render();
   }
   const matches = (flag, state, source) =>
@@ -193,7 +210,8 @@
     $('n-total').textContent = all.length;
     $('n-on').textContent = all.filter((f) => f.enabled).length;
     $('n-off').textContent = all.filter((f) => !f.enabled).length;
-    $('n-local').textContent = all.filter((f) => f.source === 'local').length;
+    $('n-override').textContent = all.filter((f) => f.source === 'override').length;
+    renderFile();
     renderChips();
     const query = $('search').value.trim().toLowerCase();
     const keys = Object.keys(flags).filter((key) => {
@@ -212,7 +230,7 @@
       li.innerHTML = `<span class="key"></span><span class="badge ${flag.source}">${flag.source}</span>
         <span class="state">${flag.enabled ? 'on' : 'off'}</span>
         <span style="display:flex;gap:6px;align-items:center"><button class="switch" role="switch"></button>
-        <button class="icon reset" title="Back to the declared local value" aria-label="Reset ${key}" ${flag.source === 'local' ? '' : 'hidden'}><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 12a9 9 0 1 0 2.6-6.4M3 4v5h5"/></svg></button></span>`;
+        <button class="icon reset" title="Drop the override: back to the declared local value" aria-label="Reset ${key}" ${flag.source === 'override' ? '' : 'hidden'}><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 12a9 9 0 1 0 2.6-6.4M3 4v5h5"/></svg></button></span>`;
       const keyEl = li.querySelector('.key');
       keyEl.textContent = key;
       if (flag.sdkExperimental?.length) {
@@ -224,7 +242,8 @@
       if (flag.description) {
         const desc = document.createElement('span');
         desc.className = 'desc';
-        desc.textContent = `${flag.description} Local value ${flag.local ? 'on' : 'off'}.`;
+        const saved = flag.saved === undefined ? '' : ` Saved override ${flag.saved ? 'on' : 'off'}.`;
+        desc.textContent = `${flag.description} Declared ${flag.local ? 'on' : 'off'}.${saved}`;
         keyEl.append(desc);
       }
       if (flag.sdkExperimental?.length) {
@@ -257,6 +276,26 @@
     await load().catch((error) => toast(error.message, true));
   }
 
+  function renderFile() {
+    const bar = $('file-bar');
+    const count = Object.keys(file.overrides ?? {}).length;
+    bar.className = `bar${file.error ? ' error' : file.unsaved ? ' unsaved' : ''}`;
+    const where = document.createElement('code');
+    where.textContent = file.file;
+    const text = file.error
+      ? `The overrides file was refused (${file.error}); serving the last good overrides. `
+      : file.unsaved
+        ? 'Unsaved changes: they last until flagPig restarts. Save writes them to '
+        : `${count} override${count === 1 ? '' : 's'}, saved in `;
+    $('file-text').replaceChildren(text, where);
+    $('save').disabled = !file.unsaved;
+    $('revert').disabled = !file.unsaved;
+    $('clear').disabled = count === 0;
+  }
+  const bulk = (action, done) => act(() => call('POST', `api/overrides/${action}`), done);
+  $('save').addEventListener('click', () => bulk('save', (r) => `Saved ${Object.keys(r.overrides).length} override(s)`));
+  $('clear').addEventListener('click', () => bulk('clear', 'Cleared every override; save to keep that'));
+  $('revert').addEventListener('click', () => bulk('revert', 'Back to the saved overrides'));
   $('search').addEventListener('input', render);
   document.addEventListener('keydown', (event) => {
     if (event.key === '/' && !/INPUT|TEXTAREA/.test(document.activeElement.tagName)) {

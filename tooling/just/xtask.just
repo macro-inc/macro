@@ -33,8 +33,9 @@ passwords_provision *ARGS:
 # Read or change a local stack's declared feature flags (feature-flags.json; dashboard at <proxy>/flagpig/).
 # Non-interactive; --json on any command; exit 0 done, 1 refused, 2 usage, 3 not answering.
 #   just flagpig list | get <key> | status | url
-#   just flagpig set enable-gantt on         # on/off, any case; your value wins over the declared local value
+#   just flagpig set enable-gantt on         # on/off, any case; overrides the declared local value (unsaved)
 #   just flagpig unset enable-gantt          # back to its local value in feature-flags.json
+#   just flagpig save | clear | revert       # keep the overrides in feature-flags.json.local / drop them / undo unsaved
 #   just flagpig --instance agent-a --json list
 flagpig *ARGS:
   @{{ xtask }} flagpig "$@"

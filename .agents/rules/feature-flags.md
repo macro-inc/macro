@@ -36,9 +36,11 @@ stacks) serves only those flags, and the clients refuse any other key.
   (`feature_flag_readers.py`). A `description` says what the flag controls,
   never whether code reads it.
 - Flip flags on a local stack with `just flagpig set <key> on|off` and
-  `just flagpig unset <key>` (back to `local`); `just flagpig --json list`
-  to read them. flagPig never reads PostHog. Never add a local bypass in
-  code.
+  `just flagpig unset <key>` (back to `local`), or devtools' Flags tab;
+  `just flagpig save` keeps them in the git-ignored `feature-flags.json.local`,
+  the only place overrides live (no browser-side overrides);
+  `just flagpig --json list` to read them. flagPig never reads PostHog.
+  Never add a local bypass in code.
 
 Details: the `feature-flags` skill.
 

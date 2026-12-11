@@ -6,11 +6,14 @@
 // 2 usage error, 3 flagPig not answering.
 
 export const USAGE = `usage: flagpig [--json] <command>
-  list                     every declared flag: value, source, local value
+  list                     every declared flag: value, source, declared local value
   get <key>                one flag (exit 1 if it isn't declared)
-  set <key> on|off         set a local value (wins over the declared local value)
-  unset <key>              drop the local value: back to the declared local value
-  status                   health and counts
+  set <key> on|off         override a flag now (unsaved: gone at the next start)
+  unset <key>              drop a flag's override: back to its declared local value
+  save                     write the overrides to feature-flags.json.local
+  clear                    drop every override (unsaved until save)
+  revert                   drop unsaved changes: back to the saved overrides
+  status                   health, counts and the overrides file
   url                      the dashboard's URL`;
 
 export const EXIT = { ok: 0, refused: 1, usage: 2, unreachable: 3 } as const;
@@ -25,7 +28,7 @@ export class CliError extends Error {
 }
 
 export type Command =
-  | { kind: 'list' | 'status' | 'url' }
+  | { kind: 'list' | 'status' | 'url' | 'save' | 'clear' | 'revert' }
   | { kind: 'get' | 'unset'; key: string }
   | { kind: 'set'; key: string; enabled: boolean };
 
@@ -48,6 +51,9 @@ export function parse(args: string[]): Command {
     case 'list':
     case 'status':
     case 'url':
+    case 'save':
+    case 'clear':
+    case 'revert':
       arity(0);
       return { kind: verb };
     case 'get':
@@ -67,9 +73,18 @@ type FlagDetail = {
   enabled: boolean;
   source: string;
   local?: boolean;
+  saved?: boolean;
   description?: string;
   sdkExperimental?: string[];
 };
+
+/** ` (saved)`, ` (unsaved)`, or for a saved override now dropped, ` (saved on, unsaved)`. */
+function savedText(flag: FlagDetail): string {
+  const overridden = flag.source === 'override';
+  if (flag.saved === undefined) return overridden ? ' (unsaved)' : '';
+  if (overridden && flag.saved === flag.enabled) return ' (saved)';
+  return ` (saved ${onOffText(flag.saved)}, unsaved)`;
+}
 
 async function call(base: string, method: string, path: string, body?: unknown): Promise<Json> {
   const response = await fetch(new URL(path, base), {
@@ -105,7 +120,7 @@ export async function run(
         const sdk = f.sdkExperimental?.length
           ? `  sdk @experimental (${f.sdkExperimental.length})`
           : '';
-        return `${key.padEnd(width)}  ${onOffText(f.enabled).padEnd(3)}  ${f.source.padEnd(8)}  local ${onOffText(f.local)}${sdk}`;
+        return `${key.padEnd(width)}  ${onOffText(f.enabled).padEnd(3)}  ${f.source.padEnd(8)}  local ${onOffText(f.local)}${savedText(f)}${sdk}`;
       });
       return { json: data, text: lines.join('\n') };
     }
@@ -113,7 +128,7 @@ export async function run(
       const found = (await flags(base)).flags[command.key];
       if (!found) throw new CliError(`${command.key} is not declared in feature-flags.json`, EXIT.refused);
       const json = { key: command.key, ...found };
-      const summary = `${command.key} ${onOffText(found.enabled)} (${found.source}; local ${onOffText(found.local)})`;
+      const summary = `${command.key} ${onOffText(found.enabled)} (${found.source}; local ${onOffText(found.local)})${savedText(found)}`;
       const text = found.sdkExperimental?.length
         ? `${summary}\nsdk @experimental: ${found.sdkExperimental.join(', ')}`
         : summary;
@@ -121,11 +136,19 @@ export async function run(
     }
     case 'set': {
       const json = await call(base, 'PUT', flag(command.key), { enabled: command.enabled });
-      return { json, text: `${command.key} ${onOffText(command.enabled)}` };
+      return { json, text: `${command.key} ${onOffText(command.enabled)} (unsaved; \`flagpig save\` keeps it)` };
     }
     case 'unset': {
       const json = await call(base, 'POST', `${flag(command.key)}/reset`);
       return { json, text: `${command.key} ${onOffText(json.enabled)} (${json.source})` };
+    }
+    case 'save':
+    case 'clear':
+    case 'revert': {
+      const json = await call(base, 'POST', `api/overrides/${command.kind}`);
+      const count = Object.keys(json.overrides as Json).length;
+      const done = { save: `saved ${count} override(s) to ${json.file}`, clear: 'cleared every override', revert: `back to the ${count} saved override(s)` };
+      return { json, text: `${done[command.kind]}${json.unsaved ? ' (unsaved; `flagpig save` keeps it)' : ''}` };
     }
     case 'status': {
       const s = await call(base, 'GET', 'api/status');
@@ -133,6 +156,8 @@ export async function run(
         `flagPig at ${base} (dashboard ${dashboard})`,
         `${s.flags} declared flags, ${s.on} on`,
         `sources: ${Object.entries(s.bySource as Json).map(([k, n]) => `${n} ${k}`).join(', ')}`,
+        `overrides file: ${s.file}${s.unsaved ? ' (unsaved changes)' : ''}`,
+        ...(s.error ? [`overrides file refused: ${s.error}`] : []),
       ].join('\n');
       return { json: { ...s, url: base, dashboard }, text };
     }

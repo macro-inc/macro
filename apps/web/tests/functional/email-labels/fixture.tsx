@@ -1,7 +1,6 @@
 import '../../../src/index.css';
 import { useEmailLabelsDialog } from '@app/features/email-view/email-labels';
 import { ToastRegion } from '@core/component/Toast/ToastRegion';
-import { disableBrowserTursoCache } from '@core/constant/featureFlags';
 import { EmailLinksContextProvider } from '@core/context/emailLinks';
 import { UserContextProvider } from '@core/context/user';
 import { authKeys } from '@queries/auth/keys';
@@ -16,8 +15,8 @@ const VIEWER = 'macro|viewer@example.com';
 const LINK_ID = '01a2f000-0000-7000-8000-000000000001';
 const THREAD_ID = '01a2f000-0000-7000-8000-000000000002';
 
-// The dialog reads and writes through the network, as with no local cache.
-disableBrowserTursoCache.override = true;
+// The spec serves `disable-browser-turso-cache` on, so the dialog reads and
+// writes through the network, as with no local cache.
 queryClient.setQueryData(authKeys.userInfo.queryKey, {
   id: VIEWER,
   authenticated: true,

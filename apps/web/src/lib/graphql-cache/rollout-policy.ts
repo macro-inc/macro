@@ -6,7 +6,6 @@ export type BrowserTursoCacheRolloutInput = {
   isTauri: boolean;
   /** Whether the browser has the worker, lock and storage APIs the cache needs. */
   browserSupported: boolean;
-  disableEnvOverride: BooleanFlag;
   posthogDisable: BooleanFlag;
 };
 
@@ -24,7 +23,7 @@ export type BrowserTursoCacheRolloutDecision = {
 
 /**
  * Pure cache rollout policy. The cache is on unless the emergency flag kills
- * it, and any true kill source wins. A
+ * it. A
  * browser without the cache's worker and storage APIs stays uncached.
  * Tauri returns before browser policy is considered.
  */
@@ -39,7 +38,7 @@ export function resolveBrowserTursoCacheRollout(
       nativeCacheUnchanged: true,
     };
   }
-  if (input.disableEnvOverride === true || input.posthogDisable === true) {
+  if (input.posthogDisable === true) {
     return {
       enabled: false,
       cohort: 'control',

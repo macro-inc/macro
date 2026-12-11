@@ -1,22 +1,19 @@
 // flagPig: the local stack's feature-flag server.
-//   FLAGPIG_STATE=./flagpig.json PORT=8486 bun tooling/flagpig/src/main.ts
+//   PORT=8486 bun tooling/flagpig/src/main.ts
 // Serves exactly the flags declared in feature-flags.json (FLAGPIG_DECLARED,
-// default the repository root's), each at its declared local value unless edited.
+// default the repository root's), each at its declared `local` value unless
+// overridden. Saved overrides live in the git-ignored file beside it
+// (FLAGPIG_OVERRIDES, default `<declared>.local`), re-read when it changes.
 // FLAGPIG_ON / FLAGPIG_OFF (comma-separated declared keys) set those flags on
-// or off on every start, as local values.
+// or off on every start, as unsaved overrides.
 
-import { readFileSync } from 'node:fs';
+import { readFileSync, watchFile } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { DEFAULT_PATH, readDeclarations } from './declared';
 import { readSdkExperimental } from '../../../packages/sdk/scripts/experimental-flags';
 import { createHandler } from './server';
 import { Store, startupFlags } from './store';
 
-const statePath = process.env.FLAGPIG_STATE;
-if (!statePath) {
-  console.error('flagpig: set FLAGPIG_STATE to the state file path');
-  process.exit(1);
-}
 const port = Number(process.env.PORT ?? '8486');
 if (!Number.isInteger(port) || port < 1 || port > 65535) {
   console.error(`flagpig: PORT must be a port number, got ${process.env.PORT}`);
@@ -37,8 +34,24 @@ for (const [key, symbols] of Object.entries(allSdkExperimental)) {
   }
 }
 
-const store = new Store(statePath, declared);
-store.putLocal(startupFlags(process.env));
+const overridesPath = process.env.FLAGPIG_OVERRIDES || `${declaredPath}.local`;
+
+let store: Store;
+try {
+  store = new Store(overridesPath, declared);
+  store.override(startupFlags(process.env));
+} catch (error) {
+  console.error(`flagpig: ${(error as Error).message}`);
+  process.exit(1);
+}
+
+// A stat poll, not an inotify watch: it sees the file appear, be replaced by
+// a rename (an editor's or our own save) and disappear alike.
+watchFile(overridesPath, { interval: 1000 }, () => {
+  if (store.reload()) console.log(`flagpig: ${overridesPath} changed; serving its overrides`);
+  const error = store.error();
+  if (error) console.error(`flagpig: kept the last overrides: ${error}`);
+});
 
 const dashboard = readFileSync(new URL('../dashboard.html', import.meta.url), 'utf8');
 
@@ -55,5 +68,5 @@ const server = Bun.serve({
   fetch: createHandler({ store, dashboard, sdkExperimental }),
 });
 console.log(
-  `flagpig: listening on :${server.port}, state ${statePath}, ${Object.keys(declared).length} declared flags from ${declaredPath}`
+  `flagpig: listening on :${server.port}, ${Object.keys(declared).length} declared flags from ${declaredPath}, overrides in ${overridesPath}`
 );

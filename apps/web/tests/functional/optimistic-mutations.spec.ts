@@ -9,6 +9,7 @@ import type {
   SoupQueryVariables,
   UpdateEntityPropertyOptionsMutationVariables,
 } from '../../src/lib/service-clients/service-storage/graphql/generated/graphql';
+import { routeFlagPig } from '../flagpig-fake';
 import {
   CACHED_IDS,
   id,
@@ -306,6 +307,9 @@ async function mount(page: Page, mode: CacheMode, initial?: string[]) {
     }
     await route.fulfill({ headers: AUTHORITY_HEADERS, json: result });
   });
+  // `?cache=disabled` runs without the local cache: its kill switch on.
+  if (mode === 'disabled')
+    await routeFlagPig(page, { 'disable-browser-turso-cache': true });
   await page.goto(
     `/tests/functional/optimistic-mutations/index.html?cache=${mode}`
   );

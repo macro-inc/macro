@@ -1,4 +1,7 @@
 // flagPig's HTTP API and dashboard. JSON in and out, CORS open to any origin.
+// Flips (`PUT /api/flags/<key>`, `.../reset`, `/api/overrides/clear`) change
+// the served overrides only; `POST /api/overrides/save` writes them to the
+// overrides file.
 
 import type { Store } from './store';
 
@@ -28,18 +31,40 @@ async function readBody(request: Request): Promise<Record<string, unknown> | und
   }
 }
 
+/** The overrides file and whether the served overrides differ from it. */
+function overrides(store: Store) {
+  const error = store.error();
+  return {
+    file: store.path,
+    overrides: store.overrides(),
+    unsaved: store.unsaved(),
+    ...(error ? { error } : {}),
+  };
+}
+
 /** What `flagpig status` shows. */
 function status(store: Store) {
   const flags = Object.values(store.flags());
   const bySource: Record<string, number> = {};
   for (const flag of flags) bySource[flag.source] = (bySource[flag.source] ?? 0) + 1;
+  const { file, unsaved, error } = overrides(store);
   return {
     ok: true,
     flags: flags.length,
     on: flags.filter((flag) => flag.enabled).length,
     bySource,
+    file,
+    unsaved,
+    ...(error ? { error } : {}),
   };
 }
+
+/** `POST /api/overrides/<action>`: every override at once. */
+const OVERRIDE_ACTIONS: Record<string, (store: Store) => void> = {
+  save: (store) => store.save(),
+  clear: (store) => store.clear(),
+  revert: (store) => store.revert(),
+};
 
 export function createHandler(options: ServerOptions): (request: Request) => Promise<Response> {
   const { store } = options;
@@ -57,30 +82,48 @@ export function createHandler(options: ServerOptions): (request: Request) => Pro
     if (path === '/healthz' && method === 'GET') return json({ ok: true });
 
     if (path === '/api/flags' && method === 'GET') {
-      // `?detail=1` (the dashboard, the CLI) adds each flag's source, local
-      // value, description, and any SDK `@experimental` symbols referencing it.
-      const detail = url.searchParams.get('detail') === '1';
+      // `?detail=1` (the dashboard, the CLI, the web app's devtools) adds
+      // each flag's source, declared `local` value, description and saved
+      // override, any SDK `@experimental` symbols referencing it, and the
+      // overrides file's state.
+      if (url.searchParams.get('detail') !== '1') {
+        return json({
+          flags: Object.fromEntries(Object.entries(store.flags()).map(([key, flag]) => [key, flag.enabled])),
+        });
+      }
       const flags = Object.fromEntries(
         Object.entries(store.flags()).map(([key, flag]) => {
           const { local, description } = store.declared[key];
+          const saved = store.savedValue(key);
           const sdk = options.sdkExperimental?.[key];
           return [
             key,
-            detail
-              ? {
-                  ...flag,
-                  local,
-                  description,
-                  ...(sdk?.length ? { sdkExperimental: [...sdk] } : {}),
-                }
-              : flag.enabled,
+            {
+              ...flag,
+              local,
+              description,
+              ...(saved === undefined ? {} : { saved }),
+              ...(sdk?.length ? { sdkExperimental: [...sdk] } : {}),
+            },
           ];
         })
       );
-      return json({ flags });
+      return json({ flags, ...overrides(store) });
     }
 
     if (path === '/api/status' && method === 'GET') return json(status(store));
+    if (path === '/api/overrides' && method === 'GET') return json(overrides(store));
+
+    // `/api/overrides/save|clear|revert`: every override at once.
+    const bulk = path.match(/^\/api\/overrides\/([a-z]+)$/);
+    if (bulk && method === 'POST' && Object.hasOwn(OVERRIDE_ACTIONS, bulk[1])) {
+      try {
+        OVERRIDE_ACTIONS[bulk[1]](store);
+      } catch (error) {
+        return json({ error: `could not ${bulk[1]} the overrides: ${(error as Error).message}` }, 500);
+      }
+      return json(overrides(store));
+    }
 
     // `/api/flags/<key>` and `/api/flags/<key>/reset`: declared flags only.
     const route = path.match(/^\/api\/flags\/([^/]+)(\/reset)?$/);

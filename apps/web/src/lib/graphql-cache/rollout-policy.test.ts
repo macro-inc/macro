@@ -8,23 +8,19 @@ const values: BooleanFlag[] = [undefined, false, true];
 
 describe('browser Turso cache rollout policy', () => {
   it('enables the browser cache unless an emergency kill is active', () => {
-    for (const disableEnvOverride of values) {
-      for (const posthogDisable of values) {
-        const decision = resolveBrowserTursoCacheRollout({
-          isTauri: false,
-          browserSupported: true,
-          disableEnvOverride,
-          posthogDisable,
-        });
-        const killed = disableEnvOverride === true || posthogDisable === true;
-        expect(
-          decision.enabled,
-          JSON.stringify({ disableEnvOverride, posthogDisable })
-        ).toBe(!killed);
-        expect(decision.reason).toBe(
-          killed ? 'emergency-disabled' : 'graphql-transport-enabled'
-        );
-      }
+    for (const posthogDisable of values) {
+      const decision = resolveBrowserTursoCacheRollout({
+        isTauri: false,
+        browserSupported: true,
+        posthogDisable,
+      });
+      const killed = posthogDisable === true;
+      expect(decision.enabled, JSON.stringify({ posthogDisable })).toBe(
+        !killed
+      );
+      expect(decision.reason).toBe(
+        killed ? 'emergency-disabled' : 'graphql-transport-enabled'
+      );
     }
   });
 
@@ -33,7 +29,6 @@ describe('browser Turso cache rollout policy', () => {
       resolveBrowserTursoCacheRollout({
         isTauri: false,
         browserSupported: true,
-        disableEnvOverride: undefined,
         posthogDisable: undefined,
       })
     ).toEqual({
@@ -50,7 +45,6 @@ describe('browser Turso cache rollout policy', () => {
         isTauri: true,
         browserSupported: false,
         // Browser emergency values are irrelevant on native.
-        disableEnvOverride: true,
         posthogDisable: true,
       })
     ).toEqual({
@@ -66,7 +60,6 @@ describe('browser Turso cache rollout policy', () => {
       resolveBrowserTursoCacheRollout({
         isTauri: false,
         browserSupported: false,
-        disableEnvOverride: undefined,
         posthogDisable: undefined,
       })
     ).toEqual({

@@ -3,7 +3,7 @@ import { expect, type Page, test } from '@playwright/test';
 async function openFlags(page: Page) {
   await page.goto('/tests/ui/devtools/index.html');
   await page.getByRole('tab', { name: 'Flags' }).click();
-  await expect(page.getByTestId('flag-row')).toHaveCount(5);
+  await expect(page.getByTestId('flag-row')).toHaveCount(4);
 }
 
 const row = (page: Page, id: string) =>
@@ -21,28 +21,22 @@ const choose = (page: Page, id: string, choice: 'On' | 'Off' | 'None') =>
     .getByText(choice, { exact: true })
     .click();
 
-test('lists each flag with what decided it', async ({ page }) => {
+test("lists flagPig's flags with what decided each", async ({ page }) => {
   await openFlags(page);
 
   await expect(row(page, 'enable-fixture-remote')).toContainText(
-    'On from PostHog'
+    'On from feature-flags.json'
   );
   await expect(row(page, 'enable-fixture-forced')).toContainText(
-    'Off from local override · PostHog says on'
-  );
-  await expect(row(page, 'enable-fixture-unanswered')).toContainText(
-    'Off from no PostHog answer'
+    'Off from flagPig override · declared on'
   );
   await expect(row(page, 'ENABLE_FIXTURE_ENV')).toContainText(
-    'On from default'
+    'On from default · build setting'
   );
   await expect(override(page, 'enable-fixture-forced', 'Off')).toBeChecked();
   await expect(override(page, 'enable-fixture-remote', 'None')).toBeChecked();
-  await expect(row(page, 'enable-fixture-gate')).toContainText(
-    'On from default · takes no override'
-  );
-  await expect(override(page, 'enable-fixture-gate', 'On')).toBeDisabled();
-  await expect(page.getByTestId('flags-reload-bar')).toBeHidden();
+  await expect(override(page, 'ENABLE_FIXTURE_ENV', 'On')).toBeDisabled();
+  await expect(page.getByTestId('flags-unsaved-bar')).toBeHidden();
 });
 
 test('filters by search text and by overridden', async ({ page }) => {
@@ -60,46 +54,33 @@ test('filters by search text and by overridden', async ({ page }) => {
   await expect(row(page, 'enable-fixture-forced')).toBeVisible();
 });
 
-test('stores an override and applies it after a reload', async ({ page }) => {
+test('flips a flag at once, and Save overrides keeps it', async ({ page }) => {
   await openFlags(page);
 
-  await choose(page, 'enable-fixture-remote', 'Off');
-  await choose(page, 'ENABLE_FIXTURE_ENV', 'Off');
+  await choose(page, 'enable-fixture-off', 'On');
+  await expect(row(page, 'enable-fixture-off')).toContainText(
+    'On from flagPig override · declared off · unsaved'
+  );
+  await expect(page.getByTestId('flags-unsaved-bar')).toBeVisible();
 
-  // The page still runs with the values it loaded.
-  await expect(row(page, 'enable-fixture-remote')).toContainText(
-    'On from PostHog · changes after a reload'
-  );
-  await expect(
-    page.getByRole('button', { name: 'Overridden (3)' })
-  ).toBeVisible();
-
-  await page.getByRole('button', { name: 'Reload to apply' }).click();
-  await expect(page.getByTestId('flags-reload-bar')).toBeHidden();
-  await expect(row(page, 'enable-fixture-remote')).toContainText(
-    'Off from local override'
-  );
-  await expect(row(page, 'ENABLE_FIXTURE_ENV')).toContainText(
-    'Off from local override'
-  );
+  await page
+    .getByTestId('flags-unsaved-bar')
+    .getByRole('button', { name: 'Save overrides' })
+    .click();
+  await expect(page.getByTestId('flags-unsaved-bar')).toBeHidden();
+  await expect(row(page, 'enable-fixture-off')).not.toContainText('unsaved');
 });
 
-test('Reset all removes every override', async ({ page }) => {
+test('Clear drops every override until saved', async ({ page }) => {
   await openFlags(page);
-  await choose(page, 'ENABLE_FIXTURE_ENV', 'Off');
 
-  await page.getByRole('button', { name: 'Reset all' }).click();
+  await page.getByRole('button', { name: 'Clear', exact: true }).click();
   await expect(
     page.getByRole('button', { name: 'Overridden (0)' })
   ).toBeVisible();
-  await expect(override(page, 'enable-fixture-forced', 'None')).toBeChecked();
-
-  await page.getByRole('button', { name: 'Reload to apply' }).click();
-  await expect(page.getByTestId('flags-reload-bar')).toBeHidden();
   await expect(row(page, 'enable-fixture-forced')).toContainText(
-    'On from PostHog'
+    'On from feature-flags.json · unsaved (saved off)'
   );
-  await expect(row(page, 'ENABLE_FIXTURE_ENV')).toContainText(
-    'On from default'
-  );
+  await expect(override(page, 'enable-fixture-forced', 'None')).toBeChecked();
+  await expect(page.getByTestId('flags-unsaved-bar')).toBeVisible();
 });

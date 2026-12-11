@@ -36,6 +36,9 @@ run-local.fish
 **/result-*
 .pi/plan/
 .pi/plans/
+# flagPig's saved overrides (tooling/flagpig): one machine's, never shared.
+/feature-flags.json.local
+/feature-flags.json.local.tmp
 # Per-instance generated local-stack artifacts (compose override, env, kickstart, Caddyfile).
 infra/local/generated/
 **/target/

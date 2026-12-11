@@ -4,17 +4,25 @@ import { fireAndForget } from '@core/util/fireAndForget';
 import { Button, Skeleton, Tabs } from '@ui';
 import { createSignal, For, Match, onCleanup, Show, Switch } from 'solid-js';
 import { createStore, reconcile } from 'solid-js/store';
-import { type FlagRow, flagsSnapshotSchema } from '../../core/flags';
+import {
+  type FlagRow,
+  type FlagsSnapshot,
+  flagsSnapshotSchema,
+  rowOverride,
+  rowUnsaved,
+} from '../../core/flags';
 
 const SOURCE = 'flags';
 const REFRESH_MS = 1000;
 
 const ORIGIN_LABELS: Record<FlagRow['origin'], string> = {
-  override: 'local override',
+  override: 'flagPig override',
+  declared: 'feature-flags.json',
+  flagpig: "flagPig's last answer",
+  posthog: 'PostHog',
   env: 'env',
   default: 'default',
-  posthog: 'PostHog',
-  unanswered: 'no PostHog answer',
+  unanswered: 'no answer',
 };
 
 const OVERRIDE_OPTIONS = [
@@ -25,21 +33,33 @@ const OVERRIDE_OPTIONS = [
 
 type Override = (typeof OVERRIDE_OPTIONS)[number]['value'];
 
-/** The override in storage, which is the one the flag has after a reload. */
-function storedOverride(row: FlagRow): Override {
-  const stored =
-    row.stored !== undefined
-      ? row.stored
-      : row.origin === 'override'
-        ? row.value
-        : null;
-  if (stored === null) return 'none';
-  return stored ? 'on' : 'off';
+function overrideChoice(row: FlagRow): Override {
+  const override = rowOverride(row);
+  if (override === null) return 'none';
+  return override ? 'on' : 'off';
+}
+
+/** What a row's subtitle adds after its origin. */
+function rowDetails(row: FlagRow): string[] {
+  const details: string[] = [];
+  if (row.origin === 'override' && row.declared !== undefined)
+    details.push(`declared ${row.declared ? 'on' : 'off'}`);
+  if (rowUnsaved(row)) {
+    details.push(
+      row.saved === null || row.saved === undefined
+        ? 'unsaved'
+        : `unsaved (saved ${row.saved ? 'on' : 'off'})`
+    );
+  }
+  if (row.kind === 'env') details.push('build setting');
+  return details;
 }
 
 /**
- * Every feature flag with what decided it, and a control to force each on or
- * off. A forced value is stored at once and applies after a reload.
+ * Every feature flag with what decided it. On a local stack its remote flags
+ * are flagPig's: a control flips one there at once, for the web app and the
+ * services alike, and Save overrides writes them to the checkout's
+ * `feature-flags.json.local`. Elsewhere it is read only.
  */
 export default function FlagsTab(props: { client: DevtoolsClient }) {
   // `unavailable`: the client has no flags snapshot this tab can read.
@@ -47,22 +67,31 @@ export default function FlagsTab(props: { client: DevtoolsClient }) {
     'loading'
   );
   const [rows, setRows] = createStore<FlagRow[]>([]);
+  const [state, setState] = createStore<Omit<FlagsSnapshot, 'flags'>>({
+    source: 'posthog',
+    writable: false,
+    unsaved: false,
+  });
   const [query, setQuery] = createSignal('');
   const [onlyOverridden, setOnlyOverridden] = createSignal(false);
-  // A capture file has no page to change.
-  const readOnly = () => props.client.kind === 'file';
+  // A capture file has no flagPig to change.
+  const writable = () => props.client.kind !== 'file' && state.writable;
 
   const load = async () => {
     const parsed = flagsSnapshotSchema.safeParse(
       await props.client.snapshot(SOURCE)
     );
-    // Keyed by id, so a row and its control stay mounted across a change.
-    setRows(reconcile(parsed.success ? parsed.data.flags : [], { key: 'id' }));
+    if (parsed.success) {
+      const { flags, ...rest } = parsed.data;
+      // Keyed by id, so a row and its control stay mounted across a change.
+      setRows(reconcile(flags, { key: 'id' }));
+      setState(reconcile(rest));
+    }
     setStatus(parsed.success ? 'ready' : 'unavailable');
   };
   fireAndForget(load(), 'devtools');
-  // A quick control can change an override while this tab is open, and the
-  // source reports no event. A capture file's snapshot does not change.
+  // flagPig changes under the tab (its dashboard, `just flagpig`, a quick
+  // control). A capture file's snapshot does not change.
   if (props.client.kind !== 'file') {
     const timer = setInterval(
       () => fireAndForget(load(), 'devtools'),
@@ -79,8 +108,7 @@ export default function FlagsTab(props: { client: DevtoolsClient }) {
     fireAndForget(run(), 'devtools');
   };
 
-  const overridden = () => rows.filter((row) => storedOverride(row) !== 'none');
-  const needsReload = () => rows.some((row) => row.stored !== undefined);
+  const overridden = () => rows.filter((row) => row.origin === 'override');
   const shown = () => {
     const text = query().trim().toLowerCase();
     return (onlyOverridden() ? overridden() : rows).filter((row) =>
@@ -102,14 +130,24 @@ export default function FlagsTab(props: { client: DevtoolsClient }) {
       </Match>
       <Match when={status() === 'ready'}>
         <div class="flex min-h-0 flex-1 flex-col">
-          <Show when={needsReload() && !readOnly()}>
+          <Show when={state.note}>
+            {(note) => (
+              <p
+                data-testid="flags-note"
+                class="shrink-0 border-b border-edge-muted px-3 py-1.5 text-xs text-ink-muted"
+              >
+                {note()}
+              </p>
+            )}
+          </Show>
+          <Show when={writable() && state.unsaved}>
             <div
-              data-testid="flags-reload-bar"
+              data-testid="flags-unsaved-bar"
               class="flex shrink-0 items-center justify-between gap-2 border-b border-edge-muted py-1 pl-3 pr-1 text-xs text-ink-muted"
             >
-              <span>Overrides apply after a reload.</span>
-              <Button size="xs" onClick={() => act('reload')}>
-                Reload to apply
+              <span>Unsaved overrides: they last until flagPig restarts.</span>
+              <Button size="xs" onClick={() => act('save')}>
+                Save overrides
               </Button>
             </div>
           </Show>
@@ -133,10 +171,17 @@ export default function FlagsTab(props: { client: DevtoolsClient }) {
             <Button
               variant="ghost"
               size="sm"
-              disabled={readOnly() || overridden().length === 0}
+              disabled={!writable() || overridden().length === 0}
               onClick={() => act('clearOverrides')}
             >
-              Reset all
+              Clear
+            </Button>
+            <Button
+              size="sm"
+              disabled={!writable() || !state.unsaved}
+              onClick={() => act('save')}
+            >
+              Save overrides
             </Button>
           </div>
           <ul class="min-h-0 flex-1 overflow-auto">
@@ -156,19 +201,9 @@ export default function FlagsTab(props: { client: DevtoolsClient }) {
                     <div class="text-xs text-ink-muted">
                       {row.value ? 'On' : 'Off'} from{' '}
                       {ORIGIN_LABELS[row.origin]}
-                      <Show
-                        when={
-                          row.posthog !== undefined && row.origin !== 'posthog'
-                        }
-                      >
-                        {' · '}PostHog says {row.posthog ? 'on' : 'off'}
-                      </Show>
-                      <Show when={!row.overridable}>
-                        {' · '}takes no override
-                      </Show>
-                      <Show when={row.stored !== undefined}>
-                        {' · '}changes after a reload
-                      </Show>
+                      {rowDetails(row)
+                        .map((detail) => ` · ${detail}`)
+                        .join('')}
                     </div>
                   </div>
                   <Tabs
@@ -176,8 +211,8 @@ export default function FlagsTab(props: { client: DevtoolsClient }) {
                     size="xs"
                     touch="grouped"
                     options={OVERRIDE_OPTIONS}
-                    disabled={readOnly() || !row.overridable}
-                    value={storedOverride(row)}
+                    disabled={!writable() || !row.overridable}
+                    value={overrideChoice(row)}
                     onChange={(choice) =>
                       act('setOverride', {
                         id: row.id,

@@ -1,5 +1,4 @@
 import { type ChildProcess, spawn } from 'node:child_process';
-import { mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import type { Plugin } from 'vite';
 
@@ -58,9 +57,8 @@ function owned(): Owned {
 /**
  * The dev server on its own (`VITE_FEATURE_FLAGS_SOURCE=flagpig
  * VITE_LOCAL_SERVERS=flagpig bun run dev`) starts flagPig beside it as a
- * plain bun process on :8486, with its state in
- * `infra/local/generated/.standalone/flagpig.json`, and stops it when the dev
- * server closes. No container, no stack.
+ * plain bun process on :8486, with the checkout's saved overrides
+ * (`feature-flags.json.local`), and stops it when the dev server closes. No container, no stack.
  *
  * The first dev server owns flagPig: a second one finds it answering on :8486
  * and uses it as is, and when the first closes, flagPig goes with it and the
@@ -85,8 +83,6 @@ export function standaloneFlagPig(
         return;
       if (await answers(STANDALONE_PORT)) return;
 
-      const stateDir = `${REPO_ROOT}infra/local/generated/.standalone`;
-      mkdirSync(stateDir, { recursive: true });
       const child = spawn(
         'bun',
         [`${REPO_ROOT}tooling/flagpig/src/main.ts`],
@@ -94,7 +90,6 @@ export function standaloneFlagPig(
           env: {
             ...process.env,
             PORT: String(STANDALONE_PORT),
-            FLAGPIG_STATE: `${stateDir}/flagpig.json`,
           },
           stdio: ['ignore', 'inherit', 'inherit'],
         }

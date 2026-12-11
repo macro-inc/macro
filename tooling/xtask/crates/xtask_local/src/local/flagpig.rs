@@ -5,12 +5,13 @@
 //! process on the host, not a container: started by the bring-up, in its own
 //! session so it outlives the `run_local` that started it (as the containers
 //! do), and stopped with the stack (`run_local stop`, `stack down`, or the next
-//! bring-up). Its pid and log live in the instance's `run/` dir and its state
-//! in the instance's generated dir. Containers (the proxy and the services)
+//! bring-up). Its pid and log live in the instance's `run/` dir; its saved
+//! overrides in the checkout's `feature-flags.json.local`. Containers (the proxy and the services)
 //! reach it through the host gateway (`host.docker.internal`), the browser
 //! through the proxy's `/flagpig/` route (also its dashboard), and
-//! `just flagpig` on its host port. It serves `feature-flags.json` and local
-//! edits only; it never reads PostHog.
+//! `just flagpig` on its host port. It serves `feature-flags.json` and the
+//! overrides saved in `feature-flags.json.local` (and unsaved flips) only; it
+//! never reads PostHog.
 //!
 //! `--flags posthog` skips flagPig and points everything at real PostHog;
 //! `run_dev` always does.
@@ -139,9 +140,11 @@ pub fn runs(mode: Mode, env: &BTreeMap<String, String>) -> bool {
     mode.spec().runs_local_infra && FlagsSource::from_env(env) == FlagsSource::Flagpig
 }
 
-/// The instance's state file, which survives restarts of the stack.
-pub fn state_path(instance: &Instance) -> PathBuf {
-    instance.artifact_dir().join("flagpig.json")
+/// The declared flags flagPig serves: this checkout's `feature-flags.json`.
+/// Its saved overrides are the git-ignored `feature-flags.json.local` beside
+/// it, shared by every instance of this checkout.
+pub fn declared_path() -> PathBuf {
+    repo_root().join("feature-flags.json")
 }
 
 /// flagPig's output, for `run_local logs --service flagpig`.
@@ -161,11 +164,7 @@ fn main_script() -> PathBuf {
 pub fn process_env(instance: &Instance) -> Vec<(&'static str, String)> {
     vec![
         ("PORT", instance.port(Port::FlagPig).to_string()),
-        ("FLAGPIG_STATE", state_path(instance).display().to_string()),
-        (
-            "FLAGPIG_DECLARED",
-            repo_root().join("feature-flags.json").display().to_string(),
-        ),
+        ("FLAGPIG_DECLARED", declared_path().display().to_string()),
     ]
 }
 

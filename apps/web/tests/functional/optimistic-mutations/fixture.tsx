@@ -5,7 +5,6 @@ import { PosthogProvider } from '@app/lib/analytics/posthog';
 import { crmSnapshotAuthorization } from '@app/lib/urql-solid/authorization';
 import { createUrqlQuery } from '@app/lib/urql-solid/create-urql-query';
 import { useSyncLoginCookie } from '@app/routes/use-sync-login-cookie';
-import { disableBrowserTursoCache } from '@core/constant/featureFlags';
 import { UserContextProvider } from '@core/context/user';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { normalizedCacheResultMetadata } from '@graphql-cache/exchange/normalized-cache-exchange';
@@ -71,8 +70,7 @@ const RenameTitleDocument = gql`
   }
 `;
 
-const mode = new URLSearchParams(location.search).get('cache') ?? 'cached';
-disableBrowserTursoCache.override = mode === 'disabled';
+// `?cache=disabled`: the spec serves `disable-browser-turso-cache` on.
 
 type Snapshot = {
   detail: string[];

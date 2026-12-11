@@ -15,7 +15,6 @@ export function getBrowserTursoCacheRolloutDecision(): BrowserTursoCacheRolloutD
     return resolveBrowserTursoCacheRollout({
       isTauri: true,
       browserSupported: true,
-      disableEnvOverride: undefined,
       posthogDisable: undefined,
     });
   }
@@ -23,7 +22,6 @@ export function getBrowserTursoCacheRolloutDecision(): BrowserTursoCacheRolloutD
   return resolveBrowserTursoCacheRollout({
     isTauri: false,
     browserSupported: unsupportedBrowserReason() === undefined,
-    disableEnvOverride: disableBrowserTursoCache.override,
     posthogDisable: featureFlagSource().read(disableBrowserTursoCache.key),
   });
 }

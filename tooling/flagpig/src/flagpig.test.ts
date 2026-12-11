@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { EXIT, options, parse, run } from './cli';
@@ -9,15 +9,17 @@ import {
   readSdkExperimental,
 } from '../../../packages/sdk/scripts/experimental-flags';
 import { createHandler } from './server';
-import { readLocal, Store, startupFlags } from './store';
+import { readOverrides, Store, startupFlags } from './store';
 
 let dir: string;
 let statePath: string;
 
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), 'flagpig-'));
-  statePath = join(dir, 'flagpig.json');
+  statePath = join(dir, 'feature-flags.json.local');
 });
+
+const saved = () => JSON.parse(readFileSync(statePath, 'utf8'));
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
 const declared: Declarations = {
@@ -27,7 +29,7 @@ const declared: Declarations = {
 };
 
 describe('declared flags', () => {
-  test('serve their local values; a local edit wins and survives a reload', () => {
+  test('serve their local values; an override wins but lasts only until saved', () => {
     const store = new Store(statePath, declared);
     expect(store.flags()).toEqual({
       'connect-v2': { enabled: false, source: 'declared' },
@@ -35,48 +37,91 @@ describe('declared flags', () => {
       'enable-b': { enabled: false, source: 'declared' },
     });
     store.set('enable-b', true);
-    expect(new Store(statePath, declared).get('enable-b')).toEqual({ enabled: true, source: 'local' });
+    expect(store.get('enable-b')).toEqual({ enabled: true, source: 'override' });
+    expect(store.unsaved()).toBe(true);
+    expect(existsSync(statePath)).toBe(false);
+    expect(new Store(statePath, declared).get('enable-b')).toEqual({ enabled: false, source: 'declared' });
   });
 
-  test('unset goes back to the declared local value', () => {
+  test('save writes the overrides file, a new store reads it, and saving none removes it', () => {
+    const store = new Store(statePath, declared);
+    store.set('enable-b', true);
+    store.set('enable-a', false);
+    store.save();
+    expect(saved()).toEqual({ 'enable-a': false, 'enable-b': true });
+    expect(store.unsaved()).toBe(false);
+    const again = new Store(statePath, declared);
+    expect(again.get('enable-a')).toEqual({ enabled: false, source: 'override' });
+    expect(again.savedValue('enable-b')).toBe(true);
+    again.clear();
+    expect(again.unsaved()).toBe(true);
+    again.save();
+    expect(existsSync(statePath)).toBe(false);
+  });
+
+  test('unset goes back to the declared local value; revert to the saved overrides', () => {
     const store = new Store(statePath, declared);
     store.set('enable-a', false);
+    store.save();
     expect(store.unset('enable-a')).toEqual({ enabled: true, source: 'declared' });
-    expect(readLocal(statePath)).toEqual({});
+    store.set('enable-b', true);
+    store.revert();
+    expect(store.overrides()).toEqual({ 'enable-a': false });
+    expect(store.unsaved()).toBe(false);
   });
 
-  test('undeclared keys are refused and an edit of a flag no longer declared is dropped', () => {
+  test('undeclared keys are refused, in a flip and in the file', () => {
     const store = new Store(statePath, declared);
     expect(() => store.set('enable-undeclared', true)).toThrow('not declared in feature-flags.json');
     expect(() => store.unset('enable-undeclared')).toThrow('not declared');
     expect(store.get('enable-undeclared')).toBeUndefined();
-    store.set('enable-b', true);
-    const fewer = new Store(statePath, { 'enable-a': { description: 'A.', local: true } });
-    expect(fewer.flags()).toEqual({ 'enable-a': { enabled: true, source: 'declared' } });
+    writeFileSync(statePath, '{"enable-undeclared": true}');
+    expect(() => new Store(statePath, declared)).toThrow('enable-undeclared is not declared');
   });
 
-  test('a missing, empty or unparsable state file has no local edits', () => {
-    expect(readLocal(statePath)).toEqual({});
+  test('a missing or empty file has no overrides; a malformed one is refused', () => {
+    expect(readOverrides(statePath, declared)).toEqual({});
     writeFileSync(statePath, '');
-    expect(readLocal(statePath)).toEqual({});
-    writeFileSync(statePath, '{"flags": {"enable-a": ');
-    expect(readLocal(statePath)).toEqual({});
+    expect(readOverrides(statePath, declared)).toEqual({});
+    writeFileSync(statePath, '{"enable-a": ');
+    expect(() => readOverrides(statePath, declared)).toThrow('not JSON');
+    writeFileSync(statePath, '{"enable-a": "on"}');
+    expect(() => readOverrides(statePath, declared)).toThrow('true or false');
+    writeFileSync(statePath, '[]');
+    expect(() => readOverrides(statePath, declared)).toThrow('JSON object');
+  });
+
+  test('a changed file replaces the served overrides; a bad one is refused and the last ones kept', () => {
+    const store = new Store(statePath, declared);
+    store.set('enable-b', true);
+    writeFileSync(statePath, '{"connect-v2": true}');
+    expect(store.reload()).toBe(true);
+    expect(store.overrides()).toEqual({ 'connect-v2': true });
+    expect(store.unsaved()).toBe(false);
+    writeFileSync(statePath, '{"nango": true}');
+    expect(store.reload()).toBe(false);
+    expect(store.error()).toContain('nango is not declared');
+    expect(store.overrides()).toEqual({ 'connect-v2': true });
+    writeFileSync(statePath, '{"connect-v2": true}');
+    expect(store.reload()).toBe(false);
+    expect(store.error()).toBeUndefined();
   });
 });
 
 describe('startup flags', () => {
-  test('FLAGPIG_ON and FLAGPIG_OFF set local values of declared flags', () => {
+  test('FLAGPIG_ON and FLAGPIG_OFF override declared flags, unsaved', () => {
     const values = startupFlags({ FLAGPIG_ON: 'connect-v2, enable-b,', FLAGPIG_OFF: 'enable-a' });
     expect(values).toEqual({ 'connect-v2': true, 'enable-b': true, 'enable-a': false });
     const store = new Store(statePath, declared);
-    store.putLocal(values);
-    expect(store.get('connect-v2')).toEqual({ enabled: true, source: 'local' });
+    store.override(values);
+    expect(store.get('connect-v2')).toEqual({ enabled: true, source: 'override' });
+    expect(store.unsaved()).toBe(true);
   });
 
   test('a doubled or undeclared key is refused', () => {
     expect(startupFlags({})).toEqual({});
     expect(() => startupFlags({ FLAGPIG_ON: 'nango', FLAGPIG_OFF: 'nango' })).toThrow('both');
-    expect(() => new Store(statePath, declared).putLocal({ nango: true })).toThrow('not declared');
+    expect(() => new Store(statePath, declared).override({ nango: true })).toThrow('not declared');
   });
 });
 
@@ -97,11 +142,11 @@ describe('HTTP API', () => {
     expect((await call('GET', '/api/flags')).body).toEqual({
       flags: { 'connect-v2': false, 'enable-a': true, 'enable-b': false },
     });
-    expect((await call('GET', '/api/flags?detail=1')).body.flags['enable-a']).toEqual({
-      enabled: true,
-      source: 'declared',
-      local: true,
-      description: 'A.',
+    expect((await call('GET', '/api/flags?detail=1')).body).toMatchObject({
+      flags: { 'enable-a': { enabled: true, source: 'declared', local: true, description: 'A.' } },
+      file: statePath,
+      overrides: {},
+      unsaved: false,
     });
   });
 
@@ -110,7 +155,7 @@ describe('HTTP API', () => {
     expect((await call('GET', '/api/flags/enable-b')).body).toEqual({ key: 'enable-b', enabled: false });
     expect(await call('PUT', '/api/flags/enable-b', { enabled: true })).toMatchObject({
       status: 200,
-      body: { key: 'enable-b', enabled: true, source: 'local' },
+      body: { key: 'enable-b', enabled: true, source: 'override' },
     });
     expect((await call('PUT', '/api/flags/enable-b', { enabled: 'yes' })).status).toBe(400);
     expect(await call('POST', '/api/flags/enable-b/reset')).toMatchObject({
@@ -131,9 +176,33 @@ describe('HTTP API', () => {
   test('status counts flags by source; there is no sync or drift route', async () => {
     const call = server();
     await call('PUT', '/api/flags/enable-b', { enabled: true });
-    expect((await call('GET', '/api/status')).body).toEqual({ ok: true, flags: 3, on: 2, bySource: { declared: 2, local: 1 } });
+    expect((await call('GET', '/api/status')).body).toEqual({
+      ok: true,
+      flags: 3,
+      on: 2,
+      bySource: { declared: 2, override: 1 },
+      file: statePath,
+      unsaved: true,
+    });
     expect((await call('POST', '/api/sync')).status).toBe(404);
     expect((await call('GET', '/api/drift')).status).toBe(404);
+  });
+
+  test('save, clear and revert every override; save writes the file', async () => {
+    const call = server();
+    await call('PUT', '/api/flags/enable-b', { enabled: true });
+    expect((await call('POST', '/api/overrides/save')).body).toEqual({
+      file: statePath,
+      overrides: { 'enable-b': true },
+      unsaved: false,
+    });
+    expect(saved()).toEqual({ 'enable-b': true });
+    expect((await call('GET', '/api/flags?detail=1')).body.flags['enable-b']).toMatchObject({ source: 'override', saved: true });
+    expect((await call('POST', '/api/overrides/clear')).body).toMatchObject({ overrides: {}, unsaved: true });
+    expect((await call('GET', '/api/flags')).body.flags['enable-b']).toBe(false);
+    expect((await call('POST', '/api/overrides/revert')).body).toMatchObject({ overrides: { 'enable-b': true }, unsaved: false });
+    expect((await call('POST', '/api/overrides/nope')).status).toBe(404);
+    expect((await call('GET', '/api/overrides/save')).status).toBe(404);
   });
 
   test('CORS, health and the dashboard', async () => {
@@ -152,6 +221,7 @@ describe('CLI', () => {
     expect(parse(['set', 'a', 'ON'])).toEqual({ kind: 'set', key: 'a', enabled: true });
     expect(parse(['unset', 'a'])).toEqual({ kind: 'unset', key: 'a' });
     expect(parse(['status'])).toEqual({ kind: 'status' });
+    expect(parse(['save'])).toEqual({ kind: 'save' });
     for (const bad of [['set', 'a', 'true'], ['set', 'a'], ['add', 'a', 'on'], ['sync'], ['drift'], [], ['get']]) {
       expect(() => parse(bad)).toThrow(expect.objectContaining({ code: EXIT.usage }));
     }
@@ -174,7 +244,10 @@ describe('CLI', () => {
       await expect(run(base, '', { kind: 'get', key: 'nope' })).rejects.toMatchObject({ code: EXIT.refused });
       await expect(run(base, '', { kind: 'set', key: 'nope', enabled: true })).rejects.toMatchObject({ code: EXIT.refused });
       await run(base, '', { kind: 'set', key: 'enable-b', enabled: true });
-      expect((await run(base, '', { kind: 'get', key: 'enable-b' })).json).toMatchObject({ key: 'enable-b', enabled: true, source: 'local' });
+      expect((await run(base, '', { kind: 'get', key: 'enable-b' })).text).toBe('enable-b on (override; local off) (unsaved)');
+      expect((await run(base, '', { kind: 'save' })).json).toMatchObject({ overrides: { 'enable-b': true } });
+      expect(saved()).toEqual({ 'enable-b': true });
+      expect((await run(base, '', { kind: 'get', key: 'enable-b' })).json).toMatchObject({ enabled: true, source: 'override', saved: true });
     } finally {
       server.stop(true);
     }

@@ -85,11 +85,10 @@ fn flagpig_runs_on_the_instance_port_and_is_proxied_per_instance() {
         dashboard_url(&instance),
         format!("{}/flagpig/", proxy::url(&instance))
     );
-    assert!(state_path(&instance).ends_with("infra/local/generated/agent-a/flagpig.json"));
     assert!(log_path(&instance).ends_with("infra/local/generated/agent-a/run/flagpig.log"));
     let vars = process_env(&instance);
     assert!(vars.contains(&("PORT", instance.port(Port::FlagPig).to_string())));
-    assert!(vars.contains(&("FLAGPIG_STATE", state_path(&instance).display().to_string())));
+    assert!(!vars.iter().any(|(name, _)| *name == "FLAGPIG_STATE"));
     assert!(
         vars.iter()
             .any(|(name, value)| *name == "FLAGPIG_DECLARED"

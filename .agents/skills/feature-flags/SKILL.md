@@ -13,7 +13,9 @@ in either runtime: Rust reads take a `Flag`, and the only flags are the consts
 generated from the file (`feature_flags_core::flags`); web reads take a
 `FlagKey` (`keyof` the file). There is no runtime check; production asks
 PostHog as is. On a local stack, flip flags with
-`just flagpig set <key> on|off` / `unset <key>` (section 7).
+`just flagpig set <key> on|off` / `unset <key>`, or devtools' Flags tab, and
+keep them with `just flagpig save` (section 7): overrides live only in
+flagPig and its git-ignored `feature-flags.json.local`.
 
 Web registry: `apps/web/src/lib/core/constant/featureFlags.ts`. Backend:
 section 5. A flag is never an authorization check.
@@ -139,23 +141,19 @@ export const ENABLE_BAR = defineFlag({
 }).enabled;
 ```
 
-### Local override and precedence
+### Overrides live in flagPig only
 
-A devtools local override, which staff set per flag in the Flags tab, wins
-over everything else: over the source for a remote flag, over `VITE_<env>` and
-`default` for an env-only flag. It is a per-browser choice, not a local-stack
-bypass: on a local stack, flip flags in flagPig.
+There are no browser-side overrides. `useFeatureFlag`, `ShowFeatureFlag`,
+`isFeatureEnabled` and `featureFlagAnswer` all read the source alone, so they
+always agree; an env-only flag is its `VITE_<env>` value, else `default`.
+`listFlags()` returns every defined flag with its env value.
 
-Devtools keeps the overrides in localStorage under
-`macro:devtools:flag-overrides`: a JSON map of flag id (`key`, or `env` for an
-env-only flag) to boolean. `defineFlag` reads it once at page load, so a change
-applies after a reload, and a malformed value is ignored. A worker has no
-localStorage, so a flag read there ignores the override. `listFlags()` returns
-every defined flag with its env value and loaded override.
-
-Every build honours the override for anyone who has the localStorage key.
-`overridable: false` makes a flag ignore it: `enable-devtools` does, because
-its gate must not open without the permission.
+To override a remote flag, run a local stack and flip it in its flagPig
+(devtools' Flags tab, flagPig's dashboard, or `just flagpig`; section 7).
+Every runtime on the stack, the web app and the Rust services, reads
+flagPig, so they all follow the override. Where there is no flagPig (hosted
+dev, production) devtools' Flags tab is read only. The old localStorage key
+`macro:devtools:flag-overrides` is deleted on page load.
 
 The PostHog MCP (in the repo's MCP config) can look up existing flags and
 their rollout. Create a new flag off, as section 2 says; don't change a
@@ -225,7 +223,7 @@ backend (`crates/platform/config/feature_flags`) both send `prod`, `dev`, or `lo
 stacks); a web build in any other mode sends `unknown`. Put the condition in
 the same release-condition set as the user IDs, as a person property: cohort
 and group conditions ignore this override. flagPig never reads
-PostHog: a local stack runs on the file's `local` values and local edits.
+PostHog: a local stack runs on the file's `local` values and its overrides.
 Drift between PostHog and the file fails `checks/checks/python/posthog_feature_flags.py`
 in CI and in the hourly drift run on `main`.
 
@@ -318,26 +316,44 @@ dashboard: every command is non-interactive, takes `--instance <name>` and
 2 usage, 3 flagPig not answering (is the stack up?). To add a flag, make it
 as section 2 says (a running stack picks it up on its next start).
 
+An override (`set`, `unset`, `clear`, a flip in devtools or the dashboard)
+takes effect at once and lasts until flagPig restarts; `save` writes the
+overrides to the checkout's git-ignored `feature-flags.json.local`, the only
+place overrides persist. flagPig reads that file at start and again when it
+changes on disk: an edit by hand replaces the served overrides (unsaved
+flips included). The file is a JSON object of declared keys to `true` or
+`false`; an undeclared key or a malformed file stops flagPig at start, and
+is refused (last overrides kept, `status` says why) while it runs. Every
+instance of a checkout shares the file.
+
 ```sh
-just flagpig --json get enable-foo        # {"key","enabled","source","local","description","sdkExperimental"?}
-just flagpig set enable-foo on            # your value wins until unset or a fresh state file
-just flagpig unset enable-foo             # back to feature-flags.json's local value
+just flagpig --json get enable-foo        # {"key","enabled","source","local","description","saved"?,"sdkExperimental"?}
+just flagpig set enable-foo on            # an override, now; unsaved
+just flagpig save                         # keep the overrides in feature-flags.json.local
+just flagpig unset enable-foo             # drop it: back to feature-flags.json's local value
 just flagpig list                         # every flag; add --json to parse
-just flagpig status                       # health and counts
+just flagpig status                       # health, counts, the file and unsaved changes
 just flagpig url                          # the dashboard, to give a person
 ```
 
 | Command | Does |
 | --- | --- |
-| `list` | every declared flag: value, source (`local` edit or `declared` value), its `local` value |
+| `list` | every declared flag: value, source (`override` or `declared`), its `local` value, its saved override |
 | `get <key>` | one declared flag |
-| `set <key> on\|off` | a local edit, which wins over the declared `local` value |
-| `unset <key>` | drop the local edit: back to the declared `local` value |
-| `status` | health, counts by source |
+| `set <key> on\|off` | an override, which wins over the declared `local` value (unsaved) |
+| `unset <key>` | drop the override: back to the declared `local` value (unsaved) |
+| `save` | write the served overrides to `feature-flags.json.local` (none: remove it) |
+| `clear` | drop every override (unsaved) |
+| `revert` | drop unsaved changes: back to the saved overrides |
+| `status` | health, counts by source, the overrides file, unsaved changes |
 | `url` | the dashboard URL (works with the stack down) |
 
 A flip reaches the open app and every service within about 2 seconds,
-without a reload.
+without a reload. The API behind it: `PUT /api/flags/<key>`
+`{"enabled": bool}`, `POST /api/flags/<key>/reset`,
+`POST /api/overrides/save|clear|revert`, `GET /api/overrides`, and
+`GET /api/flags?detail=1` (each flag's `source`, `local`, `saved`, plus the
+file's `file`, `overrides`, `unsaved`, `error`).
 
 ## Don't
 

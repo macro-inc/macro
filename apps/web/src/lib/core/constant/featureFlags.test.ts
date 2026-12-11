@@ -1,16 +1,19 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-// The flag source answers "on" for every key, so a test can tell its answer
-// from an override that says "off".
+// The flag source answers "on" for `enable-gantt` only and has no answer for
+// `enable-slides`, so a test can tell the source's answer from anything else.
 vi.mock('@app/lib/feature-flags/source', () => ({
-  featureFlagSource: () => ({ read: () => true, peek: () => true }),
+  featureFlagSource: () => ({
+    read: (key: string) =>
+      key === 'enable-slides' ? undefined : key === 'enable-gantt',
+    peek: () => true,
+  }),
 }));
 
-const STORAGE_KEY = 'macro:devtools:flag-overrides';
+const RETIRED_KEY = 'macro:devtools:flag-overrides';
 
-/** Loads the flags module as a page load does, with `stored` in localStorage. */
-async function loadFlags(stored?: string) {
-  if (stored !== undefined) localStorage.setItem(STORAGE_KEY, stored);
+/** Loads the flags module as a page load does. */
+async function loadFlags() {
   vi.resetModules();
   return await import('./featureFlags');
 }
@@ -20,88 +23,46 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-describe('local flag overrides', () => {
-  it('beat the source on a remote flag, and env and default on an env-only flag', async () => {
-    vi.stubEnv('VITE_TEST_ON', 'false');
-    vi.stubEnv('VITE_TEST_OFF', 'true');
-    const flags = await loadFlags(
-      '{"enable-gantt":true,"enable-slides":false,"TEST_ON":true,"TEST_OFF":false}'
+describe('remote flags', () => {
+  it('read only the flag source, whatever an older build stored in the browser', async () => {
+    localStorage.setItem(
+      RETIRED_KEY,
+      '{"enable-gantt":false,"enable-fig-viewer":true}'
     );
+    const flags = await loadFlags();
 
-    const remoteOn = flags.defineFlag({ key: 'enable-gantt' });
-    const remoteOff = flags.defineFlag({ key: 'enable-slides' });
-    const envOn = flags.defineFlag({ env: 'TEST_ON', default: false });
-    const envOff = flags.defineFlag({ env: 'TEST_OFF', default: true });
+    const on = flags.defineFlag({ key: 'enable-gantt' });
+    const off = flags.defineFlag({ key: 'enable-fig-viewer' });
+    const unanswered = flags.defineFlag({ key: 'enable-slides' });
 
-    expect(flags.isFeatureEnabled(remoteOn)).toBe(true);
-    expect(flags.featureFlagAnswer(remoteOn)).toBe(true);
-    expect(flags.isFeatureEnabled(remoteOff)).toBe(false);
-    expect(flags.featureFlagAnswer(remoteOff)).toBe(false);
-    expect(envOn.enabled).toBe(true);
-    expect(envOff.enabled).toBe(false);
-    expect(flags.listFlags().slice(-3)).toEqual([
-      {
-        id: 'enable-slides',
-        kind: 'remote',
-        key: 'enable-slides',
-        default: undefined,
-        envOverride: undefined,
-        localOverride: false,
-        overridable: true,
-      },
-      expect.objectContaining({ id: 'TEST_ON', kind: 'env' }),
-      expect.objectContaining({ id: 'TEST_OFF', localOverride: false }),
-    ]);
+    expect(flags.isFeatureEnabled(on)).toBe(true);
+    expect(flags.isFeatureEnabled(off)).toBe(false);
+    expect(flags.isFeatureEnabled(unanswered)).toBe(false);
+    expect(flags.featureFlagAnswer(unanswered)).toBeUndefined();
+    // The page load deleted the retired browser-only overrides.
+    expect(localStorage.getItem(RETIRED_KEY)).toBeNull();
   });
+});
 
-  it('leave a flag they do not name to the source, or to env then default', async () => {
+describe('env-only flags', () => {
+  it('read their env value, then their default', async () => {
     vi.stubEnv('VITE_TEST_ENV', 'false');
-    const flags = await loadFlags('{"another-flag":false}');
+    const flags = await loadFlags();
 
     const byEnv = flags.defineFlag({ env: 'TEST_ENV', default: true });
     const byDefault = flags.defineFlag({ env: 'TEST_DEFAULT', default: true });
-    const bySource = flags.defineFlag({ key: 'enable-task-tree' });
+    const unset = flags.defineFlag({ env: 'TEST_UNSET' });
 
     expect(byEnv.enabled).toBe(false);
     expect(byDefault.enabled).toBe(true);
-    expect(flags.isFeatureEnabled(bySource)).toBe(true);
-  });
-
-  it('do not reach a flag that is not overridable', async () => {
-    const flags = await loadFlags(
-      '{"enable-recent-view":false,"enable-devtools":true}'
-    );
-
-    const gate = flags.defineFlag({
-      key: 'enable-recent-view',
-      overridable: false,
+    expect(flags.isFeatureEnabled(unset)).toBe(false);
+    expect(flags.listFlags().at(-3)).toEqual({
+      id: 'TEST_ENV',
+      kind: 'env',
+      env: 'TEST_ENV',
+      default: true,
+      envOverride: false,
     });
-
-    expect(flags.isFeatureEnabled(gate)).toBe(true);
-    // The flag that gates devtools is one of them.
-    expect(flags.enableDevtools.override).toBeUndefined();
-    expect(
-      flags.listFlags().find((flag) => flag.id === 'enable-devtools')
-    ).toMatchObject({ localOverride: undefined, overridable: false });
-  });
-
-  it.each([
-    ['text that is not JSON', 'on'],
-    [
-      'a value that is not a boolean',
-      '{"enable-fig-viewer":"true","TEST_FLAG":true}',
-    ],
-    ['a list', '[true]'],
-    ['null', 'null'],
-  ])('are ignored when the stored value is %s', async (_, stored) => {
-    const flags = await loadFlags(stored);
-
-    const remote = flags.defineFlag({ key: 'enable-fig-viewer' });
-    const envOnly = flags.defineFlag({ env: 'TEST_FLAG', default: false });
-
-    expect(flags.readStoredFlagOverrides()).toEqual({});
-    expect(remote.override).toBeUndefined();
-    expect(envOnly.enabled).toBe(false);
   });
 });
 
