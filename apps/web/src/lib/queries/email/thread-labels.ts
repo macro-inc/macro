@@ -6,26 +6,25 @@ import { isShownLabel, shownLabelsOf, useEmailLabelNames } from './label-names';
 
 /**
  * One thread's labels as its reader may see them: the server leaves out labels
- * made in inboxes the reader doesn't own or manage. Only read from the cached
- * thread, which its list row or the open thread's own page writes, so opening
- * a thread never asks the server for it twice. Never suspends.
+ * made in inboxes the reader doesn't own or manage. Display readers use the
+ * cached thread; the label manager can fetch a missing thread. Never suspends.
  */
-function useEmailThreadLabelsQuery(threadId: Accessor<string>) {
-  const query = createLiveQuery(
+export function useEmailThreadLabelsQuery(
+  threadId: Accessor<string>,
+  fetchMissing = false
+) {
+  return createLiveQuery(
     EmailThreadLabelsDocument,
     () => ({ threadId: threadId() }),
     () => ({
       enabled: threadId().length > 0,
       client: getGraphqlSoupClient(),
-      requestPolicy: 'cache-only' as const,
+      requestPolicy: fetchMissing
+        ? ('cache-first' as const)
+        : ('cache-only' as const),
       select: (data) => data.user.emailThread?.labels ?? [],
     })
   );
-  return {
-    get data() {
-      return query.data;
-    },
-  };
 }
 
 /**

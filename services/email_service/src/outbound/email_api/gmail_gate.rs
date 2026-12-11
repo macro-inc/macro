@@ -495,6 +495,7 @@ fn gmail_operation(operation: ApiOperationKind) -> GmailApiOperation {
         ApiOperationKind::ListChanges => GmailApiOperation::HistoryList,
         ApiOperationKind::ListLabels => GmailApiOperation::LabelsList,
         ApiOperationKind::CreateLabel => GmailApiOperation::LabelsCreate,
+        ApiOperationKind::RenameLabel => GmailApiOperation::LabelsUpdate,
         ApiOperationKind::DeleteLabel => GmailApiOperation::LabelsDelete,
         ApiOperationKind::GetMessage => GmailApiOperation::MessagesGet,
         ApiOperationKind::ListMessages => GmailApiOperation::MessagesList,

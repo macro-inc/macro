@@ -17,12 +17,12 @@ export class Label extends MacroEntity<ApiLabel> {
     return label;
   }
 
-  /** A handle to a label by id. Details load on first access. */
+  /** A label handle. Details load on first access. */
   static byId(client: MacroClient, id: string): Label {
     return new Label(client, id);
   }
 
-  /** All labels across the user's inboxes. */
+  /** Labels across inboxes. */
   static async list(client: MacroClient): Promise<Label[]> {
     const { labels } = unwrap(await client.email.listLabels());
     return labels.map((l) => new Label(client, l.id, l));
@@ -42,6 +42,27 @@ export class Label extends MacroEntity<ApiLabel> {
     );
     if (!label.id) throw new MacroError('created label has no id');
     return new Label(client, label.id).withListed({ linkId: label.link_id });
+  }
+
+  /**
+   * Rename a Gmail user label.
+   * Preserves assignments and visibility. Returns true when Macro's catalog
+   * has caught up; false means the accepted change awaits background sync.
+   * Outlook and IMAP do not support renaming labels.
+   * @write
+   * @openworld
+   * @idempotent
+   */
+  async rename(name: string): Promise<boolean> {
+    const inbox = await this.linkId();
+    const result = await this.mutate((client) =>
+      client.email.renameLabel({
+        path: { id: this.id },
+        headers: { 'X-Email-Link-Id': inbox },
+        body: { label_name: name },
+      }),
+    );
+    return result.synchronized;
   }
 
   /**

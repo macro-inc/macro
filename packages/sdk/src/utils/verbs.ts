@@ -182,6 +182,7 @@ const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
     unblocked: 'unblockSender',
     restored: 'recoverDraftTransfer',
     created: 'createDraft createLabel createAgentMailSnapshot',
+    renamed: 'renameLabel',
     scheduled: 'upsertScheduledMessage',
     deleted: 'deleteScheduledDraft deleteDraft deleteEmailFilter deleteLabel',
     added: 'addDraftAttachment addForwardedAttachment',

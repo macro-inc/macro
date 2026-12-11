@@ -13,3 +13,26 @@ query EmailThreadLabels($threadId: ID!) {
 		}
 	}
 }
+
+mutation UpdateEmailThreadLabel($input: UpdateEmailThreadLabelInput!) {
+	updateEmailThreadLabel(input: $input) {
+		...SoupItemPreviewFields
+	}
+}
+
+query EmailUserLabels {
+	user {
+		id
+		emailLabels {
+			__typename
+			id
+			linkId
+			providerLabelId
+			name
+			createdAt
+			type
+			messageListVisibility
+			labelListVisibility
+		}
+	}
+}

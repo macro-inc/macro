@@ -34,8 +34,9 @@ pub const REMOVAL_RECOVERY_FLAG: feature_flags_core::Flag =
 pub const INBOX_LIFECYCLE_CONTEXT: ServiceContext = ServiceContext::new("email-inbox-lifecycle");
 
 /// The flag reader this service's flags (the Outlook sync's,
-/// `contacts-list-writes`, the draft reply rollout, IMAP enrollment and agent
-/// mailboxes' `enable-agent-teammates`) are read with, from the settings the
+/// `contacts-list-writes`, the draft reply rollout, IMAP enrollment, agent
+/// mailboxes' `enable-agent-teammates` and Gmail label renames'
+/// `enable-email-label-management`) are read with, from the settings the
 /// composition root built once.
 pub fn flag_client(
     settings: &FlagSettings,

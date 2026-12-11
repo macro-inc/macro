@@ -193,6 +193,17 @@ pub trait MailboxLabelClient: Send + Sync + 'static {
     ) -> impl Future<Output = Result<(), EmailApiError>> + Send;
 }
 
+/// Providers whose label names can change independently of assignment identity.
+pub trait MailboxLabelRenameClient: Send + Sync + 'static {
+    /// Renames the provider label without replacing it or changing other fields.
+    fn rename_label(
+        &self,
+        access_token: &AccessToken,
+        provider_label_id: &str,
+        name: &str,
+    ) -> impl Future<Output = Result<(), EmailApiError>> + Send;
+}
+
 /// Calendar invitation discovery capability.
 ///
 /// This id-based lookup issues a fresh provider fetch (and pays its quota

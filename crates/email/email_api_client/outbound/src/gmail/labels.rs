@@ -5,10 +5,24 @@ use email_types::service::label::Label;
 use uuid::Uuid;
 
 use email_api_client_core::models::{AccessToken, EmailApiError};
-use email_api_client_core::ports::MailboxLabelClient;
+use email_api_client_core::ports::{MailboxLabelClient, MailboxLabelRenameClient};
 
 use super::convert::{map_label_to_service, map_labels_to_service};
 use super::{GmailApiClientRepository, map_gmail_error};
+
+impl MailboxLabelRenameClient for GmailApiClientRepository {
+    async fn rename_label(
+        &self,
+        access_token: &AccessToken,
+        provider_label_id: &str,
+        name: &str,
+    ) -> Result<(), EmailApiError> {
+        self.client
+            .rename_label(access_token.expose_secret(), provider_label_id, name)
+            .await
+            .map_err(map_gmail_error)
+    }
+}
 
 impl MailboxLabelClient for GmailApiClientRepository {
     async fn list_labels(

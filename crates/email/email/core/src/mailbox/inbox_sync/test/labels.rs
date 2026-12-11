@@ -745,3 +745,478 @@ async fn without_the_remembered_ids_gmails_catalog_is_read() {
     ));
     assert!(import_names(&fake.calls()).contains(&"provider_catalog"));
 }
+
+// Rename publication retains a durable cursor until every affected page is queued.
+use super::fakes::Fake;
+use crate::mailbox::{
+    MailboxError, MailboxKey,
+    label_rename::{
+        LabelRefreshLease, LabelRenameAccess, LabelRenameGateway, LabelRenameInbox,
+        LabelRenameRecords, LabelRenameService,
+    },
+    settings::SettingsMailbox,
+};
+
+impl LabelRenameAccess for Fake {
+    async fn inbox(
+        &self,
+        _: &MacroUserIdStr<'_>,
+        link_id: Uuid,
+    ) -> Result<LabelRenameInbox, MailboxError> {
+        self.step(
+            "rename_access",
+            Call::Import("rename_access", serde_json::json!(link_id)),
+        )
+        .map_err(|_| MailboxError::Stale)?;
+        let link = self
+            .0
+            .lock()
+            .unwrap()
+            .link
+            .clone()
+            .ok_or(MailboxError::Stale)?;
+        Ok(LabelRenameInbox {
+            mailbox: SettingsMailbox {
+                key: MailboxKey {
+                    link_id,
+                    sync_generation: 1,
+                    grant_generation: 1,
+                },
+                provider: link.provider,
+            },
+            owner: link.macro_id,
+        })
+    }
+}
+impl LabelRenameGateway for Fake {
+    async fn rename(&self, _: Uuid, id: &str, name: &str) -> Result<(), EmailApiError> {
+        self.step(
+            "rename",
+            Call::Import("rename", serde_json::json!([id, name])),
+        )
+        .map_err(|_| EmailApiError::Forbidden)
+    }
+    async fn catalog(
+        &self,
+        _: Uuid,
+    ) -> Result<Vec<email_types::service::label::Label>, EmailApiError> {
+        self.0.lock().unwrap().import.provider_catalog.clone()
+    }
+}
+fn rename_service() -> (LabelRenameService<Fake, Fake, Fake, Fake>, Fake) {
+    let fake = Fake::new();
+    let label = email_types::service::label::Label {
+        id: Some(Uuid::from_u128(99)),
+        created_at: Default::default(),
+        link_id: LINK,
+        provider_label_id: "provider-99".into(),
+        name: Some("Before".into()),
+        type_: Some(email_types::service::label::LabelType::User),
+        message_list_visibility: None,
+        label_list_visibility: None,
+    };
+    fake.0.lock().unwrap().import.catalog = vec![label.clone()];
+    fake.0.lock().unwrap().import.provider_catalog = Ok(vec![email_types::service::label::Label {
+        name: Some("After".into()),
+        ..label
+    }]);
+    (
+        LabelRenameService {
+            access: fake.clone(),
+            repository: fake.clone(),
+            gateway: fake.clone(),
+            queue: fake.clone(),
+        },
+        fake,
+    )
+}
+
+#[tokio::test]
+async fn rename_refuses_invalid_names_foreign_labels_and_unsupported_providers_before_writing() {
+    for case in ["blank", "control", "foreign", "outlook", "revoked"] {
+        let (service, fake) = rename_service();
+        if case == "outlook" {
+            fake.0.lock().unwrap().link.as_mut().unwrap().provider = UserProvider::Outlook;
+        }
+        if case == "revoked" {
+            fake.0.lock().unwrap().link = None;
+        }
+        let id = if case == "foreign" {
+            Uuid::from_u128(100)
+        } else {
+            Uuid::from_u128(99)
+        };
+        let name = match case {
+            "blank" => "  ",
+            "control" => "bad\nname",
+            _ => "After",
+        };
+        assert!(
+            service
+                .rename(&super::fakes::link().macro_id, LINK, id, name)
+                .await
+                .is_err(),
+            "{case}"
+        );
+        assert!(
+            !fake
+                .calls()
+                .iter()
+                .any(|call| matches!(call, Call::Import("rename", _))),
+            "{case}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn rename_does_not_resurrect_a_label_missing_from_the_fresh_provider_catalog() {
+    let (service, fake) = rename_service();
+    fake.0.lock().unwrap().import.provider_catalog = Ok(vec![]);
+    assert!(
+        !service
+            .rename(
+                &super::fakes::link().macro_id,
+                LINK,
+                Uuid::from_u128(99),
+                "After"
+            )
+            .await
+            .unwrap()
+    );
+    assert!(
+        !fake
+            .calls()
+            .iter()
+            .any(|call| matches!(call, Call::Import("delete_catalog", _)))
+    );
+    assert!(!fake.calls().iter().any(|call| matches!(call, Call::Import("upsert_catalog", labels) if !labels.as_array().unwrap().is_empty())));
+}
+
+#[tokio::test]
+async fn accepted_rename_recovers_from_provider_read_failure_without_new_mail() {
+    let (service, fake) = rename_service();
+    let labels = fake.0.lock().unwrap().import.provider_catalog.clone();
+    fake.0.lock().unwrap().import.provider_catalog = Err(EmailApiError::Forbidden);
+    assert!(
+        !service
+            .rename(
+                &super::fakes::link().macro_id,
+                LINK,
+                Uuid::from_u128(99),
+                "After"
+            )
+            .await
+            .unwrap()
+    );
+    assert!(fake.0.lock().unwrap().label_refresh.is_some());
+    fake.0.lock().unwrap().import.provider_catalog = labels;
+    assert!(service.execute_once().await.unwrap());
+    assert_eq!(
+        fake.0.lock().unwrap().import.catalog[0].name.as_deref(),
+        Some("After")
+    );
+    assert!(service.execute_once().await.unwrap());
+    assert!(fake.0.lock().unwrap().label_refresh.is_none());
+}
+
+#[tokio::test]
+async fn a_large_idle_label_is_published_and_reindexed_in_bounded_durable_pages() {
+    let (service, fake) = rename_service();
+    fake.0.lock().unwrap().import.labelled_messages = (1..=2_001)
+        .map(|id| LabelledMessage {
+            message_id: Uuid::from_u128(id),
+            thread_id: Uuid::from_u128(id + 10_000),
+        })
+        .collect();
+    assert!(
+        service
+            .rename(
+                &super::fakes::link().macro_id,
+                LINK,
+                Uuid::from_u128(99),
+                "After"
+            )
+            .await
+            .unwrap()
+    );
+    assert_eq!(
+        fake.0.lock().unwrap().import.catalog[0].name.as_deref(),
+        Some("After")
+    );
+    assert!(!import_names(&fake.calls()).contains(&"reindex_queue"));
+    for after in [1_000, 2_000] {
+        assert!(service.execute_once().await.unwrap());
+        assert_eq!(
+            fake.0
+                .lock()
+                .unwrap()
+                .label_refresh
+                .as_ref()
+                .unwrap()
+                .0
+                .after,
+            Uuid::from_u128(after)
+        );
+    }
+    assert!(service.execute_once().await.unwrap());
+    assert!(fake.0.lock().unwrap().label_refresh.is_none());
+    assert!(!service.execute_once().await.unwrap());
+    let sizes: Vec<_> = fake
+        .calls()
+        .into_iter()
+        .filter_map(|call| match call {
+            Call::Import("reindex_queue", v) => Some(v[1].as_array().unwrap().len()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(sizes, vec![1_000, 1_000, 1]);
+}
+
+#[tokio::test]
+async fn failed_queue_keeps_the_cursor_and_failed_work_persistence_is_not_reported_pending() {
+    let (service, fake) = rename_service();
+    fake.0.lock().unwrap().failures.push(("begin_refresh", 1));
+    assert!(
+        service
+            .rename(
+                &super::fakes::link().macro_id,
+                LINK,
+                Uuid::from_u128(99),
+                "After"
+            )
+            .await
+            .is_err()
+    );
+    assert!(fake.0.lock().unwrap().label_refresh.is_none());
+    fake.0.lock().unwrap().failures.push(("reindex_queue", 1));
+    fake.0.lock().unwrap().import.labelled_messages = vec![LabelledMessage {
+        message_id: Uuid::from_u128(1),
+        thread_id: THREAD,
+    }];
+    assert!(
+        service
+            .rename(
+                &super::fakes::link().macro_id,
+                LINK,
+                Uuid::from_u128(99),
+                "After"
+            )
+            .await
+            .unwrap()
+    );
+    assert!(service.execute_once().await.is_err());
+    assert_eq!(
+        fake.0
+            .lock()
+            .unwrap()
+            .label_refresh
+            .as_ref()
+            .unwrap()
+            .0
+            .after,
+        Uuid::nil()
+    );
+    assert!(service.execute_once().await.unwrap());
+    assert!(fake.0.lock().unwrap().label_refresh.is_none());
+}
+
+impl LabelRenameRecords for Fake {
+    async fn label(
+        &self,
+        link: Uuid,
+        id: Uuid,
+    ) -> Result<Option<email_types::service::label::Label>, MailboxError> {
+        self.step(
+            "rename_label",
+            Call::Import("rename_label", serde_json::json!(id)),
+        )
+        .map_err(|_| MailboxError::Persistence)?;
+        Ok(self
+            .0
+            .lock()
+            .unwrap()
+            .import
+            .catalog
+            .iter()
+            .find(|l| l.id == Some(id) && l.link_id == link)
+            .cloned())
+    }
+    async fn messages(
+        &self,
+        link: Uuid,
+        provider_id: &str,
+        after: Uuid,
+        limit: u16,
+    ) -> Result<Vec<LabelledMessage>, MailboxError> {
+        InboxSyncCatalog::labelled_messages(self, link, provider_id, after, limit)
+            .await
+            .map_err(|_| MailboxError::Persistence)
+    }
+    async fn begin_refresh(
+        &self,
+        _: &MacroUserIdStr<'_>,
+        inbox: &LabelRenameInbox,
+        label: &email_types::service::label::Label,
+    ) -> Result<LabelRefreshLease, MailboxError> {
+        self.step(
+            "begin_refresh",
+            Call::Import("begin_refresh", serde_json::json!(label.id)),
+        )
+        .map_err(|_| MailboxError::Persistence)?;
+        let mut state = self.0.lock().unwrap();
+        let lease = LabelRefreshLease {
+            traceparent: crate::trace_context::current(),
+            label_id: label.id.unwrap(),
+            provider_id: label.provider_label_id.clone(),
+            mailbox: inbox.mailbox,
+            owner: inbox.owner.clone(),
+            revision: state.label_refresh.as_ref().map_or(1, |v| v.0.revision + 1),
+            lease_id: Uuid::now_v7(),
+            refresh_catalog: true,
+            after: Uuid::nil(),
+        };
+        state.label_refresh = Some((lease.clone(), true));
+        Ok(lease)
+    }
+    async fn claim_refresh(&self) -> Result<Option<LabelRefreshLease>, MailboxError> {
+        let mut state = self.0.lock().unwrap();
+        let Some((lease, claimed)) = &mut state.label_refresh else {
+            return Ok(None);
+        };
+        if *claimed {
+            return Ok(None);
+        }
+        *claimed = true;
+        lease.lease_id = Uuid::now_v7();
+        Ok(Some(lease.clone()))
+    }
+    async fn publish_refresh(
+        &self,
+        lease: &LabelRefreshLease,
+        name: &str,
+    ) -> Result<(), MailboxError> {
+        let mut state = self.0.lock().unwrap();
+        if !state
+            .label_refresh
+            .as_ref()
+            .is_some_and(|(w, _)| w.revision == lease.revision && w.lease_id == lease.lease_id)
+        {
+            return Err(MailboxError::Stale);
+        }
+        let label = state
+            .import
+            .catalog
+            .iter_mut()
+            .find(|l| l.id == Some(lease.label_id) && l.provider_label_id == lease.provider_id)
+            .ok_or(MailboxError::Stale)?;
+        label.name = Some(name.into());
+        let written = serde_json::json!([label]);
+        state.calls.push(Call::Import("upsert_catalog", written));
+        let (work, claimed) = state.label_refresh.as_mut().unwrap();
+        work.refresh_catalog = false;
+        work.after = Uuid::nil();
+        *claimed = false;
+        Ok(())
+    }
+    async fn defer_refresh(&self, lease: &LabelRefreshLease) -> Result<(), MailboxError> {
+        if let Some((w, claimed)) = &mut self.0.lock().unwrap().label_refresh
+            && w.revision == lease.revision
+            && w.lease_id == lease.lease_id
+        {
+            *claimed = false;
+        }
+        Ok(())
+    }
+    async fn advance_refresh(
+        &self,
+        lease: &LabelRefreshLease,
+        after: Option<Uuid>,
+    ) -> Result<(), MailboxError> {
+        let mut state = self.0.lock().unwrap();
+        if !state
+            .label_refresh
+            .as_ref()
+            .is_some_and(|(w, _)| w.revision == lease.revision && w.lease_id == lease.lease_id)
+        {
+            return Ok(());
+        }
+        if let Some(after) = after {
+            let (w, claimed) = state.label_refresh.as_mut().unwrap();
+            w.after = after;
+            *claimed = false;
+        } else {
+            state.label_refresh = None;
+        }
+        Ok(())
+    }
+}
+
+#[tokio::test]
+async fn label_refresh_recovery_and_reindex_keep_the_originating_trace() {
+    use opentelemetry::trace::TracerProvider as _;
+    use opentelemetry_sdk::trace::{InMemorySpanExporter, SdkTracerProvider};
+    use tracing::{Instrument as _, instrument::WithSubscriber as _};
+    use tracing_subscriber::layer::SubscriberExt as _;
+    opentelemetry::global::set_text_map_propagator(
+        opentelemetry_sdk::propagation::TraceContextPropagator::new(),
+    );
+    let exporter = InMemorySpanExporter::default();
+    let provider = SdkTracerProvider::builder()
+        .with_simple_exporter(exporter.clone())
+        .build();
+    let subscriber = tracing_subscriber::registry()
+        .with(tracing_opentelemetry::layer().with_tracer(provider.tracer("label-test")));
+    async {
+        tracing::callsite::rebuild_interest_cache();
+        let (service, fake) = rename_service();
+        let catalog = fake.0.lock().unwrap().import.provider_catalog.clone();
+        fake.0.lock().unwrap().import.provider_catalog = Err(EmailApiError::Transient {
+            message: "unavailable".into(),
+        });
+        assert!(
+            !service
+                .rename(
+                    &super::fakes::link().macro_id,
+                    LINK,
+                    Uuid::from_u128(99),
+                    "After"
+                )
+                .instrument(tracing::info_span!("label.request"))
+                .await
+                .unwrap()
+        );
+        assert!(
+            fake.0
+                .lock()
+                .unwrap()
+                .label_refresh
+                .as_ref()
+                .unwrap()
+                .0
+                .traceparent
+                .is_some()
+        );
+        fake.0.lock().unwrap().import.provider_catalog = catalog;
+        assert!(service.execute_once().await.unwrap());
+        assert!(service.execute_once().await.unwrap());
+    }
+    .with_subscriber(subscriber)
+    .await;
+    let spans = exporter.get_finished_spans().unwrap();
+    let request = spans
+        .iter()
+        .find(|span| span.name == "label.request")
+        .unwrap();
+    let turns: Vec<_> = spans
+        .iter()
+        .filter(|span| span.name == "email.label.refresh")
+        .collect();
+    assert_eq!(turns.len(), 2);
+    for turn in turns {
+        assert_eq!(
+            turn.span_context.trace_id(),
+            request.span_context.trace_id()
+        );
+        assert_ne!(turn.parent_span_id, opentelemetry::trace::SpanId::INVALID);
+    }
+}

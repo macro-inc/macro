@@ -125,11 +125,7 @@ vi.mock('@queries/notification/user-notifications', () => ({
   bulkMarkNotificationsAsDone: vi.fn(async () => {}),
   bulkMarkNotificationsAsUndone: vi.fn(async () => {}),
 }));
-vi.mock('@service-email/client', () => ({
-  emailClient: {
-    getUserLabels: vi.fn(async () => ({ labels: [] })),
-  },
-}));
+vi.mock('@service-email/client', () => ({ emailClient: {} }));
 
 import { hideSearchEntities } from '@queries/soup/cache';
 import { trashEmails, undoTrashWithNotice } from './utils';

@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE email_label_refresh_work SET lease_id=NULL,lease_until=NULL,attempts=attempts+1,\n            next_run_at=now()+least(interval '30 seconds'*power(2,least(attempts,7)),interval '1 hour')\n            WHERE label_id=$1 AND revision=$2 AND lease_id=$3",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int8",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "0212d4de86654b0df5e100488be953e7636d682a48219bd2778abb64a4a3b0da"
+}

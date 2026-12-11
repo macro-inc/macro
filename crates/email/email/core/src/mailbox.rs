@@ -38,6 +38,7 @@ pub mod imap_settings;
 /// Per-delivery Gmail inbox admission and reconciliation.
 pub mod inbox_sync;
 pub mod initialization;
+pub mod label_rename;
 pub mod lifecycle;
 /// Link-maintenance queue decisions and reconnect notification selection.
 pub mod link_manager;

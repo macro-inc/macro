@@ -352,7 +352,7 @@ pub(crate) async fn api_context(deps: ApiDependencies) -> anyhow::Result<ApiCont
                 engine.clone(),
                 crate::composition::imap_provider_hints(),
             ),
-            enrollment: crate::composition::imap_enrollment(flags),
+            enrollment: crate::composition::imap_enrollment(flags.clone()),
         },
     );
     Ok(ApiContext {
@@ -450,6 +450,14 @@ pub(crate) async fn api_context(deps: ApiDependencies) -> anyhow::Result<ApiCont
             auth_service_client.as_ref().clone(),
             sqs_client.as_ref().clone(),
             connection_gateway_client.clone(),
+        )),
+        label_rename: Arc::new(crate::composition::label_rename(
+            db.clone(),
+            email_api.clone(),
+            sqs_client.as_ref().clone(),
+        )),
+        label_management: Arc::new(crate::outbound::label_rename::LabelManagementRollout::new(
+            flags,
         )),
         mailbox_settings: Arc::new(email_core::mailbox::settings::MailboxSettingsService::new(
             email_outbound::mailbox_pg::PgMailboxSync::new(

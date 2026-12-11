@@ -2597,6 +2597,7 @@
 "Label.mutate hidden",
 "Label.name lazy promise(data) request read",
 "Label.readDetailField hidden",
+"Label.rename call promise(data) request write",
 "Label.toJSON hidden",
 "Label.type lazy promise(data) request read",
 "Label.withListed hidden",

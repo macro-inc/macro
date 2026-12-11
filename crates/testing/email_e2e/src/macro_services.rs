@@ -14,8 +14,8 @@
 //! answers `200 {}` and records the request, so a scenario can assert on what
 //! the email services told them. On a stack that runs the real
 //! `document_storage_service`, its requests are recorded and passed on to it.
-//! It also answers PostHog's flag evaluation (`/flags/`), for a stack whose
-//! email services are pointed here with the Outlook import live pass on.
+//! It also answers PostHog's flag evaluation (`/flags/`) for every stack's
+//! email services (see `flags`).
 
 use std::net::SocketAddr;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -724,11 +724,16 @@ fn stand_in_answer(
 }
 
 /// PostHog's flag evaluation, in the shape `feature_flags_outbound::posthog`
-/// reads. IMAP enrollment is active only for stacks running the IMAP lab,
-/// and the live import pass only for stacks that ask for it; every other
-/// flag is off.
+/// reads. Label management is on, for the label journeys' renames. IMAP
+/// enrollment is active only for stacks running the IMAP lab, and the live
+/// import pass only for stacks that ask for it; every other flag is off.
 async fn flags(State(routes): State<Routes>) -> axum::Json<Value> {
     let mut flags = serde_json::Map::new();
+    let label_management = feature_flags_core::flags::ENABLE_EMAIL_LABEL_MANAGEMENT.key();
+    flags.insert(
+        label_management.to_owned(),
+        serde_json::json!({ "key": label_management, "enabled": true }),
+    );
     if routes.live_import_pass {
         flags.insert(
             LIVE_IMPORT_PASS_FLAG.into(),

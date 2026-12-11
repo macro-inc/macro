@@ -700,6 +700,14 @@ export const enableEmailDraftReply = defineFlag({
   key: 'enable-email-draft-reply',
 });
 
+// Label management in Mail: create, rename and delete an inbox's labels and
+// apply them to an email. It writes to the person's Gmail or Outlook account,
+// so hosted dev follows PostHog (no `dev` value) until a real provider round
+// trip passes. The email service reads the same flag before a Gmail rename.
+export const enableEmailLabelManagement = defineFlag({
+  key: 'enable-email-label-management',
+});
+
 export const enableHistoryComponent = defineFlag({
   key: 'enable-history-component',
 });

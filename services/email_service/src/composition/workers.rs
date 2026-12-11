@@ -51,3 +51,17 @@ pub fn invitation_extractor(
 pub type ScheduledDelivery = email_core::scheduled_delivery::ScheduledDeliveryService<
     crate::outbound::scheduled_delivery::ScheduledDeliveryAdapter,
 >;
+
+/// Poll durable Gmail label refreshes without waiting for mailbox history.
+pub async fn run_label_refresh(
+    db: sqlx::PgPool,
+    gmail: crate::outbound::email_api::GmailApi,
+    queue: sqs_client::SQS,
+    cancellation: tokio_util::sync::CancellationToken,
+) {
+    crate::mailbox_sync_worker::run_label_refresh(
+        super::label_rename(db, gmail, queue),
+        cancellation,
+    )
+    .await;
+}

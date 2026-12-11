@@ -15,3 +15,7 @@ The outbound adapters behind the core's ports: storage, queues and external clie
   100 deletes under the sweep advisory lock, respecting IMAP and unknown effects.
   Commit the page before advancing its cursor. Purge deletes the link before its
   queued delete effects so a concurrent sweep cannot leave recovery work behind.
+
+- `mailbox_pg::label_refresh` publishes existing labels under inbox and label locks;
+  revisions fence superseded leases, and durable cursors advance after queue acceptance.
+  Pending deletion or stale authorization refuses publication.

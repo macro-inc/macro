@@ -305,6 +305,21 @@ These rules came from the email crate's agent guide; the guide now links here.
 | Contact-photo upload | [mailbox/contacts/sfs_upload](../../crates/email/email/core/src/mailbox/contacts/sfs_upload.rs): mapping reuse, best-effort writes and refresh | [sfs_upload](../../services/email_service/src/outbound/sfs_upload.rs) |
 | Stored-file deletion | [attachment_cleanup/sfs_deletion](../../crates/email/email/core/src/attachment_cleanup/sfs_deletion.rs): file/row deletion order and already-missing files | [sfs_deletion](../../services/email_service/src/outbound/sfs_deletion.rs) |
 
+Gmail label renames enter `mailbox/label_rename`: the domain verifies inbox
+management and a stored user label, changes the provider name, and reconciles
+the renamed label from a fresh catalog. After provider acceptance it persists
+`email_label_refresh_work`, reserving a lease for immediate publication. The
+existing label update, projection event, and transition to reindex work commit
+together. The worker resumes failed refreshes and queues keyset pages of at most
+1,000 messages; a cursor advances only after queue acceptance. A crash retries
+the page, and a later rename supersedes older leases by revision. No incoming
+mail or history push is required. Deleting the label cascades its work. This
+request never reconciles unrelated labels or catalog deletions. Durable work
+retains the request traceparent, which parents each recovery/reindex turn. The API reports
+whether the accepted name is visible locally; a failed initial work insertion
+returns an error so an idempotent rename can be retried. Outlook category display
+names are immutable.
+
 Backfill and inbox sync share the domain's catalog, contact and pending-label
 rules; inbox sync and link manager share notification-recipient selection.
 Inbox sync, backfill and the mailbox projection ask for CRM populations through

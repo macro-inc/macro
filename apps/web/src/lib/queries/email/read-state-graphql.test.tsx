@@ -7,12 +7,10 @@ const mocks = vi.hoisted(() => ({
   cacheEnabled: true,
   client: undefined as unknown,
   getCacheHost: vi.fn(),
-  getLabels: vi.fn(),
   graphqlMutation: vi.fn(),
+  graphqlQuery: vi.fn(),
 }));
-vi.mock('@service-email/client', () => ({
-  emailClient: { getUserLabels: mocks.getLabels },
-}));
+vi.mock('@service-email/client', () => ({ emailClient: {} }));
 vi.mock('../client', () => ({
   get queryClient() {
     return client;
@@ -33,7 +31,10 @@ vi.mock('@core/component/Toast/Toast', () => ({ toast: { failure: vi.fn() } }));
 vi.mock('@service-storage/graphql-soup', () => ({
   getGraphqlCacheHost: mocks.getCacheHost,
   getGraphqlSoupClient: () =>
-    mocks.client ?? { mutation: mocks.graphqlMutation },
+    mocks.client ?? {
+      mutation: mocks.graphqlMutation,
+      query: mocks.graphqlQuery,
+    },
   graphqlCacheEnabled: () => mocks.cacheEnabled,
 }));
 
@@ -267,7 +268,9 @@ describe('email read state with GraphQL Soup', () => {
         finish = resolve;
       });
       // A label request would block forever. The GraphQL path must not need it.
-      mocks.getLabels.mockReturnValue(new Promise(() => {}));
+      mocks.graphqlQuery.mockReturnValue({
+        toPromise: () => new Promise(() => {}),
+      });
       mocks.graphqlMutation.mockReturnValue({
         toPromise: async () => {
           await network;
@@ -299,7 +302,7 @@ describe('email read state with GraphQL Soup', () => {
           )
         ).toBe(true);
         expect(mutation.isPending).toBe(true);
-        expect(mocks.getLabels).not.toHaveBeenCalled();
+        expect(mocks.graphqlQuery).not.toHaveBeenCalled();
       } finally {
         finish();
         await result;

@@ -228,6 +228,8 @@ pub(crate) struct ApiContext {
             >,
         >,
     >,
+    pub label_rename: Arc<crate::outbound::label_rename::RenameLabels>,
+    pub label_management: Arc<crate::outbound::label_rename::LabelManagementRollout>,
 
     pub inbox_lifecycle: Arc<crate::composition::InboxLifecycle>,
     pub inbox_catalog: Arc<

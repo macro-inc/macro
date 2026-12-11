@@ -41,6 +41,8 @@ import type {
   ApiPaginatedThreadCursor,
   CreateDraftRequest,
   CreateDraftResponse,
+  CreateLabelRequest,
+  CreateLabelResponse,
   Discovery,
   DraftReplyInput,
   DraftReplyOrigins,
@@ -61,12 +63,13 @@ import type {
   ListBackfillJobsResponse,
   ListContactsResponse,
   ListEmailFiltersResponse,
-  ListLabelsResponse,
   ListLinksResponse,
   MailboxSettingsOperation,
   ParsedMessage,
   PatchSettingsRequest,
   PatchSettingsResponse,
+  RenameLabelRequest,
+  RenameLabelResponse,
   ResolveMessageOperationRequest,
   ResyncResponse,
   SendMessageRequest,
@@ -357,6 +360,26 @@ export const SIGNATURE_IMAGES_UNRESOLVED_CODE =
   'SIGNATURE_IMAGES_UNRESOLVED' as const;
 
 export const emailClient = {
+  renameLabel: (linkId: string, labelId: string, request: RenameLabelRequest) =>
+    emailFetch<RenameLabelResponse>(
+      `/email/labels/${encodeURIComponent(labelId)}`,
+      {
+        method: 'PATCH',
+        headers: emailLinkHeaders(linkId),
+        body: JSON.stringify(request),
+      }
+    ),
+  createLabel: (linkId: string, request: CreateLabelRequest) =>
+    emailFetch<CreateLabelResponse>('/email/labels', {
+      method: 'POST',
+      headers: emailLinkHeaders(linkId),
+      body: JSON.stringify(request),
+    }),
+  deleteLabel: (linkId: string, labelId: string) =>
+    emailFetch(`/email/labels/${encodeURIComponent(labelId)}`, {
+      method: 'DELETE',
+      headers: emailLinkHeaders(linkId),
+    }),
   settingsOperations: (linkId: string) =>
     emailFetch<MailboxSettingsOperation[]>('/email/settings/operations', {
       headers: emailLinkHeaders(linkId),
@@ -478,13 +501,6 @@ export const emailClient = {
       `/email/messages/${args.message_id}/eml`,
       { method: 'GET', errorResponseFilter: messageDownloadError }
     );
-  },
-  async getUserLabels() {
-    return (
-      await emailFetch<ListLabelsResponse>(`/email/labels`, {
-        method: 'GET',
-      })
-    ).map((result) => result);
   },
   async getPreviews(
     args: {

@@ -17,7 +17,9 @@ export const emailKeys = createQueryKeys('email', {
     userId: string | undefined,
     session: number | undefined
   ) => ({ queryKey: [userId, session] }),
-  userLabels: (userId: string | undefined) => ({ queryKey: [userId] }),
+  userLabels: (userId: string | undefined) => ({
+    queryKey: [userId, 'normalized'],
+  }),
   linksHealthProbe: (userId: string | undefined) => ({ queryKey: [userId] }),
   recipientScores: (userId: string | undefined, inboxScopeKey?: string) => ({
     queryKey: inboxScopeKey === undefined ? [userId] : [userId, inboxScopeKey],

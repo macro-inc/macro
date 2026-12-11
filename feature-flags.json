@@ -92,7 +92,7 @@
   "enable-dynamic-search-term-matching": {"description": "Search picks how query terms match per query instead of the fixed matching.", "default": true},
   "enable-email-draft-reply": {"description": "Draft reply in Mail: a thread's reply row writes an AI reply to its latest message as a saved draft, and Settings → Email can have Focus threads drafted ahead of time.", "default": true, "dev": true},
   "enable-email-focus": {"description": "The Focus tab in Mail: signal threads the email focus worker classified as worth the owner's attention.", "default": true, "dev": true},
-  "enable-email-label-management": {"description": "Declared from PostHog; not read by code.", "default": false},
+  "enable-email-label-management": {"description": "Label management in Mail: create, rename (Gmail) and delete an inbox's labels and apply them to an email, from the sidebar and an email's title menu. The email service refuses a Gmail rename while it is off.", "default": true},
   "enable-email-labeled-trigger": {"description": "The \"Email labeled\" routine trigger. The server checks the same key per routine owner, on save and before each run, and turns it on in development while PostHog has no such flag; so does this default.", "default": true, "dev": true},
   "enable-email-link-removal-recovery": {"description": "Declared from PostHog; not read by code.", "default": false},
   "enable-email-read-receipts": {"description": "Declared from PostHog; not read by code.", "default": true},

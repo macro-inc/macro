@@ -1214,6 +1214,8 @@ by = ["http POST /email/labels", "http DELETE /email/labels/{id}"]
 gmail = ["provider gmail:labels.create"]
 outlook = ["provider outlook:categories.create"]
 also = [
+  "http PATCH /email/labels/{id}",
+  "loop mailbox_sync_worker::run_label_refresh",
   "queue gmail-ops:DeleteLabel",
   "provider gmail:labels.delete",
   "provider gmail:labels.update",
