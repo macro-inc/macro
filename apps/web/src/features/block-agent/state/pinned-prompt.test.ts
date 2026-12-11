@@ -5,6 +5,7 @@ import {
   latestPrompt,
   pinFrame,
   pinProgress,
+  sentPromptKey,
 } from './pinned-prompt';
 
 const message = (
@@ -145,5 +146,56 @@ describe('pinFrame', () => {
     expect(mid.lineOpacity).toBe(0);
     expect(mid.rect.top).toBeLessThan(bubble.top);
     expect(mid.rect.top).toBeGreaterThan(pin.top);
+  });
+});
+
+describe('sentPromptKey', () => {
+  const sent = (turn: number, text: string): FoldedMessage => ({
+    ...message(turn, person, text),
+    pending: true,
+  });
+  const stop = (turn: number): FoldedMessage => ({
+    ...message(turn, person, ''),
+    pending: true,
+    parts: [
+      {
+        kind: 'control',
+        control: { kind: 'stop' },
+        outcome: { kind: 'pending' },
+      },
+    ],
+  });
+  const history = [message(1, person, 'first ask'), message(1, agent, 'hi')];
+
+  it('names the prompt this client sent until the log confirms it', () => {
+    expect(sentPromptKey([...history, sent(2, 'next ask')])).toBe(
+      '019a0000-0000-7000-8000-000000000001:2:user'
+    );
+    expect(
+      sentPromptKey([...history, message(2, person, 'next ask')])
+    ).toBeUndefined();
+  });
+
+  it('still names the sent prompt once the reply streams below it', () => {
+    expect(
+      sentPromptKey([
+        ...history,
+        sent(2, 'next ask'),
+        { ...message(2, agent, 'working on it'), pending: true },
+      ])
+    ).toBe('019a0000-0000-7000-8000-000000000001:2:user');
+  });
+
+  it('names nothing for a Stop or a model change sent after a confirmed prompt', () => {
+    expect(sentPromptKey([...history, stop(2)])).toBeUndefined();
+  });
+
+  it('names nothing while only the agent is writing', () => {
+    expect(
+      sentPromptKey([
+        message(1, person, 'first ask'),
+        { ...message(1, agent, 'hi'), pending: true },
+      ])
+    ).toBeUndefined();
   });
 });

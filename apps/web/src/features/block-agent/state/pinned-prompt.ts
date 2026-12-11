@@ -1,12 +1,14 @@
 /**
  * The prompt a long reply answers, for the banner pinned over the transcript
- * once that prompt scrolls out of view. Plain functions of the fold; the
+ * once that prompt scrolls out of view, and the prompt this client just sent,
+ * which the transcript scrolls to. Plain functions of the fold; the
  * transcript wraps them in memos.
  */
 
 import { plainMessageLine } from '@core/util/plain-message-line';
 import { stripAgentContext } from '@macro-inc/lexical-core/utils/parsers';
 import type { FoldedMessage } from '@service-agent-fold/generated/types';
+import { isControlMessage } from './control-message';
 import { notificationMessageParts } from './notification-message';
 
 /**
@@ -120,4 +122,23 @@ function easeInOut(t: number): number {
 function smoothstep(edge0: number, edge1: number, value: number): number {
   const t = clamp01((value - edge0) / (edge1 - edge0));
   return t * t * (3 - 2 * t);
+}
+
+/**
+ * The row key of the prompt this client just sent: the newest user message
+ * that is not a control (Stop, a model or setting change), while the log has
+ * not confirmed it yet. A reply streaming in, or a prompt someone sent from
+ * elsewhere, never has one.
+ */
+export function sentPromptKey(
+  messages: readonly FoldedMessage[]
+): string | undefined {
+  for (let index = messages.length - 1; index >= 0; index--) {
+    const message = messages[index]!;
+    if (message.author.kind !== 'user' || isControlMessage(message)) continue;
+    return message.pending
+      ? `${message.agentSessionId}:${message.key}`
+      : undefined;
+  }
+  return undefined;
 }

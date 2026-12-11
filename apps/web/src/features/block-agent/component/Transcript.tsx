@@ -22,7 +22,11 @@ import { SessionEventRow } from '../components/session-event-row';
 import { useAgentSession } from '../context/AgentSessionContext';
 import type { AgentMessageTarget } from '../core/search-location';
 import { isLiveTurn, liveTurnMessage } from '../state/live-turn';
-import { isAboveView, latestPrompt } from '../state/pinned-prompt';
+import {
+  isAboveView,
+  latestPrompt,
+  sentPromptKey,
+} from '../state/pinned-prompt';
 import { timelineNotifications } from '../state/session-notifications';
 import { PinnedPrompt } from '../ui/PinnedPrompt';
 import { WorkingLine } from '../ui/WorkingLine';
@@ -125,6 +129,29 @@ export function Transcript(props: { searchTarget?: AgentMessageTarget }) {
   // Below the floating touch header, where the transcript's own inset starts.
   const pinTop = () =>
     isTouchDevice() ? (splitPanel?.contentOffsetTop() ?? 0) + 8 : 8;
+  // Sending takes the reader to their prompt and the start of the reply, even
+  // from far up the transcript; a reply streaming in on its own keeps their place.
+  const sentKey = createMemo(() => sentPromptKey(messages()));
+  // The jump survives the log confirming the prompt within the same frame.
+  let sendFrame: number | undefined;
+  createEffect(
+    on(
+      sentKey,
+      (key) => {
+        if (!key) return;
+        if (sendFrame !== undefined) cancelAnimationFrame(sendFrame);
+        sendFrame = requestAnimationFrame(() => {
+          sendFrame = undefined;
+          setHighlightedId(undefined);
+          navigation()?.scrollToLatest();
+        });
+      },
+      { defer: true }
+    )
+  );
+  onCleanup(() => {
+    if (sendFrame !== undefined) cancelAnimationFrame(sendFrame);
+  });
   let positionedTarget: AgentMessageTarget | undefined;
   // Navigation is an external effect. Wait for both log hydration and the
   // virtual list's layout; subsequent live folds must not repeat the jump.
