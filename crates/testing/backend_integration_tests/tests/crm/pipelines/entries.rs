@@ -451,10 +451,12 @@ async fn entry_grants(s: &Service, viewer: &str, record: Uuid) -> BTreeMap<Uuid,
 }
 
 /// Another team's pipeline can hold a record this team works on. Its entries
-/// reach only those it is shared with, never this team's viewer, whatever
-/// grants the viewer holds on their own team's pipelines.
+/// reach only someone who can read both the pipeline and the record: never
+/// this team's viewer, whatever grants they hold on their own team's
+/// pipelines, nor the other team's members it is shared with, who cannot read
+/// another team's record.
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn entries_leave_out_another_teams_pipeline_holding_the_record(pool: PgPool) {
+async fn entries_reach_only_readers_of_both_the_pipeline_and_the_record(pool: PgPool) {
     let (s, _db, a, team, company) = fixture(&pool).await;
     let lead = fresh_user(&pool, Some(team)).await;
     let viewer = fresh_user(&pool, Some(team)).await;
@@ -530,10 +532,11 @@ async fn entries_leave_out_another_teams_pipeline_holding_the_record(pool: PgPoo
             (viewed.id, AccessLevel::View),
         ])
     );
-    // The other team's pipeline does hold the company, for those it is shared with.
+    // The other team's members can edit its pipeline but cannot read the
+    // company, so its entry does not reach them.
     assert_eq!(
         entry_grants(&s, &rival_teammate, company).await,
-        BTreeMap::from([(rivals.id, AccessLevel::Edit)])
+        BTreeMap::new()
     );
     // Only this pipeline: whether the rival's source ids were cached before
     // the move decides whether they also see the team's shared pipeline.
