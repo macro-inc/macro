@@ -7,6 +7,7 @@ import { useShareModal } from '@core/component/TopBar/shareModal';
 import { useUserId } from '@core/context/user';
 import { blockDataSignal } from '@core/internal/BlockLoader';
 import { EntityDiscussion } from '@core/messages/EntityDiscussion';
+import { isMobile } from '@core/mobile/isMobile';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { blockMetadataSignal } from '@core/signal/load';
 import {
@@ -131,7 +132,9 @@ export default function DocxBlock(props: { share?: string }) {
   });
 
   return (
-    <DocumentBlockContainer loadingFallback={<DocxSkeleton />}>
+    <DocumentBlockContainer
+      loadingFallback={<DocxSkeleton ribbon={!isMobile()} />}
+    >
       {/* On touch the header floats over the pane, so every state starts below it. */}
       <div class="flex size-full min-h-0 min-w-0 flex-col overflow-hidden touch:pt-(--mobile-content-inset-top)">
         <Show
@@ -205,13 +208,14 @@ export default function DocxBlock(props: { share?: string }) {
                   </div>
                 </Match>
                 <Match when={!target()}>
-                  <DocxSkeleton />
+                  <DocxSkeleton ribbon={!isMobile()} />
                 </Match>
                 <Match when={target()} keyed>
                   {({ doc, original }) => {
                     onCleanup(() => docxDownload.setEditor(undefined));
                     return (
                       <DocxEditorView
+                        commands={isMobile() ? 'phone' : 'ribbon'}
                         doc={doc}
                         original={original}
                         canEdit={!!doc && canEdit()}

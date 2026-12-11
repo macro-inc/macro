@@ -3433,25 +3433,32 @@ updates live and shows each collaborator's caret with their name
   (labelled `Document text`); it must have focus, which a click on a page
   gives it. Read text back from another tab or after a download, not from
   the page.
-- Editors get a toolbar labelled `Document formatting`, docked full width
-  under the header (like the spreadsheet toolbar; on touch below the floating
-  header, as are the open error and the `.docx` PDF preview): `Undo`, `Redo`,
-  the `Paragraph style`, `Font` and `Font size` selects, `Bold`, `Italic`,
-  `Underline`, `Strikethrough`, `Superscript`, `Subscript`, the `Text color`
-  and `Highlight` menus (`[data-docx-menu="color"]`,
-  `[data-docx-menu="highlight"]`), `Clear formatting`, `Bulleted list`,
-  `Numbered list`, the alignment buttons, `Decrease indent`, `Increase
-  indent`, the `Line spacing` menu, `Insert table` (inside a table also the
-  `Table rows and columns` menu, `[data-docx-menu="table"]`, to insert or
-  delete rows and columns or the table), the `Insert footnote or endnote`
-  menu (`[data-docx-menu="notes"]`, in the body), `Track changes`, `Hide tracked
-  changes` / `Show tracked changes`, `Comment on selection`, `Find and
-  replace` (viewers get `Find and replace`). The header's three-dot file menu
-  has **Download** on desktop and mobile, which saves the live `.docx`, or the
-  server's export before the editor has loaded.
-  While tracking is on (or the caret is on a tracked change) it also shows
-  `Accept change`, `Reject change`, `Accept all changes` and `Reject all
-  changes`.
+- The editor has the office ribbon shared with presentations and spreadsheets
+  (`@core/component/OfficeRibbon`), docked full width under the header: `Undo`
+  and `Redo`, then tabs (`[data-testid="docx-tab-<id>"]`), the open tab's
+  commands in named groups, and `Show tabs only` (Ctrl+F1, kept per person).
+  **Home**: the `Font` and `Font size` fields (`docx-menu-font`,
+  `docx-menu-size`), `Bold`, `Italic`, `Underline`, `Strikethrough`,
+  `Superscript`, `Subscript`, the `Highlight` and `Text color` menus
+  (`docx-menu-highlight`, `docx-menu-color`), `Clear formatting`; `Bulleted
+  list`, `Numbered list`, `Decrease indent`, `Increase indent`, the alignment
+  buttons and `Line spacing` (`docx-menu-line-spacing`); the `Paragraph style`
+  field (`docx-menu-style`); `Find and replace`. **Insert**: `Insert table`,
+  `Footnote`, `Endnote` (in the body), `Comment on selection`. **Review**:
+  `Comment on selection`, `Track changes`, `Show tracked changes` / `Hide
+  tracked changes`, and the `Accept changes` / `Reject changes` menus
+  (`docx-menu-accept`, `docx-menu-reject`: `Accept change` at the caret,
+  `Accept all changes`, and the same for reject). Inside a table a contextual
+  **Table** tab inserts rows and columns and its `Delete rows, columns or the
+  table` menu (`docx-menu-table-delete`) deletes them. Viewers see edit
+  commands disabled while `Find and replace` stays available. Narrow panes
+  shrink groups to icons, then fold them into one button per group. On a phone
+  there is no ribbon: a bar at the bottom (`docx-phone-toolbar`: `Undo`,
+  `Redo`, `Format`, `Insert`, `Comment on selection`, `Find and replace`,
+  `More commands`) opens a tab's commands as tiles in a sheet
+  (`docx-phone-ribbon`). The header's three-dot file menu has **Download** on
+  desktop and mobile, which saves the live `.docx`, or the server's export
+  before the editor has loaded.
 - The browser's own find cannot see canvas text, so Mod+F in the document
   (or `Find and replace`) opens the editor's find bar (`[data-docx-find]`) in
   the top right; Ctrl+H (Cmd+Shift+H on a Mac) opens it with the replace
